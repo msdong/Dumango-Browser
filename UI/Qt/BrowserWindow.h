@@ -223,7 +223,7 @@ public:
     // a close() goes straight through.
     void request_close_preflight(Function<void(bool approved)> on_complete);
     // Brings the window forward for a page's beforeunload prompt during an application-wide close check.
-    void raise_for_close_prompt();
+    void raise_for_close_prompt(Tab&);
     // Unminimizes, raises and activates the window, so the user sees it in front.
     void bring_to_front();
     // The tab showing this view, if it's one of this window's.

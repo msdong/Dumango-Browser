@@ -77,6 +77,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   "Neues Fenster".
 
 ### Fixes
+- **Closing the browser is faster**: when a window closes, the tabs whose pages have a `beforeunload` handler are asked
+  where they are instead of being selected one after another, which showed and painted each of them first. With a
+  restored session of many tabs the window now closes in a few hundredths of a second instead of about half a second.
+  A tab whose page does ask the user is selected when its prompt comes up.
 - A screenshot taken right after the browser starts, before the GPU compositor is connected, now waits for the
   compositor instead of failing.
 - Fixed a WebContent crash when leaving fullscreen while the tab's top-level page lives in another process (site

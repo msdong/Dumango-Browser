@@ -2550,10 +2550,17 @@ void BrowserWindow::request_close_preflight(Function<void(bool approved)> on_com
     begin_window_close_preflight(AK::move(on_complete));
 }
 
-void BrowserWindow::raise_for_close_prompt()
+void BrowserWindow::raise_for_close_prompt(Tab& tab)
 {
+    if (!m_window_close_coordinator.is_running())
+        return;
+
+    // The tab that prompts is shown, so the user sees which page asks.
+    if (auto index = tab_index(&tab); index >= 0 && &tab != m_current_tab)
+        activate_tab(index);
+
     // Only an application-wide check carries a completion; a close the user started on this window is already in front.
-    if (!m_window_close_coordinator.is_running() || !m_window_close_preflight_on_complete)
+    if (!m_window_close_preflight_on_complete)
         return;
 
     // A page's beforeunload prompt shows inside this window, which may sit behind other windows or in the Dock while a
@@ -2638,13 +2645,9 @@ void BrowserWindow::begin_window_close_preflight(Function<void(bool approved)> o
                 return;
             }
 
-            // NB: Selecting a tab loads it if it hasn't loaded yet, which starts a renderer and fetches its page just to
-            //     be asked something that its answer is already known for. Only a tab that may prompt, which the user
-            //     then needs to see, is selected.
-            if (tab->is_loaded() && tab->view().needs_beforeunload_check()) {
-                activate_tab(index);
-                m_window_close_current_preflight_tab = tab;
-            }
+            // NB: The tab is asked where it is. Selecting each tab that may prompt would show and paint every one of
+            //     them while the window closes; a tab that does prompt is selected when its prompt comes up.
+            m_window_close_current_preflight_tab = tab;
             auto weak_this = QPointer<BrowserWindow>(this);
             tab->request_window_close_preflight([weak_this, tab, on_complete = AK::move(on_complete)](bool approved) mutable {
                 // NB: The coordinator that would take this answer went away with the window.

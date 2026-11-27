@@ -443,7 +443,7 @@ void Tab::initialize(Optional<u64> hub_view_id)
     view().on_request_before_unload = [this](auto const& source, auto on_complete) {
         hide_hover_label();
         m_before_unload_completion = AK::move(on_complete);
-        m_window->raise_for_close_prompt();
+        m_window->raise_for_close_prompt(*this);
         m_javascript_dialog->set_title_icon(tab_icon());
         m_javascript_dialog->show_before_unload(qstring_from_ak_string(source));
     };
