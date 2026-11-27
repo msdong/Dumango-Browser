@@ -31,7 +31,7 @@ Dumango Browser ist **vollständig Open Source**. Der gesamte Quellcode, alle Re
 
 ### Neue Funktionen
 
-- **Passkeys**: Websites können mit `navigator.credentials` Passkeys anlegen und sich damit ohne Passwort anmelden. Der Browser fragt vorher nach; die Passkeys liegen verschlüsselt im Profil, der Schlüssel dazu im Schlüsselbund des Systems (Secret Service unter Linux, DPAPI unter Windows).
+- **Passkeys**: Websites können mit `navigator.credentials` Passkeys anlegen und sich damit ohne Passwort anmelden. Der Browser fragt vorher nach; die Passkeys liegen verschlüsselt im Profil, der Schlüssel dazu im Schlüsselbund des Systems (Secret Service unter Linux, DPAPI unter Windows). Unter Einstellungen → Datenschutz lassen sich alle Passkeys ansehen und löschen.
 - **Leseansicht**: Artikel in ruhiger Typografie, mit Hell-, Sepia- und Dunkelmodus, sieben Schriftgrößen und Lesezeit. Aufruf über das Symbol in der Adressleiste oder <kbd>Strg</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd>. Skripte und Styles der Seite werden nie übernommen.
 - **Leseliste**: „Zur Leseliste“ in der Leseansicht speichert den Artikeltext im Profil, sodass er sich später auch ohne Internetverbindung lesen lässt. `about:readinglist` (Menü Verlauf → Leseliste anzeigen) listet alle Artikel mit Suche, Filter ungelesen/gelesen und Entfernen.
 - **Zurück ohne Wartezeit**: Ein Zurück/Vorwärts-Cache hält die drei zuletzt verlassenen Seiten einer Website bis zu zehn Minuten eingefroren im Speicher. Beim Zurück- oder Vorwärtsgehen erscheinen sie sofort und genau so, wie sie verlassen wurden. Seiten mit Frames, unload-Handlern, offenen Verbindungen oder „no-store“ sowie private Fenster bleiben außen vor.

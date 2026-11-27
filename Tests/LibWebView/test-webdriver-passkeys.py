@@ -15,6 +15,7 @@ import runpy
 import subprocess
 import tempfile
 import threading
+import time
 
 from pathlib import Path
 
@@ -175,6 +176,22 @@ def run_test(webdriver_binary):
             saved = json.loads((Path(directory) / "data" / "Passkeys.json").read_text())
             assert len(saved["passkeys"]) == 1 and saved["passkeys"][0]["rpId"] == "localhost", saved
             assert (Path(directory) / "data" / "Passkeys.key").stat().st_mode & 0o077 == 0
+
+            # The settings list the passkey, and delete it after a second click.
+            call("POST", "url", {"url": "about:settings#passkeys"})
+            row = "document.querySelector('#passkeys-list [data-id]')"
+            for _ in range(100):
+                if call("POST", "execute/sync", {"script": f"return !!{row};", "args": []}):
+                    break
+                time.sleep(0.1)
+            text = call("POST", "execute/sync", {"script": f"return {row}.textContent;", "args": []})
+            assert "localhost" in text and "Erika (erika@example.com)" in text, text
+            call("POST", "execute/sync", {"script": f"{row}.querySelector('button').click(); {row}.querySelector('button').click();", "args": []})
+            for _ in range(100):
+                if not json.loads((Path(directory) / "data" / "Passkeys.json").read_text())["passkeys"]:
+                    break
+                time.sleep(0.1)
+            assert not json.loads((Path(directory) / "data" / "Passkeys.json").read_text())["passkeys"]
 
             print("PASS: passkeys are created, used to sign in and kept with the profile")
         finally:

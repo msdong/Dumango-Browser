@@ -389,6 +389,25 @@
                 height: 16px;
             }
 
+            #passkeys-dialog .dialog-list-item {
+                gap: 10px;
+            }
+
+            #passkeys-dialog .dialog-list-item-label {
+                min-width: 0;
+                overflow-wrap: anywhere;
+            }
+
+            #passkeys-dialog .dialog-list-item .description {
+                margin: 2px 0 0;
+            }
+
+            #passkeys-dialog .dialog-list-item .dialog-button svg {
+                display: block;
+                width: 16px;
+                height: 16px;
+            }
+
             #site-data-search {
                 width: 100%;
                 box-sizing: border-box;
@@ -1310,6 +1329,13 @@
                             </label>
                             <button id="site-data-settings" class="secondary-button">Verwalten…</button>
                         </div>
+                        <div class="card-group inline-container control-row">
+                            <label for="passkeys-settings">
+                                Passkeys
+                                <p class="description">Passkeys, mit denen du dich bei Websites ohne Passwort anmeldest</p>
+                            </label>
+                            <button id="passkeys-settings" class="secondary-button">Verwalten…</button>
+                        </div>
                     </div>
                 </div>
 
@@ -1748,6 +1774,17 @@
             </div>
         </dialog>
 
+        <dialog id="passkeys-dialog" closedby="any" aria-labelledby="passkeys-title">
+            <div class="dialog-header">
+                <h3 id="passkeys-title" class="dialog-title">Passkeys</h3>
+                <button id="passkeys-close" class="close-button dialog-button" aria-label="Schließen">&times;</button>
+            </div>
+            <div class="dialog-body">
+                <p id="passkeys-protection" class="description"></p>
+                <div id="passkeys-list" class="dialog-list" role="list" aria-labelledby="passkeys-title"></div>
+            </div>
+        </dialog>
+
         <dialog id="site-data-dialog" closedby="any" aria-labelledby="site-data-title">
             <div class="dialog-header">
                 <h3 id="site-data-title" class="dialog-title">Website-Daten</h3>
@@ -1855,6 +1892,7 @@
         <script src="resource://ladybird/about-pages/settings/permissions.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/privacy.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/site-data.js" type="module"></script>
+        <script src="resource://ladybird/about-pages/settings/passkeys.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/search.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/services.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/startup.js" type="module"></script>

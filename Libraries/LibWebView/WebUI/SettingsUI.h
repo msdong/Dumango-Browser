@@ -98,6 +98,8 @@ private:
     void estimate_browsing_data_sizes(JsonValue const&);
     void clear_browsing_data(JsonValue const&);
     void load_site_data();
+    void load_passkeys();
+    void delete_passkey(JsonValue const&);
     void delete_site_data(JsonValue const&);
     void set_global_privacy_control(JsonValue const&);
     void set_crash_report_sending(JsonValue const&);

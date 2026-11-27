@@ -63,6 +63,7 @@ set(ABOUT_SETTINGS_RESOURCES
     network.js
     permissions.js
     privacy.js
+    passkeys.js
     site-data.js
     search.js
     services.js

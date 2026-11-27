@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/Base64.h>
 #include <AK/JsonArray.h>
 #include <AK/Platform.h>
 #include <AK/Utf16String.h>
@@ -194,6 +195,12 @@ void SettingsUI::register_interfaces()
     });
     register_interface("clearBrowsingData"sv, [this](auto const& data) {
         clear_browsing_data(data);
+    });
+    register_interface("loadPasskeys"sv, [this](auto const&) {
+        load_passkeys();
+    });
+    register_interface("deletePasskey"sv, [this](auto const& data) {
+        delete_passkey(data);
     });
     register_interface("loadSiteData"sv, [this](auto const&) {
         load_site_data();
@@ -749,6 +756,36 @@ void SettingsUI::load_site_data()
     }
 
     async_send_message("siteData"sv, move(sites));
+}
+
+void SettingsUI::load_passkeys()
+{
+    JsonArray passkeys;
+    for (auto const& passkey : Application::passkey_store().passkeys()) {
+        JsonObject object;
+        object.set("id"sv, MUST(encode_base64url(passkey.credential_id, AK::OmitPadding::Yes)));
+        object.set("site"sv, passkey.rp_id);
+        object.set("userName"sv, passkey.user_name);
+        object.set("displayName"sv, passkey.user_display_name);
+        object.set("createdAt"sv, passkey.created_at.milliseconds_since_epoch());
+        if (passkey.last_used_at.has_value())
+            object.set("lastUsedAt"sv, passkey.last_used_at->milliseconds_since_epoch());
+        passkeys.must_append(move(object));
+    }
+
+    JsonObject result;
+    result.set("passkeys"sv, move(passkeys));
+    result.set("inSystemKeystore"sv, Application::passkey_store().key_is_in_system_keystore());
+    async_send_message("passkeys"sv, move(result));
+}
+
+void SettingsUI::delete_passkey(JsonValue const& id)
+{
+    if (!id.is_string())
+        return;
+    if (auto credential_id = decode_base64url(id.as_string()); !credential_id.is_error())
+        Application::passkey_store().remove(credential_id.value());
+    load_passkeys();
 }
 
 // Deletes the data of each listed site, then sends the list again.
