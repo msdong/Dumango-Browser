@@ -115,6 +115,7 @@ private:
     virtual QSize minimumSizeHint() const override;
 
     virtual void search_engine_settings_changed() override;
+    virtual void content_settings_changed() override { update_location_icon(); }
 
     void show_full_url_preserving_display_selection();
     int serialized_url_position_for_display_position(int) const;

@@ -181,6 +181,28 @@ public:
     void unpin_tab(Tab&);
     void activate_first_unpinned_tab();
 
+    // Tab groups. A group's tabs always sit side by side, and pinned tabs belong to none.
+    enum class OpenTabGroupEditor : u8 {
+        No,
+        Yes,
+    };
+    void add_tab_to_new_group(Tab&, OpenTabGroupEditor = OpenTabGroupEditor::Yes);
+    void add_tab_to_group(Tab&, TabGroupId);
+    void remove_tab_from_group(Tab&);
+    void edit_tab_group(TabGroupId);
+    void set_tab_group_collapsed(TabGroupId, bool collapsed);
+    void ungroup_tabs(TabGroupId);
+    void close_tab_group(TabGroupId);
+    void new_tab_in_group(TabGroupId);
+    // Whether a group can collapse: it can't hide every tab of the window.
+    bool can_collapse_tab_group(TabGroupId) const;
+    // A tab that moves joins the group its new neighbors share, and leaves its own once it is no longer beside it.
+    void update_tab_group_after_move(Tab&);
+    // Records a change of the group's name, color or being collapsed, and shows it.
+    void tab_group_changed(TabGroupId);
+    // Gives the window's tabs, in order, the groups the session kept for them.
+    void restore_tab_groups(Vector<RestoredSessionTab> const&);
+
     Tab& create_new_tab(Web::HTML::ActivateTab activate_tab, TabLocation);
     void duplicate_tab(Tab&, Web::HTML::ActivateTab = Web::HTML::ActivateTab::Yes, Optional<i32> history_step = {});
     void open_history_entry_in_new_tab(Tab&, int delta, Web::HTML::ActivateTab);
@@ -320,6 +342,12 @@ private:
 
     int constrain_insertion_index(int index, bool pinned) const;
     void pinned_state_changed(Tab&);
+    void set_tab_group_of(Tab&, Optional<TabGroupId>);
+    void remove_empty_tab_groups();
+    Vector<Tab*> tabs_in_group(TabGroupId) const;
+    void move_tab_beside_group(Tab&, TabGroupId);
+    // While tabs are moved to keep a group together, the moves don't decide what group the tabs belong to.
+    bool m_arranging_tab_groups { false };
     TabBarButton* create_tab_close_button(Tab&);
     void update_tab_close_button(Tab&);
 

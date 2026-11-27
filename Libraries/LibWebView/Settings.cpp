@@ -53,6 +53,8 @@ static constexpr auto DEFAULT_ZOOM_LEVEL_FACTOR_KEY = "defaultZoomLevelFactor"sv
 static constexpr auto FORCE_DARK_PER_HOST_KEY = "forceDarkPerHost"sv;
 static constexpr auto ZOOM_PER_HOST_KEY = "zoomPerHost"sv;
 static constexpr auto ENABLE_FORCE_DARK_KEY = "enableForceDark"sv;
+static constexpr auto TRUSTED_INSECURE_SITES_KEY = "trustedInsecureSites"sv;
+static constexpr auto TRUSTED_CERTIFICATES_KEY = "trustedCertificates"sv;
 
 static constexpr auto TAB_SETTINGS_KEY = "tabs"sv;
 static constexpr auto VERTICAL_TABS_ENABLED_KEY = "verticalTabsEnabled"sv;
@@ -882,6 +884,14 @@ JsonValue Settings::serialize_json() const
     for (auto const& [host, enabled] : m_content_settings.force_dark_per_host)
         force_dark_per_host.set(host, enabled);
     content_settings.set(FORCE_DARK_PER_HOST_KEY, move(force_dark_per_host));
+    JsonObject trusted_insecure_sites;
+    for (auto const& [site, trusted] : m_content_settings.trusted_insecure_sites)
+        trusted_insecure_sites.set(site, trusted);
+    content_settings.set(TRUSTED_INSECURE_SITES_KEY, move(trusted_insecure_sites));
+    JsonObject trusted_certificates;
+    for (auto const& [site, fingerprint] : m_content_settings.trusted_certificates)
+        trusted_certificates.set(site, fingerprint);
+    content_settings.set(TRUSTED_CERTIFICATES_KEY, move(trusted_certificates));
     settings.set(CONTENT_SETTINGS_KEY, move(content_settings));
 
     JsonObject tab_settings;
@@ -1210,6 +1220,20 @@ ContentSettings Settings::parse_content_settings(JsonValue const& settings)
         });
     }
 
+    if (auto sites = settings.as_object().get_object(TRUSTED_INSECURE_SITES_KEY); sites.has_value()) {
+        sites->for_each_member([&](auto const& site, JsonValue const& value) {
+            if (!site.is_empty() && value.is_bool() && value.as_bool())
+                content_settings.trusted_insecure_sites.set(site, true);
+        });
+    }
+
+    if (auto certificates = settings.as_object().get_object(TRUSTED_CERTIFICATES_KEY); certificates.has_value()) {
+        certificates->for_each_member([&](auto const& site, JsonValue const& value) {
+            if (!site.is_empty() && value.is_string() && !value.as_string().is_empty())
+                content_settings.trusted_certificates.set(site, value.as_string());
+        });
+    }
+
     return content_settings;
 }
 
@@ -1234,6 +1258,47 @@ void Settings::set_force_dark_for_host(String const& host, bool enabled)
     if (host.is_empty() || m_content_settings.force_dark_per_host.get(host) == enabled)
         return;
     m_content_settings.force_dark_per_host.set(host, enabled);
+    persist_settings();
+    for (auto& observer : m_observers)
+        observer.content_settings_changed();
+}
+
+String Settings::site_key(StringView host, u16 port)
+{
+    return MUST(String::formatted("{}:{}", host, port));
+}
+
+bool Settings::is_insecure_site_trusted(StringView site) const
+{
+    return m_content_settings.trusted_insecure_sites.get(site).value_or(false);
+}
+
+void Settings::set_insecure_site_trusted(String const& site, bool trusted)
+{
+    if (site.is_empty() || is_insecure_site_trusted(site) == trusted)
+        return;
+    if (trusted)
+        m_content_settings.trusted_insecure_sites.set(site, true);
+    else
+        m_content_settings.trusted_insecure_sites.remove(site);
+    persist_settings();
+    for (auto& observer : m_observers)
+        observer.content_settings_changed();
+}
+
+Optional<String> Settings::permanently_trusted_certificate(StringView site) const
+{
+    return m_content_settings.trusted_certificates.get(site).copy();
+}
+
+void Settings::set_permanently_trusted_certificate(String const& site, Optional<String> fingerprint)
+{
+    if (site.is_empty() || permanently_trusted_certificate(site) == fingerprint)
+        return;
+    if (fingerprint.has_value() && !fingerprint->is_empty())
+        m_content_settings.trusted_certificates.set(site, fingerprint.release_value());
+    else
+        m_content_settings.trusted_certificates.remove(site);
     persist_settings();
     for (auto& observer : m_observers)
         observer.content_settings_changed();

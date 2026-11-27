@@ -74,6 +74,7 @@ public:
     WebView::IsPrivate is_private() const { return m_is_private; }
     URL::Origin permission_origin() const { return *m_state.permission_origin; }
     Vector<WebView::SitePermissionRow> site_permission_rows() const { return m_state.site_permission_rows; }
+    Optional<Requests::CertificateSummary> const& page_certificate() const { return m_state.page_certificate; }
     void set_site_permission(URL::Origin const& origin, Web::Permissions::PermissionName name, Optional<WebView::PermissionDecision> decision) { HubConnection::the().async_view_set_site_permission(view_id(), origin, name, decision); }
     void reset_site_permissions(URL::Origin const& origin) { HubConnection::the().async_view_reset_site_permissions(view_id(), origin); }
     void did_show_permission_prompt(WebView::PermissionPromptRequest const& request) { HubConnection::the().async_view_did_show_permission_prompt(view_id(), request); }

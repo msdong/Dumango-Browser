@@ -51,6 +51,12 @@ void RequestControlClient::network_usage(Vector<NetworkUsage> usage, u64 interva
         on_network_usage(move(usage), interval_microseconds);
 }
 
+void RequestControlClient::certificate_seen(CertificateSummary summary)
+{
+    if (on_certificate_seen)
+        on_certificate_seen(summary);
+}
+
 void RequestControlClient::rejected_self_signed_certificate(ByteString host, u16 port, ByteString fingerprint)
 {
     if (on_rejected_self_signed_certificate)

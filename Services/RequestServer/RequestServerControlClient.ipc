@@ -2,6 +2,7 @@
 #include <LibHTTP/Cookie/ParsedCookie.h>
 #include <LibHTTP/HSTS/ParsedHSTSPolicy.h>
 #include <LibRequests/CacheSizes.h>
+#include <LibRequests/CertificateSummary.h>
 #include <LibRequests/NetworkUsage.h>
 #include <LibURL/URL.h>
 #include <RequestServer/IsPrivate.h>
@@ -17,6 +18,8 @@ endpoint RequestServerControlClient
     store_response_cookies_and_hsts_policy(int client_id, u64 request_id, u64 store_request_id, URL::URL url, Optional<HTTP::Cookie::PartitionContext> partition_context, HTTP::Cookie::SameSiteContext same_site_context, Vector<HTTP::Cookie::ParsedCookie> cookies, Optional<HTTP::HSTS::ParsedHSTSPolicy> hsts_policy) =|
 
     rejected_self_signed_certificate(ByteString host, u16 port, ByteString fingerprint) =|
+    // The certificate a host presented when a secure connection to it was made, sent once for each certificate.
+    certificate_seen(Requests::CertificateSummary summary) =|
 
     network_usage(Vector<Requests::NetworkUsage> usage, u64 interval_microseconds) =|
 

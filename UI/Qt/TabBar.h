@@ -124,6 +124,9 @@ public:
     void update_drop_preview(QPoint const&);
     void hide_drop_preview();
 
+    // Where the group's chip or header row is, or an empty rect while the group has none to show.
+    QRect tab_group_label_geometry(TabGroupId) const;
+
 private:
     virtual QSize sizeHint() const override;
     virtual QSize minimumSizeHint() const override;
@@ -165,7 +168,6 @@ private:
 
     Optional<int> dragged_tab_index() const;
     bool dragging_pinned_tab() const;
-    QRect incoming_drop_layout_rect(int position) const;
     int drop_slot_at(QPoint const&) const;
     void set_drop_slot(Optional<int>);
     void clear_drop_preview();
@@ -221,6 +223,33 @@ private:
 
     QRect visual_tab_rect(int index) const;
     int tab_index_at(QPoint const&) const;
+
+    // A tab group's first tab has the group's chip before it in horizontal tabs, and its header row above it in vertical
+    // ones. Of a collapsed group, only that shows.
+    Optional<TabGroup const&> tab_group_of(int index) const;
+    bool is_tab_group_start(int index) const;
+    bool is_hidden_in_collapsed_group(int index) const;
+    int tab_group_leading_extent(int index) const;
+    QString tab_group_chip_text(TabGroup const&) const;
+    // Where the group whose first tab is at the index draws its chip or header, as the tab is drawn now.
+    QRect tab_group_label_rect(int index) const;
+    Optional<int> tab_group_label_at(QPoint const&) const;
+    void paint_tab_groups(QPainter&, QRect const& unpinned_clip);
+    void show_tab_group_menu(int first_index, QPoint global_position);
+    // The horizontal tab's place in the strip without its group's chip, before any scrolling.
+    QRect horizontal_layout_rect(int index) const;
+    // How far down the list of unpinned vertical tabs the row of the tab at the index starts, counting its group's
+    // header and the tabs that collapsed groups hide.
+    int vertical_unpinned_offset(int index, int first_unpinned_index) const;
+    int vertical_unpinned_height(int first_unpinned_index) const;
+
+    // Where each tab and the tab being dropped are drawn while the tabs make way for it: the tab at `moving` (or one
+    // coming in from elsewhere, without it) placed at `slot`, each tab keeping its size and its group's chip.
+    struct SlotLayout {
+        Vector<QRect> tab_rects;
+        QRect moving_rect;
+    };
+    SlotLayout layout_for_slot(Optional<int> moving, int slot) const;
     QSize vertical_size_hint(int tab_count) const;
     bool vertical_tabs_are_on_right() const;
 
@@ -250,6 +279,7 @@ private:
     Optional<int> m_locked_tab_width;
     QTimer* m_tab_width_unlock_timer { nullptr };
     int m_hovered_tab_index { -1 };
+    Optional<int> m_hovered_tab_group_label;
     int m_hover_animation_tab_index { -1 };
     int m_scroll_offset { 0 };
     qreal m_hover_progress { 0.0 };
@@ -381,6 +411,19 @@ public:
     void update_all_tabs_entries();
     void update_all_tabs_entries_soon();
 
+    // The tab groups of the window. Which tabs belong to a group is kept by the tabs themselves (see Tab::group_id()).
+    Optional<TabGroup const&> tab_group(TabGroupId) const;
+    Optional<TabGroup&> mutable_tab_group(TabGroupId);
+    TabGroup& create_tab_group(QString title, TabGroupColor);
+    // A group with a key it had before, such as one restored from the session, keeps it.
+    TabGroup& create_tab_group_with_id(TabGroupId, QString title, TabGroupColor, bool collapsed);
+    void remove_tab_group(TabGroupId);
+    void remove_tab_groups_without_tabs();
+    // The groups in the order their tabs come in the strip.
+    Vector<TabGroupId> tab_groups_in_order() const;
+    // Lays the strip out again after a group changed, such as when it collapsed or was renamed.
+    void tab_groups_changed();
+
 signals:
     void current_tab_changed(int index);
     void tab_close_requested(int index);
@@ -397,6 +440,9 @@ protected:
 private:
     TabLayout current_tab_layout() const;
     QWidget* tab_drag_area_widget() const;
+
+    HashMap<TabGroupId, TabGroup> m_tab_groups;
+    TabGroupId m_next_tab_group_id { 1 };
     bool vertical_tabs_effectively_expanded() const;
     bool cursor_is_over_vertical_tabs() const;
     bool vertical_tabs_are_on_right() const;

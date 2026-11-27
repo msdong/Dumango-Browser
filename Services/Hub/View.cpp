@@ -693,6 +693,7 @@ ViewState View::current_state() const
     if (has_traversable()) {
         state.content_blocking_snapshot = content_blocking_snapshot();
         state.site_permission_rows = site_permission_rows();
+        state.page_certificate = page_certificate();
         state.can_view_source = can_view_source();
         state.reader_view_available = reader_view_available();
         state.is_showing_reader_view = is_showing_reader_view();

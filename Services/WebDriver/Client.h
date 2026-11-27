@@ -62,6 +62,7 @@ private:
     virtual ResponsePromise get_session_history(Web::WebDriver::Parameters parameters, JsonValue payload) override;
     virtual ResponsePromise toggle_reader_view(Web::WebDriver::Parameters parameters, JsonValue payload) override;
     virtual ResponsePromise get_reader_view_state(Web::WebDriver::Parameters parameters, JsonValue payload) override;
+    virtual ResponsePromise run_browser_ui_command(Web::WebDriver::Parameters parameters, JsonValue payload) override;
     virtual ResponsePromise find_element(Web::WebDriver::Parameters parameters, JsonValue payload) override;
     virtual ResponsePromise find_elements(Web::WebDriver::Parameters parameters, JsonValue payload) override;
     virtual ResponsePromise find_element_from_element(Web::WebDriver::Parameters parameters, JsonValue payload) override;

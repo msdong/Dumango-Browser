@@ -518,6 +518,15 @@ void HubConnection::geolocation_stop_watching(u64 id)
         m_geolocation_provider->stop_watching_position(*watch);
 }
 
+void HubConnection::browser_ui_test_command(u64 request_id, String window_handle, JsonValue payload)
+{
+    auto response = Application::the().run_browser_ui_test_command(window_handle, payload);
+    if (response.is_error())
+        async_browser_ui_test_command_finished(request_id, JsonValue {}, response.error().message);
+    else
+        async_browser_ui_test_command_finished(request_id, response.release_value(), {});
+}
+
 void HubConnection::translator_detect_language(u64 request_id, Web::TranslationLanguageSample sample)
 {
     auto* translator = Application::the().translator();

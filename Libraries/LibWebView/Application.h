@@ -46,6 +46,7 @@
 #include <LibWebCommon/Loader/UserAgent.h>
 #include <LibWebCommon/Page/InputEvent.h>
 #include <LibWebCommon/Page/PageId.h>
+#include <LibWebCommon/WebDriver/Response.h>
 #include <LibWebView/BlobURLStore.h>
 #include <LibWebView/BrowserProcess.h>
 #include <LibWebView/BrowsingSession.h>
@@ -184,6 +185,8 @@ public:
 
     void appearance_changed(Badge<ApplicationSettingsObserver>);
     void tab_settings_changed(Badge<ApplicationSettingsObserver>);
+    // The certificates the user trusts for good are trusted by the ordinary session's RequestServers.
+    void apply_permanently_trusted_certificates();
     void languages_changed(Badge<ApplicationSettingsObserver>);
 
     // The spoofing choices in effect: what every page and worker reports from its navigator.
@@ -273,6 +276,8 @@ public:
     void reset_private_browsing_session();
 
     virtual void notify_webdriver_window_created(String const& handle);
+    // Runs a command of a WebDriver test on the browser's own interface (see the browser-ui-command extension).
+    virtual void run_browser_ui_test_command(String const& window_handle, JsonValue payload, Function<void(Web::WebDriver::Response)> on_complete);
     void notify_webdriver_window_closed(String const& handle);
     void webdriver_browser_connection_died(Badge<WebDriverBrowserConnection>);
     void push_webdriver_session_config(ViewImplementation&);

@@ -641,6 +641,13 @@ NonnullRefPtr<Session::WebDriverPromise> Session::reader_view_state()
     });
 }
 
+NonnullRefPtr<Session::WebDriverPromise> Session::run_browser_ui_command(JsonValue payload)
+{
+    return perform_browser_command([this, payload = move(payload)](u64 command_id) mutable {
+        m_browser_connection->async_run_browser_ui_command(command_id, m_current_window_handle, move(payload));
+    });
+}
+
 NonnullRefPtr<Session::WebDriverPromise> Session::load_url(URL::URL url)
 {
     return perform_browser_command([this, url = move(url)](u64 command_id) {

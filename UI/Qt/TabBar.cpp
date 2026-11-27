@@ -178,6 +178,24 @@ static constexpr int TAB_DETACH_DISTANCE = 40;
 static constexpr qreal CLOSING_TAB_FADE_PORTION = 0.4;
 // The first and last tabs are this much wider, on the outer side, to make room for their feet at the ends of the tab bar.
 static constexpr int HORIZONTAL_TAB_END_ROOM = 8;
+
+// A tab group's chip sits before its first horizontal tab, and its header row above its first vertical tab.
+static constexpr int TAB_GROUP_CHIP_HEIGHT = 22;
+static constexpr int TAB_GROUP_CHIP_PADDING = 9;
+static constexpr int TAB_GROUP_CHIP_MARGIN = 5;
+static constexpr int TAB_GROUP_CHIP_MAX_TEXT_WIDTH = 120;
+static constexpr int TAB_GROUP_CHIP_DOT_SIZE = 12;
+static constexpr int TAB_GROUP_LINE_WIDTH = 2;
+static constexpr int VERTICAL_TAB_GROUP_HEADER_HEIGHT = 28;
+static constexpr int COLLAPSED_VERTICAL_TAB_GROUP_HEADER_HEIGHT = 12;
+static constexpr int VERTICAL_TAB_GROUP_BAR_WIDTH = 3;
+
+static QFont tab_group_chip_font(QFont const& base)
+{
+    auto font = ChromeStyle::chrome_title_font(base);
+    font.setWeight(QFont::DemiBold);
+    return font;
+}
 static_assert(HORIZONTAL_TAB_END_ROOM >= HORIZONTAL_TAB_FOOT_RADIUS);
 // Each end of a tab's content is about as far from the tab's side as it is from the tab's top: the favicon 7 px in from
 // the left, and the close button's glyph 11 px in from the right.
@@ -1006,9 +1024,15 @@ QSize TabBar::tabSizeHint(int index) const
             return hint;
         }
 
-        // NB: While the widths are locked, the tabs keep the share they had.
-        auto width = max(horizontal_tab_min_width(index), m_locked_tab_width.value_or(horizontal_tab_share()));
-        hint.setWidth(width + end_room);
+        // NB: While the widths are locked, the tabs keep the share they had. A tab group's first tab also holds the
+        //     group's chip, and a collapsed group's tabs hold nothing more.
+        auto leading = tab_group_leading_extent(index);
+        if (is_hidden_in_collapsed_group(index)) {
+            hint.setWidth(leading + end_room);
+        } else {
+            auto width = max(horizontal_tab_min_width(index), m_locked_tab_width.value_or(horizontal_tab_share()));
+            hint.setWidth(width + leading + end_room);
+        }
     } else {
         hint = QTabBar::tabSizeHint(index);
     }
@@ -1035,12 +1059,20 @@ int TabBar::horizontal_tab_share() const
 {
     auto pinned_count = pinned_tab_count();
     auto remaining_width = (m_available_width > 0 ? m_available_width : this->width()) - (pinned_count * HORIZONTAL_PINNED_TAB_WIDTH) - (2 * HORIZONTAL_TAB_END_ROOM);
-    auto sharing_count = count() - pinned_count;
+    // NB: The chips of tab groups take their room first, and the tabs of collapsed groups take none.
+    auto sharing_count = 0;
+    for (int index = pinned_count; index < count(); ++index) {
+        remaining_width -= tab_group_leading_extent(index);
+        if (!is_hidden_in_collapsed_group(index))
+            ++sharing_count;
+    }
     if (sharing_count <= 0 || remaining_width / sharing_count <= HORIZONTAL_TAB_MIN_WIDTH)
         return HORIZONTAL_TAB_MIN_WIDTH;
 
     Vector<int, 8> larger_min_widths;
     for (int index = pinned_count; index < count(); ++index) {
+        if (is_hidden_in_collapsed_group(index))
+            continue;
         if (auto min_width = horizontal_tab_min_width(index); min_width > HORIZONTAL_TAB_MIN_WIDTH)
             larger_min_widths.append(min_width);
     }
@@ -1075,6 +1107,9 @@ void TabBar::tabRemoved(int index)
 {
     QTabBar::tabRemoved(index);
     update_microphone_indicators();
+    // A group whose last tab closed or left the window is gone.
+    if (m_tab_widget)
+        m_tab_widget->remove_tab_groups_without_tabs();
 }
 
 void TabBar::tabLayoutChange()
@@ -1102,6 +1137,20 @@ bool TabBar::event(QEvent* event)
 
 Optional<ToolTipContent> TabBar::tooltip_at(QPoint position) const
 {
+    // A tab group's chip tells the group's name, how many tabs it holds, and what a click does.
+    if (auto first_index = tab_group_label_at(position); first_index.has_value()) {
+        auto group = tab_group_of(*first_index);
+        int tab_count = 0;
+        for (int index = 0; index < count(); ++index) {
+            if (auto other = tab_group_of(index); other.has_value() && other->id == group->id)
+                ++tab_count;
+        }
+        auto name = group->title.isEmpty() ? QString("Tabgruppe (%1)").arg(tab_group_color_name(group->color)) : QString("„%1“").arg(group->title);
+        auto tabs = tab_count == 1 ? QString("1 Tab") : QString("%1 Tabs").arg(tab_count);
+        auto action = group->collapsed ? "Klicken zum Ausklappen" : "Klicken zum Einklappen";
+        return ToolTipContent { .text = QString("%1 – %2\n%3").arg(name, tabs, action), .rect = tab_group_label_rect(*first_index) };
+    }
+
     auto hovered_tab = tab_index_at(position);
     if (hovered_tab < 0)
         return {};
@@ -1499,6 +1548,8 @@ void TabBar::paintEvent(QPaintEvent*)
     m_tabs_with_cut_titles = AK::move(tabs_with_cut_titles);
 
     painter.setClipping(false);
+    paint_tab_groups(painter, unpinned_clip);
+    painter.setClipping(false);
     // While the strip scrolls, it fades out at each end that has more tabs beyond it.
     if (!is_vertical) {
         auto strip = ChromeStyle::chrome_tab_strip_background(Theme::chrome_palette(*this));
@@ -1522,10 +1573,168 @@ void TabBar::paintEvent(QPaintEvent*)
     }
 }
 
+void TabBar::paint_tab_groups(QPainter& painter, QRect const& unpinned_clip)
+{
+    if (!m_tab_widget)
+        return;
+
+    auto dark = Theme::is_dark(*this);
+    auto is_vertical = tab_layout() != TabLayout::Horizontal;
+    auto dragged_index = dragged_tab_index();
+    auto const& chrome = Theme::chrome(*this);
+    auto chip_font = tab_group_chip_font(font());
+    QFontMetrics chip_metrics(chip_font);
+
+    for (int index = 0; index < count(); ++index) {
+        if (!is_tab_group_start(index))
+            continue;
+        auto const& group = *tab_group_of(index);
+        auto color = tab_group_color(group.color, dark);
+        auto last = index;
+        while (last + 1 < count()) {
+            auto next = tab_group_of(last + 1);
+            if (!next.has_value() || next->id != group.id)
+                break;
+            ++last;
+        }
+        auto label = tab_group_label_rect(index);
+
+        painter.save();
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        // NB: Groups are made of unpinned tabs, which scroll under the pinned ones.
+        if (is_vertical)
+            painter.setClipRect(unpinned_clip);
+
+        // The tabs of an open group are underlined in its color, from its chip on, or edged in it in vertical tabs.
+        if (!group.collapsed) {
+            QPen line_pen(color, is_vertical ? VERTICAL_TAB_GROUP_BAR_WIDTH : TAB_GROUP_LINE_WIDTH, Qt::SolidLine, Qt::RoundCap);
+            painter.setPen(line_pen);
+            if (!is_vertical) {
+                auto start_x = static_cast<qreal>(label.left()) + (TAB_GROUP_CHIP_HEIGHT / 2.0);
+                auto end_x = start_x;
+                for (int member = index; member <= last; ++member) {
+                    auto rect = shifted_tab_rect(member);
+                    if (member == dragged_index || !rect.isValid())
+                        continue;
+                    auto card = horizontal_tab_card_shape_rect(QRectF(rect), horizontal_tab_end_room(member));
+                    end_x = max(end_x, card.right() - HORIZONTAL_SELECTED_TAB_RADIUS);
+                }
+                auto y = height() - (TAB_GROUP_LINE_WIDTH / 2.0) - 1;
+                if (end_x > start_x)
+                    painter.drawLine(QPointF(start_x, y), QPointF(end_x, y));
+            } else if (tab_layout() == TabLayout::VerticalExpanded) {
+                auto bottom = static_cast<qreal>(label.bottom());
+                for (int member = index; member <= last; ++member) {
+                    auto rect = shifted_tab_rect(member);
+                    if (member != dragged_index && rect.isValid())
+                        bottom = max(bottom, static_cast<qreal>(rect.bottom()) - 4);
+                }
+                auto x = vertical_tabs_are_on_right()
+                    ? vertical_tabs_left() + vertical_bar_width() - (VERTICAL_TAB_GROUP_BAR_WIDTH / 2.0) - 1
+                    : vertical_tabs_left() + (VERTICAL_TAB_GROUP_BAR_WIDTH / 2.0) + 1;
+                auto top = label.center().y() + 6.0;
+                if (bottom > top)
+                    painter.drawLine(QPointF(x, top), QPointF(x, bottom));
+            }
+        }
+
+        // The chip, or the header row, moves with its tab while that is dragged, so it isn't drawn until it lands.
+        if (index != dragged_index && label.isValid()) {
+            auto is_hovered = m_hovered_tab_group_label == index;
+            painter.setPen(Qt::NoPen);
+            if (!is_vertical) {
+                auto fill = is_hovered ? (dark ? color.lighter(112) : color.darker(110)) : color;
+                auto text = tab_group_chip_text(group);
+                if (text.isEmpty()) {
+                    painter.setBrush(fill);
+                    auto dot = QRectF(0, 0, TAB_GROUP_CHIP_DOT_SIZE, TAB_GROUP_CHIP_DOT_SIZE);
+                    dot.moveCenter(QRectF(label).center());
+                    painter.drawEllipse(dot);
+                } else {
+                    painter.setBrush(fill);
+                    painter.drawRoundedRect(QRectF(label), label.height() / 2.0, label.height() / 2.0);
+                    painter.setFont(chip_font);
+                    painter.setPen(tab_group_chip_text_color(group.color, dark));
+                    auto text_rect = label.adjusted(TAB_GROUP_CHIP_PADDING, 0, -TAB_GROUP_CHIP_PADDING, 0);
+                    painter.drawText(text_rect, Qt::AlignCenter, chip_metrics.elidedText(text, Qt::ElideRight, text_rect.width()));
+                }
+            } else if (tab_layout() == TabLayout::VerticalCollapsed) {
+                painter.setBrush(color);
+                QRectF pill { 0, 0, is_hovered ? 22.0 : 16.0, 4 };
+                pill.moveCenter(QRectF(label).center());
+                painter.drawRoundedRect(pill, 2, 2);
+            } else {
+                auto row = QRectF(label).adjusted(VERTICAL_TABS_EXPANDED_SIDE_MARGIN, 2, -VERTICAL_TABS_EXPANDED_SIDE_MARGIN, -2);
+                if (is_hovered) {
+                    painter.setBrush(vertical_tab_hover_surface(Theme::chrome_palette(*this), 1.0));
+                    painter.drawRoundedRect(row, VERTICAL_TAB_RADIUS, VERTICAL_TAB_RADIUS);
+                }
+                QRectF dot { 0, 0, 10, 10 };
+                dot.moveCenter(QPointF(row.left() + VERTICAL_TAB_CONTENT_LEADING_INSET + (TAB_ICON_SIZE / 2.0), row.center().y()));
+                painter.setBrush(color);
+                painter.drawEllipse(dot);
+
+                // A chevron at the row's end points down while the group is open, and to the side while it's collapsed.
+                auto chevron_center = QPointF(row.right() - 14, row.center().y());
+                QPainterPath chevron;
+                if (group.collapsed) {
+                    chevron.moveTo(chevron_center + QPointF(-2, -4));
+                    chevron.lineTo(chevron_center + QPointF(2, 0));
+                    chevron.lineTo(chevron_center + QPointF(-2, 4));
+                } else {
+                    chevron.moveTo(chevron_center + QPointF(-4, -2));
+                    chevron.lineTo(chevron_center + QPointF(0, 2));
+                    chevron.lineTo(chevron_center + QPointF(4, -2));
+                }
+                painter.setBrush(Qt::NoBrush);
+                painter.setPen(QPen(chrome.muted, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+                painter.drawPath(chevron);
+
+                auto text = tab_group_chip_text(group);
+                if (text.isEmpty())
+                    text = tab_group_color_name(group.color);
+                painter.setFont(chip_font);
+                painter.setPen(chrome.text);
+                painter.setOpacity(m_tab_widget->vertical_tab_title_opacity());
+                auto text_rect = QRectF(dot.right() + HORIZONTAL_TAB_CONTENT_GAP + 2, row.top(), chevron_center.x() - 10 - (dot.right() + HORIZONTAL_TAB_CONTENT_GAP + 2), row.height()).toAlignedRect();
+                painter.drawText(text_rect, Qt::AlignVCenter | Qt::AlignLeft, chip_metrics.elidedText(text, Qt::ElideRight, text_rect.width()));
+            }
+        }
+        painter.restore();
+    }
+}
+
+void TabBar::show_tab_group_menu(int first_index, QPoint global_position)
+{
+    auto group = tab_group_of(first_index);
+    auto* window = qobject_cast<BrowserWindow*>(this->window());
+    if (!group.has_value() || !window)
+        return;
+    auto id = group->id;
+
+    auto* menu = new QMenu(this);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    QObject::connect(menu->addAction("Gruppe &bearbeiten…"), &QAction::triggered, window, [window, id] { window->edit_tab_group(id); });
+    QObject::connect(menu->addAction("&Neuer Tab in dieser Gruppe"), &QAction::triggered, window, [window, id] { window->new_tab_in_group(id); });
+    menu->addSeparator();
+    auto* collapse = menu->addAction(group->collapsed ? "Gruppe &ausklappen" : "Gruppe &einklappen");
+    collapse->setEnabled(group->collapsed || window->can_collapse_tab_group(id));
+    QObject::connect(collapse, &QAction::triggered, window, [window, id, collapsed = !group->collapsed] { window->set_tab_group_collapsed(id, collapsed); });
+    QObject::connect(menu->addAction("Gruppierung auf&heben"), &QAction::triggered, window, [window, id] { window->ungroup_tabs(id); });
+    menu->addSeparator();
+    QObject::connect(menu->addAction("Gruppe &schließen"), &QAction::triggered, window, [window, id] { window->close_tab_group(id); });
+    menu->popup(global_position);
+}
+
 void TabBar::contextMenuEvent(QContextMenuEvent* event)
 {
     if (!m_tab_widget)
         return;
+
+    if (auto first_index = tab_group_label_at(event->pos()); first_index.has_value()) {
+        show_tab_group_menu(*first_index, event->globalPos());
+        return;
+    }
 
     auto tab_index = tab_index_at(event->pos());
     if (tab_index < 0) {
@@ -1611,6 +1820,18 @@ bool TabBar::eventFilter(QObject* watched, QEvent* event)
 
 void TabBar::mousePressEvent(QMouseEvent* event)
 {
+    // A click on a tab group's chip collapses the group, or opens it again.
+    if (auto first_index = tab_group_label_at(event->pos()); first_index.has_value()) {
+        if (event->button() == Qt::LeftButton) {
+            auto group = tab_group_of(*first_index);
+            if (auto* window = qobject_cast<BrowserWindow*>(this->window()); window && group.has_value())
+                window->set_tab_group_collapsed(group->id, !group->collapsed);
+        }
+        m_pressed_tab = nullptr;
+        event->accept();
+        return;
+    }
+
     auto pressed_tab = tab_index_at(event->pos());
     m_pressed_tab = (m_tab_widget && pressed_tab >= 0) ? m_tab_widget->tab(pressed_tab) : nullptr;
 
@@ -1643,6 +1864,10 @@ void TabBar::mouseMoveEvent(QMouseEvent* event)
     }
 
     set_hovered_tab_index(tab_index_at(event->pos()));
+    if (auto label = tab_group_label_at(event->pos()); label != m_hovered_tab_group_label) {
+        m_hovered_tab_group_label = label;
+        update();
+    }
 
     if (count() == 0) {
         if (tab_layout() == TabLayout::Horizontal)
@@ -1679,6 +1904,10 @@ void TabBar::leaveEvent(QEvent* event)
         m_tab_width_unlock_timer->start();
 
     set_hovered_tab_index(-1);
+    if (m_hovered_tab_group_label.has_value()) {
+        m_hovered_tab_group_label = {};
+        update();
+    }
     QTabBar::leaveEvent(event);
 }
 
@@ -1718,6 +1947,18 @@ void TabBar::mouseReleaseEvent(QMouseEvent* event)
 
 void TabBar::mouseDoubleClickEvent(QMouseEvent* event)
 {
+    // NB: A double click on a tab group's chip is two clicks on it, rather than one on the empty strip. Qt reports the
+    //     second press as the double click.
+    if (auto first_index = tab_group_label_at(event->pos()); first_index.has_value()) {
+        if (event->button() == Qt::LeftButton) {
+            auto group = tab_group_of(*first_index);
+            if (auto* window = qobject_cast<BrowserWindow*>(this->window()); window && group.has_value())
+                window->set_tab_group_collapsed(group->id, !group->collapsed);
+        }
+        event->accept();
+        return;
+    }
+
     if (window_has_chrome_in_titlebar(*this) && tab_index_at(event->pos()) < 0 && event->button() == Qt::LeftButton) {
         toggle_window_maximized();
         event->accept();
@@ -1775,39 +2016,6 @@ bool TabBar::dragging_pinned_tab() const
     return s_active_tab_dragged_tab && s_active_tab_dragged_tab->is_pinned();
 }
 
-// Where the tab at a position sits once a tab dragged in from another window joins the dragged tab's own group. That
-// tab needs a gap of its own. Vertical tabs make room by moving the tabs after the gap down. The horizontal strip
-// grows to hold it, up to the width available to the tabs. The pinned tiles keep their width, and the unpinned tabs
-// narrow only once the strip can not grow any further.
-QRect TabBar::incoming_drop_layout_rect(int position) const
-{
-    if (count() == 0)
-        return {};
-
-    auto pinned_count = pinned_tab_count() + (dragging_pinned_tab() ? 1 : 0);
-    if (tab_layout() != TabLayout::Horizontal)
-        return vertical_tab_rect(position, pinned_region_for(pinned_count));
-
-    auto unpinned_count = count() + 1 - pinned_count;
-    auto first_tab_rect = visual_tab_rect(0);
-    auto strip_width = visual_tab_rect(count() - 1).right() + 1 - first_tab_rect.left() - (2 * HORIZONTAL_TAB_END_ROOM);
-    auto available_width = (m_available_width > 0 ? m_available_width : width()) - (2 * HORIZONTAL_TAB_END_ROOM);
-    auto widest_strip_width = (pinned_count * HORIZONTAL_PINNED_TAB_WIDTH) + (unpinned_count * m_locked_tab_width.value_or(HORIZONTAL_TAB_MAX_WIDTH));
-    strip_width = max(strip_width, min(widest_strip_width, available_width));
-    auto unpinned_width = unpinned_count > 0 ? max(0.0, static_cast<qreal>(strip_width - (pinned_count * HORIZONTAL_PINNED_TAB_WIDTH)) / unpinned_count) : 0.0;
-
-    auto left = first_tab_rect.left() + HORIZONTAL_TAB_END_ROOM + (min(position, pinned_count) * HORIZONTAL_PINNED_TAB_WIDTH) + (max(0, position - pinned_count) * unpinned_width);
-    auto width = position < pinned_count ? HORIZONTAL_PINNED_TAB_WIDTH : unpinned_width;
-    // NB: The first and last places also take room for their feet at the ends of the tab bar.
-    if (position == 0) {
-        left -= HORIZONTAL_TAB_END_ROOM;
-        width += HORIZONTAL_TAB_END_ROOM;
-    }
-    if (position == count())
-        width += HORIZONTAL_TAB_END_ROOM;
-    return QRectF { left, static_cast<qreal>(first_tab_rect.top()), width, static_cast<qreal>(first_tab_rect.height()) }.toRect();
-}
-
 // Returns the index that a tab dropped at the given position ends up at.
 int TabBar::drop_slot_at(QPoint const& position) const
 {
@@ -1815,14 +2023,30 @@ int TabBar::drop_slot_at(QPoint const& position) const
         return 0;
 
     // A drag never moves a tab across the boundary between the pinned and unpinned tabs, so only the dragged tab's own
-    // group has slots for it. Of those, the slot is the one whose place is nearest.
+    // group has slots for it. Of those, the slot is the one whose place is nearest. A slot inside a collapsed tab group
+    // is none, as the tab would vanish into it.
     auto pinned_count = pinned_tab_count();
     auto dragging_pinned = dragging_pinned_tab();
-    auto nearest_slot = [](int first_slot, int last_slot, QPointF point, auto const& rect_for_slot) {
-        auto best_slot = first_slot;
+    auto dragged_index = dragged_tab_index();
+    auto is_inside_collapsed_group = [&](int slot) {
+        Vector<int> order;
+        for (int index = 0; index < count(); ++index) {
+            if (!dragged_index.has_value() || index != *dragged_index)
+                order.append(index);
+        }
+        if (slot <= 0 || slot >= static_cast<int>(order.size()))
+            return false;
+        auto before = tab_group_of(order[slot - 1]);
+        auto after = tab_group_of(order[slot]);
+        return before.has_value() && after.has_value() && before->id == after->id && before->collapsed;
+    };
+    auto nearest_slot = [&](int first_slot, int last_slot, QPointF point) {
+        auto best_slot = dragged_index.value_or(first_slot);
         auto best_distance = NumericLimits<qreal>::max();
         for (auto slot = first_slot; slot <= last_slot; ++slot) {
-            auto offset = QRectF(rect_for_slot(slot)).center() - point;
+            if (is_inside_collapsed_group(slot))
+                continue;
+            auto offset = QRectF(layout_for_slot(dragged_index, slot).moving_rect).center() - point;
             if (auto distance = QPointF::dotProduct(offset, offset); distance < best_distance) {
                 best_distance = distance;
                 best_slot = slot;
@@ -1831,7 +2055,7 @@ int TabBar::drop_slot_at(QPoint const& position) const
         return best_slot;
     };
 
-    if (auto dragged_index = dragged_tab_index(); dragged_index.has_value()) {
+    if (dragged_index.has_value()) {
         auto dragged_tab_rect = visual_tab_rect(*dragged_index);
         if (dragged_tab_rect.isEmpty())
             return *dragged_index;
@@ -1841,12 +2065,12 @@ int TabBar::drop_slot_at(QPoint const& position) const
         auto center = QRectF(QPointF(position - m_position_in_selected_tab_while_dragging), QSizeF(dragged_tab_rect.size())).center();
         auto first_slot = dragging_pinned ? 0 : pinned_count;
         auto last_slot = dragging_pinned ? pinned_count - 1 : count() - 1;
-        return nearest_slot(first_slot, last_slot, center, [this](int slot) { return visual_tab_rect(slot); });
+        return nearest_slot(first_slot, last_slot, center);
     }
 
     auto first_slot = dragging_pinned ? 0 : pinned_count;
     auto last_slot = dragging_pinned ? pinned_count : count();
-    return nearest_slot(first_slot, last_slot, QPointF(position), [this](int slot) { return incoming_drop_layout_rect(slot); });
+    return nearest_slot(first_slot, last_slot, QPointF(position));
 }
 
 // Returns the index to insert a tab dropped at the given position at. It counts the dragged tab in its old place, as
@@ -1915,25 +2139,28 @@ TabBar::DropPreview TabBar::drop_preview_for_slot(Optional<int> slot) const
         };
     };
 
-    // The tabs between the dragged tab and its drop slot move over by one place to fill the dragged tab's place.
-    if (auto dragged_index = dragged_tab_index(); dragged_index.has_value()) {
-        for (int index = *dragged_index + 1; index <= *slot; ++index)
-            move_to(index, visual_tab_rect(index - 1));
-        for (int index = *slot; index < *dragged_index; ++index)
-            move_to(index, visual_tab_rect(index + 1));
-        return preview;
+    // The tabs move to where they are once the dragged tab is at its slot, each with its tab group's chip before it.
+    auto dragged_index = dragged_tab_index();
+    auto layout = layout_for_slot(dragged_index, *slot);
+    for (int index = 0; index < count(); ++index) {
+        if (dragged_index.has_value() && index == *dragged_index)
+            continue;
+        move_to(index, layout.tab_rects[index]);
     }
+    if (dragged_index.has_value())
+        return preview;
 
-    // A tab dragged in from another window opens a gap at its slot.
-    for (int index = 0; index < count(); ++index)
-        move_to(index, incoming_drop_layout_rect(index < *slot ? index : index + 1));
+    // A tab dragged in from another window makes the strip grow to hold it.
     if (tab_layout() != TabLayout::Horizontal) {
         auto region = pinned_region();
         auto incoming_region = pinned_region_for(region.count + (dragging_pinned_tab() ? 1 : 0));
         preview.pinned_region_growth = incoming_region.height - region.height;
         preview.strip_growth = preview.pinned_region_growth + (dragging_pinned_tab() ? 0 : VERTICAL_TAB_HEIGHT);
     } else if (count() > 0) {
-        preview.strip_growth = max(0, incoming_drop_layout_rect(count()).right() - visual_tab_rect(count() - 1).right());
+        auto end = layout.moving_rect.right();
+        for (auto const& rect : layout.tab_rects)
+            end = max(end, rect.right());
+        preview.strip_growth = max(0, end - visual_tab_rect(count() - 1).right());
     }
     return preview;
 }
@@ -1989,7 +2216,7 @@ void TabBar::update_layout_animation()
     HashMap<Tab const*, HorizontalTabEndRoom> target_end_rooms;
     for (int index = 0; index < count(); ++index) {
         if (auto* tab = m_tab_widget->tab(index)) {
-            targets.set(tab, tabRect(index));
+            targets.set(tab, horizontal_layout_rect(index));
             target_end_rooms.set(tab, settled_horizontal_tab_end_room(index, count()));
         }
     }
@@ -2706,10 +2933,227 @@ bool TabBar::pinned_tabs_are_tiles() const
     return tab_layout() == TabLayout::Horizontal || (tab_layout() == TabLayout::VerticalExpanded && !m_pinned_tabs_in_rows);
 }
 
+Optional<TabGroup const&> TabBar::tab_group_of(int index) const
+{
+    auto* tab = m_tab_widget && index >= 0 && index < count() ? m_tab_widget->tab(index) : nullptr;
+    if (!tab || tab->is_pinned() || !tab->group_id().has_value())
+        return {};
+    return m_tab_widget->tab_group(*tab->group_id());
+}
+
+bool TabBar::is_tab_group_start(int index) const
+{
+    auto group = tab_group_of(index);
+    if (!group.has_value())
+        return false;
+    auto previous = tab_group_of(index - 1);
+    return !previous.has_value() || previous->id != group->id;
+}
+
+// The current tab never hides, so a collapsed group that holds it, for as long as it does, shows it.
+bool TabBar::is_hidden_in_collapsed_group(int index) const
+{
+    auto group = tab_group_of(index);
+    return group.has_value() && group->collapsed && index != currentIndex();
+}
+
+// A collapsed group's chip also tells how many tabs it holds.
+QString TabBar::tab_group_chip_text(TabGroup const& group) const
+{
+    if (!group.collapsed)
+        return group.title;
+    int tab_count = 0;
+    for (int index = 0; index < count(); ++index) {
+        if (auto other = tab_group_of(index); other.has_value() && other->id == group.id)
+            ++tab_count;
+    }
+    if (group.title.isEmpty())
+        return QString::number(tab_count);
+    return QString("%1 · %2").arg(group.title).arg(tab_count);
+}
+
+int TabBar::tab_group_leading_extent(int index) const
+{
+    if (!is_tab_group_start(index))
+        return 0;
+    if (tab_layout() == TabLayout::VerticalExpanded)
+        return VERTICAL_TAB_GROUP_HEADER_HEIGHT;
+    if (tab_layout() == TabLayout::VerticalCollapsed)
+        return COLLAPSED_VERTICAL_TAB_GROUP_HEADER_HEIGHT;
+
+    auto text = tab_group_chip_text(*tab_group_of(index));
+    auto chip_width = TAB_GROUP_CHIP_DOT_SIZE + (2 * TAB_GROUP_CHIP_MARGIN);
+    if (!text.isEmpty()) {
+        QFontMetrics metrics(tab_group_chip_font(font()));
+        // NB: A text is only drawn in full where it has a little more room than its advance, as Qt rounds when it elides.
+        chip_width = min(metrics.horizontalAdvance(text) + 2, TAB_GROUP_CHIP_MAX_TEXT_WIDTH) + (2 * TAB_GROUP_CHIP_PADDING);
+    }
+    return chip_width + (2 * TAB_GROUP_CHIP_MARGIN);
+}
+
+QRect TabBar::horizontal_layout_rect(int index) const
+{
+    auto rect = tabRect(index);
+    auto leading = tab_group_leading_extent(index);
+    if (leading > 0)
+        rect.setLeft(min(rect.left() + leading, rect.right() + 1));
+    return rect;
+}
+
+int TabBar::vertical_unpinned_offset(int index, int first_unpinned_index) const
+{
+    int offset = 0;
+    for (int other = first_unpinned_index; other < min(index, count()); ++other)
+        offset += tab_group_leading_extent(other) + (is_hidden_in_collapsed_group(other) ? 0 : VERTICAL_TAB_HEIGHT);
+    return offset;
+}
+
+int TabBar::vertical_unpinned_height(int first_unpinned_index) const
+{
+    return vertical_unpinned_offset(count(), first_unpinned_index);
+}
+
+QRect TabBar::tab_group_label_rect(int index) const
+{
+    if (!is_tab_group_start(index))
+        return {};
+    auto leading = tab_group_leading_extent(index);
+    auto body = shifted_tab_rect(index);
+    if (tab_layout() == TabLayout::Horizontal) {
+        auto chip_width = leading - (2 * TAB_GROUP_CHIP_MARGIN);
+        auto center_y = horizontal_tab_card_shape_rect(QRectF(body), horizontal_tab_end_room(index)).center().y();
+        return { body.left() - leading + TAB_GROUP_CHIP_MARGIN, qRound(center_y - (TAB_GROUP_CHIP_HEIGHT / 2.0)), chip_width, TAB_GROUP_CHIP_HEIGHT };
+    }
+    return { vertical_tabs_left(), body.top() - leading, vertical_bar_width(), leading };
+}
+
+QRect TabBar::tab_group_label_geometry(TabGroupId id) const
+{
+    for (int index = 0; index < count(); ++index) {
+        if (auto group = tab_group_of(index); group.has_value() && group->id == id && is_tab_group_start(index))
+            return tab_group_label_rect(index);
+    }
+    return {};
+}
+
+Optional<int> TabBar::tab_group_label_at(QPoint const& position) const
+{
+    auto dragged_index = dragged_tab_index();
+    for (int index = 0; index < count(); ++index) {
+        if (index == dragged_index || !is_tab_group_start(index))
+            continue;
+        auto rect = tab_group_label_rect(index);
+        // NB: A chip takes clicks from the full height of the strip, like the tabs beside it.
+        if (tab_layout() == TabLayout::Horizontal)
+            rect = QRect { rect.left() - TAB_GROUP_CHIP_MARGIN, 0, rect.width() + (2 * TAB_GROUP_CHIP_MARGIN), height() };
+        if (rect.contains(position))
+            return index;
+    }
+    return {};
+}
+
+TabBar::SlotLayout TabBar::layout_for_slot(Optional<int> moving, int slot) const
+{
+    SlotLayout layout;
+    layout.tab_rects.resize(count());
+    if (count() == 0)
+        return layout;
+
+    // The tabs in their new order, where -1 stands for the moving tab.
+    Vector<int> order;
+    for (int index = 0; index < count(); ++index) {
+        if (moving.has_value() && index == *moving)
+            continue;
+        order.append(index);
+    }
+    order.insert(static_cast<size_t>(clamp(slot, 0, static_cast<int>(order.size()))), -1);
+    auto moving_is_pinned = moving.has_value() ? (m_tab_widget && m_tab_widget->tab(*moving) && m_tab_widget->tab(*moving)->is_pinned()) : dragging_pinned_tab();
+    auto leading_of = [&](int index) { return index < 0 ? (moving.has_value() ? tab_group_leading_extent(*moving) : 0) : tab_group_leading_extent(index); };
+    auto hidden = [&](int index) { return index >= 0 && is_hidden_in_collapsed_group(index); };
+
+    if (tab_layout() != TabLayout::Horizontal) {
+        auto pinned_count = pinned_tab_count() + (!moving.has_value() && moving_is_pinned ? 1 : 0);
+        auto region = pinned_region_for(pinned_count);
+        auto y = VERTICAL_TAB_BAR_END_ROOM + region.height - m_scroll_offset;
+        for (size_t position = 0; position < order.size(); ++position) {
+            auto index = order[position];
+            QRect rect;
+            if (static_cast<int>(position) < region.count) {
+                rect = vertical_tab_rect(static_cast<int>(position), region);
+            } else {
+                y += leading_of(index);
+                auto row_height = hidden(index) ? 0 : VERTICAL_TAB_HEIGHT;
+                rect = { vertical_tabs_left(), y, vertical_bar_width(), row_height };
+                y += row_height;
+            }
+            if (index < 0)
+                layout.moving_rect = rect;
+            else
+                layout.tab_rects[index] = rect;
+        }
+        return layout;
+    }
+
+    // Each tab keeps its width, without the room for the feet at the ends of the strip, which goes to whichever tabs
+    // end up first and last.
+    auto first_rect = visual_tab_rect(0);
+    auto width_of = [&](int index) -> qreal {
+        if (index < 0) {
+            if (moving.has_value()) {
+                auto end_room = settled_horizontal_tab_end_room(*moving, count());
+                return max(0.0, visual_tab_rect(*moving).width() - end_room.left - end_room.right);
+            }
+            if (moving_is_pinned)
+                return HORIZONTAL_PINNED_TAB_WIDTH;
+            return m_locked_tab_width.value_or(horizontal_tab_share());
+        }
+        if (hidden(index))
+            return 0;
+        auto end_room = settled_horizontal_tab_end_room(index, count());
+        return max(0.0, visual_tab_rect(index).width() - end_room.left - end_room.right);
+    };
+
+    // A tab that comes in from elsewhere narrows the unpinned tabs once the strip can grow no further.
+    qreal fixed_width = 2 * HORIZONTAL_TAB_END_ROOM;
+    qreal unpinned_width = 0;
+    for (size_t position = 0; position < order.size(); ++position) {
+        auto index = order[position];
+        fixed_width += leading_of(index);
+        auto is_pinned = index < 0 ? moving_is_pinned : (m_tab_widget && m_tab_widget->tab(index) && m_tab_widget->tab(index)->is_pinned());
+        if (is_pinned)
+            fixed_width += width_of(index);
+        else
+            unpinned_width += width_of(index);
+    }
+    auto available_width = static_cast<qreal>(m_available_width > 0 ? m_available_width : width());
+    auto scale = 1.0;
+    if (!moving.has_value() && unpinned_width > 0 && fixed_width + unpinned_width > available_width)
+        scale = max(0.0, available_width - fixed_width) / unpinned_width;
+
+    auto x = static_cast<qreal>(tabRect(0).left() - m_scroll_offset);
+    for (size_t position = 0; position < order.size(); ++position) {
+        auto index = order[position];
+        x += leading_of(index);
+        auto is_pinned = index < 0 ? moving_is_pinned : (m_tab_widget && m_tab_widget->tab(index) && m_tab_widget->tab(index)->is_pinned());
+        auto width = width_of(index) * (is_pinned ? 1.0 : scale);
+        if (position == 0)
+            width += HORIZONTAL_TAB_END_ROOM;
+        if (position == order.size() - 1)
+            width += HORIZONTAL_TAB_END_ROOM;
+        QRect rect = QRectF { x, static_cast<qreal>(first_rect.top()), width, static_cast<qreal>(first_rect.height()) }.toRect();
+        if (index < 0)
+            layout.moving_rect = rect;
+        else
+            layout.tab_rects[index] = rect;
+        x += width;
+    }
+    return layout;
+}
+
 QRect TabBar::visual_tab_rect(int index) const
 {
     if (tab_layout() == TabLayout::Horizontal)
-        return tabRect(index).translated(-m_scroll_offset, 0).adjusted(0, HORIZONTAL_TAB_TOP_INSET, 0, 0);
+        return horizontal_layout_rect(index).translated(-m_scroll_offset, 0).adjusted(0, HORIZONTAL_TAB_TOP_INSET, 0, 0);
 
     if (index < 0 || index >= count())
         return {};
@@ -2731,8 +3175,9 @@ QRect TabBar::vertical_tab_rect(int index, PinnedRegion const& region) const
         return { mix(tile.left(), row_in_column.left()), mix(tile.top(), row_in_column.top()), mix(tile.width(), row_in_column.width()), VERTICAL_TAB_HEIGHT };
     }
 
-    auto unpinned_index = index - region.count;
-    return { vertical_tabs_left(), VERTICAL_TAB_BAR_END_ROOM + region.height + (unpinned_index * VERTICAL_TAB_HEIGHT) - m_scroll_offset, vertical_bar_width(), VERTICAL_TAB_HEIGHT };
+    // NB: A tab group's header row comes before its first tab, and a collapsed group's tabs take no room.
+    auto top = VERTICAL_TAB_BAR_END_ROOM + region.height + vertical_unpinned_offset(index, region.count) + tab_group_leading_extent(index) - m_scroll_offset;
+    return { vertical_tabs_left(), top, vertical_bar_width(), is_hidden_in_collapsed_group(index) ? 0 : VERTICAL_TAB_HEIGHT };
 }
 
 int TabBar::tab_index_at(QPoint const& position) const
@@ -2780,20 +3225,19 @@ int TabBar::tab_index_at(QPoint const& position) const
         return index < region.count ? index : -1;
     }
 
-    auto index = region.count + ((y - region.height + m_scroll_offset) / VERTICAL_TAB_HEIGHT);
-    if (index >= count())
-        return -1;
-
-    if (!visual_tab_rect(index).contains(position))
-        return -1;
-
-    return index;
+    // NB: Rows differ in height where tab groups have headers or are collapsed, so the row is found by where it is.
+    for (int index = region.count; index < count(); ++index) {
+        if (visual_tab_rect(index).contains(position))
+            return index;
+    }
+    return -1;
 }
 
 QSize TabBar::vertical_size_hint(int tab_count) const
 {
     auto region = pinned_region();
-    return { vertical_tab_width(m_available_width, tab_layout()), (2 * VERTICAL_TAB_BAR_END_ROOM) + region.height + (max(0, tab_count - region.count) * VERTICAL_TAB_HEIGHT) };
+    auto unpinned_height = tab_count == count() ? vertical_unpinned_height(region.count) : max(0, tab_count - region.count) * VERTICAL_TAB_HEIGHT;
+    return { vertical_tab_width(m_available_width, tab_layout()), (2 * VERTICAL_TAB_BAR_END_ROOM) + region.height + unpinned_height };
 }
 
 bool TabBar::vertical_tabs_are_on_right() const
@@ -2806,7 +3250,7 @@ int TabBar::max_scroll_offset() const
     if (tab_layout() == TabLayout::Horizontal)
         return count() > 0 ? max(0, tabRect(count() - 1).right() + 1 - width()) : 0;
     auto region = pinned_region();
-    return max(0, (2 * VERTICAL_TAB_BAR_END_ROOM) + region.height + ((count() - region.count) * VERTICAL_TAB_HEIGHT) - height());
+    return max(0, (2 * VERTICAL_TAB_BAR_END_ROOM) + region.height + vertical_unpinned_height(region.count) - height());
 }
 
 void TabBar::set_scroll_offset(int offset)
@@ -2843,10 +3287,13 @@ void TabBar::ensure_tab_visible(int index)
         return;
 
     // Where the tab sits in the part of the bar that scrolls.
+    // NB: A tab that starts a group comes into view with its group's header.
     auto tab_top = index < region.count
         ? (index / region.columns) * VERTICAL_TAB_HEIGHT
-        : region.height + ((index - region.count) * VERTICAL_TAB_HEIGHT) - region.fixed_height();
-    auto tab_bottom = tab_top + VERTICAL_TAB_HEIGHT;
+        : region.height + vertical_unpinned_offset(index, region.count) - region.fixed_height();
+    auto tab_bottom = index < region.count
+        ? tab_top + VERTICAL_TAB_HEIGHT
+        : tab_top + tab_group_leading_extent(index) + (is_hidden_in_collapsed_group(index) ? 0 : VERTICAL_TAB_HEIGHT);
     auto visible_height = height() - (2 * VERTICAL_TAB_BAR_END_ROOM) - region.fixed_height();
 
     if (tab_top < m_scroll_offset)
@@ -2906,6 +3353,17 @@ void TabBar::update_tab_button_geometry()
 
     auto dragged_index = dragged_tab_index();
 
+    // The tabs of a collapsed group show no buttons.
+    auto hide_buttons_of_hidden_tab = [&](int index) {
+        if (!is_hidden_in_collapsed_group(index))
+            return false;
+        for (auto* button : { static_cast<QWidget*>(tab_close_button(index)), static_cast<QWidget*>(tab_audio_button(index)), static_cast<QWidget*>(microphone_indicator(index)) }) {
+            if (button && button->isVisible())
+                button->setVisible(false);
+        }
+        return true;
+    };
+
     if (tab_layout() == TabLayout::Horizontal) {
         auto pinned_count = pinned_tab_count();
         // Buttons are widgets above the tab bar's painting, so the fade at a scrolling end can't cover them. They hide
@@ -2916,6 +3374,8 @@ void TabBar::update_tab_button_geometry()
             return button->x() >= visible_left && button->x() + button->width() <= visible_right;
         };
         for (int index = 0; index < count(); ++index) {
+            if (hide_buttons_of_hidden_tab(index))
+                continue;
             auto is_dragged = index == dragged_index;
             auto tab_rect = shifted_tab_rect(index);
             auto shape_rect = horizontal_tab_card_shape_rect(QRectF(tab_rect), horizontal_tab_end_room(index));
@@ -3094,6 +3554,8 @@ void TabBar::update_tab_button_geometry()
 
     auto region = pinned_region();
     for (int index = 0; index < count(); ++index) {
+        if (hide_buttons_of_hidden_tab(index))
+            continue;
         auto tab_rect = shifted_tab_rect(index);
         if (!tab_rect.isValid())
             continue;
@@ -3571,6 +4033,64 @@ void TabWidget::set_current_tab(Tab* widget)
 {
     if (auto index = m_stacked_widget->indexOf(widget); index >= 0)
         set_current_index(index);
+}
+
+Optional<TabGroup const&> TabWidget::tab_group(TabGroupId id) const
+{
+    if (auto group = m_tab_groups.find(id); group != m_tab_groups.end())
+        return group->value;
+    return {};
+}
+
+Optional<TabGroup&> TabWidget::mutable_tab_group(TabGroupId id)
+{
+    if (auto group = m_tab_groups.find(id); group != m_tab_groups.end())
+        return group->value;
+    return {};
+}
+
+TabGroup& TabWidget::create_tab_group(QString title, TabGroupColor color)
+{
+    while (m_tab_groups.contains(m_next_tab_group_id))
+        ++m_next_tab_group_id;
+    return create_tab_group_with_id(m_next_tab_group_id++, AK::move(title), color, false);
+}
+
+TabGroup& TabWidget::create_tab_group_with_id(TabGroupId id, QString title, TabGroupColor color, bool collapsed)
+{
+    m_tab_groups.set(id, TabGroup { .id = id, .title = AK::move(title), .color = color, .collapsed = collapsed });
+    if (id >= m_next_tab_group_id)
+        m_next_tab_group_id = id + 1;
+    return m_tab_groups.find(id)->value;
+}
+
+void TabWidget::remove_tab_group(TabGroupId id)
+{
+    m_tab_groups.remove(id);
+}
+
+void TabWidget::remove_tab_groups_without_tabs()
+{
+    auto groups_with_tabs = tab_groups_in_order();
+    m_tab_groups.remove_all_matching([&](auto id, auto const&) { return !groups_with_tabs.contains_slow(id); });
+}
+
+Vector<TabGroupId> TabWidget::tab_groups_in_order() const
+{
+    Vector<TabGroupId> groups;
+    for (int index = 0; index < count(); ++index) {
+        auto* tab = this->tab(index);
+        if (!tab || !tab->group_id().has_value() || groups.contains_slow(*tab->group_id()))
+            continue;
+        groups.append(*tab->group_id());
+    }
+    return groups;
+}
+
+void TabWidget::tab_groups_changed()
+{
+    m_tab_bar->refresh_tab_layout();
+    update_all_tabs_entries_soon();
 }
 
 int TabWidget::index_of(Tab* widget) const

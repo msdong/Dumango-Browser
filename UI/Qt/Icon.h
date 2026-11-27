@@ -56,6 +56,7 @@ enum class ChromeIcon {
     Hub,
     Image,
     Warning,
+    Lock,
     Pause,
     Feedback,
     ExternalLink,

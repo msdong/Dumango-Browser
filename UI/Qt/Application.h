@@ -107,6 +107,8 @@ public:
 
     // The windows and tabs of each kind of window, which this run keeps for the next one unless they are private.
     static SessionStore& session_store(WebView::IsPrivate);
+    // Runs a command of a WebDriver test on the browser's own interface, such as its tab strip.
+    Web::WebDriver::Response run_browser_ui_test_command(String const& window_handle, JsonValue const& payload);
 
     // Browsing history and the favicons it, the bookmarks and the open tabs show. Private windows keep no history.
     static WebView::HistoryStore& history_store() { return *s_the->m_history_store; }

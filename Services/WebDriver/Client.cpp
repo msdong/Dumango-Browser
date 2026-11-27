@@ -390,6 +390,16 @@ ResponsePromise Client::get_reader_view_state(Web::WebDriver::Parameters paramet
     return session->reader_view_state();
 }
 
+// Extension: POST /session/{session id}/ladybird/browser-ui-command
+// Drives a part of the browser's own interface, such as its tab strip, that no WebDriver command reaches.
+ResponsePromise Client::run_browser_ui_command(Web::WebDriver::Parameters parameters, JsonValue payload)
+{
+    dbgln_if(WEBDRIVER_DEBUG, "Handling POST /session/<session_id>/ladybird/browser-ui-command");
+    auto session = WEBDRIVER_TRY(find_session_with_ladybird_test_hooks(parameters));
+
+    return session->run_browser_ui_command(move(payload));
+}
+
 // 11.1 Get Window Handle, https://w3c.github.io/webdriver/#get-window-handle
 // GET /session/{session id}/window
 ResponsePromise Client::get_window_handle(Web::WebDriver::Parameters parameters, JsonValue)

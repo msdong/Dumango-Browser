@@ -30,6 +30,8 @@ static constexpr u32 SESSIONS_SCHEMA_UPGRADE_INSECURE_REQUESTS_VERSION = 9u;
 static constexpr u32 SESSIONS_SCHEMA_RESTART_VERSION = 10u;
 static constexpr u32 SESSIONS_SCHEMA_LOCAL_FILE_CONTENT_VERSION = 11u;
 static constexpr u32 SESSIONS_SCHEMA_LOCAL_FILE_ROOTS_VERSION = 12u;
+static constexpr u32 SESSIONS_SCHEMA_TAB_GROUPS_VERSION = 13u;
+static constexpr size_t MAX_TAB_GROUP_TITLE_BYTES = 256;
 
 // After this many unclean exits in a row, launch restore stops, so a session that crashes the browser doesn't restore
 // into the same crash every time.
@@ -314,9 +316,34 @@ ErrorOr<Database::MigrationOutcome> SessionStore::PersistedStorage::migrate_sche
                 ALTER TABLE SessionEntries ADD COLUMN local_file_root_scope INTEGER;
             )#"sv,
         },
+        {
+            .version = SESSIONS_SCHEMA_TAB_GROUPS_VERSION,
+            .sql = R"#(
+                ALTER TABLE SessionTabs ADD COLUMN group_key INTEGER;
+                ALTER TABLE SessionTabs ADD COLUMN group_title TEXT;
+                ALTER TABLE SessionTabs ADD COLUMN group_color INTEGER NOT NULL DEFAULT 0;
+                ALTER TABLE SessionTabs ADD COLUMN group_collapsed INTEGER NOT NULL DEFAULT 0;
+            )#"sv,
+        },
     });
 
     return database.migrate("Sessions"sv, migrations, mode);
+}
+
+// A group that can't be read leaves its tab outside any group, rather than losing the tab.
+static Optional<SessionTabGroup> read_tab_group(Database::ResultRow& row)
+{
+    auto key = row.read_optional_integer<i64>("group_key"sv);
+    if (key.is_error() || !key.value().has_value())
+        return {};
+    SessionTabGroup group { .key = *key.value(), .title = {}, .color = 0, .collapsed = false };
+    if (auto title = row.read_optional_text("group_title"sv, MAX_TAB_GROUP_TITLE_BYTES); !title.is_error() && title.value().has_value())
+        group.title = *title.value();
+    if (auto color = row.read_integer<i64>("group_color"sv); !color.is_error() && color.value() >= 0 && color.value() <= 255)
+        group.color = static_cast<u8>(color.value());
+    if (auto collapsed = row.read_integer<i64>("group_collapsed"sv); !collapsed.is_error())
+        group.collapsed = collapsed.value() != 0;
+    return group;
 }
 
 ErrorOr<Database::MigrationOutcome> SessionStore::migrate_schema(Database::Database& database, Database::MigrationMode mode)
@@ -333,7 +360,8 @@ ErrorOr<SessionStore::PersistedStorage> SessionStore::PersistedStorage::create(D
     statements.insert_session = TRY(database.prepare_statement("INSERT INTO Sessions (id, kind, closed_time, close_sequence, source_window_id, source_tab_index, origin, active_tab_index) VALUES (:id, :kind, :closed_time, :close_sequence, :source_window_id, :source_tab_index, :origin, :active_tab_index);"sv));
     statements.insert_tab = TRY(database.prepare_statement("INSERT INTO SessionTabs (id, session_id, tab_ordinal, active_url, current_used_step_index) VALUES (:id, :session_id, :tab_ordinal, :active_url, :current_used_step_index);"sv));
     statements.insert_tab_if_missing = TRY(database.prepare_statement("INSERT OR IGNORE INTO SessionTabs (id, session_id, tab_ordinal, active_url, current_used_step_index) VALUES (:id, :session_id, :tab_ordinal, :active_url, :current_used_step_index);"sv));
-    statements.update_tab_row = TRY(database.prepare_statement("UPDATE SessionTabs SET active_url = :active_url, current_used_step_index = :current_used_step_index, pinned = :pinned WHERE id = :id;"sv));
+    statements.update_tab_row = TRY(database.prepare_statement("UPDATE SessionTabs SET active_url = :active_url, current_used_step_index = :current_used_step_index, pinned = :pinned, group_key = :group_key, group_title = :group_title, group_color = :group_color, group_collapsed = :group_collapsed WHERE id = :id;"sv));
+    statements.update_tab_group = TRY(database.prepare_statement("UPDATE SessionTabs SET group_key = :group_key, group_title = :group_title, group_color = :group_color, group_collapsed = :group_collapsed WHERE id = :id;"sv));
     statements.update_tab_placement = TRY(database.prepare_statement("UPDATE SessionTabs SET session_id = :session_id, tab_ordinal = :tab_ordinal, pinned = :pinned WHERE id = :id;"sv));
     statements.update_tab_parent = TRY(database.prepare_statement("UPDATE SessionTabs SET session_id = :session_id, tab_ordinal = :tab_ordinal WHERE id = :id;"sv));
     statements.update_session_closed = TRY(database.prepare_statement("UPDATE Sessions SET kind = :kind, closed_time = :closed_time, close_sequence = :close_sequence, source_window_id = :source_window_id, source_tab_index = :source_tab_index, origin = :origin, active_tab_index = :active_tab_index, restore_at_launch = :restore_at_launch WHERE id = :id;"sv));
@@ -348,7 +376,7 @@ ErrorOr<SessionStore::PersistedStorage> SessionStore::PersistedStorage::create(D
     statements.select_max_tab_id = TRY(database.prepare_statement("SELECT MAX(id) AS maximum_id FROM SessionTabs;"sv));
     statements.select_max_close_sequence = TRY(database.prepare_statement("SELECT MAX(close_sequence) AS maximum_id FROM Sessions;"sv));
     statements.select_closed_sessions = TRY(database.prepare_statement("SELECT id, closed_time, close_sequence, source_window_id, source_tab_index, origin, active_tab_index, x, y, width, height, maximized FROM Sessions WHERE kind = :kind ORDER BY close_sequence DESC, closed_time DESC, id DESC LIMIT :max_units;"sv));
-    statements.select_session_tabs = TRY(database.prepare_statement("SELECT id, tab_ordinal, active_url, current_used_step_index, pinned FROM SessionTabs WHERE session_id = :session_id ORDER BY tab_ordinal;"sv));
+    statements.select_session_tabs = TRY(database.prepare_statement("SELECT id, tab_ordinal, active_url, current_used_step_index, pinned, group_key, group_title, group_color, group_collapsed FROM SessionTabs WHERE session_id = :session_id ORDER BY tab_ordinal;"sv));
     statements.select_max_activation_sequence = TRY(database.prepare_statement("SELECT MAX(activation_sequence) AS maximum_id FROM Sessions;"sv));
     statements.update_session_geometry = TRY(database.prepare_statement("UPDATE Sessions SET x = :x, y = :y, width = :width, height = :height, maximized = :maximized WHERE id = :id;"sv));
     statements.select_open_sessions = TRY(database.prepare_statement("SELECT id, active_tab_index, activation_sequence, x, y, width, height, maximized FROM Sessions WHERE kind = :open_window_kind ORDER BY activation_sequence, id;"sv));
@@ -464,6 +492,15 @@ bool SessionStore::TransientStorage::set_tab_pinned(SessionTabId tab_id, bool pi
     // The pin goes out with the window's tab order, which pinning changes too.
     if (auto window = m_windows.find(tab->value.window_id); window != m_windows.end())
         window->value.metadata_dirty = true;
+    return true;
+}
+
+bool SessionStore::TransientStorage::set_tab_group(SessionTabId tab_id, Optional<SessionTabGroup> group)
+{
+    auto tab = m_tabs.find(tab_id);
+    if (tab == m_tabs.end() || tab->value.group == group)
+        return false;
+    tab->value.group = move(group);
     return true;
 }
 
@@ -671,6 +708,24 @@ static String persistable_active_url(URL::URL const& url)
     return URL::about_blank().serialize();
 }
 
+// A tab outside any group has no key, which is what tells it apart.
+template<typename Bind>
+static ErrorOr<void> bind_tab_group(Bind& bind, Optional<SessionTabGroup> const& group)
+{
+    if (group.has_value()) {
+        TRY(bind("group_key"sv, group->key));
+        TRY(bind("group_title"sv, group->title));
+        TRY(bind("group_color"sv, i64 { group->color }));
+        TRY(bind("group_collapsed"sv, i64 { group->collapsed ? 1 : 0 }));
+    } else {
+        TRY(bind("group_key"sv, Optional<i64> {}));
+        TRY(bind("group_title"sv, Optional<String> {}));
+        TRY(bind("group_color"sv, i64 { 0 }));
+        TRY(bind("group_collapsed"sv, i64 { 0 }));
+    }
+    return {};
+}
+
 ErrorOr<void> SessionStore::PersistedStorage::apply_tab_row_write(TabWrite const& write)
 {
     switch (write.snapshot_disposition) {
@@ -689,7 +744,18 @@ ErrorOr<void> SessionStore::PersistedStorage::apply_tab_row_write(TabWrite const
         TRY(bind("active_url"sv, persistable_active_url(write.url)));
         TRY(bind("current_used_step_index"sv, write.current_used_step_index));
         TRY(bind("pinned"sv, i64 { write.pinned ? 1 : 0 }));
+        TRY(bind_tab_group(bind, write.group));
         TRY(bind("id"sv, write.id));
+        return {};
+    }));
+    return {};
+}
+
+ErrorOr<void> SessionStore::PersistedStorage::write_tab_group(SessionTabId tab_id, Optional<SessionTabGroup> const& group)
+{
+    TRY(database->try_execute_bound_statement(statements.update_tab_group, [&](auto& bind) -> ErrorOr<void> {
+        TRY(bind_tab_group(bind, group));
+        TRY(bind("id"sv, tab_id));
         return {};
     }));
     return {};
@@ -956,6 +1022,7 @@ ErrorOr<Vector<SessionStore::RecoveredTab>> SessionStore::PersistedStorage::read
                     .url = url.release_value(),
                     .current_used_step_index = TRY(row.read_integer<size_t>("current_used_step_index"sv)),
                     .pinned = TRY(row.read_integer<i64>("pinned"sv)) != 0,
+                    .group = read_tab_group(row),
                 };
             }();
             if (tab.is_error())
@@ -1592,9 +1659,9 @@ ErrorOr<void> SessionStore::run_startup_recovery(UnixDateTime recovered_at, Sess
         m_transient_storage.open_window(window.id);
         RestoredSessionWindow restored { .window_id = window.id, .tabs = {}, .active_tab_index = window.active_tab_index, .geometry = window.geometry };
         for (auto& tab : window.tabs) {
-            restored.tabs.append({ .tab_id = tab.id, .url = tab.url, .pinned = tab.pinned });
+            restored.tabs.append({ .tab_id = tab.id, .url = tab.url, .pinned = tab.pinned, .group = tab.group });
             (void)m_transient_storage.open_tab(window.id, tab.id,
-                OpenTab { .window_id = window.id, .url = move(tab.url), .current_used_step_index = tab.current_used_step_index, .history = {}, .dirty = false, .pinned = tab.pinned });
+                OpenTab { .window_id = window.id, .url = move(tab.url), .current_used_step_index = tab.current_used_step_index, .history = {}, .dirty = false, .pinned = tab.pinned, .group = move(tab.group) });
         }
         if (auto active_tab_index = index_as_size(window.active_tab_index); active_tab_index.has_value() && *active_tab_index < restored.tabs.size())
             m_transient_storage.set_active_tab(restored.tabs[*active_tab_index].tab_id);
@@ -1676,6 +1743,7 @@ SessionStore::TabWrite SessionStore::tab_write_for(SessionTabId tab_id, OpenTab 
         .snapshot_disposition = SnapshotDisposition::Preserve,
         .snapshot = nullptr,
         .pinned = tab.pinned,
+        .group = tab.group,
     };
     if (tab.dirty) {
         if (is_storable(tab.history)) {
@@ -1834,13 +1902,15 @@ ErrorOr<SessionTabId> SessionStore::tab_opened(TabOpened opened)
                 .current_used_step_index = 0,
                 .snapshot_disposition = SnapshotDisposition::Preserve,
                 .snapshot = nullptr,
+                .pinned = false,
+                .group = {},
             },
             .window = move(metadata),
         }));
     }
 
     (void)m_transient_storage.open_tab(resolved_window_id, tab_id,
-        OpenTab { .window_id = resolved_window_id, .url = move(opened.initial_url), .current_used_step_index = 0, .history = {}, .dirty = false }, insert_at);
+        OpenTab { .window_id = resolved_window_id, .url = move(opened.initial_url), .current_used_step_index = 0, .history = {}, .dirty = false, .pinned = false, .group = {} }, insert_at);
     if (opened.is_active == IsActive::Yes)
         m_transient_storage.set_active_tab(tab_id);
     if (m_persisted_storage.has_value())
@@ -1877,6 +1947,17 @@ ErrorOr<void> SessionStore::tab_pinned_changed(SessionTabId tab_id, bool pinned)
     if (!m_transient_storage.set_tab_pinned(tab_id, pinned))
         return {};
     return drain_window_metadata();
+}
+
+ErrorOr<void> SessionStore::tab_group_changed(SessionTabId tab_id, Optional<SessionTabGroup> group)
+{
+    auto group_to_write = group;
+    if (!m_transient_storage.set_tab_group(tab_id, move(group)))
+        return {};
+    // NB: A tab whose row isn't written yet gets its group with the row, as every write of a tab's row carries it.
+    if (m_persisted_storage.has_value())
+        TRY(m_persisted_storage->write_tab_group(tab_id, group_to_write));
+    return {};
 }
 
 void SessionStore::tab_moved(TabMoved moved)

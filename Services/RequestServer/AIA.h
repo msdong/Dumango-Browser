@@ -14,6 +14,7 @@
 #include <AK/Span.h>
 #include <AK/Vector.h>
 #include <LibCrypto/OpenSSL.h>
+#include <LibRequests/CertificateSummary.h>
 #include <LibTLS/OpenSSLForward.h>
 #include <RequestServer/IsPrivate.h>
 
@@ -43,6 +44,10 @@ public:
     bool checks_host_name { false };
 
     Optional<ByteString> rejected_self_signed_certificate_fingerprint;
+
+    // The certificate of the last handshake that verified, for the browser to show. A reused connection makes no
+    // handshake, so a request over one has none.
+    Optional<Requests::CertificateSummary> verified_certificate;
 };
 
 // Accept self-signed certificates with user exceptions; otherwise record the rejected fingerprint in the collector.
@@ -50,6 +55,9 @@ public:
 // During verification, any cert whose issuer we can't find locally or in the fetched-intermediate cache has its
 // caIssuers URLs appended to collector.pending_urls (skipping ones already attempted or recently known dead).
 void apply_aia_verification(SSL_CTX* ssl_context, AIACollector& collector);
+
+// Tells the browser of the certificate the collector's last handshake verified, unless it was told of it already.
+void report_verified_certificate(AIACollector&);
 
 // Returns true if the body yielded a certificate.
 bool add_fetched_aia_intermediates(ReadonlyBytes body, ReadonlySpan<NonnullRefPtr<AIACollector>> collectors);

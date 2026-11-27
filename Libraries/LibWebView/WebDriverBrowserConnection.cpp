@@ -194,6 +194,18 @@ void WebDriverBrowserConnection::get_reader_view_state(u64 command_id, String wi
     async_command_complete(command_id, JsonValue { move(result) });
 }
 
+void WebDriverBrowserConnection::run_browser_ui_command(u64 command_id, String window_handle, JsonValue payload)
+{
+    if (!ViewImplementation::find_view_by_handle(window_handle).has_value()) {
+        async_command_complete(command_id, Web::WebDriver::Error::from_code(Web::WebDriver::ErrorCode::NoSuchWindow, "Window not found"sv));
+        return;
+    }
+    Application::the().run_browser_ui_test_command(window_handle, move(payload), [weak_this = make_weak_ptr<WebDriverBrowserConnection>(), command_id](Web::WebDriver::Response response) {
+        if (auto strong_this = weak_this.strong_ref())
+            strong_this->async_command_complete(command_id, move(response));
+    });
+}
+
 void WebDriverBrowserConnection::run_content_command(u64 command_id, String window_handle, Web::WebDriver::SessionBrowsingContext browsing_context, String name, JsonValue payload, Vector<String> arguments)
 {
     auto view = ViewImplementation::find_view_by_handle(window_handle);

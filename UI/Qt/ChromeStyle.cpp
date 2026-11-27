@@ -1730,6 +1730,10 @@ QFrame#LadybirdSiteSettingsPopover QLabel#LadybirdSiteSettingsSecurity {{
     font-size: 12px;
 }}
 
+QFrame#LadybirdSiteSettingsPopover QLabel#LadybirdSiteSettingsSecurity[secure="true"] {{
+    color: {3};
+}}
+
 QFrame#LadybirdPopoverSeparator {{
     background: {4};
     border: 0;

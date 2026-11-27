@@ -16,6 +16,7 @@
 #include <QMenu>
 #include <QPushButton>
 #include <QSignalBlocker>
+#include <QStyle>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -171,11 +172,72 @@ SiteSettingsPopover::SiteSettingsPopover(QWidget* parent, WebView::Settings& set
     m_security_label = new QLabel(m_site_page);
     m_security_label->setObjectName("LadybirdSiteSettingsSecurity");
     m_security_label->setTextFormat(Qt::PlainText);
+    // NB: What the user decided about the site makes the line long, so it goes on to a second one.
+    m_security_label->setWordWrap(true);
     heading_text->addWidget(m_security_label);
     heading->addLayout(heading_text, 1);
     layout->addLayout(heading);
 
     add_separator(*m_site_page, *layout, 12, 6);
+
+    // How the connection to the site is secured: the certificate of a secure one, which leads on to its details, and
+    // whether the user trusts a site that nothing else vouches for.
+    m_security_section = new QWidget(m_site_page);
+    auto* security_layout = new QVBoxLayout(m_security_section);
+    security_layout->setContentsMargins(0, 0, 0, 0);
+    security_layout->setSpacing(0);
+
+    m_certificate_row = new QPushButton(m_security_section);
+    m_certificate_row->setObjectName("LadybirdPopoverRow");
+    m_certificate_row->setFixedHeight(ROW_HEIGHT);
+    m_certificate_row->setAttribute(Qt::WA_LayoutUsesWidgetRect);
+    auto* certificate_row_layout = new QHBoxLayout(m_certificate_row);
+    certificate_row_layout->setContentsMargins(10, 0, 10, 0);
+    certificate_row_layout->setSpacing(10);
+    m_certificate_icon = create_icon(*m_certificate_row);
+    m_certificate_icon->setAttribute(Qt::WA_TransparentForMouseEvents);
+    certificate_row_layout->addWidget(m_certificate_icon);
+    m_certificate_label = new QLabel(m_certificate_row);
+    m_certificate_label->setAttribute(Qt::WA_TransparentForMouseEvents);
+    certificate_row_layout->addWidget(m_certificate_label, 1);
+    m_certificate_chevron = new QLabel(m_certificate_row);
+    m_certificate_chevron->setFixedSize(12, 12);
+    m_certificate_chevron->setAttribute(Qt::WA_TransparentForMouseEvents);
+    certificate_row_layout->addWidget(m_certificate_chevron);
+    QObject::connect(m_certificate_row, &QPushButton::clicked, this, [this] {
+        close();
+        if (on_show_certificate)
+            on_show_certificate();
+    });
+    security_layout->addWidget(m_certificate_row);
+
+    m_trust_row = new QWidget(m_security_section);
+    auto* trust_row_layout = new QHBoxLayout(m_trust_row);
+    trust_row_layout->setContentsMargins(10, 0, 10, 0);
+    trust_row_layout->setSpacing(10);
+    m_trust_icon = create_icon(*m_trust_row);
+    trust_row_layout->addWidget(m_trust_icon);
+    m_trust_label = new QLabel(m_trust_row);
+    m_trust_label->setFixedHeight(ROW_HEIGHT);
+    trust_row_layout->addWidget(m_trust_label, 1);
+    m_trust_switch = new PopoverSwitch(m_trust_row);
+    QObject::connect(m_trust_switch, &QCheckBox::toggled, this, [this](bool trusted) {
+        if (m_is_private || m_site_key.is_empty())
+            return;
+        if (!m_is_secure) {
+            m_settings.set_insecure_site_trusted(m_site_key, trusted);
+        } else if (m_certificate.has_value() && m_certificate->trusted_by_exception) {
+            Optional<String> fingerprint;
+            if (trusted)
+                fingerprint = MUST(String::from_byte_string(m_certificate->fingerprint));
+            m_settings.set_permanently_trusted_certificate(m_site_key, AK::move(fingerprint));
+        }
+    });
+    trust_row_layout->addWidget(m_trust_switch);
+    security_layout->addWidget(m_trust_row);
+
+    add_separator(*m_security_section, *security_layout, 6, 6);
+    layout->addWidget(m_security_section);
 
     // The permissions the user decided for the site, or the page asked for. The rows are made for each site shown.
     m_permission_rows = new QWidget(m_site_page);
@@ -438,9 +500,11 @@ void SiteSettingsPopover::set_site(Site site)
     m_is_private = site.is_private;
     content_settings_changed();
     m_host_label->setText(qstring_from_ak_string(site.origin.host().serialize()));
-    // A secure connection is the norm, so only an insecure one is mentioned.
-    m_security_label->setText("Verbindung ist nicht sicher");
-    m_security_label->setVisible(site.origin.scheme() != "https"sv);
+    m_is_secure = site.origin.scheme() == "https"sv;
+    auto port = site.origin.port();
+    m_site_key = WebView::Settings::site_key(site.origin.host().serialize(), port.has_value() ? *port : (m_is_secure ? 443 : 80));
+    m_certificate = AK::move(site.certificate);
+    update_security();
 
     m_favicon->setPixmap(heading_favicon_pixmap(site.favicon, devicePixelRatioF()));
 
@@ -603,6 +667,77 @@ void SiteSettingsPopover::content_settings_changed()
     m_force_dark_switch->setChecked(m_settings.force_dark_for_host(m_host));
     m_force_dark_switch->setEnabled(!m_is_private && !m_host.is_empty());
     update_reset_link();
+    update_security();
+}
+
+SiteSettingsPopover::SecurityState SiteSettingsPopover::security_state() const
+{
+    SecurityState state;
+    state.heading = m_security_label->text();
+    if (m_security_section->isVisibleTo(m_site_page) && m_certificate_row->isVisibleTo(m_security_section))
+        state.certificate_row = m_certificate_label->text();
+    if (m_security_section->isVisibleTo(m_site_page) && m_trust_row->isVisibleTo(m_security_section)) {
+        state.trust_row = m_trust_label->text();
+        state.trusted = m_trust_switch->isChecked();
+    }
+    return state;
+}
+
+void SiteSettingsPopover::set_site_trusted_for_testing(bool trusted)
+{
+    if (m_trust_switch->isChecked() != trusted)
+        m_trust_switch->click();
+}
+
+// The heading says how the connection is secured. A site that nothing vouches for may be trusted by the user, for good:
+// a site without encryption, such as a device on the local network, or the certificate the user accepted for a site.
+void SiteSettingsPopover::update_security()
+{
+    if (!m_security_label)
+        return;
+
+    auto trusted_insecure = !m_is_secure && m_settings.is_insecure_site_trusted(m_site_key);
+    auto accepted_certificate = m_is_secure && m_certificate.has_value() && m_certificate->trusted_by_exception;
+    auto permanently_trusted = accepted_certificate && m_settings.permanently_trusted_certificate(m_site_key) == MUST(String::from_byte_string(m_certificate->fingerprint));
+
+    QString security;
+    if (!m_is_secure)
+        security = trusted_insecure ? QStringLiteral("Unverschlüsselt · als vertrauenswürdig markiert") : QStringLiteral("Verbindung ist nicht sicher");
+    else if (accepted_certificate)
+        security = QStringLiteral("Verschlüsselt · Zertifikat von dir akzeptiert");
+    else
+        security = QStringLiteral("Verbindung ist sicher");
+    m_security_label->setText(security);
+    auto shows_warning = !m_is_secure && !trusted_insecure;
+    if (m_security_label->property("secure").toBool() == shows_warning) {
+        m_security_label->setProperty("secure", !shows_warning);
+        m_security_label->style()->unpolish(m_security_label);
+        m_security_label->style()->polish(m_security_label);
+    }
+
+    // NB: A page loaded from the cache after the browser started again comes without the certificate.
+    m_certificate_row->setVisible(m_is_secure && m_certificate.has_value());
+    m_certificate_label->setText(accepted_certificate ? QStringLiteral("Zertifikat von dir akzeptiert") : QStringLiteral("Zertifikat ist gültig"));
+    m_certificate_row->setAccessibleName(QStringLiteral("Zertifikat anzeigen"));
+
+    // A private window keeps nothing after it closes, so it marks nothing for good.
+    auto offers_trust = !m_is_private && !m_site_key.is_empty() && (!m_is_secure || accepted_certificate);
+    m_trust_row->setVisible(offers_trust);
+    if (offers_trust) {
+        m_trust_label->setText(m_is_secure ? QStringLiteral("Zertifikat dauerhaft vertrauen") : QStringLiteral("Als vertrauenswürdig markieren"));
+        m_trust_switch->setAccessibleName(m_is_secure
+                ? QStringLiteral("Dem Zertifikat dieser Website auch nach einem Neustart vertrauen")
+                : QStringLiteral("Diese unverschlüsselte Website dauerhaft als vertrauenswürdig markieren"));
+        m_trust_switch->setToolTip(m_is_secure
+                ? QStringLiteral("Ohne diese Einstellung gilt das akzeptierte Zertifikat nur bis zum Beenden des Browsers")
+                : QStringLiteral("Die Warnung „Nicht sicher“ erscheint für diese Website nicht mehr. Die Verbindung bleibt unverschlüsselt."));
+        QSignalBlocker blocker(m_trust_switch);
+        m_trust_switch->setChecked(m_is_secure ? permanently_trusted : trusted_insecure);
+    }
+    m_security_section->setVisible(m_certificate_row->isVisibleTo(m_security_section) || offers_trust);
+    update_icons();
+    if (isVisible())
+        fit_to_page();
 }
 
 void SiteSettingsPopover::update_autoplay()
@@ -644,6 +779,11 @@ void SiteSettingsPopover::update_icons()
     m_content_blocking_icon->setPixmap(create_chrome_icon(ChromeIcon::ContentBlocking, panel.body).pixmap(QSize(16, 16), devicePixelRatioF()));
     m_blocked_row_chevron->setPixmap(create_chrome_icon(ChromeIcon::Forward, panel.muted).pixmap(QSize(12, 12), devicePixelRatioF()));
     m_back_button->setIcon(create_chrome_icon(ChromeIcon::Back, panel.body));
+    if (m_certificate_icon) {
+        m_certificate_icon->setPixmap(create_chrome_icon(ChromeIcon::Lock, panel.body).pixmap(QSize(16, 16), devicePixelRatioF()));
+        m_certificate_chevron->setPixmap(create_chrome_icon(ChromeIcon::Forward, panel.muted).pixmap(QSize(12, 12), devicePixelRatioF()));
+        m_trust_icon->setPixmap(create_chrome_icon(ChromeIcon::CheckCircle, panel.body).pixmap(QSize(16, 16), devicePixelRatioF()));
+    }
 }
 
 }

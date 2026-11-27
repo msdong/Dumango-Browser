@@ -9,8 +9,10 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/AnyOf.h>
 #include <AK/Platform.h>
 #include <AK/StdLibExtras.h>
+#include <AK/TemporaryChange.h>
 #include <AK/TypeCasts.h>
 #include <LibCore/BrowserVersion.h>
 #include <LibCore/EventLoop.h>
@@ -36,6 +38,7 @@
 #    include <UI/Qt/MacWindow.h>
 #endif
 #include <UI/Qt/TabBar.h>
+#include <UI/Qt/TabGroupEditor.h>
 #include <UI/Qt/Theme.h>
 #include <UI/Qt/WebContentView.h>
 #include <UI/Qt/WindowControlButton.h>
@@ -413,6 +416,12 @@ BrowserWindow::BrowserWindow(Vector<URL::URL> const& initial_urls, IsPopupWindow
         if (tab)
             update_window_title(tab->title());
 
+        // A tab that becomes current shows its collapsed group again, as it would be hidden in it otherwise.
+        if (tab && tab->group_id().has_value()) {
+            if (auto group = m_tabs_container->tab_group(*tab->group_id()); group.has_value() && group->collapsed)
+                set_tab_group_collapsed(group->id, false);
+        }
+
         auto focus_was_in_location_edit = focus_is_in_location_edit_of(*this);
         set_current_tab(tab);
         if (tab) {
@@ -428,8 +437,10 @@ BrowserWindow::BrowserWindow(Vector<URL::URL> const& initial_urls, IsPopupWindow
         fullscreen_mode().exit(FullscreenMode::ExitInitiatedBy::UI);
     });
     QObject::connect(m_tabs_container, &TabWidget::tab_close_requested, this, &BrowserWindow::request_to_close_tab);
-    QObject::connect(m_tabs_container->tab_bar(), &QTabBar::tabMoved, this, [this](int, int) {
+    QObject::connect(m_tabs_container->tab_bar(), &QTabBar::tabMoved, this, [this](int, int to) {
         sync_session_tab_order();
+        if (auto* moved_tab = m_tabs_container->tab(to))
+            update_tab_group_after_move(*moved_tab);
     });
 
     if (hub_view_id.has_value()) {
@@ -750,6 +761,7 @@ void BrowserWindow::restore_tabs(Vector<RestoredSessionTab> const& tabs, i64 act
         if (i != active_index)
             create_restored_tab(tabs[i], static_cast<int>(i), !tabs[i].pinned);
     }
+    restore_tab_groups(tabs);
 }
 
 SessionStore& BrowserWindow::session() const
@@ -871,6 +883,16 @@ Tab& BrowserWindow::create_new_tab(Web::HTML::ActivateTab activate_tab, TabLocat
     }
     // A new tab is unpinned, so it never lands inside the pinned group.
     m_tabs_container->insert_tab(constrain_insertion_index(insertion_index, false), tab, "Neuer Tab");
+    // A tab opened from a grouped tab, right after it, joins that tab's group. Any other new tab joins a group only
+    // when it opens among that group's tabs.
+    if (auto new_index = m_tabs_container->index_of(tab); new_index > 0 && (location.kind() == TabLocation::Kind::AfterCurrentTab || location.kind() == TabLocation::Kind::AfterTab)) {
+        if (auto left_group = m_tabs_container->tab(new_index - 1)->group_id(); left_group.has_value()) {
+            tab->set_group_id(left_group);
+            if (auto group = m_tabs_container->mutable_tab_group(*left_group); group.has_value())
+                group->collapsed = false;
+            m_tabs_container->tab_groups_changed();
+        }
+    }
 
     if (activate_tab == Web::HTML::ActivateTab::Yes)
         m_tabs_container->set_current_tab(tab);
@@ -878,6 +900,15 @@ Tab& BrowserWindow::create_new_tab(Web::HTML::ActivateTab activate_tab, TabLocat
         m_background_tabs_from_current_tab.append(tab);
 
     initialize_tab(tab);
+
+    // NB: The tab has its session row only now, so its group is recorded now.
+    if (auto group_id = tab->group_id(); group_id.has_value()) {
+        tab->set_group_id({});
+        set_tab_group_of(*tab, group_id);
+        tab_group_changed(*group_id);
+    } else {
+        update_tab_group_after_move(*tab);
+    }
 
     return *tab;
 }
@@ -958,8 +989,11 @@ void BrowserWindow::adopt_tab(Tab& tab, int index)
 {
     cancel_window_close_preflight();
 
-    // A tab keeps its pin in its new window, inside that window's matching group.
+    // A tab keeps its pin in its new window, inside that window's matching group. Its tab group stays behind, as groups
+    // belong to a window, but it joins one of this window's if it lands among that group's tabs.
     index = constrain_insertion_index(index, tab.is_pinned());
+    auto had_group = tab.group_id().has_value();
+    tab.set_group_id({});
 
     tab.set_window(*this);
     m_tabs_container->insert_tab(index, &tab, "Neuer Tab");
@@ -993,6 +1027,12 @@ void BrowserWindow::adopt_tab(Tab& tab, int index)
         tab.view().set_display_metadata(m_screen_observer->display_id(), m_screen_observer->refresh_rate(), m_screen_observer->screen_shows_high_dynamic_range());
     }
 
+    if (had_group) {
+        if (auto session_tab_id = tab.session_tab_id(); session_tab_id.has_value())
+            (void)session().tab_group_changed(*session_tab_id, {});
+    }
+    update_tab_group_after_move(tab);
+
     m_tabs_container->set_current_tab(&tab);
 }
 
@@ -1024,6 +1064,8 @@ void BrowserWindow::move_tab_to_window(int index, BrowserWindow& target_window, 
 
     target_window.adopt_tab(*tab, target_index);
     sync_session_tab_order();
+    remove_empty_tab_groups();
+    m_tabs_container->tab_groups_changed();
 
     if (m_tabs_container->count() == 0)
         close();
@@ -1283,9 +1325,11 @@ int BrowserWindow::constrain_insertion_index(int index, bool pinned) const
 
 void BrowserWindow::pin_tab(Tab& tab, Optional<int> pinned_index)
 {
-    auto index = tab_index(&tab);
-    if (index < 0 || tab.is_pinned())
+    if (tab_index(&tab) < 0 || tab.is_pinned())
         return;
+    // A pinned tab belongs to no group.
+    remove_tab_from_group(tab);
+    auto index = tab_index(&tab);
 
     auto pinned_count = pinned_tab_count();
     auto destination = clamp(pinned_index.value_or(pinned_count), 0, pinned_count);
@@ -1317,6 +1361,280 @@ void BrowserWindow::pinned_state_changed(Tab& tab)
     }
     update_tab_close_button(tab);
     m_tabs_container->update_tab_layout();
+}
+
+// A new group takes the first color that no other group of the window has, in the order the editor offers them, but
+// grey, which comes last.
+static TabGroupColor color_for_new_tab_group(TabWidget const& tabs)
+{
+    static constexpr Array order { TabGroupColor::Blue, TabGroupColor::Red, TabGroupColor::Yellow, TabGroupColor::Green, TabGroupColor::Pink, TabGroupColor::Purple, TabGroupColor::Cyan, TabGroupColor::Orange, TabGroupColor::Grey };
+    auto groups = tabs.tab_groups_in_order();
+    for (auto color : order) {
+        auto is_used = any_of(groups, [&](auto id) {
+            auto group = tabs.tab_group(id);
+            return group.has_value() && group->color == color;
+        });
+        if (!is_used)
+            return color;
+    }
+    return order[groups.size() % order.size()];
+}
+
+static Optional<SessionTabGroup> session_tab_group(TabWidget const& tabs, Optional<TabGroupId> id)
+{
+    if (!id.has_value())
+        return {};
+    auto group = tabs.tab_group(*id);
+    if (!group.has_value())
+        return {};
+    return SessionTabGroup {
+        .key = static_cast<i64>(group->id),
+        .title = ak_string_from_qstring(group->title),
+        .color = static_cast<u8>(group->color),
+        .collapsed = group->collapsed,
+    };
+}
+
+Vector<Tab*> BrowserWindow::tabs_in_group(TabGroupId id) const
+{
+    Vector<Tab*> tabs;
+    for (int index = 0; index < m_tabs_container->count(); ++index) {
+        if (auto* tab = m_tabs_container->tab(index); tab && tab->group_id() == id)
+            tabs.append(tab);
+    }
+    return tabs;
+}
+
+void BrowserWindow::set_tab_group_of(Tab& tab, Optional<TabGroupId> id)
+{
+    if (tab.group_id() == id)
+        return;
+    tab.set_group_id(id);
+    if (auto session_tab_id = tab.session_tab_id(); session_tab_id.has_value()) {
+        if (auto result = session().tab_group_changed(*session_tab_id, session_tab_group(*m_tabs_container, id)); result.is_error())
+            dbgln("Unable to record the tab's group in the session store: {}", result.error());
+    }
+}
+
+// A group's name, color or being collapsed is kept with each of its tabs.
+void BrowserWindow::tab_group_changed(TabGroupId id)
+{
+    auto group = session_tab_group(*m_tabs_container, id);
+    for (auto* tab : tabs_in_group(id)) {
+        if (auto session_tab_id = tab->session_tab_id(); session_tab_id.has_value()) {
+            if (auto result = session().tab_group_changed(*session_tab_id, group); result.is_error())
+                dbgln("Unable to record the tab group in the session store: {}", result.error());
+        }
+    }
+    m_tabs_container->tab_groups_changed();
+}
+
+void BrowserWindow::remove_empty_tab_groups()
+{
+    m_tabs_container->remove_tab_groups_without_tabs();
+}
+
+// Moves the tab to the end of the group's tabs, so it sits beside them once it joins or leaves the group.
+void BrowserWindow::move_tab_beside_group(Tab& tab, TabGroupId id)
+{
+    auto members = tabs_in_group(id);
+    members.remove_all_matching([&](auto* member) { return member == &tab; });
+    if (members.is_empty())
+        return;
+    auto index = tab_index(&tab);
+    auto last_index = tab_index(members.last());
+    auto destination = index < last_index ? last_index : last_index + 1;
+    if (destination == index)
+        return;
+    TemporaryChange arranging { m_arranging_tab_groups, true };
+    m_tabs_container->tab_bar()->moveTab(index, destination);
+}
+
+void BrowserWindow::add_tab_to_new_group(Tab& tab, OpenTabGroupEditor open_editor)
+{
+    if (tab.is_pinned())
+        return;
+    auto old_group = tab.group_id();
+    if (old_group.has_value())
+        move_tab_beside_group(tab, *old_group);
+    auto id = m_tabs_container->create_tab_group({}, color_for_new_tab_group(*m_tabs_container)).id;
+    set_tab_group_of(tab, id);
+    if (old_group.has_value())
+        tab_group_changed(*old_group);
+    tab_group_changed(id);
+    remove_empty_tab_groups();
+    if (open_editor == OpenTabGroupEditor::Yes)
+        edit_tab_group(id);
+}
+
+void BrowserWindow::add_tab_to_group(Tab& tab, TabGroupId id)
+{
+    if (tab.is_pinned() || tab.group_id() == id || !m_tabs_container->tab_group(id).has_value())
+        return;
+    auto old_group = tab.group_id();
+    move_tab_beside_group(tab, id);
+    set_tab_group_of(tab, id);
+    // A tab that joins a collapsed group shows it again, as the tab would vanish otherwise.
+    if (auto group = m_tabs_container->mutable_tab_group(id); group.has_value())
+        group->collapsed = false;
+    if (old_group.has_value())
+        tab_group_changed(*old_group);
+    tab_group_changed(id);
+    remove_empty_tab_groups();
+}
+
+void BrowserWindow::remove_tab_from_group(Tab& tab)
+{
+    auto id = tab.group_id();
+    if (!id.has_value())
+        return;
+    move_tab_beside_group(tab, *id);
+    set_tab_group_of(tab, {});
+    tab_group_changed(*id);
+    remove_empty_tab_groups();
+}
+
+void BrowserWindow::edit_tab_group(TabGroupId id)
+{
+    auto group = m_tabs_container->tab_group(id);
+    if (!group.has_value())
+        return;
+    auto* editor = new TabGroupEditor(this, *group, [this, id](QString const& title, TabGroupColor color) {
+        auto group = m_tabs_container->mutable_tab_group(id);
+        if (!group.has_value())
+            return;
+        group->title = title;
+        group->color = color;
+        tab_group_changed(id);
+    });
+    editor->setAttribute(Qt::WA_DeleteOnClose);
+    editor->open();
+}
+
+bool BrowserWindow::can_collapse_tab_group(TabGroupId id) const
+{
+    return static_cast<int>(tabs_in_group(id).size()) < m_tabs_container->count();
+}
+
+void BrowserWindow::set_tab_group_collapsed(TabGroupId id, bool collapsed)
+{
+    auto group = m_tabs_container->mutable_tab_group(id);
+    if (!group.has_value() || group->collapsed == collapsed)
+        return;
+    if (collapsed && !can_collapse_tab_group(id))
+        return;
+
+    // The current tab never hides, so a group collapsing with it moves the selection to the nearest tab outside it,
+    // after the group if there is one there.
+    if (collapsed && m_current_tab && m_current_tab->group_id() == id) {
+        auto members = tabs_in_group(id);
+        auto first = tab_index(members.first());
+        auto last = tab_index(members.last());
+        auto target = last + 1 < m_tabs_container->count() ? last + 1 : first - 1;
+        group->collapsed = true;
+        activate_tab(target);
+    }
+    group->collapsed = collapsed;
+    tab_group_changed(id);
+}
+
+void BrowserWindow::ungroup_tabs(TabGroupId id)
+{
+    for (auto* tab : tabs_in_group(id))
+        set_tab_group_of(*tab, {});
+    m_tabs_container->remove_tab_group(id);
+    m_tabs_container->tab_groups_changed();
+}
+
+void BrowserWindow::close_tab_group(TabGroupId id)
+{
+    auto members = tabs_in_group(id);
+    if (members.is_empty())
+        return;
+    // As with closing other tabs, a tab that stays open becomes the current one first.
+    if (m_current_tab && m_current_tab->group_id() == id && static_cast<int>(members.size()) < m_tabs_container->count()) {
+        auto first = tab_index(members.first());
+        auto last = tab_index(members.last());
+        activate_tab(last + 1 < m_tabs_container->count() ? last + 1 : first - 1);
+    }
+    for (auto i = members.size(); i > 0; --i) {
+        if (auto index = tab_index(members[i - 1]); index >= 0)
+            request_to_close_tab(index);
+    }
+}
+
+void BrowserWindow::new_tab_in_group(TabGroupId id)
+{
+    auto members = tabs_in_group(id);
+    if (members.is_empty())
+        return;
+    auto& tab = new_tab_from_url(Application::settings().new_tab_page_url(), Web::HTML::ActivateTab::Yes, TabLocation::at_index(tab_index(members.last()) + 1));
+    if (auto group = m_tabs_container->mutable_tab_group(id); group.has_value())
+        group->collapsed = false;
+    set_tab_group_of(tab, id);
+    tab_group_changed(id);
+}
+
+void BrowserWindow::update_tab_group_after_move(Tab& tab)
+{
+    if (m_arranging_tab_groups)
+        return;
+    auto index = tab_index(&tab);
+    if (index < 0)
+        return;
+
+    auto group_at = [&](int i) -> Optional<TabGroupId> {
+        auto* neighbor = i >= 0 && i < m_tabs_container->count() ? m_tabs_container->tab(i) : nullptr;
+        return neighbor ? neighbor->group_id() : Optional<TabGroupId> {};
+    };
+    auto left = group_at(index - 1);
+    auto right = group_at(index + 1);
+    auto old_group = tab.group_id();
+
+    Optional<TabGroupId> new_group;
+    if (tab.is_pinned())
+        new_group = {};
+    else if (left.has_value() && left == right)
+        new_group = left;
+    else if (old_group.has_value() && (old_group == left || old_group == right))
+        new_group = old_group;
+
+    if (new_group == old_group)
+        return;
+    set_tab_group_of(tab, new_group);
+    if (new_group.has_value()) {
+        if (auto group = m_tabs_container->mutable_tab_group(*new_group); group.has_value())
+            group->collapsed = false;
+        tab_group_changed(*new_group);
+    }
+    if (old_group.has_value())
+        tab_group_changed(*old_group);
+    remove_empty_tab_groups();
+}
+
+void BrowserWindow::restore_tab_groups(Vector<RestoredSessionTab> const& restored_tabs)
+{
+    bool any_group = false;
+    for (size_t i = 0; i < restored_tabs.size() && static_cast<int>(i) < m_tabs_container->count(); ++i) {
+        auto const& restored_group = restored_tabs[i].group;
+        if (!restored_group.has_value() || restored_tabs[i].pinned || restored_group->key <= 0)
+            continue;
+        auto id = static_cast<TabGroupId>(restored_group->key);
+        if (!m_tabs_container->tab_group(id).has_value())
+            m_tabs_container->create_tab_group_with_id(id, qstring_from_ak_string(restored_group->title), tab_group_color_from_number(restored_group->color), restored_group->collapsed);
+        m_tabs_container->tab(static_cast<int>(i))->set_group_id(id);
+        any_group = true;
+    }
+    if (!any_group)
+        return;
+    // The tab the window comes back to never hides in a collapsed group.
+    if (m_current_tab && m_current_tab->group_id().has_value()) {
+        if (auto group = m_tabs_container->mutable_tab_group(*m_current_tab->group_id()); group.has_value() && group->collapsed) {
+            group->collapsed = false;
+            tab_group_changed(group->id);
+        }
+    }
+    m_tabs_container->tab_groups_changed();
 }
 
 void BrowserWindow::activate_first_unpinned_tab()

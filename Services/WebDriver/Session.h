@@ -98,6 +98,7 @@ public:
     NonnullRefPtr<WebDriverPromise> session_history();
     NonnullRefPtr<WebDriverPromise> toggle_reader_view();
     NonnullRefPtr<WebDriverPromise> reader_view_state();
+    NonnullRefPtr<WebDriverPromise> run_browser_ui_command(JsonValue payload);
     NonnullRefPtr<WebDriverPromise> set_permission(JsonValue parameters);
     NonnullRefPtr<WebDriverPromise> load_url(URL::URL);
     NonnullRefPtr<WebDriverPromise> switch_to_parent_frame();

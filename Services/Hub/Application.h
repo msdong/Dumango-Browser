@@ -62,6 +62,8 @@ public:
     // The UI has made its first windows and asked for what they start out showing.
     void ui_did_start();
     virtual void notify_webdriver_window_created(String const& handle) override;
+    virtual void run_browser_ui_test_command(String const& window_handle, JsonValue payload, Function<void(Web::WebDriver::Response)> on_complete) override;
+    void did_finish_browser_ui_test_command(u64 request_id, JsonValue result, Optional<String> error);
     void set_ui_info(Hub::UIInfo);
     Hub::UIInfo const* ui_info() const;
     StringView ui_mach_server_name() const { return m_ui_mach_server_name; }
@@ -76,6 +78,9 @@ public:
 
 private:
     explicit Application(ApplicationHost*);
+
+    HashMap<u64, Function<void(Web::WebDriver::Response)>> m_pending_browser_ui_test_commands;
+    u64 m_next_browser_ui_test_command_id { 1 };
 
     // ^WebView::Application
     virtual Core::EventLoop& create_platform_event_loop() override;

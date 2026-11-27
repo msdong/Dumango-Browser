@@ -2273,6 +2273,10 @@ void Request::transfer_headers_to_client_if_needed()
     if (exchange(m_sent_response_headers_to_client, true))
         return;
 
+    // The browser shows the certificate of the site a page is from, which the response proves it presented.
+    if (m_aia_collector)
+        report_verified_certificate(*m_aia_collector);
+
     // m_status_code may already be set (e.g. from a resource substitution).
     if (!m_status_code.has_value())
         m_status_code = acquire_status_code();

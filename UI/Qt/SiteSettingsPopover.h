@@ -10,6 +10,7 @@
 #include <AK/Optional.h>
 #include <AK/String.h>
 #include <AK/Vector.h>
+#include <LibRequests/CertificateSummary.h>
 #include <LibURL/Origin.h>
 #include <LibWebCommon/Permissions/Permissions.h>
 #include <LibWebView/ContentBlocking.h>
@@ -40,6 +41,8 @@ public:
         QIcon favicon;
         WebView::ContentBlockingSnapshot content_blocking;
         Vector<WebView::SitePermissionRow> permissions;
+        // The certificate the site presented, when its page came over a secure connection the browser saw made.
+        Optional<Requests::CertificateSummary> certificate;
     };
     void set_site(Site);
     // A page that is not from a website, such as about:blank or a file, has no settings, so the popover says so
@@ -49,6 +52,17 @@ public:
     void set_permissions(Vector<WebView::SitePermissionRow> const&);
     void update_chrome_style(QPalette const&);
 
+    // What the popover says of the connection's security, for tests.
+    struct SecurityState {
+        QString heading;
+        Optional<QString> certificate_row;
+        Optional<QString> trust_row;
+        bool trusted { false };
+    };
+    SecurityState security_state() const;
+    // Works the switch that trusts the site, as a click on it does.
+    void set_site_trusted_for_testing(bool);
+
     Function<void(bool)> on_content_blocking_toggle;
     // Changes one of the site's permissions, to the decision given, or back to asking when there is none.
     Function<void(Web::Permissions::PermissionName, Optional<WebView::PermissionDecision>)> on_permission_change;
@@ -57,6 +71,7 @@ public:
     Function<void()> on_open_all_site_settings;
     Function<void()> on_report_broken_site;
     Function<void()> on_open_filter_lists;
+    Function<void()> on_show_certificate;
 
 private:
     virtual void content_settings_changed() override;
@@ -64,6 +79,7 @@ private:
 
     void update_autoplay();
     void update_reset_link();
+    void update_security();
     void update_icons();
     void show_blocked_resources(bool);
     void fit_to_page();
@@ -89,6 +105,19 @@ private:
     QLabel* m_favicon { nullptr };
     QLabel* m_host_label { nullptr };
     QLabel* m_security_label { nullptr };
+    bool m_is_secure { false };
+    // The site as host:port, which a mark of trust or a certificate trusted for good is kept for.
+    String m_site_key;
+    Optional<Requests::CertificateSummary> m_certificate;
+    QWidget* m_security_section { nullptr };
+    QPushButton* m_certificate_row { nullptr };
+    QLabel* m_certificate_icon { nullptr };
+    QLabel* m_certificate_label { nullptr };
+    QLabel* m_certificate_chevron { nullptr };
+    QWidget* m_trust_row { nullptr };
+    QLabel* m_trust_icon { nullptr };
+    QLabel* m_trust_label { nullptr };
+    PopoverSwitch* m_trust_switch { nullptr };
     QWidget* m_permission_rows { nullptr };
     Vector<PermissionRow> m_permissions;
     bool m_has_decided_permissions { false };

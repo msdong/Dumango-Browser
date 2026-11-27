@@ -81,6 +81,7 @@ static constexpr auto s_webdriver_endpoints = Array {
     ROUTE(GET, "/session/:session_id/ladybird/session-history"sv, get_session_history),
     ROUTE(POST, "/session/:session_id/ladybird/toggle-reader-view"sv, toggle_reader_view),
     ROUTE(GET, "/session/:session_id/ladybird/reader-view-state"sv, get_reader_view_state),
+    ROUTE(POST, "/session/:session_id/ladybird/browser-ui-command"sv, run_browser_ui_command),
     ROUTE(POST, "/session/:session_id/element"sv, find_element),
     ROUTE(POST, "/session/:session_id/elements"sv, find_elements),
     ROUTE(POST, "/session/:session_id/element/:element_id/element"sv, find_element_from_element),

@@ -26,6 +26,8 @@ add_library(ladybird_impl STATIC
     BookmarksPage.cpp
     DownloadPresentation.cpp
     DownloadsPage.cpp
+    BrowserUITestCommands.cpp
+    CertificateDialog.cpp
     BrowserWindow.cpp
     ChromeStyle.cpp
     CompositorLayersWindow.cpp
@@ -69,6 +71,8 @@ add_library(ladybird_impl STATIC
     SuggestionProvider.cpp
     SystemAppearance.cpp
     Tab.cpp
+    TabGroup.cpp
+    TabGroupEditor.cpp
     TabBar.cpp
     Theme.cpp
     VersionPage.cpp

@@ -139,6 +139,7 @@ private:
     virtual void gamepad_states_changed(Vector<Web::Gamepad::GamepadState> states) override;
     virtual void system_time_zone_changed() override;
     virtual void translator_language_detected(u64 request_id, Optional<String> language) override;
+    virtual void browser_ui_test_command_finished(u64 request_id, JsonValue result, Optional<String> error) override;
     virtual void translator_target_languages_ready(u64 request_id, Vector<WebView::Translator::TargetLanguage> target_languages) override;
     virtual void translator_translation_finished(u64 request_id, Optional<Vector<Web::TranslationRun>> runs) override;
     virtual void translator_languages_changed() override;

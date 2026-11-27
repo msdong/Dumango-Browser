@@ -40,6 +40,7 @@
 #include <LibRequests/CacheState.h>
 #include <LibRequests/Forward.h>
 #include <LibRequests/NetworkError.h>
+#include <LibRequests/CertificateSummary.h>
 #include <LibURL/Origin.h>
 #include <LibWebCommon/Bindings/Navigation.h>
 #include <LibWebCommon/Fetch/Infrastructure/HTTP/RequestPriority.h>
@@ -158,6 +159,8 @@ public:
     // The origin the view's permissions are kept for: its top-level document's, which an inherited about:blank keeps
     // while the URL's origin is opaque.
     URL::Origin permission_origin() const;
+    // The certificate the site of the page presented, when it came over a secure connection the browser saw made.
+    Optional<Requests::CertificateSummary> page_certificate() const;
     // The site information panel's view of, and changes to, the permissions of the site this view shows.
     Vector<SitePermissionRow> site_permission_rows() const;
     // These act on the site given, which a panel showing it keeps even after the view moves on to another site.

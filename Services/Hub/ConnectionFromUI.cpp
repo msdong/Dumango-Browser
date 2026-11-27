@@ -321,6 +321,11 @@ void ConnectionFromUI::gamepad_states_changed(Vector<Web::Gamepad::GamepadState>
         source->on_gamepad_states_changed(move(states));
 }
 
+void ConnectionFromUI::browser_ui_test_command_finished(u64 request_id, JsonValue result, Optional<String> error)
+{
+    Application::the().did_finish_browser_ui_test_command(request_id, move(result), move(error));
+}
+
 void ConnectionFromUI::translator_language_detected(u64 request_id, Optional<String> language)
 {
     if (auto* translator = TranslatorInUI::the())

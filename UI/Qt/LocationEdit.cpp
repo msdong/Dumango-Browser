@@ -1437,10 +1437,12 @@ void LocationEdit::update_location_icon()
         return;
     }
 
+    // NB: A site the user marked trusted, such as a device on the local network, is not warned about.
     auto is_showing_insecure_url_for_display = !hasFocus()
         && m_url.has_value()
         && text() == display_url()
-        && m_url->scheme() == "http"sv;
+        && m_url->scheme() == "http"sv
+        && !m_settings.is_insecure_site_trusted(WebView::Settings::site_key(m_url->serialized_host(), m_url->port_or_default()));
 
     // NB: Pages without a site of their own, such as about:blank, show the icon too, so there is always one in its
     //     place.

@@ -7,10 +7,12 @@
 #include <LibCrypto/OpenSSL.h>
 #include <RequestServer/AIA.h>
 #include <RequestServer/CertificateExceptions.h>
+#include <RequestServer/ControlConnectionFromClient.h>
 
 #include <AK/AnyOf.h>
 #include <AK/ByteString.h>
 #include <AK/HashMap.h>
+#include <AK/HashTable.h>
 #include <AK/Time.h>
 #include <AK/Vector.h>
 
@@ -277,6 +279,102 @@ static int apply_self_signed_certificate_exception(X509_STORE_CTX* context, AIAC
     return 0;
 }
 
+static ByteString name_entry(X509_NAME* name, int nid)
+{
+    if (!name)
+        return {};
+    auto index = X509_NAME_get_index_by_NID(name, nid, -1);
+    if (index < 0)
+        return {};
+    auto* data = X509_NAME_ENTRY_get_data(X509_NAME_get_entry(name, index));
+    unsigned char* utf8 = nullptr;
+    auto length = ASN1_STRING_to_UTF8(&utf8, data);
+    if (length < 0 || !utf8)
+        return {};
+    ByteString result { reinterpret_cast<char const*>(utf8), static_cast<size_t>(length) };
+    OPENSSL_free(utf8);
+    return result;
+}
+
+static i64 unix_time(ASN1_TIME const* time)
+{
+    struct tm parts {};
+    if (!time || ASN1_TIME_to_tm(time, &parts) != 1)
+        return 0;
+    return static_cast<i64>(timegm(&parts));
+}
+
+static Vector<ByteString> subject_alternative_names(X509* certificate)
+{
+    Vector<ByteString> names;
+    auto* general_names = static_cast<GENERAL_NAMES*>(X509_get_ext_d2i(certificate, NID_subject_alt_name, nullptr, nullptr));
+    if (!general_names)
+        return names;
+    // NB: A certificate may name thousands of hosts; the browser shows a few of them.
+    static constexpr int max_names = 100;
+    for (int i = 0; i < sk_GENERAL_NAME_num(general_names) && names.size() < max_names; ++i) {
+        auto* general_name = sk_GENERAL_NAME_value(general_names, i);
+        if (general_name->type == GEN_DNS) {
+            auto* dns = general_name->d.dNSName;
+            names.append(ByteString { reinterpret_cast<char const*>(ASN1_STRING_get0_data(dns)), static_cast<size_t>(ASN1_STRING_length(dns)) });
+        } else if (general_name->type == GEN_IPADD) {
+            auto* address = general_name->d.iPAddress;
+            auto const* bytes = ASN1_STRING_get0_data(address);
+            auto length = ASN1_STRING_length(address);
+            if (length == 4) {
+                names.append(ByteString::formatted("{}.{}.{}.{}", bytes[0], bytes[1], bytes[2], bytes[3]));
+            } else if (length == 16) {
+                StringBuilder builder;
+                for (int part = 0; part < 8; ++part) {
+                    if (part > 0)
+                        builder.append(':');
+                    builder.appendff("{:x}", (bytes[part * 2] << 8) | bytes[part * 2 + 1]);
+                }
+                names.append(builder.to_byte_string());
+            }
+        }
+    }
+    GENERAL_NAMES_free(general_names);
+    return names;
+}
+
+static Requests::CertificateSummary certificate_summary(X509* certificate, AIACollector const& collector, bool trusted_by_exception)
+{
+    return {
+        .host = collector.host,
+        .port = collector.port,
+        .subject_common_name = name_entry(X509_get_subject_name(certificate), NID_commonName),
+        .subject_organization = name_entry(X509_get_subject_name(certificate), NID_organizationName),
+        .issuer_common_name = name_entry(X509_get_issuer_name(certificate), NID_commonName),
+        .issuer_organization = name_entry(X509_get_issuer_name(certificate), NID_organizationName),
+        .not_before = unix_time(X509_get0_notBefore(certificate)),
+        .not_after = unix_time(X509_get0_notAfter(certificate)),
+        .fingerprint = certificate_fingerprint(certificate),
+        .names = subject_alternative_names(certificate),
+        .trusted_by_exception = trusted_by_exception,
+    };
+}
+
+void report_verified_certificate(AIACollector& collector)
+{
+    if (!collector.verified_certificate.has_value())
+        return;
+    auto summary = collector.verified_certificate.release_value();
+
+    // NB: Every handshake verifies the certificate again, but the browser only needs to hear of each one once.
+    static HashTable<ByteString> reported_certificates[2];
+    auto key = ByteString::formatted("{}:{} {} {}", summary.host, summary.port, summary.fingerprint, summary.trusted_by_exception);
+    auto& reported = reported_certificates[collector.is_private == IsPrivate::Yes ? 1 : 0];
+    if (reported.contains(key))
+        return;
+
+    auto control_connection = ControlConnectionFromClient::the();
+    if (!control_connection.has_value())
+        return;
+    reported.set(key);
+    control_connection->async_certificate_seen(move(summary));
+}
+
 // Installed via SSL_CTX_set_cert_verify_callback. On failure, we record the failing cert's caIssuers URLs for the
 // request layer to fetch and retry.
 static int verify_callback(X509_STORE_CTX* context, void* collector_data)
@@ -339,6 +437,13 @@ static int verify_callback(X509_STORE_CTX* context, void* collector_data)
 
     if (result > 0 && collector && !collector->fetched_intermediates.is_empty())
         promote_fetched_intermediates(context, *collector);
+
+    if (collector) {
+        if (auto* leaf = X509_STORE_CTX_get0_cert(context); leaf && result > 0)
+            collector->verified_certificate = certificate_summary(leaf, *collector, accepted_by_exception);
+        else
+            collector->verified_certificate.clear();
+    }
 
     // AIA can only repair a chain missing an intermediate issuer. For any other verification failure, fetching
     // caIssuers is useless — so we leave the collector's pending URLs untouched.

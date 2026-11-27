@@ -40,9 +40,11 @@ Dumango Browser ist **vollständig Open Source**. Der gesamte Quellcode, alle Re
 | 🛡️&nbsp;**Besserer&nbsp;Inhaltsblocker** | Blockierte Werbe-Einbettungen hinterlassen keine leeren Flächen mehr, ein Zähler in der Adressleiste zeigt blockierte Anfragen, Ausnahmen lassen sich von Hand eintragen. |
 | 🍪&nbsp;**Website&#8209;Daten&nbsp;löschen** | Cookies und Website-Speicher einer Website (inklusive Subdomains) mit einem Klick entfernen; Cookies einer Seite werden vorher aufgelistet. |
 | 🔖&nbsp;**Modernes&nbsp;Lesezeichen&#8209;Menü** | Durchsuchbare Baumansicht mit Favicons und aufklappbaren Ordnern statt verschachtelter Untermenüs. |
+| 🗂️&nbsp;**Tabgruppen** | Tabs in benannte, farbige Gruppen zusammenfassen, per Klick auf den Gruppennamen ein- und ausklappen, waagerecht wie senkrecht. Gruppen werden mit der Sitzung gespeichert und nach dem Neustart wiederhergestellt. |
 | 🧹&nbsp;**Doppelte&nbsp;Lesezeichen** | Findet Lesezeichen, die zur selben Seite führen, zeigt vor dem Zusammenführen, welche bleiben und welche entfernt werden, und übernimmt fehlende Titel. Ordner lassen sich in der Lesezeichenverwaltung per Drag-and-drop verschieben. |
 | 🕘&nbsp;**Zuletzt&nbsp;geschlossen** | Die zehn zuletzt geschlossenen Tabs und Fenster direkt im Verlauf-Menü. |
-| 🖥️&nbsp;**Zertifikate&nbsp;im&nbsp;Heimnetz** | Gültige Zertifikate, die auf einen anderen Namen lauten (etwa ein NAS über seine lokale IP), lassen sich gezielt und nur bis zum Beenden vertrauen. |
+| 🖥️&nbsp;**Zertifikate&nbsp;im&nbsp;Heimnetz** | Gültige Zertifikate, die auf einen anderen Namen lauten (etwa ein NAS über seine lokale IP), lassen sich gezielt vertrauen – bis zum Beenden oder dauerhaft. |
+| 🔒&nbsp;**Verbindungssicherheit** | Das Website-Menü zeigt, wie sicher die Verbindung ist, und öffnet die Zertifikatsdetails samt SHA-256-Fingerabdruck. Unverschlüsselte Geräte im Heimnetz lassen sich dauerhaft als vertrauenswürdig markieren, dann entfällt die Warnung „Nicht sicher“. |
 | 🇩🇪&nbsp;**Deutsche&nbsp;Oberfläche** | Menüs, Dialoge, Einstellungen und alle internen Seiten auf Deutsch. |
 | 🐛&nbsp;**Fehler&nbsp;melden&nbsp;auf&nbsp;Codeberg** | Das Feedback-Menü öffnet ein vorausgefülltes Issue in diesem Repository. |
 | 🔄&nbsp;**Eigene&nbsp;Update&#8209;Prüfung** | Neue Versionen werden über die Release-Liste dieses Repositorys gefunden. |

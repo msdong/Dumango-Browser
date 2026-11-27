@@ -152,6 +152,10 @@ ErrorOr<void> RequestServerManager::launch_process(RequestServerInstance& instan
         if (auto instance = weak_instance.strong_ref())
             the().disk_cache_size_changed(*instance, size);
     };
+    control_client->on_certificate_seen = [weak_instance](Requests::CertificateSummary const& summary) {
+        if (auto instance = weak_instance.strong_ref())
+            instance->session().seen_certificates.set(certificate_exception_key(summary.host, summary.port), summary);
+    };
     control_client->on_rejected_self_signed_certificate = [weak_instance](ByteString const& host, u16 port, ByteString const& fingerprint) {
         if (auto instance = weak_instance.strong_ref())
             the().did_reject_self_signed_certificate(instance->session(), { .host = host, .port = port, .fingerprint = fingerprint });

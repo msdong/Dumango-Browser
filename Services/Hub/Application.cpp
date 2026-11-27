@@ -91,6 +91,29 @@ View& Application::create_view(View::InitialState initial_state, Optional<WebVie
     return view_reference;
 }
 
+void Application::run_browser_ui_test_command(String const& window_handle, JsonValue payload, Function<void(Web::WebDriver::Response)> on_complete)
+{
+    auto* ui = ConnectionFromUI::the();
+    if (!ui) {
+        on_complete(Web::WebDriver::Error::from_code(Web::WebDriver::ErrorCode::UnsupportedOperation, "The browser has no interface to run the command in"sv));
+        return;
+    }
+    auto request_id = m_next_browser_ui_test_command_id++;
+    m_pending_browser_ui_test_commands.set(request_id, move(on_complete));
+    ui->async_browser_ui_test_command(request_id, window_handle, move(payload));
+}
+
+void Application::did_finish_browser_ui_test_command(u64 request_id, JsonValue result, Optional<String> error)
+{
+    auto on_complete = m_pending_browser_ui_test_commands.take(request_id);
+    if (!on_complete.has_value())
+        return;
+    if (error.has_value())
+        (*on_complete)(Web::WebDriver::Error::from_code(Web::WebDriver::ErrorCode::InvalidArgument, *error));
+    else
+        (*on_complete)(move(result));
+}
+
 void Application::notify_webdriver_window_created(String const& handle)
 {
     // NB: WebDriver drives a window from the moment it hears of it. So, it must not hear of one before the UI has asked for

@@ -224,6 +224,7 @@ endpoint HubServer
     gamepad_states_changed(Vector<Web::Gamepad::GamepadState> states) =|
     system_time_zone_changed() =|
     translator_language_detected(u64 request_id, Optional<String> language) =|
+    browser_ui_test_command_finished(u64 request_id, JsonValue result, Optional<String> error) =|
     translator_target_languages_ready(u64 request_id, Vector<WebView::Translator::TargetLanguage> target_languages) =|
     translator_translation_finished(u64 request_id, Optional<Vector<Web::TranslationRun>> runs) =|
     translator_languages_changed() =|

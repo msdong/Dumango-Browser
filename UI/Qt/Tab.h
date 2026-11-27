@@ -24,6 +24,7 @@
 #include <UI/Qt/LocationEdit.h>
 #include <UI/Qt/PermissionPromptPopover.h>
 #include <UI/Qt/SessionStore.h>
+#include <UI/Qt/TabGroup.h>
 #include <UI/Qt/WebContentView.h>
 
 #include <QBoxLayout>
@@ -161,6 +162,10 @@ public:
     // BrowserWindow pins and unpins tabs, since it keeps each window's pinned tabs at the start of its strip.
     void set_pinned(bool);
 
+    // BrowserWindow puts tabs in groups and takes them out, since it keeps each group's tabs side by side.
+    Optional<TabGroupId> group_id() const { return m_group_id; }
+    void set_group_id(Optional<TabGroupId> group_id) { m_group_id = group_id; }
+
     bool url_is_hidden() const { return m_location_edit->url_is_hidden(); }
     void set_url_is_hidden(bool url_is_hidden) { m_location_edit->set_url_is_hidden(url_is_hidden); }
 
@@ -168,6 +173,10 @@ public:
     void show_private_session_popover();
     void show_bookmark_popover();
     void close_popovers();
+    // The site settings popover, opened for the page shown, for tests to read and work.
+    SiteSettingsPopover& open_site_settings_popover_for_testing();
+    // Whether the address field warns that the connection is not secure.
+    bool shows_not_secure_warning() const;
 
     enum class FocusRingTransition : u8 {
         FadeIn,
@@ -208,6 +217,7 @@ private:
 
     void show_site_settings_popover();
     void refresh_site_settings_popover();
+    void show_certificate_dialog();
     void show_zoom_popover(QAction& zoom_level);
     void show_translation_menu();
 
@@ -283,6 +293,7 @@ private:
     bool m_preserve_close_retry_state_on_dialog_dismissal { false };
     bool m_window_is_closing { false };
     bool m_is_pinned { false };
+    Optional<TabGroupId> m_group_id;
 
     Optional<SessionTabId> m_session_tab_id;
     Optional<DeferredTab> m_deferred_tab;

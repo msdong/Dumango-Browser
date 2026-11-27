@@ -144,6 +144,11 @@ struct ApplicationSettingsObserver final : public SettingsObserver {
         Application::the().tab_settings_changed({});
     }
 
+    virtual void content_settings_changed() override
+    {
+        Application::the().apply_permanently_trusted_certificates();
+    }
+
     virtual void languages_changed() override
     {
         Application::the().languages_changed({});
@@ -1341,6 +1346,11 @@ WebDriverBrowserConnection* Application::webdriver_browser_connection()
     return m_webdriver_browser_connection.ptr();
 }
 
+void Application::run_browser_ui_test_command(String const&, JsonValue, Function<void(Web::WebDriver::Response)> on_complete)
+{
+    on_complete(Web::WebDriver::Error::from_code(Web::WebDriver::ErrorCode::UnsupportedOperation, "This browser has no interface commands for tests"sv));
+}
+
 void Application::notify_webdriver_window_created(String const& handle)
 {
     if (auto* connection = webdriver_browser_connection())
@@ -2425,6 +2435,7 @@ void Application::bring_up_compositor_process()
 ErrorOr<void> Application::launch_request_server()
 {
     m_request_server_manager = make<RequestServerManager>();
+    apply_permanently_trusted_certificates();
     (void)TRY(m_request_server_manager->browser_instance(*m_default_session));
 
     if (m_browser_options.dns_settings.has_value())
@@ -3215,6 +3226,28 @@ void Application::update_website_color_scheme()
 void Application::appearance_changed(Badge<ApplicationSettingsObserver>)
 {
     update_website_color_scheme();
+}
+
+void Application::apply_permanently_trusted_certificates()
+{
+    if (!m_request_server_manager || !m_default_session)
+        return;
+
+    // NB: A certificate the user no longer trusts for good stays trusted until the browser quits, like one trusted
+    //     from its warning.
+    for (auto const& [site, fingerprint] : settings().content_settings().trusted_certificates) {
+        auto separator = site.bytes_as_string_view().find_last(':');
+        if (!separator.has_value())
+            continue;
+        auto port = site.bytes_as_string_view().substring_view(*separator + 1).to_number<u16>();
+        if (!port.has_value())
+            continue;
+        m_request_server_manager->trust_certificate(*m_default_session, {
+                                                                            .host = site.bytes_as_string_view().substring_view(0, *separator),
+                                                                            .port = *port,
+                                                                            .fingerprint = fingerprint.to_byte_string(),
+                                                                        });
+    }
 }
 
 void Application::tab_settings_changed(Badge<ApplicationSettingsObserver>)

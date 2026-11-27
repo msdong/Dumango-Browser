@@ -15,6 +15,7 @@
 #include <AK/Types.h>
 #include <AK/Vector.h>
 #include <AK/Weakable.h>
+#include <LibRequests/CertificateSummary.h>
 #include <LibWebView/Export.h>
 #include <LibWebView/Forward.h>
 
@@ -63,6 +64,9 @@ public:
 
     // Every RequestServer of the session accepts these, including those launched after the user trusted them.
     Vector<CertificateException> trusted_certificates;
+
+    // The certificate each site, as host:port, last presented over a secure connection, for the browser to show.
+    HashMap<ByteString, Requests::CertificateSummary> seen_certificates;
 
 private:
     explicit BrowsingSession(IsPrivate);

@@ -82,6 +82,10 @@ static SessionTabId open_tab(SessionStore& store, SessionWindowId window, String
 // Takes the schema back to SESSIONS_SCHEMA_DOCUMENT_POLICY_VERSION, so every migration after it runs again.
 static void rewind_sessions_schema_to_version_4(Database::Database& database)
 {
+    MUST(database.execute_raw("ALTER TABLE SessionTabs DROP COLUMN group_collapsed;"sv));
+    MUST(database.execute_raw("ALTER TABLE SessionTabs DROP COLUMN group_color;"sv));
+    MUST(database.execute_raw("ALTER TABLE SessionTabs DROP COLUMN group_title;"sv));
+    MUST(database.execute_raw("ALTER TABLE SessionTabs DROP COLUMN group_key;"sv));
     MUST(database.execute_raw("ALTER TABLE SessionEntries DROP COLUMN local_file_root_scope;"sv));
     MUST(database.execute_raw("ALTER TABLE SessionEntries DROP COLUMN local_file_root_path;"sv));
     MUST(database.execute_raw("DROP TABLE SessionUpgradeInsecureNavigations;"sv));
@@ -115,7 +119,7 @@ TEST_CASE(fresh_database_migrates_to_the_latest_schema)
     for (auto table : { "Sessions"sv, "SessionTabs"sv, "SessionUsedSteps"sv, "SessionHistories"sv, "SessionNestedHistories"sv, "SessionEntries"sv, "SessionUpgradeInsecureNavigations"sv })
         EXPECT(TRY_OR_FAIL(database->table_exists(table)));
 
-    EXPECT_EQ(TRY_OR_FAIL(database->schema_version("Sessions"sv)), Optional<u32> { 12u });
+    EXPECT_EQ(TRY_OR_FAIL(database->schema_version("Sessions"sv)), Optional<u32> { 13u });
 }
 
 TEST_CASE(deleting_a_session_cascades_through_its_tabs)
@@ -162,7 +166,7 @@ TEST_CASE(version_4_database_migrates_to_the_latest_schema)
     rewind_sessions_schema_to_version_4(*database);
 
     EXPECT_EQ(TRY_OR_FAIL(SessionStore::migrate_schema(*database)), Database::MigrationOutcome::Success);
-    EXPECT_EQ(TRY_OR_FAIL(database->schema_version("Sessions"sv)), Optional<u32> { 12u });
+    EXPECT_EQ(TRY_OR_FAIL(database->schema_version("Sessions"sv)), Optional<u32> { 13u });
     EXPECT(TRY_OR_FAIL(database->table_exists("SessionUpgradeInsecureNavigations"sv)));
     EXPECT_EQ(select_i64(*database, "SELECT pinned FROM SessionTabs WHERE id = 2;"_string), 0);
     EXPECT_EQ(select_i64(*database, "SELECT COUNT(*) FROM Sessions WHERE id = 1 AND width IS NULL;"_string), 1);
@@ -402,6 +406,80 @@ TEST_CASE(a_pin_writes_through_and_survives_restart)
     EXPECT_EQ(unit->tabs.size(), 2uz);
     EXPECT(unit->tabs[0].pinned);
     EXPECT(!unit->tabs[1].pinned);
+}
+
+TEST_CASE(a_tab_group_writes_through_and_survives_relaunch)
+{
+    auto database = create_session_database();
+    SessionTabId first = 0;
+    SessionTabId second = 0;
+    SessionTabId third = 0;
+    {
+        auto store = TRY_OR_FAIL(SessionStore::create(*database));
+        auto window = TRY_OR_FAIL(store->window_opened());
+        first = open_tab(*store, window, "https://a.example/"sv);
+        second = open_tab(*store, window, "https://b.example/"sv);
+        third = open_tab(*store, window, "https://c.example/"sv);
+
+        SessionTabGroup group { .key = 7, .title = "Arbeit"_string, .color = 4, .collapsed = true };
+        TRY_OR_FAIL(store->tab_group_changed(first, group));
+        TRY_OR_FAIL(store->tab_group_changed(second, group));
+
+        // No flush: The group itself must already be in the rows.
+        EXPECT_EQ(select_i64(*database, MUST(String::formatted("SELECT group_key FROM SessionTabs WHERE id = {};", first))), 7);
+        EXPECT_EQ(select_i64(*database, MUST(String::formatted("SELECT group_collapsed FROM SessionTabs WHERE id = {};", second))), 1);
+        EXPECT_EQ(select_i64(*database, MUST(String::formatted("SELECT group_key IS NULL FROM SessionTabs WHERE id = {};", third))), 1);
+        quit_cleanly(*store, { window });
+    }
+
+    auto store = TRY_OR_FAIL(SessionStore::create(*database, SessionLaunchPolicy::Everything));
+    auto plan = store->take_launch_plan();
+    EXPECT_EQ(plan.size(), 1uz);
+    EXPECT_EQ(plan[0].tabs.size(), 3uz);
+    for (auto index : { 0uz, 1uz }) {
+        auto const& group = plan[0].tabs[index].group;
+        EXPECT(group.has_value());
+        EXPECT_EQ(group->key, 7);
+        EXPECT_EQ(group->title, "Arbeit"sv);
+        EXPECT_EQ(group->color, 4);
+        EXPECT(group->collapsed);
+    }
+    EXPECT(!plan[0].tabs[2].group.has_value());
+}
+
+TEST_CASE(a_flush_keeps_the_tab_group)
+{
+    auto database = create_session_database();
+    auto store = TRY_OR_FAIL(SessionStore::create(*database));
+    auto window = TRY_OR_FAIL(store->window_opened());
+    auto tab = open_tab(*store, window, "about:blank"sv);
+
+    TRY_OR_FAIL(store->tab_group_changed(tab, SessionTabGroup { .key = 3, .title = "Reise"_string, .color = 1, .collapsed = false }));
+    store->update_tab_state({ .tab_id = tab, .history = make_snapshot({ "https://a.example/"sv }), .url = parse_url("https://a.example/"sv) });
+    store->flush_dirty_state();
+
+    EXPECT_EQ(select_i64(*database, MUST(String::formatted("SELECT group_key FROM SessionTabs WHERE id = {};", tab))), 3);
+    EXPECT_EQ(select_i64(*database, MUST(String::formatted("SELECT group_color FROM SessionTabs WHERE id = {};", tab))), 1);
+}
+
+TEST_CASE(a_tab_that_leaves_its_group_has_none_after_relaunch)
+{
+    auto database = create_session_database();
+    SessionTabId tab = 0;
+    {
+        auto store = TRY_OR_FAIL(SessionStore::create(*database));
+        auto window = TRY_OR_FAIL(store->window_opened());
+        tab = open_tab(*store, window, "https://a.example/"sv);
+        TRY_OR_FAIL(store->tab_group_changed(tab, SessionTabGroup { .key = 1, .title = {}, .color = 0, .collapsed = false }));
+        TRY_OR_FAIL(store->tab_group_changed(tab, {}));
+        quit_cleanly(*store, { window });
+    }
+
+    auto store = TRY_OR_FAIL(SessionStore::create(*database, SessionLaunchPolicy::Everything));
+    auto plan = store->take_launch_plan();
+    EXPECT_EQ(plan.size(), 1uz);
+    EXPECT_EQ(plan[0].tabs.size(), 1uz);
+    EXPECT(!plan[0].tabs[0].group.has_value());
 }
 
 TEST_CASE(a_flush_keeps_the_pin)

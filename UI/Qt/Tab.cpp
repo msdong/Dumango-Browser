@@ -23,6 +23,7 @@
 #include <UI/Qt/ApplicationActions.h>
 #include <UI/Qt/BookmarkPopover.h>
 #include <UI/Qt/BrowserWindow.h>
+#include <UI/Qt/CertificateDialog.h>
 #include <UI/Qt/ChromeStyle.h>
 #include <UI/Qt/HubConnection.h>
 #include <UI/Qt/Icon.h>
@@ -1085,6 +1086,12 @@ void Tab::create_tab_context_menu()
         }
     });
 
+    auto* add_to_group_menu = new QMenu("Zu &Gruppe hinzufügen", this);
+    auto* remove_from_group_action = new QAction("Aus Gruppe ent&fernen", this);
+    QObject::connect(remove_from_group_action, &QAction::triggered, this, [this]() {
+        m_window->remove_tab_from_group(*this);
+    });
+
     m_context_menu = new QMenu("Kontextmenü", this);
     m_context_menu->addAction(new_tab_action);
     m_context_menu->addSeparator();
@@ -1092,6 +1099,9 @@ void Tab::create_tab_context_menu()
     m_context_menu->addAction(duplicate_tab_action);
     m_context_menu->addAction(m_pin_tab_action);
     m_context_menu->addAction(mute_tab_action);
+    m_context_menu->addSeparator();
+    m_context_menu->addMenu(add_to_group_menu);
+    m_context_menu->addAction(remove_from_group_action);
     m_context_menu->addSeparator();
     m_context_menu->addAction(move_to_new_window_action);
     m_context_menu->addAction(copy_link_action);
@@ -1102,6 +1112,48 @@ void Tab::create_tab_context_menu()
     m_context_menu->addAction(close_following_tabs_action);
     m_context_menu->addSeparator();
     m_context_menu->addAction(Application::the().reopen_recently_closed_tab_action());
+
+    QObject::connect(m_context_menu, &QMenu::aboutToShow, this, [this, add_to_group_menu, remove_from_group_action]() {
+        // A pinned tab belongs to no group.
+        add_to_group_menu->menuAction()->setEnabled(!m_is_pinned);
+        remove_from_group_action->setVisible(m_group_id.has_value());
+
+        add_to_group_menu->clear();
+        auto* new_group_action = add_to_group_menu->addAction("&Neue Gruppe");
+        QObject::connect(new_group_action, &QAction::triggered, this, [this]() {
+            m_window->add_tab_to_new_group(*this);
+        });
+
+        auto& tabs = m_window->tab_widget();
+        auto dark = Theme::is_dark(*this);
+        bool added_separator = false;
+        for (auto id : tabs.tab_groups_in_order()) {
+            if (id == m_group_id)
+                continue;
+            auto group = tabs.tab_group(id);
+            if (!group.has_value())
+                continue;
+            if (!added_separator) {
+                add_to_group_menu->addSeparator();
+                added_separator = true;
+            }
+            QPixmap dot(12 * devicePixelRatioF(), 12 * devicePixelRatioF());
+            dot.setDevicePixelRatio(devicePixelRatioF());
+            dot.fill(Qt::transparent);
+            {
+                QPainter painter(&dot);
+                painter.setRenderHint(QPainter::Antialiasing);
+                painter.setPen(Qt::NoPen);
+                painter.setBrush(tab_group_color(group->color, dark));
+                painter.drawEllipse(QRectF(1, 1, 10, 10));
+            }
+            auto title = group->title.isEmpty() ? QString("Gruppe (%1)").arg(tab_group_color_name(group->color)) : group->title;
+            auto* action = add_to_group_menu->addAction(QIcon(dot), title);
+            QObject::connect(action, &QAction::triggered, this, [this, id]() {
+                m_window->add_tab_to_group(*this, id);
+            });
+        }
+    });
 
     QObject::connect(m_context_menu, &QMenu::aboutToShow, this, [this, new_tab_action, close_following_tabs_action, mute_tab_action, move_to_new_window_action, delete_cookies_action]() {
         auto is_horizontal = m_window->tab_widget().tab_bar()->tab_layout() == TabLayout::Horizontal;
@@ -1731,6 +1783,9 @@ void Tab::show_site_settings_popover()
         m_site_settings_popover->on_delete_site_data = [this] {
             show_delete_site_data_dialog();
         };
+        m_site_settings_popover->on_show_certificate = [this] {
+            show_certificate_dialog();
+        };
     }
 
     m_site_settings_popover->update_chrome_style(palette());
@@ -1747,12 +1802,35 @@ void Tab::show_site_settings_popover()
             .favicon = m_favicon,
             .content_blocking = view().content_blocking_snapshot(),
             .permissions = view().site_permission_rows(),
+            .certificate = view().page_certificate(),
         });
     }
     move_popover_below(*m_site_settings_popover, site_settings_anchor(), PopoverAlignment::Leading);
     m_site_settings_popover->show();
     move_popover_below(*m_site_settings_popover, site_settings_anchor(), PopoverAlignment::Leading);
     m_site_settings_popover->raise();
+}
+
+SiteSettingsPopover& Tab::open_site_settings_popover_for_testing()
+{
+    show_site_settings_popover();
+    return *m_site_settings_popover;
+}
+
+bool Tab::shows_not_secure_warning() const
+{
+    auto& button = m_location_edit->site_settings_button();
+    return button.isVisibleTo(m_location_edit) && button.property("notSecure").toBool();
+}
+
+void Tab::show_certificate_dialog()
+{
+    auto const& certificate = view().page_certificate();
+    if (!certificate.has_value())
+        return;
+    auto* dialog = new CertificateDialog(this, *certificate);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->open();
 }
 
 // What the popovers about a site hang from: the site settings button, or the field before the button is first shown.

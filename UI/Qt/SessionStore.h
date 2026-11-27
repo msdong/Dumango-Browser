@@ -78,10 +78,21 @@ enum class SessionLaunchPolicy : u8 {
     Everything,
 };
 
+// The tab group a tab belongs to. The key tells the groups of a window apart; the tabs of a group share all of it.
+struct SessionTabGroup {
+    i64 key { 0 };
+    String title;
+    u8 color { 0 };
+    bool collapsed { false };
+
+    bool operator==(SessionTabGroup const&) const = default;
+};
+
 struct RestoredSessionTab {
     SessionTabId tab_id { 0 };
     URL::URL url;
     bool pinned { false };
+    Optional<SessionTabGroup> group;
 };
 
 // A window that startup recovery kept open for the frontend to show, with its tabs in order.
@@ -171,6 +182,8 @@ public:
     // with the window's tab order: Launch restore depends on both. And a write that fails leaves the window's metadata
     // dirty, for the next flush to retry.
     ErrorOr<void> tab_pinned_changed(SessionTabId, bool pinned);
+    // Written at once, so a tab's group survives a crash as well as a restart.
+    ErrorOr<void> tab_group_changed(SessionTabId, Optional<SessionTabGroup>);
     void active_tab_changed(SessionTabId);
     void application_quitting();
     void application_quit_aborted();
@@ -239,6 +252,7 @@ private:
         Database::StatementID insert_tab_if_missing;
         Database::StatementID update_tab_row;
         Database::StatementID update_tab_placement;
+        Database::StatementID update_tab_group;
         Database::StatementID update_tab_parent;
         Database::StatementID update_session_closed;
         Database::StatementID update_session_metadata;
@@ -282,6 +296,7 @@ private:
         Optional<WebView::SessionHistorySnapshot> history;
         bool dirty { false };
         bool pinned { false };
+        Optional<SessionTabGroup> group;
     };
 
     struct OpenWindow {
@@ -329,6 +344,7 @@ private:
         SnapshotDisposition snapshot_disposition { SnapshotDisposition::Preserve };
         WebView::SessionHistorySnapshot const* snapshot { nullptr };
         bool pinned { false };
+        Optional<SessionTabGroup> group;
     };
 
     // Always the complete live-plus-pending order, so persisted units stay contiguous while failed
@@ -404,6 +420,7 @@ private:
         URL::URL url;
         size_t current_used_step_index { 0 };
         bool pinned { false };
+        Optional<SessionTabGroup> group;
     };
 
     struct RecoveredWindow {
@@ -440,6 +457,7 @@ private:
         ErrorOr<void> prune_closed_units(UnitKind, u32 max_units);
         ErrorOr<void> write_lifecycle(bool clean_exit, u32 consecutive_unclean_exits, bool restart = false);
         ErrorOr<void> forget_all_but_pinned_tabs();
+        ErrorOr<void> write_tab_group(SessionTabId, Optional<SessionTabGroup> const&);
 
         ErrorOr<IdAllocators> create_id_allocators();
         ErrorOr<WebView::SessionHistorySnapshot> load_tab_snapshot(SessionTabId, size_t current_used_step_index);
@@ -503,6 +521,7 @@ private:
 
         void set_tab_state(SessionTabId, Optional<WebView::SessionHistorySnapshot>, URL::URL, bool dirty);
         bool set_tab_pinned(SessionTabId, bool pinned);
+        bool set_tab_group(SessionTabId, Optional<SessionTabGroup>);
         void mark_tab_flushed(SessionTabId, size_t current_used_step_index);
         void set_active_tab(SessionTabId);
         void set_activation_sequence(SessionWindowId, i64);

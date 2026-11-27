@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 #
-# Runs the accessibility-bridge regression tests. Uses the current session's AT-SPI2 bus + display by default.
-# For CI, set CI=1 to spin up a private Xvfb + D-Bus session + AT-SPI2 bus first (see below).
+# Runs the accessibility-bridge regression tests. When Xvfb is installed, they run on a private Xvfb + D-Bus session +
+# AT-SPI2 bus (see below), so no browser window shows up on the desktop and nothing on it can take their focus. Without
+# Xvfb, or with --desktop, they use the current session's AT-SPI2 bus + display. CI=1 requires the private session.
 #
 # Requires: python3-gi, libatspi-2.0 client (usually installed as part of at-spi2-core).
 # For Layer 2 Orca tests: the "orca" Python package must be importable (usually from at-spi2/orca distro package).
-# For CI: xorg-x11-server-Xvfb, dbus, at-spi2-core with at-spi-bus-launcher.
+# For the private session: xorg-x11-server-Xvfb, dbus, at-spi2-core with at-spi-bus-launcher.
 #
 # By default, runs both Layer 1 (tests/) and Layer 2 (tests_orca/) suites. To run only one or the other:
 #
@@ -62,8 +63,12 @@ if [[ -z "${PYTHON_BIN}" ]]; then
     exit 1
 fi
 
+# The private session is the default wherever Xvfb is installed.
 isolated=0
-# Any non-empty/non-false value for CI triggers the isolated path. GH Actions sets CI=true; our ctest wrapper sets CI=1.
+if command -v Xvfb >/dev/null 2>&1; then
+    isolated=1
+fi
+# Any non-empty/non-false value for CI requires the isolated path. GH Actions sets CI=true; our ctest wrapper sets CI=1.
 case "${CI:-}" in
     ""|0|false|False|FALSE) ;;
     *) isolated=1 ;;
@@ -73,6 +78,7 @@ args=()
 for arg in "$@"; do
     case "$arg" in
         --isolated) isolated=1 ;;
+        --desktop) isolated=0 ;;
         --layer=1) layer=1 ;;
         --layer=2) layer=2 ;;
         --layer=both) layer=both ;;
@@ -130,7 +136,15 @@ cleanup_outer() {
     if [[ -n "${XVFB_PID}" ]]; then
         kill "${XVFB_PID}" 2>/dev/null || true
     fi
-    rm -rf "${XDG_RUNTIME_DIR}"
+    # NB: The private D-Bus session may have started the document portal and gvfs, which mount their file systems in
+    #     the runtime directory. Unmount them, so the directory can go, and never let the cleanup fail the run.
+    local mount_point
+    for mount_point in "${XDG_RUNTIME_DIR}/doc" "${XDG_RUNTIME_DIR}/gvfs"; do
+        if [[ -d "${mount_point}" ]]; then
+            fusermount3 -u -z "${mount_point}" 2>/dev/null || fusermount -u -z "${mount_point}" 2>/dev/null || true
+        fi
+    done
+    rm -rf "${XDG_RUNTIME_DIR}" 2>/dev/null || true
     return "${rc}"
 }
 trap cleanup_outer EXIT

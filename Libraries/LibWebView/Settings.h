@@ -83,6 +83,11 @@ struct ContentSettings {
 
     bool enable_force_dark { false };
     HashMap<String, bool> force_dark_per_host;
+
+    // Sites, as host:port, the user marked trusted though their connection is not encrypted. Their warning is gone.
+    HashMap<String, bool> trusted_insecure_sites;
+    // Certificates the user trusts for good, by site as host:port, though nothing else vouches for them.
+    HashMap<String, String> trusted_certificates;
 };
 
 // Which tabs may share a WebContent process. Sharing one uses less memory, but a crash then takes all its tabs down.
@@ -315,6 +320,14 @@ public:
 
     bool force_dark_for_host(StringView host) const;
     void set_force_dark_for_host(String const& host, bool enabled);
+
+    // A site is its host and port, as in "printer.example.local:8080".
+    static String site_key(StringView host, u16 port);
+    bool is_insecure_site_trusted(StringView site) const;
+    void set_insecure_site_trusted(String const& site, bool trusted);
+    Optional<String> permanently_trusted_certificate(StringView site) const;
+    // Trusts the certificate with this fingerprint for good, or no longer trusts any certificate of the site.
+    void set_permanently_trusted_certificate(String const& site, Optional<String> fingerprint);
 
     double zoom_for_host(StringView host) const;
     void set_zoom_for_host(String const& host, double zoom_level);

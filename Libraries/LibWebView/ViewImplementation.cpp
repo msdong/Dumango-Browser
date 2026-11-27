@@ -5386,6 +5386,15 @@ void ViewImplementation::config_variable_changed(ConfigVariableID id)
         https_only_policy_changed();
 }
 
+Optional<Requests::CertificateSummary> ViewImplementation::page_certificate() const
+{
+    auto page_url = url();
+    if (page_url.scheme() != "https"sv)
+        return {};
+    auto key = ByteString::formatted("{}:{}", page_url.serialized_host(), page_url.port_or_default());
+    return session().seen_certificates.get(key).copy();
+}
+
 Vector<SitePermissionRow> ViewImplementation::site_permission_rows() const
 {
     auto origin = permission_origin();

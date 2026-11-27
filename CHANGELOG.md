@@ -5,6 +5,34 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Connection security
+- The site settings popover (button before the address) now says how the connection is secured: "Verbindung ist
+  sicher", "Verschlüsselt · Zertifikat von dir akzeptiert", "Verbindung ist nicht sicher" or "Unverschlüsselt · als
+  vertrauenswürdig markiert".
+- For a secure page it shows the **certificate**: a row "Zertifikat ist gültig" opens the details – issued to and by,
+  valid from and until, the names it is valid for and the SHA-256 fingerprint, which can be copied.
+- A site without encryption, such as a NAS or router in the home network, can be **marked trusted for good**
+  ("Als vertrauenswürdig markieren"). The "Nicht sicher" warning in the address field then no longer shows for this
+  host and port; the connection itself stays unencrypted.
+- A certificate accepted from the certificate warning can be **trusted for good** ("Zertifikat dauerhaft vertrauen").
+  Before, it was trusted only until the browser quit. Private windows keep nothing for good and offer neither switch.
+
+### Tab groups
+- Tabs can be put in **groups with a name and a color** (nine colors): tab context menu → "Zu Gruppe hinzufügen" with
+  a new or an existing group, and "Aus Gruppe entfernen". A group's tabs always sit side by side; a tab dragged in among
+  them joins the group, one dragged away leaves it, and a tab opened from a grouped tab joins its group. Pinned tabs
+  belong to no group.
+- **Horizontal tabs** show a chip with the group's name before its tabs and a line in its color under them. **Vertical
+  tabs** show a header row with a color dot, the name and a chevron, and a bar in the group's color beside its tabs; the
+  collapsed sidebar shows a short bar per group.
+- A click on the chip or header **collapses** the group to its chip (with the number of its tabs) and opens it again.
+  The current tab never hides: collapsing its group selects the next tab outside it, and a tab of a collapsed group that
+  becomes current opens its group.
+- The chip's context menu edits the group (name and color, applied as you type), opens a new tab in it, collapses or
+  expands it, ungroups its tabs or closes the whole group.
+- Groups, their names, colors and whether they are collapsed are saved with the session and **come back after a
+  restart** when the previous session is restored.
+
 ### Bookmarks
 - **Find duplicate bookmarks** in `about:bookmarks` (menu "…"): bookmarks that lead to the same page are grouped (a
   `#fragment` does not make another page). For each page you pick the bookmark that stays, by default one with a title
@@ -56,6 +84,14 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - `SECURITY.md`, `CONTRIBUTING.md`, `ISSUES.md` and the code of conduct now describe Dumango Browser on Codeberg.
 
 ### Tests
+- A new test serves a page over HTTPS with a self-signed certificate and over plain HTTP: it checks the certificate
+  details, trusting the certificate for good from the settings, and marking the unencrypted site trusted, both in the
+  popover and in the address field's warning.
+- The accessibility bridge tests run on a private Xvfb display whenever Xvfb is installed, so no browser window shows
+  up on the desktop during a test run and nothing on the desktop can take their focus. `--desktop` uses the current
+  display instead.
+- A new test drives tab groups through WebDriver test hooks: grouping, the chip, collapsing, moving, pinning and the
+  restore of a session's groups; the session store tests cover saving groups.
 - A new test covers finding, previewing and merging duplicate bookmarks and dragging folders in the folder panel.
 - The MCP server test runs in CTest and checks that typed values stay out of the snapshot.
 - The content blocker test covers images inside `<picture>`.
