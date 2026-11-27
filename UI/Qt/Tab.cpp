@@ -23,7 +23,6 @@
 #include <UI/Qt/ApplicationActions.h>
 #include <UI/Qt/BookmarkPopover.h>
 #include <UI/Qt/BrowserWindow.h>
-#include <UI/Qt/CertificateDialog.h>
 #include <UI/Qt/ChromeStyle.h>
 #include <UI/Qt/HubConnection.h>
 #include <UI/Qt/Icon.h>
@@ -1791,9 +1790,6 @@ void Tab::show_site_settings_popover()
         m_site_settings_popover->on_delete_site_data = [this] {
             show_delete_site_data_dialog();
         };
-        m_site_settings_popover->on_show_certificate = [this] {
-            show_certificate_dialog();
-        };
     }
 
     m_site_settings_popover->update_chrome_style(palette());
@@ -1829,16 +1825,6 @@ bool Tab::shows_not_secure_warning() const
 {
     auto& button = m_location_edit->site_settings_button();
     return button.isVisibleTo(m_location_edit) && button.property("notSecure").toBool();
-}
-
-void Tab::show_certificate_dialog()
-{
-    auto const& certificate = view().page_certificate();
-    if (!certificate.has_value())
-        return;
-    auto* dialog = new CertificateDialog(this, *certificate);
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
-    dialog->open();
 }
 
 // What the popovers about a site hang from: the site settings button, or the field before the button is first shown.

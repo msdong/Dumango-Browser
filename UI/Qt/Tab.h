@@ -217,7 +217,6 @@ private:
 
     void show_site_settings_popover();
     void refresh_site_settings_popover();
-    void show_certificate_dialog();
     void show_zoom_popover(QAction& zoom_level);
     void show_translation_menu();
 

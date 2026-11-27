@@ -73,7 +73,6 @@ public:
     Function<void()> on_open_filter_lists;
     // The user lets a blocked host through on the site, or blocks it there again.
     Function<void(String const& host, bool allowed)> on_blocked_host_allowance_change;
-    Function<void()> on_show_certificate;
 
 private:
     virtual void content_settings_changed() override;
@@ -84,6 +83,7 @@ private:
     void update_security();
     void update_icons();
     void show_blocked_resources(bool);
+    void show_certificate_details(bool);
     void fit_to_page();
 
     struct PermissionRow {
@@ -135,6 +135,9 @@ private:
     QLabel* m_blocked_count { nullptr };
     QLabel* m_blocked_page_count { nullptr };
     QVBoxLayout* m_blocked_list { nullptr };
+    QWidget* m_certificate_page { nullptr };
+    QToolButton* m_certificate_back_button { nullptr };
+    QVBoxLayout* m_certificate_details { nullptr };
 };
 
 }

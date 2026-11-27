@@ -10,7 +10,7 @@
 #include <LibURL/Parser.h>
 #include <UI/Qt/Application.h>
 #include <UI/Qt/BrowserWindow.h>
-#include <UI/Qt/CertificateDialog.h>
+#include <UI/Qt/CertificateDetails.h>
 #include <UI/Qt/RemoteView.h>
 #include <UI/Qt/SiteSettingsPopover.h>
 #include <UI/Qt/StringUtils.h>
@@ -256,14 +256,15 @@ Web::WebDriver::Response Application::run_browser_ui_test_command(String const& 
         }
         // A picture of the certificate's details, as a click on the popover's certificate row shows them.
         if (object.get_bool("dialogImage"sv).value_or(false) && tab->view().page_certificate().has_value()) {
-            CertificateDialog dialog(window, *tab->view().page_certificate());
-            dialog.show();
-            QByteArray dialog_png;
-            QBuffer buffer(&dialog_png);
+            CertificateDetails details(nullptr, *tab->view().page_certificate());
+            details.setFixedWidth(312);
+            details.show();
+            QByteArray details_png;
+            QBuffer buffer(&details_png);
             buffer.open(QIODevice::WriteOnly);
-            dialog.grab().save(&buffer, "PNG");
-            dialog.close();
-            result.set("dialogImage"sv, MUST(encode_base64({ dialog_png.constData(), static_cast<size_t>(dialog_png.size()) })));
+            details.grab().save(&buffer, "PNG");
+            details.close();
+            result.set("dialogImage"sv, MUST(encode_base64({ details_png.constData(), static_cast<size_t>(details_png.size()) })));
         }
         if (!png.isEmpty())
             result.set("image"sv, MUST(encode_base64({ png.constData(), static_cast<size_t>(png.size()) })));

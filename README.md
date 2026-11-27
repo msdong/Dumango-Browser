@@ -44,7 +44,7 @@ Dumango Browser ist **vollständig Open Source**. Der gesamte Quellcode, alle Re
 | 🧹&nbsp;**Doppelte&nbsp;Lesezeichen** | Findet Lesezeichen, die zur selben Seite führen, zeigt vor dem Zusammenführen, welche bleiben und welche entfernt werden, und übernimmt fehlende Titel. Ordner lassen sich in der Lesezeichenverwaltung per Drag-and-drop verschieben. |
 | 🕘&nbsp;**Zuletzt&nbsp;geschlossen** | Die zehn zuletzt geschlossenen Tabs und Fenster direkt im Verlauf-Menü. |
 | 🖥️&nbsp;**Zertifikate&nbsp;im&nbsp;Heimnetz** | Gültige Zertifikate, die auf einen anderen Namen lauten (etwa ein NAS über seine lokale IP), lassen sich gezielt vertrauen – bis zum Beenden oder dauerhaft. |
-| 🔒&nbsp;**Verbindungssicherheit** | Das Website-Menü zeigt, wie sicher die Verbindung ist, und öffnet die Zertifikatsdetails samt SHA-256-Fingerabdruck. Unverschlüsselte Geräte im Heimnetz lassen sich dauerhaft als vertrauenswürdig markieren, dann entfällt die Warnung „Nicht sicher“. |
+| 🔒&nbsp;**Verbindungssicherheit** | Das Website-Menü zeigt, wie sicher die Verbindung ist, und zeigt die Zertifikatsdetails kompakt direkt im Menü, mit farbigem Status, Restlaufzeit und SHA-256-Fingerabdruck. Unverschlüsselte Geräte im Heimnetz lassen sich dauerhaft als vertrauenswürdig markieren, dann entfällt die Warnung „Nicht sicher“. |
 | 🇩🇪&nbsp;**Deutsche&nbsp;Oberfläche** | Menüs, Dialoge, Einstellungen und alle internen Seiten auf Deutsch. |
 | 🐛&nbsp;**Fehler&nbsp;melden&nbsp;auf&nbsp;Codeberg** | Das Feedback-Menü öffnet ein vorausgefülltes Issue in diesem Repository. |
 | 🔄&nbsp;**Eigene&nbsp;Update&#8209;Prüfung** | Neue Versionen werden über die Release-Liste dieses Repositorys gefunden. |

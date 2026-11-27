@@ -27,7 +27,7 @@ add_library(ladybird_impl STATIC
     DownloadPresentation.cpp
     DownloadsPage.cpp
     BrowserUITestCommands.cpp
-    CertificateDialog.cpp
+    CertificateDetails.cpp
     BrowserWindow.cpp
     ChromeStyle.cpp
     CompositorLayersWindow.cpp

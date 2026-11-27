@@ -26,6 +26,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   cookies of its host and its parent domains instead of every stored cookie.
 
 ### Connection security
+- The **certificate details** open inside the site settings popover instead of a window of their own, so the desktop
+  no longer shows a notification that a window asks for attention. A back arrow leads to the site again.
+- They have a new, compact look: a softly colored banner names the state first (green for a valid certificate, amber
+  for one you accepted, red for an expired one), the details follow in a tight grid with muted labels, the validity
+  shows the dates and how many days are left, and the fingerprint has a small "Kopieren" link of its own.
 - The site settings popover (button before the address) now says how the connection is secured: "Verbindung ist
   sicher", "Verschlüsselt · Zertifikat von dir akzeptiert", "Verbindung ist nicht sicher" or "Unverschlüsselt · als
   vertrauenswürdig markiert".

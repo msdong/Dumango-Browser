@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <UI/Qt/CertificateDetails.h>
 #include <UI/Qt/ChromeStyle.h>
 #include <UI/Qt/Icon.h>
 #include <UI/Qt/SiteSettingsPopover.h>
@@ -204,11 +205,7 @@ SiteSettingsPopover::SiteSettingsPopover(QWidget* parent, WebView::Settings& set
     m_certificate_chevron->setFixedSize(12, 12);
     m_certificate_chevron->setAttribute(Qt::WA_TransparentForMouseEvents);
     certificate_row_layout->addWidget(m_certificate_chevron);
-    QObject::connect(m_certificate_row, &QPushButton::clicked, this, [this] {
-        close();
-        if (on_show_certificate)
-            on_show_certificate();
-    });
+    QObject::connect(m_certificate_row, &QPushButton::clicked, this, [this] { show_certificate_details(true); });
     security_layout->addWidget(m_certificate_row);
 
     m_trust_row = new QWidget(m_security_section);
@@ -446,6 +443,36 @@ SiteSettingsPopover::SiteSettingsPopover(QWidget* parent, WebView::Settings& set
     pages->addWidget(m_blocked_page);
     m_blocked_page->hide();
 
+    // The certificate's details, shown in place of the site like what was blocked. NB: They stay in the popover rather
+    //     than open a window of their own, which a desktop would announce as a window asking for attention.
+    m_certificate_page = new QWidget(&card());
+    auto* certificate_layout = new QVBoxLayout(m_certificate_page);
+    certificate_layout->setContentsMargins(6, 8, 6, 10);
+    certificate_layout->setSpacing(0);
+
+    auto* certificate_heading = new QHBoxLayout;
+    certificate_heading->setContentsMargins(4, 0, 10, 0);
+    certificate_heading->setSpacing(4);
+    m_certificate_back_button = new QToolButton(m_certificate_page);
+    m_certificate_back_button->setObjectName("LadybirdPopoverIconButton");
+    m_certificate_back_button->setAccessibleName("Zurück zu den Website-Einstellungen");
+    m_certificate_back_button->setFixedSize(28, 28);
+    m_certificate_back_button->setIconSize({ 14, 14 });
+    QObject::connect(m_certificate_back_button, &QToolButton::clicked, this, [this] { show_certificate_details(false); });
+    certificate_heading->addWidget(m_certificate_back_button);
+    auto* certificate_title = new QLabel("Zertifikat", m_certificate_page);
+    certificate_title->setObjectName("LadybirdSiteSettingsHost");
+    certificate_title->setFixedHeight(32);
+    certificate_heading->addWidget(certificate_title, 1);
+    certificate_layout->addLayout(certificate_heading);
+    certificate_layout->addSpacing(6);
+
+    m_certificate_details = new QVBoxLayout;
+    m_certificate_details->setContentsMargins(10, 0, 10, 0);
+    certificate_layout->addLayout(m_certificate_details);
+    pages->addWidget(m_certificate_page);
+    m_certificate_page->hide();
+
     // A page that is not from a website.
     m_no_site_page = new QWidget(&card());
     auto* no_site_layout = new QVBoxLayout(m_no_site_page);
@@ -512,6 +539,7 @@ void SiteSettingsPopover::set_site(Site site)
     update_autoplay();
     m_no_site_page->hide();
     show_blocked_resources(false);
+    show_certificate_details(false);
     set_content_blocking(site.content_blocking);
 }
 
@@ -688,11 +716,29 @@ void SiteSettingsPopover::show_blocked_resources(bool show)
     fit_to_page();
 }
 
+void SiteSettingsPopover::show_certificate_details(bool show)
+{
+    if (show && !m_certificate.has_value())
+        return;
+
+    while (auto* item = m_certificate_details->takeAt(0)) {
+        delete item->widget();
+        delete item;
+    }
+    if (show)
+        m_certificate_details->addWidget(new CertificateDetails(m_certificate_page, *m_certificate));
+
+    // NB: The page shown before is hidden first, so that the popover never has to fit both pages at once.
+    (show ? m_site_page : m_certificate_page)->hide();
+    (show ? m_certificate_page : m_site_page)->show();
+    fit_to_page();
+}
+
 void SiteSettingsPopover::fit_to_page()
 {
     // NB: The page's and the card's layouts take in a row that shows or hides only once they are activated, so they are
     //     activated before the popover's own, which would otherwise keep the card at its old height.
-    for (auto* page : { m_site_page, m_blocked_page, m_no_site_page }) {
+    for (auto* page : { m_site_page, m_blocked_page, m_certificate_page, m_no_site_page }) {
         if (!page->isHidden())
             page->layout()->activate();
     }
@@ -819,6 +865,7 @@ void SiteSettingsPopover::update_icons()
     m_content_blocking_icon->setPixmap(create_chrome_icon(ChromeIcon::ContentBlocking, panel.body).pixmap(QSize(16, 16), devicePixelRatioF()));
     m_blocked_row_chevron->setPixmap(create_chrome_icon(ChromeIcon::Forward, panel.muted).pixmap(QSize(12, 12), devicePixelRatioF()));
     m_back_button->setIcon(create_chrome_icon(ChromeIcon::Back, panel.body));
+    m_certificate_back_button->setIcon(create_chrome_icon(ChromeIcon::Back, panel.body));
     if (m_certificate_icon) {
         m_certificate_icon->setPixmap(create_chrome_icon(ChromeIcon::Lock, panel.body).pixmap(QSize(16, 16), devicePixelRatioF()));
         m_certificate_chevron->setPixmap(create_chrome_icon(ChromeIcon::Forward, panel.muted).pixmap(QSize(12, 12), devicePixelRatioF()));
