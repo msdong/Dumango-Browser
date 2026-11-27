@@ -98,6 +98,14 @@
                 color: var(--reader-link);
             }
 
+            .saved-hint {
+                max-width: 680px;
+                margin: 32px auto 0;
+                color: var(--reader-muted);
+                font-family: system-ui, sans-serif;
+                font-size: 13px;
+            }
+
             .toolbar .spacer {
                 flex: 1;
             }
@@ -226,6 +234,8 @@
     <body>
         <div class="toolbar" role="toolbar" aria-label="Leseansicht">
             <button id="close" title="Leseansicht beenden (Strg+Alt+R)">Leseansicht beenden</button>
+            <button id="save" aria-pressed="false" hidden>Zur Leseliste</button>
+            <button id="reading-list" title="Gespeicherte Artikel anzeigen">Leseliste</button>
             <span class="spacer"></span>
             <div class="group" role="group" aria-label="Schriftgröße">
                 <button id="smaller" title="Schrift verkleinern" aria-label="Schrift verkleinern">A−</button>
@@ -246,6 +256,7 @@
         </article>
 
         <p id="nothing" hidden>Für diese Seite gibt es keine Leseansicht mehr. Gehe zurück zur Seite und öffne sie erneut.</p>
+        <p id="saved-hint" class="saved-hint" hidden>Aus der Leseliste – auch ohne Internetverbindung lesbar.</p>
 
         <script>
             const fontSizes = [16, 18, 20, 22, 25, 28, 32];
@@ -293,12 +304,49 @@
             });
             for (const button of document.querySelectorAll("button[data-theme]"))
                 button.addEventListener("click", () => applyTheme(button.dataset.theme));
-            document.getElementById("close").addEventListener("click", () => ladybird.sendMessage("closeReaderView"));
+            const saveButton = document.getElementById("save");
+            let currentArticle = null;
+            let savedId = null;
+
+            function savedIdFromLocation() {
+                const match = /^#saved=(\d+)$/.exec(location.hash);
+                return match ? Number(match[1]) : null;
+            }
+
+            function updateSaveButton() {
+                const saved = savedId !== null;
+                saveButton.textContent = saved ? "In der Leseliste ✓" : "Zur Leseliste";
+                saveButton.title = saved ? "Aus der Leseliste entfernen" : "Artikel speichern, um ihn später auch offline zu lesen";
+                saveButton.setAttribute("aria-pressed", String(saved));
+            }
+
+            document.getElementById("close").addEventListener("click", () => {
+                // A saved article was opened from the reading list, so leaving it goes to its page.
+                if (savedIdFromLocation() !== null && currentArticle) location.href = currentArticle.url;
+                else ladybird.sendMessage("closeReaderView");
+            });
+            document.getElementById("reading-list").addEventListener("click", () => {
+                location.href = "about:readinglist";
+            });
+            saveButton.addEventListener("click", () => {
+                if (savedId === null) {
+                    ladybird.sendMessage("saveToReadingList");
+                } else {
+                    ladybird.sendMessage("removeFromReadingList", savedId);
+                    savedId = null;
+                    updateSaveButton();
+                }
+            });
 
             applyFontSize();
             applyTheme(storedPreference("theme", "") || null);
 
             document.addEventListener("WebUIMessage", event => {
+                if (event.detail.name === "savedToReadingList") {
+                    savedId = event.detail.data;
+                    updateSaveButton();
+                    return;
+                }
                 if (event.detail.name !== "loadReaderArticle") return;
 
                 const article = event.detail.data;
@@ -319,9 +367,19 @@
                 // NB: The browser wrote the content anew from the article's text, with no script or event handler in it.
                 document.getElementById("content").innerHTML = article.content;
                 document.getElementById("article").hidden = false;
+
+                currentArticle = article;
+                savedId = article.savedId ?? null;
+                saveButton.hidden = !article.canSave;
+                updateSaveButton();
+                document.getElementById("saved-hint").hidden = savedIdFromLocation() === null;
             });
 
-            document.addEventListener("WebUILoaded", () => ladybird.sendMessage("loadReaderArticle"));
+            document.addEventListener("WebUILoaded", () => {
+                const id = savedIdFromLocation();
+                if (id !== null) ladybird.sendMessage("loadSavedArticle", id);
+                else ladybird.sendMessage("loadReaderArticle");
+            });
         </script>
     </body>
 </html>

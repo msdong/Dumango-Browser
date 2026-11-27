@@ -5,6 +5,17 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Reading list
+- The reader view has a **"Zur Leseliste"** button that saves the article's text with the profile, so it can be read
+  later **without a network connection**. A saved article shows "In der Leseliste ✓", and a click removes it again.
+  Private windows offer no reading list.
+- **`about:readinglist`** (menu Verlauf → "Leseliste anzeigen", or the "Leseliste" button in the reader view) lists
+  the saved articles, newest first, with site, reading time and the day they were saved; a search field and the
+  filters Alle, Ungelesen and Gelesen narrow the list. Articles can be marked read or unread and removed.
+- A saved article opens in the reader view from the list and is marked read. Saving the same address again updates its
+  text and moves it to the top. The list is kept in `ReadingList.json` in the profile's data folder.
+- Pictures in a saved article still come from the network.
+
 ### Content blocker
 - **Faster updates while pages load**: when a page adds elements that call for more of the blocker's cosmetic rules,
   only that document's style is rebuilt, not that of every frame of the tab.

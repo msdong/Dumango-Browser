@@ -68,6 +68,7 @@ set(SOURCES
     TabPerformanceMonitor.cpp
     ProcessMonitor.cpp
     Profile.cpp
+    ReadingList.cpp
     ReportSubmission.cpp
     RecordingNotificationBackend.cpp
     RequestServerManager.cpp

@@ -29,6 +29,7 @@ static constexpr auto s_pages = to_array<WebUI::Page>({
     { "licenses"sv, "Licenses"sv, WebUI::PageType::Static },
     { "newtab"sv, "New Tab"sv, WebUI::PageType::Static },
     { "reader"sv, "Reader View"sv, WebUI::PageType::Dynamic },
+    { "readinglist"sv, "Reading List"sv, WebUI::PageType::Dynamic },
     { "settings"sv, "Settings"sv, WebUI::PageType::Dynamic },
     { "support"sv, "Support"sv, WebUI::PageType::Dynamic },
     { "welcome"sv, "Welcome"sv, WebUI::PageType::Dynamic },
@@ -107,7 +108,7 @@ ErrorOr<RefPtr<WebUI>> WebUI::create(WebContentClient& client, Web::PageId page_
         web_ui = TRY(create_web_ui<CrashReportsUI>(client, page_id, move(host)));
     else if (page->host == "https-only"sv)
         web_ui = TRY(create_web_ui<HttpsOnlyUI>(client, page_id, move(host)));
-    else if (page->host == "reader"sv)
+    else if (page->host.is_one_of("reader"sv, "readinglist"sv))
         web_ui = TRY(create_web_ui<ReaderUI>(client, page_id, move(host)));
     else if (page->host.is_one_of("settings"sv, "welcome"sv))
         web_ui = TRY(create_web_ui<SettingsUI>(client, page_id, move(host)));

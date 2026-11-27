@@ -61,6 +61,7 @@
 #include <LibWebView/Process.h>
 #include <LibWebView/ProcessManager.h>
 #include <LibWebView/Profile.h>
+#include <LibWebView/ReadingList.h>
 #include <LibWebView/Settings.h>
 #include <LibWebView/StorageJar.h>
 #include <LibWebView/WebDriverSessionConfig.h>
@@ -97,6 +98,7 @@ public:
     static bool is_initialized() { return s_the != nullptr; }
 
     static Settings& settings() { return *the().m_settings; }
+    static ReadingList& reading_list() { return *the().m_reading_list; }
     static Profile const& profile() { return *the().m_profile; }
     static LocalFileGrantPolicy const& local_file_grant_policy() { return the().m_local_file_grant_policy; }
     BrowserProcess& browser_process() { return *m_browser_process; }
@@ -649,6 +651,7 @@ private:
     Optional<Profile> m_profile;
     LocalFileGrantPolicy m_local_file_grant_policy;
     OwnPtr<Settings> m_settings;
+    OwnPtr<ReadingList> m_reading_list;
     OwnPtr<BrowserProcess> m_browser_process;
     bool m_should_exit_after_profile_coordination { false };
     bool m_browser_is_unresponsive { false };

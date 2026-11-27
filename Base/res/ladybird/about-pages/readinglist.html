@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="de">
+    <head>
+        <title>Leseliste</title>
+        <link rel="icon" type="image/png" href="resource://icons/48x48/app-browser.png" />
+        <link rel="stylesheet" type="text/css" href="resource://ladybird/ladybird.css" />
+        <link rel="stylesheet" type="text/css" href="resource://ladybird/about-pages/webui.css" />
+        <style>
+            body {
+                max-width: 760px;
+                padding: 30px 24px;
+            }
+
+            .header {
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                margin-bottom: 18px;
+            }
+
+            .header h1 {
+                flex: 1;
+                margin: 0;
+                font-size: 24px;
+            }
+
+            #search {
+                width: 240px;
+                height: 32px;
+                padding: 0 12px;
+                border: none;
+                border-radius: 8px;
+                background-color: var(--control);
+                color: inherit;
+                font: inherit;
+            }
+
+            #search:focus-visible {
+                outline: none;
+                background-color: var(--page);
+                box-shadow:
+                    0 0 0 1px var(--focus-edge),
+                    0 0 0 3px var(--focus-ring);
+            }
+
+            .filters {
+                display: flex;
+                gap: 6px;
+                margin-bottom: 14px;
+            }
+
+            .filters button {
+                height: 28px;
+                padding: 0 12px;
+                border: none;
+                border-radius: 14px;
+                background-color: var(--control);
+                color: inherit;
+                font: inherit;
+                font-size: 13px;
+                cursor: pointer;
+            }
+
+            .filters button[aria-pressed="true"] {
+                background-color: var(--violet-100);
+                color: white;
+            }
+
+            #list {
+                margin: 0;
+                padding: 0;
+                list-style: none;
+            }
+
+            .entry {
+                display: flex;
+                align-items: flex-start;
+                gap: 12px;
+                padding: 12px 10px;
+                border-radius: 10px;
+            }
+
+            .entry:hover {
+                background-color: var(--control);
+            }
+
+            .entry .text {
+                flex: 1;
+                min-width: 0;
+            }
+
+            .entry a {
+                display: block;
+                color: inherit;
+                font-weight: 600;
+                text-decoration: none;
+                overflow-wrap: anywhere;
+            }
+
+            .entry a:hover {
+                text-decoration: underline;
+            }
+
+            .entry.read a {
+                font-weight: normal;
+                color: var(--muted);
+            }
+
+            .entry .meta {
+                margin-top: 3px;
+                color: var(--muted);
+                font-size: 13px;
+            }
+
+            .entry .unread-dot {
+                flex: none;
+                width: 8px;
+                height: 8px;
+                margin-top: 8px;
+                border-radius: 4px;
+                background-color: var(--violet-100);
+            }
+
+            .entry.read .unread-dot {
+                visibility: hidden;
+            }
+
+            .entry button {
+                flex: none;
+                height: 28px;
+                padding: 0 10px;
+                border: none;
+                border-radius: 8px;
+                background: transparent;
+                color: var(--muted);
+                font: inherit;
+                font-size: 13px;
+                cursor: pointer;
+            }
+
+            .entry button:hover {
+                background-color: var(--page);
+                color: inherit;
+            }
+
+            #empty {
+                padding: 40px 10px;
+                color: var(--muted);
+                text-align: center;
+            }
+        </style>
+    </head>
+    <body>
+        <div class="header">
+            <h1>Leseliste</h1>
+            <input id="search" type="search" placeholder="Leseliste durchsuchen" aria-label="Leseliste durchsuchen" spellcheck="false" />
+        </div>
+        <div class="filters" role="group" aria-label="Anzeigen">
+            <button data-filter="all" aria-pressed="true">Alle</button>
+            <button data-filter="unread" aria-pressed="false">Ungelesen</button>
+            <button data-filter="read" aria-pressed="false">Gelesen</button>
+        </div>
+        <ul id="list" aria-label="Gespeicherte Artikel"></ul>
+        <p id="empty" hidden></p>
+
+        <script>
+            const list = document.getElementById("list");
+            const empty = document.getElementById("empty");
+            const search = document.getElementById("search");
+            const dateFormatter = new Intl.DateTimeFormat("de-DE", { dateStyle: "medium" });
+
+            let entries = null;
+            let filter = "all";
+
+            function siteOf(entry) {
+                if (entry.siteName) return entry.siteName;
+                try {
+                    return new URL(entry.url).hostname;
+                } catch {
+                    return entry.url;
+                }
+            }
+
+            function shownEntries() {
+                const query = search.value.trim().toLowerCase();
+                return entries.filter(entry => {
+                    if (filter === "unread" && entry.read) return false;
+                    if (filter === "read" && !entry.read) return false;
+                    if (!query) return true;
+                    return entry.title.toLowerCase().includes(query) || siteOf(entry).toLowerCase().includes(query);
+                });
+            }
+
+            function render() {
+                list.replaceChildren();
+                if (entries === null) return;
+
+                const shown = shownEntries();
+                empty.hidden = shown.length !== 0;
+                if (entries.length === 0)
+                    empty.textContent = "Noch keine Artikel gespeichert. In der Leseansicht speichert „Zur Leseliste“ einen Artikel, der sich dann auch ohne Internetverbindung lesen lässt.";
+                else if (shown.length === 0)
+                    empty.textContent = "Kein Artikel passt.";
+
+                for (const entry of shown) {
+                    const item = document.createElement("li");
+                    item.className = entry.read ? "entry read" : "entry";
+                    item.dataset.id = entry.id;
+
+                    const dot = document.createElement("span");
+                    dot.className = "unread-dot";
+                    dot.setAttribute("aria-hidden", "true");
+
+                    const text = document.createElement("div");
+                    text.className = "text";
+                    const link = document.createElement("a");
+                    link.href = `about:reader#saved=${entry.id}`;
+                    link.textContent = entry.title;
+                    const meta = document.createElement("div");
+                    meta.className = "meta";
+                    const minutes = Math.max(1, Math.round(entry.wordCount / 200));
+                    meta.textContent = `${siteOf(entry)} · ${minutes} Min. Lesezeit · gespeichert am ${dateFormatter.format(new Date(entry.addedAt))}`;
+                    text.append(link, meta);
+
+                    const toggle = document.createElement("button");
+                    toggle.className = "toggle-read";
+                    toggle.textContent = entry.read ? "Als ungelesen markieren" : "Als gelesen markieren";
+                    toggle.addEventListener("click", () => ladybird.sendMessage("setArticleRead", { id: entry.id, read: !entry.read }));
+
+                    const remove = document.createElement("button");
+                    remove.className = "remove";
+                    remove.textContent = "Entfernen";
+                    remove.setAttribute("aria-label", `${entry.title} aus der Leseliste entfernen`);
+                    remove.addEventListener("click", () => ladybird.sendMessage("removeFromReadingList", entry.id));
+
+                    item.append(dot, text, toggle, remove);
+                    list.appendChild(item);
+                }
+            }
+
+            for (const button of document.querySelectorAll("[data-filter]")) {
+                button.addEventListener("click", () => {
+                    filter = button.dataset.filter;
+                    for (const other of document.querySelectorAll("[data-filter]"))
+                        other.setAttribute("aria-pressed", String(other === button));
+                    render();
+                });
+            }
+            search.addEventListener("input", render);
+
+            document.addEventListener("WebUIMessage", event => {
+                if (event.detail.name !== "readingList") return;
+                entries = event.detail.data;
+                render();
+            });
+
+            document.addEventListener("WebUILoaded", () => ladybird.sendMessage("loadReadingList"));
+        </script>
+    </body>
+</html>

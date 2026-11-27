@@ -222,6 +222,9 @@ ApplicationActions::ApplicationActions(PageOptions const& options)
     m_history_menu->add_action(Action::create("Verlauf anzeigen"sv, ActionID::ViewHistory, [] {
         Application::the().activate_or_open_tab_with_url(URL::about_history());
     }));
+    m_history_menu->add_action(Action::create("Leseliste anzeigen"sv, ActionID::ViewReadingList, [] {
+        Application::the().activate_or_open_tab_with_url(URL::URL::about("readinglist"sv));
+    }));
     m_history_menu->add_separator();
     m_history_menu->add_action(Action::create("Browserdaten löschen"sv, ActionID::ClearBrowsingData, [] {
         auto url = URL::about_settings();

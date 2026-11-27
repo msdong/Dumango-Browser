@@ -130,7 +130,43 @@ def run_test(webdriver_binary):
             time.sleep(0.5)
             assert call("GET", "url") == LINKS_URL
 
-            print("PASS: the reader view shows a page's article and goes back to the page")
+            # The article can be saved to the reading list from the reader view.
+            call("POST", "url", {"url": ARTICLE_URL})
+            wait_until(lambda: reader_state()["available"], "the reader view to be offered again")
+            call("POST", "ladybird/toggle-reader-view", {})
+            wait_until(lambda: call("GET", "url") == "about:reader", "the reader view to open again")
+            wait_until(lambda: script("return !document.getElementById('article').hidden;"), "the article again")
+            assert not script("return document.getElementById('save').hidden;")
+            script("document.getElementById('save').click();")
+            wait_until(
+                lambda: script("return document.getElementById('save').getAttribute('aria-pressed') === 'true';"),
+                "the article to be saved",
+            )
+
+            # The reading list shows it as unread, and opens the saved text without the page.
+            call("POST", "url", {"url": "about:readinglist"})
+            wait_until(lambda: script("return document.querySelectorAll('#list .entry').length === 1;"), "the reading list")
+            assert script("return document.querySelector('#list .entry a').textContent;") == "Neue Brücke eröffnet"
+            assert not script("return document.querySelector('#list .entry').classList.contains('read');")
+            saved_url = script("return document.querySelector('#list .entry a').href;")
+            assert saved_url.startswith("about:reader#saved="), saved_url
+            call("POST", "url", {"url": saved_url})
+            wait_until(lambda: script("return !document.getElementById('article')?.hidden;"), "the saved article")
+            assert "420 Meter lang" in script("return document.getElementById('content').textContent;")
+            assert not script("return document.getElementById('saved-hint').hidden;")
+
+            # Reading it marked it read; it can be marked unread again and removed.
+            call("POST", "url", {"url": "about:readinglist"})
+            wait_until(lambda: script("return document.querySelector('#list .entry')?.classList.contains('read') === true;"), "the article to be read")
+            script("document.querySelector('#list .entry .toggle-read').click();")
+            wait_until(lambda: script("return document.querySelector('#list .entry')?.classList.contains('read') === false;"), "the article to be unread")
+            script("document.querySelector('#list .entry .remove').click();")
+            wait_until(lambda: script("return document.querySelectorAll('#list .entry').length === 0 && !document.getElementById('empty').hidden;"), "the list to be empty")
+
+            # The list is kept with the profile.
+            assert (Path(directory) / "data" / "ReadingList.json").exists()
+
+            print("PASS: the reader view shows a page's article, goes back to the page, and saves articles to the reading list")
         finally:
             if session is not None:
                 helpers["request"](port, "DELETE", f"/session/{session}")

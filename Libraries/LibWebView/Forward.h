@@ -59,6 +59,7 @@ class RequestServerInstance;
 class RequestServerManager;
 class RequestServerSiteBindings;
 class PermissionManager;
+class ReadingList;
 class Settings;
 class CertificateUI;
 class HttpsOnlyUI;

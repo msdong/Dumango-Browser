@@ -33,6 +33,7 @@ enum class ActionID {
     ReloadBypassingCache,
     ViewDownloads,
     ViewHistory,
+    ViewReadingList,
     ClearBrowsingData,
 
     Undo,

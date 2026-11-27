@@ -40,6 +40,7 @@ set(ABOUT_PAGES
     licenses.html
     newtab.html
     reader.html
+    readinglist.html
     settings.html
     support.html
     version.html

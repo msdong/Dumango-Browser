@@ -355,6 +355,7 @@ TEST_CASE(all_web_ui_pages_are_suggested)
         "about:licenses"sv,
         "about:newtab"sv,
         "about:reader"sv,
+        "about:readinglist"sv,
         "about:settings"sv,
         "about:support"sv,
         "about:welcome"sv,
