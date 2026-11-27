@@ -20,7 +20,7 @@ from Utils.python_environment import prepare_environment  # noqa: E402
 def main():
     parser = argparse.ArgumentParser(description="Run the repository's pinned linters in a cached virtual environment.")
     parser.add_argument(
-        "tool", nargs="?", choices=("ruff", "pyright", "actionlint"), help="Omit to prepare the environment"
+        "tool", nargs="?", choices=("ruff", "pyright"), help="Omit to prepare the environment"
     )
     parser.add_argument("args", nargs=argparse.REMAINDER, help="Arguments passed through to the linter")
     args = parser.parse_args()

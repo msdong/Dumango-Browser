@@ -143,8 +143,6 @@ def main():
         parser.print_help()
         sys.exit(1)
 
-    # FIXME: The devcontainer installation script (.devcontainer/features/vcpkg-cache/install.sh) currently runs as the
-    #        root user. We should set up the vcpkg cache as a non-root user.
     if args.command == "vcpkg":
         _, vcpkg_preset_dir = configure_build_env(platform, args.preset, args.jobs)
         build_vcpkg(vcpkg_preset_dir)

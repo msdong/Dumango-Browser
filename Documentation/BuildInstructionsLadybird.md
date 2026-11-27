@@ -18,7 +18,6 @@ CMake 3.30 or newer must be available in $PATH.
 
 ### Debian/Ubuntu:
 
-<!-- Note: If you change something here, please also change it in the `devcontainer/devcontainer.json` file. -->
 ```bash
 sudo apt install autoconf autoconf-archive automake build-essential ccache cmake curl fonts-liberation2 git glslang-tools libdrm-dev libgl1-mesa-dev libncurses-dev libpulse-dev libtool libwayland-dev libxcb-icccm4-dev nasm ninja-build pkg-config python3-venv qt6-base-dev qt6-positioning-dev qt6-tools-dev-tools qt6-wayland tar unzip zip
 ```

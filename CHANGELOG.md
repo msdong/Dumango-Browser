@@ -23,6 +23,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   `Meta/ladybird.py`, installing the RPM, updating and uninstalling.
 - Feature names in the README table no longer wrap.
 
+### Repository
+- Removed the GitHub-only parts of upstream: `.github/` (workflows, CODEOWNERS, funding links and an issue template that
+  pointed to Ladybird's Discord) and `.devcontainer/` (which cloned upstream Ladybird), along with the workflow linter.
+- `SECURITY.md`, `CONTRIBUTING.md`, `ISSUES.md` and the code of conduct now describe Dumango Browser on Codeberg.
+
 ### Tests
 - The MCP server test runs in CTest and checks that typed values stay out of the snapshot.
 - The content blocker test covers images inside `<picture>`.

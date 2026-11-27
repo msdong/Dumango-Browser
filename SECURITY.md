@@ -1,80 +1,62 @@
-# Security Policy
+# Sicherheitsrichtlinie
 
-## Reporting a vulnerability
+## Sicherheitslücke melden
 
-Please report security issues in Ladybird privately, through GitHub’s private vulnerability reporting: On the
-repository’s Security tab, choose “Report a vulnerability”, as the
-[GitHub documentation](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability)
-describes. Please don’t report security issues as public GitHub issues or pull requests, or in public channels such as
-Discord: Ladybird now has public releases, so a vulnerability disclosed before it’s fixed can put people using Ladybird at
-risk.
+Bitte melde Sicherheitslücken in Dumango Browser **nicht öffentlich** mit Details, weder in Issues noch in Pull
+Requests. Eine Lücke, die vor ihrer Behebung bekannt wird, gefährdet alle, die Dumango Browser nutzen.
 
-You may also report privately a security issue you’ve found in another web browser that you believe affects Ladybird.
+So gehst du vor:
 
-A useful report names the Ladybird version or commit you tested, and your platform, and includes a minimal test case that
-reproduces the issue. If you found the issue with a fuzzer, please include the input that triggers it, and the build you
-ran it against. Please make sure the issue reproduces on the latest release, or on a current build of the master branch.
+1. Öffne im [Issue-Tracker auf Codeberg](https://codeberg.org/msdong/Dumango_Browser/issues/new) ein Issue mit dem Titel
+   **„Sicherheitsproblem – bitte Kontakt aufnehmen“**, ohne technische Details.
+2. Der Maintainer meldet sich dort und vereinbart mit dir einen vertraulichen Weg für die Details.
 
-## Supported versions
+Ein hilfreicher Bericht nennt die getestete Version oder den Commit, deine Plattform und enthält einen minimalen
+Testfall, der das Problem nachstellt. Hast du die Lücke mit einem Fuzzer gefunden, lege bitte die auslösende Eingabe
+und den verwendeten Build bei. Prüfe bitte vorher, ob das Problem mit dem aktuellen Stand des `master`-Branches noch
+auftritt.
 
-Each Ladybird release has its own release branch. Security fixes go into the master branch, and are backported
-to the latest release’s branch.
+Betrifft die Lücke auch das Original, melde sie zusätzlich vertraulich an
+[Ladybird](https://github.com/LadybirdBrowser/ladybird/security).
 
-## What happens after you report
+## Unterstützte Versionen
 
-The maintainers triage each report. They may include regular contributors in the triage and the fix, as their expertise
-requires. A report they accept gets a security advisory and a CVE identifier. Once the issue is fixed, the advisory is
-published, unless other browser vendors or projects received the same report. In that case, it’s published when the
-longest agreed disclosure timeline ends. Researchers who report security issues privately are credited in the advisory.
+Sicherheitskorrekturen gehen in den `master`-Branch und in das nächste Release.
 
-The maintainers reserve the right to reject reports that aren’t security issues, or that are outside the scope of
-Ladybird. A report determined not to be a security issue should be filed as a
-[GitHub issue](https://github.com/LadybirdBrowser/ladybird/issues/new?template=bug_report.yml) instead. If you don’t
-re-report it, the maintainers may do so themselves.
+## Was nach der Meldung passiert
 
-Ladybird doesn’t offer bug bounties for security issues at this time.
+Der Maintainer prüft jeden Bericht. Nach der Behebung wird das Problem im [CHANGELOG](CHANGELOG.md) beschrieben; wer
+die Lücke vertraulich gemeldet hat, wird auf Wunsch genannt. Standardmäßig gilt eine Frist von 30 Tagen bis zur
+Veröffentlichung, die im Einvernehmen verlängert werden kann. Ist auch Ladybird oder ein anderes Projekt betroffen,
+gilt die längste vereinbarte Frist.
 
-## Scope
+Berichte, die keine Sicherheitsprobleme sind, werden als normale Issues weitergeführt. Eine Bug-Bounty gibt es nicht.
 
-Examples of issues in scope:
+## Umfang
 
-- Memory-safety bugs (use-after-free, out-of-bounds reads and writes, type confusion) that web content can trigger, in
-  any Ladybird process
-- Escapes from the sandbox of the WebContent process or of another helper process
-- Bypasses of the same-origin policy, site isolation, Content Security Policy, or iframe sandboxing
-- Spoofing of the address bar or of other browser UI
-- Flaws in validating IPC messages that let a compromised helper process act on the browser UI or on another process
+Zum Beispiel im Umfang:
 
-Some security features of the web platform aren’t implemented in Ladybird yet. Reports about a missing feature (rather
-than a flaw in an implemented one) may be redirected to regular issues. Vulnerabilities in websites themselves, such as
-cross-site scripting or cross-site request forgery on a particular site, aren’t Ladybird issues.
+- Speicherfehler (use-after-free, Lese- und Schreibzugriffe außerhalb der Grenzen, Typverwechslung), die Webinhalte in
+  einem beliebigen Prozess auslösen können
+- Ausbrüche aus der Sandbox des WebContent-Prozesses oder eines anderen Hilfsprozesses
+- Umgehungen der Same-Origin-Policy, der Site-Isolation, der Content Security Policy oder der iframe-Sandbox
+- Fälschung der Adressleiste oder anderer Teile der Browser-Oberfläche
+- Fehler bei der Prüfung von IPC-Nachrichten, über die ein kompromittierter Hilfsprozess auf die Oberfläche oder andere
+  Prozesse einwirken kann
 
-A controlled crash of the sandboxed WebContent process that corrupts no memory (a failed assertion, a null-pointer
-dereference, or a stack overflow that hits the guard page) isn’t a security issue. Please report it as a
-[GitHub issue](https://github.com/LadybirdBrowser/ladybird/issues/new?template=bug_report.yml). A crash in any other
-process, or one that involves memory corruption, is in scope.
+Nicht im Umfang:
 
-The maintainers reserve the right to modify this scope as the project matures and as security issues are reported.
+- Fehlende Web-Funktionen (statt Fehlern in vorhandenen); sie werden als normale Issues behandelt
+- Lücken in Websites selbst, etwa Cross-Site-Scripting auf einer bestimmten Seite
+- Kontrollierte Abstürze des abgeschotteten WebContent-Prozesses ohne Speicherbeschädigung (fehlgeschlagene Prüfung,
+  Nullzeiger, Stacküberlauf an der Schutzseite); bitte als normales Issue melden
 
-Significant portions of the browser depend on third-party libraries. Examples include image decoding, video decoding,
-internationalization, 2D graphics, networking, and TLS. Security issues in these libraries should be reported to the
-maintainers of the respective libraries. The maintainers of Ladybird will work with the maintainers of these libraries to
-resolve the issue. If a security issue relates more to the integration of the library into Ladybird, report it the same
-way as other security issues.
+Fehler in eingebundenen Bibliotheken (Bild- und Videodekodierung, Internationalisierung, 2D-Grafik, Netzwerk, TLS)
+gehören zu deren Maintainern. Betrifft das Problem eher die Einbindung in Dumango Browser, melde es wie oben
+beschrieben.
 
-## Known limitations
+## Bekannte Einschränkungen
 
-Ladybird’s process isolation is still being hardened: The browser process and the other helper processes don’t yet
-treat every request from the WebContent process as untrusted. While that work is underway, a flaw that can only be
-exploited from an already-compromised WebContent process (one that needs a separate memory-corruption bug in WebContent
-first) is treated as lower severity. Please still report it privately, the same way as other security issues.
-
-## Responsible disclosure
-
-The maintainers of Ladybird will work with security researchers to resolve security issues in a timely manner. A default
-30-day disclosure timeline is in place for all security issues, but it may be extended if the maintainers and the reporter
-agree that more time is needed to resolve the issue. The maintainers will keep the reporter informed of progress and
-resolution steps throughout the process.
-
-When a security issue is also reported to other browser vendors or open-source projects, the maintainers will work with
-the longest disclosure timeline, so that all parties have enough time to resolve the issue.
+Die Prozess-Isolation wird noch gehärtet: Der Browser-Prozess und die übrigen Hilfsprozesse behandeln noch nicht jede
+Anfrage des WebContent-Prozesses als nicht vertrauenswürdig. Eine Lücke, die nur aus einem bereits kompromittierten
+WebContent-Prozess heraus ausnutzbar ist, gilt deshalb als weniger schwer. Bitte melde sie trotzdem vertraulich.
