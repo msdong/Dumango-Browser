@@ -243,6 +243,7 @@ private:
     virtual Messages::HubServer::ViewCookiesOfPageResponse view_cookies_of_page(u64 view_id) override;
     virtual void view_delete_cookies(u64 view_id, Vector<HTTP::Cookie::Cookie> cookies) override;
     virtual Messages::HubServer::ViewDeleteSiteDataResponse view_delete_site_data(u64 view_id) override;
+    virtual Messages::HubServer::ViewReportPhishingResponse view_report_phishing(u64 view_id) override;
     virtual void view_take_and_save_screenshot(u64 view_id, WebView::ViewImplementation::ScreenshotType screenshot_type) override;
     virtual void view_request_close(u64 view_id) override;
     virtual void view_exit_fullscreen(u64 view_id) override;

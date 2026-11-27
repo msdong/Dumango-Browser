@@ -74,6 +74,7 @@ set(SOURCES
     RecordingNotificationBackend.cpp
     RequestServerManager.cpp
     RequestServerSiteBindings.cpp
+    SafeBrowsing.cpp
     SearchEngine.cpp
     SessionHistory.cpp
     SessionHistoryTraversalQueue.cpp
@@ -104,6 +105,7 @@ set(SOURCES
     WebUI/CertificateUI.cpp
     WebUI/HttpsOnlyUI.cpp
     WebUI/ReaderUI.cpp
+    WebUI/SafeBrowsingUI.cpp
     WebUI/CrashReportsUI.cpp
     WebUI/SupportUI.cpp
     WebUI/SettingsUI.cpp

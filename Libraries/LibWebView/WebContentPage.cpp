@@ -2911,6 +2911,18 @@ void WebContentPage::did_complete_navigation_unload_check(Web::HTML::CrossProces
         move(checking->start_request),
         Application::the().allocate_ui_process_cross_process_id());
     population_request.target_snapshot_params.sandboxing_flags |= navigable->snapshot_target_snapshot_params().sandboxing_flags;
+
+    // A page listed as phishing or malware is not fetched: the tab shows a warning in its place.
+    if (navigable->is_top_level_traversable() && displays_tab() && Application::the().safe_browsing_enabled()) {
+        auto const& url = population_request.history_entry.url;
+        if (auto match = Application::safe_browsing().check(url); match.has_value()) {
+            async_cancel_navigation_params_creation(navigable_id, navigation_id);
+            did_fail_navigation_population(navigable_id, navigation_id);
+            view().show_safe_browsing_warning(url, *match);
+            return;
+        }
+    }
+
     ongoing_navigation->history_entry = MUST(CanonicalSessionHistoryEntry::create_from_descriptor(Web::HTML::create_session_history_entry_descriptor(population_request.history_entry, 0)));
     // NB: The UI process admitted the navigation, so it reads a file: URL's file itself, with the navigation's local
     //     file access.

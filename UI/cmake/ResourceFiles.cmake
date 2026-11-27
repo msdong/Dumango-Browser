@@ -39,6 +39,7 @@ set(ABOUT_PAGES
     history.html
     licenses.html
     newtab.html
+    phishing.html
     reader.html
     readinglist.html
     settings.html
@@ -63,6 +64,7 @@ set(ABOUT_SETTINGS_RESOURCES
     network.js
     permissions.js
     privacy.js
+    safe-browsing.js
     passkeys.js
     site-data.js
     search.js

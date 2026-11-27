@@ -705,6 +705,9 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
 
     m_settings = make<Settings>(Settings::create(LexicalPath::join(profile().paths().config, "Settings.json"sv).string(), move(platform_languages)));
     m_reading_list = make<ReadingList>(ReadingList::create(LexicalPath::join(profile().paths().data, "ReadingList.json"sv).string()));
+    m_safe_browsing = make<SafeBrowsing>();
+    load_safe_browsing_state();
+
     // NB: Only a browser a person uses keeps its key in the system keystore. One that is temporary, headless or driven by
     //     WebDriver, as tests and automation are, leaves nothing behind there, and has no one to unlock it.
     auto is_automated = profile().is_temporary() || m_web_content_options.is_test_mode == IsTestMode::Yes
@@ -777,6 +780,13 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
     if (m_stats_log)
         m_stats_log->start_sampling();
     TRY(launch_services());
+
+    // NB: The lists of the protection from phishing are checked for news twice a day, as their pages change quickly.
+    m_safe_browsing_update_timer = Core::Timer::create_repeating(AK::Duration::from_seconds(60 * 60), [this] {
+        start_safe_browsing_update();
+    });
+    m_safe_browsing_update_timer->start();
+    start_safe_browsing_update();
 
     if (m_browser_options.enable_content_blocker == EnableContentBlocker::Yes) {
         m_content_blocker_list_update_timer = Core::Timer::create_repeating(AK::Duration::from_seconds(24 * 60 * 60), [this] {
@@ -2986,6 +2996,207 @@ Application::SiteDataDeletion Application::delete_site_data(BrowsingSession& ses
     });
 
     return deletion;
+}
+
+static constexpr auto safe_browsing_update_interval = AK::Duration::from_seconds(12 * 60 * 60);
+// NB: A feed bigger than this is not a list of URLs, and is not kept.
+static constexpr size_t safe_browsing_feed_size_limit = 64 * MiB;
+
+ByteString Application::safe_browsing_path(StringView file) const
+{
+    return LexicalPath::join(profile().paths().data, "SafeBrowsing"sv, file).string();
+}
+
+void Application::load_safe_browsing_state()
+{
+    if (auto state = read_json_file(safe_browsing_path("State.json"sv)); !state.is_error()) {
+        m_safe_browsing_enabled = state.value().get_bool("enabled"sv).value_or(true);
+        if (auto hosts = state.value().get_array("reportedHosts"sv); hosts.has_value()) {
+            hosts->for_each([&](JsonValue const& host) {
+                if (host.is_string())
+                    m_reported_phishing_hosts.set(host.as_string());
+            });
+        }
+        if (auto updated_at = state.value().get_object("updatedAt"sv); updated_at.has_value()) {
+            updated_at->for_each_member([&](String const& feed, JsonValue const& time) {
+                if (time.is_integer<i64>())
+                    m_safe_browsing_updated_at.set(feed, UnixDateTime::from_milliseconds_since_epoch(time.as_integer<i64>()));
+            });
+        }
+    }
+
+    for (auto const& feed : SafeBrowsing::feeds()) {
+        auto file = Core::File::open(safe_browsing_path(ByteString::formatted("{}.txt", feed.identifier)), Core::File::OpenMode::Read);
+        if (file.is_error())
+            continue;
+        if (auto contents = file.value()->read_until_eof(); !contents.is_error())
+            m_safe_browsing->set_feed_contents(feed.identifier, StringView { contents.value().bytes() });
+    }
+    m_safe_browsing->set_reported_hosts(m_reported_phishing_hosts);
+}
+
+void Application::persist_safe_browsing_state() const
+{
+    JsonObject state;
+    state.set("enabled"sv, m_safe_browsing_enabled);
+    JsonArray hosts;
+    for (auto const& host : m_reported_phishing_hosts)
+        hosts.must_append(host);
+    state.set("reportedHosts"sv, move(hosts));
+    JsonObject updated_at;
+    for (auto const& [feed, time] : m_safe_browsing_updated_at)
+        updated_at.set(feed, time.milliseconds_since_epoch());
+    state.set("updatedAt"sv, move(updated_at));
+
+    if (auto result = Core::Directory::create(LexicalPath { safe_browsing_path(""sv) }, Core::Directory::CreateDirectories::Yes); result.is_error())
+        return;
+    if (auto result = write_json_file(safe_browsing_path("State.json"sv), state); result.is_error())
+        warnln("Unable to save the state of the phishing protection: {}", result.error());
+}
+
+void Application::set_safe_browsing_enabled(bool enabled)
+{
+    if (m_safe_browsing_enabled == enabled)
+        return;
+    m_safe_browsing_enabled = enabled;
+    persist_safe_browsing_state();
+    if (enabled)
+        start_safe_browsing_update();
+}
+
+Vector<String> Application::reported_phishing_hosts() const
+{
+    Vector<String> hosts;
+    for (auto const& host : m_reported_phishing_hosts)
+        hosts.append(host);
+    quick_sort(hosts);
+    return hosts;
+}
+
+void Application::report_phishing_host(String host)
+{
+    m_reported_phishing_hosts.set(move(host));
+    m_safe_browsing->set_reported_hosts(m_reported_phishing_hosts);
+    persist_safe_browsing_state();
+}
+
+void Application::forget_reported_phishing_host(StringView host)
+{
+    m_reported_phishing_hosts.remove_all_matching([&](auto const& reported) { return reported == host; });
+    m_safe_browsing->set_reported_hosts(m_reported_phishing_hosts);
+    persist_safe_browsing_state();
+}
+
+Optional<UnixDateTime> Application::safe_browsing_last_update() const
+{
+    Optional<UnixDateTime> last_update;
+    for (auto const& [feed, time] : m_safe_browsing_updated_at) {
+        if (!last_update.has_value() || time > *last_update)
+            last_update = time;
+    }
+    return last_update;
+}
+
+void Application::start_safe_browsing_update(bool forced)
+{
+    // NB: The lists are downloaded only where the user allows the browser to update lists on its own, as for the
+    //     filter lists, and a temporary profile, as tests use, downloads none.
+    if (!m_safe_browsing_enabled || m_safe_browsing_update_request || profile().is_temporary())
+        return;
+    if (!forced && !m_settings->automatic_filter_list_updates_allowed())
+        return;
+
+    m_pending_safe_browsing_feeds.clear();
+    for (auto const& feed : SafeBrowsing::feeds()) {
+        auto updated_at = m_safe_browsing_updated_at.get(MUST(String::from_utf8(feed.identifier)));
+        if (forced || !updated_at.has_value() || UnixDateTime::now() - *updated_at >= safe_browsing_update_interval)
+            m_pending_safe_browsing_feeds.append(feed.identifier);
+    }
+    update_next_safe_browsing_feed();
+}
+
+void Application::update_next_safe_browsing_feed()
+{
+    if (m_pending_safe_browsing_feeds.is_empty())
+        return;
+    auto identifier = m_pending_safe_browsing_feeds.first();
+    auto feed = find_value(SafeBrowsing::feeds(), [&](auto const& feed) { return feed.identifier == identifier; });
+    auto url = URL::Parser::basic_parse(feed->url);
+    auto client = request_server_client();
+    if (!url.has_value() || client.is_error()) {
+        finish_safe_browsing_feed_update(false);
+        return;
+    }
+
+    auto request_headers = HTTP::HeaderList::create();
+    request_headers->set({ "User-Agent"sv, Web::default_user_agent });
+    m_safe_browsing_update_payload.clear();
+    m_safe_browsing_update_response_ok = false;
+    m_safe_browsing_update_request = client.value()->start_request("GET"sv, *url, {}, *request_headers, {}, HTTP::CacheMode::NoStore, HTTP::Cookie::IncludeCredentials::No);
+    if (!m_safe_browsing_update_request) {
+        finish_safe_browsing_feed_update(false);
+        return;
+    }
+
+    auto timeout = Core::Timer::create_single_shot(AK::Duration::from_seconds(60), [this] {
+        warnln("Download of a phishing protection list timed out");
+        if (auto request = m_safe_browsing_update_request)
+            request->stop();
+    });
+    m_safe_browsing_update_request->set_stop_callback([this, timeout] {
+        timeout->stop();
+        finish_safe_browsing_feed_update(false);
+    });
+    timeout->start();
+
+    auto receive = [this](ReadonlyBytes data) {
+        if (m_safe_browsing_update_payload.size() + data.size() > safe_browsing_feed_size_limit) {
+            m_safe_browsing_update_response_ok = false;
+            return;
+        }
+        m_safe_browsing_update_payload.append(data);
+    };
+    m_safe_browsing_update_request->set_unbuffered_request_callbacks(
+        [this](NonnullRefPtr<HTTP::HeaderList>, Optional<u32> response_code, Optional<String> const&, Requests::CacheState) {
+            m_safe_browsing_update_response_ok = response_code.has_value() && *response_code >= 200 && *response_code < 300;
+        },
+        [receive](Requests::ResponseData data) { receive(data.bytes()); },
+        [receive](Core::ImmutableBytes data) { receive(data.bytes()); },
+        [this, timeout](u64, Requests::RequestTimingInfo const&, Optional<Requests::NetworkError> network_error) {
+            timeout->stop();
+            auto saved = false;
+            if (!network_error.has_value() && m_safe_browsing_update_response_ok && !m_pending_safe_browsing_feeds.is_empty()) {
+                auto identifier = m_pending_safe_browsing_feeds.first();
+                auto path = safe_browsing_path(ByteString::formatted("{}.txt", identifier));
+                auto result = [&]() -> ErrorOr<void> {
+                    TRY(Core::Directory::create(LexicalPath { safe_browsing_path(""sv) }, Core::Directory::CreateDirectories::Yes));
+                    auto file = TRY(Core::File::open(path, Core::File::OpenMode::Write | Core::File::OpenMode::Truncate));
+                    TRY(file->write_until_depleted(m_safe_browsing_update_payload.bytes()));
+                    return {};
+                }();
+                if (!result.is_error()) {
+                    m_safe_browsing->set_feed_contents(identifier, StringView { m_safe_browsing_update_payload.bytes() });
+                    m_safe_browsing_updated_at.set(MUST(String::from_utf8(identifier)), UnixDateTime::now());
+                    saved = true;
+                }
+            }
+            finish_safe_browsing_feed_update(saved);
+        });
+}
+
+void Application::finish_safe_browsing_feed_update(bool saved)
+{
+    if (!m_safe_browsing_update_request)
+        return;
+    m_safe_browsing_update_request->set_stop_callback({});
+    m_safe_browsing_update_request = nullptr;
+    m_safe_browsing_update_payload.clear();
+    if (!m_pending_safe_browsing_feeds.is_empty())
+        m_pending_safe_browsing_feeds.take_first();
+    if (saved)
+        persist_safe_browsing_state();
+    // NB: The next feed starts on a later turn, outside of the request's callbacks.
+    Core::deferred_invoke([this] { update_next_safe_browsing_feed(); });
 }
 
 void Application::initialize_page_options()

@@ -99,6 +99,7 @@ private:
     void clear_browsing_data(JsonValue const&);
     void load_site_data();
     void load_passkeys();
+    void load_safe_browsing();
     void delete_passkey(JsonValue const&);
     void delete_site_data(JsonValue const&);
     void set_global_privacy_control(JsonValue const&);

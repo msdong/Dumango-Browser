@@ -194,7 +194,8 @@ TEST_CASE(links_are_shown_in_full)
         if (link->parentWidget() == delete_site_data->parentWidget())
             links.append(link);
     }
-    EXPECT_EQ(links.size(), 3uz);
+    // NB: Delete site data, report phishing, reset permissions and all site settings.
+    EXPECT_EQ(links.size(), 4uz);
     for (size_t i = 0; i < links.size(); ++i) {
         // NB: A link narrower than it asks to be has its text cut off at both ends.
         EXPECT(links[i]->width() >= links[i]->sizeHint().width());

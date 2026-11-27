@@ -206,6 +206,7 @@ public:
     Vector<HTTP::Cookie::Cookie> cookies_of_page() const { return HubConnection::the().view_cookies_of_page(view_id()); }
     void delete_cookies(Vector<HTTP::Cookie::Cookie> cookies) { HubConnection::the().async_view_delete_cookies(view_id(), move(cookies)); }
     Messages::HubServer::ViewDeleteSiteDataResponse delete_site_data() { return HubConnection::the().view_delete_site_data(view_id()); }
+    Optional<String> report_phishing() { return HubConnection::the().view_report_phishing(view_id()); }
     bool tab_indicator_visible(WebView::TabIndicator indicator) const
     {
         switch (indicator) {

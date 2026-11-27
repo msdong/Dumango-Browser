@@ -354,6 +354,7 @@ TEST_CASE(all_web_ui_pages_are_suggested)
         "about:https-only"sv,
         "about:licenses"sv,
         "about:newtab"sv,
+        "about:phishing"sv,
         "about:reader"sv,
         "about:readinglist"sv,
         "about:settings"sv,

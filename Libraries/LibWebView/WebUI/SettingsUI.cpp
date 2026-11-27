@@ -196,6 +196,23 @@ void SettingsUI::register_interfaces()
     register_interface("clearBrowsingData"sv, [this](auto const& data) {
         clear_browsing_data(data);
     });
+    register_interface("loadSafeBrowsing"sv, [this](auto const&) {
+        load_safe_browsing();
+    });
+    register_interface("setSafeBrowsingEnabled"sv, [this](auto const& data) {
+        if (data.is_bool())
+            Application::the().set_safe_browsing_enabled(data.as_bool());
+        load_safe_browsing();
+    });
+    register_interface("updateSafeBrowsingLists"sv, [this](auto const&) {
+        Application::the().start_safe_browsing_update(true);
+        load_safe_browsing();
+    });
+    register_interface("forgetReportedPhishingHost"sv, [this](auto const& data) {
+        if (data.is_string())
+            Application::the().forget_reported_phishing_host(data.as_string());
+        load_safe_browsing();
+    });
     register_interface("loadPasskeys"sv, [this](auto const&) {
         load_passkeys();
     });
@@ -756,6 +773,22 @@ void SettingsUI::load_site_data()
     }
 
     async_send_message("siteData"sv, move(sites));
+}
+
+void SettingsUI::load_safe_browsing()
+{
+    auto& application = Application::the();
+    JsonObject result;
+    result.set("enabled"sv, application.safe_browsing_enabled());
+    result.set("listed"sv, Application::safe_browsing().listed_count());
+    result.set("updating"sv, application.safe_browsing_update_in_progress());
+    if (auto last_update = application.safe_browsing_last_update(); last_update.has_value())
+        result.set("lastUpdate"sv, last_update->milliseconds_since_epoch());
+    JsonArray reported;
+    for (auto const& host : application.reported_phishing_hosts())
+        reported.must_append(host);
+    result.set("reportedHosts"sv, move(reported));
+    async_send_message("safeBrowsing"sv, move(result));
 }
 
 void SettingsUI::load_passkeys()

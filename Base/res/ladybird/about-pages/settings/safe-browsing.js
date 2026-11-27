@@ -1,0 +1,85 @@
+import { registerDialogDeepLink } from "./dialog-deep-link.js";
+
+const toggle = document.querySelector("#safe-browsing-toggle");
+const status = document.querySelector("#safe-browsing-status");
+const updateButton = document.querySelector("#safe-browsing-update");
+const reportedCount = document.querySelector("#reported-phishing-count");
+const reportedSettings = document.querySelector("#reported-phishing-settings");
+const reportedDialog = document.querySelector("#reported-phishing-dialog");
+const reportedClose = document.querySelector("#reported-phishing-close");
+const reportedList = document.querySelector("#reported-phishing-list");
+
+const REMOVE_ICON =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" /></svg>';
+
+const dateFormatter = new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeStyle: "short" });
+const numberFormatter = new Intl.NumberFormat("de-DE");
+
+function render(data) {
+    toggle.checked = data.enabled;
+    updateButton.disabled = !data.enabled || data.updating;
+
+    if (!data.enabled) {
+        status.textContent = "Der Schutz ist ausgeschaltet.";
+    } else if (data.updating) {
+        status.textContent = "Die Listen werden aktualisiert…";
+    } else if (data.listed > 0) {
+        const count = data.listed === 1 ? "1 gefährliche Adresse" : `${numberFormatter.format(data.listed)} gefährliche Adressen`;
+        status.textContent = data.lastUpdate
+            ? `${count}, zuletzt aktualisiert am ${dateFormatter.format(new Date(data.lastUpdate))}`
+            : count;
+    } else {
+        status.textContent = "Noch keine Listen geladen. Sie werden automatisch geladen, wenn automatische Listen-Updates erlaubt sind.";
+    }
+
+    const count = data.reportedHosts.length;
+    reportedCount.textContent = count === 0 ? "Keine" : count === 1 ? "1 Website" : `${count} Websites`;
+
+    reportedList.replaceChildren();
+    for (const host of data.reportedHosts) {
+        const item = document.createElement("div");
+        item.className = "dialog-list-item";
+        item.setAttribute("role", "listitem");
+        item.dataset.host = host;
+
+        const label = document.createElement("span");
+        label.className = "dialog-list-item-label";
+        label.textContent = host;
+
+        const remove = document.createElement("button");
+        remove.className = "dialog-button";
+        remove.title = `Meldung von ${host} zurücknehmen`;
+        remove.setAttribute("aria-label", remove.title);
+        remove.innerHTML = REMOVE_ICON;
+        remove.addEventListener("click", () => ladybird.sendMessage("forgetReportedPhishingHost", host));
+
+        item.append(label, remove);
+        reportedList.appendChild(item);
+    }
+    if (count === 0) {
+        const placeholder = document.createElement("div");
+        placeholder.className = "dialog-list-item-placeholder";
+        placeholder.textContent = "Keine gemeldeten Websites";
+        reportedList.appendChild(placeholder);
+    }
+}
+
+registerDialogDeepLink({
+    hash: "reportedPhishing",
+    tab: "privacy",
+    dialog: reportedDialog,
+    onOpen: () => ladybird.sendMessage("loadSafeBrowsing"),
+});
+
+toggle.addEventListener("change", () => ladybird.sendMessage("setSafeBrowsingEnabled", toggle.checked));
+updateButton.addEventListener("click", () => ladybird.sendMessage("updateSafeBrowsingLists"));
+reportedSettings.addEventListener("click", () => {
+    location.hash = "reportedPhishing";
+});
+reportedClose.addEventListener("click", () => reportedDialog.close());
+
+document.addEventListener("WebUILoaded", () => ladybird.sendMessage("loadSafeBrowsing"));
+
+document.addEventListener("WebUIMessage", event => {
+    if (event.detail.name === "safeBrowsing") render(event.detail.data);
+});

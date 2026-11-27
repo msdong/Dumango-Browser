@@ -1536,6 +1536,24 @@ Messages::HubServer::ViewDeleteSiteDataResponse ConnectionFromUI::view_delete_si
     return { move(site), static_cast<u32>(deletion.deleted_cookies), static_cast<u32>(deletion.cleared_storage_areas) };
 }
 
+// The user reported the page as phishing: its host is blocked on this device at once, and the page shows the warning.
+Messages::HubServer::ViewReportPhishingResponse ConnectionFromUI::view_report_phishing(u64 view_id)
+{
+    auto* view = find_view(view_id);
+    if (!view)
+        return { Optional<String> {} };
+
+    auto page_url = view->url();
+    if (!page_url.scheme().is_one_of("http"sv, "https"sv) || !page_url.host().has_value())
+        return { Optional<String> {} };
+
+    auto host = MUST(String::from_utf8(page_url.serialized_host()));
+    WebView::Application::the().report_phishing_host(host);
+    if (auto match = WebView::Application::safe_browsing().check(page_url); match.has_value())
+        view->show_safe_browsing_warning(page_url, *match);
+    return { move(host) };
+}
+
 void ConnectionFromUI::view_delete_cookies(u64 view_id, Vector<HTTP::Cookie::Cookie> cookies)
 {
     auto* view = find_view(view_id);

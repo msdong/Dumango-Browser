@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="de">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="color-scheme" content="light dark" />
+        <title>Gefährliche Website blockiert</title>
+        <link rel="icon" type="image/png" href="resource://icons/48x48/app-browser.png" />
+        <link rel="stylesheet" type="text/css" href="resource://ladybird/ladybird.css" />
+        <link rel="stylesheet" type="text/css" href="resource://ladybird/about-pages/webui.css" />
+        <style>
+            :root {
+                --danger: #b3261e;
+                --danger-tint: rgba(179, 38, 30, 0.08);
+                --danger-band: rgba(179, 38, 30, 0.14);
+            }
+
+            @media (prefers-color-scheme: dark) {
+                :root {
+                    --danger: #ff9a8f;
+                    --danger-tint: rgba(255, 154, 143, 0.1);
+                    --danger-band: rgba(255, 154, 143, 0.18);
+                }
+            }
+
+            body {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                min-height: 100vh;
+                max-width: none;
+                margin: 0;
+                padding: 24px;
+                font-size: 15px;
+                background: linear-gradient(180deg, var(--danger-band) 0, transparent 220px);
+            }
+
+            main {
+                display: flex;
+                flex-direction: column;
+                gap: 16px;
+                max-width: 600px;
+                width: 100%;
+            }
+
+            .card {
+                padding: 28px 32px;
+                border-radius: 16px;
+                border: 1px solid var(--danger-band);
+                background-color: var(--danger-tint);
+            }
+
+            header {
+                display: flex;
+                align-items: center;
+                gap: 16px;
+                margin-bottom: 12px;
+            }
+
+            svg {
+                flex: none;
+                width: 48px;
+                height: 48px;
+                stroke: var(--danger);
+                fill: none;
+                stroke-width: 1.6;
+                stroke-linecap: round;
+                stroke-linejoin: round;
+            }
+
+            h1 {
+                margin: 0;
+                font-size: 22px;
+                line-height: 1.25;
+                color: var(--danger);
+                overflow-wrap: anywhere;
+            }
+
+            p {
+                margin: 0 0 10px;
+                line-height: 1.45;
+            }
+
+            .secondary {
+                color: var(--secondary-text-color);
+                font-size: 13px;
+            }
+
+            .buttons {
+                display: flex;
+                justify-content: flex-start;
+                margin-top: 18px;
+            }
+
+            #go-back {
+                height: 38px;
+                padding: 0 28px;
+                font-size: 15px;
+            }
+
+            details {
+                font-size: 13px;
+                color: var(--secondary-text-color);
+            }
+
+            details summary {
+                cursor: pointer;
+                width: max-content;
+            }
+
+            details[open] summary {
+                margin-bottom: 8px;
+            }
+
+            #url {
+                display: block;
+                margin: 6px 0 10px;
+                font-family: monospace;
+                font-size: 12px;
+                overflow-wrap: anywhere;
+            }
+
+            #open-anyway {
+                font: inherit;
+                padding: 2px 0;
+                color: var(--secondary-text-color);
+                background: none;
+                border: none;
+                text-decoration: underline;
+                cursor: pointer;
+            }
+
+            #open-anyway:hover {
+                color: var(--danger);
+            }
+
+            [hidden] {
+                display: none !important;
+            }
+        </style>
+    </head>
+    <body>
+        <main id="status">
+            <p class="secondary">Die Warnung wird geladen. Wenn nichts erscheint, gehe zurück.</p>
+        </main>
+        <main id="warning" hidden>
+            <div class="card">
+                <header>
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6l8-3z" />
+                        <path d="M12 8.5v4.5" />
+                        <path d="M12 16.25v.01" />
+                    </svg>
+                    <h1 id="title"></h1>
+                </header>
+                <p id="explanation"></p>
+                <p class="secondary" id="source"></p>
+                <div class="buttons">
+                    <button id="go-back" class="primary-button">Zurück in Sicherheit</button>
+                </div>
+            </div>
+            <details>
+                <summary>Details</summary>
+                <p>Blockierte Adresse:<span id="url"></span></p>
+                <p>
+                    Wenn du dir sicher bist, dass die Website ungefährlich ist, kannst du sie bis zum Beenden öffnen. Gib dort
+                    keine Passwörter, Bank- oder Kartendaten ein.
+                </p>
+                <button id="open-anyway">Diese Seite trotzdem öffnen (nicht empfohlen)</button>
+            </details>
+        </main>
+        <main id="nothing" hidden>
+            <p class="secondary">Es gibt keine blockierte Website, für die gewarnt werden muss.</p>
+        </main>
+        <script>
+            // Answers name the warning they were given, so they can't apply to one shown after it.
+            let reviewedWarning = null;
+
+            function answer(name) {
+                if (reviewedWarning) ladybird.sendMessage(name, { url: reviewedWarning.url });
+            }
+
+            document.getElementById("go-back").addEventListener("click", () => answer("goBack"));
+            document.getElementById("open-anyway").addEventListener("click", () => answer("openAnyway"));
+
+            const TEXTS = {
+                phishing: {
+                    title: host => `${host} ist als Phishing-Seite bekannt`,
+                    explanation: host =>
+                        `Diese Seite gibt sich vermutlich als eine andere aus, etwa als deine Bank oder ein bekannter Dienst, um an Passwörter, Kartendaten oder persönliche Daten zu kommen. Dumango Browser hat ${host} deshalb nicht geladen.`,
+                },
+                malware: {
+                    title: host => `${host} verbreitet Schadsoftware`,
+                    explanation: host =>
+                        `Über diese Adresse wird bekannte Schadsoftware verteilt, die deinen Rechner angreifen oder Daten stehlen kann. Dumango Browser hat ${host} deshalb nicht geladen.`,
+                },
+                reported: {
+                    title: host => `Du hast ${host} als Phishing gemeldet`,
+                    explanation: host =>
+                        `Du hast diese Website als Phishing gemeldet, deshalb lädt Dumango Browser sie nicht mehr. In den Einstellungen unter Datenschutz und Sicherheit kannst du die Meldung zurücknehmen.`,
+                },
+            };
+
+            document.addEventListener("WebUIMessage", event => {
+                if (event.detail.name !== "loadSafeBrowsingWarning") return;
+
+                document.getElementById("status").hidden = true;
+
+                const warning = event.detail.data;
+                reviewedWarning = warning;
+                if (!warning) {
+                    document.getElementById("nothing").hidden = false;
+                    return;
+                }
+
+                const texts = TEXTS[warning.threat] ?? TEXTS.phishing;
+                document.getElementById("title").textContent = texts.title(warning.host);
+                document.getElementById("explanation").textContent = texts.explanation(warning.host);
+                document.getElementById("source").textContent = warning.source
+                    ? `Gefunden in der lokal gespeicherten Liste „${warning.source}“. Die Prüfung findet auf deinem Gerät statt; nichts über die Seiten, die du besuchst, wird übertragen.`
+                    : "";
+                document.getElementById("url").textContent = warning.url;
+                document.getElementById("warning").hidden = false;
+
+                // Autofocus skips the initially hidden button.
+                if (!document.activeElement || document.activeElement === document.body)
+                    document.getElementById("go-back").focus();
+            });
+
+            document.addEventListener("WebUILoaded", () => ladybird.sendMessage("loadSafeBrowsingWarning"));
+        </script>
+    </body>
+</html>

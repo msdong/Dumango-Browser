@@ -5,6 +5,21 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Protection from phishing and malware
+- **Dangerous pages are blocked before they load**: the browser keeps lists of known phishing and malware addresses
+  on the device (URLhaus by abuse.ch, OpenPhish Community) and checks each page a tab opens against them, whether it
+  is typed, bookmarked or reached by a link. Nothing about the visited pages leaves the device. Addresses are compared
+  in the manner of Safe Browsing: the host and up to four domains above it, each with the path, its leading
+  directories and the query.
+- A blocked page shows a clear **warning page** in its place, which the browser opens itself, so no site can open or
+  skip it. "Zurück in Sicherheit" goes back; "Diese Seite trotzdem öffnen" sits under "Details" and lasts until the
+  browser quits.
+- **"Als Phishing melden…"** in the site settings popover blocks the site on this device at once. Optionally it opens
+  the public report form of Google Safe Browsing with the address filled in. Reports never block a site for others.
+- The settings (Datenschutz und Sicherheit) have their own section: a switch, how many addresses the lists hold and
+  when they were updated, "Jetzt aktualisieren", and the reported sites, whose reports can be taken back.
+- The lists are updated twice a day, only where automatic list updates are allowed, as for the filter lists.
+
 ### Passkeys
 - **Sign in without a password**: sites can create a passkey with `navigator.credentials.create({ publicKey })` and
   sign in with it through `navigator.credentials.get({ publicKey })` (WebAuthn Level 3: `PublicKeyCredential`,

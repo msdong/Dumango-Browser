@@ -1126,6 +1126,41 @@ void ViewImplementation::https_only_policy_changed()
     traversable().for_each_hosting_page(send_https_only_policy);
 }
 
+static URL::URL const& safe_browsing_warning_url()
+{
+    static auto const url = URL::URL::about("phishing"sv);
+    return url;
+}
+
+void ViewImplementation::show_safe_browsing_warning(URL::URL const& url, SafeBrowsingMatch match)
+{
+    m_safe_browsing_warning = SafeBrowsingWarning { url, match };
+    // NB: The warning loads on a later turn, outside of the navigation it stands in for.
+    Core::deferred_invoke([weak_this = make_weak_ptr<ViewImplementation>()] {
+        if (auto* self = weak_this.ptr(); self && self->m_safe_browsing_warning.has_value())
+            self->load(self->traversable().prepare_navigation(safe_browsing_warning_url(), {}, Web::Bindings::NavigationHistoryBehavior::Push));
+    });
+}
+
+void ViewImplementation::answer_safe_browsing_warning(Badge<SafeBrowsingUI>, URL::URL const& url, bool open_anyway)
+{
+    // The answer only counts for the warning the user saw.
+    if (!m_safe_browsing_warning.has_value() || m_safe_browsing_warning->url != url)
+        return;
+    auto warning = exchange(m_safe_browsing_warning, {});
+
+    if (open_anyway) {
+        Application::safe_browsing().allow_until_quit(warning->url);
+        load(traversable().prepare_navigation(warning->url, {}, Web::Bindings::NavigationHistoryBehavior::Replace));
+        return;
+    }
+
+    if (can_navigate_back())
+        traverse_the_history_by_delta(-1);
+    else
+        load(traversable().prepare_navigation(Application::settings().new_tab_page_url(), {}, Web::Bindings::NavigationHistoryBehavior::Replace));
+}
+
 void ViewImplementation::answer_certificate_warning(Badge<CertificateUI>, URL::URL const& url, StringView fingerprint, bool trust)
 {
     // Apply the answer only to the warning the user reviewed.

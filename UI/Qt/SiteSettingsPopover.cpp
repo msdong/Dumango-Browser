@@ -366,6 +366,16 @@ SiteSettingsPopover::SiteSettingsPopover(QWidget* parent, WebView::Settings& set
     });
     add_link_row(*m_delete_site_data_link);
 
+    // A page that tries to steal passwords or payment data can be reported, which blocks it on this device at once.
+    m_report_phishing_link = create_link(*m_site_page, "Als Phishing melden…");
+    m_report_phishing_link->setAccessibleName("Diese Website als Phishing melden und sperren");
+    QObject::connect(m_report_phishing_link, &QPushButton::clicked, this, [this] {
+        close();
+        if (on_report_phishing)
+            on_report_phishing();
+    });
+    add_link_row(*m_report_phishing_link);
+
     // What can be set for the site is reset to the defaults.
     m_reset_permissions_link = create_link(*m_site_page, "Berechtigungen zurücksetzen");
     QObject::connect(m_reset_permissions_link, &QPushButton::clicked, this, [this] {

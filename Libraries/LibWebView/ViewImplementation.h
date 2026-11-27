@@ -78,6 +78,7 @@
 #include <LibWebView/DiscardBlockers.h>
 #include <LibWebView/ExternalURLHandler.h>
 #include <LibWebView/Forward.h>
+#include <LibWebView/SafeBrowsing.h>
 #include <LibWebView/HistoryVisitTransition.h>
 #include <LibWebView/MicrophoneAuthorizer.h>
 #include <LibWebView/PageBackingStores.h>
@@ -317,6 +318,14 @@ public:
     Optional<CertificateWarning> const& certificate_warning() const { return m_certificate_warning; }
 
     // HTTPS-Only Mode could not load a site over HTTPS, and asks whether to load it over HTTP.
+    struct SafeBrowsingWarning {
+        URL::URL url;
+        SafeBrowsingMatch match;
+    };
+    void show_safe_browsing_warning(URL::URL const&, SafeBrowsingMatch);
+    Optional<SafeBrowsingWarning> const& safe_browsing_warning() const { return m_safe_browsing_warning; }
+    void answer_safe_browsing_warning(Badge<SafeBrowsingUI>, URL::URL const&, bool open_anyway);
+
     struct HttpsOnlyWarning {
         URL::URL https_url;
         URL::URL http_url;
@@ -1209,6 +1218,7 @@ protected:
 
     Optional<CertificateWarning> m_certificate_warning;
     Optional<HttpsOnlyWarning> m_https_only_warning;
+    Optional<SafeBrowsingWarning> m_safe_browsing_warning;
     Optional<ReaderViewContent> m_reader_view_content;
     // Whether the reader view can show the page of a history entry, as its document told once it loaded.
     HashMap<Web::HTML::CrossProcessId, bool> m_reader_view_availability;

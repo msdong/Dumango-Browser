@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+#
+# Copyright (c) 2026-present, the Dumango Browser developers.
+#
+# SPDX-License-Identifier: BSD-2-Clause
+
+# A page that a list of the protection from phishing names is not loaded: the tab shows a warning in its place, from which
+# the user goes back to safety, or opens the page anyway until the browser quits. Other pages load as before.
+
+import argparse
+import http.server
+import json
+import runpy
+import subprocess
+import tempfile
+import threading
+import time
+
+from pathlib import Path
+
+helpers = runpy.run_path(str(Path(__file__).with_name("test-webdriver-delete-session.py")))
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        title = "Phish" if self.path.startswith("/phish") else "Harmless"
+        body = f"<!DOCTYPE html><title>{title}</title><p>{title}</p>".encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+def run_test(webdriver_binary):
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    origin = f"http://localhost:{server.server_address[1]}"
+
+    with tempfile.TemporaryDirectory() as directory:
+        config = Path(directory) / "config"
+        config.mkdir()
+        # NB: The test brings its own list, so the browser downloads none.
+        (config / "Settings.json").write_text(json.dumps({"firstRunComplete": True, "backgroundNetworking": {"enabled": False}}))
+        lists = Path(directory) / "data" / "SafeBrowsing"
+        lists.mkdir(parents=True)
+        (lists / "openphish.txt").write_text(f"{origin}/phish/login.php\n")
+        # A host the user reported before is blocked as well.
+        (lists / "State.json").write_text(json.dumps({"enabled": True, "reportedHosts": ["127.0.0.1"]}))
+
+        process, port = helpers["launch_webdriver"](webdriver_binary, "--headless", "--profile-path", directory)
+        session = None
+        try:
+            session = helpers["create_session"](port)
+
+            def call(method, path, body=None):
+                status, payload, raw = helpers["request"](port, method, f"/session/{session}/{path}", body)
+                assert status == 200, raw
+                return payload["value"]
+
+            def script(source, *args):
+                return call("POST", "execute/sync", {"script": source, "args": list(args)})
+
+            def wait_for(check, what):
+                deadline = time.monotonic() + 20
+                while time.monotonic() < deadline:
+                    try:
+                        if check():
+                            return
+                    except AssertionError:
+                        pass
+                    time.sleep(0.1)
+                raise AssertionError(f"Timed out waiting for {what}")
+
+            call("POST", "url", {"url": f"{origin}/start"})
+            assert call("GET", "title") == "Harmless"
+
+            # A link to the listed page leads to the warning instead.
+            script(f"location.href = '{origin}/phish/login.php';")
+            wait_for(lambda: call("GET", "url") == "about:phishing", "the warning")
+            wait_for(lambda: not script("return document.getElementById('warning').hidden;"), "the warning to show")
+            title = script("return document.getElementById('title').textContent;")
+            assert "Phishing" in title and "localhost" in title, title
+            assert "OpenPhish" in script("return document.getElementById('source').textContent;")
+
+            # Going back to safety returns to the page before.
+            script("document.getElementById('go-back').click();")
+            wait_for(lambda: call("GET", "url") == f"{origin}/start", "going back")
+
+            # Opening it anyway loads it, until the browser quits.
+            call("POST", "url", {"url": f"{origin}/phish/login.php"})
+            wait_for(lambda: call("GET", "url") == "about:phishing", "the warning again")
+            wait_for(lambda: not script("return document.getElementById('warning').hidden;"), "the warning to show again")
+            script("document.getElementById('open-anyway').click();")
+            wait_for(lambda: call("GET", "title") == "Phish", "the page opened anyway")
+
+            # Other pages of the host load as before.
+            call("POST", "url", {"url": f"{origin}/phish/other.php"})
+            assert call("GET", "title") == "Phish"
+
+            # The reported host is blocked with a warning that says so.
+            reported = f"http://127.0.0.1:{server.server_address[1]}/start"
+            call("POST", "url", {"url": reported})
+            wait_for(lambda: call("GET", "url") == "about:phishing", "the warning for the reported host")
+            wait_for(lambda: "gemeldet" in script("return document.getElementById('title').textContent;"), "the reported warning")
+
+            # The settings show the lists and take the report back.
+            call("POST", "url", {"url": "about:settings#reportedPhishing"})
+            wait_for(lambda: script("return document.getElementById('safe-browsing-status').textContent;") == "1 gefährliche Adresse", "the list status")
+            wait_for(lambda: script("return !!document.querySelector('#reported-phishing-list [data-host=\"127.0.0.1\"] button');"), "the reported host")
+            script("document.querySelector('#reported-phishing-list [data-host=\"127.0.0.1\"] button').click();")
+            wait_for(lambda: json.loads((lists / "State.json").read_text())["reportedHosts"] == [], "the report to be taken back")
+            call("POST", "url", {"url": reported})
+            assert call("GET", "title") == "Harmless"
+
+            print("PASS: listed pages are blocked with a warning, and can be opened anyway")
+        finally:
+            if session is not None:
+                helpers["request"](port, "DELETE", f"/session/{session}")
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+            server.shutdown()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("webdriver_binary")
+    run_test(parser.parse_args().webdriver_binary)

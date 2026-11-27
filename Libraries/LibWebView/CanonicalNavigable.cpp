@@ -185,6 +185,17 @@ Web::HTML::PreparedNavigationDescriptor CanonicalNavigable::prepare_navigation(U
 // Continue the navigate algorithm at step 9 with the values prepared by steps 1-7.
 void CanonicalNavigable::begin_navigation(Web::HTML::PreparedNavigationDescriptor navigation, RefPtr<WebContentPage> source_page, LocalFileAccess local_file_access)
 {
+    // A page listed as phishing or malware is not loaded: the tab shows a warning in its place, which the browser opens
+    // itself, so that no page can open that warning or skip it.
+    if (is_top_level_traversable() && navigation.url.scheme().is_one_of("http"sv, "https"sv) && Application::the().safe_browsing_enabled()) {
+        if (auto match = Application::safe_browsing().check(navigation.url); match.has_value()) {
+            if (auto view = top_level_traversable().view(); view.has_value()) {
+                view->show_safe_browsing_warning(navigation.url, *match);
+                return;
+            }
+        }
+    }
+
     auto& traversable = top_level_traversable();
     auto const& url = navigation.url;
     auto user_involvement = navigation.user_involvement;

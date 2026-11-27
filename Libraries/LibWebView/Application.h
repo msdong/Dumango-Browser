@@ -63,6 +63,7 @@
 #include <LibWebView/Profile.h>
 #include <LibWebView/PasskeyStore.h>
 #include <LibWebView/ReadingList.h>
+#include <LibWebView/SafeBrowsing.h>
 #include <LibWebView/Settings.h>
 #include <LibWebView/StorageJar.h>
 #include <LibWebView/WebDriverSessionConfig.h>
@@ -101,6 +102,17 @@ public:
     static Settings& settings() { return *the().m_settings; }
     static ReadingList& reading_list() { return *the().m_reading_list; }
     static PasskeyStore& passkey_store() { return *the().m_passkey_store; }
+
+    // Protection from phishing and malware pages, with lists kept on this device.
+    static SafeBrowsing& safe_browsing() { return *the().m_safe_browsing; }
+    bool safe_browsing_enabled() const { return m_safe_browsing_enabled; }
+    void set_safe_browsing_enabled(bool);
+    Vector<String> reported_phishing_hosts() const;
+    void report_phishing_host(String host);
+    void forget_reported_phishing_host(StringView host);
+    void start_safe_browsing_update(bool forced = false);
+    Optional<UnixDateTime> safe_browsing_last_update() const;
+    bool safe_browsing_update_in_progress() const { return m_safe_browsing_update_request; }
     // How a view with no user to ask, as in headless mode, answers passkey prompts: WebDriver tests choose an account.
     // Without a choice it declines.
     Optional<u32> passkey_prompt_answer_for_testing() const { return m_passkey_prompt_answer_for_testing; }
@@ -660,6 +672,21 @@ private:
     OwnPtr<ReadingList> m_reading_list;
     OwnPtr<PasskeyStore> m_passkey_store;
     Optional<u32> m_passkey_prompt_answer_for_testing;
+
+    void load_safe_browsing_state();
+    void persist_safe_browsing_state() const;
+    void update_next_safe_browsing_feed();
+    void finish_safe_browsing_feed_update(bool saved);
+    ByteString safe_browsing_path(StringView file) const;
+    OwnPtr<SafeBrowsing> m_safe_browsing;
+    bool m_safe_browsing_enabled { true };
+    HashTable<String> m_reported_phishing_hosts;
+    HashMap<String, UnixDateTime> m_safe_browsing_updated_at;
+    Vector<StringView> m_pending_safe_browsing_feeds;
+    RefPtr<Requests::Request> m_safe_browsing_update_request;
+    ByteBuffer m_safe_browsing_update_payload;
+    bool m_safe_browsing_update_response_ok { false };
+    RefPtr<Core::Timer> m_safe_browsing_update_timer;
     OwnPtr<BrowserProcess> m_browser_process;
     bool m_should_exit_after_profile_coordination { false };
     bool m_browser_is_unresponsive { false };

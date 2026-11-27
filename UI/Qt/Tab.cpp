@@ -44,6 +44,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QCalendarWidget>
+#include <QCheckBox>
 #include <QClipboard>
 #include <QColorDialog>
 #include <QCursor>
@@ -909,6 +910,40 @@ void Tab::initialize(Optional<u64> hub_view_id)
     view().on_screen_wake_lock_state_changed = [this](auto wake_lock_state) {
         set_screen_wake_lock_state(wake_lock_state);
     };
+}
+
+// Reporting blocks the page on this device at once. Telling a public service about it is up to the user, as only many
+// reports there can block a page for others.
+void Tab::show_report_phishing_dialog()
+{
+    if (!is_loaded() || !url().scheme().is_one_of("http"sv, "https"sv) || !url().host().has_value())
+        return;
+
+    auto page_url = url();
+    auto host = qstring_from_ak_string(MUST(String::from_utf8(page_url.serialized_host())));
+    auto* dialog = new QMessageBox(QMessageBox::Warning, "Als Phishing melden", QString("%1 als Phishing melden?").arg(host), QMessageBox::NoButton, this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setInformativeText(QString("Dumango Browser sperrt %1 sofort auf diesem Gerät und zeigt beim nächsten Besuch eine "
+                                       "Warnung. Die Meldung kannst du in den Einstellungen unter Datenschutz und Sicherheit "
+                                       "zurücknehmen.")
+                                   .arg(host));
+    auto* forward = new QCheckBox("Auch bei Google Safe Browsing melden (öffnet das öffentliche Meldeformular in einem neuen Tab)", dialog);
+    dialog->setCheckBox(forward);
+    auto* report_button = dialog->addButton("Melden und sperren", QMessageBox::DestructiveRole);
+    auto* cancel_button = dialog->addButton("Abbrechen", QMessageBox::RejectRole);
+    dialog->setDefaultButton(cancel_button);
+    QObject::connect(dialog, &QMessageBox::finished, this, [this, dialog, report_button, forward, page_url] {
+        if (dialog->clickedButton() != report_button || !is_loaded())
+            return;
+        view().report_phishing();
+        if (forward->isChecked()) {
+            auto encoded = URL::percent_encode(page_url.serialize().bytes_as_string_view(), URL::PercentEncodeSet::Component);
+            auto report_url = URL::Parser::basic_parse(MUST(String::formatted("https://safebrowsing.google.com/safebrowsing/report_phish/?url={}", encoded)));
+            if (report_url.has_value())
+                m_window->new_tab_from_url(*report_url, Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
+        }
+    });
+    dialog->open();
 }
 
 void Tab::show_delete_site_data_dialog()
@@ -1794,6 +1829,9 @@ void Tab::show_site_settings_popover()
         };
         m_site_settings_popover->on_delete_site_data = [this] {
             show_delete_site_data_dialog();
+        };
+        m_site_settings_popover->on_report_phishing = [this] {
+            show_report_phishing_dialog();
         };
     }
 
