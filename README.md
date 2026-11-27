@@ -35,16 +35,16 @@ Dumango Browser ist **vollständig Open Source**. Der gesamte Quellcode, alle Re
 
 | Funktion | Beschreibung |
 | --- | --- |
-| 📖 **Leseansicht** | Artikel in ruhiger Typografie, mit Hell-, Sepia- und Dunkelmodus, sieben Schriftgrößen und Lesezeit. Aufruf über das Symbol in der Adressleiste oder <kbd>Strg</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd>. Skripte und Styles der Seite werden nie übernommen. |
-| 🔒 **Nur HTTPS verwenden** | Lädt Websites immer verschlüsselt. Fehlt HTTPS, fragt Dumango Browser nach, bevor eine Seite unverschlüsselt geladen wird. |
-| 🛡️ **Besserer Inhaltsblocker** | Blockierte Werbe-Einbettungen hinterlassen keine leeren Flächen mehr, ein Zähler in der Adressleiste zeigt blockierte Anfragen, Ausnahmen lassen sich von Hand eintragen. |
-| 🍪 **Website-Daten löschen** | Cookies und Website-Speicher einer Website (inklusive Subdomains) mit einem Klick entfernen; Cookies einer Seite werden vorher aufgelistet. |
-| 🔖 **Modernes Lesezeichen-Menü** | Durchsuchbare Baumansicht mit Favicons und aufklappbaren Ordnern statt verschachtelter Untermenüs. |
-| 🕘 **Zuletzt geschlossen** | Die zehn zuletzt geschlossenen Tabs und Fenster direkt im Verlauf-Menü. |
-| 🖥️ **Zertifikate im Heimnetz** | Gültige Zertifikate, die auf einen anderen Namen lauten (etwa ein NAS über seine lokale IP), lassen sich gezielt und nur bis zum Beenden vertrauen. |
-| 🇩🇪 **Deutsche Oberfläche** | Menüs, Dialoge, Einstellungen und alle internen Seiten auf Deutsch. |
-| 🐛 **Fehler melden auf Codeberg** | Das Feedback-Menü öffnet ein vorausgefülltes Issue in diesem Repository. |
-| 🔄 **Eigene Update-Prüfung** | Neue Versionen werden über die Release-Liste dieses Repositorys gefunden. |
+| 📖&nbsp;**Leseansicht** | Artikel in ruhiger Typografie, mit Hell-, Sepia- und Dunkelmodus, sieben Schriftgrößen und Lesezeit. Aufruf über das Symbol in der Adressleiste oder <kbd>Strg</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd>. Skripte und Styles der Seite werden nie übernommen. |
+| 🔒&nbsp;**Nur&nbsp;HTTPS&nbsp;verwenden** | Lädt Websites immer verschlüsselt. Fehlt HTTPS, fragt Dumango Browser nach, bevor eine Seite unverschlüsselt geladen wird. |
+| 🛡️&nbsp;**Besserer&nbsp;Inhaltsblocker** | Blockierte Werbe-Einbettungen hinterlassen keine leeren Flächen mehr, ein Zähler in der Adressleiste zeigt blockierte Anfragen, Ausnahmen lassen sich von Hand eintragen. |
+| 🍪&nbsp;**Website&#8209;Daten&nbsp;löschen** | Cookies und Website-Speicher einer Website (inklusive Subdomains) mit einem Klick entfernen; Cookies einer Seite werden vorher aufgelistet. |
+| 🔖&nbsp;**Modernes&nbsp;Lesezeichen&#8209;Menü** | Durchsuchbare Baumansicht mit Favicons und aufklappbaren Ordnern statt verschachtelter Untermenüs. |
+| 🕘&nbsp;**Zuletzt&nbsp;geschlossen** | Die zehn zuletzt geschlossenen Tabs und Fenster direkt im Verlauf-Menü. |
+| 🖥️&nbsp;**Zertifikate&nbsp;im&nbsp;Heimnetz** | Gültige Zertifikate, die auf einen anderen Namen lauten (etwa ein NAS über seine lokale IP), lassen sich gezielt und nur bis zum Beenden vertrauen. |
+| 🇩🇪&nbsp;**Deutsche&nbsp;Oberfläche** | Menüs, Dialoge, Einstellungen und alle internen Seiten auf Deutsch. |
+| 🐛&nbsp;**Fehler&nbsp;melden&nbsp;auf&nbsp;Codeberg** | Das Feedback-Menü öffnet ein vorausgefülltes Issue in diesem Repository. |
+| 🔄&nbsp;**Eigene&nbsp;Update&#8209;Prüfung** | Neue Versionen werden über die Release-Liste dieses Repositorys gefunden. |
 
 ### Sicherheit
 
@@ -79,24 +79,63 @@ Dumango Browser nutzt die [Multiprozess-Architektur](Documentation/ProcessArchit
 
 ## Bauen und installieren
 
-Voraussetzungen und Details stehen in der [Build-Anleitung](Documentation/BuildInstructionsLadybird.md).
+Dumango Browser wird aus dem Quellcode gebaut. Die Anleitung unten gilt für Fedora; Pakete für andere
+Distributionen stehen in der [Build-Anleitung](Documentation/BuildInstructionsLadybird.md).
+
+### 1. Voraussetzungen installieren
+
+```bash
+sudo dnf install autoconf-archive automake ccache cmake curl git glslang libdrm-devel liberation-sans-fonts \
+    libglvnd-devel libtool nasm ncurses-devel ninja-build patchelf perl-FindBin perl-IPC-Cmd perl-lib \
+    perl-Time-Piece pulseaudio-libs-devel qt6-qtbase-devel qt6-qtpositioning-devel qt6-qttools-devel \
+    qt6-qtwayland-devel rpm-build tar unzip xcb-util-wm-devel zip zlib-ng-compat-static
+```
+
+Zusätzlich wird eine Rust-Toolchain benötigt, am einfachsten über [rustup](https://rustup.rs/):
+
+```bash
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+```
+
+### 2. Quellcode holen und bauen
 
 ```bash
 git clone https://codeberg.org/msdong/Dumango_Browser.git
 cd Dumango_Browser
-./Meta/ladybird.py run
+./Meta/ladybird.py build
 ```
 
-Ein RPM-Paket für Fedora entsteht so:
+Der erste Build lädt und baut alle Abhängigkeiten (vcpkg) und dauert je nach Rechner eine Stunde oder länger. Spätere
+Builds sind deutlich schneller. Zum Ausprobieren ohne Installation startet `./Meta/ladybird.py run` den frisch gebauten
+Browser direkt.
+
+### 3. Als Paket installieren
 
 ```bash
-cmake --preset Release
-ninja -C Build/release
 cd Build/release
 cpack -G RPM -B ../packages -D "CPACK_COMPONENTS_ALL=ladybird_Runtime;ladybird_SystemIntegration"
+sudo rpm -Uvh --replacepkgs --nosignature ../packages/ladybird-*.rpm
 ```
 
-Bestehende Ladybird-Profile werden weiterverwendet, da Profilordner und interne Kennungen unverändert bleiben.
+Das selbst gebaute Paket ist nicht signiert, daher `--nosignature`. Dumango Browser liegt danach unter
+`/opt/ladybird` und erscheint als **Dumango Browser** im Anwendungsmenü; im Terminal startet er mit `ladybird`.
+
+### Aktualisieren
+
+```bash
+cd Dumango_Browser
+git pull
+./Meta/ladybird.py build
+```
+
+Danach Schritt 3 wiederholen. Profile, Lesezeichen und Einstellungen bleiben erhalten. Bestehende Ladybird-Profile
+werden weiterverwendet, da Profilordner und interne Kennungen unverändert bleiben.
+
+### Deinstallieren
+
+```bash
+sudo rpm -e ladybird
+```
 
 ## Mitmachen
 

@@ -18,6 +18,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   the site.
 - Ctrl+click in the bookmarks panel opens the bookmark in a background tab, like a middle click.
 
+### Documentation
+- The README build guide works from a fresh clone: Fedora packages (including `rpm-build`), Rust, building with
+  `Meta/ladybird.py`, installing the RPM, updating and uninstalling.
+- Feature names in the README table no longer wrap.
+
 ### Tests
 - The MCP server test runs in CTest and checks that typed values stay out of the snapshot.
 - The content blocker test covers images inside `<picture>`.
