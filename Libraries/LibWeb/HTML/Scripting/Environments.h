@@ -150,6 +150,17 @@ public:
 
     // https://w3c.github.io/ServiceWorker/#get-the-service-worker-object
     GC::Ref<ServiceWorker::ServiceWorker> get_service_worker_object(ServiceWorker::ServiceWorkerRecord*);
+    // The objects this environment has for a registration or a service worker, if it made them.
+    GC::Ptr<ServiceWorker::ServiceWorkerRegistration> existing_service_worker_registration_object(ServiceWorker::Registration const& registration) const
+    {
+        auto object = m_service_worker_registration_object_map.get(&registration);
+        return object.has_value() ? object->ptr() : nullptr;
+    }
+    GC::Ptr<ServiceWorker::ServiceWorker> existing_service_worker_object(ServiceWorker::ServiceWorkerRecord* service_worker) const
+    {
+        auto object = m_service_worker_object_map.get(service_worker);
+        return object.has_value() ? object->ptr() : nullptr;
+    }
 
     [[nodiscard]] bool discarded() const { return m_discarded; }
     void set_discarded(bool b) { m_discarded = b; }

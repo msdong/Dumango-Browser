@@ -64,6 +64,10 @@ public:
     void rtc_transform_teardown(u64 transform_id);
     void rtc_transform_encoded_audio_frame(u64 transform_id, ByteBuffer payload, u32 ssrc, u8 payload_type, u32 rtp_timestamp, u16 sequence_number);
 
+    // Fires a lifecycle event of a service worker, such as install or activate, once its script has run, and reports
+    // whether every promise the worker waited for was fulfilled.
+    void dispatch_service_worker_event(Utf16FlyString type, Function<void(bool succeeded)> on_done);
+
 private:
     ConnectionFromClient(NonnullOwnPtr<IPC::Transport>, RefPtr<DedicatedWorkerThreadLink>);
 
@@ -100,6 +104,11 @@ private:
     RefPtr<DedicatedWorkerThreadLink> m_dedicated_worker_thread_link;
     HashMap<u64, GC::Root<Web::WebRTC::RTCRtpScriptTransformer>> m_transformers;
     HashMap<u64, Web::HTML::SerializedTransferRecord> m_pending_transform_inits;
+    struct PendingServiceWorkerEvent {
+        Utf16FlyString type;
+        Function<void(bool)> on_done;
+    };
+    Vector<PendingServiceWorkerEvent> m_pending_service_worker_events;
 
     void run_transform_init(u64 transform_id, Web::HTML::SerializedTransferRecord options_record);
     void begin_closing();

@@ -13,7 +13,7 @@ interface ServiceWorkerRegistration : EventTarget {
     [FIXME, NewObject] Promise<boolean> unregister();
 
     // event
-    [FIXME] attribute EventHandler onupdatefound;
+    attribute EventHandler onupdatefound;
 };
 
 enum ServiceWorkerUpdateViaCache {

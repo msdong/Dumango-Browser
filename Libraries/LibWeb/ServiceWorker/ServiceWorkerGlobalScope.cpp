@@ -7,6 +7,8 @@
 #include <LibGC/Heap.h>
 #include <LibWeb/CookieStore/CookieStore.h>
 #include <LibWeb/Page/Page.h>
+#include <LibWeb/WebIDL/Promise.h>
+#include <LibWeb/HTML/Scripting/Environments.h>
 #include <LibWeb/ServiceWorker/EventNames.h>
 #include <LibWeb/ServiceWorker/ServiceWorkerGlobalScope.h>
 
@@ -95,6 +97,25 @@ GC::Ref<CookieStore::CookieStore> ServiceWorkerGlobalScope::cookie_store()
     if (!m_cookie_store)
         m_cookie_store = CookieStore::CookieStore::create(realm());
     return *m_cookie_store;
+}
+
+// https://w3c.github.io/ServiceWorker/#dom-serviceworkerglobalscope-skipwaiting
+GC::Ref<WebIDL::Promise> ServiceWorkerGlobalScope::skip_waiting()
+{
+    // 1. Let promise be a new promise.
+    auto& realm = HTML::relevant_realm(*this);
+    auto promise = WebIDL::create_promise(realm);
+
+    // 2. Run the following substeps in parallel:
+    //    1. Set service worker's skip waiting flag.
+    //    2. Invoke Try Activate with service worker's containing service worker registration.
+    //    3. Resolve promise with undefined.
+    // FIXME: The flag lives with the registration in the process of the client that registered the worker. Until no
+    //        client is controlled, a waiting worker is activated anyway.
+    WebIDL::resolve_promise(realm, promise, JS::js_undefined());
+
+    // 3. Return promise.
+    return promise;
 }
 
 }

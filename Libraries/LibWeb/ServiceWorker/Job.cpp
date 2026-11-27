@@ -24,7 +24,17 @@
 #include <LibWeb/HTML/Scripting/ModuleScript.h>
 #include <LibWeb/HTML/Scripting/Script.h>
 #include <LibWeb/HTML/Scripting/TemporaryExecutionContext.h>
+#include <LibWeb/Bindings/WrapperWorld.h>
+#include <LibWeb/DOM/Event.h>
+#include <LibWeb/HTML/EventLoop/EventLoop.h>
+#include <LibWeb/HTML/EventNames.h>
+#include <LibWeb/HTML/MessagePort.h>
+#include <LibWeb/HTML/WorkerAgentParent.h>
+#include <LibWeb/ServiceWorker/EventNames.h>
 #include <LibWeb/ServiceWorker/Job.h>
+#include <LibWeb/ServiceWorker/ServiceWorker.h>
+#include <LibWeb/ServiceWorker/ServiceWorkerContainer.h>
+#include <LibWeb/ServiceWorker/ServiceWorkerRegistration.h>
 #include <LibWeb/ServiceWorker/Registration.h>
 #include <LibWeb/WebIDL/Promise.h>
 #include <LibWebCommon/SecureContexts/AbstractOperations.h>
@@ -39,6 +49,8 @@ static void reject_job_promise(GC::Ref<Job>, Utf16String message);
 static void register_(JS::VM&, GC::Ref<Job>);
 static void update(JS::VM&, GC::Ref<Job>);
 static void unregister(JS::VM&, GC::Ref<Job>);
+static bool run_service_worker(GC::Ref<Job>, ServiceWorkerRecord&);
+static void install(JS::VM&, GC::Ref<Job>, NonnullRefPtr<ServiceWorkerRecord>, NonnullRefPtr<Registration>);
 
 GC_DEFINE_ALLOCATOR(Job);
 
@@ -536,22 +548,37 @@ static void update(JS::VM& vm, GC::Ref<Job> job)
             return;
         }
 
-        // FIXME: Actually create service worker
         // 10. Let worker be a new service worker.
+        auto worker = adopt_ref(*new ServiceWorkerRecord);
+
         // 11. Set worker’s script url to job’s script url, worker’s script resource to script, worker’s type to job’s worker type, and worker’s script resource map to updatedResourceMap.
-        (void)state;
-        // 12. Append url to worker’s set of used scripts.
-        // 13. Set worker’s script resource’s policy container to policyContainer.
-        // 14. Let forceBypassCache be true if job’s force bypass cache flag is set, and false otherwise.
+        // FIXME: The worker fetches its script once more as it starts, instead of taking the script resource.
+        worker->script_url = job->script_url;
+        worker->worker_type = job->worker_type;
+
+        // FIXME: 12. Append url to worker’s set of used scripts.
+        // FIXME: 13. Set worker’s script resource’s policy container to policyContainer.
+        // FIXME: 14. Let forceBypassCache be true if job’s force bypass cache flag is set, and false otherwise.
+
         // 15. Let runResult be the result of running the Run Service Worker algorithm with worker and forceBypassCache.
+        auto run_result = run_service_worker(job, worker);
+
         // 16. If runResult is failure or an abrupt completion, then:
-        // 17. Else, invoke Install algorithm with job, worker, and registration as its arguments.
-        if (job->client) {
-            auto& realm = job->client->realm();
-            auto context = HTML::TemporaryExecutionContext(realm, HTML::TemporaryExecutionContext::CallbacksEnabled::Yes);
-            WebIDL::reject_promise(*job->job_promise, vm.throw_completion<JS::InternalError>(JS::ErrorType::NotImplemented, "Run Service Worker"_utf16).value());
+        if (!run_result) {
+            // 1. Invoke Reject Job Promise with job and TypeError.
+            reject_job_promise<JS::TypeError>(job, "Service Worker could not be started"_utf16);
+
+            // 2. If newestWorker is null, then remove registration map[(registration’s storage key, serialized scopeURL)].
+            if (newest_worker == nullptr)
+                Registration::remove(registration.storage_key(), registration.scope_url());
+
+            // 3. Invoke Finish Job with job.
             finish_job(vm, job);
+            return;
         }
+
+        // 17. Else, invoke Install algorithm with job, worker, and registration as its arguments.
+        install(vm, job, worker, registration);
     });
 
     // 7. Switching on job’s worker type, run these substeps with the following options:
@@ -580,6 +607,234 @@ static void unregister(JS::VM& vm, GC::Ref<Job> job)
         WebIDL::reject_promise(*job->job_promise, vm.throw_completion<JS::InternalError>(JS::ErrorType::NotImplemented, "Service Worker unregistration"_utf16).value());
         finish_job(vm, job);
     }
+}
+
+// https://w3c.github.io/ServiceWorker/#update-registration-state-algorithm
+static void update_registration_state(Registration& registration, Optional<ServiceWorkerRecord&> installing, Optional<ServiceWorkerRecord&> waiting, Optional<ServiceWorkerRecord&> active)
+{
+    registration.set_installing_worker(installing.has_value() ? &installing.value() : nullptr);
+    registration.set_waiting_worker(waiting.has_value() ? &waiting.value() : nullptr);
+    registration.set_active_worker(active.has_value() ? &active.value() : nullptr);
+
+    // Let registrationObjects be every ServiceWorkerRegistration object that represents registration. For each, queue a
+    // task on its relevant settings object's responsible event loop to set its attributes.
+    // NB: Only the environments of this process are known here.
+    HTML::main_thread_event_loop().for_each_environment_settings_object([&](HTML::EnvironmentSettingsObject& environment) {
+        auto registration_object = environment.existing_service_worker_registration_object(registration);
+        if (!registration_object)
+            return;
+        auto installing_object = installing.has_value() ? GC::Ptr { environment.get_service_worker_object(&installing.value()) } : nullptr;
+        auto waiting_object = waiting.has_value() ? GC::Ptr { environment.get_service_worker_object(&waiting.value()) } : nullptr;
+        auto active_object = active.has_value() ? GC::Ptr { environment.get_service_worker_object(&active.value()) } : nullptr;
+        HTML::queue_a_task(HTML::Task::Source::DOMManipulation, environment.responsible_event_loop(), nullptr, GC::create_function(GC::Heap::the(), GC::captures(*registration_object, installing_object, waiting_object, active_object), [](auto& registration_object, auto& installing_object, auto& waiting_object, auto& active_object) {
+            registration_object.set_installing(installing_object);
+            registration_object.set_waiting(waiting_object);
+            registration_object.set_active(active_object);
+        }));
+    });
+}
+
+// https://w3c.github.io/ServiceWorker/#update-state-algorithm
+static void update_worker_state(ServiceWorkerRecord& worker, ServiceWorkerState state)
+{
+    // 1. Assert: state is not "parsed".
+    VERIFY(state != ServiceWorkerState::Parsed);
+
+    // 2. Set worker's state to state.
+    worker.state = state;
+
+    // 3. Let settingsObjects be all environment settings objects whose origin is worker's script url's origin.
+    // 4. For each settingsObject of settingsObjects, queue a task on settingsObject's responsible event loop in the DOM
+    //    manipulation task source to run the following steps:
+    HTML::main_thread_event_loop().for_each_environment_settings_object([&](HTML::EnvironmentSettingsObject& environment) {
+        // 1. Let objectMap be settingsObject's service worker object map.
+        // 2. If objectMap[worker] does not exist, then abort these steps.
+        auto worker_object = environment.existing_service_worker_object(&worker);
+        if (!worker_object)
+            return;
+        HTML::queue_a_task(HTML::Task::Source::DOMManipulation, environment.responsible_event_loop(), nullptr, GC::create_function(GC::Heap::the(), GC::captures(*worker_object, environment.global_object(), state), [](auto& worker_object, auto& global_object, auto& state) {
+            // 3. Let workerObj be objectMap[worker].
+            // 4. Set workerObj's state to state.
+            worker_object.set_service_worker_state(state);
+            // 5. Fire an event named statechange at workerObj.
+            worker_object.dispatch_event(DOM::Event::create(global_object, HTML::EventNames::statechange));
+        }));
+    });
+}
+
+// https://w3c.github.io/ServiceWorker/#terminate-service-worker
+static void terminate_service_worker(ServiceWorkerRecord& worker)
+{
+    if (auto agent = move(worker.agent))
+        agent->terminate();
+}
+
+// https://w3c.github.io/ServiceWorker/#run-service-worker-algorithm
+static bool run_service_worker(GC::Ref<Job> job, ServiceWorkerRecord& worker)
+{
+    // NB: The worker runs like a dedicated worker of the environment that registered it, in the same process.
+    // FIXME: A service worker should outlive the client that started it, and be shared by every client of its origin.
+    if (!job->client)
+        return false;
+    auto& client = *job->client;
+    auto& realm = client.realm();
+    HTML::TemporaryExecutionContext const context(realm, HTML::TemporaryExecutionContext::CallbacksEnabled::Yes);
+
+    HTML::WorkerOptions options;
+    options.type = worker.worker_type;
+    auto outside_port = HTML::MessagePort::create(realm);
+    auto worker_object = client.get_service_worker_object(&worker);
+    worker.agent = HTML::WorkerAgentParent::create(worker.script_url, options, false, outside_port, client, worker_object, HTML::AgentType::ServiceWorker);
+    return true;
+}
+
+static void activate(Registration&);
+
+// https://w3c.github.io/ServiceWorker/#try-activate-algorithm
+static void try_activate(Registration& registration)
+{
+    // 1. If registration's waiting worker is null, return.
+    auto* waiting = registration.waiting_worker();
+    if (!waiting)
+        return;
+
+    // 2. If registration's active worker is not null and registration's active worker's state is "activating", return.
+    auto* active = registration.active_worker();
+    if (active && active->state == ServiceWorkerState::Activating)
+        return;
+
+    // 3. Invoke Activate with registration if either of the following is true:
+    //    - registration's active worker is null.
+    //    - The result of running Service Worker Has No Pending Events with registration's active worker is true, and no
+    //      service worker client is using registration or registration's waiting worker's skip waiting flag is set.
+    // FIXME: No client uses a registration yet, as no client is controlled.
+    activate(registration);
+}
+
+// https://w3c.github.io/ServiceWorker/#activation-algorithm
+static void activate(Registration& registration)
+{
+    // 1. If registration's waiting worker is null, abort these steps.
+    RefPtr<ServiceWorkerRecord> waiting = registration.waiting_worker();
+    if (!waiting)
+        return;
+
+    // 2. If registration's active worker is not null, then:
+    if (RefPtr<ServiceWorkerRecord> active = registration.active_worker()) {
+        // 1. Terminate registration's active worker.
+        terminate_service_worker(*active);
+        // 2. Run the Update Worker State algorithm passing registration's active worker and "redundant" as the arguments.
+        update_worker_state(*active, ServiceWorkerState::Redundant);
+    }
+
+    // 3. Run the Update Registration State algorithm passing registration, "active" and registration's waiting worker as the arguments.
+    // 4. Run the Update Registration State algorithm passing registration, "waiting" and null as the arguments.
+    update_registration_state(registration, {}, {}, *waiting);
+
+    // 5. Run the Update Worker State algorithm passing registration's active worker and "activating" as the arguments.
+    update_worker_state(*waiting, ServiceWorkerState::Activating);
+
+    // 6. Let matchedClients be a list of service worker clients whose creation URL matches registration's storage key
+    //    and registration's scope url.
+    // 7. For each client of matchedClients, queue a task on client's responsible event loop, using the DOM
+    //    manipulation task source, to run the following substeps: resolve readyPromise.
+    ServiceWorkerContainer::registration_did_activate();
+
+    // FIXME: 8. For each client of matchedClients whose active service worker is registration's active worker: notify
+    //           controller change.
+
+    // 9-11. Fire activate at the active worker, and wait for the promises it extended the event with.
+    // 12. Run the Update Worker State algorithm passing registration's active worker and "activated" as the arguments.
+    if (!waiting->agent) {
+        update_worker_state(*waiting, ServiceWorkerState::Activated);
+        return;
+    }
+    waiting->agent->dispatch_service_worker_event(EventNames::activate, [worker = waiting](bool) {
+        if (worker->state == ServiceWorkerState::Activating)
+            update_worker_state(*worker, ServiceWorkerState::Activated);
+    });
+}
+
+// https://w3c.github.io/ServiceWorker/#installation-algorithm
+static void install(JS::VM& vm, GC::Ref<Job> job, NonnullRefPtr<ServiceWorkerRecord> worker, NonnullRefPtr<Registration> registration)
+{
+    // 1. Let installFailed be false.
+    // 2. Let newestWorker be the result of running Get Newest Worker algorithm passing registration as its argument.
+    RefPtr<ServiceWorkerRecord> newest_worker = registration->newest_worker();
+
+    // 3. Set registration's update via cache mode to job's update via cache.
+    registration->set_update_via_cache(job->update_via_cache);
+
+    // 4. Run the Update Registration State algorithm passing registration, "installing" and worker as the arguments.
+    update_registration_state(registration, *worker, registration->waiting_worker() ? Optional<ServiceWorkerRecord&> { *registration->waiting_worker() } : Optional<ServiceWorkerRecord&> {}, registration->active_worker() ? Optional<ServiceWorkerRecord&> { *registration->active_worker() } : Optional<ServiceWorkerRecord&> {});
+
+    // 5. Run the Update Worker State algorithm passing registration's installing worker and "installing" as the arguments.
+    update_worker_state(worker, ServiceWorkerState::Installing);
+
+    // 6. Assert: job's job promise is not null.
+    // 7. Invoke Resolve Job Promise with job and registration.
+    resolve_job_promise(job, *registration);
+
+    // 8. Let settingsObjects be all environment settings objects whose origin is registration's scope url's origin.
+    // 9. For each settingsObject of settingsObjects, queue a task on settingsObject's responsible event loop in the DOM
+    //    manipulation task source to run the following steps:
+    HTML::main_thread_event_loop().for_each_environment_settings_object([&](HTML::EnvironmentSettingsObject& environment) {
+        // 1. Let registrationObjects be every ServiceWorkerRegistration object in settingsObject's realm, whose service
+        //    worker registration is registration.
+        auto registration_object = environment.existing_service_worker_registration_object(registration);
+        if (!registration_object)
+            return;
+        // 2. For each registrationObject of registrationObjects, fire an event on registrationObject named updatefound.
+        HTML::queue_a_task(HTML::Task::Source::DOMManipulation, environment.responsible_event_loop(), nullptr, GC::create_function(GC::Heap::the(), GC::captures(*registration_object, environment.global_object()), [](auto& registration_object, auto& global_object) {
+            registration_object.dispatch_event(DOM::Event::create(global_object, EventNames::updatefound));
+        }));
+    });
+
+    // 10. Let installingWorker be registration's installing worker.
+    // 11. If the result of running the Should Skip Event algorithm with installingWorker and "install" is false, then:
+    //     Fire install at the worker, and wait for the promises it extended the event with.
+    worker->agent->dispatch_service_worker_event(EventNames::install, [&vm, job, worker, registration, newest_worker](bool succeeded) {
+        // 12. If installFailed is true, then:
+        if (!succeeded || registration->installing_worker() != worker.ptr()) {
+            terminate_service_worker(worker);
+            // 1. Run the Update Worker State algorithm passing registration's installing worker and "redundant" as the arguments.
+            update_worker_state(worker, ServiceWorkerState::Redundant);
+            // 2. Run the Update Registration State algorithm passing registration, "installing" and null as the arguments.
+            if (registration->installing_worker() == worker.ptr())
+                update_registration_state(registration, {}, registration->waiting_worker() ? Optional<ServiceWorkerRecord&> { *registration->waiting_worker() } : Optional<ServiceWorkerRecord&> {}, registration->active_worker() ? Optional<ServiceWorkerRecord&> { *registration->active_worker() } : Optional<ServiceWorkerRecord&> {});
+            // 3. If newestWorker is null, then remove registration map[(registration's storage key, serialized registration's scope url)].
+            if (!newest_worker)
+                Registration::remove(registration->storage_key(), registration->scope_url());
+            // 4. Invoke Finish Job with job and abort these steps.
+            finish_job(vm, job);
+            return;
+        }
+
+        // FIXME: 13. Let map be registration's installing worker's script resource map.
+        // FIXME: 14. Let usedSet be registration's installing worker's set of used scripts.
+
+        // 15. If registration's waiting worker is not null, then:
+        if (RefPtr<ServiceWorkerRecord> waiting = registration->waiting_worker()) {
+            // 1. Terminate registration's waiting worker.
+            terminate_service_worker(*waiting);
+            // 2. Run the Update Worker State algorithm passing registration's waiting worker and "redundant" as the arguments.
+            update_worker_state(*waiting, ServiceWorkerState::Redundant);
+        }
+
+        // 16. Run the Update Registration State algorithm passing registration, "waiting" and registration's installing worker as the arguments.
+        // 17. Run the Update Registration State algorithm passing registration, "installing" and null as the arguments.
+        update_registration_state(registration, {}, *worker, registration->active_worker() ? Optional<ServiceWorkerRecord&> { *registration->active_worker() } : Optional<ServiceWorkerRecord&> {});
+
+        // 18. Run the Update Worker State algorithm passing registration's waiting worker and "installed" as the arguments.
+        update_worker_state(worker, ServiceWorkerState::Installed);
+
+        // 19. Invoke Finish Job with job.
+        finish_job(vm, job);
+
+        // 20. Wait for all the tasks queued by Update Worker State invoked in this algorithm to have executed.
+        // 21. Invoke Try Activate with registration.
+        try_activate(registration);
+    });
 }
 
 // https://w3c.github.io/ServiceWorker/#run-job-algorithm
@@ -642,20 +897,30 @@ static void finish_job(JS::VM& vm, GC::Ref<Job> job)
 }
 
 // https://w3c.github.io/ServiceWorker/#resolve-job-promise-algorithm
-static void resolve_job_promise(GC::Ref<Job> job, Optional<Registration const&>, JS::Value value)
+// https://w3c.github.io/ServiceWorker/#resolve-job-promise-algorithm (substeps 1 to 3)
+static JS::Value converted_job_value(Job const& job, RefPtr<Registration const> const& registration, JS::Value value)
 {
+    if (!registration || (job.job_type != Job::Type::Register && job.job_type != Job::Type::Update))
+        return value;
+    auto& realm = job.client->realm();
+    auto registration_object = job.client->get_service_worker_registration_object(*registration);
+    return Bindings::wrap(Bindings::host_defined_wrapper_world(realm), realm, registration_object);
+}
+
+static void resolve_job_promise(GC::Ref<Job> job, Optional<Registration const&> maybe_registration, JS::Value value)
+{
+    RefPtr<Registration const> registration = maybe_registration.has_value() ? &maybe_registration.value() : nullptr;
     // 1. If job’s client is not null, queue a task, on job’s client's responsible event loop using the DOM manipulation task source, to run the following substeps:
     if (job->client) {
         auto& realm = job->client->realm();
-        HTML::queue_a_task(HTML::Task::Source::DOMManipulation, job->client->responsible_event_loop(), nullptr, GC::create_function(GC::Heap::the(), GC::captures(realm, job, value), [](auto& realm, auto& job, auto& value) {
+        HTML::queue_a_task(HTML::Task::Source::DOMManipulation, job->client->responsible_event_loop(), nullptr, GC::create_function(GC::Heap::the(), GC::captures(realm, job, value, registration), [](auto& realm, auto& job, auto& value, auto& registration) {
             HTML::TemporaryExecutionContext const context(realm, HTML::TemporaryExecutionContext::CallbacksEnabled::Yes);
-            // FIXME: Resolve to a ServiceWorkerRegistration platform object
             // 1. Let convertedValue be null.
             // 2. If job’s job type is either register or update, set convertedValue to the result of
             //    getting the service worker registration object that represents value in job’s client.
             // 3. Else, set convertedValue to value, in job’s client's Realm.
             // 4. Resolve job’s job promise with convertedValue.
-            WebIDL::resolve_promise(*job->job_promise, value);
+            WebIDL::resolve_promise(*job->job_promise, converted_job_value(job, registration, value));
         }));
     }
 
@@ -668,15 +933,14 @@ static void resolve_job_promise(GC::Ref<Job> job, Optional<Registration const&>,
         // 2. Queue a task, on equivalentJob’s client's responsible event loop using the DOM manipulation task source,
         //    to run the following substeps:
         auto& realm = equivalent_job->client->realm();
-        HTML::queue_a_task(HTML::Task::Source::DOMManipulation, equivalent_job->client->responsible_event_loop(), nullptr, GC::create_function(GC::Heap::the(), GC::captures(realm, equivalent_job, value), [](auto& realm, auto& equivalent_job, auto& value) {
+        HTML::queue_a_task(HTML::Task::Source::DOMManipulation, equivalent_job->client->responsible_event_loop(), nullptr, GC::create_function(GC::Heap::the(), GC::captures(realm, equivalent_job, value, registration), [](auto& realm, auto& equivalent_job, auto& value, auto& registration) {
             HTML::TemporaryExecutionContext const context(realm, HTML::TemporaryExecutionContext::CallbacksEnabled::Yes);
-            // FIXME: Resolve to a ServiceWorkerRegistration platform object
             // 1. Let convertedValue be null.
             // 2. If equivalentJob’s job type is either register or update, set convertedValue to the result of
             //    getting the service worker registration object that represents value in equivalentJob’s client.
             // 3. Else, set convertedValue to value, in equivalentJob’s client's Realm.
             // 4. Resolve equivalentJob’s job promise with convertedValue.
-            WebIDL::resolve_promise(*equivalent_job->job_promise, value);
+            WebIDL::resolve_promise(*equivalent_job->job_promise, converted_job_value(equivalent_job, registration, value));
         }));
     }
 }

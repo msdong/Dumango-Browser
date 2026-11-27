@@ -171,7 +171,7 @@ Optional<Web::FileAPI::SerializedBlobURLEntry> PageHost::page_did_request_blob_u
 
 RefPtr<Web::HTML::DedicatedWorkerThreadLink> PageHost::start_dedicated_worker(Web::HTML::WorkerAgentStartRequest&& request)
 {
-    auto started_thread = start_dedicated_worker_thread(request.owner_token);
+    auto started_thread = start_dedicated_worker_thread(request.owner_token, request.agent_type);
     if (started_thread.is_error()) {
         dbgln("Unable to start a dedicated worker: {}", started_thread.error());
         return {};

@@ -30,6 +30,7 @@ def global_mixin_header_is_provided_by_bindings(interface: Interface) -> bool:
         "AudioWorkletGlobalScope",
         "DedicatedWorkerGlobalScope",
         "SharedWorkerGlobalScope",
+        "ServiceWorkerGlobalScope",
         "Window",
     )
 

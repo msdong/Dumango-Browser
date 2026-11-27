@@ -41,6 +41,7 @@ public:
     void report_death_to_owner();
 
     virtual void terminate() override;
+    virtual void dispatch_service_worker_event(Utf16FlyString type, Function<void(bool succeeded)> on_done) override;
 
     virtual void rtc_transform_init(u64 transform_id, Web::HTML::SerializedTransferRecord options_record) override;
     virtual void rtc_transform_teardown(u64 transform_id) override;

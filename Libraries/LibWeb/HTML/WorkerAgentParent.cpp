@@ -92,7 +92,7 @@ void WorkerAgentParent::start()
 
     // NB: A dedicated worker always runs in the process of its owner, and the browser process picks that of a shared one.
     auto [data_holder, parked_end_token] = MUST(m_message_port->transfer_to_worker(realm,
-        m_agent_type == AgentType::DedicatedWorker ? MessagePort::WorkerMayBeInOtherProcess::No : MessagePort::WorkerMayBeInOtherProcess::Yes));
+        m_agent_type == AgentType::SharedWorker ? MessagePort::WorkerMayBeInOtherProcess::Yes : MessagePort::WorkerMayBeInOtherProcess::No));
     m_parked_end_token = parked_end_token;
 
     // FIXME: Specification says this supposed to happen in step 11 of onComplete handler defined in https://html.spec.whatwg.org/multipage/workers.html#run-a-worker
@@ -134,7 +134,8 @@ void WorkerAgentParent::start()
     worker_agent_parents().set(m_owner_token, *this);
     auto& page_client = Bindings::principal_host_defined_page(realm).client();
 
-    if (m_agent_type == AgentType::DedicatedWorker) {
+    // NB: A service worker runs like a dedicated worker of the document that registered it.
+    if (m_agent_type == AgentType::DedicatedWorker || m_agent_type == AgentType::ServiceWorker) {
         m_dedicated_worker_thread_link = page_client.start_dedicated_worker(move(request));
         if (!m_dedicated_worker_thread_link) {
             dispatch_error_event();
@@ -232,8 +233,30 @@ void WorkerAgentParent::forget_agent()
     m_outside_settings->remove_owned_worker_agent(*this);
 }
 
+void WorkerAgentParent::dispatch_service_worker_event(Utf16FlyString type, Function<void(bool succeeded)> on_done)
+{
+    if (!m_dedicated_worker_thread_link) {
+        on_done(false);
+        return;
+    }
+    // NB: An event the worker never answers, as it died, fails when the worker does.
+    auto id = m_next_service_worker_event_id++;
+    m_pending_service_worker_events.set(id, move(on_done));
+    m_dedicated_worker_thread_link->dispatch_service_worker_event(move(type), [parent = GC::Weak<WorkerAgentParent> { *this }, id](bool succeeded) {
+        if (!parent)
+            return;
+        if (auto on_done = parent->m_pending_service_worker_events.take(id); on_done.has_value())
+            (*on_done)(succeeded);
+    });
+}
+
 void WorkerAgentParent::dispatch_error_event()
 {
+    if (auto on_failure = move(m_on_failure))
+        on_failure();
+    for (auto& entry : exchange(m_pending_service_worker_events, {}))
+        entry.value(false);
+
     // See: https://html.spec.whatwg.org/multipage/workers.html#worker-processing-model, onComplete handler for fetching script.
     // 1. Queue a global task on the DOM manipulation task source given worker's relevant global object to fire an event named error at worker.
     auto outside_global_object = GC::Ref { m_outside_settings->global_object() };

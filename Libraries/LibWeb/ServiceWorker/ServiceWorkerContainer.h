@@ -42,6 +42,8 @@ public:
     void get_registrations(JS::Realm&, GC::Ref<WebIDL::Promise>);
 
     void start_ready_promise_steps(GC::Ref<WebIDL::Promise>);
+    // Lets the ready promises that wait see whether a registration of theirs has an active worker now.
+    static void registration_did_activate();
     HTML::EnvironmentSettingsObject& service_worker_client() { return m_service_worker_client; }
 
 #undef __ENUMERATE

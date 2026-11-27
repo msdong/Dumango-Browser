@@ -10,6 +10,7 @@
 #include <LibJS/Runtime/ConsoleObject.h>
 #include <LibWeb/Bindings/DedicatedWorkerGlobalScope.h>
 #include <LibWeb/Bindings/MessageEvent.h>
+#include <LibWeb/Bindings/ServiceWorkerGlobalScope.h>
 #include <LibWeb/Bindings/SharedWorkerGlobalScope.h>
 #include <LibWeb/Bindings/Wrappable.h>
 #include <LibWeb/Fetch/Fetching/ClientContextSnapshots.h>
@@ -28,6 +29,7 @@
 #include <LibWeb/HTML/Scripting/TemporaryExecutionContext.h>
 #include <LibWeb/HTML/Scripting/WorkerEnvironmentSettingsObject.h>
 #include <LibWeb/HTML/SharedWorkerGlobalScope.h>
+#include <LibWeb/ServiceWorker/ServiceWorkerGlobalScope.h>
 #include <LibWeb/HTML/WorkerDebugConsoleClient.h>
 #include <LibWeb/HTML/WorkerGlobalScope.h>
 #include <LibWeb/HighResolutionTime/TimeOrigin.h>
@@ -117,7 +119,13 @@ void WorkerHost::run(GC::Ref<Web::Page> page, Web::HTML::TransferDataEncoder mes
     auto realm_execution_context = Web::Bindings::create_a_new_javascript_realm(
         JS::VM::the(),
         agent_cluster_cross_origin_isolation_mode,
-        [page, is_shared](JS::Realm& realm) -> GC::Ref<JS::Object> {
+        [page, is_shared, is_service_worker = m_is_service_worker](JS::Realm& realm) -> GC::Ref<JS::Object> {
+            // https://w3c.github.io/ServiceWorker/#run-service-worker-algorithm
+            // For the global object, create a new ServiceWorkerGlobalScope object.
+            if (is_service_worker) {
+                auto worker_global_scope = GC::Heap::the().allocate<Web::ServiceWorker::ServiceWorkerGlobalScope>(page);
+                return Web::Bindings::create_global_object_wrapper(realm, GC::Ref { *worker_global_scope });
+            }
             // For the global object, if is shared is true, create a new SharedWorkerGlobalScope object.
             if (is_shared) {
                 auto worker_global_scope = GC::Heap::the().allocate<Web::HTML::SharedWorkerGlobalScope>(page);
@@ -191,6 +199,8 @@ void WorkerHost::run(GC::Ref<Web::Page> page, Web::HTML::TransferDataEncoder mes
     // 11. Let destination be "sharedworker" if is shared is true, and "worker" otherwise.
     auto destination = is_shared ? Web::Fetch::Infrastructure::Request::Destination::SharedWorker
                                  : Web::Fetch::Infrastructure::Request::Destination::Worker;
+    if (m_is_service_worker)
+        destination = Web::Fetch::Infrastructure::Request::Destination::ServiceWorker;
 
     // In both cases, let performFetch be the following perform the fetch hook given request, isTopLevel, and processCustomFetchResponse:
     Web::HTML::PerformTheFetchHook perform_fetch = GC::create_function(inside_settings->heap(), GC::captures(inside_settings, outside_settings, worker_global_scope, is_shared, has_process_to_itself), [](auto& inside_settings, auto& outside_settings, auto& worker_global_scope, auto& is_shared, auto& has_process_to_itself, NonnullRefPtr<Web::Fetch::Infrastructure::Request> request, Web::HTML::TopLevelModule is_top_level, Web::HTML::ProcessCustomFetchResponse process_custom_fetch_response) -> Web::WebIDL::ExceptionOr<void> {

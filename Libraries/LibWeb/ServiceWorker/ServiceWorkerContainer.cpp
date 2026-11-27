@@ -41,8 +41,30 @@ static Vector<ServiceWorkerContainerReadyPromiseCacheEntry>& service_worker_cont
     return *caches;
 }
 
+struct PendingReadyPromise {
+    GC::Weak<ServiceWorkerContainer> container;
+    GC::Weak<WebIDL::Promise> promise;
+};
+
+// The ready promises that wait for a registration to get an active worker.
+static Vector<PendingReadyPromise>& pending_ready_promises()
+{
+    static thread_local NeverDestroyed<Vector<PendingReadyPromise>> promises;
+    return *promises;
+}
+
+void ServiceWorkerContainer::registration_did_activate()
+{
+    auto pending = move(pending_ready_promises());
+    for (auto& entry : pending) {
+        if (entry.container && entry.promise)
+            entry.container->start_ready_promise_steps(*entry.promise);
+    }
+}
+
 void clear_service_worker_container_ready_promise_caches()
 {
+    pending_ready_promises().clear();
     service_worker_container_ready_promise_caches().clear();
 }
 
@@ -380,6 +402,9 @@ void ServiceWorkerContainer::start_ready_promise_steps(GC::Ref<WebIDL::Promise> 
                 HTML::TemporaryExecutionContext const execution_context { realm, HTML::TemporaryExecutionContext::CallbacksEnabled::Yes };
                 resolve_service_worker_registration_promise(realm, ready_promise, registration_object);
             }));
+        }
+        else {
+            pending_ready_promises().append({ self, ready_promise });
         }
         // NOTE: The returned ready promise will never reject.
         //       If it does not resolve in this algorithm, it will eventually resolve when a matching service worker

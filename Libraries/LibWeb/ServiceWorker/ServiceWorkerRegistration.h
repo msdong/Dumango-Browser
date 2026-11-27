@@ -45,6 +45,9 @@ public:
     // https://w3c.github.io/ServiceWorker/#dom-serviceworkerregistration-updateviacache
     ServiceWorkerUpdateViaCache update_via_cache() const { return m_registration->update_via_cache(); }
 
+    void set_onupdatefound(WebIDL::CallbackType*);
+    WebIDL::CallbackType* onupdatefound();
+
     explicit ServiceWorkerRegistration(Registration const&);
     virtual ~ServiceWorkerRegistration() override = default;
 

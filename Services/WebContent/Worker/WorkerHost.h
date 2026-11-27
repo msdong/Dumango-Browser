@@ -35,6 +35,10 @@ public:
     void run(GC::Ref<Web::Page>, Web::HTML::TransferDataEncoder message_port_data, Web::HTML::SerializedEnvironmentSettingsObject const&, Web::HTML::RequestCredentials, bool is_shared, URL::Origin origin, Web::HTML::EnvironmentId environment_id, bool has_process_to_itself);
     void connect_shared_worker(Web::HTML::TransferDataEncoder message_port_data, Web::HTML::SerializedEnvironmentSettingsObject);
 
+    // A service worker runs like a dedicated worker of the document that registered it, in a ServiceWorkerGlobalScope.
+    void set_is_service_worker(bool is_service_worker) { m_is_service_worker = is_service_worker; }
+    bool is_service_worker() const { return m_is_service_worker; }
+
     void terminate();
     void run_closing_steps();
 
@@ -68,6 +72,7 @@ private:
     Web::HTML::WorkerType m_type;
     Utf16String m_name;
     bool m_is_shared { false };
+    bool m_is_service_worker { false };
     bool m_accepting_shared_worker_connections { false };
     // WorkerHost is only touched on the worker's thread.
     Vector<PendingSharedWorkerConnection> m_pending_shared_worker_connections;

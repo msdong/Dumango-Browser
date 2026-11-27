@@ -1047,6 +1047,7 @@ namespace Web::ServiceWorker {
 
 class Cache;
 class CacheStorage;
+class ExtendableEvent;
 class ServiceWorker;
 class ServiceWorkerContainer;
 class ServiceWorkerRegistration;

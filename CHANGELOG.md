@@ -5,6 +5,17 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Service workers, stage 1
+- A registered service worker now really runs: `navigator.serviceWorker.register()` starts its script in a
+  `ServiceWorkerGlobalScope`, fires `install` and then `activate` (`ExtendableEvent` with `waitUntil()`), and resolves
+  with the `ServiceWorkerRegistration`. The `ServiceWorker` objects go through `installing`, `installed`,
+  `activating` and `activated` with `statechange`, the registration fires `updatefound`, and
+  `navigator.serviceWorker.ready` resolves once a worker is active. A worker whose `install` fails becomes
+  `redundant`, and a first registration goes with it. `skipWaiting()` resolves.
+- For now a service worker runs in the process of the page that registered it and lives as long as that process.
+  Fetch handling, keeping registrations in the profile and the clients API follow in the next stages; until then
+  the interfaces stay behind `--expose-experimental-interfaces`, so sites keep working as before.
+
 ### Password manager
 - **Saves and fills in passwords**: after a sign-in form is submitted, the browser asks "Passwort speichern?" with the
   account and the site ("Speichern", "Nie für diese Website", "Nicht jetzt"), or offers to update a saved password

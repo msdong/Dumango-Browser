@@ -24,7 +24,7 @@ struct StartedDedicatedWorkerThread {
     NonnullRefPtr<Web::HTML::DedicatedWorkerThreadLink> link;
     IPC::TransportHandle browser_end_of_worker_connection;
 };
-ErrorOr<StartedDedicatedWorkerThread> start_dedicated_worker_thread(Web::HTML::WorkerAgentOwnerToken);
+ErrorOr<StartedDedicatedWorkerThread> start_dedicated_worker_thread(Web::HTML::WorkerAgentOwnerToken, Web::HTML::AgentType = Web::HTML::AgentType::DedicatedWorker);
 
 // Whether the calling thread is one start_worker_thread() started. This can be asked from a signal handler.
 bool is_worker_thread();

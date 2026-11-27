@@ -6,6 +6,7 @@
 
 #include <LibGC/Heap.h>
 #include <LibWeb/ServiceWorker/ServiceWorker.h>
+#include <LibWeb/ServiceWorker/EventNames.h>
 #include <LibWeb/ServiceWorker/ServiceWorkerRegistration.h>
 
 namespace Web::ServiceWorker {
@@ -29,6 +30,17 @@ void ServiceWorkerRegistration::visit_edges(Cell::Visitor& visitor)
 GC::Ref<ServiceWorkerRegistration> ServiceWorkerRegistration::create(Registration const& registration)
 {
     return GC::Heap::the().allocate<ServiceWorkerRegistration>(registration);
+}
+
+// https://w3c.github.io/ServiceWorker/#dom-serviceworkerregistration-onupdatefound
+void ServiceWorkerRegistration::set_onupdatefound(WebIDL::CallbackType* value)
+{
+    set_event_handler_attribute(EventNames::updatefound, value);
+}
+
+WebIDL::CallbackType* ServiceWorkerRegistration::onupdatefound()
+{
+    return event_handler_attribute(EventNames::updatefound);
 }
 
 }

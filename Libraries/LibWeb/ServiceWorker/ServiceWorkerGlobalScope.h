@@ -11,7 +11,7 @@
 namespace Web::ServiceWorker {
 
 // https://w3c.github.io/ServiceWorker/#serviceworkerglobalscope
-class ServiceWorkerGlobalScope : public HTML::WorkerGlobalScope {
+class WEB_API ServiceWorkerGlobalScope : public HTML::WorkerGlobalScope {
     WEB_WRAPPABLE(ServiceWorkerGlobalScope, HTML::WorkerGlobalScope);
     GC_DECLARE_ALLOCATOR(ServiceWorkerGlobalScope);
 
@@ -35,8 +35,12 @@ public:
 
     [[nodiscard]] GC::Ref<CookieStore::CookieStore> cookie_store();
 
+    GC::Ref<WebIDL::Promise> skip_waiting();
+
 protected:
     explicit ServiceWorkerGlobalScope(GC::Ref<Web::Page>);
+
+    virtual void initialize_web_interfaces_impl() override;
 
 private:
     virtual void visit_edges(Cell::Visitor&) override;

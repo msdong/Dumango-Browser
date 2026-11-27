@@ -35,6 +35,7 @@
 #include <LibWeb/Platform/FontPlugin.h>
 #include <LibWeb/Platform/ImageCodecPlugin.h>
 #include <LibWeb/Platform/RemoteImageCodecPlugin.h>
+#include <LibWeb/ServiceWorker/ExtendableEvent.h>
 #include <LibWeb/WebRTC/RTCEncodedAudioFrame.h>
 #include <LibWeb/WebRTC/RTCRtpScriptTransformer.h>
 #include <LibWeb/WebRTC/RTCTransformEvent.h>
@@ -330,7 +331,8 @@ void ConnectionFromClient::start_worker(URL::URL url, Web::HTML::WorkerType type
     m_worker_host = make_ref_counted<WorkerHost>(move(url), type, move(name));
 
     bool const is_shared = agent_type == Web::HTML::AgentType::SharedWorker;
-    VERIFY(is_shared || agent_type == Web::HTML::AgentType::DedicatedWorker);
+    VERIFY(is_shared || agent_type == Web::HTML::AgentType::DedicatedWorker || agent_type == Web::HTML::AgentType::ServiceWorker);
+    m_worker_host->set_is_service_worker(agent_type == Web::HTML::AgentType::ServiceWorker);
 
     // FIXME: Add an assertion that the agent_type passed here is the same that was passed to initialize_agent()
 
@@ -340,9 +342,45 @@ void ConnectionFromClient::start_worker(URL::URL url, Web::HTML::WorkerType type
         auto pending = move(connection->m_pending_transform_inits);
         for (auto& entry : pending)
             connection->run_transform_init(entry.key, move(entry.value));
+        auto pending_events = move(connection->m_pending_service_worker_events);
+        for (auto& event : pending_events)
+            connection->dispatch_service_worker_event(move(event.type), move(event.on_done));
     }));
 
     m_worker_host->run(page(), move(implicit_port), outside_settings, credentials, is_shared, move(origin), move(environment_id), has_process_to_itself);
+}
+
+void ConnectionFromClient::dispatch_service_worker_event(Utf16FlyString type, Function<void(bool succeeded)> on_done)
+{
+    // NB: The event can come before the worker is told to start, and is fired once its script has run.
+    if (m_worker_host && !m_worker_host->is_service_worker()) {
+        on_done(false);
+        return;
+    }
+    if (!m_worker_host || !m_worker_host->script_has_run()) {
+        m_pending_service_worker_events.append({ move(type), move(on_done) });
+        return;
+    }
+    auto global_scope = m_worker_host->global_scope();
+    if (!global_scope || global_scope->is_closing()) {
+        on_done(false);
+        return;
+    }
+
+    // https://w3c.github.io/ServiceWorker/#install (step 11) and https://w3c.github.io/ServiceWorker/#activate (step 10)
+    auto& realm = Web::HTML::relevant_realm(*global_scope);
+    Web::HTML::TemporaryExecutionContext context(realm, Web::HTML::TemporaryExecutionContext::CallbacksEnabled::Yes);
+    auto event = Web::ServiceWorker::ExtendableEvent::create(type, {}, Web::HighResolutionTime::current_high_resolution_time(realm.global_object()));
+    event->set_is_trusted(true);
+    global_scope->dispatch_event(event);
+    // NB: The callback goes back to the owner's thread and holds nothing of this heap.
+    struct DoneCallback {
+        GC_HOLDS_NO_CELL_EDGES;
+        Function<void(bool)> function;
+    };
+    event->when_lifetime_promises_settle(realm, GC::create_function(realm.heap(), GC::captures(DoneCallback { move(on_done) }), [](auto& on_done, bool rejected) {
+        on_done.function(!rejected);
+    }));
 }
 
 void ConnectionFromClient::connect_shared_worker(Web::HTML::TransferDataEncoder message_port, Web::HTML::SerializedEnvironmentSettingsObject outside_settings)

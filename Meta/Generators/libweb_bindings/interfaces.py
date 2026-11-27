@@ -42,6 +42,7 @@ GENERATED_GLOBAL_SCOPE_EXPOSURE_PREFIXES = {
     "AudioWorkletGlobalScope": "AudioWorklet",
     "DedicatedWorkerGlobalScope": "DedicatedWorker",
     "SharedWorkerGlobalScope": "SharedWorker",
+    "ServiceWorkerGlobalScope": "ServiceWorker",
 }
 
 
@@ -255,6 +256,7 @@ def write_implementation(
             "AudioWorklet": "add_audio_worklet_exposed_interfaces",
             "DedicatedWorker": "add_dedicated_worker_exposed_interfaces",
             "SharedWorker": "add_shared_worker_exposed_interfaces",
+            "ServiceWorker": "add_service_worker_exposed_interfaces",
         }[exposure_prefix]
         implementation_namespace = fully_qualified_name_for_interface(interface).rsplit("::", 1)[0]
         out.write(

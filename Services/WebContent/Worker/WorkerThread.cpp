@@ -119,14 +119,14 @@ ErrorOr<void> start_worker_thread(IPC::TransportHandle worker_handle, Web::HTML:
     return start_thread(move(worker_handle), agent_type, nullptr);
 }
 
-ErrorOr<StartedDedicatedWorkerThread> start_dedicated_worker_thread(Web::HTML::WorkerAgentOwnerToken owner_token)
+ErrorOr<StartedDedicatedWorkerThread> start_dedicated_worker_thread(Web::HTML::WorkerAgentOwnerToken owner_token, Web::HTML::AgentType agent_type)
 {
     if (s_worker_thread_count >= Web::HTML::maximum_worker_count)
         return Error::from_string_literal("This process already runs as many workers as it may");
 
     auto worker_connection = TRY(IPC::TransportHandle::create_pair());
     auto link = DedicatedWorkerThreadLink::create(owner_token);
-    TRY(start_thread(move(worker_connection.first), Web::HTML::AgentType::DedicatedWorker, link));
+    TRY(start_thread(move(worker_connection.first), agent_type, link));
     return StartedDedicatedWorkerThread { move(link), move(worker_connection.second) };
 }
 

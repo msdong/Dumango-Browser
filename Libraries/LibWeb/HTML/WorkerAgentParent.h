@@ -37,6 +37,10 @@ public:
 
     void terminate();
 
+    // A service worker's lifecycle events, and what happens when it fails to start or dies.
+    void dispatch_service_worker_event(Utf16FlyString type, Function<void(bool succeeded)> on_done);
+    void set_on_failure(Function<void()> on_failure) { m_on_failure = move(on_failure); }
+
 protected:
     virtual void visit_edges(Cell::Visitor&) override;
     virtual void finalize() override;
@@ -78,6 +82,9 @@ private:
     GC::Ref<DOM::EventTarget> m_worker_event_target;
 
     HashMap<u64, TransformFrameWrittenCallback> m_transform_frame_callbacks;
+    Function<void()> m_on_failure;
+    HashMap<u64, Function<void(bool)>> m_pending_service_worker_events;
+    u64 m_next_service_worker_event_id { 1 };
 };
 
 }
