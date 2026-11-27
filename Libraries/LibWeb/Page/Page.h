@@ -423,6 +423,12 @@ public:
     using WebAuthnCeremonyCallback = GC::Ref<GC::Function<void(WebAuthnCeremonyResult const&)>>;
     void request_webauthn_ceremony(WebAuthnCeremony, WebAuthnCeremonyCallback);
     void did_complete_webauthn_ceremony(u64 request_id, WebAuthnCeremonyResult const&);
+
+    // The browser's password manager: a sign-in form the user submitted, a sign-in field the user focused, and the saved
+    // account the user chose for it.
+    void did_submit_login_form(HTML::HTMLFormElement&);
+    void did_focus_login_field(HTML::HTMLInputElement&);
+    void fill_login(String const& username, String const& password);
     enum class GeolocationRequestType : u8 {
         OneShot,
         Watch,
@@ -724,6 +730,7 @@ private:
     };
     HashMap<u64, PendingGeolocationRequest> m_pending_geolocation_requests;
     HashMap<u64, WebAuthnCeremonyCallback> m_pending_webauthn_ceremonies;
+    GC::Weak<HTML::HTMLInputElement> m_focused_login_field;
     u64 m_next_webauthn_ceremony_id { 1 };
     u64 m_next_geolocation_request_id { 0 };
     Optional<u64> m_active_geolocation_request_id;
@@ -1059,6 +1066,8 @@ public:
     virtual void page_did_request_select_dropdown([[maybe_unused]] HTML::CrossProcessId local_root_id, [[maybe_unused]] Web::CSSPixelPoint content_position, [[maybe_unused]] Web::CSSPixels minimum_width, [[maybe_unused]] Vector<Web::HTML::SelectItem> items) { }
     virtual void page_did_request_geolocation_position([[maybe_unused]] u64 request_id, [[maybe_unused]] HTML::CrossProcessId requesting_document_id) { }
     virtual void page_did_request_webauthn_ceremony([[maybe_unused]] u64 request_id, [[maybe_unused]] Page::WebAuthnCeremony const& ceremony) { }
+    virtual void page_did_submit_login_form([[maybe_unused]] String const& origin, [[maybe_unused]] String const& username, [[maybe_unused]] String const& password) { }
+    virtual void page_did_focus_login_field([[maybe_unused]] HTML::CrossProcessId local_root_id, [[maybe_unused]] String const& origin, [[maybe_unused]] Web::CSSPixelPoint content_position) { }
     virtual void page_did_cancel_geolocation_position_request([[maybe_unused]] u64 request_id) { }
     virtual void page_did_start_geolocation_position_watch([[maybe_unused]] u64 request_id, [[maybe_unused]] HTML::CrossProcessId requesting_document_id) { }
     virtual void page_did_stop_geolocation_position_watch([[maybe_unused]] u64 request_id) { }

@@ -256,6 +256,27 @@ void HubConnection::view_request_permission(u64 view_id, u64 answer_id, WebView:
     });
 }
 
+void HubConnection::view_request_password_prompt(u64 view_id, u64 answer_id, u8 kind, String site, String username, Vector<String> accounts, Gfx::IntPoint position, bool retry)
+{
+    auto* view = RemoteView::find(view_id);
+    if (!view || !view->on_request_password_prompt || kind > to_underlying(WebView::PasswordPromptKind::Unlock)) {
+        async_view_answer_password_prompt(view_id, answer_id, Optional<u32> {}, String {});
+        return;
+    }
+    WebView::PasswordPromptRequest request {
+        .kind = static_cast<WebView::PasswordPromptKind>(kind),
+        .site = move(site),
+        .username = move(username),
+        .accounts = move(accounts),
+        .position = position,
+        .retry = retry,
+    };
+    view->on_request_password_prompt(request, [view_id, answer_id](WebView::PasswordPromptAnswer answer) {
+        if (auto* hub = HubConnection::the_if_connected())
+            hub->async_view_answer_password_prompt(view_id, answer_id, answer.choice, answer.text);
+    });
+}
+
 void HubConnection::view_request_passkey_prompt(u64 view_id, u64 answer_id, bool is_create, String rp_id, String user_name, String user_display_name, Vector<String> accounts)
 {
     auto* view = RemoteView::find(view_id);

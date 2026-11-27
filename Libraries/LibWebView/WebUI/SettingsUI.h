@@ -99,6 +99,14 @@ private:
     void clear_browsing_data(JsonValue const&);
     void load_site_data();
     void load_passkeys();
+    void load_passwords();
+    void reveal_password(JsonValue const&);
+    void copy_password(JsonValue const&);
+    void delete_password(JsonValue const&);
+    void allow_saving_passwords_on(JsonValue const&);
+    void unlock_passwords(JsonValue const&);
+    void set_master_password(JsonValue const&);
+    void remove_master_password();
     void load_safe_browsing();
     void delete_passkey(JsonValue const&);
     void delete_site_data(JsonValue const&);

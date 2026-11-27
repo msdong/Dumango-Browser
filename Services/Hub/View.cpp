@@ -175,6 +175,12 @@ void View::did_get_permission_answer(u64 answer_id, Web::Permissions::PromptOutc
         (*on_answer)(outcome);
 }
 
+void View::did_get_password_answer(u64 answer_id, WebView::PasswordPromptAnswer answer)
+{
+    if (auto on_answer = m_pending_password_answers.take(answer_id); on_answer.has_value())
+        (*on_answer)(move(answer));
+}
+
 void View::did_get_passkey_answer(u64 answer_id, Optional<u32> choice)
 {
     if (auto on_answer = m_pending_passkey_answers.take(answer_id); on_answer.has_value())
@@ -253,6 +259,18 @@ void View::forward_callbacks_to_ui(bool is_tab)
             m_pending_passkey_answers.set(answer_id, move(on_choice));
             push_state_to_ui();
             ui->async_view_request_passkey_prompt(view_id(), answer_id, request.is_create, request.rp_id, request.user_name, request.user_display_name, request.accounts);
+        };
+
+        on_request_password_prompt = [this](WebView::PasswordPromptRequest const& request, WebView::PasswordPromptCallback on_answer) {
+            auto* ui = ConnectionFromUI::the();
+            if (!ui) {
+                on_answer({});
+                return;
+            }
+            auto answer_id = m_next_answer_id++;
+            m_pending_password_answers.set(answer_id, move(on_answer));
+            push_state_to_ui();
+            ui->async_view_request_password_prompt(view_id(), answer_id, to_underlying(request.kind), request.site, request.username, request.accounts, request.position, request.retry);
         };
 
         on_request_permission = [this](WebView::PermissionPromptRequest const& request, WebView::PermissionPromptCallback on_outcome) {

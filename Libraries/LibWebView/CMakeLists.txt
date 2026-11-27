@@ -68,7 +68,9 @@ set(SOURCES
     TabPerformanceMonitor.cpp
     ProcessMonitor.cpp
     PasskeyStore.cpp
+    PasswordStore.cpp
     Profile.cpp
+    ProfileKey.cpp
     ReadingList.cpp
     ReportSubmission.cpp
     RecordingNotificationBackend.cpp

@@ -1,0 +1,111 @@
+/*
+ * Copyright (c) 2026-present, the Dumango Browser developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
+#pragma once
+
+#include <AK/ByteBuffer.h>
+#include <AK/ByteString.h>
+#include <AK/Function.h>
+#include <AK/HashTable.h>
+#include <AK/Optional.h>
+#include <AK/String.h>
+#include <AK/Time.h>
+#include <AK/Vector.h>
+#include <AK/kmalloc.h>
+#include <LibGfx/Point.h>
+#include <LibWebView/Forward.h>
+#include <LibWebView/ProfileKey.h>
+
+namespace WebView {
+
+// A saved sign-in: the account of a site and its password, which never leaves the store unsealed but to be filled in.
+struct SavedLogin {
+    String id;
+    // The origin of the page that signed in, such as https://example.com.
+    String origin;
+    String username;
+    ByteBuffer sealed_password;
+    UnixDateTime created_at;
+    UnixDateTime changed_at;
+    Optional<UnixDateTime> last_used_at;
+};
+
+// What the user is asked by the password manager: to save or update the password a site was just signed in with, which
+// saved account to fill in, or the master password that unlocks them.
+enum class PasswordPromptKind : u8 {
+    Save,
+    Update,
+    Choose,
+    Unlock,
+};
+
+struct PasswordPromptRequest {
+    PasswordPromptKind kind { PasswordPromptKind::Save };
+    String site;
+    String username;
+    Vector<String> accounts;
+    // Where the list of accounts opens, below the focused field.
+    Gfx::IntPoint position;
+    // Whether the master password the user entered before was wrong.
+    bool retry { false };
+};
+
+// For Save, choice 0 saves and 1 never saves for the site; for Update, choice 0 updates; for Choose, the choice is the
+// account; for Unlock, choice 0 comes with the master password as text. No choice declines.
+struct PasswordPromptAnswer {
+    Optional<u32> choice;
+    String text;
+};
+using PasswordPromptCallback = Function<void(PasswordPromptAnswer)>;
+
+// The browser's password manager. It keeps the sign-ins of a profile in Passwords.json, each password sealed with
+// AES-256-GCM with the profile's password key (see ProfileKey), and the sites the user never wants it to save for.
+class WEBVIEW_API PasswordStore {
+public:
+    AK_ALLOC_WITH_KMALLOC;
+
+    static ErrorOr<PasswordStore> create(ByteString directory, ProfileKey::UseSystemKeystore = ProfileKey::UseSystemKeystore::No, Optional<MasterPassword const&> = {});
+
+    ProfileKey& profile_key() { return m_profile_key; }
+    ProfileKey const& profile_key() const { return m_profile_key; }
+
+    Vector<SavedLogin> const& logins() const { return m_logins; }
+    // The sign-ins of the origin, most recently used first.
+    Vector<SavedLogin const*> logins_for(StringView origin) const;
+    SavedLogin const* find(StringView id) const;
+
+    enum class SaveResult : u8 {
+        Saved,
+        Updated,
+        Unchanged,
+    };
+    // What saving the sign-in would do, without doing it.
+    ErrorOr<SaveResult> would_save(StringView origin, StringView username, StringView password) const;
+    ErrorOr<SaveResult> save(String origin, String username, StringView password);
+
+    ErrorOr<String> password(StringView id) const;
+    void did_use(StringView id);
+    bool remove(StringView id);
+
+    bool is_never_saved(StringView origin) const { return m_never_saved_origins.contains(origin); }
+    HashTable<String> const& never_saved_origins() const { return m_never_saved_origins; }
+    void set_never_saved(String origin, bool never_saved);
+
+private:
+    PasswordStore(ByteString directory, ProfileKey);
+
+    SavedLogin* find_mutable(StringView origin, StringView username);
+
+    void load();
+    void persist() const;
+
+    ByteString m_directory;
+    ProfileKey m_profile_key;
+    Vector<SavedLogin> m_logins;
+    HashTable<String> m_never_saved_origins;
+};
+
+}

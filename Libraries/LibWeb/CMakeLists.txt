@@ -490,6 +490,7 @@ set(SOURCES
     HTML/LocalNavigable.cpp
     HTML/LocalTraversableNavigable.cpp
     HTML/Location.cpp
+    HTML/LoginFields.cpp
     HTML/MediaError.cpp
     HTML/MediaStreamPlayback.cpp
     HTML/MediaTrackBase.cpp

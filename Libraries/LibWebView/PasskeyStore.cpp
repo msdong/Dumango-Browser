@@ -27,7 +27,6 @@ namespace WebView {
 
 static constexpr u32 PASSKEY_STORE_VERSION = 1;
 static constexpr size_t credential_id_size = 32;
-static constexpr size_t key_size = 32;
 
 // https://w3c.github.io/webauthn/#authdata-flags
 static constexpr u8 flag_user_present = 1 << 0;
@@ -125,81 +124,23 @@ static ByteBuffer subject_public_key_info(ReadonlyBytes x, ReadonlyBytes y)
     return spki;
 }
 
-static constexpr auto keystore_secret_name = "passkeys"sv;
 static constexpr auto keystore_label = "Dumango Browser: Schlüssel der Passkeys"sv;
 
-static ErrorOr<ByteBuffer> random_key()
-{
-    auto key = TRY(ByteBuffer::create_uninitialized(key_size));
-    fill_with_random(key.bytes());
-    return key;
-}
-
-static ErrorOr<void> write_key_file(ByteString const& directory, ByteString const& path, ReadonlyBytes key)
-{
-    TRY(Core::Directory::create(LexicalPath { directory }, Core::Directory::CreateDirectories::Yes, 0700));
-    auto file = TRY(Core::File::open(path, Core::File::OpenMode::Write | Core::File::OpenMode::Truncate));
-    TRY(Core::System::fchmod(file->fd(), 0600));
-    TRY(file->write_until_depleted(key));
-    return {};
-}
-
-ErrorOr<PasskeyStore> PasskeyStore::create(ByteString directory, UseSystemKeystore use_system_keystore)
+ErrorOr<PasskeyStore> PasskeyStore::create(ByteString directory, UseSystemKeystore use_system_keystore, Optional<MasterPassword const&> master_password)
 {
     if (directory.is_empty())
-        return PasskeyStore { {}, TRY(random_key()) };
+        return PasskeyStore { {}, TRY(ProfileKey::ephemeral()) };
 
-    auto key_path = LexicalPath::join(directory, "Passkeys.key"sv).string();
-    Optional<ByteBuffer> key;
-    bool key_is_in_system_keystore = false;
-
-    // 1. The key the system keystore keeps for the profile.
-    if (use_system_keystore == UseSystemKeystore::Yes) {
-        if (auto stored = SystemKeystore::load_secret(keystore_secret_name, directory); !stored.is_error() && stored.value().has_value() && stored.value()->size() == key_size) {
-            key = stored.release_value();
-            key_is_in_system_keystore = true;
-        }
-    }
-
-    // 2. A key file, from a browser that kept the key there, or from a system without keystore.
-    if (!key.has_value() && FileSystem::exists(key_path)) {
-        auto file = TRY(Core::File::open(key_path, Core::File::OpenMode::Read));
-        if (auto contents = TRY(file->read_until_eof()); contents.size() == key_size)
-            key = move(contents);
-    }
-
-    // 3. A new key.
-    bool key_is_new = !key.has_value();
-    if (key_is_new)
-        key = TRY(random_key());
-
-    // The key moves into the system keystore where there is one, and its file goes. Without one, it stays in the file.
-    if (!key_is_in_system_keystore && use_system_keystore == UseSystemKeystore::Yes) {
-        if (auto stored = SystemKeystore::store_secret(keystore_secret_name, directory, keystore_label, *key); !stored.is_error()) {
-            key_is_in_system_keystore = true;
-            if (FileSystem::exists(key_path)) {
-                // NB: The file is overwritten before it goes, so the key does not linger on the disk.
-                auto zeros = TRY(ByteBuffer::create_zeroed(key_size));
-                if (auto file = Core::File::open(key_path, Core::File::OpenMode::Write); !file.is_error())
-                    (void)file.value()->write_until_depleted(zeros);
-                (void)FileSystem::remove(key_path, FileSystem::RecursionMode::Disallowed);
-            }
-        } else {
-            dbgln("Unable to keep the passkey key in the system keystore: {}", stored.error());
-        }
-    }
-    if (!key_is_in_system_keystore && key_is_new)
-        TRY(write_key_file(directory, key_path, *key));
-
-    PasskeyStore store { move(directory), key.release_value() };
-    store.m_key_is_in_system_keystore = key_is_in_system_keystore;
+    auto no_master_password = MasterPassword::load({});
+    auto profile_key = TRY(ProfileKey::open(directory, "Passkeys"sv, keystore_label, use_system_keystore, master_password.has_value() ? *master_password : no_master_password));
+    PasskeyStore store { move(directory), move(profile_key) };
     store.load();
     return store;
 }
 
-PasskeyStore::PasskeyStore(ByteString directory, ByteBuffer key)
+PasskeyStore::PasskeyStore(ByteString directory, ProfileKey profile_key)
     : m_directory(move(directory))
-    , m_key(move(key))
+    , m_profile_key(move(profile_key))
 {
 }
 
@@ -227,7 +168,7 @@ ErrorOr<PasskeyStore::Registration> PasskeyStore::make_credential(String rp_id, 
     passkey.user_handle = user_handle;
     passkey.user_name = move(user_name);
     passkey.user_display_name = move(user_display_name);
-    passkey.sealed_private_key = TRY(Crypto::Cipher::aes_256_gcm_seal(m_key, key_pair.private_key_der));
+    passkey.sealed_private_key = TRY(Crypto::Cipher::aes_256_gcm_seal(m_profile_key.key(), key_pair.private_key_der));
     passkey.created_at = UnixDateTime::now();
 
     // https://w3c.github.io/webauthn/#sctn-attested-credential-data
@@ -271,7 +212,7 @@ ErrorOr<PasskeyStore::Assertion> PasskeyStore::get_assertion(ReadonlyBytes crede
         return Error::from_string_literal("No such passkey");
     auto& passkey = m_passkeys[*index];
 
-    auto private_key = TRY(Crypto::Cipher::aes_256_gcm_open(m_key, passkey.sealed_private_key));
+    auto private_key = TRY(Crypto::Cipher::aes_256_gcm_open(m_profile_key.key(), passkey.sealed_private_key));
     ScopeGuard forget_private_key = [&] { secure_zero(private_key.data(), private_key.size()); };
 
     Assertion assertion;

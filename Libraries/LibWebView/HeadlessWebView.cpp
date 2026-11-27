@@ -92,6 +92,9 @@ HeadlessWebView::HeadlessWebView(Core::AnonymousBuffer theme, Web::DevicePixelSi
     on_request_passkey_prompt = [](PasskeyPromptRequest const&, PasskeyPromptCallback on_choice) {
         on_choice(Application::the().passkey_prompt_answer_for_testing());
     };
+    on_request_password_prompt = [](PasswordPromptRequest const&, PasswordPromptCallback on_answer) {
+        on_answer(Application::the().password_prompt_answer_for_testing());
+    };
 
     on_reposition_window = [this](auto position) {
         m_previous_dimensions.set_location(position.template to_type<Web::DevicePixels>());

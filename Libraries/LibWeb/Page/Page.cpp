@@ -33,11 +33,13 @@
 #include <LibWeb/HTML/EventLoop/EventLoop.h>
 #include <LibWeb/HTML/EventNames.h>
 #include <LibWeb/HTML/Focus.h>
+#include <LibWeb/HTML/HTMLFormElement.h>
 #include <LibWeb/HTML/HTMLIFrameElement.h>
 #include <LibWeb/HTML/HTMLInputElement.h>
 #include <LibWeb/HTML/HTMLMediaElement.h>
 #include <LibWeb/HTML/HTMLSelectElement.h>
 #include <LibWeb/HTML/HTMLVideoElement.h>
+#include <LibWeb/HTML/LoginFields.h>
 #include <LibWeb/HTML/HistoryExecutor.h>
 #include <LibWeb/HTML/LocalTraversableNavigable.h>
 #include <LibWeb/HTML/NavigableContainer.h>
@@ -1860,6 +1862,62 @@ void Page::did_complete_webauthn_ceremony(u64 request_id, WebAuthnCeremonyResult
 {
     if (auto callback = m_pending_webauthn_ceremonies.take(request_id); callback.has_value())
         callback.value()->function()(result);
+}
+
+// NB: Only the top-level document signs in for the site the user sees in the address bar, so only its forms count.
+static bool is_login_document(DOM::Document const& document)
+{
+    auto navigable = document.navigable();
+    return navigable && navigable->is_top_level_traversable() && !document.origin().is_opaque();
+}
+
+void Page::did_submit_login_form(HTML::HTMLFormElement& form)
+{
+    auto& document = form.document();
+    if (!is_login_document(document))
+        return;
+
+    auto fields = HTML::login_fields_of(form);
+    if (fields.passwords.is_empty())
+        return;
+    auto password = fields.passwords.last()->value();
+    if (password.is_empty())
+        return;
+    auto username = fields.username ? fields.username->value() : Utf16String {};
+    m_client->page_did_submit_login_form(document.origin().serialize(), username.to_utf8(), password.to_utf8());
+}
+
+void Page::did_focus_login_field(HTML::HTMLInputElement& input)
+{
+    auto& document = input.document();
+    if (!is_login_document(document))
+        return;
+    // NB: A field for a new password is for creating an account, not for signing in.
+    for (auto const& token : input.autocomplete_tokens()) {
+        if (token.equals_ignoring_ascii_case("new-password"sv))
+            return;
+    }
+    if (HTML::login_fields_around(input).passwords.is_empty())
+        return;
+
+    m_focused_login_field = input;
+    auto rect = input.get_bounding_client_rect();
+    auto navigable = document.navigable();
+    auto position = navigable->to_page_position(CSSPixelPoint { rect.x(), rect.bottom() });
+    m_client->page_did_focus_login_field(navigable->local_root()->id(), document.origin().serialize(), position);
+}
+
+void Page::fill_login(String const& username, String const& password)
+{
+    auto input = m_focused_login_field.ptr();
+    if (!input || !input->is_connected() || !is_login_document(input->document()))
+        return;
+
+    auto fields = HTML::login_fields_around(*input);
+    if (fields.username && !username.is_empty())
+        fields.username->autofill(Utf16String::from_utf8(username));
+    if (!fields.passwords.is_empty())
+        fields.passwords.first()->autofill(Utf16String::from_utf8(password));
 }
 
 u64 Page::request_geolocation_position(HTML::CrossProcessId requesting_document_id, GeolocationPositionCallback callback, GeolocationRequestType type)

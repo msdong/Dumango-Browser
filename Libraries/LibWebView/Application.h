@@ -62,6 +62,7 @@
 #include <LibWebView/ProcessManager.h>
 #include <LibWebView/Profile.h>
 #include <LibWebView/PasskeyStore.h>
+#include <LibWebView/PasswordStore.h>
 #include <LibWebView/ReadingList.h>
 #include <LibWebView/SafeBrowsing.h>
 #include <LibWebView/Settings.h>
@@ -102,6 +103,15 @@ public:
     static Settings& settings() { return *the().m_settings; }
     static ReadingList& reading_list() { return *the().m_reading_list; }
     static PasskeyStore& passkey_store() { return *the().m_passkey_store; }
+    static PasswordStore& password_store() { return *the().m_password_store; }
+
+    // The master password seals the keys of the passkeys and passwords where the user set one. Until it is entered,
+    // they are locked.
+    static MasterPassword& master_password() { return *the().m_master_password; }
+    bool secrets_are_locked() const { return m_password_store->profile_key().is_locked() || m_passkey_store->profile_key().is_locked(); }
+    ErrorOr<bool> unlock_secrets(StringView master_password);
+    ErrorOr<void> set_master_password(StringView master_password);
+    ErrorOr<void> remove_master_password();
 
     // Protection from phishing and malware pages, with lists kept on this device.
     static SafeBrowsing& safe_browsing() { return *the().m_safe_browsing; }
@@ -122,6 +132,8 @@ public:
     // Without a choice it declines.
     Optional<u32> passkey_prompt_answer_for_testing() const { return m_passkey_prompt_answer_for_testing; }
     void set_passkey_prompt_answer_for_testing(Optional<u32> choice) { m_passkey_prompt_answer_for_testing = choice; }
+    PasswordPromptAnswer password_prompt_answer_for_testing() const { return m_password_prompt_answer_for_testing; }
+    void set_password_prompt_answer_for_testing(PasswordPromptAnswer answer) { m_password_prompt_answer_for_testing = move(answer); }
     static Profile const& profile() { return *the().m_profile; }
     static LocalFileGrantPolicy const& local_file_grant_policy() { return the().m_local_file_grant_policy; }
     BrowserProcess& browser_process() { return *m_browser_process; }
@@ -675,8 +687,11 @@ private:
     LocalFileGrantPolicy m_local_file_grant_policy;
     OwnPtr<Settings> m_settings;
     OwnPtr<ReadingList> m_reading_list;
+    OwnPtr<MasterPassword> m_master_password;
     OwnPtr<PasskeyStore> m_passkey_store;
+    OwnPtr<PasswordStore> m_password_store;
     Optional<u32> m_passkey_prompt_answer_for_testing;
+    PasswordPromptAnswer m_password_prompt_answer_for_testing;
 
     void load_safe_browsing_state();
     void persist_safe_browsing_state() const;

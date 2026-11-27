@@ -66,6 +66,7 @@ set(ABOUT_SETTINGS_RESOURCES
     privacy.js
     safe-browsing.js
     passkeys.js
+    passwords.js
     site-data.js
     search.js
     services.js

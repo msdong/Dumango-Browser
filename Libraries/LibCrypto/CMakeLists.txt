@@ -4,6 +4,7 @@ set(SOURCES
     OpenSSL.cpp
     Authentication/HMAC.cpp
     Cipher/AESGCM.cpp
+    KDF/Argon2.cpp
     Curves/EdwardsCurve.cpp
     Hash/Hash.cpp
     PK/EC.cpp

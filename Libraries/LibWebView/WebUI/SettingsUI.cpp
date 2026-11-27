@@ -12,6 +12,7 @@
 #include <LibCore/EventLoop.h>
 #include <LibCore/GeolocationProvider.h>
 #include <LibCore/Promise.h>
+#include <LibCore/Timer.h>
 #include <LibURL/Parser.h>
 #include <LibWebCommon/HTML/AutoplayPolicy.h>
 #include <LibWebView/Application.h>
@@ -219,6 +220,30 @@ void SettingsUI::register_interfaces()
         if (data.is_string())
             Application::the().forget_reported_phishing_host(data.as_string());
         load_safe_browsing();
+    });
+    register_interface("loadPasswords"sv, [this](auto const&) {
+        load_passwords();
+    });
+    register_interface("revealPassword"sv, [this](auto const& data) {
+        reveal_password(data);
+    });
+    register_interface("copyPassword"sv, [this](auto const& data) {
+        copy_password(data);
+    });
+    register_interface("deletePassword"sv, [this](auto const& data) {
+        delete_password(data);
+    });
+    register_interface("allowSavingPasswordsOn"sv, [this](auto const& data) {
+        allow_saving_passwords_on(data);
+    });
+    register_interface("unlockPasswords"sv, [this](auto const& data) {
+        unlock_passwords(data);
+    });
+    register_interface("setMasterPassword"sv, [this](auto const& data) {
+        set_master_password(data);
+    });
+    register_interface("removeMasterPassword"sv, [this](auto const&) {
+        remove_master_password();
     });
     register_interface("loadPasskeys"sv, [this](auto const&) {
         load_passkeys();
@@ -799,6 +824,132 @@ void SettingsUI::load_safe_browsing()
     async_send_message("safeBrowsing"sv, move(result));
 }
 
+static StringView protection_name(ProfileKey::Protection protection)
+{
+    switch (protection) {
+    case ProfileKey::Protection::Memory:
+        return "memory"sv;
+    case ProfileKey::Protection::SystemKeystore:
+        return "keystore"sv;
+    case ProfileKey::Protection::File:
+        return "file"sv;
+    case ProfileKey::Protection::MasterPassword:
+        return "master"sv;
+    }
+    VERIFY_NOT_REACHED();
+}
+
+void SettingsUI::load_passwords()
+{
+    auto& store = Application::password_store();
+    JsonArray logins;
+    for (auto const& login : store.logins()) {
+        JsonObject object;
+        object.set("id"sv, login.id);
+        object.set("site"sv, login.origin);
+        object.set("username"sv, login.username);
+        object.set("changedAt"sv, login.changed_at.milliseconds_since_epoch());
+        if (login.last_used_at.has_value())
+            object.set("lastUsedAt"sv, login.last_used_at->milliseconds_since_epoch());
+        logins.must_append(move(object));
+    }
+    JsonArray never_saved;
+    for (auto const& origin : store.never_saved_origins())
+        never_saved.must_append(origin);
+
+    JsonObject result;
+    result.set("logins"sv, move(logins));
+    result.set("neverSaved"sv, move(never_saved));
+    result.set("protection"sv, protection_name(store.profile_key().protection()));
+    result.set("locked"sv, Application::the().secrets_are_locked());
+    result.set("masterPasswordSet"sv, Application::master_password().is_set());
+    result.set("minimumLength"sv, MasterPassword::minimum_length);
+    async_send_message("passwords"sv, move(result));
+}
+
+void SettingsUI::reveal_password(JsonValue const& id)
+{
+    if (!id.is_string())
+        return;
+    auto password = Application::password_store().password(id.as_string());
+    if (password.is_error())
+        return;
+    JsonObject result;
+    result.set("id"sv, id.as_string());
+    result.set("password"sv, password.release_value());
+    async_send_message("passwordRevealed"sv, move(result));
+}
+
+void SettingsUI::copy_password(JsonValue const& id)
+{
+    if (!id.is_string())
+        return;
+    auto password = Application::password_store().password(id.as_string());
+    if (password.is_error())
+        return;
+    Application::the().set_clipboard_text(password.value());
+
+    // NB: A password left on the clipboard would be pasted anywhere later, so it goes after a while unless the user
+    //     copied something else.
+    static RefPtr<Core::Timer> s_clear_timer;
+    s_clear_timer = Core::Timer::create_single_shot(AK::Duration::from_seconds(45), [password = password.release_value()] {
+        if (Application::the().clipboard_text() == Utf16String::from_utf8(password))
+            Application::the().set_clipboard_text({});
+        s_clear_timer = nullptr;
+    });
+    s_clear_timer->start();
+    async_send_message("passwordCopied"sv, id);
+}
+
+void SettingsUI::delete_password(JsonValue const& id)
+{
+    if (id.is_string())
+        Application::password_store().remove(id.as_string());
+    load_passwords();
+}
+
+void SettingsUI::allow_saving_passwords_on(JsonValue const& origin)
+{
+    if (origin.is_string())
+        Application::password_store().set_never_saved(origin.as_string(), false);
+    load_passwords();
+}
+
+void SettingsUI::unlock_passwords(JsonValue const& password)
+{
+    JsonObject result;
+    auto unlocked = password.is_string() ? Application::the().unlock_secrets(password.as_string()) : false;
+    result.set("ok"sv, !unlocked.is_error() && unlocked.value());
+    load_passwords();
+    async_send_message("passwordsUnlocked"sv, move(result));
+}
+
+void SettingsUI::set_master_password(JsonValue const& password)
+{
+    JsonObject result;
+    if (!password.is_string() || password.as_string().bytes().size() < MasterPassword::minimum_length) {
+        result.set("ok"sv, false);
+    } else if (auto set = Application::the().set_master_password(password.as_string()); set.is_error()) {
+        warnln("Unable to set the master password: {}", set.error());
+        result.set("ok"sv, false);
+    } else {
+        result.set("ok"sv, true);
+    }
+    async_send_message("masterPasswordChanged"sv, move(result));
+    load_passwords();
+}
+
+void SettingsUI::remove_master_password()
+{
+    JsonObject result;
+    auto removed = Application::the().remove_master_password();
+    if (removed.is_error())
+        warnln("Unable to remove the master password: {}", removed.error());
+    result.set("ok"sv, !removed.is_error());
+    async_send_message("masterPasswordChanged"sv, move(result));
+    load_passwords();
+}
+
 void SettingsUI::load_passkeys()
 {
     JsonArray passkeys;
@@ -816,7 +967,7 @@ void SettingsUI::load_passkeys()
 
     JsonObject result;
     result.set("passkeys"sv, move(passkeys));
-    result.set("inSystemKeystore"sv, Application::passkey_store().key_is_in_system_keystore());
+    result.set("protection"sv, protection_name(Application::passkey_store().profile_key().protection()));
     async_send_message("passkeys"sv, move(result));
 }
 

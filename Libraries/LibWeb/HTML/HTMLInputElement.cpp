@@ -53,6 +53,7 @@
 #include <LibWeb/HTML/HTMLFormElement.h>
 #include <LibWeb/HTML/HTMLInputElement.h>
 #include <LibWeb/HTML/HTMLOptionElement.h>
+#include <LibWeb/HTML/LoginFields.h>
 #include <LibWeb/HTML/Numbers.h>
 #include <LibWeb/HTML/Parser/HTMLParser.h>
 #include <LibWeb/HTML/RadioButtonGroupRegistry.h>
@@ -693,6 +694,16 @@ void HTMLInputElement::did_select_files(Span<SelectedFile> selected_files, Multi
     dispatch_event(create_event_for_element(*this, HTML::EventNames::input, { .bubbles = true, .composed = true }));
 
     // 3. Fire an event named change at the input element, with the bubbles attribute initialized to true.
+    dispatch_event(create_event_for_element(*this, HTML::EventNames::change, { .bubbles = true }));
+}
+
+void HTMLInputElement::autofill(Utf16View value)
+{
+    if (is_actually_disabled() || !is_mutable())
+        return;
+    if (set_value(value).is_error())
+        return;
+    dispatch_event(create_event_for_element(*this, HTML::EventNames::input, { .bubbles = true, .composed = true }));
     dispatch_event(create_event_for_element(*this, HTML::EventNames::change, { .bubbles = true }));
 }
 
@@ -1798,6 +1809,9 @@ void HTMLInputElement::did_receive_focus()
         m_date_time_field_typed_digits = 0;
         update_date_time_field_elements();
     }
+
+    if (type_state() == TypeAttributeState::Password || is_text_like_login_field(*this))
+        document().page().did_focus_login_field(*this);
 
     if (!m_text_node)
         return;

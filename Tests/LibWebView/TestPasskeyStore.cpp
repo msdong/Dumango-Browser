@@ -163,7 +163,7 @@ TEST_CASE(the_key_moves_from_its_file_into_the_system_keystore)
     }
 
     auto store = MUST(WebView::PasskeyStore::create(store_directory(), WebView::PasskeyStore::UseSystemKeystore::Yes));
-    EXPECT(store.key_is_in_system_keystore());
+    EXPECT(store.profile_key().protection() == WebView::ProfileKey::Protection::SystemKeystore);
     EXPECT(!FileSystem::exists(LexicalPath::join(store_directory(), "Passkeys.key"sv).string()));
     EXPECT(!store.get_assertion(credential_id, "example.com"sv, client_data_hash()).is_error());
 

@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+#
+# Copyright (c) 2026-present, the Dumango Browser developers.
+#
+# SPDX-License-Identifier: BSD-2-Clause
+
+# The password manager offers to save the password a sign-in form is submitted with, keeps it sealed, fills it in when
+# the user picks the account, never saves for a site the user excluded, and lists the sign-ins in the settings, where a
+# master password can protect them.
+
+import argparse
+import http.server
+import json
+import runpy
+import subprocess
+import tempfile
+import threading
+import time
+
+from pathlib import Path
+
+helpers = runpy.run_path(str(Path(__file__).with_name("test-webdriver-delete-session.py")))
+
+LOGIN = b"""<!DOCTYPE html><title>Anmelden</title>
+<form action="/welcome" method="post">
+    <input id="username" name="username" type="text" autocomplete="username">
+    <input id="password" name="password" type="password">
+    <button>Anmelden</button>
+</form>"""
+WELCOME = b"<!DOCTYPE html><title>Willkommen</title><p>Willkommen</p>"
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def respond(self, body):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        self.respond(WELCOME if self.path.startswith("/welcome") else LOGIN)
+
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        self.respond(WELCOME)
+
+    def log_message(self, *args):
+        pass
+
+
+SIGN_IN = """
+    const [username, password] = arguments;
+    document.querySelector("#username").value = username;
+    document.querySelector("#password").value = password;
+    document.querySelector("form").requestSubmit();
+"""
+
+
+def run_test(webdriver_binary):
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    origin = f"http://localhost:{server.server_address[1]}"
+
+    with tempfile.TemporaryDirectory() as directory:
+        config = Path(directory) / "config"
+        config.mkdir()
+        (config / "Settings.json").write_text(json.dumps({"firstRunComplete": True}))
+        data = Path(directory) / "data"
+        process, port = helpers["launch_webdriver"](webdriver_binary, "--headless", "--profile-path", directory)
+        session = None
+        try:
+            status, payload, raw = helpers["request"](
+                port,
+                "POST",
+                "/session",
+                {"capabilities": {"alwaysMatch": {"ladybird:headless": True, "ladybird:enableTestHooks": True}}},
+            )
+            assert status == 200, raw
+            session = payload["value"]["sessionId"]
+
+            def call(method, path, body=None):
+                status, payload, raw = helpers["request"](port, method, f"/session/{session}/{path}", body)
+                assert status == 200, raw
+                return payload["value"]
+
+            def script(source, *args):
+                return call("POST", "execute/sync", {"script": source, "args": list(args)})
+
+            def answer(choice, text=None):
+                command = {"command": "password-prompt-answer", "choice": choice}
+                if text is not None:
+                    command["text"] = text
+                return call("POST", "ladybird/browser-ui-command", command)
+
+            def wait_for(condition, what):
+                for _ in range(100):
+                    if condition():
+                        return
+                    time.sleep(0.1)
+                raise AssertionError(f"timed out waiting for {what}")
+
+            def sign_in(username, password):
+                call("POST", "url", {"url": f"{origin}/login"})
+                script(SIGN_IN, username, password)
+                wait_for(lambda: script("return document.title;") == "Willkommen", "the signed-in page")
+
+            # The user declines: nothing is saved.
+            answer(None)
+            sign_in("anna", "Geheimnis 1")
+            time.sleep(0.3)
+            assert answer(None)["passwords"] == 0
+
+            # The user agrees: the sign-in is kept, its password sealed.
+            answer(0)
+            sign_in("anna", "Geheimnis 1")
+            wait_for(lambda: answer(0)["passwords"] == 1, "the saved password")
+            saved = (data / "Passwords.json").read_text()
+            assert "anna" in saved and "Geheimnis" not in saved, saved
+            assert (data / "Passwords.json").stat().st_mode & 0o077 == 0
+
+            # Focusing the field offers the account, and picking it fills in the form.
+            call("POST", "url", {"url": f"{origin}/login"})
+            script("document.querySelector('#password').focus();")
+            filled = "return [document.querySelector('#username').value, document.querySelector('#password').value];"
+            wait_for(lambda: script(filled) == ["anna", "Geheimnis 1"], "the filled-in form")
+
+            # A site the user never wants passwords saved for is left alone.
+            answer(1)
+            sign_in("ben", "Geheimnis 2")
+            wait_for(lambda: answer(1)["neverSaved"] == 1, "the excluded site")
+            answer(0)
+            sign_in("carla", "Geheimnis 3")
+            time.sleep(0.3)
+            assert answer(0)["passwords"] == 1
+
+            # The settings list the sign-in and set a master password, which seals the keys.
+            call("POST", "url", {"url": "about:settings#passwords"})
+            row = "document.querySelector('#passwords-list .dialog-list-item')"
+            wait_for(lambda: script(f"return !!{row};"), "the settings row")
+            text = script(f"return {row}.textContent;")
+            assert "localhost" in text and "anna" in text and "Geheimnis" not in text, text
+
+            script(
+                """
+                document.querySelector('#master-password-input').value = 'ein langes Master-Passwort';
+                document.querySelector('#master-password-repeat').value = 'ein langes Master-Passwort';
+                document.querySelector('#master-password-form').requestSubmit();
+                """
+            )
+            wait_for(lambda: (data / "MasterPassword.json").exists(), "the master password")
+            assert (data / "Passwords.key").stat().st_size > 32
+            assert (data / "Passkeys.key").stat().st_size > 32
+
+            print("PASS: passwords are saved, filled in and protected by the master password")
+        finally:
+            if session is not None:
+                helpers["request"](port, "DELETE", f"/session/{session}")
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+            server.shutdown()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("webdriver_binary")
+    run_test(parser.parse_args().webdriver_binary)

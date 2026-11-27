@@ -2414,7 +2414,7 @@ void WebContentPage::request_navigable_document_abort(Web::HTML::CrossProcessId 
 // https://w3c.github.io/webauthn/#sctn-op-make-cred
 // https://w3c.github.io/webauthn/#sctn-op-get-assertion
 // NB: The browser's own authenticator, which asks the user through the view before it creates or uses a passkey.
-void WebContentPage::request_webauthn_ceremony(u64 request_id, bool is_create, String, String rp_id, String, ByteBuffer user_id, String user_name, String user_display_name, ByteBuffer client_data_hash, Vector<ByteBuffer> credential_ids)
+void WebContentPage::request_webauthn_ceremony(u64 request_id, bool is_create, String origin, String rp_id, String rp_name, ByteBuffer user_id, String user_name, String user_display_name, ByteBuffer client_data_hash, Vector<ByteBuffer> credential_ids)
 {
     auto fail = [this, request_id](StringView error) {
         async_did_complete_webauthn_ceremony(request_id, MUST(String::from_utf8(error)), {}, {}, {}, {}, {}, {});
@@ -2461,6 +2461,16 @@ void WebContentPage::request_webauthn_ceremony(u64 request_id, bool is_create, S
     }
 
     NonnullRefPtr page = *this;
+    if (Application::the().secrets_are_locked()) {
+        with_unlocked_secrets([page, request_id, is_create, origin = move(origin), rp_id = move(rp_id), rp_name = move(rp_name), user_id = move(user_id), user_name = move(user_name), user_display_name = move(user_display_name), client_data_hash = move(client_data_hash), credential_ids = move(credential_ids)](bool unlocked) mutable {
+            if (!unlocked) {
+                page->async_did_complete_webauthn_ceremony(request_id, "NotAllowedError"_string, {}, {}, {}, {}, {}, {});
+                return;
+            }
+            page->request_webauthn_ceremony(request_id, is_create, move(origin), move(rp_id), move(rp_name), move(user_id), move(user_name), move(user_display_name), move(client_data_hash), move(credential_ids));
+        });
+        return;
+    }
     view().on_request_passkey_prompt(prompt, [page, request_id, is_create, rp_id, user_id = move(user_id), user_name, user_display_name, client_data_hash = move(client_data_hash), credential_ids = move(credential_ids)](Optional<u32> choice) mutable {
         auto& store = Application::passkey_store();
         if (!choice.has_value() || (!is_create && *choice >= credential_ids.size())) {
@@ -2484,6 +2494,130 @@ void WebContentPage::request_webauthn_ceremony(u64 request_id, bool is_create, S
             return;
         }
         page->async_did_complete_webauthn_ceremony(request_id, {}, assertion.value().credential_id, assertion.value().authenticator_data, {}, {}, assertion.value().signature, assertion.value().user_handle);
+    });
+}
+
+bool WebContentPage::is_origin_of_displayed_site(StringView origin) const
+{
+    auto url = view().url();
+    auto url_origin = url.origin();
+    return !url_origin.is_opaque() && url_origin.serialize() == origin;
+}
+
+void WebContentPage::with_unlocked_secrets(Function<void(bool unlocked)> on_done, bool retry)
+{
+    auto& application = Application::the();
+    if (!application.secrets_are_locked()) {
+        on_done(true);
+        return;
+    }
+    if (!displays_tab() || !view().on_request_password_prompt) {
+        on_done(false);
+        return;
+    }
+
+    PasswordPromptRequest request;
+    request.kind = PasswordPromptKind::Unlock;
+    request.retry = retry;
+    NonnullRefPtr page = *this;
+    view().on_request_password_prompt(request, [page, on_done = move(on_done)](PasswordPromptAnswer answer) mutable {
+        if (!answer.choice.has_value() || answer.text.is_empty()) {
+            on_done(false);
+            return;
+        }
+        auto unlocked = Application::the().unlock_secrets(answer.text);
+        if (unlocked.is_error()) {
+            warnln("Unable to unlock the passwords: {}", unlocked.error());
+            on_done(false);
+            return;
+        }
+        if (!unlocked.value()) {
+            if (page->is_open())
+                page->with_unlocked_secrets(move(on_done), true);
+            else
+                on_done(false);
+            return;
+        }
+        on_done(true);
+    });
+}
+
+void WebContentPage::did_submit_login_form(String origin, String username, String password)
+{
+    // NB: A private window keeps nothing for good.
+    if (!displays_tab() || view().is_private() == IsPrivate::Yes || !view().on_request_password_prompt)
+        return;
+    if (password.is_empty() || !is_origin_of_displayed_site(origin))
+        return;
+    auto& store = Application::password_store();
+    if (store.is_never_saved(origin))
+        return;
+
+    NonnullRefPtr page = *this;
+    with_unlocked_secrets([page, origin = move(origin), username = move(username), password = move(password)](bool unlocked) mutable {
+        if (!unlocked || !page->is_open() || !page->displays_tab())
+            return;
+        auto& store = Application::password_store();
+        auto result = store.would_save(origin, username, password);
+        if (result.is_error() || result.value() == PasswordStore::SaveResult::Unchanged)
+            return;
+
+        PasswordPromptRequest request;
+        request.kind = result.value() == PasswordStore::SaveResult::Updated ? PasswordPromptKind::Update : PasswordPromptKind::Save;
+        request.site = origin;
+        request.username = username;
+        page->view().on_request_password_prompt(request, [origin = move(origin), username = move(username), password = move(password)](PasswordPromptAnswer answer) mutable {
+            auto& store = Application::password_store();
+            if (answer.choice == 1u) {
+                store.set_never_saved(move(origin), true);
+                return;
+            }
+            if (answer.choice != 0u)
+                return;
+            if (auto saved = store.save(move(origin), move(username), password); saved.is_error())
+                warnln("Unable to save the password: {}", saved.error());
+        });
+    });
+}
+
+void WebContentPage::did_focus_login_field(Web::HTML::CrossProcessId local_root_id, String origin, Gfx::IntPoint content_position)
+{
+    if (!displays_tab() || !view().on_request_password_prompt || !is_origin_of_displayed_site(origin))
+        return;
+    auto logins = Application::password_store().logins_for(origin);
+    if (logins.is_empty())
+        return;
+    auto target = view_position(local_root_id, content_position);
+    if (!target.has_value())
+        return;
+
+    PasswordPromptRequest request;
+    request.kind = PasswordPromptKind::Choose;
+    request.site = origin;
+    request.position = target->position;
+    Vector<String> ids;
+    for (auto const* login : logins) {
+        request.accounts.append(login->username);
+        ids.append(login->id);
+    }
+
+    NonnullRefPtr page = *this;
+    view().on_request_password_prompt(request, [page, origin = move(origin), ids = move(ids)](PasswordPromptAnswer answer) mutable {
+        if (!answer.choice.has_value() || *answer.choice >= ids.size())
+            return;
+        auto id = ids[*answer.choice];
+        page->with_unlocked_secrets([page, origin = move(origin), id = move(id)](bool unlocked) {
+            // NB: The tab may have moved on to another site in the meantime.
+            if (!unlocked || !page->is_open() || !page->displays_tab() || !page->is_origin_of_displayed_site(origin))
+                return;
+            auto& store = Application::password_store();
+            auto const* login = store.find(id);
+            auto password = store.password(id);
+            if (!login || password.is_error())
+                return;
+            page->async_fill_login(login->username, password.value());
+            store.did_use(id);
+        });
     });
 }
 

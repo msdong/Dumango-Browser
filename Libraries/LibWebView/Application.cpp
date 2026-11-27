@@ -719,11 +719,18 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
     m_uses_system_keystore = use_system_keystore == PasskeyStore::UseSystemKeystore::Yes;
     if (m_uses_system_keystore)
         load_google_safe_browsing_key();
-    if (auto passkey_store = PasskeyStore::create(profile().paths().data, use_system_keystore); !passkey_store.is_error()) {
+    m_master_password = make<MasterPassword>(MasterPassword::load(profile().paths().data));
+    if (auto passkey_store = PasskeyStore::create(profile().paths().data, use_system_keystore, *m_master_password); !passkey_store.is_error()) {
         m_passkey_store = make<PasskeyStore>(passkey_store.release_value());
     } else {
         warnln("Unable to open the passkey store: {}", passkey_store.error());
         m_passkey_store = make<PasskeyStore>(MUST(PasskeyStore::create({})));
+    }
+    if (auto password_store = PasswordStore::create(profile().paths().data, use_system_keystore, *m_master_password); !password_store.is_error()) {
+        m_password_store = make<PasswordStore>(password_store.release_value());
+    } else {
+        warnln("Unable to open the password store: {}", password_store.error());
+        m_password_store = make<PasswordStore>(MUST(PasswordStore::create({})));
     }
     // A browser that crashed left a report that was recovered before the settings were read.
     if (m_settings->crash_report_sending() == CrashReportSending::NeverSend)
@@ -4898,6 +4905,35 @@ void Application::did_disconnect_devtools_client(DevTools::TabDescription const&
 void Application::did_close_devtools_connection()
 {
     m_devtools_client.clear();
+}
+
+ErrorOr<bool> Application::unlock_secrets(StringView master_password)
+{
+    if (!m_master_password->is_unlocked() && !TRY(m_master_password->unlock(master_password)))
+        return false;
+    TRY(m_passkey_store->profile_key().unlock(*m_master_password));
+    TRY(m_password_store->profile_key().unlock(*m_master_password));
+    return true;
+}
+
+ErrorOr<void> Application::set_master_password(StringView master_password)
+{
+    if (secrets_are_locked())
+        return Error::from_string_literal("The passwords are locked");
+    TRY(m_master_password->set(master_password));
+    TRY(m_passkey_store->profile_key().master_password_changed(*m_master_password));
+    TRY(m_password_store->profile_key().master_password_changed(*m_master_password));
+    return {};
+}
+
+ErrorOr<void> Application::remove_master_password()
+{
+    if (secrets_are_locked())
+        return Error::from_string_literal("The passwords are locked");
+    TRY(m_master_password->remove());
+    TRY(m_passkey_store->profile_key().master_password_changed(*m_master_password));
+    TRY(m_password_store->profile_key().master_password_changed(*m_master_password));
+    return {};
 }
 
 }

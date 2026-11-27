@@ -204,6 +204,7 @@ private:
     void show_delete_site_data_dialog();
     void show_report_phishing_dialog();
     void show_passkey_prompt(WebView::PasskeyPromptRequest const&, WebView::PasskeyPromptCallback);
+    void show_password_prompt(WebView::PasswordPromptRequest const&, WebView::PasswordPromptCallback);
     void initialize(Optional<u64> hub_view_id);
     FindInPageWidget& ensure_find_in_page();
 

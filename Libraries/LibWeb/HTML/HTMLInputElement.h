@@ -93,6 +93,8 @@ public:
     virtual Utf16String form_value() const override { return value(); }
     virtual Optional<Utf16String> optional_value() const override;
     WebIDL::ExceptionOr<void> set_value(Utf16View);
+    // Sets the value as the browser's password manager does, as if the user had entered it.
+    void autofill(Utf16View);
     Utf16String value_binding() const { return value(); }
     WebIDL::ExceptionOr<void> set_value_binding(Utf16View);
 

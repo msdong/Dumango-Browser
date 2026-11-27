@@ -60,6 +60,7 @@
 #include <QHeaderView>
 #include <QImage>
 #include <QLabel>
+#include <QLineEdit>
 #include <QListWidget>
 #include <QLocale>
 #include <QMenu>
@@ -76,6 +77,7 @@
 #include <QTimer>
 #include <QToolButton>
 #include <QTreeWidget>
+#include <QUrl>
 #include <QVBoxLayout>
 
 namespace Ladybird {
@@ -605,6 +607,10 @@ void Tab::initialize(Optional<u64> hub_view_id)
 
     view().on_request_passkey_prompt = [this](WebView::PasskeyPromptRequest const& request, WebView::PasskeyPromptCallback on_choice) {
         show_passkey_prompt(request, AK::move(on_choice));
+    };
+
+    view().on_request_password_prompt = [this](WebView::PasswordPromptRequest const& request, WebView::PasswordPromptCallback on_answer) {
+        show_password_prompt(request, AK::move(on_answer));
     };
 
     view().on_cancel_permission_prompt = [this](WebView::PermissionPromptRequest const& request) {
@@ -1972,6 +1978,119 @@ void Tab::show_passkey_prompt(WebView::PasskeyPromptRequest const& request, WebV
             callback({});
     });
     dialog->open();
+}
+
+void Tab::show_password_prompt(WebView::PasswordPromptRequest const& request, WebView::PasswordPromptCallback on_answer)
+{
+    // NB: The callback is answered exactly once, whatever the user does.
+    struct Answer : RefCounted<Answer> {
+        WebView::PasswordPromptCallback callback;
+        void send(WebView::PasswordPromptAnswer answer)
+        {
+            if (auto callback = AK::move(this->callback))
+                callback(AK::move(answer));
+        }
+    };
+    auto answer = adopt_ref(*new Answer);
+    answer->callback = AK::move(on_answer);
+
+    auto site = qstring_from_ak_string(request.site);
+    if (auto url = QUrl(site); url.isValid() && !url.host().isEmpty())
+        site = url.host();
+    site = site.toHtmlEscaped();
+
+    if (request.kind == WebView::PasswordPromptKind::Choose) {
+        auto* menu = new QMenu(this->window());
+        menu->setAttribute(Qt::WA_DeleteOnClose);
+        menu->setAccessibleName(QStringLiteral("Gespeicherte Anmeldungen"));
+        auto* heading = menu->addAction(QStringLiteral("Gespeicherte Anmeldung für %1").arg(site));
+        heading->setEnabled(false);
+        for (size_t i = 0; i < request.accounts.size(); ++i) {
+            auto name = qstring_from_ak_string(request.accounts[i]);
+            auto* action = menu->addAction(name.isEmpty() ? QStringLiteral("Ohne Benutzername") : name);
+            QObject::connect(action, &QAction::triggered, menu, [answer, i] { answer->send({ static_cast<u32>(i), {} }); });
+        }
+        menu->addSeparator();
+        auto* manage = menu->addAction(QStringLiteral("Passwörter verwalten…"));
+        QObject::connect(manage, &QAction::triggered, this, [this] {
+            m_window->new_tab_from_url(URL::Parser::basic_parse("about:settings#passwords"sv).release_value(), Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
+        });
+        QObject::connect(menu, &QMenu::aboutToHide, menu, [answer] {
+            // NB: The chosen action is triggered after the menu hides, so a choice is not answered as a dismissal.
+            QTimer::singleShot(0, [answer] { answer->send({}); });
+        });
+        menu->popup(view().map_point_to_global_position(request.position));
+        return;
+    }
+
+    auto* dialog = new QDialog(this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setMinimumWidth(380);
+    auto* layout = new QVBoxLayout(dialog);
+    layout->setSpacing(12);
+
+    auto* text = new QLabel(dialog);
+    text->setWordWrap(true);
+    text->setTextFormat(Qt::RichText);
+    layout->addWidget(text);
+
+    auto* buttons = new QDialogButtonBox(dialog);
+    QLineEdit* master_password = nullptr;
+    auto account = qstring_from_ak_string(request.username).toHtmlEscaped();
+
+    switch (request.kind) {
+    case WebView::PasswordPromptKind::Save: {
+        dialog->setWindowTitle(QStringLiteral("Passwort speichern"));
+        text->setText(account.isEmpty()
+                ? QStringLiteral("Passwort für <b>%1</b> speichern?<br><br>Es wird verschlüsselt in deinem Profil gespeichert und beim nächsten Anmelden für dich eingesetzt.").arg(site)
+                : QStringLiteral("Passwort für <b>%1</b> auf <b>%2</b> speichern?<br><br>Es wird verschlüsselt in deinem Profil gespeichert und beim nächsten Anmelden für dich eingesetzt.").arg(account, site));
+        auto* never = buttons->addButton(QStringLiteral("Nie für diese Website"), QDialogButtonBox::DestructiveRole);
+        QObject::connect(never, &QPushButton::clicked, dialog, [dialog, answer] {
+            answer->send({ 1u, {} });
+            dialog->accept();
+        });
+        buttons->addButton(QStringLiteral("Nicht jetzt"), QDialogButtonBox::RejectRole);
+        buttons->addButton(QStringLiteral("Speichern"), QDialogButtonBox::AcceptRole)->setDefault(true);
+        break;
+    }
+    case WebView::PasswordPromptKind::Update:
+        dialog->setWindowTitle(QStringLiteral("Passwort aktualisieren"));
+        text->setText(QStringLiteral("Das gespeicherte Passwort für <b>%1</b> auf <b>%2</b> durch das neue ersetzen?").arg(account.isEmpty() ? QStringLiteral("die Anmeldung ohne Benutzername") : account, site));
+        buttons->addButton(QStringLiteral("Nicht jetzt"), QDialogButtonBox::RejectRole);
+        buttons->addButton(QStringLiteral("Aktualisieren"), QDialogButtonBox::AcceptRole)->setDefault(true);
+        break;
+    case WebView::PasswordPromptKind::Unlock: {
+        dialog->setWindowTitle(QStringLiteral("Passwörter entsperren"));
+        text->setText(QStringLiteral("Gib dein Master-Passwort ein, um deine gespeicherten Passwörter und Passkeys zu entsperren."));
+        master_password = new QLineEdit(dialog);
+        master_password->setEchoMode(QLineEdit::Password);
+        master_password->setAccessibleName(QStringLiteral("Master-Passwort"));
+        master_password->setPlaceholderText(QStringLiteral("Master-Passwort"));
+        layout->addWidget(master_password);
+        if (request.retry) {
+            auto* hint = new QLabel(QStringLiteral("Das Master-Passwort war nicht richtig. Versuche es noch einmal."), dialog);
+            hint->setWordWrap(true);
+            hint->setStyleSheet(QStringLiteral("color: palette(link);"));
+            layout->addWidget(hint);
+        }
+        buttons->addButton(QStringLiteral("Abbrechen"), QDialogButtonBox::RejectRole);
+        buttons->addButton(QStringLiteral("Entsperren"), QDialogButtonBox::AcceptRole)->setDefault(true);
+        break;
+    }
+    case WebView::PasswordPromptKind::Choose:
+        VERIFY_NOT_REACHED();
+    }
+    layout->addWidget(buttons);
+
+    QObject::connect(buttons, &QDialogButtonBox::accepted, dialog, [dialog, answer, master_password] {
+        answer->send({ 0u, master_password ? ak_string_from_qstring(master_password->text()) : String {} });
+        dialog->accept();
+    });
+    QObject::connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+    QObject::connect(dialog, &QDialog::finished, dialog, [answer] { answer->send({}); });
+    dialog->open();
+    if (master_password)
+        master_password->setFocus();
 }
 
 // What the popovers about a site hang from: the site settings button, or the field before the button is first shown.

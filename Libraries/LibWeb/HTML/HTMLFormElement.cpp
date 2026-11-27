@@ -223,6 +223,9 @@ WebIDL::ExceptionOr<void> HTMLFormElement::submit_form(GC::Ref<HTMLElement> subm
     if (cannot_navigate())
         return {};
 
+    // NB: The browser's password manager offers to save the password the user signs in with.
+    form_document->page().did_submit_login_form(*this);
+
     // 10. Let method be the submitter element's method.
     auto method = method_state_from_form_element(submitter);
 

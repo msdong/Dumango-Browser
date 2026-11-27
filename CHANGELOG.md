@@ -5,6 +5,23 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Password manager
+- **Saves and fills in passwords**: after a sign-in form is submitted, the browser asks "Passwort speichern?" with the
+  account and the site ("Speichern", "Nie für diese Website", "Nicht jetzt"), or offers to update a saved password
+  that changed. Private windows save nothing. Only the top-level page of the site shown in the address bar counts,
+  and the browser checks the site itself, so no frame can claim another site's passwords.
+- Focusing the account or password field of a site with saved sign-ins opens a small list right below the field; the
+  chosen account is filled in as if typed. Fields for a new password (`autocomplete="new-password"`) are left alone.
+- Each password is sealed with AES-256-GCM. Its key lives in the system keystore (Secret Service, DPAPI) like the one
+  of the passkeys, or in a file only the user can read; `Passwords.json` holds no password in the clear and is
+  readable by the user only.
+- **Master password** (optional): set in the settings, it seals the keys of the passwords and the passkeys with a key
+  derived by Argon2id (RFC 9106, 64 MiB, 3 passes, 4 lanes). It is never stored; a sealed check value tells a wrong one
+  apart. With it, the keys leave the system keystore, and the browser asks for it once per session before a password
+  or passkey is used. It is the fallback for systems without keystore and can be changed or removed again.
+- The settings (Datenschutz und Sicherheit, "Passwörter") list all sign-ins with search, show or copy a password (the
+  clipboard is cleared again after 45 seconds), delete one after a second click, and list the sites never saved for.
+
 ### Protection from phishing and malware
 - **Dangerous pages are blocked before they load**: the browser keeps lists of known phishing and malware addresses
   on the device and checks each page a tab opens against them, whether it is typed, bookmarked or reached by a link.

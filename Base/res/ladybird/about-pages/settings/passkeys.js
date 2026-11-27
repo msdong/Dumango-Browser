@@ -14,9 +14,11 @@ const dateFormatter = new Intl.DateTimeFormat("de-DE", { dateStyle: "medium" });
 function renderPasskeys(data) {
     passkeysList.replaceChildren();
 
-    passkeysProtection.textContent = data.inSystemKeystore
-        ? "Die Passkeys sind verschlüsselt gespeichert; ihr Schlüssel liegt im Schlüsselbund deines Systems."
-        : "Die Passkeys sind verschlüsselt gespeichert; ihr Schlüssel liegt in einer Datei, die nur du lesen kannst.";
+    passkeysProtection.textContent = {
+        keystore: "Die Passkeys sind verschlüsselt gespeichert; ihr Schlüssel liegt im Schlüsselbund deines Systems.",
+        master: "Die Passkeys sind verschlüsselt gespeichert und mit deinem Master-Passwort geschützt.",
+        memory: "Die Passkeys dieses Profils gibt es nur, solange der Browser läuft.",
+    }[data.protection] ?? "Die Passkeys sind verschlüsselt gespeichert; ihr Schlüssel liegt in einer Datei, die nur du lesen kannst.";
 
     if (data.passkeys.length === 0) {
         const placeholder = document.createElement("div");
