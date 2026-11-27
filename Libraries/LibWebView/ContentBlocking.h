@@ -26,6 +26,8 @@ enum class ContentBlockingState : u8 {
 struct BlockedResource {
     String host;
     String kind;
+    // How many requests of this kind to the host were blocked.
+    u32 count { 1 };
 };
 
 struct ContentBlockingSnapshot {

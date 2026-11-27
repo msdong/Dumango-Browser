@@ -595,6 +595,23 @@ void SiteSettingsPopover::set_permissions(Vector<WebView::SitePermissionRow> con
     fit_to_page();
 }
 
+static QString blocked_resource_kind_name(StringView kind)
+{
+    if (kind == "Script"sv)
+        return QStringLiteral("Skript");
+    if (kind == "Image"sv)
+        return QStringLiteral("Bild");
+    if (kind == "Stylesheet"sv)
+        return QStringLiteral("Stylesheet");
+    if (kind == "Font"sv)
+        return QStringLiteral("Schrift");
+    if (kind == "Media"sv)
+        return QStringLiteral("Medien");
+    if (kind == "Frame"sv)
+        return QStringLiteral("Frame");
+    return QStringLiteral("Anfrage");
+}
+
 void SiteSettingsPopover::set_content_blocking(WebView::ContentBlockingSnapshot const& blocking)
 {
     QSignalBlocker blocker(m_content_blocking_switch);
@@ -622,7 +639,7 @@ void SiteSettingsPopover::set_content_blocking(WebView::ContentBlockingSnapshot 
         empty->setFixedHeight(BLOCKED_RESOURCE_ROW_HEIGHT);
         m_blocked_list->addWidget(empty);
     }
-    for (auto const& resource : blocking.blocked_resources) {
+    auto add_row = [&](String const& host_name, QString const& detail, QString const& action, bool allow) {
         auto* row = new QWidget(m_blocked_page);
         row->setFixedHeight(BLOCKED_RESOURCE_ROW_HEIGHT);
         auto* row_layout = new QHBoxLayout(row);
@@ -630,12 +647,35 @@ void SiteSettingsPopover::set_content_blocking(WebView::ContentBlockingSnapshot 
         row_layout->setSpacing(10);
         auto* host = new QLabel(row);
         host->setTextFormat(Qt::PlainText);
-        host->setText(host->fontMetrics().elidedText(qstring_from_ak_string(resource.host), Qt::ElideRight, POPOVER_WIDTH - 120));
+        host->setText(host->fontMetrics().elidedText(qstring_from_ak_string(host_name), Qt::ElideRight, POPOVER_WIDTH - 190));
+        host->setToolTip(qstring_from_ak_string(host_name));
         row_layout->addWidget(host, 1);
-        auto* kind = new QLabel(qstring_from_ak_string(resource.kind), row);
+        auto* kind = new QLabel(detail, row);
         kind->setObjectName("LadybirdSiteSettingsDetail");
         row_layout->addWidget(kind);
+        auto* button = create_link(*row, action);
+        button->setAccessibleName(allow
+                ? qformatted("{} auf dieser Website erlauben", host_name)
+                : qformatted("{} auf dieser Website wieder blockieren", host_name));
+        QObject::connect(button, &QPushButton::clicked, this, [this, host_name, allow] {
+            if (on_blocked_host_allowance_change)
+                on_blocked_host_allowance_change(host_name, allow);
+        });
+        row_layout->addWidget(button);
         m_blocked_list->addWidget(row);
+    };
+
+    for (auto const& resource : blocking.blocked_resources) {
+        auto detail = blocked_resource_kind_name(resource.kind);
+        if (resource.count > 1)
+            detail = QStringLiteral("%1 × %2").arg(resource.count).arg(detail);
+        add_row(resource.host, detail, QStringLiteral("Erlauben"), true);
+    }
+
+    // The hosts let through on this site stay listed, so letting one through can be taken back here.
+    if (blocking.site.has_value()) {
+        for (auto const& host : m_settings.content_blocker_hosts_allowed_on_site(*blocking.site))
+            add_row(host, QStringLiteral("erlaubt"), QStringLiteral("Blockieren"), false);
     }
     fit_to_page();
 }

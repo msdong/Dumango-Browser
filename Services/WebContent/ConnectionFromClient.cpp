@@ -3534,7 +3534,7 @@ void ConnectionFromClient::set_content_blockers(Core::AnonymousBuffer patterns_b
 
     // NB: Rules for network requests matter too, since the elements whose requests they block are hidden by that style.
     if (had_rules || blocker.has_rules())
-        m_page_host->invalidate_user_style();
+        m_page_host->update_content_blocker_style_sheets();
 }
 
 void ConnectionFromClient::set_force_dark_settings(Web::PageId page_id, bool enabled, HashMap<String, bool> per_host)

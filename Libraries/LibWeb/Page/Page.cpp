@@ -2236,6 +2236,17 @@ void Page::invalidate_user_style()
     }
 }
 
+void Page::update_content_blocker_style_sheets()
+{
+    if (!has_top_level_traversable())
+        return;
+
+    for (auto const& navigable : hosted_navigables()) {
+        if (auto document = navigable->active_document())
+            document->update_content_blocker_style_sheet();
+    }
+}
+
 void Page::invalidate_style_for_preference_change()
 {
     if (!has_top_level_traversable())
@@ -2318,7 +2329,7 @@ void Page::set_content_blocking_policy(bool enabled, ReadonlySpan<String> disabl
 
     m_content_blocking_enabled = enabled;
     m_content_blocking_disabled_sites = move(sites);
-    invalidate_user_style();
+    update_content_blocker_style_sheets();
 }
 
 Vector<GC::Root<DOM::Document>> Page::documents_in_active_window() const

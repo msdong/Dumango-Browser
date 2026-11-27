@@ -108,10 +108,10 @@ void PageHost::compositor_process_reconnected()
         page->compositor_process_reconnected();
 }
 
-void PageHost::invalidate_user_style()
+void PageHost::update_content_blocker_style_sheets()
 {
     for (auto& [_, page] : m_pages)
-        page->page().invalidate_user_style();
+        page->page().update_content_blocker_style_sheets();
 }
 
 void PageHost::compositor_process_lost()

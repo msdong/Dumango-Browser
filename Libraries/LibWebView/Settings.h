@@ -385,6 +385,10 @@ public:
     HashTable<String> const& content_blocker_disabled_sites() const { return m_content_blocker_disabled_sites; }
     bool content_blocker_enabled_for_site(StringView) const;
     ErrorOr<void> set_content_blocker_enabled_for_site(StringView, bool enabled);
+    // A host the content blocker lets through on one site, kept as an exception rule among the custom filters, which the
+    // user sees and can edit in the settings.
+    Vector<String> content_blocker_hosts_allowed_on_site(StringView site) const;
+    ErrorOr<void> set_content_blocker_host_allowed_on_site(StringView host, StringView site, bool allowed);
 
     Vector<ContentBlockerList> const& content_blocker_lists() const { return m_content_blocker_lists; }
     Optional<ContentBlockerList const&> content_blocker_list(StringView identifier) const;

@@ -1709,6 +1709,70 @@ ErrorOr<void> Settings::set_content_blocker_enabled_for_site(StringView site, bo
     return {};
 }
 
+// An exception rule of the form @@||host^$domain=site.
+static Optional<StringView> host_allowed_by_exception_rule(StringView line, StringView site)
+{
+    line = line.trim_whitespace();
+    if (!line.starts_with("@@||"sv))
+        return {};
+
+    auto rest = line.substring_view(4);
+    auto caret = rest.find("^$domain="sv);
+    if (!caret.has_value() || *caret == 0)
+        return {};
+    if (rest.substring_view(*caret + 9) != site)
+        return {};
+    return rest.substring_view(0, *caret);
+}
+
+Vector<String> Settings::content_blocker_hosts_allowed_on_site(StringView site) const
+{
+    Vector<String> hosts;
+    auto canonical_site = Web::canonical_content_blocking_host(site);
+    if (!canonical_site.has_value())
+        return hosts;
+
+    m_custom_content_blocker_filters.bytes_as_string_view().for_each_split_view('\n', SplitBehavior::Nothing, [&](StringView line) {
+        if (auto host = host_allowed_by_exception_rule(line, *canonical_site); host.has_value())
+            hosts.append(MUST(String::from_utf8(*host)));
+    });
+    return hosts;
+}
+
+ErrorOr<void> Settings::set_content_blocker_host_allowed_on_site(StringView host, StringView site, bool allowed)
+{
+    auto canonical_host = Web::canonical_content_blocking_host(host);
+    auto canonical_site = Web::canonical_content_blocking_host(site);
+    if (!canonical_host.has_value() || !canonical_site.has_value())
+        return Error::from_string_literal("Invalid hostname");
+
+    // NB: Every other line stays as the user wrote it, blank lines included.
+    Vector<StringView> lines;
+    bool is_allowed = false;
+    m_custom_content_blocker_filters.bytes_as_string_view().for_each_split_view('\n', SplitBehavior::KeepEmpty, [&](StringView line) {
+        if (host_allowed_by_exception_rule(line, *canonical_site) == canonical_host->bytes_as_string_view()) {
+            // NB: A rule written twice is dropped as a whole when the host is blocked again.
+            if (!allowed || is_allowed)
+                return;
+            is_allowed = true;
+        }
+        lines.append(line);
+    });
+
+    auto rule = TRY(String::formatted("@@||{}^$domain={}", *canonical_host, *canonical_site));
+    if (allowed && !is_allowed) {
+        // NB: The rule goes before a final empty line, which a filter list ending in a newline has.
+        if (!lines.is_empty() && lines.last().is_empty())
+            lines.insert(lines.size() - 1, rule);
+        else
+            lines.append(rule);
+    }
+
+    auto new_filters = TRY(String::join('\n', lines));
+    set_custom_content_blocker_filters(move(new_filters));
+    return {};
+}
+
 void Settings::set_content_blocker_enabled(bool enabled)
 {
     if (m_content_blocker_enabled == enabled)

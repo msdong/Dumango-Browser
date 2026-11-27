@@ -317,7 +317,7 @@ static void invalidate_content_blocker_style_if_needed(Element& element)
     if (!element.document().content_blocker_style_sheet_may_need_refresh_for_class_or_id(id.has_value() ? &id.value() : nullptr, element.class_names()))
         return;
 
-    element.document().page().invalidate_user_style();
+    element.document().invalidate_content_blocker_style();
 }
 
 static void invalidate_content_blocker_style_for_embedded_content_if_needed(Element& element)
@@ -328,7 +328,7 @@ static void invalidate_content_blocker_style_for_embedded_content_if_needed(Elem
     if (!element.document().content_blocker_style_sheet_may_need_refresh_for_embedded_content(element))
         return;
 
-    element.document().page().invalidate_user_style();
+    element.document().invalidate_content_blocker_style();
 }
 
 static void for_each_ascii_whitespace_separated_token(Utf16View input, Function<IterationDecision(Utf16View)> const& callback)

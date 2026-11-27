@@ -42,6 +42,7 @@
 struct WebView::BlockedResource {
     String host;
     String kind;
+    u32 count;
 }
 
 [ExistingCpp]

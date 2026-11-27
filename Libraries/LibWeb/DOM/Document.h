@@ -1870,6 +1870,11 @@ public:
     bool content_blocking_enabled() const;
     Utf16String const& content_blocker_style_sheet();
     void invalidate_content_blocker_style_sheet();
+    // Builds the content blocker's style sheet again, for new rules or a new policy, and restyles with it only if it
+    // changed.
+    void update_content_blocker_style_sheet();
+    // The document's content asks for more of the content blocker's rules: The sheet is built again when style needs it.
+    void invalidate_content_blocker_style();
     bool content_blocker_style_sheet_may_need_refresh_for_class_or_id(Utf16FlyString const* id, ReadonlySpan<Utf16FlyString> class_names);
     bool content_blocker_style_sheet_may_need_refresh_for_embedded_content(DOM::Element&);
 

@@ -1767,6 +1767,14 @@ void Tab::show_site_settings_popover()
         m_site_settings_popover->on_report_broken_site = [] {
             ApplicationActions::the().report_website_issue_action().activate();
         };
+        m_site_settings_popover->on_blocked_host_allowance_change = [this](String const& host, bool allowed) {
+            auto snapshot = view().content_blocking_snapshot();
+            if (!snapshot.site.has_value())
+                return;
+            if (Application::settings().set_content_blocker_host_allowed_on_site(host, *snapshot.site, allowed).is_error())
+                return;
+            view().reload();
+        };
         m_site_settings_popover->on_open_filter_lists = [this] {
             m_window->new_tab_from_url(URL::Parser::basic_parse("about:settings#blocking"sv).release_value(), Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
         };

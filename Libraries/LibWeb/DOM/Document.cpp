@@ -1342,6 +1342,31 @@ void Document::invalidate_content_blocker_style_sheet()
     m_content_blocker_style_sheet_checked_sources.clear();
 }
 
+void Document::update_content_blocker_style_sheet()
+{
+    // NB: A sheet not built yet styled nothing, and is built with the new rules once style needs it.
+    if (!m_content_blocker_style_sheet.has_value())
+        return;
+
+    auto previous_style_sheet = m_content_blocker_style_sheet.release_value();
+    invalidate_content_blocker_style_sheet();
+    if (content_blocker_style_sheet() == previous_style_sheet)
+        return;
+
+    // NB: The new user sheet is attached in place of the old one, which restyles the elements the rules of either match.
+    style_scope().invalidate_user_style_sheet();
+    if (style_computer_if_created())
+        CSS::record_non_author_stylesheets(*this);
+}
+
+void Document::invalidate_content_blocker_style()
+{
+    invalidate_content_blocker_style_sheet();
+    style_scope().invalidate_user_style_sheet();
+    if (style_computer_if_created())
+        CSS::record_non_author_stylesheets(*this);
+}
+
 bool Document::content_blocker_style_sheet_may_need_refresh_for_embedded_content(DOM::Element& element)
 {
     if (is_decoded_svg() || !m_content_blocker_style_sheet.has_value() || !ContentBlocker::the().has_rules())

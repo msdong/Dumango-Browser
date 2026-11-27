@@ -52,7 +52,7 @@ public:
     void ensure_compositor_host();
     void compositor_process_reconnected();
     void compositor_process_lost();
-    void invalidate_user_style();
+    void update_content_blocker_style_sheets();
     Web::Compositor::CompositorHost* compositor_host() { return m_compositor_host.ptr(); }
     Web::Compositor::CompositorHost const* compositor_host() const { return m_compositor_host.ptr(); }
 

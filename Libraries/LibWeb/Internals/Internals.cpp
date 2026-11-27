@@ -1568,7 +1568,7 @@ WebIDL::ExceptionOr<void> Internals::set_content_blockers(Utf16String const& pat
 
     // NB: Rules for network requests matter too, since the elements whose requests they block are hidden by that style.
     if (had_rules || blocker.has_rules())
-        page().invalidate_user_style();
+        page().update_content_blocker_style_sheets();
 
     return {};
 }

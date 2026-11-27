@@ -3350,9 +3350,13 @@ void ViewImplementation::did_block_resource(Badge<WebContentPage>, URL::URL cons
 
     auto host = MUST(String::from_utf8(url.serialized_host()));
     auto resource_kind = known_blocked_resource_kind(kind);
-    auto is_listed = any_of(m_blocked_resources, [&](auto const& resource) { return resource.host == host && resource.kind == resource_kind; });
-    if (m_blocked_resources.size() < MAX_BLOCKED_RESOURCES && !host.is_empty() && !is_listed)
+    auto listed = m_blocked_resources.find_if([&](auto const& resource) { return resource.host == host && resource.kind == resource_kind; });
+    if (!listed.is_end()) {
+        if (listed->count < NumericLimits<u32>::max())
+            ++listed->count;
+    } else if (m_blocked_resources.size() < MAX_BLOCKED_RESOURCES && !host.is_empty()) {
         m_blocked_resources.append({ move(host), MUST(String::from_utf8(resource_kind)) });
+    }
 
     notify_content_blocking_changed();
 }

@@ -71,6 +71,8 @@ public:
     Function<void()> on_open_all_site_settings;
     Function<void()> on_report_broken_site;
     Function<void()> on_open_filter_lists;
+    // The user lets a blocked host through on the site, or blocks it there again.
+    Function<void(String const& host, bool allowed)> on_blocked_host_allowance_change;
     Function<void()> on_show_certificate;
 
 private:

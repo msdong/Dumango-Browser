@@ -5,6 +5,17 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Content blocker
+- **Faster updates while pages load**: when a page adds elements that call for more of the blocker's cosmetic rules,
+  only that document's style is rebuilt, not that of every frame of the tab.
+- When the filter lists change or blocking is switched on or off for a site, each document builds its blocking style
+  again and is **restyled only if it changed**, so pages of other sites and pages without blocking stay untouched.
+- The **block log** in the site settings popover ("Auf dieser Seite blockiert") counts the requests per host and kind
+  and names the kinds in German (Skript, Bild, Schrift, Medien, …).
+- A blocked host can be **allowed on this site** right from the log ("Erlauben"). The exception is kept as a rule
+  `@@||host^$domain=site` among the custom filters, so it shows up in the settings; hosts allowed on the site stay
+  listed in the log and can be blocked there again.
+
 ### Site data
 - **Manage site data** in the settings (Datenschutz und Sicherheit → "Website-Daten verwalten"): a list of every site
   with its number of cookies, how much it stored and the total size, with a search field. The data of a site, or of
