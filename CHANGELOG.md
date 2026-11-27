@@ -25,6 +25,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   the site.
 - Ctrl+click in the bookmarks panel opens the bookmark in a background tab, like a middle click.
 
+### Accessibility
+- The Orca screen reader script works with Orca 51 (Fedora 45): its link and caret helpers patch the renamed Orca
+  functions again, and structural navigation, Say All and flat review no longer fail on Orca's new arguments.
+
 ### Documentation
 - The README build guide works from a fresh clone: Fedora packages (including `rpm-build`), Rust, building with
   `Meta/ladybird.py`, installing the RPM, updating and uninstalling.
@@ -39,6 +43,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - The MCP server test runs in CTest and checks that typed values stay out of the snapshot.
 - The content blocker test covers images inside `<picture>`.
 - The writing suggestion test predictions keep their original wording, which the renaming had changed.
+- `test-web` stops with a clear message when its HTTP test server does not start, instead of failing hundreds of tests
+  with unrelated network errors.
+- The canvas text metrics test no longer depends on the system's emoji and CJK fallback fonts.
+- The Wasm test runs from CTest without a `LADYBIRD_SOURCE_DIR` environment variable.
+- The accessibility bridge tests use the German menu names, and the Orca tests run against Orca 51.
 
 ## Dumango 1.0 – 2026-11-27
 

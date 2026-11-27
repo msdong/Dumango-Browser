@@ -6,5 +6,5 @@ if (INCLUDE_WASM_SPEC_TESTS)
 endif()
 add_test(
     NAME Wasm
-    COMMAND test-wasm --show-progress=false "${wasm_test_root}/Libraries/LibWasm/Tests"
+    COMMAND test-wasm --show-progress=false "${wasm_test_root}/Libraries/LibWasm/Tests" "${LADYBIRD_SOURCE_DIR}/Tests/LibJS/Runtime/test-common.js"
 )

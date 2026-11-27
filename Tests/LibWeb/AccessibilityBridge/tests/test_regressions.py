@@ -227,9 +227,9 @@ class HiddenTabPostsNoElementFocusTests(AccessibilityBridgeTestCase):
     def test_hidden_tab_link_focus_posts_no_event(self):
         link = wait_for_descendant_by_role(self.doc, "link", name="Hidden tab link")
         self.assertIsNotNone(link, "hidden_tab_focus.html must expose its link")
-        new_tab = wait_for_descendant_by_role(self.app, Atspi.Role.MENU_ITEM, name="New Tab")
+        new_tab = wait_for_descendant_by_role(self.app, Atspi.Role.MENU_ITEM, name="Neuer Tab")
         self.assertIsNotNone(new_tab, "the File menu's New Tab item isn't on the bus")
-        close_tab = wait_for_descendant_by_role(self.app, Atspi.Role.MENU_ITEM, name="Close Current Tab")
+        close_tab = wait_for_descendant_by_role(self.app, Atspi.Role.MENU_ITEM, name="Aktuellen Tab schließen")
         self.assertIsNotNone(close_tab, "the File menu's Close Current Tab item isn't on the bus")
 
         collector = EventCollector("object:state-changed:focused")

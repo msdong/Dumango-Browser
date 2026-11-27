@@ -98,10 +98,11 @@ def _install_scroll_patch():
         _orig_scroll_to_center = AXEventSynthesizer.scroll_to_center
 
         @staticmethod
-        def _patched_scroll_to_center(obj, start_offset=None, end_offset=None):
+        # NB: Newer Orca versions pass further keyword arguments (Orca 51 adds root), which go through unchanged.
+        def _patched_scroll_to_center(obj, start_offset=None, end_offset=None, **kwargs):
             if not _ladybird_is_active():
-                return _orig_scroll_to_center(obj, start_offset, end_offset)
-            _orig_scroll_to_center(obj, start_offset, end_offset)
+                return _orig_scroll_to_center(obj, start_offset, end_offset, **kwargs)
+            _orig_scroll_to_center(obj, start_offset, end_offset, **kwargs)
             try:
                 length = AXText.get_character_count(obj)
                 if length:
@@ -138,9 +139,10 @@ def _install_sayall_patch():
         presenter = say_all_presenter.get_presenter()
         _orig_say_all = presenter.say_all
 
-        def _patched_say_all(script, event=None, notify_user=True, obj=None, offset=None):
+        # NB: Newer Orca versions pass further keyword arguments (Orca 51 adds interrupt), which go through unchanged.
+        def _patched_say_all(script, event=None, notify_user=True, obj=None, offset=None, **kwargs):
             if not _ladybird_is_active():
-                return _orig_say_all(script, event, notify_user, obj, offset)
+                return _orig_say_all(script, event, notify_user, obj, offset, **kwargs)
             if obj is None and hasattr(script, "utilities"):
                 candidate = focus_manager.get_manager().get_locus_of_focus()
                 if candidate is None or not script.utilities.in_document_content(candidate):
@@ -155,7 +157,7 @@ def _install_sayall_patch():
                             script.utilities.set_caret_context(first, 0, doc)
                             obj = first
                             offset = 0
-            return _orig_say_all(script, event, notify_user, obj, offset)
+            return _orig_say_all(script, event, notify_user, obj, offset, **kwargs)
 
         presenter.say_all = _patched_say_all
         if hasattr(presenter, "_handlers") and "sayAllHandler" in presenter._handlers:
@@ -241,10 +243,11 @@ def _install_flat_review_dedup_patch():
         _orig = AXUtilities._get_on_screen_objects
 
         @staticmethod
-        def _patched_get_on_screen_objects(root, cancellation_event, bounding_box=None):
+        # NB: Orca 51 dropped the cancellation_event argument; whatever arguments this Orca passes go through as they are.
+        def _patched_get_on_screen_objects(root, *args, **kwargs):
             if not _ladybird_is_active():
-                return _orig(root, cancellation_event, bounding_box)
-            objects = _orig(root, cancellation_event, bounding_box)
+                return _orig(root, *args, **kwargs)
+            objects = _orig(root, *args, **kwargs)
             if not objects:
                 return objects
 
@@ -444,7 +447,7 @@ def _install_hypertext_fallback_patch():
     """Monkey-patch AXHypertext helpers that Qt's bridge can't satisfy (no AtkHypertext/AtkHyperlink) — so Say All walks
     links correctly on Ladybird web content. Specifically:
 
-    - find_child_at_offset: when called at a U+FFFC position inside a paragraph, return the embedded-object child whose
+    - find_child_at_offset (get_child_at_offset since Orca 51): when called at a U+FFFC position inside a paragraph, return the embedded-object child whose
       U+FFFC that is. Otherwise, without this, find_next_caret_in_order can't descend into links at all — and Say All
       reads text around links but silently drops the link text itself.
 
@@ -494,7 +497,9 @@ def _install_hypertext_fallback_patch():
                     count += 1
             return -1
 
-        _orig_find_child = AXHypertext.find_child_at_offset
+        # NB: Orca 51 renamed find_child_at_offset to get_child_at_offset; patch whichever this Orca has.
+        find_child_name = "get_child_at_offset" if hasattr(AXHypertext, "get_child_at_offset") else "find_child_at_offset"
+        _orig_find_child = getattr(AXHypertext, find_child_name)
 
         @staticmethod
         def _patched_find_child(obj, offset):
@@ -561,7 +566,7 @@ def _install_hypertext_fallback_patch():
             except Exception:
                 return -1
 
-        AXHypertext.find_child_at_offset = _patched_find_child
+        setattr(AXHypertext, find_child_name, _patched_find_child)
         AXHypertext.get_link_start_offset = _patched_link_start
         AXHypertext.get_link_end_offset = _patched_link_end
         AXHypertext.get_character_offset_in_parent = _patched_char_offset

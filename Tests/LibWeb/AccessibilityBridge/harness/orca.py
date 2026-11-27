@@ -134,6 +134,7 @@ class OrcaSession:
         self._captured: List[Any] = []
         self._orig_speak = None
         self._speech_module = None
+        self._speech_attribute = "speak"
 
     def __enter__(self) -> "OrcaSession":
         try:
@@ -162,19 +163,27 @@ class OrcaSession:
 
         # Intercept speech. Orca 50's speech.speak signature is (content, acss=None); 49 also accepted interrupt
         # positionally — so we keep that name for back-compat with any code path that still passes it.
-        from orca import speech  # noqa: E402
+        # Orca 51 dropped the speech module; everything spoken goes through the speech presenter's _speak instead.
+        try:
+            from orca import speech  # noqa: E402
 
-        self._speech_module = speech
-        self._orig_speak = speech.speak
+            self._speech_module = speech
+            self._speech_attribute = "speak"
+        except ImportError:
+            from orca import speech_presenter  # noqa: E402
 
-        def _capture(content=None, acss=None, interrupt=True):
+            self._speech_module = speech_presenter.get_presenter()
+            self._speech_attribute = "_speak"
+        self._orig_speak = getattr(self._speech_module, self._speech_attribute)
+
+        def _capture(content=None, acss=None, interrupt=True, obj=None):
             self._captured.append(content)
 
-        speech.speak = _capture
+        setattr(self._speech_module, self._speech_attribute, _capture)
 
     def stop(self) -> None:
         if self._speech_module is not None and self._orig_speak is not None:
-            self._speech_module.speak = self._orig_speak
+            setattr(self._speech_module, self._speech_attribute, self._orig_speak)
             self._orig_speak = None
             self._speech_module = None
         # Deregister the active script — without this, a subsequent test's OrcaSession.start() would deactivate our

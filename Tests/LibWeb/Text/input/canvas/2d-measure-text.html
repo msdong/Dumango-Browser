@@ -7,8 +7,24 @@
         "alphabeticBaseline", "ideographicBaseline",
     ];
 
+    // NB: The emoji and the CJK characters come from whichever fallback fonts the system has, so the height of their
+    //     glyphs differs between machines. Their actual bounding box is checked against the Latin part instead.
+    const fallbackText = "é😀漢字 mixed";
+
     function measure(context, text) {
         const metrics = context.measureText(text);
+        if (text === fallbackText) {
+            const latin = context.measureText("é mixed");
+            const values = members.map(member => {
+                if (member === "actualBoundingBoxAscent")
+                    return `ascent >= Latin ascent: ${metrics[member] >= latin[member]}`;
+                if (member === "actualBoundingBoxDescent")
+                    return `descent >= Latin descent: ${metrics[member] >= latin[member]}`;
+                return metrics[member];
+            });
+            println(`  ${JSON.stringify(text)}: ${values.join(", ")}`);
+            return;
+        }
         println(`  ${JSON.stringify(text)}: ${members.map(member => metrics[member]).join(", ")}`);
     }
 
@@ -17,7 +33,7 @@
         for (const font of ["10px sans-serif", "23px serif", "bold 17.5px monospace", "italic 9px sans-serif"]) {
             context.font = font;
             println(` ${context.font}`);
-            for (const text of ["", " ", "Hello, world!", "a\tb\nc\fd\re", "é😀漢字 mixed", "\ud800 lone"])
+            for (const text of ["", " ", "Hello, world!", "a\tb\nc\fd\re", fallbackText, "\ud800 lone"])
                 measure(context, text);
         }
         context.font = "15px sans-serif";

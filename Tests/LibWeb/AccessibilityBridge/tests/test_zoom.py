@@ -72,7 +72,7 @@ class ZoomTests(AccessibilityBridgeTestCase):
         origin = (document.x, document.y)
         before = self._text_extents()
 
-        self._press_menu_item("Zoom In")
+        self._press_menu_item("Vergrößern")
         try:
             changed = wait_for(
                 lambda: self._text_extents() != before,
@@ -96,7 +96,7 @@ class ZoomTests(AccessibilityBridgeTestCase):
                     msg=f"size along {axis}: {before[size_index]} at 100%, {after[size_index]} after Zoom In",
                 )
         finally:
-            self._press_menu_item("Reset Zoom")
+            self._press_menu_item("Zoom zurücksetzen")
 
         restored = wait_for(
             lambda: self._text_extents() == before,

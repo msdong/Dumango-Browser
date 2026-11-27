@@ -23,6 +23,11 @@ from harness import LadybirdOrcaTestCase  # noqa: E402
 from harness import find_all_by_role  # noqa: E402
 
 
+def _child_at_offset(hypertext):
+    """Orca 51 renamed find_child_at_offset to get_child_at_offset."""
+    return getattr(hypertext, "get_child_at_offset", None) or hypertext.find_child_at_offset
+
+
 def _full_text(obj):
     try:
         count = Atspi.Text.get_character_count(obj)
@@ -51,7 +56,7 @@ class HypertextFallbackTests(LadybirdOrcaTestCase):
         text = _full_text(p)
         fffc_offset = text.index("￼")
 
-        child = AXHypertext.find_child_at_offset(p, fffc_offset)
+        child = _child_at_offset(AXHypertext)(p, fffc_offset)
         self.assertIsNotNone(child, "find_child_at_offset returned None at U+FFFC — fallback didn't fire")
         self.assertEqual(child.get_role_name(), "link")
         self.assertEqual(child.get_name(), "one")
@@ -63,7 +68,7 @@ class HypertextFallbackTests(LadybirdOrcaTestCase):
         p = self._find_one_link_paragraph()
         self.assertIsNotNone(p)
         self.assertIsNone(
-            AXHypertext.find_child_at_offset(p, 0), "fallback must return None when offset is regular text"
+            _child_at_offset(AXHypertext)(p, 0), "fallback must return None when offset is regular text"
         )
 
     def test_get_link_start_and_end_offset_correspond_to_fffc_position(self):

@@ -35,7 +35,11 @@ class IKeyListItemNavigationTests(LadybirdOrcaTestCase):
         items, takes a fast path through web.Script.present_object → default.Script.present_object →
         speech_generator.generate_speech."""
         self.orca.clear_captured()
-        self.orca.script.present_object(li, offset=0, interrupt=True)
+        # NB: Orca 51 dropped the interrupt argument.
+        try:
+            self.orca.script.present_object(li, offset=0, interrupt=True)
+        except TypeError:
+            self.orca.script.present_object(li, offset=0)
 
     def test_simple_listitem_speaks_full_text(self):
         """Orca speaks the full listitem text when no wrapping is involved."""

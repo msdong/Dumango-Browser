@@ -109,10 +109,15 @@ ErrorOr<void> HttpEchoServerFixture::setup(WebView::WebContentOptions& web_conte
 
     // The first line holds the HTTP port, followed by the HTTPS port if the server could set one up.
     auto const ports = raw_output.split_view(' ');
-    if (auto const maybe_port = ports.is_empty() ? Optional<u16> {} : ports[0].to_number<u16>(); maybe_port.has_value())
-        web_content_options.echo_server_port = maybe_port.value();
-    else
-        warnln("Failed to read echo server port from buffer: '{}'", raw_output);
+    // NB: Without the server, every test that loads over HTTP would fail with an unrelated network error, so the run
+    //     stops here and points at the server's log instead.
+    auto const maybe_port = ports.is_empty() ? Optional<u16> {} : ports[0].to_number<u16>();
+    if (!maybe_port.has_value()) {
+        warnln("The HTTP test server did not start (it printed '{}'); see {}.stderr", raw_output, log_path);
+        teardown_impl();
+        return Error::from_string_literal("The HTTP test server did not report its port");
+    }
+    web_content_options.echo_server_port = maybe_port.value();
 
     if (ports.size() > 1) {
         if (auto const maybe_port = ports[1].to_number<u16>(); maybe_port.has_value())
