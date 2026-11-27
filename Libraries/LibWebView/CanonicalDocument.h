@@ -74,6 +74,10 @@ public:
 
     // https://html.spec.whatwg.org/multipage/dom.html#completely-loaded
     bool is_completely_loaded() const { return m_completely_loaded; }
+
+    // The host keeps the document in its back/forward cache once the user leaves it, so its entry holds on to it.
+    bool is_kept_for_back_forward() const { return m_kept_for_back_forward; }
+    void set_kept_for_back_forward(bool kept) { m_kept_for_back_forward = kept; }
     void set_completely_loaded() { m_completely_loaded = true; }
 
     // https://html.spec.whatwg.org/multipage/document-lifecycle.html#unload-counter
@@ -126,6 +130,7 @@ private:
     Web::HTML::EmbedderPolicy m_embedder_policy;
     Web::PermissionsPolicy::PermissionsPolicy m_permissions_policy { Web::PermissionsPolicy::PermissionsPolicy::empty_permissions_policy() };
     bool m_completely_loaded { false };
+    bool m_kept_for_back_forward { false };
     u32 m_unload_counter { 0 };
     Optional<LocalFileRoot> m_local_file_root;
     Optional<String> m_web_ui_host;

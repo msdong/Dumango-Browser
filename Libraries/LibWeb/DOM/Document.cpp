@@ -588,6 +588,11 @@ WebIDL::ExceptionOr<GC::Ref<Document>> Document::create_and_initialize(Type type
         document->m_last_modified = AK::UnixDateTime::parse("%a, %d %b %Y %H:%M:%S GMT"sv, maybe_last_modified.value(), true);
     }
 
+    // NOTE: Non-standard: A page that asks never to be stored is not kept in the back/forward cache either, as in other
+    //       engines, since it usually shows what should not stay in memory, such as a bank account.
+    if (auto cache_control = navigation_params.response->header_list()->get("Cache-Control"sv); cache_control.has_value())
+        document->m_response_forbids_storing = cache_control->view().contains("no-store"sv, CaseSensitivity::CaseInsensitive);
+
     // NOTE: Non-standard: Pull out the Content-Language header to determine the document's language.
     if (auto maybe_http_content_language = navigation_params.response->header_list()->get("Content-Language"sv); maybe_http_content_language.has_value()) {
         if (auto maybe_content_language = Utf16String::try_from_utf8(maybe_http_content_language->view()); !maybe_content_language.is_error())
@@ -6691,6 +6696,59 @@ void Document::destroy()
         heap().did_abandon_object_graph();
 }
 
+bool Document::is_eligible_for_back_forward_cache() const
+{
+    // Only a top-level document is kept: a frame's document would need its parent kept with it.
+    auto navigable = this->navigable();
+    if (!navigable || !navigable->is_top_level_traversable())
+        return false;
+
+    // Only a page of the web, completely loaded, and without frames, whose documents unload apart from it.
+    if (!url().scheme().is_one_of("http"sv, "https"sv))
+        return false;
+    if (m_readiness != HTML::DocumentReadyState::Complete)
+        return false;
+    if (!descendant_navigables().is_empty())
+        return false;
+
+    // A page that asked not to be stored, or that does work when it is left for good, is not kept.
+    if (m_response_forbids_storing)
+        return false;
+    auto const* window = m_window.ptr();
+    if (!window || window->has_event_listener(HTML::EventNames::unload))
+        return false;
+
+    return true;
+}
+
+// https://html.spec.whatwg.org/multipage/browsing-the-web.html#reactivate-a-document
+void Document::reactivate(NonnullRefPtr<HTML::SessionHistoryEntry> reactivated_entry, Optional<Vector<NonnullRefPtr<HTML::SessionHistoryEntry>>> const& navigable_entries)
+{
+    // FIXME: 1. For each formerlyActiveDocument handle of document's suspended timer handles, resume it.
+    // NB: Tasks of a document that is not fully active wait in the event loop, and run once it is again.
+
+    // 2. Update the navigation API entries for reactivation given document's relevant global object's navigation API,
+    //    navigableEntries, and reactivatedEntry.
+    // NB: The entries are built anew from those the UI process sent, as for a document whose session history this
+    //     process reconstructed, since the history may have changed while the document was kept.
+    if (navigable_entries.has_value())
+        HTML::relevant_window(*this).navigation()->initialize_the_navigation_api_entries_for_reconstructed_session_history(*navigable_entries, reactivated_entry);
+
+    // 3. If document's current document readiness is "complete", and document's page showing is false:
+    if (m_readiness == HTML::DocumentReadyState::Complete && !m_page_showing) {
+        // 1. Set document's page showing to true.
+        m_page_showing = true;
+
+        // FIXME: 2. Set document's has been revealed to false.
+
+        // 3. Update the visibility state of document to "visible".
+        update_the_visibility_state(HTML::VisibilityState::Visible);
+
+        // 4. Fire a page transition event named pageshow at document's relevant global object with true.
+        HTML::relevant_window(*this).fire_a_page_transition_event(HTML::EventNames::pageshow, true);
+    }
+}
+
 // https://html.spec.whatwg.org/multipage/browsing-the-web.html#make-document-unsalvageable
 void Document::make_unsalvageable([[maybe_unused]] Utf16View reason)
 {
@@ -7008,7 +7066,9 @@ void Document::unload(GC::Ptr<Document> new_document, Optional<UnloadOfReplacedD
 
     // 5. Let intendToStoreInBfcache be true if the user agent intends to keep oldDocument alive in a session history
     //    entry, such that it can later be used for history traversal.
-    auto intend_to_store_in_bfcache = false;
+    // NB: Only a top-level document replaced by one of this process, and only if nothing in it would break or leak
+    //     while it is kept. See is_eligible_for_back_forward_cache().
+    auto intend_to_store_in_bfcache = exchange(m_may_enter_back_forward_cache, false) && is_eligible_for_back_forward_cache();
 
     // 6. Let eventLoop be oldDocument's relevant agent's event loop.
     auto& event_loop = *HTML::relevant_agent(*this).event_loop;
@@ -7096,6 +7156,8 @@ void Document::unload(GC::Ptr<Document> new_document, Optional<UnloadOfReplacedD
     // 20. If oldDocument's salvageable state is false, then destroy oldDocument.
     if (!m_salvageable)
         destroy();
+    else if (intend_to_store_in_bfcache)
+        page().keep_document_for_back_forward(*this);
 
     // 21. Decrease oldDocument's unload counter by 1.
     m_unload_counter -= 1;
@@ -8392,6 +8454,11 @@ void Document::restore_the_history_object_state(NonnullRefPtr<HTML::SessionHisto
 // https://html.spec.whatwg.org/multipage/browsing-the-web.html#update-document-for-history-step-application
 void Document::update_for_history_step_application(NonnullRefPtr<HTML::SessionHistoryEntry> entry, bool do_not_reactivate, size_t script_history_length, size_t script_history_index, Optional<HTML::NavigationType> navigation_type, Optional<Vector<NonnullRefPtr<HTML::SessionHistoryEntry>>> entries_for_navigation_api, RefPtr<HTML::SessionHistoryEntry> previous_entry_for_activation, bool previous_entry_for_activation_document_is_initial_about_blank, bool allow_text_directive_scroll, Optional<URL::Origin> initiator_origin, Optional<HTML::UserNavigationInvolvement> user_involvement)
 {
+    // AD-HOC: A document the back/forward cache restores comes back to its own entry, which this process may hold as an
+    //         object rebuilt from what the UI process sent. That is still the document's latest entry.
+    if (m_restored_from_back_forward_cache && !do_not_reactivate && m_latest_entry && m_latest_entry != entry)
+        m_latest_entry = entry;
+
     // 1. Let documentIsNew be true if document's latest entry is null; otherwise false.
     auto document_is_new = !m_latest_entry;
 
@@ -8592,9 +8659,12 @@ void Document::update_for_history_step_application(NonnullRefPtr<HTML::SessionHi
 
     // 10. Otherwise, if documentsEntryChanged is false and doNotReactivate is false, then:
     // NOTE: This is for bfcache restoration
-    if (!documents_entry_changed && !do_not_reactivate) {
+    if (!documents_entry_changed && !do_not_reactivate && m_restored_from_back_forward_cache) {
+        m_restored_from_back_forward_cache = false;
+
         // FIXME: 1. Assert: entriesForNavigationAPI is given.
-        // FIXME: 2. Reactivate document given entry and entriesForNavigationAPI.
+        // 2. Reactivate document given entry and entriesForNavigationAPI.
+        reactivate(entry, entries_for_navigation_api);
     }
 }
 

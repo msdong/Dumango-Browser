@@ -2410,6 +2410,34 @@ void WebContentPage::request_navigable_document_abort(Web::HTML::CrossProcessId 
     endpoint->async_abort_navigable_document(navigable_id);
 }
 
+void WebContentPage::did_keep_document_for_back_forward(Web::HTML::CrossProcessId document_id)
+{
+    auto document = hosted_document_with_id(document_id);
+    // NB: A private window keeps nothing it does not need, and a document of a page not displaying a tab has no
+    //     history of its own here.
+    if (!document || !document->is_top_level() || !displays_tab() || view().is_private() == IsPrivate::Yes) {
+        async_drop_document_from_back_forward_cache(document_id);
+        return;
+    }
+    document->set_kept_for_back_forward(true);
+}
+
+void WebContentPage::did_evict_document_from_back_forward_cache(Web::HTML::CrossProcessId document_id)
+{
+    if (!has_traversable())
+        return;
+    auto entries = traversable().session_history().get_session_history_entries(traversable());
+    if (!entries.has_value())
+        return;
+    for (auto const& entry : *entries) {
+        auto& document = entry->document_state->document;
+        if (document && document->id() == document_id && document != &traversable().active_document()) {
+            document->set_kept_for_back_forward(false);
+            document = nullptr;
+        }
+    }
+}
+
 void WebContentPage::request_navigable_document_unfullscreen(Web::HTML::CrossProcessId navigable_id)
 {
     auto endpoint = endpoint_hosting_navigable_represented_by(navigable_id);

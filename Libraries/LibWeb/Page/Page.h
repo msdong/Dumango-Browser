@@ -514,6 +514,15 @@ public:
     bool content_blocking_enabled_for_url(Optional<URL::URL> const&) const;
     void set_content_blocking_policy(bool enabled, ReadonlySpan<String> disabled_sites);
 
+    // The back/forward cache: top-level documents the user navigated away from within this process, kept frozen so that
+    // going back or forward shows them as they were. It holds a few documents, for a limited time.
+    static constexpr size_t back_forward_cache_capacity = 3;
+    static constexpr AK::Duration back_forward_cache_lifetime = AK::Duration::from_seconds(600);
+    void keep_document_for_back_forward(DOM::Document&);
+    GC::Ptr<DOM::Document> take_document_from_back_forward_cache(UniqueNodeID);
+    void drop_document_from_back_forward_cache(HTML::CrossProcessId);
+    size_t back_forward_cache_size() const { return m_back_forward_cache.size(); }
+
     // HTTPS-Only Mode: a top-level navigation to an http: URL goes to its https: URL instead, unless the user chose to
     // load the site over HTTP. Hosts of a local network, which rarely have certificates, keep their URL.
     bool https_only_mode_enabled() const { return m_https_only_mode_enabled; }
@@ -719,6 +728,15 @@ private:
     Optional<Utf16String> m_user_style_sheet_source;
 
     bool m_content_blocking_enabled { true };
+
+    struct BackForwardCacheEntry {
+        GC::Ref<DOM::Document> document;
+        MonotonicTime kept_at;
+    };
+    void evict_from_back_forward_cache(size_t index);
+    void evict_expired_back_forward_cache_entries();
+    Vector<BackForwardCacheEntry> m_back_forward_cache;
+    GC::Ptr<Platform::Timer> m_back_forward_cache_timer;
     HashTable<String> m_content_blocking_disabled_sites;
 
     bool m_https_only_mode_enabled { false };
@@ -990,6 +1008,9 @@ public:
     virtual void page_did_revoke_history_operation([[maybe_unused]] HTML::CrossProcessId operation_id) { }
     virtual void page_did_request_child_navigable_unload([[maybe_unused]] HTML::CrossProcessId navigable_id) { }
     virtual void page_did_request_remote_document_abort([[maybe_unused]] HTML::CrossProcessId navigable_id) { }
+    // A document of the page went into the back/forward cache, or left it without being shown again.
+    virtual void page_did_keep_document_for_back_forward([[maybe_unused]] HTML::CrossProcessId document_id) { }
+    virtual void page_did_evict_document_from_back_forward_cache([[maybe_unused]] HTML::CrossProcessId document_id) { }
     virtual void page_did_request_remote_document_unfullscreen([[maybe_unused]] HTML::CrossProcessId navigable_id) { }
     virtual void page_did_request_container_fullscreen([[maybe_unused]] HTML::CrossProcessId navigable_id, [[maybe_unused]] HTML::CrossProcessId requesting_navigable_id, [[maybe_unused]] Fullscreen::RequestType request_type) { }
     virtual void page_did_request_container_unfullscreen([[maybe_unused]] HTML::CrossProcessId navigable_id) { }

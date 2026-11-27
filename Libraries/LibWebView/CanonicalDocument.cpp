@@ -49,7 +49,12 @@ CanonicalDocument::CanonicalDocument(Web::HTML::CrossProcessId id, URL::URL crea
     }
 }
 
-CanonicalDocument::~CanonicalDocument() = default;
+CanonicalDocument::~CanonicalDocument()
+{
+    // No entry holds the document anymore, so its host need not keep it either.
+    if (m_kept_for_back_forward && m_host)
+        m_host->async_drop_document_from_back_forward_cache(m_id);
+}
 
 bool CanonicalDocument::is_allowed_to_use(Web::PermissionsPolicy::PolicyControlledFeature feature) const
 {

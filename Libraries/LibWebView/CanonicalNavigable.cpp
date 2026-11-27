@@ -1616,6 +1616,9 @@ void CanonicalNavigable::did_commit_navigation(CanonicalSessionHistoryEntry& ent
         document = populated_document->document;
     if (m_document_state_populated_by_history_job == entry.document_state)
         m_document_state_populated_by_history_job = nullptr;
+    // NB: A document the back/forward cache kept was not populated again: its entry still holds it.
+    if (!document && active_document_changed && entry.document_state->document && entry.document_state->document->is_kept_for_back_forward())
+        document = entry.document_state->document;
     VERIFY(document || !active_document_changed);
     if (!document)
         document = previous_document;
@@ -1629,11 +1632,16 @@ void CanonicalNavigable::did_commit_navigation(CanonicalSessionHistoryEntry& ent
     if (is_top_level_traversable())
         previous_display_page = top_level_traversable().display_page();
 
-    // A document state holds its document while its entry is active.
-    if (m_active_session_history_entry->document_state != entry.document_state)
-        m_active_session_history_entry->document_state->document = nullptr;
+    // A document state holds its document while its entry is active, or while the back/forward cache keeps it.
+    if (m_active_session_history_entry->document_state != entry.document_state) {
+        auto& previous_state = *m_active_session_history_entry->document_state;
+        if (!previous_state.document || !previous_state.document->is_kept_for_back_forward() || previous_state.document == document)
+            previous_state.document = nullptr;
+    }
     entry.document_state->document = document;
     m_active_session_history_entry = entry;
+    // NB: An active document is the host's again, which keeps it for back/forward only once the user leaves it anew.
+    document->set_kept_for_back_forward(false);
 
     if (document != previous_document) {
         document->make_active();

@@ -5,6 +5,16 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Back/forward cache
+- Going **back or forward to a page of the same site** shows it at once, as it was left: the page is kept frozen in
+  memory instead of being loaded and built again, so its scroll position, form input and script state are still there.
+  It gets a `pageshow` event whose `persisted` is true, and the Navigation API sees the current history.
+- The cache keeps the **three pages left most recently** in each tab, each for **ten minutes** at most; older ones are
+  let go and load normally again.
+- A page is only kept when that is safe: a top-level page of the web that finished loading, has no frames, no `unload`
+  handler and no open WebSocket, and whose response did not say `Cache-Control: no-store`. Private windows keep
+  nothing. Going back to a page of another site loads it as before.
+
 ### Reading list
 - The reader view has a **"Zur Leseliste"** button that saves the article's text with the profile, so it can be read
   later **without a network connection**. A saved article shows "In der Leseliste ✓", and a click removes it again.

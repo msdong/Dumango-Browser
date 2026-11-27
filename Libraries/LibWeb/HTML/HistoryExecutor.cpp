@@ -467,6 +467,17 @@ void HistoryExecutor::run_ui_changing_navigable_history_job(CrossProcessId opera
         if (!pending_document && target_entry->document_state()->document_id() == navigable->active_document_id())
             changing_navigable_continuation->target_document = navigable->active_document();
 
+        // NB: Or the document the back/forward cache kept for targetEntry, which the UI process then did not ask to
+        //     populate.
+        if (!pending_document && !changing_navigable_continuation->target_document && !needs_population) {
+            if (auto document_id = target_entry->document_state()->document_id(); document_id.has_value()) {
+                if (auto cached_document = navigable->page().take_document_from_back_forward_cache(*document_id)) {
+                    cached_document->set_restored_from_back_forward_cache();
+                    changing_navigable_continuation->target_document = cached_document;
+                }
+            }
+        }
+
         // 4. If displayedEntry is targetEntry and targetEntry's document state's reload pending is false, then:
         // AD-HOC: A same-document push or replace is update-only too. Its document displays its entry already, or a
         //         newer one a synchronous navigation that jumped the queue pushed or replaced, which the continuation
@@ -812,9 +823,18 @@ void HistoryExecutor::unload_displayed_document_and_apply_ui_changing_navigable_
         GC::create_function(heap(), GC::captures(GC::Ref { *dequeued->continuation->displayed_document }, dequeued->continuation, dequeued->after_potential_unloads), [](auto& displayed_document, auto& continuation, auto& after_potential_unloads) {
             // FIXME: 1. If firePageSwapSteps is given, then run firePageSwapSteps.
 
+            // NB: A document that a push or traversal replaces with another document of this process may enter the
+            //     back/forward cache. One whose entry a reload or replace reuses, or whose window the new document
+            //     takes over, cannot come back.
+            auto navigation_type = continuation->navigation_type;
+            auto keeps_entry = navigation_type.has_value() && (*navigation_type == Bindings::NavigationType::Push || *navigation_type == Bindings::NavigationType::Traverse);
+            auto document_to_create = continuation->target_document_to_create;
+            if (keeps_entry && (continuation->target_document || document_to_create) && !(document_to_create && document_to_create->takes_over_window_of(displayed_document)))
+                displayed_document->set_may_enter_back_forward_cache();
+
             // 2. Unload document, passing along newDocument if it is not null.
             // AD-HOC: newDocument is created once document is unloaded.
-            if (auto document_to_create = continuation->target_document_to_create) {
+            if (document_to_create) {
                 if (document_to_create->takes_over_window_of(displayed_document))
                     displayed_document->set_window_is_taken_over_after_unload();
                 displayed_document->unload({}, &continuation->unload_of_replaced_document);

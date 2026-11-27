@@ -60,6 +60,7 @@
 #include <LibWeb/Painting/PaintFacts.h>
 #include <LibWeb/PictureInPicture/PictureInPictureController.h>
 #include <LibWeb/Platform/EventLoopPlugin.h>
+#include <LibWeb/Platform/Timer.h>
 #include <LibWeb/Selection/Selection.h>
 #include <LibWeb/Translation/DocumentTranslator.h>
 #include <LibWeb/WebIDL/Promise.h>
@@ -161,6 +162,9 @@ void Page::visit_edges(JS::Cell::Visitor& visitor)
     if (m_context_menu_request.has_value())
         visitor.visit(m_context_menu_request->target);
     visitor.visit(m_top_level_traversable);
+    for (auto const& entry : m_back_forward_cache)
+        visitor.visit(entry.document);
+    visitor.visit(m_back_forward_cache_timer);
     visitor.visit(m_navigables_being_destroyed);
     visitor.visit(m_history_executor);
     visitor.visit(m_picture_in_picture_controller);
@@ -2330,6 +2334,68 @@ void Page::set_content_blocking_policy(bool enabled, ReadonlySpan<String> disabl
     m_content_blocking_enabled = enabled;
     m_content_blocking_disabled_sites = move(sites);
     update_content_blocker_style_sheets();
+}
+
+void Page::keep_document_for_back_forward(DOM::Document& document)
+{
+    evict_expired_back_forward_cache_entries();
+    m_back_forward_cache.append({ document, MonotonicTime::now() });
+    while (m_back_forward_cache.size() > back_forward_cache_capacity)
+        evict_from_back_forward_cache(0);
+
+    client().page_did_keep_document_for_back_forward(document.id());
+
+    // NB: A kept document is let go once its time is up, which a timer checks while any is kept.
+    if (!m_back_forward_cache_timer) {
+        m_back_forward_cache_timer = Platform::Timer::create_repeating(heap(), AK::Duration::from_seconds(30), GC::create_function(heap(), GC::captures(*this), [](Page& self) {
+            self.evict_expired_back_forward_cache_entries();
+            if (self.m_back_forward_cache.is_empty())
+                self.m_back_forward_cache_timer->stop();
+        }));
+    }
+    if (!m_back_forward_cache_timer->is_active())
+        m_back_forward_cache_timer->start();
+}
+
+GC::Ptr<DOM::Document> Page::take_document_from_back_forward_cache(UniqueNodeID document_id)
+{
+    evict_expired_back_forward_cache_entries();
+    for (size_t i = 0; i < m_back_forward_cache.size(); ++i) {
+        if (m_back_forward_cache[i].document->unique_id() != document_id)
+            continue;
+        auto document = m_back_forward_cache[i].document;
+        m_back_forward_cache.remove(i);
+        return document;
+    }
+    return nullptr;
+}
+
+void Page::drop_document_from_back_forward_cache(HTML::CrossProcessId document_id)
+{
+    for (size_t i = 0; i < m_back_forward_cache.size(); ++i) {
+        if (m_back_forward_cache[i].document->id() == document_id) {
+            evict_from_back_forward_cache(i);
+            return;
+        }
+    }
+}
+
+void Page::evict_from_back_forward_cache(size_t index)
+{
+    auto document = m_back_forward_cache.take(index).document;
+    auto document_id = document->id();
+    if (!document->has_been_destroyed())
+        document->destroy();
+    client().page_did_evict_document_from_back_forward_cache(document_id);
+}
+
+void Page::evict_expired_back_forward_cache_entries()
+{
+    auto now = MonotonicTime::now();
+    for (size_t i = m_back_forward_cache.size(); i > 0; --i) {
+        if (now - m_back_forward_cache[i - 1].kept_at >= back_forward_cache_lifetime)
+            evict_from_back_forward_cache(i - 1);
+    }
 }
 
 Vector<GC::Root<DOM::Document>> Page::documents_in_active_window() const

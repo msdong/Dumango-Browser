@@ -1968,6 +1968,16 @@ void PageClient::page_did_request_remote_document_abort(Web::HTML::CrossProcessI
     client().async_request_navigable_document_abort(m_id, navigable_id);
 }
 
+void PageClient::page_did_keep_document_for_back_forward(Web::HTML::CrossProcessId document_id)
+{
+    client().async_did_keep_document_for_back_forward(m_id, document_id);
+}
+
+void PageClient::page_did_evict_document_from_back_forward_cache(Web::HTML::CrossProcessId document_id)
+{
+    client().async_did_evict_document_from_back_forward_cache(m_id, document_id);
+}
+
 void PageClient::page_did_request_remote_document_unfullscreen(Web::HTML::CrossProcessId navigable_id)
 {
     client().async_request_navigable_document_unfullscreen(m_id, navigable_id);

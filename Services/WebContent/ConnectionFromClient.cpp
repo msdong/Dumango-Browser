@@ -828,6 +828,13 @@ void ConnectionFromClient::continue_child_navigable_destruction(Web::PageId page
     Web::HTML::NavigableContainer::continue_destroying_the_child_navigable(*navigable);
 }
 
+// The UI process no longer has an entry for a document the back/forward cache kept, or never wants it shown again.
+void ConnectionFromClient::drop_document_from_back_forward_cache(Web::PageId page_id, Web::HTML::CrossProcessId document_id)
+{
+    if (auto page = this->page(page_id); page.has_value())
+        page->page().drop_document_from_back_forward_cache(document_id);
+}
+
 // https://html.spec.whatwg.org/multipage/document-lifecycle.html#abort-a-document-and-its-descendants
 void ConnectionFromClient::abort_navigable_document(Web::PageId page_id, Web::HTML::CrossProcessId navigable_id)
 {

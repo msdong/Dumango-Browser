@@ -1371,6 +1371,13 @@ public:
 
     void make_unsalvageable(Utf16View reason);
 
+    // The history step that unloads this document for another document of this process lets it enter the back/forward
+    // cache, if it is eligible once its unload handlers ran.
+    void set_may_enter_back_forward_cache() { m_may_enter_back_forward_cache = true; }
+    bool is_eligible_for_back_forward_cache() const;
+    void set_restored_from_back_forward_cache() { m_restored_from_back_forward_cache = true; }
+    void reactivate(NonnullRefPtr<HTML::SessionHistoryEntry> reactivated_entry, Optional<Vector<NonnullRefPtr<HTML::SessionHistoryEntry>>> const& navigable_entries);
+
     HTML::ListOfAvailableImages& list_of_available_images();
     HTML::ListOfAvailableImages const& list_of_available_images() const;
 
@@ -2209,6 +2216,9 @@ private:
 
     // https://html.spec.whatwg.org/multipage/browsing-the-web.html#concept-document-salvageable
     bool m_salvageable { true };
+    bool m_may_enter_back_forward_cache { false };
+    bool m_restored_from_back_forward_cache { false };
+    bool m_response_forbids_storing { false };
 
     bool m_window_is_taken_over_after_unload { false };
 
