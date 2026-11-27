@@ -39,6 +39,8 @@ void BookmarksPage::received_message(String const& name, JsonValue const& data)
         import_bookmarks(data);
     else if (name == "exportBookmarks"sv)
         export_bookmarks(data);
+    else if (name == "mergeDuplicates"sv)
+        merge_duplicates(data);
     else
         warnln("Received message from about:bookmarks for unrecognized interface: {}", name);
 }
@@ -118,6 +120,53 @@ void BookmarksPage::export_bookmarks(JsonValue const& data)
             Application::the().display_error_dialog(MUST(String::formatted("Lesezeichen konnten nicht exportiert werden: {}", result.error())));
     });
     dialog->open();
+}
+
+// Each group keeps one bookmark and removes the others, which lead to the same page. A kept bookmark without a title
+// takes the title of one that goes.
+void BookmarksPage::merge_duplicates(JsonValue const& data)
+{
+    if (!data.is_array())
+        return;
+
+    auto& store = Application::bookmark_store();
+    Vector<String> ids_to_remove;
+    Vector<String> kept_ids;
+
+    data.as_array().for_each([&](JsonValue const& group_value) {
+        if (!group_value.is_object())
+            return;
+        auto const& group = group_value.as_object();
+        auto keep_id = group.get_string("keep"sv);
+        auto remove_ids = group.get_array("remove"sv);
+        if (!keep_id.has_value() || !remove_ids.has_value())
+            return;
+
+        auto kept = store.find_item_by_id(*keep_id);
+        if (!kept.has_value() || !kept->is_bookmark())
+            return;
+        // A bookmark kept in one group never goes in another.
+        kept_ids.append(*keep_id);
+
+        Optional<String> title_to_take;
+        remove_ids->for_each([&](JsonValue const& id_value) {
+            if (!id_value.is_string() || id_value.as_string() == *keep_id)
+                return;
+            auto item = store.find_item_by_id(id_value.as_string());
+            if (!item.has_value() || !item->is_bookmark())
+                return;
+            if (!title_to_take.has_value() && item->bookmark().title.has_value() && !item->bookmark().title->is_empty())
+                title_to_take = item->bookmark().title;
+            ids_to_remove.append(id_value.as_string());
+        });
+
+        auto const& kept_bookmark = kept->bookmark();
+        if (title_to_take.has_value() && (!kept_bookmark.title.has_value() || kept_bookmark.title->is_empty()))
+            store.edit_bookmark(*keep_id, kept_bookmark.url, move(title_to_take));
+    });
+
+    ids_to_remove.remove_all_matching([&](auto const& id) { return kept_ids.contains_slow(id); });
+    store.remove_items(ids_to_remove);
 }
 
 void BookmarksPage::show_context_menu(JsonValue const& data)

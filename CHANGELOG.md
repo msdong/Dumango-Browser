@@ -5,6 +5,17 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Bookmarks
+- **Find duplicate bookmarks** in `about:bookmarks` (menu "…"): bookmarks that lead to the same page are grouped (a
+  `#fragment` does not make another page). For each page you pick the bookmark that stays, by default one with a title
+  and of those the oldest; the preview strikes through what goes, with folder and date for each. Merging removes the
+  others at once, and a kept bookmark without a title takes the title of one that goes.
+- **Drag and drop in the folder panel** of `about:bookmarks`: folders can be dragged into other folders or above and
+  below them. A folder cannot be dropped into one of its own folders.
+- The bookmarks menu panel opens faster with large collections: favicons are decoded only once their rows are shown,
+  and decoded favicons are reused the next time the panel opens.
+- A folder without a title reads "(ohne Titel)" in every list of `about:bookmarks`.
+
 ### Branding
 - Reworked logo: a fuller, wider mango with the typical mango tip, a soft shadow and a slimmer orbit, so it reads well
   from 16 px up. All app icons (Qt window icons, private window icon, about pages, freedesktop, macOS) are regenerated
@@ -45,6 +56,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - `SECURITY.md`, `CONTRIBUTING.md`, `ISSUES.md` and the code of conduct now describe Dumango Browser on Codeberg.
 
 ### Tests
+- A new test covers finding, previewing and merging duplicate bookmarks and dragging folders in the folder panel.
 - The MCP server test runs in CTest and checks that typed values stay out of the snapshot.
 - The content blocker test covers images inside `<picture>`.
 - The writing suggestion test predictions keep their original wording, which the renaming had changed.

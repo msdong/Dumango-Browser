@@ -27,6 +27,7 @@ private:
     void new_folder(JsonValue const&);
     void import_bookmarks(JsonValue const&);
     void export_bookmarks(JsonValue const&);
+    void merge_duplicates(JsonValue const&);
     void show_context_menu(JsonValue const&);
 };
 

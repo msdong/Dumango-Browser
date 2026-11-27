@@ -40,6 +40,7 @@ Dumango Browser ist **vollständig Open Source**. Der gesamte Quellcode, alle Re
 | 🛡️&nbsp;**Besserer&nbsp;Inhaltsblocker** | Blockierte Werbe-Einbettungen hinterlassen keine leeren Flächen mehr, ein Zähler in der Adressleiste zeigt blockierte Anfragen, Ausnahmen lassen sich von Hand eintragen. |
 | 🍪&nbsp;**Website&#8209;Daten&nbsp;löschen** | Cookies und Website-Speicher einer Website (inklusive Subdomains) mit einem Klick entfernen; Cookies einer Seite werden vorher aufgelistet. |
 | 🔖&nbsp;**Modernes&nbsp;Lesezeichen&#8209;Menü** | Durchsuchbare Baumansicht mit Favicons und aufklappbaren Ordnern statt verschachtelter Untermenüs. |
+| 🧹&nbsp;**Doppelte&nbsp;Lesezeichen** | Findet Lesezeichen, die zur selben Seite führen, zeigt vor dem Zusammenführen, welche bleiben und welche entfernt werden, und übernimmt fehlende Titel. Ordner lassen sich in der Lesezeichenverwaltung per Drag-and-drop verschieben. |
 | 🕘&nbsp;**Zuletzt&nbsp;geschlossen** | Die zehn zuletzt geschlossenen Tabs und Fenster direkt im Verlauf-Menü. |
 | 🖥️&nbsp;**Zertifikate&nbsp;im&nbsp;Heimnetz** | Gültige Zertifikate, die auf einen anderen Namen lauten (etwa ein NAS über seine lokale IP), lassen sich gezielt und nur bis zum Beenden vertrauen. |
 | 🇩🇪&nbsp;**Deutsche&nbsp;Oberfläche** | Menüs, Dialoge, Einstellungen und alle internen Seiten auf Deutsch. |
@@ -59,6 +60,10 @@ Dumango Browser ist **vollständig Open Source**. Der gesamte Quellcode, alle Re
 - `Cache.matchAll()` lehnt Promises korrekt in einer Task ab.
 - Lesezeichen-Import und -Export als HTML repariert.
 - Schnelleres Schließen von Fenstern mit vielen wiederhergestellten Tabs.
+- Absturz beim Verlassen des Vollbildmodus auf Seiten mit Inhalten anderer Websites behoben.
+- Screenreader Orca 51 (Fedora 45) wird vollständig unterstützt: Strukturnavigation und Vorlesen funktionieren wieder, auch Linktexte in Absätzen.
+- Der Werbeblocker blendet responsive Bilder (`<picture>`) nicht mehr fälschlich aus.
+- Strg+Klick im Lesezeichenmenü öffnet im Hintergrund-Tab; das Lesezeichenmenü öffnet auch bei großen Sammlungen schnell.
 
 Alle Änderungen im Detail stehen im [CHANGELOG](CHANGELOG.md).
 

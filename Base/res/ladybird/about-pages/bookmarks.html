@@ -54,6 +54,14 @@
                 background-color: var(--control-pressed);
             }
 
+            .folder-link {
+                position: relative;
+            }
+
+            .folder-link.dragging {
+                opacity: 0.35;
+            }
+
             .folder-link.drop-inside {
                 background-color: var(--information, rgba(10, 122, 255, 0.18));
             }
@@ -130,7 +138,9 @@
             }
 
             .row.drop-above::before,
-            .row.drop-below::before {
+            .row.drop-below::before,
+            .folder-link.drop-above::before,
+            .folder-link.drop-below::before {
                 content: "";
                 position: absolute;
                 left: 4px;
@@ -141,7 +151,9 @@
             }
 
             .row.drop-above::after,
-            .row.drop-below::after {
+            .row.drop-below::after,
+            .folder-link.drop-above::after,
+            .folder-link.drop-below::after {
                 content: "";
                 position: absolute;
                 left: 0;
@@ -153,19 +165,23 @@
                 background-color: var(--page);
             }
 
-            .row.drop-above::before {
+            .row.drop-above::before,
+            .folder-link.drop-above::before {
                 top: -1px;
             }
 
-            .row.drop-above::after {
+            .row.drop-above::after,
+            .folder-link.drop-above::after {
                 top: -4px;
             }
 
-            .row.drop-below::before {
+            .row.drop-below::before,
+            .folder-link.drop-below::before {
                 bottom: -1px;
             }
 
-            .row.drop-below::after {
+            .row.drop-below::after,
+            .folder-link.drop-below::after {
                 bottom: -4px;
             }
 
@@ -276,6 +292,98 @@
                 color: var(--body);
                 background-color: var(--information, rgba(10, 122, 255, 0.18));
             }
+
+            .duplicates-summary {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                gap: 12px;
+                margin: 0 0 16px;
+                padding: 12px 14px;
+                border-radius: 10px;
+                background-color: var(--control);
+            }
+
+            .duplicates-summary p {
+                flex: 1 1 260px;
+                margin: 0;
+                color: var(--body);
+            }
+
+            .duplicate-group {
+                margin: 0 0 14px;
+                padding: 6px;
+                border-radius: 10px;
+                box-shadow: inset 0 0 0 1px var(--separator-soft);
+            }
+
+            .duplicate-group h3 {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                margin: 4px 6px 6px;
+                font-size: 13px;
+                font-weight: 600;
+            }
+
+            .duplicate-group h3 .url {
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            .duplicate-group h3 .count {
+                flex-shrink: 0;
+                margin-left: auto;
+                color: var(--muted);
+                font-weight: 400;
+            }
+
+            .duplicate-entry {
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                min-height: 34px;
+                padding: 4px 10px;
+                border-radius: 6px;
+                cursor: pointer;
+            }
+
+            .duplicate-entry:hover {
+                background-color: var(--control);
+            }
+
+            .duplicate-entry input {
+                flex-shrink: 0;
+                margin: 0;
+            }
+
+            .duplicate-entry .entry-text {
+                display: flex;
+                flex-direction: column;
+                min-width: 0;
+            }
+
+            .duplicate-entry .entry-title,
+            .duplicate-entry .detail {
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            .duplicate-entry .outcome {
+                flex-shrink: 0;
+                margin-left: auto;
+                font-size: 12px;
+                color: var(--muted);
+            }
+
+            /* The preview: what goes away is struck through before anything is removed. */
+            .duplicate-entry.will-remove .entry-title {
+                color: var(--muted);
+                text-decoration: line-through;
+            }
         </style>
     </head>
     <body>
@@ -318,6 +426,7 @@
                     <div class="menu-dropdown hidden" id="menu-dropdown">
                         <button class="menu-item" id="import-button">Aus HTML importieren…</button>
                         <button class="menu-item" id="export-button">Als HTML exportieren…</button>
+                        <button class="menu-item" id="duplicates-button">Doppelte Lesezeichen finden…</button>
                     </div>
                 </div>
                 <input type="file" id="import-file" accept=".html,text/html" hidden />
@@ -337,6 +446,9 @@
             // The folder shown on the right, or null for the bookmarks bar itself.
             let CURRENT_FOLDER_ID = null;
             let DRAGGED_ITEM_ID = null;
+            let DRAGGED_ITEM_IS_FOLDER = false;
+            // The duplicates being reviewed, or null while bookmarks are shown.
+            let DUPLICATES = null;
             let SEARCH_QUERY = "";
 
             const foldersNav = document.getElementById("folders");
@@ -434,6 +546,7 @@
                 if (!DRAGGED_ITEM_ID || DRAGGED_ITEM_ID === targetFolderId) return;
                 ladybird.sendMessage("moveItem", { id: DRAGGED_ITEM_ID, index: targetIndex, targetFolderId });
                 DRAGGED_ITEM_ID = null;
+                DRAGGED_ITEM_IS_FOLDER = false;
             }
 
             function clearDropMarks() {
@@ -455,12 +568,14 @@
 
                 row.addEventListener("dragstart", event => {
                     DRAGGED_ITEM_ID = item.id;
+                    DRAGGED_ITEM_IS_FOLDER = item.type === "folder";
                     row.classList.add("dragging");
                     event.dataTransfer.effectAllowed = "move";
                     event.dataTransfer.setData("text/plain", item.id);
                 });
                 row.addEventListener("dragend", () => {
                     DRAGGED_ITEM_ID = null;
+                    DRAGGED_ITEM_IS_FOLDER = false;
                     row.classList.remove("dragging");
                     clearDropMarks();
                 });
@@ -481,7 +596,35 @@
                 });
             }
 
-            function renderFolderLink(folder, depth) {
+            // Whether the folder holds the item with the id, at any depth.
+            function folderContains(folder, id) {
+                for (const child of folder.children || []) {
+                    if (child.id === id) return true;
+                    if (child.type === "folder" && folderContains(child, id)) return true;
+                }
+                return false;
+            }
+
+            // A folder in the panel takes a dragged item inside itself. A folder other than the bookmarks bar is also
+            // dragged itself, and takes a dragged folder above or below itself, among the items of its parent.
+            function folderDropPosition(event, link, folder) {
+                if (!folder) return "inside";
+                const rect = link.getBoundingClientRect();
+                const ratio = (event.clientY - rect.top) / rect.height;
+                if (ratio > 0.25 && ratio < 0.75) return "inside";
+                if (!DRAGGED_ITEM_IS_FOLDER) return "inside";
+                return ratio < 0.5 ? "above" : "below";
+            }
+
+            function canDropOnFolder(folder) {
+                if (!DRAGGED_ITEM_ID || !folder) return !!DRAGGED_ITEM_ID;
+                if (folder.id === DRAGGED_ITEM_ID) return false;
+                // A folder cannot go into one of its own folders.
+                const dragged = findFolder(BOOKMARKS, DRAGGED_ITEM_ID);
+                return !dragged || !folderContains(dragged, folder.id);
+            }
+
+            function renderFolderLink(folder, depth, parentId, index) {
                 const id = folder ? folder.id : null;
                 const children = folder ? folder.children || [] : BOOKMARKS;
                 const link = createElement("a", { href: "#", className: "folder-link" });
@@ -494,33 +637,56 @@
                     }),
                     createElement("span", { className: "count", textContent: String(children.length) })
                 );
-                if (!SEARCH_QUERY && id === CURRENT_FOLDER_ID) link.setAttribute("aria-current", "page");
+                if (!SEARCH_QUERY && !DUPLICATES && id === CURRENT_FOLDER_ID) link.setAttribute("aria-current", "page");
 
                 link.addEventListener("click", event => {
                     event.preventDefault();
                     CURRENT_FOLDER_ID = id;
+                    DUPLICATES = null;
                     searchInput.value = "";
                     SEARCH_QUERY = "";
                     render();
                 });
+
+                if (folder && !SEARCH_QUERY) {
+                    link.draggable = true;
+                    link.addEventListener("dragstart", event => {
+                        DRAGGED_ITEM_ID = folder.id;
+                        DRAGGED_ITEM_IS_FOLDER = true;
+                        link.classList.add("dragging");
+                        event.dataTransfer.effectAllowed = "move";
+                        event.dataTransfer.setData("text/plain", folder.id);
+                    });
+                    link.addEventListener("dragend", () => {
+                        DRAGGED_ITEM_ID = null;
+                        DRAGGED_ITEM_IS_FOLDER = false;
+                        link.classList.remove("dragging");
+                        clearDropMarks();
+                    });
+                }
+
                 link.addEventListener("dragover", event => {
-                    if (!DRAGGED_ITEM_ID) return;
+                    if (!canDropOnFolder(folder)) return;
                     event.preventDefault();
+                    event.dataTransfer.dropEffect = "move";
                     clearDropMarks();
-                    link.classList.add("drop-inside");
+                    link.classList.add(`drop-${folderDropPosition(event, link, folder)}`);
                 });
-                link.addEventListener("dragleave", () => link.classList.remove("drop-inside"));
+                link.addEventListener("dragleave", () => link.classList.remove("drop-inside", "drop-above", "drop-below"));
                 link.addEventListener("drop", event => {
+                    if (!canDropOnFolder(folder)) return;
                     event.preventDefault();
                     clearDropMarks();
-                    moveDraggedItem(id, children.length);
+                    const position = folderDropPosition(event, link, folder);
+                    if (position === "inside") moveDraggedItem(id, children.length);
+                    else moveDraggedItem(parentId, position === "above" ? index : index + 1);
                 });
-                if (folder) link.addEventListener("contextmenu", event => showContextMenu(event, folder, null));
+                if (folder) link.addEventListener("contextmenu", event => showContextMenu(event, folder, parentId));
                 foldersNav.append(link);
 
-                for (const child of children) {
-                    if (child.type === "folder") renderFolderLink(child, depth + 1);
-                }
+                children.forEach((child, childIndex) => {
+                    if (child.type === "folder") renderFolderLink(child, depth + 1, id, childIndex);
+                });
             }
 
             function renderRow(item, parentId, index) {
@@ -530,7 +696,7 @@
                 if (item.type === "folder") {
                     row.append(createElement("span", { className: "favicon", innerHTML: FOLDER_SVG }));
                     const title = createElement("a", { href: "#", className: "title", draggable: false });
-                    title.append(...highlightText(item.title || "(no title)", SEARCH_QUERY));
+                    title.append(...highlightText(item.title || "(ohne Titel)", SEARCH_QUERY));
                     title.addEventListener("click", event => {
                         event.preventDefault();
                         CURRENT_FOLDER_ID = item.id;
@@ -567,11 +733,154 @@
                 rowsContainer.append(row);
             }
 
+            // Bookmarks are duplicates when they lead to the same page: the fragment does not count, as it only scrolls.
+            function duplicateKey(url) {
+                try {
+                    const parsed = new URL(url);
+                    parsed.hash = "";
+                    return parsed.href;
+                } catch {
+                    return url || "";
+                }
+            }
+
+            function collectBookmarks(items, path, result) {
+                for (const item of items) {
+                    if (item.type === "bookmark") result.push({ item, path });
+                    else if (item.type === "folder")
+                        collectBookmarks(item.children || [], [...path, item.title || "(ohne Titel)"], result);
+                }
+                return result;
+            }
+
+            // The bookmark that stays by default: one with a title before one without, then the oldest.
+            function preferredEntry(entries) {
+                return entries.reduce((best, entry) => {
+                    const bestHasTitle = !!best.item.title;
+                    const entryHasTitle = !!entry.item.title;
+                    if (entryHasTitle !== bestHasTitle) return entryHasTitle ? entry : best;
+                    return (entry.item.dateAdded || 0) < (best.item.dateAdded || 0) ? entry : best;
+                });
+            }
+
+            // Keeps the choices made so far where their bookmark is still there.
+            function findDuplicates(previousChoices = new Map()) {
+                const groups = new Map();
+                for (const entry of collectBookmarks(BOOKMARKS, ["Lesezeichenleiste"], [])) {
+                    const key = duplicateKey(entry.item.url);
+                    if (!groups.has(key)) groups.set(key, []);
+                    groups.get(key).push(entry);
+                }
+                const result = [];
+                for (const [key, entries] of groups) {
+                    if (entries.length < 2) continue;
+                    const previous = previousChoices.get(key);
+                    const keep = entries.some(entry => entry.item.id === previous) ? previous : preferredEntry(entries).item.id;
+                    result.push({ key, entries, keep });
+                }
+                return result;
+            }
+
+            function formatDate(milliseconds) {
+                if (!milliseconds) return "";
+                return new Date(milliseconds).toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" });
+            }
+
+            function removedDuplicateCount() {
+                return DUPLICATES.reduce((count, group) => count + group.entries.length - 1, 0);
+            }
+
+            function renderDuplicates() {
+                folderTitle.textContent = "Doppelte Lesezeichen";
+
+                if (DUPLICATES.length === 0) {
+                    const back = createElement("button", { className: "secondary-button", textContent: "Zurück" });
+                    back.addEventListener("click", () => {
+                        DUPLICATES = null;
+                        render();
+                    });
+                    rowsContainer.append(
+                        createElement("div", { className: "empty", textContent: "Keine doppelten Lesezeichen gefunden." }),
+                        createElement("div", { className: "empty" }, [back])
+                    );
+                    return;
+                }
+
+                const removed = removedDuplicateCount();
+                const summaryText = createElement("p", {
+                    textContent:
+                        `${DUPLICATES.length === 1 ? "1 Adresse ist" : `${DUPLICATES.length} Adressen sind`} mehrfach gespeichert. ` +
+                        "Wähle je Adresse das Lesezeichen, das bleibt. " +
+                        `${removed === 1 ? "Das andere wird" : `Die anderen ${removed} werden`} entfernt; ` +
+                        "fehlt dem bleibenden ein Titel, übernimmt es den eines entfernten.",
+                });
+                const merge = createElement("button", { className: "primary-button", textContent: "Zusammenführen" });
+                merge.id = "merge-duplicates";
+                merge.addEventListener("click", () => {
+                    const groups = DUPLICATES.map(group => ({
+                        keep: group.keep,
+                        remove: group.entries.map(entry => entry.item.id).filter(id => id !== group.keep),
+                    }));
+                    const count = removedDuplicateCount();
+                    DUPLICATES = null;
+                    ladybird.sendMessage("mergeDuplicates", groups);
+                    showImportStatus(count === 1 ? "1 doppeltes Lesezeichen entfernt." : `${count} doppelte Lesezeichen entfernt.`);
+                    render();
+                });
+                const cancel = createElement("button", { className: "secondary-button", textContent: "Abbrechen" });
+                cancel.addEventListener("click", () => {
+                    DUPLICATES = null;
+                    render();
+                });
+                rowsContainer.append(createElement("div", { className: "duplicates-summary" }, [summaryText, cancel, merge]));
+
+                DUPLICATES.forEach((group, groupIndex) => {
+                    const heading = createElement("h3");
+                    const favicon = createElement("span", { className: "favicon" });
+                    const withFavicon = group.entries.find(entry => entry.item.favicon);
+                    if (withFavicon)
+                        favicon.append(createElement("img", { src: `data:image/png;base64,${withFavicon.item.favicon}`, alt: "" }));
+                    else favicon.innerHTML = GLOBE_SVG;
+                    heading.append(
+                        favicon,
+                        createElement("span", { className: "url", textContent: displayUrl(group.key) }),
+                        createElement("span", { className: "count", textContent: `${group.entries.length}×` })
+                    );
+                    const section = createElement("section", { className: "duplicate-group" }, [heading]);
+                    section.setAttribute("aria-label", displayUrl(group.key));
+
+                    for (const entry of group.entries) {
+                        const kept = entry.item.id === group.keep;
+                        const radio = createElement("input", { type: "radio", name: `duplicate-${groupIndex}`, checked: kept });
+                        radio.value = entry.item.id;
+                        radio.addEventListener("change", () => {
+                            group.keep = entry.item.id;
+                            render();
+                        });
+                        const details = [entry.path.join(" › ")];
+                        if (entry.item.dateAdded) details.push(`hinzugefügt am ${formatDate(entry.item.dateAdded)}`);
+                        const text = createElement("span", { className: "entry-text" }, [
+                            createElement("span", { className: "entry-title", textContent: entry.item.title || entry.item.url }),
+                            createElement("span", { className: "detail", textContent: details.join(" · ") }),
+                        ]);
+                        const outcome = createElement("span", { className: "outcome", textContent: kept ? "Bleibt" : "Wird entfernt" });
+                        const label = createElement("label", { className: `duplicate-entry${kept ? "" : " will-remove"}` }, [radio, text, outcome]);
+                        section.append(label);
+                    }
+                    rowsContainer.append(section);
+                });
+            }
+
             function render() {
                 for (const link of foldersNav.querySelectorAll(".folder-link")) link.remove();
-                renderFolderLink(null, 0);
+                renderFolderLink(null, 0, null, 0);
 
                 rowsContainer.replaceChildren();
+
+                if (DUPLICATES) {
+                    renderDuplicates();
+                    return;
+                }
 
                 if (SEARCH_QUERY) {
                     folderTitle.textContent = "Suchergebnisse";
@@ -633,6 +942,8 @@
             document.addEventListener("WebUIMessage", event => {
                 if (event.detail.name === "loadBookmarks") {
                     BOOKMARKS = event.detail.data;
+                    // Bookmarks changed elsewhere while duplicates are reviewed show up in the review right away.
+                    if (DUPLICATES) DUPLICATES = findDuplicates(new Map(DUPLICATES.map(group => [group.key, group.keep])));
                     render();
                 }
             });
@@ -828,7 +1139,17 @@
 
             searchInput.addEventListener("input", () => {
                 SEARCH_QUERY = searchInput.value.trim();
+                DUPLICATES = null;
                 renderTree();
+            });
+
+            document.getElementById("duplicates-button").addEventListener("click", () => {
+                closeMenu();
+                searchInput.value = "";
+                SEARCH_QUERY = "";
+                importStatus.hidden = true;
+                DUPLICATES = findDuplicates();
+                render();
             });
 
             exportButton.addEventListener("click", () => {

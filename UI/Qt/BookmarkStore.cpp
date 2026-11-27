@@ -365,6 +365,23 @@ void BookmarkStore::remove_item(StringView id)
     }
 }
 
+// Removes the items at once, so they are written and announced once rather than once each.
+void BookmarkStore::remove_items(ReadonlySpan<String> ids)
+{
+    bool removed_any = false;
+    for (auto const& id : ids) {
+        auto containing_item_list = find_containing_item_list(id);
+        if (!containing_item_list.has_value())
+            continue;
+        removed_any |= containing_item_list->remove_all_matching([&](auto const& item) { return item.id == id; });
+    }
+
+    if (removed_any) {
+        persist_bookmarks();
+        notify_observers();
+    }
+}
+
 static bool is_descendant_of(BookmarkItem const& ancestor, StringView descendant_id)
 {
     if (!ancestor.is_folder())

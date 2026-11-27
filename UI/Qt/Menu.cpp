@@ -20,8 +20,10 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QByteArray>
 #include <QEvent>
 #include <QGuiApplication>
+#include <QHash>
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QMouseEvent>
@@ -417,6 +419,7 @@ public:
     static constexpr int PARENT_ROLE = Qt::UserRole + 4;
     static constexpr int ACTION_ROLE = Qt::UserRole + 5;
     static constexpr int SEARCH_ROLE = Qt::UserRole + 6;
+    static constexpr int FAVICON_LOADED_ROLE = Qt::UserRole + 7;
 
     explicit BookmarksPanel(QWidget* parent, Span<Menu::MenuItem> items)
         : QWidget(parent)
@@ -456,8 +459,10 @@ public:
         m_empty->hide();
         layout->addWidget(m_empty);
 
+        m_globe_icon = create_chrome_icon(ChromeIcon::Globe, palette());
         int rows = 0;
         add_items(nullptr, items, {}, rows);
+        load_favicons_of(m_tree->invisibleRootItem());
 
         auto const* screen = QGuiApplication::primaryScreen();
         int max_height = screen ? static_cast<int>(screen->availableGeometry().height() * 0.6) : 480;
@@ -471,6 +476,7 @@ public:
             // NB: Ctrl+click opens the bookmark in a background tab, like a middle click.
             activate(item, QGuiApplication::keyboardModifiers());
         });
+        QObject::connect(m_tree, &QTreeWidget::itemExpanded, this, [this](QTreeWidgetItem* item) { load_favicons_of(item); });
         QObject::connect(m_tree, &QTreeWidget::customContextMenuRequested, this, [this](QPoint const& position) {
             show_context_menu(m_tree->itemAt(position), m_tree->viewport()->mapToGlobal(position));
         });
@@ -576,10 +582,9 @@ private:
                         auto url = qstring_from_ak_string(action->tooltip());
                         item->setToolTip(0, url);
                         item->setData(0, SEARCH_ROLE, item->text(0) + QLatin1Char(' ') + url);
-                        if (auto icon = action->png_icon(); icon.has_value())
-                            item->setIcon(0, favicon_from_png(icon->bytes(), 16));
-                        else
-                            item->setIcon(0, create_chrome_icon(ChromeIcon::Globe, palette()));
+                        // NB: A favicon is decoded once its row is shown (see load_favicons_of), so a large collection
+                        //     opens without decoding every icon it holds first.
+                        item->setIcon(0, m_globe_icon);
                     } else {
                         // "Alle in Tabs öffnen" and the placeholder of an empty folder.
                         item->setData(0, SEARCH_ROLE, QString());
@@ -614,6 +619,48 @@ private:
         }
     }
 
+    // Decoded favicons, kept while the browser runs, so reopening the panel draws them without decoding them again.
+    static QHash<QByteArray, QIcon>& favicon_cache()
+    {
+        static QHash<QByteArray, QIcon> cache;
+        return cache;
+    }
+
+    static constexpr qsizetype FAVICON_CACHE_LIMIT = 4096;
+
+    QIcon favicon_for(ReadonlyBytes png)
+    {
+        auto& cache = favicon_cache();
+        auto key = QByteArray::fromRawData(reinterpret_cast<char const*>(png.data()), static_cast<qsizetype>(png.size()));
+        if (auto it = cache.constFind(key); it != cache.constEnd())
+            return *it;
+        if (cache.size() >= FAVICON_CACHE_LIMIT)
+            cache.clear();
+        auto icon = favicon_from_png(png, 16);
+        // NB: The key is copied, as the bytes it was looked up with belong to the menu.
+        cache.insert(QByteArray(key.constData(), key.size()), icon);
+        return icon;
+    }
+
+    void load_favicon(QTreeWidgetItem* item)
+    {
+        if (item->data(0, FAVICON_LOADED_ROLE).toBool() || item->data(0, TYPE_ROLE).toString() != "bookmark")
+            return;
+        item->setData(0, FAVICON_LOADED_ROLE, true);
+        auto index = item->data(0, ACTION_ROLE).toInt();
+        if (index < 0 || static_cast<size_t>(index) >= m_actions.size())
+            return;
+        if (auto png = m_actions[index]->png_icon(); png.has_value() && !png->is_empty())
+            item->setIcon(0, favicon_for(png->bytes()));
+    }
+
+    // The rows directly below the item are the ones that become visible when it is shown or expanded.
+    void load_favicons_of(QTreeWidgetItem* parent)
+    {
+        for (int i = 0; i < parent->childCount(); ++i)
+            load_favicon(parent->child(i));
+    }
+
     bool item_matches(QTreeWidgetItem* item, QString const& needle) const
     {
         auto haystack = item->data(0, SEARCH_ROLE).toString();
@@ -641,6 +688,8 @@ private:
         }
         bool show = visible || child_visible;
         item->setHidden(!show);
+        if (show)
+            load_favicon(item);
         if (is_folder && show)
             item->setExpanded(true);
         return show;
@@ -800,6 +849,7 @@ private:
                           .arg(rgba(field), rgba(selected.lighter(130)), rgba(hover), rgba(selected), rgba(text), rgba(muted), rgba(hover), rgba(muted)));
     }
 
+    QIcon m_globe_icon;
     QLineEdit* m_search { nullptr };
     QTreeWidget* m_tree { nullptr };
     QLabel* m_empty { nullptr };
