@@ -100,6 +100,7 @@ set(TEST_SOURCES
     TestNotificationFreedesktopArguments.cpp
     TestNowPlayingInfo.cpp
     TestOmnibox.cpp
+    TestPasskeyStore.cpp
     TestPermissionManager.cpp
     TestPictureInPictureWindow.cpp
     TestPlatformFeatures.cpp

@@ -3,6 +3,7 @@ add_cxx_compile_options(-Wvla)
 set(SOURCES
     OpenSSL.cpp
     Authentication/HMAC.cpp
+    Cipher/AESGCM.cpp
     Curves/EdwardsCurve.cpp
     Hash/Hash.cpp
     PK/EC.cpp

@@ -5,6 +5,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Passkeys (in progress)
+- The browser's own **passkey store** for each profile: passkeys are kept in `Passkeys.json` in the profile's data
+  folder, each private key sealed with AES-256-GCM under a key in a file only the user can read (`Passkeys.key`). It
+  creates P-256 key pairs, signs with ECDSA over SHA-256 and writes the WebAuthn formats (authenticator data, COSE key,
+  attestation object of the format "none"). Sites cannot use it yet; `navigator.credentials` follows.
+
 ### Back/forward cache
 - Going **back or forward to a page of the same site** shows it at once, as it was left: the page is kept frozen in
   memory instead of being loaded and built again, so its scroll position, form input and script state are still there.

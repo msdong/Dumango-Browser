@@ -12,6 +12,7 @@
 #include <openssl/ec.h>
 #include <openssl/evp.h>
 #include <openssl/param_build.h>
+#include <openssl/x509.h>
 
 namespace Crypto::PK {
 
@@ -90,6 +91,50 @@ ErrorOr<bool> ecdsa_verify(ReadonlyBytes x, ReadonlyBytes y, ReadonlyBytes diges
         return false;
     OPENSSL_TRY(result);
     VERIFY_NOT_REACHED();
+}
+
+ErrorOr<ECKeyPair> ecdsa_p256_generate_key_pair()
+{
+    auto key = TRY(OpenSSL_PKEY::wrap(EVP_EC_gen("P-256")));
+
+    BIGNUM* x_value = nullptr;
+    BIGNUM* y_value = nullptr;
+    ScopeGuard const free_coordinates = [&] {
+        BN_free(x_value);
+        BN_free(y_value);
+    };
+    OPENSSL_TRY(EVP_PKEY_get_bn_param(key.ptr(), OSSL_PKEY_PARAM_EC_PUB_X, &x_value));
+    OPENSSL_TRY(EVP_PKEY_get_bn_param(key.ptr(), OSSL_PKEY_PARAM_EC_PUB_Y, &y_value));
+
+    ECKeyPair pair;
+    pair.x = TRY(ByteBuffer::create_zeroed(32));
+    pair.y = TRY(ByteBuffer::create_zeroed(32));
+    if (BN_bn2binpad(x_value, pair.x.data(), 32) != 32 || BN_bn2binpad(y_value, pair.y.data(), 32) != 32)
+        return Error::from_string_literal("Failed to export the EC public key");
+
+    u8* der = nullptr;
+    ScopeGuard const free_der = [&] { OPENSSL_free(der); };
+    auto der_size = i2d_PrivateKey(key.ptr(), &der);
+    if (der_size <= 0)
+        return Error::from_string_literal("Failed to export the EC private key");
+    pair.private_key_der = TRY(ByteBuffer::copy(der, der_size));
+    OPENSSL_cleanse(der, der_size);
+    return pair;
+}
+
+ErrorOr<ByteBuffer> ecdsa_p256_sign(ReadonlyBytes private_key_der, ReadonlyBytes message)
+{
+    auto const* der = private_key_der.data();
+    auto key = TRY(OpenSSL_PKEY::wrap(d2i_AutoPrivateKey(nullptr, &der, static_cast<long>(private_key_der.size()))));
+
+    auto ctx = TRY(OpenSSL_MD_CTX::wrap(EVP_MD_CTX_new()));
+    OPENSSL_TRY(EVP_DigestSignInit(ctx.ptr(), nullptr, EVP_sha256(), nullptr, key.ptr()));
+    size_t signature_size = 0;
+    OPENSSL_TRY(EVP_DigestSign(ctx.ptr(), nullptr, &signature_size, message.data(), message.size()));
+    auto signature = TRY(ByteBuffer::create_uninitialized(signature_size));
+    OPENSSL_TRY(EVP_DigestSign(ctx.ptr(), signature.data(), &signature_size, message.data(), message.size()));
+    signature.resize(signature_size);
+    return signature;
 }
 
 }
