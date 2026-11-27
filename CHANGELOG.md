@@ -5,6 +5,13 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Branding
+- Reworked logo: a fuller, wider mango with the typical mango tip, a soft shadow and a slimmer orbit, so it reads well
+  from 16 px up. All app icons (Qt window icons, private window icon, about pages, freedesktop, macOS) are regenerated
+  from it.
+- The desktop entry has German names, a description and useful search keywords; the "New Window" action reads
+  "Neues Fenster".
+
 ### Fixes
 - Fixed a WebContent crash when leaving fullscreen while the tab's top-level page lives in another process (site
   isolation). Leaving fullscreen now reaches every process of the tab, so a fullscreen cross-site iframe exits too.

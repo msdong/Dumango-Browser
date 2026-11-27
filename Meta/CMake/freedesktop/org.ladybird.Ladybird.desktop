@@ -1,16 +1,20 @@
 [Desktop Entry]
 Name=Dumango Browser
 GenericName=Web Browser
+GenericName[de]=Webbrowser
 GenericName[eo]=Retumilo
 GenericName[fr]=Navigateur Web
 GenericName[ru]=Веб-браузер
 GenericName[sv]=Webbläsare
+Comment=Modern, fully open source web browser
+Comment[de]=Moderner, vollständig quelloffener Webbrowser
 Exec=Ladybird %U
 Icon=org.ladybird.Ladybird
 DBusActivatable=false
 Type=Application
 Categories=Network;WebBrowser;
-Keywords=Qt;KDE;
+Keywords=Internet;Web;Browser;Dumango;
+Keywords[de]=Internet;Web;Browser;Dumango;Surfen;
 StartupNotify=false
 MimeType=text/html;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
 Actions=new-window;
@@ -18,6 +22,7 @@ X-Purism-FormFactor=Workstation;
 
 [Desktop Action new-window]
 Name=New Window
+Name[de]=Neues Fenster
 Name[eo]=Nova fenestro
 Name[fr]=Nouvelle Fenêtre
 Name[ru]=Новое окно
