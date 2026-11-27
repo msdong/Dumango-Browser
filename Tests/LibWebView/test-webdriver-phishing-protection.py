@@ -8,13 +8,17 @@
 # the user goes back to safety, or opens the page anyway until the browser quits. Other pages load as before.
 
 import argparse
+import base64
+import hashlib
 import http.server
 import json
+import os
 import runpy
 import subprocess
 import tempfile
 import threading
 import time
+import urllib.parse
 
 from pathlib import Path
 
@@ -23,6 +27,22 @@ helpers = runpy.run_path(str(Path(__file__).with_name("test-webdriver-delete-ses
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
+        # A stand-in for the hashes.search method of Google Safe Browsing, which knows /evil/ of localhost.
+        if self.path.startswith("/v5/hashes:search"):
+            query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            evil = hashlib.sha256(b"localhost/evil/").digest()
+            Handler.asked_prefixes.extend(query.get("hashPrefixes", []))
+            full_hashes = []
+            if base64.b64encode(evil[:4]).decode() in query.get("hashPrefixes", []):
+                full_hashes.append({"fullHash": base64.b64encode(evil).decode(), "fullHashDetails": [{"threatType": "SOCIAL_ENGINEERING"}]})
+            body = json.dumps({"fullHashes": full_hashes, "cacheDuration": "300s"}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
         title = "Phish" if self.path.startswith("/phish") else "Harmless"
         body = f"<!DOCTYPE html><title>{title}</title><p>{title}</p>".encode()
         self.send_response(200)
@@ -33,6 +53,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def log_message(self, *args):
         pass
+
+    asked_prefixes = []
 
 
 def run_test(webdriver_binary):
@@ -51,7 +73,8 @@ def run_test(webdriver_binary):
         # A host the user reported before is blocked as well.
         (lists / "State.json").write_text(json.dumps({"enabled": True, "reportedHosts": ["127.0.0.1"]}))
 
-        process, port = helpers["launch_webdriver"](webdriver_binary, "--headless", "--profile-path", directory)
+        environment = dict(os.environ, LADYBIRD_GOOGLE_SAFE_BROWSING_ENDPOINT=f"http://127.0.0.1:{server.server_address[1]}/v5/hashes:search")
+        process, port = helpers["launch_webdriver"](webdriver_binary, "--headless", "--profile-path", directory, env=environment)
         session = None
         try:
             session = helpers["create_session"](port)
@@ -115,6 +138,16 @@ def run_test(webdriver_binary):
             wait_for(lambda: json.loads((lists / "State.json").read_text())["reportedHosts"] == [], "the report to be taken back")
             call("POST", "url", {"url": reported})
             assert call("GET", "title") == "Harmless"
+
+            # With a key, Google Safe Browsing is asked about 4-byte prefixes only, and its answer blocks the page.
+            call("POST", "url", {"url": "about:settings#privacy"})
+            wait_for(lambda: script("return !!document.getElementById('google-safe-browsing-key');"), "the settings")
+            script("ladybird.sendMessage('setGoogleSafeBrowsingKey', 'test-key');")
+            wait_for(lambda: script("return document.getElementById('google-safe-browsing-key').placeholder;") == "Schlüssel gespeichert", "the key")
+            call("POST", "url", {"url": f"{origin}/evil/page.html"})
+            wait_for(lambda: call("GET", "url") == "about:phishing", "the warning from Google Safe Browsing")
+            wait_for(lambda: "Google Safe Browsing" in script("return document.getElementById('source')?.textContent ?? '';"), "the source")
+            assert Handler.asked_prefixes and all(len(base64.b64decode(prefix)) == 4 for prefix in Handler.asked_prefixes), Handler.asked_prefixes
 
             print("PASS: listed pages are blocked with a warning, and can be opened anyway")
         finally:

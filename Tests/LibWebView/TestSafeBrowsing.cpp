@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/Time.h>
+#include <LibCore/File.h>
 #include <LibTest/TestCase.h>
 #include <LibURL/Parser.h>
 #include <LibWebView/SafeBrowsing.h>
@@ -67,4 +69,35 @@ TEST_CASE(reported_hosts_are_blocked_and_pages_can_be_opened_anyway)
     safe_browsing.allow_until_quit(url);
     EXPECT(!safe_browsing.check(url).has_value());
     EXPECT(safe_browsing.check(parse_url("https://phish.example/other"sv)).has_value());
+}
+
+TEST_CASE(a_feed_of_hosts_blocks_every_page_of_its_hosts)
+{
+    WebView::SafeBrowsing safe_browsing;
+    safe_browsing.set_feed_contents("phishingdatabase"sv, "phish-bank.example\n198.51.100.23\n"sv);
+    EXPECT_EQ(safe_browsing.listed_count(), 2uz);
+
+    auto match = safe_browsing.check(parse_url("https://phish-bank.example/login?next=/account"sv));
+    EXPECT(match.has_value() && match->threat == WebView::SafeBrowsingThreat::Phishing);
+    EXPECT(safe_browsing.check(parse_url("https://secure.phish-bank.example/"sv)).has_value());
+    EXPECT(safe_browsing.check(parse_url("http://198.51.100.23/x.html"sv)).has_value());
+    EXPECT(!safe_browsing.check(parse_url("https://bank.example/"sv)).has_value());
+}
+
+// Loads a downloaded feed and says how long it took, as on a developer's machine:
+// DUMANGO_SAFE_BROWSING_FEED=path/to/phishing-domains-ACTIVE.txt TestLibWebView
+TEST_CASE(a_large_host_feed_loads_quickly)
+{
+    auto path = getenv("DUMANGO_SAFE_BROWSING_FEED");
+    if (!path)
+        return;
+    auto file = MUST(Core::File::open(StringView { path, strlen(path) }, Core::File::OpenMode::Read));
+    auto contents = MUST(file->read_until_eof());
+
+    WebView::SafeBrowsing safe_browsing;
+    auto start = MonotonicTime::now();
+    safe_browsing.set_feed_contents("phishingdatabase"sv, StringView { contents.bytes() });
+    auto elapsed = MonotonicTime::now() - start;
+    outln("Loaded {} hosts in {} ms", safe_browsing.listed_count(), elapsed.to_milliseconds());
+    EXPECT(safe_browsing.listed_count() > 0);
 }

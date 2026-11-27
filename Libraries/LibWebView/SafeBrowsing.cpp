@@ -12,9 +12,23 @@
 namespace WebView {
 
 static constexpr auto feed_list = to_array<SafeBrowsingFeed>({
-    { "urlhaus"sv, "URLhaus (abuse.ch)"sv, "https://urlhaus.abuse.ch/downloads/text_online/"sv, SafeBrowsingThreat::Malware },
-    { "openphish"sv, "OpenPhish Community"sv, "https://openphish.com/feed.txt"sv, SafeBrowsingThreat::Phishing },
+    // NB: abuse.ch hands out URLhaus itself only with a personal key; malware-filter publishes its online domains freely.
+    { "urlhaus"sv, "URLhaus (malware-filter)"sv, "https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-domains-online.txt"sv, SafeBrowsingThreat::Malware, SafeBrowsingFeed::Format::Hosts },
+    { "openphish"sv, "OpenPhish Community"sv, "https://raw.githubusercontent.com/openphish/public_feed/refs/heads/main/feed.txt"sv, SafeBrowsingThreat::Phishing },
+    { "phishingdatabase"sv, "Phishing.Database"sv, "https://raw.githubusercontent.com/Phishing-Database/Phishing.Database/master/phishing-domains-ACTIVE.txt"sv, SafeBrowsingThreat::Phishing, SafeBrowsingFeed::Format::Hosts },
 });
+
+// FNV-1a with 64 bits: fast enough for lists of hundreds of thousands of entries at startup, and wide enough that a
+// false match is as good as impossible.
+u64 SafeBrowsing::expression_hash(StringView expression)
+{
+    u64 hash = 0xcbf29ce484222325;
+    for (auto byte : expression.bytes()) {
+        hash ^= byte;
+        hash *= 0x100000001b3;
+    }
+    return hash;
+}
 
 ReadonlySpan<SafeBrowsingFeed> SafeBrowsing::feeds()
 {
@@ -119,11 +133,30 @@ void SafeBrowsing::set_feed_contents(StringView identifier, StringView text)
         line = line.trim_whitespace();
         if (line.is_empty() || line.starts_with('#'))
             return;
-        auto url = URL::Parser::basic_parse(line);
-        if (!url.has_value())
-            return;
-        if (auto expression = canonical_expression(*url); expression.has_value())
-            entries.expressions.set(expression.release_value());
+
+        Optional<String> expression;
+        if (feed->format == SafeBrowsingFeed::Format::Hosts) {
+            // NB: A host list is read as it is, as parsing hundreds of thousands of URLs would slow the start down. Hosts
+            //     are compared in lowercase without a trailing dot.
+            // NB: A line that is a whole URL stands for its host.
+            if (line.contains('/')) {
+                auto url = URL::Parser::basic_parse(line.contains("://"sv) ? line : MUST(String::formatted("http://{}", line)));
+                if (auto host = url.has_value() ? canonical_host(*url) : Optional<String> {}; host.has_value())
+                    expression = MUST(String::formatted("{}/", *host));
+            } else {
+                auto host = line.trim("."sv, TrimMode::Right);
+                if (host.is_empty() || host.contains(' '))
+                    return;
+                expression = MUST(String::formatted("{}/", host.to_ascii_lowercase_string()));
+            }
+        } else {
+            // NB: Some feeds leave out the scheme, which matters not, as no expression has one.
+            auto url = line.contains("://"sv) ? URL::Parser::basic_parse(line) : URL::Parser::basic_parse(MUST(String::formatted("http://{}", line)));
+            if (url.has_value())
+                expression = canonical_expression(*url);
+        }
+        if (expression.has_value())
+            entries.expressions.set(expression_hash(*expression));
     });
     m_feeds.set(feed->identifier, move(entries));
 }
@@ -149,8 +182,9 @@ Optional<SafeBrowsingMatch> SafeBrowsing::check(URL::URL const& url) const
         return SafeBrowsingMatch { SafeBrowsingThreat::ReportedByUser, {} };
 
     for (auto const& expression : lookup_expressions(url)) {
+        auto hash = expression_hash(expression);
         for (auto const& [identifier, feed] : m_feeds) {
-            if (feed.expressions.contains(expression))
+            if (feed.expressions.contains(hash))
                 return SafeBrowsingMatch { feed.threat, feed.name };
         }
     }

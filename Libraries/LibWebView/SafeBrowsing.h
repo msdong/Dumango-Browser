@@ -25,10 +25,18 @@ enum class SafeBrowsingThreat : u8 {
 };
 
 struct SafeBrowsingFeed {
+    enum class Format : u8 {
+        // One URL per line, with or without its scheme.
+        URLs,
+        // One host per line, which the feed lists with all of its pages.
+        Hosts,
+    };
+
     StringView identifier;
     StringView name;
     StringView url;
     SafeBrowsingThreat threat;
+    Format format { Format::URLs };
 };
 
 struct SafeBrowsingMatch {
@@ -45,8 +53,8 @@ class WEBVIEW_API SafeBrowsing {
 public:
     AK_ALLOC_WITH_KMALLOC;
 
-    // The free feeds the lists come from: URLhaus by abuse.ch for malware and the community feed of OpenPhish for
-    // phishing. Each is a text file with one URL per line.
+    // The free feeds the lists come from: the online malware domains of URLhaus, as malware-filter publishes them, and the
+    // community feed of OpenPhish and the active domains of Phishing.Database for phishing.
     static ReadonlySpan<SafeBrowsingFeed> feeds();
 
     // The URL in the canonical form the lists are kept in, such as "example.com/path?query", or none for a URL that no
@@ -66,10 +74,13 @@ public:
     void allow_until_quit(URL::URL const&);
 
 private:
+    // NB: An expression is kept as a 64-bit hash, which keeps lists of hundreds of thousands of entries small.
+    static u64 expression_hash(StringView expression);
+
     struct FeedEntries {
         SafeBrowsingThreat threat;
         StringView name;
-        HashTable<String> expressions;
+        HashTable<u64> expressions;
     };
     HashMap<StringView, FeedEntries> m_feeds;
     HashTable<String> m_reported_hosts;

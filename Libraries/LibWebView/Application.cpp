@@ -5,6 +5,7 @@
  */
 
 #include <AK/AnyOf.h>
+#include <AK/Base64.h>
 #include <AK/Checked.h>
 #include <AK/Debug.h>
 #include <AK/JsonArray.h>
@@ -24,6 +25,7 @@
 #include <LibCore/System.h>
 #include <LibCore/TimeZoneWatcher.h>
 #include <LibCore/Timer.h>
+#include <LibCrypto/Hash/Hash.h>
 #include <LibDatabase/Database.h>
 #include <LibDevTools/DevToolsServer.h>
 #include <LibDevTools/FirefoxClient.h>
@@ -73,6 +75,7 @@
 #include <LibWebView/SiteCompatibility.h>
 #include <LibWebView/SpellChecker.h>
 #include <LibWebView/StorageAreaRegistry.h>
+#include <LibWebView/SystemKeystore.h>
 #include <LibWebView/SystemProbeClient.h>
 #include <LibWebView/TabDiscarder.h>
 #include <LibWebView/TabPerformanceMonitor.h>
@@ -713,6 +716,9 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
     auto is_automated = profile().is_temporary() || m_web_content_options.is_test_mode == IsTestMode::Yes
         || m_browser_options.headless_mode.has_value() || m_browser_options.webdriver_browser_endpoint.has_value();
     auto use_system_keystore = is_automated ? PasskeyStore::UseSystemKeystore::No : PasskeyStore::UseSystemKeystore::Yes;
+    m_uses_system_keystore = use_system_keystore == PasskeyStore::UseSystemKeystore::Yes;
+    if (m_uses_system_keystore)
+        load_google_safe_browsing_key();
     if (auto passkey_store = PasskeyStore::create(profile().paths().data, use_system_keystore); !passkey_store.is_error()) {
         m_passkey_store = make<PasskeyStore>(passkey_store.release_value());
     } else {
@@ -2998,6 +3004,158 @@ Application::SiteDataDeletion Application::delete_site_data(BrowsingSession& ses
     return deletion;
 }
 
+static constexpr auto google_safe_browsing_key_name = "google-safe-browsing-key"sv;
+
+void Application::load_google_safe_browsing_key()
+{
+    auto key = SystemKeystore::load_secret(google_safe_browsing_key_name, profile().paths().data);
+    if (!key.is_error() && key.value().has_value()) {
+        if (auto string = String::from_utf8(StringView { key.value()->bytes() }); !string.is_error() && !string.value().is_empty())
+            m_google_safe_browsing_key = string.release_value();
+    }
+}
+
+void Application::set_google_safe_browsing_key(Optional<String> key)
+{
+    if (key.has_value() && key->is_empty())
+        key.clear();
+    m_google_safe_browsing_key = key;
+    m_google_safe_browsing_cache.clear();
+    // NB: A browser of tests or automation keeps the key only while it runs.
+    if (!m_uses_system_keystore)
+        return;
+    if (key.has_value()) {
+        if (auto result = SystemKeystore::store_secret(google_safe_browsing_key_name, profile().paths().data, "Dumango Browser: API-Schlüssel für Google Safe Browsing"sv, key->bytes()); result.is_error())
+            warnln("Unable to keep the Google Safe Browsing key: {}", result.error());
+    } else {
+        (void)SystemKeystore::remove_secret(google_safe_browsing_key_name, profile().paths().data);
+    }
+}
+
+Optional<SafeBrowsingMatch> Application::match_cached_google_safe_browsing_hashes(Vector<ByteBuffer> const& full_hashes) const
+{
+    for (auto const& full_hash : full_hashes) {
+        auto prefix = (static_cast<u32>(full_hash[0]) << 24) | (full_hash[1] << 16) | (full_hash[2] << 8) | full_hash[3];
+        auto entry = m_google_safe_browsing_cache.get(prefix);
+        if (!entry.has_value())
+            continue;
+        for (auto const& cached : entry->full_hashes) {
+            if (cached.hash == full_hash)
+                return SafeBrowsingMatch { cached.threat, "Google Safe Browsing"sv };
+        }
+    }
+    return {};
+}
+
+// https://developers.google.com/safe-browsing/reference/rest/v5/hashes/search
+void Application::check_url_with_google_safe_browsing(URL::URL const& url, Function<void(SafeBrowsingMatch)> on_match)
+{
+    if (!google_safe_browsing_enabled() || !url.scheme().is_one_of("http"sv, "https"sv))
+        return;
+
+    // The full hashes of the page's expressions, and the 4-byte prefixes that are all Google learns of them.
+    Vector<ByteBuffer> full_hashes;
+    Vector<u32> prefixes_to_ask;
+    auto now = UnixDateTime::now();
+    for (auto const& expression : SafeBrowsing::lookup_expressions(url)) {
+        auto digest = Crypto::Hash::digest(Crypto::Hash::HashKind::SHA256, expression.bytes());
+        auto full_hash = MUST(ByteBuffer::copy(digest.bytes()));
+        auto prefix = (static_cast<u32>(full_hash[0]) << 24) | (full_hash[1] << 16) | (full_hash[2] << 8) | full_hash[3];
+        auto cached = m_google_safe_browsing_cache.get(prefix);
+        if ((!cached.has_value() || cached->expires_at <= now) && !prefixes_to_ask.contains_slow(prefix))
+            prefixes_to_ask.append(prefix);
+        full_hashes.append(move(full_hash));
+    }
+
+    if (prefixes_to_ask.is_empty()) {
+        if (auto match = match_cached_google_safe_browsing_hashes(full_hashes); match.has_value())
+            on_match(*match);
+        return;
+    }
+
+    // NB: Tests point the check at a server of their own.
+    auto endpoint = Core::Environment::get("LADYBIRD_GOOGLE_SAFE_BROWSING_ENDPOINT"sv).value_or("https://safebrowsing.googleapis.com/v5/hashes:search"sv);
+    StringBuilder request_url;
+    request_url.appendff("{}?key={}", endpoint, URL::percent_encode(m_google_safe_browsing_key->bytes_as_string_view(), URL::PercentEncodeSet::Component));
+    for (auto prefix : prefixes_to_ask) {
+        u8 bytes[4] = { static_cast<u8>(prefix >> 24), static_cast<u8>(prefix >> 16), static_cast<u8>(prefix >> 8), static_cast<u8>(prefix) };
+        auto encoded = MUST(encode_base64({ bytes, 4 }));
+        request_url.appendff("&hashPrefixes={}", URL::percent_encode(encoded.bytes_as_string_view(), URL::PercentEncodeSet::Component));
+    }
+    auto parsed = URL::Parser::basic_parse(request_url.string_view());
+    auto client = request_server_client();
+    if (!parsed.has_value() || client.is_error())
+        return;
+
+    auto request_headers = HTTP::HeaderList::create();
+    request_headers->set({ "User-Agent"sv, Web::default_user_agent });
+    auto request = client.value()->start_request("GET"sv, *parsed, {}, *request_headers, {}, HTTP::CacheMode::NoStore, HTTP::Cookie::IncludeCredentials::No);
+    if (!request)
+        return;
+
+    auto request_id = m_next_google_safe_browsing_request_id++;
+    m_google_safe_browsing_requests.set(request_id, *request);
+    request->set_buffered_request_finished_callback(
+        [this, request_id, prefixes_to_ask = move(prefixes_to_ask), full_hashes = move(full_hashes), on_match = move(on_match)](u64, Requests::RequestTimingInfo const&, Optional<Requests::NetworkError> const& network_error, NonnullRefPtr<HTTP::HeaderList>, Optional<u32> response_code, Optional<String>, Requests::CacheState, Core::ImmutableBytes payload_bytes) mutable {
+            auto payload = payload_bytes.bytes();
+            Core::deferred_invoke([this, request_id] { m_google_safe_browsing_requests.remove(request_id); });
+            if (network_error.has_value() || response_code != 200u)
+                return;
+            auto json = JsonValue::from_string(payload);
+            if (json.is_error() || !json.value().is_object())
+                return;
+            auto const& response = json.value().as_object();
+
+            // The cache duration applies to every prefix that was asked for, whether a full hash came back for it or not.
+            auto duration = AK::Duration::from_seconds(300);
+            if (auto cache_duration = response.get_string("cacheDuration"sv); cache_duration.has_value()) {
+                auto seconds = cache_duration->bytes_as_string_view().trim("s"sv, TrimMode::Right);
+                if (auto value = seconds.to_number<double>(); value.has_value())
+                    duration = AK::Duration::from_milliseconds(static_cast<i64>(clamp(*value, 0.0, 24.0 * 60 * 60) * 1000));
+            }
+            auto expires_at = UnixDateTime::now() + duration;
+            for (auto prefix : prefixes_to_ask)
+                m_google_safe_browsing_cache.set(prefix, { expires_at, {} });
+
+            if (auto hashes = response.get_array("fullHashes"sv); hashes.has_value()) {
+                hashes->for_each([&](JsonValue const& value) {
+                    if (!value.is_object())
+                        return;
+                    auto hash_string = value.as_object().get_string("fullHash"sv);
+                    auto details = value.as_object().get_array("fullHashDetails"sv);
+                    if (!hash_string.has_value() || !details.has_value())
+                        return;
+                    auto hash = decode_base64(*hash_string);
+                    if (hash.is_error() || hash.value().size() != 32)
+                        return;
+
+                    Optional<SafeBrowsingThreat> threat;
+                    details->for_each([&](JsonValue const& detail) {
+                        if (!detail.is_object())
+                            return;
+                        // NB: A detail with an attribute this client does not enforce, such as CANARY or FRAME_ONLY, is
+                        //     disregarded, as the API asks.
+                        if (auto attributes = detail.as_object().get_array("attributes"sv); attributes.has_value() && !attributes->is_empty())
+                            return;
+                        auto type = detail.as_object().get_string("threatType"sv);
+                        if (type == "SOCIAL_ENGINEERING"sv)
+                            threat = SafeBrowsingThreat::Phishing;
+                        else if (!threat.has_value() && type.has_value() && type->is_one_of("MALWARE"sv, "UNWANTED_SOFTWARE"sv, "POTENTIALLY_HARMFUL_APPLICATION"sv))
+                            threat = SafeBrowsingThreat::Malware;
+                    });
+                    if (!threat.has_value())
+                        return;
+                    auto const& bytes = hash.value();
+                    auto prefix = (static_cast<u32>(bytes[0]) << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3];
+                    m_google_safe_browsing_cache.ensure(prefix, [&] { return GoogleSafeBrowsingCacheEntry { expires_at, {} }; }).full_hashes.append({ hash.release_value(), *threat });
+                });
+            }
+
+            if (auto match = match_cached_google_safe_browsing_hashes(full_hashes); match.has_value())
+                on_match(*match);
+        });
+}
+
 static constexpr auto safe_browsing_update_interval = AK::Duration::from_seconds(12 * 60 * 60);
 // NB: A feed bigger than this is not a list of URLs, and is not kept.
 static constexpr size_t safe_browsing_feed_size_limit = 64 * MiB;
@@ -3121,7 +3279,7 @@ void Application::update_next_safe_browsing_feed()
         return;
     auto identifier = m_pending_safe_browsing_feeds.first();
     auto feed = find_value(SafeBrowsing::feeds(), [&](auto const& feed) { return feed.identifier == identifier; });
-    auto url = URL::Parser::basic_parse(feed->url);
+    auto url = m_safe_browsing_redirect_url.has_value() ? exchange(m_safe_browsing_redirect_url, {}) : URL::Parser::basic_parse(feed->url);
     auto client = request_server_client();
     if (!url.has_value() || client.is_error()) {
         finish_safe_browsing_feed_update(false);
@@ -3132,6 +3290,7 @@ void Application::update_next_safe_browsing_feed()
     request_headers->set({ "User-Agent"sv, Web::default_user_agent });
     m_safe_browsing_update_payload.clear();
     m_safe_browsing_update_response_ok = false;
+    m_safe_browsing_update_request_url = *url;
     m_safe_browsing_update_request = client.value()->start_request("GET"sv, *url, {}, *request_headers, {}, HTTP::CacheMode::NoStore, HTTP::Cookie::IncludeCredentials::No);
     if (!m_safe_browsing_update_request) {
         finish_safe_browsing_feed_update(false);
@@ -3157,8 +3316,18 @@ void Application::update_next_safe_browsing_feed()
         m_safe_browsing_update_payload.append(data);
     };
     m_safe_browsing_update_request->set_unbuffered_request_callbacks(
-        [this](NonnullRefPtr<HTTP::HeaderList>, Optional<u32> response_code, Optional<String> const&, Requests::CacheState) {
+        [this](NonnullRefPtr<HTTP::HeaderList> headers, Optional<u32> response_code, Optional<String> const&, Requests::CacheState) {
             m_safe_browsing_update_response_ok = response_code.has_value() && *response_code >= 200 && *response_code < 300;
+            // NB: A feed that moved is followed over HTTPS, a few times at most.
+            if (response_code.has_value() && Web::Fetch::Infrastructure::is_redirect_status(*response_code) && m_safe_browsing_redirect_count < 5) {
+                if (auto location = headers->get("Location"sv); location.has_value()) {
+                    auto target = URL::Parser::basic_parse(*location, m_safe_browsing_update_request_url);
+                    if (target.has_value() && target->scheme() == "https"sv) {
+                        m_safe_browsing_redirect_url = target.release_value();
+                        ++m_safe_browsing_redirect_count;
+                    }
+                }
+            }
         },
         [receive](Requests::ResponseData data) { receive(data.bytes()); },
         [receive](Core::ImmutableBytes data) { receive(data.bytes()); },
@@ -3191,6 +3360,12 @@ void Application::finish_safe_browsing_feed_update(bool saved)
     m_safe_browsing_update_request->set_stop_callback({});
     m_safe_browsing_update_request = nullptr;
     m_safe_browsing_update_payload.clear();
+    // NB: A feed that moved is asked for again at its new address.
+    if (m_safe_browsing_redirect_url.has_value() && !saved) {
+        Core::deferred_invoke([this] { update_next_safe_browsing_feed(); });
+        return;
+    }
+    m_safe_browsing_redirect_count = 0;
     if (!m_pending_safe_browsing_feeds.is_empty())
         m_pending_safe_browsing_feeds.take_first();
     if (saved)

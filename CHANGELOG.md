@@ -7,18 +7,28 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ### Protection from phishing and malware
 - **Dangerous pages are blocked before they load**: the browser keeps lists of known phishing and malware addresses
-  on the device (URLhaus by abuse.ch, OpenPhish Community) and checks each page a tab opens against them, whether it
-  is typed, bookmarked or reached by a link. Nothing about the visited pages leaves the device. Addresses are compared
-  in the manner of Safe Browsing: the host and up to four domains above it, each with the path, its leading
-  directories and the query.
+  on the device and checks each page a tab opens against them, whether it is typed, bookmarked or reached by a link.
+  Nothing about the visited pages leaves the device. Addresses are compared in the manner of Safe Browsing: the host
+  and up to four domains above it, each with the path, its leading directories and the query.
+- Three free lists: **Phishing.Database** (active phishing domains, about 390,000), the **OpenPhish** community feed,
+  and the online malware domains of **URLhaus** as the malware-filter project publishes them (abuse.ch itself hands
+  out its exports only with a personal key since October 2026). Entries are kept as 64-bit hashes: the largest list
+  loads in about 130 ms and takes about 8 MB.
+- Optionally **Google Safe Browsing** checks each page too, with the user's own free API key (kept in the system
+  keystore): the browser asks the v5 `hashes.search` method about 4-byte prefixes of SHA-256 hashes only, never about
+  the address, caches the answers as long as Google says, and runs the check beside the load, so pages do not get
+  slower; a hit stops the page with the warning.
 - A blocked page shows a clear **warning page** in its place, which the browser opens itself, so no site can open or
   skip it. "Zurück in Sicherheit" goes back; "Diese Seite trotzdem öffnen" sits under "Details" and lasts until the
   browser quits.
 - **"Als Phishing melden…"** in the site settings popover blocks the site on this device at once. Optionally it opens
-  the public report form of Google Safe Browsing with the address filled in. Reports never block a site for others.
+  a public reporting service in a new tab, with the address in the clipboard: Phishing.Database (GitHub), Netcraft or
+  Google Safe Browsing. Reports never block a site for others; only the review there does.
 - The settings (Datenschutz und Sicherheit) have their own section: a switch, how many addresses the lists hold and
-  when they were updated, "Jetzt aktualisieren", and the reported sites, whose reports can be taken back.
-- The lists are updated twice a day, only where automatic list updates are allowed, as for the filter lists.
+  when they were updated, "Jetzt aktualisieren", the Google key, and the reported sites, whose reports can be taken
+  back.
+- The lists are updated twice a day, only where automatic list updates are allowed, as for the filter lists; moved
+  lists are followed over HTTPS.
 
 ### Passkeys
 - **Sign in without a password**: sites can create a passkey with `navigator.credentials.create({ publicKey })` and

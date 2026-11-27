@@ -2923,6 +2923,18 @@ void WebContentPage::did_complete_navigation_unload_check(Web::HTML::CrossProces
         }
     }
 
+    // NB: The check with Google Safe Browsing runs beside the load, which it stops with the warning if the page is listed.
+    if (navigable->is_top_level_traversable() && displays_tab() && Application::the().google_safe_browsing_enabled()) {
+        auto url = population_request.history_entry.url;
+        Application::the().check_url_with_google_safe_browsing(url, [page = NonnullRefPtr<WebContentPage>(*this), url](SafeBrowsingMatch match) {
+            if (!page->displays_tab())
+                return;
+            auto& view = page->view();
+            if (view.url() == url || view.traversable().has_uncommitted_navigation())
+                view.show_safe_browsing_warning(url, match);
+        });
+    }
+
     ongoing_navigation->history_entry = MUST(CanonicalSessionHistoryEntry::create_from_descriptor(Web::HTML::create_session_history_entry_descriptor(population_request.history_entry, 0)));
     // NB: The UI process admitted the navigation, so it reads a file: URL's file itself, with the navigation's local
     //     file access.

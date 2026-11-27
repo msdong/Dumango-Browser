@@ -4,6 +4,8 @@ const toggle = document.querySelector("#safe-browsing-toggle");
 const status = document.querySelector("#safe-browsing-status");
 const updateButton = document.querySelector("#safe-browsing-update");
 const reportedCount = document.querySelector("#reported-phishing-count");
+const googleKey = document.querySelector("#google-safe-browsing-key");
+const googleSave = document.querySelector("#google-safe-browsing-save");
 const reportedSettings = document.querySelector("#reported-phishing-settings");
 const reportedDialog = document.querySelector("#reported-phishing-dialog");
 const reportedClose = document.querySelector("#reported-phishing-close");
@@ -31,6 +33,11 @@ function render(data) {
     } else {
         status.textContent = "Noch keine Listen geladen. Sie werden automatisch geladen, wenn automatische Listen-Updates erlaubt sind.";
     }
+
+    googleKey.placeholder = data.google ? "Schlüssel gespeichert" : "API-Schlüssel";
+    googleSave.textContent = data.google && !googleKey.value ? "Entfernen" : "Speichern";
+    googleKey.disabled = !data.enabled;
+    googleSave.disabled = !data.enabled;
 
     const count = data.reportedHosts.length;
     reportedCount.textContent = count === 0 ? "Keine" : count === 1 ? "1 Website" : `${count} Websites`;
@@ -73,6 +80,14 @@ registerDialogDeepLink({
 
 toggle.addEventListener("change", () => ladybird.sendMessage("setSafeBrowsingEnabled", toggle.checked));
 updateButton.addEventListener("click", () => ladybird.sendMessage("updateSafeBrowsingLists"));
+// An empty field takes the key away; the key itself is never shown again.
+googleSave.addEventListener("click", () => {
+    ladybird.sendMessage("setGoogleSafeBrowsingKey", googleKey.value.trim());
+    googleKey.value = "";
+});
+googleKey.addEventListener("input", () => {
+    googleSave.textContent = googleKey.value ? "Speichern" : googleKey.placeholder === "Schlüssel gespeichert" ? "Entfernen" : "Speichern";
+});
 reportedSettings.addEventListener("click", () => {
     location.hash = "reportedPhishing";
 });

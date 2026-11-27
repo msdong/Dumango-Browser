@@ -44,9 +44,9 @@
 #include <QAction>
 #include <QApplication>
 #include <QCalendarWidget>
-#include <QCheckBox>
 #include <QClipboard>
 #include <QColorDialog>
+#include <QComboBox>
 #include <QCursor>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -55,6 +55,7 @@
 #include <QFont>
 #include <QFontMetrics>
 #include <QGraphicsOpacityEffect>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QImage>
@@ -912,36 +913,79 @@ void Tab::initialize(Optional<u64> hub_view_id)
     };
 }
 
-// Reporting blocks the page on this device at once. Telling a public service about it is up to the user, as only many
-// reports there can block a page for others.
+// Reporting blocks the page on this device at once. Telling a public service about it is up to the user, as only the
+// review there can block a page for others.
 void Tab::show_report_phishing_dialog()
 {
     if (!is_loaded() || !url().scheme().is_one_of("http"sv, "https"sv) || !url().host().has_value())
         return;
 
     auto page_url = url();
-    auto host = qstring_from_ak_string(MUST(String::from_utf8(page_url.serialized_host())));
-    auto* dialog = new QMessageBox(QMessageBox::Warning, "Als Phishing melden", QString("%1 als Phishing melden?").arg(host), QMessageBox::NoButton, this);
+    auto host = qstring_from_ak_string(MUST(String::from_utf8(page_url.serialized_host()))).toHtmlEscaped();
+
+    auto* dialog = new QDialog(this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
-    dialog->setInformativeText(QString("Dumango Browser sperrt %1 sofort auf diesem Gerät und zeigt beim nächsten Besuch eine "
-                                       "Warnung. Die Meldung kannst du in den Einstellungen unter Datenschutz und Sicherheit "
-                                       "zurücknehmen.")
-                                   .arg(host));
-    auto* forward = new QCheckBox("Auch bei Google Safe Browsing melden (öffnet das öffentliche Meldeformular in einem neuen Tab)", dialog);
-    dialog->setCheckBox(forward);
-    auto* report_button = dialog->addButton("Melden und sperren", QMessageBox::DestructiveRole);
-    auto* cancel_button = dialog->addButton("Abbrechen", QMessageBox::RejectRole);
-    dialog->setDefaultButton(cancel_button);
-    QObject::connect(dialog, &QMessageBox::finished, this, [this, dialog, report_button, forward, page_url] {
-        if (dialog->clickedButton() != report_button || !is_loaded())
+    dialog->setWindowTitle(QStringLiteral("Als Phishing melden"));
+    dialog->setMinimumWidth(420);
+    auto* layout = new QVBoxLayout(dialog);
+    layout->setSpacing(12);
+
+    auto* text = new QLabel(dialog);
+    text->setWordWrap(true);
+    text->setTextFormat(Qt::RichText);
+    text->setText(QStringLiteral("<b>%1</b> als Phishing melden?<br><br>Dumango Browser sperrt die Website sofort auf diesem Gerät "
+                                 "und zeigt beim nächsten Besuch eine Warnung. Die Meldung kannst du in den Einstellungen unter "
+                                 "Datenschutz und Sicherheit zurücknehmen.")
+                      .arg(host));
+    layout->addWidget(text);
+
+    auto* service_label = new QLabel(QStringLiteral("Zusätzlich öffentlich melden bei:"), dialog);
+    layout->addWidget(service_label);
+    auto* service = new QComboBox(dialog);
+    service->setAccessibleName(QStringLiteral("Öffentlicher Meldedienst"));
+    service->addItem(QStringLiteral("Niemandem"));
+    service->addItem(QStringLiteral("Phishing.Database (GitHub, Konto nötig)"));
+    service->addItem(QStringLiteral("Netcraft"));
+    service->addItem(QStringLiteral("Google Safe Browsing"));
+    layout->addWidget(service);
+
+    auto* hint = new QLabel(QStringLiteral("Der Dienst öffnet sich in einem neuen Tab; die Adresse liegt dann in der Zwischenablage. "
+                                           "Erst die Prüfung dort sperrt die Seite auch für andere."),
+        dialog);
+    hint->setWordWrap(true);
+    hint->setStyleSheet(QStringLiteral("color: palette(placeholder-text);"));
+    layout->addWidget(hint);
+
+    auto* buttons = new QDialogButtonBox(dialog);
+    buttons->addButton(QStringLiteral("Abbrechen"), QDialogButtonBox::RejectRole);
+    auto* report = buttons->addButton(QStringLiteral("Melden und sperren"), QDialogButtonBox::AcceptRole);
+    report->setDefault(true);
+    layout->addWidget(buttons);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, dialog, [this, dialog, service, page_url] {
+        dialog->accept();
+        if (!is_loaded())
             return;
         view().report_phishing();
-        if (forward->isChecked()) {
-            auto encoded = URL::percent_encode(page_url.serialize().bytes_as_string_view(), URL::PercentEncodeSet::Component);
-            auto report_url = URL::Parser::basic_parse(MUST(String::formatted("https://safebrowsing.google.com/safebrowsing/report_phish/?url={}", encoded)));
-            if (report_url.has_value())
-                m_window->new_tab_from_url(*report_url, Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
+
+        auto address = page_url.serialize();
+        Optional<String> report_url;
+        switch (service->currentIndex()) {
+        case 1:
+            report_url = "https://github.com/Phishing-Database/Phishing.Database/issues/new/choose"_string;
+            break;
+        case 2:
+            report_url = "https://report.netcraft.com/report"_string;
+            break;
+        case 3:
+            report_url = MUST(String::formatted("https://safebrowsing.google.com/safebrowsing/report_phish/?url={}", URL::percent_encode(address.bytes_as_string_view(), URL::PercentEncodeSet::Component)));
+            break;
+        default:
+            return;
         }
+        QGuiApplication::clipboard()->setText(qstring_from_ak_string(address));
+        if (auto parsed = URL::Parser::basic_parse(*report_url); parsed.has_value())
+            m_window->new_tab_from_url(*parsed, Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
     });
     dialog->open();
 }

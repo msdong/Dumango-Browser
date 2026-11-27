@@ -113,6 +113,11 @@ public:
     void start_safe_browsing_update(bool forced = false);
     Optional<UnixDateTime> safe_browsing_last_update() const;
     bool safe_browsing_update_in_progress() const { return m_safe_browsing_update_request; }
+    // The optional check with Google Safe Browsing, which only learns 4-byte prefixes of hashes of the page's addresses.
+    // It needs the user's own API key, which is kept in the system keystore where there is one.
+    bool google_safe_browsing_enabled() const { return m_safe_browsing_enabled && m_google_safe_browsing_key.has_value(); }
+    void set_google_safe_browsing_key(Optional<String>);
+    void check_url_with_google_safe_browsing(URL::URL const&, Function<void(SafeBrowsingMatch)> on_match);
     // How a view with no user to ask, as in headless mode, answers passkey prompts: WebDriver tests choose an account.
     // Without a choice it declines.
     Optional<u32> passkey_prompt_answer_for_testing() const { return m_passkey_prompt_answer_for_testing; }
@@ -686,7 +691,26 @@ private:
     RefPtr<Requests::Request> m_safe_browsing_update_request;
     ByteBuffer m_safe_browsing_update_payload;
     bool m_safe_browsing_update_response_ok { false };
+    URL::URL m_safe_browsing_update_request_url;
+    Optional<URL::URL> m_safe_browsing_redirect_url;
+    u8 m_safe_browsing_redirect_count { 0 };
     RefPtr<Core::Timer> m_safe_browsing_update_timer;
+
+    struct GoogleSafeBrowsingFullHash {
+        ByteBuffer hash;
+        SafeBrowsingThreat threat;
+    };
+    struct GoogleSafeBrowsingCacheEntry {
+        UnixDateTime expires_at;
+        Vector<GoogleSafeBrowsingFullHash> full_hashes;
+    };
+    void load_google_safe_browsing_key();
+    Optional<SafeBrowsingMatch> match_cached_google_safe_browsing_hashes(Vector<ByteBuffer> const& full_hashes) const;
+    Optional<String> m_google_safe_browsing_key;
+    bool m_uses_system_keystore { false };
+    HashMap<u32, GoogleSafeBrowsingCacheEntry> m_google_safe_browsing_cache;
+    HashMap<u64, NonnullRefPtr<Requests::Request>> m_google_safe_browsing_requests;
+    u64 m_next_google_safe_browsing_request_id { 1 };
     OwnPtr<BrowserProcess> m_browser_process;
     bool m_should_exit_after_profile_coordination { false };
     bool m_browser_is_unresponsive { false };

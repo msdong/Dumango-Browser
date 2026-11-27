@@ -159,6 +159,7 @@
 
             input[type="number"],
             input[type="search"],
+            input[type="password"],
             input[type="text"],
             input[type="url"],
             textarea {
@@ -172,6 +173,7 @@
 
             input[type="number"],
             input[type="search"],
+            input[type="password"],
             input[type="text"],
             input[type="url"] {
                 height: 28px;
@@ -186,6 +188,7 @@
 
             input[type="number"]:focus-visible,
             input[type="search"]:focus-visible,
+            input[type="password"]:focus-visible,
             input[type="text"]:focus-visible,
             input[type="url"]:focus-visible,
             textarea:focus-visible {
@@ -393,6 +396,13 @@
                 display: block;
                 width: 16px;
                 height: 16px;
+            }
+
+            #google-safe-browsing-key {
+                flex: none;
+                width: 200px;
+                padding: 0 10px;
+                margin-right: 8px;
             }
 
             #passkeys-dialog .dialog-list-item {
@@ -1352,8 +1362,9 @@
                             <label for="safe-browsing-toggle">
                                 Gefährliche Websites blockieren
                                 <p class="description">
-                                    Seiten aus Listen bekannter Phishing- und Schadsoftware-Adressen (URLhaus, OpenPhish) werden
-                                    nicht geladen. Die Listen liegen auf deinem Gerät; nichts über die besuchten Seiten wird gesendet.
+                                    Seiten aus Listen bekannter Phishing- und Schadsoftware-Adressen (Phishing.Database,
+                                    OpenPhish, URLhaus) werden nicht geladen. Die Listen liegen auf deinem Gerät; nichts über die
+                                    besuchten Seiten wird gesendet.
                                 </p>
                             </label>
                             <input id="safe-browsing-toggle" type="checkbox" switch />
@@ -1364,6 +1375,20 @@
                                 <p class="description" id="safe-browsing-status"></p>
                             </label>
                             <button id="safe-browsing-update" class="secondary-button">Jetzt aktualisieren</button>
+                        </div>
+                        <div class="card-group inline-container control-row">
+                            <label for="google-safe-browsing-key">
+                                Zusätzlich Google Safe Browsing
+                                <p class="description" id="google-safe-browsing-status">
+                                    Prüft jede Seite auch bei Google. Gesendet werden nur die ersten 4 Byte von Prüfsummen der
+                                    Adresse, nie die Adresse selbst. Nötig ist ein eigener, kostenloser API-Schlüssel aus der
+                                    Google Cloud Console.
+                                </p>
+                            </label>
+                            <div class="inline-container">
+                                <input id="google-safe-browsing-key" type="password" placeholder="API-Schlüssel" spellcheck="false" autocomplete="off" />
+                                <button id="google-safe-browsing-save" class="secondary-button">Speichern</button>
+                            </div>
                         </div>
                         <div class="card-group inline-container control-row">
                             <label for="reported-phishing-settings">

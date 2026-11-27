@@ -208,6 +208,13 @@ void SettingsUI::register_interfaces()
         Application::the().start_safe_browsing_update(true);
         load_safe_browsing();
     });
+    register_interface("setGoogleSafeBrowsingKey"sv, [this](auto const& data) {
+        if (data.is_string())
+            Application::the().set_google_safe_browsing_key(data.as_string().is_empty() ? Optional<String> {} : Optional<String> { MUST(data.as_string().trim_whitespace()) });
+        else if (data.is_null())
+            Application::the().set_google_safe_browsing_key({});
+        load_safe_browsing();
+    });
     register_interface("forgetReportedPhishingHost"sv, [this](auto const& data) {
         if (data.is_string())
             Application::the().forget_reported_phishing_host(data.as_string());
@@ -782,6 +789,7 @@ void SettingsUI::load_safe_browsing()
     result.set("enabled"sv, application.safe_browsing_enabled());
     result.set("listed"sv, Application::safe_browsing().listed_count());
     result.set("updating"sv, application.safe_browsing_update_in_progress());
+    result.set("google"sv, application.google_safe_browsing_enabled());
     if (auto last_update = application.safe_browsing_last_update(); last_update.has_value())
         result.set("lastUpdate"sv, last_update->milliseconds_since_epoch());
     JsonArray reported;
