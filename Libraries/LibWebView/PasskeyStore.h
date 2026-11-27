@@ -30,13 +30,21 @@ struct Passkey {
 };
 
 // The browser's own authenticator, a platform authenticator in WebAuthn's terms. It keeps the passkeys of a profile in
-// Passkeys.json, each private key sealed with AES-256-GCM under a key kept beside it in a file only the user can read,
-// as other browsers keep saved passwords. A store without a directory lives only as long as the browser runs.
+// Passkeys.json, each private key sealed with AES-256-GCM. The key that seals them is kept in the operating system's
+// keystore (see SystemKeystore), or, where there is none, in a file beside them that only the user can read. A store
+// without a directory lives only as long as the browser runs.
 class WEBVIEW_API PasskeyStore {
 public:
     AK_ALLOC_WITH_KMALLOC;
 
-    static ErrorOr<PasskeyStore> create(ByteString directory);
+    enum class UseSystemKeystore : bool {
+        No,
+        Yes,
+    };
+    static ErrorOr<PasskeyStore> create(ByteString directory, UseSystemKeystore = UseSystemKeystore::No);
+
+    // Whether the sealing key is in the operating system's keystore rather than in a file.
+    bool key_is_in_system_keystore() const { return m_key_is_in_system_keystore; }
 
     // COSE algorithm identifier of ECDSA with P-256 and SHA-256, the only one this authenticator supports.
     static constexpr i32 es256_algorithm = -7;
@@ -76,6 +84,7 @@ private:
 
     ByteString m_directory;
     ByteBuffer m_key;
+    bool m_key_is_in_system_keystore { false };
     Vector<Passkey> m_passkeys;
 };
 

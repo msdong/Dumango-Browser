@@ -12,6 +12,7 @@
 #include <LibFileSystem/FileSystem.h>
 #include <LibTest/TestCase.h>
 #include <LibWebView/PasskeyStore.h>
+#include <LibWebView/SystemKeystore.h>
 
 static ByteString store_directory()
 {
@@ -127,5 +128,45 @@ TEST_CASE(passkeys_survive_a_restart_and_can_be_removed)
     EXPECT(!store.remove(credential_id));
     EXPECT_EQ(MUST(WebView::PasskeyStore::create(store_directory())).passkeys_for("example.com"sv).size(), 1uz);
 
+    remove_store_directory();
+}
+
+// The system keystore is the user's own, so this runs only when asked for, as on a developer's machine:
+// DUMANGO_TEST_SYSTEM_KEYSTORE=1 TestLibWebView
+TEST_CASE(a_secret_round_trips_through_the_system_keystore)
+{
+    if (!getenv("DUMANGO_TEST_SYSTEM_KEYSTORE"))
+        return;
+    EXPECT(WebView::SystemKeystore::is_available());
+
+    auto profile = ByteString::formatted("test-{}", Core::System::getpid());
+    auto secret = MUST(ByteBuffer::copy("keystore test secret"sv.bytes()));
+    MUST(WebView::SystemKeystore::store_secret("test"sv, profile, "Dumango Browser: test"sv, secret));
+    auto loaded = MUST(WebView::SystemKeystore::load_secret("test"sv, profile));
+    EXPECT(loaded.has_value() && *loaded == secret);
+
+    MUST(WebView::SystemKeystore::remove_secret("test"sv, profile));
+    EXPECT(!MUST(WebView::SystemKeystore::load_secret("test"sv, profile)).has_value());
+}
+
+TEST_CASE(the_key_moves_from_its_file_into_the_system_keystore)
+{
+    if (!getenv("DUMANGO_TEST_SYSTEM_KEYSTORE") || !WebView::SystemKeystore::is_available())
+        return;
+
+    remove_store_directory();
+    ByteBuffer credential_id;
+    {
+        auto store = MUST(WebView::PasskeyStore::create(store_directory()));
+        credential_id = MUST(store.make_credential("example.com"_string, MUST(ByteBuffer::copy("a"sv.bytes())), "a"_string, "A"_string, client_data_hash())).credential_id;
+        EXPECT(FileSystem::exists(LexicalPath::join(store_directory(), "Passkeys.key"sv).string()));
+    }
+
+    auto store = MUST(WebView::PasskeyStore::create(store_directory(), WebView::PasskeyStore::UseSystemKeystore::Yes));
+    EXPECT(store.key_is_in_system_keystore());
+    EXPECT(!FileSystem::exists(LexicalPath::join(store_directory(), "Passkeys.key"sv).string()));
+    EXPECT(!store.get_assertion(credential_id, "example.com"sv, client_data_hash()).is_error());
+
+    MUST(WebView::SystemKeystore::remove_secret("passkeys"sv, store_directory()));
     remove_store_directory();
 }

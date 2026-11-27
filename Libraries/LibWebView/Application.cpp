@@ -705,7 +705,12 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
 
     m_settings = make<Settings>(Settings::create(LexicalPath::join(profile().paths().config, "Settings.json"sv).string(), move(platform_languages)));
     m_reading_list = make<ReadingList>(ReadingList::create(LexicalPath::join(profile().paths().data, "ReadingList.json"sv).string()));
-    if (auto passkey_store = PasskeyStore::create(profile().paths().data); !passkey_store.is_error()) {
+    // NB: Only a browser a person uses keeps its key in the system keystore. One that is temporary, headless or driven by
+    //     WebDriver, as tests and automation are, leaves nothing behind there, and has no one to unlock it.
+    auto is_automated = profile().is_temporary() || m_web_content_options.is_test_mode == IsTestMode::Yes
+        || m_browser_options.headless_mode.has_value() || m_browser_options.webdriver_browser_endpoint.has_value();
+    auto use_system_keystore = is_automated ? PasskeyStore::UseSystemKeystore::No : PasskeyStore::UseSystemKeystore::Yes;
+    if (auto passkey_store = PasskeyStore::create(profile().paths().data, use_system_keystore); !passkey_store.is_error()) {
         m_passkey_store = make<PasskeyStore>(passkey_store.release_value());
     } else {
         warnln("Unable to open the passkey store: {}", passkey_store.error());

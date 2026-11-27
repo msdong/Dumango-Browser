@@ -18,6 +18,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - The **passkey store** of each profile keeps the passkeys in `Passkeys.json` in the profile's data folder, each
   private key sealed with AES-256-GCM. It writes the WebAuthn formats (authenticator data, COSE key, attestation object
   of the format "none").
+- The key that seals the passkeys is kept in the **operating system's keystore**: on Linux with the Secret Service
+  (GNOME Keyring, KWallet and others, spoken to directly over D-Bus, no extra library), on Windows sealed with DPAPI to
+  the user's login. A key file of an earlier version moves there and is overwritten and deleted. Only where no keystore
+  is available does the key stay in a file only the user can read; a master password for that case follows with the
+  password manager. Temporary, headless and WebDriver-driven browsers never touch the keystore.
 
 ### Back/forward cache
 - Going **back or forward to a page of the same site** shows it at once, as it was left: the page is kept frozen in

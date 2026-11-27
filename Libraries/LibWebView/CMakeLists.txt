@@ -133,6 +133,12 @@ if (LINUX OR CMAKE_SYSTEM_NAME STREQUAL "FreeBSD")
     # Web notifications reach the desktop's notification daemon over the session bus.
     pkg_check_modules(DBUS REQUIRED IMPORTED_TARGET dbus-1)
     list(APPEND SOURCES NotificationBackendFreedesktop.cpp)
+    # Secrets such as the key of the passkeys are kept with the Secret Service, over the same bus.
+    list(APPEND SOURCES SystemKeystoreSecretService.cpp)
+elseif (WIN32)
+    list(APPEND SOURCES SystemKeystoreWindows.cpp)
+else()
+    list(APPEND SOURCES SystemKeystoreUnavailable.cpp)
 endif()
 
 set(GENERATED_SOURCES ${CURRENT_LIB_GENERATED})
@@ -208,6 +214,10 @@ endif()
 
 if (LINUX OR CMAKE_SYSTEM_NAME STREQUAL "FreeBSD")
     target_link_libraries(LibWebView PRIVATE PkgConfig::DBUS)
+endif()
+
+if (WIN32)
+    target_link_libraries(LibWebView PRIVATE crypt32)
 endif()
 
 # Third-party
