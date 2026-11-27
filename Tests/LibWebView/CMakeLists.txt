@@ -30,6 +30,7 @@ if (BUILD_TESTING AND NOT WIN32)
         ladybird_python_test(test-webdriver-graphical-pointer-actions.py ARGS $<TARGET_FILE:WebDriver>)
     endif()
 
+    ladybird_python_test(test-mcp-server.py ARGS $<TARGET_FILE:WebDriver>)
     ladybird_python_test(test-webdriver-bidi.py ARGS $<TARGET_FILE:WebDriver>)
     ladybird_python_test(test-webdriver-command-privileges.py ARGS $<TARGET_FILE:WebDriver>)
     ladybird_python_test(test-webdriver-content-blockers.py ARGS $<TARGET_FILE:WebDriver> TIMEOUT 180)

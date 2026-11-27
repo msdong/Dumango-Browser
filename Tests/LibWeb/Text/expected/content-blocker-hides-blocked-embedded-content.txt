@@ -3,6 +3,7 @@ allowed iframe: inline
 srcdoc iframe: inline
 blocked image: none
 srcset image: inline
+picture image with a blocked src: inline
 image with a shared source: none
 embed with a shared source: none
 added image: none

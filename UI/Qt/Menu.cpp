@@ -467,7 +467,10 @@ public:
         setFixedWidth(380);
 
         QObject::connect(m_search, &QLineEdit::textChanged, this, [this](QString const& text) { filter(text); });
-        QObject::connect(m_tree, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* item, int) { activate(item, Qt::NoModifier); });
+        QObject::connect(m_tree, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* item, int) {
+            // NB: Ctrl+click opens the bookmark in a background tab, like a middle click.
+            activate(item, QGuiApplication::keyboardModifiers());
+        });
         QObject::connect(m_tree, &QTreeWidget::customContextMenuRequested, this, [this](QPoint const& position) {
             show_context_menu(m_tree->itemAt(position), m_tree->viewport()->mapToGlobal(position));
         });

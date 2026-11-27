@@ -940,7 +940,11 @@ void Tab::show_delete_cookies_dialog()
     auto host = url().serialized_host().to_byte_string();
 
     if (cookies.is_empty()) {
-        QMessageBox::information(this, "Cookies löschen", QString("Für %1 sind keine Cookies gespeichert.").arg(qstring_from_ak_string(host)));
+        // NB: Only cookies that this address receives are looked up. The host can still have cookies for other paths.
+        QMessageBox::information(this, "Cookies löschen",
+            QString("An diese Adresse von %1 sendet Dumango Browser keine Cookies. Cookies für andere Bereiche der Website "
+                    "können trotzdem gespeichert sein; sie lassen sich über „Website-Daten löschen…“ entfernen.")
+                .arg(qstring_from_ak_string(host)));
         return;
     }
 
@@ -951,7 +955,7 @@ void Tab::show_delete_cookies_dialog()
     dialog->resize(640, 380);
 
     auto* layout = new QVBoxLayout(dialog);
-    auto* header = new QLabel(QString("Diese %1 Cookies von %2 werden gelöscht:").arg(static_cast<qulonglong>(cookies.size())).arg(qstring_from_ak_string(host)), dialog);
+    auto* header = new QLabel(QString("Diese %1 Cookies von %2, die an diese Adresse gesendet werden, werden gelöscht:").arg(static_cast<qulonglong>(cookies.size())).arg(qstring_from_ak_string(host)), dialog);
     header->setWordWrap(true);
     layout->addWidget(header);
 

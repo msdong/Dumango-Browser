@@ -4,7 +4,8 @@
 #
 # SPDX-License-Identifier: BSD-2-Clause
 
-# Drives Meta/ladybird-mcp.py through a headless Ladybird: LADYBIRD_WEBDRIVER=<WebDriver> test-mcp-server.py
+# Drives Meta/ladybird-mcp.py through a headless Ladybird: test-mcp-server.py <WebDriver>
+# (or LADYBIRD_WEBDRIVER=<WebDriver> test-mcp-server.py)
 
 import http.server
 import json
@@ -15,7 +16,7 @@ import threading
 from pathlib import Path
 
 PAGE = b"""<!doctype html><title>MCP test</title><body>
-<h1>Hello</h1><input id=name><button id=go onclick="document.getElementById('out').textContent='hi ' + document.getElementById('name').value">Go</button>
+<h1>Hello</h1><label for=secret>Passwort</label><input id=secret type=password><input id=name><button id=go onclick="document.getElementById('out').textContent='hi ' + document.getElementById('name').value">Go</button>
 <p id=out></p><script>document.cookie = 'seen=1; path=/'</script></body>"""
 
 
@@ -35,6 +36,8 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 url = f"http://127.0.0.1:{server.server_port}/"
 
 env = dict(os.environ, LADYBIRD_MCP_HEADLESS="1")
+if len(sys.argv) > 1:
+    env["LADYBIRD_WEBDRIVER"] = sys.argv[1]
 process = subprocess.Popen(
     [sys.executable, str(Path(__file__).parents[2] / "Meta" / "ladybird-mcp.py")],
     stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env,
@@ -64,6 +67,10 @@ try:
     snapshot = tool("snapshot")
     assert '"selector": "#go"' in snapshot and '"selector": "#name"' in snapshot, snapshot
     tool("type", selector="#name", text="Ladybird")
+    tool("type", selector="#secret", text="geheim123")
+    # NB: What was typed into a field must never show up as its label.
+    snapshot = tool("snapshot")
+    assert "Ladybird" not in snapshot and "geheim123" not in snapshot and '"text": "Passwort"' in snapshot, snapshot
     tool("click", selector="#go")
     assert "hi Ladybird" in tool("read_text", selector="#out")
     assert tool("eval_js", script="return 1 + 2") .endswith("3")

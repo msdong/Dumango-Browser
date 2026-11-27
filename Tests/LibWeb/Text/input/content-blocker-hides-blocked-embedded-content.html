@@ -6,6 +6,7 @@
     <iframe id="srcdoc-frame" src="https://blocked.example/ad.html" srcdoc="x"></iframe>
     <img id="blocked-image" src="https://blocked.example/banner.png">
     <img id="srcset-image" src="https://blocked.example/banner.png" srcset="https://allowed.example/a.png 1x">
+    <picture><source srcset="https://allowed.example/wide.png"><img id="picture-image" src="https://blocked.example/banner.png"></picture>
     <img id="shared-image" src="https://blocked.example/shared">
     <embed id="shared-embed" src="https://blocked.example/shared">
 </body>
@@ -20,6 +21,7 @@
         println(`srcdoc iframe: ${display("srcdoc-frame")}`);
         println(`blocked image: ${display("blocked-image")}`);
         println(`srcset image: ${display("srcset-image")}`);
+        println(`picture image with a blocked src: ${display("picture-image")}`);
         println(`image with a shared source: ${display("shared-image")}`);
         println(`embed with a shared source: ${display("shared-embed")}`);
 

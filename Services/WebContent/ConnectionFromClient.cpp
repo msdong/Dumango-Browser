@@ -4143,9 +4143,15 @@ void ConnectionFromClient::force_close(Web::PageId page_id)
 
 void ConnectionFromClient::exit_fullscreen(Web::PageId page_id)
 {
-    if (auto page = this->page(page_id); page.has_value()) {
-        Web::HTML::TemporaryExecutionContext context(page->page().local_traversable()->active_document()->relevant_settings_object(), Web::HTML::TemporaryExecutionContext::CallbacksEnabled::Yes);
-        page->page().local_traversable()->active_document()->fully_exit_fullscreen();
+    auto page = this->page(page_id);
+    if (!page.has_value())
+        return;
+
+    // NB: With a remote top-level traversable, this process only hosts nested local roots (e.g. a cross-site iframe),
+    //     and any of them may hold the fullscreen element.
+    for (auto const& root : page->page().local_roots()) {
+        if (auto document = root->active_document())
+            document->fully_exit_fullscreen();
     }
 }
 

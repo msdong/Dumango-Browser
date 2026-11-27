@@ -55,7 +55,7 @@ static Optional<StringView> prediction_for(Utf16View partial_word)
     if (partial_word == u"predi"sv)
         return "prediction"sv;
     if (partial_word == u"Lady"sv)
-        return "Dumango Browser browser"sv;
+        return "Ladybird browser"sv;
     if (partial_word == u"teh"sv)
         return "the"sv;
     return {};

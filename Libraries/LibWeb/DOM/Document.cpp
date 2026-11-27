@@ -1304,6 +1304,10 @@ Utf16String const& Document::content_blocker_style_sheet()
                 return TraversalDecision::Continue;
 
             auto const& local_name = element->local_name();
+            // NB: An image inside <picture> loads whichever source its picture selects, so a rule naming only its src
+            //     must not reach it.
+            if (is<HTML::HTMLImageElement>(*element))
+                blocked_content_rules.append_ascii(":not(picture) > "sv);
             blocked_content_rules.append(local_name.to_utf16_string());
             blocked_content_rules.append_ascii(is<HTML::HTMLObjectElement>(*element) ? "[data=\""sv : "[src=\""sv);
             append_css_string_escaped(blocked_content_rules, source->value.utf16_view());

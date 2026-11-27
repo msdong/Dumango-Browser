@@ -3418,9 +3418,12 @@ void ViewImplementation::js_console_input(String const& js_source)
     page().async_js_console_input(js_source);
 }
 
+// NB: The fullscreen element may live in any page hosting part of the tab, such as a cross-site iframe's.
 void ViewImplementation::exit_fullscreen()
 {
-    page().async_exit_fullscreen();
+    traversable().for_each_hosting_page([](WebContentPage& page) {
+        page.async_exit_fullscreen();
+    });
 }
 
 // NB: Only the page whose fullscreen request is waiting acts on the refusal. The tab's other pages ignore it.

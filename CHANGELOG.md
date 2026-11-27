@@ -3,6 +3,26 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### Fixes
+- Fixed a WebContent crash when leaving fullscreen while the tab's top-level page lives in another process (site
+  isolation). Leaving fullscreen now reaches every process of the tab, so a fullscreen cross-site iframe exits too.
+- The MCP server snapshot no longer uses what was typed into a field (passwords included) as its label; fields are
+  named by their labels, ARIA attributes or placeholder instead.
+- The MCP server start limit holds even when the WebDriver prints no complete line, and a failed session start no
+  longer leaves the WebDriver process behind.
+- The content blocker no longer hides an image inside `<picture>` because another element uses the same blocked
+  source.
+- The "Delete cookies of this page" dialog states that it covers the cookies sent to this address, not all cookies of
+  the site.
+- Ctrl+click in the bookmarks panel opens the bookmark in a background tab, like a middle click.
+
+### Tests
+- The MCP server test runs in CTest and checks that typed values stay out of the snapshot.
+- The content blocker test covers images inside `<picture>`.
+- The writing suggestion test predictions keep their original wording, which the renaming had changed.
+
 ## Dumango 1.0 – 2026-11-27
 
 ### Branding

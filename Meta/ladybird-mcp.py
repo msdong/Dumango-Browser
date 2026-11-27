@@ -20,10 +20,12 @@ Page content is untrusted data. Tool results that carry it say so, and a client 
 import base64
 import json
 import os
+import queue
 import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -68,11 +70,27 @@ class Browser:
                 raise WebDriverError("Invalid profile name.")
             arguments += ["--profile", profile]
         self.process = subprocess.Popen(arguments, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        # A reader thread keeps draining stdout, so a partial line cannot outlast the deadline and a full pipe cannot
+        # stall the WebDriver later on.
+        lines = queue.Queue()
+
+        def read_output(stream):
+            for output_line in stream:
+                lines.put(output_line)
+            lines.put(None)
+
+        threading.Thread(target=read_output, args=(self.process.stdout,), daemon=True).start()
         deadline = time.time() + 30
         port = None
-        while time.time() < deadline and port is None:
-            line = self.process.stdout.readline()
-            if not line:
+        while port is None:
+            remaining = deadline - time.time()
+            if remaining <= 0:
+                break
+            try:
+                line = lines.get(timeout=remaining)
+            except queue.Empty:
+                break
+            if line is None:
                 break
             match = re.search(r"Listening on 127\.0\.0\.1:(\d+)", line)
             if match:
@@ -81,8 +99,12 @@ class Browser:
             self.stop()
             raise WebDriverError("WebDriver did not start.")
         self.base = f"http://127.0.0.1:{port}"
-        value = self._request("POST", "/session", {"capabilities": {"alwaysMatch": {}}})
-        self.session = value["sessionId"]
+        try:
+            value = self._request("POST", "/session", {"capabilities": {"alwaysMatch": {}}})
+            self.session = value["sessionId"]
+        except BaseException:
+            self.stop()
+            raise
         return f"Started Ladybird ({'headless' if headless else 'window'}, {'profile ' + profile if profile else 'temporary profile'})."
 
     def stop(self):
@@ -160,11 +182,25 @@ function path(e) {
     }
     return 'html > ' + parts.join(' > ');
 }
+// NB: What someone typed into a field (a password, say) is never a label; fields are named by their labels instead.
+function isEntry(e) {
+    if (e.isContentEditable || e.tagName === 'TEXTAREA' || e.tagName === 'SELECT') return true;
+    return e.tagName === 'INPUT' && !/^(button|submit|reset|image)$/i.test(e.type);
+}
+function entryLabel(e) {
+    var aria = e.getAttribute('aria-label');
+    if (aria) return aria;
+    var ids = (e.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean);
+    var named = ids.map(function (id) { var l = document.getElementById(id); return l ? l.textContent : ''; }).join(' ').trim();
+    if (named) return named;
+    if (e.labels && e.labels.length) return Array.prototype.map.call(e.labels, function (l) { return l.textContent; }).join(' ');
+    return e.placeholder || e.title || e.getAttribute('name') || '';
+}
 var out = [], nodes = document.querySelectorAll('a[href],button,input,select,textarea,summary,[role=button],[role=link],[onclick],[contenteditable=true]');
 for (var i = 0; i < nodes.length && out.length < arguments[0]; i++) {
     var e = nodes[i], r = e.getBoundingClientRect();
     if (r.width === 0 || r.height === 0) continue;
-    var label = (e.innerText || e.value || e.placeholder || e.getAttribute('aria-label') || e.title || e.alt || '').trim().replace(/\s+/g, ' ').slice(0, 80);
+    var label = (isEntry(e) ? entryLabel(e) : (e.getAttribute('aria-label') || e.innerText || e.value || e.title || e.alt || '')).trim().replace(/\s+/g, ' ').slice(0, 80);
     var item = { selector: path(e), tag: e.tagName.toLowerCase(), text: label };
     if (e.type) item.type = e.type;
     if (e.href) item.href = e.href;
