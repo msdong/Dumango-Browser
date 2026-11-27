@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="UI/Icons/ladybird.png" alt="Dumango Browser" width="128" height="128">
+  <img src="Base/res/icons/dumango-logo.svg" alt="Dumango Browser Logo" width="160" height="160">
 </p>
 
 <h1 align="center">Dumango Browser</h1>
@@ -17,19 +17,17 @@
 
 ---
 
-## Was ist Dumango?
+> [!IMPORTANT]
+> **Dumango Browser ist ein Fork von [Ladybird](https://github.com/LadybirdBrowser/ladybird).** Er basiert auf dem Quellcode des Ladybird-Projekts, wird aber unabhängig weiterentwickelt und ist kein offizielles Produkt der Ladybird Browser Initiative. Dumango Browser ist vollständig Open Source unter der BSD-2-Clause-Lizenz.
 
-Dumango ist ein **moderner Fork von [Ladybird](https://ladybird.org)**, dem wirklich unabhängigen Webbrowser mit eigener,
-an Webstandards orientierter Engine. Dumango übernimmt die Engine und die Multiprozess-Architektur von Ladybird und
-ergänzt sie um Funktionen für den Alltag: Leseansicht, Nur-HTTPS-Modus, einen besseren Inhaltsblocker, ein modernes
-Lesezeichen-Menü und eine vollständig deutsche Oberfläche.
+## Was ist Dumango Browser?
 
-Dumango ist **vollständig Open Source**. Der gesamte Quellcode, alle Ressourcen und das Build-System liegen in diesem
-Repository, es gibt keine proprietären Bestandteile und keine Telemetrie.
+Dumango Browser ist ein **moderner Fork von [Ladybird](https://ladybird.org)**, dem wirklich unabhängigen Webbrowser mit eigener, an Webstandards orientierter Engine. Dumango Browser übernimmt die Engine und die Multiprozess-Architektur von Ladybird und ergänzt sie um Funktionen für den Alltag: Leseansicht, Nur-HTTPS-Modus, einen besseren Inhaltsblocker, ein modernes Lesezeichen-Menü und eine vollständig deutsche Oberfläche.
+
+Dumango Browser ist **vollständig Open Source**. Der gesamte Quellcode, alle Ressourcen und das Build-System liegen in diesem Repository, es gibt keine proprietären Bestandteile und keine Telemetrie.
 
 > [!NOTE]
-> Wie Ladybird befindet sich auch Dumango in einem frühen Entwicklungsstadium. Rechne mit Fehlern und fehlenden
-> Funktionen.
+> Wie Ladybird befindet sich auch Dumango Browser in einem frühen Entwicklungsstadium. Rechne mit Fehlern und fehlenden Funktionen.
 
 ## Verbesserungen gegenüber Ladybird
 
@@ -38,7 +36,7 @@ Repository, es gibt keine proprietären Bestandteile und keine Telemetrie.
 | Funktion | Beschreibung |
 | --- | --- |
 | 📖 **Leseansicht** | Artikel in ruhiger Typografie, mit Hell-, Sepia- und Dunkelmodus, sieben Schriftgrößen und Lesezeit. Aufruf über das Symbol in der Adressleiste oder <kbd>Strg</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd>. Skripte und Styles der Seite werden nie übernommen. |
-| 🔒 **Nur HTTPS verwenden** | Lädt Websites immer verschlüsselt. Fehlt HTTPS, fragt Dumango nach, bevor eine Seite unverschlüsselt geladen wird. |
+| 🔒 **Nur HTTPS verwenden** | Lädt Websites immer verschlüsselt. Fehlt HTTPS, fragt Dumango Browser nach, bevor eine Seite unverschlüsselt geladen wird. |
 | 🛡️ **Besserer Inhaltsblocker** | Blockierte Werbe-Einbettungen hinterlassen keine leeren Flächen mehr, ein Zähler in der Adressleiste zeigt blockierte Anfragen, Ausnahmen lassen sich von Hand eintragen. |
 | 🍪 **Website-Daten löschen** | Cookies und Website-Speicher einer Website (inklusive Subdomains) mit einem Klick entfernen; Cookies einer Seite werden vorher aufgelistet. |
 | 🔖 **Modernes Lesezeichen-Menü** | Durchsuchbare Baumansicht mit Favicons und aufklappbaren Ordnern statt verschachtelter Untermenüs. |
@@ -50,8 +48,7 @@ Repository, es gibt keine proprietären Bestandteile und keine Telemetrie.
 
 ### Sicherheit
 
-- **Sandbox-Ausbruch behoben:** Ein per Sandbox ohne Skripte eingebettetes Dokument konnte über einen
-  `javascript:`-Link in einem Popup doch Skript ausführen. Dumango beachtet jetzt die Sandbox des Auslösers.
+- **Sandbox-Ausbruch behoben:** Ein per Sandbox ohne Skripte eingebettetes Dokument konnte über einen `javascript:`-Link in einem Popup doch Skript ausführen. Dumango Browser beachtet jetzt die Sandbox des Auslösers.
 - **`--disable-sandbox` nur in Entwickler-Builds:** Release-Builds lassen sich nicht mehr ohne Prozess-Sandbox starten.
 - Zusätzliche Sandbox-Tests aus der Web Platform Test Suite.
 
@@ -67,9 +64,7 @@ Alle Änderungen im Detail stehen im [CHANGELOG](CHANGELOG.md).
 
 ## Architektur
 
-Dumango nutzt die [Multiprozess-Architektur](Documentation/ProcessArchitecture.md) von Ladybird: ein UI-Prozess,
-abgeschottete WebContent-Prozesse pro Website sowie eigene Prozesse für Netzwerk, Bilddekodierung, Compositing und
-Medien. Die Kernbibliotheken stammen aus Ladybird bzw. SerenityOS:
+Dumango Browser nutzt die [Multiprozess-Architektur](Documentation/ProcessArchitecture.md) von Ladybird: ein UI-Prozess, abgeschottete WebContent-Prozesse pro Website sowie eigene Prozesse für Netzwerk, Bilddekodierung, Compositing und Medien. Die Kernbibliotheken stammen aus Ladybird bzw. SerenityOS:
 
 - **LibWeb** – Web-Rendering-Engine
 - **LibJS** – JavaScript-Engine
@@ -114,9 +109,6 @@ Fehler, die auch das Original betreffen, gehören zusätzlich zu [Ladybird](http
 
 ## Lizenz und Herkunft
 
-Dumango ist ein Fork von **Ladybird** und steht wie das Original unter der
-[BSD-2-Clause-Lizenz](LICENSE). Alle Urheberrechtshinweise der Ladybird- und SerenityOS-Entwickler bleiben erhalten.
-Ein großer Dank an das Ladybird-Team für die großartige Grundlage.
+Dumango Browser ist ein Fork von **Ladybird** und steht wie das Original unter der [BSD-2-Clause-Lizenz](LICENSE). Alle Urheberrechtshinweise der Ladybird- und SerenityOS-Entwickler bleiben erhalten. Ein großer Dank an das Ladybird-Team für die großartige Grundlage.
 
-„Ladybird“ ist ein Name der Ladybird Browser Initiative. Dumango ist ein unabhängiges Projekt und steht in keiner
-Verbindung zur Ladybird Browser Initiative.
+„Ladybird“ ist ein Name der Ladybird Browser Initiative. Dumango Browser ist ein unabhängiges Projekt und steht in keiner Verbindung zur Ladybird Browser Initiative.
