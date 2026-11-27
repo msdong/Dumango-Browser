@@ -465,6 +465,8 @@ protected:
 
 private:
     void render_screenshot_of_painted_subtree(NonnullRefPtr<Gfx::Bitmap> target, PaintConfig, Function<void(Compositor::ScreenshotResult)>&& callback);
+    void render_screenshot_with_compositor(NonnullRefPtr<Gfx::Bitmap> target, PaintConfig, Function<void(Compositor::ScreenshotResult)>&& callback);
+    void render_screenshots_awaiting_compositor();
     void record_rendering_invalidation();
 
     // A rendering update's recording that flies beside the event loop, with what its frame is finished with.
@@ -731,6 +733,15 @@ private:
     };
     HashMap<Web::AsyncScrollNodeStableID, ScrollRequestState> m_scroll_request_states;
     u64 m_last_scroll_request_id { 0 };
+
+    struct ScreenshotAwaitingCompositor {
+        NonnullRefPtr<Gfx::Bitmap> target;
+        PaintConfig paint_config;
+        Function<void(Compositor::ScreenshotResult)> callback;
+        MonotonicTime deadline;
+    };
+    Vector<ScreenshotAwaitingCompositor> m_screenshots_awaiting_compositor;
+    GC::Ptr<Platform::Timer> m_screenshot_compositor_connection_timer;
     Compositing::AsyncScrollOperationID m_last_requested_operation_id { Compositing::first_operation_id_the_main_thread_requests };
     // How many times the compositor reported having scrolled each box for its own user input.
     HashMap<Web::AsyncScrollNodeStableID, u64> m_compositor_user_input_scroll_counts;

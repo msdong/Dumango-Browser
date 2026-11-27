@@ -855,6 +855,7 @@ void LocalNavigable::visit_edges(Cell::Visitor& visitor)
     visitor.visit(m_window_proxy_after_unload);
     visitor.visit(m_provisional_for);
     visitor.visit(m_input_method_composition_node);
+    visitor.visit(m_screenshot_compositor_connection_timer);
     m_event_handler.visit_edges(visitor);
 
     for (auto& parked : m_navigations_parked_for_population) {
@@ -7515,12 +7516,53 @@ bool LocalNavigable::paint_next_frame_if_needed(DOM::UpdateLayoutReason layout_r
     return true;
 }
 
+// NB: A process is connected to the compositor only once the compositor has started, which with GPU painting can take
+//     a while after the browser starts. A screenshot asked for before then waits for the connection, as long as the
+//     screenshot waits for the processes of its remote descendants.
+static constexpr auto SCREENSHOT_COMPOSITOR_CONNECTION_LIMIT = AK::Duration::from_seconds(10);
+static constexpr auto SCREENSHOT_COMPOSITOR_CONNECTION_POLL_INTERVAL = AK::Duration::from_milliseconds(16);
+
 void LocalNavigable::render_screenshot(NonnullRefPtr<Gfx::Bitmap> target, PaintConfig paint_config, Function<void(Compositor::ScreenshotResult)>&& callback)
 {
     if (!has_compositor_context()) {
         callback(Compositor::ScreenshotResult::Failed);
         return;
     }
+
+    if (!m_screenshots_awaiting_compositor.is_empty() || !compositor_context().ready_for_frame()) {
+        m_screenshots_awaiting_compositor.append({ move(target), paint_config, move(callback), MonotonicTime::now_coarse() + SCREENSHOT_COMPOSITOR_CONNECTION_LIMIT });
+        if (!m_screenshot_compositor_connection_timer) {
+            m_screenshot_compositor_connection_timer = Platform::Timer::create_repeating(heap(), SCREENSHOT_COMPOSITOR_CONNECTION_POLL_INTERVAL, GC::create_function(heap(), GC::captures(*this), [](auto& self) {
+                self.render_screenshots_awaiting_compositor();
+            }));
+        }
+        if (!m_screenshot_compositor_connection_timer->is_active())
+            m_screenshot_compositor_connection_timer->start();
+        return;
+    }
+
+    render_screenshot_with_compositor(move(target), paint_config, move(callback));
+}
+
+void LocalNavigable::render_screenshots_awaiting_compositor()
+{
+    auto connected = !has_been_destroyed() && has_compositor_context() && compositor_context().ready_for_frame();
+    auto now = MonotonicTime::now_coarse();
+    auto screenshots = move(m_screenshots_awaiting_compositor);
+    for (auto& screenshot : screenshots) {
+        if (connected)
+            render_screenshot_with_compositor(move(screenshot.target), screenshot.paint_config, move(screenshot.callback));
+        else if (has_been_destroyed() || now >= screenshot.deadline)
+            screenshot.callback(Compositor::ScreenshotResult::Failed);
+        else
+            m_screenshots_awaiting_compositor.append(move(screenshot));
+    }
+    if (m_screenshots_awaiting_compositor.is_empty())
+        m_screenshot_compositor_connection_timer->stop();
+}
+
+void LocalNavigable::render_screenshot_with_compositor(NonnullRefPtr<Gfx::Bitmap> target, PaintConfig paint_config, Function<void(Compositor::ScreenshotResult)>&& callback)
+{
 
     // The compositor composes the display lists that the processes hosting the subtree's remote descendants last
     // published as well, so it has those processes paint their documents first, as this process does its own below.

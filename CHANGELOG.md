@@ -13,6 +13,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   "Neues Fenster".
 
 ### Fixes
+- A screenshot taken right after the browser starts, before the GPU compositor is connected, now waits for the
+  compositor instead of failing.
 - Fixed a WebContent crash when leaving fullscreen while the tab's top-level page lives in another process (site
   isolation). Leaving fullscreen now reaches every process of the tab, so a fullscreen cross-site iframe exits too.
 - The MCP server snapshot no longer uses what was typed into a field (passwords included) as its label; fields are
@@ -28,6 +30,9 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 ### Accessibility
 - The Orca screen reader script works with Orca 51 (Fedora 45): its link and caret helpers patch the renamed Orca
   functions again, and structural navigation, Say All and flat review no longer fail on Orca's new arguments.
+- With Orca 51, structural navigation on web pages speaks again (the scroll helper now hands back the object Orca
+  presents), the caret context no longer fails on Orca's changed arguments, and Say All reads link text inside
+  paragraphs again.
 
 ### Documentation
 - The README build guide works from a fresh clone: Fedora packages (including `rpm-build`), Rust, building with
@@ -47,7 +52,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   with unrelated network errors.
 - The canvas text metrics test no longer depends on the system's emoji and CJK fallback fonts.
 - The Wasm test runs from CTest without a `LADYBIRD_SOURCE_DIR` environment variable.
-- The accessibility bridge tests use the German menu names, and the Orca tests run against Orca 51.
+- The accessibility bridge tests use the German menu names, and all Orca tests pass against Orca 51.
 
 ## Dumango 1.0 – 2026-11-27
 

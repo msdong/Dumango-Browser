@@ -97,22 +97,26 @@ def _install_scroll_patch():
 
         _orig_scroll_to_center = AXEventSynthesizer.scroll_to_center
 
+        # NB: Newer Orca versions pass further keyword arguments (Orca 51 adds root), which go through unchanged. Orca 51
+        #     also presents the object scroll_to_center returns (it may relocate a destroyed one) and skips the
+        #     presentation when that is None, so its result is passed back.
         @staticmethod
-        # NB: Newer Orca versions pass further keyword arguments (Orca 51 adds root), which go through unchanged.
         def _patched_scroll_to_center(obj, start_offset=None, end_offset=None, **kwargs):
             if not _ladybird_is_active():
                 return _orig_scroll_to_center(obj, start_offset, end_offset, **kwargs)
-            _orig_scroll_to_center(obj, start_offset, end_offset, **kwargs)
+            result = _orig_scroll_to_center(obj, start_offset, end_offset, **kwargs)
+            target = result if result is not None else obj
             try:
-                length = AXText.get_character_count(obj)
+                length = AXText.get_character_count(target)
                 if length:
                     if start_offset is None:
                         start_offset = 0
                     if end_offset is None:
                         end_offset = length - 1
-                    AXText.scroll_substring_to_location(obj, 0, start_offset, end_offset)
+                    AXText.scroll_substring_to_location(target, 0, start_offset, end_offset)
             except Exception:
                 pass
+            return result
 
         AXEventSynthesizer.scroll_to_center = _patched_scroll_to_center
     except Exception:
@@ -567,6 +571,25 @@ def _install_hypertext_fallback_patch():
                 return -1
 
         setattr(AXHypertext, find_child_name, _patched_find_child)
+
+        # NB: Orca 51 finds the child at a U+FFFC through get_child_at_link_index, which needs AtkHypertext too. The
+        #     Nth link is the Nth exposed child, for the same reason as above.
+        if hasattr(AXHypertext, "get_child_at_link_index"):
+            _orig_child_at_link_index = AXHypertext.get_child_at_link_index
+
+            @staticmethod
+            def _patched_child_at_link_index(obj, index):
+                child = _orig_child_at_link_index(obj, index)
+                if child is not None or not _ladybird_is_active() or obj is None or index < 0:
+                    return child
+                try:
+                    if index < AXObject.get_child_count(obj):
+                        return AXObject.get_child(obj, index)
+                except Exception:
+                    pass
+                return None
+
+            AXHypertext.get_child_at_link_index = _patched_child_at_link_index
         AXHypertext.get_link_start_offset = _patched_link_start
         AXHypertext.get_link_end_offset = _patched_link_end
         AXHypertext.get_character_offset_in_parent = _patched_char_offset
@@ -644,13 +667,14 @@ class Utilities(web.Utilities):
             self._cached_active_document = doc
         return doc
 
-    def get_caret_context(self, document=None, get_replicant=False, search_if_needed=True):
+    def get_caret_context(self, document=None, *args, **kwargs):
         """Returns the current caret context.
 
         If there's no existing context in document content, find the document and return its first content element – so
         Say All starts from the web content, rather than from the window title."""
 
-        obj, offset = super().get_caret_context(document, get_replicant, search_if_needed)
+        # NB: Orca 51 dropped get_replicant, so whichever arguments this Orca takes go through as they came.
+        obj, offset = super().get_caret_context(document, *args, **kwargs)
 
         if obj is not None and self.in_document_content(obj):
             # If the caret context is the document root itself (which has no text), redirect to the first content child.
