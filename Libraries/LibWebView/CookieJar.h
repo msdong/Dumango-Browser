@@ -8,9 +8,11 @@
 
 #include <AK/Function.h>
 #include <AK/HashMap.h>
+#include <AK/HashTable.h>
 #include <AK/Optional.h>
 #include <AK/String.h>
 #include <AK/StringView.h>
+#include <AK/Time.h>
 #include <AK/Traits.h>
 #include <LibCore/Timer.h>
 #include <LibDatabase/Forward.h>
@@ -31,6 +33,22 @@ struct CookieStorageKey {
     bool host_only { false };
     String path;
     Utf16String partition_key;
+};
+
+// The cookies of one domain attribute (or host, for host-only cookies) in one partition. A retrieval only looks at the
+// domains its host domain-matches, so the jar finds them without walking every cookie it holds.
+struct CookieDomainIndexKey {
+    bool operator==(CookieDomainIndexKey const&) const = default;
+
+    String domain;
+    Utf16String partition_key;
+};
+
+// What the jar holds for one site, the site being a registrable domain or a host of its own.
+struct CookieSiteUsage {
+    size_t cookies { 0 };
+    u64 size { 0 };
+    UnixDateTime last_access_time { UnixDateTime::earliest() };
 };
 
 class WEBVIEW_API CookieJar {
@@ -61,6 +79,9 @@ public:
     // Deletes the cookies of every host of the site, the site being a registrable domain or a host of its own, along
     // with the cookies other sites set while embedded in it. Returns how many were deleted.
     size_t delete_cookies_for_site(StringView site);
+    // The cookies of each site, keyed by the site of the cookie's domain. A partitioned cookie counts for the site that
+    // set it; deleting the site its partition belongs to removes it too.
+    HashMap<String, CookieSiteUsage> usage_by_site() const;
     void expire_cookies_accessed_since(UnixDateTime since);
     Requests::CacheSizes estimate_storage_size_accessed_since(UnixDateTime since) const;
 
@@ -82,6 +103,7 @@ private:
         Optional<HTTP::Cookie::Cookie const&> get_cookie(CookieStorageKey const&);
 
         size_t size() const { return m_cookies.size(); }
+        size_t index_size() const { return m_domain_index.size(); }
 
         UnixDateTime purge_expired_cookies(Optional<AK::Duration> offset = {});
         void expire_and_purge_cookies_accessed_since(UnixDateTime since);
@@ -89,6 +111,35 @@ private:
         Requests::CacheSizes estimate_storage_size_accessed_since(UnixDateTime since) const;
 
         auto take_dirty_cookies() { return move(m_dirty_cookies); }
+
+        template<typename Callback>
+        void for_each_cookie(Callback callback) const
+        {
+            for (auto const& it : m_cookies)
+                callback(it.value);
+        }
+
+        // Calls back for every cookie of the partition whose domain the host could domain-match: The host itself and
+        // each of its parent domains.
+        template<typename Callback>
+        void for_each_cookie_for_host(StringView host, Utf16String const& partition_key, Callback callback)
+        {
+            auto visit_domain = [&](StringView domain) {
+                auto keys = m_domain_index.get(CookieDomainIndexKey { MUST(String::from_utf8(domain)), partition_key });
+                if (!keys.has_value())
+                    return;
+                for (auto const& key : *keys) {
+                    if (auto cookie = m_cookies.get(key); cookie.has_value())
+                        callback(*cookie);
+                }
+            };
+
+            visit_domain(host);
+            for (size_t i = 0; i < host.length(); ++i) {
+                if (host[i] == '.' && i + 1 < host.length())
+                    visit_domain(host.substring_view(i + 1));
+            }
+        }
 
         template<typename Callback>
         void for_each_cookie(Callback callback)
@@ -110,9 +161,14 @@ private:
         using CookieEntry = decltype(declval<Cookies>().take_all_matching(nullptr))::ValueType;
         void send_cookie_changed_notifications(ReadonlySpan<CookieEntry>, bool inform_web_view_about_changed_domains = true);
 
+        void add_to_index(CookieStorageKey const&);
+        void remove_from_index(CookieStorageKey const&);
+        void rebuild_index();
+
         IsPrivate m_is_private { IsPrivate::No };
         Cookies m_cookies;
         Cookies m_dirty_cookies;
+        HashMap<CookieDomainIndexKey, HashTable<CookieStorageKey>> m_domain_index;
     };
 
     struct WEBVIEW_API PersistedStorage {
@@ -141,6 +197,14 @@ private:
 };
 
 }
+
+template<>
+struct AK::Traits<WebView::CookieDomainIndexKey> : public AK::DefaultTraits<WebView::CookieDomainIndexKey> {
+    static unsigned hash(WebView::CookieDomainIndexKey const& key)
+    {
+        return pair_int_hash(key.domain.hash(), key.partition_key.hash());
+    }
+};
 
 template<>
 struct AK::Traits<WebView::CookieStorageKey> : public AK::DefaultTraits<WebView::CookieStorageKey> {

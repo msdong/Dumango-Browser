@@ -653,6 +653,33 @@ static bool host_belongs_to_site(StringView host, StringView site)
     return host.length() > site.length() && host[host.length() - site.length() - 1] == '.' && host.ends_with(site, CaseSensitivity::CaseInsensitive);
 }
 
+static String site_for_cookie_domain(StringView domain)
+{
+    if (domain.starts_with('.'))
+        domain = domain.substring_view(1);
+
+    // NB: An address, or a name with no registrable domain such as localhost, is a site of its own.
+    if (AK::IPv4Address::from_string(domain).has_value() || domain.contains(':'))
+        return MUST(String::from_utf8(domain));
+    if (auto site = URL::PublicSuffixData::find_matching_registrable_domain(domain, URL::PublicSuffixData::IncludeStarRule::Yes); site.has_value())
+        return site.release_value();
+    return MUST(String::from_utf8(domain));
+}
+
+HashMap<String, CookieSiteUsage> CookieJar::usage_by_site() const
+{
+    HashMap<String, CookieSiteUsage> usage;
+
+    m_transient_storage.for_each_cookie([&](HTTP::Cookie::Cookie const& cookie) {
+        auto& site_usage = usage.ensure(site_for_cookie_domain(cookie.domain));
+        ++site_usage.cookies;
+        site_usage.size += cookie.name.byte_count() + cookie.domain.byte_count() + cookie.path.byte_count() + cookie.value.byte_count();
+        site_usage.last_access_time = max(site_usage.last_access_time, cookie.last_access_time);
+    });
+
+    return usage;
+}
+
 size_t CookieJar::delete_cookies_for_site(StringView site)
 {
     if (site.is_empty())
@@ -699,9 +726,7 @@ Vector<HTTP::Cookie::Cookie> CookieJar::get_matching_cookies(URL::URL const& url
     // 3. Let cookie-list be the set of cookies from the cookie store that meets all of the following requirements:
     Vector<HTTP::Cookie::Cookie> cookie_list;
 
-    m_transient_storage.for_each_cookie([&](HTTP::Cookie::Cookie& cookie) {
-        if (cookie.partition_key != partition_key)
-            return;
+    m_transient_storage.for_each_cookie_for_host(*retrieval_host_canonical, partition_key, [&](HTTP::Cookie::Cookie& cookie) {
         if (!HTTP::Cookie::cookie_matches_url(cookie, url, *retrieval_host_canonical, source, same_site_context))
             return;
 
@@ -750,7 +775,32 @@ CookieJar::TransientStorage::TransientStorage(IsPrivate is_private)
 void CookieJar::TransientStorage::set_cookies(Cookies cookies)
 {
     m_cookies = move(cookies);
+    rebuild_index();
     purge_expired_cookies();
+}
+
+void CookieJar::TransientStorage::add_to_index(CookieStorageKey const& key)
+{
+    m_domain_index.ensure(CookieDomainIndexKey { key.domain, key.partition_key }).set(key);
+}
+
+void CookieJar::TransientStorage::remove_from_index(CookieStorageKey const& key)
+{
+    auto index_key = CookieDomainIndexKey { key.domain, key.partition_key };
+    auto keys = m_domain_index.find(index_key);
+    if (keys == m_domain_index.end())
+        return;
+
+    keys->value.remove(key);
+    if (keys->value.is_empty())
+        m_domain_index.remove(keys);
+}
+
+void CookieJar::TransientStorage::rebuild_index()
+{
+    m_domain_index.clear();
+    for (auto const& it : m_cookies)
+        add_to_index(it.key);
 }
 
 void CookieJar::TransientStorage::set_cookie(CookieStorageKey key, HTTP::Cookie::Cookie cookie)
@@ -780,7 +830,8 @@ void CookieJar::TransientStorage::set_cookie(CookieStorageKey key, HTTP::Cookie:
     }
 
     auto cookie_for_notification = cookie;
-    m_cookies.set(key, cookie);
+    if (m_cookies.set(key, cookie) == HashSetResult::InsertedNewEntry)
+        add_to_index(key);
     m_dirty_cookies.set(move(key), move(cookie));
 
     // We skip notifying about updating expired cookies, as they will be notified as being
@@ -806,8 +857,11 @@ UnixDateTime CookieJar::TransientStorage::purge_expired_cookies(Optional<AK::Dur
 
     auto is_expired = [&](auto const&, auto const& cookie) { return cookie.expiry_time < now; };
 
-    if (auto removed_entries = m_cookies.take_all_matching(is_expired); !removed_entries.is_empty())
+    if (auto removed_entries = m_cookies.take_all_matching(is_expired); !removed_entries.is_empty()) {
+        for (auto const& entry : removed_entries)
+            remove_from_index(entry.key);
         send_cookie_changed_notifications(removed_entries);
+    }
 
     return now;
 }

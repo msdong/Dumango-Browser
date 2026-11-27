@@ -81,6 +81,7 @@
 #include <LibWeb/HTML/SessionHistoryEntry.h>
 #include <LibWeb/HTML/Storage.h>
 #include <LibWeb/HTML/Window.h>
+#include <LibWeb/ServiceWorker/CacheStorage.h>
 #include <LibWeb/HTML/WorkerAgentParent.h>
 #include <LibWeb/Layout/Node.h>
 #include <LibWeb/Layout/Viewport.h>
@@ -1438,6 +1439,28 @@ void ConnectionFromClient::debug_request(Web::PageId page_id, ByteString request
         Web::Fetch::Fetching::clear_http_memory_cache();
         WebWorker::post_to_worker_threads(Web::Fetch::Fetching::clear_http_memory_cache);
         Web::CSS::StyleScope::release_kept_data();
+        return;
+    }
+
+    // The user deleted the data of a site: Its documents in this page lose what they keep in Cache Storage.
+    if (request == "clear-cache-storage") {
+        auto site = argument.view();
+        if (site.is_empty())
+            return;
+        for (auto const& navigable : page->page().hosted_navigables()) {
+            auto document = navigable->active_document();
+            if (!document || !document->window())
+                continue;
+            auto const& origin = document->origin();
+            if (origin.is_opaque())
+                continue;
+            auto host = origin.host().serialize();
+            auto belongs_to_site = host == site
+                || (host.bytes_as_string_view().ends_with(site) && host.bytes().size() > site.length() && host.bytes()[host.bytes().size() - site.length() - 1] == '.');
+            if (!belongs_to_site)
+                continue;
+            document->window()->caches()->delete_all_caches();
+        }
         return;
     }
 

@@ -369,6 +369,31 @@
                 height: 16px;
             }
 
+            #site-data-dialog .dialog-list-item {
+                gap: 10px;
+            }
+
+            #site-data-dialog .dialog-list-item-label {
+                min-width: 0;
+                overflow-wrap: anywhere;
+            }
+
+            #site-data-dialog .dialog-list-item .description {
+                margin: 2px 0 0;
+                font-variant-numeric: tabular-nums;
+            }
+
+            #site-data-dialog .dialog-list-item .dialog-button svg {
+                display: block;
+                width: 16px;
+                height: 16px;
+            }
+
+            #site-data-search {
+                width: 100%;
+                box-sizing: border-box;
+            }
+
             #host-settings .dialog-list-item {
                 gap: 16px;
             }
@@ -1278,6 +1303,13 @@
                             <label for="browsing-data-settings">Browserdaten löschen</label>
                             <button id="browsing-data-settings" class="secondary-button">Löschen…</button>
                         </div>
+                        <div class="card-group inline-container control-row">
+                            <label for="site-data-settings">
+                                Website-Daten verwalten
+                                <p class="description">Cookies und gespeicherte Daten einzelner Websites ansehen und löschen</p>
+                            </label>
+                            <button id="site-data-settings" class="secondary-button">Verwalten…</button>
+                        </div>
                     </div>
                 </div>
 
@@ -1716,6 +1748,21 @@
             </div>
         </dialog>
 
+        <dialog id="site-data-dialog" closedby="any" aria-labelledby="site-data-title">
+            <div class="dialog-header">
+                <h3 id="site-data-title" class="dialog-title">Website-Daten</h3>
+                <button id="site-data-close" class="close-button dialog-button" aria-label="Schließen">&times;</button>
+            </div>
+            <div class="dialog-body">
+                <input id="site-data-search" type="search" placeholder="Websites suchen" aria-label="Websites suchen" spellcheck="false" />
+                <p id="site-data-summary" class="description" aria-live="polite"></p>
+                <div id="site-data-list" class="dialog-list" role="list" aria-labelledby="site-data-title"></div>
+            </div>
+            <div class="dialog-footer">
+                <button id="site-data-remove-shown" class="secondary-button">Alle angezeigten löschen</button>
+            </div>
+        </dialog>
+
         <dialog id="browsing-data-settings-dialog" closedby="any">
             <div class="dialog-header">
                 <h3 class="dialog-title">Browserdaten löschen</h3>
@@ -1807,6 +1854,7 @@
         <script src="resource://ladybird/about-pages/settings/network.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/permissions.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/privacy.js" type="module"></script>
+        <script src="resource://ladybird/about-pages/settings/site-data.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/search.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/services.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/startup.js" type="module"></script>

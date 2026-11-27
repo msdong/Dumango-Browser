@@ -5,6 +5,15 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Site data
+- **Manage site data** in the settings (Datenschutz und Sicherheit → "Website-Daten verwalten"): a list of every site
+  with its number of cookies, how much it stored and the total size, with a search field. The data of a site, or of
+  every site shown, can be deleted; deleting several sites asks once more on the button.
+- Deleting the data of a site, from this list or from the site settings popover, now also empties what its open pages
+  keep in **Cache Storage**, in every process of the tab, besides its cookies and its local and session storage.
+- **Faster cookie lookup**: the cookie jar keeps an index by domain and partition, so a request only looks at the
+  cookies of its host and its parent domains instead of every stored cookie.
+
 ### Connection security
 - The site settings popover (button before the address) now says how the connection is secured: "Verbindung ist
   sicher", "Verschlüsselt · Zertifikat von dir akzeptiert", "Verbindung ist nicht sicher" or "Unverschlüsselt · als

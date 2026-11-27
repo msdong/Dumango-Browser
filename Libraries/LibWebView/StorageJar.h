@@ -56,6 +56,12 @@ struct StorageChange {
     Optional<Utf16String> new_value;
 };
 
+// What the origins of one site stored, the site being a registrable domain or a host of its own.
+struct StorageSiteUsage {
+    size_t storage_areas { 0 };
+    u64 size { 0 };
+};
+
 struct StorageItem {
     Utf16String key;
     Utf16String value;
@@ -87,6 +93,7 @@ public:
     // Clears what every origin of the site stored, the site being a registrable domain or a host of its own. Returns how
     // many storage areas lost their data.
     size_t remove_items_for_site(StringView site);
+    HashMap<String, StorageSiteUsage> usage_by_site();
     void clear_storage_key(StorageEndpointType storage_endpoint, String const& storage_key);
     Vector<Utf16String> get_all_keys(StorageEndpointType storage_endpoint, String const& storage_key);
     // Reads don't reach the jar once a process mirrors a bottle, so a mirror marks the bottle accessed when it loads it.

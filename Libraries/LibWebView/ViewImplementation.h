@@ -575,6 +575,8 @@ public:
     ContentBlockingSnapshot content_blocking_snapshot() const;
 
     void debug_request(ByteString const& request, ByteString const& argument = {});
+    // Clears what the documents of the site keep in Cache Storage, in every process of the tab.
+    void clear_cache_storage_for_site(StringView site);
 
     void run_javascript(String const&);
     void js_console_input(String const&);

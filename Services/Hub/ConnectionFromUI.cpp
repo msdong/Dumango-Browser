@@ -1526,10 +1526,8 @@ Messages::HubServer::ViewDeleteSiteDataResponse ConnectionFromUI::view_delete_si
     if (!site.has_value())
         site = MUST(String::from_utf8(page_url.serialized_host()));
 
-    auto& session = view->session();
-    auto deleted_cookies = session.cookie_jar->delete_cookies_for_site(*site);
-    auto cleared_storage_areas = session.storage_jar->remove_items_for_site(*site);
-    return { move(site), static_cast<u32>(deleted_cookies), static_cast<u32>(cleared_storage_areas) };
+    auto deletion = WebView::Application::delete_site_data(view->session(), *site);
+    return { move(site), static_cast<u32>(deletion.deleted_cookies), static_cast<u32>(deletion.cleared_storage_areas) };
 }
 
 void ConnectionFromUI::view_delete_cookies(u64 view_id, Vector<HTTP::Cookie::Cookie> cookies)

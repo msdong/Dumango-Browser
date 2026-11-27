@@ -169,6 +169,29 @@ size_t StorageJar::remove_items_for_site(StringView site)
     return removed;
 }
 
+HashMap<String, StorageSiteUsage> StorageJar::usage_by_site()
+{
+    HashMap<String, StorageSiteUsage> usage;
+
+    auto bottles = m_persisted_storage.has_value() ? m_persisted_storage->bottles() : m_transient_storage.bottles();
+    for (auto const& bottle : bottles) {
+        auto url = URL::Parser::basic_parse(bottle.storage_key);
+        if (!url.has_value() || !url->host().has_value())
+            continue;
+
+        // NB: An address, or a name with no registrable domain such as localhost, is a site of its own.
+        auto site = url->host()->registrable_domain();
+        if (!site.has_value())
+            site = MUST(String::from_utf8(url->serialized_host()));
+
+        auto& site_usage = usage.ensure(site.release_value());
+        ++site_usage.storage_areas;
+        site_usage.size += bottle_usage(bottle.storage_endpoint, bottle.storage_key);
+    }
+
+    return usage;
+}
+
 void StorageJar::clear_storage_key(StorageEndpointType storage_endpoint, String const& storage_key)
 {
     if (get_all_keys(storage_endpoint, storage_key).is_empty())

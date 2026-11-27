@@ -181,6 +181,14 @@ bool CacheStorage::delete_cache(Utf16String const& cache_name)
     return true;
 }
 
+size_t CacheStorage::delete_all_caches()
+{
+    auto& name_to_cache_map = relevant_name_to_cache_map();
+    auto count = name_to_cache_map.size();
+    name_to_cache_map.clear();
+    return count;
+}
+
 GC::Ref<RequestResponseList> CacheStorage::get_or_create_cache(Utf16String const& cache_name)
 {
     if (auto cache = relevant_name_to_cache_map().get(cache_name); cache.has_value())

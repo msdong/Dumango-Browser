@@ -397,6 +397,24 @@ public:
     };
     NonnullRefPtr<Core::Promise<Empty>> clear_browsing_data(ClearBrowsingDataOptions const&);
 
+    // What each site keeps in the default session: cookies and what its origins put in local and session storage.
+    struct SiteDataUsage {
+        String site;
+        size_t cookies { 0 };
+        u64 cookie_size { 0 };
+        size_t storage_areas { 0 };
+        u64 storage_size { 0 };
+        Optional<UnixDateTime> last_cookie_access_time {};
+    };
+    Vector<SiteDataUsage> site_data_usage() const;
+
+    struct SiteDataDeletion {
+        size_t deleted_cookies { 0 };
+        size_t cleared_storage_areas { 0 };
+    };
+    // Deletes the cookies and stored data of the site in the session, and what its open documents keep in Cache Storage.
+    static SiteDataDeletion delete_site_data(BrowsingSession&, StringView site);
+
     // Options every page runs with, which the user can change while browsing.
     void set_preferred_contrast(Web::CSS::PreferredContrast);
     void set_preferred_motion(Web::CSS::PreferredMotion);

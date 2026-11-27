@@ -10,6 +10,7 @@
 #include <AK/JsonArray.h>
 #include <AK/JsonObject.h>
 #include <AK/Math.h>
+#include <AK/QuickSort.h>
 #include <AK/ScopeGuard.h>
 #include <AK/StringBuilder.h>
 #include <AK/Time.h>
@@ -2927,6 +2928,52 @@ NonnullRefPtr<Core::Promise<Empty>> Application::clear_browsing_data(ClearBrowsi
     }
 
     return promise.release_nonnull();
+}
+
+Vector<Application::SiteDataUsage> Application::site_data_usage() const
+{
+    HashMap<String, SiteDataUsage> usage_by_site;
+
+    for (auto const& [site, cookie_usage] : m_default_session->cookie_jar->usage_by_site()) {
+        auto& usage = usage_by_site.ensure(site, [&] { SiteDataUsage entry; entry.site = site; return entry; });
+        usage.cookies = cookie_usage.cookies;
+        usage.cookie_size = cookie_usage.size;
+        usage.last_cookie_access_time = cookie_usage.last_access_time;
+    }
+
+    for (auto const& [site, storage_usage] : m_default_session->storage_jar->usage_by_site()) {
+        auto& usage = usage_by_site.ensure(site, [&] { SiteDataUsage entry; entry.site = site; return entry; });
+        usage.storage_areas = storage_usage.storage_areas;
+        usage.storage_size = storage_usage.size;
+    }
+
+    Vector<SiteDataUsage> usage;
+    usage.ensure_capacity(usage_by_site.size());
+    for (auto& it : usage_by_site)
+        usage.unchecked_append(move(it.value));
+
+    quick_sort(usage, [](auto const& a, auto const& b) {
+        return a.site < b.site;
+    });
+    return usage;
+}
+
+Application::SiteDataDeletion Application::delete_site_data(BrowsingSession& session, StringView site)
+{
+    SiteDataDeletion deletion;
+    if (site.is_empty())
+        return deletion;
+
+    deletion.deleted_cookies = session.cookie_jar->delete_cookies_for_site(site);
+    deletion.cleared_storage_areas = session.storage_jar->remove_items_for_site(site);
+
+    ViewImplementation::for_each_view([&](ViewImplementation& view) {
+        if (&view.session() == &session)
+            view.clear_cache_storage_for_site(site);
+        return IterationDecision::Continue;
+    });
+
+    return deletion;
 }
 
 void Application::initialize_page_options()

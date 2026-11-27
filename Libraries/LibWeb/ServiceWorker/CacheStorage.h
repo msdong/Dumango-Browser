@@ -8,6 +8,7 @@
 #pragma once
 
 #include <LibWeb/Bindings/Wrappable.h>
+#include <LibWeb/Export.h>
 #include <LibWeb/ServiceWorker/Cache.h>
 #include <LibWeb/ServiceWorker/NameToCacheMap.h>
 #include <LibWeb/WebIDL/Promise.h>
@@ -27,6 +28,8 @@ public:
     void keys(JS::Realm&, GC::Ref<WebIDL::Promise>);
     bool contains_cache(Utf16String const& cache_name);
     bool delete_cache(Utf16String const& cache_name);
+    // Deletes every cache, as when the user deletes the data of the site. Returns how many there were.
+    WEB_API size_t delete_all_caches();
     Vector<Utf16String> cache_keys();
     GC::Ref<RequestResponseList> get_or_create_cache(Utf16String const& cache_name);
 

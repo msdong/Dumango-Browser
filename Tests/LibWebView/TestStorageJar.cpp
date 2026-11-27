@@ -338,3 +338,31 @@ TEST_CASE(removing_items_for_a_site_clears_its_origins_on_disk)
     auto jar = MUST(WebView::StorageJar::create(*database));
     check_removing_items_for_a_site(*jar);
 }
+
+static void check_usage_by_site(WebView::StorageJar& jar)
+{
+    using WebView::StorageEndpointType;
+    jar.set_item(StorageEndpointType::LocalStorage, "https://example.com"_string, "a"_utf16, "1"_utf16);
+    jar.set_item(StorageEndpointType::LocalStorage, "https://www.example.com"_string, "b"_utf16, "22"_utf16);
+    jar.set_item(StorageEndpointType::LocalStorage, "http://localhost:8000"_string, "c"_utf16, "3"_utf16);
+
+    auto usage = jar.usage_by_site();
+    EXPECT_EQ(usage.size(), 2uz);
+    EXPECT_EQ(usage.get("example.com"sv)->storage_areas, 2uz);
+    EXPECT_EQ(usage.get("example.com"sv)->size, jar.usage("https://example.com"_string) + jar.usage("https://www.example.com"_string));
+    EXPECT_EQ(usage.get("localhost"sv)->storage_areas, 1uz);
+}
+
+TEST_CASE(storage_usage_is_reported_per_site_in_memory)
+{
+    auto jar = WebView::StorageJar::create();
+    check_usage_by_site(*jar);
+}
+
+TEST_CASE(storage_usage_is_reported_per_site_on_disk)
+{
+    auto database = MUST(Database::Database::create_memory_backed());
+    MUST(WebView::StorageJar::migrate_schema(*database));
+    auto jar = MUST(WebView::StorageJar::create(*database));
+    check_usage_by_site(*jar);
+}

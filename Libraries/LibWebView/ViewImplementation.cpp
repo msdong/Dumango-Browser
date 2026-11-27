@@ -31,6 +31,7 @@
 #include <LibWebCommon/WebView/Utilities.h>
 #include <LibWebView/Application.h>
 #include <LibWebView/CanonicalSessionHistoryEntry.h>
+#include <LibWebView/CanonicalTraversable.h>
 #include <LibWebView/CrashReportOutbox.h>
 #include <LibWebView/CrashReportReview.h>
 #include <LibWebView/HelperProcess.h>
@@ -3406,6 +3407,20 @@ void ViewImplementation::debug_request(ByteString const& request, ByteString con
     }
 
     page().async_debug_request(request, argument);
+}
+
+void ViewImplementation::clear_cache_storage_for_site(StringView site)
+{
+    auto argument = site.to_byte_string();
+    page().async_debug_request("clear-cache-storage"sv, argument);
+    if (!page().has_traversable())
+        return;
+
+    page().traversable().for_each_in_subtree([&](CanonicalNavigable& child_frame) {
+        if (child_frame.has_remote_host())
+            child_frame.remote_host().async_debug_request("clear-cache-storage"sv, argument);
+        return IterationDecision::Continue;
+    });
 }
 
 void ViewImplementation::run_javascript(String const& js_source)

@@ -355,3 +355,62 @@ TEST_CASE(cookies_are_deleted_for_a_whole_site)
     for (auto const& cookie : remaining)
         EXPECT(cookie.name == "other"sv || cookie.name == "lookalike"sv);
 }
+
+TEST_CASE(retrieval_finds_cookies_of_the_host_and_its_parent_domains_only)
+{
+    auto jar = WebView::CookieJar::create();
+    auto expires = UnixDateTime::now() + AK::Duration::from_seconds(3600);
+    auto set = [&](StringView url, StringView name, Optional<String> domain = {}) {
+        jar->set_cookie(parse_url(url), { .name = MUST(String::from_utf8(name)), .value = "1"_string, .expiry_time_from_expires_attribute = expires, .domain = move(domain), .path = "/"_string }, HTTP::Cookie::Source::Http, {}, HTTP::Cookie::SameSiteContext::same_site());
+    };
+
+    set("https://a.b.example.com/"sv, "host"sv);
+    set("https://a.b.example.com/"sv, "parent"sv, "b.example.com"_string);
+    set("https://a.b.example.com/"sv, "site"sv, "example.com"_string);
+    set("https://b.example.com/"sv, "sibling-host"sv);
+    set("https://c.example.com/"sv, "other-host"sv);
+    set("https://example.org/"sv, "other-site"sv);
+
+    auto names = [&](StringView url) {
+        Vector<String> names;
+        for (auto const& cookie : jar->get_all_cookies_webdriver(parse_url(url)))
+            names.append(cookie.name);
+        quick_sort(names);
+        return names;
+    };
+
+    EXPECT_EQ(names("https://a.b.example.com/"sv), (Vector { "host"_string, "parent"_string, "site"_string }));
+    EXPECT_EQ(names("https://b.example.com/"sv), (Vector { "parent"_string, "sibling-host"_string, "site"_string }));
+    EXPECT_EQ(names("https://c.example.com/"sv), (Vector { "other-host"_string, "site"_string }));
+    EXPECT_EQ(names("https://example.com/"sv), (Vector { "site"_string }));
+
+    // A deleted cookie leaves the index, and one set again comes back.
+    EXPECT(jar->delete_cookie({ "host"_string, "a.b.example.com"_string, true, "/"_string, {} }));
+    jar->expire_cookies_with_time_offset({});
+    EXPECT_EQ(names("https://a.b.example.com/"sv), (Vector { "parent"_string, "site"_string }));
+    set("https://a.b.example.com/"sv, "host"sv);
+    EXPECT_EQ(names("https://a.b.example.com/"sv), (Vector { "host"_string, "parent"_string, "site"_string }));
+}
+
+TEST_CASE(cookie_usage_is_reported_per_site)
+{
+    auto jar = WebView::CookieJar::create();
+    auto expires = UnixDateTime::now() + AK::Duration::from_seconds(3600);
+    auto set = [&](StringView url, StringView name) {
+        jar->set_cookie(parse_url(url), { .name = MUST(String::from_utf8(name)), .value = "1"_string, .expiry_time_from_expires_attribute = expires, .path = "/"_string }, HTTP::Cookie::Source::Http, {}, HTTP::Cookie::SameSiteContext::same_site());
+    };
+
+    set("https://example.com/"sv, "a"sv);
+    set("https://www.example.com/"sv, "b"sv);
+    set("https://example.co.uk/"sv, "c"sv);
+    set("http://localhost/"sv, "d"sv);
+    set("http://192.168.0.1/"sv, "e"sv);
+
+    auto usage = jar->usage_by_site();
+    EXPECT_EQ(usage.size(), 4uz);
+    EXPECT_EQ(usage.get("example.com"sv)->cookies, 2uz);
+    EXPECT_EQ(usage.get("example.co.uk"sv)->cookies, 1uz);
+    EXPECT_EQ(usage.get("localhost"sv)->cookies, 1uz);
+    EXPECT_EQ(usage.get("192.168.0.1"sv)->cookies, 1uz);
+    EXPECT(usage.get("example.com"sv)->size > 0);
+}

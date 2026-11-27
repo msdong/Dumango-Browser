@@ -195,6 +195,12 @@ void SettingsUI::register_interfaces()
     register_interface("clearBrowsingData"sv, [this](auto const& data) {
         clear_browsing_data(data);
     });
+    register_interface("loadSiteData"sv, [this](auto const&) {
+        load_site_data();
+    });
+    register_interface("deleteSiteData"sv, [this](auto const& data) {
+        delete_site_data(data);
+    });
     register_interface("setGlobalPrivacyControl"sv, [this](auto const& data) {
         set_global_privacy_control(data);
     });
@@ -724,6 +730,39 @@ void SettingsUI::clear_browsing_data(JsonValue const& options)
         .when_rejected([](Error const& error) {
             dbgln("Failed to clear browser data: {}", error);
         });
+}
+
+void SettingsUI::load_site_data()
+{
+    JsonArray sites;
+
+    for (auto const& usage : Application::the().site_data_usage()) {
+        JsonObject site;
+        site.set("site"sv, usage.site);
+        site.set("cookies"sv, usage.cookies);
+        site.set("cookieSize"sv, usage.cookie_size);
+        site.set("storageAreas"sv, usage.storage_areas);
+        site.set("storageSize"sv, usage.storage_size);
+        if (usage.last_cookie_access_time.has_value())
+            site.set("lastAccessed"sv, usage.last_cookie_access_time->milliseconds_since_epoch());
+        sites.must_append(move(site));
+    }
+
+    async_send_message("siteData"sv, move(sites));
+}
+
+// Deletes the data of each listed site, then sends the list again.
+void SettingsUI::delete_site_data(JsonValue const& sites)
+{
+    if (!sites.is_array())
+        return;
+
+    sites.as_array().for_each([&](JsonValue const& site) {
+        if (site.is_string())
+            Application::delete_site_data(Application::default_session(), site.as_string());
+    });
+
+    load_site_data();
 }
 
 void SettingsUI::set_global_privacy_control(JsonValue const& global_privacy_control)
