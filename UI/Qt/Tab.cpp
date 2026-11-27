@@ -58,6 +58,7 @@
 #include <QHeaderView>
 #include <QImage>
 #include <QLabel>
+#include <QListWidget>
 #include <QLocale>
 #include <QMenu>
 #include <QMessageBox>
@@ -598,6 +599,10 @@ void Tab::initialize(Optional<u64> hub_view_id)
         // A tab opened in the background, or in a window that was never active, has had nothing hold its prompts yet.
         update_permission_prompts();
         m_permission_prompts.enqueue(request, AK::move(on_outcome));
+    };
+
+    view().on_request_passkey_prompt = [this](WebView::PasskeyPromptRequest const& request, WebView::PasskeyPromptCallback on_choice) {
+        show_passkey_prompt(request, AK::move(on_choice));
     };
 
     view().on_cancel_permission_prompt = [this](WebView::PermissionPromptRequest const& request) {
@@ -1825,6 +1830,66 @@ bool Tab::shows_not_secure_warning() const
 {
     auto& button = m_location_edit->site_settings_button();
     return button.isVisibleTo(m_location_edit) && button.property("notSecure").toBool();
+}
+
+// The browser's own authenticator asks before it creates a passkey for a site, or which account to sign in with.
+void Tab::show_passkey_prompt(WebView::PasskeyPromptRequest const& request, WebView::PasskeyPromptCallback on_choice)
+{
+    auto* dialog = new QDialog(this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setWindowTitle(request.is_create ? QStringLiteral("Passkey erstellen") : QStringLiteral("Mit Passkey anmelden"));
+    dialog->setMinimumWidth(380);
+
+    auto* layout = new QVBoxLayout(dialog);
+    layout->setSpacing(12);
+    auto site = qstring_from_ak_string(request.rp_id).toHtmlEscaped();
+
+    auto* text = new QLabel(dialog);
+    text->setWordWrap(true);
+    text->setTextFormat(Qt::RichText);
+    QListWidget* accounts = nullptr;
+    if (request.is_create) {
+        auto account = qstring_from_ak_string(request.user_display_name.is_empty() ? request.user_name : request.user_display_name).toHtmlEscaped();
+        text->setText(QStringLiteral("<b>%1</b> möchte einen Passkey für <b>%2</b> anlegen.<br><br>Damit meldest du dich dort künftig ohne Passwort an. Der Passkey wird verschlüsselt in deinem Profil gespeichert und verlässt den Browser nie.").arg(site, account));
+        layout->addWidget(text);
+    } else {
+        text->setText(QStringLiteral("Mit welchem Konto möchtest du dich bei <b>%1</b> anmelden?").arg(site));
+        layout->addWidget(text);
+        accounts = new QListWidget(dialog);
+        accounts->setAccessibleName(QStringLiteral("Konten mit Passkey"));
+        for (auto const& account : request.accounts)
+            accounts->addItem(qstring_from_ak_string(account));
+        accounts->setCurrentRow(0);
+        accounts->setMaximumHeight(min(160, 28 * static_cast<int>(request.accounts.size()) + 8));
+        layout->addWidget(accounts);
+    }
+
+    auto* buttons = new QDialogButtonBox(dialog);
+    buttons->addButton(QStringLiteral("Abbrechen"), QDialogButtonBox::RejectRole);
+    auto* confirm = buttons->addButton(request.is_create ? QStringLiteral("Passkey erstellen") : QStringLiteral("Anmelden"), QDialogButtonBox::AcceptRole);
+    confirm->setDefault(true);
+    layout->addWidget(buttons);
+
+    // NB: The callback is answered exactly once, whether the dialog is confirmed, declined or closed.
+    struct Answer : RefCounted<Answer> {
+        WebView::PasskeyPromptCallback callback;
+    };
+    auto answer = adopt_ref(*new Answer);
+    answer->callback = AK::move(on_choice);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, dialog, [dialog, accounts, answer] {
+        if (auto callback = AK::move(answer->callback))
+            callback(static_cast<u32>(accounts ? max(accounts->currentRow(), 0) : 0));
+        dialog->accept();
+    });
+    QObject::connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+    if (accounts) {
+        QObject::connect(accounts, &QListWidget::itemDoubleClicked, dialog, [buttons] { emit buttons->accepted(); });
+    }
+    QObject::connect(dialog, &QDialog::finished, dialog, [answer] {
+        if (auto callback = AK::move(answer->callback))
+            callback({});
+    });
+    dialog->open();
 }
 
 // What the popovers about a site hang from: the site settings button, or the field before the button is first shown.

@@ -185,6 +185,8 @@ void Page::visit_edges(JS::Cell::Visitor& visitor)
     visitor.visit(m_offscreen_canvases_pending_placeholder_commit);
     for (auto const& request : m_pending_geolocation_requests)
         visitor.visit(request.value.callback);
+    for (auto const& ceremony : m_pending_webauthn_ceremonies)
+        visitor.visit(ceremony.value);
     visitor.visit(m_pending_permission_requests);
     visitor.visit(m_notifications_list);
     visitor.visit(m_unloading_canceled_checks);
@@ -1845,6 +1847,19 @@ void Page::notifications_document_destroyed(DOM::Document const& document)
     }
     for (auto const& notification : abandoned)
         notification->abandon();
+}
+
+void Page::request_webauthn_ceremony(WebAuthnCeremony ceremony, WebAuthnCeremonyCallback callback)
+{
+    auto request_id = m_next_webauthn_ceremony_id++;
+    m_pending_webauthn_ceremonies.set(request_id, callback);
+    client().page_did_request_webauthn_ceremony(request_id, ceremony);
+}
+
+void Page::did_complete_webauthn_ceremony(u64 request_id, WebAuthnCeremonyResult const& result)
+{
+    if (auto callback = m_pending_webauthn_ceremonies.take(request_id); callback.has_value())
+        callback.value()->function()(result);
 }
 
 u64 Page::request_geolocation_position(HTML::CrossProcessId requesting_document_id, GeolocationPositionCallback callback, GeolocationRequestType type)

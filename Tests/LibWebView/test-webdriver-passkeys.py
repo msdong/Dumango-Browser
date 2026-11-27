@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+#
+# Copyright (c) 2026-present, the Dumango Browser developers.
+#
+# SPDX-License-Identifier: BSD-2-Clause
+
+# A site creates a passkey with navigator.credentials.create() and signs in with navigator.credentials.get(). The
+# signature verifies with the public key the site got, the user can decline, and a passkey the site lists as excluded
+# is not created twice.
+
+import argparse
+import http.server
+import json
+import runpy
+import subprocess
+import tempfile
+import threading
+
+from pathlib import Path
+
+helpers = runpy.run_path(str(Path(__file__).with_name("test-webdriver-delete-session.py")))
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = b"<!DOCTYPE html><title>Passkeys</title><p>Passkeys</p>"
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+CREATE = """
+    const [userId, excluded, done] = arguments;
+    const options = {
+        publicKey: {
+            rp: { name: "Testseite" },
+            user: { id: new TextEncoder().encode(userId), name: "erika@example.com", displayName: "Erika" },
+            challenge: new Uint8Array([1, 2, 3, 4]),
+            pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+            excludeCredentials: excluded.map(id => ({ type: "public-key", id: Uint8Array.from(atob(id), c => c.charCodeAt(0)) })),
+        },
+    };
+    navigator.credentials.create(options).then(credential => {
+        const clientData = JSON.parse(new TextDecoder().decode(credential.response.clientDataJSON));
+        const rawId = btoa(String.fromCharCode(...new Uint8Array(credential.rawId)));
+        done({
+            type: credential.type,
+            id: credential.id,
+            rawId,
+            attachment: credential.authenticatorAttachment,
+            algorithm: credential.response.getPublicKeyAlgorithm(),
+            transports: credential.response.getTransports(),
+            clientData,
+            publicKey: btoa(String.fromCharCode(...new Uint8Array(credential.response.getPublicKey()))),
+            isAttestation: credential.response instanceof AuthenticatorAttestationResponse,
+        });
+    }, error => done({ error: error.name }));
+"""
+
+GET = """
+    const [rawId, publicKey, done] = arguments;
+    const toBytes = text => Uint8Array.from(atob(text), c => c.charCodeAt(0));
+    // A DER ECDSA signature as the 64 bytes r || s that WebCrypto verifies.
+    function rawSignature(der) {
+        let offset = 2;
+        const parts = [];
+        for (let i = 0; i < 2; ++i) {
+            const length = der[offset + 1];
+            let value = der.slice(offset + 2, offset + 2 + length);
+            offset += 2 + length;
+            while (value.length > 32 && value[0] === 0) value = value.slice(1);
+            const padded = new Uint8Array(32);
+            padded.set(value, 32 - value.length);
+            parts.push(padded);
+        }
+        const raw = new Uint8Array(64);
+        raw.set(parts[0], 0);
+        raw.set(parts[1], 32);
+        return raw;
+    }
+    navigator.credentials.get({
+        publicKey: {
+            challenge: new Uint8Array([9, 8, 7]),
+            allowCredentials: rawId ? [{ type: "public-key", id: toBytes(rawId) }] : [],
+        },
+    }).then(async credential => {
+        const response = credential.response;
+        const clientDataHash = await crypto.subtle.digest("SHA-256", response.clientDataJSON);
+        const signed = new Uint8Array(response.authenticatorData.byteLength + 32);
+        signed.set(new Uint8Array(response.authenticatorData), 0);
+        signed.set(new Uint8Array(clientDataHash), response.authenticatorData.byteLength);
+        const key = await crypto.subtle.importKey("spki", toBytes(publicKey), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+        const valid = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, rawSignature(new Uint8Array(response.signature)), signed);
+        done({
+            type: JSON.parse(new TextDecoder().decode(response.clientDataJSON)).type,
+            userHandle: new TextDecoder().decode(response.userHandle),
+            valid,
+            isAssertion: response instanceof AuthenticatorAssertionResponse,
+        });
+    }, error => done({ error: error.name }));
+"""
+
+
+def run_test(webdriver_binary):
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    origin = f"http://localhost:{server.server_address[1]}"
+
+    with tempfile.TemporaryDirectory() as directory:
+        config = Path(directory) / "config"
+        config.mkdir()
+        (config / "Settings.json").write_text(json.dumps({"firstRunComplete": True}))
+        process, port = helpers["launch_webdriver"](webdriver_binary, "--headless", "--profile-path", directory)
+        session = None
+        try:
+            status, payload, raw = helpers["request"](
+                port,
+                "POST",
+                "/session",
+                {"capabilities": {"alwaysMatch": {"ladybird:headless": True, "ladybird:enableTestHooks": True}}},
+            )
+            assert status == 200, raw
+            session = payload["value"]["sessionId"]
+
+            def call(method, path, body=None):
+                status, payload, raw = helpers["request"](port, method, f"/session/{session}/{path}", body)
+                assert status == 200, raw
+                return payload["value"]
+
+            def run(source, *args):
+                return call("POST", "execute/async", {"script": source, "args": list(args)})
+
+            def answer(choice):
+                return call("POST", "ladybird/browser-ui-command", {"command": "passkey-prompt-answer", "choice": choice})
+
+            call("POST", "url", {"url": f"{origin}/"})
+
+            # Without an answer, no one agrees, and nothing is created.
+            answer(None)
+            assert run(CREATE, "user-1", []) == {"error": "NotAllowedError"}
+
+            # The user agrees: the site gets a passkey of the browser's own authenticator.
+            assert answer(0)["passkeys"] == 0
+            created = run(CREATE, "user-1", [])
+            assert "error" not in created, created
+            assert created["type"] == "public-key" and created["isAttestation"], created
+            assert created["attachment"] == "platform" and created["transports"] == ["internal"], created
+            assert created["algorithm"] == -7, created
+            assert created["clientData"]["type"] == "webauthn.create", created
+            assert created["clientData"]["challenge"] == "AQIDBA", created
+            assert created["clientData"]["origin"] == origin, created
+            assert answer(0)["passkeys"] == 1
+
+            # A passkey the site already has for the account is not created again.
+            assert run(CREATE, "user-1", [created["rawId"]]) == {"error": "InvalidStateError"}
+
+            # Signing in signs what the site can verify with the public key.
+            signed_in = run(GET, created["rawId"], created["publicKey"])
+            assert signed_in == {"type": "webauthn.get", "userHandle": "user-1", "valid": True, "isAssertion": True}, signed_in
+
+            # A discoverable passkey is found without the site naming it.
+            signed_in = run(GET, None, created["publicKey"])
+            assert signed_in["valid"], signed_in
+
+            # The user can decline to sign in.
+            answer(None)
+            assert run(GET, created["rawId"], created["publicKey"]) == {"error": "NotAllowedError"}
+
+            # The passkey is kept with the profile, its private key sealed.
+            saved = json.loads((Path(directory) / "data" / "Passkeys.json").read_text())
+            assert len(saved["passkeys"]) == 1 and saved["passkeys"][0]["rpId"] == "localhost", saved
+            assert (Path(directory) / "data" / "Passkeys.key").stat().st_mode & 0o077 == 0
+
+            print("PASS: passkeys are created, used to sign in and kept with the profile")
+        finally:
+            if session is not None:
+                helpers["request"](port, "DELETE", f"/session/{session}")
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+            server.shutdown()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("webdriver_binary")
+    run_test(parser.parse_args().webdriver_binary)

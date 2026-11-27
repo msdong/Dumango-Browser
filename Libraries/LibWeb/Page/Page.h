@@ -397,6 +397,32 @@ public:
 
     using GeolocationPositionResult = Variant<Geolocation::CoordinatesData, Geolocation::GeolocationPositionErrorCode>;
     using GeolocationPositionCallback = GC::Ref<GC::Function<void(GeolocationPositionResult)>>;
+
+    // A WebAuthn ceremony the browser's own authenticator runs for a document of the page, once the user agrees.
+    struct WebAuthnCeremony {
+        bool is_create { false };
+        String origin;
+        String rp_id;
+        String rp_name;
+        ByteBuffer user_id;
+        String user_name;
+        String user_display_name;
+        ByteBuffer client_data_hash;
+        Vector<ByteBuffer> credential_ids;
+    };
+    struct WebAuthnCeremonyResult {
+        // The name of the DOMException to reject with, or empty on success.
+        String error;
+        ByteBuffer credential_id;
+        ByteBuffer authenticator_data;
+        ByteBuffer attestation_object;
+        ByteBuffer public_key;
+        ByteBuffer signature;
+        Optional<ByteBuffer> user_handle;
+    };
+    using WebAuthnCeremonyCallback = GC::Ref<GC::Function<void(WebAuthnCeremonyResult const&)>>;
+    void request_webauthn_ceremony(WebAuthnCeremony, WebAuthnCeremonyCallback);
+    void did_complete_webauthn_ceremony(u64 request_id, WebAuthnCeremonyResult const&);
     enum class GeolocationRequestType : u8 {
         OneShot,
         Watch,
@@ -697,6 +723,8 @@ private:
         HTML::CrossProcessId requesting_document_id;
     };
     HashMap<u64, PendingGeolocationRequest> m_pending_geolocation_requests;
+    HashMap<u64, WebAuthnCeremonyCallback> m_pending_webauthn_ceremonies;
+    u64 m_next_webauthn_ceremony_id { 1 };
     u64 m_next_geolocation_request_id { 0 };
     Optional<u64> m_active_geolocation_request_id;
 
@@ -1030,6 +1058,7 @@ public:
     virtual void page_did_request_file_picker([[maybe_unused]] HTML::FileFilter const& accepted_file_types, Web::HTML::AllowMultipleFiles) { }
     virtual void page_did_request_select_dropdown([[maybe_unused]] HTML::CrossProcessId local_root_id, [[maybe_unused]] Web::CSSPixelPoint content_position, [[maybe_unused]] Web::CSSPixels minimum_width, [[maybe_unused]] Vector<Web::HTML::SelectItem> items) { }
     virtual void page_did_request_geolocation_position([[maybe_unused]] u64 request_id, [[maybe_unused]] HTML::CrossProcessId requesting_document_id) { }
+    virtual void page_did_request_webauthn_ceremony([[maybe_unused]] u64 request_id, [[maybe_unused]] Page::WebAuthnCeremony const& ceremony) { }
     virtual void page_did_cancel_geolocation_position_request([[maybe_unused]] u64 request_id) { }
     virtual void page_did_start_geolocation_position_watch([[maybe_unused]] u64 request_id, [[maybe_unused]] HTML::CrossProcessId requesting_document_id) { }
     virtual void page_did_stop_geolocation_position_watch([[maybe_unused]] u64 request_id) { }

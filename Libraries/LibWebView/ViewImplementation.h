@@ -125,6 +125,19 @@ struct PermissionPromptRequest {
 
 using PermissionPromptCallback = Function<void(Web::Permissions::PromptOutcome)>;
 
+// What the user is asked before the browser's authenticator creates or uses a passkey for a site: to create one for the
+// named account, or which of the site's accounts to sign in with.
+struct PasskeyPromptRequest {
+    bool is_create { false };
+    String rp_id;
+    String user_name;
+    String user_display_name;
+    Vector<String> accounts;
+};
+
+// The account the user chose, or none if the user declined.
+using PasskeyPromptCallback = Function<void(Optional<u32> choice)>;
+
 // One permission as the site information panel shows it for the site a view shows.
 struct SitePermissionRow {
     Web::Permissions::PermissionName name;
@@ -785,6 +798,7 @@ public:
     Function<void(WebContentPage& requesting_page, u64 request_id)> on_stop_geolocation_position_watch;
     Function<void(PermissionPromptRequest const&, PermissionPromptCallback)> on_request_permission;
     Function<void(PermissionPromptRequest const&)> on_cancel_permission_prompt;
+    Function<void(PasskeyPromptRequest const&, PasskeyPromptCallback)> on_request_passkey_prompt;
     Function<void(TabIndicator, bool visible)> on_tab_indicator_change;
     Function<void(Web::HTML::FileFilter const& accepted_file_types, Web::HTML::AllowMultipleFiles)> on_request_file_picker;
     Function<void(Gfx::IntPoint content_position, i32 minimum_width, Vector<Web::HTML::SelectItem> items)> on_request_select_dropdown;

@@ -705,6 +705,12 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
 
     m_settings = make<Settings>(Settings::create(LexicalPath::join(profile().paths().config, "Settings.json"sv).string(), move(platform_languages)));
     m_reading_list = make<ReadingList>(ReadingList::create(LexicalPath::join(profile().paths().data, "ReadingList.json"sv).string()));
+    if (auto passkey_store = PasskeyStore::create(profile().paths().data); !passkey_store.is_error()) {
+        m_passkey_store = make<PasskeyStore>(passkey_store.release_value());
+    } else {
+        warnln("Unable to open the passkey store: {}", passkey_store.error());
+        m_passkey_store = make<PasskeyStore>(MUST(PasskeyStore::create({})));
+    }
     // A browser that crashed left a report that was recovered before the settings were read.
     if (m_settings->crash_report_sending() == CrashReportSending::NeverSend)
         CrashReportOutbox::the().discard_all();

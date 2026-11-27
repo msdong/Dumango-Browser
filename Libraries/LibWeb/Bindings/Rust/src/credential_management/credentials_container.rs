@@ -14,26 +14,32 @@ use libjs_rust::api::{ErrorKind, ErrorType, Trace, Vm};
 use super::credential::{AnyCredential, CredentialMediationRequirement};
 use super::federated_credential::{FederatedCredentialInit, FederatedCredentialRequestOptions};
 use super::password_credential::PasswordCredentialInit;
+use super::public_key_credential::{
+    PublicKeyCredentialCreationOptions, PublicKeyCredentialRequestOptions, create_a_public_key_credential,
+    get_a_public_key_credential,
+};
 use crate::bindings::interface::{Ref, Wrappable, allocate, cell_into_abi};
 use crate::bindings::promise::{WebIdlPromise, reject_promise_with_exception};
 use crate::bindings::{CallContext, Exception, WebIdlResult};
 use crate::dom::abort_signal::AbortSignal;
 
 /// https://w3c.github.io/webappsec-credential-management/#dictdef-credentialrequestoptions
-#[expect(dead_code, reason = "get() does not read the options yet")]
+#[expect(dead_code, reason = "get() only reads the public key options yet")]
 pub(crate) struct CredentialRequestOptions {
     pub(crate) federated: Option<FederatedCredentialRequestOptions>,
     pub(crate) mediation: CredentialMediationRequirement,
     pub(crate) password: bool,
+    pub(crate) public_key: Option<PublicKeyCredentialRequestOptions>,
     pub(crate) signal: Option<Ref<AbortSignal>>,
 }
 
 /// https://w3c.github.io/webappsec-credential-management/#dictdef-credentialcreationoptions
-#[expect(dead_code, reason = "create() does not read the options yet")]
+#[expect(dead_code, reason = "create() only reads the public key options yet")]
 pub(crate) struct CredentialCreationOptions {
     pub(crate) federated: Option<FederatedCredentialInit>,
     pub(crate) mediation: CredentialMediationRequirement,
     pub(crate) password: Option<PasswordCredentialInit>,
+    pub(crate) public_key: Option<PublicKeyCredentialCreationOptions>,
     pub(crate) signal: Option<Ref<AbortSignal>>,
 }
 
@@ -56,8 +62,12 @@ impl CredentialsContainer {
         &self,
         cx: &mut CallContext,
         promise: WebIdlPromise,
-        _: CredentialRequestOptions,
+        options: CredentialRequestOptions,
     ) -> WebIdlResult<()> {
+        if let Some(public_key) = options.public_key {
+            get_a_public_key_credential(cx, promise, public_key);
+            return Ok(());
+        }
         eprintln!("FIXME: Unimplemented CredentialsContainer::get()");
         reject_not_implemented_promise(cx.vm(), promise, "get");
         Ok(())
@@ -75,8 +85,12 @@ impl CredentialsContainer {
         &self,
         cx: &mut CallContext,
         promise: WebIdlPromise,
-        _: CredentialCreationOptions,
+        options: CredentialCreationOptions,
     ) -> WebIdlResult<()> {
+        if let Some(public_key) = options.public_key {
+            create_a_public_key_credential(cx, promise, public_key);
+            return Ok(());
+        }
         eprintln!("FIXME: Unimplemented CredentialsContainer::create()");
         reject_not_implemented_promise(cx.vm(), promise, "create");
         Ok(())

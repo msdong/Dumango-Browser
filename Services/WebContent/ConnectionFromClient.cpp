@@ -835,6 +835,22 @@ void ConnectionFromClient::drop_document_from_back_forward_cache(Web::PageId pag
         page->page().drop_document_from_back_forward_cache(document_id);
 }
 
+void ConnectionFromClient::did_complete_webauthn_ceremony(Web::PageId page_id, u64 request_id, String error, ByteBuffer credential_id, ByteBuffer authenticator_data, ByteBuffer attestation_object, ByteBuffer public_key, ByteBuffer signature, Optional<ByteBuffer> user_handle)
+{
+    auto page = this->page(page_id);
+    if (!page.has_value())
+        return;
+    page->page().did_complete_webauthn_ceremony(request_id, {
+                                                                .error = move(error),
+                                                                .credential_id = move(credential_id),
+                                                                .authenticator_data = move(authenticator_data),
+                                                                .attestation_object = move(attestation_object),
+                                                                .public_key = move(public_key),
+                                                                .signature = move(signature),
+                                                                .user_handle = move(user_handle),
+                                                            });
+}
+
 // https://html.spec.whatwg.org/multipage/document-lifecycle.html#abort-a-document-and-its-descendants
 void ConnectionFromClient::abort_navigable_document(Web::PageId page_id, Web::HTML::CrossProcessId navigable_id)
 {

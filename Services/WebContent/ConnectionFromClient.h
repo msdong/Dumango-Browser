@@ -159,6 +159,7 @@ private:
     virtual void continue_child_navigable_destruction(Web::PageId page_id, Web::HTML::CrossProcessId navigable_id) override;
     virtual void abort_navigable_document(Web::PageId page_id, Web::HTML::CrossProcessId navigable_id) override;
     virtual void drop_document_from_back_forward_cache(Web::PageId page_id, Web::HTML::CrossProcessId document_id) override;
+    virtual void did_complete_webauthn_ceremony(Web::PageId page_id, u64 request_id, String error, ByteBuffer credential_id, ByteBuffer authenticator_data, ByteBuffer attestation_object, ByteBuffer public_key, ByteBuffer signature, Optional<ByteBuffer> user_handle) override;
     virtual void unload_check_result(Web::PageId page_id, Web::HTML::CrossProcessId check_id, Web::HTML::CheckIfUnloadingIsCanceledResult) override;
     virtual void unfullscreen_navigable_document(Web::PageId page_id, Web::HTML::CrossProcessId navigable_id) override;
     virtual void fullscreen_navigable_container(Web::PageId page_id, Web::HTML::CrossProcessId navigable_id, Web::HTML::CrossProcessId requesting_navigable_id, Web::Fullscreen::RequestType request_type) override;

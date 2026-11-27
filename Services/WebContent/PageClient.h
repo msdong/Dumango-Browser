@@ -348,6 +348,7 @@ private:
     virtual void page_did_request_child_navigable_unload(Web::HTML::CrossProcessId navigable_id) override;
     virtual void page_did_request_remote_document_abort(Web::HTML::CrossProcessId navigable_id) override;
     virtual void page_did_keep_document_for_back_forward(Web::HTML::CrossProcessId document_id) override;
+    virtual void page_did_request_webauthn_ceremony(u64 request_id, Web::Page::WebAuthnCeremony const&) override;
     virtual void page_did_evict_document_from_back_forward_cache(Web::HTML::CrossProcessId document_id) override;
     virtual void page_did_request_remote_document_unfullscreen(Web::HTML::CrossProcessId navigable_id) override;
     virtual void page_did_request_container_fullscreen(Web::HTML::CrossProcessId navigable_id, Web::HTML::CrossProcessId requesting_navigable_id, Web::Fullscreen::RequestType request_type) override;

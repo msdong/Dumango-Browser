@@ -1,0 +1,428 @@
+/*
+ * Copyright (c) 2026-present, the Dumango Browser developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
+//! PublicKeyCredential, https://w3c.github.io/webauthn/#iface-pkcredential
+
+use core::ffi::c_void;
+use core::ptr::NonNull;
+use std::sync::LazyLock;
+
+use ak::Utf16String;
+use libjs_rust::api::{
+    ArrayBuffer, ArrayBufferShared, EmbedderCell, EmbedderClass, EmbedderValue, ErrorKind, ErrorType, Gc, Object,
+    PropertyKey, Realm, ThrowCompletionOr, Trace, Value, Vm,
+};
+
+use super::authenticator_assertion_response::AuthenticatorAssertionResponse;
+use super::authenticator_attestation_response::AuthenticatorAttestationResponse;
+use super::authenticator_response::{AnyAuthenticatorResponse, AuthenticatorResponse};
+use super::credential::Credential;
+use crate::bindings::conversions::{
+    BufferSource, BufferSourceRules, UsvString, dictionary_member, dictionary_object, sequence_from_js, to_buffer_source,
+    to_dom_string,
+};
+use crate::bindings::global_object::window_from_global_object;
+use crate::bindings::interface::{Inherits, Ref, Wrappable, allocate, with_temporary_execution_context, wrap};
+use crate::bindings::promise::{WebIdlPromise, create_resolved_promise, reject_promise_with_exception, resolve_promise};
+use crate::bindings::{CallContext, Exception, WebIdlResult};
+
+/// https://w3c.github.io/webauthn/#dictdef-publickeycredentialentity
+pub(crate) struct PublicKeyCredentialEntity {
+    pub(crate) name: Utf16String,
+}
+
+/// https://w3c.github.io/webauthn/#dictdef-publickeycredentialrpentity
+pub(crate) struct PublicKeyCredentialRpEntity {
+    pub(crate) parent: PublicKeyCredentialEntity,
+    pub(crate) id: Option<Utf16String>,
+}
+
+/// https://w3c.github.io/webauthn/#dictdef-publickeycredentialuserentity
+pub(crate) struct PublicKeyCredentialUserEntity {
+    pub(crate) parent: PublicKeyCredentialEntity,
+    pub(crate) id: BufferSource,
+    pub(crate) display_name: Utf16String,
+}
+
+/// https://w3c.github.io/webauthn/#dictdef-publickeycredentialparameters
+pub(crate) struct PublicKeyCredentialParameters {
+    pub(crate) r#type: Utf16String,
+    pub(crate) alg: i32,
+}
+
+/// https://w3c.github.io/webauthn/#dictdef-authenticatorselectioncriteria
+pub(crate) struct AuthenticatorSelectionCriteria {
+    pub(crate) authenticator_attachment: Option<Utf16String>,
+    #[expect(dead_code, reason = "every passkey of the browser's own authenticator is discoverable")]
+    pub(crate) resident_key: Option<Utf16String>,
+    #[expect(dead_code, reason = "every passkey of the browser's own authenticator is discoverable")]
+    pub(crate) require_resident_key: bool,
+    #[expect(dead_code, reason = "the browser's own authenticator always asks the user")]
+    pub(crate) user_verification: Utf16String,
+}
+
+/// https://w3c.github.io/webauthn/#dictdef-publickeycredentialcreationoptions
+pub(crate) struct PublicKeyCredentialCreationOptions {
+    pub(crate) rp: PublicKeyCredentialRpEntity,
+    pub(crate) user: PublicKeyCredentialUserEntity,
+    pub(crate) challenge: BufferSource,
+    pub(crate) pub_key_cred_params: Vec<PublicKeyCredentialParameters>,
+    pub(crate) timeout: Option<u32>,
+    pub(crate) exclude_credentials: Option<Value>,
+    pub(crate) authenticator_selection: Option<AuthenticatorSelectionCriteria>,
+    #[expect(dead_code, reason = "the browser's own authenticator gives no attestation")]
+    pub(crate) attestation: Utf16String,
+}
+
+/// https://w3c.github.io/webauthn/#dictdef-publickeycredentialrequestoptions
+pub(crate) struct PublicKeyCredentialRequestOptions {
+    pub(crate) challenge: BufferSource,
+    pub(crate) timeout: Option<u32>,
+    pub(crate) rp_id: Option<Utf16String>,
+    pub(crate) allow_credentials: Option<Value>,
+    #[expect(dead_code, reason = "the browser's own authenticator always asks the user")]
+    pub(crate) user_verification: Utf16String,
+}
+
+#[derive(Trace)]
+#[gc(crate = libjs_rust)]
+pub(crate) struct PublicKeyCredential {
+    credential: Credential,
+    raw_id: Gc<ArrayBuffer>,
+    response: AnyAuthenticatorResponse,
+}
+
+impl Wrappable for PublicKeyCredential {}
+
+impl Inherits<Credential> for PublicKeyCredential {
+    fn parent(&self) -> &Credential {
+        &self.credential
+    }
+}
+
+impl PublicKeyCredential {
+    // https://w3c.github.io/webauthn/#dom-publickeycredential-rawid
+    pub(crate) fn raw_id(&self, _: &mut CallContext) -> WebIdlResult<Gc<ArrayBuffer>> {
+        Ok(self.raw_id)
+    }
+
+    // https://w3c.github.io/webauthn/#dom-publickeycredential-response
+    pub(crate) fn response(&self, _: &mut CallContext) -> WebIdlResult<AnyAuthenticatorResponse> {
+        Ok(self.response)
+    }
+
+    // https://w3c.github.io/webauthn/#dom-publickeycredential-authenticatorattachment
+    pub(crate) fn authenticator_attachment(&self, _: &mut CallContext) -> WebIdlResult<Option<Utf16String>> {
+        Ok(Some(Utf16String::from_utf8("platform")))
+    }
+
+    // https://w3c.github.io/webauthn/#dom-publickeycredential-getclientextensionresults
+    pub(crate) fn get_client_extension_results(&self, cx: &mut CallContext) -> WebIdlResult<Gc<Object>> {
+        let realm = cx.realm();
+        Ok(Object::create(cx.vm(), realm, Some(realm.intrinsics().object_prototype(cx.vm()))))
+    }
+
+    // https://w3c.github.io/webauthn/#dom-publickeycredential-isconditionalmediationavailable
+    pub(crate) fn is_conditional_mediation_available(cx: &mut CallContext) -> WebIdlResult<WebIdlPromise> {
+        // NB: Passkeys are not offered in the autofill of a form field.
+        Ok(create_resolved_promise(cx.vm(), cx.realm(), Value::from_bool(false)))
+    }
+
+    // https://w3c.github.io/webauthn/#dom-publickeycredential-isuserverifyingplatformauthenticatoravailable
+    pub(crate) fn is_user_verifying_platform_authenticator_available(cx: &mut CallContext) -> WebIdlResult<WebIdlPromise> {
+        Ok(create_resolved_promise(cx.vm(), cx.realm(), Value::from_bool(true)))
+    }
+}
+
+/// The options of a WebAuthn ceremony, as LibWeb takes them. Each list of credential IDs is packed into one buffer, each
+/// ID after its length as two big-endian bytes.
+#[repr(C)]
+struct WebAuthnOptionsAbi<'a> {
+    is_create: bool,
+    rp_id: ak::Span<'a, u8>,
+    has_rp_id: bool,
+    rp_name: ak::Span<'a, u8>,
+    user_id: ak::Span<'a, u8>,
+    user_name: ak::Span<'a, u8>,
+    user_display_name: ak::Span<'a, u8>,
+    challenge: ak::Span<'a, u8>,
+    supports_es256: bool,
+    wants_cross_platform: bool,
+    timeout_ms: u32,
+    credential_ids: ak::Span<'a, u8>,
+}
+
+/// The outcome of a WebAuthn ceremony. An error names the DOMException to reject with.
+#[repr(C)]
+pub(crate) struct WebAuthnResultAbi<'a> {
+    error: ak::Span<'a, u8>,
+    credential_id: ak::Span<'a, u8>,
+    client_data_json: ak::Span<'a, u8>,
+    authenticator_data: ak::Span<'a, u8>,
+    attestation_object: ak::Span<'a, u8>,
+    public_key: ak::Span<'a, u8>,
+    signature: ak::Span<'a, u8>,
+    user_handle: ak::Span<'a, u8>,
+    has_user_handle: bool,
+}
+
+unsafe extern "C" {
+    fn web_webauthn_run_ceremony(window: *mut c_void, request: *mut c_void, options: &WebAuthnOptionsAbi<'_>);
+}
+
+#[derive(Trace)]
+#[gc(crate = libjs_rust)]
+struct WebAuthnRequest {
+    promise: WebIdlPromise,
+    realm: Gc<Realm>,
+}
+
+static WEBAUTHN_REQUEST_CLASS: EmbedderClass<WebAuthnRequest> = EmbedderClass::new("WebAuthnRequest");
+
+impl EmbedderValue for WebAuthnRequest {
+    const CLASS: &'static EmbedderClass<Self> = &WEBAUTHN_REQUEST_CLASS;
+}
+
+fn utf8(string: &Utf16String) -> String {
+    String::from_utf16_lossy(&string.to_utf16())
+}
+
+fn copy_of_bytes(buffer_source: &BufferSource) -> Vec<u8> {
+    // SAFETY: Copying the bytes neither runs script nor allocates a cell.
+    unsafe { buffer_source.with_bytes(|bytes| bytes.to_vec()) }
+}
+
+// https://w3c.github.io/webauthn/#dictdef-publickeycredentialdescriptor
+// The IDs of the descriptors of public keys in a sequence<PublicKeyCredentialDescriptor>, packed for LibWeb.
+fn pack_credential_ids(vm: &Vm, descriptors: Option<Value>) -> ThrowCompletionOr<Vec<u8>> {
+    static TYPE_KEY: LazyLock<PropertyKey> = LazyLock::new(|| PropertyKey::from_utf8("type"));
+    static ID_KEY: LazyLock<PropertyKey> = LazyLock::new(|| PropertyKey::from_utf8("id"));
+
+    let mut packed = Vec::new();
+    let Some(descriptors) = descriptors.filter(|descriptors| !descriptors.is_undefined()) else {
+        return Ok(packed);
+    };
+
+    let rules = BufferSourceRules {
+        allow_shared: false,
+        allow_resizable: false,
+    };
+    let ids = sequence_from_js(vm, descriptors, Vec::new(), |descriptor| {
+        let object = dictionary_object(vm, descriptor, "PublicKeyCredentialDescriptor")?;
+        let r#type = match dictionary_member(vm, object, &TYPE_KEY)? {
+            Some(member) => to_dom_string(vm, member)?,
+            None => return vm.throw_completion(ErrorKind::TypeError, ErrorType::MissingRequiredProperty, &[&"type"]),
+        };
+        let id = match dictionary_member(vm, object, &ID_KEY)? {
+            Some(member) => to_buffer_source(vm, member, &rules)?,
+            None => return vm.throw_completion(ErrorKind::TypeError, ErrorType::MissingRequiredProperty, &[&"id"]),
+        };
+        Ok((utf8(&r#type) == "public-key").then(|| copy_of_bytes(&id)))
+    })?;
+
+    for id in ids.into_iter().flatten() {
+        let Ok(length) = u16::try_from(id.len()) else {
+            continue;
+        };
+        packed.extend_from_slice(&length.to_be_bytes());
+        packed.extend_from_slice(&id);
+    }
+    Ok(packed)
+}
+
+fn dom_exception(name: &'static str, message: &str) -> Exception {
+    Exception::Dom(name, Utf16String::from_utf8(message))
+}
+
+fn run_ceremony(cx: &mut CallContext, promise: WebIdlPromise, options: &WebAuthnOptionsAbi<'_>) {
+    let vm = cx.vm();
+    let Some(window) = window_from_global_object(cx.realm().global_object()) else {
+        reject_promise_with_exception(vm, promise, dom_exception("NotAllowedError", "Passkeys are only available in a window"));
+        return;
+    };
+
+    let request = WEBAUTHN_REQUEST_CLASS.allocate(vm, |_| WebAuthnRequest {
+        promise,
+        realm: cx.realm(),
+    });
+    // SAFETY: The window and the cell are live; LibWeb keeps the cell until it completes the request.
+    unsafe { web_webauthn_run_ceremony(window.as_ptr(), request.as_ptr().cast(), options) };
+}
+
+// https://w3c.github.io/webauthn/#sctn-createCredential
+pub(crate) fn create_a_public_key_credential(cx: &mut CallContext, promise: WebIdlPromise, options: PublicKeyCredentialCreationOptions) {
+    // 3. If the length of options.user.id is not between 1 and 64 bytes (inclusive) then throw a TypeError.
+    let user_id = copy_of_bytes(&options.user.id);
+    if user_id.is_empty() || user_id.len() > 64 {
+        reject_promise_with_exception(
+            cx.vm(),
+            promise,
+            Exception::TypeError(Utf16String::from_utf8("The user ID must be between 1 and 64 bytes long")),
+        );
+        return;
+    }
+
+    // 10. If options.pubKeyCredParams’s size is zero, ES256 and RS256 are wanted; otherwise only the listed algorithms.
+    let supports_es256 = options.pub_key_cred_params.is_empty()
+        || options
+            .pub_key_cred_params
+            .iter()
+            .any(|parameters| utf8(&parameters.r#type) == "public-key" && parameters.alg == -7);
+
+    let wants_cross_platform = options
+        .authenticator_selection
+        .as_ref()
+        .and_then(|selection| selection.authenticator_attachment.as_ref())
+        .is_some_and(|attachment| utf8(attachment) == "cross-platform");
+
+    let rp_id = options.rp.id.as_ref().map(utf8);
+    let rp_name = utf8(&options.rp.parent.name);
+    let user_name = utf8(&options.user.parent.name);
+    let user_display_name = utf8(&options.user.display_name);
+    let challenge = copy_of_bytes(&options.challenge);
+    let excluded = match pack_credential_ids(cx.vm(), options.exclude_credentials) {
+        Ok(excluded) => excluded,
+        Err(error) => {
+            reject_promise_with_exception(cx.vm(), promise, Exception::from(error));
+            return;
+        }
+    };
+
+    let abi = WebAuthnOptionsAbi {
+        is_create: true,
+        rp_id: ak::Span::new(rp_id.as_deref().unwrap_or("").as_bytes()),
+        has_rp_id: rp_id.is_some(),
+        rp_name: ak::Span::new(rp_name.as_bytes()),
+        user_id: ak::Span::new(&user_id),
+        user_name: ak::Span::new(user_name.as_bytes()),
+        user_display_name: ak::Span::new(user_display_name.as_bytes()),
+        challenge: ak::Span::new(&challenge),
+        supports_es256,
+        wants_cross_platform,
+        timeout_ms: options.timeout.unwrap_or(0),
+        credential_ids: ak::Span::new(&excluded),
+    };
+    run_ceremony(cx, promise, &abi);
+}
+
+// https://w3c.github.io/webauthn/#sctn-getAssertion
+pub(crate) fn get_a_public_key_credential(cx: &mut CallContext, promise: WebIdlPromise, options: PublicKeyCredentialRequestOptions) {
+    let rp_id = options.rp_id.as_ref().map(utf8);
+    let challenge = copy_of_bytes(&options.challenge);
+    let allowed = match pack_credential_ids(cx.vm(), options.allow_credentials) {
+        Ok(allowed) => allowed,
+        Err(error) => {
+            reject_promise_with_exception(cx.vm(), promise, Exception::from(error));
+            return;
+        }
+    };
+
+    let abi = WebAuthnOptionsAbi {
+        is_create: false,
+        rp_id: ak::Span::new(rp_id.as_deref().unwrap_or("").as_bytes()),
+        has_rp_id: rp_id.is_some(),
+        rp_name: ak::Span::default(),
+        user_id: ak::Span::default(),
+        user_name: ak::Span::default(),
+        user_display_name: ak::Span::default(),
+        challenge: ak::Span::new(&challenge),
+        supports_es256: true,
+        wants_cross_platform: false,
+        timeout_ms: options.timeout.unwrap_or(0),
+        credential_ids: ak::Span::new(&allowed),
+    };
+    run_ceremony(cx, promise, &abi);
+}
+
+fn base64url(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut encoded = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let value = chunk.iter().enumerate().fold(0u32, |value, (index, byte)| value | (u32::from(*byte) << (16 - 8 * index)));
+        for index in 0..=chunk.len() {
+            encoded.push(char::from(ALPHABET[((value >> (18 - 6 * index)) & 0x3f) as usize]));
+        }
+    }
+    encoded
+}
+
+fn complete_request(vm: &Vm, request: Gc<EmbedderCell<WebAuthnRequest>>, result: &WebAuthnResultAbi<'_>) {
+    let promise = request.promise;
+    let realm = request.realm;
+
+    let error = result.error.as_slice();
+    if !error.is_empty() {
+        let name = match error {
+            b"NotSupportedError" => "NotSupportedError",
+            b"SecurityError" => "SecurityError",
+            b"InvalidStateError" => "InvalidStateError",
+            b"AbortError" => "AbortError",
+            _ => "NotAllowedError",
+        };
+        let message = match name {
+            "NotSupportedError" => "The browser's authenticator supports none of the requested algorithms",
+            "SecurityError" => "The relying party ID is not a registrable domain suffix of the origin",
+            "InvalidStateError" => "A passkey for this account already exists",
+            _ => "The request was not allowed by the user or timed out",
+        };
+        reject_promise_with_exception(vm, promise, dom_exception(name, message));
+        return;
+    }
+
+    let buffer = |bytes: ak::Span<'_, u8>| ArrayBuffer::create_from_bytes(vm, realm, bytes.as_slice(), ArrayBufferShared::No);
+    let raw_id = buffer(result.credential_id);
+    let base_response = AuthenticatorResponse::new(buffer(result.client_data_json));
+
+    let response = if result.attestation_object.as_slice().is_empty() {
+        let user_handle = result.has_user_handle.then(|| buffer(result.user_handle));
+        let assertion = AuthenticatorAssertionResponse::new(
+            base_response,
+            buffer(result.authenticator_data),
+            buffer(result.signature),
+            user_handle,
+        );
+        AnyAuthenticatorResponse::AuthenticatorAssertionResponse(allocate(vm, |_| assertion))
+    } else {
+        let attestation = AuthenticatorAttestationResponse::new(
+            base_response,
+            buffer(result.attestation_object),
+            result.authenticator_data.as_slice().to_vec(),
+            result.public_key.as_slice().to_vec(),
+            -7,
+        );
+        AnyAuthenticatorResponse::AuthenticatorAttestationResponse(allocate(vm, |_| attestation))
+    };
+
+    let id = UsvString::from_ascii(base64url(result.credential_id.as_slice()).as_bytes());
+    let credential: Ref<PublicKeyCredential> = allocate(vm, |_| PublicKeyCredential {
+        credential: Credential::new(id, "public-key"),
+        raw_id,
+        response,
+    });
+
+    let cx = CallContext::new(vm, realm);
+    resolve_promise(vm, promise, Value::from_object(wrap(&cx, credential)));
+}
+
+/// Completes a WebAuthn ceremony that LibWeb ran for the request.
+///
+/// # Safety
+/// The caller passes the live VM and the live cell of a request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn web_rust_webauthn_complete(vm: *mut c_void, request: *mut c_void, result: &WebAuthnResultAbi<'_>) {
+    // SAFETY: The caller passes the live VM and the live cell of a request.
+    let (vm, request) = unsafe {
+        (
+            &*vm.cast::<Vm>(),
+            WEBAUTHN_REQUEST_CLASS
+                .downcast(NonNull::new(request).expect("LibWeb passes the request"))
+                .expect("LibWeb passes a WebAuthnRequest"),
+        )
+    };
+    // NB: The answer arrives from the UI process, with no script running.
+    let realm = request.realm;
+    with_temporary_execution_context(realm, || complete_request(vm, request, result));
+}

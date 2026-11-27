@@ -43,6 +43,7 @@ public:
 
     void did_get_answer(u64 answer_id, bool answer);
     void did_get_permission_answer(u64 answer_id, Web::Permissions::PromptOutcome);
+    void did_get_passkey_answer(u64 answer_id, Optional<u32> choice);
 
     Gfx::IntSize screen_size() const;
 
@@ -97,6 +98,7 @@ private:
     // What the view waits to hear from the user, through the UI.
     HashMap<u64, Function<void(bool)>> m_pending_answers;
     HashMap<u64, WebView::PermissionPromptCallback> m_pending_permission_answers;
+    HashMap<u64, WebView::PasskeyPromptCallback> m_pending_passkey_answers;
     u64 m_next_answer_id { 1 };
 };
 

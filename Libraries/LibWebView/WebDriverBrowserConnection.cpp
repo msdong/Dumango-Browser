@@ -200,6 +200,15 @@ void WebDriverBrowserConnection::run_browser_ui_command(u64 command_id, String w
         async_command_complete(command_id, Web::WebDriver::Error::from_code(Web::WebDriver::ErrorCode::NoSuchWindow, "Window not found"sv));
         return;
     }
+    // The answer to passkey prompts is the browser's own, whatever its interface.
+    if (payload.is_object() && payload.as_object().get_string("command"sv) == "passkey-prompt-answer"sv) {
+        auto choice = payload.as_object().get_u32("choice"sv);
+        Application::the().set_passkey_prompt_answer_for_testing(choice);
+        JsonObject result;
+        result.set("passkeys"sv, Application::passkey_store().passkeys().size());
+        async_command_complete(command_id, JsonValue { move(result) });
+        return;
+    }
     Application::the().run_browser_ui_test_command(window_handle, move(payload), [weak_this = make_weak_ptr<WebDriverBrowserConnection>(), command_id](Web::WebDriver::Response response) {
         if (auto strong_this = weak_this.strong_ref())
             strong_this->async_command_complete(command_id, move(response));

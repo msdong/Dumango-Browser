@@ -5,11 +5,19 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
-### Passkeys (in progress)
-- The browser's own **passkey store** for each profile: passkeys are kept in `Passkeys.json` in the profile's data
-  folder, each private key sealed with AES-256-GCM under a key in a file only the user can read (`Passkeys.key`). It
-  creates P-256 key pairs, signs with ECDSA over SHA-256 and writes the WebAuthn formats (authenticator data, COSE key,
-  attestation object of the format "none"). Sites cannot use it yet; `navigator.credentials` follows.
+### Passkeys
+- **Sign in without a password**: sites can create a passkey with `navigator.credentials.create({ publicKey })` and
+  sign in with it through `navigator.credentials.get({ publicKey })` (WebAuthn Level 3: `PublicKeyCredential`,
+  `AuthenticatorAttestationResponse`, `AuthenticatorAssertionResponse`). The browser is its own platform authenticator
+  with ES256 keys; `isUserVerifyingPlatformAuthenticatorAvailable()` is true.
+- Before a passkey is created the browser asks "Passkey erstellen" with the site and the account; signing in asks which
+  of the site's accounts to use. Declining, or a passkey the site already has for the account, rejects as the
+  specification says (`NotAllowedError`, `InvalidStateError`).
+- The relying party ID is checked against the origin (a registrable domain suffix, never a public suffix); frames of
+  another site than their page get no passkeys, and private windows create none.
+- The **passkey store** of each profile keeps the passkeys in `Passkeys.json` in the profile's data folder, each
+  private key sealed with AES-256-GCM. It writes the WebAuthn formats (authenticator data, COSE key, attestation object
+  of the format "none").
 
 ### Back/forward cache
 - Going **back or forward to a page of the same site** shows it at once, as it was left: the page is kept frozen in

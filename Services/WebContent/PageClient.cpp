@@ -1968,6 +1968,11 @@ void PageClient::page_did_request_remote_document_abort(Web::HTML::CrossProcessI
     client().async_request_navigable_document_abort(m_id, navigable_id);
 }
 
+void PageClient::page_did_request_webauthn_ceremony(u64 request_id, Web::Page::WebAuthnCeremony const& ceremony)
+{
+    client().async_request_webauthn_ceremony(m_id, request_id, ceremony.is_create, ceremony.origin, ceremony.rp_id, ceremony.rp_name, ceremony.user_id, ceremony.user_name, ceremony.user_display_name, ceremony.client_data_hash, ceremony.credential_ids);
+}
+
 void PageClient::page_did_keep_document_for_back_forward(Web::HTML::CrossProcessId document_id)
 {
     client().async_did_keep_document_for_back_forward(m_id, document_id);

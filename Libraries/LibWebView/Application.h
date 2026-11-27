@@ -61,6 +61,7 @@
 #include <LibWebView/Process.h>
 #include <LibWebView/ProcessManager.h>
 #include <LibWebView/Profile.h>
+#include <LibWebView/PasskeyStore.h>
 #include <LibWebView/ReadingList.h>
 #include <LibWebView/Settings.h>
 #include <LibWebView/StorageJar.h>
@@ -99,6 +100,11 @@ public:
 
     static Settings& settings() { return *the().m_settings; }
     static ReadingList& reading_list() { return *the().m_reading_list; }
+    static PasskeyStore& passkey_store() { return *the().m_passkey_store; }
+    // How a view with no user to ask, as in headless mode, answers passkey prompts: WebDriver tests choose an account.
+    // Without a choice it declines.
+    Optional<u32> passkey_prompt_answer_for_testing() const { return m_passkey_prompt_answer_for_testing; }
+    void set_passkey_prompt_answer_for_testing(Optional<u32> choice) { m_passkey_prompt_answer_for_testing = choice; }
     static Profile const& profile() { return *the().m_profile; }
     static LocalFileGrantPolicy const& local_file_grant_policy() { return the().m_local_file_grant_policy; }
     BrowserProcess& browser_process() { return *m_browser_process; }
@@ -652,6 +658,8 @@ private:
     LocalFileGrantPolicy m_local_file_grant_policy;
     OwnPtr<Settings> m_settings;
     OwnPtr<ReadingList> m_reading_list;
+    OwnPtr<PasskeyStore> m_passkey_store;
+    Optional<u32> m_passkey_prompt_answer_for_testing;
     OwnPtr<BrowserProcess> m_browser_process;
     bool m_should_exit_after_profile_coordination { false };
     bool m_browser_is_unresponsive { false };

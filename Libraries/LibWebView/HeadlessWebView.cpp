@@ -5,6 +5,7 @@
  */
 
 #include <LibCore/EventLoop.h>
+#include <LibWebView/Application.h>
 #include <LibWebView/HeadlessWebView.h>
 #include <LibWebView/PictureInPictureWindow.h>
 
@@ -85,6 +86,11 @@ HeadlessWebView::HeadlessWebView(Core::AnonymousBuffer theme, Web::DevicePixelSi
         auto web_view = HeadlessWebView::create_child(*this, traversable);
 
         return adopt_child_web_view(move(web_view)).handle();
+    };
+
+    // NB: No one can be asked, so the answer is the one a test chose, or a refusal.
+    on_request_passkey_prompt = [](PasskeyPromptRequest const&, PasskeyPromptCallback on_choice) {
+        on_choice(Application::the().passkey_prompt_answer_for_testing());
     };
 
     on_reposition_window = [this](auto position) {

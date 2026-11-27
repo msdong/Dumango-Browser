@@ -338,6 +338,7 @@ private:
     virtual void descendant_unload_task_complete(Web::HTML::CrossProcessId unload_id, Web::HTML::CrossProcessId navigable_id) override;
     virtual void request_navigable_document_abort(Web::HTML::CrossProcessId navigable_id) override;
     virtual void did_keep_document_for_back_forward(Web::HTML::CrossProcessId document_id) override;
+    virtual void request_webauthn_ceremony(u64 request_id, bool is_create, String origin, String rp_id, String rp_name, ByteBuffer user_id, String user_name, String user_display_name, ByteBuffer client_data_hash, Vector<ByteBuffer> credential_ids) override;
     virtual void did_evict_document_from_back_forward_cache(Web::HTML::CrossProcessId document_id) override;
     virtual void request_navigable_document_unfullscreen(Web::HTML::CrossProcessId navigable_id) override;
     virtual void request_navigable_container_fullscreen(Web::HTML::CrossProcessId navigable_id, Web::HTML::CrossProcessId requesting_navigable_id, Web::Fullscreen::RequestType request_type) override;

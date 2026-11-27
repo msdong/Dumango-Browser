@@ -59,6 +59,7 @@ class RequestServerInstance;
 class RequestServerManager;
 class RequestServerSiteBindings;
 class PermissionManager;
+class PasskeyStore;
 class ReadingList;
 class Settings;
 class CertificateUI;

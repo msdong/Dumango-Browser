@@ -256,6 +256,26 @@ void HubConnection::view_request_permission(u64 view_id, u64 answer_id, WebView:
     });
 }
 
+void HubConnection::view_request_passkey_prompt(u64 view_id, u64 answer_id, bool is_create, String rp_id, String user_name, String user_display_name, Vector<String> accounts)
+{
+    auto* view = RemoteView::find(view_id);
+    if (!view || !view->on_request_passkey_prompt) {
+        async_view_answer_passkey_prompt(view_id, answer_id, {});
+        return;
+    }
+    WebView::PasskeyPromptRequest request {
+        .is_create = is_create,
+        .rp_id = move(rp_id),
+        .user_name = move(user_name),
+        .user_display_name = move(user_display_name),
+        .accounts = move(accounts),
+    };
+    view->on_request_passkey_prompt(request, [view_id, answer_id](Optional<u32> choice) {
+        if (auto* hub = HubConnection::the_if_connected())
+            hub->async_view_answer_passkey_prompt(view_id, answer_id, choice);
+    });
+}
+
 void HubConnection::view_request_date_picker(u64 view_id, Utf16String input_type, Utf16String value, Utf16String minimum, Utf16String maximum)
 {
     if (auto* view = RemoteView::find(view_id); view && view->on_request_date_picker)

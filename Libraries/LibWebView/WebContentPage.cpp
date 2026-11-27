@@ -41,6 +41,7 @@
 #include <LibWebView/Utilities.h>
 #include <LibWebView/ViewImplementation.h>
 #include <LibWebView/WebContentClient.h>
+#include <LibWebView/PasskeyStore.h>
 #include <LibWebView/WebContentPage.h>
 #include <LibWebView/WebContentTestClient.h>
 #include <LibWebView/WebDriverBiDi.h>
@@ -2408,6 +2409,82 @@ void WebContentPage::request_navigable_document_abort(Web::HTML::CrossProcessId 
     if (!endpoint)
         return;
     endpoint->async_abort_navigable_document(navigable_id);
+}
+
+// https://w3c.github.io/webauthn/#sctn-op-make-cred
+// https://w3c.github.io/webauthn/#sctn-op-get-assertion
+// NB: The browser's own authenticator, which asks the user through the view before it creates or uses a passkey.
+void WebContentPage::request_webauthn_ceremony(u64 request_id, bool is_create, String, String rp_id, String, ByteBuffer user_id, String user_name, String user_display_name, ByteBuffer client_data_hash, Vector<ByteBuffer> credential_ids)
+{
+    auto fail = [this, request_id](StringView error) {
+        async_did_complete_webauthn_ceremony(request_id, MUST(String::from_utf8(error)), {}, {}, {}, {}, {}, {});
+    };
+
+    if (!displays_tab() || !view().on_request_passkey_prompt) {
+        fail("NotAllowedError"sv);
+        return;
+    }
+
+    auto& store = Application::passkey_store();
+    PasskeyPromptRequest prompt;
+    prompt.is_create = is_create;
+    prompt.rp_id = rp_id;
+
+    if (is_create) {
+        // A private window keeps nothing for good, and a passkey would outlive it.
+        if (view().is_private() == IsPrivate::Yes) {
+            fail("NotAllowedError"sv);
+            return;
+        }
+        // 3. If credential IDs of excludeCredentialDescriptorList are known to the authenticator for rpId, the site has
+        //    a passkey here already.
+        if (!credential_ids.is_empty() && !store.passkeys_for(rp_id, credential_ids).is_empty()) {
+            fail("InvalidStateError"sv);
+            return;
+        }
+        prompt.user_name = user_name;
+        prompt.user_display_name = user_display_name;
+    } else {
+        auto passkeys = store.passkeys_for(rp_id, credential_ids);
+        if (passkeys.is_empty()) {
+            fail("NotAllowedError"sv);
+            return;
+        }
+        Vector<ByteBuffer> offered;
+        for (auto const* passkey : passkeys) {
+            prompt.accounts.append(passkey->user_display_name.is_empty() || passkey->user_display_name == passkey->user_name
+                    ? passkey->user_name
+                    : MUST(String::formatted("{} ({})", passkey->user_display_name, passkey->user_name)));
+            offered.append(passkey->credential_id);
+        }
+        credential_ids = move(offered);
+    }
+
+    NonnullRefPtr page = *this;
+    view().on_request_passkey_prompt(prompt, [page, request_id, is_create, rp_id, user_id = move(user_id), user_name, user_display_name, client_data_hash = move(client_data_hash), credential_ids = move(credential_ids)](Optional<u32> choice) mutable {
+        auto& store = Application::passkey_store();
+        if (!choice.has_value() || (!is_create && *choice >= credential_ids.size())) {
+            page->async_did_complete_webauthn_ceremony(request_id, "NotAllowedError"_string, {}, {}, {}, {}, {}, {});
+            return;
+        }
+
+        if (is_create) {
+            auto registration = store.make_credential(rp_id, move(user_id), user_name, user_display_name, client_data_hash);
+            if (registration.is_error()) {
+                page->async_did_complete_webauthn_ceremony(request_id, "NotAllowedError"_string, {}, {}, {}, {}, {}, {});
+                return;
+            }
+            page->async_did_complete_webauthn_ceremony(request_id, {}, registration.value().credential_id, registration.value().authenticator_data, registration.value().attestation_object, registration.value().public_key_spki, {}, {});
+            return;
+        }
+
+        auto assertion = store.get_assertion(credential_ids[*choice], rp_id, client_data_hash);
+        if (assertion.is_error()) {
+            page->async_did_complete_webauthn_ceremony(request_id, "NotAllowedError"_string, {}, {}, {}, {}, {}, {});
+            return;
+        }
+        page->async_did_complete_webauthn_ceremony(request_id, {}, assertion.value().credential_id, assertion.value().authenticator_data, {}, {}, assertion.value().signature, assertion.value().user_handle);
+    });
 }
 
 void WebContentPage::did_keep_document_for_back_forward(Web::HTML::CrossProcessId document_id)

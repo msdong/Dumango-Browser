@@ -163,6 +163,12 @@ void ConnectionFromUI::view_answer_permission_request(u64 view_id, u64 answer_id
     }
 }
 
+void ConnectionFromUI::view_answer_passkey_prompt(u64 view_id, u64 answer_id, Optional<u32> choice)
+{
+    if (auto* view = find_view(view_id))
+        view->did_get_passkey_answer(answer_id, choice);
+}
+
 void ConnectionFromUI::active_view_changed(Optional<u64> view_id)
 {
     Application::the().set_active_view(view_id);
