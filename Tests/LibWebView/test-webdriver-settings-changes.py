@@ -109,7 +109,7 @@ def run_test(webdriver_binary):
                     const done = arguments[0];
                     const button = document.querySelector('#update-content-blocker-lists');
                     button.click();
-                    setTimeout(() => done(!button.disabled && button.textContent === 'Update enabled lists'), 100);
+                    setTimeout(() => done(!button.disabled && button.textContent === 'Aktivierte Listen aktualisieren'), 100);
                 """,
                     "args": [],
                 },

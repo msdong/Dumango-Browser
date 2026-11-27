@@ -31,18 +31,18 @@ DevToolsBanner::DevToolsBanner(QWidget* parent)
     layout->addWidget(m_label);
     layout->addStretch();
 
-    auto* launch_client_button = new QPushButton("Open client", this);
+    auto* launch_client_button = new QPushButton("Client öffnen", this);
     connect(launch_client_button, &QPushButton::clicked, this, &DevToolsBanner::launch_client_requested);
     layout->addWidget(launch_client_button);
 
-    auto* disable_button = new QPushButton("Disable", this);
+    auto* disable_button = new QPushButton("Deaktivieren", this);
     connect(disable_button, &QPushButton::clicked, this, &DevToolsBanner::disable_requested);
     layout->addWidget(disable_button);
 }
 
 void DevToolsBanner::set_port(u16 port)
 {
-    m_label->setText(qformatted("DevTools is enabled on port {}", port));
+    m_label->setText(qformatted("Entwicklerwerkzeuge sind auf Port {} aktiv", port));
 }
 
 bool DevToolsBanner::event(QEvent* event)

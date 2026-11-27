@@ -1,0 +1,66 @@
+# Changelog
+
+All notable changes of Dumango compared to upstream Ladybird are listed here.
+Dumango is based on Ladybird at commit `d64468a0f67`.
+
+## Dumango 1.0 – 2026-11-27
+
+### Branding
+- New name: Dumango Browser everywhere in the interface, in messages and in window titles, with a new mango logo for the application, about pages, desktop entry and macOS bundle.
+- Desktop entry, AppStream metadata and packages describe Dumango as a modern, fully open source fork of Ladybird.
+- Internal identifiers (binary name, app ID, profile directories) are unchanged, so existing profiles keep working.
+
+### New features
+- **Reader view.** Pages with an article get a reader icon in the address bar (also View → Reader View, the page
+  context menu or Ctrl+Alt+R). `about:reader` shows title, site, author, reading time and the article in calm
+  typography, with light, sepia and dark themes and seven font sizes. The article is rebuilt from text and a small set
+  of elements, so scripts, styles and event handlers never come along; a Content Security Policy only allows images.
+- **HTTPS-only mode** (Settings → Privacy → Websites, off by default). `http://` navigations are upgraded, including
+  after redirects. Local names, IP addresses and non-default ports are left alone. When a site has no HTTPS, the new
+  page `about:https-only` offers to go back or to load the site over HTTP until quit.
+- **Blocked request counter.** The site settings button in the address bar shows how many requests were blocked on
+  the page.
+- **Content blocker exceptions** can be added by hand in `about:settings`.
+- **Recently closed** submenu in the History menu with the last ten closed tabs and windows.
+- **Clear site data…** in the site popover removes cookies (including partitioned ones), localStorage and
+  sessionStorage for the site and its subdomains, then reloads.
+- **Delete cookies of this page…** in the tab context menu lists the cookies first and deletes exactly those.
+- **Modern bookmarks menu.** Searchable, scrollable tree with favicons and folders instead of nested submenus, also used
+  for folders and the overflow arrow of the bookmarks bar.
+- **Certificate name mismatch.** A valid certificate issued for another name (for example a NAS opened by its local IP)
+  now shows the certificate warning with "Trust anyway" instead of an unreachable page. The exception is limited to
+  that certificate, host and port and lasts until quit.
+- **Codeberg integration.** "Report a bug" opens a prefilled issue in the Dumango Browser repository on Codeberg.
+  Crash reports and website problem reports are no longer posted to a report server; they open as prefilled issues
+  with all technical details, which the user reviews and files there.
+- **Own update check.** New versions are found through `Meta/releases.json` in the Codeberg repository, and the release
+  notes link to Codeberg releases.
+- **MCP server** (`Meta/ladybird-mcp.py`) to automate the browser over WebDriver with a throwaway profile.
+
+### German user interface
+- Menus, context menus, dialogs, tooltips, the settings page and the about pages are translated into German.
+
+### Security
+- Fixed a sandbox escape: a document whose sandbox forbids scripts could run script through a `javascript:` link in a
+  popup that escapes the sandbox. The navigation now honors the sandbox flags of its initiator, like other browsers.
+- `--disable-sandbox` is only compiled in with the new CMake option `LADYBIRD_ALLOW_SANDBOX_DISABLE` (on for debug and
+  sanitizer builds, off for release builds).
+- Additional sandbox WPTs are imported with their resources and pass.
+
+### Fixes
+- The content blocker hides blocked `iframe`, `img`, `embed` and `object` elements, so they no longer leave empty ad
+  areas. Several elements with the same blocked source are all hidden.
+- The content blocker stylesheet is rebuilt after a rule change even when a list has no cosmetic rules, and is built in
+  a single pass over the document.
+- `Accept-Encoding` uses the common browser order and only lists encodings the bundled curl can decode. This avoids
+  broken responses cached by some servers for the curl default.
+- `Cache.matchAll()` rejects in a task with an execution context instead of outside of one.
+- Fixed static position of a fixed positioned element after its relatively positioned ancestor moves.
+- Bookmark HTML export writes complete character references; import skips `place:` pseudo bookmarks and reports how
+  many bookmarks were imported.
+- Closing a window no longer fully loads restored but unloaded tabs just to ask about `beforeunload`.
+- Closing the bookmarks panel can no longer loop forever on a popup that stays open.
+- Fixed a crash when a bookmarks menu action had no tooltip.
+- Site popover links are no longer cut off.
+- The welcome page logo is no longer squashed.
+- The "Ladybird menu" button tooltip and accessible name follow the new branding.

@@ -17,6 +17,10 @@ set(48x48_ICONS
 list(TRANSFORM 16x16_ICONS PREPEND "${LADYBIRD_SOURCE_DIR}/Base/res/icons/16x16/")
 list(TRANSFORM 32x32_ICONS PREPEND "${LADYBIRD_SOURCE_DIR}/Base/res/icons/32x32/")
 list(TRANSFORM 48x48_ICONS PREPEND "${LADYBIRD_SOURCE_DIR}/Base/res/icons/48x48/")
+set(128x128_ICONS
+    app-browser-logo.png
+)
+list(TRANSFORM 128x128_ICONS PREPEND "${LADYBIRD_SOURCE_DIR}/Base/res/icons/128x128/")
 
 set(INTERNAL_RESOURCES
     ladybird.css
@@ -30,10 +34,12 @@ set(ABOUT_PAGES
     bookmarks.html
     certificate.html
     crashes.html
+    https-only.html
     downloads.html
     history.html
     licenses.html
     newtab.html
+    reader.html
     settings.html
     support.html
     version.html
@@ -154,6 +160,10 @@ function(copy_resources_to_build base_directory bundle_target)
         DESTINATION ${base_directory} TARGET ${bundle_target}
     )
 
+    copy_resource_set(icons/128x128 RESOURCES ${128x128_ICONS}
+        DESTINATION ${base_directory} TARGET ${bundle_target}
+    )
+
     copy_resource_set(themes RESOURCES ${THEMES}
         DESTINATION ${base_directory} TARGET ${bundle_target}
     )
@@ -209,6 +219,7 @@ function(install_ladybird_resources destination component)
     install(FILES ${16x16_ICONS} DESTINATION "${destination}/icons/16x16" COMPONENT ${component})
     install(FILES ${32x32_ICONS} DESTINATION "${destination}/icons/32x32" COMPONENT ${component})
     install(FILES ${48x48_ICONS} DESTINATION "${destination}/icons/48x48" COMPONENT ${component})
+    install(FILES ${128x128_ICONS} DESTINATION "${destination}/icons/128x128" COMPONENT ${component})
     install(FILES ${THEMES} DESTINATION "${destination}/themes" COMPONENT ${component})
     install(FILES ${INTERNAL_RESOURCES} "${LADYBIRD_LICENSES_FILE}" DESTINATION "${destination}/ladybird"
         COMPONENT ${component})

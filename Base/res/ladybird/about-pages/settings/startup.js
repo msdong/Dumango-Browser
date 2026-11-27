@@ -7,9 +7,9 @@ const defaultBrowserStatus = document.querySelector("#default-browser-status");
 const makeDefaultBrowser = document.querySelector("#make-default-browser");
 
 const DEFAULT_BROWSER_STATUS = {
-    default: "Links from other apps open in Ladybird.",
-    "not-default": "Links from other apps open in another browser.",
-    unavailable: "Ladybird cannot determine or set the default browser on this system.",
+    default: "Links aus anderen Apps werden in Dumango Browser geöffnet.",
+    "not-default": "Links aus anderen Apps werden in einem anderen Browser geöffnet.",
+    unavailable: "Dumango Browser kann den Standardbrowser auf diesem System weder ermitteln noch festlegen.",
 };
 
 let defaultBrowser;

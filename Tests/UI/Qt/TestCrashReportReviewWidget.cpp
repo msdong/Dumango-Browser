@@ -82,7 +82,7 @@ TEST_CASE(a_crash_screen_offers_the_website_without_including_it)
 
     auto name = write_report("2026-10-01T12-00-00Z"sv);
     WebView::CrashReportStore store { test_directory() };
-    CrashReportReviewWidget widget { QStringLiteral("Reload page"), nullptr, store };
+    CrashReportReviewWidget widget { QStringLiteral("Seite neu laden"), nullptr, store };
     MUST(widget.open_report(name, "https://example.com/page"_string));
     widget.show();
 
@@ -95,7 +95,7 @@ TEST_CASE(a_crash_screen_offers_the_website_without_including_it)
     EXPECT(website.isEnabled());
 
     child<QPushButton>(widget, "CrashReportDeclineButton").click();
-    EXPECT_EQ(status_title(widget), "Report not sent");
+    EXPECT_EQ(status_title(widget), "Bericht nicht gesendet");
 }
 
 // The offscreen platform keeps Qt's light palette whatever color scheme is asked for, as some platform themes do.
@@ -108,7 +108,7 @@ TEST_CASE(the_details_of_a_report_take_the_dark_interface_theme_where_qt_keeps_a
 
     auto name = write_report("2026-10-01T12-00-00Z"sv);
     WebView::CrashReportStore store { test_directory() };
-    CrashReportReviewWidget widget { QStringLiteral("Reload page"), nullptr, store };
+    CrashReportReviewWidget widget { QStringLiteral("Seite neu laden"), nullptr, store };
     MUST(widget.open_report(name));
     widget.show();
 
@@ -131,7 +131,7 @@ TEST_CASE(the_disclosure_follows_a_switch_to_the_dark_interface_theme)
 
     auto name = write_report("2026-10-01T12-00-00Z"sv);
     WebView::CrashReportStore store { test_directory() };
-    CrashReportReviewWidget widget { QStringLiteral("Reload page"), nullptr, store };
+    CrashReportReviewWidget widget { QStringLiteral("Seite neu laden"), nullptr, store };
     MUST(widget.open_report(name));
     widget.show();
 
@@ -156,7 +156,7 @@ TEST_CASE(the_review_offers_to_exit_before_and_after_answering)
 
     auto name = write_report("2026-10-01T12-00-00Z"sv);
     WebView::CrashReportStore store { test_directory() };
-    CrashReportReviewWidget widget { QStringLiteral("Reload page"), nullptr, store };
+    CrashReportReviewWidget widget { QStringLiteral("Seite neu laden"), nullptr, store };
     auto exits = 0;
     widget.on_exit = [&] { ++exits; };
     MUST(widget.open_report(name));
@@ -190,7 +190,7 @@ TEST_CASE(sending_can_be_canceled_until_the_report_is_sent)
 
     auto name = write_report("2026-10-01T12-00-00Z"sv);
     WebView::CrashReportStore store { test_directory() };
-    CrashReportReviewWidget widget { QStringLiteral("Reload page"), nullptr, store };
+    CrashReportReviewWidget widget { QStringLiteral("Seite neu laden"), nullptr, store };
     auto answers = 0;
     widget.on_answered = [&] { ++answers; };
     MUST(widget.open_report(name));
@@ -221,7 +221,7 @@ TEST_CASE(a_choice_that_cannot_be_sent_is_explained_in_place)
 
     auto name = write_report("2026-10-01T12-00-00Z"sv);
     WebView::CrashReportStore store { test_directory() };
-    CrashReportReviewWidget widget { QStringLiteral("Reload page"), nullptr, store };
+    CrashReportReviewWidget widget { QStringLiteral("Seite neu laden"), nullptr, store };
     MUST(widget.open_report(name, "https://example.com/"_string));
     widget.show();
 
@@ -264,15 +264,15 @@ TEST_CASE(sending_shows_its_progress_and_outcome)
     auto& retry = child<QPushButton>(widget, "CrashReportRetryButton");
 
     widget.show_progress(ReportSubmission::Stage::SolvingProof);
-    EXPECT_EQ(status_title(widget), "Sending crash report");
-    EXPECT_EQ(message.text(), "Preparing report…");
+    EXPECT_EQ(status_title(widget), "Absturzbericht wird gesendet");
+    EXPECT_EQ(message.text(), "Bericht wird vorbereitet…");
 
     widget.show_retry("Report server returned 503 while sending the report."_string, 2, 5, 3);
-    EXPECT_EQ(message.text(), "Report server returned 503 while sending the report. Trying again in 3 seconds (2 of 5)…");
+    EXPECT_EQ(message.text(), "Report server returned 503 while sending the report. Neuer Versuch in 3 Sekunden (2 von 5)…");
 
     // Only a report that failed to reach the server can be sent again.
     widget.show_failure(ReportSubmission::Failure::Sending, "Network error while contacting the report server."_string);
-    EXPECT_EQ(status_title(widget), "Couldn’t send report");
+    EXPECT_EQ(status_title(widget), "Bericht konnte nicht gesendet werden");
     EXPECT(retry.isVisible());
 
     widget.show_failure(ReportSubmission::Failure::Preparation, "Could not prepare this report."_string);
@@ -280,8 +280,8 @@ TEST_CASE(sending_shows_its_progress_and_outcome)
     EXPECT(child<QPushButton>(widget, "CrashReportExitButton").isVisible());
 
     widget.show_sent();
-    EXPECT_EQ(status_title(widget), "Report sent");
-    EXPECT_EQ(message.text(), "Thank you for helping Ladybird.");
+    EXPECT_EQ(status_title(widget), "Auf Codeberg geöffnet");
+    EXPECT_EQ(message.text(), "Prüfe das Issue im neuen Tab und sende es dort ab. Danke, dass du Dumango Browser hilfst.");
 }
 
 TEST_CASE(the_full_report_is_shown_in_place_of_the_review)
@@ -291,7 +291,7 @@ TEST_CASE(the_full_report_is_shown_in_place_of_the_review)
 
     auto name = write_report("2026-10-01T12-00-00Z"sv);
     WebView::CrashReportStore store { test_directory() };
-    CrashReportReviewWidget widget { QStringLiteral("Reload page"), nullptr, store };
+    CrashReportReviewWidget widget { QStringLiteral("Seite neu laden"), nullptr, store };
     MUST(widget.open_report(name));
     Vector<bool> text_visibility;
     widget.on_report_text_visibility_change = [&](bool visible) { text_visibility.append(visible); };
@@ -325,12 +325,12 @@ TEST_CASE(the_details_toggle_is_written_like_the_text_around_it)
 
     auto name = write_report("2026-10-01T12-00-00Z"sv);
     WebView::CrashReportStore store { test_directory() };
-    CrashReportReviewWidget widget { QStringLiteral("Reload page"), nullptr, store };
+    CrashReportReviewWidget widget { QStringLiteral("Seite neu laden"), nullptr, store };
     MUST(widget.open_report(name));
 
     QPushButton* toggle = nullptr;
     for (auto* button : widget.findChildren<QPushButton*>()) {
-        if (button->text().endsWith("Report details"))
+        if (button->text().endsWith("Berichtsdetails"))
             toggle = button;
     }
     VERIFY(toggle);
@@ -350,7 +350,7 @@ TEST_CASE(tab_moves_through_every_control_and_wraps_around)
 
     auto name = write_report("2026-10-01T12-00-00Z"sv);
     WebView::CrashReportStore store { test_directory() };
-    CrashReportReviewWidget widget { QStringLiteral("Reload page"), nullptr, store };
+    CrashReportReviewWidget widget { QStringLiteral("Seite neu laden"), nullptr, store };
     MUST(widget.open_report(name, "https://example.com/"_string));
     for (auto* button : widget.findChildren<QAbstractButton*>())
         button->setFocusPolicy(Qt::TabFocus);
@@ -373,7 +373,7 @@ TEST_CASE(tab_moves_through_every_control_and_wraps_around)
     // The URL field is skipped while its option is off, and the details' controls while they are collapsed.
     EXPECT_EQ(press(Qt::Key_Tab), &include_website);
     auto* toggle = press(Qt::Key_Tab);
-    EXPECT(static_cast<QPushButton*>(toggle)->text().endsWith("Report details"));
+    EXPECT(static_cast<QPushButton*>(toggle)->text().endsWith("Berichtsdetails"));
     EXPECT_EQ(press(Qt::Key_Tab), &send);
     EXPECT_EQ(press(Qt::Key_Tab), &child<QPushButton>(widget, "CrashReportDeclineButton"));
     EXPECT_EQ(press(Qt::Key_Tab), &exit_button);
@@ -398,7 +398,7 @@ TEST_CASE(answering_the_report_is_announced_once_the_choice_is_made)
 
     auto name = write_report("2026-10-01T12-00-00Z"sv);
     WebView::CrashReportStore store { test_directory() };
-    CrashReportReviewWidget widget { QStringLiteral("Reload page"), nullptr, store };
+    CrashReportReviewWidget widget { QStringLiteral("Seite neu laden"), nullptr, store };
     auto answers = 0;
     widget.on_answered = [&] { ++answers; };
     MUST(widget.open_report(name, "https://example.com/"_string));
@@ -421,7 +421,7 @@ TEST_CASE(a_report_that_cannot_be_declined_stays_unanswered)
 
     auto name = write_report("2026-10-01T12-00-00Z"sv);
     WebView::CrashReportStore store { test_directory() };
-    CrashReportReviewWidget widget { QStringLiteral("Reload page"), nullptr, store };
+    CrashReportReviewWidget widget { QStringLiteral("Seite neu laden"), nullptr, store };
     auto answers = 0;
     widget.on_answered = [&] { ++answers; };
     MUST(widget.open_report(name));

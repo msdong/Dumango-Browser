@@ -23,8 +23,16 @@ const clearBrowsingDataSiteDataSize = document.querySelector("#clear-browsing-da
 const clearBrowsingDataTimeRange = document.querySelector("#clear-browsing-data-time-range");
 
 const globalPrivacyControlToggle = document.querySelector("#global-privacy-control-toggle");
+const httpsOnlyModeToggle = document.querySelector("#https-only-mode-toggle");
 
 function loadSettings(settings) {
+    const httpsOnlyMode = settings.configVariableDefinitions?.find(
+        candidate => candidate.name === "security.https_only_mode"
+    );
+    if (httpsOnlyMode) {
+        httpsOnlyModeToggle.checked = httpsOnlyMode.value;
+    }
+
     if (Object.hasOwn(settings, "globalPrivacyControl")) {
         globalPrivacyControlToggle.checked = settings.globalPrivacyControl;
     }
@@ -33,10 +41,10 @@ function loadSettings(settings) {
 function updateBrowsingDataSizes(sizes) {
     const totalSize = sizes.totalCacheSize + sizes.totalSiteDataSize;
 
-    browsingDataTotalSize.innerText = `Your browsing data is currently using ${byteFormatter.formatBytes(totalSize)} of disk space`;
+    browsingDataTotalSize.innerText = `Deine Browserdaten belegen derzeit ${byteFormatter.formatBytes(totalSize)} Speicherplatz`;
 
-    clearBrowsingDataCachedFilesSize.innerText = ` (remove ${byteFormatter.formatBytes(sizes.cacheSizeSinceRequestedTime)})`;
-    clearBrowsingDataSiteDataSize.innerText = ` (remove ${byteFormatter.formatBytes(sizes.siteDataSizeSinceRequestedTime)})`;
+    clearBrowsingDataCachedFilesSize.innerText = ` (${byteFormatter.formatBytes(sizes.cacheSizeSinceRequestedTime)} entfernen)`;
+    clearBrowsingDataSiteDataSize.innerText = ` (${byteFormatter.formatBytes(sizes.siteDataSizeSinceRequestedTime)} entfernen)`;
 }
 
 function computeTimeRange() {
@@ -109,6 +117,13 @@ clearBrowsingDataRemoveData.addEventListener("click", () => {
     });
 
     browsingDataSettingsDialog.close();
+});
+
+httpsOnlyModeToggle.addEventListener("change", () => {
+    ladybird.sendMessage("setConfigVariable", {
+        name: "security.https_only_mode",
+        value: httpsOnlyModeToggle.checked,
+    });
 });
 
 globalPrivacyControlToggle.addEventListener("change", () => {

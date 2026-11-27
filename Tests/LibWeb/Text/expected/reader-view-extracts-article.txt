@@ -1,0 +1,18 @@
+title: Neue Brücke über den Fluss eröffnet
+byline: Erika Muster
+site: Beispiel-Zeitung
+enough words: true
+keeps paragraphs: true
+keeps quote: true
+title not repeated: Kosten und Planung
+leaves out NAVIGATION-TEXT: true
+leaves out WERBUNG-TEXT: true
+leaves out SKRIPT-TEXT: true
+leaves out VERSTECKT-TEXT: true
+leaves out SEITENLEISTE-TEXT: true
+leaves out KOMMENTAR-TEXT: true
+no script element: true
+no event handler: true
+script link left as text: true
+kept links: /verkehr
+image: /bilder/bruecke.jpg "Die neue Brücke im Abendlicht"

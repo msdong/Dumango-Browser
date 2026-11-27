@@ -98,6 +98,7 @@
 #include <LibWeb/PictureInPicture/PictureInPictureController.h>
 #include <LibWeb/Platform/EventLoopPlugin.h>
 #include <LibWeb/Platform/FontPlugin.h>
+#include <LibWeb/Page/ReaderView.h>
 #include <LibWeb/Platform/RemoteImageCodecPlugin.h>
 #include <LibWeb/Selection/Selection.h>
 #include <LibWeb/UIEvents/InputTypes.h>
@@ -3457,6 +3458,41 @@ void ConnectionFromClient::update_input_method_state(Web::PageId page_id)
     async_did_update_input_method_state(page_id, caret_rect, is_enabled, cursor_position, anchor_position, move(text_before_cursor), move(text_after_cursor));
 }
 
+void ConnectionFromClient::extract_reader_article(Web::PageId page_id)
+{
+    auto page = this->page(page_id);
+    if (!page.has_value())
+        return;
+    auto report_no_article = [&](Web::HTML::CrossProcessId document_state_id) {
+        async_did_extract_reader_article(page_id, document_state_id, false, String {}, Optional<String> {}, Optional<String> {}, String {}, 0u);
+    };
+    if (!page->page().has_local_traversable()) {
+        report_no_article({});
+        return;
+    }
+    auto traversable = page->page().local_traversable();
+    auto document = traversable->active_document();
+    auto entry = traversable->active_session_history_entry();
+    if (!document || !entry || !entry->document_state()) {
+        report_no_article({});
+        return;
+    }
+
+    auto document_state_id = entry->document_state()->cross_process_id();
+    auto article = Web::extract_reader_article(*document);
+    if (!article.has_value()) {
+        report_no_article(document_state_id);
+        return;
+    }
+    async_did_extract_reader_article(page_id, document_state_id, true, move(article->title), move(article->byline), move(article->site_name), move(article->content_html), article->word_count);
+}
+
+void ConnectionFromClient::set_https_only_policy(Web::PageId page_id, bool enabled, Vector<String> exempt_hosts)
+{
+    if (auto page = this->page(page_id); page.has_value())
+        page->page().set_https_only_policy(enabled, exempt_hosts);
+}
+
 void ConnectionFromClient::set_content_blocking_policy(Web::PageId page_id, bool enabled, Vector<String> disabled_sites)
 {
     if (auto page = this->page(page_id); page.has_value())
@@ -3466,14 +3502,15 @@ void ConnectionFromClient::set_content_blocking_policy(Web::PageId page_id, bool
 void ConnectionFromClient::set_content_blockers(Core::AnonymousBuffer patterns_buffer)
 {
     auto& blocker = Web::ContentBlocker::the();
-    auto had_cosmetic_rules = blocker.has_cosmetic_rules();
+    auto had_rules = blocker.has_rules();
     auto result = blocker.set_rules_from_bytes(patterns_buffer.bytes());
     if (result.is_error()) {
         dbgln("Failed to set content blockers: {}", result.error());
         return;
     }
 
-    if (had_cosmetic_rules || blocker.has_cosmetic_rules())
+    // NB: Rules for network requests matter too, since the elements whose requests they block are hidden by that style.
+    if (had_rules || blocker.has_rules())
         m_page_host->invalidate_user_style();
 }
 

@@ -94,6 +94,12 @@ public:
     // Whether the URL is one that reports are posted to.
     static bool is_report_server_url(URL::URL const&);
 
+    // With an issue opener, a report becomes a prefilled issue in the project's issue tracker, which the user reviews and
+    // files there, instead of being posted to a report server.
+    using IssueOpener = Function<void(URL::URL const&)>;
+    static void set_issue_opener(IssueOpener);
+    static URL::URL issue_url_for(Payload const&);
+
     virtual ~ReportSubmission();
 
     void start();
@@ -133,6 +139,7 @@ private:
     void begin_attempt();
     void fail_preparation(String reason);
     void request_challenge();
+    void open_as_issue();
     void solve_proof(ByteString token, u64 expected_work);
     void send_report(ProofOfWork);
     void finish();

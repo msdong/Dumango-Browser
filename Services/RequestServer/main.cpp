@@ -68,7 +68,9 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
     args_parser.add_option(cache_path, "Path to the profile cache", "cache-path", 0, "path");
     args_parser.add_option(top_level_site, "The top-level site this RequestServer serves", "site", 0, "site");
     args_parser.add_option(wait_for_debugger, "Wait for debugger", "wait-for-debugger");
+#ifdef LADYBIRD_ALLOW_SANDBOX_DISABLE
     args_parser.add_option(disable_sandbox, "Disable process sandboxing", "disable-sandbox");
+#endif
     args_parser.add_option(enable_test_mode, "Enable test mode", "test-mode");
     args_parser.parse(arguments);
 

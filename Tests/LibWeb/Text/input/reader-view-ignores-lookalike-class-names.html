@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<script src="./include.js"></script>
+<body>
+    <!-- Page builders wrap everything in "widget" containers, and "lazyload" or "download" only look like "ad". -->
+    <div class="elementor-widget elementor-widget-container">
+        <div class="elementor-widget-container">
+            <div class="lazyload-wrapper">
+                <p>Erster Absatz eines Artikels, der in den Containern eines Seitenbaukastens steckt, wie es bei vielen Websites üblich ist, und der lang genug ist.</p>
+                <p>Zweiter Absatz mit weiterem Text, damit der Artikel als solcher erkannt wird, mit Kommas, Sätzen und allem, was einen Artikel ausmacht.</p>
+                <p>Dritter Absatz, der ebenfalls zum Artikel gehört und mehr als genug Zeichen hat, um gezählt zu werden, auch in dieser Verschachtelung.</p>
+                <p class="download-hint">Vierter Absatz in einem Element, dessen Klasse mit download beginnt, was keine Werbung ist, aber den Buchstaben ad enthält.</p>
+            </div>
+        </div>
+    </div>
+    <div class="ad">ANZEIGE-TEXT, der als Werbung markiert ist und lang genug wäre, um wie ein Absatz eines Artikels auszusehen.</div>
+</body>
+<script>
+    test(() => {
+        const article = JSON.parse(internals.readerArticle());
+        const text = new DOMParser().parseFromString(article.content, "text/html").body.textContent;
+        println(`finds the article: ${text.includes("Erster Absatz") && text.includes("Dritter Absatz")}`);
+        println(`keeps the download paragraph: ${text.includes("Vierter Absatz")}`);
+        println(`leaves out the ad: ${!text.includes("ANZEIGE-TEXT")}`);
+    });
+</script>

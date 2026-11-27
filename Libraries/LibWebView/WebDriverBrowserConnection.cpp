@@ -170,6 +170,30 @@ void WebDriverBrowserConnection::load_url(u64 command_id, String window_handle, 
     });
 }
 
+void WebDriverBrowserConnection::toggle_reader_view(u64 command_id, String window_handle)
+{
+    auto view = ViewImplementation::find_view_by_handle(window_handle);
+    if (!view.has_value()) {
+        async_command_complete(command_id, Web::WebDriver::Error::from_code(Web::WebDriver::ErrorCode::NoSuchWindow, "Window not found"sv));
+        return;
+    }
+    view->toggle_reader_view();
+    async_command_complete(command_id, JsonValue {});
+}
+
+void WebDriverBrowserConnection::get_reader_view_state(u64 command_id, String window_handle)
+{
+    auto view = ViewImplementation::find_view_by_handle(window_handle);
+    if (!view.has_value()) {
+        async_command_complete(command_id, Web::WebDriver::Error::from_code(Web::WebDriver::ErrorCode::NoSuchWindow, "Window not found"sv));
+        return;
+    }
+    JsonObject result;
+    result.set("available"sv, view->reader_view_available());
+    result.set("active"sv, view->is_showing_reader_view());
+    async_command_complete(command_id, JsonValue { move(result) });
+}
+
 void WebDriverBrowserConnection::run_content_command(u64 command_id, String window_handle, Web::WebDriver::SessionBrowsingContext browsing_context, String name, JsonValue payload, Vector<String> arguments)
 {
     auto view = ViewImplementation::find_view_by_handle(window_handle);

@@ -21,6 +21,8 @@ class QWidget;
 
 namespace Ladybird {
 
+class BrowserWindow;
+class SessionStore;
 class WebContentView;
 
 enum class IncludeActionIcon : u8 {
@@ -29,6 +31,11 @@ enum class IncludeActionIcon : u8 {
 };
 
 QMenu* create_application_menu(QWidget& parent, Menu&);
+// A menu that holds one searchable, scrollable list of bookmarks and folders.
+// The tabs and windows closed most recently in the session, newest first, each opened again when chosen.
+QMenu* create_recently_closed_menu(QMenu& parent, SessionStore&, BrowserWindow*);
+
+QMenu* create_bookmarks_panel_menu(QWidget& parent, Vector<Menu::MenuItem> items);
 void repopulate_application_menu(QMenu& menu, Menu& source);
 void update_history_menu(QMenu& menu, WebContentView*);
 void populate_session_history_traversal_menu(QMenu& menu, WebContentView&, int direction);

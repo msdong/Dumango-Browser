@@ -19,9 +19,9 @@ from pathlib import Path
 helpers = runpy.run_path(str(Path(__file__).with_name("test-webdriver-delete-session.py")))
 
 PERMISSIONS = [
-    ("geolocation", "Location", "https://example.com", "allow"),
-    ("microphone", "Microphone", "https://talk.example.org", "block"),
-    ("notifications", "Notifications", "https://news.example.net", "allow"),
+    ("geolocation", "Standort", "https://example.com", "allow"),
+    ("microphone", "Mikrofon", "https://talk.example.org", "block"),
+    ("notifications", "Benachrichtigungen", "https://news.example.net", "allow"),
 ]
 
 
@@ -290,7 +290,7 @@ def check_site_settings(webdriver_binary):
                 assert {"origin": other_origin, "permission": other, "decision": other_decision} in remaining
 
         # Every autoplay level can be added and edited.
-        open_settings("autoplay", [["https://media.example", "allow-audio-and-video"]], "Autoplay")
+        open_settings("autoplay", [["https://media.example", "allow-audio-and-video"]], "Automatische Wiedergabe")
         check_invalid_urls()
         assert script("""
             return Array.from(document.querySelector('#site-settings-decision').options, option => option.value);
@@ -298,7 +298,7 @@ def check_site_settings(webdriver_binary):
         add_site("  quiet.example:8443/path  ", "block-audio")
         wait_for_rows(
             [["https://media.example", "allow-audio-and-video"], ["https://quiet.example:8443", "block-audio"]],
-            "Autoplay",
+            "Automatische Wiedergabe",
         )
         script("""
             const select = document.querySelector('[data-filter="https://media.example"] select');
@@ -307,7 +307,7 @@ def check_site_settings(webdriver_binary):
         """)
         wait_for_rows(
             [["https://media.example", "block-audio-and-video"], ["https://quiet.example:8443", "block-audio"]],
-            "Autoplay",
+            "Automatische Wiedergabe",
         )
         wait_for_saved(
             settings_file,
@@ -323,25 +323,25 @@ def check_site_settings(webdriver_binary):
         open_settings(
             "autoplay",
             [["https://media.example", "block-audio-and-video"], ["https://quiet.example:8443", "block-audio"]],
-            "Autoplay",
+            "Automatische Wiedergabe",
         )
         script("document.querySelector('[data-filter=\"https://quiet.example:8443\"] button').click();")
-        wait_for_rows([["https://media.example", "block-audio-and-video"]], "Autoplay")
+        wait_for_rows([["https://media.example", "block-audio-and-video"]], "Automatische Wiedergabe")
         script("document.querySelector('#site-settings-remove-all').click();")
-        wait_for_rows([], "Autoplay")
+        wait_for_rows([], "Automatische Wiedergabe")
         wait_for_saved(settings_file, lambda saved: saved["autoplay"]["siteFilters"] == [])
 
         # Changing hashes can switch the contents of an already open shared dialog.
         script("location.hash = 'microphone';")
-        wait_for_rows([], "Microphone")
+        wait_for_rows([], "Mikrofon")
         script("location.hash = 'notifications';")
-        wait_for_rows([], "Notifications")
+        wait_for_rows([], "Benachrichtigungen")
         command("back", {})
-        wait_for_rows([], "Microphone")
+        wait_for_rows([], "Mikrofon")
         command("forward", {})
-        wait_for_rows([], "Notifications")
+        wait_for_rows([], "Benachrichtigungen")
         script("document.querySelector('#site-settings-close').click();")
-        wait_for_rows([], "Microphone")
+        wait_for_rows([], "Mikrofon")
 
         print("PASS: shared site settings add, change, remove, and clear permissions and autoplay exceptions")
 

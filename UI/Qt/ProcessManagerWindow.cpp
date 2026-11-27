@@ -284,7 +284,7 @@ public:
 static QString duration_text(i64 seconds)
 {
     if (seconds < 60)
-        return QObject::tr("less than a minute");
+        return QObject::tr("weniger als einer Minute");
     auto minutes = seconds / 60;
     if (minutes < 60)
         return QObject::tr("%1 min").arg(minutes);
@@ -304,9 +304,9 @@ static CanUnloadState can_unload_state(WebView::ProcessTabSnapshot const& tab)
 
     if (blockers == DiscardBlockers::None) {
         if (!tab.discard_blockers_after_inactivity.has_value())
-            return { true, QObject::tr("Only when the system is about to run out of memory") };
+            return { true, QObject::tr("Nur wenn dem System der Speicher ausgeht") };
         if (tab.seconds_until_discarded_after_inactivity.has_value())
-            return { true, QObject::tr("Unloads in %1 if it stays hidden").arg(duration_text(*tab.seconds_until_discarded_after_inactivity)) };
+            return { true, QObject::tr("Wird in %1 entladen, wenn er verborgen bleibt").arg(duration_text(*tab.seconds_until_discarded_after_inactivity)) };
         return { true, {} };
     }
 
@@ -315,25 +315,25 @@ static CanUnloadState can_unload_state(WebView::ProcessTabSnapshot const& tab)
         char const* text;
     };
     static constexpr Array descriptions {
-        Description { DiscardBlockers::NotATab, QT_TRANSLATE_NOOP("QObject", "It isn't a tab") },
-        Description { DiscardBlockers::NotRestorable, QT_TRANSLATE_NOOP("QObject", "Its window doesn't keep its history") },
-        Description { DiscardBlockers::Visible, QT_TRANSLATE_NOOP("QObject", "It's visible") },
-        Description { DiscardBlockers::Pinned, QT_TRANSLATE_NOOP("QObject", "It's pinned") },
-        Description { DiscardBlockers::CurrentTabOfWindow, QT_TRANSLATE_NOOP("QObject", "It's the current tab of its window") },
-        Description { DiscardBlockers::Loading, QT_TRANSLATE_NOOP("QObject", "It's loading") },
-        Description { DiscardBlockers::Crashed, QT_TRANSLATE_NOOP("QObject", "It crashed") },
-        Description { DiscardBlockers::PlayingAudio, QT_TRANSLATE_NOOP("QObject", "It's playing sound") },
-        Description { DiscardBlockers::RecentlyPlayedAudio, QT_TRANSLATE_NOOP("QObject", "It played sound in the last minute") },
-        Description { DiscardBlockers::CapturingAudio, QT_TRANSLATE_NOOP("QObject", "It's using the microphone") },
-        Description { DiscardBlockers::UsingLocation, QT_TRANSLATE_NOOP("QObject", "It's using your location") },
-        Description { DiscardBlockers::OwnsAView, QT_TRANSLATE_NOOP("QObject", "It has a Picture-in-Picture window") },
-        Description { DiscardBlockers::DevToolsConnected, QT_TRANSLATE_NOOP("QObject", "DevTools are open for it") },
-        Description { DiscardBlockers::UserEdits, QT_TRANSLATE_NOOP("QObject", "You typed into the page") },
-        Description { DiscardBlockers::Downloading, QT_TRANSLATE_NOOP("QObject", "It's downloading a file") },
-        Description { DiscardBlockers::AwaitingPermissionPrompt, QT_TRANSLATE_NOOP("QObject", "It's waiting for you to answer a permission request") },
-        Description { DiscardBlockers::ChangedTitleWhileHidden, QT_TRANSLATE_NOOP("QObject", "It changed its title while hidden") },
-        Description { DiscardBlockers::ChangedFaviconWhileHidden, QT_TRANSLATE_NOOP("QObject", "It changed its icon while hidden") },
-        Description { DiscardBlockers::MayShowNotifications, QT_TRANSLATE_NOOP("QObject", "The site may show notifications") },
+        Description { DiscardBlockers::NotATab, QT_TRANSLATE_NOOP("QObject", "Es ist kein Tab") },
+        Description { DiscardBlockers::NotRestorable, QT_TRANSLATE_NOOP("QObject", "Sein Fenster speichert keinen Verlauf") },
+        Description { DiscardBlockers::Visible, QT_TRANSLATE_NOOP("QObject", "Er ist sichtbar") },
+        Description { DiscardBlockers::Pinned, QT_TRANSLATE_NOOP("QObject", "Er ist angeheftet") },
+        Description { DiscardBlockers::CurrentTabOfWindow, QT_TRANSLATE_NOOP("QObject", "Er ist der aktuelle Tab seines Fensters") },
+        Description { DiscardBlockers::Loading, QT_TRANSLATE_NOOP("QObject", "Er lädt") },
+        Description { DiscardBlockers::Crashed, QT_TRANSLATE_NOOP("QObject", "Er ist abgestürzt") },
+        Description { DiscardBlockers::PlayingAudio, QT_TRANSLATE_NOOP("QObject", "Er gibt Ton wieder") },
+        Description { DiscardBlockers::RecentlyPlayedAudio, QT_TRANSLATE_NOOP("QObject", "Er hat in der letzten Minute Ton wiedergegeben") },
+        Description { DiscardBlockers::CapturingAudio, QT_TRANSLATE_NOOP("QObject", "Er verwendet das Mikrofon") },
+        Description { DiscardBlockers::UsingLocation, QT_TRANSLATE_NOOP("QObject", "Er verwendet deinen Standort") },
+        Description { DiscardBlockers::OwnsAView, QT_TRANSLATE_NOOP("QObject", "Er hat ein Bild-in-Bild-Fenster") },
+        Description { DiscardBlockers::DevToolsConnected, QT_TRANSLATE_NOOP("QObject", "Die Entwicklerwerkzeuge sind für ihn geöffnet") },
+        Description { DiscardBlockers::UserEdits, QT_TRANSLATE_NOOP("QObject", "Du hast in die Seite getippt") },
+        Description { DiscardBlockers::Downloading, QT_TRANSLATE_NOOP("QObject", "Er lädt eine Datei herunter") },
+        Description { DiscardBlockers::AwaitingPermissionPrompt, QT_TRANSLATE_NOOP("QObject", "Er wartet auf deine Antwort auf eine Berechtigungsanfrage") },
+        Description { DiscardBlockers::ChangedTitleWhileHidden, QT_TRANSLATE_NOOP("QObject", "Er hat im Hintergrund seinen Titel geändert") },
+        Description { DiscardBlockers::ChangedFaviconWhileHidden, QT_TRANSLATE_NOOP("QObject", "Er hat im Hintergrund sein Symbol geändert") },
+        Description { DiscardBlockers::MayShowNotifications, QT_TRANSLATE_NOOP("QObject", "Die Website darf Benachrichtigungen anzeigen") },
     };
     QStringList lines { QObject::tr("Stays loaded:") };
     for (auto const& description : descriptions) {
@@ -343,7 +343,7 @@ static CanUnloadState can_unload_state(WebView::ProcessTabSnapshot const& tab)
     // NB: A tab that only inactivity keeps loaded can still be unloaded, as one is when the timer is off.
     auto can_unload_under_memory_pressure = tab.discard_blockers_after_inactivity.has_value() && tab.discard_blockers_under_memory_pressure == DiscardBlockers::None;
     if (can_unload_under_memory_pressure)
-        lines.append(QObject::tr("It can still be unloaded when the system is about to run out of memory."));
+        lines.append(QObject::tr("Er kann trotzdem entladen werden, wenn dem System der Speicher ausgeht."));
     return { can_unload_under_memory_pressure, lines.join('\n') };
 }
 
@@ -363,17 +363,17 @@ static void set_can_unload(QTreeWidgetItem& item, Vector<WebView::ProcessTabSnap
             explanations.append(state.explanation);
             continue;
         }
-        auto title = tab->title.is_empty() ? QObject::tr("Untitled") : qstring_from_utf16_string(tab->title);
+        auto title = tab->title.is_empty() ? QObject::tr("Ohne Titel") : qstring_from_utf16_string(tab->title);
         explanations.append(state.explanation.isEmpty() ? title : title + QStringLiteral("\n") + state.explanation);
     }
 
     // NB: Rows sort by how much of them can be unloaded, after the rows of processes that show no tab.
     item.setTextAlignment(CanUnload, Qt::AlignRight | Qt::AlignVCenter);
     if (unloadable_count == tabs.size()) {
-        item.setText(CanUnload, QObject::tr("Yes"));
+        item.setText(CanUnload, QObject::tr("Ja"));
         item.setData(CanUnload, Qt::UserRole, 3);
     } else if (unloadable_count == 0) {
-        item.setText(CanUnload, QObject::tr("No"));
+        item.setText(CanUnload, QObject::tr("Nein"));
         item.setData(CanUnload, Qt::UserRole, 1);
     } else {
         item.setText(CanUnload, QObject::tr("Some"));
@@ -492,8 +492,8 @@ ProcessManagerWindow::ProcessManagerWindow(Source source)
     title_bar_layout->addStretch();
     m_search = new QLineEdit(m_title_bar);
     m_search->setObjectName("LadybirdTaskManagerFilter");
-    m_search->setPlaceholderText(tr("Search processes"));
-    m_search->setAccessibleName(tr("Search processes"));
+    m_search->setPlaceholderText(tr("Prozesse durchsuchen"));
+    m_search->setAccessibleName(tr("Prozesse durchsuchen"));
     m_search->setClearButtonEnabled(true);
     m_search->setFixedSize(220, 28);
     title_bar_layout->addWidget(m_search);
@@ -509,10 +509,10 @@ ProcessManagerWindow::ProcessManagerWindow(Source source)
     process_tree->on_context_menu = [this](auto const& position) { show_context_menu(position); };
     m_processes = process_tree;
     m_processes->setHeader(new ProcessHeader(m_processes));
-    m_processes->setHeaderLabels({ tr("Name"), tr("CPU"), tr("Memory"), tr("PID"), tr("Can unload") });
+    m_processes->setHeaderLabels({ tr("Name"), tr("CPU"), tr("Speicher"), tr("PID"), tr("Entladbar") });
     m_processes->headerItem()->setTextAlignment(Name, Qt::AlignLeft | Qt::AlignVCenter);
     m_processes->setIconSize(QSize(16, 16));
-    m_processes->setAccessibleName(tr("Processes"));
+    m_processes->setAccessibleName(tr("Prozesse"));
     m_processes->setFrameShape(QFrame::NoFrame);
     m_processes->setItemDelegate(new ProcessDelegate(m_processes));
     m_processes->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -554,10 +554,10 @@ ProcessManagerWindow::ProcessManagerWindow(Source source)
     m_summary = new QLabel(m_footer);
     m_summary->setObjectName("LadybirdTaskManagerSummary");
     m_summary->setTextFormat(Qt::RichText);
-    m_summary->setToolTip(tr("Total CPU and memory for all Ladybird processes. Updates every second."));
+    m_summary->setToolTip(tr("CPU und Speicher aller Dumango Browser-Prozesse zusammen. Wird jede Sekunde aktualisiert."));
     footer_layout->addWidget(m_summary);
     footer_layout->addStretch();
-    m_end_action = new QAction(tr("End Process"), this);
+    m_end_action = new QAction(tr("Prozess beenden"), this);
     m_end_action->setEnabled(false);
     connect(m_end_action, &QAction::triggered, this, &ProcessManagerWindow::end_selection);
     m_end_button = new QPushButton(m_end_action->text(), m_footer);
@@ -574,7 +574,7 @@ ProcessManagerWindow::ProcessManagerWindow(Source source)
     footer_layout->addWidget(m_end_button);
     layout->addWidget(m_footer);
 
-    m_copy_pid_action = new QAction(tr("Copy PID"), this);
+    m_copy_pid_action = new QAction(tr("PID kopieren"), this);
     m_copy_pid_action->setShortcut(QKeySequence::Copy);
     m_copy_pid_action->setShortcutContext(Qt::WidgetShortcut);
     m_processes->addAction(m_copy_pid_action);
@@ -805,7 +805,7 @@ void ProcessManagerWindow::refresh()
         if (site == sites.end()) {
             Site new_site;
             new_site.key = site_key;
-            new_site.name = is_private ? tr("%1 (Private)").arg(site_name) : site_name;
+            new_site.name = is_private ? tr("%1 (Privat)").arg(site_name) : site_name;
             sites.append(AK::move(new_site));
             site = sites.end() - 1;
         }
@@ -850,7 +850,7 @@ void ProcessManagerWindow::refresh()
             if (process.title.has_value() && process.type != WebView::ProcessType::WebContent)
                 name += QStringLiteral(" — ") + qstring_from_utf16_string(*process.title);
             if (process.is_private == WebView::IsPrivate::Yes)
-                name = tr("%1 (Private)").arg(name);
+                name = tr("%1 (Privat)").arg(name);
         }
         item->setText(Name, name);
         item->setToolTip(Name, name);
@@ -886,7 +886,7 @@ void ProcessManagerWindow::refresh()
         set_numbers(*item, process.cpu_percent, process.memory_usage_bytes);
         Vector<WebView::ProcessTabSnapshot const*> process_tabs;
         for (auto const& tab : process.tabs) {
-            auto title = tab.title.is_empty() ? tr("Untitled") : qstring_from_utf16_string(tab.title);
+            auto title = tab.title.is_empty() ? tr("Ohne Titel") : qstring_from_utf16_string(tab.title);
             auto* tab_item = new QTreeWidgetItem(item, { title });
             tab_item->setData(Name, KindRole, static_cast<int>(RowKind::Tab));
             tab_item->setFlags(Qt::ItemIsEnabled);
@@ -915,7 +915,7 @@ void ProcessManagerWindow::refresh()
             else
                 item->setData(Name, NoteRole, frame_count == 1 ? tr("1 frame") : tr("%1 frames").arg(frame_count));
             if (sandboxed_frame_count > 0)
-                item->setToolTip(Name, tr("Sandboxed frames run apart from the other documents of their site."));
+                item->setToolTip(Name, tr("Frames in einer Sandbox laufen getrennt von den anderen Dokumenten ihrer Website."));
         }
         return item;
     };
@@ -980,7 +980,7 @@ void ProcessManagerWindow::refresh()
                 item->setIcon(Name, favicon_for(*site.page));
             QStringList note;
             if (site.tab_count > 0)
-                note.append(site.tab_count == 1 ? tr("1 tab") : tr("%1 tabs").arg(site.tab_count));
+                note.append(site.tab_count == 1 ? tr("1 Tab") : tr("%1 Tabs").arg(site.tab_count));
             if (site.frame_count > 0)
                 note.append(site.frame_count == 1 ? tr("1 embedded frame") : tr("%1 embedded frames").arg(site.frame_count));
             item->setData(Name, NoteRole, note.join(QStringLiteral(" · ")));
@@ -1033,8 +1033,8 @@ void ProcessManagerWindow::refresh()
     m_summary->setText(tr("CPU %1&nbsp;&nbsp;&nbsp;&nbsp;Memory %2&nbsp;&nbsp;&nbsp;&nbsp;%3 · %4")
             .arg(value(locale.toString(total_cpu, 'f', 1) + '%'))
             .arg(value(locale.formattedDataSize(total_memory, 1, QLocale::DataSizeTraditionalFormat)))
-            .arg(sites.size() == 1 ? tr("1 site") : tr("%1 sites").arg(sites.size()))
-            .arg(processes.size() == 1 ? tr("1 process") : tr("%1 processes").arg(processes.size())));
+            .arg(sites.size() == 1 ? tr("1 Website") : tr("%1 Websites").arg(sites.size()))
+            .arg(processes.size() == 1 ? tr("1 Prozess") : tr("%1 Prozesse").arg(processes.size())));
 }
 
 void ProcessManagerWindow::apply_filter()
@@ -1089,7 +1089,7 @@ void ProcessManagerWindow::update_actions()
     auto* item = m_processes->currentItem();
     bool has_selection = item && item->isSelected() && !item->isHidden();
     auto kind = has_selection ? row_kind(item) : RowKind::Group;
-    m_end_action->setText(tr("End Process"));
+    m_end_action->setText(tr("Prozess beenden"));
     m_copy_pid_action->setEnabled(false);
     // Ending a site ends the processes that show it, so the button says how many.
     if (kind == RowKind::Site) {
@@ -1099,7 +1099,7 @@ void ProcessManagerWindow::update_actions()
                 ++process_count;
         }
         if (process_count > 1)
-            m_end_action->setText(tr("End %1 processes").arg(process_count));
+            m_end_action->setText(tr("%1 Prozesse beenden").arg(process_count));
         m_end_action->setEnabled(process_count > 0);
         return;
     }
@@ -1134,7 +1134,7 @@ void ProcessManagerWindow::end_selection()
         auto pid = static_cast<pid_t>(item->data(PID, Qt::UserRole).toLongLong());
         auto child_id = item->data(PID, ChildIDRole).toULongLong();
         if (!m_source.end_process(child_id))
-            QMessageBox::warning(this, tr("Unable to end process"), qformatted("Could not end process {}", pid));
+            QMessageBox::warning(this, tr("Prozess konnte nicht beendet werden"), qformatted("Prozess {} konnte nicht beendet werden", pid));
     }
     m_processes->clearSelection();
     refresh();

@@ -38,7 +38,7 @@ String SearchEngine::format_search_query_for_display(StringView query) const
     if (is_truncated)
         query_view = query_view.unicode_substring_view(0, MAX_SEARCH_STRING_LENGTH);
 
-    return MUST(String::formatted("Search {} for “{}{}”", name, query_view.as_string(), is_truncated ? "…"sv : ""sv));
+    return MUST(String::formatted("Mit {} nach „{}{}“ suchen", name, query_view.as_string(), is_truncated ? "…"sv : ""sv));
 }
 
 String SearchEngine::format_search_query_for_navigation(StringView query) const

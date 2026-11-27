@@ -53,7 +53,7 @@ document.addEventListener("WebUIMessage", event => {
         crashReportsStatus.textContent = data;
         crashReportsStatus.hidden = !data;
     } else if (name === "crashReportsWaiting") {
-        crashReportsWaiting.textContent = `${data} ${data === 1 ? "report" : "reports"} waiting`;
+        crashReportsWaiting.textContent = `${data} ${data === 1 ? "Bericht wartet" : "Berichte warten"}`;
         crashReportsWaitingGroup.classList.toggle("hidden", data === 0);
     }
 });

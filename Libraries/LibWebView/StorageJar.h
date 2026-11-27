@@ -84,6 +84,9 @@ public:
     StorageSetResult set_item(StorageEndpointType storage_endpoint, String const& storage_key, Utf16String const& bottle_key, Utf16String const& bottle_value);
     void remove_item(StorageEndpointType storage_endpoint, String const& storage_key, Utf16String const& key);
     void remove_items_accessed_since(UnixDateTime);
+    // Clears what every origin of the site stored, the site being a registrable domain or a host of its own. Returns how
+    // many storage areas lost their data.
+    size_t remove_items_for_site(StringView site);
     void clear_storage_key(StorageEndpointType storage_endpoint, String const& storage_key);
     Vector<Utf16String> get_all_keys(StorageEndpointType storage_endpoint, String const& storage_key);
     // Reads don't reach the jar once a process mirrors a bottle, so a mirror marks the bottle accessed when it loads it.
@@ -109,6 +112,7 @@ private:
         Database::StatementID calculate_size { 0 };
         Database::StatementID calculate_bottle_size { 0 };
         Database::StatementID estimate_storage_size_accessed_since { 0 };
+        Database::StatementID all_bottles { 0 };
     };
 
     class TransientStorage {
@@ -119,6 +123,7 @@ private:
         void delete_item(StorageLocation const& key);
         // Returns the bottles that lost at least one item.
         Vector<StorageBottleLocation> delete_items_accessed_since(UnixDateTime);
+        Vector<StorageBottleLocation> bottles() const;
         void clear(StorageEndpointType storage_endpoint, String const& storage_key);
         Vector<Utf16String> get_keys(StorageEndpointType storage_endpoint, String const& storage_key);
         void mark_accessed(StorageEndpointType storage_endpoint, String const& storage_key);
@@ -150,6 +155,7 @@ private:
         void delete_item(StorageLocation const& key);
         // Returns the bottles that lost at least one item.
         Vector<StorageBottleLocation> delete_items_accessed_since(UnixDateTime);
+        Vector<StorageBottleLocation> bottles() const;
         void clear(StorageEndpointType storage_endpoint, String const& storage_key);
         Vector<Utf16String> get_keys(StorageEndpointType storage_endpoint, String const& storage_key);
         void mark_accessed(StorageEndpointType storage_endpoint, String const& storage_key);

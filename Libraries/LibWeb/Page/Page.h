@@ -512,6 +512,12 @@ public:
     bool content_blocking_enabled_for_url(Optional<URL::URL> const&) const;
     void set_content_blocking_policy(bool enabled, ReadonlySpan<String> disabled_sites);
 
+    // HTTPS-Only Mode: a top-level navigation to an http: URL goes to its https: URL instead, unless the user chose to
+    // load the site over HTTP. Hosts of a local network, which rarely have certificates, keep their URL.
+    bool https_only_mode_enabled() const { return m_https_only_mode_enabled; }
+    void set_https_only_policy(bool enabled, ReadonlySpan<String> exempt_hosts);
+    bool should_upgrade_to_https_for_https_only_mode(URL::URL const&) const;
+
     bool pdf_viewer_supported() const { return m_pdf_viewer_supported; }
 
     void clear_selection();
@@ -713,6 +719,9 @@ private:
     bool m_content_blocking_enabled { true };
     HashTable<String> m_content_blocking_disabled_sites;
 
+    bool m_https_only_mode_enabled { false };
+    HashTable<String> m_https_only_exempt_hosts;
+
     // https://html.spec.whatwg.org/multipage/system-state.html#pdf-viewer-supported
     // Each user agent has a PDF viewer supported boolean, whose value is implementation-defined (and might vary
     // according to user preferences).
@@ -850,6 +859,8 @@ public:
     virtual void page_did_update_editing_history_state(bool, bool) { }
     virtual void page_did_set_text_fragment_indication_visibility(bool) { }
     virtual void page_did_request_certificate_warning(URL::URL const&, HTML::CrossProcessId) { }
+    virtual void page_did_request_https_only_warning(URL::URL const&, HTML::CrossProcessId) { }
+    virtual void page_did_change_reader_view_availability(HTML::CrossProcessId, bool) { }
     virtual void page_did_request_resize_window(Gfx::IntSize, u64) { }
     virtual void page_did_request_reposition_window(Gfx::IntPoint, u64) { }
     virtual void page_did_request_restore_window() { }

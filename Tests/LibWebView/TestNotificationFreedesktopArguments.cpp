@@ -31,7 +31,7 @@ static Optional<FreedesktopHint> hint(FreedesktopNotifyArguments const& argument
 TEST_CASE(summary_is_the_title_and_body_opens_with_the_attribution)
 {
     auto arguments = build_notify_arguments(notification("New mail"_utf16, "From Alice"_utf16), { .body = true }, 0);
-    EXPECT_EQ(arguments.app_name, "Ladybird"_string);
+    EXPECT_EQ(arguments.app_name, "Dumango Browser"_string);
     EXPECT_EQ(arguments.summary, "New mail"_string);
     EXPECT_EQ(arguments.body, "example.com\n\nFrom Alice"_string);
     EXPECT_EQ(arguments.replaces_id, 0u);

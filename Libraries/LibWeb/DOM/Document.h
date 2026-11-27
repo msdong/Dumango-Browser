@@ -1871,6 +1871,9 @@ public:
     Utf16String const& content_blocker_style_sheet();
     void invalidate_content_blocker_style_sheet();
     bool content_blocker_style_sheet_may_need_refresh_for_class_or_id(Utf16FlyString const* id, ReadonlySpan<Utf16FlyString> class_names);
+    bool content_blocker_style_sheet_may_need_refresh_for_embedded_content(DOM::Element&);
+
+    void report_reader_view_availability();
 
     void exit_pointer_lock();
 
@@ -2538,6 +2541,7 @@ private:
     // Class/id tokens already covered by the cached content blocker stylesheet.
     HashTable<Utf16FlyString> m_content_blocker_style_sheet_checked_classes;
     HashTable<Utf16FlyString> m_content_blocker_style_sheet_checked_ids;
+    HashTable<Utf16FlyString> m_content_blocker_style_sheet_checked_sources;
 
     Optional<AK::UnixDateTime> m_last_modified;
 

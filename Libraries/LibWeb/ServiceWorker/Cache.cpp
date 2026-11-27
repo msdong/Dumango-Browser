@@ -9,6 +9,7 @@
 #include <LibWeb/Bindings/Wrappable.h>
 #include <LibWeb/Bindings/WrapperWorld.h>
 #include <LibWeb/DOM/AbortSignal.h>
+#include <LibWeb/Fetch/Fetching/Checks.h>
 #include <LibWeb/Fetch/Fetching/ClientContextSnapshots.h>
 #include <LibWeb/Fetch/Fetching/Fetching.h>
 #include <LibWeb/Fetch/Infrastructure/FetchController.h>
@@ -17,6 +18,7 @@
 #include <LibWeb/Fetch/Infrastructure/HTTP/Responses.h>
 #include <LibWeb/Fetch/Request.h>
 #include <LibWeb/Fetch/Response.h>
+#include <LibWeb/HTML/PolicyContainers.h>
 #include <LibWeb/HTML/Scripting/Environments.h>
 #include <LibWeb/HTML/Scripting/TemporaryExecutionContext.h>
 #include <LibWeb/HTML/WorkerGlobalScope.h>
@@ -186,7 +188,20 @@ void Cache::match_all(JS::Realm& realm, Optional<Fetch::RequestInfo> request, Ca
             //    object’s origin, promise’s relevant settings object, "", and response’s internal response returns
             //    blocked, then reject promise with a TypeError and abort these steps.
             if (response->type() == Fetch::Infrastructure::Response::Type::Opaque) {
-                // FIXME: Perform the cross-origin resource policy check.
+                auto& settings = HTML::relevant_settings_object(promise->promise());
+                if (Fetch::Fetching::cross_origin_resource_policy_check(settings.origin(), settings.policy_container()->embedder_policy, response->record()->unsafe_response()) == Fetch::Infrastructure::RequestOrResponseBlocking::Blocked) {
+                    // NB: This runs outside of any task, so rejecting needs a task with an execution context, just as
+                    //     resolving does below.
+                    HTML::queue_a_task(
+                        HTML::Task::Source::DOMManipulation,
+                        settings.responsible_event_loop(),
+                        {},
+                        GC::create_function(GC::Heap::the(), GC::captures(realm, promise), [](auto& realm, auto& promise) {
+                            HTML::TemporaryExecutionContext context { realm, HTML::TemporaryExecutionContext::CallbacksEnabled::Yes };
+                            WebIDL::reject_promise(promise, JS::TypeError::create(realm, "Cross-Origin-Resource-Policy blocks reading this cached response"sv));
+                        }));
+                    return;
+                }
             }
         }
 

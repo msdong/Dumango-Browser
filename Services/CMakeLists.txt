@@ -1,3 +1,7 @@
+if (LADYBIRD_ALLOW_SANDBOX_DISABLE)
+    add_compile_definitions(LADYBIRD_ALLOW_SANDBOX_DISABLE)
+endif()
+
 add_subdirectory(AudioServer)
 add_subdirectory(Compositor)
 add_subdirectory(Hub)

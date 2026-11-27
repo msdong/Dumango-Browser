@@ -1,6 +1,6 @@
-Harness status: Timeout
+Harness status: OK
 
 Found 1 tests
 
-1 Timeout
-Timeout	Inherit sandbox flags from the initiator's response
+1 Pass
+Pass	Inherit sandbox flags from the initiator's response

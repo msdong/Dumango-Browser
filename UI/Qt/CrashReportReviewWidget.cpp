@@ -43,10 +43,10 @@ CrashReportReviewWidget::CrashReportReviewWidget(QString exit_text, QWidget* par
 
     auto* description = new QWidget(m_review_page);
     auto* description_layout = create_group_layout(description);
-    description_layout->addWidget(create_label(tr("What were you doing when it crashed? (optional)"), description));
+    description_layout->addWidget(create_label(tr("Was hast du beim Absturz gemacht? (optional)"), description));
     m_description_edit = new QPlainTextEdit(description);
     m_description_edit->setObjectName("CrashReportDescription");
-    m_description_edit->setPlaceholderText(tr("A few words about what you were doing can help us reproduce it."));
+    m_description_edit->setPlaceholderText(tr("Ein paar Worte dazu helfen uns, den Fehler nachzustellen."));
     m_description_edit->setTabChangesFocus(true);
     m_description_edit->setFixedHeight(m_description_edit->fontMetrics().lineSpacing() * 5);
     description_layout->addWidget(m_description_edit);
@@ -54,7 +54,7 @@ CrashReportReviewWidget::CrashReportReviewWidget(QString exit_text, QWidget* par
 
     m_website_option = new QWidget(m_review_page);
     auto* website_layout = create_group_layout(m_website_option);
-    m_include_website = new QCheckBox(tr("Include this website URL in the report"), m_website_option);
+    m_include_website = new QCheckBox(tr("Adresse dieser Website in den Bericht aufnehmen"), m_website_option);
     m_include_website->setObjectName("CrashReportIncludeWebsite");
     m_website = new QLineEdit(m_website_option);
     m_website->setObjectName("CrashReportWebsite");
@@ -73,7 +73,7 @@ CrashReportReviewWidget::CrashReportReviewWidget(QString exit_text, QWidget* par
 
     auto* contents = new QWidget(m_review_page);
     auto* contents_layout = create_group_layout(contents);
-    auto* contents_summary = create_label(tr("Includes technical crash details, your Ladybird version and platform."), contents);
+    auto* contents_summary = create_label(tr("Der Bericht wird als vorausgefülltes Issue im Codeberg-Repository von Dumango Browser geöffnet."), contents);
     contents_summary->setForegroundRole(QPalette::PlaceholderText);
     contents_layout->addWidget(contents_summary);
     m_details = create_details_panel(contents);
@@ -81,12 +81,12 @@ CrashReportReviewWidget::CrashReportReviewWidget(QString exit_text, QWidget* par
     m_fields = create_details_form();
     details_layout->addLayout(m_fields);
     details_layout->addSpacing(item_spacing);
-    m_show_report_button = new QPushButton(tr("View full report"), m_details);
+    m_show_report_button = new QPushButton(tr("Vollständigen Bericht ansehen"), m_details);
     m_show_report_button->setAutoDefault(false);
     m_show_report_button->setObjectName("CrashReportShowReportButton");
     QObject::connect(m_show_report_button, &QPushButton::clicked, this, [this] { show_report_text(); });
     details_layout->addWidget(m_show_report_button, 0, Qt::AlignLeft);
-    auto* details_toggle = create_disclosure(tr("Report details"), m_details, contents);
+    auto* details_toggle = create_disclosure(tr("Berichtsdetails"), m_details, contents);
     // The toggle comes before what it shows, although it is created after it.
     QWidget::setTabOrder(details_toggle, m_show_report_button);
     contents_layout->addWidget(details_toggle);
@@ -98,10 +98,10 @@ CrashReportReviewWidget::CrashReportReviewWidget(QString exit_text, QWidget* par
     m_validation->hide();
     review_layout->addWidget(m_validation);
 
-    auto* send_button = new QPushButton(tr("Send report"), m_review_page);
+    auto* send_button = new QPushButton(tr("Auf Codeberg melden"), m_review_page);
     send_button->setObjectName("CrashReportSendButton");
     send_button->setDefault(true);
-    auto* decline_button = new QPushButton(tr("Don’t send"), m_review_page);
+    auto* decline_button = new QPushButton(tr("Nicht senden"), m_review_page);
     decline_button->setObjectName("CrashReportDeclineButton");
     auto* review_buttons = new QHBoxLayout;
     review_buttons->setSpacing(button_spacing);
@@ -139,9 +139,9 @@ CrashReportReviewWidget::CrashReportReviewWidget(QString exit_text, QWidget* par
     outcome_layout->addWidget(m_status_message);
     status_layout->addWidget(outcome);
 
-    m_retry_button = new QPushButton(tr("Try sending again"), m_status_page);
+    m_retry_button = new QPushButton(tr("Erneut senden"), m_status_page);
     m_retry_button->setObjectName("CrashReportRetryButton");
-    m_cancel_button = new QPushButton(tr("Cancel"), m_status_page);
+    m_cancel_button = new QPushButton(tr("Abbrechen"), m_status_page);
     m_cancel_button->setObjectName("CrashReportCancelButton");
     m_exit_button = new QPushButton(exit_text, m_status_page);
     m_exit_button->setObjectName("CrashReportExitButton");
@@ -173,7 +173,7 @@ CrashReportReviewWidget::CrashReportReviewWidget(QString exit_text, QWidget* par
         }
         if (auto result = m_review.decline(); result.is_error()) {
             warnln("Could not mark crash report as seen: {}", result.error());
-            m_validation->setText(tr("This report could not be declined. It may already have been sent or deleted."));
+            m_validation->setText(tr("Dieser Bericht konnte nicht abgelehnt werden. Möglicherweise wurde er bereits gesendet oder gelöscht."));
             m_validation->show();
             return;
         }
@@ -282,7 +282,7 @@ void CrashReportReviewWidget::start_sending()
 void CrashReportReviewWidget::show_already_sending()
 {
     m_progress->hide();
-    show_outcome(tr("Report already on its way"), tr("This report is being sent from the list of crash reports."));
+    show_outcome(tr("Bericht ist bereits unterwegs"), tr("Dieser Bericht wird aus der Liste der Absturzberichte gesendet."));
 }
 
 void CrashReportReviewWidget::show_page(QWidget& page)
@@ -298,7 +298,7 @@ void CrashReportReviewWidget::show_report_text()
 {
     auto text = m_review.report_text();
     if (text.is_error()) {
-        m_validation->setText(tr("The crash report could not be read."));
+        m_validation->setText(tr("Der Absturzbericht konnte nicht gelesen werden."));
         m_validation->show();
         warnln("Could not read the crash report: {}", text.error());
         return;
@@ -323,7 +323,7 @@ void CrashReportReviewWidget::show_progress(WebView::ReportSubmission::Stage sta
 {
     // Until the report is sent, the user can stop sending it and return to the review.
     auto is_sending = stage == WebView::ReportSubmission::Stage::Sending;
-    show_status(tr("Sending crash report"), is_sending ? tr("Sending crash report…") : tr("Preparing report…"), { m_cancel_button });
+    show_status(tr("Absturzbericht wird gesendet"), is_sending ? tr("Absturzbericht wird gesendet…") : tr("Bericht wird vorbereitet…"), { m_cancel_button });
     m_progress->setValue(progress_percent(stage));
     m_progress->show();
 }
@@ -336,13 +336,13 @@ void CrashReportReviewWidget::show_retry(String const& reason, u32 retry_number,
 void CrashReportReviewWidget::show_sent()
 {
     m_progress->setValue(100);
-    show_outcome(tr("Report sent"), tr("Thank you for helping Ladybird."));
+    show_outcome(tr("Auf Codeberg geöffnet"), tr("Prüfe das Issue im neuen Tab und sende es dort ab. Danke, dass du Dumango Browser hilfst."));
 }
 
 void CrashReportReviewWidget::show_declined()
 {
     m_progress->hide();
-    show_outcome(tr("Report not sent"), tr("This report stays on your device and is not sent."));
+    show_outcome(tr("Bericht nicht gesendet"), tr("Dieser Bericht bleibt auf deinem Gerät und wird nicht gesendet."));
 }
 
 void CrashReportReviewWidget::show_failure(WebView::ReportSubmission::Failure failure, String const& reason)
@@ -351,11 +351,11 @@ void CrashReportReviewWidget::show_failure(WebView::ReportSubmission::Failure fa
 
     // Only sending can succeed on another attempt. A report that could not be prepared would fail the same way again.
     if (failure == WebView::ReportSubmission::Failure::Sending) {
-        show_status(tr("Couldn’t send report"), qstring_from_ak_string(reason), { m_retry_button, m_cancel_button },
+        show_status(tr("Bericht konnte nicht gesendet werden"), qstring_from_ak_string(reason), { m_retry_button, m_cancel_button },
             m_retry_button);
         return;
     }
-    show_outcome(tr("Couldn’t send report"), qstring_from_ak_string(reason));
+    show_outcome(tr("Bericht konnte nicht gesendet werden"), qstring_from_ak_string(reason));
 }
 
 void CrashReportReviewWidget::show_outcome(QString const& title, QString const& message)

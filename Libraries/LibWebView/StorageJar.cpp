@@ -8,6 +8,7 @@
 #include <AK/NonnullOwnPtr.h>
 #include <AK/StdLibExtras.h>
 #include <LibDatabase/Database.h>
+#include <LibURL/Parser.h>
 #include <LibWebView/StorageAreaRegistry.h>
 #include <LibWebView/StorageJar.h>
 
@@ -55,6 +56,7 @@ ErrorOr<NonnullOwnPtr<StorageJar>> StorageJar::create(Database::Database& databa
     statements.calculate_size_excluding_bottle_key = TRY(database.prepare_statement("SELECT COALESCE(SUM(OCTET_LENGTH(bottle_key) + OCTET_LENGTH(bottle_value)), 0) FROM WebStorage WHERE storage_endpoint = ? AND storage_key = ? AND bottle_key != ?;"sv));
     statements.calculate_size = TRY(database.prepare_statement("SELECT COALESCE(SUM(COALESCE(OCTET_LENGTH(bottle_key), 0) + COALESCE(OCTET_LENGTH(bottle_value), 0)), 0) FROM WebStorage WHERE storage_key = ?;"sv));
     statements.calculate_bottle_size = TRY(database.prepare_statement("SELECT COALESCE(SUM(COALESCE(OCTET_LENGTH(bottle_key), 0) + COALESCE(OCTET_LENGTH(bottle_value), 0)), 0) FROM WebStorage WHERE storage_endpoint = ? AND storage_key = ?;"sv));
+    statements.all_bottles = TRY(database.prepare_statement("SELECT DISTINCT storage_endpoint, storage_key FROM WebStorage;"sv));
     statements.estimate_storage_size_accessed_since = TRY(database.prepare_statement("SELECT COALESCE(SUM(COALESCE(OCTET_LENGTH(storage_key), 0) + COALESCE(OCTET_LENGTH(bottle_key), 0) + COALESCE(OCTET_LENGTH(bottle_value), 0)), 0) FROM WebStorage WHERE last_access_time >= ?;"sv));
 
     return adopt_own(*new StorageJar { PersistedStorage { database, statements } });
@@ -135,6 +137,36 @@ void StorageJar::remove_items_accessed_since(UnixDateTime since)
 
     for (auto const& bottle : affected_bottles)
         notify({ StorageChange::Type::Reset, bottle.storage_endpoint, bottle.storage_key, {}, {}, {} });
+}
+
+// A storage key is the serialization of an origin, such as https://www.example.com.
+static bool storage_key_belongs_to_site(String const& storage_key, StringView site)
+{
+    auto url = URL::Parser::basic_parse(storage_key);
+    if (!url.has_value() || !url->host().has_value())
+        return false;
+    auto host = url->serialized_host();
+    return host == site || (host.length() > site.length() && host.ends_with(site) && host[host.length() - site.length() - 1] == '.');
+}
+
+size_t StorageJar::remove_items_for_site(StringView site)
+{
+    if (site.is_empty())
+        return 0;
+
+    auto bottles = m_persisted_storage.has_value() ? m_persisted_storage->bottles() : m_transient_storage.bottles();
+    size_t removed = 0;
+    for (auto const& bottle : bottles) {
+        if (!storage_key_belongs_to_site(bottle.storage_key, site))
+            continue;
+        if (m_persisted_storage.has_value())
+            m_persisted_storage->clear(bottle.storage_endpoint, bottle.storage_key);
+        else
+            m_transient_storage.clear(bottle.storage_endpoint, bottle.storage_key);
+        notify({ StorageChange::Type::Cleared, bottle.storage_endpoint, bottle.storage_key, {}, {}, {} });
+        ++removed;
+    }
+    return removed;
 }
 
 void StorageJar::clear_storage_key(StorageEndpointType storage_endpoint, String const& storage_key)
@@ -281,6 +313,17 @@ u64 StorageJar::TransientStorage::bottle_usage(StorageEndpointType storage_endpo
     return bottle.has_value() ? bottle->usage : 0;
 }
 
+Vector<StorageBottleLocation> StorageJar::TransientStorage::bottles() const
+{
+    Vector<StorageBottleLocation> locations;
+    locations.ensure_capacity(m_bottles.size());
+    for (auto const& [location, bottle] : m_bottles) {
+        if (!bottle.items.is_empty())
+            locations.unchecked_append(location);
+    }
+    return locations;
+}
+
 void StorageJar::TransientStorage::clear(StorageEndpointType storage_endpoint, String const& storage_key)
 {
     m_bottles.remove({ storage_endpoint, storage_key });
@@ -423,6 +466,18 @@ u64 StorageJar::PersistedStorage::bottle_usage(StorageEndpointType storage_endpo
         to_underlying(storage_endpoint),
         storage_key);
     return current_size_in_bytes;
+}
+
+Vector<StorageBottleLocation> StorageJar::PersistedStorage::bottles() const
+{
+    Vector<StorageBottleLocation> locations;
+    database->execute_statement(
+        statements.all_bottles,
+        [&](auto statement_id) -> ErrorOr<void> {
+            locations.append({ static_cast<StorageEndpointType>(database->result_column<i64>(statement_id, 0)), database->result_column<String>(statement_id, 1) });
+            return {};
+        });
+    return locations;
 }
 
 void StorageJar::PersistedStorage::clear(StorageEndpointType storage_endpoint, String const& storage_key)

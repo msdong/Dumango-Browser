@@ -24,7 +24,9 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
     args_parser.add_option(crash_report_fd, "Descriptor for anonymous crash diagnostics", "crash-report-fd", 0, "fd");
     args_parser.add_option(mach_server_name, "Mach server name", "mach-server-name", 0, "mach_server_name");
     args_parser.add_option(wait_for_debugger, "Wait for debugger", "wait-for-debugger");
+#ifdef LADYBIRD_ALLOW_SANDBOX_DISABLE
     args_parser.add_option(disable_sandbox, "Disable process sandboxing", "disable-sandbox");
+#endif
     args_parser.add_option(disable_network, "Disable network access, as when a proxy is configured", "disable-network");
     args_parser.parse(arguments);
 

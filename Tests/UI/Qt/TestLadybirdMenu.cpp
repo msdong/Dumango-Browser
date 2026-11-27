@@ -28,7 +28,7 @@ TEST_CASE(zoom_percentage_updates_while_menu_is_open)
 
     QPushButton* zoom_in_button = nullptr;
     for (auto* button : row->defaultWidget()->findChildren<QPushButton*>("LadybirdMenuZoomButton")) {
-        if (button->accessibleName() == QStringLiteral("Zoom In"))
+        if (button->accessibleName() == QStringLiteral("Vergrößern"))
             zoom_in_button = button;
     }
     int zoom_in_triggers = 0;

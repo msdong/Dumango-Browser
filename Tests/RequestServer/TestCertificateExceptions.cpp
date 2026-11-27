@@ -393,7 +393,26 @@ TEST_CASE(exception_does_not_lift_the_name_check_for_other_certificates)
     auto result = fetch(server);
     EXPECT_EQ(result.code, CURLE_PEER_FAILED_VERIFICATION);
     EXPECT_EQ(result.verify_result, X509_V_ERR_HOSTNAME_MISMATCH);
-    EXPECT(!result.rejected_self_signed_certificate_fingerprint.has_value());
+    // Offered to the user, who may trust this certificate for this host, as other browsers allow.
+    EXPECT(result.rejected_self_signed_certificate_fingerprint.has_value());
+}
+
+TEST_CASE(trusted_certificate_for_another_name_can_be_trusted_for_this_host)
+{
+    TLSServer server { other_name_certificate, other_name_key };
+
+    auto rejected = fetch(server);
+    EXPECT_EQ(rejected.code, CURLE_PEER_FAILED_VERIFICATION);
+    EXPECT(rejected.rejected_self_signed_certificate_fingerprint.has_value());
+
+    RequestServer::add_certificate_exception(ByteString { host }, server.port(), *rejected.rejected_self_signed_certificate_fingerprint);
+    auto trusted = fetch(server);
+    EXPECT_EQ(trusted.code, CURLE_OK);
+    EXPECT(!trusted.rejected_self_signed_certificate_fingerprint.has_value());
+
+    // The exception is for this host and port only.
+    TLSServer same_certificate_elsewhere { other_name_certificate, other_name_key };
+    EXPECT_EQ(fetch(same_certificate_elsewhere).code, CURLE_PEER_FAILED_VERIFICATION);
 }
 
 static ByteString fingerprint_of(StringView pem)

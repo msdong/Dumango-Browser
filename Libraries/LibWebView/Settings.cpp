@@ -119,104 +119,112 @@ static auto const& CONFIG_VARIABLE_DEFINITIONS = *new Array<ConfigVariableDefini
     {
         .id = ConfigVariableID::ShowWebContentProcessIDInTabTitle,
         .name = "debug.process.show_web_content_process_id"sv,
-        .title = "Show WebContent process ID in tab titles"sv,
-        .description = "Append the active WebContent process ID to each tab title and tooltip."sv,
+        .title = "WebContent-Prozess-ID in Tab-Titeln anzeigen"sv,
+        .description = "Die ID des aktiven WebContent-Prozesses an jeden Tab-Titel und Tooltip anhängen."sv,
         .default_value = false,
         .array_element_type = {},
     },
     {
         .id = ConfigVariableID::ShowAdvancedDebugMenu,
         .name = "debug.ui.show_advanced_debug_menu"sv,
-        .title = "Show Debug menu"sv,
-        .description = "Show the Debug menu, with tools for inspecting Ladybird itself."sv,
+        .title = "Debug-Menü anzeigen"sv,
+        .description = "Das Debug-Menü mit Werkzeugen zur Untersuchung von Dumango Browser selbst anzeigen."sv,
         .default_value = false,
         .array_element_type = {},
     },
     {
         .id = ConfigVariableID::ShowTabPerformanceMonitor,
         .name = "debug.ui.show_tab_performance_monitor"sv,
-        .title = "Show tab performance monitor"sv,
-        .description = "Show per-tab CPU, estimated owned memory, network rates and compositor frame rate in the toolbar."sv,
+        .title = "Tab-Leistungsanzeige anzeigen"sv,
+        .description = "CPU-Last pro Tab, geschätzten Speicherverbrauch, Netzwerkraten und Compositor-Bildrate in der Symbolleiste anzeigen."sv,
         .default_value = false,
         .array_element_type = {},
     },
     {
         .id = ConfigVariableID::ShowFeedbackButton,
         .name = "ui.toolbar.show_feedback_button"sv,
-        .title = "Show feedback button"sv,
-        .description = "Show the button for sending feedback at the end of the toolbar."sv,
+        .title = "Feedback-Schaltfläche anzeigen"sv,
+        .description = "Die Schaltfläche zum Senden von Feedback am Ende der Symbolleiste anzeigen."sv,
         .default_value = true,
         .array_element_type = {},
     },
     {
         .id = ConfigVariableID::UseClientSideWindowDecorations,
         .name = "ui.window.use_client_side_decorations"sv,
-        .title = "Use client-side window decorations"sv,
-        .description = "Use custom title bar and window controls instead of the system window frame."sv,
+        .title = "Fensterdekoration durch die Anwendung verwenden"sv,
+        .description = "Eigene Titelleiste und Fenstersteuerung statt des Systemfensterrahmens verwenden."sv,
         .default_value = true,
         .array_element_type = {},
     },
     {
         .id = ConfigVariableID::VerticalTabsHoverExpandDelay,
         .name = "ui.tabs.vertical_tabs_hover_expand_delay_ms"sv,
-        .title = "Vertical tab hover expansion delay"sv,
-        .description = "Delay in milliseconds before collapsed vertical tabs begin expanding on hover. Set to 0 to expand immediately."sv,
+        .title = "Verzögerung beim Ausklappen vertikaler Tabs"sv,
+        .description = "Verzögerung in Millisekunden, bevor eingeklappte vertikale Tabs beim Darüberfahren aufklappen. Bei 0 klappen sie sofort auf."sv,
         .default_value = 100,
         .array_element_type = {},
     },
     {
         .id = ConfigVariableID::VerticalTabsHoverExpandAnimationDuration,
         .name = "ui.tabs.vertical_tabs_hover_expand_animation_duration_ms"sv,
-        .title = "Vertical tab hover expansion animation duration"sv,
-        .description = "Duration in milliseconds of the vertical tab hover expansion animation. Set to 0 to disable the animation."sv,
+        .title = "Animationsdauer beim Ausklappen vertikaler Tabs"sv,
+        .description = "Dauer der Ausklapp-Animation vertikaler Tabs in Millisekunden. Bei 0 ist die Animation deaktiviert."sv,
         .default_value = 100,
         .array_element_type = {},
     },
     {
         .id = ConfigVariableID::MaximumDiskCacheSize,
         .name = "network.http_cache.maximum_size_mb"sv,
-        .title = "Maximum disk cache size"sv,
-        .description = "Limit the space used for the HTTP disk cache, in MiB."sv,
+        .title = "Maximale Größe des Festplatten-Caches"sv,
+        .description = "Begrenzt den Speicherplatz für den HTTP-Festplatten-Cache in MiB."sv,
         .default_value = HTTP::DEFAULT_MAXIMUM_DISK_CACHE_SIZE / MiB,
         .array_element_type = {},
     },
     {
         .id = ConfigVariableID::MaximumConnectionsPerDownload,
         .name = "downloads.maximum_connections_per_download"sv,
-        .title = "Maximum connections per download"sv,
-        .description = "Download a file over up to this many parallel connections when the server supports byte ranges. Set to 1 to always download over a single connection."sv,
+        .title = "Maximale Verbindungen pro Download"sv,
+        .description = "Eine Datei über bis zu so viele parallele Verbindungen herunterladen, wenn der Server Byte-Bereiche unterstützt. Bei 1 wird immer eine einzelne Verbindung verwendet."sv,
         .default_value = 4,
         .array_element_type = {},
     },
     {
         .id = ConfigVariableID::SplitDownloadsWithoutValidators,
         .name = "downloads.split_without_validators"sv,
-        .title = "Split downloads without server validators"sv,
-        .description = "Allow multi-connection downloads even when the server sends no ETag or Last-Modified header, without which the browser cannot verify that every connection is being served the same file."sv,
+        .title = "Downloads ohne Server-Validatoren aufteilen"sv,
+        .description = "Downloads über mehrere Verbindungen auch erlauben, wenn der Server weder ETag- noch Last-Modified-Header sendet. Ohne diese kann der Browser nicht prüfen, ob jede Verbindung dieselbe Datei erhält."sv,
         .default_value = false,
         .array_element_type = {},
     },
     {
         .id = ConfigVariableID::RestartStalledConnections,
         .name = "downloads.restart_stalled_connections"sv,
-        .title = "Restart stalled download connections"sv,
-        .description = "When one connection of a multi-connection download stops receiving data, drop it and request the rest of its byte range over a new connection."sv,
+        .title = "Hängende Download-Verbindungen neu starten"sv,
+        .description = "Wenn eine Verbindung eines Multi-Verbindungs-Downloads keine Daten mehr empfängt, wird sie verworfen und der Rest ihres Byte-Bereichs über eine neue Verbindung angefordert."sv,
         .default_value = true,
         .array_element_type = {},
     },
     {
         .id = ConfigVariableID::DisableHighDynamicRangeSurfaces,
         .name = "debug.compositor.disable_high_dynamic_range_surfaces"sv,
-        .title = "Disable HDR surfaces"sv,
-        .description = "Draw HDR content into the page tone-mapped to SDR, instead of letting the window server show it in high dynamic range."sv,
+        .title = "HDR-Oberflächen deaktivieren"sv,
+        .description = "HDR-Inhalte per Tone-Mapping als SDR in die Seite zeichnen, statt sie vom Fensterserver in hohem Dynamikumfang anzeigen zu lassen."sv,
         .default_value = false,
         .array_element_type = {},
     },
     {
         .id = ConfigVariableID::OfferToTrustSelfSignedCertificates,
         .name = "security.certificates.offer_to_trust_self_signed"sv,
-        .title = "Offer to trust self-signed certificates"sv,
-        .description = "When a site presents a self-signed certificate, ask whether to trust it until Ladybird is closed, instead of refusing to connect. Meant for local and development servers: on a public site, a self-signed certificate may mean someone is intercepting the connection."sv,
+        .title = "Anbieten, nicht passenden Zertifikaten zu vertrauen"sv,
+        .description = "Wenn eine Website ein selbstsigniertes Zertifikat vorlegt oder eines, das für einen anderen Namen ausgestellt ist (etwa ein NAS unter seiner lokalen IP), wird wie in anderen Browsern gefragt, ob ihm bis zum Schließen von Dumango Browser vertraut werden soll, statt die Verbindung zu verweigern. Bei einer öffentlichen Website kann ein solches Zertifikat bedeuten, dass jemand die Verbindung abfängt."sv,
+        .default_value = true,
+        .array_element_type = {},
+    },
+    {
+        .id = ConfigVariableID::HttpsOnlyMode,
+        .name = "security.https_only_mode"sv,
+        .title = "Nur HTTPS verwenden"sv,
+        .description = "Websites werden immer verschlüsselt über HTTPS geladen, auch wenn ihre Adresse mit http: beginnt. Unterstützt eine Website kein HTTPS, fragt Dumango Browser, ob sie trotzdem unverschlüsselt geladen werden soll. Adressen im lokalen Netz, etwa eines Routers oder NAS, bleiben unverändert."sv,
         .default_value = false,
         .array_element_type = {},
     },
@@ -224,8 +232,8 @@ static auto const& CONFIG_VARIABLE_DEFINITIONS = *new Array<ConfigVariableDefini
     {
         .id = ConfigVariableID::UpdateCheckInterval,
         .name = "updates.check_interval_minutes"sv,
-        .title = "Update check interval"sv,
-        .description = "How many minutes Ladybird waits after one check for a newer release before it checks again, while it checks for updates by itself. At least 5."sv,
+        .title = "Intervall der Update-Prüfung"sv,
+        .description = "Wie viele Minuten Dumango Browser nach einer Prüfung auf eine neuere Version wartet, bevor es erneut prüft, solange es selbstständig nach Updates sucht. Mindestens 5."sv,
         .default_value = 4 * 60,
         .array_element_type = {},
     },
@@ -762,7 +770,7 @@ Settings Settings::create(ByteString settings_path, Vector<String> platform_lang
 
     auto settings_json = read_json_file(settings.m_settings_path);
     if (settings_json.is_error()) {
-        warnln("Unable to read Ladybird settings: {}", settings_json.error());
+        warnln("Unable to read Dumango Browser settings: {}", settings_json.error());
         return settings;
     }
 
@@ -796,33 +804,33 @@ void Settings::reset_to_defaults()
         m_content_blocker_lists.append({ MUST(String::from_utf8(identifier)), MUST(String::from_utf8(name)),
             URL::Parser::basic_parse(url), false, true, category == ListCategory::Language, MUST(String::from_utf8(description)) });
     };
-    add_list("easyList"sv, "EasyList"sv, "Blocks advertising on English-language websites."sv, "https://easylist.to/easylist/easylist.txt"sv);
-    add_list("easyPrivacy"sv, "EasyPrivacy"sv, "Blocks tracking scripts, pixels, and other tracking requests."sv, "https://easylist.to/easylist/easyprivacy.txt"sv);
-    add_list("easyListCookie"sv, "EasyList Cookie List"sv, "Blocks cookie banners and other cookie notices."sv, "https://secure.fanboy.co.nz/fanboy-cookiemonster.txt"sv);
-    add_list("fanboyAnnoyances"sv, "Fanboy's Annoyance List"sv, "Blocks pop-ups, social widgets, newsletters, and other annoyances."sv, "https://secure.fanboy.co.nz/fanboy-annoyance.txt"sv);
-    add_list("fanboySocial"sv, "Fanboy's Social Blocking List"sv, "Blocks social media widgets and other social content."sv, "https://easylist.to/easylist/fanboy-social.txt"sv);
-    add_list("adblockWarningRemoval"sv, "Adblock Warning Removal List"sv, "Blocks warnings aimed at people who use a content blocker."sv, "https://easylist-downloads.adblockplus.org/antiadblockfilters.txt"sv);
-    add_list("abpindo"sv, "ABPindo"sv, "Blocks advertising on Indonesian and Malaysian websites."sv, "https://raw.githubusercontent.com/heradhis/indonesianadblockrules/master/subscriptions/abpindo.txt"sv, ListCategory::Language);
-    add_list("abpvn"sv, "ABPVN List"sv, "Blocks advertising on Vietnamese websites."sv, "https://abpvn.com/filter/abpvn-IPl6HE.txt"sv, ListCategory::Language);
-    add_list("bulgarianList"sv, "Bulgarian list"sv, "Blocks advertising on Bulgarian websites."sv, "https://stanev.org/abp/adblock_bg.txt"sv, ListCategory::Language);
-    add_list("nordicFilters"sv, "Dandelion Sprout's Nordic Filters"sv, "Blocks advertising on Nordic-language websites."sv, "https://raw.githubusercontent.com/DandelionSprout/adfilt/master/NorwegianExperimentalList%20alternate%20versions/NordicFiltersABP-Inclusion.txt"sv, ListCategory::Language);
-    add_list("easyListChina"sv, "EasyList China"sv, "Blocks advertising on Chinese websites."sv, "https://easylist-downloads.adblockplus.org/easylistchina.txt"sv, ListCategory::Language);
-    add_list("easyListCzechAndSlovak"sv, "EasyList Czech and Slovak"sv, "Blocks advertising on Czech and Slovak websites."sv, "https://raw.githubusercontent.com/tomasko126/easylistczechandslovak/master/filters.txt"sv, ListCategory::Language);
-    add_list("easyListDutch"sv, "EasyList Dutch"sv, "Blocks advertising on Dutch websites."sv, "https://easylist-downloads.adblockplus.org/easylistdutch.txt"sv, ListCategory::Language);
-    add_list("easyListGermany"sv, "EasyList Germany"sv, "Blocks advertising on German websites."sv, "https://easylist.to/easylistgermany/easylistgermany.txt"sv, ListCategory::Language);
-    add_list("easyListHebrew"sv, "EasyList Hebrew"sv, "Blocks advertising on Hebrew-language websites."sv, "https://raw.githubusercontent.com/easylist/EasyListHebrew/master/EasyListHebrew.txt"sv, ListCategory::Language);
-    add_list("easyListItaly"sv, "EasyList Italy"sv, "Blocks advertising on Italian websites."sv, "https://easylist-downloads.adblockplus.org/easylistitaly.txt"sv, ListCategory::Language);
-    add_list("easyListLithuania"sv, "EasyList Lithuania"sv, "Blocks advertising on Lithuanian websites."sv, "https://raw.githubusercontent.com/EasyList-Lithuania/easylist_lithuania/master/easylistlithuania.txt"sv, ListCategory::Language);
-    add_list("easyListPolish"sv, "EasyList Polish"sv, "Blocks advertising on Polish websites."sv, "https://easylist-downloads.adblockplus.org/easylistpolish.txt"sv, ListCategory::Language);
-    add_list("easyListPortuguese"sv, "EasyList Portuguese"sv, "Blocks advertising on Portuguese-language websites."sv, "https://easylist-downloads.adblockplus.org/easylistportuguese.txt"sv, ListCategory::Language);
-    add_list("easyListSpanish"sv, "EasyList Spanish"sv, "Blocks advertising on Spanish-language websites."sv, "https://easylist-downloads.adblockplus.org/easylistspanish.txt"sv, ListCategory::Language);
-    add_list("indianList"sv, "IndianList"sv, "Blocks advertising on websites in languages of India and Sri Lanka."sv, "https://easylist-downloads.adblockplus.org/indianlist.txt"sv, ListCategory::Language);
-    add_list("koreanList"sv, "KoreanList"sv, "Blocks advertising on Korean websites."sv, "https://easylist-downloads.adblockplus.org/koreanlist.txt"sv, ListCategory::Language);
-    add_list("latvianList"sv, "Latvian List"sv, "Blocks advertising on Latvian websites."sv, "https://raw.githubusercontent.com/Latvian-List/adblock-latvian/master/lists/latvian-list.txt"sv, ListCategory::Language);
-    add_list("listeAR"sv, "Liste AR"sv, "Blocks advertising on Arabic websites."sv, "https://easylist-downloads.adblockplus.org/liste_ar.txt"sv, ListCategory::Language);
-    add_list("listeFR"sv, "Liste FR"sv, "Blocks advertising on French websites."sv, "https://easylist-downloads.adblockplus.org/liste_fr.txt"sv, ListCategory::Language);
-    add_list("roList"sv, "ROList"sv, "Blocks advertising on Romanian websites."sv, "https://zoso.ro/pages/rolist.txt"sv, ListCategory::Language);
-    add_list("ruAdList"sv, "RU AdList"sv, "Blocks advertising on Russian and Ukrainian websites."sv, "https://easylist-downloads.adblockplus.org/ruadlist.txt"sv, ListCategory::Language);
+    add_list("easyList"sv, "EasyList"sv, "Blockiert Werbung auf englischsprachigen Websites."sv, "https://easylist.to/easylist/easylist.txt"sv);
+    add_list("easyPrivacy"sv, "EasyPrivacy"sv, "Blockiert Tracking-Skripte, Zählpixel und andere Tracking-Anfragen."sv, "https://easylist.to/easylist/easyprivacy.txt"sv);
+    add_list("easyListCookie"sv, "EasyList Cookie List"sv, "Blockiert Cookie-Banner und andere Cookie-Hinweise."sv, "https://secure.fanboy.co.nz/fanboy-cookiemonster.txt"sv);
+    add_list("fanboyAnnoyances"sv, "Fanboy's Annoyance List"sv, "Blockiert Pop-ups, Social-Widgets, Newsletter und andere Störungen."sv, "https://secure.fanboy.co.nz/fanboy-annoyance.txt"sv);
+    add_list("fanboySocial"sv, "Fanboy's Social Blocking List"sv, "Blockiert Social-Media-Widgets und andere soziale Inhalte."sv, "https://easylist.to/easylist/fanboy-social.txt"sv);
+    add_list("adblockWarningRemoval"sv, "Adblock Warning Removal List"sv, "Blockiert Warnungen an Nutzer von Inhaltsblockern."sv, "https://easylist-downloads.adblockplus.org/antiadblockfilters.txt"sv);
+    add_list("abpindo"sv, "ABPindo"sv, "Blockiert Werbung auf indonesischen und malaysischen Websites."sv, "https://raw.githubusercontent.com/heradhis/indonesianadblockrules/master/subscriptions/abpindo.txt"sv, ListCategory::Language);
+    add_list("abpvn"sv, "ABPVN List"sv, "Blockiert Werbung auf vietnamesischen Websites."sv, "https://abpvn.com/filter/abpvn-IPl6HE.txt"sv, ListCategory::Language);
+    add_list("bulgarianList"sv, "Bulgarian list"sv, "Blockiert Werbung auf bulgarischen Websites."sv, "https://stanev.org/abp/adblock_bg.txt"sv, ListCategory::Language);
+    add_list("nordicFilters"sv, "Dandelion Sprout's Nordic Filters"sv, "Blockiert Werbung auf nordischsprachigen Websites."sv, "https://raw.githubusercontent.com/DandelionSprout/adfilt/master/NorwegianExperimentalList%20alternate%20versions/NordicFiltersABP-Inclusion.txt"sv, ListCategory::Language);
+    add_list("easyListChina"sv, "EasyList China"sv, "Blockiert Werbung auf chinesischen Websites."sv, "https://easylist-downloads.adblockplus.org/easylistchina.txt"sv, ListCategory::Language);
+    add_list("easyListCzechAndSlovak"sv, "EasyList Czech and Slovak"sv, "Blockiert Werbung auf tschechischen und slowakischen Websites."sv, "https://raw.githubusercontent.com/tomasko126/easylistczechandslovak/master/filters.txt"sv, ListCategory::Language);
+    add_list("easyListDutch"sv, "EasyList Dutch"sv, "Blockiert Werbung auf niederländischen Websites."sv, "https://easylist-downloads.adblockplus.org/easylistdutch.txt"sv, ListCategory::Language);
+    add_list("easyListGermany"sv, "EasyList Germany"sv, "Blockiert Werbung auf deutschen Websites."sv, "https://easylist.to/easylistgermany/easylistgermany.txt"sv, ListCategory::Language);
+    add_list("easyListHebrew"sv, "EasyList Hebrew"sv, "Blockiert Werbung auf hebräischsprachigen Websites."sv, "https://raw.githubusercontent.com/easylist/EasyListHebrew/master/EasyListHebrew.txt"sv, ListCategory::Language);
+    add_list("easyListItaly"sv, "EasyList Italy"sv, "Blockiert Werbung auf italienischen Websites."sv, "https://easylist-downloads.adblockplus.org/easylistitaly.txt"sv, ListCategory::Language);
+    add_list("easyListLithuania"sv, "EasyList Lithuania"sv, "Blockiert Werbung auf litauischen Websites."sv, "https://raw.githubusercontent.com/EasyList-Lithuania/easylist_lithuania/master/easylistlithuania.txt"sv, ListCategory::Language);
+    add_list("easyListPolish"sv, "EasyList Polish"sv, "Blockiert Werbung auf polnischen Websites."sv, "https://easylist-downloads.adblockplus.org/easylistpolish.txt"sv, ListCategory::Language);
+    add_list("easyListPortuguese"sv, "EasyList Portuguese"sv, "Blockiert Werbung auf portugiesischsprachigen Websites."sv, "https://easylist-downloads.adblockplus.org/easylistportuguese.txt"sv, ListCategory::Language);
+    add_list("easyListSpanish"sv, "EasyList Spanish"sv, "Blockiert Werbung auf spanischsprachigen Websites."sv, "https://easylist-downloads.adblockplus.org/easylistspanish.txt"sv, ListCategory::Language);
+    add_list("indianList"sv, "IndianList"sv, "Blockiert Werbung auf Websites in Sprachen Indiens und Sri Lankas."sv, "https://easylist-downloads.adblockplus.org/indianlist.txt"sv, ListCategory::Language);
+    add_list("koreanList"sv, "KoreanList"sv, "Blockiert Werbung auf koreanischen Websites."sv, "https://easylist-downloads.adblockplus.org/koreanlist.txt"sv, ListCategory::Language);
+    add_list("latvianList"sv, "Latvian List"sv, "Blockiert Werbung auf lettischen Websites."sv, "https://raw.githubusercontent.com/Latvian-List/adblock-latvian/master/lists/latvian-list.txt"sv, ListCategory::Language);
+    add_list("listeAR"sv, "Liste AR"sv, "Blockiert Werbung auf arabischen Websites."sv, "https://easylist-downloads.adblockplus.org/liste_ar.txt"sv, ListCategory::Language);
+    add_list("listeFR"sv, "Liste FR"sv, "Blockiert Werbung auf französischen Websites."sv, "https://easylist-downloads.adblockplus.org/liste_fr.txt"sv, ListCategory::Language);
+    add_list("roList"sv, "ROList"sv, "Blockiert Werbung auf rumänischen Websites."sv, "https://zoso.ro/pages/rolist.txt"sv, ListCategory::Language);
+    add_list("ruAdList"sv, "RU AdList"sv, "Blockiert Werbung auf russischen und ukrainischen Websites."sv, "https://easylist-downloads.adblockplus.org/ruadlist.txt"sv, ListCategory::Language);
 }
 
 JsonValue Settings::serialize_json() const
@@ -1751,7 +1759,7 @@ void Settings::persist_settings()
 
     if (!m_settings_path.is_empty()) {
         if (auto result = write_json_file(m_settings_path, settings); result.is_error())
-            warnln("Unable to persist Ladybird settings: {}", result.error());
+            warnln("Unable to persist Dumango Browser settings: {}", result.error());
     }
 
     if (on_persist)

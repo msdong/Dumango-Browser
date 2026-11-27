@@ -320,6 +320,17 @@ static void invalidate_content_blocker_style_if_needed(Element& element)
     element.document().page().invalidate_user_style();
 }
 
+static void invalidate_content_blocker_style_for_embedded_content_if_needed(Element& element)
+{
+    if (!element.is_connected())
+        return;
+
+    if (!element.document().content_blocker_style_sheet_may_need_refresh_for_embedded_content(element))
+        return;
+
+    element.document().page().invalidate_user_style();
+}
+
 static void for_each_ascii_whitespace_separated_token(Utf16View input, Function<IterationDecision(Utf16View)> const& callback)
 {
     size_t start = 0;
@@ -1488,6 +1499,8 @@ void Element::run_attribute_change_steps(Utf16FlyString const& local_name, Optio
                 value);
             if (local_name == HTML::AttributeNames::id || local_name == HTML::AttributeNames::class_)
                 invalidate_content_blocker_style_if_needed(*this);
+            if (local_name == HTML::AttributeNames::src || local_name == HTML::AttributeNames::data || local_name == HTML::AttributeNames::srcset || local_name == HTML::AttributeNames::srcdoc)
+                invalidate_content_blocker_style_for_embedded_content_if_needed(*this);
         }
         auto html_collection_invalidation_types = document().html_collection_attribute_invalidation_types_for_attribute(local_name, namespace_);
         if (html_collection_invalidation_types != 0)
@@ -2909,6 +2922,7 @@ void Element::inserted()
             document().element_with_name_was_added({}, *this);
         if (m_id.has_value() || !m_classes.is_empty())
             invalidate_content_blocker_style_if_needed(*this);
+        invalidate_content_blocker_style_for_embedded_content_if_needed(*this);
     }
 
     play_or_cancel_animations_after_display_property_change();

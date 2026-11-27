@@ -197,6 +197,7 @@ private:
     virtual void view_paste(u64 view_id, Web::Clipboard::PasteMode) override;
     virtual void view_select_all(u64 view_id) override;
     virtual void view_get_source(u64 view_id) override;
+    virtual void view_toggle_reader_view(u64 view_id) override;
     virtual void view_traverse_the_history_by_delta(u64 view_id, i32 delta) override;
     virtual void view_translate_to(u64 view_id, String target_language) override;
     virtual void view_show_original(u64 view_id) override;
@@ -237,6 +238,9 @@ private:
     virtual void view_set_marked_text_from_input_method(u64 view_id, Utf16String text) override;
     virtual void view_commit_text_from_input_method(u64 view_id, Utf16String text, i32 replacement_start, i32 replacement_length) override;
     virtual void view_toggle_page_mute_state(u64 view_id) override;
+    virtual Messages::HubServer::ViewCookiesOfPageResponse view_cookies_of_page(u64 view_id) override;
+    virtual void view_delete_cookies(u64 view_id, Vector<HTTP::Cookie::Cookie> cookies) override;
+    virtual Messages::HubServer::ViewDeleteSiteDataResponse view_delete_site_data(u64 view_id) override;
     virtual void view_take_and_save_screenshot(u64 view_id, WebView::ViewImplementation::ScreenshotType screenshot_type) override;
     virtual void view_request_close(u64 view_id) override;
     virtual void view_exit_fullscreen(u64 view_id) override;

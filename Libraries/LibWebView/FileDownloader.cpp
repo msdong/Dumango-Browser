@@ -179,7 +179,7 @@ static void mark_as_downloaded([[maybe_unused]] Core::File& file, [[maybe_unused
 
     // Without a quarantine event the system tells the user that we created the file, but it does check the file. These
     // are the quarantine flags of a download, and the time of the download in hexadecimal seconds.
-    auto quarantine = ByteString::formatted("0083;{:08x};Ladybird;", UnixDateTime::now().seconds_since_epoch());
+    auto quarantine = ByteString::formatted("0083;{:08x};Dumango Browser;", UnixDateTime::now().seconds_since_epoch());
     if (::fsetxattr(file.fd(), "com.apple.quarantine", quarantine.characters(), quarantine.length(), 0, 0) < 0)
         dbgln("Unable to quarantine a download: {}", Error::from_errno(errno));
 #endif
@@ -205,12 +205,12 @@ static u32 maximum_allowed_download_connections()
 static String status_to_error_string(Optional<Requests::NetworkError> const& network_error, Optional<u32> response_code, Optional<String> const& reason_phrase)
 {
     if (network_error.has_value())
-        return MUST(String::formatted("Unable to download file: {}", Requests::network_error_to_string(*network_error)));
+        return MUST(String::formatted("Datei konnte nicht heruntergeladen werden: {}", Requests::network_error_to_string(*network_error)));
 
     VERIFY(response_code.has_value());
     if (reason_phrase.has_value())
-        return MUST(String::formatted("Received error response code {} while downloading file: {}", *response_code, *reason_phrase));
-    return MUST(String::formatted("Received error response code {} while downloading file", *response_code));
+        return MUST(String::formatted("Fehlercode {} beim Herunterladen der Datei: {}", *response_code, *reason_phrase));
+    return MUST(String::formatted("Fehlercode {} beim Herunterladen der Datei", *response_code));
 }
 
 u64 FileDownloader::download_file(IsPrivate is_private, URL::URL const& url, LexicalPath destination, MayReplaceDestination may_replace_destination)
@@ -249,7 +249,7 @@ void FileDownloader::start_download_request(u64 download_id, URL::URL const& url
     }
     auto request = client.value()->start_request("GET"sv, url, active->same_site_context, *request_headers, {}, HTTP::CacheMode::Default, HTTP::Cookie::IncludeCredentials::Yes, Requests::RequestClient::TransferLease::No, 0u);
     if (!request) {
-        fail_download(download_id, "Unable to start request to download file"_string);
+        fail_download(download_id, "Download der Datei konnte nicht gestartet werden"_string);
         return;
     }
 
@@ -266,18 +266,18 @@ void FileDownloader::follow_download_redirect(u64 download_id, HTTP::HeaderList 
 
     auto location = response_headers.get("Location"sv);
     if (!location.has_value()) {
-        fail_download(download_id, "Received a redirect response without a location while downloading file"_string);
+        fail_download(download_id, "Weiterleitung ohne Ziel beim Herunterladen der Datei"_string);
         return;
     }
 
     if (++active->redirect_count > maximum_redirects) {
-        fail_download(download_id, "Received too many redirects while downloading file"_string);
+        fail_download(download_id, "Zu viele Weiterleitungen beim Herunterladen der Datei"_string);
         return;
     }
 
     auto redirect_url = active->effective_url.complete_url(*location);
     if (!redirect_url.has_value() || (redirect_url->scheme() != "http"sv && redirect_url->scheme() != "https"sv)) {
-        fail_download(download_id, "Received an invalid redirect location while downloading file"_string);
+        fail_download(download_id, "Ungültiges Weiterleitungsziel beim Herunterladen der Datei"_string);
         return;
     }
 
@@ -399,7 +399,7 @@ void FileDownloader::handle_segment_headers(u64 download_id, size_t segment_inde
 
     if (response_code.has_value() && *response_code >= 400) {
         if (is_ranged && *response_code == 416) {
-            restart_download_from_zero(download_id, "The file on the server changed while it was being downloaded"_string);
+            restart_download_from_zero(download_id, "Die Datei auf dem Server hat sich während des Downloads geändert"_string);
             return;
         }
 
@@ -638,7 +638,7 @@ void FileDownloader::start_segment_request(u64 download_id, size_t segment_index
     }
     auto request = client.value()->start_request("GET"sv, active->effective_url, active->same_site_context, *request_headers, {}, HTTP::CacheMode::NoStore, HTTP::Cookie::IncludeCredentials::Yes, Requests::RequestClient::TransferLease::No, static_cast<u32>(segment_index));
     if (!request) {
-        fail_download(download_id, "Unable to start request to download file"_string);
+        fail_download(download_id, "Download der Datei konnte nicht gestartet werden"_string);
         return;
     }
 
@@ -750,7 +750,7 @@ void FileDownloader::check_for_stalled_segments(u64 download_id)
             continue;
 
         if (segment.stall_restart_count >= maximum_stall_restarts) {
-            fail_or_pause_download(download_id, "The download stalled and could not be revived"_string);
+            fail_or_pause_download(download_id, "Der Download ist hängen geblieben und konnte nicht fortgesetzt werden"_string);
             return;
         }
 
@@ -861,7 +861,7 @@ void FileDownloader::handle_rate_limited_segment(u64 download_id, size_t segment
     delay = min(delay, maximum_retry_delay);
 
     if (!retry_segment_request(download_id, segment_index, delay)) {
-        fail_download(download_id, "The server is refusing further requests for this file"_string);
+        fail_download(download_id, "Der Server lehnt weitere Anfragen für diese Datei ab"_string);
         return;
     }
 
@@ -900,7 +900,7 @@ void FileDownloader::abandon_segmentation(u64 download_id)
         return;
     }
 
-    restart_download_from_zero(download_id, "The server would not serve the rest of this file"_string);
+    restart_download_from_zero(download_id, "Der Server liefert den Rest dieser Datei nicht"_string);
 }
 
 void FileDownloader::restart_download_from_zero(u64 download_id, String reason_if_exhausted)
@@ -939,7 +939,7 @@ void FileDownloader::restart_download_from_zero(u64 download_id, String reason_i
         active->file_offset = {};
 
         if (auto result = active->file->truncate(0); result.is_error()) {
-            fail_download(download_id, MUST(String::formatted("Unable to save downloaded file: {}", result.error())));
+            fail_download(download_id, MUST(String::formatted("Heruntergeladene Datei konnte nicht gespeichert werden: {}", result.error())));
             return;
         }
     }
@@ -968,7 +968,7 @@ u64 FileDownloader::start_download(IsPrivate is_private, URL::URL const& url, Le
     auto temporary_destination = temporary_destination_for(download.destination, download_id);
     auto file_or_error = Core::File::open(temporary_destination.string(), Core::File::OpenMode::ReadWrite | Core::File::OpenMode::MustBeNew);
     if (file_or_error.is_error()) {
-        fail_download(download_id, MUST(String::formatted("Unable to save downloaded file: {}", file_or_error.error())));
+        fail_download(download_id, MUST(String::formatted("Heruntergeladene Datei konnte nicht gespeichert werden: {}", file_or_error.error())));
         return download_id;
     }
     auto file = file_or_error.release_value();
@@ -1037,7 +1037,7 @@ void FileDownloader::append_segment_data(u64 id, size_t segment_index, ReadonlyB
         return;
 
     if (auto result = write_segment_data(*active, segment, bytes); result.is_error()) {
-        fail_or_pause_download(id, MUST(String::formatted("Unable to save downloaded file: {}", result.error())));
+        fail_or_pause_download(id, MUST(String::formatted("Heruntergeladene Datei konnte nicht gespeichert werden: {}", result.error())));
         return;
     }
 
@@ -1187,7 +1187,7 @@ void FileDownloader::finish_download(u64 id)
     active->file = nullptr;
 
     if (auto result = move_to_destination(*download, active->temporary_destination, active->may_replace_destination); result.is_error()) {
-        fail_download(id, MUST(String::formatted("Unable to save downloaded file: {}", result.error())));
+        fail_download(id, MUST(String::formatted("Heruntergeladene Datei konnte nicht gespeichert werden: {}", result.error())));
         return;
     }
 
@@ -1248,7 +1248,7 @@ void FileDownloader::resume_download(u64 id)
     if (!active->file) {
         auto file_or_error = Core::File::open(active->temporary_destination.string(), Core::File::OpenMode::ReadWrite);
         if (file_or_error.is_error()) {
-            fail_download(id, MUST(String::formatted("Unable to resume downloading file: {}", file_or_error.error())));
+            fail_download(id, MUST(String::formatted("Download der Datei konnte nicht fortgesetzt werden: {}", file_or_error.error())));
             return;
         }
 
@@ -1265,7 +1265,7 @@ void FileDownloader::resume_download(u64 id)
     auto size_or_error = active->file->size();
     if (size_or_error.is_error() || size_or_error.value() < required_size) {
         download->status = DownloadStatus::InProgress;
-        restart_download_from_zero(id, "The partially downloaded file is no longer usable"_string);
+        restart_download_from_zero(id, "Die teilweise heruntergeladene Datei ist nicht mehr verwendbar"_string);
         return;
     }
 
@@ -1757,7 +1757,7 @@ void FileDownloader::notify_download_updated(Download const& download)
     if (response_observer) {
         Optional<StringView> error;
         if (finished_download->status != DownloadStatus::Completed)
-            error = finished_download->error.has_value() ? finished_download->error->bytes_as_string_view() : "Download was canceled"sv;
+            error = finished_download->error.has_value() ? finished_download->error->bytes_as_string_view() : "Download wurde abgebrochen"sv;
         response_observer->finish(finished_download->downloaded_size, response_observer->timing_info(), error);
     }
 }

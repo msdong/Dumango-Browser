@@ -221,7 +221,7 @@ def run_test(default):
             )
             assert evaluate(
                 "return document.querySelector('#host-settings-list [data-host=localhost] .dialog-list-item-value').textContent === "
-                + ("'Off'" if default else "'On'")
+                + ("'Aus'" if default else "'An'")
             )
             evaluate("document.querySelector('#host-settings-close').click()")
             wait_for_condition("return !document.querySelector('#host-settings').open")

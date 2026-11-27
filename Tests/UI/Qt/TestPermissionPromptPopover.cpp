@@ -127,27 +127,27 @@ TEST_CASE(an_answer_is_reported_once)
 TEST_CASE(question_and_answers)
 {
     PermissionPromptPopover site(nullptr, request_for("https://maps.example.com/"sv));
-    EXPECT_EQ(child<QLabel>(site, "LadybirdPermissionPromptTitle").text(), QStringLiteral("maps.example.com wants to know your location"));
+    EXPECT_EQ(child<QLabel>(site, "LadybirdPermissionPromptTitle").text(), QStringLiteral("maps.example.com möchte deinen Standort abrufen"));
 
     PermissionPromptPopover port(nullptr, request_for("https://maps.example.com:8443/"sv, PermissionName::Microphone));
-    EXPECT_EQ(child<QLabel>(port, "LadybirdPermissionPromptTitle").text(), QStringLiteral("maps.example.com:8443 wants to use your microphone"));
+    EXPECT_EQ(child<QLabel>(port, "LadybirdPermissionPromptTitle").text(), QStringLiteral("maps.example.com:8443 möchte dein Mikrofon verwenden"));
 
     PermissionPromptPopover mail(nullptr, request_for("https://mail.example.com/"sv, PermissionName::Notifications));
-    EXPECT_EQ(child<QLabel>(mail, "LadybirdPermissionPromptTitle").text(), QStringLiteral("mail.example.com wants to send you notifications"));
+    EXPECT_EQ(child<QLabel>(mail, "LadybirdPermissionPromptTitle").text(), QStringLiteral("mail.example.com möchte dir Benachrichtigungen senden"));
 
     PermissionPromptPopover file(nullptr, request_for("file:///Users/someone/map.html"sv));
-    EXPECT_EQ(child<QLabel>(file, "LadybirdPermissionPromptTitle").text(), QStringLiteral("This file wants to know your location"));
+    EXPECT_EQ(child<QLabel>(file, "LadybirdPermissionPromptTitle").text(), QStringLiteral("Diese Datei möchte deinen Standort abrufen"));
 
-    EXPECT_EQ(child<QPushButton>(site, "LadybirdPermissionPromptAllowAlways").text(), QStringLiteral("Allow while visiting the site"));
-    EXPECT_EQ(child<QPushButton>(site, "LadybirdPermissionPromptAllowOnce").text(), QStringLiteral("Allow this time"));
-    EXPECT_EQ(child<QPushButton>(site, "LadybirdPermissionPromptBlock").text(), QStringLiteral("Never allow"));
+    EXPECT_EQ(child<QPushButton>(site, "LadybirdPermissionPromptAllowAlways").text(), QStringLiteral("Während des Besuchs der Website erlauben"));
+    EXPECT_EQ(child<QPushButton>(site, "LadybirdPermissionPromptAllowOnce").text(), QStringLiteral("Dieses Mal erlauben"));
+    EXPECT_EQ(child<QPushButton>(site, "LadybirdPermissionPromptBlock").text(), QStringLiteral("Nie erlauben"));
 }
 
 TEST_CASE(notifications_prompt_has_two_answers)
 {
     PermissionPromptPopover mail(nullptr, request_for("https://mail.example.com/"sv, PermissionName::Notifications));
-    EXPECT_EQ(child<QPushButton>(mail, "LadybirdPermissionPromptAllowAlways").text(), QStringLiteral("Allow"));
-    EXPECT_EQ(child<QPushButton>(mail, "LadybirdPermissionPromptBlock").text(), QStringLiteral("Never allow"));
+    EXPECT_EQ(child<QPushButton>(mail, "LadybirdPermissionPromptAllowAlways").text(), QStringLiteral("Erlauben"));
+    EXPECT_EQ(child<QPushButton>(mail, "LadybirdPermissionPromptBlock").text(), QStringLiteral("Nie erlauben"));
     EXPECT(mail.findChild<QPushButton*>(QStringLiteral("LadybirdPermissionPromptAllowOnce")) == nullptr);
 
     Recorder recorder;
@@ -160,13 +160,13 @@ TEST_CASE(notifications_prompt_has_two_answers)
 TEST_CASE(hint_text_names_the_feature)
 {
     PermissionPromptPopover location(nullptr, request_for("https://maps.example.com/"sv, PermissionName::Geolocation, true));
-    EXPECT_EQ(child<QLabel>(location, "LadybirdPermissionPromptHint").text(), QStringLiteral("Your system will then ask you to let Ladybird know your location."));
+    EXPECT_EQ(child<QLabel>(location, "LadybirdPermissionPromptHint").text(), QStringLiteral("Dein System fragt dich danach, ob Dumango Browser deinen Standort abrufen darf."));
 
     PermissionPromptPopover microphone(nullptr, request_for("https://talk.example.org/"sv, PermissionName::Microphone, true));
-    EXPECT_EQ(child<QLabel>(microphone, "LadybirdPermissionPromptHint").text(), QStringLiteral("Your system will then ask you to let Ladybird use your microphone."));
+    EXPECT_EQ(child<QLabel>(microphone, "LadybirdPermissionPromptHint").text(), QStringLiteral("Dein System fragt dich danach, ob Dumango Browser dein Mikrofon verwenden darf."));
 
     PermissionPromptPopover notifications(nullptr, request_for("https://mail.example.com/"sv, PermissionName::Notifications, true));
-    EXPECT_EQ(child<QLabel>(notifications, "LadybirdPermissionPromptHint").text(), QStringLiteral("Your system will then ask you to let Ladybird send you notifications."));
+    EXPECT_EQ(child<QLabel>(notifications, "LadybirdPermissionPromptHint").text(), QStringLiteral("Dein System fragt dich danach, ob Dumango Browser dir Benachrichtigungen senden darf."));
 }
 
 TEST_CASE(hint_shows_only_when_requested)
@@ -177,7 +177,7 @@ TEST_CASE(hint_shows_only_when_requested)
     PermissionPromptPopover with_hint(nullptr, request_for("https://maps.example.com/"sv, PermissionName::Geolocation, true));
     auto& hint = child<QLabel>(with_hint, "LadybirdPermissionPromptHint");
     EXPECT(!hint.isHidden());
-    EXPECT_EQ(hint.text(), QStringLiteral("Your system will then ask you to let Ladybird know your location."));
+    EXPECT_EQ(hint.text(), QStringLiteral("Dein System fragt dich danach, ob Dumango Browser deinen Standort abrufen darf."));
 }
 
 TEST_CASE(suspending_hides_without_an_answer)
@@ -235,7 +235,7 @@ TEST_CASE(queued_requests_show_one_at_a_time)
     child<QPushButton>(*shown[0], "LadybirdPermissionPromptAllowOnce").click();
     EXPECT(first_outcomes == Vector { PromptOutcome::AllowOnce });
     VERIFY(shown.size() == 2);
-    EXPECT_EQ(child<QLabel>(*shown[1], "LadybirdPermissionPromptTitle").text(), QStringLiteral("talk.example.org wants to use your microphone"));
+    EXPECT_EQ(child<QLabel>(*shown[1], "LadybirdPermissionPromptTitle").text(), QStringLiteral("talk.example.org möchte dein Mikrofon verwenden"));
 
     queue.ignore_all();
     EXPECT(second_outcomes == Vector { PromptOutcome::Ignored });
@@ -244,8 +244,8 @@ TEST_CASE(queued_requests_show_one_at_a_time)
 TEST_CASE(a_notice_tells_and_offers_the_setting)
 {
     PermissionPromptPopover popover(nullptr, notice_for("https://talk.example.org/"sv));
-    EXPECT_EQ(child<QLabel>(popover, "LadybirdPermissionPromptTitle").text(), QStringLiteral("Ladybird can't use your microphone"));
-    EXPECT_EQ(child<QLabel>(popover, "LadybirdPermissionPromptBody").text(), QStringLiteral("Your system's privacy settings don't let Ladybird use your microphone."));
+    EXPECT_EQ(child<QLabel>(popover, "LadybirdPermissionPromptTitle").text(), QStringLiteral("Dumango Browser darf nicht dein Mikrofon verwenden"));
+    EXPECT_EQ(child<QLabel>(popover, "LadybirdPermissionPromptBody").text(), QStringLiteral("Die Datenschutzeinstellungen deines Systems verbieten es: Dumango Browser darf nicht dein Mikrofon verwenden."));
     EXPECT(!popover.findChild<QPushButton*>(QStringLiteral("LadybirdPermissionPromptAllowAlways")));
 
     Recorder recorder;

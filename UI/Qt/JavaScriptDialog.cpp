@@ -128,7 +128,7 @@ JavaScriptDialog::JavaScriptDialog(QWidget* parent)
     m_prompt_text->setObjectName("LadybirdJavaScriptDialogPrompt");
     panel_layout->addWidget(m_prompt_text);
 
-    m_block_further_dialogs = new PopoverCheckBox("Don't let this site show more dialogs", m_panel);
+    m_block_further_dialogs = new PopoverCheckBox("Dieser Website keine weiteren Dialoge erlauben", m_panel);
     m_block_further_dialogs->setObjectName("LadybirdJavaScriptDialogBlockFurtherDialogs");
     panel_layout->addWidget(m_block_further_dialogs);
 
@@ -162,7 +162,7 @@ void JavaScriptDialog::show_alert(QString const& title, QString const& message, 
 
 void JavaScriptDialog::show_before_unload(QString const& title)
 {
-    open(Type::BeforeUnload, title, "Leave this page? Your changes may not be saved.");
+    open(Type::BeforeUnload, title, "Diese Seite verlassen? Deine Änderungen werden eventuell nicht gespeichert.");
 }
 
 void JavaScriptDialog::show_confirm(QString const& title, QString const& message, OfferToBlockFurtherDialogs offer_to_block_further_dialogs)

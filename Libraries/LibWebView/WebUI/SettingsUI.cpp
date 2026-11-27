@@ -137,11 +137,11 @@ void SettingsUI::register_interfaces()
     });
     register_interface("showCrashReports"sv, [this](auto const&) {
         if (!CrashReport::is_supported()) {
-            async_send_message("crashReportsStatus"sv, "Crash reporting is not available on this platform yet."_string);
+            async_send_message("crashReportsStatus"sv, "Absturzberichte sind auf dieser Plattform noch nicht verfügbar."_string);
             return;
         }
         auto result = CrashReportStore::the().show_directory();
-        async_send_message("crashReportsStatus"sv, result.is_error() ? "Could not open the crash reports folder."_string : String {});
+        async_send_message("crashReportsStatus"sv, result.is_error() ? "Der Ordner mit den Absturzberichten konnte nicht geöffnet werden."_string : String {});
     });
 
     register_interface("setNewTabPageURL"sv, [this](auto const& data) {
@@ -374,7 +374,7 @@ void SettingsUI::complete_first_run(JsonValue const&)
     auto& settings = Application::settings();
 
     if (auto result = settings.complete_first_run(); result.is_error()) {
-        async_send_message("firstRunError"sv, "Could not save your settings. Please try again."_string);
+        async_send_message("firstRunError"sv, "Deine Einstellungen konnten nicht gespeichert werden. Bitte versuche es erneut."_string);
         return;
     }
 
@@ -394,8 +394,8 @@ void SettingsUI::make_default_browser(JsonValue const&)
         }
 
         auto failure = result.system_message.has_value()
-            ? MUST(String::formatted("Could not make Ladybird the default browser. The system reported: {}", *result.system_message))
-            : "Could not make Ladybird the default browser. Choose it in your system settings instead."_string;
+            ? MUST(String::formatted("Dumango Browser konnte nicht als Standardbrowser festgelegt werden. Das System meldete: {}", *result.system_message))
+            : "Dumango Browser konnte nicht als Standardbrowser festgelegt werden. Wähle ihn stattdessen in deinen Systemeinstellungen aus."_string;
         self->async_send_message("defaultBrowserResult"sv, move(failure));
     });
 }
@@ -835,20 +835,20 @@ void SettingsUI::add_custom_content_blocker_subscription(JsonValue const& value)
 
     auto url = URL::Parser::basic_parse(value.as_string());
     if (!url.has_value() || !url->scheme().is_one_of("http"sv, "https"sv)) {
-        report_content_blocker_result("subscription"_string, "Enter an HTTP or HTTPS URL."_string);
+        report_content_blocker_result("subscription"_string, "Gib eine HTTP- oder HTTPS-URL ein."_string);
         return;
     }
 
     for (auto const& subscription : Application::settings().content_blocker_lists()) {
         if (!subscription.built_in && subscription.url == url) {
-            report_content_blocker_result("subscription"_string, "Subscription already added."_string);
+            report_content_blocker_result("subscription"_string, "Abonnement bereits hinzugefügt."_string);
             return;
         }
     }
 
     auto identifier = Application::settings().add_content_blocker_list(url->serialize(), url);
     Application::the().download_content_blocker_list_if_needed({}, identifier);
-    report_content_blocker_result("subscription"_string, "Subscription added."_string);
+    report_content_blocker_result("subscription"_string, "Abonnement hinzugefügt."_string);
 }
 
 void SettingsUI::remove_content_blocker_list(JsonValue const& value)
@@ -870,9 +870,9 @@ void SettingsUI::import_local_content_blocker_list(JsonValue const& value)
         return;
 
     if (auto result = Application::the().import_local_content_blocker_list(*name, *contents); result.is_error())
-        report_content_blocker_result("import"_string, MUST(String::formatted("Unable to import list: {}", result.error())));
+        report_content_blocker_result("import"_string, MUST(String::formatted("Liste konnte nicht importiert werden: {}", result.error())));
     else
-        report_content_blocker_result("import"_string, MUST(String::formatted("{} imported.", *name)));
+        report_content_blocker_result("import"_string, MUST(String::formatted("{} importiert.", *name)));
 }
 
 void SettingsUI::set_custom_content_blocker_filters(JsonValue const& value)

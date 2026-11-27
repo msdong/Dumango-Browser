@@ -147,7 +147,7 @@ TEST_CASE(sites_group_processes_by_privacy)
     };
     EXPECT_EQ(processes->topLevelItemCount(), 4);
     auto* regular_site = find_row("example.com");
-    auto* private_site = find_row("example.com (Private)");
+    auto* private_site = find_row("example.com (Privat)");
     auto child_names = [](QTreeWidgetItem const& row) {
         QStringList names;
         for (int i = 0; i < row.childCount(); ++i)
@@ -161,14 +161,14 @@ TEST_CASE(sites_group_processes_by_privacy)
     processes->setCurrentItem(private_site);
     EXPECT(QMetaObject::invokeMethod(window.findChild<QTimer*>(), "timeout", Qt::DirectConnection));
     regular_site = find_row("example.com");
-    private_site = find_row("example.com (Private)");
-    auto* ungrouped_request_server = find_row("RequestServer (Private)");
+    private_site = find_row("example.com (Privat)");
+    auto* ungrouped_request_server = find_row("RequestServer (Privat)");
     EXPECT_EQ(processes->currentItem(), private_site);
     EXPECT(!regular_site->isExpanded());
     EXPECT(private_site->isExpanded());
 
     auto* search = window.findChild<QLineEdit*>();
-    search->setText("private");
+    search->setText("privat");
     EXPECT(regular_site->isHidden());
     EXPECT(!private_site->isHidden());
     EXPECT(!private_site->child(0)->isHidden());
@@ -197,7 +197,7 @@ TEST_CASE(browser_is_not_terminable_and_can_be_copied)
         if (!menu)
             return;
         EXPECT_EQ(menu->actions().size(), 1);
-        EXPECT_EQ(menu->actions().first()->text(), QString("Copy PID"));
+        EXPECT_EQ(menu->actions().first()->text(), QString("PID kopieren"));
         inspected_menu = true;
         menu->close();
     });
@@ -205,7 +205,7 @@ TEST_CASE(browser_is_not_terminable_and_can_be_copied)
     QApplication::sendEvent(processes->viewport(), &menu_event);
     EXPECT(inspected_menu);
     for (auto* action : processes->actions()) {
-        if (action->text() == "Copy PID") {
+        if (action->text() == "PID kopieren") {
             EXPECT(action->isEnabled());
             action->trigger();
             EXPECT_EQ(QApplication::clipboard()->text(), browser->text(3));
@@ -267,7 +267,7 @@ TEST_CASE(end_process_terminates_a_child_and_handles_disappearing_selection)
     child_item = find_row(identity.child_id);
     processes->setCurrentItem(child_item);
     EXPECT(button->isEnabled());
-    EXPECT_EQ(button->text(), QString("End Process"));
+    EXPECT_EQ(button->text(), QString("Prozess beenden"));
     bool inspected_menu = false;
     QTimer::singleShot(0, &window, [&] {
         auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
@@ -275,7 +275,7 @@ TEST_CASE(end_process_terminates_a_child_and_handles_disappearing_selection)
         if (!menu)
             return;
         EXPECT_EQ(menu->actions().size(), 2);
-        EXPECT_EQ(menu->actions().first()->text(), QString("End Process"));
+        EXPECT_EQ(menu->actions().first()->text(), QString("Prozess beenden"));
         inspected_menu = true;
         menu->close();
     });

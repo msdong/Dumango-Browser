@@ -400,24 +400,24 @@ public:
             return action;
         };
 
-        m_new_tab_action = make_action("New &Tab");
+        m_new_tab_action = make_action("Neuer &Tab");
         m_new_tab_action->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_T));
         QObject::connect(m_new_tab_action, &QAction::triggered, this, []() { Application::the().open_new_tab(); });
 
-        m_new_window_action = make_action("New &Window");
+        m_new_window_action = make_action("Neues &Fenster");
         m_new_window_action->setShortcuts(QKeySequence::keyBindings(QKeySequence::StandardKey::New));
         QObject::connect(m_new_window_action, &QAction::triggered, this, []() { Application::the().open_new_window(WebView::IsPrivate::No); });
 
-        m_new_private_window_action = make_action("New Pri&vate Window");
+        m_new_private_window_action = make_action("Neues &privates Fenster");
         m_new_private_window_action->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N));
         QObject::connect(m_new_private_window_action, &QAction::triggered, this, []() { Application::the().open_new_window(WebView::IsPrivate::Yes); });
 
-        m_reopen_recently_closed_tab_action = make_action("&Reopen Closed Tab");
+        m_reopen_recently_closed_tab_action = make_action("Geschlossenen Tab &wieder öffnen");
         m_reopen_recently_closed_tab_action->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_T));
         QObject::connect(m_reopen_recently_closed_tab_action, &QAction::triggered, this, []() { Application::the().reopen_recently_closed_tab(Application::the().active_window_if_any()); });
         update_reopen_recently_closed_action();
 
-        m_close_current_tab_action = make_action("&Close Current Tab");
+        m_close_current_tab_action = make_action("Aktuellen Tab &schließen");
         auto close_tab_shortcuts = QKeySequence::keyBindings(QKeySequence::StandardKey::Close);
 #if !defined(AK_OS_MACOS)
         QKeySequence control_f4(Qt::CTRL | Qt::Key_F4);
@@ -440,7 +440,7 @@ public:
             tab->request_close();
         });
 
-        m_open_next_tab_action = make_action("Open &Next Tab");
+        m_open_next_tab_action = make_action("&Nächsten Tab öffnen");
         m_open_next_tab_action->setShortcuts({
             QKeySequence(Qt::CTRL | Qt::Key_PageDown),
             QKeySequence(Qt::CTRL | Qt::Key_Tab),
@@ -455,7 +455,7 @@ public:
                 window->open_next_tab();
         });
 
-        m_open_previous_tab_action = make_action("Open &Previous Tab");
+        m_open_previous_tab_action = make_action("&Vorherigen Tab öffnen");
         m_open_previous_tab_action->setShortcuts({
             QKeySequence(Qt::CTRL | Qt::Key_PageUp),
             QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Tab),
@@ -470,25 +470,25 @@ public:
                 window->open_previous_tab();
         });
 
-        m_search_tabs_action = make_action("&Search Tabs…");
+        m_search_tabs_action = make_action("Tabs &durchsuchen…");
         m_search_tabs_action->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A));
         QObject::connect(m_search_tabs_action, &QAction::triggered, this, []() {
             if (auto* window = Application::the().active_window_if_any())
                 window->show_all_tabs();
         });
 
-        m_move_focus_action = make_action("Move &Focus Between Toolbar and Page");
+        m_move_focus_action = make_action("&Fokus zwischen Symbolleiste und Seite wechseln");
         m_move_focus_action->setShortcut(QKeySequence(Qt::Key_F6));
         QObject::connect(m_move_focus_action, &QAction::triggered, this, []() {
             if (auto* window = Application::the().active_window_if_any())
                 window->move_focus_between_chrome_and_page();
         });
 
-        m_open_file_action = make_action("&Open File…");
+        m_open_file_action = make_action("Datei &öffnen…");
         m_open_file_action->setShortcut(QKeySequence(QKeySequence::StandardKey::Open));
         QObject::connect(m_open_file_action, &QAction::triggered, this, []() { Application::the().open_file(); });
 
-        m_open_location_action = make_action("Open &Location…");
+        m_open_location_action = make_action("&Adresse öffnen…");
         m_open_location_action->setShortcuts({ QKeySequence(Qt::CTRL | Qt::Key_L), QKeySequence(Qt::ALT | Qt::Key_D) });
         QObject::connect(m_open_location_action, &QAction::triggered, this, []() {
             if (auto* tab = Application::the().active_tab())
@@ -506,7 +506,7 @@ public:
 
         // NB: Esc only labels the item. The page view stops a load on Esc itself, after the node picker has had its
         //     chance at the key, so it isn't a window-wide shortcut that would take Esc from every widget.
-        m_stop_action = make_action("&Stop");
+        m_stop_action = make_action("&Stopp");
         m_stop_action->setShortcut(QKeySequence(Qt::Key_Escape));
         m_stop_action->setShortcutContext(Qt::WidgetShortcut);
         QObject::connect(m_stop_action, &QAction::triggered, this, []() {
@@ -514,21 +514,21 @@ public:
                 tab->view().stop_loading();
         });
 
-        m_find_in_page_action = make_action("&Find in Page…");
+        m_find_in_page_action = make_action("Auf &Seite suchen…");
         m_find_in_page_action->setShortcuts(QKeySequence::keyBindings(QKeySequence::StandardKey::Find));
         QObject::connect(m_find_in_page_action, &QAction::triggered, this, []() {
             if (auto* window = Application::the().active_window_if_any())
                 window->show_find_in_page();
         });
 
-        m_find_next_action = make_action("Find &Next");
+        m_find_next_action = make_action("&Weitersuchen");
         m_find_next_action->setShortcuts(QKeySequence::keyBindings(QKeySequence::StandardKey::FindNext));
         QObject::connect(m_find_next_action, &QAction::triggered, this, []() {
             if (auto* tab = Application::the().active_tab())
                 tab->find_next();
         });
 
-        m_find_previous_action = make_action("Find Pre&vious");
+        m_find_previous_action = make_action("&Zurücksuchen");
         m_find_previous_action->setShortcuts(QKeySequence::keyBindings(QKeySequence::StandardKey::FindPrevious));
         QObject::connect(m_find_previous_action, &QAction::triggered, this, []() {
             if (auto* tab = Application::the().active_tab())
@@ -539,7 +539,7 @@ public:
         m_zoom_out_action = create_application_action(*m_application_widget, application.zoom_out_action(), IncludeActionIcon::No);
         m_reset_zoom_action = create_application_action(*m_application_widget, application.reset_zoom_action(), IncludeActionIcon::No);
 
-        m_quit_action = make_action("&Quit");
+        m_quit_action = make_action("&Beenden");
         m_quit_action->setShortcuts(QKeySequence::keyBindings(QKeySequence::StandardKey::Quit));
         QObject::connect(m_quit_action, &QAction::triggered, this, []() { Application::the().quit(); });
 
@@ -554,13 +554,13 @@ public:
         m_inspect_menu = create_application_menu(*m_application_widget, application.inspect_menu());
         m_debug_menu = create_application_menu(*m_application_widget, application.debug_menu());
 
-        m_help_menu = new QMenu("Help", m_application_widget);
+        m_help_menu = new QMenu("Hilfe", m_application_widget);
         m_help_menu->addAction(create_application_action(*m_application_widget, application.report_website_issue_action(), IncludeActionIcon::No));
         m_help_menu->addSeparator();
         m_help_menu->addAction(create_application_action(*m_application_widget, application.open_about_page_action(), IncludeActionIcon::No));
 
 #if defined(LADYBIRD_HAS_UPDATE_CHECK)
-        auto* check_for_updates_action = make_action("Check for Updates…");
+        auto* check_for_updates_action = make_action("Nach &Updates suchen…");
         // NB: On macOS, this moves the item into the application menu, below About Ladybird.
         check_for_updates_action->setMenuRole(QAction::ApplicationSpecificRole);
         QObject::connect(check_for_updates_action, &QAction::triggered, this, [] {
@@ -573,14 +573,14 @@ public:
         m_debug_menu->addSeparator();
 #endif
 #if defined(LADYBIRD_HAS_UPDATE_CHECK)
-        auto* simulate_update_action = make_action("Simulate Available Update");
+        auto* simulate_update_action = make_action("Verfügbares Update simulieren");
         QObject::connect(simulate_update_action, &QAction::triggered, this, [] {
             HubConnection::the().async_check_for_updates(WebView::UpdateCheckTrigger::Debug);
         });
         m_debug_menu->addAction(simulate_update_action);
 #endif
 #if defined(AK_OS_LINUX)
-        auto* simulate_replaced_installation_action = make_action("Simulate Replaced Installation");
+        auto* simulate_replaced_installation_action = make_action("Ersetzte Installation simulieren");
         QObject::connect(simulate_replaced_installation_action, &QAction::triggered, this, [] {
             Application::the().offer_restart_after_update();
         });
@@ -602,12 +602,12 @@ public:
         // NB: AppKit lists the application's windows in the dock menu by itself.
         m_dock_menu = new QMenu(m_menu_bar);
 
-        auto* new_window_action = m_dock_menu->addAction("New Window");
+        auto* new_window_action = m_dock_menu->addAction("Neues Fenster");
         QObject::connect(new_window_action, &QAction::triggered, m_dock_menu, [] {
             Application::the().open_new_window(WebView::IsPrivate::No);
         });
 
-        auto* new_private_window_action = m_dock_menu->addAction("New Private Window");
+        auto* new_private_window_action = m_dock_menu->addAction("Neues privates Fenster");
         QObject::connect(new_private_window_action, &QAction::triggered, m_dock_menu, [] {
             Application::the().open_new_window(WebView::IsPrivate::Yes);
         });
@@ -621,7 +621,7 @@ public:
         if (!m_reopen_recently_closed_tab_action)
             return;
 
-        m_reopen_recently_closed_tab_action->setText("&Reopen Closed Tab");
+        m_reopen_recently_closed_tab_action->setText("Geschlossenen Tab &wieder öffnen");
         auto* active_window = Application::the().active_window_if_any();
         auto& session = active_window ? active_window->session() : Application::session_store(WebView::IsPrivate::No);
         m_reopen_recently_closed_tab_action->setEnabled(session.has_closed_units());
@@ -809,9 +809,9 @@ Hub::UIInfo Application::current_ui_info() const
 {
     QMessageBox dialog;
     dialog.setIcon(QMessageBox::Warning);
-    dialog.setText(QObject::tr("Ladybird is already running, but it is not responding."));
-    dialog.setInformativeText(QObject::tr("To open Ladybird with this profile, the Ladybird that is running must be closed first. What its pages have not saved will be lost."));
-    auto* close_button = dialog.addButton(QObject::tr("Close Ladybird"), QMessageBox::DestructiveRole);
+    dialog.setText(QObject::tr("Dumango Browser läuft bereits, reagiert aber nicht."));
+    dialog.setInformativeText(QObject::tr("Um Dumango Browser mit diesem Profil zu öffnen, muss die laufende Instanz zuerst geschlossen werden. Nicht gespeicherte Inhalte gehen dabei verloren."));
+    auto* close_button = dialog.addButton(QObject::tr("Dumango Browser schließen"), QMessageBox::DestructiveRole);
     dialog.setDefaultButton(dialog.addButton(QMessageBox::Cancel));
     // NB: Nothing else of this launch is on the screen yet, so the question has to be where the user sees it.
     dialog.setWindowFlag(Qt::WindowStaysOnTopHint);
@@ -993,6 +993,17 @@ ErrorOr<void> Application::connect_to_hub(Main::Arguments const& arguments)
 
     create_platform_actions();
 
+    // Crash and website reports become prefilled issues in the Dumango Browser repository on Codeberg.
+    WebView::ReportSubmission::set_issue_opener([](URL::URL const& url) {
+        for (auto* widget : QApplication::topLevelWidgets()) {
+            if (auto* window = qobject_cast<BrowserWindow*>(widget); window && window->is_private() == WebView::IsPrivate::No) {
+                window->new_tab_from_url(url, Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::end());
+                window->bring_to_front();
+                return;
+            }
+        }
+    });
+
     WebView::ReportSubmission::set_post_function([](auto const& url, auto headers, auto body, auto on_response) -> Function<void()> {
         auto request_id = HubConnection::the().post_report(url, move(headers), move(body), [on_response = move(on_response)](auto response) {
             on_response({ .had_network_error = response.had_network_error, .response_code = response.response_code, .headers = move(response.headers), .body = move(response.body) });
@@ -1098,7 +1109,7 @@ Optional<int> Application::exit_status_if_done() const
         return {};
     if (hub().browser_is_unresponsive()) {
         // FIXME: Offer to end the unresponsive browser, as is done when the Hub is in its own process.
-        warnln("Ladybird is already running with this profile, but it is not responding");
+        warnln("Dumango Browser is already running with this profile, but it is not responding");
         return WebView::BrowserProcess::unresponsive_browser_exit_status;
     }
     outln("Opening in existing process");
@@ -1320,7 +1331,7 @@ void Application::create_platform_actions()
 #endif
     m_web_ui_pages = make<WebUIPages>();
     m_bookmarks = make<Bookmarks>(*m_bookmark_store);
-    m_web_ui_pages->register_page("history"_string, "History"_string, [](u64 web_ui_id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
+    m_web_ui_pages->register_page("history"_string, "Verlauf"_string, [](u64 web_ui_id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
         return make<HistoryPage>(web_ui_id, is_private);
     });
     m_web_ui_pages->register_page("downloads"_string, "Downloads"_string, [](u64 web_ui_id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
@@ -1330,7 +1341,7 @@ void Application::create_platform_actions()
         return make<VersionPage>(web_ui_id);
     });
 
-    m_open_task_manager_action = Action::create("Open Task Manager"sv, ActionID::OpenTaskManager, [this]() {
+    m_open_task_manager_action = Action::create("Task-Manager öffnen"sv, ActionID::OpenTaskManager, [this]() {
         show_process_manager();
     });
     m_application_actions->inspect_menu().add_action(*m_open_task_manager_action);
@@ -1550,7 +1561,7 @@ void Application::create_session_store(ByteString const& data_directory, bool pe
         // Fall back without modifying the existing Sessions database.
         auto session_database = TRY(Database::Database::create(data_directory, "Sessions"sv, { .foreign_keys = Database::Database::ForeignKeys::Yes }));
         if (TRY(SessionStore::migrate_schema(session_database)) != Database::MigrationOutcome::Success)
-            return Error::from_string_literal("Sessions database was created by a newer Ladybird version");
+            return Error::from_string_literal("Sessions database was created by a newer Dumango Browser version");
         return SessionStore::create(session_database, launch_restore_policy());
     }();
     if (session_store.is_error()) {
@@ -1594,7 +1605,7 @@ void Application::create_history_store(ByteString const& data_directory, bool us
     auto created = [&]() -> ErrorOr<bool> {
         // The History database is shared by the favicon and history stores. Preflight both before applying either
         // migration so a database that is too new remains untouched.
-        auto database = TRY(Database::Database::create(data_directory, "History"sv));
+        auto database = TRY(Database::Database::create(data_directory, "Verlauf"sv));
         auto favicons_outcome = TRY(WebView::FaviconStore::migrate_schema(database, Database::MigrationMode::CheckOnly));
         auto history_outcome = TRY(WebView::HistoryStore::migrate_schema(database, Database::MigrationMode::CheckOnly));
         if (favicons_outcome != Database::MigrationOutcome::Success || history_outcome != Database::MigrationOutcome::Success)
@@ -1617,7 +1628,7 @@ void Application::create_history_store(ByteString const& data_directory, bool us
     if (created.is_error())
         dbgln("Unable to open the History database: {}", created.error());
     else
-        dbgln("History database was created by a newer Ladybird version; favicons and history will not be persisted this session");
+        dbgln("History database was created by a newer Dumango Browser version; favicons and history will not be persisted this session");
     m_favicon_store = WebView::FaviconStore::create();
     m_history_store = WebView::HistoryStore::create(*m_favicon_store);
     create_autocomplete_service({});
@@ -1775,11 +1786,11 @@ void Application::offer_to_restore_unexpectedly_closed_tabs(BrowserWindow& windo
         if (new_tab_page && window->tab_count() > 1)
             window->close_tab_without_keeping_it(window->tab_index(new_tab_page));
     };
-    auto question = tab_count == 1 ? QStringLiteral("Restore the tab you had open?") : qformatted("Restore the {} tabs you had open?", tab_count);
+    auto question = tab_count == 1 ? QStringLiteral("Den zuletzt geöffneten Tab wiederherstellen?") : qformatted("Die {} zuletzt geöffneten Tabs wiederherstellen?", tab_count);
     Vector<PageCard::Button> buttons;
-    buttons.append({ "Not now", PageCard::ButtonRole::Secondary, {} });
-    buttons.append({ "Restore tabs", PageCard::ButtonRole::Primary, AK::move(restore_tabs) });
-    window.show_page_card(BrowserWindow::PageCardSlot::RestoreSession, "Ladybird quit unexpectedly", question, AK::move(buttons));
+    buttons.append({ "Jetzt nicht", PageCard::ButtonRole::Secondary, {} });
+    buttons.append({ "Tabs wiederherstellen", PageCard::ButtonRole::Primary, AK::move(restore_tabs) });
+    window.show_page_card(BrowserWindow::PageCardSlot::RestoreSession, "Dumango Browser wurde unerwartet beendet", question, AK::move(buttons));
 }
 
 void Application::open_startup_tabs(BrowserWindow& window, Vector<URL::URL> const& urls)
@@ -2035,7 +2046,7 @@ void Application::update_feedback_buttons()
 void Application::open_file()
 {
     if (!m_active_window) {
-        auto filename = QFileDialog::getOpenFileUrl(nullptr, "Open file", QDir::homePath(), "All Files (*.*)");
+        auto filename = QFileDialog::getOpenFileUrl(nullptr, "Datei öffnen", QDir::homePath(), "Alle Dateien (*.*)");
         if (filename.isValid())
             new_window({ ak_url_from_qurl(filename) });
         return;
@@ -2167,11 +2178,11 @@ bool Application::confirm_stop_active_downloads(QWidget* parent)
 
     if (downloader.has_unresumable_downloads()) {
         QMessageBox dialog(parent ? parent : active_window_if_any());
-        dialog.setWindowTitle("Ladybird");
+        dialog.setWindowTitle("Dumango Browser");
         dialog.setIcon(QMessageBox::Warning);
-        dialog.setText("Downloads are still in progress.");
-        dialog.setInformativeText("Quitting will cancel downloads that cannot be resumed.");
-        auto* quit_button = dialog.addButton("Quit and Cancel Downloads", QMessageBox::DestructiveRole);
+        dialog.setText("Downloads laufen noch.");
+        dialog.setInformativeText("Beim Beenden werden Downloads abgebrochen, die nicht fortgesetzt werden können.");
+        auto* quit_button = dialog.addButton("Beenden und Downloads abbrechen", QMessageBox::DestructiveRole);
         dialog.addButton(QMessageBox::Cancel);
         dialog.setDefaultButton(QMessageBox::Cancel);
         dialog.exec();
@@ -2476,7 +2487,7 @@ void Application::open_navigation_in_new_window(Web::HTML::PreparedNavigationDes
 
 void Application::ask_user_for_download_path(u64 request_id, ByteString const& file) const
 {
-    auto* dialog = new QFileDialog(nullptr, "Select save location", QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
+    auto* dialog = new QFileDialog(nullptr, "Speicherort auswählen", QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setAcceptMode(QFileDialog::AcceptSave);
     dialog->selectFile(qstring_from_ak_string(file.view()));
@@ -2496,7 +2507,7 @@ static QMessageBox* create_message_box(QMessageBox::Icon icon, StringView text, 
 {
     auto* dialog = new QMessageBox(parent);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
-    dialog->setWindowTitle("Ladybird");
+    dialog->setWindowTitle("Dumango Browser");
     dialog->setIcon(icon);
     dialog->setTextFormat(Qt::PlainText);
     dialog->setText(qstring_from_ak_string(text));
@@ -2506,12 +2517,12 @@ static QMessageBox* create_message_box(QMessageBox::Icon icon, StringView text, 
 
 void Application::display_download_confirmation_dialog(StringView download_name, ByteString const& path) const
 {
-    auto message = MUST(String::formatted("{} saved to: {}", download_name, path));
+    auto message = MUST(String::formatted("{} gespeichert unter: {}", download_name, path));
 
     auto* dialog = create_message_box(QMessageBox::Information, message, active_window_if_any());
 
     auto* open_folder_button = dialog->addButton(QMessageBox::Open);
-    open_folder_button->setText("Open folder");
+    open_folder_button->setText("Ordner öffnen");
     QObject::connect(open_folder_button, &QAbstractButton::clicked, [path_url = QUrl::fromLocalFile(qstring_from_ak_string(LexicalPath { path }.dirname()))] {
         QDesktopServices::openUrl(path_url);
     });
@@ -2531,13 +2542,13 @@ void Application::display_update_check_result(WebView::UpdateCheckResult::Kind k
 
     switch (kind) {
     case WebView::UpdateCheckResult::Kind::UpToDate:
-        create_message_box(QMessageBox::Information, MUST(String::formatted("Ladybird {} is the newest version.", current_version)), active_window_if_any())->open();
+        create_message_box(QMessageBox::Information, MUST(String::formatted("Dumango Browser {} ist die neueste Version.", current_version)), active_window_if_any())->open();
         return;
     case WebView::UpdateCheckResult::Kind::DevelopmentBuild:
-        create_message_box(QMessageBox::Information, "Development builds of Ladybird do not check for updates."sv, active_window_if_any())->open();
+        create_message_box(QMessageBox::Information, "Entwicklungsversionen von Dumango Browser suchen nicht nach Updates."sv, active_window_if_any())->open();
         return;
     case WebView::UpdateCheckResult::Kind::Failed:
-        display_error_dialog("Ladybird could not check for updates. Check your internet connection, and try again."sv);
+        display_error_dialog("Dumango Browser konnte nicht nach Updates suchen. Prüfe deine Internetverbindung und versuche es erneut."sv);
         return;
     case WebView::UpdateCheckResult::Kind::UpdateAvailable:
         break;
@@ -2568,14 +2579,14 @@ void Application::display_update_check_result(WebView::UpdateCheckResult::Kind k
                             HubConnection::the().async_skip_update_version(version);
                     } });
 
-    auto text = qformatted("You have Ladybird {}.", current_version);
+    auto text = qformatted("Du hast Dumango Browser {}.", current_version);
     if (first_is_one_of(install_method, WebView::InstallMethod::DEB, WebView::InstallMethod::RPM, WebView::InstallMethod::Flatpak)) {
-        text = qformatted("You have Ladybird {}. Update it with your system's software updater.", current_version);
-        buttons.append({ "Remind me later", PageCard::ButtonRole::Primary, {} });
+        text = qformatted("Du hast Dumango Browser {}. Aktualisiere es mit der Softwareverwaltung deines Systems.", current_version);
+        buttons.append({ "Später erinnern", PageCard::ButtonRole::Primary, {} });
 #    if defined(LADYBIRD_HAS_SPARKLE)
     } else if (install_method == WebView::InstallMethod::MacOSApp) {
-        buttons.append({ "Remind me later", PageCard::ButtonRole::Secondary, {} });
-        buttons.append({ "Install update", PageCard::ButtonRole::Primary, [trigger] {
+        buttons.append({ "Später erinnern", PageCard::ButtonRole::Secondary, {} });
+        buttons.append({ "Update installieren", PageCard::ButtonRole::Primary, [trigger] {
                             auto* software_updater = Application::the().software_updater();
                             if (!software_updater)
                                 return;
@@ -2586,14 +2597,14 @@ void Application::display_update_check_result(WebView::UpdateCheckResult::Kind k
                         } });
 #    endif
     } else {
-        buttons.append({ "Remind me later", PageCard::ButtonRole::Secondary, {} });
-        buttons.append({ "View release", PageCard::ButtonRole::Primary, [url = WebView::release_page_url(*version)] {
+        buttons.append({ "Später erinnern", PageCard::ButtonRole::Secondary, {} });
+        buttons.append({ "Version ansehen", PageCard::ButtonRole::Primary, [url = WebView::release_page_url(*version)] {
                             if (auto release_page = URL::Parser::basic_parse(url); release_page.has_value())
                                 Application::the().open_url_in_new_tab(*release_page, Web::HTML::ActivateTab::Yes, {}, WebView::IsPrivate::No);
                         } });
     }
 
-    window->show_page_card(BrowserWindow::PageCardSlot::Update, qformatted("Ladybird {} is available", *version), text, move(buttons));
+    window->show_page_card(BrowserWindow::PageCardSlot::Update, qformatted("Dumango Browser {} ist verfügbar", *version), text, move(buttons));
 }
 #endif
 
@@ -2641,13 +2652,13 @@ void Application::offer_restart_after_update()
         return;
 
     Vector<PageCard::Button> buttons;
-    buttons.append({ "Not now", PageCard::ButtonRole::Secondary, {} });
+    buttons.append({ "Jetzt nicht", PageCard::ButtonRole::Secondary, {} });
     buttons.append({ "Restart", PageCard::ButtonRole::Primary, [] { Application::the().restart(); } });
     // A temporary profile is gone once Ladybird quits, and its windows and tabs with it. A session that could not be
     // saved, as when its database would not open, is gone as well.
     auto reopens = !m_profile_is_temporary && m_session_store && m_session_store->is_persistent();
-    auto text = reopens ? "Restart Ladybird to use the new version. Your windows and tabs will reopen, except private ones."_string : "Restart Ladybird to use the new version."_string;
-    window->show_page_card(BrowserWindow::PageCardSlot::Update, "Ladybird was updated", qstring_from_ak_string(text), move(buttons));
+    auto text = reopens ? "Starte Dumango Browser neu, um die neue Version zu verwenden. Deine Fenster und Tabs werden wieder geöffnet, private ausgenommen."_string : "Starte Dumango Browser neu, um die neue Version zu verwenden."_string;
+    window->show_page_card(BrowserWindow::PageCardSlot::Update, "Dumango Browser wurde aktualisiert", qstring_from_ak_string(text), move(buttons));
 }
 
 void Application::restart()
@@ -3098,7 +3109,7 @@ QMenuBar* Application::create_application_menu_bar(ForBrowserWindow for_browser_
     auto& application = ApplicationActions::the();
     auto* menu_bar = new QMenuBar();
 
-    auto* file_menu = menu_bar->addMenu("&File");
+    auto* file_menu = menu_bar->addMenu("&Datei");
     file_menu->addAction(new_tab_action());
     file_menu->addAction(new_window_action());
     file_menu->addAction(new_private_window_action());
@@ -3113,7 +3124,7 @@ QMenuBar* Application::create_application_menu_bar(ForBrowserWindow for_browser_
     file_menu->addSeparator();
     file_menu->addAction(quit_action());
 
-    auto* edit_menu = menu_bar->addMenu("&Edit");
+    auto* edit_menu = menu_bar->addMenu("&Bearbeiten");
     if (for_browser_window == ForBrowserWindow::Yes) {
         edit_menu->addAction(create_application_action(*menu_bar, application.undo_action(), IncludeActionIcon::No));
         edit_menu->addAction(create_application_action(*menu_bar, application.redo_action(), IncludeActionIcon::No));
@@ -3133,7 +3144,7 @@ QMenuBar* Application::create_application_menu_bar(ForBrowserWindow for_browser_
     }
     edit_menu->addAction(open_settings_action());
 
-    auto* view_menu = menu_bar->addMenu("&View");
+    auto* view_menu = menu_bar->addMenu("&Ansicht");
     if (for_browser_window == ForBrowserWindow::Yes) {
         view_menu->addAction(open_next_tab_action());
         view_menu->addAction(open_previous_tab_action());
@@ -3146,10 +3157,23 @@ QMenuBar* Application::create_application_menu_bar(ForBrowserWindow for_browser_
         view_menu->addAction(reload_action());
         view_menu->addAction(reload_bypassing_cache_action());
         view_menu->addAction(stop_action());
+        view_menu->addSeparator();
+
+        // NB: The tab holds the shortcut, so that it works with the menu bar hidden too. The menu only shows it.
+        auto* reader_view_action = view_menu->addAction("&Leseansicht\tStrg+Alt+R");
+        reader_view_action->setCheckable(true);
+        QObject::connect(reader_view_action, &QAction::triggered, view_menu, [] {
+            if (auto* tab = Application::the().active_tab(); tab && tab->is_loaded())
+                tab->view().toggle_reader_view();
+        });
+
         // The menu stops the load of the tab it was opened over, so it's only enabled while that tab is loading.
-        QObject::connect(view_menu, &QMenu::aboutToShow, view_menu, [] {
+        QObject::connect(view_menu, &QMenu::aboutToShow, view_menu, [reader_view_action] {
             auto* tab = Application::the().active_tab();
             Application::the().stop_action()->setEnabled(tab && tab->view().is_loading());
+            auto is_loaded = tab && tab->is_loaded();
+            reader_view_action->setChecked(is_loaded && tab->view().is_showing_reader_view());
+            reader_view_action->setEnabled(is_loaded && (tab->view().reader_view_available() || tab->view().is_showing_reader_view()));
         });
         view_menu->addSeparator();
 
@@ -3163,7 +3187,7 @@ QMenuBar* Application::create_application_menu_bar(ForBrowserWindow for_browser_
 
         // The translation menu is the active tab's, so it's filled in as it opens.
         if (Application::the().has_translator()) {
-            auto* translation_menu = view_menu->addMenu("&Translation");
+            auto* translation_menu = view_menu->addMenu("&Übersetzung");
             QObject::connect(translation_menu, &QMenu::aboutToShow, translation_menu, [translation_menu] {
                 if (auto* tab = Application::the().active_tab())
                     repopulate_application_menu(*translation_menu, tab->view().translation_menu());
@@ -3190,7 +3214,7 @@ QMenuBar* Application::create_application_menu_bar(ForBrowserWindow for_browser_
     } else {
         // NB: The Task Manager needs no browser window, so it can be opened while none is focused, such as right after
         //     it was closed.
-        auto* inspect_menu = menu_bar->addMenu("&Inspect");
+        auto* inspect_menu = menu_bar->addMenu("&Untersuchen");
         inspect_menu->addAction(create_application_action(*inspect_menu, *m_open_task_manager_action, IncludeActionIcon::No));
     }
     menu_bar->addMenu(help_menu());

@@ -174,6 +174,7 @@
 #include <LibWeb/HTML/HTMLMediaElement.h>
 #include <LibWeb/HTML/HTMLMetaElement.h>
 #include <LibWeb/HTML/HTMLObjectElement.h>
+#include <LibWeb/HTML/HTMLPictureElement.h>
 #include <LibWeb/HTML/HTMLScriptElement.h>
 #include <LibWeb/HTML/HTMLStyleElement.h>
 #include <LibWeb/HTML/HTMLTableCaptionElement.h>
@@ -239,6 +240,7 @@
 #include <LibWeb/NavigationTiming/PerformanceNavigationTiming.h>
 #include <LibWeb/Page/EventHandler.h>
 #include <LibWeb/Page/Page.h>
+#include <LibWeb/Page/ReaderView.h>
 #include <LibWeb/Page/RenderingStats.h>
 #include <LibWeb/Painting/BoxViews.h>
 #include <LibWeb/Painting/ChromeWidget.h>
@@ -1153,9 +1155,104 @@ void Document::visit_edges(Cell::Visitor& visitor)
     visitor.visit(m_ancestor_origins_list);
 }
 
+// Whether the reader view can show the page is told once it has loaded. It's found out in a task of its own, so the
+// load is not held up by it.
+void Document::report_reader_view_availability()
+{
+    HTML::queue_global_task(HTML::Task::Source::Unspecified, relevant_global_object(*this), GC::create_function(heap(), GC::captures(GC::Ref { *this }), [](auto& document) {
+        auto navigable = document->navigable();
+        if (!navigable || !navigable->is_traversable() || !navigable->active_document_is(*document))
+            return;
+        auto entry = navigable->active_session_history_entry();
+        if (!entry || !entry->document_state())
+            return;
+        auto is_web_page = document->url().scheme().is_one_of("http"sv, "https"sv, "file"sv);
+        auto available = is_web_page && is_probably_readerable(*document);
+        document->page().client().page_did_change_reader_view_availability(entry->document_state()->cross_process_id(), available);
+    }));
+}
+
 bool Document::content_blocking_enabled() const
 {
     return page().content_blocking_enabled_for_url(relevant_settings_object().top_level_creation_url);
+}
+
+namespace {
+
+struct EmbeddedContentSource {
+    Utf16String value;
+    ContentBlocker::ResourceType type;
+};
+
+}
+
+// The URL that an element which embeds content fetches, as written in its attribute, or nothing where the element
+// does not fetch its content from a single URL that the attribute names.
+static Optional<EmbeddedContentSource> embedded_content_source_of(DOM::Element& element)
+{
+    auto source_from = [&](Utf16FlyString const& name, ContentBlocker::ResourceType type) -> Optional<EmbeddedContentSource> {
+        auto value = element.get_attribute(name);
+        if (!value.has_value() || value->is_empty())
+            return {};
+        return EmbeddedContentSource { value.release_value(), type };
+    };
+
+    if (is<HTML::HTMLIFrameElement>(element)) {
+        if (element.has_attribute(HTML::AttributeNames::srcdoc))
+            return {};
+        return source_from(HTML::AttributeNames::src, ContentBlocker::ResourceType::Subdocument);
+    }
+
+    if (is<HTML::HTMLImageElement>(element)) {
+        // NB: With a source set, the image that loads is not necessarily the one that src names.
+        if (element.has_attribute(HTML::AttributeNames::srcset))
+            return {};
+        if (auto const* parent = element.parent(); parent && is<HTML::HTMLPictureElement>(*parent))
+            return {};
+        return source_from(HTML::AttributeNames::src, ContentBlocker::ResourceType::Image);
+    }
+
+    if (is<HTML::HTMLEmbedElement>(element))
+        return source_from(HTML::AttributeNames::src, ContentBlocker::ResourceType::Object);
+
+    if (is<HTML::HTMLObjectElement>(element))
+        return source_from(HTML::AttributeNames::data, ContentBlocker::ResourceType::Object);
+
+    return {};
+}
+
+static void append_css_string_escaped(Utf16StringBuilder& builder, Utf16View value)
+{
+    for (auto code_point : value) {
+        if (code_point == '"' || code_point == '\\') {
+            builder.append_code_point('\\');
+            builder.append_code_point(code_point);
+        } else if (code_point < 0x20 || code_point == 0x7f) {
+            // NB: The space ends the escape, so that a digit after it is not read as part of it.
+            builder.append_ascii(MUST(String::formatted("\\{:x} ", code_point)));
+        } else {
+            builder.append_code_point(code_point);
+        }
+    }
+}
+
+// NB: The same URL can be blocked for one kind of element and not for another, and each kind gets its own rule, so a
+//     source is checked once per element name rather than once per URL.
+static Utf16FlyString embedded_content_source_key(DOM::Element const& element, EmbeddedContentSource const& source)
+{
+    Utf16StringBuilder builder;
+    builder.append(element.local_name().to_utf16_string());
+    builder.append_ascii(' ');
+    builder.append(source.value.utf16_view());
+    return Utf16FlyString::from_utf16(builder.view());
+}
+
+static bool embedded_content_source_is_blocked(Document const& document, EmbeddedContentSource const& source)
+{
+    auto url = document.encoding_parse_url(source.value.utf16_view());
+    if (!url.has_value() || !url->scheme().is_one_of("http"sv, "https"sv))
+        return false;
+    return ContentBlocker::the().is_filtered(*url, document.fallback_base_url(), source.type);
 }
 
 Utf16String const& Document::content_blocker_style_sheet()
@@ -1169,6 +1266,12 @@ Utf16String const& Document::content_blocker_style_sheet()
     if (!m_content_blocker_style_sheet.has_value()) {
         m_content_blocker_style_sheet_checked_classes.clear();
         m_content_blocker_style_sheet_checked_ids.clear();
+        m_content_blocker_style_sheet_checked_sources.clear();
+
+        // A blocked request leaves the element that made it in the layout, with whatever size the page gave it, which
+        // leaves a gap where the content would have been. An element whose source is blocked is hidden instead.
+        Utf16StringBuilder blocked_content_rules;
+        bool has_network_rules = ContentBlocker::the().has_rules();
 
         Vector<Utf16FlyString> classes;
         Vector<Utf16FlyString> ids;
@@ -1187,10 +1290,41 @@ Utf16String const& Document::content_blocker_style_sheet()
                     classes.append(class_name);
             }
 
+            if (!has_network_rules)
+                return TraversalDecision::Continue;
+
+            auto source = embedded_content_source_of(*element);
+            if (!source.has_value())
+                return TraversalDecision::Continue;
+
+            if (m_content_blocker_style_sheet_checked_sources.set(embedded_content_source_key(*element, *source)) != AK::HashSetResult::InsertedNewEntry)
+                return TraversalDecision::Continue;
+
+            if (!embedded_content_source_is_blocked(*this, *source))
+                return TraversalDecision::Continue;
+
+            auto const& local_name = element->local_name();
+            blocked_content_rules.append(local_name.to_utf16_string());
+            blocked_content_rules.append_ascii(is<HTML::HTMLObjectElement>(*element) ? "[data=\""sv : "[src=\""sv);
+            append_css_string_escaped(blocked_content_rules, source->value.utf16_view());
+            // NB: These are the conditions under which the source above is the one that loads.
+            blocked_content_rules.append_ascii(is<HTML::HTMLIFrameElement>(*element) ? "\"]:not([srcdoc]) { display: none !important }\n"sv
+                    : is<HTML::HTMLImageElement>(*element)                           ? "\"]:not([srcset]) { display: none !important }\n"sv
+                                                                                     : "\"] { display: none !important }\n"sv);
             return TraversalDecision::Continue;
         });
 
-        m_content_blocker_style_sheet = ContentBlocker::the().cosmetic_style_sheet_for_url(fallback_base_url(), classes, ids);
+        auto cosmetic_style_sheet = ContentBlocker::the().cosmetic_style_sheet_for_url(fallback_base_url(), classes, ids);
+        if (blocked_content_rules.is_empty()) {
+            m_content_blocker_style_sheet = move(cosmetic_style_sheet);
+        } else {
+            Utf16StringBuilder combined;
+            combined.append(cosmetic_style_sheet.utf16_view());
+            if (!cosmetic_style_sheet.is_empty())
+                combined.append_ascii('\n');
+            combined.append(blocked_content_rules.view());
+            m_content_blocker_style_sheet = combined.to_string();
+        }
     }
 
     return m_content_blocker_style_sheet.value();
@@ -1201,6 +1335,26 @@ void Document::invalidate_content_blocker_style_sheet()
     m_content_blocker_style_sheet.clear();
     m_content_blocker_style_sheet_checked_classes.clear();
     m_content_blocker_style_sheet_checked_ids.clear();
+    m_content_blocker_style_sheet_checked_sources.clear();
+}
+
+bool Document::content_blocker_style_sheet_may_need_refresh_for_embedded_content(DOM::Element& element)
+{
+    if (is_decoded_svg() || !m_content_blocker_style_sheet.has_value() || !ContentBlocker::the().has_rules())
+        return false;
+
+    auto source = embedded_content_source_of(element);
+    if (!source.has_value())
+        return false;
+
+    if (!content_blocking_enabled())
+        return false;
+
+    // NB: A source is asked about once, which keeps a page that adds many elements for the same URL from asking again.
+    if (m_content_blocker_style_sheet_checked_sources.set(embedded_content_source_key(element, *source)) != AK::HashSetResult::InsertedNewEntry)
+        return false;
+
+    return embedded_content_source_is_blocked(*this, *source);
 }
 
 bool Document::content_blocker_style_sheet_may_need_refresh_for_class_or_id(Utf16FlyString const* id, ReadonlySpan<Utf16FlyString> class_names)
@@ -5023,6 +5177,7 @@ void Document::update_readiness(HTML::DocumentReadyState readiness_value)
             if (!is_decoded_svg()) {
                 HTML::HTMLLinkElement::load_fallback_favicon_if_needed(*this);
                 navigable->page().client().page_did_finish_loading(navigable->id(), id());
+                report_reader_view_availability();
             }
         } else {
             m_needs_to_call_page_did_load = true;

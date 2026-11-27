@@ -302,3 +302,39 @@ TEST_CASE(get_all_items_returns_every_pair_persisted)
     auto jar = TRY_OR_FAIL(WebView::StorageJar::create(*database));
     get_all_items_returns_every_pair_in(*jar);
 }
+
+static void check_removing_items_for_a_site(WebView::StorageJar& jar)
+{
+    using WebView::StorageEndpointType;
+    jar.set_item(StorageEndpointType::LocalStorage, "https://example.com"_string, "a"_utf16, "1"_utf16);
+    jar.set_item(StorageEndpointType::LocalStorage, "https://www.example.com"_string, "b"_utf16, "2"_utf16);
+    jar.set_item(StorageEndpointType::SessionStorage, "http://shop.example.com:8080"_string, "c"_utf16, "3"_utf16);
+    // Another site, and one whose name only ends like the site's.
+    jar.set_item(StorageEndpointType::LocalStorage, "https://example.org"_string, "d"_utf16, "4"_utf16);
+    jar.set_item(StorageEndpointType::LocalStorage, "https://notexample.com"_string, "e"_utf16, "5"_utf16);
+
+    EXPECT_EQ(jar.remove_items_for_site("example.com"sv), 3uz);
+
+    EXPECT(!jar.get_item(StorageEndpointType::LocalStorage, "https://example.com"_string, "a"_utf16).has_value());
+    EXPECT(!jar.get_item(StorageEndpointType::LocalStorage, "https://www.example.com"_string, "b"_utf16).has_value());
+    EXPECT(!jar.get_item(StorageEndpointType::SessionStorage, "http://shop.example.com:8080"_string, "c"_utf16).has_value());
+    EXPECT_EQ(jar.get_item(StorageEndpointType::LocalStorage, "https://example.org"_string, "d"_utf16), "4"_utf16);
+    EXPECT_EQ(jar.get_item(StorageEndpointType::LocalStorage, "https://notexample.com"_string, "e"_utf16), "5"_utf16);
+
+    // Nothing is left to remove.
+    EXPECT_EQ(jar.remove_items_for_site("example.com"sv), 0uz);
+}
+
+TEST_CASE(removing_items_for_a_site_clears_its_origins_in_memory)
+{
+    auto jar = WebView::StorageJar::create();
+    check_removing_items_for_a_site(*jar);
+}
+
+TEST_CASE(removing_items_for_a_site_clears_its_origins_on_disk)
+{
+    auto database = MUST(Database::Database::create_memory_backed());
+    MUST(WebView::StorageJar::migrate_schema(*database));
+    auto jar = MUST(WebView::StorageJar::create(*database));
+    check_removing_items_for_a_site(*jar);
+}

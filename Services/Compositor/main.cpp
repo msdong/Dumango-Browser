@@ -50,7 +50,9 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
     args_parser.add_option(enable_test_mode, "Enable test mode", "test-mode");
     args_parser.add_option(platform_features, "The platform features the Browser decided this process may use", "platform-features", 0, "feature,...");
     args_parser.add_option(force_fontconfig, "Force using fontconfig for font loading", "force-fontconfig");
+#ifdef LADYBIRD_ALLOW_SANDBOX_DISABLE
     args_parser.add_option(disable_sandbox, "Disable process sandboxing", "disable-sandbox");
+#endif
     args_parser.add_option(gpu_device, "The GPU to paint on, as the presentation identifies it", "gpu-device", 0, "identity");
     StringView drm_format_modifiers;
     args_parser.add_option(drm_format_modifiers, "The DRM format modifiers the presentation can import from that GPU", "drm-format-modifiers", 0, "hex,...");

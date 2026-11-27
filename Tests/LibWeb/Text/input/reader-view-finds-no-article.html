@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<script src="./include.js"></script>
+<body>
+    <nav><a href="/a">Eins</a> <a href="/b">Zwei</a> <a href="/c">Drei</a></nav>
+    <ul>
+        <li><a href="/1">Ein Link zu einem Artikel</a></li>
+        <li><a href="/2">Noch ein Link zu einem anderen Artikel</a></li>
+        <li><a href="/3">Und ein dritter Link</a></li>
+    </ul>
+    <p>Kurzer Text.</p>
+</body>
+<script>
+    test(() => {
+        println(`article: ${internals.readerArticle()}`);
+    });
+</script>

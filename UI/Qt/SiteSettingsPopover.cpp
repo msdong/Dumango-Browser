@@ -72,11 +72,11 @@ static QString autoplay_policy_name(Web::HTML::AutoplayPolicy policy)
 {
     switch (policy) {
     case Web::HTML::AutoplayPolicy::AllowAudioAndVideo:
-        return QStringLiteral("Allow");
+        return QStringLiteral("Erlauben");
     case Web::HTML::AutoplayPolicy::BlockAudio:
-        return QStringLiteral("Block audio");
+        return QStringLiteral("Ton blockieren");
     case Web::HTML::AutoplayPolicy::BlockAudioAndVideo:
-        return QStringLiteral("Block");
+        return QStringLiteral("Blockieren");
     }
     VERIFY_NOT_REACHED();
 }
@@ -85,11 +85,11 @@ static QString permission_label(Web::Permissions::PermissionName name)
 {
     switch (name) {
     case Web::Permissions::PermissionName::Geolocation:
-        return QStringLiteral("Location");
+        return QStringLiteral("Standort");
     case Web::Permissions::PermissionName::Microphone:
-        return QStringLiteral("Microphone");
+        return QStringLiteral("Mikrofon");
     case Web::Permissions::PermissionName::Notifications:
-        return QStringLiteral("Notifications");
+        return QStringLiteral("Benachrichtigungen");
     }
     VERIFY_NOT_REACHED();
 }
@@ -111,14 +111,14 @@ static ChromeIcon permission_icon(Web::Permissions::PermissionName name)
 static QString permission_decision_name(Optional<WebView::PermissionDecision> decision)
 {
     if (!decision.has_value())
-        return QStringLiteral("Ask");
+        return QStringLiteral("Fragen");
     switch (*decision) {
     case WebView::PermissionDecision::Allow:
-        return QStringLiteral("Allow");
+        return QStringLiteral("Erlauben");
     case WebView::PermissionDecision::AllowOnce:
-        return QStringLiteral("Allow this time");
+        return QStringLiteral("Dieses Mal erlauben");
     case WebView::PermissionDecision::Block:
-        return QStringLiteral("Block");
+        return QStringLiteral("Blockieren");
     }
     VERIFY_NOT_REACHED();
 }
@@ -140,7 +140,7 @@ SiteSettingsPopover::SiteSettingsPopover(QWidget* parent, WebView::Settings& set
     , WebView::SettingsObserver(settings)
     , m_settings(settings)
 {
-    setAccessibleName("Site settings");
+    setAccessibleName("Website-Einstellungen");
     card().setObjectName("LadybirdSiteSettingsPopover");
     card().setFixedWidth(POPOVER_WIDTH);
 
@@ -229,11 +229,11 @@ SiteSettingsPopover::SiteSettingsPopover(QWidget* parent, WebView::Settings& set
     force_dark_row->setSpacing(10);
     m_force_dark_icon = create_icon(*m_site_page);
     force_dark_row->addWidget(m_force_dark_icon);
-    auto* force_dark_label = new QLabel("Force dark mode", m_site_page);
+    auto* force_dark_label = new QLabel("Dunkelmodus erzwingen", m_site_page);
     force_dark_label->setFixedHeight(ROW_HEIGHT);
     force_dark_row->addWidget(force_dark_label, 1);
     m_force_dark_switch = new PopoverSwitch(m_site_page);
-    m_force_dark_switch->setAccessibleName("Force dark mode on this site");
+    m_force_dark_switch->setAccessibleName("Dunkelmodus für diese Website erzwingen");
     QObject::connect(m_force_dark_switch, &QCheckBox::toggled, this, [this](bool enabled) {
         if (!m_is_private && !m_host.is_empty())
             m_settings.set_force_dark_for_host(m_host, enabled);
@@ -247,11 +247,11 @@ SiteSettingsPopover::SiteSettingsPopover(QWidget* parent, WebView::Settings& set
     blocking_row->setSpacing(10);
     m_content_blocking_icon = create_icon(*m_site_page);
     blocking_row->addWidget(m_content_blocking_icon);
-    auto* blocking_label = new QLabel("Content blocking", m_site_page);
+    auto* blocking_label = new QLabel("Inhaltsblocker", m_site_page);
     blocking_label->setFixedHeight(ROW_HEIGHT);
     blocking_row->addWidget(blocking_label, 1);
     m_content_blocking_switch = new PopoverSwitch(m_site_page);
-    m_content_blocking_switch->setAccessibleName("Content blocking on this site");
+    m_content_blocking_switch->setAccessibleName("Inhaltsblocker für diese Website");
     QObject::connect(m_content_blocking_switch, &QCheckBox::toggled, this, [this](bool enabled) {
         if (on_content_blocking_toggle)
             on_content_blocking_toggle(enabled);
@@ -261,7 +261,7 @@ SiteSettingsPopover::SiteSettingsPopover(QWidget* parent, WebView::Settings& set
 
     m_blocked_row = new QPushButton(m_site_page);
     m_blocked_row->setObjectName("LadybirdPopoverRow");
-    m_blocked_row->setAccessibleName("Blocked on this page");
+    m_blocked_row->setAccessibleName("Auf dieser Seite blockiert");
     m_blocked_row->setFixedHeight(ROW_HEIGHT);
     m_blocked_row->setAttribute(Qt::WA_LayoutUsesWidgetRect);
     auto* blocked_row_layout = new QHBoxLayout(m_blocked_row);
@@ -269,7 +269,7 @@ SiteSettingsPopover::SiteSettingsPopover(QWidget* parent, WebView::Settings& set
     blocked_row_layout->setSpacing(10);
     // NB: A box layout puts no spacing after a spacer, so this spacer covers the icon and its spacing in the rows above.
     blocked_row_layout->addSpacing(26);
-    auto* blocked_label = new QLabel("Blocked on this page", m_blocked_row);
+    auto* blocked_label = new QLabel("Auf dieser Seite blockiert", m_blocked_row);
     blocked_label->setAttribute(Qt::WA_TransparentForMouseEvents);
     blocked_row_layout->addWidget(blocked_label, 1);
     m_blocked_count = new QLabel(m_blocked_row);
@@ -285,10 +285,30 @@ SiteSettingsPopover::SiteSettingsPopover(QWidget* parent, WebView::Settings& set
 
     add_separator(*m_site_page, *layout, 6, 2);
 
-    auto* links = new QHBoxLayout;
+    // NB: The links are stacked, as their German names don't fit side by side into the popover's width.
+    auto* links = new QVBoxLayout;
     links->setContentsMargins(4, 0, 4, 0);
+    links->setSpacing(0);
+    auto add_link_row = [&](QPushButton& link) {
+        auto* row = new QHBoxLayout;
+        row->setContentsMargins(0, 0, 0, 0);
+        row->addWidget(&link);
+        row->addStretch(1);
+        links->addLayout(row);
+    };
+
+    // What the site stored, cookies included, is deleted for all of its pages, after the user confirms it.
+    m_delete_site_data_link = create_link(*m_site_page, "Website-Daten löschen…");
+    m_delete_site_data_link->setAccessibleName("Cookies und gespeicherte Daten dieser Website löschen");
+    QObject::connect(m_delete_site_data_link, &QPushButton::clicked, this, [this] {
+        close();
+        if (on_delete_site_data)
+            on_delete_site_data();
+    });
+    add_link_row(*m_delete_site_data_link);
+
     // What can be set for the site is reset to the defaults.
-    m_reset_permissions_link = create_link(*m_site_page, "Reset permissions");
+    m_reset_permissions_link = create_link(*m_site_page, "Berechtigungen zurücksetzen");
     QObject::connect(m_reset_permissions_link, &QPushButton::clicked, this, [this] {
         m_settings.remove_autoplay_site_filter(m_origin);
         if (!m_is_private)
@@ -297,15 +317,14 @@ SiteSettingsPopover::SiteSettingsPopover(QWidget* parent, WebView::Settings& set
         if (on_reset_permissions)
             on_reset_permissions();
     });
-    links->addWidget(m_reset_permissions_link);
-    links->addStretch(1);
-    auto* site_settings_link = create_link(*m_site_page, "All site settings");
+    add_link_row(*m_reset_permissions_link);
+    auto* site_settings_link = create_link(*m_site_page, "Alle Website-Einstellungen");
     QObject::connect(site_settings_link, &QPushButton::clicked, this, [this] {
         close();
         if (on_open_all_site_settings)
             on_open_all_site_settings();
     });
-    links->addWidget(site_settings_link);
+    add_link_row(*site_settings_link);
     layout->addLayout(links);
     pages->addWidget(m_site_page);
 
@@ -320,12 +339,12 @@ SiteSettingsPopover::SiteSettingsPopover(QWidget* parent, WebView::Settings& set
     blocked_heading->setSpacing(4);
     m_back_button = new QToolButton(m_blocked_page);
     m_back_button->setObjectName("LadybirdPopoverIconButton");
-    m_back_button->setAccessibleName("Back to site settings");
+    m_back_button->setAccessibleName("Zurück zu den Website-Einstellungen");
     m_back_button->setFixedSize(28, 28);
     m_back_button->setIconSize({ 14, 14 });
     QObject::connect(m_back_button, &QToolButton::clicked, this, [this] { show_blocked_resources(false); });
     blocked_heading->addWidget(m_back_button);
-    auto* blocked_title = new QLabel("Blocked on this page", m_blocked_page);
+    auto* blocked_title = new QLabel("Auf dieser Seite blockiert", m_blocked_page);
     blocked_title->setObjectName("LadybirdSiteSettingsHost");
     blocked_title->setFixedHeight(32);
     blocked_heading->addWidget(blocked_title, 1);
@@ -346,7 +365,7 @@ SiteSettingsPopover::SiteSettingsPopover(QWidget* parent, WebView::Settings& set
 
     auto* blocked_links = new QHBoxLayout;
     blocked_links->setContentsMargins(4, 2, 4, 0);
-    auto* report_link = create_link(*m_blocked_page, "Report a broken site");
+    auto* report_link = create_link(*m_blocked_page, "Fehlerhafte Website melden");
     QObject::connect(report_link, &QPushButton::clicked, this, [this] {
         close();
         if (on_report_broken_site)
@@ -354,7 +373,7 @@ SiteSettingsPopover::SiteSettingsPopover(QWidget* parent, WebView::Settings& set
     });
     blocked_links->addWidget(report_link);
     blocked_links->addStretch(1);
-    auto* filter_lists_link = create_link(*m_blocked_page, "Filter lists");
+    auto* filter_lists_link = create_link(*m_blocked_page, "Filterlisten");
     QObject::connect(filter_lists_link, &QPushButton::clicked, this, [this] {
         close();
         if (on_open_filter_lists)
@@ -398,7 +417,7 @@ SiteSettingsPopover::SiteSettingsPopover(QWidget* parent, WebView::Settings& set
     auto* no_site_links = new QHBoxLayout;
     no_site_links->setContentsMargins(4, 0, 4, 0);
     no_site_links->addStretch(1);
-    auto* no_site_settings_link = create_link(*m_no_site_page, "All site settings");
+    auto* no_site_settings_link = create_link(*m_no_site_page, "Alle Website-Einstellungen");
     QObject::connect(no_site_settings_link, &QPushButton::clicked, this, [this] {
         close();
         if (on_open_all_site_settings)
@@ -420,7 +439,7 @@ void SiteSettingsPopover::set_site(Site site)
     content_settings_changed();
     m_host_label->setText(qstring_from_ak_string(site.origin.host().serialize()));
     // A secure connection is the norm, so only an insecure one is mentioned.
-    m_security_label->setText("Connection is not secure");
+    m_security_label->setText("Verbindung ist nicht sicher");
     m_security_label->setVisible(site.origin.scheme() != "https"sv);
 
     m_favicon->setPixmap(heading_favicon_pixmap(site.favicon, devicePixelRatioF()));
@@ -491,12 +510,12 @@ void SiteSettingsPopover::set_permissions(Vector<WebView::SitePermissionRow> con
                 actions.append(action);
                 choices.append(choice);
             };
-            add_choice("Allow", WebView::PermissionDecision::Allow);
+            add_choice("Erlauben", WebView::PermissionDecision::Allow);
             // A one-time grant can be kept while it lasts, but not given from here.
             if (one_time_grant_is_live)
-                add_choice("Allow this time", WebView::PermissionDecision::AllowOnce);
-            add_choice("Ask", {});
-            add_choice("Block", WebView::PermissionDecision::Block);
+                add_choice("Dieses Mal erlauben", WebView::PermissionDecision::AllowOnce);
+            add_choice("Fragen", {});
+            add_choice("Blockieren", WebView::PermissionDecision::Block);
             auto* chosen = menu.exec(button->mapToGlobal(QPoint(0, button->height())));
             if (auto index = actions.find_first_index(chosen); index.has_value() && on_permission_change)
                 on_permission_change(name, choices[*index]);
@@ -519,9 +538,12 @@ void SiteSettingsPopover::set_content_blocking(WebView::ContentBlockingSnapshot 
     m_content_blocking_switch->setEnabled(blocking.can_toggle());
 
     // What was blocked is only listed while content blocking is on.
-    auto count = qformatted("{}", blocking.blocked_resources.size());
+    // NB: The count is of requests, like the one on the site settings button. The list names the hosts they went to,
+    //     each once, so it is shorter whenever a host was asked more than once.
+    auto request_count = max<size_t>(blocking.blocked_request_count, blocking.blocked_resources.size());
+    auto count = qformatted("{}", request_count);
     m_blocked_count->setText(count);
-    m_blocked_page_count->setText(count);
+    m_blocked_page_count->setText(request_count == 1 ? QStringLiteral("1 Anfrage") : qformatted("{} Anfragen", request_count));
     m_blocked_row->setVisible(blocking.enabled());
     if (!blocking.enabled())
         show_blocked_resources(false);
@@ -531,7 +553,7 @@ void SiteSettingsPopover::set_content_blocking(WebView::ContentBlockingSnapshot 
         delete item;
     }
     if (blocking.blocked_resources.is_empty()) {
-        auto* empty = new QLabel("Nothing has been blocked on this page.", m_blocked_page);
+        auto* empty = new QLabel("Auf dieser Seite wurde nichts blockiert.", m_blocked_page);
         empty->setObjectName("LadybirdSiteSettingsDetail");
         empty->setFixedHeight(BLOCKED_RESOURCE_ROW_HEIGHT);
         m_blocked_list->addWidget(empty);

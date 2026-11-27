@@ -80,6 +80,7 @@ enum class ActionID {
     OpenSettingsPage,
     ToggleDevTools,
     ViewSource,
+    ReaderView,
     InspectElement,
 
     OpenInNewTab,

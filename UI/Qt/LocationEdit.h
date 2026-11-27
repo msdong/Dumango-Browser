@@ -54,12 +54,17 @@ public:
     void animate_trailing_action_change(TrailingActionMotion, Function<void()> const& change);
     // The knobs of the site settings icon slide past each other while the given popover is open.
     void follow_site_settings_popover(QWidget&);
+    // How many requests the content blocker stopped on the page, shown on the site settings button.
+    void set_blocked_request_count(u32);
     // The bookmark star and the translate button look pressed while the given popover or menu is open.
     void follow_bookmark_popover(QWidget&);
     void follow_translation_menu(QWidget&);
     void set_zoom_action(QAction*);
     // The translate button stands in the field, before the bookmark star, while the page can be translated.
     void set_translate_action(QAction*);
+    // Shows the reader view's button where the page has an article, highlighted while the reader view shows it.
+    void set_reader_view_state(bool available, bool active);
+    Function<void()> on_reader_view_requested;
     QWidget& translate_button() const;
     // Shows, while the page uses the user's location or microphone, a chip that says so.
     void set_location_in_use(bool);
@@ -120,6 +125,8 @@ private:
     void update_trailing_item_positions();
     void update_chrome_style();
     void update_location_icon();
+    void update_blocked_requests_badge();
+    void update_reader_view_button();
     void update_editing_icon();
     void update_zoom_indicator();
     void update_translate_button();
@@ -143,6 +150,8 @@ private:
     WebView::Omnibox m_omnibox;
     Autocomplete* m_autocomplete { nullptr };
     QToolButton* m_leading_icon_button { nullptr };
+    QLabel* m_blocked_requests_badge { nullptr };
+    u32 m_blocked_request_count { 0 };
     bool m_shows_site_settings_button { false };
     bool m_shows_editing_icon { false };
     QPointer<QWidget> m_site_settings_popover;
@@ -150,6 +159,9 @@ private:
     qreal m_site_settings_knob_travel { 0 };
     QToolButton* m_trailing_action_button { nullptr };
     QToolButton* m_translate_button { nullptr };
+    QToolButton* m_reader_view_button { nullptr };
+    bool m_reader_view_available { false };
+    bool m_reader_view_active { false };
     QAction* m_translate_action { nullptr };
     QGraphicsOpacityEffect* m_translate_opacity { nullptr };
     QVariantAnimation* m_translate_pulse { nullptr };

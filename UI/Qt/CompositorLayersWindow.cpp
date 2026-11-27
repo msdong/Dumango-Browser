@@ -122,7 +122,7 @@ QString nodes_of_layer_with_elements(Compositing::CompositorLayerDescription con
     QStringList lines;
     for (auto const& node : layer.nodes) {
         auto element = qstring_from_ak_string(node.element);
-        lines.append(QString("%1: %2").arg(name_of_node(node), element.isEmpty() ? "no live element" : element));
+        lines.append(QString("%1: %2").arg(name_of_node(node), element.isEmpty() ? "kein lebendes Element" : element));
     }
     return lines.join('\n');
 }
@@ -138,19 +138,19 @@ CompositorLayersWindow::CompositorLayersWindow(Source source)
     : QDialog(nullptr, Qt::Tool)
     , m_source(AK::move(source))
 {
-    setWindowTitle("Compositor Layers");
+    setWindowTitle("Compositor-Ebenen");
     resize(720, 560);
 
-    m_pick_button = new QPushButton("Pick on Page", this);
+    m_pick_button = new QPushButton("Auf der Seite wählen", this);
     m_pick_button->setCheckable(true);
-    m_pick_button->setToolTip("Click a layer on the page to select it: the smallest layer shown under the pointer. Escape cancels.");
-    m_show_only_selected_button = new QPushButton("Show Only Selected", this);
-    m_show_only_selected_button->setToolTip("Uncheck every layer but the selected ones.");
+    m_pick_button->setToolTip("Klicke auf eine Ebene der Seite, um sie auszuwählen: die kleinste Ebene unter dem Zeiger. Esc bricht ab.");
+    m_show_only_selected_button = new QPushButton("Nur Ausgewählte anzeigen", this);
+    m_show_only_selected_button->setToolTip("Alle Ebenen außer den ausgewählten abwählen.");
     m_show_only_selected_button->setEnabled(false);
-    m_show_all_button = new QPushButton("Show All", this);
-    m_show_all_button->setToolTip("Check every layer.");
-    m_reset_button = new QPushButton("Reset Raster Counts", this);
-    m_reset_button->setToolTip("Count the tiles rastered from now on.");
+    m_show_all_button = new QPushButton("Alle anzeigen", this);
+    m_show_all_button->setToolTip("Alle Ebenen auswählen.");
+    m_reset_button = new QPushButton("Rasterzähler zurücksetzen", this);
+    m_reset_button->setToolTip("Ab jetzt gerasterte Kacheln zählen.");
     auto* buttons = new QHBoxLayout;
     buttons->addWidget(m_pick_button);
     buttons->addWidget(m_show_only_selected_button);
@@ -434,7 +434,7 @@ void CompositorLayersWindow::refresh()
 
     m_shown_description = AK::move(description);
     if (!m_shown_description.has_value()) {
-        m_summary_of_last_frame->setText("The active tab has presented no frame since the layers were shown.");
+        m_summary_of_last_frame->setText("Der aktive Tab hat seit dem Einblenden der Ebenen kein Bild dargestellt.");
         m_summary_since_reset->clear();
         m_tile_highlight_legend->clear();
     } else {
@@ -445,7 +445,7 @@ void CompositorLayersWindow::refresh()
             auto color = QColor::fromRgb(highlight.rgb).name();
             tile_highlight_legend_entries.append(QString("<span style=\"color: %1\">&#9632;</span> %2").arg(color, qstring_from_ak_string(highlight.raster_cause).toHtmlEscaped()));
         }
-        m_tile_highlight_legend->setText("Tiles rastered are highlighted by why: " + tile_highlight_legend_entries.join("&nbsp;&nbsp; "));
+        m_tile_highlight_legend->setText("Gerasterte Kacheln sind nach Grund markiert: " + tile_highlight_legend_entries.join("&nbsp;&nbsp; "));
     }
 
     // The row of a layer that left the stack went with the selection.
@@ -469,7 +469,7 @@ void CompositorLayersWindow::show_details_of_selected_layer()
     auto const* item = current_item && current_item->isSelected() ? current_item : (selected_items.isEmpty() ? nullptr : selected_items.first());
     auto const* layer = item ? shown_layer_with_id(item->data(Layer, LayerIDRole).toULongLong()) : nullptr;
     if (!layer) {
-        lines.append("Select layers, or pick one on the page, to see their tiles and the elements that made them. Cmd-click or Shift-click selects more than one.");
+        lines.append("Wähle Ebenen aus oder klicke eine auf der Seite an, um ihre Kacheln und die erzeugenden Elemente zu sehen. Mit Cmd- oder Umschalt-Klick wählst du mehrere aus.");
         if (!notes.isEmpty()) {
             lines.append(QString {});
             lines.append(notes);
@@ -479,18 +479,18 @@ void CompositorLayersWindow::show_details_of_selected_layer()
             lines.append(QString("%1 layers selected; this one was clicked last:").arg(selected_items.size()));
         lines.append(qstring_from_ak_string(layer->name));
         if (!layer->nodes.is_empty()) {
-            lines.append("Nodes its name mentions:");
+            lines.append("In ihrem Namen genannte Knoten:");
             for (auto const& line : nodes_of_layer_with_elements(*layer).split('\n'))
                 lines.append("  " + line);
         }
         lines.append("Holds: " + qstring_from_ak_string(layer->details));
         auto raster_causes = qstring_from_ak_string(layer->raster_causes_since_reset);
-        lines.append(QString("Tiles rastered since reset: %1%2").arg(layer->tiles_rastered_since_reset).arg(raster_causes.isEmpty() ? QString {} : QString(" (%1)").arg(raster_causes)));
+        lines.append(QString("Seit dem Zurücksetzen gerasterte Kacheln: %1%2").arg(layer->tiles_rastered_since_reset).arg(raster_causes.isEmpty() ? QString {} : QString(" (%1)").arg(raster_causes)));
         auto rect = layer->visible_rect_in_viewport;
         if (rect.is_empty())
-            lines.append("Not shown in the viewport");
+            lines.append("Nicht im sichtbaren Bereich");
         else
-            lines.append(QString("Shown at %1,%2 %3x%4 in device pixels").arg(rect.x()).arg(rect.y()).arg(rect.width()).arg(rect.height()));
+            lines.append(QString("Angezeigt bei %1,%2 %3x%4 in Gerätepixeln").arg(rect.x()).arg(rect.y()).arg(rect.width()).arg(rect.height()));
         QStringList notes_of_layer;
         for (auto const& note : notes) {
             auto mentions_node_of_layer = any_of(layer->nodes, [&](auto const& node) { return note_mentions_node(note, name_of_node(node)); });
@@ -498,7 +498,7 @@ void CompositorLayersWindow::show_details_of_selected_layer()
                 notes_of_layer.append("  " + note);
         }
         if (!notes_of_layer.isEmpty()) {
-            lines.append("Notes of its nodes:");
+            lines.append("Hinweise zu ihren Knoten:");
             lines.append(notes_of_layer);
         }
     }

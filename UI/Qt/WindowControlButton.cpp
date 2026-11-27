@@ -274,7 +274,7 @@ static Optional<ByteString> read_gtk_decoration_layout()
         auto* key_file = g_key_file_new();
         Optional<ByteString> layout;
         if (g_key_file_load_from_file(key_file, path.toUtf8().constData(), G_KEY_FILE_NONE, nullptr)) {
-            if (auto* value = g_key_file_get_string(key_file, "Settings", "gtk-decoration-layout", nullptr)) {
+            if (auto* value = g_key_file_get_string(key_file, "Einstellungen", "gtk-decoration-layout", nullptr)) {
                 layout = ByteString { value };
                 g_free(value);
             }
@@ -411,7 +411,7 @@ WindowControlButtons create_window_control_buttons(QWidget& parent, char const* 
 
     auto* minimize = new WindowControlButton(ControlButton::Minimize, "Minimize", icon_size, button_size, container);
     auto* maximize = new WindowControlButton(ControlButton::Maximize, "Maximize", icon_size, button_size, container);
-    auto* close = new WindowControlButton(ControlButton::Close, "Close", icon_size, button_size, container);
+    auto* close = new WindowControlButton(ControlButton::Close, "Schließen", icon_size, button_size, container);
     auto const& desktop_buttons = desktop_window_buttons();
     for (auto button : desktop_buttons.order) {
         switch (button) {

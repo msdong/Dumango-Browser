@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<script src="./include.js"></script>
+<head>
+    <title>Neue Brücke eröffnet | Beispiel-Zeitung</title>
+    <meta name="author" content="Erika Muster">
+    <meta property="og:site_name" content="Beispiel-Zeitung">
+</head>
+<body>
+    <nav><a href="/">Start</a> <a href="/politik">Politik</a> <a href="/sport">Sport</a> NAVIGATION-TEXT</nav>
+    <div class="ad-banner">WERBUNG-TEXT Jetzt kaufen, nur heute, alles reduziert, greifen Sie zu, solange der Vorrat reicht.</div>
+    <div id="main">
+        <article class="article-content">
+            <h1>Neue Brücke über den Fluss eröffnet</h1>
+            <p>Nach drei Jahren Bauzeit ist die neue Brücke am Montag für den Verkehr freigegeben worden, wie die Stadt mitteilte, und die ersten Autos rollten schon am Morgen darüber.</p>
+            <p>Die Brücke ist 420 Meter lang, hat zwei Fahrspuren, einen breiten Radweg und einen Fußweg, und sie ersetzt einen Bau aus den sechziger Jahren, der marode geworden war.</p>
+            <img data-src="https://zeitung.example/bilder/bruecke.jpg" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="Die neue Brücke im Abendlicht">
+            <h2>Kosten und Planung</h2>
+            <p onclick="alert(1)">Die Kosten lagen bei rund 85 Millionen Euro, etwas mehr als geplant, weil der Stahl teurer wurde, sagte die Baudezernentin bei der Eröffnung vor zahlreichen Gästen.</p>
+            <script>window.unused = "SKRIPT-TEXT";</script>
+            <p>Mehr dazu im <a href="javascript:alert(2)">Liveblog</a> und auf der <a href="https://zeitung.example/verkehr">Verkehrsseite</a>, wo auch die neuen Busverbindungen über die Brücke erklärt werden, die ab nächster Woche gelten.</p>
+            <div hidden>VERSTECKT-TEXT, der nie angezeigt wird, auch wenn er lang genug wäre, um wie ein Absatz auszusehen.</div>
+            <blockquote>Wir sind froh, dass die Bürger endlich wieder schnell ans andere Ufer kommen, ohne den langen Umweg.</blockquote>
+        </article>
+        <aside class="sidebar"><p>SEITENLEISTE-TEXT mit vielen Wörtern, die nicht zum Artikel gehören, aber lang genug sind, um gezählt zu werden.</p></aside>
+    </div>
+    <div class="comments"><p>KOMMENTAR-TEXT: Endlich! Das hat aber lange gedauert, und teuer war es auch, wie immer bei solchen Projekten.</p></div>
+</body>
+<script>
+    test(() => {
+        const article = JSON.parse(internals.readerArticle());
+        println(`title: ${article.title}`);
+        println(`byline: ${article.byline}`);
+        println(`site: ${article.siteName}`);
+        println(`enough words: ${article.wordCount > 100}`);
+
+        const content = new DOMParser().parseFromString(article.content, "text/html");
+        const text = content.body.textContent;
+        println(`keeps paragraphs: ${text.includes("420 Meter lang") && text.includes("85 Millionen Euro")}`);
+        println(`keeps quote: ${content.querySelector("blockquote") !== null}`);
+        println(`title not repeated: ${content.querySelector("h1, h2")?.textContent}`);
+        for (const marker of ["NAVIGATION-TEXT", "WERBUNG-TEXT", "SKRIPT-TEXT", "VERSTECKT-TEXT", "SEITENLEISTE-TEXT", "KOMMENTAR-TEXT"])
+            println(`leaves out ${marker}: ${!text.includes(marker)}`);
+        println(`no script element: ${content.querySelector("script") === null}`);
+        println(`no event handler: ${!article.content.includes("onclick")}`);
+        println(`script link left as text: ${!article.content.includes("javascript:") && text.includes("Liveblog")}`);
+        const links = [...content.querySelectorAll("a")].map(a => new URL(a.getAttribute("href")).pathname);
+        println(`kept links: ${links.join(",")}`);
+        const image = content.querySelector("img");
+        println(`image: ${new URL(image.getAttribute("src")).pathname} "${image.getAttribute("alt")}"`);
+    });
+</script>

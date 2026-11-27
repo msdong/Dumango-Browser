@@ -48,6 +48,7 @@ struct WebView::ContentBlockingSnapshot {
     Optional<String> site;
     WebView::ContentBlockingState state;
     Vector<WebView::BlockedResource> blocked_resources;
+    u32 blocked_request_count;
 }
 
 [ExistingCpp]
@@ -233,6 +234,8 @@ struct Hub::ViewState {
     bool can_undo;
     bool can_redo;
     bool can_view_source;
+    bool reader_view_available;
+    bool is_showing_reader_view;
     bool can_navigate_back;
     bool can_navigate_forward;
     bool is_node_picker_active;

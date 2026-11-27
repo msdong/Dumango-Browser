@@ -232,8 +232,8 @@ TEST_CASE(new_bug_report_url)
 {
     auto plain_url = WebView::new_bug_report_url({}).serialize();
     auto plain = plain_url.bytes_as_string_view();
-    EXPECT(plain.starts_with("https://github.com/LadybirdBrowser/ladybird/issues/new?template=bug_report.yml&"sv));
-    EXPECT(plain.contains("&build-flags=Ladybird%20"sv));
+    EXPECT(plain.starts_with("https://codeberg.org/msdong/Dumango_Browser/issues/new?body="sv));
+    EXPECT(plain.contains("Build%3A%20Dumango%20"sv));
     EXPECT(!plain.contains("sandbox"sv));
     EXPECT(!plain.contains("painting"sv));
 
@@ -243,5 +243,5 @@ TEST_CASE(new_bug_report_url)
     };
     auto detailed_url = WebView::new_bug_report_url(details).serialize();
     auto detailed = detailed_url.bytes_as_string_view();
-    EXPECT(detailed.ends_with("%2C%20sandbox%3A%20off%2C%20GPU%20painting%3A%20off"sv));
+    EXPECT(detailed.ends_with("%2C%20sandbox%3A%20off%2C%20GPU%20painting%3A%20off%0A"sv));
 }

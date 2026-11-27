@@ -105,55 +105,55 @@ ApplicationActions::ApplicationActions(PageOptions const& options)
     VERIFY(!s_the);
     s_the = this;
 
-    m_reload_action = Action::create("Reload"sv, ActionID::Reload, on_active_view([](RemoteView& view) {
+    m_reload_action = Action::create("Neu laden"sv, ActionID::Reload, on_active_view([](RemoteView& view) {
         view.reload();
     }));
-    m_reload_bypassing_cache_action = Action::create("Reload Without Cache"sv, ActionID::ReloadBypassingCache, on_active_view([](RemoteView& view) {
+    m_reload_bypassing_cache_action = Action::create("Ohne Cache neu laden"sv, ActionID::ReloadBypassingCache, on_active_view([](RemoteView& view) {
         view.reload(WebView::BypassCache::Yes);
     }));
 
-    m_undo_action = Action::create("Undo"sv, ActionID::Undo, on_focused_text_field_or_active_view(undo_text_field, [](RemoteView& view) {
+    m_undo_action = Action::create("Rückgängig"sv, ActionID::Undo, on_focused_text_field_or_active_view(undo_text_field, [](RemoteView& view) {
         HubConnection::the().async_view_undo(view.view_id());
     }));
-    m_redo_action = Action::create("Redo"sv, ActionID::Redo, on_focused_text_field_or_active_view(redo_text_field, [](RemoteView& view) {
+    m_redo_action = Action::create("Wiederholen"sv, ActionID::Redo, on_focused_text_field_or_active_view(redo_text_field, [](RemoteView& view) {
         HubConnection::the().async_view_redo(view.view_id());
     }));
-    m_copy_selection_action = Action::create("Copy"sv, ActionID::CopySelection, on_focused_text_field_or_active_view(copy_text_field, [](RemoteView& view) {
+    m_copy_selection_action = Action::create("Kopieren"sv, ActionID::CopySelection, on_focused_text_field_or_active_view(copy_text_field, [](RemoteView& view) {
         view.selected_text()->when_resolved([](ByteString const& text) {
             if (!text.is_empty())
                 Application::the().set_clipboard_text(MUST(String::from_byte_string(text)));
         });
     }));
-    m_cut_selection_action = Action::create("Cut"sv, ActionID::CutSelection, on_focused_text_field_or_active_view(cut_text_field, [](RemoteView& view) {
+    m_cut_selection_action = Action::create("Ausschneiden"sv, ActionID::CutSelection, on_focused_text_field_or_active_view(cut_text_field, [](RemoteView& view) {
         HubConnection::the().async_view_cut_selection(view.view_id());
     }));
-    m_paste_action = Action::create("Paste"sv, ActionID::Paste, on_focused_text_field_or_active_view(paste_text_field, [](RemoteView& view) {
+    m_paste_action = Action::create("Einfügen"sv, ActionID::Paste, on_focused_text_field_or_active_view(paste_text_field, [](RemoteView& view) {
         HubConnection::the().async_view_paste(view.view_id(), Web::Clipboard::PasteMode::AllMimeTypes);
     }));
-    m_paste_and_match_style_action = Action::create("Paste and Match Style"sv, ActionID::PasteAndMatchStyle, on_focused_text_field_or_active_view(paste_and_match_style_text_field, [](RemoteView& view) {
+    m_paste_and_match_style_action = Action::create("Einfügen und Stil anpassen"sv, ActionID::PasteAndMatchStyle, on_focused_text_field_or_active_view(paste_and_match_style_text_field, [](RemoteView& view) {
         HubConnection::the().async_view_paste(view.view_id(), Web::Clipboard::PasteMode::PlainTextOnly);
     }));
-    m_select_all_action = Action::create("Select All"sv, ActionID::SelectAll, on_focused_text_field_or_active_view(select_all_text_field, [](RemoteView& view) {
+    m_select_all_action = Action::create("Alles auswählen"sv, ActionID::SelectAll, on_focused_text_field_or_active_view(select_all_text_field, [](RemoteView& view) {
         HubConnection::the().async_view_select_all(view.view_id());
     }));
 
-    m_open_about_page_action = Action::create("About Ladybird"sv, ActionID::OpenAboutPage, [] {
+    m_open_about_page_action = Action::create("Über Dumango Browser"sv, ActionID::OpenAboutPage, [] {
         Application::the().activate_or_open_tab_with_url(URL::about_version());
     });
     m_open_downloads_page_action = Action::create("Downloads"sv, ActionID::ViewDownloads, [] {
         Application::the().activate_or_open_tab_with_url(URL::about_downloads());
     });
-    m_open_settings_page_action = Action::create("Settings"sv, ActionID::OpenSettingsPage, [] {
+    m_open_settings_page_action = Action::create("Einstellungen"sv, ActionID::OpenSettingsPage, [] {
         Application::the().activate_or_open_tab_with_url(URL::about_settings());
     });
 
-    m_zoom_in_action = Action::create("Zoom In"sv, ActionID::ZoomIn, on_active_view([](RemoteView& view) {
+    m_zoom_in_action = Action::create("Vergrößern"sv, ActionID::ZoomIn, on_active_view([](RemoteView& view) {
         view.zoom_in();
     }));
-    m_zoom_out_action = Action::create("Zoom Out"sv, ActionID::ZoomOut, on_active_view([](RemoteView& view) {
+    m_zoom_out_action = Action::create("Verkleinern"sv, ActionID::ZoomOut, on_active_view([](RemoteView& view) {
         view.zoom_out();
     }));
-    m_reset_zoom_action = Action::create("Reset Zoom"sv, ActionID::ResetZoom, on_active_view([](RemoteView& view) {
+    m_reset_zoom_action = Action::create("Zoom zurücksetzen"sv, ActionID::ResetZoom, on_active_view([](RemoteView& view) {
         view.reset_zoom();
     }));
 
@@ -162,7 +162,7 @@ ApplicationActions::ApplicationActions(PageOptions const& options)
     m_zoom_menu->add_action(*m_zoom_out_action);
     m_zoom_menu->add_action(*m_reset_zoom_action);
 
-    m_force_dark_action = Action::create_checkable("Force Dark Mode"sv, ActionID::ForceDark, on_active_view([](RemoteView& view) {
+    m_force_dark_action = Action::create_checkable("Dunkelmodus erzwingen"sv, ActionID::ForceDark, on_active_view([](RemoteView& view) {
         if (view.is_private() == WebView::IsPrivate::Yes || view.current_host_for_settings().is_empty())
             return;
         auto& settings = Application::settings();
@@ -177,72 +177,72 @@ ApplicationActions::ApplicationActions(PageOptions const& options)
         };
     };
 
-    m_color_scheme_menu = Menu::create_group("Color Scheme"sv);
-    m_color_scheme_menu->add_action(Action::create_checkable("Auto"sv, ActionID::PreferredColorScheme, set_website_color_scheme(WebView::ThemePreference::System)));
-    m_color_scheme_menu->add_action(Action::create_checkable("Dark"sv, ActionID::PreferredColorScheme, set_website_color_scheme(WebView::ThemePreference::Dark)));
-    m_color_scheme_menu->add_action(Action::create_checkable("Light"sv, ActionID::PreferredColorScheme, set_website_color_scheme(WebView::ThemePreference::Light)));
+    m_color_scheme_menu = Menu::create_group("Farbschema"sv);
+    m_color_scheme_menu->add_action(Action::create_checkable("Automatisch"sv, ActionID::PreferredColorScheme, set_website_color_scheme(WebView::ThemePreference::System)));
+    m_color_scheme_menu->add_action(Action::create_checkable("Dunkel"sv, ActionID::PreferredColorScheme, set_website_color_scheme(WebView::ThemePreference::Dark)));
+    m_color_scheme_menu->add_action(Action::create_checkable("Hell"sv, ActionID::PreferredColorScheme, set_website_color_scheme(WebView::ThemePreference::Light)));
     update_website_color_scheme_actions();
 
     auto set_contrast = [](Web::CSS::PreferredContrast contrast) {
         return [contrast] { HubConnection::the().async_set_preferred_contrast(contrast); };
     };
 
-    m_contrast_menu = Menu::create_group("Contrast"sv);
-    m_contrast_menu->add_action(Action::create_checkable("Auto"sv, ActionID::PreferredContrast, set_contrast(Web::CSS::PreferredContrast::Auto)));
-    m_contrast_menu->add_action(Action::create_checkable("Less"sv, ActionID::PreferredContrast, set_contrast(Web::CSS::PreferredContrast::Less)));
-    m_contrast_menu->add_action(Action::create_checkable("More"sv, ActionID::PreferredContrast, set_contrast(Web::CSS::PreferredContrast::More)));
-    m_contrast_menu->add_action(Action::create_checkable("No Preference"sv, ActionID::PreferredContrast, set_contrast(Web::CSS::PreferredContrast::NoPreference)));
+    m_contrast_menu = Menu::create_group("Kontrast"sv);
+    m_contrast_menu->add_action(Action::create_checkable("Automatisch"sv, ActionID::PreferredContrast, set_contrast(Web::CSS::PreferredContrast::Auto)));
+    m_contrast_menu->add_action(Action::create_checkable("Weniger"sv, ActionID::PreferredContrast, set_contrast(Web::CSS::PreferredContrast::Less)));
+    m_contrast_menu->add_action(Action::create_checkable("Mehr"sv, ActionID::PreferredContrast, set_contrast(Web::CSS::PreferredContrast::More)));
+    m_contrast_menu->add_action(Action::create_checkable("Keine Präferenz"sv, ActionID::PreferredContrast, set_contrast(Web::CSS::PreferredContrast::NoPreference)));
     m_contrast_menu->items().first().get<NonnullRefPtr<Action>>()->set_checked(true);
 
     auto set_motion = [](Web::CSS::PreferredMotion motion) {
         return [motion] { HubConnection::the().async_set_preferred_motion(motion); };
     };
 
-    m_motion_menu = Menu::create_group("Motion"sv);
-    m_motion_menu->add_action(Action::create_checkable("Auto"sv, ActionID::PreferredMotion, set_motion(Web::CSS::PreferredMotion::Auto)));
-    m_motion_menu->add_action(Action::create_checkable("Reduce"sv, ActionID::PreferredMotion, set_motion(Web::CSS::PreferredMotion::Reduce)));
-    m_motion_menu->add_action(Action::create_checkable("No Preference"sv, ActionID::PreferredMotion, set_motion(Web::CSS::PreferredMotion::NoPreference)));
+    m_motion_menu = Menu::create_group("Bewegung"sv);
+    m_motion_menu->add_action(Action::create_checkable("Automatisch"sv, ActionID::PreferredMotion, set_motion(Web::CSS::PreferredMotion::Auto)));
+    m_motion_menu->add_action(Action::create_checkable("Reduzieren"sv, ActionID::PreferredMotion, set_motion(Web::CSS::PreferredMotion::Reduce)));
+    m_motion_menu->add_action(Action::create_checkable("Keine Präferenz"sv, ActionID::PreferredMotion, set_motion(Web::CSS::PreferredMotion::NoPreference)));
     m_motion_menu->items().first().get<NonnullRefPtr<Action>>()->set_checked(true);
 
-    m_toggle_vertical_tabs_expanded_action = Action::create("Show Sidebar"sv, ActionID::ToggleVerticalTabsExpanded, [] {
+    m_toggle_vertical_tabs_expanded_action = Action::create("Seitenleiste anzeigen"sv, ActionID::ToggleVerticalTabsExpanded, [] {
         auto tab_settings = Application::settings().tab_settings();
         tab_settings.vertical_tabs_expanded = !tab_settings.vertical_tabs_expanded;
         Application::settings().set_tab_settings(tab_settings);
     });
     update_vertical_tabs_action();
 
-    m_toggle_menu_bar_action = Action::create_checkable("Show Menu Bar"sv, ActionID::ToggleMenuBar, [] {
+    m_toggle_menu_bar_action = Action::create_checkable("Menüleiste anzeigen"sv, ActionID::ToggleMenuBar, [] {
         auto appearance = Application::settings().appearance();
         appearance.show_menu_bar = !appearance.show_menu_bar;
         Application::settings().set_appearance(appearance);
     });
     m_toggle_menu_bar_action->set_checked(Application::settings().appearance().show_menu_bar);
 
-    m_history_menu = Menu::create("History"sv);
-    m_history_menu->add_action(Action::create("View History"sv, ActionID::ViewHistory, [] {
+    m_history_menu = Menu::create("Verlauf"sv);
+    m_history_menu->add_action(Action::create("Verlauf anzeigen"sv, ActionID::ViewHistory, [] {
         Application::the().activate_or_open_tab_with_url(URL::about_history());
     }));
     m_history_menu->add_separator();
-    m_history_menu->add_action(Action::create("Clear Browsing Data"sv, ActionID::ClearBrowsingData, [] {
+    m_history_menu->add_action(Action::create("Browserdaten löschen"sv, ActionID::ClearBrowsingData, [] {
         auto url = URL::about_settings();
         url.set_fragment("clearBrowsingData"sv);
         Application::the().activate_or_open_tab_with_url(url);
     }));
 
-    m_inspect_menu = Menu::create("Inspect"sv);
+    m_inspect_menu = Menu::create("Untersuchen"sv);
 
-    m_view_source_action = Action::create("View Page Source"sv, ActionID::ViewSource, on_active_view([](RemoteView& view) {
+    m_view_source_action = Action::create("Seitenquelltext anzeigen"sv, ActionID::ViewSource, on_active_view([](RemoteView& view) {
         HubConnection::the().async_view_get_source(view.view_id());
     }));
     m_inspect_menu->add_action(*m_view_source_action);
 
-    m_toggle_devtools_action = Action::create("Enable DevTools"sv, ActionID::ToggleDevTools, [] {
+    m_toggle_devtools_action = Action::create("Entwicklerwerkzeuge aktivieren"sv, ActionID::ToggleDevTools, [] {
         HubConnection::the().async_toggle_devtools_enabled();
     });
     m_inspect_menu->add_action(*m_toggle_devtools_action);
     devtools_enabled_changed(options.devtools_enabled);
 
-    m_report_website_issue_action = Action::create("Report Website Issue…"sv, ActionID::ReportWebsiteIssue, on_active_view([](RemoteView& view) {
+    m_report_website_issue_action = Action::create("Website-Problem melden…"sv, ActionID::ReportWebsiteIssue, on_active_view([](RemoteView& view) {
         view.report_website_issue();
     }));
 
@@ -264,24 +264,24 @@ void ApplicationActions::create_debug_menu(PageOptions const& options)
 {
     auto& settings = Application::settings();
 
-    m_debug_menu = Menu::create("Debug"sv);
+    m_debug_menu = Menu::create("Debuggen"sv);
     m_debug_menu->set_visible(settings.config_variable_as_bool(WebView::ConfigVariableID::ShowAdvancedDebugMenu));
-    auto dump_menu = Menu::create("Dump"sv);
-    dump_menu->add_action(Action::create("Session History Tree"sv, ActionID::DumpSessionHistoryTree, debug_request("dump-session-history"sv)));
-    dump_menu->add_action(Action::create("DOM Tree"sv, ActionID::DumpDOMTree, debug_request("dump-dom-tree"sv)));
-    dump_menu->add_action(Action::create("Layout Tree"sv, ActionID::DumpLayoutTree, debug_request("dump-layout-tree"sv)));
-    dump_menu->add_action(Action::create("Stacking Context Tree"sv, ActionID::DumpStackingContextTree, debug_request("dump-stacking-context-tree"sv)));
-    dump_menu->add_action(Action::create("Site Isolation Process Tree"sv, ActionID::DumpSiteIsolationProcessTree, debug_request("dump-site-isolation-process-tree"sv)));
-    dump_menu->add_action(Action::create("Display List"sv, ActionID::DumpDisplayList, debug_request("dump-display-list"sv)));
-    dump_menu->add_action(Action::create("Style Sheets"sv, ActionID::DumpStyleSheets, debug_request("dump-style-sheets"sv)));
-    dump_menu->add_action(Action::create("All Resolved Styles"sv, ActionID::DumpStyles, debug_request("dump-all-resolved-styles"sv)));
-    dump_menu->add_action(Action::create("CSS Errors"sv, ActionID::DumpCSSErrors, debug_request("dump-all-css-errors"sv)));
+    auto dump_menu = Menu::create("Ausgeben"sv);
+    dump_menu->add_action(Action::create("Sitzungsverlauf-Baum"sv, ActionID::DumpSessionHistoryTree, debug_request("dump-session-history"sv)));
+    dump_menu->add_action(Action::create("DOM-Baum"sv, ActionID::DumpDOMTree, debug_request("dump-dom-tree"sv)));
+    dump_menu->add_action(Action::create("Layout-Baum"sv, ActionID::DumpLayoutTree, debug_request("dump-layout-tree"sv)));
+    dump_menu->add_action(Action::create("Stapelkontext-Baum"sv, ActionID::DumpStackingContextTree, debug_request("dump-stacking-context-tree"sv)));
+    dump_menu->add_action(Action::create("Site-Isolation-Prozessbaum"sv, ActionID::DumpSiteIsolationProcessTree, debug_request("dump-site-isolation-process-tree"sv)));
+    dump_menu->add_action(Action::create("Anzeigeliste"sv, ActionID::DumpDisplayList, debug_request("dump-display-list"sv)));
+    dump_menu->add_action(Action::create("Stylesheets"sv, ActionID::DumpStyleSheets, debug_request("dump-style-sheets"sv)));
+    dump_menu->add_action(Action::create("Alle aufgelösten Stile"sv, ActionID::DumpStyles, debug_request("dump-all-resolved-styles"sv)));
+    dump_menu->add_action(Action::create("CSS-Fehler"sv, ActionID::DumpCSSErrors, debug_request("dump-all-css-errors"sv)));
     dump_menu->add_action(Action::create("Cookies"sv, ActionID::DumpCookies, [] {
         HubConnection::the().async_dump_cookies();
     }));
-    dump_menu->add_action(Action::create("Local Storage"sv, ActionID::DumpLocalStorage, debug_request("dump-local-storage"sv)));
-    dump_menu->add_action(Action::create("Session Storage"sv, ActionID::DumpSessionStorage, debug_request("dump-session-storage"sv)));
-    dump_menu->add_action(Action::create("GC Graph"sv, ActionID::DumpGCGraph, on_active_view([](RemoteView& view) {
+    dump_menu->add_action(Action::create("Lokaler Speicher"sv, ActionID::DumpLocalStorage, debug_request("dump-local-storage"sv)));
+    dump_menu->add_action(Action::create("Sitzungsspeicher"sv, ActionID::DumpSessionStorage, debug_request("dump-session-storage"sv)));
+    dump_menu->add_action(Action::create("GC-Diagramm"sv, ActionID::DumpGCGraph, on_active_view([](RemoteView& view) {
         HubConnection::the().async_view_dump_gc_graph(view.view_id());
     })));
     m_debug_menu->add_submenu(move(dump_menu));
@@ -293,14 +293,14 @@ void ApplicationActions::create_debug_menu(PageOptions const& options)
         m_debug_menu->add_action(*action);
     };
 
-    add_switch(m_show_line_box_borders_action, "Show Line Box Borders"sv, ActionID::ShowLineBoxBorders, false, [](bool shows) {
+    add_switch(m_show_line_box_borders_action, "Rahmen der Zeilenboxen anzeigen"sv, ActionID::ShowLineBoxBorders, false, [](bool shows) {
         HubConnection::the().async_set_shows_line_box_borders(shows);
     });
-    add_switch(m_show_caret_hit_test_debug_overlay_action, "Show Caret Hit Test Debug Overlay"sv, ActionID::ShowCaretHitTestDebugOverlay, false, [](bool shows) {
+    add_switch(m_show_caret_hit_test_debug_overlay_action, "Debug-Overlay für Cursor-Treffertest anzeigen"sv, ActionID::ShowCaretHitTestDebugOverlay, false, [](bool shows) {
         HubConnection::the().async_set_shows_caret_hit_test_debug_overlay(shows);
     });
     auto shows_compositor_layers = Core::Environment::has("LADYBIRD_SHOW_COMPOSITOR_LAYERS"sv);
-    add_switch(m_show_compositor_layers_action, "Show Compositor Layers and Tiles"sv, ActionID::ShowCompositorLayers, shows_compositor_layers, [](bool shows) {
+    add_switch(m_show_compositor_layers_action, "Compositor-Ebenen und -Kacheln anzeigen"sv, ActionID::ShowCompositorLayers, shows_compositor_layers, [](bool shows) {
         Application::the().set_shows_compositor_layers(shows);
     });
     if (shows_compositor_layers) {
@@ -308,22 +308,22 @@ void ApplicationActions::create_debug_menu(PageOptions const& options)
         QTimer::singleShot(0, [] { Application::the().set_shows_compositor_layers(true); });
     }
 
-    m_show_tab_performance_monitor_action = Action::create_checkable("Show Tab Performance Monitor"sv, ActionID::ShowTabPerformanceMonitor, [this] {
+    m_show_tab_performance_monitor_action = Action::create_checkable("Tab-Leistungsmonitor anzeigen"sv, ActionID::ShowTabPerformanceMonitor, [this] {
         Application::settings().set_config_variable(WebView::ConfigVariableID::ShowTabPerformanceMonitor, m_show_tab_performance_monitor_action->checked());
     });
     m_show_tab_performance_monitor_action->set_checked(settings.config_variable_as_bool(WebView::ConfigVariableID::ShowTabPerformanceMonitor));
     m_debug_menu->add_action(*m_show_tab_performance_monitor_action);
     m_debug_menu->add_separator();
 
-    m_debug_menu->add_action(Action::create("Report Leaked Documents"sv, ActionID::ReportLeakedDocuments, debug_request("report-leaked-documents"sv)));
-    m_debug_menu->add_action(Action::create("Collect Garbage"sv, ActionID::CollectGarbage, debug_request("collect-garbage"sv)));
-    m_debug_menu->add_action(Action::create("Crash Current Page"sv, ActionID::CrashCurrentPage, debug_request("crash-current-page"sv)));
-    m_debug_menu->add_action(Action::create("Crash Compositor Process"sv, ActionID::CrashCompositorProcess, [] {
+    m_debug_menu->add_action(Action::create("Undichte Dokumente melden"sv, ActionID::ReportLeakedDocuments, debug_request("report-leaked-documents"sv)));
+    m_debug_menu->add_action(Action::create("Garbage Collection ausführen"sv, ActionID::CollectGarbage, debug_request("collect-garbage"sv)));
+    m_debug_menu->add_action(Action::create("Aktuelle Seite zum Absturz bringen"sv, ActionID::CrashCurrentPage, debug_request("crash-current-page"sv)));
+    m_debug_menu->add_action(Action::create("Compositor-Prozess zum Absturz bringen"sv, ActionID::CrashCompositorProcess, [] {
         HubConnection::the().async_crash_compositor_process();
     }));
     m_debug_menu->add_separator();
 
-    auto spoof_user_agent_menu = Menu::create_group("Spoof User Agent"sv);
+    auto spoof_user_agent_menu = Menu::create_group("User-Agent vortäuschen"sv);
     auto add_user_agent = [&](StringView name, StringView user_agent) {
         auto action = Action::create_checkable(name, ActionID::SpoofUserAgent, [user_agent] {
             HubConnection::the().async_set_user_agent_string(MUST(String::from_utf8(user_agent)));
@@ -331,11 +331,11 @@ void ApplicationActions::create_debug_menu(PageOptions const& options)
         action->set_checked(options.user_agent == user_agent);
         spoof_user_agent_menu->add_action(move(action));
     };
-    add_user_agent("Disabled"sv, Web::default_user_agent);
+    add_user_agent("Deaktiviert"sv, Web::default_user_agent);
     for (auto const& user_agent : WebView::user_agents)
         add_user_agent(user_agent.key, user_agent.value);
 
-    auto navigator_compatibility_mode_menu = Menu::create_group("Navigator Compatibility Mode"sv);
+    auto navigator_compatibility_mode_menu = Menu::create_group("Navigator-Kompatibilitätsmodus"sv);
     auto add_navigator_compatibility_mode = [&](StringView name, Web::NavigatorCompatibilityMode mode) {
         auto action = Action::create_checkable(name, ActionID::SpoofUserAgent, [mode] {
             HubConnection::the().async_set_navigator_compatibility_mode(mode);
@@ -351,10 +351,10 @@ void ApplicationActions::create_debug_menu(PageOptions const& options)
     m_debug_menu->add_submenu(move(navigator_compatibility_mode_menu));
     m_debug_menu->add_separator();
 
-    add_switch(m_enable_scripting_action, "Enable Scripting"sv, ActionID::EnableScripting, options.scripting_enabled, [](bool enabled) {
+    add_switch(m_enable_scripting_action, "Skripting aktivieren"sv, ActionID::EnableScripting, options.scripting_enabled, [](bool enabled) {
         HubConnection::the().async_set_scripting_enabled(enabled);
     });
-    add_switch(m_block_pop_ups_action, "Block Pop-ups"sv, ActionID::BlockPopUps, options.blocks_pop_ups, [](bool blocks) {
+    add_switch(m_block_pop_ups_action, "Pop-ups blockieren"sv, ActionID::BlockPopUps, options.blocks_pop_ups, [](bool blocks) {
         HubConnection::the().async_set_blocks_pop_ups(blocks);
     });
 }
@@ -381,7 +381,7 @@ void ApplicationActions::update_force_dark_action()
 
 void ApplicationActions::devtools_enabled_changed(bool enabled)
 {
-    m_toggle_devtools_action->set_text(enabled ? "Disable DevTools"sv : "Enable DevTools"sv);
+    m_toggle_devtools_action->set_text(enabled ? "Entwicklerwerkzeuge deaktivieren"sv : "Entwicklerwerkzeuge aktivieren"sv);
 }
 
 void ApplicationActions::update_website_color_scheme_actions()
@@ -397,7 +397,7 @@ void ApplicationActions::update_vertical_tabs_action()
     auto const& tab_settings = Application::settings().tab_settings();
     m_toggle_vertical_tabs_expanded_action->set_visible(tab_settings.vertical_tabs_enabled);
     m_toggle_vertical_tabs_expanded_action->set_engaged(tab_settings.vertical_tabs_expanded);
-    auto text = tab_settings.vertical_tabs_expanded ? "Hide Sidebar"sv : "Show Sidebar"sv;
+    auto text = tab_settings.vertical_tabs_expanded ? "Seitenleiste ausblenden"sv : "Seitenleiste anzeigen"sv;
     m_toggle_vertical_tabs_expanded_action->set_text(text);
     m_toggle_vertical_tabs_expanded_action->set_tooltip(text);
 }

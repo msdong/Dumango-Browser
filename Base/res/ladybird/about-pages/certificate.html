@@ -3,7 +3,7 @@
     <head>
         <meta charset="UTF-8" />
         <meta name="color-scheme" content="light dark" />
-        <title>Untrusted Certificate</title>
+        <title>Nicht vertrauenswürdiges Zertifikat</title>
         <link rel="icon" type="image/png" href="resource://icons/48x48/app-browser.png" />
         <link rel="stylesheet" type="text/css" href="resource://ladybird/ladybird.css" />
         <link rel="stylesheet" type="text/css" href="resource://ladybird/about-pages/webui.css" />
@@ -120,7 +120,7 @@
     </head>
     <body>
         <main id="status">
-            <p class="secondary">Loading the certificate warning. If nothing appears, go back or reload the page.</p>
+            <p class="secondary">Die Zertifikatswarnung wird geladen. Wenn nichts erscheint, gehe zurück oder lade die Seite neu.</p>
         </main>
         <main id="warning" hidden>
             <header>
@@ -128,34 +128,35 @@
                     <path d="M12 2.75 4.75 5.5v6c0 4.5 3.1 8.4 7.25 9.75 4.15-1.35 7.25-5.25 7.25-9.75v-6z" />
                     <path d="M12 8.5v4M12 15.75v.5" />
                 </svg>
-                <h1>Your connection to <span class="host"></span> is not secure</h1>
+                <h1>Deine Verbindung zu <span class="host"></span> ist nicht sicher</h1>
             </header>
             <p class="warning">
-                The certificate of <strong class="host"></strong> isn't trusted by Ladybird: it's self-signed, or its
-                chain ends at a self-signed root Ladybird doesn't trust. Someone might be intercepting your connection
-                to access private information, like passwords, messages, or credit cards.
+                Dumango Browser vertraut dem Zertifikat von <strong class="host"></strong> nicht: Es ist selbstsigniert,
+                seine Kette endet bei einem selbstsignierten Stammzertifikat, dem Dumango Browser nicht vertraut, oder es gilt für
+                einen anderen Namen als diese Adresse (etwa bei einem NAS, das du über seine lokale IP aufrufst). Möglicherweise
+                fängt jemand deine Verbindung ab, um an private Daten wie Passwörter, Nachrichten oder Kreditkarten zu gelangen.
             </p>
             <p class="secondary">
-                Only continue if you know this is a local or development server you control. Trusting lets Ladybird
-                accept this certificate from <span id="origin"></span> until Ladybird is closed. Any other certificate
-                the site presents is still verified as usual.
+                Fahre nur fort, wenn du sicher weißt, dass dies ein lokaler oder Entwicklungsserver unter deiner Kontrolle
+                ist. Wenn du vertraust, akzeptiert Dumango Browser dieses Zertifikat von <span id="origin"></span>, bis Dumango Browser
+                beendet wird. Jedes andere Zertifikat der Website wird weiterhin wie gewohnt geprüft.
             </p>
-            <p class="secondary" id="resends-form" hidden>Trusting sends the form you submitted again.</p>
+            <p class="secondary" id="resends-form" hidden>Beim Vertrauen wird das abgeschickte Formular erneut gesendet.</p>
             <p class="secondary" id="form-not-resent" hidden>
-                The form you submitted came from another site, so trusting won't submit it. Submit it again once the
-                page has loaded.
+                Das abgeschickte Formular stammt von einer anderen Website und wird deshalb beim Vertrauen nicht gesendet.
+                Sende es erneut, sobald die Seite geladen ist.
             </p>
             <p class="secondary">
-                Server certificate SHA-256 fingerprint:
+                SHA-256-Fingerabdruck des Serverzertifikats:
                 <span id="fingerprint"></span>
             </p>
             <div class="buttons">
-                <button id="reject" class="primary-button">Don't trust</button>
-                <button id="trust">Trust anyway</button>
+                <button id="reject" class="primary-button">Nicht vertrauen</button>
+                <button id="trust">Trotzdem vertrauen</button>
             </div>
         </main>
         <main id="nothing" hidden>
-            <p class="secondary">There is no certificate to review.</p>
+            <p class="secondary">Es gibt kein Zertifikat zu prüfen.</p>
         </main>
         <script>
             function formatFingerprint(fingerprint) {

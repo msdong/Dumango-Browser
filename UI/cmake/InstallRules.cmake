@@ -178,7 +178,7 @@ if (vcpkg_runtime_dependencies)
             cmake_path(GET plugin PARENT_PATH plugin_type)
             cmake_path(GET plugin FILENAME plugin_target)
             if (NOT TARGET Qt6::${plugin_target})
-                message(FATAL_ERROR "Ladybird needs the Qt plugin ${plugin_target}, which Qt was built without.")
+                message(FATAL_ERROR "Dumango Browser needs the Qt plugin ${plugin_target}, which Qt was built without.")
             endif()
             set(plugin_install_dir "${qt_plugins_dir}/${plugin_type}")
             install(IMPORTED_RUNTIME_ARTIFACTS Qt6::${plugin_target}

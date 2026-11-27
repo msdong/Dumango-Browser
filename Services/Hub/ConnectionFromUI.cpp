@@ -14,6 +14,8 @@
 #include <LibHTTP/HeaderList.h>
 #include <LibRequests/RequestClient.h>
 #include <LibWebView/BrowsingSession.h>
+#include <LibWebView/CookieJar.h>
+#include <LibWebView/StorageJar.h>
 #include <LibWebView/CrashReportStore.h>
 #include <LibWebView/DefaultBrowser.h>
 #include <LibWebView/GamepadManager.h>
@@ -1166,6 +1168,12 @@ void ConnectionFromUI::view_select_all(u64 view_id)
         view->select_all();
 }
 
+void ConnectionFromUI::view_toggle_reader_view(u64 view_id)
+{
+    if (auto* view = find_view(view_id))
+        view->toggle_reader_view();
+}
+
 void ConnectionFromUI::view_get_source(u64 view_id)
 {
     if (auto* view = find_view(view_id))
@@ -1482,6 +1490,51 @@ void ConnectionFromUI::view_toggle_page_mute_state(u64 view_id)
         view->toggle_page_mute_state();
         view->push_state_to_ui();
     }
+}
+
+Messages::HubServer::ViewCookiesOfPageResponse ConnectionFromUI::view_cookies_of_page(u64 view_id)
+{
+    auto* view = find_view(view_id);
+    if (!view)
+        return Vector<HTTP::Cookie::Cookie> {};
+
+    auto page_url = view->url();
+    if (!page_url.scheme().is_one_of("http"sv, "https"sv))
+        return Vector<HTTP::Cookie::Cookie> {};
+
+    return view->session().cookie_jar->get_all_cookies_webdriver(page_url);
+}
+
+// The data of the page's whole site: cookies and what its origins stored, for every host under its registrable domain.
+Messages::HubServer::ViewDeleteSiteDataResponse ConnectionFromUI::view_delete_site_data(u64 view_id)
+{
+    auto* view = find_view(view_id);
+    if (!view)
+        return { Optional<String> {}, 0u, 0u };
+
+    auto page_url = view->url();
+    if (!page_url.scheme().is_one_of("http"sv, "https"sv) || !page_url.host().has_value())
+        return { Optional<String> {}, 0u, 0u };
+
+    // NB: An address, or a name with no registrable domain such as localhost, is a site of its own.
+    auto site = page_url.host()->registrable_domain();
+    if (!site.has_value())
+        site = MUST(String::from_utf8(page_url.serialized_host()));
+
+    auto& session = view->session();
+    auto deleted_cookies = session.cookie_jar->delete_cookies_for_site(*site);
+    auto cleared_storage_areas = session.storage_jar->remove_items_for_site(*site);
+    return { move(site), static_cast<u32>(deleted_cookies), static_cast<u32>(cleared_storage_areas) };
+}
+
+void ConnectionFromUI::view_delete_cookies(u64 view_id, Vector<HTTP::Cookie::Cookie> cookies)
+{
+    auto* view = find_view(view_id);
+    if (!view)
+        return;
+
+    for (auto const& cookie : cookies)
+        view->session().cookie_jar->delete_cookie({ cookie.name, cookie.domain, cookie.host_only, cookie.path, cookie.partition_key });
 }
 
 void ConnectionFromUI::view_take_and_save_screenshot(u64 view_id, WebView::ViewImplementation::ScreenshotType screenshot_type)

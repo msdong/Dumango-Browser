@@ -1,7 +1,7 @@
 <!doctype html>
-<html>
+<html lang="de">
     <head>
-        <title>Bookmarks</title>
+        <title>Lesezeichen</title>
         <link rel="icon" type="image/png" href="resource://icons/48x48/app-browser.png" />
         <link rel="stylesheet" type="text/css" href="resource://ladybird/ladybird.css" />
         <link rel="stylesheet" type="text/css" href="resource://ladybird/about-pages/webui.css" />
@@ -269,16 +269,23 @@
                 text-align: center;
                 font-size: 13px;
             }
+            .import-status {
+                margin: 0 0 12px;
+                padding: 8px 12px;
+                border-radius: 8px;
+                color: var(--body);
+                background-color: var(--information, rgba(10, 122, 255, 0.18));
+            }
         </style>
     </head>
     <body>
-        <nav class="folders" id="folders" aria-label="Bookmark folders">
-            <h1>Bookmarks</h1>
+        <nav class="folders" id="folders" aria-label="Lesezeichenordner">
+            <h1>Lesezeichen</h1>
         </nav>
 
         <main>
             <header>
-                <h2 id="folder-title">Bookmarks bar</h2>
+                <h2 id="folder-title">Lesezeichenleiste</h2>
                 <label class="search-container">
                     <svg
                         class="search-icon"
@@ -295,13 +302,13 @@
                         type="text"
                         class="search-input"
                         id="search-input"
-                        placeholder="Search bookmarks"
-                        aria-label="Search bookmarks"
+                        placeholder="Lesezeichen durchsuchen"
+                        aria-label="Lesezeichen durchsuchen"
                     />
                 </label>
-                <button class="secondary-button" id="new-folder-button">New folder</button>
+                <button class="secondary-button" id="new-folder-button">Neuer Ordner</button>
                 <div class="header-menu">
-                    <button class="menu-toggle" id="menu-toggle" aria-label="Bookmark options">
+                    <button class="menu-toggle" id="menu-toggle" aria-label="Lesezeichen-Optionen">
                         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                             <circle cx="12" cy="5" r="2" />
                             <circle cx="12" cy="12" r="2" />
@@ -309,12 +316,14 @@
                         </svg>
                     </button>
                     <div class="menu-dropdown hidden" id="menu-dropdown">
-                        <button class="menu-item" id="import-button">Import from HTML…</button>
-                        <button class="menu-item" id="export-button">Export to HTML…</button>
+                        <button class="menu-item" id="import-button">Aus HTML importieren…</button>
+                        <button class="menu-item" id="export-button">Als HTML exportieren…</button>
                     </div>
                 </div>
                 <input type="file" id="import-file" accept=".html,text/html" hidden />
             </header>
+
+            <p class="import-status" id="import-status" role="status" hidden></p>
 
             <div class="rows" id="rows" role="list"></div>
         </main>
@@ -357,7 +366,7 @@
             }
 
             function bookmarkCount(count) {
-                return count === 1 ? "1 bookmark" : `${count} bookmarks`;
+                return count === 1 ? "1 Lesezeichen" : `${count} Lesezeichen`;
             }
 
             function displayUrl(url) {
@@ -481,7 +490,7 @@
                 link.append(
                     createElement("span", {
                         className: "name",
-                        textContent: folder ? folder.title || "(no title)" : "Bookmarks bar",
+                        textContent: folder ? folder.title || "(ohne Titel)" : "Lesezeichenleiste",
                     }),
                     createElement("span", { className: "count", textContent: String(children.length) })
                 );
@@ -549,7 +558,7 @@
                 }
 
                 const moreButton = createElement("button", { className: "more-button", innerHTML: MORE_SVG });
-                moreButton.setAttribute("aria-label", `More actions for ${item.title || item.url || "folder"}`);
+                moreButton.setAttribute("aria-label", `Weitere Aktionen für ${item.title || item.url || "Ordner"}`);
                 moreButton.addEventListener("click", event => showContextMenu(event, item, parentId, moreButton));
                 row.append(moreButton);
 
@@ -565,11 +574,11 @@
                 rowsContainer.replaceChildren();
 
                 if (SEARCH_QUERY) {
-                    folderTitle.textContent = "Search results";
+                    folderTitle.textContent = "Suchergebnisse";
                     const matches = matchingItems(BOOKMARKS, SEARCH_QUERY);
                     if (matches.length === 0) {
                         rowsContainer.append(
-                            createElement("div", { className: "empty", textContent: "No bookmarks match your search." })
+                            createElement("div", { className: "empty", textContent: "Keine Lesezeichen passen zu deiner Suche." })
                         );
                         return;
                     }
@@ -579,12 +588,12 @@
 
                 const folder = CURRENT_FOLDER_ID === null ? null : findFolder(BOOKMARKS, CURRENT_FOLDER_ID);
                 if (CURRENT_FOLDER_ID !== null && !folder) CURRENT_FOLDER_ID = null;
-                folderTitle.textContent = folder ? folder.title || "(no title)" : "Bookmarks bar";
+                folderTitle.textContent = folder ? folder.title || "(ohne Titel)" : "Lesezeichenleiste";
 
                 const items = currentItems();
                 if (items.length === 0) {
                     rowsContainer.append(
-                        createElement("div", { className: "empty", textContent: "No bookmarks here yet." })
+                        createElement("div", { className: "empty", textContent: "Hier gibt es noch keine Lesezeichen." })
                     );
                     return;
                 }
@@ -633,6 +642,21 @@
             const importButton = document.getElementById("import-button");
             const exportButton = document.getElementById("export-button");
             const importFileInput = document.getElementById("import-file");
+            const importStatus = document.getElementById("import-status");
+
+            function showImportStatus(message) {
+                importStatus.textContent = message;
+                importStatus.hidden = false;
+            }
+
+            function countBookmarks(items) {
+                let count = 0;
+                for (const item of items) {
+                    if (item.type === "bookmark") count++;
+                    else if (item.type === "folder") count += countBookmarks(item.children);
+                }
+                return count;
+            }
 
             function closeMenu() {
                 menuDropdown.classList.add("hidden");
@@ -692,7 +716,9 @@
                                 item.lastModified = Number(lastModified) * 1000;
                             }
 
-                            if (item.url) {
+                            // NB: Firefox exports its smart folders, such as "Most Visited", as place: queries, which
+                            //     only Firefox can run.
+                            if (item.url && !/^place:/i.test(item.url)) {
                                 items.push(item);
                             }
                             continue;
@@ -746,16 +772,27 @@
                 const reader = new FileReader();
                 reader.onload = () => {
                     const items = parseNetscapeBookmarks(reader.result);
-                    if (items.length > 0) {
-                        ladybird.sendMessage("importBookmarks", items);
+                    const count = countBookmarks(items);
+                    if (count === 0) {
+                        showImportStatus(`In „${file.name}“ wurden keine Lesezeichen gefunden.`);
+                        return;
                     }
+                    ladybird.sendMessage("importBookmarks", items);
+                    showImportStatus(
+                        count === 1
+                            ? "1 Lesezeichen wurde in den Ordner „Importierte Lesezeichen“ übernommen."
+                            : `${count} Lesezeichen wurden in den Ordner „Importierte Lesezeichen“ übernommen.`
+                    );
+                };
+                reader.onerror = () => {
+                    showImportStatus(`„${file.name}“ konnte nicht gelesen werden.`);
                 };
                 reader.readAsText(file);
             });
 
             // Export: generate Netscape Bookmark HTML format from current bookmarks
             function escapeHtml(text) {
-                return text.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)}`);
+                return text.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
             }
 
             function generateBookmarkHtml(items, indent) {
@@ -774,7 +811,7 @@
 
                         html += `${pad}    <DT><A ${attrs}>${title}</A>\n`;
                     } else if (item.type === "folder") {
-                        const title = item.title ? escapeHtml(item.title) : "Untitled Folder";
+                        const title = item.title ? escapeHtml(item.title) : "Unbenannter Ordner";
                         const addDate = item.dateAdded ? Math.floor(item.dateAdded / 1000) : 0;
                         const lastModified = item.lastModified ? Math.floor(item.lastModified / 1000) : 0;
 

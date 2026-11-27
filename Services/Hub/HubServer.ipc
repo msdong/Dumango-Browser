@@ -1,5 +1,6 @@
 #include <AK/JsonValue.h>
 #include <LibHTTP/Cache/CacheMode.h>
+#include <LibHTTP/Cookie/Cookie.h>
 #include <LibHTTP/Cookie/IncludeCredentials.h>
 #include <LibHTTP/Header.h>
 #include <AK/StringUtils.h>
@@ -282,6 +283,7 @@ endpoint HubServer
     view_paste(u64 view_id, Web::Clipboard::PasteMode paste_mode) =|
     view_select_all(u64 view_id) =|
     view_get_source(u64 view_id) =|
+    view_toggle_reader_view(u64 view_id) =|
     view_debug_request(u64 view_id, ByteString request, ByteString argument) =|
     view_dump_gc_graph(u64 view_id) =|
     view_zoom_in(u64 view_id) =|
@@ -311,6 +313,9 @@ endpoint HubServer
     view_set_marked_text_from_input_method(u64 view_id, Utf16String text) =|
     view_commit_text_from_input_method(u64 view_id, Utf16String text, i32 replacement_start, i32 replacement_length) =|
     view_toggle_page_mute_state(u64 view_id) =|
+    view_cookies_of_page(u64 view_id) => (Vector<HTTP::Cookie::Cookie> cookies)
+    view_delete_cookies(u64 view_id, Vector<HTTP::Cookie::Cookie> cookies) =|
+    view_delete_site_data(u64 view_id) => (Optional<String> site, u32 deleted_cookies, u32 cleared_storage_areas)
     view_take_and_save_screenshot(u64 view_id, WebView::ViewImplementation::ScreenshotType screenshot_type) =|
     view_request_close(u64 view_id) =|
     view_exit_fullscreen(u64 view_id) =|

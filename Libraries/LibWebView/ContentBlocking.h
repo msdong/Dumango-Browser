@@ -32,6 +32,8 @@ struct ContentBlockingSnapshot {
     Optional<String> site;
     ContentBlockingState state { ContentBlockingState::Unavailable };
     Vector<BlockedResource> blocked_resources;
+    // Every request blocked on the page, which may be many for the few hosts listed above.
+    u32 blocked_request_count { 0 };
 
     bool enabled() const { return state == ContentBlockingState::Enabled || state == ContentBlockingState::NoRules; }
     bool can_toggle() const { return site.has_value() && (enabled() || state == ContentBlockingState::SiteDisabled); }

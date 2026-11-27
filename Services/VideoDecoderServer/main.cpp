@@ -63,7 +63,9 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
     args_parser.add_option(crash_report_fd, "Descriptor for anonymous crash diagnostics", "crash-report-fd", 0, "fd");
     args_parser.add_option(mach_server_name, "Mach server name", "mach-server-name", 0, "mach_server_name");
     args_parser.add_option(wait_for_debugger, "Wait for debugger", "wait-for-debugger");
+#ifdef LADYBIRD_ALLOW_SANDBOX_DISABLE
     args_parser.add_option(disable_sandbox, "Disable process sandboxing", "disable-sandbox");
+#endif
     args_parser.add_option(host_software_decoders, "Host software decoders, for testing", "host-software-decoders");
     args_parser.add_option(gpu_device, "The GPU to decode on, as the Compositor identifies it", "gpu-device", 0, "identity");
     args_parser.add_option(platform_features, "The platform features the Browser decided this process may use", "platform-features", 0, "feature,...");

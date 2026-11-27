@@ -2386,11 +2386,11 @@ impl RunFragmentBuilder {
         facts: run_state::FactsDecidedByParent,
         abspos_layout_inputs: Option<std::sync::Arc<abspos_inputs::AbsposLayoutInputs>>,
         containing_line_box_index: Option<u32>,
-        offset_in_frame: FfiCssPixelPoint,
         own_anchor_candidate_border_box_rect: Option<CssPixelRect>,
         physical_contents_shift: FfiCssPixelPoint,
     ) -> PlacedFragment {
         let placement = facts.placement.expect("a box is placed before its fragment is built");
+        let content_offset = placement.content_offset_in_containing_block;
         let mut inner = self.inner.borrow_mut();
         let slot = node.slot_index();
         let PendingFragment {
@@ -2428,7 +2428,7 @@ impl RunFragmentBuilder {
         );
         let link = PendingLink {
             fragment: fragment.clone(),
-            offset_in_frame,
+            offset_in_frame: content_offset,
             frame: pass.frame,
             placement: link_placement,
             containing_block_size: None,
@@ -2438,7 +2438,6 @@ impl RunFragmentBuilder {
             || !anchor_candidates_from_placed_box.is_empty()
             || !inline_containing_block_rects_from_placed_box.is_empty()
             || own_anchor_candidate_border_box_rect.is_some();
-        let content_offset = placement.content_offset_in_containing_block;
         let frames = exports_payloads
             .then(|| {
                 let own = formatting_context::frame_established_by(pass, node);

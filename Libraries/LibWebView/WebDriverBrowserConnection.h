@@ -34,6 +34,8 @@ private:
     virtual void get_session_history(u64 command_id, String window_handle) override;
     virtual void set_permission(u64 command_id, String window_handle, JsonValue parameters) override;
     virtual void load_url(u64 command_id, String window_handle, URL::URL url) override;
+    virtual void toggle_reader_view(u64 command_id, String window_handle) override;
+    virtual void get_reader_view_state(u64 command_id, String window_handle) override;
     virtual void run_content_command(u64 command_id, String window_handle, Web::WebDriver::SessionBrowsingContext browsing_context, String name, JsonValue payload, Vector<String> arguments) override;
     virtual void switch_to_window(u64 command_id, String window_handle) override;
     virtual void switch_to_parent_frame(u64 command_id, String window_handle) override;

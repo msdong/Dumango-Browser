@@ -310,6 +310,22 @@ static int verify_callback(X509_STORE_CTX* context, void* collector_data)
         accepted_by_exception = result > 0;
     }
 
+    // A trusted certificate that names another host, such as a NAS reached by its local address with the certificate
+    // for its public name, may be accepted by the user like a self-signed one. The exception is for this certificate on
+    // this host and port only. Without one, the fingerprint is offered to the user, and the name check below (or
+    // curl's) still fails the handshake.
+    if (result > 0 && collector && !accepted_by_exception) {
+        auto* leaf = X509_STORE_CTX_get0_cert(context);
+        if (leaf && !certificate_matches_host(leaf, collector->host)) {
+            if (auto fingerprint = certificate_fingerprint(leaf); !fingerprint.is_empty()) {
+                if (has_certificate_exception(collector->host, collector->port, fingerprint))
+                    accepted_by_exception = true;
+                else
+                    collector->rejected_self_signed_certificate_fingerprint = move(fingerprint);
+            }
+        }
+    }
+
     // Only the certificate the user trusted may name another host. Fail the handshake for any other, as on macOS curl
     // would otherwise go on to verify the chain with SecTrust, which then doesn't check the name either.
     if (collector && collector->checks_host_name && !accepted_by_exception) {

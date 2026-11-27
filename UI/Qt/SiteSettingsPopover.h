@@ -53,6 +53,7 @@ public:
     // Changes one of the site's permissions, to the decision given, or back to asking when there is none.
     Function<void(Web::Permissions::PermissionName, Optional<WebView::PermissionDecision>)> on_permission_change;
     Function<void()> on_reset_permissions;
+    Function<void()> on_delete_site_data;
     Function<void()> on_open_all_site_settings;
     Function<void()> on_report_broken_site;
     Function<void()> on_open_filter_lists;
@@ -94,6 +95,7 @@ private:
     QLabel* m_autoplay_icon { nullptr };
     QPushButton* m_autoplay_button { nullptr };
     QPushButton* m_reset_permissions_link { nullptr };
+    QPushButton* m_delete_site_data_link { nullptr };
     QLabel* m_content_blocking_icon { nullptr };
     PopoverSwitch* m_content_blocking_switch { nullptr };
     QPushButton* m_blocked_row { nullptr };

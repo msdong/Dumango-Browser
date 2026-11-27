@@ -8,8 +8,11 @@
 #include <LibDatabase/Database.h>
 #include <LibTest/TestCase.h>
 #include <LibURL/Parser.h>
+#include <UI/Qt/Menu.h>
 #include <UI/Qt/SessionStore.h>
 
+#include <QAction>
+#include <QMenu>
 #include <QTemporaryDir>
 
 using namespace Ladybird;
@@ -2631,4 +2634,37 @@ TEST_CASE(exhausted_id_close_queues_the_discard_when_the_write_fails)
     TRY_OR_FAIL(database->execute_raw("DROP TRIGGER InjectedFailure;"sv));
     store->flush_dirty_state();
     EXPECT_EQ(select_i64(*database, MUST(String::formatted("SELECT COUNT(*) FROM SessionTabs WHERE id = {};", tab))), 0);
+}
+
+TEST_CASE(recently_closed_menu_lists_closed_tabs_newest_first)
+{
+    auto database = create_session_database();
+    auto store = TRY_OR_FAIL(SessionStore::create(*database));
+
+    QMenu history;
+    auto* empty = Ladybird::create_recently_closed_menu(history, *store, nullptr);
+    EXPECT(!empty->menuAction()->isEnabled());
+    EXPECT_EQ(empty->actions().size(), 1);
+    EXPECT(!empty->actions().first()->isEnabled());
+
+    auto now = UnixDateTime::now();
+    for (auto url : { "https://a.example/"sv, "https://b.example/?x=1&y=2"sv }) {
+        auto tab = TRY_OR_FAIL(store->tab_opened({ .window_id = {}, .initial_url = parse_url(url), .insertion_index = {}, .is_active = SessionStore::IsActive::No }));
+        store->update_tab_state({ .tab_id = tab, .history = {}, .url = parse_url(url) });
+        TRY_OR_FAIL(store->tab_closed({ .tab_id = tab, .closed_at = now }));
+        now = now + AK::Duration::from_seconds(1);
+    }
+
+    auto* menu = Ladybird::create_recently_closed_menu(history, *store, nullptr);
+    EXPECT(menu->menuAction()->isEnabled());
+    auto actions = menu->actions();
+    EXPECT_EQ(actions.size(), 2);
+    // The newest first, and an ampersand in what is shown is not taken for a shortcut mark.
+    EXPECT(actions[0]->text() == QStringLiteral("https://b.example/?x=1&&y=2"));
+    EXPECT(actions[0]->toolTip() == QStringLiteral("https://b.example/?x=1&y=2"));
+    EXPECT(actions[1]->text() == QStringLiteral("https://a.example/"));
+    EXPECT(actions[1]->isEnabled());
+
+    // Listing the closed tabs leaves them to be reopened.
+    EXPECT(store->has_closed_units());
 }

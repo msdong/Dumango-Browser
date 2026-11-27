@@ -60,8 +60,8 @@ function loadDnsSettings() {
 
     if (proxy) {
         dnsProxyNote.textContent = proxy.resolvesAllHostnames
-            ? `The proxy at ${proxy.server} resolves hostnames itself, so these settings do not apply to web requests and DNSSEC cannot be validated.`
-            : `The proxy at ${proxy.server} resolves hostnames itself, so these settings do not apply to requests sent through it and DNSSEC cannot be validated for them.`;
+            ? `Der Proxy unter ${proxy.server} löst Hostnamen selbst auf. Diese Einstellungen gelten daher nicht für Webanfragen, und DNSSEC kann nicht validiert werden.`
+            : `Der Proxy unter ${proxy.server} löst Hostnamen selbst auf. Diese Einstellungen gelten daher nicht für Anfragen über den Proxy, und DNSSEC kann dafür nicht validiert werden.`;
         dnsProxyNote.classList.remove("hidden");
 
         if (proxy.resolvesAllHostnames) {

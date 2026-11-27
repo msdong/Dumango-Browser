@@ -179,13 +179,13 @@ addEventListener("pointermove", event => { if (event.buttons) log("drag", event)
 
     move_mouse_to(*view, close_button);
     VERIFY(is_cursor(last_cursor, Gfx::StandardCursor::Hand));
-    VERIFY(tooltip == "Close"sv);
+    VERIFY(tooltip == "Schließen"sv);
     // The page reports its cursor and tooltip apart from finishing the move, so the wait is for those.
     Core::EventLoop::current().spin_until([&]() {
         return is_cursor(view->page_cursor_for_testing(), Gfx::StandardCursor::Crosshair) && view->page_tooltip_for_testing() == "Page tooltip"sv;
     });
     VERIFY(is_cursor(last_cursor, Gfx::StandardCursor::Hand));
-    VERIFY(tooltip == "Close"sv);
+    VERIFY(tooltip == "Schließen"sv);
     outln("a hovered control shows its own cursor and tooltip over the page's");
 
     move_mouse_to(*view, corner_beside_close_button);
@@ -285,7 +285,7 @@ addEventListener("pointermove", event => { if (event.buttons) log("drag", event)
     press_mouse_at(window_view, beside_play_button);
     move_mouse_to(window_view, window_close_button, Web::UIEvents::MouseButton::Primary);
     VERIFY(is_cursor(window_cursor, Gfx::StandardCursor::Hand));
-    VERIFY(window_tooltip == "Close"sv);
+    VERIFY(window_tooltip == "Schließen"sv);
     send_mouse_event(window_view, Web::MouseEvent::Type::MouseCancel, {}, Web::UIEvents::MouseButton::None, Web::UIEvents::MouseButton::None);
     VERIFY(!is_cursor(window_cursor, Gfx::StandardCursor::Hand));
     VERIFY(window_tooltip != "Close"sv);

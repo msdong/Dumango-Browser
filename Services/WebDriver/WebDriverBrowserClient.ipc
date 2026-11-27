@@ -13,6 +13,8 @@ endpoint WebDriverBrowserClient {
     get_session_history(u64 command_id, String window_handle) =|
     set_permission(u64 command_id, String window_handle, JsonValue parameters) =|
     load_url(u64 command_id, String window_handle, URL::URL url) =|
+    toggle_reader_view(u64 command_id, String window_handle) =|
+    get_reader_view_state(u64 command_id, String window_handle) =|
     run_content_command(u64 command_id, String window_handle, Web::WebDriver::SessionBrowsingContext browsing_context, String name, JsonValue payload, Vector<String> arguments) =|
     switch_to_window(u64 command_id, String window_handle) =|
     switch_to_parent_frame(u64 command_id, String window_handle) =|

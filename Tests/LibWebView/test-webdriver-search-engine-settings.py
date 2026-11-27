@@ -122,16 +122,16 @@ def run_test(webdriver_binary, graphical):
                 )
 
             load_settings("Google")
-            assert state() == [True, False, "Sends what you type to Google."]
+            assert state() == [True, False, "Sendet deine Eingaben an Google."]
             for engine in ("Bing", "Ecosia", "Yandex"):
                 select_engine(engine)
-                assert state() == [True, False, f"Sends what you type to {engine}."]
+                assert state() == [True, False, f"Sendet deine Eingaben an {engine}."]
             select_engine("Mojeek")
-            assert state() == [True, True, "Search suggestions aren't available for Mojeek."]
+            assert state() == [True, True, "Für Mojeek sind keine Suchvorschläge verfügbar."]
             select_engine("DuckDuckGo")
-            assert state() == [True, False, "Sends what you type to DuckDuckGo."]
+            assert state() == [True, False, "Sendet deine Eingaben an DuckDuckGo."]
             select_engine("Brave")
-            assert state() == [True, False, "Sends what you type to Brave."]
+            assert state() == [True, False, "Sendet deine Eingaben an Brave."]
             toggle_suggestions(False)
             select_engine("Google")
             assert state()[:2] == [False, False]
@@ -207,7 +207,7 @@ def run_test(webdriver_binary, graphical):
             """,
                 "!settings.searchEngine.engine",
             )
-            assert state() == [True, True, "Choose a search engine to use search suggestions."]
+            assert state() == [True, True, "Wähle eine Suchmaschine, um Suchvorschläge zu verwenden."]
             print("PASS: search and suggestions use one engine and preserve the user's toggle")
         finally:
             if session is not None:

@@ -17,6 +17,7 @@
 #include <UI/Qt/SiteSettingsPopover.h>
 
 #include <QCheckBox>
+#include <QCoreApplication>
 #include <QMenu>
 #include <QPushButton>
 #include <QTimer>
@@ -47,7 +48,7 @@ static Ladybird::SiteSettingsPopover::Site site_for(String host = "example.com"_
 static QCheckBox& force_dark_switch(Ladybird::SiteSettingsPopover& popover)
 {
     for (auto* widget : popover.findChildren<QCheckBox*>()) {
-        if (widget->accessibleName() == "Force dark mode on this site")
+        if (widget->accessibleName() == "Dunkelmodus für diese Website erzwingen")
             return *widget;
     }
     VERIFY_NOT_REACHED();
@@ -56,7 +57,7 @@ static QCheckBox& force_dark_switch(Ladybird::SiteSettingsPopover& popover)
 static QPushButton& reset_button(Ladybird::SiteSettingsPopover& popover)
 {
     for (auto* widget : popover.findChildren<QPushButton*>()) {
-        if (widget->text() == "Reset permissions")
+        if (widget->text() == "Berechtigungen zurücksetzen")
             return *widget;
     }
     VERIFY_NOT_REACHED();
@@ -167,4 +168,36 @@ TEST_CASE(canceling_autoplay_does_not_reset_force_dark)
     EXPECT(closed_menu);
     EXPECT_EQ(settings.content_settings().force_dark_per_host.get("example.com"sv), true);
     EXPECT(force_dark_switch(popover).isChecked());
+}
+
+TEST_CASE(links_are_shown_in_full)
+{
+    remove_settings();
+    ScopeGuard cleanup { remove_settings };
+    auto settings = WebView::Settings::create(settings_path());
+    Ladybird::SiteSettingsPopover popover(nullptr, settings);
+    popover.set_site(site_for());
+    popover.show();
+    QCoreApplication::processEvents();
+
+    QPushButton* delete_site_data = nullptr;
+    for (auto* link : popover.findChildren<QPushButton*>("LadybirdPopoverLink")) {
+        if (link->text() == QStringLiteral("Website-Daten löschen…"))
+            delete_site_data = link;
+    }
+    VERIFY(delete_site_data);
+
+    // The links of the site's page, each given the width its text needs, and each on a row of its own.
+    Vector<QPushButton*> links;
+    for (auto* link : popover.findChildren<QPushButton*>("LadybirdPopoverLink")) {
+        if (link->parentWidget() == delete_site_data->parentWidget())
+            links.append(link);
+    }
+    EXPECT_EQ(links.size(), 3uz);
+    for (size_t i = 0; i < links.size(); ++i) {
+        // NB: A link narrower than it asks to be has its text cut off at both ends.
+        EXPECT(links[i]->width() >= links[i]->sizeHint().width());
+        for (size_t j = i + 1; j < links.size(); ++j)
+            EXPECT(links[i]->y() != links[j]->y());
+    }
 }

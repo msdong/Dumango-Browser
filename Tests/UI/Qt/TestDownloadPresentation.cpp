@@ -14,19 +14,19 @@ TEST_CASE(time_remaining_text)
         return Ladybird::download_time_remaining_text(AK::Duration::from_seconds(seconds));
     };
 
-    EXPECT_EQ(text(0), "1 second left"_string);
-    EXPECT_EQ(text(45), "45 seconds left"_string);
-    EXPECT_EQ(text(59), "59 seconds left"_string);
+    EXPECT_EQ(text(0), "noch 1 Sekunde"_string);
+    EXPECT_EQ(text(45), "noch 45 Sekunden"_string);
+    EXPECT_EQ(text(59), "noch 59 Sekunden"_string);
 
-    EXPECT_EQ(text(60), "1 minute left"_string);
-    EXPECT_EQ(text(61), "2 minutes left"_string);
-    EXPECT_EQ(text(59 * 60), "59 minutes left"_string);
+    EXPECT_EQ(text(60), "noch 1 Minute"_string);
+    EXPECT_EQ(text(61), "noch 2 Minuten"_string);
+    EXPECT_EQ(text(59 * 60), "noch 59 Minuten"_string);
 
-    EXPECT_EQ(text(60 * 60), "1 hour left"_string);
-    EXPECT_EQ(text(61 * 60), "1 hour 1 minute left"_string);
-    EXPECT_EQ(text(90 * 60), "1 hour 30 minutes left"_string);
-    EXPECT_EQ(text(7199), "2 hours left"_string);
-    EXPECT_EQ(text(25 * 60 * 60), "25 hours left"_string);
+    EXPECT_EQ(text(60 * 60), "noch 1 Stunde"_string);
+    EXPECT_EQ(text(61 * 60), "noch 1 Stunde 1 Minute"_string);
+    EXPECT_EQ(text(90 * 60), "noch 1 Stunde 30 Minuten"_string);
+    EXPECT_EQ(text(7199), "noch 2 Stunden"_string);
+    EXPECT_EQ(text(25 * 60 * 60), "noch 25 Stunden"_string);
 }
 
 TEST_CASE(status_text)
@@ -46,10 +46,10 @@ TEST_CASE(status_text)
         .is_waiting_to_retry = false,
         .created_time = {},
     };
-    EXPECT_EQ(Ladybird::download_status_text(download), "12.4 of 19.3 MB · 8 seconds left"_string);
+    EXPECT_EQ(Ladybird::download_status_text(download), "12.4 von 19.3 MB · noch 8 Sekunden"_string);
 
     download.total_size = {};
-    EXPECT_EQ(Ladybird::download_status_text(download), "12.4 MB downloaded"_string);
+    EXPECT_EQ(Ladybird::download_status_text(download), "12.4 MB heruntergeladen"_string);
 
     download.status = WebView::FileDownloader::DownloadStatus::Completed;
     download.downloaded_size = 4'200'000;
@@ -59,5 +59,5 @@ TEST_CASE(status_text)
 
     download.status = WebView::FileDownloader::DownloadStatus::Failed;
     download.error = "The connection was interrupted"_string;
-    EXPECT_EQ(Ladybird::download_status_text(download), "Failed · The connection was interrupted"_string);
+    EXPECT_EQ(Ladybird::download_status_text(download), "Fehlgeschlagen · The connection was interrupted"_string);
 }

@@ -12,6 +12,7 @@
 #include <AK/Random.h>
 #include <AK/StdLibExtras.h>
 #include <AK/StringBuilder.h>
+#include <LibCore/BrowserVersion.h>
 #include <LibCore/Environment.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/Platform/ThreadQoS.h>
@@ -199,6 +200,67 @@ void ReportSubmission::set_post_function(PostFunction post_function)
     s_post_function = move(post_function);
 }
 
+static ReportSubmission::IssueOpener& s_issue_opener = *new ReportSubmission::IssueOpener;
+
+void ReportSubmission::set_issue_opener(IssueOpener issue_opener)
+{
+    s_issue_opener = move(issue_opener);
+}
+
+// The issue tracker takes the title and body from the URL, which has to stay short enough for browsers and servers, so
+// long attachments are cut off at the end.
+static constexpr size_t maximum_issue_body_length = 6000;
+
+URL::URL ReportSubmission::issue_url_for(Payload const& payload)
+{
+    StringView kind;
+    auto manifest = JsonValue::from_string(payload.manifest);
+    if (!manifest.is_error() && manifest.value().is_object()) {
+        if (auto value = manifest.value().as_object().get_string("kind"sv); value.has_value())
+            kind = value->bytes_as_string_view() == "crash"sv ? "crash"sv : "site"sv;
+    }
+    auto title = kind == "crash"sv ? "Absturzbericht aus Dumango Browser"sv : "Problem mit einer Website in Dumango Browser"sv;
+
+    StringBuilder body;
+    body.append(kind == "crash"sv ? "### Was hast du gerade gemacht?\n\n\n"sv : "### Was funktioniert nicht?\n\n\n"sv);
+    body.append("### Bericht\n\n```json\n"sv);
+    body.append(payload.manifest);
+    body.append("\n```\n"sv);
+    for (auto const& attachment : payload.attachments) {
+        if (!attachment.media_type.starts_with("text/"sv))
+            continue;
+        body.appendff("\n### {}\n\n```\n", attachment.name);
+        body.append(StringView { attachment.content.bytes() });
+        body.append("\n```\n"sv);
+    }
+
+    auto text = body.string_view();
+    if (text.length() > maximum_issue_body_length) {
+        // Cut on a character boundary, then close the code block that was cut.
+        auto cut = text.substring_view(0, maximum_issue_body_length);
+        while (!cut.is_empty() && (static_cast<u8>(cut[cut.length() - 1]) & 0xC0) == 0x80)
+            cut = cut.substring_view(0, cut.length() - 1);
+        if (!cut.is_empty() && static_cast<u8>(cut[cut.length() - 1]) >= 0xC0)
+            cut = cut.substring_view(0, cut.length() - 1);
+        text = cut;
+    }
+
+    StringBuilder url;
+    url.append(DUMANGO_REPOSITORY_URL "/issues/new?title="sv);
+    url.append(URL::percent_encode(title, URL::PercentEncodeSet::Component));
+    url.append("&body="sv);
+    url.append(URL::percent_encode(text, URL::PercentEncodeSet::Component));
+    if (text.length() < body.length())
+        url.append(URL::percent_encode("\n```\n(gekürzt)\n"sv, URL::PercentEncodeSet::Component));
+    return URL::Parser::basic_parse(url.string_view()).release_value();
+}
+
+void ReportSubmission::open_as_issue()
+{
+    s_issue_opener(issue_url_for(*m_payload));
+    finish();
+}
+
 // A submission of a payload prepared in advance sends that payload, so a retry of it keeps its submission ID.
 NonnullRefPtr<ReportSubmission> ReportSubmission::create(Payload payload)
 {
@@ -280,6 +342,10 @@ void ReportSubmission::begin_attempt()
 
     if (on_prepared)
         on_prepared(m_payload->manifest);
+    if (s_issue_opener) {
+        open_as_issue();
+        return;
+    }
     request_challenge();
 }
 

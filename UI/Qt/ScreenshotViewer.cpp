@@ -38,7 +38,7 @@ ScreenshotViewer::ScreenshotViewer(QImage screenshot, QWidget* parent)
     setMouseTracking(true);
     setStyleSheet(ChromeStyle::screenshot_viewer_style_sheet());
 
-    m_close_button = new QPushButton(tr("Close"), this);
+    m_close_button = new QPushButton(tr("Schließen"), this);
     m_close_button->setObjectName("ScreenshotViewerCloseButton");
     m_close_button->setFocusPolicy(Qt::NoFocus);
     m_close_button->setCursor(Qt::ArrowCursor);
@@ -275,9 +275,9 @@ void ScreenshotViewer::update_cursor(QPointF position)
 void ScreenshotViewer::update_caption()
 {
     if (m_is_at_actual_size)
-        m_caption->setText(tr("Actual size. Drag to look around, click to see all of it."));
+        m_caption->setText(tr("Originalgröße. Ziehen zum Umsehen, klicken für die ganze Ansicht."));
     else if (!fits_at_actual_size())
-        m_caption->setText(tr("Click to see it in actual size."));
+        m_caption->setText(tr("Klicken für die Originalgröße."));
     else
         m_caption->setText(tr("Actual size"));
 

@@ -627,6 +627,20 @@ NonnullRefPtr<Session::WebDriverPromise> Session::session_history()
     });
 }
 
+NonnullRefPtr<Session::WebDriverPromise> Session::toggle_reader_view()
+{
+    return perform_browser_command([this](u64 command_id) {
+        m_browser_connection->async_toggle_reader_view(command_id, m_current_window_handle);
+    });
+}
+
+NonnullRefPtr<Session::WebDriverPromise> Session::reader_view_state()
+{
+    return perform_browser_command([this](u64 command_id) {
+        m_browser_connection->async_get_reader_view_state(command_id, m_current_window_handle);
+    });
+}
+
 NonnullRefPtr<Session::WebDriverPromise> Session::load_url(URL::URL url)
 {
     return perform_browser_command([this, url = move(url)](u64 command_id) {

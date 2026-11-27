@@ -46,7 +46,7 @@ function updateSearchSuggestions() {
     searchSuggestions.classList.toggle("hidden", !engine?.supportsSuggestions);
     searchSuggestionsEnabled.checked = settings.searchEngine.suggestions;
     if (engine)
-        searchSuggestionsDescription.textContent = `Your typing in the address bar is sent to ${name} before you press Enter.`;
+        searchSuggestionsDescription.textContent = `Deine Eingaben in der Adressleiste werden an ${name} gesendet, bevor du die Eingabetaste drückst.`;
 }
 
 function renderSearchEngines() {
@@ -112,7 +112,7 @@ function updateDefaultBrowser() {
     defaultBrowser.classList.toggle("hidden", !isDefault && !canMakeDefault);
     defaultBrowserDescription.textContent =
         defaultBrowserFailure ??
-        (isDefault ? "Links from other apps open in Ladybird." : "Open links from other apps in Ladybird.");
+        (isDefault ? "Links aus anderen Apps öffnen sich in Dumango Browser." : "Links aus anderen Apps in Dumango Browser öffnen.");
     makeDefaultBrowser.classList.toggle("hidden", !canMakeDefault);
 
     // A control row is filled under the pointer, and a click anywhere on it reaches the control its label names. This

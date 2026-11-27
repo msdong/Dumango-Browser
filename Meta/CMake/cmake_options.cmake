@@ -80,3 +80,12 @@ if (ENABLE_FUZZERS_LIBFUZZER)
 endif()
 
 include(${CMAKE_CURRENT_LIST_DIR}/lagom_install_options.cmake)
+
+# The --disable-sandbox switch exists only where a developer asks for it, so a release build cannot be started with its
+# helper processes unsandboxed. Debug builds keep it by default.
+if (CMAKE_BUILD_TYPE STREQUAL "Debug" OR ENABLE_UNDEFINED_SANITIZER OR ENABLE_ADDRESS_SANITIZER)
+    set(allow_sandbox_disable_default ON)
+else()
+    set(allow_sandbox_disable_default OFF)
+endif()
+option(LADYBIRD_ALLOW_SANDBOX_DISABLE "Build the --disable-sandbox switch into the browser and its helper processes" ${allow_sandbox_disable_default})

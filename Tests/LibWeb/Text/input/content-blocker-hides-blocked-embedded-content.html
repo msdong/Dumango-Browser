@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<script src="./include.js"></script>
+<body>
+    <iframe id="blocked-frame" src="https://blocked.example/ad.html"></iframe>
+    <iframe id="allowed-frame" src="https://allowed.example/page.html"></iframe>
+    <iframe id="srcdoc-frame" src="https://blocked.example/ad.html" srcdoc="x"></iframe>
+    <img id="blocked-image" src="https://blocked.example/banner.png">
+    <img id="srcset-image" src="https://blocked.example/banner.png" srcset="https://allowed.example/a.png 1x">
+    <img id="shared-image" src="https://blocked.example/shared">
+    <embed id="shared-embed" src="https://blocked.example/shared">
+</body>
+<script>
+    test(() => {
+        internals.setContentBlockingEnabled(true);
+        internals.setContentBlockers("||blocked.example^");
+
+        const display = id => getComputedStyle(document.getElementById(id)).display;
+        println(`blocked iframe: ${display("blocked-frame")}`);
+        println(`allowed iframe: ${display("allowed-frame")}`);
+        println(`srcdoc iframe: ${display("srcdoc-frame")}`);
+        println(`blocked image: ${display("blocked-image")}`);
+        println(`srcset image: ${display("srcset-image")}`);
+        println(`image with a shared source: ${display("shared-image")}`);
+        println(`embed with a shared source: ${display("shared-embed")}`);
+
+        const added = document.createElement("img");
+        added.id = "added-image";
+        added.src = "https://blocked.example/other.png";
+        document.body.appendChild(added);
+        println(`added image: ${display("added-image")}`);
+
+        internals.setContentBlockingEnabled(false);
+        println(`disabled: ${display("blocked-frame")}`);
+    });
+</script>

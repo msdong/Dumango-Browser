@@ -21,7 +21,7 @@ endif()
 project(ladybird
     VERSION 0.1.0
     LANGUAGES C CXX
-    DESCRIPTION "Ladybird Web Browser"
+    DESCRIPTION "Dumango Browser Web Browser"
     HOMEPAGE_URL "https://ladybird.org"
 )
 

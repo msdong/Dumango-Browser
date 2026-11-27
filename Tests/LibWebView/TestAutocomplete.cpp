@@ -270,7 +270,7 @@ TEST_CASE(autocomplete)
             auto const& suggestion = suggestions.first();
             VERIFY(suggestion.source == WebView::AutocompleteSuggestionSource::ChooseSearchEngine);
             VERIFY(suggestion.text == "about:settings#search"sv);
-            VERIFY(suggestion.subtitle == "to search for “ladybird beetle”"sv);
+            VERIFY(suggestion.subtitle == "um nach „ladybird beetle“ zu suchen"sv);
             VERIFY(suggestion.can_be_automatically_selected);
             VERIFY(WebView::autocomplete_suggestion_display_text(suggestion) == "ladybird beetle"sv);
             autocomplete.cancel_pending_query();

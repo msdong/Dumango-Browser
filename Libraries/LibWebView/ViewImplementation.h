@@ -68,6 +68,7 @@
 #include <LibWebCommon/WebView/DictionaryLookup.h>
 #include <LibWebCommon/WebView/PageInfo.h>
 #include <LibWebCommon/WebView/StorageSetResult.h>
+#include <LibWeb/Page/ReaderView.h>
 #include <LibWebCommon/WebView/ZoomLevel.h>
 #include <LibWebView/BrowsingSession.h>
 #include <LibWebView/CanonicalTraversable.h>
@@ -298,6 +299,29 @@ public:
     };
     void did_request_certificate_warning(Badge<WebContentPage>, URL::URL const&, Web::HTML::CrossProcessId document_state_id);
     Optional<CertificateWarning> const& certificate_warning() const { return m_certificate_warning; }
+
+    // HTTPS-Only Mode could not load a site over HTTPS, and asks whether to load it over HTTP.
+    struct HttpsOnlyWarning {
+        URL::URL https_url;
+        URL::URL http_url;
+    };
+    void did_request_https_only_warning(Badge<WebContentPage>, URL::URL const&, Web::HTML::CrossProcessId document_state_id);
+    Optional<HttpsOnlyWarning> const& https_only_warning() const { return m_https_only_warning; }
+    void answer_https_only_warning(Badge<HttpsOnlyUI>, URL::URL const& https_url, bool load_over_http);
+    void https_only_policy_changed();
+
+    // The reader view shows the article of a page, without the rest of the page around it, at about:reader.
+    struct ReaderViewContent {
+        URL::URL source_url;
+        Web::ReaderArticle article;
+    };
+    bool reader_view_available() const;
+    bool is_showing_reader_view() const;
+    void toggle_reader_view();
+    Optional<ReaderViewContent> const& reader_view_content() const { return m_reader_view_content; }
+    void did_change_reader_view_availability(Badge<WebContentPage>, Web::HTML::CrossProcessId document_state_id, bool available);
+    void did_extract_reader_article(Badge<WebContentPage>, Web::HTML::CrossProcessId document_state_id, Optional<Web::ReaderArticle>);
+    Function<void()> on_reader_view_state_change;
     void answer_certificate_warning(Badge<CertificateUI>, URL::URL const& url, StringView fingerprint, bool trust);
     void open_url_in_new_tab(URL::URL const&, Web::HTML::ActivateTab);
     void open_url_in_new_window(URL::URL const&, IsPrivate);
@@ -1165,6 +1189,11 @@ protected:
     Optional<NavigationToRetry> m_last_stopped_navigation;
 
     Optional<CertificateWarning> m_certificate_warning;
+    Optional<HttpsOnlyWarning> m_https_only_warning;
+    Optional<ReaderViewContent> m_reader_view_content;
+    // Whether the reader view can show the page of a history entry, as its document told once it loaded.
+    HashMap<Web::HTML::CrossProcessId, bool> m_reader_view_availability;
+    bool m_reader_article_requested { false };
     Optional<BrowsingSession::CertificateException> m_declined_certificate;
 
     // A view that shows the source of a page offers no source of its own to view: Each view of the source of a source
@@ -1353,6 +1382,7 @@ protected:
     u64 m_next_navigation_listener_id { 1 };
 
     Vector<BlockedResource> m_blocked_resources;
+    u32 m_blocked_request_count { 0 };
 
     enum class NodePickerRequestType : u8 {
         Hovered,

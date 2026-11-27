@@ -54,7 +54,7 @@ find_session_with_ladybird_test_hooks(Web::WebDriver::Parameters const& paramete
     auto session = TRY(Session::find_session(parameters[0]));
     if (!session->test_hooks_enabled())
         return Web::WebDriver::Error::from_code(Web::WebDriver::ErrorCode::UnknownCommand,
-            "Ladybird test hooks are not enabled for this session"sv);
+            "Dumango Browser test hooks are not enabled for this session"sv);
     return session;
 }
 
@@ -370,6 +370,24 @@ ResponsePromise Client::get_session_history(Web::WebDriver::Parameters parameter
     auto session = WEBDRIVER_TRY(find_session_with_ladybird_test_hooks(parameters));
 
     return session->session_history();
+}
+
+// Extension: POST /session/{session id}/ladybird/toggle-reader-view
+ResponsePromise Client::toggle_reader_view(Web::WebDriver::Parameters parameters, JsonValue)
+{
+    dbgln_if(WEBDRIVER_DEBUG, "Handling POST /session/<session_id>/ladybird/toggle-reader-view");
+    auto session = WEBDRIVER_TRY(find_session_with_ladybird_test_hooks(parameters));
+
+    return session->toggle_reader_view();
+}
+
+// Extension: GET /session/{session id}/ladybird/reader-view-state
+ResponsePromise Client::get_reader_view_state(Web::WebDriver::Parameters parameters, JsonValue)
+{
+    dbgln_if(WEBDRIVER_DEBUG, "Handling GET /session/<session_id>/ladybird/reader-view-state");
+    auto session = WEBDRIVER_TRY(find_session_with_ladybird_test_hooks(parameters));
+
+    return session->reader_view_state();
 }
 
 // 11.1 Get Window Handle, https://w3c.github.io/webdriver/#get-window-handle

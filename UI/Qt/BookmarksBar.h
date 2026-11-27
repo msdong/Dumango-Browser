@@ -44,6 +44,10 @@ public:
 
     QMenu* overflow_menu() const;
 
+    // Shows the bookmarks of a folder button, or those that do not fit on the bar for the overflow button.
+    void show_bookmarks_panel(QToolButton&);
+    bool is_bookmarks_panel_open_for(QToolButton const*) const;
+
 private:
     virtual bool eventFilter(QObject* object, QEvent* event) override;
     virtual void paintEvent(QPaintEvent*) override;
@@ -105,6 +109,8 @@ private:
     bool m_opened_new_tab_on_menu_press { false };
 
     QPointer<QToolButton> m_overflow_button;
+    QPointer<QMenu> m_bookmarks_panel;
+    QPointer<QToolButton> m_bookmarks_panel_button;
     QPointer<QToolButton> m_pressed_button;
     QPointer<QMenu> m_pressed_menu;
     QPointer<QAction> m_pressed_menu_action;

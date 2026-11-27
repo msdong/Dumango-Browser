@@ -1,0 +1,9 @@
+blocked iframe: none
+allowed iframe: inline
+srcdoc iframe: inline
+blocked image: none
+srcset image: inline
+image with a shared source: none
+embed with a shared source: none
+added image: none
+disabled: inline

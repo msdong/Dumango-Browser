@@ -72,17 +72,17 @@ String download_time_remaining_text(AK::Duration time_remaining)
     auto seconds = time_remaining.to_seconds();
 
     if (seconds < 60)
-        return MUST(String::formatted("{} left", download_count_text(max(seconds, static_cast<i64>(1)), "second"sv, "seconds"sv)));
+        return MUST(String::formatted("noch {}", download_count_text(max(seconds, static_cast<i64>(1)), "Sekunde"sv, "Sekunden"sv)));
 
     auto total_minutes = (seconds + 59) / 60;
     if (total_minutes < 60)
-        return MUST(String::formatted("{} left", download_count_text(total_minutes, "minute"sv, "minutes"sv)));
+        return MUST(String::formatted("noch {}", download_count_text(total_minutes, "Minute"sv, "Minuten"sv)));
 
     auto hours = total_minutes / 60;
     auto minutes = total_minutes % 60;
     if (minutes == 0)
-        return MUST(String::formatted("{} left", download_count_text(hours, "hour"sv, "hours"sv)));
-    return MUST(String::formatted("{} {} left", download_count_text(hours, "hour"sv, "hours"sv), download_count_text(minutes, "minute"sv, "minutes"sv)));
+        return MUST(String::formatted("noch {}", download_count_text(hours, "Stunde"sv, "Stunden"sv)));
+    return MUST(String::formatted("noch {} {}", download_count_text(hours, "Stunde"sv, "Stunden"sv), download_count_text(minutes, "Minute"sv, "Minuten"sv)));
 }
 
 String download_status_text(WebView::FileDownloader::Download const& download)
@@ -94,18 +94,18 @@ String download_status_text(WebView::FileDownloader::Download const& download)
     auto downloaded_size_text = [&]() {
         if (download.total_size.has_value() && *download.total_size > 0) {
             auto unit = unit_for_download_size(*download.total_size);
-            return MUST(String::formatted("{} of {} {}",
+            return MUST(String::formatted("{} von {} {}",
                 unitless_download_size_text(min(download.downloaded_size, *download.total_size), unit),
                 unitless_download_size_text(*download.total_size, unit),
                 unit.suffix));
         }
-        return MUST(String::formatted("{} downloaded", download_size_text(download.downloaded_size)));
+        return MUST(String::formatted("{} heruntergeladen", download_size_text(download.downloaded_size)));
     };
 
     switch (download.status) {
     case DownloadStatus::InProgress: {
         if (download.is_waiting_to_retry)
-            return MUST(String::formatted("Waiting to retry · {}", downloaded_size_text()));
+            return MUST(String::formatted("Warte auf neuen Versuch · {}", downloaded_size_text()));
 
         StringBuilder builder;
         builder.append(downloaded_size_text());
@@ -116,17 +116,17 @@ String download_status_text(WebView::FileDownloader::Download const& download)
     }
     case DownloadStatus::Paused:
         if (download.error.has_value() && !download.error->is_empty())
-            return MUST(String::formatted("Paused · {}", *download.error));
-        return MUST(String::formatted("Paused · {}", downloaded_size_text()));
+            return MUST(String::formatted("Pausiert · {}", *download.error));
+        return MUST(String::formatted("Pausiert · {}", downloaded_size_text()));
     case DownloadStatus::Completed:
         // NB: A finished download is the one with nothing else to say, so its status is just its size.
         return download_size_text(download.downloaded_size);
     case DownloadStatus::Canceled:
-        return "Canceled"_string;
+        return "Abgebrochen"_string;
     case DownloadStatus::Failed:
         if (download.error.has_value() && !download.error->is_empty())
-            return MUST(String::formatted("Failed · {}", *download.error));
-        return "Failed"_string;
+            return MUST(String::formatted("Fehlgeschlagen · {}", *download.error));
+        return "Fehlgeschlagen"_string;
     }
     VERIFY_NOT_REACHED();
 }
@@ -182,16 +182,16 @@ DownloadsButtonState downloads_button_state(ReadonlySpan<WebView::FileDownloader
     if (state.active_download_count > 0) {
         if (state.active_download_progress.has_value() && unknown_active_download_count == 0) {
             if (state.active_download_count == 1)
-                state.tooltip = MUST(String::formatted("Downloading · {}", download_percent_text(*state.active_download_progress)));
+                state.tooltip = MUST(String::formatted("Wird heruntergeladen · {}", download_percent_text(*state.active_download_progress)));
             else
-                state.tooltip = MUST(String::formatted("{} downloads · {}", state.active_download_count, download_percent_text(*state.active_download_progress)));
+                state.tooltip = MUST(String::formatted("{} Downloads · {}", state.active_download_count, download_percent_text(*state.active_download_progress)));
         } else {
-            state.tooltip = download_count_text(state.active_download_count, "download in progress"sv, "downloads in progress"sv);
+            state.tooltip = download_count_text(state.active_download_count, "Download läuft"sv, "Downloads laufen"sv);
         }
     } else if (state.failed_download_count > 0) {
-        state.tooltip = download_count_text(state.failed_download_count, "download failed"sv, "downloads failed"sv);
+        state.tooltip = download_count_text(state.failed_download_count, "Download fehlgeschlagen"sv, "Downloads fehlgeschlagen"sv);
     } else if (state.paused_download_count > 0) {
-        state.tooltip = download_count_text(state.paused_download_count, "download paused"sv, "downloads paused"sv);
+        state.tooltip = download_count_text(state.paused_download_count, "Download pausiert"sv, "Downloads pausiert"sv);
     } else {
         state.tooltip = "Downloads"_string;
     }

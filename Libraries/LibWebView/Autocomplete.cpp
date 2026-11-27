@@ -192,8 +192,8 @@ static Optional<AutocompleteSuggestion> search_for_query_suggestion(Optional<Sea
         return AutocompleteSuggestion {
             .source = AutocompleteSuggestionSource::ChooseSearchEngine,
             .text = "about:settings#search"_string,
-            .title = "Choose a search engine…"_string,
-            .subtitle = MUST(String::formatted("to search for “{}”", query_string)),
+            .title = "Suchmaschine auswählen…"_string,
+            .subtitle = MUST(String::formatted("um nach „{}“ zu suchen", query_string)),
             .favicon_png = {},
             .highlight_input = {},
             .relevance = contains_whitespace ? 1000 : 900,

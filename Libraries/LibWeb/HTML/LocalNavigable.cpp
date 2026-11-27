@@ -3255,14 +3255,28 @@ static bool should_offer_to_trust_self_signed_certificate(LocalNavigable& naviga
     return error_message == Fetch::Fetching::network_request_failed_error_message(description.bytes_as_string_view());
 }
 
+// HTTPS-Only Mode sent the navigation over HTTPS, and that failed. The user may load the site over HTTP instead.
+static bool should_offer_to_load_over_http(LocalNavigable& navigable, URL::URL const& url)
+{
+    if (!navigable.is_top_level_traversable() || url.scheme() != "https"sv || !navigable.page().https_only_mode_enabled())
+        return false;
+    // NB: The page cannot tell whether the URL was upgraded or written with https:, so it asks whether its http: URL
+    //     would have been. Either way, the site did not answer over HTTPS.
+    auto http_url = url;
+    http_url.set_scheme("http"sv);
+    return navigable.page().should_upgrade_to_https_for_https_only_mode(http_url);
+}
+
 static GC::Ref<DOM::Document> create_navigation_error_document(NavigationParams const& navigation_params, URL::URL const& url, Utf16String const& error_message)
 {
     auto is_self_signed_certificate_error = should_offer_to_trust_self_signed_certificate(*navigation_params.navigable, error_message);
     // The UI process replaces this page with a warning only if certificate trust prompts are enabled.
     auto offer_to_trust_certificate = is_self_signed_certificate_error && navigation_params.navigable->page().offers_to_trust_self_signed_certificates();
+    // NB: A certificate the user may trust is asked about first, as trusting it loads the site over HTTPS after all.
+    auto offer_to_load_over_http = !offer_to_trust_certificate && should_offer_to_load_over_http(*navigation_params.navigable, url);
     auto mention_certificate_setting = is_self_signed_certificate_error && !offer_to_trust_certificate ? MentionCertificateSetting::Yes : MentionCertificateSetting::No;
     auto error_html = load_error_page(url, error_message.to_utf8(), mention_certificate_setting).release_value_but_fixme_should_propagate_errors();
-    auto document = create_document_for_inline_content(navigation_params, [&error_html, offer_to_trust_certificate, &url](auto& document) {
+    auto document = create_document_for_inline_content(navigation_params, [&error_html, offer_to_trust_certificate, offer_to_load_over_http, &url](auto& document) {
         auto scripting_mode = document.is_scripting_enabled() ? HTML::ParserScriptingMode::Normal : HTML::ParserScriptingMode::Disabled;
         auto parser = HTMLParser::create_from_byte_string(document, error_html, scripting_mode, "utf-8"sv);
         document.set_url(URL::about_error());
@@ -3272,11 +3286,12 @@ static GC::Ref<DOM::Document> create_navigation_error_document(NavigationParams 
         // FIXME: Directly calling parser->the_end results in a deadlock, because it waits for the warning image to load.
         //        However the response is never processed when parser->the_end is called.
         //        Queuing a global task is a workaround for now.
-        queue_a_task(Task::Source::Unspecified, HTML::main_thread_event_loop(), document, GC::create_function(document.heap(), GC::captures(document, parser, offer_to_trust_certificate, url), [](auto& document, auto& parser, auto const& offer_to_trust_certificate, auto const& url) {
+        queue_a_task(Task::Source::Unspecified, HTML::main_thread_event_loop(), document, GC::create_function(document.heap(), GC::captures(document, parser, offer_to_trust_certificate, offer_to_load_over_http, url), [](auto& document, auto& parser, auto const& offer_to_trust_certificate, auto const& offer_to_load_over_http, auto const& url) {
             HTMLParser::the_end(document, parser);
 
-            // The UI process owns certificate trust and only accepts requests from the displayed document.
-            if (!offer_to_trust_certificate)
+            // The UI process owns certificate trust and HTTPS-Only exceptions, and only accepts requests from the
+            // displayed document.
+            if (!offer_to_trust_certificate && !offer_to_load_over_http)
                 return;
             auto navigable = document.navigable();
             if (!navigable || !navigable->active_document_is(document))
@@ -3284,7 +3299,10 @@ static GC::Ref<DOM::Document> create_navigation_error_document(NavigationParams 
             auto entry = navigable->active_session_history_entry();
             if (!entry || !entry->document_state())
                 return;
-            document.page().client().page_did_request_certificate_warning(url, entry->document_state()->cross_process_id());
+            if (offer_to_trust_certificate)
+                document.page().client().page_did_request_certificate_warning(url, entry->document_state()->cross_process_id());
+            else
+                document.page().client().page_did_request_https_only_warning(url, entry->document_state()->cross_process_id());
         }));
     });
 
@@ -3759,8 +3777,8 @@ void LocalNavigable::navigate_to_a_javascript_url_from_ui_process(URL::URL const
     // NB: initialInsertion is false for a navigation the UI process runs: it never inserts a container.
     // NB: The task holds request's client until it runs.
     m_queued_javascript_url_navigations.append(navigation_id);
-    queue_global_task(Task::Source::NavigationAndTraversal, relevant_global_object(*window), GC::create_function(heap(), GC::captures(*this, request, source_snapshot_params->fetch_client, history_handling, initiator_origin, user_involvement, csp_navigation_type, move(navigation_id)), [](auto& self, auto& request, auto&, auto& history_handling, auto& initiator_origin, auto& user_involvement, auto& csp_navigation_type, auto& navigation_id) {
-        self.navigate_to_a_javascript_url(request, history_handling, initiator_origin, user_involvement, csp_navigation_type, InitialInsertion::No, navigation_id);
+    queue_global_task(Task::Source::NavigationAndTraversal, relevant_global_object(*window), GC::create_function(heap(), GC::captures(*this, request, source_snapshot_params->fetch_client, history_handling, initiator_origin, user_involvement, csp_navigation_type, source_snapshot_params->sandboxing_flags, move(navigation_id)), [](auto& self, auto& request, auto&, auto& history_handling, auto& initiator_origin, auto& user_involvement, auto& csp_navigation_type, auto& source_sandboxing_flags, auto& navigation_id) {
+        self.navigate_to_a_javascript_url(request, history_handling, initiator_origin, user_involvement, csp_navigation_type, source_sandboxing_flags, InitialInsertion::No, navigation_id);
     }));
 }
 
@@ -3935,8 +3953,8 @@ void LocalNavigable::begin_navigation(PreparedNavigation navigation)
         // NB: The task holds request's client until it runs.
         VERIFY(active_window());
         m_queued_javascript_url_navigations.append(navigation_id);
-        queue_global_task(Task::Source::NavigationAndTraversal, HTML::relevant_global_object(*active_window()), GC::create_function(heap(), GC::captures(*this, request, source_snapshot_params->fetch_client, history_handling, initiator_origin_snapshot, user_involvement, csp_navigation_type, initial_insertion, navigation_id), [](auto& self, auto& request, auto&, auto& history_handling, auto& initiator_origin_snapshot, auto& user_involvement, auto& csp_navigation_type, auto& initial_insertion, auto& navigation_id) {
-            self.navigate_to_a_javascript_url(request, to_history_handling_behavior(history_handling), initiator_origin_snapshot, user_involvement, csp_navigation_type, initial_insertion, navigation_id);
+        queue_global_task(Task::Source::NavigationAndTraversal, HTML::relevant_global_object(*active_window()), GC::create_function(heap(), GC::captures(*this, request, source_snapshot_params->fetch_client, history_handling, initiator_origin_snapshot, user_involvement, csp_navigation_type, source_snapshot_params->sandboxing_flags, initial_insertion, navigation_id), [](auto& self, auto& request, auto&, auto& history_handling, auto& initiator_origin_snapshot, auto& user_involvement, auto& csp_navigation_type, auto& source_sandboxing_flags, auto& initial_insertion, auto& navigation_id) {
+            self.navigate_to_a_javascript_url(request, to_history_handling_behavior(history_handling), initiator_origin_snapshot, user_involvement, csp_navigation_type, source_sandboxing_flags, initial_insertion, navigation_id);
         }));
 
         // 3. Return.
@@ -4400,7 +4418,7 @@ GC::Ptr<DocumentToCreate> LocalNavigable::evaluate_javascript_url(URL::URL const
 }
 
 // https://html.spec.whatwg.org/multipage/browsing-the-web.html#navigate-to-a-javascript:-url
-void LocalNavigable::navigate_to_a_javascript_url(NonnullRefPtr<Fetch::Infrastructure::Request> request, HistoryHandlingBehavior history_handling, URL::Origin const& initiator_origin, UserNavigationInvolvement user_involvement, ContentSecurityPolicy::Directives::Directive::NavigationType csp_navigation_type, InitialInsertion initial_insertion, Utf16String navigation_id)
+void LocalNavigable::navigate_to_a_javascript_url(NonnullRefPtr<Fetch::Infrastructure::Request> request, HistoryHandlingBehavior history_handling, URL::Origin const& initiator_origin, UserNavigationInvolvement user_involvement, ContentSecurityPolicy::Directives::Directive::NavigationType csp_navigation_type, SandboxingFlagSet source_sandboxing_flags, InitialInsertion initial_insertion, Utf16String navigation_id)
 {
     // AD-HOC: These return paths do not run finalize_a_cross_document_navigation(). Clear a child navigable's
     //         load-event delay and tell the UI that the admitted navigation produced no document.
@@ -4428,6 +4446,15 @@ void LocalNavigable::navigate_to_a_javascript_url(NonnullRefPtr<Fetch::Infrastru
 
     // 4. If initiatorOrigin is not same origin-domain with targetNavigable's active document's origin, then return.
     if (!initiator_origin.is_same_origin_domain(active_document()->origin())) {
+        finish_loading_without_navigation();
+        return;
+    }
+
+    // AD-HOC: A document whose sandbox forbids scripts must not run script by navigating another navigable, such as a
+    //         popup that escapes the sandbox, to a javascript: URL. Other browsers block this, and the tentative WPT
+    //         html/browsers/sandboxing/sandbox-disallow-scripts-via-unsandboxed-popup checks it.
+    //         See https://github.com/whatwg/html/issues/2869.
+    if (has_flag(source_sandboxing_flags, SandboxingFlagSet::SandboxedScripts)) {
         finish_loading_without_navigation();
         return;
     }

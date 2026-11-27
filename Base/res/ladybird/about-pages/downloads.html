@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="de">
     <head>
         <title>Downloads</title>
         <link rel="icon" type="image/png" href="resource://icons/48x48/app-browser.png" />
@@ -176,11 +176,11 @@
     <body>
         <header>
             <h1>Downloads</h1>
-            <button id="prune-inactive-downloads" class="secondary-button" disabled>Clear finished</button>
+            <button id="prune-inactive-downloads" class="secondary-button" disabled>Abgeschlossene entfernen</button>
         </header>
 
         <div class="downloads-content">
-            <div id="downloads-status" class="downloads-status">Loading downloads…</div>
+            <div id="downloads-status" class="downloads-status">Downloads werden geladen…</div>
             <div id="downloads-empty" class="downloads-empty hidden"></div>
             <div id="downloads-list" class="downloads-list"></div>
         </div>
@@ -212,7 +212,7 @@
                 return element;
             }
 
-            function pluralize(count, singular, plural = `${singular}s`) {
+            function pluralize(count, singular, plural = `${singular}n`) {
                 return `${count} ${count === 1 ? singular : plural}`;
             }
 
@@ -229,31 +229,31 @@
             }
 
             function timeRemainingLabel(seconds) {
-                if (seconds < 60) return `${pluralize(Math.max(seconds, 1), "second")} left`;
+                if (seconds < 60) return `noch ${pluralize(Math.max(seconds, 1), "Sekunde")}`;
 
                 const totalMinutes = Math.ceil(seconds / 60);
-                if (totalMinutes < 60) return `${pluralize(totalMinutes, "minute")} left`;
+                if (totalMinutes < 60) return `noch ${pluralize(totalMinutes, "Minute")}`;
 
                 const hours = Math.floor(totalMinutes / 60);
                 const minutes = totalMinutes % 60;
-                if (minutes === 0) return `${pluralize(hours, "hour")} left`;
-                return `${pluralize(hours, "hour")} ${pluralize(minutes, "minute")} left`;
+                if (minutes === 0) return `noch ${pluralize(hours, "Stunde")}`;
+                return `noch ${pluralize(hours, "Stunde")} ${pluralize(minutes, "Minute")}`;
             }
 
             function statusLabel(download) {
-                if (download.status === "completed") return "Completed";
-                if (download.status === "canceled") return "Canceled";
-                if (download.status === "failed") return "Failed";
-                if (download.status === "paused") return "Paused";
-                return "Downloading";
+                if (download.status === "completed") return "Abgeschlossen";
+                if (download.status === "canceled") return "Abgebrochen";
+                if (download.status === "failed") return "Fehlgeschlagen";
+                if (download.status === "paused") return "Pausiert";
+                return "Wird heruntergeladen";
             }
 
             function detailLabel(download) {
-                if (download.status === "canceled") return "Partial file removed.";
-                if (download.status === "failed") return download.error || "The download failed.";
+                if (download.status === "canceled") return "Teildatei entfernt.";
+                if (download.status === "failed") return download.error || "Der Download ist fehlgeschlagen.";
                 if (download.status === "paused" && download.error) return download.error;
                 if (download.status === "in-progress" && download.isWaitingToRetry)
-                    return "The server asked us to slow down, so Ladybird is waiting to retry.";
+                    return "Der Server hat um eine Pause gebeten, daher wartet Dumango Browser mit dem nächsten Versuch.";
                 if (download.status !== "completed" && download.totalSize > 0) {
                     const unit = unitForDownloadSize(download.totalSize);
                     const parts = [
@@ -264,7 +264,7 @@
                         if (download.bytesPerSecond > 0) parts.push(rateLabel(download.bytesPerSecond));
                         if (download.secondsRemaining !== null && download.secondsRemaining !== undefined)
                             parts.push(timeRemainingLabel(download.secondsRemaining));
-                        if (download.connectionCount > 1) parts.push(`${download.connectionCount} connections`);
+                        if (download.connectionCount > 1) parts.push(`${download.connectionCount} Verbindungen`);
                     }
 
                     return parts.join(" · ");
@@ -298,8 +298,8 @@
                 if (download.status === "in-progress") {
                     const buttons = [];
                     if (download.canResume)
-                        buttons.push(createActionButton("secondary-button", "Pause", "pauseDownload", download.id));
-                    buttons.push(createActionButton("secondary-button", "Cancel", "cancelDownload", download.id));
+                        buttons.push(createActionButton("secondary-button", "Pausieren", "pauseDownload", download.id));
+                    buttons.push(createActionButton("secondary-button", "Abbrechen", "cancelDownload", download.id));
 
                     actions.replaceChildren(...buttons);
                     return;
@@ -307,8 +307,8 @@
 
                 if (download.status === "paused") {
                     actions.replaceChildren(
-                        createActionButton("secondary-button", "Cancel", "cancelDownload", download.id),
-                        createActionButton("primary-button", "Resume", "resumeDownload", download.id)
+                        createActionButton("secondary-button", "Abbrechen", "cancelDownload", download.id),
+                        createActionButton("primary-button", "Fortsetzen", "resumeDownload", download.id)
                     );
                     return;
                 }
@@ -319,8 +319,8 @@
                 }
 
                 actions.replaceChildren(
-                    createActionButton("secondary-button", "Show in folder", "showDownloadInFolder", download.id),
-                    createActionButton("primary-button", "Open", "openDownload", download.id)
+                    createActionButton("secondary-button", "Im Ordner anzeigen", "showDownloadInFolder", download.id),
+                    createActionButton("primary-button", "Öffnen", "openDownload", download.id)
                 );
             }
 
@@ -457,17 +457,17 @@
 
                 const isEmpty = downloads.length === 0;
                 downloadsEmpty.classList.toggle("hidden", !isEmpty);
-                downloadsEmpty.textContent = "Files you download in this session will show up here.";
+                downloadsEmpty.textContent = "Dateien, die du in dieser Sitzung herunterlädst, erscheinen hier.";
 
                 if (isEmpty) {
-                    downloadsStatus.textContent = "No downloads yet.";
+                    downloadsStatus.textContent = "Noch keine Downloads.";
                 } else if (activeCount > 0) {
-                    const paused = pausedCount > 0 ? `, ${pausedCount} paused` : "";
-                    downloadsStatus.textContent = `${pluralize(activeCount, "active download")}${paused} · ${pluralize(downloads.length, "item")} total.`;
+                    const paused = pausedCount > 0 ? `, ${pausedCount} pausiert` : "";
+                    downloadsStatus.textContent = `${pluralize(activeCount, "aktiver Download", "aktive Downloads")}${paused} · insgesamt ${pluralize(downloads.length, "Eintrag", "Einträge")}.`;
                 } else if (pausedCount > 0) {
-                    downloadsStatus.textContent = `${pluralize(pausedCount, "paused download")} · ${pluralize(downloads.length, "item")} total.`;
+                    downloadsStatus.textContent = `${pluralize(pausedCount, "pausierter Download", "pausierte Downloads")} · insgesamt ${pluralize(downloads.length, "Eintrag", "Einträge")}.`;
                 } else {
-                    downloadsStatus.textContent = `${pluralize(downloads.length, "download")} in this session.`;
+                    downloadsStatus.textContent = `${pluralize(downloads.length, "Download", "Downloads")} in dieser Sitzung.`;
                 }
             }
 

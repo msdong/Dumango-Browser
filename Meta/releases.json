@@ -1,0 +1,16 @@
+{
+  "releases": [
+    {
+      "version": "2026.47.7",
+      "published": "2026-11-27T12:00:00Z",
+      "downloads": [
+        {
+          "platform": "source",
+          "name": "Dumango_Browser-2026.47.7.tar.gz",
+          "url": "https://codeberg.org/msdong/Dumango_Browser/archive/2026.47.7.tar.gz"
+        }
+      ],
+      "repositories": {}
+    }
+  ]
+}

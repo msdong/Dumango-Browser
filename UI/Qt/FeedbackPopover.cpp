@@ -77,7 +77,7 @@ static QVBoxLayout* create_row_text(QPushButton& row, QString const& title)
 FeedbackPopover::FeedbackPopover(QWidget* parent)
     : Popover(parent)
 {
-    setAccessibleName("Send feedback");
+    setAccessibleName("Feedback senden");
     card().setObjectName("LadybirdFeedbackPopover");
     card().setFixedWidth(POPOVER_WIDTH);
 
@@ -85,8 +85,8 @@ FeedbackPopover::FeedbackPopover(QWidget* parent)
     layout->setContentsMargins(6, 6, 6, 6);
     layout->setSpacing(0);
 
-    m_report_site_row = create_row(card(), "Report a problem with this site", ROW_WITH_DETAIL_HEIGHT);
-    auto* report_site_text = create_row_text(*m_report_site_row, "Report a problem with this site");
+    m_report_site_row = create_row(card(), "Problem mit dieser Website melden", ROW_WITH_DETAIL_HEIGHT);
+    auto* report_site_text = create_row_text(*m_report_site_row, "Problem mit dieser Website melden");
     m_host_label = create_detail_label({}, *m_report_site_row);
     report_site_text->addWidget(m_host_label);
     QObject::connect(m_report_site_row, &QPushButton::clicked, this, [this] {
@@ -96,9 +96,9 @@ FeedbackPopover::FeedbackPopover(QWidget* parent)
     });
     layout->addWidget(m_report_site_row);
 
-    auto* report_bug_row = create_row(card(), "Report a bug on GitHub", ROW_WITH_DETAIL_HEIGHT);
-    auto* report_bug_text = create_row_text(*report_bug_row, "Report a bug");
-    report_bug_text->addWidget(create_detail_label("On GitHub", *report_bug_row));
+    auto* report_bug_row = create_row(card(), "Fehler auf Codeberg melden", ROW_WITH_DETAIL_HEIGHT);
+    auto* report_bug_text = create_row_text(*report_bug_row, "Fehler melden");
+    report_bug_text->addWidget(create_detail_label("Auf Codeberg", *report_bug_row));
     m_external_link_icon = create_row_icon(*report_bug_row, EXTERNAL_LINK_ICON_SIZE);
     report_bug_row->layout()->addWidget(m_external_link_icon);
     QObject::connect(report_bug_row, &QPushButton::clicked, this, [this] {
@@ -122,8 +122,8 @@ FeedbackPopover::FeedbackPopover(QWidget* parent)
     section_layout->addLayout(separator_row);
 
     // NB: The Feedback button's dot sits right before the count, which keeps the row's title in line with the others.
-    auto* crash_reports_row = create_row(*m_crash_reports_section, "Crash reports", ROW_HEIGHT);
-    create_row_text(*crash_reports_row, "Crash reports");
+    auto* crash_reports_row = create_row(*m_crash_reports_section, "Absturzberichte", ROW_HEIGHT);
+    create_row_text(*crash_reports_row, "Absturzberichte");
     auto* count_layout = new QHBoxLayout;
     count_layout->setContentsMargins(0, 0, 0, 0);
     count_layout->setSpacing(CRASH_REPORTS_DOT_GAP);
@@ -173,7 +173,7 @@ void FeedbackPopover::set_reportable_host(QString const& host)
 
 void FeedbackPopover::set_crash_report_count(size_t count)
 {
-    m_crash_reports_count->setText(QString("%1 to review").arg(count));
+    m_crash_reports_count->setText(QString("%1 zu prüfen").arg(count));
     m_crash_reports_section->setVisible(count > 0);
 }
 

@@ -498,8 +498,8 @@ TEST_CASE(search_query_percent_encoding)
 
 TEST_CASE(search_query_display_truncation)
 {
-    EXPECT_EQ(s_test_engine.format_search_query_for_display("short"sv), "Search Test for “short”"sv);
+    EXPECT_EQ(s_test_engine.format_search_query_for_display("short"sv), "Mit Test nach „short“ suchen"sv);
 
     // The 32nd byte falls in the middle of the first "é".
-    EXPECT_EQ(s_test_engine.format_search_query_for_display("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé"sv), "Search Test for “aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaé…”"sv);
+    EXPECT_EQ(s_test_engine.format_search_query_for_display("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé"sv), "Mit Test nach „aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaé…“ suchen"sv);
 }

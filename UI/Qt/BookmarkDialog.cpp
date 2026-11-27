@@ -94,7 +94,7 @@ static void add_bookmark_folder_options(QComboBox& folder_combo, QIcon const& fo
         if (!item.is_folder() || item.id == excluded_folder_id)
             continue;
 
-        auto title = qstring_from_ak_string(item.folder().title.value_or("(no title)"_string));
+        auto title = qstring_from_ak_string(item.folder().title.value_or("(ohne Titel)"_string));
         auto path = prefix.isEmpty() ? title : QString("%1 / %2").arg(prefix, title);
         folder_combo.addItem(folder_icon, path, qstring_from_ak_string(item.id));
 
@@ -107,7 +107,7 @@ QComboBox* create_bookmark_folder_picker(QWidget* parent, ReadonlySpan<BookmarkI
     auto* folder_combo = new BookmarkFolderPicker(parent);
     auto folder_icon = create_chrome_icon(ChromeIcon::Folder, folder_combo->palette());
     folder_combo->setIconSize({ 14, 14 });
-    folder_combo->addItem(folder_icon, "Bookmarks bar", QString {});
+    folder_combo->addItem(folder_icon, "Lesezeichenleiste", QString {});
     add_bookmark_folder_options(*folder_combo, folder_icon, folders, {}, excluded_folder_id);
     if (folder_combo->count() > 1) {
         folder_combo->insertSeparator(1);
@@ -130,16 +130,16 @@ BookmarkDialog::BookmarkDialog(QWidget* parent, Type type, Optional<URL::URL con
 
     switch (type) {
     case Type::AddBookmark:
-        setWindowTitle("Add bookmark");
+        setWindowTitle("Lesezeichen hinzufügen");
         break;
     case Type::EditBookmark:
-        setWindowTitle("Edit bookmark");
+        setWindowTitle("Lesezeichen bearbeiten");
         break;
     case Type::AddFolder:
-        setWindowTitle("Add folder");
+        setWindowTitle("Ordner hinzufügen");
         break;
     case Type::EditFolder:
-        setWindowTitle("Edit folder");
+        setWindowTitle("Ordner bearbeiten");
         break;
     }
 
@@ -167,13 +167,13 @@ BookmarkDialog::BookmarkDialog(QWidget* parent, Type type, Optional<URL::URL con
     m_title_edit = create_text_field();
     if (current_title.has_value())
         m_title_edit->setText(qstring_from_ak_string(*current_title));
-    layout->addRow("Title:", m_title_edit);
+    layout->addRow("Titel:", m_title_edit);
 
     m_folder_combo = create_bookmark_folder_picker(this, folders, selected_folder_id, excluded_folder_id);
     m_folder_combo->setMinimumWidth(320);
     m_folder_combo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 
-    layout->addRow("Folder:", m_folder_combo);
+    layout->addRow("Ordner:", m_folder_combo);
 
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);

@@ -1041,6 +1041,28 @@ void WebContentPage::did_request_certificate_warning(URL::URL url, Web::HTML::Cr
         view().did_request_certificate_warning({}, url, document_state_id);
 }
 
+void WebContentPage::did_request_https_only_warning(URL::URL url, Web::HTML::CrossProcessId document_state_id)
+{
+    if (displays_tab())
+        view().did_request_https_only_warning({}, url, document_state_id);
+}
+
+void WebContentPage::did_change_reader_view_availability(Web::HTML::CrossProcessId document_state_id, bool available)
+{
+    if (displays_tab())
+        view().did_change_reader_view_availability({}, document_state_id, available);
+}
+
+void WebContentPage::did_extract_reader_article(Web::HTML::CrossProcessId document_state_id, bool found, String title, Optional<String> byline, Optional<String> site_name, String content_html, u32 word_count)
+{
+    if (!displays_tab())
+        return;
+    Optional<Web::ReaderArticle> article;
+    if (found)
+        article = Web::ReaderArticle { .title = move(title), .byline = move(byline), .site_name = move(site_name), .content_html = move(content_html), .word_count = word_count };
+    view().did_extract_reader_article({}, document_state_id, move(article));
+}
+
 void WebContentPage::did_request_cursor_change(Gfx::Cursor cursor)
 {
     view().did_request_cursor_change({}, move(cursor));

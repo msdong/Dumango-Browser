@@ -177,6 +177,9 @@ public:
     bool can_undo() const { return m_state.can_undo; }
     bool can_redo() const { return m_state.can_redo; }
     bool can_view_source() const { return m_state.can_view_source; }
+    bool reader_view_available() const { return m_state.reader_view_available; }
+    bool is_showing_reader_view() const { return m_state.is_showing_reader_view; }
+    void toggle_reader_view() { HubConnection::the().async_view_toggle_reader_view(view_id()); }
     void report_website_issue() { HubConnection::the().async_view_report_website_issue(view_id()); }
     void request_accessibility_tree() { HubConnection::the().async_view_request_accessibility_tree(view_id()); }
     void perform_accessibility_action(i64 node_id, String action) { HubConnection::the().async_view_perform_accessibility_action(view_id(), node_id, move(action)); }
@@ -199,6 +202,9 @@ public:
     InputMethodState const& input_method_state() const { return m_state.input_method_state; }
     Web::HTML::MuteState page_mute_state() const { return m_state.page_mute_state; }
     void toggle_page_mute_state() { HubConnection::the().async_view_toggle_page_mute_state(view_id()); }
+    Vector<HTTP::Cookie::Cookie> cookies_of_page() const { return HubConnection::the().view_cookies_of_page(view_id()); }
+    void delete_cookies(Vector<HTTP::Cookie::Cookie> cookies) { HubConnection::the().async_view_delete_cookies(view_id(), move(cookies)); }
+    Messages::HubServer::ViewDeleteSiteDataResponse delete_site_data() { return HubConnection::the().view_delete_site_data(view_id()); }
     bool tab_indicator_visible(WebView::TabIndicator indicator) const
     {
         switch (indicator) {

@@ -1,7 +1,7 @@
 <!doctype html>
-<html lang="en">
+<html lang="de">
     <head>
-        <title>Crash Reports</title>
+        <title>Absturzberichte</title>
         <link rel="icon" type="image/png" href="resource://icons/48x48/app-browser.png" />
         <link rel="stylesheet" type="text/css" href="resource://ladybird/ladybird.css" />
         <link rel="stylesheet" type="text/css" href="resource://ladybird/about-pages/webui.css" />
@@ -314,16 +314,16 @@
     </head>
     <body>
         <header>
-            <h1>Crash reports</h1>
+            <h1>Absturzberichte</h1>
             <span id="count"></span>
             <div id="actions">
-                <button id="delete-all" class="secondary-button">Delete all</button>
-                <button id="send-all" class="primary-button">Send all</button>
+                <button id="delete-all" class="secondary-button">Alle löschen</button>
+                <button id="send-all" class="primary-button">Alle senden</button>
             </div>
         </header>
         <div id="reports"></div>
-        <div id="empty" class="hidden">No crash reports waiting</div>
-        <a id="settings" href="about:settings#feedback">Crash report settings</a>
+        <div id="empty" class="hidden">Keine Absturzberichte ausstehend</div>
+        <a id="settings" href="about:settings#feedback">Einstellungen für Absturzberichte</a>
 
         <template id="report-template">
             <section class="report">
@@ -336,27 +336,27 @@
                         <span class="report-when"></span>
                     </button>
                     <span class="report-status"></span>
-                    <button class="quiet-button report-delete">Delete</button>
-                    <button class="quiet-button report-send">Send</button>
+                    <button class="quiet-button report-delete">Löschen</button>
+                    <button class="quiet-button report-send">Senden</button>
                 </div>
                 <div class="report-details">
                     <label class="report-note">
-                        What were you doing? (optional)
+                        Was hast du gerade gemacht? (optional)
                         <textarea maxlength="4096"></textarea>
                     </label>
                     <div class="report-websites hidden">
-                        <span class="report-websites-title">Include website addresses</span>
+                        <span class="report-websites-title">Website-Adressen hinzufügen</span>
                         <div class="report-website-list"></div>
                     </div>
                     <p class="report-text-note hidden"></p>
                     <pre class="report-text hidden"></pre>
                     <div class="report-footer">
                         <span class="report-included">
-                            Crash details, Ladybird version and platform.
-                            <button class="report-show">Show report</button>
+                            Wird als Issue auf Codeberg geöffnet.
+                            <button class="report-show">Bericht anzeigen</button>
                         </span>
-                        <button class="quiet-button report-delete">Delete</button>
-                        <button class="secondary-button report-send">Send</button>
+                        <button class="quiet-button report-delete">Löschen</button>
+                        <button class="secondary-button report-send">Senden</button>
                     </div>
                 </div>
             </section>
@@ -381,7 +381,7 @@
             const day = 24 * hour;
 
             function plural(count, noun) {
-                return `${count} ${noun}${count === 1 ? "" : "s"}`;
+                return `${count} ${noun}${count === 1 ? "" : "n"}`;
             }
 
             function startOfDay(date) {
@@ -396,21 +396,21 @@
                 const age = now - then;
                 const daysAgo = Math.round((startOfDay(now) - startOfDay(then)) / day);
 
-                if (age < minute) return "Just now";
-                if (age < hour) return `${plural(Math.floor(age / minute), "minute")} ago`;
-                if (daysAgo === 0) return `${plural(Math.floor(age / hour), "hour")} ago`;
+                if (age < minute) return "Gerade eben";
+                if (age < hour) return `Vor ${plural(Math.floor(age / minute), "Minute")}`;
+                if (daysAgo === 0) return `Vor ${plural(Math.floor(age / hour), "Stunde")}`;
                 if (daysAgo === 1) {
                     const time = then.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
-                    return `Yesterday, ${time}`;
+                    return `Gestern, ${time}`;
                 }
-                return `${daysAgo} days ago`;
+                return `Vor ${daysAgo} Tagen`;
             }
 
             function describeGroup(group) {
                 const when = describeTime(group.lastCrashedAt);
                 if (group.names.length === 1) return when;
-                if (!when) return `${group.names.length} times`;
-                return `${group.names.length} times · last ${when.charAt(0).toLowerCase()}${when.slice(1)}`;
+                if (!when) return `${group.names.length}-mal`;
+                return `${group.names.length}-mal · zuletzt ${when.charAt(0).toLowerCase()}${when.slice(1)}`;
             }
 
             function tickedWebsites(card) {
@@ -427,7 +427,7 @@
                 input.value = website;
                 label.append(input);
 
-                if (isOnlyWebsite) label.append("Include website address");
+                if (isOnlyWebsite) label.append("Website-Adresse hinzufügen");
 
                 const address = document.createElement("span");
                 address.className = "report-website-address";
@@ -501,7 +501,7 @@
                         ladybird.sendMessage("showReport", group().names[0]);
                     } else {
                         reportText.classList.add("hidden");
-                        showButton.textContent = "Show report";
+                        showButton.textContent = "Bericht anzeigen";
                         updateCard(card, group());
                     }
                 });
@@ -516,11 +516,11 @@
                 // Only the latest report of a group is shown, so say what stands behind it.
                 const reportTextNote = card.querySelector(".report-text-note");
                 const reportIsHidden = card.querySelector(".report-text").classList.contains("hidden");
-                reportTextNote.textContent = `Showing the latest of ${group.names.length}. The others are the same crash.`;
+                reportTextNote.textContent = `Der neueste von ${group.names.length} wird angezeigt. Die anderen betreffen denselben Absturz.`;
                 reportTextNote.classList.toggle("hidden", reportIsHidden || group.names.length === 1);
 
                 const status = card.querySelector(".report-status");
-                status.textContent = group.isSending ? "Sending…" : group.couldNotSend ? "Couldn’t send" : "";
+                status.textContent = group.isSending ? "Wird gesendet…" : group.couldNotSend ? "Senden fehlgeschlagen" : "";
                 status.classList.toggle("failed", !group.isSending && group.couldNotSend);
 
                 card.querySelectorAll(".report-delete, .report-send").forEach(button => {
@@ -557,7 +557,7 @@
 
                 const reportCount = groups.reduce((count, group) => count + group.names.length, 0);
                 const allSending = groups.every(group => group.isSending);
-                countElement.textContent = reportCount > 0 ? `${reportCount} not sent` : "";
+                countElement.textContent = reportCount > 0 ? `${reportCount} nicht gesendet` : "";
                 actionsElement.classList.toggle("hidden", reportCount === 0);
                 emptyElement.classList.toggle("hidden", reportCount > 0);
                 deleteAllButton.disabled = allSending;
@@ -593,7 +593,7 @@
                     const reportText = card.querySelector(".report-text");
                     reportText.textContent = text;
                     reportText.classList.remove("hidden");
-                    card.querySelector(".report-show").textContent = "Hide report";
+                    card.querySelector(".report-show").textContent = "Bericht ausblenden";
                     updateCard(card, group);
                 }
             });

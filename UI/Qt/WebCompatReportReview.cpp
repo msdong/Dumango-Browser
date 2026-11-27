@@ -49,7 +49,7 @@ public:
         setCursor(Qt::PointingHandCursor);
         setFocusPolicy(Qt::StrongFocus);
         setAttribute(Qt::WA_Hover);
-        setToolTip(tr("View the screenshot in full"));
+        setToolTip(tr("Screenshot vollständig ansehen"));
     }
 
     void set_screenshot(QImage const& screenshot)
@@ -153,7 +153,7 @@ WebCompatReportReview::WebCompatReportReview(WebView::WebCompatReport::Page page
 
     auto* heading = new QWidget(m_review_page);
     auto* heading_layout = create_group_layout(heading);
-    heading_layout->addWidget(create_title(tr("Report a website issue"), heading));
+    heading_layout->addWidget(create_title(tr("Website-Problem melden"), heading));
     auto* website = create_label(qstring_from_ak_string(WebView::url_for_display(m_report.page().url)), heading);
     website->setObjectName("WebCompatReportWebsite");
     website->setForegroundRole(QPalette::PlaceholderText);
@@ -162,10 +162,10 @@ WebCompatReportReview::WebCompatReportReview(WebView::WebCompatReport::Page page
 
     auto* description = new QWidget(m_review_page);
     auto* description_layout = create_group_layout(description);
-    description_layout->addWidget(create_heading(tr("What’s wrong with this site?"), 1.0, description));
+    description_layout->addWidget(create_heading(tr("Was stimmt mit dieser Website nicht?"), 1.0, description));
     m_description_edit = new QPlainTextEdit(description);
     m_description_edit->setObjectName("WebCompatReportDescription");
-    m_description_edit->setPlaceholderText(tr("What did you expect to see or do, and what happened instead?"));
+    m_description_edit->setPlaceholderText(tr("Was hast du erwartet, und was ist stattdessen passiert?"));
     m_description_edit->setTabChangesFocus(true);
     m_description_edit->setFixedHeight(76);
     description_layout->addWidget(m_description_edit);
@@ -189,14 +189,14 @@ WebCompatReportReview::WebCompatReportReview(WebView::WebCompatReport::Page page
     m_selected_area_label = create_label(tr("Selected area"), screenshot_group);
     m_selected_area_label->setForegroundRole(QPalette::PlaceholderText);
     screenshot_side->addWidget(m_selected_area_label);
-    m_no_screenshot_note = create_label(tr("The report will not include a screenshot."), screenshot_group);
+    m_no_screenshot_note = create_label(tr("Der Bericht enthält keinen Screenshot."), screenshot_group);
     m_no_screenshot_note->setObjectName("WebCompatReportNoScreenshotNote");
     m_no_screenshot_note->setForegroundRole(QPalette::PlaceholderText);
     screenshot_side->addWidget(m_no_screenshot_note);
     m_select_screenshot_button = new QPushButton(screenshot_group);
     m_select_screenshot_button->setObjectName("WebCompatReportSelectScreenshotButton");
     m_select_screenshot_button->setAutoDefault(false);
-    m_remove_screenshot_button = new QPushButton(tr("Remove"), screenshot_group);
+    m_remove_screenshot_button = new QPushButton(tr("Entfernen"), screenshot_group);
     m_remove_screenshot_button->setObjectName("WebCompatReportRemoveScreenshotButton");
     m_remove_screenshot_button->setAutoDefault(false);
     auto* screenshot_buttons = new QHBoxLayout;
@@ -212,22 +212,22 @@ WebCompatReportReview::WebCompatReportReview(WebView::WebCompatReport::Page page
 
     auto* page_dumps = new QWidget(m_review_page);
     auto* page_dumps_layout = create_group_layout(page_dumps);
-    m_include_page_dumps = new QCheckBox(tr("Include layout and painting information"), page_dumps);
+    m_include_page_dumps = new QCheckBox(tr("Layout- und Zeicheninformationen hinzufügen"), page_dumps);
     m_include_page_dumps->setObjectName("WebCompatReportIncludePageDumps");
     m_include_page_dumps->setEnabled(false);
     page_dumps_layout->addWidget(m_include_page_dumps);
-    auto* page_dumps_note = create_label(tr("Helps us fix rendering bugs. It can contain text from the page."), page_dumps);
+    auto* page_dumps_note = create_label(tr("Hilft uns bei Darstellungsfehlern. Kann Text der Seite enthalten."), page_dumps);
     page_dumps_note->setForegroundRole(QPalette::PlaceholderText);
     page_dumps_layout->addWidget(page_dumps_note);
     review_layout->addWidget(page_dumps);
 
     auto* platform_features = new QWidget(m_review_page);
     auto* platform_features_layout = create_group_layout(platform_features);
-    m_include_platform_features = new QCheckBox(tr("Include graphics and video information"), platform_features);
+    m_include_platform_features = new QCheckBox(tr("Grafik- und Videoinformationen hinzufügen"), platform_features);
     m_include_platform_features->setObjectName("WebCompatReportIncludePlatformFeatures");
     m_include_platform_features->setEnabled(false);
     platform_features_layout->addWidget(m_include_platform_features);
-    auto* platform_features_note = create_label(tr("Helps us fix graphics and video bugs. It names your graphics card, its driver and your media libraries."), platform_features);
+    auto* platform_features_note = create_label(tr("Hilft uns bei Grafik- und Videofehlern. Nennt deine Grafikkarte, ihren Treiber und deine Medienbibliotheken."), platform_features);
     platform_features_note->setForegroundRole(QPalette::PlaceholderText);
     platform_features_layout->addWidget(platform_features_note);
     review_layout->addWidget(platform_features);
@@ -244,7 +244,7 @@ WebCompatReportReview::WebCompatReportReview(WebView::WebCompatReport::Page page
     footer_line->setFrameShape(QFrame::HLine);
     footer_line->setObjectName("WebCompatReportFooterLine");
     review_layout->addWidget(footer_line);
-    auto* contents_summary = create_label(tr("Also sends the address and your browser setup."), m_review_page);
+    auto* contents_summary = create_label(tr("Sendet außerdem die Adresse und deine Browserkonfiguration."), m_review_page);
     contents_summary->setForegroundRole(QPalette::PlaceholderText);
     contents_summary->setWordWrap(false);
     m_show_report_button = new QPushButton(tr("See everything"), m_review_page);
@@ -260,10 +260,10 @@ WebCompatReportReview::WebCompatReportReview(WebView::WebCompatReport::Page page
         widget->setFont(font);
     }
 
-    auto* send_button = new QPushButton(tr("Send report"), m_review_page);
+    auto* send_button = new QPushButton(tr("Bericht senden"), m_review_page);
     send_button->setObjectName("WebCompatReportSendButton");
     send_button->setDefault(true);
-    auto* review_close_button = new QPushButton(tr("Cancel"), m_review_page);
+    auto* review_close_button = new QPushButton(tr("Abbrechen"), m_review_page);
     review_close_button->setObjectName("WebCompatReportReviewCloseButton");
     review_close_button->setAutoDefault(false);
     auto* review_buttons = new QHBoxLayout;
@@ -308,13 +308,13 @@ WebCompatReportReview::WebCompatReportReview(WebView::WebCompatReport::Page page
     outcome_layout->addWidget(m_status_message);
     status_layout->addWidget(outcome);
 
-    m_retry_button = new QPushButton(tr("Try sending again"), m_status_page);
+    m_retry_button = new QPushButton(tr("Erneut senden"), m_status_page);
     m_retry_button->setObjectName("WebCompatReportRetryButton");
-    m_cancel_button = new QPushButton(tr("Cancel"), m_status_page);
+    m_cancel_button = new QPushButton(tr("Abbrechen"), m_status_page);
     m_cancel_button->setObjectName("WebCompatReportCancelButton");
-    m_back_to_site_button = new QPushButton(tr("Back to the site"), m_status_page);
+    m_back_to_site_button = new QPushButton(tr("Zurück zur Website"), m_status_page);
     m_back_to_site_button->setObjectName("WebCompatReportBackToSiteButton");
-    m_close_button = new QPushButton(tr("Close tab"), m_status_page);
+    m_close_button = new QPushButton(tr("Tab schließen"), m_status_page);
     m_close_button->setObjectName("WebCompatReportCloseButton");
     auto* status_buttons = new QHBoxLayout;
     status_buttons->setSpacing(button_spacing);
@@ -385,7 +385,7 @@ void WebCompatReportReview::set_screenshot(QImage screenshot)
     m_screenshot_preview->set_screenshot(m_screenshot);
     m_screenshot_preview->setVisible(has_screenshot);
     m_remove_screenshot_button->setVisible(has_screenshot);
-    m_select_screenshot_button->setText(has_screenshot ? tr("Retake") : tr("Take a screenshot"));
+    m_select_screenshot_button->setText(has_screenshot ? tr("Retake") : tr("Screenshot aufnehmen"));
     m_no_screenshot_note->setVisible(!has_screenshot);
     m_selected_area_label->setVisible(has_screenshot);
 }
@@ -428,7 +428,7 @@ void WebCompatReportReview::send()
     if (!m_screenshot.isNull()) {
         screenshot = encode_screenshot(m_screenshot);
         if (!screenshot.has_value()) {
-            m_validation->setText(tr("This screenshot could not be included. Remove it or retake it."));
+            m_validation->setText(tr("Dieser Screenshot konnte nicht hinzugefügt werden. Entferne ihn oder nimm ihn neu auf."));
             m_validation->show();
             return;
         }
@@ -481,7 +481,7 @@ void WebCompatReportReview::show_progress(WebView::ReportSubmission::Stage stage
 {
     // Until the report is sent, the user can stop sending it and return to the review.
     auto is_sending = stage == WebView::ReportSubmission::Stage::Sending;
-    show_status(tr("Sending report"), is_sending ? tr("Sending report…") : tr("Preparing report…"), { m_cancel_button });
+    show_status(tr("Bericht wird gesendet"), is_sending ? tr("Bericht wird gesendet…") : tr("Bericht wird vorbereitet…"), { m_cancel_button });
     m_progress->setValue(progress_percent(stage));
     m_progress->show();
 }
@@ -494,7 +494,7 @@ void WebCompatReportReview::show_retry(String const& reason, u32 retry_number, u
 void WebCompatReportReview::show_sent()
 {
     m_progress->setValue(100);
-    show_status(tr("Report sent"), tr("Thanks for helping make the web work in Ladybird."), { m_back_to_site_button, m_close_button }, nullptr);
+    show_status(tr("Auf Codeberg geöffnet"), tr("Prüfe das Issue im neuen Tab und sende es dort ab. Danke, dass du hilfst, das Web in Dumango Browser zum Laufen zu bringen."), { m_back_to_site_button, m_close_button }, nullptr);
     m_progress->hide();
     auto sent_color = Theme::is_dark() ? QColor(0x30b14f) : QColor(0x208a3a);
     m_status_icon->setPixmap(create_chrome_icon(ChromeIcon::CheckCircle, sent_color).pixmap(QSize(40, 40), devicePixelRatioF()));
@@ -504,7 +504,7 @@ void WebCompatReportReview::show_sent()
 void WebCompatReportReview::show_failure(WebView::ReportSubmission::Failure, String const& reason)
 {
     m_progress->hide();
-    show_status(tr("Couldn’t send report"), qstring_from_ak_string(reason), { m_retry_button, m_cancel_button }, m_retry_button);
+    show_status(tr("Bericht konnte nicht gesendet werden"), qstring_from_ak_string(reason), { m_retry_button, m_cancel_button }, m_retry_button);
 }
 
 bool WebCompatReportReview::focusNextPrevChild(bool next)

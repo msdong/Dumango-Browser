@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="de">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="color-scheme" content="light dark" />
+        <title>Keine sichere Verbindung möglich</title>
+        <link rel="icon" type="image/png" href="resource://icons/48x48/app-browser.png" />
+        <link rel="stylesheet" type="text/css" href="resource://ladybird/ladybird.css" />
+        <link rel="stylesheet" type="text/css" href="resource://ladybird/about-pages/webui.css" />
+        <style>
+            :root {
+                --danger-tint: rgba(179, 38, 30, 0.08);
+            }
+
+            @media (prefers-color-scheme: dark) {
+                :root {
+                    --danger-tint: rgba(255, 154, 143, 0.12);
+                }
+            }
+
+            body {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                min-height: 100vh;
+                max-width: none;
+                padding: 24px;
+                font-size: 15px;
+                text-align: center;
+            }
+
+            main {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 16px;
+                max-width: 640px;
+            }
+
+            header {
+                flex-direction: column;
+                gap: 32px;
+                margin-bottom: 8px;
+            }
+
+            svg {
+                height: 64px;
+                width: auto;
+                stroke: var(--error);
+                fill: var(--danger-tint);
+                stroke-width: 1.5;
+                stroke-linecap: round;
+                stroke-linejoin: round;
+            }
+
+            header h1 {
+                font-size: 24px;
+                color: var(--error);
+                overflow-wrap: anywhere;
+            }
+
+            p {
+                line-height: 1.4;
+            }
+
+            .warning {
+                padding: 12px 16px;
+                border-left: 4px solid var(--error);
+                border-radius: 4px;
+                background-color: var(--danger-tint);
+                text-align: left;
+            }
+
+            .secondary {
+                color: var(--secondary-text-color);
+            }
+
+            #fingerprint {
+                display: block;
+                margin-top: 4px;
+                font-family: monospace;
+                font-size: 12px;
+                overflow-wrap: anywhere;
+            }
+
+            .buttons {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 12px;
+                margin-top: 16px;
+            }
+
+            #go-back {
+                height: 36px;
+                padding: 0 32px;
+                font-size: 15px;
+            }
+
+            #load-over-http {
+                font: inherit;
+                font-size: 13px;
+                padding: 2px 4px;
+                color: var(--secondary-text-color);
+                background: none;
+                border: none;
+                text-decoration: underline;
+                cursor: pointer;
+            }
+
+            #load-over-http:hover {
+                color: var(--error);
+            }
+
+            [hidden] {
+                display: none !important;
+            }
+        </style>
+    </head>
+    <body>
+        <main id="status">
+            <p class="secondary">Die Warnung wird geladen. Wenn nichts erscheint, gehe zurück oder lade die Seite neu.</p>
+        </main>
+        <main id="warning" hidden>
+            <header>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="5" y="10.5" width="14" height="10" rx="2" />
+                    <path d="M8.5 10.5V7.75a3.5 3.5 0 0 1 7 0v2.75" />
+                    <path d="M12 14.25v2.5" />
+                </svg>
+                <h1><span class="host"></span> bietet keine sichere Verbindung an</h1>
+            </header>
+            <p class="warning">
+                Du hast „Nur HTTPS verwenden“ eingeschaltet. Dumango Browser hat versucht, <strong class="host"></strong>
+                verschlüsselt über HTTPS zu laden, aber die Website hat darauf nicht geantwortet. Unverschlüsselt über
+                HTTP können andere im Netz mitlesen, was du dort ansiehst und eingibst, und die Seite verändern.
+            </p>
+            <p class="secondary">
+                Wenn du fortfährst, lädt Dumango Browser <span class="host"></span> bis zum Beenden über HTTP. Alle anderen
+                Websites bleiben bei HTTPS.
+            </p>
+            <div class="buttons">
+                <button id="go-back" class="primary-button">Zurück</button>
+                <button id="load-over-http">Trotzdem über HTTP laden</button>
+            </div>
+        </main>
+        <main id="nothing" hidden>
+            <p class="secondary">Es gibt keine Website, die geladen werden soll.</p>
+        </main>
+        <script>
+            // Answers name the warning they were given, so they can't apply to one shown after it.
+            let reviewedWarning = null;
+
+            function answer(name) {
+                if (reviewedWarning) ladybird.sendMessage(name, { url: reviewedWarning.url });
+            }
+
+            document.getElementById("load-over-http").addEventListener("click", () => answer("loadOverHttp"));
+            document.getElementById("go-back").addEventListener("click", () => answer("goBack"));
+
+            document.addEventListener("WebUIMessage", event => {
+                if (event.detail.name !== "loadHttpsOnlyWarning") return;
+
+                document.getElementById("status").hidden = true;
+
+                const warning = event.detail.data;
+                reviewedWarning = warning;
+                if (!warning) {
+                    document.getElementById("nothing").hidden = false;
+                    return;
+                }
+
+                for (const host of document.querySelectorAll(".host")) host.textContent = warning.host;
+                document.getElementById("warning").hidden = false;
+
+                // Autofocus skips the initially hidden button.
+                if (!document.activeElement || document.activeElement === document.body)
+                    document.getElementById("go-back").focus();
+            });
+
+            document.addEventListener("WebUILoaded", () => ladybird.sendMessage("loadHttpsOnlyWarning"));
+        </script>
+    </body>
+</html>

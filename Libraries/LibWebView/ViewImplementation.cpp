@@ -1011,6 +1011,120 @@ void ViewImplementation::did_request_certificate_warning(Badge<WebContentPage>, 
     load(traversable().prepare_navigation(URL::URL::about("certificate"sv), {}, Web::Bindings::NavigationHistoryBehavior::Replace));
 }
 
+void ViewImplementation::did_request_https_only_warning(Badge<WebContentPage>, URL::URL const& url, Web::HTML::CrossProcessId document_state_id)
+{
+    if (!Application::the().https_only_mode_enabled() || url.scheme() != "https"sv)
+        return;
+
+    // Only the error page the view still displays may ask, and not once another navigation has started.
+    if (traversable().has_uncommitted_navigation() || traversable().session_history().current_entry().document_state->id != document_state_id)
+        return;
+
+    auto http_url = url;
+    http_url.set_scheme("http"sv);
+    m_https_only_warning = HttpsOnlyWarning { .https_url = url, .http_url = move(http_url) };
+    load(traversable().prepare_navigation(URL::URL::about("https-only"sv), {}, Web::Bindings::NavigationHistoryBehavior::Replace));
+}
+
+void ViewImplementation::answer_https_only_warning(Badge<HttpsOnlyUI>, URL::URL const& https_url, bool load_over_http)
+{
+    // Apply the answer only to the warning the user reviewed.
+    if (!m_https_only_warning.has_value() || m_https_only_warning->https_url != https_url)
+        return;
+    auto warning = exchange(m_https_only_warning, {});
+
+    if (!load_over_http) {
+        // NB: The warning took the place of the page that could not load, so going back leaves it.
+        if (can_navigate_back())
+            traverse_the_history_by_delta(-1);
+        else
+            load(traversable().prepare_navigation(Application::settings().new_tab_page_url(), {}, Web::Bindings::NavigationHistoryBehavior::Replace));
+        return;
+    }
+
+    if (auto host = Web::content_blocking_site(warning->http_url); host.has_value())
+        Application::the().add_https_only_exemption(host.release_value());
+    load(traversable().prepare_navigation(warning->http_url, {}, Web::Bindings::NavigationHistoryBehavior::Replace));
+}
+
+static URL::URL const& reader_view_url()
+{
+    static auto const url = URL::URL::about("reader"sv);
+    return url;
+}
+
+bool ViewImplementation::is_showing_reader_view() const
+{
+    return url().equals(reader_view_url(), URL::ExcludeFragment::Yes);
+}
+
+bool ViewImplementation::reader_view_available() const
+{
+    if (is_showing_reader_view())
+        return true;
+    if (m_crash_state.has_value())
+        return false;
+    auto const& document_state = traversable().session_history().current_entry().document_state;
+    return m_reader_view_availability.get(document_state->id).value_or(false);
+}
+
+void ViewImplementation::did_change_reader_view_availability(Badge<WebContentPage>, Web::HTML::CrossProcessId document_state_id, bool available)
+{
+    // NB: Only the entries the tab has been to are remembered, so the list is kept short.
+    if (m_reader_view_availability.size() >= 64 && !m_reader_view_availability.contains(document_state_id))
+        m_reader_view_availability.clear();
+    m_reader_view_availability.set(document_state_id, available);
+    if (on_reader_view_state_change)
+        on_reader_view_state_change();
+}
+
+void ViewImplementation::toggle_reader_view()
+{
+    // Leaving the reader view goes back to the page it shows, which is the entry before it.
+    if (is_showing_reader_view()) {
+        if (can_navigate_back())
+            traverse_the_history_by_delta(-1);
+        else if (m_reader_view_content.has_value())
+            load(traversable().prepare_navigation(m_reader_view_content->source_url, {}, Web::Bindings::NavigationHistoryBehavior::Replace));
+        return;
+    }
+
+    if (!reader_view_available() || m_reader_article_requested)
+        return;
+    m_reader_article_requested = true;
+    page().async_extract_reader_article();
+}
+
+void ViewImplementation::did_extract_reader_article(Badge<WebContentPage>, Web::HTML::CrossProcessId document_state_id, Optional<Web::ReaderArticle> article)
+{
+    m_reader_article_requested = false;
+
+    // The article is shown only for the page it was taken from, and not once another navigation has started.
+    auto const& document_state = traversable().session_history().current_entry().document_state;
+    if (document_state->id != document_state_id || traversable().has_uncommitted_navigation())
+        return;
+
+    if (!article.has_value()) {
+        m_reader_view_availability.set(document_state_id, false);
+        if (on_reader_view_state_change)
+            on_reader_view_state_change();
+        return;
+    }
+
+    m_reader_view_content = ReaderViewContent { .source_url = url(), .article = article.release_value() };
+    load(traversable().prepare_navigation(reader_view_url(), {}, Web::Bindings::NavigationHistoryBehavior::Push));
+}
+
+static void send_https_only_policy(WebContentPage const& page)
+{
+    page.async_set_https_only_policy(Application::the().https_only_mode_enabled(), Application::the().https_only_exempt_hosts());
+}
+
+void ViewImplementation::https_only_policy_changed()
+{
+    traversable().for_each_hosting_page(send_https_only_policy);
+}
+
 void ViewImplementation::answer_certificate_warning(Badge<CertificateUI>, URL::URL const& url, StringView fingerprint, bool trust)
 {
     // Apply the answer only to the warning the user reviewed.
@@ -1178,6 +1292,12 @@ void ViewImplementation::did_commit_history_step()
     // A pending certificate warning belongs to the about:certificate page that shows it.
     if (m_certificate_warning.has_value() && !url().equals(URL::URL::about("certificate"sv), URL::ExcludeFragment::Yes))
         m_certificate_warning.clear();
+    // The reader view's button and menu item follow the page the tab now shows.
+    if (on_reader_view_state_change)
+        on_reader_view_state_change();
+    // A pending HTTPS-Only warning belongs to the about:https-only page that shows it.
+    if (m_https_only_warning.has_value() && !url().equals(URL::URL::about("https-only"sv), URL::ExcludeFragment::Yes))
+        m_https_only_warning.clear();
 
     did_update_url();
     update_navigation_action_state();
@@ -1599,7 +1719,7 @@ void ViewImplementation::handle_external_url(URL::URL url, URL::Origin initiator
             //    navigable, navigationParams's id, navigationParams's navigation timing type, and navigationParams's
             //    user involvement.
             // AD-HOC: We can't implement this directly, so show a warning dialog instead.
-            auto error_message = MUST(String::formatted("No application is registered to open {}", url));
+            auto error_message = MUST(String::formatted("Keine Anwendung zum Öffnen von {} registriert", url));
             Application::the().display_error_dialog(error_message);
             if (auto current_view = ViewImplementation::find_view_by_id(view_id); current_view.has_value())
                 current_view->complete_external_url_request();
@@ -1616,7 +1736,7 @@ void ViewImplementation::handle_external_url(URL::URL url, URL::Origin initiator
         if (action == ExternalURLAction::Launch) {
             handler->launch(url, [view_id](bool success) {
                 if (!success && ViewImplementation::find_view_by_id(view_id).has_value())
-                    Application::the().display_error_dialog("Unable to open external URL"sv);
+                    Application::the().display_error_dialog("Externe Adresse kann nicht geöffnet werden"sv);
             });
             if (auto current_view = ViewImplementation::find_view_by_id(view_id); current_view.has_value())
                 current_view->complete_external_url_request();
@@ -1638,7 +1758,7 @@ void ViewImplementation::handle_external_url(URL::URL url, URL::Origin initiator
             if (accepted) {
                 handler->launch(url, [view_id](bool success) {
                     if (!success && ViewImplementation::find_view_by_id(view_id).has_value())
-                        Application::the().display_error_dialog("Unable to open external URL"sv);
+                        Application::the().display_error_dialog("Externe Adresse kann nicht geöffnet werden"sv);
                 });
             }
             if (auto current_view = ViewImplementation::find_view_by_id(view_id); current_view.has_value())
@@ -2679,9 +2799,9 @@ static StringView picture_in_picture_control_tooltip(Compositing::PictureInPictu
 {
     switch (control) {
     case Compositing::PictureInPictureControl::BackToTab:
-        return "Back to tab"sv;
+        return "Zurück zum Tab"sv;
     case Compositing::PictureInPictureControl::Close:
-        return "Close"sv;
+        return "Schließen"sv;
     }
     VERIFY_NOT_REACHED();
 }
@@ -3223,22 +3343,23 @@ static StringView known_blocked_resource_kind(StringView kind)
 
 void ViewImplementation::did_block_resource(Badge<WebContentPage>, URL::URL const& url, StringView kind)
 {
-    if (m_blocked_resources.size() >= MAX_BLOCKED_RESOURCES)
-        return;
+    // NB: Every blocked request counts, even one for a host that is already listed or once the list is full.
+    if (m_blocked_request_count < NumericLimits<u32>::max())
+        ++m_blocked_request_count;
 
     auto host = MUST(String::from_utf8(url.serialized_host()));
     auto resource_kind = known_blocked_resource_kind(kind);
     auto is_listed = any_of(m_blocked_resources, [&](auto const& resource) { return resource.host == host && resource.kind == resource_kind; });
-    if (host.is_empty() || is_listed)
-        return;
+    if (m_blocked_resources.size() < MAX_BLOCKED_RESOURCES && !host.is_empty() && !is_listed)
+        m_blocked_resources.append({ move(host), MUST(String::from_utf8(resource_kind)) });
 
-    m_blocked_resources.append({ move(host), MUST(String::from_utf8(resource_kind)) });
     notify_content_blocking_changed();
 }
 
 void ViewImplementation::reset_blocked_resources()
 {
     m_blocked_resources.clear();
+    m_blocked_request_count = 0;
     notify_content_blocking_changed();
 }
 
@@ -3252,6 +3373,7 @@ ContentBlockingSnapshot ViewImplementation::content_blocking_snapshot() const
 {
     ContentBlockingSnapshot snapshot;
     snapshot.blocked_resources = m_blocked_resources;
+    snapshot.blocked_request_count = m_blocked_request_count;
 
     if (m_crash_state.has_value() || !traversable().active_document().host())
         return snapshot;
@@ -5257,6 +5379,8 @@ void ViewImplementation::config_variable_changed(ConfigVariableID id)
 {
     if (id == ConfigVariableID::OfferToTrustSelfSignedCertificates)
         traversable().for_each_hosting_page(send_offer_to_trust_self_signed_certificates);
+    else if (id == ConfigVariableID::HttpsOnlyMode)
+        https_only_policy_changed();
 }
 
 Vector<SitePermissionRow> ViewImplementation::site_permission_rows() const

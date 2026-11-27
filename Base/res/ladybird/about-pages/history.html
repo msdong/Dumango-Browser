@@ -1,7 +1,7 @@
 <!doctype html>
-<html lang="en">
+<html lang="de">
     <head>
-        <title>History</title>
+        <title>Verlauf</title>
         <link rel="icon" type="image/png" href="resource://icons/48x48/app-browser.png" />
         <link rel="stylesheet" type="text/css" href="resource://ladybird/ladybird.css" />
         <link rel="stylesheet" type="text/css" href="resource://ladybird/about-pages/webui.css" />
@@ -227,9 +227,9 @@
     </head>
     <body>
         <div class="history-header">
-            <h1>History</h1>
+            <h1>Verlauf</h1>
             <label class="search-field">
-                <span class="visually-hidden">Search history</span>
+                <span class="visually-hidden">Verlauf durchsuchen</span>
                 <svg
                     viewBox="0 0 16 16"
                     fill="none"
@@ -240,16 +240,16 @@
                 >
                     <path d="M7 2.5a4.5 4.5 0 1 1 0 9a4.5 4.5 0 1 1 0-9zM10.5 10.5L14 14" />
                 </svg>
-                <input id="history-search" type="search" placeholder="Search history" spellcheck="false" autofocus />
+                <input id="history-search" type="search" placeholder="Verlauf durchsuchen" spellcheck="false" autofocus />
             </label>
-            <button id="clear-history" class="secondary-button">Clear history…</button>
+            <button id="clear-history" class="secondary-button">Verlauf löschen…</button>
         </div>
 
-        <div id="history-status" class="history-status">Loading history…</div>
+        <div id="history-status" class="history-status">Verlauf wird geladen…</div>
         <div id="history-empty" class="history-empty hidden"></div>
         <div id="history-groups" class="history-groups"></div>
         <div id="history-actions" class="history-actions hidden">
-            <button id="load-more" class="secondary-button">Load more</button>
+            <button id="load-more" class="secondary-button">Mehr laden</button>
         </div>
 
         <script type="module">
@@ -292,8 +292,8 @@
                 const entryDay = startOfDay(entryDate);
                 const dayDelta = Math.round((today.getTime() - entryDay.getTime()) / 86400000);
 
-                if (dayDelta === 0) return `Today · ${todayFormatter.format(entryDate)}`;
-                if (dayDelta === 1) return "Yesterday";
+                if (dayDelta === 0) return `Heute · ${todayFormatter.format(entryDate)}`;
+                if (dayDelta === 1) return "Gestern";
 
                 return dateFormatter.format(entryDate);
             }
@@ -340,7 +340,7 @@
 
             function removeEntry(entry) {
                 const name = entry.title || entry.url;
-                if (!window.confirm(`Remove ${name} from browsing history?`)) return;
+                if (!window.confirm(`${name} aus dem Verlauf entfernen?`)) return;
 
                 ladybird.sendMessage("removeHistoryEntry", { url: entry.url });
                 refreshHistory();
@@ -349,7 +349,7 @@
             function forgetSite(entry) {
                 if (!entry.siteKey) return;
 
-                if (!window.confirm(`Forget all history from ${entry.siteKey}?`)) return;
+                if (!window.confirm(`Gesamten Verlauf von ${entry.siteKey} vergessen?`)) return;
 
                 ladybird.sendMessage("forgetHistorySite", { url: entry.url });
                 refreshHistory();
@@ -366,7 +366,7 @@
             function createEntryMenu(entry, title) {
                 const toggle = createElement("button", {
                     className: "menu-toggle",
-                    title: "History entry options",
+                    title: "Optionen für Verlaufseintrag",
                     innerHTML: `
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
                             <circle cx="3.5" cy="8" r="1.25" />
@@ -375,13 +375,13 @@
                         </svg>
                     `,
                 });
-                toggle.setAttribute("aria-label", `Actions for ${title}`);
+                toggle.setAttribute("aria-label", `Aktionen für ${title}`);
                 toggle.setAttribute("aria-haspopup", "menu");
                 toggle.setAttribute("aria-expanded", "false");
 
                 const forgetButton = createElement("button", {
                     className: "menu-item",
-                    textContent: "Forget site",
+                    textContent: "Website vergessen",
                     onclick: event => {
                         event.preventDefault();
                         closeOpenMenu();
@@ -393,7 +393,7 @@
 
                 const removeButton = createElement("button", {
                     className: "menu-item",
-                    textContent: "Remove from history",
+                    textContent: "Aus dem Verlauf entfernen",
                     onclick: event => {
                         event.preventDefault();
                         closeOpenMenu();
@@ -479,13 +479,13 @@
 
             function renderStatus() {
                 if (state.isLoading && state.entries.length === 0) {
-                    historyStatus.textContent = "Loading history…";
+                    historyStatus.textContent = "Verlauf wird geladen…";
                     return;
                 }
 
                 if (state.query) {
                     if (state.isLoading) {
-                        historyStatus.textContent = `Searching for "${state.query}"…`;
+                        historyStatus.textContent = `Suche nach „${state.query}“…`;
                         return;
                     }
 
@@ -494,7 +494,7 @@
                 }
 
                 if (state.isLoading) {
-                    historyStatus.textContent = "Loading more history…";
+                    historyStatus.textContent = "Weiterer Verlauf wird geladen…";
                     return;
                 }
 
@@ -509,15 +509,15 @@
                 if (!shouldShowEmpty) return;
 
                 historyEmpty.textContent = state.query
-                    ? "No history entries match this search."
-                    : "Pages you visit will show up here, grouped by day.";
+                    ? "Keine Verlaufseinträge passen zu dieser Suche."
+                    : "Besuchte Seiten erscheinen hier, nach Tagen gruppiert.";
             }
 
             function renderLoadMore() {
                 const shouldShowLoadMore = state.hasMore || state.isLoading;
                 historyActions.classList.toggle("hidden", !shouldShowLoadMore);
                 loadMoreButton.disabled = state.isLoading;
-                loadMoreButton.textContent = state.isLoading ? "Loading…" : "Load more";
+                loadMoreButton.textContent = state.isLoading ? "Wird geladen…" : "Mehr laden";
             }
 
             function render() {

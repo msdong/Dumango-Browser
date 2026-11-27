@@ -1,0 +1,4 @@
+automatic: 0, 0
+explicit-left: 7, 0
+automatic: 100, 30
+explicit-left: 7, 30

@@ -98,7 +98,7 @@ void BookmarksPage::export_bookmarks(JsonValue const& data)
     if (!data.is_string())
         return;
 
-    auto* dialog = new QFileDialog(nullptr, "Select save location", QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
+    auto* dialog = new QFileDialog(nullptr, "Speicherort auswählen", QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setAcceptMode(QFileDialog::AcceptSave);
     dialog->selectFile("bookmarks.html");
@@ -110,12 +110,12 @@ void BookmarksPage::export_bookmarks(JsonValue const& data)
         auto destination = ak_byte_string_from_qstring(dialog->selectedFiles().first());
         auto file = Core::File::open(destination, Core::File::OpenMode::Write);
         if (file.is_error()) {
-            Application::the().display_error_dialog(MUST(String::formatted("Unable to export bookmarks: {}", file.error())));
+            Application::the().display_error_dialog(MUST(String::formatted("Lesezeichen konnten nicht exportiert werden: {}", file.error())));
             return;
         }
 
         if (auto result = file.value()->write_until_depleted(bookmarks.bytes()); result.is_error())
-            Application::the().display_error_dialog(MUST(String::formatted("Unable to export bookmarks: {}", result.error())));
+            Application::the().display_error_dialog(MUST(String::formatted("Lesezeichen konnten nicht exportiert werden: {}", result.error())));
     });
     dialog->open();
 }

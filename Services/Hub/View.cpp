@@ -404,6 +404,10 @@ void View::forward_callbacks_to_ui(bool is_tab)
         }
     };
 
+    on_reader_view_state_change = [this] {
+        push_state_to_ui();
+    };
+
     on_content_blocking_change = [this](auto const&... arguments) {
         if (auto* ui = ConnectionFromUI::the()) {
             push_state_to_ui();
@@ -690,6 +694,8 @@ ViewState View::current_state() const
         state.content_blocking_snapshot = content_blocking_snapshot();
         state.site_permission_rows = site_permission_rows();
         state.can_view_source = can_view_source();
+        state.reader_view_available = reader_view_available();
+        state.is_showing_reader_view = is_showing_reader_view();
         if (auto page = traversable().display_page(); page && page->is_open())
             state.web_content_pid = web_content_pid();
     }

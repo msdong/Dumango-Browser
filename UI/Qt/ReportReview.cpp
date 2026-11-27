@@ -136,7 +136,7 @@ ReportTextPage create_report_text_page(QWidget* parent)
 {
     auto* page = new QWidget(parent);
     auto* layout = create_group_layout(page);
-    layout->addWidget(create_heading(QObject::tr("Full report"), 1, page));
+    layout->addWidget(create_heading(QObject::tr("Vollständiger Bericht"), 1, page));
 
     auto* text = new QPlainTextEdit(page);
     text->setObjectName("ReportText");
@@ -146,7 +146,7 @@ ReportTextPage create_report_text_page(QWidget* parent)
     text->setMinimumHeight(text->fontMetrics().lineSpacing() * 24);
     layout->addWidget(text);
 
-    auto* back_button = new QPushButton(QObject::tr("Back"), page);
+    auto* back_button = new QPushButton(QObject::tr("Zurück"), page);
     back_button->setObjectName("ReportTextBackButton");
     back_button->setAutoDefault(false);
     layout->addSpacing(item_spacing);
@@ -250,7 +250,7 @@ void show_actions(ReadonlySpan<QPushButton*> all_actions, ReadonlySpan<QPushButt
 
 QString retry_message(String const& reason, u32 retry_number, u32 maximum_retries, u32 delay_seconds)
 {
-    return QObject::tr("%1 Trying again in %2 seconds (%3 of %4)…")
+    return QObject::tr("%1 Neuer Versuch in %2 Sekunden (%3 von %4)…")
         .arg(qstring_from_ak_string(reason))
         .arg(delay_seconds)
         .arg(retry_number)

@@ -36,7 +36,7 @@ protected:
 };
 
 SelectDropdown::SelectDropdown(QWidget* parent)
-    : QMenu("Select Dropdown", parent)
+    : QMenu("Auswahlliste", parent)
 {
     // NB: The options are sized to match the 13.333px font a select uses by default. A point size would grow with the
     //     screen's DPI on some platforms, so the size is in pixels.

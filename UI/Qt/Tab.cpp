@@ -47,13 +47,17 @@
 #include <QClipboard>
 #include <QColorDialog>
 #include <QCursor>
+#include <QDialog>
 #include <QDialogButtonBox>
 #include <QDynamicPropertyChangeEvent>
 #include <QFileDialog>
 #include <QFont>
 #include <QFontMetrics>
+#include <QGraphicsOpacityEffect>
 #include <QHBoxLayout>
+#include <QHeaderView>
 #include <QImage>
+#include <QLabel>
 #include <QLocale>
 #include <QMenu>
 #include <QMessageBox>
@@ -62,11 +66,13 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmap>
+#include <QPropertyAnimation>
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QTimeEdit>
 #include <QTimer>
 #include <QToolButton>
+#include <QTreeWidget>
 #include <QVBoxLayout>
 
 namespace Ladybird {
@@ -112,7 +118,7 @@ public:
     ZoomPopover(QWidget* parent, QAction& zoom_level)
         : Popover(parent)
     {
-        setAccessibleName("Page zoom");
+        setAccessibleName("Seitenzoom");
         card().setObjectName("LadybirdZoomPopover");
         card().setFixedWidth(148);
 
@@ -135,7 +141,7 @@ public:
             });
             return button;
         };
-        controls->addWidget(make_button(ChromeIcon::ZoomOut, "Zoom out", [](ZoomPopover& popover) { if (popover.on_zoom_out) popover.on_zoom_out(); }));
+        controls->addWidget(make_button(ChromeIcon::ZoomOut, "Verkleinern", [](ZoomPopover& popover) { if (popover.on_zoom_out) popover.on_zoom_out(); }));
 
         auto* level = new QLabel(&card());
         level->setObjectName("LadybirdZoomLevel");
@@ -147,12 +153,12 @@ public:
         QObject::connect(&zoom_level, &QAction::changed, level, update_level);
         update_level();
 
-        controls->addWidget(make_button(ChromeIcon::NewTab, "Zoom in", [](ZoomPopover& popover) { if (popover.on_zoom_in) popover.on_zoom_in(); }));
+        controls->addWidget(make_button(ChromeIcon::NewTab, "Vergrößern", [](ZoomPopover& popover) { if (popover.on_zoom_in) popover.on_zoom_in(); }));
         layout->addLayout(controls);
 
         auto* footer = new QHBoxLayout;
         footer->addStretch(1);
-        auto* reset = new QPushButton("Reset", &card());
+        auto* reset = new QPushButton("Zurücksetzen", &card());
         reset->setObjectName("LadybirdPopoverLink");
         reset->setCursor(Qt::PointingHandCursor);
         QObject::connect(reset, &QPushButton::clicked, this, [this] {
@@ -244,10 +250,12 @@ void Tab::initialize(Optional<u64> hub_view_id)
         if (m_site_settings_popover && m_site_settings_popover->isVisible() && m_site_settings_popover_origin.has_value())
             m_site_settings_popover->set_content_blocking(view().content_blocking_snapshot());
     });
-    view().on_content_blocking_change = [this](auto const&) {
+    view().on_content_blocking_change = [this](WebView::ContentBlockingSnapshot const& snapshot) {
+        m_location_edit->set_blocked_request_count(snapshot.blocked_request_count);
         if (m_site_settings_popover && m_site_settings_popover->isVisible() && !m_content_blocking_update_timer->isActive())
             m_content_blocking_update_timer->start();
     };
+    m_location_edit->set_blocked_request_count(view().content_blocking_snapshot().blocked_request_count);
 
     // The star bookmarks the page, then shows the bookmark to name it or file it, rather than toggling it.
     auto* bookmark_action = create_application_action(*m_location_edit, view().toggle_bookmark_action());
@@ -319,7 +327,7 @@ void Tab::initialize(Optional<u64> hub_view_id)
             tab.view().on_close();
         };
         tab.view().review_web_compat_report(AK::move(capture));
-        tab.enter_report_review(this, tr("Report Website Issue"));
+        tab.enter_report_review(this, tr("Website-Problem melden"));
     };
 
     // A review takes its screenshot on the page it reports, in the tab it was opened from, and comes back once done.
@@ -538,12 +546,12 @@ void Tab::initialize(Optional<u64> hub_view_id)
 
         hide_hover_label();
 
-        auto initiator = initiator_origin.is_opaque() ? "This page"_string : initiator_origin.serialize();
-        auto application_name = handler_name.is_empty() ? "another application"sv : handler_name.bytes_as_string_view();
-        auto title = handler_name.is_empty() ? "Open external application?"_string : MUST(String::formatted("Open {}?", application_name));
-        auto message = MUST(String::formatted("{} wants to open a {} link with {}.", initiator, url.scheme(), application_name));
+        auto initiator = initiator_origin.is_opaque() ? "Diese Seite"_string : initiator_origin.serialize();
+        auto application_name = handler_name.is_empty() ? "einer anderen Anwendung"sv : handler_name.bytes_as_string_view();
+        auto title = handler_name.is_empty() ? "Externe Anwendung öffnen?"_string : MUST(String::formatted("{} öffnen?", application_name));
+        auto message = MUST(String::formatted("{} möchte einen {}-Link mit {} öffnen.", initiator, url.scheme(), application_name));
         auto details = MUST(String::formatted("URL: '{}'", url));
-        auto open_button_text = handler_name.is_empty() ? "Open"_string : MUST(String::formatted("Open {}", application_name));
+        auto open_button_text = handler_name.is_empty() ? "Öffnen"_string : MUST(String::formatted("{} öffnen", application_name));
 
         auto* dialog = new QMessageBox(&view());
         m_external_url_confirmation_dialog = dialog;
@@ -599,7 +607,22 @@ void Tab::initialize(Optional<u64> hub_view_id)
     view().on_state_change = [this](Hub::ViewState const& previous_state) {
         if (previous_state.page_mute_state != view().page_mute_state())
             emit audio_state_changed(tab_index());
+        m_location_edit->set_reader_view_state(view().reader_view_available(), view().is_showing_reader_view());
     };
+    m_location_edit->set_reader_view_state(view().reader_view_available(), view().is_showing_reader_view());
+    m_location_edit->on_reader_view_requested = [this] {
+        view().toggle_reader_view();
+    };
+
+    // Ctrl+Alt+R opens the reader view, as in Firefox, or leaves it.
+    auto* reader_view_shortcut = new QAction(this);
+    reader_view_shortcut->setShortcut(QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_R));
+    reader_view_shortcut->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    QObject::connect(reader_view_shortcut, &QAction::triggered, this, [this] {
+        if (view().reader_view_available() || view().is_showing_reader_view())
+            view().toggle_reader_view();
+    });
+    addAction(reader_view_shortcut);
 
     view().on_tab_indicator_change = [this](WebView::TabIndicator indicator, bool visible) {
         switch (indicator) {
@@ -628,7 +651,7 @@ void Tab::initialize(Optional<u64> hub_view_id)
         m_color_picker_dialog = new QColorDialog(QColor(current_color.red(), current_color.green(), current_color.blue()), &view());
 
         auto& dialog = *m_color_picker_dialog;
-        dialog.setWindowTitle("Ladybird");
+        dialog.setWindowTitle("Dumango Browser");
         dialog.setOption(QColorDialog::ShowAlphaChannel, false);
         QObject::connect(&dialog, &QColorDialog::currentColorChanged, this, [this](QColor const& color) {
             view().color_picker_update(Color(color.red(), color.green(), color.blue()), Web::HTML::ColorPickerUpdateState::Update);
@@ -690,7 +713,7 @@ void Tab::initialize(Optional<u64> hub_view_id)
                                                     : QStringLiteral("HH:mm");
         auto* dialog = new QDialog(&view());
         m_date_picker_dialog = dialog;
-        dialog->setWindowTitle("Ladybird");
+        dialog->setWindowTitle("Dumango Browser");
         auto* layout = new QVBoxLayout(dialog);
 
         QCalendarWidget* calendar = nullptr;
@@ -809,11 +832,11 @@ void Tab::initialize(Optional<u64> hub_view_id)
                 });
         }
 
-        accepted_file_filters.size() > 1 ? accepted_file_filters.prepend("All files (*)") : accepted_file_filters.append("All files (*)");
+        accepted_file_filters.size() > 1 ? accepted_file_filters.prepend("Alle Dateien (*)") : accepted_file_filters.append("Alle Dateien (*)");
         auto filters = accepted_file_filters.join(";;");
 
         auto allow_multiple = allow_multiple_files == Web::HTML::AllowMultipleFiles::Yes;
-        auto* dialog = new QFileDialog(this, allow_multiple ? "Select files" : "Select file", QDir::homePath(), filters);
+        auto* dialog = new QFileDialog(this, allow_multiple ? "Dateien auswählen" : "Datei auswählen", QDir::homePath(), filters);
         m_file_picker_dialog = dialog;
         dialog->setAttribute(Qt::WA_DeleteOnClose);
         dialog->setFileMode(allow_multiple ? QFileDialog::ExistingFiles : QFileDialog::ExistingFile);
@@ -883,16 +906,112 @@ void Tab::initialize(Optional<u64> hub_view_id)
     };
 }
 
+void Tab::show_delete_site_data_dialog()
+{
+    if (!is_loaded() || !url().scheme().is_one_of("http"sv, "https"sv) || !url().host().has_value())
+        return;
+
+    // NB: The data goes for the whole site, so the dialog names it rather than the page's host.
+    auto site = url().host()->registrable_domain();
+    auto site_name = qstring_from_ak_string(site.has_value() ? *site : MUST(String::from_utf8(url().serialized_host())));
+
+    auto* dialog = new QMessageBox(QMessageBox::Warning, "Website-Daten löschen",
+        QString("Website-Daten von %1 löschen?").arg(site_name), QMessageBox::NoButton, this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setInformativeText(QString("Dumango Browser löscht die Cookies und den Website-Speicher (localStorage und sessionStorage) "
+                                       "von %1, auch auf den Subdomains. Du wirst dort abgemeldet. Die Seite wird danach neu "
+                                       "geladen.")
+                                   .arg(site_name));
+    auto* delete_button = dialog->addButton("Löschen", QMessageBox::DestructiveRole);
+    auto* cancel_button = dialog->addButton("Abbrechen", QMessageBox::RejectRole);
+    dialog->setDefaultButton(cancel_button);
+    QObject::connect(dialog, &QMessageBox::finished, this, [this, dialog, delete_button] {
+        if (dialog->clickedButton() != delete_button || !is_loaded())
+            return;
+        view().delete_site_data();
+        view().reload();
+    });
+    dialog->open();
+}
+
+void Tab::show_delete_cookies_dialog()
+{
+    auto cookies = view().cookies_of_page();
+    auto host = url().serialized_host().to_byte_string();
+
+    if (cookies.is_empty()) {
+        QMessageBox::information(this, "Cookies löschen", QString("Für %1 sind keine Cookies gespeichert.").arg(qstring_from_ak_string(host)));
+        return;
+    }
+
+    auto* dialog = new QDialog(this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setWindowTitle("Cookies dieser Seite löschen");
+    dialog->setModal(true);
+    dialog->resize(640, 380);
+
+    auto* layout = new QVBoxLayout(dialog);
+    auto* header = new QLabel(QString("Diese %1 Cookies von %2 werden gelöscht:").arg(static_cast<qulonglong>(cookies.size())).arg(qstring_from_ak_string(host)), dialog);
+    header->setWordWrap(true);
+    layout->addWidget(header);
+
+    auto* tree = new QTreeWidget(dialog);
+    tree->setRootIsDecorated(false);
+    tree->setUniformRowHeights(true);
+    tree->setSelectionMode(QAbstractItemView::NoSelection);
+    tree->setHeaderLabels({ "Name", "Domain", "Pfad", "Eigenschaften" });
+    for (auto const& cookie : cookies) {
+        QStringList properties;
+        properties << (cookie.persistent ? "gespeichert" : "Sitzung");
+        if (cookie.secure)
+            properties << "Sicher";
+        if (cookie.http_only)
+            properties << "HttpOnly";
+        auto* item = new QTreeWidgetItem(tree, { qstring_from_ak_string(cookie.name), qstring_from_ak_string(cookie.domain), qstring_from_ak_string(cookie.path), properties.join(", ") });
+        item->setToolTip(0, qstring_from_ak_string(cookie.name));
+    }
+    tree->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+    tree->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    tree->header()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+    tree->header()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+    layout->addWidget(tree, 1);
+
+    auto* buttons = new QDialogButtonBox(dialog);
+    auto* delete_button = buttons->addButton("Löschen", QDialogButtonBox::AcceptRole);
+    buttons->addButton("Abbrechen", QDialogButtonBox::RejectRole);
+    layout->addWidget(buttons);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+
+    // The list fades out before the dialog closes, which shows what is going away without making the user wait.
+    QObject::connect(delete_button, &QPushButton::clicked, dialog, [this, dialog, tree, header, buttons, cookies = AK::move(cookies)]() mutable {
+        buttons->setEnabled(false);
+        view().delete_cookies(AK::move(cookies));
+        header->setText("Cookies werden gelöscht …");
+
+        auto* effect = new QGraphicsOpacityEffect(tree);
+        tree->setGraphicsEffect(effect);
+        auto* animation = new QPropertyAnimation(effect, "opacity", dialog);
+        animation->setDuration(220);
+        animation->setStartValue(1.0);
+        animation->setEndValue(0.0);
+        animation->setEasingCurve(QEasingCurve::OutCubic);
+        QObject::connect(animation, &QPropertyAnimation::finished, dialog, &QDialog::accept);
+        animation->start();
+    });
+
+    dialog->open();
+}
+
 void Tab::create_tab_context_menu()
 {
     auto& application = ApplicationActions::the();
 
-    auto* duplicate_tab_action = new QAction("&Duplicate Tab", this);
+    auto* duplicate_tab_action = new QAction("Tab &duplizieren", this);
     QObject::connect(duplicate_tab_action, &QAction::triggered, this, [this]() {
         m_window->duplicate_tab(*this);
     });
 
-    m_pin_tab_action = new QAction("&Pin Tab", this);
+    m_pin_tab_action = new QAction("Tab &anheften", this);
     QObject::connect(m_pin_tab_action, &QAction::triggered, this, [this]() {
         if (m_is_pinned)
             m_window->unpin_tab(*this);
@@ -905,23 +1024,30 @@ void Tab::create_tab_context_menu()
         m_window->new_tab_from_url(Application::settings().new_tab_page_url(), Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_tab(*this));
     });
 
-    auto* mute_tab_action = new QAction("&Mute Tab", this);
+    auto* mute_tab_action = new QAction("Tab stumm&schalten", this);
     QObject::connect(mute_tab_action, &QAction::triggered, this, [this]() {
         if (is_loaded())
             view().toggle_page_mute_state();
     });
 
-    auto* move_to_new_window_action = new QAction("Move to New &Window", this);
+    auto* move_to_new_window_action = new QAction("In neues &Fenster verschieben", this);
     QObject::connect(move_to_new_window_action, &QAction::triggered, this, [this]() {
         m_window->detach_tab_to_new_window(tab_index(), m_window->mapToGlobal(QPoint(m_window->width() / 4, m_window->height() / 4)));
     });
 
-    auto* copy_link_action = new QAction("Copy &Link", this);
+    auto* copy_link_action = new QAction("&Link kopieren", this);
     QObject::connect(copy_link_action, &QAction::triggered, this, [this]() {
         QGuiApplication::clipboard()->setText(qstring_from_ak_string(url().serialize()));
     });
 
-    auto* close_tab_action = new QAction("&Close Tab", this);
+    auto* delete_cookies_action = new QAction("&Cookies dieser Seite löschen…", this);
+    QObject::connect(delete_cookies_action, &QAction::triggered, this, [this]() {
+        if (!is_loaded() || !url().scheme().is_one_of("http"sv, "https"sv))
+            return;
+        show_delete_cookies_dialog();
+    });
+
+    auto* close_tab_action = new QAction("Tab &schließen", this);
     // NB: The shortcuts belong to the application's actions. The menu only shows them.
     close_tab_action->setShortcut(QKeySequence(QKeySequence::Close));
     close_tab_action->setShortcutContext(Qt::WidgetShortcut);
@@ -942,7 +1068,7 @@ void Tab::create_tab_context_menu()
         }
     });
 
-    auto* close_other_tabs_action = new QAction("Cl&ose Other Tabs", this);
+    auto* close_other_tabs_action = new QAction("Andere Tabs sch&ließen", this);
     QObject::connect(close_other_tabs_action, &QAction::triggered, this, [this]() {
         // As with closing the following tabs, activate this tab first if the current tab is among those closing.
         if (auto* current = m_window->current_tab(); current && current != this && !current->is_pinned())
@@ -955,7 +1081,7 @@ void Tab::create_tab_context_menu()
         }
     });
 
-    m_context_menu = new QMenu("Context menu", this);
+    m_context_menu = new QMenu("Kontextmenü", this);
     m_context_menu->addAction(new_tab_action);
     m_context_menu->addSeparator();
     m_context_menu->addAction(create_application_action(*this, application.reload_action(), IncludeActionIcon::No));
@@ -965,6 +1091,7 @@ void Tab::create_tab_context_menu()
     m_context_menu->addSeparator();
     m_context_menu->addAction(move_to_new_window_action);
     m_context_menu->addAction(copy_link_action);
+    m_context_menu->addAction(delete_cookies_action);
     m_context_menu->addSeparator();
     m_context_menu->addAction(close_tab_action);
     m_context_menu->addAction(close_other_tabs_action);
@@ -972,15 +1099,18 @@ void Tab::create_tab_context_menu()
     m_context_menu->addSeparator();
     m_context_menu->addAction(Application::the().reopen_recently_closed_tab_action());
 
-    QObject::connect(m_context_menu, &QMenu::aboutToShow, this, [this, new_tab_action, close_following_tabs_action, mute_tab_action, move_to_new_window_action]() {
+    QObject::connect(m_context_menu, &QMenu::aboutToShow, this, [this, new_tab_action, close_following_tabs_action, mute_tab_action, move_to_new_window_action, delete_cookies_action]() {
         auto is_horizontal = m_window->tab_widget().tab_bar()->tab_layout() == TabLayout::Horizontal;
-        new_tab_action->setText(is_horizontal ? "New Tab to the &Right" : "New Tab &Below");
-        close_following_tabs_action->setText(is_horizontal ? "Close Tabs to the R&ight" : "Close Tabs B&elow");
+        new_tab_action->setText(is_horizontal ? "Neuer Tab &rechts" : "Neuer Tab &unten");
+        close_following_tabs_action->setText(is_horizontal ? "Tabs rechts sch&ließen" : "Tabs unten sch&ließen");
 
         // A tab that hasn't loaded has no page to mute yet.
         mute_tab_action->setEnabled(is_loaded());
-        mute_tab_action->setText(is_loaded() && view().page_mute_state() == Web::HTML::MuteState::Muted ? "Un&mute Tab" : "&Mute Tab");
+        mute_tab_action->setText(is_loaded() && view().page_mute_state() == Web::HTML::MuteState::Muted ? "Stummschaltung auf&heben" : "Tab stumm&schalten");
         move_to_new_window_action->setEnabled(m_window->tab_count() > 1);
+
+        // Only a page that was loaded over HTTP or HTTPS has cookies.
+        delete_cookies_action->setEnabled(is_loaded() && url().scheme().is_one_of("http"sv, "https"sv));
     });
 }
 
@@ -1090,7 +1220,7 @@ void Tab::set_window(BrowserWindow& window)
 void Tab::set_pinned(bool pinned)
 {
     m_is_pinned = pinned;
-    m_pin_tab_action->setText(pinned ? "Un&pin Tab" : "&Pin Tab");
+    m_pin_tab_action->setText(pinned ? "Anheften auf&heben" : "Tab &anheften");
     if (is_loaded())
         view().set_pinned(pinned);
 }
@@ -1142,7 +1272,7 @@ QString Tab::title() const
     auto title = m_fixed_title.value_or(m_title);
     // A blank page is what a new tab shows, so it is called a new tab.
     if (!m_fixed_title.has_value() && is_loaded() && view().url() == URL::about_blank() && (title.isEmpty() || title == QStringLiteral("about:blank")))
-        title = "New Tab";
+        title = "Neuer Tab";
     if (!is_loaded() || !Application::settings().config_variable_as_bool(WebView::ConfigVariableID::ShowWebContentProcessIDInTabTitle))
         return title;
 
@@ -1255,7 +1385,7 @@ void Tab::update_tab_icon()
 
 void Tab::open_file()
 {
-    auto filename = QFileDialog::getOpenFileUrl(this, "Open file", QDir::homePath(), "All Files (*.*)");
+    auto filename = QFileDialog::getOpenFileUrl(this, "Datei öffnen", QDir::homePath(), "Alle Dateien (*.*)");
     if (filename.isValid()) {
         navigate(ak_url_from_qurl(filename));
     }
@@ -1275,7 +1405,7 @@ void Tab::set_screen_wake_lock_state(Web::ScreenWakeLockState wake_lock_state)
     case Web::ScreenWakeLockState::Acquired:
         if (m_screen_display_sleep_inhibitor.has_value())
             break;
-        if (auto inhibitor = WakeLock::DisplaySleepInhibitor::create("Ladybird Content"sv); !inhibitor.is_error())
+        if (auto inhibitor = WakeLock::DisplaySleepInhibitor::create("Dumango Browser Content"sv); !inhibitor.is_error())
             m_screen_display_sleep_inhibitor = inhibitor.release_value();
         break;
     }
@@ -1550,14 +1680,14 @@ void Tab::close_popovers()
 static QString explanation_for_page_without_site(URL::URL const& url)
 {
     if (url.scheme() == "about"sv)
-        return QStringLiteral("Ladybird pages have no site settings.");
+        return QStringLiteral("Dumango Browser-Seiten haben keine Website-Einstellungen.");
     if (url.scheme() == "file"sv)
-        return QStringLiteral("Files on this computer have no site settings.");
+        return QStringLiteral("Dateien auf diesem Computer haben keine Website-Einstellungen.");
     // NB: A page from a website can still have no origin of its own to keep settings for, for example when its
     //     Content-Security-Policy sandboxes it.
     if (url.scheme().is_one_of("http"sv, "https"sv))
-        return QStringLiteral("This page has no site settings.");
-    return QStringLiteral("Pages that are not from a website have no site settings.");
+        return QStringLiteral("Diese Seite hat keine Website-Einstellungen.");
+    return QStringLiteral("Seiten, die nicht von einer Website stammen, haben keine Website-Einstellungen.");
 }
 
 void Tab::show_site_settings_popover()
@@ -1593,6 +1723,9 @@ void Tab::show_site_settings_popover()
         m_site_settings_popover->on_reset_permissions = [this] {
             view().reset_site_permissions(*m_site_settings_popover_origin);
             refresh_site_settings_popover();
+        };
+        m_site_settings_popover->on_delete_site_data = [this] {
+            show_delete_site_data_dialog();
         };
     }
 
@@ -1644,9 +1777,9 @@ void Tab::show_private_session_popover()
         return;
 
     if (!m_private_session_popover) {
-        m_private_session_popover = new MessagePopover(this, PRIVATE_SESSION_POPOVER_WIDTH, "Start a fresh private session?",
-            "This closes all private windows and deletes history and other site data from the current private browsing session.",
-            "Cancel", "Start fresh session");
+        m_private_session_popover = new MessagePopover(this, PRIVATE_SESSION_POPOVER_WIDTH, "Neue private Sitzung starten?",
+            "Dies schließt alle privaten Fenster und löscht Verlauf und andere Website-Daten der aktuellen privaten Sitzung.",
+            "Abbrechen", "Start fresh session");
         m_private_session_popover->on_accept = [] {
             Application::the().restart_private_browsing_session();
         };

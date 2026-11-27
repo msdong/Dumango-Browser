@@ -77,6 +77,8 @@ public:
     virtual ResponsePromise load_url_from_ui(Parameters parameters, JsonValue payload) = 0;
     virtual ResponsePromise traverse_history_from_ui(Parameters parameters, JsonValue payload) = 0;
     virtual ResponsePromise get_session_history(Parameters parameters, JsonValue payload) = 0;
+    virtual ResponsePromise toggle_reader_view(Parameters parameters, JsonValue payload) = 0;
+    virtual ResponsePromise get_reader_view_state(Parameters parameters, JsonValue payload) = 0;
 
     // 12. Elements, https://w3c.github.io/webdriver/#elements
     virtual ResponsePromise find_element(Parameters parameters, JsonValue payload) = 0;

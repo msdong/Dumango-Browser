@@ -5,6 +5,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/ScopeGuard.h>
 #include <AK/StringView.h>
 #include <AK/kmalloc.h>
 #include <LibURL/InternalURLs.h>
@@ -400,6 +401,20 @@ LocationEdit::LocationEdit(QWidget* parent, WebView::Settings& settings, Nonnull
             on_translate_requested();
     });
 
+    m_reader_view_button = new LocationActionButton(this);
+    m_reader_view_button->setObjectName("LadybirdLocationReaderView");
+    m_reader_view_button->setToolButtonStyle(Qt::ToolButtonIconOnly);
+    m_reader_view_button->setIconSize({ 16, 16 });
+    m_reader_view_button->setFixedSize(LOCATION_TRAILING_ACTION_WIDTH, LOCATION_TRAILING_ACTION_HEIGHT);
+    m_reader_view_button->setAutoRaise(true);
+    m_reader_view_button->setFocusPolicy(Qt::NoFocus);
+    m_reader_view_button->setCursor(Qt::ArrowCursor);
+    m_reader_view_button->hide();
+    connect(m_reader_view_button, &QToolButton::clicked, this, [this] {
+        if (on_reader_view_requested)
+            on_reader_view_requested();
+    });
+
     // While the text is inline completed to a page, the page's title stands where the bookmark star does.
     m_completion_title = new QLabel(this);
     m_completion_title->setObjectName("LadybirdLocationCompletionTitle");
@@ -437,8 +452,8 @@ LocationEdit::LocationEdit(QWidget* parent, WebView::Settings& settings, Nonnull
             on_zoom_requested();
     });
 
-    m_location_in_use_chip = new InUseChip(this, ChromeIcon::Location, "Using your location", "This page is using your location");
-    m_microphone_in_use_chip = new InUseChip(this, ChromeIcon::Microphone, "Using your microphone", "This page is using your microphone");
+    m_location_in_use_chip = new InUseChip(this, ChromeIcon::Location, "Standort wird verwendet", "Diese Seite verwendet Ihren Standort");
+    m_microphone_in_use_chip = new InUseChip(this, ChromeIcon::Microphone, "Mikrofon wird verwendet", "Diese Seite verwendet Ihr Mikrofon");
     for (auto* chip : { m_location_in_use_chip, m_microphone_in_use_chip }) {
         chip->on_size_change = [this] {
             update_text_margins();
@@ -451,11 +466,11 @@ LocationEdit::LocationEdit(QWidget* parent, WebView::Settings& settings, Nonnull
     }
     update_in_use_chip_icons();
 
-    for (auto* button : { m_leading_icon_button, m_trailing_action_button, m_translate_button, m_zoom_indicator_button, static_cast<QToolButton*>(m_location_in_use_chip), static_cast<QToolButton*>(m_microphone_in_use_chip) })
+    for (auto* button : { m_leading_icon_button, m_trailing_action_button, m_translate_button, m_reader_view_button, m_zoom_indicator_button, static_cast<QToolButton*>(m_location_in_use_chip), static_cast<QToolButton*>(m_microphone_in_use_chip) })
         button->installEventFilter(this);
 
     update_text_margins();
-    setPlaceholderText("Search or enter address");
+    setPlaceholderText("Suchen oder Adresse eingeben");
     update_location_icon();
 
     m_omnibox.on_display_change = [this](WebView::Omnibox::Display const& display) {
@@ -632,6 +647,7 @@ void LocationEdit::update_trailing_action_visibility()
 {
     m_trailing_action_button->setVisible(m_trailing_action_button->defaultAction() && !m_is_editing_location && !m_url_is_hidden);
     update_translate_button();
+    update_reader_view_button();
     update_zoom_indicator();
     update_text_margins();
     update_trailing_item_positions();
@@ -668,6 +684,34 @@ void LocationEdit::set_translate_action(QAction* action)
     if (m_translate_action)
         connect(m_translate_action, &QAction::changed, this, &LocationEdit::update_translate_button);
     update_translate_button();
+}
+
+void LocationEdit::set_reader_view_state(bool available, bool active)
+{
+    if (m_reader_view_available == available && m_reader_view_active == active)
+        return;
+    m_reader_view_available = available;
+    m_reader_view_active = active;
+    update_reader_view_button();
+}
+
+// Like the translate button, the reader view's button is about the page, so it stands aside while the text is edited.
+void LocationEdit::update_reader_view_button()
+{
+    if (!m_reader_view_button)
+        return;
+
+    auto visible = (m_reader_view_available || m_reader_view_active) && !m_is_editing_location && !m_url_is_hidden;
+    auto color = m_reader_view_active ? Theme::accent() : Theme::chrome(*this).icon;
+    m_reader_view_button->setIcon(create_chrome_icon(ChromeIcon::Document, color));
+    m_reader_view_button->setToolTip(m_reader_view_active ? QStringLiteral("Leseansicht beenden (Strg+Alt+R)") : QStringLiteral("Leseansicht (Strg+Alt+R)"));
+    m_reader_view_button->setAccessibleName(m_reader_view_active ? QStringLiteral("Leseansicht beenden") : QStringLiteral("Leseansicht"));
+
+    if (m_reader_view_button->isHidden() != visible)
+        return;
+    m_reader_view_button->setVisible(visible);
+    update_text_margins();
+    update_trailing_item_positions();
 }
 
 QWidget& LocationEdit::translate_button() const
@@ -1190,6 +1234,12 @@ void LocationEdit::update_trailing_item_positions()
     if (!m_translate_button->isHidden())
         items_x -= translate_button_size.width();
 
+    auto reader_view_button_size = m_reader_view_button->size();
+    m_reader_view_button->move(items_x - reader_view_button_size.width(), (height() - reader_view_button_size.height()) / 2);
+    m_reader_view_button->raise();
+    if (!m_reader_view_button->isHidden())
+        items_x -= reader_view_button_size.width();
+
     auto completion_title_size = m_completion_title->size();
     m_completion_title->move(width() - LOCATION_TRAILING_EDGE_MARGIN - LOCATION_TEXT_PADDING - completion_title_size.width(), (height() - completion_title_size.height()) / 2);
 
@@ -1233,6 +1283,8 @@ int LocationEdit::trailing_text_margin() const
 
     if (m_translate_button && !m_translate_button->isHidden())
         margin += m_translate_button->width();
+    if (m_reader_view_button && !m_reader_view_button->isHidden())
+        margin += m_reader_view_button->width();
     if (m_zoom_indicator_button && !m_zoom_indicator_button->isHidden())
         margin += m_zoom_indicator_button->width() + LOCATION_ZOOM_CHIP_GAP;
     for (auto* chip : { m_location_in_use_chip, m_microphone_in_use_chip }) {
@@ -1306,6 +1358,9 @@ void LocationEdit::update_location_icon()
     if (!m_leading_icon_button)
         return;
 
+    // NB: Whatever the button ends up showing below decides whether the count of blocked requests goes with it.
+    ScopeGuard update_badge = [this] { update_blocked_requests_badge(); };
+
     // OPTIMIZATION: This runs several times per key press. While the editing icon is up and set for the current
     //               appearance, only the icon itself can change, so the button is not set up and laid out again.
     if (m_is_editing_location && m_shows_editing_icon && m_editing_icon_kind.has_value()) {
@@ -1342,7 +1397,7 @@ void LocationEdit::update_location_icon()
         m_shows_site_settings_button = true;
         m_leading_icon_button->setIconSize({ 16, 16 });
         m_leading_icon_button->setFixedSize(LOCATION_SITE_SETTINGS_BUTTON_WIDTH, LOCATION_PILL_HEIGHT);
-        m_leading_icon_button->setToolTip("Site settings");
+        m_leading_icon_button->setToolTip("Website-Einstellungen");
         show_indicator(LOCATION_TEXT_MARGIN_FOR_TEXT_X);
     };
 
@@ -1351,14 +1406,14 @@ void LocationEdit::update_location_icon()
         m_leading_icon_button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
         m_leading_icon_button->setIcon(create_chrome_icon(ChromeIcon::Warning, Theme::chrome(*this).warning_ink));
         m_leading_icon_button->setIconSize({ 14, 14 });
-        m_leading_icon_button->setText("Not secure");
+        m_leading_icon_button->setText("Nicht sicher");
 
         auto font = m_leading_icon_button->font();
         font.setPixelSize(12);
         font.setWeight(QFont::Medium);
-        auto width = QFontMetrics(font).horizontalAdvance("Not secure") + 14 + 5 + LOCATION_PILL_HORIZONTAL_PADDING;
+        auto width = QFontMetrics(font).horizontalAdvance("Nicht sicher") + 14 + 5 + LOCATION_PILL_HORIZONTAL_PADDING;
         m_leading_icon_button->setFixedSize(width, LOCATION_PILL_HEIGHT);
-        m_leading_icon_button->setToolTip("The connection to this site is not secure");
+        m_leading_icon_button->setToolTip("Die Verbindung zu dieser Website ist nicht sicher");
         // NB: The pill is wider than the icon, so the text follows it.
         show_indicator(leading_indicator_inset(*this, *m_leading_icon_button) + width + LOCATION_LEADING_ITEM_GAP - LOCATION_TEXT_PADDING);
     };
@@ -1394,6 +1449,58 @@ void LocationEdit::update_location_icon()
     else
         show_site_settings_button();
     set_panel_open(*m_leading_icon_button, m_site_settings_popover && m_site_settings_popover->isVisible());
+}
+
+void LocationEdit::set_blocked_request_count(u32 count)
+{
+    if (m_blocked_request_count == count)
+        return;
+    m_blocked_request_count = count;
+    update_blocked_requests_badge();
+}
+
+// The number of requests the content blocker stopped on the page, on the corner of the site settings button that leads
+// to what they were.
+void LocationEdit::update_blocked_requests_badge()
+{
+    if (!m_leading_icon_button)
+        return;
+
+    auto shows_badge = m_blocked_request_count > 0 && m_shows_site_settings_button && !m_is_editing_location;
+    if (!shows_badge) {
+        if (m_blocked_requests_badge)
+            m_blocked_requests_badge->hide();
+        if (m_shows_site_settings_button)
+            m_leading_icon_button->setToolTip("Website-Einstellungen");
+        return;
+    }
+
+    if (!m_blocked_requests_badge) {
+        m_blocked_requests_badge = new QLabel(m_leading_icon_button);
+        m_blocked_requests_badge->setObjectName("LadybirdBlockedRequestsBadge");
+        m_blocked_requests_badge->setAlignment(Qt::AlignCenter);
+        m_blocked_requests_badge->setAttribute(Qt::WA_TransparentForMouseEvents);
+        auto font = m_blocked_requests_badge->font();
+        font.setPixelSize(9);
+        font.setWeight(QFont::DemiBold);
+        m_blocked_requests_badge->setFont(font);
+    }
+
+    auto text = m_blocked_request_count > 99 ? QStringLiteral("99+") : QString::number(m_blocked_request_count);
+    auto accent = Theme::accent();
+    m_blocked_requests_badge->setStyleSheet(qformatted("color: white; background: rgb({},{},{}); border-radius: 6px; padding: 0 3px;", accent.red(), accent.green(), accent.blue()));
+    m_blocked_requests_badge->setText(text);
+
+    auto metrics = QFontMetrics(m_blocked_requests_badge->font());
+    auto width = max(12, metrics.horizontalAdvance(text) + 6);
+    m_blocked_requests_badge->setFixedSize(width, 12);
+    m_blocked_requests_badge->move(max(0, m_leading_icon_button->width() - width), 0);
+    m_blocked_requests_badge->show();
+    m_blocked_requests_badge->raise();
+
+    m_leading_icon_button->setToolTip(m_blocked_request_count == 1
+            ? QStringLiteral("Website-Einstellungen – 1 Anfrage blockiert")
+            : QStringLiteral("Website-Einstellungen – %1 Anfragen blockiert").arg(m_blocked_request_count));
 }
 
 void LocationEdit::update_zoom_indicator()

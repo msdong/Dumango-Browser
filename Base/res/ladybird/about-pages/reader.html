@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="de">
+    <head>
+        <meta charset="UTF-8" />
+        <!-- The article comes from a website: only its pictures may load, and nothing in it may run. -->
+        <meta
+            http-equiv="Content-Security-Policy"
+            content="default-src 'none'; img-src http: https: data: resource:; style-src 'unsafe-inline' resource:; script-src 'unsafe-inline'; font-src resource:"
+        />
+        <meta name="color-scheme" content="light dark" />
+        <title>Leseansicht</title>
+        <link rel="icon" type="image/png" href="resource://icons/48x48/app-browser.png" />
+        <link rel="stylesheet" type="text/css" href="resource://ladybird/ladybird.css" />
+        <style>
+            :root {
+                --reader-background: #ffffff;
+                --reader-text: #1f1f1f;
+                --reader-muted: #5f6368;
+                --reader-link: #0b57d0;
+                --reader-rule: rgba(0, 0, 0, 0.12);
+                --reader-quote: rgba(0, 0, 0, 0.04);
+                --reader-font-size: 20px;
+            }
+
+            :root[data-theme="sepia"] {
+                --reader-background: #f4ecd8;
+                --reader-text: #3b2f22;
+                --reader-muted: #6e5d49;
+                --reader-link: #8a4b0f;
+                --reader-rule: rgba(59, 47, 34, 0.18);
+                --reader-quote: rgba(59, 47, 34, 0.06);
+            }
+
+            :root[data-theme="dark"] {
+                --reader-background: #1c1b22;
+                --reader-text: #e6e6e6;
+                --reader-muted: #a6a6ad;
+                --reader-link: #8ab4f8;
+                --reader-rule: rgba(255, 255, 255, 0.14);
+                --reader-quote: rgba(255, 255, 255, 0.05);
+            }
+
+            @media (prefers-color-scheme: dark) {
+                :root:not([data-theme]) {
+                    --reader-background: #1c1b22;
+                    --reader-text: #e6e6e6;
+                    --reader-muted: #a6a6ad;
+                    --reader-link: #8ab4f8;
+                    --reader-rule: rgba(255, 255, 255, 0.14);
+                    --reader-quote: rgba(255, 255, 255, 0.05);
+                }
+            }
+
+            html,
+            body {
+                background-color: var(--reader-background);
+                color: var(--reader-text);
+            }
+
+            body {
+                max-width: none;
+                margin: 0;
+                padding: 0 20px 96px;
+                font-family: Georgia, "Noto Serif", "DejaVu Serif", serif;
+                font-size: var(--reader-font-size);
+                line-height: 1.6;
+            }
+
+            .toolbar {
+                position: sticky;
+                top: 0;
+                display: flex;
+                align-items: center;
+                justify-content: flex-end;
+                gap: 6px;
+                max-width: 720px;
+                margin: 0 auto;
+                padding: 12px 0;
+                background-color: var(--reader-background);
+                font-family: system-ui, sans-serif;
+                font-size: 13px;
+            }
+
+            .toolbar button {
+                min-width: 34px;
+                height: 30px;
+                padding: 0 10px;
+                border: 1px solid var(--reader-rule);
+                border-radius: 8px;
+                background: transparent;
+                color: var(--reader-text);
+                font: inherit;
+                cursor: pointer;
+            }
+
+            .toolbar button[aria-pressed="true"] {
+                border-color: var(--reader-link);
+                color: var(--reader-link);
+            }
+
+            .toolbar .spacer {
+                flex: 1;
+            }
+
+            .toolbar .group {
+                display: flex;
+                gap: 4px;
+                margin-left: 8px;
+            }
+
+            article,
+            #nothing {
+                max-width: 680px;
+                margin: 24px auto 0;
+            }
+
+            .site {
+                margin: 0 0 8px;
+                color: var(--reader-muted);
+                font-family: system-ui, sans-serif;
+                font-size: 14px;
+                text-transform: uppercase;
+                letter-spacing: 0.04em;
+            }
+
+            h1 {
+                margin: 0 0 12px;
+                font-size: 1.8em;
+                line-height: 1.2;
+            }
+
+            .meta {
+                margin: 0 0 32px;
+                padding-bottom: 20px;
+                border-bottom: 1px solid var(--reader-rule);
+                color: var(--reader-muted);
+                font-family: system-ui, sans-serif;
+                font-size: 14px;
+            }
+
+            .meta a {
+                color: var(--reader-muted);
+            }
+
+            #content h2,
+            #content h3,
+            #content h4,
+            #content h5,
+            #content h6 {
+                margin: 1.6em 0 0.5em;
+                line-height: 1.3;
+            }
+
+            #content p {
+                margin: 0 0 1.1em;
+            }
+
+            #content a {
+                color: var(--reader-link);
+            }
+
+            #content img {
+                display: block;
+                max-width: 100%;
+                height: auto;
+                margin: 1.4em auto;
+                border-radius: 6px;
+            }
+
+            #content figcaption {
+                margin-top: -0.8em;
+                color: var(--reader-muted);
+                font-size: 0.8em;
+                text-align: center;
+            }
+
+            #content blockquote {
+                margin: 1.4em 0;
+                padding: 0.6em 1.2em;
+                border-left: 4px solid var(--reader-rule);
+                background-color: var(--reader-quote);
+                font-style: italic;
+            }
+
+            #content pre {
+                overflow-x: auto;
+                padding: 12px 16px;
+                border-radius: 6px;
+                background-color: var(--reader-quote);
+                font-size: 0.75em;
+                line-height: 1.4;
+            }
+
+            #content code {
+                font-size: 0.85em;
+            }
+
+            #content table {
+                border-collapse: collapse;
+                font-size: 0.85em;
+            }
+
+            #content td,
+            #content th {
+                padding: 4px 8px;
+                border: 1px solid var(--reader-rule);
+            }
+
+            #content hr {
+                border: none;
+                border-top: 1px solid var(--reader-rule);
+            }
+
+            #nothing {
+                color: var(--reader-muted);
+                font-family: system-ui, sans-serif;
+                font-size: 15px;
+                text-align: center;
+            }
+
+            [hidden] {
+                display: none !important;
+            }
+        </style>
+    </head>
+    <body>
+        <div class="toolbar" role="toolbar" aria-label="Leseansicht">
+            <button id="close" title="Leseansicht beenden (Strg+Alt+R)">Leseansicht beenden</button>
+            <span class="spacer"></span>
+            <div class="group" role="group" aria-label="Schriftgröße">
+                <button id="smaller" title="Schrift verkleinern" aria-label="Schrift verkleinern">A−</button>
+                <button id="larger" title="Schrift vergrößern" aria-label="Schrift vergrößern">A+</button>
+            </div>
+            <div class="group" role="group" aria-label="Darstellung">
+                <button data-theme="light" aria-pressed="false">Hell</button>
+                <button data-theme="sepia" aria-pressed="false">Sepia</button>
+                <button data-theme="dark" aria-pressed="false">Dunkel</button>
+            </div>
+        </div>
+
+        <article id="article" hidden>
+            <p class="site" id="site"></p>
+            <h1 id="title"></h1>
+            <p class="meta"><span id="byline"></span><span id="reading-time"></span> · <a id="source">Original anzeigen</a></p>
+            <div id="content"></div>
+        </article>
+
+        <p id="nothing" hidden>Für diese Seite gibt es keine Leseansicht mehr. Gehe zurück zur Seite und öffne sie erneut.</p>
+
+        <script>
+            const fontSizes = [16, 18, 20, 22, 25, 28, 32];
+
+            function storedPreference(name, fallback) {
+                try {
+                    return localStorage.getItem(`reader-${name}`) ?? fallback;
+                } catch {
+                    return fallback;
+                }
+            }
+
+            function storePreference(name, value) {
+                try {
+                    localStorage.setItem(`reader-${name}`, value);
+                } catch {
+                    // The preference only lasts for this page then.
+                }
+            }
+
+            let fontSizeIndex = Math.max(0, fontSizes.indexOf(Number(storedPreference("font-size", 20))));
+
+            function applyFontSize() {
+                document.documentElement.style.setProperty("--reader-font-size", `${fontSizes[fontSizeIndex]}px`);
+                document.getElementById("smaller").disabled = fontSizeIndex === 0;
+                document.getElementById("larger").disabled = fontSizeIndex === fontSizes.length - 1;
+                storePreference("font-size", fontSizes[fontSizeIndex]);
+            }
+
+            function applyTheme(theme) {
+                if (theme) document.documentElement.dataset.theme = theme;
+                else delete document.documentElement.dataset.theme;
+                for (const button of document.querySelectorAll("button[data-theme]"))
+                    button.setAttribute("aria-pressed", String(button.dataset.theme === theme));
+                storePreference("theme", theme ?? "");
+            }
+
+            document.getElementById("smaller").addEventListener("click", () => {
+                fontSizeIndex = Math.max(0, fontSizeIndex - 1);
+                applyFontSize();
+            });
+            document.getElementById("larger").addEventListener("click", () => {
+                fontSizeIndex = Math.min(fontSizes.length - 1, fontSizeIndex + 1);
+                applyFontSize();
+            });
+            for (const button of document.querySelectorAll("button[data-theme]"))
+                button.addEventListener("click", () => applyTheme(button.dataset.theme));
+            document.getElementById("close").addEventListener("click", () => ladybird.sendMessage("closeReaderView"));
+
+            applyFontSize();
+            applyTheme(storedPreference("theme", "") || null);
+
+            document.addEventListener("WebUIMessage", event => {
+                if (event.detail.name !== "loadReaderArticle") return;
+
+                const article = event.detail.data;
+                if (!article) {
+                    document.getElementById("nothing").hidden = false;
+                    return;
+                }
+
+                document.title = article.title;
+                document.getElementById("site").textContent = article.siteName ?? article.host;
+                document.getElementById("title").textContent = article.title;
+                document.getElementById("byline").textContent = article.byline ? `${article.byline} · ` : "";
+                const minutes = Math.max(1, Math.round(article.wordCount / 200));
+                document.getElementById("reading-time").textContent = `${minutes} Min. Lesezeit`;
+                const source = document.getElementById("source");
+                source.href = article.url;
+                source.title = article.url;
+                // NB: The browser wrote the content anew from the article's text, with no script or event handler in it.
+                document.getElementById("content").innerHTML = article.content;
+                document.getElementById("article").hidden = false;
+            });
+
+            document.addEventListener("WebUILoaded", () => ladybird.sendMessage("loadReaderArticle"));
+        </script>
+    </body>
+</html>

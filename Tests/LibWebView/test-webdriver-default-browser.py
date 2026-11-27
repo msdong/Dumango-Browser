@@ -37,7 +37,7 @@ CLICK = """
 """
 
 # What a headless browser answers, as it has no UI to ask the system.
-FAILURE = "Could not make Ladybird the default browser. Choose it in your system settings instead."
+FAILURE = "Dumango Browser konnte nicht als Standardbrowser festgelegt werden. Wähle ihn stattdessen in deinen Systemeinstellungen aus."
 
 
 def run_test(webdriver_binary):
@@ -118,7 +118,7 @@ def run_test(webdriver_binary):
             )
             assert row(settings_row) == {
                 "shown": True,
-                "text": "Ladybird cannot determine or set the default browser on this system.",
+                "text": "Dumango Browser kann den Standardbrowser auf diesem System weder ermitteln noch festlegen.",
                 "offersToMakeDefault": False,
                 "labelNamesButton": False,
                 "actsAsOneControl": False,
@@ -127,7 +127,7 @@ def run_test(webdriver_binary):
 
             not_default = {
                 "shown": True,
-                "text": "Links from other apps open in another browser.",
+                "text": "Links aus anderen Apps werden in einem anderen Browser geöffnet.",
                 "offersToMakeDefault": True,
                 "labelNamesButton": True,
                 "actsAsOneControl": True,
@@ -150,7 +150,7 @@ def run_test(webdriver_binary):
             report("default")
             assert row(settings_row) == {
                 "shown": True,
-                "text": "Links from other apps open in Ladybird.",
+                "text": "Links aus anderen Apps werden in Dumango Browser geöffnet.",
                 "offersToMakeDefault": False,
                 "labelNamesButton": False,
                 "actsAsOneControl": False,
@@ -190,7 +190,7 @@ def run_test(webdriver_binary):
 
             offered = {
                 "shown": True,
-                "text": "Open links from other apps in Ladybird.",
+                "text": "Links aus anderen Apps in Dumango Browser öffnen.",
                 "offersToMakeDefault": True,
                 "labelNamesButton": True,
                 "actsAsOneControl": True,
@@ -210,7 +210,7 @@ def run_test(webdriver_binary):
             report("default")
             assert row(welcome_row) == {
                 "shown": True,
-                "text": "Links from other apps open in Ladybird.",
+                "text": "Links aus anderen Apps öffnen sich in Dumango Browser.",
                 "offersToMakeDefault": False,
                 "labelNamesButton": False,
                 "actsAsOneControl": False,

@@ -117,6 +117,7 @@
 #include <LibWeb/NotificationsAPI/Notification.h>
 #include <LibWeb/Page/EventHandler.h>
 #include <LibWeb/Page/Page.h>
+#include <LibWeb/Page/ReaderView.h>
 #include <LibWeb/Painting/BoxViews.h>
 #include <LibWeb/Painting/DocumentPaintState.h>
 #include <LibWeb/Painting/HitTestResult.h>
@@ -1560,12 +1561,13 @@ WebIDL::ExceptionOr<void> Internals::set_content_blockers(Utf16String const& pat
     auto patterns_utf8 = TRY_OR_THROW_OOM(window().principal_realm().vm(), patterns.utf16_view().to_utf8());
 
     auto& blocker = ContentBlocker::the();
-    auto had_cosmetic_rules = blocker.has_cosmetic_rules();
+    auto had_rules = blocker.has_rules();
     auto result = blocker.set_rules_from_bytes(patterns_utf8.bytes());
     if (result.is_error())
         return window().principal_realm().vm().throw_completion<JS::InternalError>(Utf16String::formatted("Could not set content blockers: {}", result.error()));
 
-    if (had_cosmetic_rules || blocker.has_cosmetic_rules())
+    // NB: Rules for network requests matter too, since the elements whose requests they block are hidden by that style.
+    if (had_rules || blocker.has_rules())
         page().invalidate_user_style();
 
     return {};
@@ -1584,6 +1586,21 @@ WebIDL::ExceptionOr<void> Internals::set_site_compatibility_data(Utf16String con
 
     Web::set_site_compatibility_data(data.release_value());
     return {};
+}
+
+Optional<String> Internals::reader_article()
+{
+    auto article = extract_reader_article(window().associated_document());
+    if (!article.has_value())
+        return {};
+
+    JsonObject object;
+    object.set("title"sv, article->title);
+    object.set("byline"sv, article->byline.has_value() ? JsonValue { *article->byline } : JsonValue {});
+    object.set("siteName"sv, article->site_name.has_value() ? JsonValue { *article->site_name } : JsonValue {});
+    object.set("content"sv, article->content_html);
+    object.set("wordCount"sv, article->word_count);
+    return object.serialized();
 }
 
 void Internals::set_content_blocking_enabled(bool enabled)

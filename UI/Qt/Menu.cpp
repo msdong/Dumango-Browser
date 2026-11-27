@@ -8,6 +8,8 @@
 #include <LibWebView/Application.h>
 #include <LibWebView/HistoryStore.h>
 #include <UI/Qt/Application.h>
+#include <UI/Qt/Bookmarks.h>
+#include <UI/Qt/BrowserWindow.h>
 #include <UI/Qt/ChromeStyle.h>
 #include <UI/Qt/Icon.h>
 #include <UI/Qt/Menu.h>
@@ -17,6 +19,16 @@
 #include <UI/Qt/WebContentView.h>
 
 #include <QAction>
+#include <QApplication>
+#include <QEvent>
+#include <QGuiApplication>
+#include <QKeyEvent>
+#include <QLineEdit>
+#include <QMouseEvent>
+#include <QScreen>
+#include <QScrollBar>
+#include <QTreeWidget>
+#include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMenu>
@@ -30,6 +42,7 @@ namespace Ladybird {
 
 static constexpr auto DYNAMIC_HISTORY_MENU_ITEM_PROPERTY = "LadybirdDynamicHistoryMenuItem";
 static constexpr size_t RECENT_HISTORY_MENU_ITEM_LIMIT = 15;
+static constexpr size_t RECENTLY_CLOSED_MENU_ITEM_LIMIT = 10;
 
 static void set_action_shortcuts(QAction&, ActionID);
 
@@ -392,9 +405,440 @@ static Action::Observer& initialize_native_control(Action& action, QAction& qact
     return observer_reference;
 }
 
+
+// The bookmarks in the Bookmarks menu: a searchable, scrollable tree instead of a long flat list of menu entries.
+class BookmarksPanel final : public QWidget {
+public:
+    AK_ALLOC_WITH_KMALLOC;
+
+    static constexpr int ID_ROLE = Qt::UserRole + 1;
+    static constexpr int TYPE_ROLE = Qt::UserRole + 2;
+    static constexpr int TARGET_ROLE = Qt::UserRole + 3;
+    static constexpr int PARENT_ROLE = Qt::UserRole + 4;
+    static constexpr int ACTION_ROLE = Qt::UserRole + 5;
+    static constexpr int SEARCH_ROLE = Qt::UserRole + 6;
+
+    explicit BookmarksPanel(QWidget* parent, Span<Menu::MenuItem> items)
+        : QWidget(parent)
+    {
+        setObjectName("LadybirdBookmarksPanel");
+        auto* layout = new QVBoxLayout(this);
+        layout->setContentsMargins(8, 8, 8, 8);
+        layout->setSpacing(6);
+
+        m_search = new QLineEdit(this);
+        m_search->setPlaceholderText("Lesezeichen durchsuchen…");
+        m_search->setClearButtonEnabled(true);
+        m_search->addAction(create_chrome_icon(ChromeIcon::Search, palette()), QLineEdit::LeadingPosition);
+        m_search->setAccessibleName("Lesezeichen durchsuchen");
+        m_search->installEventFilter(this);
+        layout->addWidget(m_search);
+
+        m_tree = new QTreeWidget(this);
+        m_tree->setHeaderHidden(true);
+        m_tree->setRootIsDecorated(false);
+        m_tree->setIndentation(14);
+        m_tree->setIconSize({ 16, 16 });
+        m_tree->setFrameShape(QFrame::NoFrame);
+        m_tree->setUniformRowHeights(true);
+        m_tree->setMouseTracking(true);
+        m_tree->setFocusPolicy(Qt::StrongFocus);
+        m_tree->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+        m_tree->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
+        m_tree->setSelectionMode(QAbstractItemView::SingleSelection);
+        m_tree->viewport()->installEventFilter(this);
+        m_tree->installEventFilter(this);
+        layout->addWidget(m_tree);
+
+        m_empty = new QLabel("Keine Lesezeichen gefunden", this);
+        m_empty->setAlignment(Qt::AlignCenter);
+        m_empty->hide();
+        layout->addWidget(m_empty);
+
+        int rows = 0;
+        add_items(nullptr, items, {}, rows);
+
+        auto const* screen = QGuiApplication::primaryScreen();
+        int max_height = screen ? static_cast<int>(screen->availableGeometry().height() * 0.6) : 480;
+        max_height = max(160, min(max_height, 560));
+        int tree_height = max(96, min(max_height, rows * ROW_HEIGHT + 8));
+        m_tree->setFixedHeight(tree_height);
+        setFixedWidth(380);
+
+        QObject::connect(m_search, &QLineEdit::textChanged, this, [this](QString const& text) { filter(text); });
+        QObject::connect(m_tree, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* item, int) { activate(item, Qt::NoModifier); });
+        QObject::connect(m_tree, &QTreeWidget::customContextMenuRequested, this, [this](QPoint const& position) {
+            show_context_menu(m_tree->itemAt(position), m_tree->viewport()->mapToGlobal(position));
+        });
+
+        apply_style();
+    }
+
+    void focus_search()
+    {
+        m_search->setFocus();
+        m_search->selectAll();
+    }
+
+protected:
+    void showEvent(QShowEvent* event) override
+    {
+        QWidget::showEvent(event);
+        QTimer::singleShot(0, this, [this] { focus_search(); });
+    }
+
+    void changeEvent(QEvent* event) override
+    {
+        QWidget::changeEvent(event);
+        if (event->type() == QEvent::PaletteChange || event->type() == QEvent::ApplicationPaletteChange)
+            apply_style();
+    }
+
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        if (watched == m_search && event->type() == QEvent::KeyPress) {
+            auto* key = static_cast<QKeyEvent*>(event);
+            if (key->key() == Qt::Key_Down) {
+                focus_first_visible();
+                return true;
+            }
+            if (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) {
+                if (auto* item = first_visible_leaf()) {
+                    activate(item, key->modifiers());
+                    return true;
+                }
+            }
+        } else if (watched == m_tree && event->type() == QEvent::KeyPress) {
+            auto* key = static_cast<QKeyEvent*>(event);
+            if (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) {
+                if (auto* item = m_tree->currentItem()) {
+                    activate(item, key->modifiers());
+                    return true;
+                }
+            }
+            if (key->key() == Qt::Key_Up && m_tree->currentItem() == first_visible_top()) {
+                m_search->setFocus();
+                return true;
+            }
+            if (key->key() == Qt::Key_Left || key->key() == Qt::Key_Right) {
+                auto* item = m_tree->currentItem();
+                if (item && item->childCount() > 0) {
+                    item->setExpanded(key->key() == Qt::Key_Right);
+                    return true;
+                }
+            }
+        } else if (watched == m_tree->viewport() && event->type() == QEvent::MouseButtonRelease) {
+            auto* mouse = static_cast<QMouseEvent*>(event);
+            if (mouse->button() == Qt::MiddleButton) {
+                if (auto* item = m_tree->itemAt(mouse->pos())) {
+                    open_in_background_tab(item);
+                    return true;
+                }
+            }
+        }
+        return QWidget::eventFilter(watched, event);
+    }
+
+private:
+    static constexpr int ROW_HEIGHT = 32;
+
+    void add_items(QTreeWidgetItem* parent_item, Span<Menu::MenuItem> items, Optional<String> parent_folder_id, int& rows)
+    {
+        auto make_item = [&]() {
+            auto* item = parent_item ? new QTreeWidgetItem(parent_item) : new QTreeWidgetItem(m_tree);
+            item->setSizeHint(0, QSize(0, ROW_HEIGHT));
+            ++rows;
+            return item;
+        };
+        auto set_ids = [&](QTreeWidgetItem* item, auto const& properties) {
+            auto copy = [&](int role, StringView key) {
+                if (auto value = properties.get(key); value.has_value())
+                    item->setData(0, role, qstring_from_ak_string(*value));
+            };
+            copy(ID_ROLE, "id"sv);
+            copy(TYPE_ROLE, "type"sv);
+            copy(TARGET_ROLE, "target_folder_id"sv);
+            copy(PARENT_ROLE, "parent_folder_id"sv);
+        };
+
+        for (auto& entry : items) {
+            entry.visit(
+                [&](NonnullRefPtr<Action>& action) {
+                    auto* item = make_item();
+                    item->setText(0, qstring_from_ak_string(action->text()));
+                    bool is_bookmark = action->id() == ActionID::BookmarkItem;
+                    if (is_bookmark) {
+                        // NB: Only a bookmark has a tooltip (its URL); asking any other action for one is an error.
+                        auto url = qstring_from_ak_string(action->tooltip());
+                        item->setToolTip(0, url);
+                        item->setData(0, SEARCH_ROLE, item->text(0) + QLatin1Char(' ') + url);
+                        if (auto icon = action->png_icon(); icon.has_value())
+                            item->setIcon(0, favicon_from_png(icon->bytes(), 16));
+                        else
+                            item->setIcon(0, create_chrome_icon(ChromeIcon::Globe, palette()));
+                    } else {
+                        // "Alle in Tabs öffnen" and the placeholder of an empty folder.
+                        item->setData(0, SEARCH_ROLE, QString());
+                        auto font = item->font(0);
+                        font.setItalic(true);
+                        item->setFont(0, font);
+                        if (!action->enabled())
+                            item->setFlags(item->flags() & ~(Qt::ItemIsEnabled | Qt::ItemIsSelectable));
+                    }
+                    set_ids(item, action->properties());
+                    if (!item->data(0, PARENT_ROLE).isValid() && parent_folder_id.has_value())
+                        item->setData(0, PARENT_ROLE, qstring_from_ak_string(*parent_folder_id));
+                    item->setData(0, ACTION_ROLE, static_cast<int>(m_actions.size()));
+                    m_actions.append(action);
+                },
+                [&](NonnullRefPtr<Menu> const& submenu) {
+                    auto* item = make_item();
+                    item->setText(0, qstring_from_ak_string(submenu->title()));
+                    item->setIcon(0, create_chrome_icon(ChromeIcon::Folder, palette()));
+                    item->setData(0, SEARCH_ROLE, item->text(0));
+                    auto font = item->font(0);
+                    font.setWeight(QFont::DemiBold);
+                    item->setFont(0, font);
+                    set_ids(item, submenu->properties());
+                    item->setData(0, ACTION_ROLE, -1);
+                    Optional<String> folder_id;
+                    if (auto id = submenu->properties().get("id"sv); id.has_value())
+                        folder_id = *id;
+                    add_items(item, const_cast<Menu&>(*submenu).items(), folder_id, rows);
+                },
+                [&](Separator) {});
+        }
+    }
+
+    bool item_matches(QTreeWidgetItem* item, QString const& needle) const
+    {
+        auto haystack = item->data(0, SEARCH_ROLE).toString();
+        return !haystack.isEmpty() && haystack.contains(needle, Qt::CaseInsensitive);
+    }
+
+    // Returns whether the item or something below it stays visible.
+    bool filter_item(QTreeWidgetItem* item, QString const& needle)
+    {
+        if (needle.isEmpty()) {
+            item->setHidden(false);
+            for (int i = 0; i < item->childCount(); ++i)
+                filter_item(item->child(i), needle);
+            return true;
+        }
+
+        bool visible = item_matches(item, needle);
+        bool is_folder = item->data(0, ACTION_ROLE).toInt() == -1;
+        bool title_matches = is_folder && visible;
+        bool child_visible = false;
+        for (int i = 0; i < item->childCount(); ++i) {
+            // A folder whose title matches shows all it holds.
+            bool shown = title_matches ? (filter_item(item->child(i), QString()), true) : filter_item(item->child(i), needle);
+            child_visible |= shown;
+        }
+        bool show = visible || child_visible;
+        item->setHidden(!show);
+        if (is_folder && show)
+            item->setExpanded(true);
+        return show;
+    }
+
+    void filter(QString const& text)
+    {
+        auto needle = text.trimmed();
+        bool any = false;
+        for (int i = 0; i < m_tree->topLevelItemCount(); ++i)
+            any |= filter_item(m_tree->topLevelItem(i), needle);
+        if (needle.isEmpty()) {
+            m_tree->collapseAll();
+            any = m_tree->topLevelItemCount() > 0;
+        }
+        m_empty->setVisible(!any);
+        m_tree->setVisible(any);
+        if (auto* item = first_visible_leaf())
+            m_tree->setCurrentItem(item);
+    }
+
+    QTreeWidgetItem* first_visible_top() const
+    {
+        for (int i = 0; i < m_tree->topLevelItemCount(); ++i) {
+            if (!m_tree->topLevelItem(i)->isHidden())
+                return m_tree->topLevelItem(i);
+        }
+        return nullptr;
+    }
+
+    QTreeWidgetItem* first_visible_leaf() const
+    {
+        QTreeWidgetItem* found = nullptr;
+        auto walk = [&](auto&& self, QTreeWidgetItem* item) -> void {
+            if (found || item->isHidden())
+                return;
+            if (item->data(0, ACTION_ROLE).toInt() != -1 && item->flags().testFlag(Qt::ItemIsEnabled) && !item->data(0, SEARCH_ROLE).toString().isEmpty()) {
+                found = item;
+                return;
+            }
+            for (int i = 0; i < item->childCount(); ++i)
+                self(self, item->child(i));
+        };
+        for (int i = 0; i < m_tree->topLevelItemCount(); ++i)
+            walk(walk, m_tree->topLevelItem(i));
+        return found;
+    }
+
+    void focus_first_visible()
+    {
+        if (auto* item = m_tree->currentItem(); item && !item->isHidden()) {
+            m_tree->setFocus();
+            return;
+        }
+        if (auto* item = first_visible_top()) {
+            m_tree->setCurrentItem(item);
+            m_tree->setFocus();
+        }
+    }
+
+    void close_menu()
+    {
+        if (auto* menu = qobject_cast<QMenu*>(window()))
+            menu->close();
+        // NB: Close every menu that opened this one, such as the menu bar's.
+        // NB: Bounded, so a popup that stays open cannot keep this from returning.
+        for (int remaining = 8; remaining > 0; --remaining) {
+            auto* popup = QApplication::activePopupWidget();
+            if (!popup)
+                break;
+            popup->close();
+        }
+    }
+
+    void activate(QTreeWidgetItem* item, Qt::KeyboardModifiers modifiers)
+    {
+        if (!item || !item->flags().testFlag(Qt::ItemIsEnabled))
+            return;
+
+        if (item->data(0, ACTION_ROLE).toInt() == -1) {
+            item->setExpanded(!item->isExpanded());
+            return;
+        }
+
+        if (modifiers.testFlag(Qt::ControlModifier) && item->data(0, SEARCH_ROLE).toString().size() > 0) {
+            open_in_background_tab(item);
+            return;
+        }
+
+        auto index = item->data(0, ACTION_ROLE).toInt();
+        if (index < 0 || static_cast<size_t>(index) >= m_actions.size())
+            return;
+
+        auto action = m_actions[index];
+        close_menu();
+        // NB: Activating may rebuild the menu and with it this panel.
+        QTimer::singleShot(0, qApp, [action] { action->activate(); });
+    }
+
+    void open_in_background_tab(QTreeWidgetItem* item)
+    {
+        auto id = item->data(0, ID_ROLE).toString();
+        if (id.isEmpty() || item->data(0, TYPE_ROLE).toString() != "bookmark")
+            return;
+        Application::bookmarks().open_in_new_tab(ak_string_from_qstring(id), Web::HTML::ActivateTab::No);
+    }
+
+    void show_context_menu(QTreeWidgetItem* item, QPoint const& global_position)
+    {
+        if (!item)
+            return;
+        auto type = item->data(0, TYPE_ROLE).toString();
+        if (type != "bookmark" && type != "folder")
+            return;
+
+        auto optional = [&](int role) -> Optional<String> {
+            auto value = item->data(0, role).toString();
+            if (value.isEmpty())
+                return {};
+            return ak_string_from_qstring(value);
+        };
+        Application::bookmarks().set_context_menu_item(optional(ID_ROLE), optional(TARGET_ROLE), optional(PARENT_ROLE));
+
+        static QPointer<QMenu> shown_menu;
+        auto& menu = type == "bookmark" ? Application::bookmarks().bookmark_context_menu() : Application::bookmarks().bookmark_folder_context_menu();
+        replace_context_menu(shown_menu, *this, menu).popup(global_position);
+    }
+
+    void apply_style()
+    {
+        auto pal = palette();
+        auto text = pal.color(QPalette::WindowText);
+        auto hover = text;
+        hover.setAlpha(24);
+        auto selected = pal.color(QPalette::Highlight);
+        selected.setAlpha(60);
+        auto field = text;
+        field.setAlpha(18);
+        auto muted = text;
+        muted.setAlpha(150);
+        auto rgba = [](QColor const& c) { return QString("rgba(%1,%2,%3,%4)").arg(c.red()).arg(c.green()).arg(c.blue()).arg(c.alpha()); };
+
+        setStyleSheet(QString(
+                          "#LadybirdBookmarksPanel QLineEdit { background: %1; border: 1px solid transparent; border-radius: 8px; padding: 6px 8px; }"
+                          "#LadybirdBookmarksPanel QLineEdit:focus { border: 1px solid %2; }"
+                          "#LadybirdBookmarksPanel QTreeWidget { background: transparent; border: none; outline: 0; }"
+                          "#LadybirdBookmarksPanel QTreeWidget::item { padding: 4px 6px; margin: 1px 0; border-radius: 6px; }"
+                          "#LadybirdBookmarksPanel QTreeWidget::item:hover { background: %3; }"
+                          "#LadybirdBookmarksPanel QTreeWidget::item:selected { background: %4; color: %5; }"
+                          "#LadybirdBookmarksPanel QTreeWidget::branch { background: transparent; }"
+                          "#LadybirdBookmarksPanel QLabel { color: %6; padding: 18px 0; }"
+                          "#LadybirdBookmarksPanel QScrollBar:vertical { background: transparent; width: 10px; margin: 2px; }"
+                          "#LadybirdBookmarksPanel QScrollBar::handle:vertical { background: %7; border-radius: 3px; min-height: 28px; }"
+                          "#LadybirdBookmarksPanel QScrollBar::handle:vertical:hover { background: %8; }"
+                          "#LadybirdBookmarksPanel QScrollBar::add-line:vertical, #LadybirdBookmarksPanel QScrollBar::sub-line:vertical { height: 0; }"
+                          "#LadybirdBookmarksPanel QScrollBar::add-page:vertical, #LadybirdBookmarksPanel QScrollBar::sub-page:vertical { background: transparent; }")
+                          .arg(rgba(field), rgba(selected.lighter(130)), rgba(hover), rgba(selected), rgba(text), rgba(muted), rgba(hover), rgba(muted)));
+    }
+
+    QLineEdit* m_search { nullptr };
+    QTreeWidget* m_tree { nullptr };
+    QLabel* m_empty { nullptr };
+    Vector<NonnullRefPtr<Action>> m_actions;
+};
+
+class BookmarksPanelAction final : public QWidgetAction {
+public:
+    BookmarksPanelAction(QMenu& menu, Vector<Menu::MenuItem> items)
+        : QWidgetAction(&menu)
+        , m_items(move(items))
+    {
+    }
+
+protected:
+    QWidget* createWidget(QWidget* parent) override
+    {
+        return new BookmarksPanel(parent, m_items);
+    }
+
+private:
+    Vector<Menu::MenuItem> m_items;
+};
+
+static bool is_bookmark_menu_entry(Menu::MenuItem const& item)
+{
+    return item.visit(
+        [](NonnullRefPtr<Action> const& action) { return action->id() == ActionID::BookmarkItem; },
+        [](NonnullRefPtr<Menu> const& submenu) { return submenu->properties().contains("id"sv); },
+        [](Separator) { return false; });
+}
+
 static void add_items_to_menu(QMenu& qmenu, Menu& menu)
 {
+    bool is_bookmarks_menu = menu.properties().contains("bookmarks_root"sv);
+    Vector<Menu::MenuItem> bookmark_entries;
+
     for (auto& menu_item : menu.items()) {
+        if (is_bookmarks_menu && is_bookmark_menu_entry(menu_item)) {
+            bookmark_entries.append(menu_item);
+            continue;
+        }
         menu_item.visit(
             [&](NonnullRefPtr<Action>& action) {
                 auto* qaction = create_application_action(qmenu, action, IncludeActionIcon::No);
@@ -411,6 +855,15 @@ static void add_items_to_menu(QMenu& qmenu, Menu& menu)
             [&](Separator) {
                 qmenu.addSeparator();
             });
+    }
+
+    if (is_bookmarks_menu) {
+        if (bookmark_entries.is_empty()) {
+            auto* empty = qmenu.addAction("Noch keine Lesezeichen");
+            empty->setEnabled(false);
+        } else {
+            qmenu.addAction(new BookmarksPanelAction(qmenu, move(bookmark_entries)));
+        }
     }
 
 #if defined(AK_OS_MACOS)
@@ -452,6 +905,14 @@ void populate_session_history_traversal_menu(QMenu& menu, WebContentView& view, 
 {
     menu.clear();
     append_session_history_traversal_menu_items(menu, view, direction);
+}
+
+QMenu* create_bookmarks_panel_menu(QWidget& parent, Vector<Menu::MenuItem> items)
+{
+    auto* menu = new QMenu(&parent);
+    menu->setObjectName("LadybirdBookmarksPanelMenu");
+    menu->addAction(new BookmarksPanelAction(*menu, move(items)));
+    return menu;
 }
 
 QMenu* create_application_menu(QWidget& parent, Menu& menu)
@@ -543,12 +1004,60 @@ static QAction* create_recent_history_menu_action(QMenu& menu, WebContentView& v
     return action;
 }
 
+// The tabs and windows closed most recently in the window's session, each to be opened again where it was.
+QMenu* create_recently_closed_menu(QMenu& menu, SessionStore& session, BrowserWindow* window)
+{
+    static constexpr int const MENU_ICON_SIZE = 16;
+
+    auto* submenu = new QMenu("&Zuletzt geschlossen", &menu);
+    auto units = session.recently_closed_units(RECENTLY_CLOSED_MENU_ITEM_LIMIT);
+    if (units.is_empty()) {
+        auto* nothing = submenu->addAction("Keine geschlossenen Tabs");
+        nothing->setEnabled(false);
+        submenu->menuAction()->setEnabled(false);
+        return submenu;
+    }
+
+    QPointer<BrowserWindow> target_window = window;
+    for (auto const& unit : units) {
+        auto entry = window ? window->history_entry_for_url(unit.active_url) : Optional<WebView::HistoryEntry> {};
+
+        QString title;
+        if (unit.was_window)
+            title = unit.tab_count == 1 ? QStringLiteral("Fenster mit 1 Tab") : qformatted("Fenster mit {} Tabs", unit.tab_count);
+        else if (entry.has_value() && entry->title.has_value() && !entry->title->is_empty())
+            title = qstring_from_ak_string(*entry->title);
+        else
+            title = qstring_from_ak_string(unit.active_url.serialize());
+
+        // NB: An ampersand in a page's title would otherwise mark the next letter as the item's shortcut.
+        title.replace(QLatin1Char('&'), QStringLiteral("&&"));
+
+        auto* action = submenu->addAction(title);
+        action->setToolTip(qstring_from_ak_string(unit.active_url.serialize()));
+        if (entry.has_value() && entry->favicon_png.has_value())
+            action->setIcon(favicon_from_png(entry->favicon_png->bytes(), MENU_ICON_SIZE));
+        else
+            action->setIcon(create_chrome_icon(unit.was_window ? ChromeIcon::AllTabs : ChromeIcon::Globe, menu.palette()));
+
+        QObject::connect(action, &QAction::triggered, qApp, [target_window, id = unit.id] {
+            Application::the().reopen_recently_closed_tab(target_window.data(), id);
+        });
+    }
+
+    return submenu;
+}
+
 void update_history_menu(QMenu& menu, WebContentView* view)
 {
     for (auto* action : menu.actions()) {
         if (action->property(DYNAMIC_HISTORY_MENU_ITEM_PROPERTY).toBool()) {
             menu.removeAction(action);
-            action->deleteLater();
+            // NB: The action of a submenu belongs to the submenu, which takes it along when it goes.
+            if (auto* submenu = action->menu())
+                submenu->deleteLater();
+            else
+                action->deleteLater();
         }
     }
 
@@ -566,8 +1075,10 @@ void update_history_menu(QMenu& menu, WebContentView* view)
         insert_dynamic_history_action(menu, insertion_point, *action);
     }
 
-    if (!entries.is_empty())
-        insert_dynamic_history_action(menu, insertion_point, *create_dynamic_history_separator(menu));
+    auto* window = Application::the().active_window_if_any();
+    auto& session = window ? window->session() : Application::session_store(WebView::IsPrivate::No);
+    insert_dynamic_history_action(menu, insertion_point, *create_recently_closed_menu(menu, session, window)->menuAction());
+    insert_dynamic_history_action(menu, insertion_point, *create_dynamic_history_separator(menu));
 
 #if defined(AK_OS_MACOS)
     enable_menu_icons(menu);
@@ -602,13 +1113,13 @@ MenuZoomRow::MenuZoomRow(QMenu& menu, QAction& zoom_out, QAction& reset_zoom, QA
         layout->addWidget(button);
         return button;
     };
-    m_zoom_out = add_button("LadybirdMenuZoomButton", "Zoom Out", zoom_out);
-    auto* level = add_button("LadybirdMenuZoomLevel", "Reset Zoom", reset_zoom);
+    m_zoom_out = add_button("LadybirdMenuZoomButton", "Verkleinern", zoom_out);
+    auto* level = add_button("LadybirdMenuZoomLevel", "Zoom zurücksetzen", reset_zoom);
     // NB: The level is drawn in figures of one width, so it doesn't shift as it changes.
     auto level_font = level->font();
     level_font.setFeature(QFont::Tag("tnum"), 1);
     level->setFont(level_font);
-    m_zoom_in = add_button("LadybirdMenuZoomButton", "Zoom In", zoom_in);
+    m_zoom_in = add_button("LadybirdMenuZoomButton", "Vergrößern", zoom_in);
 
     auto update_level = [&zoom_level, level] {
         // The address bar hides its zoom action at the default level and keeps its last text.

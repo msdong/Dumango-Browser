@@ -217,7 +217,12 @@ static void install_menu_event_filter(QObject* filter, QMenu* menu)
 
 static void show_menu_later(QToolButton& button)
 {
-    QTimer::singleShot(0, &button, &QToolButton::showMenu);
+    QTimer::singleShot(0, &button, [&button] {
+        if (auto* bar = as_if<BookmarksBar>(button.parentWidget()))
+            bar->show_bookmarks_panel(button);
+        else
+            button.showMenu();
+    });
 }
 
 static QMenu* parent_menu(QMenu const& menu)
@@ -353,6 +358,9 @@ BookmarksBar::BookmarksBar(QWidget* parent)
     installEventFilter(this);
 
     m_overflow_button = findChild<QToolButton*>(QStringLiteral("qt_toolbar_ext_button"), Qt::FindDirectChildrenOnly);
+    // NB: The overflow button is Qt's own, so it opens Qt's flat menu unless this bar takes its clicks.
+    if (m_overflow_button)
+        m_overflow_button->installEventFilter(this);
     update_chrome_style();
     if (auto* menu = overflow_menu()) {
         menu->installEventFilter(this);
@@ -370,6 +378,80 @@ BookmarksBar::BookmarksBar(QWidget* parent)
 QMenu* BookmarksBar::overflow_menu() const
 {
     return m_overflow_button ? m_overflow_button->menu() : nullptr;
+}
+
+bool BookmarksBar::is_bookmarks_panel_open_for(QToolButton const* button) const
+{
+    return button && m_bookmarks_panel && m_bookmarks_panel->isVisible() && m_bookmarks_panel_button == button;
+}
+
+void BookmarksBar::show_bookmarks_panel(QToolButton& button)
+{
+    auto is_entry = [](Menu::MenuItem const& item) {
+        return item.visit(
+            [](NonnullRefPtr<Action> const& action) { return action->id() == ActionID::BookmarkItem; },
+            [](NonnullRefPtr<Menu> const& folder) { return folder->properties().get("type"sv) == "folder"sv; },
+            [](Separator) { return false; });
+    };
+
+    bool is_overflow = &button == m_overflow_button.data();
+    Vector<Menu::MenuItem> items;
+    if (is_overflow) {
+        size_t skip = first_overflow_index();
+        size_t index = 0;
+        for (auto const& item : Application::bookmarks().menu().items()) {
+            if (!is_entry(item))
+                continue;
+            if (index++ >= skip)
+                items.append(item);
+        }
+    } else {
+        auto id = button.defaultAction() ? button.defaultAction()->property("id").toString() : QString {};
+        for (auto const& item : Application::bookmarks().menu().items()) {
+            auto const* folder = item.get_pointer<NonnullRefPtr<Menu>>();
+            if (!folder || !is_entry(item))
+                continue;
+            auto folder_id = (*folder)->properties().get("id"sv);
+            if (folder_id.has_value() && qstring_from_ak_string(*folder_id) == id) {
+                for (auto const& child : (*folder)->items())
+                    items.append(child);
+                break;
+            }
+        }
+    }
+
+    if (items.is_empty()) {
+        // An empty folder.
+        button.showMenu();
+        return;
+    }
+
+    if (m_bookmarks_panel) {
+        m_bookmarks_panel->close();
+        m_bookmarks_panel->deleteLater();
+    }
+
+    m_bookmarks_panel = create_bookmarks_panel_menu(*this, AK::move(items));
+    m_bookmarks_panel_button = &button;
+    install_menu_event_filter(this, m_bookmarks_panel);
+
+    auto set_open = [button = QPointer { &button }, is_overflow](bool open) {
+        if (!button)
+            return;
+        if (is_overflow)
+            button->setDown(open);
+        else
+            button->setProperty(BOOKMARK_FOLDER_MENU_OPEN_PROPERTY, open);
+        button->update();
+    };
+    QObject::connect(m_bookmarks_panel, &QMenu::aboutToShow, &button, [set_open] { set_open(true); });
+    QObject::connect(m_bookmarks_panel, &QMenu::aboutToHide, &button, [set_open] { set_open(false); });
+
+    auto size = m_bookmarks_panel->sizeHint();
+    auto origin = button.mapToGlobal(QPoint(0, button.height() + 2));
+    if (is_overflow)
+        origin.setX(button.mapToGlobal(QPoint(button.width(), 0)).x() - size.width());
+    m_bookmarks_panel->popup(origin);
 }
 
 size_t BookmarksBar::first_overflow_index() const
@@ -621,6 +703,25 @@ bool BookmarksBar::eventFilter(QObject* object, QEvent* event)
     if (is_dragging_bookmark() && handle_drag_event(*object, *event))
         return true;
 
+    if (object == m_overflow_button) {
+        auto type = event->type();
+        auto is_left_button = [&] { return as<QMouseEvent>(*event).button() == Qt::LeftButton; };
+        auto is_activation_key = [&] {
+            auto key = as<QKeyEvent>(*event).key();
+            return key == Qt::Key_Space || key == Qt::Key_Return || key == Qt::Key_Enter || key == Qt::Key_Down;
+        };
+        if ((type == QEvent::MouseButtonPress && is_left_button()) || (type == QEvent::KeyPress && is_activation_key())) {
+            cancel_press();
+            if (is_bookmarks_panel_open_for(m_overflow_button))
+                m_bookmarks_panel->close();
+            else
+                show_menu_later(*m_overflow_button);
+            return true;
+        }
+        if ((type == QEvent::MouseButtonRelease || type == QEvent::MouseButtonDblClick) && is_left_button())
+            return true;
+    }
+
     if (event->type() == QEvent::Paint) {
         if (auto* button = as_if<QToolButton>(object); button && button->property(BOOKMARK_ITEM_PROPERTY).toBool()) {
             paint_bookmark_button(*button);
@@ -664,7 +765,7 @@ bool BookmarksBar::eventFilter(QObject* object, QEvent* event)
             auto* folder_menu = button && button->defaultAction() ? button->defaultAction()->menu() : nullptr;
             if (button && button == m_overflow_button)
                 folder_menu = overflow_menu();
-            if (folder_menu && !folder_menu->isVisible()) {
+            if (folder_menu && !folder_menu->isVisible() && !is_bookmarks_panel_open_for(button)) {
                 close_menu_chain(*menu);
                 show_menu_later(*button);
                 return true;

@@ -61,6 +61,7 @@ class RequestServerSiteBindings;
 class PermissionManager;
 class Settings;
 class CertificateUI;
+class HttpsOnlyUI;
 class SettingsUI;
 class SpellChecker;
 class Translator;

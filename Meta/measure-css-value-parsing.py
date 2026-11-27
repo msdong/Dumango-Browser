@@ -104,7 +104,7 @@ def run_benchmark(webdriver, source, iterations, parses_per_iteration, warmup_it
             [
                 webdriver,
                 "--headless",
-                "--disable-sandbox",
+                *(["--disable-sandbox"] if os.environ.get("LADYBIRD_DISABLE_SANDBOX") else []),
                 "--profiles-directory",
                 profiles_directory,
                 "--port",

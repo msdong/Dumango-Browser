@@ -202,6 +202,12 @@ public:
     bool content_blocking_enabled() const;
     bool has_content_blocking_rules() const;
     void apply_content_blocking_policy(WebContentPage&);
+
+    // HTTPS-Only Mode, and the sites the user chose to load over HTTP until Ladybird quits.
+    bool https_only_mode_enabled() const;
+    Vector<String> https_only_exempt_hosts() const { return m_https_only_exempt_hosts.values(); }
+    void add_https_only_exemption(String host);
+    void apply_https_only_policy(WebContentPage&);
     void content_blocker_settings_changed(Badge<ApplicationSettingsObserver>);
 
     bool content_blocker_list_update_in_progress() const;
@@ -644,6 +650,7 @@ private:
     OwnPtr<FontServiceHost> m_font_service_host;
     JsonValue m_site_compatibility_data;
     Optional<Core::AnonymousBuffer> m_content_blocker_list_buffer;
+    HashTable<String> m_https_only_exempt_hosts;
     RefPtr<Core::Timer> m_content_blocker_list_update_timer;
     ByteString m_instance_data_directory;
 #if defined(LADYBIRD_HAS_UPDATE_CHECK)

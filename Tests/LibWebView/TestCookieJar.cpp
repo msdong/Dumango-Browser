@@ -305,3 +305,53 @@ TEST_CASE(host_only_cookie_is_stored_apart_from_domain_cookie_for_same_host)
     jar->set_cookie(url, expired_cookie, HTTP::Cookie::Source::NonHttp, {}, HTTP::Cookie::SameSiteContext::same_site());
     EXPECT_EQ(values(*jar), Vector { "host-only"_string });
 }
+
+TEST_CASE(cookies_listed_for_a_page_are_deleted_by_key)
+{
+    auto jar = WebView::CookieJar::create();
+    auto page_url = parse_url("https://www.example.com/shop/"sv);
+    auto expires = UnixDateTime::now() + AK::Duration::from_seconds(3600);
+
+    // A host-only cookie, an HttpOnly cookie and a cookie for the whole domain all belong to the page.
+    jar->set_cookie(page_url, { .name = "host-only"_string, .value = "1"_string, .expiry_time_from_expires_attribute = expires }, HTTP::Cookie::Source::Http, {}, HTTP::Cookie::SameSiteContext::same_site());
+    jar->set_cookie(page_url, { .name = "http-only"_string, .value = "1"_string, .expiry_time_from_expires_attribute = expires, .http_only_attribute_present = true }, HTTP::Cookie::Source::Http, {}, HTTP::Cookie::SameSiteContext::same_site());
+    jar->set_cookie(page_url, { .name = "domain"_string, .value = "1"_string, .expiry_time_from_expires_attribute = expires, .domain = "example.com"_string, .path = "/"_string }, HTTP::Cookie::Source::Http, {}, HTTP::Cookie::SameSiteContext::same_site());
+
+    auto other_url = parse_url("https://other.test/"sv);
+    jar->set_cookie(other_url, { .name = "other"_string, .value = "1"_string, .expiry_time_from_expires_attribute = expires }, HTTP::Cookie::Source::Http, {}, HTTP::Cookie::SameSiteContext::same_site());
+
+    auto page_cookies = jar->get_all_cookies_webdriver(page_url);
+    EXPECT_EQ(page_cookies.size(), 3uz);
+
+    for (auto const& cookie : page_cookies)
+        EXPECT(jar->delete_cookie({ cookie.name, cookie.domain, cookie.host_only, cookie.path, cookie.partition_key }));
+
+    EXPECT(jar->get_all_cookies_webdriver(page_url).is_empty());
+
+    auto remaining = jar->get_all_cookies();
+    EXPECT_EQ(remaining.size(), 1uz);
+    EXPECT_EQ(remaining[0].name, "other"_string);
+}
+
+TEST_CASE(cookies_are_deleted_for_a_whole_site)
+{
+    auto jar = WebView::CookieJar::create();
+    auto expires = UnixDateTime::now() + AK::Duration::from_seconds(3600);
+    auto set = [&](StringView url, StringView name, Optional<String> domain = {}) {
+        jar->set_cookie(parse_url(url), { .name = MUST(String::from_utf8(name)), .value = "1"_string, .expiry_time_from_expires_attribute = expires, .domain = move(domain), .path = "/"_string }, HTTP::Cookie::Source::Http, {}, HTTP::Cookie::SameSiteContext::same_site());
+    };
+
+    set("https://example.com/"sv, "root"sv);
+    set("https://www.example.com/"sv, "www"sv);
+    set("https://shop.example.com/cart/"sv, "domain"sv, "example.com"_string);
+    set("https://example.org/"sv, "other"sv);
+    set("https://notexample.com/"sv, "lookalike"sv);
+    EXPECT_EQ(jar->get_all_cookies().size(), 5uz);
+
+    EXPECT_EQ(jar->delete_cookies_for_site("example.com"sv), 3uz);
+
+    auto remaining = jar->get_all_cookies();
+    EXPECT_EQ(remaining.size(), 2uz);
+    for (auto const& cookie : remaining)
+        EXPECT(cookie.name == "other"sv || cookie.name == "lookalike"sv);
+}

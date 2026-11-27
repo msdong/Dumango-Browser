@@ -640,6 +640,24 @@ void upgrade_request_to_https_for_known_hsts_host_if_appropriate(Page& page, Inf
     }
 }
 
+// AD-HOC: HTTPS-Only Mode, which the user turns on, sends a top-level navigation over HTTPS even where its URL says
+//         http:, as Firefox's HTTPS-Only Mode and Chrome's "Always use secure connections" do. Main fetch runs this for
+//         every redirect, so a redirect to http: is upgraded as well.
+static void upgrade_navigation_request_to_https_for_https_only_mode_if_appropriate(Page& page, Infrastructure::Request& request)
+{
+    if (!request.is_navigation_request() || request.destination() != Infrastructure::Request::Destination::Document)
+        return;
+
+    auto& url = request.current_url();
+    if (!page.should_upgrade_to_https_for_https_only_mode(url))
+        return;
+
+    url.set_scheme("https"sv);
+    // NB: Port 80 is HTTP's own, so the upgraded URL goes to HTTPS's own port instead.
+    if (url.port() == 80)
+        url.set_port({});
+}
+
 // https://fetch.spec.whatwg.org/#concept-main-fetch
 GC::Ptr<PendingResponse> main_fetch(JS::Realm& realm, Infrastructure::FetchParams const& fetch_params, Recursive recursive)
 {
@@ -706,6 +724,7 @@ GC::Ptr<PendingResponse> main_fetch(JS::Realm& realm, Infrastructure::FetchParam
 
     // 10. Set request’s current URL’s scheme to "https" if all of the following conditions are true:
     upgrade_request_to_https_for_known_hsts_host_if_appropriate(Bindings::principal_host_defined_page(realm), *request);
+    upgrade_navigation_request_to_https_for_https_only_mode_if_appropriate(Bindings::principal_host_defined_page(realm), *request);
 
     auto get_response = GC::create_function<GC::Ref<PendingResponse>()>(GC::Heap::the(), GC::captures(realm, NonnullRefPtr { fetch_params }, fetch_params.controller(), request), [](auto& realm, NonnullRefPtr<Infrastructure::FetchParams const>& fetch_params, GC::Ref<Infrastructure::FetchController>& controller, NonnullRefPtr<Infrastructure::Request>& request) -> GC::Ref<PendingResponse> {
         dbgln_if(WEB_FETCH_DEBUG, "Fetch: Running 'main fetch' get_response() function");

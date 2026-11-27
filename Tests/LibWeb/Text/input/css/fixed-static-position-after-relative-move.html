@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<style>
+    body { margin: 0; }
+    #ancestor { position: relative; left: 0; top: 0; width: 100px; height: 100px; }
+    .fixed { position: fixed; width: 10px; height: 10px; }
+    #explicit-left { left: 7px; }
+</style>
+<div id="ancestor">
+    <div class="fixed" id="automatic"></div>
+    <div class="fixed" id="explicit-left"></div>
+</div>
+<script>
+    test(() => {
+        const ancestor = document.getElementById("ancestor");
+        const printPosition = id => {
+            const { x, y } = document.getElementById(id).getBoundingClientRect();
+            println(`${id}: ${x}, ${y}`);
+        };
+
+        printPosition("automatic");
+        printPosition("explicit-left");
+
+        ancestor.style.left = "100px";
+        ancestor.style.top = "30px";
+
+        printPosition("automatic");
+        printPosition("explicit-left");
+    });
+</script>

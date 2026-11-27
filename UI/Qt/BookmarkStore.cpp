@@ -151,28 +151,18 @@ static Vector<BookmarkItem> create_default_bookmarks()
             .date_added = now,
             .last_modified = now,
             .data = BookmarkItem::Bookmark {
+                .url = URL::Parser::basic_parse("https://codeberg.org/msdong/Dumango_Browser"sv).release_value(),
+                .title = "Dumango Browser"_string,
+                .favicon_hash = {},
+            },
+        },
+        {
+            .id = generate_random_uuid(),
+            .date_added = now,
+            .last_modified = now,
+            .data = BookmarkItem::Bookmark {
                 .url = URL::Parser::basic_parse("https://ladybird.org/"sv).release_value(),
-                .title = "Ladybird"_string,
-                .favicon_hash = {},
-            },
-        },
-        {
-            .id = generate_random_uuid(),
-            .date_added = now,
-            .last_modified = now,
-            .data = BookmarkItem::Bookmark {
-                .url = URL::Parser::basic_parse("https://github.com/LadybirdBrowser/ladybird"sv).release_value(),
-                .title = "Ladybird GitHub"_string,
-                .favicon_hash = {},
-            },
-        },
-        {
-            .id = generate_random_uuid(),
-            .date_added = now,
-            .last_modified = now,
-            .data = BookmarkItem::Bookmark {
-                .url = URL::Parser::basic_parse("https://discord.com/invite/nvfjVJ4Svh"sv).release_value(),
-                .title = "Ladybird Discord"_string,
+                .title = "Ladybird (Upstream)"_string,
                 .favicon_hash = {},
             },
         },
@@ -192,7 +182,7 @@ BookmarkStore BookmarkStore::create(ByteString bookmarks_path, WebView::FaviconS
 
     auto bookmarks_json = WebView::read_json_file(store.m_bookmarks_path);
     if (bookmarks_json.is_error()) {
-        warnln("Unable to read Ladybird bookmarks: {}", bookmarks_json.error());
+        warnln("Unable to read Dumango Browser bookmarks: {}", bookmarks_json.error());
         return store;
     }
 
@@ -325,7 +315,7 @@ void BookmarkStore::import_items(JsonArray const& items_array)
         .date_added = now,
         .last_modified = now,
         .data = BookmarkItem::Folder {
-            .title = "Imported Bookmarks"_string,
+            .title = "Importierte Lesezeichen"_string,
             .children = move(imported_items),
         },
     });
@@ -564,7 +554,7 @@ void BookmarkStore::persist_bookmarks()
 
     if (!m_bookmarks_path.is_empty()) {
         if (auto result = WebView::write_json_file(m_bookmarks_path, root); result.is_error())
-            warnln("Unable to persist Ladybird bookmarks: {}", result.error());
+            warnln("Unable to persist Dumango Browser bookmarks: {}", result.error());
     }
 }
 

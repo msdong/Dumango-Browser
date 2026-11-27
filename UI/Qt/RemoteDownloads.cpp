@@ -132,7 +132,7 @@ void RemoteDownloads::open(u64 id)
     auto download = this->download(id);
     if (!download.has_value() || download->status != WebView::FileDownloader::DownloadStatus::Completed)
         return;
-    open_path(download->destination.string(), "Unable to open downloaded file: path cannot be represented by this frontend"sv);
+    open_path(download->destination.string(), "Heruntergeladene Datei kann nicht geöffnet werden: Der Pfad ist hier nicht darstellbar"sv);
 }
 
 void RemoteDownloads::show_in_folder(u64 id)
@@ -140,7 +140,7 @@ void RemoteDownloads::show_in_folder(u64 id)
     auto download = this->download(id);
     if (!download.has_value() || download->status != WebView::FileDownloader::DownloadStatus::Completed)
         return;
-    open_path(download->destination.dirname(), "Unable to show downloaded file: path cannot be represented by this frontend"sv);
+    open_path(download->destination.dirname(), "Heruntergeladene Datei kann nicht angezeigt werden: Der Pfad ist hier nicht darstellbar"sv);
 }
 
 void RemoteDownloads::prune_inactive_downloads(WebView::IsPrivate is_private)

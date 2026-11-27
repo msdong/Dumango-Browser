@@ -506,10 +506,6 @@ pub(crate) fn place_child(
         |inputs| inputs.containing_block,
     );
     let pass = &run.pass;
-    let placement = run_state::BoxPlacement {
-        content_offset_in_containing_block: offset,
-        containing_block,
-    };
     let Some(fragments) = run.fragments else {
         debug_assert!(
             fragment_arrival.is_none(),
@@ -528,6 +524,21 @@ pub(crate) fn place_child(
         facts_decided_by_parent.placement.is_none(),
         "a child is handed to placement before it is placed"
     );
+    // Out-of-flow descendants can take their static position from this box even if they have a different containing
+    // block. Record the same offset for those coordinate conversions that the fragment uses for painting.
+    let placed_offset = point_add(
+        offset,
+        committed_offset_delta_at_placement(
+            pass,
+            node,
+            facts_decided_by_parent.used_insets,
+            offset_from_relatively_positioned_inline_ancestors,
+        ),
+    );
+    let placement = run_state::BoxPlacement {
+        content_offset_in_containing_block: placed_offset,
+        containing_block,
+    };
     let facts_decided_by_parent = run_state::FactsDecidedByParent {
         placement: Some(placement),
         ..facts_decided_by_parent
@@ -569,21 +580,12 @@ pub(crate) fn place_child(
         abspos_boxes_placed_with_it.extend(lay_out_pending_abspos_children(run, batch));
     }
     let node_facts = NodeFacts::new(pass, node);
-    let committed_offset = point_add(
-        offset,
-        committed_offset_delta_at_placement(
-            pass,
-            node,
-            facts_decided_by_parent.used_insets,
-            offset_from_relatively_positioned_inline_ancestors,
-        ),
-    );
     let own_anchor_candidate_border_box_rect = (node_facts.is_box() && node_facts.is_anchor_candidate()).then(|| {
         let metrics = &geometry.cells;
         let collapsed = metrics.uses_collapsing_borders_model();
         CssPixelRect {
-            x: committed_offset.x - metrics.border_box_left(collapsed),
-            y: committed_offset.y - metrics.border_box_top(collapsed),
+            x: placed_offset.x - metrics.border_box_left(collapsed),
+            y: placed_offset.y - metrics.border_box_top(collapsed),
             width: metrics.border_box_inline_size(collapsed),
             height: metrics.border_box_block_size(collapsed),
         }
@@ -596,7 +598,6 @@ pub(crate) fn place_child(
         facts_decided_by_parent,
         abspos_layout_inputs,
         resolve_containing_line_box_index(pass, node, containing_line_box_fragment),
-        committed_offset,
         own_anchor_candidate_border_box_rect,
         physical_contents_shift,
     );
@@ -4178,7 +4179,6 @@ fn layout_subtree_with_frozen_root_geometry(run: &FormattingContextRun<'_>) {
         facts_decided_by_parent,
         None,
         None,
-        placement.content_offset_in_containing_block,
         None,
         FfiCssPixelPoint::default(),
     );

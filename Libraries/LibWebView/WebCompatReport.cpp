@@ -97,7 +97,7 @@ Vector<ReportDetail> WebCompatReport::details() const
     details.append({ "Viewport size"_string, format_viewport_size(m_page.viewport_size), false });
     details.append({ "Device pixel ratio"_string, MUST(String::formatted("{}", m_page.device_pixel_ratio)), false });
     details.append({ "Zoom level"_string, format_zoom_level(m_page.zoom_level), false });
-    details.append({ "Ladybird version"_string, to_string(browser_version), true });
+    details.append({ "Dumango Browser version"_string, to_string(browser_version), true });
     details.append({ "Platform"_string, to_string(platform), false });
     details.append({ "Architecture"_string, to_string(architecture), false });
     details.append({ "Git commit"_string, to_string(LADYBIRD_COMMIT), true });
@@ -236,25 +236,24 @@ void WebCompatReport::start_submission()
 
 URL::URL new_bug_report_url(BugReportDetails const& details)
 {
-    StringBuilder url;
-    url.append("https://github.com/LadybirdBrowser/ladybird/issues/new?template=bug_report.yml"sv);
-    auto append_field = [&](StringView id, StringView value) {
-        url.appendff("&{}={}", id, URL::percent_encode(value, URL::PercentEncodeSet::Component));
-    };
-
-    // NB: These are the IDs of the fields in .github/ISSUE_TEMPLATE/bug_report.yml, where the architecture is a choice
-    //     of these values.
-    append_field("os"sv, platform);
-    append_field("architecture"sv, architecture == "x86_64"sv || architecture == "AArch64"sv ? architecture : "Other"sv);
-    append_field("commit"sv, LADYBIRD_COMMIT);
-
     StringBuilder build_flags;
-    build_flags.appendff("Ladybird {}, {}", browser_version, build_configuration);
+    build_flags.appendff("Dumango Browser {}, {}", browser_version, build_configuration);
     if (details.disable_sandbox == DisableSandbox::Yes)
         build_flags.append(", sandbox: off"sv);
     if (!details.gpu_painting_enabled)
         build_flags.append(", GPU painting: off"sv);
-    append_field("build-flags"sv, build_flags.string_view());
+
+    // The issue body is prefilled with what helps to reproduce the bug; the reporter adds the rest.
+    StringBuilder body;
+    body.append("### Was ist passiert?\n\n\n### Schritte zum Nachstellen\n\n1. \n\n### System\n\n"sv);
+    body.appendff("- OS: {}\n", platform);
+    body.appendff("- Architecture: {}\n", architecture);
+    body.appendff("- Commit: {}\n", LADYBIRD_COMMIT);
+    body.appendff("- Build: {}\n", build_flags.string_view());
+
+    StringBuilder url;
+    url.append(DUMANGO_REPOSITORY_URL "/issues/new?body="sv);
+    url.append(URL::percent_encode(body.string_view(), URL::PercentEncodeSet::Component));
 
     return URL::Parser::basic_parse(url.string_view()).release_value();
 }

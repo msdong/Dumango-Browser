@@ -58,6 +58,9 @@ public:
     Optional<HTTP::Cookie::Cookie> get_named_cookie(URL::URL const& url, StringView name);
     void expire_cookies_with_time_offset(AK::Duration);
     void delete_all_cookies(URL::URL const&);
+    // Deletes the cookies of every host of the site, the site being a registrable domain or a host of its own, along
+    // with the cookies other sites set while embedded in it. Returns how many were deleted.
+    size_t delete_cookies_for_site(StringView site);
     void expire_cookies_accessed_since(UnixDateTime since);
     Requests::CacheSizes estimate_storage_size_accessed_since(UnixDateTime since) const;
 

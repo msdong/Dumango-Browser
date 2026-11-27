@@ -154,7 +154,7 @@ with tempfile.TemporaryDirectory() as directory:
                 const heading = panel.querySelector('.list-section .list-heading');
                 const details = lists.querySelector('.item-name .description');
                 const form = panel.querySelector('#add-filter-list-form');
-                return location.hash === '#blocking' && tab.textContent.trim() === 'Content blocking'
+                return location.hash === '#blocking' && tab.textContent.trim() === 'Inhaltsblockierung'
                     && heading.getBoundingClientRect().left === lists.getBoundingClientRect().left
                     && getComputedStyle(details).fontSize === '12px' && !details.textContent.includes('easylist.to')
                     && form.hidden
@@ -247,7 +247,7 @@ with tempfile.TemporaryDirectory() as directory:
                     "args": [],
                 },
             )
-            == "Subscription already added."
+            == "Abonnement bereits hinzugefügt."
         )
         for path in ("/before-stall", "/stall", "/after-stall"):
             settings("addCustomContentBlockerSubscription", f"http://127.0.0.1:{server.server_port}{path}", False)
@@ -286,7 +286,7 @@ with tempfile.TemporaryDirectory() as directory:
                     "args": [character, count],
                 },
             )
-            assert status == ("import.txt imported." if count == 1 else "The encoded list is too large to import."), (
+            assert status == ("import.txt importiert." if count == 1 else "Die kodierte Liste ist zu groß zum Importieren."), (
                 status
             )
             settings()
@@ -302,7 +302,7 @@ with tempfile.TemporaryDirectory() as directory:
                     "script": "return document.querySelector('#local-content-blocker-list-status').textContent",
                     "args": [],
                 },
-            ).startswith("Unable to import list:")
+            ).startswith("Liste konnte nicht importiert werden:")
         finally:
             lists_directory.unlink()
             backup_directory.rename(lists_directory)

@@ -9,8 +9,10 @@ const subscriptionStatus = document.querySelector("#custom-content-blocker-subsc
 const localListPicker = document.querySelector("#local-content-blocker-list-picker");
 const importLocalList = document.querySelector("#import-local-content-blocker-list");
 const localListStatus = document.querySelector("#local-content-blocker-list-status");
-const disabledSitesSection = document.querySelector("#content-blocker-disabled-sites-section");
 const disabledSites = document.querySelector("#content-blocker-disabled-sites");
+const disabledSiteInput = document.querySelector("#content-blocker-disabled-site-input");
+const addDisabledSite = document.querySelector("#add-content-blocker-disabled-site");
+const disabledSiteStatus = document.querySelector("#content-blocker-disabled-site-status");
 const customFilters = document.querySelector("#custom-content-blocker-filters");
 const saveCustomFilters = document.querySelector("#save-custom-content-blocker-filters");
 const customFiltersStatus = document.querySelector("#custom-content-blocker-filters-status");
@@ -36,7 +38,7 @@ function createListRow(list, removable = false) {
     labelText.textContent = name;
 
     // A list added by the user has no description of its own, so it is described by where it comes from.
-    details.textContent = list.description || (list.url ? new URL(list.url).host : "Local file");
+    details.textContent = list.description || (list.url ? new URL(list.url).host : "Lokale Datei");
 
     toggle.checked = list.enabled;
     toggle.addEventListener("change", () => {
@@ -45,7 +47,7 @@ function createListRow(list, removable = false) {
 
     const remove = row.querySelector("button");
     if (removable) {
-        remove.setAttribute("aria-label", `Remove ${name}`);
+        remove.setAttribute("aria-label", `${name} entfernen`);
         remove.addEventListener("click", () => ladybird.sendMessage("removeContentBlockerList", list.identifier));
     } else {
         remove.remove();
@@ -68,8 +70,8 @@ function createDisabledSiteRow(site) {
 
     const turnBackOn = document.createElement("button");
     turnBackOn.className = "link-button";
-    turnBackOn.textContent = "Turn back on";
-    turnBackOn.setAttribute("aria-label", `Turn content blocking back on for ${site}`);
+    turnBackOn.textContent = "Wieder einschalten";
+    turnBackOn.setAttribute("aria-label", `Inhaltsblockierung für ${site} wieder einschalten`);
     turnBackOn.addEventListener("click", () => {
         ladybird.sendMessage("setContentBlockerEnabledForSite", { site, enabled: true });
     });
@@ -91,7 +93,7 @@ function loadSettings(settings) {
 
         const sites = [...(contentBlockers.disabledSites ?? [])].sort();
         disabledSites.replaceChildren(...sites.map(createDisabledSiteRow));
-        disabledSitesSection.hidden = sites.length === 0;
+        disabledSites.hidden = sites.length === 0;
     }
 
     if (Object.hasOwn(settings, "contentBlockerLists")) {
@@ -106,7 +108,7 @@ function loadSettings(settings) {
 
     if (Object.hasOwn(settings, "contentBlockerListUpdateInProgress")) {
         updateLists.disabled = settings.contentBlockerListUpdateInProgress;
-        updateLists.innerText = settings.contentBlockerListUpdateInProgress ? "Updating…" : "Update enabled lists";
+        updateLists.innerText = settings.contentBlockerListUpdateInProgress ? "Wird aktualisiert…" : "Aktivierte Listen aktualisieren";
 
         clearInterval(updateTimer);
         if (settings.contentBlockerListUpdateInProgress) {
@@ -121,6 +123,41 @@ addFilterList.addEventListener("click", () => {
     if (!addFilterListForm.hidden) subscriptionUrl.focus();
 });
 
+// Accepts a host name as well as a whole address, such as one copied from the address bar, and returns its host name.
+function siteFromInput(input) {
+    const text = input.trim();
+    if (text.length === 0) return null;
+    try {
+        const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`);
+        if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+        return url.hostname.length > 0 ? url.hostname : null;
+    } catch {
+        return null;
+    }
+}
+
+function addSiteToDisabledSites() {
+    const site = siteFromInput(disabledSiteInput.value);
+    if (!site) {
+        disabledSiteStatus.textContent = "Das ist keine gültige Website. Gib etwa example.com ein.";
+        return;
+    }
+    ladybird.sendMessage("setContentBlockerEnabledForSite", { site, enabled: false });
+    disabledSiteInput.value = "";
+    disabledSiteStatus.textContent = `Auf ${site} wird nichts mehr blockiert.`;
+}
+
+addDisabledSite.addEventListener("click", addSiteToDisabledSites);
+disabledSiteInput.addEventListener("keydown", event => {
+    if (event.key === "Enter") {
+        event.preventDefault();
+        addSiteToDisabledSites();
+    }
+});
+disabledSiteInput.addEventListener("input", () => {
+    disabledSiteStatus.textContent = "";
+});
+
 enableContentBlocking.addEventListener("change", () => {
     ladybird.sendMessage("setContentBlockerEnabled", enableContentBlocking.checked);
 });
@@ -132,7 +169,7 @@ addSubscription.addEventListener("click", () => {
     }
     const url = new URL(subscriptionUrl.value);
     if (url.protocol !== "http:" && url.protocol !== "https:") {
-        subscriptionStatus.innerText = "Enter an HTTP or HTTPS URL.";
+        subscriptionStatus.innerText = "Gib eine HTTP- oder HTTPS-URL ein.";
         return;
     }
     ladybird.sendMessage("addCustomContentBlockerSubscription", subscriptionUrl.value);
@@ -150,7 +187,7 @@ localListPicker.addEventListener("change", async () => {
         return;
     }
     if (file.size > 64 * 1024 * 1024) {
-        localListStatus.innerText = "The selected list is larger than 64 MiB.";
+        localListStatus.innerText = "Die ausgewählte Liste ist größer als 64 MiB.";
         localListPicker.value = "";
         return;
     }
@@ -168,7 +205,7 @@ localListPicker.addEventListener("change", async () => {
         serialized.length > maximumPayloadSize ||
         new TextEncoder().encode(serialized).byteLength > maximumPayloadSize
     ) {
-        localListStatus.innerText = "The encoded list is too large to import.";
+        localListStatus.innerText = "Die kodierte Liste ist zu groß zum Importieren.";
         localListPicker.value = "";
         return;
     }
@@ -178,12 +215,12 @@ localListPicker.addEventListener("change", async () => {
 
 saveCustomFilters.addEventListener("click", () => {
     if (new TextEncoder().encode(customFilters.value).byteLength > maximumCustomFilterSize) {
-        customFiltersStatus.innerText = "Custom filters must be 4 MiB or smaller.";
+        customFiltersStatus.innerText = "Eigene Filter dürfen höchstens 4 MiB groß sein.";
         customFilters.focus();
         return;
     }
     ladybird.sendMessage("setCustomContentBlockerFilters", customFilters.value);
-    customFiltersStatus.innerText = "Saved";
+    customFiltersStatus.innerText = "Gespeichert";
 });
 
 document.addEventListener("WebUIMessage", event => {

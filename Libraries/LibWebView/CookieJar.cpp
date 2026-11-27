@@ -14,6 +14,7 @@
 #include <AK/Vector.h>
 #include <LibDatabase/Database.h>
 #include <LibHTTP/Cookie/ParsedCookie.h>
+#include <LibURL/Parser.h>
 #include <LibURL/PublicSuffixData.h>
 #include <LibURL/Site.h>
 #include <LibURL/URL.h>
@@ -641,6 +642,36 @@ void CookieJar::delete_all_cookies(URL::URL const& url)
         cookie.expiry_time = UnixDateTime::earliest();
         update_cookie(move(cookie));
     }
+}
+
+static bool host_belongs_to_site(StringView host, StringView site)
+{
+    if (host.starts_with('.'))
+        host = host.substring_view(1);
+    if (host.equals_ignoring_ascii_case(site))
+        return true;
+    return host.length() > site.length() && host[host.length() - site.length() - 1] == '.' && host.ends_with(site, CaseSensitivity::CaseInsensitive);
+}
+
+size_t CookieJar::delete_cookies_for_site(StringView site)
+{
+    if (site.is_empty())
+        return 0;
+
+    size_t deleted = 0;
+    for (auto const& cookie : get_all_cookies()) {
+        auto belongs_to_site = host_belongs_to_site(cookie.domain, site);
+
+        // NB: A partitioned cookie is kept for the top-level site it was set under, as that site's serialization.
+        if (!belongs_to_site && !cookie.partition_key.is_empty()) {
+            auto partition_url = URL::Parser::basic_parse(cookie.partition_key.to_utf8());
+            belongs_to_site = partition_url.has_value() && partition_url->host().has_value() && host_belongs_to_site(partition_url->serialized_host(), site);
+        }
+
+        if (belongs_to_site && delete_cookie({ cookie.name, cookie.domain, cookie.host_only, cookie.path, cookie.partition_key }))
+            ++deleted;
+    }
+    return deleted;
 }
 
 void CookieJar::expire_cookies_accessed_since(UnixDateTime since)

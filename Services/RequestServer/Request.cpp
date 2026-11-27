@@ -72,6 +72,25 @@ static bool curl_supports_content_encoding(StringView encoding)
     return false;
 }
 
+// The encodings curl can decode, in the order that other browsers send them. Letting curl pick sends curl's own order
+// ("deflate, gzip, br, zstd"), which makes the request look like one from the curl tool. Some servers cache by that
+// exact header, so a broken response cached for scripts that use curl was then served to the browser as well.
+static char const* browser_accept_encoding()
+{
+    static ByteString const value = [] {
+        Vector<StringView, 4> encodings;
+        for (auto encoding : { "gzip"sv, "deflate"sv, "br"sv, "zstd"sv }) {
+            if (curl_supports_content_encoding(encoding))
+                encodings.append(encoding);
+        }
+        // NB: An empty string would let curl choose again, so fall back to no encoding at all.
+        if (encodings.is_empty())
+            return ByteString("identity"sv);
+        return ByteString::join(", "sv, encodings);
+    }();
+    return value.characters();
+}
+
 static bool response_has_unsupported_content_encoding(HTTP::HeaderList const& headers)
 {
     auto content_encoding = headers.get("Content-Encoding"sv);
@@ -1509,7 +1528,7 @@ void Request::handle_fetch_state()
         set_option(CURLOPT_ACCEPT_ENCODING, "identity");
         set_option(CURLOPT_HTTP_CONTENT_DECODING, 0L);
     } else {
-        set_option(CURLOPT_ACCEPT_ENCODING, ""); // Empty string lets curl define the accepted encodings.
+        set_option(CURLOPT_ACCEPT_ENCODING, browser_accept_encoding());
     }
 
     set_option(CURLOPT_URL, url_without_credentials(m_url).characters());

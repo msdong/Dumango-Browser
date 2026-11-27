@@ -82,7 +82,7 @@ TEST_CASE(a_screenshot_can_be_removed_and_taken_again)
     EXPECT(!child<QWidget>(review, "WebCompatReportScreenshot").isVisible());
     EXPECT(!remove_button.isVisible());
     EXPECT(child<QLabel>(review, "WebCompatReportNoScreenshotNote").isVisible());
-    EXPECT_EQ(child<QPushButton>(review, "WebCompatReportSelectScreenshotButton").text(), "Take a screenshot");
+    EXPECT_EQ(child<QPushButton>(review, "WebCompatReportSelectScreenshotButton").text(), "Screenshot aufnehmen");
 }
 
 TEST_CASE(a_report_without_a_screenshot_offers_to_take_one)
@@ -95,7 +95,7 @@ TEST_CASE(a_report_without_a_screenshot_offers_to_take_one)
     EXPECT(!child<QWidget>(review, "WebCompatReportScreenshot").isVisible());
     EXPECT(!child<QPushButton>(review, "WebCompatReportRemoveScreenshotButton").isVisible());
     auto& select_button = child<QPushButton>(review, "WebCompatReportSelectScreenshotButton");
-    EXPECT_EQ(select_button.text(), "Take a screenshot");
+    EXPECT_EQ(select_button.text(), "Screenshot aufnehmen");
     select_button.click();
     EXPECT_EQ(selections, 1);
 
@@ -164,13 +164,13 @@ TEST_CASE(leaving_the_review_closes_its_tab)
     review.show();
 
     auto& review_close = child<QPushButton>(review, "WebCompatReportReviewCloseButton");
-    EXPECT_EQ(review_close.text(), "Cancel");
+    EXPECT_EQ(review_close.text(), "Abbrechen");
     review_close.click();
     EXPECT_EQ(exits, 1);
 
     review.show_sent();
     auto& back_to_site = child<QPushButton>(review, "WebCompatReportBackToSiteButton");
-    EXPECT_EQ(back_to_site.text(), "Back to the site");
+    EXPECT_EQ(back_to_site.text(), "Zurück zur Website");
     EXPECT(back_to_site.isVisible());
     back_to_site.click();
     EXPECT_EQ(exits, 2);
@@ -179,7 +179,7 @@ TEST_CASE(leaving_the_review_closes_its_tab)
     auto closes = 0;
     review.on_close_tab = [&] { ++closes; };
     auto& close = child<QPushButton>(review, "WebCompatReportCloseButton");
-    EXPECT_EQ(close.text(), "Close tab");
+    EXPECT_EQ(close.text(), "Tab schließen");
     close.click();
     EXPECT_EQ(exits, 2);
     EXPECT_EQ(closes, 1);
@@ -197,14 +197,14 @@ TEST_CASE(sending_can_be_canceled_until_the_report_is_sent)
     auto& retry = child<QPushButton>(review, "WebCompatReportRetryButton");
     auto& cancel = child<QPushButton>(review, "WebCompatReportCancelButton");
     auto& close = child<QPushButton>(review, "WebCompatReportCloseButton");
-    EXPECT_EQ(title.text(), "Sending report");
+    EXPECT_EQ(title.text(), "Bericht wird gesendet");
     EXPECT(!retry.isVisible());
     EXPECT(cancel.isVisible());
     EXPECT(!cancel.isDefault());
     EXPECT(!close.isVisible());
 
     review.show_failure(ReportSubmission::Failure::Sending, "Network error while contacting the report server."_string);
-    EXPECT_EQ(title.text(), "Couldn’t send report");
+    EXPECT_EQ(title.text(), "Bericht konnte nicht gesendet werden");
     EXPECT(retry.isVisible());
     EXPECT(retry.isDefault());
     EXPECT(cancel.isVisible());
@@ -215,7 +215,7 @@ TEST_CASE(sending_can_be_canceled_until_the_report_is_sent)
     EXPECT_EQ(description.toPlainText(), "The menu does not open");
 
     review.show_sent();
-    EXPECT_EQ(title.text(), "Report sent");
+    EXPECT_EQ(title.text(), "Auf Codeberg geöffnet");
     EXPECT(!retry.isVisible());
     EXPECT(!cancel.isVisible());
     EXPECT(close.isVisible());

@@ -2265,6 +2265,47 @@ bool Page::content_blocking_enabled_for_url(Optional<URL::URL> const& url) const
     return !host.has_value() || !m_content_blocking_disabled_sites.contains(*host);
 }
 
+void Page::set_https_only_policy(bool enabled, ReadonlySpan<String> exempt_hosts)
+{
+    HashTable<String> hosts;
+    hosts.ensure_capacity(exempt_hosts.size());
+    for (auto const& host : exempt_hosts) {
+        if (auto canonical_host = canonical_content_blocking_host(host); canonical_host.has_value())
+            hosts.set(canonical_host.release_value());
+    }
+
+    m_https_only_mode_enabled = enabled;
+    m_https_only_exempt_hosts = move(hosts);
+}
+
+bool Page::should_upgrade_to_https_for_https_only_mode(URL::URL const& url) const
+{
+    if (!m_https_only_mode_enabled || url.scheme() != "http"sv)
+        return false;
+
+    // An IP address, such as of a router or NAS, has no certificate anyone could issue for it.
+    if (!url.host().has_value() || !url.host()->is_domain())
+        return false;
+
+    // A server on another port than HTTP's own is a local or development server, which would not answer HTTPS there.
+    if (url.port().has_value() && *url.port() != 80)
+        return false;
+
+    auto host = content_blocking_site(url);
+    if (!host.has_value())
+        return false;
+
+    // Names of the local network: a single label such as "nas", and the names reserved for local use.
+    if (!host->contains('.'))
+        return false;
+    for (auto local_suffix : { ".localhost"sv, ".local"sv, ".lan"sv, ".home.arpa"sv, ".internal"sv }) {
+        if (host->ends_with_bytes(local_suffix))
+            return false;
+    }
+
+    return !m_https_only_exempt_hosts.contains(*host);
+}
+
 void Page::set_content_blocking_policy(bool enabled, ReadonlySpan<String> disabled_sites)
 {
     HashTable<String> sites;

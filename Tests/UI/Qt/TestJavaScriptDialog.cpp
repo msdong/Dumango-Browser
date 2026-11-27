@@ -236,7 +236,7 @@ TEST_CASE(beforeunload_uses_fixed_copy_and_navigation_button_roles)
     VERIFY(leave_button);
     VERIFY(stay_button);
     EXPECT(title_label->text() == "https://example.com");
-    EXPECT(message_label->text() == "Leave this page? Your changes may not be saved.");
+    EXPECT(message_label->text() == "Diese Seite verlassen? Deine Änderungen werden eventuell nicht gespeichert.");
     EXPECT(leave_button->text() == "Leave");
     EXPECT(stay_button->text() == "Stay");
     EXPECT(leave_button->isDefault());
