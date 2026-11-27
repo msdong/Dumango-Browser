@@ -104,6 +104,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   "Neues Fenster".
 
 ### Fixes
+- An address of a device in the home network typed **without `https://` but with the port of its HTTPS interface**,
+  such as `192.0.2.10:5001` for a NAS, now opens over HTTPS. Before, the browser guessed HTTP for private addresses
+  and the device answered "400 Bad Request – The plain HTTP request was sent to HTTPS port", which marking the site
+  trusted could not change. Ports that keep HTTPS: 443, 4443, 5001, 7443, 8006, 8443, 8920, 9090, 9443 and 10443.
 - **Closing the browser is faster**: when a window closes, the tabs whose pages have a `beforeunload` handler are asked
   where they are instead of being selected one after another, which showed and painted each of them first. With a
   restored session of many tabs the window now closes in a few hundredths of a second instead of about half a second.

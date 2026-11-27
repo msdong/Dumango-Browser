@@ -63,6 +63,14 @@ static bool has_valid_explicit_port(StringView input)
 //         localhost names (which the Secure Contexts spec treats as "potentially trustworthy", even over plain http),
 //         as well as the unspecified addresses 0.0.0.0 and [::] (which reach loopback in practice), and private-use and
 //         link-local addresses. Gecko and Blink likewise exempt all of those hosts from their HTTPS-upgrade machinery.
+// Ports on which devices of a home network commonly serve their web interface only over HTTPS: the alternative HTTPS
+// ports, and those of NAS systems, routers and server administration interfaces.
+static bool is_typical_https_port(u16 port)
+{
+    static constexpr Array ports { 443, 4443, 5001, 7443, 8006, 8443, 8920, 9090, 9443, 10443 };
+    return ports.contains_slow(port);
+}
+
 static bool should_guess_http_scheme_for_host(URL::Host const& host)
 {
     if (host.is_loopback_or_localhost())
@@ -192,7 +200,9 @@ ClassifiedUserInput classify_user_input_ignoring_local_files(StringView location
     //         https can't reasonably work. Reparsing the input keeps intact a port that's default for one scheme but
     //         not the other. An AppendTLD::Yes rewrite above never produces a host for which this branch is taken — so,
     //         the rewrite can't be lost by reparsing.
-    if (https_scheme_was_guessed && url->host().has_value() && should_guess_http_scheme_for_host(*url->host()))
+    // A device in the home network that is reached on the port of its HTTPS interface, such as a NAS on 5001, answers
+    // plain HTTP there with an error, so https stays the guess for those ports.
+    if (https_scheme_was_guessed && url->host().has_value() && should_guess_http_scheme_for_host(*url->host()) && !(input_has_explicit_port && url->port().has_value() && is_typical_https_port(*url->port())))
         url = URL::create_with_url_or_path(ByteString::formatted("http://{}", schemeless_location));
 
     return { UserInputClassification::InternalURL, move(url) };

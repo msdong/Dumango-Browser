@@ -292,6 +292,10 @@ TEST_CASE(location_to_search_or_url)
     // trusted TLS certs.
     expect_url_equals_sanitized_url("http://192.168.0.42:8000/"sv, "192.168.0.42:8000"sv);
     expect_url_equals_sanitized_url("http://10.0.0.5:3000/"sv, "10.0.0.5:3000"sv);
+    // The port of an HTTPS interface keeps the https guess, as for a NAS on 5001.
+    expect_url_equals_sanitized_url("https://192.168.0.42:5001/"sv, "192.168.0.42:5001"sv);
+    expect_url_equals_sanitized_url("https://10.0.0.5:8443/"sv, "10.0.0.5:8443"sv);
+    expect_url_equals_sanitized_url("https://localhost:9443/"sv, "localhost:9443"sv);
     expect_url_equals_sanitized_url("http://172.16.0.1/"sv, "172.16.0.1"sv);
     expect_url_equals_sanitized_url("http://172.31.255.254/"sv, "172.31.255.254"sv);
     expect_url_equals_sanitized_url("http://169.254.1.1/"sv, "169.254.1.1"sv);
