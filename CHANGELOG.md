@@ -5,6 +5,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Statistics and weather as cards of one size
+- On the new tab page the statistics and the weather are cards of the same width and height, at the same height at
+  the bottom, with headings that look alike; in a window too narrow for both they stand one above the other, as wide
+  as each other. Version 2026.48.60.
+
 ### Security keys on Windows
 - On Windows the browser asks security keys through the system's WebAuthn (webauthn.dll) instead of libfido2: to sign
   in, with the AppID of keys registered with U2F, and to register a key. Windows shows its own dialog for the touch
@@ -439,7 +444,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.59-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.60-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

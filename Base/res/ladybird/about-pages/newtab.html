@@ -323,13 +323,35 @@
                 box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18), 0 0 0 4px rgba(255, 255, 255, 0.45);
             }
 
+            /* NB: Statistics and weather are cards of one size, side by side at the bottom, one above the other where the
+                   window is too narrow for both. */
             footer {
-                display: flex;
-                align-items: flex-end;
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 500px));
+                justify-content: space-between;
+                align-items: stretch;
+                gap: 16px;
             }
 
-            #stats {
-                padding: 14px 18px;
+            #stats,
+            #weather {
+                box-sizing: border-box;
+                padding: 16px 18px;
+                min-width: 0;
+            }
+
+            #weather {
+                grid-column: 2;
+            }
+
+            @media (max-width: 960px) {
+                footer {
+                    grid-template-columns: minmax(0, 1fr);
+                }
+
+                #weather {
+                    grid-column: 1;
+                }
             }
 
             #stats h2 {
@@ -379,17 +401,8 @@
                 border-radius: 8px;
             }
 
-            footer {
-                justify-content: space-between;
-                flex-wrap: wrap;
-                gap: 16px;
-            }
-
             #weather {
                 position: relative;
-                margin-left: auto;
-                padding: 14px 16px;
-                min-width: 230px;
             }
 
             #weather .row {
@@ -426,15 +439,20 @@
                 font-variant-numeric: tabular-nums;
             }
 
+            /* The heading of the weather reads as the one of the statistics. */
             #weather .place {
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
                 gap: 8px;
-                margin-bottom: 8px;
-                font-size: 12px;
+                margin: -5px 0 5px;
+                font-size: 11px;
                 font-weight: 600;
-                letter-spacing: 0.4px;
+                letter-spacing: 1.2px;
+            }
+
+            #weather .place > span:first-child {
+                opacity: 0.85;
             }
 
             #weather .actions {
