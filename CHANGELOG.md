@@ -5,6 +5,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Statistics of the new tab page on one line
+- The labels and values of the statistics on the new tab page stay on one line each ("Tracker & Werbung blockiert"),
+  the hint below takes the width of the card instead of widening it, and statistics and weather share the bottom
+  row even in a small window. Version 2026.48.47.
+
 ### Sign in with a security key such as a YubiKey
 - A site that asks for a passkey the browser does not keep itself, such as Google's sign-in with a security key, now
   gets it from a security key the user plugs in: the browser asks the key over USB with the system's libfido2 (CTAP2,
@@ -344,7 +349,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.46-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.47-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.
