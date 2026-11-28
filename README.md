@@ -99,6 +99,7 @@ Die Funktionen sind nach Bereichen gruppiert, jeder Bereich hat seine eigene dez
 > - Die Statistiken auf der neuen Tab-Seite stehen einheitlich in einer Reihe und brechen nicht mehr um.
 > - Statistik- und Wetterkachel auf der neuen Tab-Seite sind gleich groß und stehen auf einer Linie.
 > - Der Passwort-Import fragt bei gesperrtem Passwortspeicher nach dem Master-Passwort, statt abzubrechen.
+> - „Öffnen“ bei Passwörter und Passkeys in den Datenschutz-Einstellungen öffnet die Passwörter wieder.
 > - Der Verbindungsstatus oben im Website-Menü bricht nicht mehr unnötig um.
 > - Absturz beim Wiederherstellen mehrerer Tabs nach einem Absturz und beim Update-Hinweis behoben (deutsche Umlaute im Text).
 > - Statische Position fest positionierter Elemente nach dem Verschieben eines Vorfahren korrigiert.
@@ -167,7 +168,7 @@ Browser direkt.
 ```
 
 Das baut das Paket für dein System (RPM oder Debian) und installiert es mit `pkexec`, das nach deinem Passwort fragt.
-Das Paket heißt `dumango-browser-<Version>`, zum Beispiel `dumango-browser-2026.48.61-1.fc45.x86_64.rpm`, und ersetzt
+Das Paket heißt `dumango-browser-<Version>`, zum Beispiel `dumango-browser-2026.48.62-1.fc45.x86_64.rpm`, und ersetzt
 ein älteres `ladybird`-Paket von selbst. Die Versionsnummer (Jahr, Kalenderwoche, laufende Nummer) ist auf allen
 Plattformen dieselbe. Ohne `--install` liegt das Paket danach in `Build/packages` und lässt sich so installieren:
 

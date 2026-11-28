@@ -5,6 +5,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### The settings follow their own links
+- The settings follow a change of their address, so "Öffnen" at "Passwörter und Passkeys" in the privacy settings
+  opens the passwords, as every other link within the settings does. Dialogs keep as much room below their buttons as
+  above their symbol. Version 2026.48.62.
+
 ### Importing passwords asks for the master password
 - Taking passwords over, from another browser or from an export file, asks for the master password in its modern
   dialog when the passwords are locked, and goes on once they are unlocked, instead of only saying that they are
@@ -450,7 +455,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.61-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.62-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

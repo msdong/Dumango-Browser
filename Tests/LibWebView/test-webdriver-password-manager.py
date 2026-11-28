@@ -159,6 +159,12 @@ def run_test(webdriver_binary):
             time.sleep(0.3)
             assert answer(0)["passwords"] == 2
 
+            # The button in the privacy settings opens the passwords.
+            call("POST", "url", {"url": "about:settings#privacy"})
+            wait_for(lambda: script("return !!document.querySelector('#passwords-settings');"), "the privacy settings")
+            script("document.querySelector('#passwords-settings').click();")
+            wait_for(lambda: script("return !document.querySelector('#tab-passwords').hidden;"), "the passwords category")
+
             # The settings list the sign-in and set a master password, which seals the keys.
             call("POST", "url", {"url": "about:settings#passwords"})
             row = "document.querySelector('#passwords-list .dialog-list-item')"

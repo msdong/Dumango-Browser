@@ -2648,6 +2648,12 @@
 
             const hash = location.hash.slice(1);
             switchTab(hash ? tabForDeepLink(hash) : "browsing");
+            // A link within the settings, such as the button that opens the passwords, changes the hash; the category
+            // it names follows.
+            window.addEventListener("hashchange", () => {
+                const target = location.hash.slice(1);
+                if (target) switchTab(tabForDeepLink(target));
+            });
 
             // FIXME: Remove this once closedby="any" triggers for Esc key.
             document.querySelectorAll("dialog").forEach(dialog => {

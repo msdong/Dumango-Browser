@@ -167,7 +167,7 @@ QPushButton#LadybirdDialogDestructive { color: #d93a3a; }
                       .arg(css(primary.darker(112))));
 
     auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(28, 26, 28, 20);
+    layout->setContentsMargins(28, 26, 28, 26);
     layout->setSpacing(0);
 
     layout->addWidget(new DialogSymbol(symbol, this), 0, Qt::AlignHCenter);
