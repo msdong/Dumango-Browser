@@ -507,3 +507,15 @@ TEST_CASE(search_query_display_truncation)
     // The 32nd byte falls in the middle of the first "é".
     EXPECT_EQ(s_test_engine.format_search_query_for_display("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé"sv), "Mit Test nach „aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaé…“ suchen"sv);
 }
+
+TEST_CASE(local_and_development_hosts)
+{
+    for (auto host : { "localhost"sv, "nas"sv, "example.local"sv, "fritz.box.lan"sv, "router.home.arpa"sv, "app.test"sv, "dev.localhost"sv,
+             "127.0.0.1"sv, "10.1.2.3"sv, "172.16.0.1"sv, "172.31.255.255"sv, "192.168.178.1"sv, "169.254.1.1"sv, "100.64.0.1"sv,
+             "[::1]"sv, "[fd00::1]"sv, "[fe80::1]"sv, "[::ffff:192.168.0.1]"sv })
+        EXPECT(WebView::is_local_or_development_host(host));
+
+    for (auto host : { "example.com"sv, "bank.de"sv, "8.8.8.8"sv, "172.32.0.1"sv, "192.169.0.1"sv, "100.128.0.1"sv, "[2001:db8::1]"sv,
+             "[::ffff:8.8.8.8]"sv, "local.example.com"sv, ""sv })
+        EXPECT(!WebView::is_local_or_development_host(host));
+}

@@ -3698,6 +3698,9 @@ void Application::apply_permanently_trusted_certificates()
         auto port = site.bytes_as_string_view().substring_view(*separator + 1).to_number<u16>();
         if (!port.has_value())
             continue;
+        // NB: The entry stays in the settings, but a public site is never trusted by hand any more.
+        if (!is_local_or_development_host(site.bytes_as_string_view().substring_view(0, *separator)))
+            continue;
         m_request_server_manager->trust_certificate(*m_default_session, {
                                                                             .host = site.bytes_as_string_view().substring_view(0, *separator),
                                                                             .port = *port,

@@ -5,6 +5,16 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### HTTPS by default, certificates trusted by hand only on the local network
+- Sites load over HTTPS by default; a site without HTTPS asks before it loads unencrypted, and addresses of the local
+  network stay as they are. A profile that had HTTPS-only off has it turned on once with this update; it can be
+  turned off again in the settings, and that choice lasts.
+- The browser offers to trust a certificate that does not fit only for a host of this device, the local network or a
+  development setup: a private or loopback address, a single name such as "nas", or a name ending in .local, .lan,
+  .home.arpa, .internal, .localhost or .test. A public site whose certificate does not fit is refused, and a
+  certificate once trusted for good for a public site is no longer used; the entry stays in the settings.
+  Version 2026.48.10.
+
 ### Safer passkeys
 - The browser process checks every passkey request against the document it put in the page itself: the page must
   show a secure top-level document of its own, the relying party must be that document's site, and the client data
@@ -87,7 +97,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.9-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.10-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

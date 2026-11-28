@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/JsonArray.h>
+#include <AK/JsonObject.h>
 #include <AK/LexicalPath.h>
 #include <LibCore/File.h>
 #include <LibCore/StandardPaths.h>
@@ -88,5 +90,24 @@ TEST_CASE(a_blocked_host_can_be_allowed_on_one_site)
     EXPECT_EQ(settings.custom_content_blocker_filters(), "||ads.example^\n\n! my notes\n"sv);
 
     EXPECT(settings.set_content_blocker_host_allowed_on_site(""sv, "news.example.org"sv, true).is_error());
+    remove_settings_file();
+}
+
+TEST_CASE(https_only_is_turned_on_once_for_an_older_profile)
+{
+    remove_settings_file();
+    write_settings_file(R"({"configVariables":{"security.https_only_mode":false,"security.certificates.offer_to_trust_self_signed":true}})"sv);
+
+    {
+        auto settings = WebView::Settings::create(settings_path());
+        EXPECT(settings.config_variable_as_bool(WebView::ConfigVariableID::HttpsOnlyMode));
+        // The other settings stay as they were.
+        EXPECT(settings.config_variable_as_bool(WebView::ConfigVariableID::OfferToTrustSelfSignedCertificates));
+        // The user turns it off again, which lasts.
+        settings.set_config_variable(WebView::ConfigVariableID::HttpsOnlyMode, false);
+    }
+
+    auto settings = WebView::Settings::create(settings_path());
+    EXPECT(!settings.config_variable_as_bool(WebView::ConfigVariableID::HttpsOnlyMode));
     remove_settings_file();
 }

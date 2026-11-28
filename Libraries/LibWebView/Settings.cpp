@@ -110,6 +110,10 @@ static constexpr auto CONTENT_BLOCKER_ENABLED_KEY = "enabled"sv;
 static constexpr auto DNS_SETTINGS_KEY = "dnsSettings"sv;
 
 static constexpr auto CONFIG_VARIABLES_KEY = "configVariables"sv;
+static constexpr auto APPLIED_MIGRATIONS_KEY = "appliedMigrations"sv;
+// Version 2026.48.10 loads sites over HTTPS by default. A profile that had it off, as every profile did before, has it
+// turned on once; the user may turn it off again for good.
+static constexpr auto HTTPS_ONLY_BY_DEFAULT_MIGRATION = "httpsOnlyByDefault"sv;
 
 static bool is_valid_content_blocker_list_identifier(StringView identifier)
 {
@@ -218,7 +222,7 @@ static auto const& CONFIG_VARIABLE_DEFINITIONS = *new Array<ConfigVariableDefini
         .id = ConfigVariableID::OfferToTrustSelfSignedCertificates,
         .name = "security.certificates.offer_to_trust_self_signed"sv,
         .title = "Anbieten, nicht passenden Zertifikaten zu vertrauen"sv,
-        .description = "Wenn eine Website ein selbstsigniertes Zertifikat vorlegt oder eines, das für einen anderen Namen ausgestellt ist (etwa ein NAS unter seiner lokalen IP), wird wie in anderen Browsern gefragt, ob ihm bis zum Schließen von Dumango Browser vertraut werden soll, statt die Verbindung zu verweigern. Bei einer öffentlichen Website kann ein solches Zertifikat bedeuten, dass jemand die Verbindung abfängt."sv,
+        .description = "Wenn ein Gerät im lokalen Netz oder ein Entwicklungsserver ein selbstsigniertes Zertifikat vorlegt oder eines, das für einen anderen Namen ausgestellt ist (etwa ein NAS unter seiner lokalen IP), wird gefragt, ob ihm bis zum Schließen von Dumango Browser vertraut werden soll. Öffentliche Websites haben Zertifikate einer anerkannten Stelle; passt ihres nicht, kann jemand die Verbindung abfangen, daher wird die Verbindung dort immer verweigert."sv,
         .default_value = true,
         .array_element_type = {},
     },
@@ -227,7 +231,7 @@ static auto const& CONFIG_VARIABLE_DEFINITIONS = *new Array<ConfigVariableDefini
         .name = "security.https_only_mode"sv,
         .title = "Nur HTTPS verwenden"sv,
         .description = "Websites werden immer verschlüsselt über HTTPS geladen, auch wenn ihre Adresse mit http: beginnt. Unterstützt eine Website kein HTTPS, fragt Dumango Browser, ob sie trotzdem unverschlüsselt geladen werden soll. Adressen im lokalen Netz, etwa eines Routers oder NAS, bleiben unverändert."sv,
-        .default_value = false,
+        .default_value = true,
         .array_element_type = {},
     },
 #if defined(LADYBIRD_HAS_UPDATE_CHECK)
@@ -621,6 +625,17 @@ void Settings::load_from_json(JsonValue const& json_value)
                     m_config_variables[static_cast<size_t>(variable.id)] = *value;
             }
         }
+    }
+
+    if (auto migrations = json.get_array(APPLIED_MIGRATIONS_KEY); migrations.has_value()) {
+        migrations->for_each([&](JsonValue const& migration) {
+            if (migration.is_string())
+                m_applied_migrations.set(migration.as_string());
+        });
+    }
+    if (!m_applied_migrations.contains(HTTPS_ONLY_BY_DEFAULT_MIGRATION)) {
+        m_config_variables[static_cast<size_t>(ConfigVariableID::HttpsOnlyMode)] = true;
+        m_applied_migrations.set(MUST(String::from_utf8(HTTPS_ONLY_BY_DEFAULT_MIGRATION)));
     }
 }
 
@@ -1051,6 +1066,11 @@ JsonValue Settings::serialize_json() const
     for (auto const& variable : config_variable_definitions())
         config_variables.set(variable.name, m_config_variables[static_cast<size_t>(variable.id)]);
     settings.set(CONFIG_VARIABLES_KEY, move(config_variables));
+
+    JsonArray applied_migrations;
+    for (auto const& migration : m_applied_migrations)
+        applied_migrations.must_append(migration);
+    settings.set(APPLIED_MIGRATIONS_KEY, move(applied_migrations));
 
     return settings;
 }

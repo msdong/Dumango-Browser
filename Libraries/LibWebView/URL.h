@@ -38,6 +38,10 @@ WEBVIEW_API ClassifiedUserInput classify_user_input_ignoring_local_files(StringV
 WEBVIEW_API Optional<URL::URL> sanitize_url(StringView, Optional<SearchEngine> const& search_engine = {}, AppendTLD = AppendTLD::No);
 WEBVIEW_API bool location_looks_like_url(StringView, AppendTLD = AppendTLD::No);
 WEBVIEW_API bool is_url_handled_internally(URL::URL const&);
+// A host of this device, the local network or a development setup: a loopback, private or link-local address, a single
+// label such as "nas", or a name reserved for local use or for tests. No public certificate authority can issue a
+// certificate for it, so a certificate the user trusts by hand may be the only one it has.
+WEBVIEW_API bool is_local_or_development_host(StringView host);
 WEBVIEW_API Optional<URL::URL> url_from_text(StringView);
 WEBVIEW_API Vector<URL::URL> sanitize_urls(ReadonlySpan<ByteString> raw_urls);
 // The user info, host and port of an http(s) URL, without "www.". This is how url_for_display() starts.

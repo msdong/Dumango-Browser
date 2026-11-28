@@ -259,6 +259,9 @@ struct WEBVIEW_API SettingsData {
     DNSSettings m_dns_settings { SystemDNS() };
 
     Array<JsonValue, static_cast<size_t>(ConfigVariableID::Count)> m_config_variables {};
+
+    // The one-time changes an update made to the settings of the profile, so that none is made twice.
+    HashTable<String> m_applied_migrations;
 };
 
 class WEBVIEW_API Settings

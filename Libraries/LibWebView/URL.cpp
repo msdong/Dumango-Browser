@@ -24,6 +24,41 @@
 
 namespace WebView {
 
+bool is_local_or_development_host(StringView host)
+{
+    if (host.starts_with('[') && host.ends_with(']'))
+        host = host.substring_view(1, host.length() - 2);
+    if (host.is_empty())
+        return false;
+
+    if (auto address = IPv6Address::from_string(host); address.has_value() && host.contains(':')) {
+        if (auto mapped = address->ipv4_mapped_address(); mapped.has_value())
+            return is_local_or_development_host(mapped->to_byte_string());
+        auto bytes = address->to_in6_addr_t();
+        // ::1, fc00::/7 for unique local addresses, and fe80::/10 for link-local ones.
+        if (*address == IPv6Address::loopback())
+            return true;
+        return (bytes[0] & 0xfe) == 0xfc || (bytes[0] == 0xfe && (bytes[1] & 0xc0) == 0x80);
+    }
+    if (auto address = IPv4Address::from_string(host); address.has_value()) {
+        auto a = (*address)[0];
+        auto b = (*address)[1];
+        // 127/8, 10/8, 172.16/12, 192.168/16, 169.254/16, and 100.64/10, the shared space of carrier-grade NAT and of
+        // virtual networks.
+        return a == 127 || a == 10 || (a == 172 && (b & 0xf0) == 16) || (a == 192 && b == 168) || (a == 169 && b == 254) || (a == 100 && (b & 0xc0) == 64);
+    }
+
+    auto name = host.trim("."sv, TrimMode::Right);
+    if (!name.contains('.'))
+        return true;
+    // https://www.rfc-editor.org/rfc/rfc6761 and https://www.rfc-editor.org/rfc/rfc6762, with the names home routers use.
+    for (auto suffix : { ".localhost"sv, ".local"sv, ".lan"sv, ".home.arpa"sv, ".internal"sv, ".test"sv, ".example"sv, ".invalid"sv }) {
+        if (name.ends_with(suffix, CaseSensitivity::CaseInsensitive))
+            return true;
+    }
+    return false;
+}
+
 bool is_url_handled_internally(URL::URL const& url)
 {
     return Web::Fetch::Infrastructure::is_fetch_scheme(url.scheme());

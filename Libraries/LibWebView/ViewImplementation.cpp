@@ -981,6 +981,11 @@ void ViewImplementation::did_request_certificate_warning(Badge<WebContentPage>, 
     if (!Application::settings().config_variable_as_bool(ConfigVariableID::OfferToTrustSelfSignedCertificates))
         return;
 
+    // A public site has a certificate of a public authority, so one that does not fit means someone may be listening in:
+    // only a host of this device, the local network or a development setup may be trusted by hand.
+    if (!url.host().has_value() || !is_local_or_development_host(url.serialized_host()))
+        return;
+
     // Only the error page the view still displays may ask, and not once another navigation has started.
     if (traversable().has_uncommitted_navigation() || traversable().session_history().current_entry().document_state->id != document_state_id)
         return;
@@ -1175,6 +1180,8 @@ void ViewImplementation::answer_certificate_warning(Badge<CertificateUI>, URL::U
         return;
     }
 
+    if (!is_local_or_development_host(warning->certificate.host))
+        return;
     RequestServerManager::the().trust_certificate(session(), warning->certificate);
 
     if (!warning->form_submission.has_value()) {
