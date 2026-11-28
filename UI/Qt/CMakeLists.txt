@@ -39,6 +39,7 @@ add_library(ladybird_impl STATIC
     EventLoopImplementationQtEventTarget.cpp
     FeedbackPopover.cpp
     FindInPageWidget.cpp
+    GermanTranslator.cpp
     HiddenPageSizing.cpp
     HistoryPage.cpp
     HubConnection.cpp

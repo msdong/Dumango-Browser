@@ -10,6 +10,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   a profile of its own ("developer"), so bookmarks and settings seemed gone, though nothing was lost. Builds are
   releases by default now (`DUMANGO_RELEASE_BUILD`), CPack refuses to package a development build, and a test keeps
   the profile where earlier versions left it.
+- **German everywhere**: the menus and dialogs Qt makes itself, such as the context menu of the address bar and other
+  text fields (Rückgängig, Ausschneiden, Kopieren, Einfügen, Alles auswählen), the file and color dialogs and the
+  dialog buttons, are German now, from Qt's own translations where the system has them and from the browser's
+  otherwise, so on Windows too.
 - The list of what the content blocker blocked scrolls when it is long, and a filter field finds a host in it once
   there are more than eight.
 

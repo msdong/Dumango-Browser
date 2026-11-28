@@ -14,6 +14,7 @@
 #include <UI/Qt/Application.h>
 #include <UI/Qt/BrowserWindow.h>
 #include <UI/Qt/ChromeStyle.h>
+#include <UI/Qt/GermanTranslator.h>
 #include <UI/Qt/HubConnection.h>
 #include <UI/Qt/SystemAppearance.h>
 #if defined(LADYBIRD_QT_HAVE_POSITIONING)
@@ -76,6 +77,7 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
         return *exit_status;
 
     Ladybird::ChromeStyle::install_application_style();
+    Ladybird::install_german_translations();
 
     if (auto const& browser_options = Ladybird::Application::browser_options(); !browser_options.headless_mode.has_value()) {
         Ladybird::SystemAppearance::the().apply_interface_theme(Ladybird::Application::settings().appearance().interface_theme);
