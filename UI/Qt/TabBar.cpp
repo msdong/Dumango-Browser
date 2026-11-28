@@ -1196,7 +1196,7 @@ Optional<ToolTipContent> TabBar::tooltip_at(QPoint position) const
         if (auto url = tab->url(); url.host().has_value() && !url.serialized_host().is_empty())
             text = qformatted("{}\n{}", ak_string_from_qstring(text), url.serialized_host());
         if (auto memory = tab->memory_usage(); memory.has_value())
-            text = QStringLiteral("%1\n%2Speicher: %3").arg(text, QChar(TOOLTIP_ACCENT_LINE_MARKER), memory_text(*memory));
+            text = QStringLiteral("%1\n%2Arbeitsspeichernutzung: %3").arg(text, QChar(TOOLTIP_ACCENT_LINE_MARKER), memory_text(*memory));
         if (m_requests_memory_usage)
             request_memory_usage_for_tooltip(*tab, hovered_tab);
         return ToolTipContent { .text = AK::move(text), .rect = visual_tab_rect(hovered_tab) };

@@ -50,6 +50,12 @@ static constexpr int MAXIMUM_TEXT_WIDTH = 480;
 
 static constexpr int HORIZONTAL_TEXT_MARGIN = 6;
 static constexpr int VERTICAL_TEXT_MARGIN = 3;
+// A tooltip with an accented section, the preview of a tab, is laid out as a card: its first line is the title, in
+// bold, the next lines are muted, and the section below sits on a grey band across the card.
+static constexpr int CARD_MAXIMUM_TEXT_WIDTH = 260;
+static constexpr int CARD_HORIZONTAL_MARGIN = 12;
+static constexpr int CARD_VERTICAL_MARGIN = 10;
+static constexpr int CARD_BAND_PADDING = 9;
 
 static constexpr int HIDE_DELAY_MS = 300;
 
@@ -225,13 +231,27 @@ private:
         m_layout.setText(text);
         m_layout.setTextOption(option);
         QList<QTextLayout::FormatRange> formats;
-        if (auto marker = text.indexOf(QChar(TOOLTIP_ACCENT_LINE_MARKER)); marker >= 0) {
-            QTextLayout::FormatRange accent;
-            accent.start = static_cast<int>(marker);
-            accent.length = static_cast<int>(text.length() - marker);
-            accent.format.setForeground(Theme::accent());
-            accent.format.setFontWeight(QFont::DemiBold);
-            formats.append(accent);
+        m_band_start = text.indexOf(QChar(TOOLTIP_ACCENT_LINE_MARKER));
+        if (m_band_start >= 0) {
+            // NB: The text's line breaks are line separators by now.
+            auto title_end = text.indexOf(QChar::LineSeparator);
+            if (title_end < 0)
+                title_end = text.indexOf('\n');
+            QTextLayout::FormatRange title;
+            title.start = 0;
+            title.length = static_cast<int>(title_end < 0 ? text.length() : title_end);
+            auto title_font = font();
+            title_font.setPixelSize(15);
+            title_font.setWeight(QFont::DemiBold);
+            title.format.setFont(title_font);
+            formats.append(title);
+            if (title_end >= 0 && title_end < m_band_start) {
+                QTextLayout::FormatRange detail;
+                detail.start = static_cast<int>(title_end + 1);
+                detail.length = static_cast<int>(m_band_start - title_end - 1);
+                detail.format.setForeground(Theme::panel().muted);
+                formats.append(detail);
+            }
         }
         m_layout.setFormats(formats);
         m_layout.setCacheEnabled(true);
@@ -244,6 +264,11 @@ private:
             if (!line.isValid())
                 break;
             line.setLineWidth(text_width);
+            // NB: The band of a card starts a little below the text above it, and its text keeps clear of its edges.
+            if (m_band_start >= 0 && line.textStart() <= m_band_start && m_band_start < line.textStart() + max(1, line.textLength()) && line.lineNumber() > 0) {
+                m_band_top = height + CARD_BAND_PADDING;
+                height += 2 * CARD_BAND_PADDING;
+            }
             line.setPosition({ 0, height });
             height += line.height();
             natural_width = max(natural_width, line.naturalTextWidth());
@@ -275,12 +300,19 @@ private:
 
     QSize lay_out_text(QString const& text, QScreen const& screen)
     {
-        auto text_width = min(MAXIMUM_TEXT_WIDTH, screen.geometry().width() - 4 * HORIZONTAL_TEXT_MARGIN);
+        m_band_top = -1;
+        auto is_card = text.contains(QChar(TOOLTIP_ACCENT_LINE_MARKER));
+        auto text_width = min(is_card ? CARD_MAXIMUM_TEXT_WIDTH : MAXIMUM_TEXT_WIDTH, screen.geometry().width() - 4 * HORIZONTAL_TEXT_MARGIN);
         auto laid_out_length = perform_layout(text, text_width);
         if (laid_out_length < text.length())
             lay_out_with_ellipsis(text, laid_out_length, m_layout.lineAt(m_layout.lineCount() - 1).textStart(), text_width);
 
-        return m_text_size + QSize(2 * HORIZONTAL_TEXT_MARGIN, 2 * VERTICAL_TEXT_MARGIN);
+        m_horizontal_margin = is_card ? CARD_HORIZONTAL_MARGIN : HORIZONTAL_TEXT_MARGIN;
+        m_vertical_margin = is_card ? CARD_VERTICAL_MARGIN : VERTICAL_TEXT_MARGIN;
+        auto size = m_text_size + QSize(2 * m_horizontal_margin, 2 * m_vertical_margin);
+        if (is_card)
+            size.setWidth(max(size.width(), CARD_MAXIMUM_TEXT_WIDTH * 3 / 4 + 2 * m_horizontal_margin));
+        return size;
     }
 
     static QPoint position_for(QPoint global_position, QSize size, QWidget const& widget, QScreen const& screen)
@@ -307,8 +339,15 @@ private:
         painter.setPen(ChromeStyle::opaque_panel_edge());
         painter.drawRect(rect().adjusted(0, 0, -1, -1));
 
+        if (m_band_top >= 0) {
+            auto band_top = m_vertical_margin + m_band_top - CARD_BAND_PADDING;
+            painter.fillRect(QRect(1, band_top, width() - 2, height() - 1 - band_top), panel.control);
+            painter.setPen(panel.separator);
+            painter.drawLine(1, band_top, width() - 2, band_top);
+        }
+
         painter.setPen(panel.text);
-        m_layout.draw(&painter, QPointF(HORIZONTAL_TEXT_MARGIN, VERTICAL_TEXT_MARGIN));
+        m_layout.draw(&painter, QPointF(m_horizontal_margin, m_vertical_margin));
     }
 
     virtual void resizeEvent(QResizeEvent*) override
@@ -341,6 +380,10 @@ private:
     }
 
     QString m_source_text;
+    qsizetype m_band_start { -1 };
+    int m_band_top { -1 };
+    int m_horizontal_margin { HORIZONTAL_TEXT_MARGIN };
+    int m_vertical_margin { VERTICAL_TEXT_MARGIN };
     QPointer<QWidget> m_widget;
     QRect m_rect;
     QTextLayout m_layout;
