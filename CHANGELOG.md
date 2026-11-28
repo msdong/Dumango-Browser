@@ -5,6 +5,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Settings grouped in a sensible order
+- The settings categories follow one order now: Allgemein, Darstellung, Suche, Tabs und Speicher, Datenschutz und
+  Sicherheit, Passwörter und Passkeys, Banking, Website-Berechtigungen, Inhaltsblockierung, Profile, Erweitert and
+  Über und Feedback. The settings open on Allgemein. The banking options have their own category, shown only in the
+  banking window. Version 2026.48.39.
+
 ### The banking window is tested end to end
 - A WebDriver test runs the banking window's rules in a profile of its own: an unencrypted page and an encrypted page
   on this device are both refused before any request reaches the server, no certificate exception is offered, and the
@@ -290,7 +296,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.38-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.39-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

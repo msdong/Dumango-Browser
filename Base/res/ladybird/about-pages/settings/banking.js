@@ -1,14 +1,14 @@
-// The banking window keeps to the sites of the user's banks, which the user can take off the list here. The section
+// The banking window keeps to the sites of the user's banks, which the user can take off the list here. The category
 // shows only in the banking window.
 
-const section = document.querySelector("#banking-section");
+const category = document.querySelector("#tab-button-banking");
 const list = document.querySelector("#banking-sites");
 
 const REMOVE_ICON =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" /></svg>';
 
 function render(data) {
-    section.hidden = !data.banking;
+    category.hidden = !data.banking;
     list.replaceChildren();
     if (data.sites.length === 0) {
         const placeholder = document.createElement("div");

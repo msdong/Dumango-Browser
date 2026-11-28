@@ -54,6 +54,7 @@ Die Funktionen sind nach Bereichen gruppiert, jeder Bereich hat seine eigene dez
 > - **Profile**: Einstellungen → Profile legt eigene Profile mit Name und Farbe an, öffnet, bearbeitet und löscht sie. Gelöschte Profile landen im Papierkorb und lassen sich wiederherstellen.
 > - **Einheitliche Schrift**: Menüs, Auswahllisten, Dialoge, Popups und die Seiten des Browsers schreiben alle in derselben Größe.
 > - **Deutsche Oberfläche**: Menüs, Dialoge, Einstellungen und alle internen Seiten auf Deutsch.
+> - **Geordnete Einstellungen**: Die Kategorien folgen einer festen Reihenfolge von Allgemein über Datenschutz, Passwörter und Banking bis Erweitert und Über; die Einstellungen öffnen bei Allgemein.
 > - **Tabgruppen**: Tabs in benannte, farbige Gruppen zusammenfassen, per Klick auf den Gruppennamen ein- und ausklappen, waagerecht wie senkrecht. Gruppen werden mit der Sitzung gespeichert und nach dem Neustart wiederhergestellt.
 > - **Zuletzt geschlossen**: Die zehn zuletzt geschlossenen Tabs und Fenster direkt im Verlauf-Menü.
 > - **Daten übernehmen**: Beim ersten Start und in den Einstellungen übernimmt der Browser Lesezeichen und Verlauf aus Firefox, Chrome, Brave und Opera, auch aus Flatpak- und Snap-Installationen, und Passwörter aus deren CSV-Exportdatei.
@@ -154,7 +155,7 @@ Browser direkt.
 ```
 
 Das baut das Paket für dein System (RPM oder Debian) und installiert es mit `pkexec`, das nach deinem Passwort fragt.
-Das Paket heißt `dumango-browser-<Version>`, zum Beispiel `dumango-browser-2026.48.38-1.fc45.x86_64.rpm`, und ersetzt
+Das Paket heißt `dumango-browser-<Version>`, zum Beispiel `dumango-browser-2026.48.39-1.fc45.x86_64.rpm`, und ersetzt
 ein älteres `ladybird`-Paket von selbst. Die Versionsnummer (Jahr, Kalenderwoche, laufende Nummer) ist auf allen
 Plattformen dieselbe. Ohne `--install` liegt das Paket danach in `Build/packages` und lässt sich so installieren:
 

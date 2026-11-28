@@ -100,8 +100,8 @@ def run_test(webdriver_binary):
             assert not Handler.requests, Handler.requests
 
             # The settings list the user's banks.
-            call("POST", "url", {"url": "about:settings#privacy"})
-            wait_for(lambda: script("return !document.querySelector('#banking-section').hidden;"), "the banking section")
+            call("POST", "url", {"url": "about:settings#banking"})
+            wait_for(lambda: script("return !document.querySelector('#tab-button-banking').hidden;"), "the banking category")
 
             print("PASS: the banking window refuses unencrypted and local pages and lists the banks")
         finally:

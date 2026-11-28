@@ -1330,35 +1330,100 @@
                 <input id="settings-search" type="search" placeholder="Einstellungen durchsuchen" spellcheck="false" />
             </label>
             <div class="tab-bar" role="tablist" aria-label="Einstellungskategorien">
-                <button id="tab-button-appearance" class="tab-button active" data-tab="appearance" role="tab">
+                <!-- The categories run from everyday settings to the special ones. -->
+                <button id="tab-button-browsing" class="tab-button active" data-tab="browsing" role="tab">Allgemein</button>
+                <button id="tab-button-appearance" class="tab-button" data-tab="appearance" role="tab">
                     Darstellung
                 </button>
                 <button id="tab-button-search" class="tab-button" data-tab="search" role="tab">Suche</button>
-                <button id="tab-button-browsing" class="tab-button" data-tab="browsing" role="tab">
-                    Start und Surfen
-                </button>
-                <button id="tab-button-memory" class="tab-button" data-tab="memory" role="tab">Speicher</button>
+                <button id="tab-button-memory" class="tab-button" data-tab="memory" role="tab">Tabs und Speicher</button>
                 <button id="tab-button-privacy" class="tab-button" data-tab="privacy" role="tab">
                     Datenschutz und Sicherheit
                 </button>
                 <button id="tab-button-passwords" class="tab-button" data-tab="passwords" role="tab">
                     Passwörter und Passkeys
                 </button>
-                <button id="tab-button-profiles" class="tab-button" data-tab="profiles" role="tab">Profile</button>
+                <button id="tab-button-banking" class="tab-button" data-tab="banking" role="tab" hidden>Banking</button>
                 <button id="tab-button-permissions" class="tab-button" data-tab="permissions" role="tab">
-                    Berechtigungen
+                    Website-Berechtigungen
                 </button>
                 <button id="tab-button-blocking" class="tab-button" data-tab="blocking" role="tab">
                     Inhaltsblockierung
                 </button>
-                <button id="tab-button-feedback" class="tab-button" data-tab="feedback" role="tab">Feedback</button>
+                <button id="tab-button-profiles" class="tab-button" data-tab="profiles" role="tab">Profile</button>
                 <button id="tab-button-advanced" class="tab-button" data-tab="advanced" role="tab">Erweitert</button>
+                <button id="tab-button-feedback" class="tab-button" data-tab="feedback" role="tab">Über und Feedback</button>
             </div>
         </nav>
 
         <main class="settings-content">
             <p id="search-empty" class="search-empty" hidden>Keine Einstellungen entsprechen dieser Suche.</p>
-            <div class="tab-panel active" id="tab-appearance" data-title="Darstellung">
+            <div class="tab-panel active" id="tab-browsing" data-title="Allgemein">
+                <h3 class="card-title">Start</h3>
+                <div class="card">
+                    <div class="card-body">
+                        <div class="card-group inline-container hidden" id="default-browser-group">
+                            <label id="default-browser-label">
+                                Standardbrowser
+                                <p id="default-browser-status" class="description" role="status"></p>
+                            </label>
+                            <button id="make-default-browser" class="secondary-button">Als Standard festlegen</button>
+                        </div>
+                        <div class="card-group inline-container control-row">
+                            <label for="restore-previous-session">Vorherige Fenster und Tabs wiederherstellen</label>
+                            <input id="restore-previous-session" type="checkbox" switch />
+                        </div>
+                        <div class="card-group inline-container control-row">
+                            <label for="new-tab-page-url">URL der Seite für neue Tabs</label>
+                            <div class="input-with-reset">
+                                <input id="new-tab-page-url" type="url" spellcheck="false" />
+                                <button
+                                    id="new-tab-page-url-reset"
+                                    class="input-reset-button row-action hidden"
+                                    title="Standard wiederherstellen"
+                                >
+                                    &times;
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <h3 class="card-title">Surfen</h3>
+                <div class="card">
+                    <div class="card-body">
+                        <div class="card-group inline-container control-row">
+                            <label for="languages-settings">
+                                Sprachen für Websites
+                                <p class="description">
+                                    Sprachen, in denen Websites angefragt werden, in der Reihenfolge der Präferenz.
+                                </p>
+                            </label>
+                            <button id="languages-settings" class="secondary-button">Bearbeiten…</button>
+                        </div>
+                        <div class="card-group inline-container control-row">
+                            <label for="enable-autoscroll">
+                                Automatisches Scrollen verwenden
+                                <p class="description">
+                                    Seiten scrollen, indem die mittlere Maustaste gedrückt und die Maus bewegt wird.
+                                </p>
+                            </label>
+                            <input id="enable-autoscroll" type="checkbox" switch />
+                        </div>
+                        <div class="card-group inline-container control-row" id="enable-primary-paste-group">
+                            <label for="enable-primary-paste">
+                                Mit der mittleren Maustaste einfügen
+                                <p class="description">
+                                    Text aus der Zwischenablage einfügen, wenn die mittlere Maustaste geklickt wird.
+                                </p>
+                            </label>
+                            <input id="enable-primary-paste" type="checkbox" switch />
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="tab-panel" id="tab-appearance" data-title="Darstellung">
                 <div class="card">
                     <div class="card-body">
                         <div class="card-group inline-container">
@@ -1547,72 +1612,7 @@
                 </div>
             </div>
 
-            <div class="tab-panel" id="tab-browsing" data-title="Start und Surfen">
-                <h3 class="card-title">Start</h3>
-                <div class="card">
-                    <div class="card-body">
-                        <div class="card-group inline-container hidden" id="default-browser-group">
-                            <label id="default-browser-label">
-                                Standardbrowser
-                                <p id="default-browser-status" class="description" role="status"></p>
-                            </label>
-                            <button id="make-default-browser" class="secondary-button">Als Standard festlegen</button>
-                        </div>
-                        <div class="card-group inline-container control-row">
-                            <label for="restore-previous-session">Vorherige Fenster und Tabs wiederherstellen</label>
-                            <input id="restore-previous-session" type="checkbox" switch />
-                        </div>
-                        <div class="card-group inline-container control-row">
-                            <label for="new-tab-page-url">URL der Seite für neue Tabs</label>
-                            <div class="input-with-reset">
-                                <input id="new-tab-page-url" type="url" spellcheck="false" />
-                                <button
-                                    id="new-tab-page-url-reset"
-                                    class="input-reset-button row-action hidden"
-                                    title="Standard wiederherstellen"
-                                >
-                                    &times;
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <h3 class="card-title">Surfen</h3>
-                <div class="card">
-                    <div class="card-body">
-                        <div class="card-group inline-container control-row">
-                            <label for="languages-settings">
-                                Sprachen für Websites
-                                <p class="description">
-                                    Sprachen, in denen Websites angefragt werden, in der Reihenfolge der Präferenz.
-                                </p>
-                            </label>
-                            <button id="languages-settings" class="secondary-button">Bearbeiten…</button>
-                        </div>
-                        <div class="card-group inline-container control-row">
-                            <label for="enable-autoscroll">
-                                Automatisches Scrollen verwenden
-                                <p class="description">
-                                    Seiten scrollen, indem die mittlere Maustaste gedrückt und die Maus bewegt wird.
-                                </p>
-                            </label>
-                            <input id="enable-autoscroll" type="checkbox" switch />
-                        </div>
-                        <div class="card-group inline-container control-row" id="enable-primary-paste-group">
-                            <label for="enable-primary-paste">
-                                Mit der mittleren Maustaste einfügen
-                                <p class="description">
-                                    Text aus der Zwischenablage einfügen, wenn die mittlere Maustaste geklickt wird.
-                                </p>
-                            </label>
-                            <input id="enable-primary-paste" type="checkbox" switch />
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="tab-panel" id="tab-memory" data-title="Speicher">
+            <div class="tab-panel" id="tab-memory" data-title="Tabs und Speicher">
                 <h3 class="card-title">Tabs</h3>
                 <div class="card">
                     <div class="card-body">
@@ -1654,18 +1654,6 @@
             </div>
 
             <div class="tab-panel" id="tab-privacy" data-title="Datenschutz und Sicherheit">
-                <section id="banking-section" hidden>
-                    <h3 class="card-title">Banking-Fenster</h3>
-                    <div class="card credentials-card">
-                        <div class="card-body">
-                            <p class="card-group description">
-                                Deine Banken, jeweils genau mit ihrer Adresse. Links zu anderen Websites öffnen sich im
-                                normalen Fenster.
-                            </p>
-                            <div id="banking-sites" class="card-group"></div>
-                        </div>
-                    </div>
-                </section>
                 <h3 class="card-title">Browserdaten</h3>
                 <div class="card">
                     <div class="card-body">
@@ -1805,38 +1793,6 @@
                 </p>
             </div>
 
-            <div class="tab-panel" id="tab-profiles" data-title="Profile">
-                <div class="card credentials-card">
-                    <div class="card-body">
-                        <p class="card-group description">
-                            Jedes Profil hat eigene Lesezeichen, Passwörter, Cookies und Einstellungen.
-                        </p>
-                        <div id="profiles-list" class="dialog-list" role="list" aria-label="Profile"></div>
-                        <form id="profile-form" class="card-group inline-container profile-form">
-                            <input id="profile-name" type="text" maxlength="64" placeholder="Name des neuen Profils" aria-label="Name des neuen Profils" required />
-                            <input id="profile-color" type="color" value="#2f6fd6" aria-label="Farbe des Profils" />
-                            <button class="primary-button" type="submit">Profil anlegen</button>
-                        </form>
-                    </div>
-                </div>
-            </div>
-
-            <dialog id="profile-delete-dialog" closedby="any" aria-labelledby="profile-delete-title">
-                <div class="dialog-header">
-                    <h3 id="profile-delete-title" class="dialog-title">Profil löschen</h3>
-                    <button id="profile-delete-close" class="close-button dialog-button" aria-label="Schließen">&times;</button>
-                </div>
-                <form id="profile-delete-form" class="dialog-body profile-delete-body">
-                    <p id="profile-delete-text"></p>
-                    <label for="profile-delete-confirm">Tippe zur Bestätigung den Namen des Profils ein.</label>
-                    <input id="profile-delete-confirm" type="text" autocomplete="off" spellcheck="false" />
-                    <div class="dialog-footer">
-                        <button id="profile-delete-cancel" class="secondary-button" type="button">Abbrechen</button>
-                        <button id="profile-delete-submit" class="primary-button danger-button" type="submit" disabled>In den Papierkorb</button>
-                    </div>
-                </form>
-            </dialog>
-
             <div class="tab-panel" id="tab-passwords" data-title="Passwörter und Passkeys">
                 <div class="card credentials-card" id="passwords-dialog">
                     <div class="card-body">
@@ -1874,7 +1830,22 @@
                 </div>
             </div>
 
-            <div class="tab-panel" id="tab-permissions" data-title="Berechtigungen">
+            <div class="tab-panel" id="tab-banking" data-title="Banking">
+                <section id="banking-section">
+                    <h3 class="card-title">Banking-Fenster</h3>
+                    <div class="card credentials-card">
+                        <div class="card-body">
+                            <p class="card-group description">
+                                Deine Banken, jeweils genau mit ihrer Adresse. Links zu anderen Websites öffnen sich im
+                                normalen Fenster.
+                            </p>
+                            <div id="banking-sites" class="card-group"></div>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <div class="tab-panel" id="tab-permissions" data-title="Website-Berechtigungen">
                 <div class="card">
                     <div class="card-body">
                         <div class="card-group inline-container control-row">
@@ -2039,48 +2010,37 @@
                 </div>
             </div>
 
-            <div class="tab-panel" id="tab-feedback" data-title="Feedback">
-                <div class="card">
+            <div class="tab-panel" id="tab-profiles" data-title="Profile">
+                <div class="card credentials-card">
                     <div class="card-body">
-                        <div id="show-feedback-button-group" class="card-group inline-container control-row hidden">
-                            <label for="show-feedback-button">Feedback-Schaltfläche in der Symbolleiste anzeigen</label>
-                            <input id="show-feedback-button" type="checkbox" switch />
-                        </div>
-                        <div class="card-group">
-                            <span id="crash-reports-title">Absturzberichte</span>
-                            <div class="crash-modes" role="radiogroup" aria-labelledby="crash-reports-title">
-                                <label class="crash-mode">
-                                    <input type="radio" name="crash-report-sending" value="ask" />
-                                    <span class="crash-mode-text">
-                                        Nachfragen
-                                        <span class="description">
-                                            Berichte bleiben auf diesem Computer, bis du sie prüfst
-                                        </span>
-                                    </span>
-                                    <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" /></svg>
-                                </label>
-                                <label class="crash-mode">
-                                    <input type="radio" name="crash-report-sending" value="never" />
-                                    <span class="crash-mode-text">
-                                        Nie senden
-                                        <span class="description">Nichts wird gespeichert</span>
-                                    </span>
-                                    <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" /></svg>
-                                </label>
-                            </div>
-                        </div>
-                        <div id="crash-reports-waiting-group" class="card-group inline-container hidden">
-                            <span id="crash-reports-waiting" class="description"></span>
-                            <button id="review-crash-reports" class="secondary-button">Berichte prüfen</button>
-                        </div>
-                        <div class="card-group inline-container control-row">
-                            <label for="open-crash-reports">Den Ordner mit den gespeicherten Absturzberichten öffnen.</label>
-                            <button id="open-crash-reports" class="secondary-button">Ordner öffnen</button>
-                        </div>
-                        <p id="crash-reports-status" class="description" role="status" hidden></p>
+                        <p class="card-group description">
+                            Jedes Profil hat eigene Lesezeichen, Passwörter, Cookies und Einstellungen.
+                        </p>
+                        <div id="profiles-list" class="dialog-list" role="list" aria-label="Profile"></div>
+                        <form id="profile-form" class="card-group inline-container profile-form">
+                            <input id="profile-name" type="text" maxlength="64" placeholder="Name des neuen Profils" aria-label="Name des neuen Profils" required />
+                            <input id="profile-color" type="color" value="#2f6fd6" aria-label="Farbe des Profils" />
+                            <button class="primary-button" type="submit">Profil anlegen</button>
+                        </form>
                     </div>
                 </div>
             </div>
+
+            <dialog id="profile-delete-dialog" closedby="any" aria-labelledby="profile-delete-title">
+                <div class="dialog-header">
+                    <h3 id="profile-delete-title" class="dialog-title">Profil löschen</h3>
+                    <button id="profile-delete-close" class="close-button dialog-button" aria-label="Schließen">&times;</button>
+                </div>
+                <form id="profile-delete-form" class="dialog-body profile-delete-body">
+                    <p id="profile-delete-text"></p>
+                    <label for="profile-delete-confirm">Tippe zur Bestätigung den Namen des Profils ein.</label>
+                    <input id="profile-delete-confirm" type="text" autocomplete="off" spellcheck="false" />
+                    <div class="dialog-footer">
+                        <button id="profile-delete-cancel" class="secondary-button" type="button">Abbrechen</button>
+                        <button id="profile-delete-submit" class="primary-button danger-button" type="submit" disabled>In den Papierkorb</button>
+                    </div>
+                </form>
+            </dialog>
 
             <div class="tab-panel" id="tab-advanced" data-title="Erweitert">
                 <h3 class="card-title">DNS</h3>
@@ -2149,6 +2109,49 @@
                     </div>
                 </div>
             </div>
+            <div class="tab-panel" id="tab-feedback" data-title="Über und Feedback">
+                <div class="card">
+                    <div class="card-body">
+                        <div id="show-feedback-button-group" class="card-group inline-container control-row hidden">
+                            <label for="show-feedback-button">Feedback-Schaltfläche in der Symbolleiste anzeigen</label>
+                            <input id="show-feedback-button" type="checkbox" switch />
+                        </div>
+                        <div class="card-group">
+                            <span id="crash-reports-title">Absturzberichte</span>
+                            <div class="crash-modes" role="radiogroup" aria-labelledby="crash-reports-title">
+                                <label class="crash-mode">
+                                    <input type="radio" name="crash-report-sending" value="ask" />
+                                    <span class="crash-mode-text">
+                                        Nachfragen
+                                        <span class="description">
+                                            Berichte bleiben auf diesem Computer, bis du sie prüfst
+                                        </span>
+                                    </span>
+                                    <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" /></svg>
+                                </label>
+                                <label class="crash-mode">
+                                    <input type="radio" name="crash-report-sending" value="never" />
+                                    <span class="crash-mode-text">
+                                        Nie senden
+                                        <span class="description">Nichts wird gespeichert</span>
+                                    </span>
+                                    <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" /></svg>
+                                </label>
+                            </div>
+                        </div>
+                        <div id="crash-reports-waiting-group" class="card-group inline-container hidden">
+                            <span id="crash-reports-waiting" class="description"></span>
+                            <button id="review-crash-reports" class="secondary-button">Berichte prüfen</button>
+                        </div>
+                        <div class="card-group inline-container control-row">
+                            <label for="open-crash-reports">Den Ordner mit den gespeicherten Absturzberichten öffnen.</label>
+                            <button id="open-crash-reports" class="secondary-button">Ordner öffnen</button>
+                        </div>
+                        <p id="crash-reports-status" class="description" role="status" hidden></p>
+                    </div>
+                </div>
+            </div>
+
         </main>
 
         <dialog id="languages-dialog" closedby="any">
@@ -2557,7 +2560,7 @@
             });
 
             const hash = location.hash.slice(1);
-            switchTab(hash ? tabForDeepLink(hash) : "appearance");
+            switchTab(hash ? tabForDeepLink(hash) : "browsing");
 
             // FIXME: Remove this once closedby="any" triggers for Esc key.
             document.querySelectorAll("dialog").forEach(dialog => {
