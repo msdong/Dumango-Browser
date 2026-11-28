@@ -5,6 +5,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Passwords lock themselves again
+- With a master password set, passwords and passkeys lock again once they have not been needed for 15 minutes; the
+  next sign-in asks for the master password. The time is set under "Passwörter nach Inaktivität sperren" in the
+  advanced settings, from 0 (never) to a day. Version 2026.48.13.
+
 ### A browser process with fewer rights
 - The Hub, which holds the profile's passwords, passkeys and cookies, gives up what it never needs: on Linux it can
   gain no rights through a program it starts, and writes no core file that would hold those secrets, both inherited
@@ -124,7 +129,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.12-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.13-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

@@ -111,3 +111,16 @@ TEST_CASE(https_only_is_turned_on_once_for_an_older_profile)
     EXPECT(!settings.config_variable_as_bool(WebView::ConfigVariableID::HttpsOnlyMode));
     remove_settings_file();
 }
+
+TEST_CASE(passwords_lock_after_a_quarter_of_an_hour_by_default)
+{
+    remove_settings_file();
+    write_settings_file(R"({"configVariables":{"security.passwords.lock_after_minutes":5000}})"sv);
+
+    // A value out of range keeps the default; at most a day is allowed, and 0 never locks.
+    auto settings = WebView::Settings::create(settings_path());
+    EXPECT_EQ(settings.config_variable_as_integer<u32>(WebView::ConfigVariableID::LockSecretsAfterMinutes), 15u);
+    settings.set_config_variable(WebView::ConfigVariableID::LockSecretsAfterMinutes, 0);
+    EXPECT_EQ(settings.config_variable_as_integer<u32>(WebView::ConfigVariableID::LockSecretsAfterMinutes), 0u);
+    remove_settings_file();
+}

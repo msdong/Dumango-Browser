@@ -111,6 +111,10 @@ public:
     static MasterPassword& master_password() { return *the().m_master_password; }
     bool secrets_are_locked() const { return m_password_store->profile_key().is_locked() || m_passkey_store->profile_key().is_locked(); }
     ErrorOr<bool> unlock_secrets(StringView master_password);
+    // Each use of the passwords or passkeys keeps them unlocked for the minutes the settings name, after which a profile
+    // with a master password locks them again.
+    void note_secrets_used();
+    void lock_secrets();
     ErrorOr<void> set_master_password(StringView master_password);
     ErrorOr<void> remove_master_password();
 
@@ -692,6 +696,7 @@ private:
     OwnPtr<Settings> m_settings;
     OwnPtr<ReadingList> m_reading_list;
     OwnPtr<MasterPassword> m_master_password;
+    RefPtr<Core::Timer> m_secrets_lock_timer;
     OwnPtr<PasskeyStore> m_passkey_store;
     OwnPtr<PasswordStore> m_password_store;
     Optional<u32> m_passkey_prompt_answer_for_testing;

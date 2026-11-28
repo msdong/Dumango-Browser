@@ -184,6 +184,8 @@ struct ApplicationSettingsObserver final : public SettingsObserver {
             Application::request_server_manager().disk_cache_settings_changed();
         else if (id == ConfigVariableID::DisableHighDynamicRangeSurfaces)
             Application::the().update_compositor_high_dynamic_range_surfaces();
+        else if (id == ConfigVariableID::LockSecretsAfterMinutes && !Application::the().secrets_are_locked())
+            Application::the().note_secrets_used();
 #if defined(LADYBIRD_HAS_UPDATE_CHECK)
         else if (id == ConfigVariableID::UpdateCheckInterval && Application::the().update_checker())
             Application::the().update_checker()->settings_changed();
@@ -4920,7 +4922,35 @@ ErrorOr<bool> Application::unlock_secrets(StringView master_password)
         return false;
     TRY(m_passkey_store->profile_key().unlock(*m_master_password));
     TRY(m_password_store->profile_key().unlock(*m_master_password));
+    note_secrets_used();
     return true;
+}
+
+void Application::note_secrets_used()
+{
+    auto minutes = settings().config_variable_as_integer<u32>(ConfigVariableID::LockSecretsAfterMinutes);
+    if (minutes == 0 || !m_master_password->is_set()) {
+        if (m_secrets_lock_timer)
+            m_secrets_lock_timer->stop();
+        return;
+    }
+    if (!m_secrets_lock_timer) {
+        m_secrets_lock_timer = Core::Timer::create_single_shot(AK::Duration::zero(), [this] {
+            lock_secrets();
+        });
+    }
+    m_secrets_lock_timer->restart(AK::Duration::from_seconds(static_cast<i64>(minutes) * 60));
+}
+
+// NB: Without a master password the key comes back from the system's keystore at once, so only a profile with one
+//     locks. The sealed keys stay on disk; only what is held in memory goes.
+void Application::lock_secrets()
+{
+    if (!m_master_password->is_set())
+        return;
+    m_password_store->profile_key().lock();
+    m_passkey_store->profile_key().lock();
+    m_master_password->lock();
 }
 
 ErrorOr<void> Application::set_master_password(StringView master_password)

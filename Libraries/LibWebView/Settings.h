@@ -174,6 +174,7 @@ enum class ConfigVariableID : u8 {
     DisableHighDynamicRangeSurfaces,
     OfferToTrustSelfSignedCertificates,
     HttpsOnlyMode,
+    LockSecretsAfterMinutes,
 #if defined(LADYBIRD_HAS_UPDATE_CHECK)
     UpdateCheckInterval,
 #endif

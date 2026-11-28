@@ -2596,6 +2596,7 @@ void WebContentPage::with_unlocked_secrets(Function<void(bool unlocked)> on_done
 {
     auto& application = Application::the();
     if (!application.secrets_are_locked()) {
+        application.note_secrets_used();
         on_done(true);
         return;
     }

@@ -234,6 +234,14 @@ static auto const& CONFIG_VARIABLE_DEFINITIONS = *new Array<ConfigVariableDefini
         .default_value = true,
         .array_element_type = {},
     },
+    {
+        .id = ConfigVariableID::LockSecretsAfterMinutes,
+        .name = "security.passwords.lock_after_minutes"sv,
+        .title = "Passwörter nach Inaktivität sperren"sv,
+        .description = "Ist ein Master-Passwort gesetzt, sperrt Dumango Browser Passwörter und Passkeys wieder, wenn sie so viele Minuten nicht gebraucht wurden. Danach fragt er beim nächsten Anmelden erneut nach dem Master-Passwort. 0 sperrt nie, höchstens 1440."sv,
+        .default_value = 15,
+        .array_element_type = {},
+    },
 #if defined(LADYBIRD_HAS_UPDATE_CHECK)
     {
         .id = ConfigVariableID::UpdateCheckInterval,
@@ -440,6 +448,11 @@ static bool config_variable_value_is_valid(ConfigVariableDefinition const& varia
     if (variable.id == ConfigVariableID::VerticalTabsHoverExpandDelay || variable.id == ConfigVariableID::VerticalTabsHoverExpandAnimationDuration) {
         auto milliseconds = value.get_int();
         return milliseconds.has_value() && *milliseconds >= 0 && value.get_double_with_precision_loss().value() == *milliseconds;
+    }
+
+    if (variable.id == ConfigVariableID::LockSecretsAfterMinutes) {
+        auto minutes = value.get_integer<u32>();
+        return minutes.has_value() && *minutes <= 24 * 60 && value.get_double_with_precision_loss() == minutes;
     }
 
 #if defined(LADYBIRD_HAS_UPDATE_CHECK)
