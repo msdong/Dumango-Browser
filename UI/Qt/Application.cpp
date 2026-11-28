@@ -1610,7 +1610,8 @@ void Application::create_history_store(ByteString const& data_directory, bool us
         m_autocomplete_service = make<WebView::AutocompleteService>(Core::EventLoop::current(), move(history_database_directory));
     };
 
-    if (!uses_sql_database) {
+    // NB: The banking window keeps no history of where the user went.
+    if (!uses_sql_database || is_banking_window()) {
         m_favicon_store = WebView::FaviconStore::create();
         m_history_store = WebView::HistoryStore::create_disabled();
         create_autocomplete_service({});

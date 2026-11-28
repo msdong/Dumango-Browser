@@ -703,6 +703,8 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
             return Error::from_string_literal("The banking profile cannot be driven by WebDriver");
         if (m_browser_options.disable_sandbox == DisableSandbox::Yes)
             return Error::from_string_literal("The banking profile cannot run without its sandbox");
+        // Nothing of the bank's pages stays on disk as a cache.
+        m_request_server_options.http_disk_cache_mode = HTTPDiskCacheMode::Disabled;
 #if defined(AK_OS_WINDOWS)
         // FIXME: Open the banking window on Windows once its renderers have a sandbox there.
         return Error::from_string_literal("The banking profile needs a renderer sandbox, which Windows builds do not have yet");
@@ -2006,8 +2008,10 @@ ErrorOr<void> Application::launch_services()
             downloads_outcome = Database::MigrationOutcome::DatabaseTooNew;
         }
 
+        // The banking window forgets its session cookies and web storage once it closes, and restores no session.
+        auto keeps_session = settings().restore_previous_session() && !is_banking_profile();
         if (cookies_outcome == Database::MigrationOutcome::Success)
-            m_default_session->cookie_jar = TRY(CookieJar::create(database, settings().restore_previous_session() ? CookieJar::KeepSessionCookies::Yes : CookieJar::KeepSessionCookies::No));
+            m_default_session->cookie_jar = TRY(CookieJar::create(database, keeps_session ? CookieJar::KeepSessionCookies::Yes : CookieJar::KeepSessionCookies::No));
         else
             m_default_session->cookie_jar = CookieJar::create();
 
@@ -2016,7 +2020,7 @@ ErrorOr<void> Application::launch_services()
         else
             m_default_session->hsts_store = HSTSStore::create();
 
-        if (storage_outcome == Database::MigrationOutcome::Success)
+        if (storage_outcome == Database::MigrationOutcome::Success && !is_banking_profile())
             m_default_session->storage_jar = TRY(StorageJar::create(database));
         else
             m_default_session->storage_jar = StorageJar::create();
@@ -2030,7 +2034,7 @@ ErrorOr<void> Application::launch_services()
         // already running on their profile. Yet startup recovery would still rewrite the saved session, reset the
         // unclean-exit count, and demote the open windows of a browser running on this profile. So none of them keeps
         // its session, leaving the Sessions database as the last run left it.
-        m_persists_sessions = !m_browser_options.headless_mode.has_value() && !m_browser_options.webdriver_browser_endpoint.has_value() && !m_stats_log;
+        m_persists_sessions = !m_browser_options.headless_mode.has_value() && !m_browser_options.webdriver_browser_endpoint.has_value() && !m_stats_log && !is_banking_profile();
     } else {
         m_default_session->cookie_jar = CookieJar::create();
         m_default_session->hsts_store = HSTSStore::create();

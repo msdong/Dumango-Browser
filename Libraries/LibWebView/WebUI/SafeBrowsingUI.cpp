@@ -6,6 +6,7 @@
 
 #include <AK/JsonObject.h>
 #include <LibURL/Parser.h>
+#include <LibWebView/Application.h>
 #include <LibWebView/ViewImplementation.h>
 #include <LibWebView/WebContentClient.h>
 #include <LibWebView/WebContentPage.h>
@@ -64,6 +65,7 @@ void SafeBrowsingUI::load_safe_browsing_warning()
     object.set("url"sv, warning.url.serialize());
     object.set("host"sv, MUST(String::from_utf8(warning.url.serialized_host())));
     object.set("threat"sv, threat_name(warning.match.threat));
+    object.set("banking"sv, Application::the().is_banking_profile());
     if (warning.match.feed_name.has_value())
         object.set("source"sv, MUST(String::from_utf8(*warning.match.feed_name)));
     async_send_message("loadSafeBrowsingWarning"sv, move(object));

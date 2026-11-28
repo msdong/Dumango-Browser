@@ -134,12 +134,13 @@ static Optional<StringView> reason_the_banking_window_refuses_download(URL::URL 
 {
     if (url.scheme() != "https"sv && url.scheme() != "blob"sv && url.scheme() != "data"sv)
         return "Das Banking-Fenster lädt keine Dateien über unverschlüsselte Verbindungen herunter."sv;
+    // Only what a bank sends to keep: statements, receipts and exports.
     auto extension = LexicalPath { suggested_filename }.extension().to_ascii_lowercase_string();
-    for (auto program : { "exe"sv, "msi"sv, "bat"sv, "cmd"sv, "com"sv, "scr"sv, "ps1"sv, "vbs"sv, "js"sv, "jar"sv, "lnk"sv, "sh"sv, "run"sv, "bin"sv, "appimage"sv, "deb"sv, "rpm"sv, "flatpakref"sv, "desktop"sv, "dmg"sv, "pkg"sv, "app"sv }) {
-        if (extension == program)
-            return "Das Banking-Fenster lädt keine Programme herunter."sv;
+    for (auto document : { "pdf"sv, "csv"sv, "txt"sv, "xml"sv, "xls"sv, "xlsx"sv, "ods"sv, "sta"sv, "mt940"sv, "camt"sv, "png"sv, "jpg"sv, "jpeg"sv }) {
+        if (extension == document)
+            return {};
     }
-    return {};
+    return "Das Banking-Fenster lädt nur Dokumente wie Kontoauszüge herunter (PDF, CSV, XML, Tabellen, Bilder)."sv;
 }
 
 static Optional<LexicalPath> choose_download_destination_or_report_error(URL::URL const& url, ByteString const& suggested_filename)
@@ -2516,6 +2517,12 @@ void WebContentPage::request_webauthn_ceremony(u64 request_id, bool is_create, S
     client_data.set("crossOrigin"sv, false);
     auto serialized_client_data = client_data.serialized();
     auto client_data_json = MUST(ByteBuffer::copy(serialized_client_data.bytes()));
+
+    // The banking window uses passkeys only behind a master password.
+    if (Application::the().is_banking_profile() && !Application::master_password().is_set()) {
+        fail("NotAllowedError"sv);
+        return;
+    }
 
     auto& store = Application::passkey_store();
     PasskeyPromptRequest prompt;

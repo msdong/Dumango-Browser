@@ -5,6 +5,14 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### A banking window that forgets and refuses more
+- The banking window forgets its session cookies and web storage once it closes, keeps no disk cache and no history,
+  and restores no session.
+- It uses passkeys, as passwords, only behind a master password.
+- A page listed as dangerous is never opened there; the warning offers no way past it.
+- It downloads only documents a bank sends to keep, such as PDF, CSV, XML, spreadsheets and pictures, and refuses
+  anything else, as it refuses anything unencrypted. Version 2026.48.27.
+
 ### Passwords are offered to save again, and filled in by themselves
 - Most sites sign in with script: they cancel the form's submission and send it with fetch(). The password manager
   offered nothing then; it now offers to save the password when a page takes over the submission, and when a page the
@@ -211,7 +219,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.26-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.27-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

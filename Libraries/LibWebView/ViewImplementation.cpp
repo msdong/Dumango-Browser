@@ -1157,6 +1157,9 @@ void ViewImplementation::answer_safe_browsing_warning(Badge<SafeBrowsingUI>, URL
         return;
     auto warning = exchange(m_safe_browsing_warning, {});
 
+    // The banking window never opens a page listed as dangerous.
+    if (open_anyway && Application::the().is_banking_profile())
+        open_anyway = false;
     if (open_anyway) {
         Application::safe_browsing().allow_until_quit(warning->url);
         load(traversable().prepare_navigation(warning->url, {}, Web::Bindings::NavigationHistoryBehavior::Replace));

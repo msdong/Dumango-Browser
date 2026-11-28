@@ -220,6 +220,8 @@
                     ? `Gefunden in der lokal gespeicherten Liste „${warning.source}“. Die Prüfung findet auf deinem Gerät statt; nichts über die Seiten, die du besuchst, wird übertragen.`
                     : "";
                 document.getElementById("url").textContent = warning.url;
+                // The banking window never opens such a page.
+                document.getElementById("open-anyway").hidden = !!warning.banking;
                 document.getElementById("warning").hidden = false;
 
                 // Autofocus skips the initially hidden button.
