@@ -5,6 +5,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### The settings page is marked as sensitive
+- On about:settings, where passwords, passkeys and permissions are managed, the address field has a quiet red frame
+  and tint, and its tooltip says why, so the user always sees where they are. Version 2026.48.21.
+
 ### Calmer site data
 - The dialog "Website-Daten" fits its content: each site is a row with a tile of its initial in the accent, its name
   and what it keeps, without the frame around the list; the search field has a magnifier and the accent while
@@ -171,7 +175,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.20-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.21-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

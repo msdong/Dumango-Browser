@@ -564,6 +564,16 @@ QLineEdit#LadybirdLocationEdit:disabled {{
     border-color: {2};
 }}
 
+QLineEdit#LadybirdLocationEdit[sensitive="true"] {{
+    background: rgba(209, 52, 75, 0.07);
+    border-color: rgba(209, 52, 75, 0.65);
+}}
+
+QLineEdit#LadybirdLocationEdit[sensitive="true"]:focus,
+QLineEdit#LadybirdLocationEdit[sensitive="true"][fieldHovered="true"] {{
+    border-color: rgba(209, 52, 75, 0.9);
+}}
+
 QToolButton#LadybirdLocationIcon {{
     background: transparent;
     border: 0;

@@ -1688,6 +1688,16 @@ void LocationEdit::set_url(Optional<URL::URL> url)
 {
     m_url = AK::move(url);
 
+    // The browser's settings hold passwords, passkeys and what sites may do, so the field around their address turns a
+    // quiet red, and a page can never look like them without the user seeing where they are.
+    auto is_sensitive = m_url.has_value() && m_url->scheme() == "about"sv && m_url->serialize_path() == "settings"sv;
+    if (property("sensitive").toBool() != is_sensitive) {
+        setProperty("sensitive", is_sensitive);
+        setToolTip(is_sensitive ? QStringLiteral("Browser-Einstellungen: Hier verwaltest du Passwörter, Passkeys und Berechtigungen.") : QString {});
+        style()->unpolish(this);
+        style()->polish(this);
+    }
+
     if (m_url_is_hidden) {
         if (!m_has_user_edited_hidden_url)
             set_text_and_restart_editing({});
