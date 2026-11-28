@@ -5,6 +5,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Signed RPM packages
+- `Meta/dumango.py package` signs an RPM inside with the maintainer's GPG key when rpmsign is installed (the key comes
+  from `DUMANGO_PACKAGE_SIGNING_KEY` or git's `user.signingkey`), beside the checksum and the detached signature, so
+  that rpm and dnf can check the package themselves once the key is imported. Version 2026.48.49.
+
 ### Passwords straight from Chrome, Brave and Opera
 - Taking data over from a Chromium-based browser can take its saved passwords too, without an export file: the
   browser reads its "Login Data" from a copy, gets its key from the system keyring on Linux (asked only when a password
@@ -357,7 +362,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.48-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.49-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

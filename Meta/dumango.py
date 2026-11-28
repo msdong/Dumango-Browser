@@ -47,6 +47,15 @@ def package_main(build_dir, install):
     if not packages:
         sys.exit("No package was built")
     print(f"Package: {packages[-1]}")
+    # An RPM carries the maintainer's signature inside as well, so that rpm and dnf can check it themselves once the key
+    # is imported; signing needs rpmsign and the GPG key, and is left out without them.
+    if generator == "RPM" and shutil.which("rpmsign"):
+        key = os.environ.get("DUMANGO_PACKAGE_SIGNING_KEY") or subprocess.run(
+            ["git", "config", "user.signingkey"], cwd=LADYBIRD_SOURCE_DIR, capture_output=True, text=True
+        ).stdout.strip()
+        if key:
+            signed = subprocess.run(["rpmsign", "--addsign", "--define", f"_gpg_name {key}", str(packages[-1])], capture_output=True)
+            print("RPM signature: added" if signed.returncode == 0 else "No RPM signature: rpmsign failed")
     # A checksum and a detached signature go beside the package, so that a download can be checked before it is
     # installed; the signature needs the maintainer's GPG key and is left out without one.
     package = packages[-1]
