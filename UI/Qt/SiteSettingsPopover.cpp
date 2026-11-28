@@ -11,10 +11,13 @@
 #include <UI/Qt/StringUtils.h>
 #include <UI/Qt/Theme.h>
 
+#include <QDateTime>
 #include <QFrame>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QLocale>
 #include <QMenu>
 #include <QPushButton>
 #include <QScrollArea>
@@ -29,11 +32,25 @@ namespace Ladybird {
 static constexpr int POPOVER_WIDTH = 344;
 static constexpr int ROW_HEIGHT = 36;
 static constexpr int BLOCKED_RESOURCE_ROW_HEIGHT = 26;
+static constexpr int CERTIFICATE_ROW_HEIGHT = 44;
 static constexpr int BLOCKED_RESOURCES_VISIBLE_ROWS = 10;
 static constexpr size_t BLOCKED_RESOURCES_WITHOUT_FILTER = 8;
 // NB: The heading of a page without a site leaves its text the card's width less the card's border, the page's and the
 //     heading's side margins, and the favicon and the space after it.
 static constexpr int NO_SITE_TITLE_WIDTH = POPOVER_WIDTH - 2 * 1 - 2 * 6 - 2 * 10 - 28 - 10;
+
+// A group of rows on a softly filled, rounded card, which sets the popover's sections apart without lines.
+static QFrame* create_card(QWidget& parent, QVBoxLayout& page_layout)
+{
+    auto* card = new QFrame(&parent);
+    card->setObjectName("LadybirdPopoverCard");
+    auto* card_layout = new QVBoxLayout(card);
+    card_layout->setContentsMargins(0, 4, 0, 4);
+    card_layout->setSpacing(0);
+    page_layout.addSpacing(8);
+    page_layout.addWidget(card);
+    return card;
+}
 
 static void add_separator(QWidget& parent, QVBoxLayout& layout, int top_margin, int bottom_margin)
 {
@@ -158,19 +175,19 @@ SiteSettingsPopover::SiteSettingsPopover(QWidget* parent, WebView::Settings& set
     // The site.
     m_site_page = new QWidget(&card());
     auto* layout = new QVBoxLayout(m_site_page);
-    layout->setContentsMargins(6, 14, 6, 8);
+    layout->setContentsMargins(10, 14, 10, 10);
     layout->setSpacing(0);
 
     auto* heading = new QHBoxLayout;
-    heading->setContentsMargins(10, 0, 10, 0);
-    heading->setSpacing(10);
+    heading->setContentsMargins(4, 0, 4, 0);
+    heading->setSpacing(12);
     m_favicon = new QLabel(m_site_page);
-    m_favicon->setFixedSize(28, 28);
+    m_favicon->setFixedSize(38, 38);
     m_favicon->setAlignment(Qt::AlignCenter);
     m_favicon->setObjectName("LadybirdSiteSettingsFavicon");
     heading->addWidget(m_favicon);
     auto* heading_text = new QVBoxLayout;
-    heading_text->setSpacing(2);
+    heading_text->setSpacing(4);
     m_host_label = new QLabel(m_site_page);
     m_host_label->setObjectName("LadybirdSiteSettingsHost");
     m_host_label->setTextFormat(Qt::PlainText);
@@ -180,22 +197,25 @@ SiteSettingsPopover::SiteSettingsPopover(QWidget* parent, WebView::Settings& set
     m_security_label->setTextFormat(Qt::PlainText);
     // NB: What the user decided about the site makes the line long, so it goes on to a second one.
     m_security_label->setWordWrap(true);
-    heading_text->addWidget(m_security_label);
+    m_security_label->setMinimumHeight(18);
+    // NB: The state of the connection reads as a small pill, green when it is secure.
+    auto* security_row = new QHBoxLayout;
+    security_row->setContentsMargins(0, 0, 0, 0);
+    security_row->addWidget(m_security_label);
+    security_row->addStretch(1);
+    heading_text->addLayout(security_row);
     heading->addLayout(heading_text, 1);
     layout->addLayout(heading);
-
-    add_separator(*m_site_page, *layout, 12, 6);
+    layout->addSpacing(6);
 
     // How the connection to the site is secured: the certificate of a secure one, which leads on to its details, and
     // whether the user trusts a site that nothing else vouches for.
-    m_security_section = new QWidget(m_site_page);
-    auto* security_layout = new QVBoxLayout(m_security_section);
-    security_layout->setContentsMargins(0, 0, 0, 0);
-    security_layout->setSpacing(0);
+    m_security_section = create_card(*m_site_page, *layout);
+    auto* security_layout = static_cast<QVBoxLayout*>(m_security_section->layout());
 
     m_certificate_row = new QPushButton(m_security_section);
     m_certificate_row->setObjectName("LadybirdPopoverRow");
-    m_certificate_row->setFixedHeight(ROW_HEIGHT);
+    m_certificate_row->setFixedHeight(CERTIFICATE_ROW_HEIGHT);
     m_certificate_row->setAttribute(Qt::WA_LayoutUsesWidgetRect);
     auto* certificate_row_layout = new QHBoxLayout(m_certificate_row);
     certificate_row_layout->setContentsMargins(10, 0, 10, 0);
@@ -203,9 +223,17 @@ SiteSettingsPopover::SiteSettingsPopover(QWidget* parent, WebView::Settings& set
     m_certificate_icon = create_icon(*m_certificate_row);
     m_certificate_icon->setAttribute(Qt::WA_TransparentForMouseEvents);
     certificate_row_layout->addWidget(m_certificate_icon);
+    auto* certificate_text = new QVBoxLayout;
+    certificate_text->setSpacing(1);
     m_certificate_label = new QLabel(m_certificate_row);
     m_certificate_label->setAttribute(Qt::WA_TransparentForMouseEvents);
-    certificate_row_layout->addWidget(m_certificate_label, 1);
+    certificate_text->addWidget(m_certificate_label);
+    // Who vouches for the site, and until when.
+    m_certificate_detail = new QLabel(m_certificate_row);
+    m_certificate_detail->setObjectName("LadybirdSiteSettingsDetail");
+    m_certificate_detail->setAttribute(Qt::WA_TransparentForMouseEvents);
+    certificate_text->addWidget(m_certificate_detail);
+    certificate_row_layout->addLayout(certificate_text, 1);
     m_certificate_chevron = new QLabel(m_certificate_row);
     m_certificate_chevron->setFixedSize(12, 12);
     m_certificate_chevron->setAttribute(Qt::WA_TransparentForMouseEvents);
@@ -238,15 +266,19 @@ SiteSettingsPopover::SiteSettingsPopover(QWidget* parent, WebView::Settings& set
     trust_row_layout->addWidget(m_trust_switch);
     security_layout->addWidget(m_trust_row);
 
-    add_separator(*m_security_section, *security_layout, 6, 6);
-    layout->addWidget(m_security_section);
+    // Protection: whether content blocking is on for the site, and what it blocked on the page.
+    auto* protection_card = create_card(*m_site_page, *layout);
+    auto* protection_layout = static_cast<QVBoxLayout*>(protection_card->layout());
 
-    // The permissions the user decided for the site, or the page asked for. The rows are made for each site shown.
-    m_permission_rows = new QWidget(m_site_page);
+    // The site's settings: the permissions the user decided for the site, or the page asked for, which are made for
+    // each site shown, autoplay and the dark mode.
+    auto* settings_card = create_card(*m_site_page, *layout);
+    auto* settings_layout = static_cast<QVBoxLayout*>(settings_card->layout());
+    m_permission_rows = new QWidget(settings_card);
     auto* permission_rows_layout = new QVBoxLayout(m_permission_rows);
     permission_rows_layout->setContentsMargins(0, 0, 0, 0);
     permission_rows_layout->setSpacing(0);
-    layout->addWidget(m_permission_rows);
+    settings_layout->addWidget(m_permission_rows);
 
     // Whether media may play on its own.
     auto* autoplay_row = new QHBoxLayout;
@@ -283,9 +315,7 @@ SiteSettingsPopover::SiteSettingsPopover(QWidget* parent, WebView::Settings& set
         update_autoplay();
     });
     autoplay_row->addWidget(m_autoplay_button);
-    layout->addLayout(autoplay_row);
-
-    add_separator(*m_site_page, *layout, 6, 6);
+    settings_layout->addLayout(autoplay_row);
 
     // Whether pages on the site are darkened, overriding the default for every site.
     auto* force_dark_row = new QHBoxLayout;
@@ -303,7 +333,7 @@ SiteSettingsPopover::SiteSettingsPopover(QWidget* parent, WebView::Settings& set
             m_settings.set_force_dark_for_host(m_host, enabled);
     });
     force_dark_row->addWidget(m_force_dark_switch);
-    layout->addLayout(force_dark_row);
+    settings_layout->addLayout(force_dark_row);
 
     // Whether content blocking is on for the site, and what it blocked on the page.
     auto* blocking_row = new QHBoxLayout;
@@ -321,7 +351,7 @@ SiteSettingsPopover::SiteSettingsPopover(QWidget* parent, WebView::Settings& set
             on_content_blocking_toggle(enabled);
     });
     blocking_row->addWidget(m_content_blocking_switch);
-    layout->addLayout(blocking_row);
+    protection_layout->addLayout(blocking_row);
 
     m_blocked_row = new QPushButton(m_site_page);
     m_blocked_row->setObjectName("LadybirdPopoverRow");
@@ -337,7 +367,9 @@ SiteSettingsPopover::SiteSettingsPopover(QWidget* parent, WebView::Settings& set
     blocked_label->setAttribute(Qt::WA_TransparentForMouseEvents);
     blocked_row_layout->addWidget(blocked_label, 1);
     m_blocked_count = new QLabel(m_blocked_row);
-    m_blocked_count->setObjectName("LadybirdSiteSettingsDetail");
+    m_blocked_count->setObjectName("LadybirdPopoverBadge");
+    m_blocked_count->setFixedHeight(18);
+    m_blocked_count->setAlignment(Qt::AlignCenter);
     m_blocked_count->setAttribute(Qt::WA_TransparentForMouseEvents);
     blocked_row_layout->addWidget(m_blocked_count);
     m_blocked_row_chevron = new QLabel(m_blocked_row);
@@ -345,24 +377,22 @@ SiteSettingsPopover::SiteSettingsPopover(QWidget* parent, WebView::Settings& set
     m_blocked_row_chevron->setAttribute(Qt::WA_TransparentForMouseEvents);
     blocked_row_layout->addWidget(m_blocked_row_chevron);
     QObject::connect(m_blocked_row, &QPushButton::clicked, this, [this] { show_blocked_resources(true); });
-    layout->addWidget(m_blocked_row);
+    protection_layout->addWidget(m_blocked_row);
 
-    add_separator(*m_site_page, *layout, 6, 2);
-
-    // NB: The links are stacked, as their German names don't fit side by side into the popover's width.
-    auto* links = new QVBoxLayout;
-    links->setContentsMargins(4, 0, 4, 0);
-    links->setSpacing(0);
+    // The actions for the site, as soft tiles two by two.
+    auto* links = new QGridLayout;
+    links->setContentsMargins(0, 0, 0, 0);
+    links->setSpacing(6);
+    int link_count = 0;
     auto add_link_row = [&](QPushButton& link) {
-        auto* row = new QHBoxLayout;
-        row->setContentsMargins(0, 0, 0, 0);
-        row->addWidget(&link);
-        row->addStretch(1);
-        links->addLayout(row);
+        link.setObjectName("LadybirdPopoverAction");
+        link.setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        links->addWidget(&link, link_count / 2, link_count % 2);
+        ++link_count;
     };
 
     // What the site stored, cookies included, is deleted for all of its pages, after the user confirms it.
-    m_delete_site_data_link = create_link(*m_site_page, "Website-Daten löschen…");
+    m_delete_site_data_link = create_link(*m_site_page, "Daten löschen…");
     m_delete_site_data_link->setAccessibleName("Cookies und gespeicherte Daten dieser Website löschen");
     QObject::connect(m_delete_site_data_link, &QPushButton::clicked, this, [this] {
         close();
@@ -372,7 +402,7 @@ SiteSettingsPopover::SiteSettingsPopover(QWidget* parent, WebView::Settings& set
     add_link_row(*m_delete_site_data_link);
 
     // A page that tries to steal passwords or payment data can be reported, which blocks it on this device at once.
-    m_report_phishing_link = create_link(*m_site_page, "Als Phishing melden…");
+    m_report_phishing_link = create_link(*m_site_page, "Phishing melden…");
     m_report_phishing_link->setAccessibleName("Diese Website als Phishing melden und sperren");
     QObject::connect(m_report_phishing_link, &QPushButton::clicked, this, [this] {
         close();
@@ -382,7 +412,9 @@ SiteSettingsPopover::SiteSettingsPopover(QWidget* parent, WebView::Settings& set
     add_link_row(*m_report_phishing_link);
 
     // What can be set for the site is reset to the defaults.
-    m_reset_permissions_link = create_link(*m_site_page, "Berechtigungen zurücksetzen");
+    m_reset_permissions_link = create_link(*m_site_page, "Zurücksetzen");
+    m_reset_permissions_link->setAccessibleName("Berechtigungen zurücksetzen");
+    m_reset_permissions_link->setToolTip("Berechtigungen und Einstellungen dieser Website zurücksetzen");
     QObject::connect(m_reset_permissions_link, &QPushButton::clicked, this, [this] {
         m_settings.remove_autoplay_site_filter(m_origin);
         if (!m_is_private)
@@ -392,13 +424,15 @@ SiteSettingsPopover::SiteSettingsPopover(QWidget* parent, WebView::Settings& set
             on_reset_permissions();
     });
     add_link_row(*m_reset_permissions_link);
-    auto* site_settings_link = create_link(*m_site_page, "Alle Website-Einstellungen");
+    auto* site_settings_link = create_link(*m_site_page, "Einstellungen");
+    site_settings_link->setAccessibleName("Website-Einstellungen");
     QObject::connect(site_settings_link, &QPushButton::clicked, this, [this] {
         close();
         if (on_open_all_site_settings)
             on_open_all_site_settings();
     });
     add_link_row(*site_settings_link);
+    layout->addSpacing(10);
     layout->addLayout(links);
     pages->addWidget(m_site_page);
 
@@ -866,6 +900,14 @@ void SiteSettingsPopover::update_security()
     // NB: A page loaded from the cache after the browser started again comes without the certificate.
     m_certificate_row->setVisible(m_is_secure && m_certificate.has_value());
     m_certificate_label->setText(accepted_certificate ? QStringLiteral("Zertifikat von dir akzeptiert") : QStringLiteral("Zertifikat ist gültig"));
+    if (m_certificate.has_value()) {
+        auto const& certificate = *m_certificate;
+        auto issuer = !certificate.issuer_organization.is_empty() ? certificate.issuer_organization : certificate.issuer_common_name;
+        auto valid_until = QLocale(QLocale::German).toString(QDateTime::fromSecsSinceEpoch(certificate.not_after).date(), QLocale::ShortFormat);
+        m_certificate_detail->setText(issuer.is_empty()
+                ? QStringLiteral("gültig bis %1").arg(valid_until)
+                : QStringLiteral("%1 · gültig bis %2").arg(QString::fromUtf8(issuer.characters(), issuer.length()), valid_until));
+    }
     m_certificate_row->setAccessibleName(QStringLiteral("Zertifikat anzeigen"));
 
     // A private window keeps nothing after it closes, so it marks nothing for good.

@@ -14,9 +14,11 @@
 #include <LibURL/Parser.h>
 #include <LibWebCommon/WebView/Utilities.h>
 #include <LibWebView/Settings.h>
+#include <UI/Qt/ChromeStyle.h>
 #include <UI/Qt/SiteSettingsPopover.h>
 
 #include <QCheckBox>
+#include <QApplication>
 #include <QCoreApplication>
 #include <QMenu>
 #include <QLineEdit>
@@ -60,7 +62,7 @@ static QCheckBox& force_dark_switch(Ladybird::SiteSettingsPopover& popover)
 static QPushButton& reset_button(Ladybird::SiteSettingsPopover& popover)
 {
     for (auto* widget : popover.findChildren<QPushButton*>()) {
-        if (widget->text() == "Berechtigungen zurücksetzen")
+        if (widget->accessibleName() == "Berechtigungen zurücksetzen")
             return *widget;
     }
     VERIFY_NOT_REACHED();
@@ -173,7 +175,7 @@ TEST_CASE(canceling_autoplay_does_not_reset_force_dark)
     EXPECT(force_dark_switch(popover).isChecked());
 }
 
-TEST_CASE(links_are_shown_in_full)
+TEST_CASE(actions_are_shown_in_full)
 {
     remove_settings();
     ScopeGuard cleanup { remove_settings };
@@ -183,27 +185,16 @@ TEST_CASE(links_are_shown_in_full)
     popover.show();
     QCoreApplication::processEvents();
 
-    QPushButton* delete_site_data = nullptr;
-    for (auto* link : popover.findChildren<QPushButton*>("LadybirdPopoverLink")) {
-        if (link->text() == QStringLiteral("Website-Daten löschen…"))
-            delete_site_data = link;
+    // The actions of the site's page, as tiles two by two, each wide enough for its text.
+    auto actions = popover.findChildren<QPushButton*>("LadybirdPopoverAction");
+    // NB: Delete site data, report phishing, reset permissions and the site's settings.
+    EXPECT_EQ(actions.size(), 4);
+    for (auto* action : actions) {
+        // NB: An action narrower than it asks to be has its text cut off.
+        EXPECT(action->width() >= action->sizeHint().width());
     }
-    VERIFY(delete_site_data);
-
-    // The links of the site's page, each given the width its text needs, and each on a row of its own.
-    Vector<QPushButton*> links;
-    for (auto* link : popover.findChildren<QPushButton*>("LadybirdPopoverLink")) {
-        if (link->parentWidget() == delete_site_data->parentWidget())
-            links.append(link);
-    }
-    // NB: Delete site data, report phishing, reset permissions and all site settings.
-    EXPECT_EQ(links.size(), 4uz);
-    for (size_t i = 0; i < links.size(); ++i) {
-        // NB: A link narrower than it asks to be has its text cut off at both ends.
-        EXPECT(links[i]->width() >= links[i]->sizeHint().width());
-        for (size_t j = i + 1; j < links.size(); ++j)
-            EXPECT(links[i]->y() != links[j]->y());
-    }
+    EXPECT_EQ(actions[0]->y(), actions[1]->y());
+    EXPECT(actions[2]->y() > actions[0]->y());
 }
 
 TEST_CASE(a_long_list_of_blocked_hosts_scrolls_and_can_be_filtered)
@@ -242,4 +233,50 @@ TEST_CASE(a_long_list_of_blocked_hosts_scrolls_and_can_be_filtered)
     }
     // tracker3 and tracker30 to tracker39.
     EXPECT_EQ(visible, 11);
+}
+
+// Pictures of the popover's pages, for reviewing its design, when a directory for them is given.
+TEST_CASE(pictures_of_the_popover)
+{
+    auto directory = getenv("DUMANGO_SCREENSHOT_DIRECTORY");
+    if (!directory)
+        return;
+    Ladybird::ChromeStyle::install_application_style();
+    remove_settings();
+    ScopeGuard cleanup { remove_settings };
+    auto settings = WebView::Settings::create(settings_path());
+    Ladybird::SiteSettingsPopover popover(nullptr, settings);
+    auto site = site_for("www.heise.de"_string);
+    site.content_blocking.site = "heise.de"_string;
+    site.content_blocking.state = WebView::ContentBlockingState::Enabled;
+    for (size_t i = 0; i < 42; ++i)
+        site.content_blocking.blocked_resources.append({ MUST(String::formatted("ads{}.example.net", i)), "script"_string, 1 });
+    site.content_blocking.blocked_request_count = 42;
+    site.certificate = Requests::CertificateSummary {
+        .host = "www.heise.de",
+        .port = 443,
+        .subject_common_name = "www.heise.de",
+        .subject_organization = "",
+        .issuer_common_name = "R11",
+        .issuer_organization = "Let's Encrypt",
+        .not_before = 1793000000,
+        .not_after = 1800776000,
+        .fingerprint = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        .names = { "www.heise.de", "heise.de" },
+        .trusted_by_exception = false,
+    };
+    popover.set_site(move(site));
+    popover.update_chrome_style(QApplication::palette());
+    popover.show();
+    QCoreApplication::processEvents();
+    QCoreApplication::processEvents();
+    popover.grab().save(QString::fromUtf8(ByteString::formatted("{}/site-popover.png", directory).characters()));
+    for (auto* button : popover.findChildren<QPushButton*>()) {
+        if (button->accessibleName() == "Auf dieser Seite blockiert") {
+            button->click();
+            break;
+        }
+    }
+    QCoreApplication::processEvents();
+    popover.grab().save(QString::fromUtf8(ByteString::formatted("{}/blocked-popover.png", directory).characters()));
 }

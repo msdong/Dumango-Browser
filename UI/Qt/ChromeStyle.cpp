@@ -1699,6 +1699,19 @@ QPushButton#ScreenshotViewerCloseButton:pressed {
 QString site_settings_popover_style_sheet(QPalette const&)
 {
     auto const& panel = Theme::panel();
+    auto const& chrome = Theme::chrome();
+    // NB: The cards, the badges and the pill of a secure connection are tinted softly, so they read in either theme.
+    auto accent = Theme::accent();
+    auto mix = [](QColor const& color, QColor const& base, qreal amount) {
+        return QColor::fromRgbF(base.redF() + (color.redF() - base.redF()) * amount, base.greenF() + (color.greenF() - base.greenF()) * amount,
+            base.blueF() + (color.blueF() - base.blueF()) * amount);
+    };
+    auto card = mix(panel.text, panel.surface, Theme::is_dark() ? 0.07 : 0.04);
+    auto accent_tint = mix(accent, panel.surface, Theme::is_dark() ? 0.28 : 0.14);
+    auto accent_ink = Theme::is_dark() ? mix(accent, QColor(Qt::white), 0.75) : mix(accent, QColor(Qt::black), 0.85);
+    QColor const green { 30, 150, 90 };
+    auto secure_fill = mix(green, panel.surface, Theme::is_dark() ? 0.28 : 0.14);
+    auto secure_ink = Theme::is_dark() ? mix(green, QColor(Qt::white), 0.7) : mix(green, QColor(Qt::black), 0.8);
     return qformatted(R"(
 QFrame#LadybirdSiteSettingsPopover {{
     color: {0};
@@ -1712,8 +1725,48 @@ QFrame#LadybirdSiteSettingsPopover QLabel {{
     background: transparent;
 }}
 
-QLabel#LadybirdSiteSettingsFavicon {{
+QFrame#LadybirdSiteSettingsPopover QLabel#LadybirdSiteSettingsFavicon {{
     border: 0;
+    border-radius: 10px;
+    background: {8};
+}}
+
+QFrame#LadybirdPopoverCard {{
+    background: {9};
+    border: 0;
+    border-radius: 10px;
+}}
+
+QFrame#LadybirdSiteSettingsPopover QLabel#LadybirdPopoverBadge {{
+    color: {10};
+    background: {8};
+    border: 0;
+    border-radius: 9px;
+    padding: 1px 8px;
+    font-size: 11px;
+    font-weight: 600;
+}}
+
+QPushButton#LadybirdPopoverAction {{
+    color: {0};
+    background: {9};
+    border: 0;
+    border-radius: 8px;
+    padding: 7px 8px;
+    font-size: 12px;
+    font-weight: 500;
+}}
+
+QPushButton#LadybirdPopoverAction:hover {{
+    background: {6};
+}}
+
+QPushButton#LadybirdPopoverAction:pressed {{
+    background: {7};
+}}
+
+QPushButton#LadybirdPopoverAction:disabled {{
+    color: {3};
 }}
 
 QLabel#LadybirdSiteSettingsHost {{
@@ -1727,11 +1780,17 @@ QFrame#LadybirdSiteSettingsPopover QLabel#LadybirdSiteSettingsDetail {{
 
 QFrame#LadybirdSiteSettingsPopover QLabel#LadybirdSiteSettingsSecurity {{
     color: {5};
-    font-size: 12px;
+    background: {11};
+    border: 0;
+    border-radius: 9px;
+    padding: 1px 8px;
+    font-size: 11px;
+    font-weight: 600;
 }}
 
 QFrame#LadybirdSiteSettingsPopover QLabel#LadybirdSiteSettingsSecurity[secure="true"] {{
-    color: {3};
+    color: {13};
+    background: {12};
 }}
 
 QFrame#LadybirdPopoverSeparator {{
@@ -1796,7 +1855,9 @@ QToolButton#LadybirdPopoverIconButton {{
 }}
 )",
         style_sheet_color(panel.text), style_sheet_color(panel.surface), style_sheet_color(over(panel.edge, panel.surface)), style_sheet_color(panel.muted),
-        style_sheet_color(panel.separator), style_sheet_color(panel.warning), style_sheet_color(panel.control), style_sheet_color(panel.pressed));
+        style_sheet_color(panel.separator), style_sheet_color(panel.warning), style_sheet_color(panel.control), style_sheet_color(panel.pressed),
+        style_sheet_color(accent_tint), style_sheet_color(card), style_sheet_color(accent_ink), style_sheet_color(chrome.warning_fill),
+        style_sheet_color(secure_fill), style_sheet_color(secure_ink));
 }
 
 QString feedback_popover_style_sheet(QPalette const&)

@@ -13,6 +13,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - Saved passwords come from the CSV file every browser exports them to; the page says where each browser offers that,
   and to delete the file afterwards. Sign-ins the browser has saved already stay as they are.
 
+### Site information
+- The popover of the address bar is laid out anew: the site with its favicon on a tinted tile and the state of the
+  connection as a small pill (green when it is secure), then soft cards for the connection (the certificate with its
+  issuer and how long it is valid), the protection (the content blocker, with what it blocked as a badge) and the
+  site's settings, and the actions as tiles two by two.
+
 ### Fixes
 - **Packages open the user's profile again**: the first dumango-browser package was a development build, which opens
   a profile of its own ("developer"), so bookmarks and settings seemed gone, though nothing was lost. Builds are

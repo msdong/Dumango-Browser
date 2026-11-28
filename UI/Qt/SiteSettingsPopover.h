@@ -19,6 +19,7 @@
 #include <UI/Qt/Icon.h>
 #include <UI/Qt/Popover.h>
 
+class QFrame;
 class QLabel;
 class QLineEdit;
 class QPushButton;
@@ -115,10 +116,11 @@ private:
     // The site as host:port, which a mark of trust or a certificate trusted for good is kept for.
     String m_site_key;
     Optional<Requests::CertificateSummary> m_certificate;
-    QWidget* m_security_section { nullptr };
+    QFrame* m_security_section { nullptr };
     QPushButton* m_certificate_row { nullptr };
     QLabel* m_certificate_icon { nullptr };
     QLabel* m_certificate_label { nullptr };
+    QLabel* m_certificate_detail { nullptr };
     QLabel* m_certificate_chevron { nullptr };
     QWidget* m_trust_row { nullptr };
     QLabel* m_trust_icon { nullptr };
