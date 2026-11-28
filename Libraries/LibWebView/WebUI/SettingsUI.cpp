@@ -26,6 +26,7 @@
 #include <LibWebView/PermissionManager.h>
 #include <LibWebView/SearchEngine.h>
 #include <LibWebView/WebContentClient.h>
+#include <LibWebView/NewTabServices.h>
 #include <LibWebView/WebUI/SettingsUI.h>
 
 namespace WebView {
@@ -115,6 +116,50 @@ void SettingsUI::register_interfaces()
             }
         }
         load_new_tab();
+    });
+    // The new tab page asks for the logos of its favorites and for the weather; the answers come back one by one.
+    register_interface("loadNewTabIcons"sv, [this](auto const& data) {
+        if (!data.is_array())
+            return;
+        data.as_array().for_each([&](JsonValue const& value) {
+            if (!value.is_string())
+                return;
+            auto url = URL::Parser::basic_parse(value.as_string());
+            if (!url.has_value())
+                return;
+            NewTabServices::fetch_site_icon(*url, [self = NonnullRefPtr { *this }, site = value.as_string()](Optional<String> data_url) {
+                if (!data_url.has_value())
+                    return;
+                JsonObject icon;
+                icon.set("url"sv, site);
+                icon.set("icon"sv, *data_url);
+                self->async_send_message("newTabIcon"sv, move(icon));
+            });
+        });
+    });
+    register_interface("searchWeatherPlaces"sv, [this](auto const& data) {
+        if (!data.is_string())
+            return;
+        NewTabServices::search_places(data.as_string(), [self = NonnullRefPtr { *this }](JsonArray places) {
+            self->async_send_message("weatherPlaces"sv, move(places));
+        });
+    });
+    register_interface("loadWeather"sv, [this](auto const& data) {
+        if (!data.is_object())
+            return;
+        auto latitude = data.as_object().get_double_with_precision_loss("latitude"sv);
+        auto longitude = data.as_object().get_double_with_precision_loss("longitude"sv);
+        if (!latitude.has_value() || !longitude.has_value())
+            return;
+        NewTabServices::fetch_weather(*latitude, *longitude, [self = NonnullRefPtr { *this }](Optional<JsonObject> weather) {
+            if (weather.has_value()) {
+                self->async_send_message("weather"sv, move(*weather));
+            } else {
+                JsonObject failure;
+                failure.set("error"sv, true);
+                self->async_send_message("weather"sv, move(failure));
+            }
+        });
     });
     register_interface("removeNewTabFavorite"sv, [this](auto const& data) {
         if (data.is_string())

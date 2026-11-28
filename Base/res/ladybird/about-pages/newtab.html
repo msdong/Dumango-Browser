@@ -281,6 +281,166 @@
                 opacity: 0.7;
             }
 
+            .tile .square img {
+                width: 40px;
+                height: 40px;
+                object-fit: contain;
+                border-radius: 8px;
+            }
+
+            footer {
+                justify-content: space-between;
+                gap: 16px;
+            }
+
+            #weather {
+                position: relative;
+                margin-left: auto;
+                padding: 14px 16px;
+                min-width: 250px;
+            }
+
+            #weather .row {
+                display: flex;
+                align-items: center;
+                gap: 12px;
+            }
+
+            #weather-icon {
+                width: 52px;
+                height: 52px;
+                flex: none;
+                filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.18));
+            }
+
+            #weather-temperature {
+                font-size: 34px;
+                font-weight: 300;
+                line-height: 1;
+                font-variant-numeric: tabular-nums;
+            }
+
+            #weather-description {
+                margin-top: 3px;
+                opacity: 0.9;
+            }
+
+            #weather .details {
+                margin-top: 10px;
+                display: flex;
+                gap: 12px;
+                font-size: 12px;
+                opacity: 0.8;
+                font-variant-numeric: tabular-nums;
+            }
+
+            #weather .place {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                margin-bottom: 8px;
+                font-size: 12px;
+                font-weight: 600;
+                letter-spacing: 0.4px;
+            }
+
+            #weather .actions {
+                display: flex;
+                gap: 2px;
+            }
+
+            #weather .icon-button {
+                width: 26px;
+                height: 26px;
+                display: grid;
+                place-items: center;
+                padding: 0;
+                border: 0;
+                border-radius: 7px;
+                background: none;
+                color: #ffffff;
+                opacity: 0.85;
+                cursor: pointer;
+            }
+
+            #weather .icon-button:hover,
+            #weather .icon-button:focus-visible {
+                opacity: 1;
+                background: rgba(255, 255, 255, 0.2);
+            }
+
+            #weather-refresh.spinning svg {
+                animation: spin 0.9s linear infinite;
+            }
+
+            @keyframes spin {
+                to {
+                    transform: rotate(360deg);
+                }
+            }
+
+            #weather-status {
+                font-size: 12px;
+                opacity: 0.85;
+            }
+
+            #weather-picker {
+                position: absolute;
+                right: 0;
+                bottom: calc(100% + 8px);
+                width: 280px;
+                padding: 12px;
+                color: var(--text);
+                background: var(--surface);
+                border: 1px solid var(--edge);
+                border-radius: 12px;
+                box-shadow: var(--popover-shadow);
+                z-index: 2;
+            }
+
+            #weather-picker input {
+                width: 100%;
+                box-sizing: border-box;
+                padding: 7px 10px;
+                border: 1px solid var(--edge);
+                border-radius: 8px;
+                font: inherit;
+                color: inherit;
+                background: transparent;
+            }
+
+            #weather-places {
+                list-style: none;
+                margin: 8px 0 0;
+                padding: 0;
+                max-height: 220px;
+                overflow-y: auto;
+            }
+
+            #weather-places button {
+                width: 100%;
+                text-align: left;
+                padding: 7px 8px;
+                border: 0;
+                border-radius: 7px;
+                background: none;
+                color: inherit;
+                font: inherit;
+                cursor: pointer;
+            }
+
+            #weather-places button:hover,
+            #weather-places button:focus-visible {
+                background: color-mix(in srgb, currentColor 10%, transparent);
+            }
+
+            #weather-places .region {
+                display: block;
+                font-size: 11px;
+                opacity: 0.7;
+            }
+
             [hidden] {
                 display: none !important;
             }
@@ -305,6 +465,7 @@
                     <label><input type="checkbox" data-part="favorites" checked />Favoriten</label>
                     <label><input type="checkbox" data-part="search-form" checked />Suchfeld</label>
                     <label><input type="checkbox" data-part="stats" checked />Statistiken</label>
+                    <label><input type="checkbox" data-part="weather" checked />Wetter</label>
                 </div>
             </div>
         </header>
@@ -328,6 +489,38 @@
                     <div><div id="stat-time" class="value">0</div><div class="label">Zeit gespart</div></div>
                 </div>
                 <div class="hint">Bandbreite und Zeit sind geschätzt: etwa 25 kB und 50 ms je blockierter Anfrage.</div>
+            </section>
+            <section id="weather" class="glass" aria-label="Wetter">
+                <div class="place">
+                    <span id="weather-place">WETTER</span>
+                    <span class="actions">
+                        <button id="weather-refresh" class="icon-button" type="button" title="Wetter aktualisieren" aria-label="Wetter aktualisieren">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M20 11a8 8 0 1 0-2.3 5.7" />
+                                <path d="M20 4v7h-7" />
+                            </svg>
+                        </button>
+                        <button id="weather-change" class="icon-button" type="button" title="Stadt wählen" aria-label="Stadt wählen">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0C18.5 15.4 12 21 12 21z" />
+                                <circle cx="12" cy="10" r="2.3" />
+                            </svg>
+                        </button>
+                    </span>
+                </div>
+                <div id="weather-body" class="row" hidden>
+                    <svg id="weather-icon" viewBox="0 0 64 64" aria-hidden="true"></svg>
+                    <div>
+                        <div id="weather-temperature"></div>
+                        <div id="weather-description"></div>
+                    </div>
+                </div>
+                <div id="weather-details" class="details" hidden></div>
+                <div id="weather-status">Wähle eine Stadt, um das Wetter zu sehen.</div>
+                <div id="weather-picker" hidden>
+                    <input id="weather-search" type="search" placeholder="Stadt suchen" aria-label="Stadt suchen" autocomplete="off" spellcheck="false" />
+                    <ul id="weather-places"></ul>
+                </div>
             </section>
         </footer>
         <script>
@@ -384,8 +577,30 @@
             const favorites = document.getElementById("favorites");
             const addForm = document.getElementById("add-form");
 
+            // The logos are fetched afresh from the sites each time the page opens; the last ones show until then.
+            let iconCache = {};
+            try {
+                iconCache = JSON.parse(localStorage.getItem("newtab-icons") ?? "{}");
+            } catch {}
+
+            function showIcon(square, favorite, icon) {
+                square.replaceChildren();
+                if (icon) {
+                    const image = document.createElement("img");
+                    image.alt = "";
+                    image.src = icon;
+                    image.addEventListener("error", () => showIcon(square, favorite, null));
+                    square.appendChild(image);
+                } else {
+                    square.textContent = favorite.title.replace(/^www\./, "").charAt(0);
+                }
+            }
+
             function renderFavorites(list) {
                 favorites.replaceChildren();
+                const known = new Set(list.map(favorite => favorite.url));
+                for (const url of Object.keys(iconCache)) if (!known.has(url)) delete iconCache[url];
+                if (list.length) ladybird.sendMessage("loadNewTabIcons", list.map(favorite => favorite.url));
                 for (const favorite of list) {
                     const tile = document.createElement("a");
                     tile.className = "tile";
@@ -393,7 +608,9 @@
                     tile.title = favorite.url;
                     const square = document.createElement("span");
                     square.className = "square glass";
-                    square.textContent = favorite.title.replace(/^www\./, "").charAt(0);
+                    square.dataset.url = favorite.url;
+                    square.dataset.title = favorite.title;
+                    showIcon(square, favorite, iconCache[favorite.url]);
                     const name = document.createElement("span");
                     name.className = "name";
                     name.textContent = favorite.title;
@@ -454,13 +671,209 @@
                     renderFavorites(data.favorites);
                     renderStats(data.blocked);
                     if (data.engine) search.placeholder = `Mit ${data.engine} suchen`;
+                } else if (name === "newTabIcon") {
+                    iconCache[data.url] = data.icon;
+                    try {
+                        localStorage.setItem("newtab-icons", JSON.stringify(iconCache));
+                    } catch {}
+                    for (const square of favorites.querySelectorAll(".square[data-url]")) {
+                        if (square.dataset.url === data.url) showIcon(square, { title: square.dataset.title, url: data.url }, data.icon);
+                    }
+                } else if (name === "weather") {
+                    showWeather(data);
+                } else if (name === "weatherPlaces") {
+                    showPlaces(data);
                 } else if (name === "newTabSearch") {
                     if (data.url) location.href = data.url;
                     else location.href = "about:settings#search";
                 }
             });
 
-            document.addEventListener("WebUILoaded", () => ladybird.sendMessage("loadNewTab"));
+            // The weather of the place the user chose comes from Open-Meteo, free and without an account; nothing is
+            // asked for before a place is chosen.
+            const WEATHER = {
+                0: ["Klar", "clear"],
+                1: ["Überwiegend klar", "mostly-clear"],
+                2: ["Teilweise bewölkt", "partly-cloudy"],
+                3: ["Bedeckt", "cloudy"],
+                45: ["Nebel", "fog"],
+                48: ["Nebel mit Reif", "fog"],
+                51: ["Leichter Nieselregen", "drizzle"],
+                53: ["Nieselregen", "drizzle"],
+                55: ["Starker Nieselregen", "drizzle"],
+                56: ["Gefrierender Nieselregen", "sleet"],
+                57: ["Gefrierender Nieselregen", "sleet"],
+                61: ["Leichter Regen", "rain"],
+                63: ["Regen", "rain"],
+                65: ["Starker Regen", "heavy-rain"],
+                66: ["Gefrierender Regen", "sleet"],
+                67: ["Gefrierender Regen", "sleet"],
+                71: ["Leichter Schneefall", "snow"],
+                73: ["Schneefall", "snow"],
+                75: ["Starker Schneefall", "snow"],
+                77: ["Schneegriesel", "snow"],
+                80: ["Regenschauer", "showers"],
+                81: ["Regenschauer", "showers"],
+                82: ["Heftige Regenschauer", "heavy-rain"],
+                85: ["Schneeschauer", "snow"],
+                86: ["Starke Schneeschauer", "snow"],
+                95: ["Gewitter", "thunder"],
+                96: ["Gewitter mit Hagel", "thunder"],
+                99: ["Gewitter mit Hagel", "thunder"],
+            };
+
+            const SUN = '<circle cx="32" cy="30" r="11" fill="#ffc94d"/><g stroke="#ffc94d" stroke-width="3.5" stroke-linecap="round"><path d="M32 8v5M32 47v5M10 30h5M49 30h5M16.5 14.5l3.5 3.5M44 42l3.5 3.5M16.5 45.5l3.5-3.5M44 18l3.5-3.5"/></g>';
+            const MOON = '<path d="M40 12a17 17 0 1 0 12 28 15 15 0 0 1-12-28z" fill="#e8e3ff"/>';
+            const SMALL_SUN = '<circle cx="24" cy="22" r="9" fill="#ffc94d"/><g stroke="#ffc94d" stroke-width="3" stroke-linecap="round"><path d="M24 6v4M8 22h4M12.7 10.7l2.8 2.8M35.3 10.7l-2.8 2.8"/></g>';
+            const SMALL_MOON = '<path d="M28 9a12 12 0 1 0 9 20 11 11 0 0 1-9-20z" fill="#e8e3ff"/>';
+            const CLOUD = (fill = "#ffffff", opacity = 0.95) =>
+                `<path d="M20 50h26a10 10 0 0 0 0-20 14 14 0 0 0-27-3 11.5 11.5 0 0 0 1 23z" fill="${fill}" fill-opacity="${opacity}"/>`;
+            const DROPS = (count, color = "#7cc4ff") =>
+                [22, 32, 42, 27, 37].slice(0, count).map((x, i) => `<path d="M${x} ${54 + (i > 2 ? 4 : 0)}l-2.5 6" stroke="${color}" stroke-width="3" stroke-linecap="round"/>`).join("");
+            const FLAKES = [22, 32, 42].map(x => `<circle cx="${x}" cy="57" r="2.6" fill="#e6f3ff"/>`).join("");
+
+            function weatherIcon(kind, isDay) {
+                const sun = isDay ? SMALL_SUN : SMALL_MOON;
+                switch (kind) {
+                    case "clear":
+                        return isDay ? SUN : MOON;
+                    case "mostly-clear":
+                    case "partly-cloudy":
+                        return sun + CLOUD("#ffffff", kind === "mostly-clear" ? 0.8 : 0.95);
+                    case "cloudy":
+                        return CLOUD("#dfe6f2", 0.95);
+                    case "fog":
+                        return CLOUD("#e3e8f0", 0.85) + '<g stroke="#ffffff" stroke-opacity="0.85" stroke-width="3" stroke-linecap="round"><path d="M14 55h36M20 61h26"/></g>';
+                    case "drizzle":
+                        return CLOUD() + DROPS(3, "#9fd3ff");
+                    case "rain":
+                    case "showers":
+                        return (kind === "showers" ? sun : "") + CLOUD() + DROPS(3);
+                    case "heavy-rain":
+                        return CLOUD("#d2dbe8") + DROPS(5, "#5fb2ff");
+                    case "sleet":
+                        return CLOUD() + DROPS(2, "#9fd3ff") + '<circle cx="42" cy="57" r="2.6" fill="#e6f3ff"/>';
+                    case "snow":
+                        return CLOUD() + FLAKES;
+                    case "thunder":
+                        return CLOUD("#c9d2e0") + '<path d="M34 46l-7 11h6l-3 8 10-13h-6l4-6z" fill="#ffd36e"/>';
+                }
+                return CLOUD();
+            }
+
+            const weatherCard = document.getElementById("weather");
+            const weatherPlace = document.getElementById("weather-place");
+            const weatherBody = document.getElementById("weather-body");
+            const weatherDetails = document.getElementById("weather-details");
+            const weatherStatus = document.getElementById("weather-status");
+            const weatherRefresh = document.getElementById("weather-refresh");
+            const weatherPicker = document.getElementById("weather-picker");
+            const weatherSearch = document.getElementById("weather-search");
+            const weatherPlaces = document.getElementById("weather-places");
+            const temperatureFormatter = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 0 });
+
+            function loadWeatherPlace() {
+                try {
+                    return JSON.parse(localStorage.getItem("newtab-weather-place") ?? "null");
+                } catch {
+                    return null;
+                }
+            }
+            let weatherLocation = loadWeatherPlace();
+
+            function requestWeather() {
+                if (!weatherLocation) return;
+                weatherRefresh.classList.add("spinning");
+                ladybird.sendMessage("loadWeather", { latitude: weatherLocation.latitude, longitude: weatherLocation.longitude });
+            }
+
+            function showWeather(data) {
+                weatherRefresh.classList.remove("spinning");
+                if (data.error) {
+                    weatherStatus.hidden = false;
+                    weatherStatus.textContent = "Das Wetter ließ sich gerade nicht laden.";
+                    return;
+                }
+                const [description, kind] = WEATHER[data.weather_code] ?? ["Wetter", "cloudy"];
+                document.getElementById("weather-icon").innerHTML = weatherIcon(kind, data.is_day !== 0);
+                document.getElementById("weather-temperature").textContent = `${temperatureFormatter.format(data.temperature_2m)} °C`;
+                document.getElementById("weather-description").textContent = description;
+                const details = [];
+                if (data.temperature_2m_max !== undefined)
+                    details.push(`↑ ${temperatureFormatter.format(data.temperature_2m_max)}°  ↓ ${temperatureFormatter.format(data.temperature_2m_min)}°`);
+                if (data.apparent_temperature !== undefined) details.push(`Gefühlt ${temperatureFormatter.format(data.apparent_temperature)}°`);
+                if (data.wind_speed_10m !== undefined) details.push(`Wind ${temperatureFormatter.format(data.wind_speed_10m)} km/h`);
+                weatherDetails.textContent = details.join(" · ");
+                weatherBody.hidden = false;
+                weatherDetails.hidden = false;
+                weatherStatus.hidden = false;
+                weatherStatus.textContent = `Aktualisiert ${new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}`;
+            }
+
+            function showPlace() {
+                weatherPlace.textContent = weatherLocation ? weatherLocation.name.toUpperCase() : "WETTER";
+                weatherRefresh.hidden = !weatherLocation;
+                if (!weatherLocation) {
+                    weatherBody.hidden = true;
+                    weatherDetails.hidden = true;
+                    weatherStatus.textContent = "Wähle eine Stadt, um das Wetter zu sehen.";
+                }
+            }
+
+            function showPlaces(places) {
+                weatherPlaces.replaceChildren();
+                if (!places.length && weatherSearch.value.trim().length >= 2) {
+                    const empty = document.createElement("li");
+                    empty.textContent = "Keine Stadt gefunden.";
+                    empty.style.padding = "7px 8px";
+                    empty.style.opacity = "0.7";
+                    weatherPlaces.appendChild(empty);
+                }
+                for (const place of places) {
+                    const item = document.createElement("li");
+                    const button = document.createElement("button");
+                    button.type = "button";
+                    button.textContent = place.name;
+                    const region = document.createElement("span");
+                    region.className = "region";
+                    region.textContent = [place.region, place.country].filter(Boolean).join(", ");
+                    button.appendChild(region);
+                    button.addEventListener("click", () => {
+                        weatherLocation = { name: place.name, latitude: place.latitude, longitude: place.longitude };
+                        try {
+                            localStorage.setItem("newtab-weather-place", JSON.stringify(weatherLocation));
+                        } catch {}
+                        weatherPicker.hidden = true;
+                        showPlace();
+                        weatherStatus.textContent = "Wetter wird geladen …";
+                        requestWeather();
+                    });
+                    item.appendChild(button);
+                    weatherPlaces.appendChild(item);
+                }
+            }
+
+            let searchTimer = null;
+            weatherSearch.addEventListener("input", () => {
+                clearTimeout(searchTimer);
+                searchTimer = setTimeout(() => ladybird.sendMessage("searchWeatherPlaces", weatherSearch.value), 300);
+            });
+            document.getElementById("weather-change").addEventListener("click", () => {
+                weatherPicker.hidden = !weatherPicker.hidden;
+                if (!weatherPicker.hidden) weatherSearch.focus();
+            });
+            weatherRefresh.addEventListener("click", requestWeather);
+            document.addEventListener("click", event => {
+                if (!weatherPicker.hidden && !weatherCard.contains(event.target)) weatherPicker.hidden = true;
+            });
+            // An open new tab keeps its weather current.
+            setInterval(requestWeather, 30 * 60 * 1000);
+
+            document.addEventListener("WebUILoaded", () => {
+                ladybird.sendMessage("loadNewTab");
+                showPlace();
+                if (!document.getElementById("weather").hidden) requestWeather();
+            });
         </script>
     </body>
 </html>

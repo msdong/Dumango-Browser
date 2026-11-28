@@ -5,6 +5,15 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Logos and weather on the new tab page
+- The favorites on the new tab page show the logo of their site, fetched afresh from the site whenever the page opens
+  (at most every half hour per site): the largest icon the site names, such as its Apple touch icon or SVG logo,
+  otherwise its favicon. The last logos show until the new ones arrive.
+- A weather card at the bottom right shows the current weather of a city the user picks with the location button:
+  temperature in °C, a softly colored symbol, today's high and low, felt temperature and wind, and a button to
+  refresh it. It comes from Open-Meteo, which is free and needs no account; nothing is asked for before a city is
+  chosen, and no request carries cookies. The gear can hide the card. Version 2026.48.44.
+
 ### A modern answer to "Nach Updates suchen"
 - Checking for updates answers in a dialog of its own with a softly colored round symbol: a green check when the
   browser is up to date, a blue download arrow and the step from the installed to the new version when an update is
@@ -322,7 +331,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.43-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.44-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

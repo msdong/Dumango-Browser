@@ -70,6 +70,7 @@ set(SOURCES
     ProcessMonitor.cpp
     PasskeyStore.cpp
     BankingSites.cpp
+    NewTabServices.cpp
     ProfileManager.cpp
     PasswordStore.cpp
     Profile.cpp
