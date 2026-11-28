@@ -1,14 +1,466 @@
 <!doctype html>
-<html lang="en">
+<html lang="de">
     <head>
         <meta charset="UTF-8" />
         <title>Neuer Tab</title>
         <link rel="icon" type="image/png" href="resource://icons/48x48/app-browser.png" />
         <link rel="stylesheet" type="text/css" href="resource://ladybird/ladybird.css" />
         <style>
+            /* A soft gradient from the accent over violet to magenta, calmer in the dark; the parts sit on it as frosted
+               cards, and each can be hidden with the gear. */
             html {
                 color-scheme: light dark;
             }
+
+            html,
+            body {
+                height: 100%;
+            }
+
+            body {
+                margin: 0;
+                max-width: none;
+                box-sizing: border-box;
+                padding: 28px 32px;
+                font-size: 13px;
+                color: #ffffff;
+                background:
+                    radial-gradient(120% 90% at 85% 100%, color-mix(in srgb, #d6409f 70%, transparent), transparent 60%),
+                    linear-gradient(135deg, var(--accent, #2f6fd6) 0%, #6b4fd8 50%, #b2449a 100%);
+                display: grid;
+                grid-template-rows: auto 1fr auto;
+                overflow-x: hidden;
+            }
+
+            @media (prefers-color-scheme: dark) {
+                body {
+                    background:
+                        radial-gradient(120% 90% at 85% 100%, color-mix(in srgb, #8e2f6c 70%, transparent), transparent 60%),
+                        linear-gradient(135deg, color-mix(in srgb, var(--accent, #2f6fd6) 70%, #10101a) 0%, #3b2a7a 55%, #5e2452 100%);
+                }
+            }
+
+            header {
+                display: flex;
+                align-items: flex-start;
+                justify-content: space-between;
+                gap: 24px;
+            }
+
+            #clock {
+                font-size: 64px;
+                font-weight: 300;
+                letter-spacing: -1px;
+                line-height: 1;
+                font-variant-numeric: tabular-nums;
+                text-shadow: 0 2px 12px rgba(0, 0, 0, 0.18);
+            }
+
+            #date {
+                margin-top: 6px;
+                font-size: 15px;
+                opacity: 0.85;
+            }
+
+            #customize {
+                position: relative;
+            }
+
+            .glass {
+                background: rgba(255, 255, 255, 0.16);
+                border: 1px solid rgba(255, 255, 255, 0.22);
+                backdrop-filter: blur(14px);
+                border-radius: 14px;
+            }
+
+            #gear {
+                width: 38px;
+                height: 38px;
+                display: grid;
+                place-items: center;
+                color: #ffffff;
+                cursor: pointer;
+                padding: 0;
+            }
+
+            #gear:hover,
+            #gear:focus-visible {
+                background: rgba(255, 255, 255, 0.28);
+            }
+
+            #panel {
+                position: absolute;
+                right: 0;
+                top: 46px;
+                width: 240px;
+                padding: 12px 14px;
+                color: var(--text);
+                background: var(--surface);
+                border: 1px solid var(--edge);
+                border-radius: 12px;
+                box-shadow: var(--popover-shadow);
+                z-index: 2;
+            }
+
+            #panel h2 {
+                margin: 0 0 8px;
+                font-size: 13px;
+                font-weight: 600;
+            }
+
+            #panel label {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                padding: 5px 0;
+                cursor: pointer;
+            }
+
+            main {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 28px;
+                padding-top: 4vh;
+            }
+
+            #favorites {
+                display: flex;
+                flex-wrap: wrap;
+                justify-content: center;
+                gap: 14px;
+                max-width: 760px;
+            }
+
+            .tile {
+                position: relative;
+                width: 88px;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 8px;
+                color: #ffffff;
+                text-decoration: none;
+            }
+
+            .tile .square {
+                width: 64px;
+                height: 64px;
+                display: grid;
+                place-items: center;
+                font-size: 26px;
+                font-weight: 600;
+                text-transform: uppercase;
+                transition: background 120ms ease, transform 120ms ease;
+            }
+
+            .tile:hover .square,
+            .tile:focus-visible .square {
+                background: rgba(255, 255, 255, 0.3);
+                transform: translateY(-2px);
+            }
+
+            .tile .name {
+                max-width: 88px;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+                text-shadow: 0 1px 6px rgba(0, 0, 0, 0.25);
+            }
+
+            .tile .remove {
+                position: absolute;
+                top: -6px;
+                right: 6px;
+                width: 22px;
+                height: 22px;
+                border: 0;
+                border-radius: 50%;
+                background: rgba(0, 0, 0, 0.45);
+                color: #ffffff;
+                cursor: pointer;
+                display: none;
+                font-size: 14px;
+                line-height: 22px;
+                padding: 0;
+            }
+
+            .tile:hover .remove,
+            .tile .remove:focus-visible {
+                display: block;
+            }
+
+            .tile.add .square {
+                font-size: 30px;
+                font-weight: 300;
+                cursor: pointer;
+            }
+
+            #add-form {
+                display: flex;
+                gap: 8px;
+                padding: 10px;
+            }
+
+            #add-form input {
+                height: 32px;
+                border: 0;
+                border-radius: 8px;
+                padding: 0 10px;
+                font-size: 13px;
+            }
+
+            #search-form {
+                width: min(640px, 100%);
+                position: relative;
+            }
+
+            #search {
+                width: 100%;
+                height: 48px;
+                box-sizing: border-box;
+                padding: 0 20px 0 48px;
+                border: 0;
+                border-radius: 24px;
+                background: #ffffff
+                    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%236b6b73' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='7' cy='7' r='4.5'/%3E%3Cpath d='M10.5 10.5L14 14'/%3E%3C/svg%3E")
+                    no-repeat 18px center / 18px;
+                color: #1d1d1f;
+                font-size: 15px;
+                box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18);
+                outline: none;
+            }
+
+            #search:focus {
+                box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18), 0 0 0 4px rgba(255, 255, 255, 0.45);
+            }
+
+            footer {
+                display: flex;
+                align-items: flex-end;
+            }
+
+            #stats {
+                padding: 14px 18px;
+                min-width: 300px;
+            }
+
+            #stats h2 {
+                margin: 0 0 10px;
+                font-size: 11px;
+                font-weight: 600;
+                letter-spacing: 1.2px;
+                opacity: 0.85;
+            }
+
+            #stats .values {
+                display: flex;
+                gap: 26px;
+            }
+
+            #stats .value {
+                font-size: 26px;
+                font-weight: 600;
+                font-variant-numeric: tabular-nums;
+                line-height: 1.1;
+            }
+
+            #stats .value.highlight {
+                color: #ffd36e;
+            }
+
+            #stats .label {
+                margin-top: 4px;
+                opacity: 0.85;
+                max-width: 120px;
+            }
+
+            #stats .hint {
+                margin-top: 10px;
+                font-size: 11px;
+                opacity: 0.7;
+            }
+
+            [hidden] {
+                display: none !important;
+            }
         </style>
     </head>
+    <body>
+        <header>
+            <div id="clock-area">
+                <div id="clock" aria-live="off"></div>
+                <div id="date"></div>
+            </div>
+            <div id="customize">
+                <button id="gear" class="glass" type="button" aria-label="Neuen Tab anpassen" aria-expanded="false" title="Anpassen">
+                    <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                        <circle cx="8" cy="8" r="2.2" />
+                        <path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1" />
+                    </svg>
+                </button>
+                <div id="panel" hidden>
+                    <h2>Neuer Tab</h2>
+                    <label><input type="checkbox" data-part="clock-area" checked />Uhr</label>
+                    <label><input type="checkbox" data-part="favorites" checked />Favoriten</label>
+                    <label><input type="checkbox" data-part="search-form" checked />Suchfeld</label>
+                    <label><input type="checkbox" data-part="stats" checked />Statistiken</label>
+                </div>
+            </div>
+        </header>
+        <main>
+            <nav id="favorites" aria-label="Favoriten"></nav>
+            <form id="add-form" class="glass" hidden>
+                <input id="add-url" type="url" placeholder="https://beispiel.de" aria-label="Adresse" required />
+                <input id="add-title" type="text" placeholder="Name (optional)" aria-label="Name" maxlength="40" />
+                <button class="primary-button" type="submit">Hinzufügen</button>
+            </form>
+            <form id="search-form" role="search">
+                <input id="search" type="search" placeholder="Im Web suchen" aria-label="Im Web suchen" autocomplete="off" spellcheck="false" />
+            </form>
+        </main>
+        <footer>
+            <section id="stats" class="glass" aria-labelledby="stats-title">
+                <h2 id="stats-title">STATISTIKEN</h2>
+                <div class="values">
+                    <div><div id="stat-blocked" class="value highlight">0</div><div class="label">Tracker und Werbung blockiert</div></div>
+                    <div><div id="stat-bandwidth" class="value">0</div><div class="label">Bandbreite gespart</div></div>
+                    <div><div id="stat-time" class="value">0</div><div class="label">Zeit gespart</div></div>
+                </div>
+                <div class="hint">Bandbreite und Zeit sind geschätzt: etwa 25 kB und 50 ms je blockierter Anfrage.</div>
+            </section>
+        </footer>
+        <script>
+            const numberFormatter = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 1 });
+            const clock = document.getElementById("clock");
+            const date = document.getElementById("date");
+
+            function tick() {
+                const now = new Date();
+                clock.textContent = now.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+                date.textContent = now.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
+            }
+            tick();
+            setInterval(tick, 10_000);
+
+            // The parts shown are a choice of this browser only, kept where the page can keep it.
+            function loadParts() {
+                try {
+                    return JSON.parse(localStorage.getItem("newtab-hidden") ?? "[]");
+                } catch {
+                    return [];
+                }
+            }
+            function applyParts(hidden) {
+                for (const box of document.querySelectorAll("#panel input[data-part]")) {
+                    box.checked = !hidden.includes(box.dataset.part);
+                    document.getElementById(box.dataset.part).hidden = !box.checked;
+                }
+            }
+            applyParts(loadParts());
+            for (const box of document.querySelectorAll("#panel input[data-part]")) {
+                box.addEventListener("change", () => {
+                    const hidden = [...document.querySelectorAll("#panel input[data-part]")].filter(b => !b.checked).map(b => b.dataset.part);
+                    try {
+                        localStorage.setItem("newtab-hidden", JSON.stringify(hidden));
+                    } catch {}
+                    applyParts(hidden);
+                });
+            }
+
+            const gear = document.getElementById("gear");
+            const panel = document.getElementById("panel");
+            gear.addEventListener("click", () => {
+                panel.hidden = !panel.hidden;
+                gear.setAttribute("aria-expanded", String(!panel.hidden));
+            });
+            document.addEventListener("click", event => {
+                if (!panel.hidden && !document.getElementById("customize").contains(event.target)) {
+                    panel.hidden = true;
+                    gear.setAttribute("aria-expanded", "false");
+                }
+            });
+
+            const favorites = document.getElementById("favorites");
+            const addForm = document.getElementById("add-form");
+
+            function renderFavorites(list) {
+                favorites.replaceChildren();
+                for (const favorite of list) {
+                    const tile = document.createElement("a");
+                    tile.className = "tile";
+                    tile.href = favorite.url;
+                    tile.title = favorite.url;
+                    const square = document.createElement("span");
+                    square.className = "square glass";
+                    square.textContent = favorite.title.replace(/^www\./, "").charAt(0);
+                    const name = document.createElement("span");
+                    name.className = "name";
+                    name.textContent = favorite.title;
+                    const remove = document.createElement("button");
+                    remove.className = "remove";
+                    remove.type = "button";
+                    remove.textContent = "×";
+                    remove.setAttribute("aria-label", `${favorite.title} entfernen`);
+                    remove.addEventListener("click", event => {
+                        event.preventDefault();
+                        ladybird.sendMessage("removeNewTabFavorite", favorite.url);
+                    });
+                    tile.append(square, name, remove);
+                    favorites.appendChild(tile);
+                }
+                const add = document.createElement("button");
+                add.className = "tile add";
+                add.type = "button";
+                add.style.background = "none";
+                add.style.border = "0";
+                add.innerHTML = '<span class="square glass">+</span><span class="name">Hinzufügen</span>';
+                add.addEventListener("click", () => {
+                    addForm.hidden = !addForm.hidden;
+                    if (!addForm.hidden) document.getElementById("add-url").focus();
+                });
+                favorites.appendChild(add);
+            }
+
+            addForm.addEventListener("submit", event => {
+                event.preventDefault();
+                let url = document.getElementById("add-url").value.trim();
+                if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
+                ladybird.sendMessage("addNewTabFavorite", { url, title: document.getElementById("add-title").value.trim() });
+                addForm.reset();
+                addForm.hidden = true;
+            });
+
+            function renderStats(blocked) {
+                document.getElementById("stat-blocked").textContent = numberFormatter.format(blocked);
+                const gigabytes = (blocked * 25 * 1024) / 1024 ** 3;
+                document.getElementById("stat-bandwidth").textContent =
+                    gigabytes >= 0.1 ? `${numberFormatter.format(gigabytes)} GB` : `${numberFormatter.format((blocked * 25) / 1024)} MB`;
+                const hours = (blocked * 0.05) / 3600;
+                document.getElementById("stat-time").textContent =
+                    hours >= 1 ? `${numberFormatter.format(hours)} Std.` : `${numberFormatter.format(hours * 60)} Min.`;
+            }
+
+            const search = document.getElementById("search");
+            document.getElementById("search-form").addEventListener("submit", event => {
+                event.preventDefault();
+                const query = search.value.trim();
+                if (query) ladybird.sendMessage("searchFromNewTab", query);
+            });
+
+            document.addEventListener("WebUIMessage", event => {
+                const { name, data } = event.detail;
+                if (name === "newTab") {
+                    renderFavorites(data.favorites);
+                    renderStats(data.blocked);
+                    if (data.engine) search.placeholder = `Mit ${data.engine} suchen`;
+                } else if (name === "newTabSearch") {
+                    if (data.url) location.href = data.url;
+                    else location.href = "about:settings#search";
+                }
+            });
+
+            document.addEventListener("WebUILoaded", () => ladybird.sendMessage("loadNewTab"));
+        </script>
+    </body>
 </html>

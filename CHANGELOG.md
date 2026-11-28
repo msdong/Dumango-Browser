@@ -5,6 +5,14 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### A new tab page of its own
+- The new tab page shows a soft gradient from the accent over violet to magenta, calmer in the dark; a large clock
+  with the date; the sites the user pinned as frosted tiles with their initial, and a tile to add one; a wide search
+  field for the search engine chosen in the settings; and a card "Statistiken" with the requests the content blocker
+  stopped in all, the bandwidth and the time that saved, marked as estimates. The gear at the top right shows and
+  hides each part. No site is contacted for the tiles, so opening a new tab tells no one anything.
+  Version 2026.48.31.
+
 ### Blocked hosts can be let through again with a visible button
 - In the list of what was blocked on a page, "Erlauben" and "Blockieren" keep their whole width as small buttons in
   the accent, with a hand cursor and a hover state; a long host name gives way and is cut short instead.
@@ -235,7 +243,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.30-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.31-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

@@ -118,6 +118,11 @@ struct TabSettings {
     TabProcesses tab_processes { TabProcesses::PerOrigin };
 };
 
+struct NewTabFavorite {
+    String url;
+    String title;
+};
+
 struct SearchEngineSettings {
     Optional<SearchEngine> engine;
     bool suggestions { false };
@@ -266,6 +271,10 @@ struct WEBVIEW_API SettingsData {
 
     // The sites of the user's banks, as registrable domains, which the banking window keeps to.
     Vector<String> m_banking_sites;
+
+    // The new tab page: the sites the user pinned to it, and how many requests the content blocker stopped in all.
+    Vector<NewTabFavorite> m_new_tab_favorites;
+    u64 m_blocked_requests_total { 0 };
 };
 
 class WEBVIEW_API Settings
@@ -310,6 +319,12 @@ public:
     void set_restore_previous_session(bool);
 
     Vector<String> const& banking_sites() const { return m_banking_sites; }
+
+    Vector<NewTabFavorite> const& new_tab_favorites() const { return m_new_tab_favorites; }
+    void add_new_tab_favorite(NewTabFavorite);
+    void remove_new_tab_favorite(StringView url);
+    u64 blocked_requests_total() const { return m_blocked_requests_total; }
+    void add_blocked_requests(u64);
     // Whether the URL belongs to one of the user's banks: an entry is the exact HTTPS origin the user confirmed, or, as
     // the first version kept them, a registrable domain.
     bool is_banking_url(URL::URL const&) const;

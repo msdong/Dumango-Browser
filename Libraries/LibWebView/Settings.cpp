@@ -112,6 +112,8 @@ static constexpr auto DNS_SETTINGS_KEY = "dnsSettings"sv;
 static constexpr auto CONFIG_VARIABLES_KEY = "configVariables"sv;
 static constexpr auto APPLIED_MIGRATIONS_KEY = "appliedMigrations"sv;
 static constexpr auto BANKING_SITES_KEY = "bankingSites"sv;
+static constexpr auto NEW_TAB_FAVORITES_KEY = "newTabFavorites"sv;
+static constexpr auto BLOCKED_REQUESTS_TOTAL_KEY = "blockedRequestsTotal"sv;
 // Version 2026.48.10 loads sites over HTTPS by default. A profile that had it off, as every profile did before, has it
 // turned on once; the user may turn it off again for good.
 static constexpr auto HTTPS_ONLY_BY_DEFAULT_MIGRATION = "httpsOnlyByDefault"sv;
@@ -641,6 +643,19 @@ void Settings::load_from_json(JsonValue const& json_value)
         }
     }
 
+    if (auto favorites = json.get_array(NEW_TAB_FAVORITES_KEY); favorites.has_value()) {
+        favorites->for_each([&](JsonValue const& favorite) {
+            if (!favorite.is_object())
+                return;
+            auto url = favorite.as_object().get_string("url"sv);
+            auto title = favorite.as_object().get_string("title"sv);
+            if (url.has_value() && m_new_tab_favorites.size() < 24)
+                m_new_tab_favorites.append({ *url, title.value_or(*url) });
+        });
+    }
+    if (auto total = json.get_integer<u64>(BLOCKED_REQUESTS_TOTAL_KEY); total.has_value())
+        m_blocked_requests_total = *total;
+
     if (auto sites = json.get_array(BANKING_SITES_KEY); sites.has_value()) {
         sites->for_each([&](JsonValue const& site) {
             if (site.is_string() && !m_banking_sites.contains_slow(site.as_string()))
@@ -1088,6 +1103,16 @@ JsonValue Settings::serialize_json() const
         config_variables.set(variable.name, m_config_variables[static_cast<size_t>(variable.id)]);
     settings.set(CONFIG_VARIABLES_KEY, move(config_variables));
 
+    JsonArray new_tab_favorites;
+    for (auto const& favorite : m_new_tab_favorites) {
+        JsonObject object;
+        object.set("url"sv, favorite.url);
+        object.set("title"sv, favorite.title);
+        new_tab_favorites.must_append(move(object));
+    }
+    settings.set(NEW_TAB_FAVORITES_KEY, move(new_tab_favorites));
+    settings.set(BLOCKED_REQUESTS_TOTAL_KEY, m_blocked_requests_total);
+
     JsonArray banking_sites;
     for (auto const& site : m_banking_sites)
         banking_sites.must_append(site);
@@ -1167,6 +1192,28 @@ void Settings::set_restore_previous_session(bool restore_previous_session)
 
     for (auto& observer : m_observers)
         observer.restore_previous_session_changed();
+}
+
+void Settings::add_new_tab_favorite(NewTabFavorite favorite)
+{
+    if (favorite.url.is_empty() || m_new_tab_favorites.size() >= 24 || any_of(m_new_tab_favorites, [&](auto const& existing) { return existing.url == favorite.url; }))
+        return;
+    m_new_tab_favorites.append(move(favorite));
+    persist_settings();
+}
+
+void Settings::remove_new_tab_favorite(StringView url)
+{
+    if (m_new_tab_favorites.remove_first_matching([&](auto const& favorite) { return favorite.url == url; }))
+        persist_settings();
+}
+
+void Settings::add_blocked_requests(u64 count)
+{
+    if (count == 0)
+        return;
+    m_blocked_requests_total += count;
+    persist_settings();
 }
 
 bool Settings::is_banking_url(URL::URL const& url) const

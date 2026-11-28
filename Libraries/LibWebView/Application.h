@@ -115,6 +115,7 @@ public:
     // Each use of the passwords or passkeys keeps them unlocked for the minutes the settings name, after which a profile
     // with a master password locks them again.
     void note_secrets_used();
+    void note_blocked_request();
     void lock_secrets();
     ErrorOr<void> set_master_password(StringView master_password);
     ErrorOr<void> remove_master_password();
@@ -706,6 +707,9 @@ private:
     OwnPtr<ReadingList> m_reading_list;
     OwnPtr<MasterPassword> m_master_password;
     RefPtr<Core::Timer> m_secrets_lock_timer;
+    // NB: The blocked requests are counted for the new tab page in memory and written now and then, not one by one.
+    u64 m_unsaved_blocked_requests { 0 };
+    RefPtr<Core::Timer> m_blocked_requests_save_timer;
     Optional<ProfileRoots> m_profile_roots;
     OwnPtr<PasskeyStore> m_passkey_store;
     OwnPtr<PasswordStore> m_password_store;

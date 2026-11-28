@@ -1415,6 +1415,7 @@ void WebContentPage::did_output_js_console_message(ConsoleOutput console_output)
 
 void WebContentPage::did_block_resource(URL::URL url, String kind)
 {
+    Application::the().note_blocked_request();
     view().did_block_resource({}, url, kind);
 }
 

@@ -4964,6 +4964,20 @@ ErrorOr<bool> Application::unlock_secrets(StringView master_password)
     return true;
 }
 
+void Application::note_blocked_request()
+{
+    if (is_banking_profile() || m_profile.has_value() == false || m_profile->is_temporary())
+        return;
+    ++m_unsaved_blocked_requests;
+    if (!m_blocked_requests_save_timer) {
+        m_blocked_requests_save_timer = Core::Timer::create_single_shot(AK::Duration::from_seconds(30), [this] {
+            settings().add_blocked_requests(exchange(m_unsaved_blocked_requests, 0));
+        });
+    }
+    if (!m_blocked_requests_save_timer->is_active())
+        m_blocked_requests_save_timer->start();
+}
+
 void Application::note_secrets_used()
 {
     auto minutes = settings().config_variable_as_integer<u32>(ConfigVariableID::LockSecretsAfterMinutes);

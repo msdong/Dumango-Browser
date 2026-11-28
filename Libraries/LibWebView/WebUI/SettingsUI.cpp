@@ -100,6 +100,37 @@ void SettingsUI::register_interfaces()
         load_available_engines();
     });
 
+    register_interface("loadNewTab"sv, [this](auto const&) {
+        load_new_tab();
+    });
+    register_interface("addNewTabFavorite"sv, [this](auto const& data) {
+        if (data.is_object()) {
+            auto url = data.as_object().get_string("url"sv);
+            auto title = data.as_object().get_string("title"sv);
+            if (url.has_value()) {
+                if (auto parsed = URL::Parser::basic_parse(*url); parsed.has_value() && parsed->scheme().is_one_of("http"sv, "https"sv)) {
+                    auto name = title.has_value() && !title->is_empty() ? *title : MUST(String::from_utf8(parsed->serialized_host()));
+                    Application::settings().add_new_tab_favorite({ parsed->serialize(), name });
+                }
+            }
+        }
+        load_new_tab();
+    });
+    register_interface("removeNewTabFavorite"sv, [this](auto const& data) {
+        if (data.is_string())
+            Application::settings().remove_new_tab_favorite(data.as_string());
+        load_new_tab();
+    });
+    register_interface("searchFromNewTab"sv, [this](auto const& data) {
+        if (!data.is_string())
+            return;
+        // NB: Without a search engine, the page leads to the settings to choose one.
+        auto const& engine = Application::settings().search_engine_settings().engine;
+        JsonObject result;
+        if (engine.has_value())
+            result.set("url"sv, engine->format_search_query_for_navigation(data.as_string()));
+        async_send_message("newTabSearch"sv, move(result));
+    });
     register_interface("loadProfiles"sv, [this](auto const&) {
         load_profiles();
     });
@@ -1039,6 +1070,24 @@ void SettingsUI::set_site_setting(JsonValue const& data)
         Application::default_session().permission_manager->set_decision(*name, site->origin, decision);
     }
     load_site_settings(site->serialized_origin);
+}
+
+void SettingsUI::load_new_tab()
+{
+    auto const& settings = Application::settings();
+    JsonObject result;
+    if (auto const& engine = settings.search_engine_settings().engine; engine.has_value())
+        result.set("engine"sv, engine->name);
+    JsonArray favorites;
+    for (auto const& favorite : settings.new_tab_favorites()) {
+        JsonObject object;
+        object.set("url"sv, favorite.url);
+        object.set("title"sv, favorite.title);
+        favorites.must_append(move(object));
+    }
+    result.set("favorites"sv, move(favorites));
+    result.set("blocked"sv, settings.blocked_requests_total());
+    async_send_message("newTab"sv, move(result));
 }
 
 void SettingsUI::load_profiles()

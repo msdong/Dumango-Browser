@@ -28,7 +28,7 @@ static constexpr auto s_pages = to_array<WebUI::Page>({
     { "crashes"sv, "Absturzberichte"sv, WebUI::PageType::Dynamic },
     { "https-only"sv, "HTTPS-Warnung"sv, WebUI::PageType::Dynamic },
     { "licenses"sv, "Lizenzen"sv, WebUI::PageType::Static },
-    { "newtab"sv, "Neuer Tab"sv, WebUI::PageType::Static },
+    { "newtab"sv, "Neuer Tab"sv, WebUI::PageType::Dynamic },
     { "phishing"sv, "Phishing-Warnung"sv, WebUI::PageType::Dynamic },
     { "reader"sv, "Leseansicht"sv, WebUI::PageType::Dynamic },
     { "readinglist"sv, "Leseliste"sv, WebUI::PageType::Dynamic },
@@ -114,7 +114,7 @@ ErrorOr<RefPtr<WebUI>> WebUI::create(WebContentClient& client, Web::PageId page_
         web_ui = TRY(create_web_ui<SafeBrowsingUI>(client, page_id, move(host)));
     else if (page->host.is_one_of("reader"sv, "readinglist"sv))
         web_ui = TRY(create_web_ui<ReaderUI>(client, page_id, move(host)));
-    else if (page->host.is_one_of("settings"sv, "welcome"sv))
+    else if (page->host.is_one_of("settings"sv, "welcome"sv, "newtab"sv))
         web_ui = TRY(create_web_ui<SettingsUI>(client, page_id, move(host)));
     else if (page->host == "support"sv)
         web_ui = TRY(create_web_ui<SupportUI>(client, page_id, move(host)));
