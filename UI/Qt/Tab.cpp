@@ -39,6 +39,7 @@
 #include <UI/Qt/StringUtils.h>
 #include <UI/Qt/SuggestionProvider.h>
 #include <UI/Qt/SystemAppearance.h>
+#include <UI/Qt/NotificationBar.h>
 #include <UI/Qt/Theme.h>
 #include <UI/Qt/UserVerification.h>
 
@@ -377,6 +378,8 @@ void Tab::initialize(Optional<u64> hub_view_id)
         set_loading(is_loading);
     };
     view().on_load_start = [this] {
+        // A new load brings the changed settings with it.
+        hide_reload_for_settings_bar();
         m_window->on_tab_load_start(*this);
     };
     view().on_load_from_user_input = [this] {
@@ -1419,6 +1422,34 @@ void Tab::location_edit_return_pressed(String input, Optional<URL::URL> fallback
     view().setFocus();
 }
 
+// A page keeps what it was allowed when it loaded, so after the user changed the settings of its site, a bar above it
+// offers to load it again, as other browsers do.
+void Tab::show_reload_for_settings_bar()
+{
+    if (m_reload_for_settings_bar)
+        return;
+    Vector<NotificationBar::Button> buttons;
+    buttons.append({ QStringLiteral("Neu laden"), [this] {
+                        hide_reload_for_settings_bar();
+                        view().reload();
+                    } });
+    m_reload_for_settings_bar = new NotificationBar(*this, QStringLiteral("Lade die Seite neu, damit die geänderten Einstellungen gelten."), AK::move(buttons), [this] {
+        hide_reload_for_settings_bar();
+    });
+    auto* tab_layout = static_cast<QBoxLayout*>(layout());
+    tab_layout->insertWidget(tab_layout->indexOf(m_view), m_reload_for_settings_bar);
+}
+
+void Tab::hide_reload_for_settings_bar()
+{
+    if (!m_reload_for_settings_bar)
+        return;
+    layout()->removeWidget(m_reload_for_settings_bar);
+    m_reload_for_settings_bar->hide();
+    m_reload_for_settings_bar->deleteLater();
+    m_reload_for_settings_bar = nullptr;
+}
+
 // The browser's own pages, such as a new tab, show the logo in gray and a little faded, so that it does not stand out
 // among the tabs of the sites.
 static QIcon subdued_icon(QIcon const& icon)
@@ -1950,10 +1981,12 @@ void Tab::show_site_settings_popover()
         m_site_settings_popover->on_permission_change = [this](Web::Permissions::PermissionName name, Optional<WebView::PermissionDecision> decision) {
             view().set_site_permission(*m_site_settings_popover_origin, name, decision);
             refresh_site_settings_popover();
+            show_reload_for_settings_bar();
         };
         m_site_settings_popover->on_reset_permissions = [this] {
             view().reset_site_permissions(*m_site_settings_popover_origin);
             refresh_site_settings_popover();
+            show_reload_for_settings_bar();
         };
         m_site_settings_popover->on_delete_site_data = [this] {
             show_delete_site_data_dialog();

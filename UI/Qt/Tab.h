@@ -74,6 +74,7 @@ struct DeferredTab {
     Optional<u64> discarded_tab_state_id;
 };
 
+class NotificationBar;
 class Popover;
 class SiteSettingsPopover;
 class Tab final
@@ -239,6 +240,8 @@ private:
     void hide_hover_label();
     bool hover_text_belongs_on_right(QPoint pointer) const;
     QImage render_hover_text() const;
+    void show_reload_for_settings_bar();
+    void hide_reload_for_settings_bar();
     void show_hover_text();
     void set_loading(bool);
     void update_tab_icon();
@@ -251,6 +254,7 @@ private:
     Optional<URL::Origin> m_site_settings_popover_origin;
     QTimer* m_content_blocking_update_timer { nullptr };
     QTimer* m_hover_text_delay { nullptr };
+    NotificationBar* m_reload_for_settings_bar { nullptr };
     QPointer<Popover> m_zoom_popover;
     QPointer<QAction> m_translate_action;
     QPointer<QMenu> m_translation_menu;
