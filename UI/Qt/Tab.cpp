@@ -88,7 +88,7 @@ namespace Ladybird {
 static constexpr int HOVER_TEXT_CORNER_RADIUS = 8;
 static constexpr int HOVER_TEXT_VERTICAL_PADDING = 5;
 static constexpr int HOVER_TEXT_HORIZONTAL_PADDING = 10;
-static constexpr int HOVER_TEXT_MARGIN = 8;
+static constexpr int HOVER_TEXT_MARGIN = 5;
 // The card waits a moment, so that moving the pointer across a page does not flash it at every link it passes.
 static constexpr int HOVER_TEXT_DELAY_MS = 150;
 
@@ -1724,7 +1724,10 @@ QImage Tab::render_hover_text() const
     trailing = metrics.elidedText(trailing, Qt::ElideRight, max(0, maximum_text_width - metrics.horizontalAdvance(leading + domain)));
     auto text_width = metrics.horizontalAdvance(leading) + metrics.horizontalAdvance(domain) + metrics.horizontalAdvance(trailing);
 
-    QSize size { text_width + 2 * HOVER_TEXT_HORIZONTAL_PADDING, metrics.height() + 2 * HOVER_TEXT_VERTICAL_PADDING };
+    // The card keeps a margin for its shadow, so that it stands out from any page below it.
+    static constexpr int shadow = 3;
+    QSize card_size { text_width + 2 * HOVER_TEXT_HORIZONTAL_PADDING, metrics.height() + 2 * HOVER_TEXT_VERTICAL_PADDING };
+    QSize size { card_size.width() + 2 * shadow, card_size.height() + 2 * shadow };
     auto device_pixel_ratio = devicePixelRatioF();
     QImage image { size * device_pixel_ratio, QImage::Format_ARGB32_Premultiplied };
     image.setDevicePixelRatio(device_pixel_ratio);
@@ -1733,13 +1736,19 @@ QImage Tab::render_hover_text() const
     auto const& panel = Theme::panel();
     QPainter painter { &image };
     painter.setRenderHint(QPainter::Antialiasing);
+    auto card = QRectF { QPointF { shadow, shadow }, card_size };
+    painter.setPen(Qt::NoPen);
+    for (int ring = shadow; ring > 0; --ring) {
+        painter.setBrush(QColor(0, 0, 0, 14));
+        painter.drawRoundedRect(card.adjusted(-ring, -ring + 1, ring, ring + 1), HOVER_TEXT_CORNER_RADIUS + ring, HOVER_TEXT_CORNER_RADIUS + ring);
+    }
     painter.setPen(QPen(ChromeStyle::opaque_panel_edge(), 1));
-    painter.setBrush(panel.control);
-    painter.drawRoundedRect(QRectF { QPointF {}, size }.adjusted(0.5, 0.5, -0.5, -0.5), HOVER_TEXT_CORNER_RADIUS, HOVER_TEXT_CORNER_RADIUS);
+    painter.setBrush(panel.surface);
+    painter.drawRoundedRect(card.adjusted(0.5, 0.5, -0.5, -0.5), HOVER_TEXT_CORNER_RADIUS, HOVER_TEXT_CORNER_RADIUS);
 
     painter.setFont(m_hover_label->font());
-    auto x = HOVER_TEXT_HORIZONTAL_PADDING;
-    auto baseline = HOVER_TEXT_VERTICAL_PADDING + metrics.ascent();
+    auto x = shadow + HOVER_TEXT_HORIZONTAL_PADDING;
+    auto baseline = shadow + HOVER_TEXT_VERTICAL_PADDING + metrics.ascent();
     auto draw_run = [&](QString const& run, QColor const& color) {
         if (run.isEmpty())
             return;
@@ -1747,9 +1756,12 @@ QImage Tab::render_hover_text() const
         painter.drawText(x, baseline, run);
         x += metrics.horizontalAdvance(run);
     };
-    draw_run(leading, panel.muted);
+    // The rest of the address is quieter than the domain, but stays easy to read.
+    auto secondary = panel.text;
+    secondary.setAlpha(185);
+    draw_run(leading, secondary);
     draw_run(domain, panel.text);
-    draw_run(trailing, panel.muted);
+    draw_run(trailing, secondary);
     return image;
 }
 

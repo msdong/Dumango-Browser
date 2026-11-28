@@ -5,6 +5,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### A link's target is easy to read
+- The card with a hovered link's target has an opaque background, a clear edge and a soft shadow, so it stands out
+  from any page; the rest of the address is quieter than the domain but stays easy to read. Version 2026.48.16.
+
 ### The banking window
 - "Banking-Fenster öffnen" in the menu starts the browser with the banking profile; its title says
   "Banking-Fenster". A site the user opens there through the address bar becomes one of the user's banks, and a link
@@ -145,7 +149,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.15-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.16-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.
