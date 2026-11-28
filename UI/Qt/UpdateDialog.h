@@ -9,14 +9,14 @@
 #include <AK/Function.h>
 #include <AK/Vector.h>
 
-#include <QDialog>
+#include <QWidget>
 #include <QString>
 
 namespace Ladybird {
 
 // The answer to a check for updates: a round, softly colored symbol that says how it went at a glance, a title, a line
 // of explanation, the installed and the new version, and the buttons.
-class UpdateDialog final : public QDialog {
+class UpdateDialog final {
 public:
     enum class Kind {
         UpToDate,
@@ -32,9 +32,6 @@ public:
     };
 
     static void show(QWidget* parent, Kind, QString const& title, QString const& text, QString const& versions, Vector<Button>);
-
-private:
-    UpdateDialog(QWidget* parent, Kind, QString const& title, QString const& text, QString const& versions, Vector<Button>);
 };
 
 }

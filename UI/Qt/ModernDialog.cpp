@@ -1,0 +1,249 @@
+/*
+ * Copyright (c) 2026-present, the Dumango Browser developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
+#include <UI/Qt/ChromeStyle.h>
+#include <UI/Qt/ModernDialog.h>
+#include <UI/Qt/Theme.h>
+
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QPainter>
+#include <QPainterPath>
+#include <QPushButton>
+#include <QVBoxLayout>
+
+namespace Ladybird {
+
+static QColor color_for(ModernDialog::Symbol symbol)
+{
+    switch (symbol) {
+    case ModernDialog::Symbol::Success:
+        return QColor(0x1e, 0x9e, 0x5a);
+    case ModernDialog::Symbol::Download:
+        return QColor(0x25, 0x6e, 0xf4);
+    case ModernDialog::Symbol::Information:
+        return QColor(0x6b, 0x72, 0x80);
+    case ModernDialog::Symbol::Failed:
+        return QColor(0xd9, 0x3a, 0x3a);
+    case ModernDialog::Symbol::Passkey:
+        return QColor(0x7c, 0x4d, 0xdb);
+    case ModernDialog::Symbol::Lock:
+        return QColor(0xd9, 0x8a, 0x10);
+    case ModernDialog::Symbol::SecurityKey:
+        return QColor(0x0f, 0x92, 0x8c);
+    }
+    VERIFY_NOT_REACHED();
+}
+
+// NB: The symbols are drawn rather than taken from an icon theme, so that they look the same on every system.
+class DialogSymbol final : public QWidget {
+public:
+    DialogSymbol(ModernDialog::Symbol symbol, QWidget* parent)
+        : QWidget(parent)
+        , m_symbol(symbol)
+    {
+        setFixedSize(56, 56);
+    }
+
+private:
+    virtual void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        auto color = color_for(m_symbol);
+        auto tint = color;
+        tint.setAlphaF(ChromeStyle::is_dark(palette()) ? 0.24 : 0.13);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(tint);
+        painter.drawEllipse(rect());
+
+        painter.setPen(QPen(color, 3.2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        painter.setBrush(Qt::NoBrush);
+        QPointF center = QRectF(rect()).center();
+        auto dot = [&](QPointF position, qreal radius) {
+            painter.save();
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(color);
+            painter.drawEllipse(position, radius, radius);
+            painter.restore();
+        };
+        switch (m_symbol) {
+        case ModernDialog::Symbol::Success: {
+            QPainterPath check;
+            check.moveTo(center + QPointF(-10, 1));
+            check.lineTo(center + QPointF(-3, 8));
+            check.lineTo(center + QPointF(11, -7));
+            painter.drawPath(check);
+            break;
+        }
+        case ModernDialog::Symbol::Download: {
+            painter.drawLine(center + QPointF(0, -11), center + QPointF(0, 6));
+            QPainterPath head;
+            head.moveTo(center + QPointF(-7, -1));
+            head.lineTo(center + QPointF(0, 6));
+            head.lineTo(center + QPointF(7, -1));
+            painter.drawPath(head);
+            painter.drawLine(center + QPointF(-10, 12), center + QPointF(10, 12));
+            break;
+        }
+        case ModernDialog::Symbol::Information:
+            painter.drawLine(center + QPointF(0, -2), center + QPointF(0, 10));
+            dot(center + QPointF(0, -9), 2.2);
+            break;
+        case ModernDialog::Symbol::Failed:
+            painter.drawLine(center + QPointF(0, -10), center + QPointF(0, 3));
+            dot(center + QPointF(0, 10), 2.2);
+            break;
+        case ModernDialog::Symbol::Passkey: {
+            // A key: a ring and a shaft with two teeth.
+            painter.drawEllipse(center + QPointF(-6, -5), 6.5, 6.5);
+            painter.drawLine(center + QPointF(-1.5, -0.5), center + QPointF(11, 12));
+            painter.drawLine(center + QPointF(5, 6), center + QPointF(8.5, 2.5));
+            painter.drawLine(center + QPointF(8.5, 9.5), center + QPointF(12, 6));
+            break;
+        }
+        case ModernDialog::Symbol::Lock: {
+            QPainterPath shackle;
+            shackle.moveTo(center + QPointF(-7, -2));
+            shackle.lineTo(center + QPointF(-7, -6));
+            shackle.arcTo(QRectF(center + QPointF(-7, -13), QSizeF(14, 14)), 180, -180);
+            shackle.lineTo(center + QPointF(7, -2));
+            painter.drawPath(shackle);
+            painter.drawRoundedRect(QRectF(center + QPointF(-11, -2), QSizeF(22, 16)), 4, 4);
+            dot(center + QPointF(0, 6), 2.2);
+            break;
+        }
+        case ModernDialog::Symbol::SecurityKey: {
+            // A USB security key with its touch spot.
+            painter.drawRoundedRect(QRectF(center + QPointF(-7, -12), QSizeF(14, 20)), 4, 4);
+            painter.drawRect(QRectF(center + QPointF(-4, 8), QSizeF(8, 5)));
+            dot(center + QPointF(0, -3), 3);
+            break;
+        }
+        }
+    }
+
+    ModernDialog::Symbol m_symbol;
+};
+
+ModernDialog::ModernDialog(QWidget* parent, Symbol symbol, QString const& title, QString const& text)
+    : QDialog(parent)
+{
+    setWindowTitle(title);
+    setModal(true);
+    setObjectName("LadybirdModernDialog");
+
+    auto palette = parent ? Theme::chrome_palette(*parent) : this->palette();
+    setPalette(palette);
+    auto accent = color_for(symbol);
+    auto chip = accent;
+    chip.setAlphaF(ChromeStyle::is_dark(palette) ? 0.22 : 0.10);
+    auto primary = symbol == Symbol::Information ? ChromeStyle::chrome_accent() : accent;
+    auto css = [](QColor const& color) { return ChromeStyle::style_sheet_color(color); };
+    setStyleSheet(QStringLiteral(R"(
+QDialog#LadybirdModernDialog { background: %1; }
+QLabel#LadybirdDialogTitle { font-size: 17px; font-weight: 600; color: %2; }
+QLabel#LadybirdDialogText { font-size: 13px; color: %3; }
+QLabel#LadybirdDialogDetail { font-size: 12px; color: %3; }
+QLabel#LadybirdDialogError { font-size: 12px; font-weight: 600; color: #d93a3a; }
+QLabel#LadybirdDialogChip { font-size: 12px; font-weight: 600; color: %4; background: %5; border-radius: 10px; padding: 3px 10px; }
+QLineEdit { min-height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid %6; background: %7; color: %2; font-size: 13px; }
+QLineEdit:focus { border: 2px solid %4; padding: 0 9px; }
+QListWidget { border-radius: 8px; border: 1px solid %6; background: %7; color: %2; padding: 4px; font-size: 13px; }
+QListWidget::item { padding: 6px 8px; border-radius: 6px; }
+QListWidget::item:selected { background: %5; color: %2; }
+QPushButton { min-height: 30px; padding: 0 16px; border-radius: 8px; font-size: 13px; border: 1px solid %6; background: %7; color: %2; }
+QPushButton:hover { background: %8; }
+QPushButton#LadybirdDialogPrimary { border: none; background: %9; color: white; font-weight: 600; }
+QPushButton#LadybirdDialogPrimary:hover { background: %10; }
+QPushButton#LadybirdDialogDestructive { color: #d93a3a; }
+)")
+                      .arg(css(ChromeStyle::chrome_surface(palette)), css(ChromeStyle::chrome_text(palette)), css(ChromeStyle::chrome_muted_text(palette)),
+                          css(accent), css(chip), css(ChromeStyle::chrome_control_border(palette)), css(ChromeStyle::chrome_surface(palette)),
+                          css(ChromeStyle::chrome_surface_hover(palette)), css(primary))
+                      .arg(css(primary.darker(112))));
+
+    auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(28, 26, 28, 20);
+    layout->setSpacing(0);
+
+    layout->addWidget(new DialogSymbol(symbol, this), 0, Qt::AlignHCenter);
+    layout->addSpacing(14);
+
+    auto* title_label = new QLabel(title, this);
+    title_label->setObjectName("LadybirdDialogTitle");
+    title_label->setAlignment(Qt::AlignHCenter);
+    title_label->setTextFormat(Qt::PlainText);
+    layout->addWidget(title_label);
+    layout->addSpacing(6);
+
+    auto* text_label = new QLabel(text, this);
+    text_label->setObjectName("LadybirdDialogText");
+    text_label->setAlignment(Qt::AlignHCenter);
+    text_label->setTextFormat(Qt::RichText);
+    text_label->setWordWrap(true);
+    text_label->setMinimumWidth(380);
+    layout->addWidget(text_label);
+
+    m_content = new QVBoxLayout;
+    m_content->setSpacing(8);
+    m_content->setContentsMargins(0, 12, 0, 0);
+    layout->addLayout(m_content);
+
+    layout->addSpacing(22);
+    m_buttons = new QHBoxLayout;
+    m_buttons->setSpacing(8);
+    m_buttons->addStretch(1);
+    m_buttons->addStretch(1);
+    layout->addLayout(m_buttons);
+    layout->setSizeConstraint(QLayout::SetFixedSize);
+}
+
+void ModernDialog::add_chip(QString const& text)
+{
+    auto* label = new QLabel(text, this);
+    label->setObjectName("LadybirdDialogChip");
+    label->setTextFormat(Qt::PlainText);
+    m_content->addWidget(label, 0, Qt::AlignHCenter);
+}
+
+void ModernDialog::add_detail(QString const& rich_text)
+{
+    auto* label = new QLabel(rich_text, this);
+    label->setObjectName("LadybirdDialogDetail");
+    label->setTextFormat(Qt::RichText);
+    label->setWordWrap(true);
+    label->setAlignment(Qt::AlignHCenter);
+    m_content->addWidget(label);
+}
+
+void ModernDialog::add_error(QString const& text)
+{
+    auto* label = new QLabel(text, this);
+    label->setObjectName("LadybirdDialogError");
+    label->setTextFormat(Qt::PlainText);
+    label->setWordWrap(true);
+    label->setAlignment(Qt::AlignHCenter);
+    m_content->addWidget(label);
+}
+
+QPushButton* ModernDialog::add_button(QString const& text, ButtonRole role)
+{
+    auto* button = new QPushButton(text, this);
+    button->setCursor(Qt::PointingHandCursor);
+    button->setAutoDefault(false);
+    if (role == ButtonRole::Primary) {
+        button->setObjectName("LadybirdDialogPrimary");
+        button->setDefault(true);
+    } else if (role == ButtonRole::Destructive) {
+        button->setObjectName("LadybirdDialogDestructive");
+    }
+    // NB: The buttons sit between the two stretches, in the order they are added.
+    m_buttons->insertWidget(m_buttons->count() - 1, button);
+    return button;
+}
+
+}

@@ -1,0 +1,53 @@
+/*
+ * Copyright (c) 2026-present, the Dumango Browser developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
+#pragma once
+
+#include <QDialog>
+#include <QString>
+
+class QHBoxLayout;
+class QPushButton;
+class QVBoxLayout;
+
+namespace Ladybird {
+
+// The browser's dialogs: a round, softly colored symbol that says what the dialog is about at a glance, a title, a line
+// of explanation, what the dialog asks for, and the buttons, the main one in the symbol's color.
+class ModernDialog final : public QDialog {
+public:
+    enum class Symbol {
+        Success,
+        Download,
+        Information,
+        Failed,
+        Passkey,
+        Lock,
+        SecurityKey,
+    };
+
+    enum class ButtonRole {
+        Primary,
+        Secondary,
+        Destructive,
+    };
+
+    // The text is rich text, so a caller escapes what it puts in it.
+    ModernDialog(QWidget* parent, Symbol, QString const& title, QString const& text);
+
+    // Where what the dialog asks for goes: a field, a list, a hint.
+    QVBoxLayout& content() { return *m_content; }
+    void add_chip(QString const&);
+    void add_detail(QString const& rich_text);
+    void add_error(QString const&);
+    QPushButton* add_button(QString const&, ButtonRole);
+
+private:
+    QVBoxLayout* m_content { nullptr };
+    QHBoxLayout* m_buttons { nullptr };
+};
+
+}

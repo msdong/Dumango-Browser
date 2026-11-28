@@ -33,6 +33,7 @@
 #    include <UI/Qt/MacWindow.h>
 #endif
 #include <UI/Qt/Menu.h>
+#include <UI/Qt/ModernDialog.h>
 #include <UI/Qt/Motion.h>
 #include <UI/Qt/PermissionPromptPopover.h>
 #include <UI/Qt/Popover.h>
@@ -2143,50 +2144,41 @@ bool Tab::shows_not_secure_warning() const
 // The browser's own authenticator asks before it creates a passkey for a site, or which account to sign in with.
 void Tab::show_passkey_prompt(WebView::PasskeyPromptRequest const& request, WebView::PasskeyPromptCallback on_choice)
 {
-    auto* dialog = new QDialog(this);
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
-    dialog->setWindowTitle(request.is_create ? QStringLiteral("Passkey erstellen") : QStringLiteral("Mit Passkey anmelden"));
-    dialog->setMinimumWidth(380);
-
-    auto* layout = new QVBoxLayout(dialog);
-    layout->setSpacing(12);
     auto site = qstring_from_ak_string(request.rp_id).toHtmlEscaped();
-
-    auto* text = new QLabel(dialog);
-    text->setWordWrap(true);
-    text->setTextFormat(Qt::RichText);
-    QListWidget* accounts = nullptr;
+    QString title;
+    QString text;
     if (request.is_create) {
         auto account = qstring_from_ak_string(request.user_display_name.is_empty() ? request.user_name : request.user_display_name).toHtmlEscaped();
-        text->setText(QStringLiteral("<b>%1</b> möchte einen Passkey für <b>%2</b> anlegen.<br><br>Damit meldest du dich dort künftig ohne Passwort an. Der Passkey wird verschlüsselt in deinem Profil gespeichert und verlässt den Browser nie.").arg(site, account));
-        layout->addWidget(text);
+        title = QStringLiteral("Passkey erstellen");
+        text = QStringLiteral("<b>%1</b> möchte einen Passkey für <b>%2</b> anlegen. Damit meldest du dich dort künftig ohne Passwort an.").arg(site, account);
     } else {
-        text->setText(QStringLiteral("Mit welchem Konto möchtest du dich bei <b>%1</b> anmelden?").arg(site));
-        layout->addWidget(text);
+        title = QStringLiteral("Mit Passkey anmelden");
+        text = QStringLiteral("Mit welchem Konto möchtest du dich bei <b>%1</b> anmelden?").arg(site);
+    }
+    auto* dialog = new ModernDialog(this, ModernDialog::Symbol::Passkey, title, text);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+
+    QListWidget* accounts = nullptr;
+    if (!request.is_create) {
         accounts = new QListWidget(dialog);
         accounts->setAccessibleName(QStringLiteral("Konten mit Passkey"));
         for (auto const& account : request.accounts)
             accounts->addItem(qstring_from_ak_string(account));
         accounts->setCurrentRow(0);
-        accounts->setMaximumHeight(min(160, 28 * static_cast<int>(request.accounts.size()) + 8));
-        layout->addWidget(accounts);
+        accounts->setMaximumHeight(min(180, 34 * static_cast<int>(request.accounts.size()) + 10));
+        dialog->content().addWidget(accounts);
+    } else {
+        dialog->add_chip(QStringLiteral("Verschlüsselt in deinem Profil"));
     }
 
     // The origin is the one the browser itself knows the page shows, so a page cannot pass itself off as another site.
     auto details = QStringLiteral("Angefragt von %1").arg(qstring_from_ak_string(request.origin).toHtmlEscaped());
     if (request.user_verification != 0)
         details += QStringLiteral("<br>Danach bestätigst du deine Identität mit dem Passwort deines Benutzerkontos.");
-    auto* origin = new QLabel(details, dialog);
-    origin->setWordWrap(true);
-    origin->setTextFormat(Qt::RichText);
-    origin->setForegroundRole(QPalette::PlaceholderText);
-    layout->addWidget(origin);
+    dialog->add_detail(details);
 
-    auto* buttons = new QDialogButtonBox(dialog);
-    buttons->addButton(QStringLiteral("Abbrechen"), QDialogButtonBox::RejectRole);
-    auto* confirm = buttons->addButton(request.is_create ? QStringLiteral("Passkey erstellen") : QStringLiteral("Anmelden"), QDialogButtonBox::AcceptRole);
-    confirm->setDefault(true);
-    layout->addWidget(buttons);
+    auto* cancel = dialog->add_button(QStringLiteral("Abbrechen"), ModernDialog::ButtonRole::Secondary);
+    auto* confirm = dialog->add_button(request.is_create ? QStringLiteral("Passkey erstellen") : QStringLiteral("Anmelden"), ModernDialog::ButtonRole::Primary);
 
     // NB: The callback is answered exactly once, whether the dialog is confirmed, declined or closed.
     struct Answer : RefCounted<Answer> {
@@ -2194,7 +2186,7 @@ void Tab::show_passkey_prompt(WebView::PasskeyPromptRequest const& request, WebV
     };
     auto answer = adopt_ref(*new Answer);
     answer->callback = AK::move(on_choice);
-    QObject::connect(buttons, &QDialogButtonBox::accepted, dialog, [this, dialog, accounts, answer, user_verification = request.user_verification] {
+    QObject::connect(confirm, &QPushButton::clicked, dialog, [this, dialog, accounts, answer, user_verification = request.user_verification] {
         auto callback = AK::move(answer->callback);
         auto choice = static_cast<u32>(accounts ? max(accounts->currentRow(), 0) : 0);
         dialog->accept();
@@ -2225,9 +2217,9 @@ void Tab::show_passkey_prompt(WebView::PasskeyPromptRequest const& request, WebV
             }
         });
     });
-    QObject::connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+    QObject::connect(cancel, &QPushButton::clicked, dialog, &QDialog::reject);
     if (accounts) {
-        QObject::connect(accounts, &QListWidget::itemDoubleClicked, dialog, [buttons] { emit buttons->accepted(); });
+        QObject::connect(accounts, &QListWidget::itemDoubleClicked, dialog, [confirm] { confirm->click(); });
     }
     QObject::connect(dialog, &QDialog::finished, dialog, [answer] {
         if (auto callback = AK::move(answer->callback))
@@ -2292,92 +2284,37 @@ void Tab::show_password_prompt(WebView::PasswordPromptRequest const& request, We
         return;
     }
 
-    auto* dialog = new QDialog(this);
+    // NB: Saving and updating ask in the popover above, so the dialog unlocks the passwords or asks for a security key's PIN.
+    VERIFY(request.kind == WebView::PasswordPromptKind::Unlock || request.kind == WebView::PasswordPromptKind::SecurityKeyPin);
+    auto is_pin = request.kind == WebView::PasswordPromptKind::SecurityKeyPin;
+    auto* dialog = new ModernDialog(this, is_pin ? ModernDialog::Symbol::SecurityKey : ModernDialog::Symbol::Lock,
+        is_pin ? QStringLiteral("PIN des Sicherheitsschlüssels") : QStringLiteral("Passwörter entsperren"),
+        is_pin ? QStringLiteral("<b>%1</b> möchte prüfen, dass du es bist. Gib die PIN deines Sicherheitsschlüssels ein und berühre ihn danach.").arg(site)
+               : QStringLiteral("Gib dein Master-Passwort ein, um deine gespeicherten Passwörter und Passkeys zu entsperren."));
     dialog->setAttribute(Qt::WA_DeleteOnClose);
-    dialog->setMinimumWidth(380);
-    auto* layout = new QVBoxLayout(dialog);
-    layout->setSpacing(12);
 
-    auto* text = new QLabel(dialog);
-    text->setWordWrap(true);
-    text->setTextFormat(Qt::RichText);
-    layout->addWidget(text);
+    auto* secret = new QLineEdit(dialog);
+    secret->setEchoMode(QLineEdit::Password);
+    secret->setAccessibleName(is_pin ? QStringLiteral("PIN") : QStringLiteral("Master-Passwort"));
+    secret->setPlaceholderText(is_pin ? QStringLiteral("PIN") : QStringLiteral("Master-Passwort"));
+    secret->setMinimumWidth(300);
+    dialog->content().addWidget(secret, 0, Qt::AlignHCenter);
+    if (request.retry) {
+        dialog->add_error(is_pin ? QStringLiteral("Die PIN war nicht richtig. Nach mehreren Fehlversuchen sperrt sich der Schlüssel.")
+                                 : QStringLiteral("Das Master-Passwort war nicht richtig. Versuche es noch einmal."));
+    }
+    auto* cancel = dialog->add_button(QStringLiteral("Abbrechen"), ModernDialog::ButtonRole::Secondary);
+    auto* confirm = dialog->add_button(is_pin ? QStringLiteral("Weiter") : QStringLiteral("Entsperren"), ModernDialog::ButtonRole::Primary);
 
-    auto* buttons = new QDialogButtonBox(dialog);
-    QLineEdit* master_password = nullptr;
-    auto account = qstring_from_ak_string(request.username).toHtmlEscaped();
-
-    switch (request.kind) {
-    case WebView::PasswordPromptKind::Save: {
-        dialog->setWindowTitle(QStringLiteral("Passwort speichern"));
-        text->setText(account.isEmpty()
-                ? QStringLiteral("Passwort für <b>%1</b> speichern?<br><br>Es wird verschlüsselt in deinem Profil gespeichert und beim nächsten Anmelden für dich eingesetzt.").arg(site)
-                : QStringLiteral("Passwort für <b>%1</b> auf <b>%2</b> speichern?<br><br>Es wird verschlüsselt in deinem Profil gespeichert und beim nächsten Anmelden für dich eingesetzt.").arg(account, site));
-        auto* never = buttons->addButton(QStringLiteral("Nie für diese Website"), QDialogButtonBox::DestructiveRole);
-        QObject::connect(never, &QPushButton::clicked, dialog, [dialog, answer] {
-            answer->send({ 1u, {} });
-            dialog->accept();
-        });
-        buttons->addButton(QStringLiteral("Nicht jetzt"), QDialogButtonBox::RejectRole);
-        buttons->addButton(QStringLiteral("Speichern"), QDialogButtonBox::AcceptRole)->setDefault(true);
-        break;
-    }
-    case WebView::PasswordPromptKind::Update:
-        dialog->setWindowTitle(QStringLiteral("Passwort aktualisieren"));
-        text->setText(QStringLiteral("Das gespeicherte Passwort für <b>%1</b> auf <b>%2</b> durch das neue ersetzen?").arg(account.isEmpty() ? QStringLiteral("die Anmeldung ohne Benutzername") : account, site));
-        buttons->addButton(QStringLiteral("Nicht jetzt"), QDialogButtonBox::RejectRole);
-        buttons->addButton(QStringLiteral("Aktualisieren"), QDialogButtonBox::AcceptRole)->setDefault(true);
-        break;
-    case WebView::PasswordPromptKind::Unlock: {
-        dialog->setWindowTitle(QStringLiteral("Passwörter entsperren"));
-        text->setText(QStringLiteral("Gib dein Master-Passwort ein, um deine gespeicherten Passwörter und Passkeys zu entsperren."));
-        master_password = new QLineEdit(dialog);
-        master_password->setEchoMode(QLineEdit::Password);
-        master_password->setAccessibleName(QStringLiteral("Master-Passwort"));
-        master_password->setPlaceholderText(QStringLiteral("Master-Passwort"));
-        layout->addWidget(master_password);
-        if (request.retry) {
-            auto* hint = new QLabel(QStringLiteral("Das Master-Passwort war nicht richtig. Versuche es noch einmal."), dialog);
-            hint->setWordWrap(true);
-            hint->setStyleSheet(QStringLiteral("color: palette(link);"));
-            layout->addWidget(hint);
-        }
-        buttons->addButton(QStringLiteral("Abbrechen"), QDialogButtonBox::RejectRole);
-        buttons->addButton(QStringLiteral("Entsperren"), QDialogButtonBox::AcceptRole)->setDefault(true);
-        break;
-    }
-    case WebView::PasswordPromptKind::SecurityKeyPin: {
-        dialog->setWindowTitle(QStringLiteral("PIN des Sicherheitsschlüssels"));
-        text->setText(QStringLiteral("<b>%1</b> möchte prüfen, dass du es bist. Gib die PIN deines Sicherheitsschlüssels ein und berühre ihn danach.").arg(site.toHtmlEscaped()));
-        master_password = new QLineEdit(dialog);
-        master_password->setEchoMode(QLineEdit::Password);
-        master_password->setAccessibleName(QStringLiteral("PIN"));
-        master_password->setPlaceholderText(QStringLiteral("PIN"));
-        layout->addWidget(master_password);
-        if (request.retry) {
-            auto* hint = new QLabel(QStringLiteral("Die PIN war nicht richtig. Versuche es noch einmal; nach mehreren Fehlversuchen sperrt sich der Schlüssel."), dialog);
-            hint->setWordWrap(true);
-            hint->setStyleSheet(QStringLiteral("color: palette(link);"));
-            layout->addWidget(hint);
-        }
-        buttons->addButton(QStringLiteral("Abbrechen"), QDialogButtonBox::RejectRole);
-        buttons->addButton(QStringLiteral("Weiter"), QDialogButtonBox::AcceptRole)->setDefault(true);
-        break;
-    }
-    case WebView::PasswordPromptKind::Choose:
-        VERIFY_NOT_REACHED();
-    }
-    layout->addWidget(buttons);
-
-    QObject::connect(buttons, &QDialogButtonBox::accepted, dialog, [dialog, answer, master_password] {
-        answer->send({ 0u, master_password ? ak_string_from_qstring(master_password->text()) : String {} });
+    QObject::connect(confirm, &QPushButton::clicked, dialog, [dialog, answer, secret] {
+        answer->send({ 0u, ak_string_from_qstring(secret->text()) });
         dialog->accept();
     });
-    QObject::connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+    QObject::connect(secret, &QLineEdit::returnPressed, confirm, &QPushButton::click);
+    QObject::connect(cancel, &QPushButton::clicked, dialog, &QDialog::reject);
     QObject::connect(dialog, &QDialog::finished, dialog, [answer] { answer->send({}); });
     dialog->open();
-    if (master_password)
-        master_password->setFocus();
+    secret->setFocus();
 }
 
 // What the popovers about a site hang from: the site settings button, or the field before the button is first shown.

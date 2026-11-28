@@ -5,6 +5,13 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Modern dialogs for passkeys, the master password and security keys
+- The dialogs that create a passkey, sign in with one, unlock the passwords with the master password and ask for the
+  PIN of a security key look like the update dialog now: a round, softly colored symbol (a violet key for passkeys,
+  an amber lock for the master password, a teal security key for its PIN), title, text, the field or the accounts,
+  and a main button in the symbol's color; Enter confirms. They share one dialog, which the update dialog uses too.
+  Version 2026.48.55.
+
 ### Engine menu in the search field of the new tab page
 - As in Brave, the search field of the new tab page starts with the logo of its engine and an arrow: a click opens a
   menu of the built-in engines with their logos, fetched from their sites, and the one chosen is used for the field's
@@ -403,7 +410,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.54-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.55-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.
