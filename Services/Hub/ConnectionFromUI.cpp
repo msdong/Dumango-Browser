@@ -175,6 +175,12 @@ void ConnectionFromUI::view_answer_passkey_prompt(u64 view_id, u64 answer_id, Op
         view->did_get_passkey_answer(answer_id, choice, user_verified);
 }
 
+// NB: The system locked the screen, so the passwords and passkeys lock too.
+void ConnectionFromUI::lock_secrets()
+{
+    Application::the().lock_secrets();
+}
+
 void ConnectionFromUI::active_view_changed(Optional<u64> view_id)
 {
     Application::the().set_active_view(view_id);

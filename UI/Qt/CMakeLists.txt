@@ -68,6 +68,7 @@ add_library(ladybird_impl STATIC
     SessionStore.cpp
     SelectDropdown.cpp
     SavePasswordPopover.cpp
+    ScreenLockWatcher.cpp
     SiteSettingsPopover.cpp
     StringUtils.cpp
     SuggestionProvider.cpp
@@ -301,6 +302,8 @@ endif()
 create_ladybird_bundle(ladybird)
 
 if (WIN32)
+    # The session's lock notifications, after which the passwords lock.
+    target_link_libraries(ladybird_impl PRIVATE wtsapi32)
     ladybird_windows_bin(ladybird CONSOLE)
     qt_generate_deploy_script(
         TARGET ladybird

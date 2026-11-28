@@ -128,6 +128,7 @@
 #include <QShortcut>
 #include <QStandardPaths>
 #include <QProcess>
+#include <UI/Qt/ScreenLockWatcher.h>
 #include <QTimer>
 
 #if defined(AK_OS_MACOS)
@@ -971,6 +972,12 @@ ErrorOr<void> Application::connect_to_hub(Main::Arguments const& arguments)
     }
     auto state = initial_state.release_value();
     m_hub_connection->did_initialize();
+
+    // When the system locks the screen, the passwords and passkeys lock as well.
+    watch_screen_lock([] {
+        if (auto* hub = HubConnection::the_if_connected())
+            hub->async_lock_secrets();
+    });
 
     m_settings = make<WebView::Settings>(WebView::Settings::create_from_json(TRY(JsonValue::from_string(state.settings_json))));
     create_session_store(state.data_directory, state.persists_sessions);

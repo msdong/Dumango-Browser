@@ -23,6 +23,7 @@
 #include <UI/Qt/BrowserWindow.h>
 #include <UI/Qt/ChromeLayout.h>
 #include <UI/Qt/ChromeStyle.h>
+#include <UI/Qt/ScreenLockWatcher.h>
 #include <UI/Qt/DevToolsBanner.h>
 #include <UI/Qt/HubConnection.h>
 #include <UI/Qt/Icon.h>
@@ -469,6 +470,9 @@ BrowserWindow::BrowserWindow(Vector<URL::URL> const& initial_urls, IsPopupWindow
     main_layout->addWidget(m_devtools_banner);
 
     setCentralWidget(main_widget);
+#if defined(Q_OS_WINDOWS)
+    register_window_for_screen_lock(reinterpret_cast<void*>(winId()));
+#endif
     setContextMenuPolicy(Qt::PreventContextMenu);
 
     // The first tab was made current before the tabs were in the window, so its focus never reached the window. Without

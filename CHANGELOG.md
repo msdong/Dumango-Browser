@@ -5,6 +5,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Passwords lock with the screen
+- When the system locks the screen or the session, passwords and passkeys behind a master password lock too; the next
+  sign-in asks for the master password again. On Linux the browser listens to the screen savers of GNOME and of the
+  freedesktop specification and to logind, on Windows to the session's notifications. Version 2026.48.33.
+
 ### A calmer README
 - The improvements over Ladybird in the README are grouped by area, each in a quietly colored box: security and
   privacy, interface and handling, reading and bookmarks, the project, and what is still in the works; the security
@@ -253,7 +258,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.32-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.33-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

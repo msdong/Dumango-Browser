@@ -162,6 +162,7 @@ private:
     virtual void view_answer(u64 view_id, u64 answer_id, bool answer) override;
     virtual void view_answer_permission_request(u64 view_id, u64 answer_id, Web::Permissions::PromptOutcome outcome) override;
     virtual void view_answer_passkey_prompt(u64 view_id, u64 answer_id, Optional<u32> choice, bool user_verified) override;
+    virtual void lock_secrets() override;
     virtual void view_answer_password_prompt(u64 view_id, u64 answer_id, Optional<u32> choice, String text) override;
     virtual void destroy_view(u64 view_id) override;
     virtual void view_set_viewport(u64 view_id, Web::DevicePixelSize size, double device_pixel_ratio) override;
