@@ -9,6 +9,8 @@
 # master password can protect them.
 
 import argparse
+import base64
+import os
 import http.server
 import json
 import runpy
@@ -140,6 +142,18 @@ def run_test(webdriver_binary):
             wait_for(lambda: script(f"return !!{row};"), "the settings row")
             text = script(f"return {row}.textContent;")
             assert "localhost" in text and "anna" in text and "Geheimnis" not in text, text
+
+            if os.environ.get("DUMANGO_SCREENSHOT_DIRECTORY"):
+                screenshot = call("GET", "screenshot")
+                Path(os.environ["DUMANGO_SCREENSHOT_DIRECTORY"], "passwords-tab.png").write_bytes(base64.b64decode(screenshot))
+
+            # A sign-in is edited in place: its account's name changes, and its password stays when the field is left as it is.
+            script(f"{row}.querySelector('button[aria-label=\"Anmeldung bearbeiten\"]').click();")
+            wait_for(lambda: script("return !!document.querySelector('.password-edit');"), "the edit form")
+            wait_for(lambda: script("return document.querySelector('.password-edit input[type=password]').value === 'Geheimnis 1';"), "the password in the form")
+            script("document.querySelector('.password-edit input[type=text]').value = 'anna.neu'; document.querySelector('.password-edit').requestSubmit();")
+            wait_for(lambda: "anna.neu" in (data / "Passwords.json").read_text(), "the edited sign-in")
+            wait_for(lambda: not script("return !!document.querySelector('.password-edit');"), "the edit form to close")
 
             script(
                 """

@@ -1,17 +1,20 @@
-import { registerDialogDeepLink } from "./dialog-deep-link.js";
-
-const passkeysSettings = document.querySelector("#passkeys-settings");
-const passkeysDialog = document.querySelector("#passkeys-dialog");
-const passkeysClose = document.querySelector("#passkeys-close");
 const passkeysList = document.querySelector("#passkeys-list");
 const passkeysProtection = document.querySelector("#passkeys-protection");
 
 const REMOVE_ICON =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" /></svg>';
 
+const EDIT_ICON =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 2.5l3 3L6 13H3v-3z" /><path d="M9 4l3 3" /></svg>';
+
+let renaming = null;
+
 const dateFormatter = new Intl.DateTimeFormat("de-DE", { dateStyle: "medium" });
 
+let lastData = null;
+
 function renderPasskeys(data) {
+    lastData = data;
     passkeysList.replaceChildren();
 
     passkeysProtection.textContent = {
@@ -50,6 +53,47 @@ function renderPasskeys(data) {
         description.textContent = `${account} · erstellt am ${dateFormatter.format(new Date(passkey.createdAt))} · ${used}`;
         label.appendChild(description);
 
+        if (renaming === passkey.id) {
+            const form = document.createElement("form");
+            form.className = "passkey-edit";
+            const name = document.createElement("input");
+            name.type = "text";
+            name.value = passkey.displayName || passkey.userName;
+            name.setAttribute("aria-label", `Name des Passkeys für ${passkey.site}`);
+            const save = document.createElement("button");
+            save.type = "submit";
+            save.className = "primary-button";
+            save.textContent = "Speichern";
+            const cancel = document.createElement("button");
+            cancel.type = "button";
+            cancel.className = "secondary-button";
+            cancel.textContent = "Abbrechen";
+            cancel.addEventListener("click", () => {
+                renaming = null;
+                ladybird.sendMessage("loadPasskeys");
+            });
+            form.addEventListener("submit", event => {
+                event.preventDefault();
+                renaming = null;
+                ladybird.sendMessage("renamePasskey", { id: passkey.id, name: name.value });
+            });
+            form.append(name, save, cancel);
+            item.append(form);
+            passkeysList.appendChild(item);
+            setTimeout(() => name.focus(), 0);
+            continue;
+        }
+
+        const rename = document.createElement("button");
+        rename.className = "dialog-button";
+        rename.title = `Passkey für ${passkey.site} umbenennen`;
+        rename.setAttribute("aria-label", rename.title);
+        rename.innerHTML = EDIT_ICON;
+        rename.addEventListener("click", () => {
+            renaming = passkey.id;
+            renderPasskeys(lastData);
+        });
+
         const remove = document.createElement("button");
         remove.className = "dialog-button";
         remove.title = `Passkey für ${passkey.site} löschen`;
@@ -70,28 +114,19 @@ function renderPasskeys(data) {
             ladybird.sendMessage("deletePasskey", passkey.id);
         });
 
-        item.append(label, remove);
+        item.append(label, rename, remove);
         passkeysList.appendChild(item);
     }
 }
 
-registerDialogDeepLink({
-    hash: "passkeys",
-    tab: "privacy",
-    dialog: passkeysDialog,
-    onOpen: () => ladybird.sendMessage("loadPasskeys"),
+window.addEventListener("hashchange", () => {
+    renaming = null;
+    if (location.hash === "#passwords") ladybird.sendMessage("loadPasskeys");
 });
-
-passkeysSettings.addEventListener("click", () => {
-    location.hash = "passkeys";
-});
-
-passkeysClose.addEventListener("click", () => {
-    passkeysDialog.close();
-});
+document.addEventListener("WebUILoaded", () => ladybird.sendMessage("loadPasskeys"));
 
 document.addEventListener("WebUIMessage", event => {
-    if (event.detail.name === "passkeys" && passkeysDialog.open) {
+    if (event.detail.name === "passkeys") {
         renderPasskeys(event.detail.data);
     }
 });

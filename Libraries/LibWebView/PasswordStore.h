@@ -89,6 +89,8 @@ public:
     ErrorOr<String> password(StringView id) const;
     void did_use(StringView id);
     bool remove(StringView id);
+    // Changes the account's name, and its password unless that is empty.
+    ErrorOr<void> edit(StringView id, String username, StringView password);
 
     bool is_never_saved(StringView origin) const { return m_never_saved_origins.contains(origin); }
     HashTable<String> const& never_saved_origins() const { return m_never_saved_origins; }

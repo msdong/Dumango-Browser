@@ -70,6 +70,8 @@ public:
     // The passkeys of the site, restricted to the allowed credentials if there are any, most recently used first.
     Vector<Passkey const*> passkeys_for(StringView rp_id, Vector<ByteBuffer> const& allowed_credential_ids = {}) const;
     bool remove(ReadonlyBytes credential_id);
+    // The name the passkey is shown with here; the site keeps its own.
+    bool rename(ReadonlyBytes credential_id, String display_name);
 
 private:
     PasskeyStore(ByteString directory, ProfileKey);

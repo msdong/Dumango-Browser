@@ -140,6 +140,27 @@ bool PasswordStore::remove(StringView id)
     return true;
 }
 
+ErrorOr<void> PasswordStore::edit(StringView id, String username, StringView password)
+{
+    if (m_profile_key.is_locked())
+        return Error::from_string_literal("The password store is locked");
+    auto index = m_logins.find_first_index_if([&](auto const& login) { return login.id == id; });
+    if (!index.has_value())
+        return Error::from_string_literal("No such sign-in");
+    auto& login = m_logins[*index];
+    // NB: Two sign-ins of a site with the same account would be one.
+    for (auto const& other : m_logins) {
+        if (&other != &login && other.origin == login.origin && other.username == username)
+            return Error::from_string_literal("The site has a sign-in with that name already");
+    }
+    if (!password.is_empty())
+        login.sealed_password = TRY(Crypto::Cipher::aes_256_gcm_seal(m_profile_key.key(), password.bytes()));
+    login.username = move(username);
+    login.changed_at = UnixDateTime::now();
+    persist();
+    return {};
+}
+
 void PasswordStore::set_never_saved(String origin, bool never_saved)
 {
     if (never_saved)

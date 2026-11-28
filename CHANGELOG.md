@@ -13,6 +13,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - Saved passwords come from the CSV file every browser exports them to; the page says where each browser offers that,
   and to delete the file afterwards. Sign-ins the browser has saved already stay as they are.
 
+### Passwords and passkeys in the settings
+- They have a section of their own in the settings, "Passwörter und Passkeys": the sign-ins with search, which can be
+  shown, copied, edited in place (the account's name and the password) and deleted, the master password and the
+  sites never saved for, and the passkeys, which can be renamed and deleted. The browser's menu opens it directly.
+
 ### Site information
 - The popover of the address bar is laid out anew: the site with its favicon on a tinted tile and the state of the
   connection as a small pill (green when it is secure), then soft cards for the connection (the certificate with its

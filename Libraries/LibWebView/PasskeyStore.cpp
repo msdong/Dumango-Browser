@@ -256,6 +256,18 @@ bool PasskeyStore::remove(ReadonlyBytes credential_id)
     return true;
 }
 
+bool PasskeyStore::rename(ReadonlyBytes credential_id, String display_name)
+{
+    for (auto& passkey : m_passkeys) {
+        if (passkey.credential_id.bytes() != credential_id)
+            continue;
+        passkey.user_display_name = move(display_name);
+        persist();
+        return true;
+    }
+    return false;
+}
+
 void PasskeyStore::load()
 {
     if (m_directory.is_empty())

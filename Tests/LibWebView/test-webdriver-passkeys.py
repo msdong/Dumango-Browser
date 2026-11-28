@@ -178,7 +178,7 @@ def run_test(webdriver_binary):
             assert (Path(directory) / "data" / "Passkeys.key").stat().st_mode & 0o077 == 0
 
             # The settings list the passkey, and delete it after a second click.
-            call("POST", "url", {"url": "about:settings#passkeys"})
+            call("POST", "url", {"url": "about:settings#passwords"})
             row = "document.querySelector('#passkeys-list [data-id]')"
             for _ in range(100):
                 if call("POST", "execute/sync", {"script": f"return !!{row};", "args": []}):
@@ -186,7 +186,7 @@ def run_test(webdriver_binary):
                 time.sleep(0.1)
             text = call("POST", "execute/sync", {"script": f"return {row}.textContent;", "args": []})
             assert "localhost" in text and "Erika (erika@example.com)" in text, text
-            call("POST", "execute/sync", {"script": f"{row}.querySelector('button').click(); {row}.querySelector('button').click();", "args": []})
+            call("POST", "execute/sync", {"script": f"{row}.querySelector('button:last-of-type').click(); {row}.querySelector('button:last-of-type').click();", "args": []})
             for _ in range(100):
                 if not json.loads((Path(directory) / "data" / "Passkeys.json").read_text())["passkeys"]:
                     break

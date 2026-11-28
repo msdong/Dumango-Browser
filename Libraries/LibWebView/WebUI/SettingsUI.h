@@ -109,6 +109,8 @@ private:
     void reveal_password(JsonValue const&);
     void copy_password(JsonValue const&);
     void delete_password(JsonValue const&);
+    void edit_password(JsonValue const&);
+    void rename_passkey(JsonValue const&);
     void allow_saving_passwords_on(JsonValue const&);
     void unlock_passwords(JsonValue const&);
     void set_master_password(JsonValue const&);

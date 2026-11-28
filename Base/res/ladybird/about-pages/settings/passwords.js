@@ -1,8 +1,5 @@
-import { registerDialogDeepLink } from "./dialog-deep-link.js";
-
 const passwordsSettings = document.querySelector("#passwords-settings");
 const passwordsDialog = document.querySelector("#passwords-dialog");
-const passwordsClose = document.querySelector("#passwords-close");
 const passwordsProtection = document.querySelector("#passwords-protection");
 const passwordsUnlock = document.querySelector("#passwords-unlock");
 const passwordsUnlockInput = document.querySelector("#passwords-unlock-input");
@@ -23,12 +20,15 @@ const SHOW_ICON = icon('<path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6
 const HIDE_ICON = icon('<path d="M2 2l12 12M6.6 3.7A6.6 6.6 0 0 1 8 3.5C12.1 3.5 14.5 8 14.5 8a11 11 0 0 1-1.9 2.5M4.1 5.1A11 11 0 0 0 1.5 8S3.9 12.5 8 12.5a6.3 6.3 0 0 0 2.6-.6" />');
 const COPY_ICON = icon('<rect x="5" y="5" width="8.5" height="8.5" rx="1.5" /><path d="M3 10.5V3.5A1 1 0 0 1 4 2.5h6.5" />');
 const REMOVE_ICON = icon('<path d="M3 3l10 10M13 3L3 13" />');
+const EDIT_ICON = icon('<path d="M10.5 2.5l3 3L6 13H3v-3z" /><path d="M9 4l3 3" />');
 
 const MASKED = "••••••••";
 const dateFormatter = new Intl.DateTimeFormat("de-DE", { dateStyle: "medium" });
 
 let state = null;
 const revealed = new Map();
+// The sign-in being edited, whose row shows fields in place of its text.
+let editing = null;
 
 function siteName(origin) {
     try {
@@ -115,9 +115,22 @@ function renderLogins() {
             : `gespeichert am ${dateFormatter.format(new Date(login.changedAt))}`;
         description.append(account, " · ", value, ` · ${used}`);
         label.appendChild(description);
+
+        if (editing === login.id) {
+            item.appendChild(editForm(login));
+            passwordsList.appendChild(item);
+            continue;
+        }
         item.appendChild(label);
 
         if (!state.locked) {
+            item.appendChild(
+                iconButton(EDIT_ICON, "Anmeldung bearbeiten", () => {
+                    editing = login.id;
+                    if (!revealed.has(login.id)) ladybird.sendMessage("revealPassword", login.id);
+                    renderLogins();
+                })
+            );
             const isRevealed = revealed.has(login.id);
             item.appendChild(
                 iconButton(isRevealed ? HIDE_ICON : SHOW_ICON, isRevealed ? "Passwort verbergen" : "Passwort anzeigen", () => {
@@ -156,6 +169,41 @@ function renderLogins() {
     }
 }
 
+function editForm(login) {
+    const form = document.createElement("form");
+    form.className = "password-edit";
+    const username = document.createElement("input");
+    username.type = "text";
+    username.value = login.username;
+    username.placeholder = "Benutzername";
+    username.setAttribute("aria-label", `Benutzername für ${siteName(login.site)}`);
+    const password = document.createElement("input");
+    password.type = "password";
+    password.value = revealed.get(login.id) ?? "";
+    password.placeholder = "Passwort";
+    password.autocomplete = "new-password";
+    password.setAttribute("aria-label", `Passwort für ${siteName(login.site)}`);
+    const save = document.createElement("button");
+    save.type = "submit";
+    save.className = "primary-button";
+    save.textContent = "Speichern";
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "secondary-button";
+    cancel.textContent = "Abbrechen";
+    cancel.addEventListener("click", () => {
+        editing = null;
+        renderLogins();
+    });
+    form.addEventListener("submit", event => {
+        event.preventDefault();
+        ladybird.sendMessage("editPassword", { id: login.id, username: username.value, password: password.value });
+    });
+    form.append(username, password, save, cancel);
+    setTimeout(() => username.focus(), 0);
+    return form;
+}
+
 function renderNeverSaved() {
     passwordsNeverSaved.replaceChildren();
     if (state.neverSaved.length === 0) {
@@ -185,29 +233,25 @@ function render() {
     renderNeverSaved();
 }
 
-registerDialogDeepLink({
-    hash: "passwords",
-    tab: "privacy",
-    dialog: passwordsDialog,
-    onOpen: () => {
-        revealed.clear();
-        masterPasswordHint.textContent = "";
-        ladybird.sendMessage("loadPasswords");
-    },
-});
-
 passwordsSettings.addEventListener("click", () => {
     location.hash = "passwords";
 });
 
-passwordsClose.addEventListener("click", () => {
-    passwordsDialog.close();
-});
-
-// NB: Revealed passwords are forgotten when the dialog closes.
-passwordsDialog.addEventListener("close", () => {
+// NB: Revealed passwords are forgotten when the tab is left, and the list is read again when it is shown.
+function syncWithTab() {
     revealed.clear();
-    passwordsList.replaceChildren();
+    editing = null;
+    if (location.hash === "#passwords") {
+        masterPasswordHint.textContent = "";
+        ladybird.sendMessage("loadPasswords");
+    } else if (state) {
+        renderLogins();
+    }
+}
+window.addEventListener("hashchange", syncWithTab);
+document.addEventListener("WebUILoaded", () => ladybird.sendMessage("loadPasswords"));
+document.querySelector("#tab-button-passwords").addEventListener("click", () => {
+    if (location.hash !== "#passwords") location.hash = "passwords";
 });
 
 passwordsSearch.addEventListener("input", () => {
@@ -248,7 +292,6 @@ masterPasswordRemove.addEventListener("click", () => {
 });
 
 document.addEventListener("WebUIMessage", event => {
-    if (!passwordsDialog.open) return;
     const { name, data } = event.detail;
 
     if (name === "passwords") {
@@ -256,7 +299,19 @@ document.addEventListener("WebUIMessage", event => {
         render();
     } else if (name === "passwordRevealed") {
         revealed.set(data.id, data.password);
+        if (editing === data.id) {
+            const field = passwordsList.querySelector('.password-edit input[type="password"]');
+            if (field && !field.value) field.value = data.password;
+            return;
+        }
         renderLogins();
+    } else if (name === "passwordEdited") {
+        if (data.ok) {
+            editing = null;
+            revealed.delete(data.id);
+        } else {
+            passwordsProtection.textContent = data.error ?? "Die Anmeldung konnte nicht geändert werden.";
+        }
     } else if (name === "passwordCopied") {
         const button = passwordsList.querySelector(`button[data-id="${CSS.escape(data)}"]`);
         if (button) {

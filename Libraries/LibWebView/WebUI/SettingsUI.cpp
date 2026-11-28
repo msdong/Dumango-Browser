@@ -253,6 +253,12 @@ void SettingsUI::register_interfaces()
     register_interface("copyPassword"sv, [this](auto const& data) {
         copy_password(data);
     });
+    register_interface("editPassword"sv, [this](auto const& data) {
+        edit_password(data);
+    });
+    register_interface("renamePasskey"sv, [this](auto const& data) {
+        rename_passkey(data);
+    });
     register_interface("deletePassword"sv, [this](auto const& data) {
         delete_password(data);
     });
@@ -1169,6 +1175,43 @@ void SettingsUI::copy_password(JsonValue const& id)
     });
     s_clear_timer->start();
     async_send_message("passwordCopied"sv, id);
+}
+
+void SettingsUI::edit_password(JsonValue const& data)
+{
+    if (!data.is_object())
+        return;
+    auto const& object = data.as_object();
+    auto id = object.get_string("id"sv);
+    auto username = object.get_string("username"sv).value_or({});
+    auto password = object.get_string("password"sv).value_or({});
+    JsonObject result;
+    if (!id.has_value()) {
+        result.set("ok"sv, false);
+    } else if (auto edited = Application::password_store().edit(*id, username, password); edited.is_error()) {
+        result.set("ok"sv, false);
+        result.set("error"sv, StringView { edited.error().string_literal() } == "The site has a sign-in with that name already"sv
+                ? "Für diese Website gibt es schon eine Anmeldung mit diesem Namen."sv
+                : "Die Anmeldung konnte nicht geändert werden."sv);
+    } else {
+        result.set("ok"sv, true);
+        result.set("id"sv, *id);
+    }
+    async_send_message("passwordEdited"sv, move(result));
+    load_passwords();
+}
+
+void SettingsUI::rename_passkey(JsonValue const& data)
+{
+    if (!data.is_object())
+        return;
+    auto id = data.as_object().get_string("id"sv);
+    auto name = data.as_object().get_string("name"sv);
+    if (!id.has_value() || !name.has_value())
+        return;
+    if (auto credential_id = decode_base64url(*id); !credential_id.is_error())
+        Application::passkey_store().rename(credential_id.value(), MUST(name->trim_whitespace()));
+    load_passkeys();
 }
 
 void SettingsUI::delete_password(JsonValue const& id)
