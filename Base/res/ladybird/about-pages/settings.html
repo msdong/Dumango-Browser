@@ -554,6 +554,35 @@
                 height: 16px;
             }
 
+            /* NB: The label of a control row stretches over its row, so a link in it has to rise above that. */
+            .external-link {
+                position: relative;
+                z-index: 1;
+                display: inline-flex;
+                align-items: center;
+                gap: 3px;
+                margin-top: 4px;
+                font-weight: 600;
+                color: var(--accent, #2f6fd6);
+                text-decoration: none;
+            }
+
+            .external-link::after {
+                content: "↗";
+                font-size: 11px;
+            }
+
+            .external-link:hover,
+            .external-link:focus-visible {
+                text-decoration: underline;
+            }
+
+            .external-link-hint {
+                display: block;
+                font-size: 11px;
+                opacity: 0.8;
+            }
+
             #google-safe-browsing-key {
                 flex: none;
                 width: 200px;
@@ -1730,6 +1759,16 @@
                                     Prüft jede Seite auch bei Google. Gesendet werden nur die ersten 4 Byte von Prüfsummen der
                                     Adresse, nie die Adresse selbst. Nötig ist ein eigener, kostenloser API-Schlüssel aus der
                                     Google Cloud Console.
+                                    <a
+                                        id="google-safe-browsing-get-key"
+                                        class="external-link"
+                                        href="https://console.cloud.google.com/apis/library/safebrowsing.googleapis.com"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        >API-Schlüssel besorgen</a
+                                    >
+                                    <span class="external-link-hint">(Safe Browsing API aktivieren, dann unter „Anmeldedaten“ einen
+                                    API-Schlüssel erstellen)</span>
                                 </p>
                             </label>
                             <div class="inline-container">

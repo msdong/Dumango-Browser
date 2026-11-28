@@ -5,6 +5,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Link to get a Google Safe Browsing key
+- Einstellungen → Datenschutz und Sicherheit → "Zusätzlich Google Safe Browsing" has a link "API-Schlüssel besorgen"
+  that opens the Safe Browsing API in the Google Cloud Console in a new tab, with a short hint on how to create the
+  key. Links of the settings to the web open in a new tab, and only HTTPS ones. Version 2026.48.45.
+
 ### Logos and weather on the new tab page
 - The favorites on the new tab page show the logo of their site, fetched afresh from the site whenever the page opens
   (at most every half hour per site): the largest icon the site names, such as its Apple touch icon or SVG logo,
@@ -331,7 +336,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.44-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.45-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

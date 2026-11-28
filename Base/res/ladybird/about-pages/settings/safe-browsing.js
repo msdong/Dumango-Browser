@@ -98,3 +98,12 @@ document.addEventListener("WebUILoaded", () => ladybird.sendMessage("loadSafeBro
 document.addEventListener("WebUIMessage", event => {
     if (event.detail.name === "safeBrowsing") render(event.detail.data);
 });
+
+// Links to pages on the web open in a new tab, which the browser opens for the settings.
+for (const link of document.querySelectorAll("a.external-link")) {
+    link.addEventListener("click", event => {
+        event.preventDefault();
+        event.stopPropagation();
+        ladybird.sendMessage("openLinkInNewTab", link.href);
+    });
+}

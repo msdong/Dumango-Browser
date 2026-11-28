@@ -137,6 +137,13 @@ void SettingsUI::register_interfaces()
             });
         });
     });
+    // A link of the settings to a page on the web, such as where to get an API key, opens in a new tab beside them.
+    register_interface("openLinkInNewTab"sv, [](auto const& data) {
+        if (!data.is_string())
+            return;
+        if (auto url = URL::Parser::basic_parse(data.as_string()); url.has_value() && url->scheme() == "https"sv)
+            Application::the().open_url_in_new_tab(*url, Web::HTML::ActivateTab::Yes);
+    });
     register_interface("searchWeatherPlaces"sv, [this](auto const& data) {
         if (!data.is_string())
             return;
