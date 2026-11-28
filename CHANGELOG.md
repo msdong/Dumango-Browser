@@ -5,6 +5,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### The address bar suggests from the whole history again
+- The address bar's suggestions read the same history the browser keeps, Verlauf.db, instead of a database of their
+  own that a fresh profile could not open ("SQL logic error") and that missed the pages of the browser's history.
+  The pages and choices only that database had are taken over once; History.db itself stays as it is.
+  Version 2026.48.35.
+
 ### The banking window asks first and stays off the local network
 - With Google Safe Browsing set up, the banking window waits for its answer before it fetches a page, and a listed page
   is never fetched; without an answer, the local lists decide and the log says so. Other windows keep checking beside
@@ -265,7 +271,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.34-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.35-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

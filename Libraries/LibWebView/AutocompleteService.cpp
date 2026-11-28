@@ -109,7 +109,8 @@ intptr_t AutocompleteService::worker_main(Optional<ByteString> history_database_
     OwnPtr<HistoryStore> history_store;
 
     if (history_database_directory.has_value()) {
-        auto database_or_error = Database::Database::create(*history_database_directory, "History"sv);
+        // NB: The same database as the browser's history, which the interface migrated before starting this thread.
+        auto database_or_error = Database::Database::create(*history_database_directory, "Verlauf"sv);
         if (database_or_error.is_error()) {
             warnln("Unable to open the omnibox history database: {}", database_or_error.error());
         } else {

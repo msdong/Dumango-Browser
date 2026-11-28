@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/LexicalPath.h>
 #include <AK/GenericShorthands.h>
 #include <AK/Hex.h>
 #include <LibCore/ArgsParser.h>
@@ -24,6 +25,7 @@
 #include <LibURL/URL.h>
 #include <LibWebCommon/MimeSniff/MimeType.h>
 #include <LibWebCommon/WebView/Utilities.h>
+#include <LibFileSystem/FileSystem.h>
 #include <LibWebView/Profile.h>
 #include <LibWebView/AutocompleteService.h>
 #include <LibWebView/BrowserProcess.h>
@@ -1637,6 +1639,13 @@ void Application::create_history_store(ByteString const& data_directory, bool us
             return false;
         if (TRY(WebView::HistoryStore::migrate_schema(database)) != Database::MigrationOutcome::Success)
             return false;
+        // NB: The omnibox used to keep visits in a database of its own, History.db, so its pages are taken over once and
+        //     it reads this one from now on. History.db stays where it is.
+        auto legacy_history = LexicalPath::join(data_directory, "History.db"sv).string();
+        if (FileSystem::exists(legacy_history)) {
+            if (auto merged = WebView::HistoryStore::merge_history_from(database, legacy_history, "History.db"sv); merged.is_error())
+                dbgln("Unable to take the omnibox history over: {}", merged.error());
+        }
         m_favicon_store = TRY(WebView::FaviconStore::create(database));
         m_history_store = TRY(WebView::HistoryStore::create(database));
         return true;

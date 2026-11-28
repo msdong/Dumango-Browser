@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/ScopeGuard.h>
 #include <AK/Array.h>
 #include <AK/Debug.h>
 #include <AK/Math.h>
@@ -203,6 +204,40 @@ ErrorOr<Database::MigrationOutcome> HistoryStore::migrate_schema(Database::Datab
     });
 
     return database.migrate("History"sv, migrations, mode);
+}
+
+ErrorOr<void> HistoryStore::merge_history_from(Database::Database& database, ByteString const& other_database_path, StringView name)
+{
+    auto name_value = TRY(String::from_utf8(name));
+    auto path_value = TRY(String::from_byte_string(other_database_path));
+    auto create_imports = TRY(database.prepare_statement("CREATE TABLE IF NOT EXISTS MergedHistoryDatabases (name TEXT PRIMARY KEY);"sv));
+    TRY(database.try_execute_statement(create_imports, {}));
+
+    auto is_merged = TRY(database.prepare_statement("SELECT COUNT(*) FROM MergedHistoryDatabases WHERE name = ?;"sv));
+    bool merged = false;
+    TRY(database.try_execute_statement(is_merged, [&](auto statement_id) -> ErrorOr<void> {
+        merged = database.result_column<int>(statement_id, 0) > 0;
+        return {};
+    }, name_value));
+    if (merged)
+        return {};
+
+    auto attach = TRY(database.prepare_statement("ATTACH DATABASE ? AS other;"sv));
+    TRY(database.try_execute_statement(attach, {}, path_value));
+    ScopeGuard detach = [&] {
+        if (auto statement = database.prepare_statement("DETACH DATABASE other;"sv); !statement.is_error())
+            (void)database.try_execute_statement(statement.value(), {});
+    };
+
+    // NB: A database of an older version may lack the newer columns or the engagements, so only what both have goes over.
+    if (auto visits = database.prepare_statement("INSERT OR IGNORE INTO History (url, title, visit_count, last_visited_time) SELECT url, title, visit_count, last_visited_time FROM other.History;"sv); !visits.is_error())
+        TRY(database.try_execute_statement(visits.value(), {}));
+    if (auto engagements = database.prepare_statement("INSERT OR IGNORE INTO OmniboxEngagements (normalized_input, destination_kind, destination_key, destination, explicit_use_count, default_use_count, last_used_time) SELECT normalized_input, destination_kind, destination_key, destination, explicit_use_count, default_use_count, last_used_time FROM other.OmniboxEngagements;"sv); !engagements.is_error())
+        TRY(database.try_execute_statement(engagements.value(), {}));
+
+    auto mark = TRY(database.prepare_statement("INSERT OR IGNORE INTO MergedHistoryDatabases (name) VALUES (?);"sv));
+    TRY(database.try_execute_statement(mark, {}, name_value));
+    return {};
 }
 
 ErrorOr<NonnullOwnPtr<HistoryStore>> HistoryStore::create(Database::Database& database)

@@ -49,6 +49,9 @@ public:
     AK_ALLOC_WITH_KMALLOC;
 
     static ErrorOr<Database::MigrationOutcome> migrate_schema(Database::Database&, Database::MigrationMode = Database::MigrationMode::Apply);
+    // Takes the visits and omnibox choices of another history database of the profile over, once, without replacing any
+    // the database has itself. The other database stays as it is.
+    static ErrorOr<void> merge_history_from(Database::Database&, ByteString const& other_database_path, StringView name);
 
     static ErrorOr<NonnullOwnPtr<HistoryStore>> create(Database::Database&);
     static NonnullOwnPtr<HistoryStore> create(Optional<FaviconStore&> favicon_store = {});
