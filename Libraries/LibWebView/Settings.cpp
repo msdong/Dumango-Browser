@@ -19,15 +19,24 @@
 #include <LibUnicode/Locale.h>
 #include <LibWebCommon/Loader/ContentBlocking.h>
 #include <LibWebCommon/Loader/UserAgent.h>
+#include <LibUnicode/TimeZone.h>
 #include <LibWebView/Application.h>
 #include <LibWebView/Settings.h>
 #include <LibWebView/Utilities.h>
 
 namespace WebView {
 
+static bool is_valid_time_zone(StringView time_zone)
+{
+    if (time_zone == "system"sv)
+        return true;
+    return Unicode::resolve_primary_time_zone(Utf16String::from_utf8(time_zone)).has_value();
+}
+
 static constexpr auto FIRST_RUN_COMPLETE_KEY = "firstRunComplete"sv;
 static constexpr auto NEW_TAB_PAGE_URL_KEY = "newTabPageURL"sv;
 static constexpr auto RESTORE_PREVIOUS_SESSION_KEY = "restorePreviousSession"sv;
+static constexpr auto TIME_ZONE_KEY = "timeZone"sv;
 
 static constexpr auto LANGUAGES_KEY = "languages"sv;
 static constexpr auto TRANSLATION_PREFERS_HIGHER_QUALITY_KEY = "translationPrefersHigherQuality"sv;
@@ -492,6 +501,9 @@ void Settings::load_from_json(JsonValue const& json_value)
 
     m_restore_previous_session = json.get_bool(RESTORE_PREVIOUS_SESSION_KEY).value_or(false);
 
+    if (auto time_zone = json.get_string(TIME_ZONE_KEY); time_zone.has_value() && is_valid_time_zone(*time_zone))
+        m_time_zone = *time_zone;
+
     if (auto languages = json.get(LANGUAGES_KEY); languages.has_value())
         m_languages = parse_json_languages(*languages);
 
@@ -705,6 +717,7 @@ void Settings::replace_with_json(JsonValue const& json, PersistChange persist_ch
     };
     auto new_tab_page_url_changed = changed(NEW_TAB_PAGE_URL_KEY);
     auto restore_previous_session_changed = changed(RESTORE_PREVIOUS_SESSION_KEY);
+    auto time_zone_changed = changed(TIME_ZONE_KEY);
     auto languages_changed = changed(LANGUAGES_KEY);
     auto appearance_changed = changed(APPEARANCE_KEY);
     auto content_settings_changed = changed(CONTENT_SETTINGS_KEY);
@@ -729,6 +742,8 @@ void Settings::replace_with_json(JsonValue const& json, PersistChange persist_ch
             observer.new_tab_page_url_changed();
         if (restore_previous_session_changed)
             observer.restore_previous_session_changed();
+        if (time_zone_changed)
+            observer.time_zone_changed();
         if (languages_changed)
             observer.languages_changed();
         if (appearance_changed)
@@ -843,6 +858,7 @@ void Settings::reset_to_defaults()
     static_cast<SettingsData&>(*this) = SettingsData();
 
     m_new_tab_page_url = default_new_tab_page_url();
+    m_time_zone = default_time_zone();
     m_languages = Web::default_preferred_languages();
 
     for (auto const& variable : config_variable_definitions()) {
@@ -892,6 +908,7 @@ JsonValue Settings::serialize_json() const
     settings.set(FIRST_RUN_COMPLETE_KEY, m_first_run_complete);
     settings.set(NEW_TAB_PAGE_URL_KEY, m_new_tab_page_url.serialize());
     settings.set(RESTORE_PREVIOUS_SESSION_KEY, m_restore_previous_session);
+    settings.set(TIME_ZONE_KEY, m_time_zone);
 
     JsonObject window_settings;
     if (m_window_settings.position.has_value()) {
@@ -1183,6 +1200,24 @@ void Settings::set_new_tab_page_url(URL::URL new_tab_page_url)
 
     for (auto& observer : m_observers)
         observer.new_tab_page_url_changed();
+}
+
+String const& Settings::default_time_zone()
+{
+    static auto const time_zone = "Europe/Berlin"_string;
+    return time_zone;
+}
+
+void Settings::set_time_zone(String time_zone)
+{
+    if (!is_valid_time_zone(time_zone))
+        return;
+
+    m_time_zone = move(time_zone);
+    persist_settings();
+
+    for (auto& observer : m_observers)
+        observer.time_zone_changed();
 }
 
 void Settings::set_restore_previous_session(bool restore_previous_session)

@@ -392,6 +392,12 @@ ErrorOr<NonnullRefPtr<WebView::WebContentClient>> launch_web_content_process(Bro
     if (web_content_options.default_time_zone.has_value()) {
         arguments.append("--default-time-zone");
         arguments.append(web_content_options.default_time_zone.value());
+    } else if (web_content_options.is_test_mode == WebView::IsTestMode::No) {
+        // The user picks the time zone pages see in the settings; tests keep the one of the system.
+        if (auto const& time_zone = WebView::Application::settings().time_zone(); time_zone != "system"sv) {
+            arguments.append("--default-time-zone");
+            arguments.append(time_zone.to_byte_string());
+        }
     }
 
     if (web_content_options.proxy_autoconfig_url.has_value())

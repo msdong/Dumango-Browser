@@ -208,6 +208,7 @@ public:
 
     virtual void new_tab_page_url_changed() { }
     virtual void restore_previous_session_changed() { }
+    virtual void time_zone_changed() { }
     virtual void languages_changed() { }
     virtual void appearance_changed() { }
     virtual void content_settings_changed() { }
@@ -235,6 +236,7 @@ struct WEBVIEW_API SettingsData {
 
     URL::URL m_new_tab_page_url;
     bool m_restore_previous_session { false };
+    String m_time_zone;
     Vector<String> m_languages;
     bool m_translation_prefers_higher_quality { false };
 
@@ -317,6 +319,12 @@ public:
     // Read only at launch, so a change applies at the next launch.
     bool restore_previous_session() const { return m_restore_previous_session; }
     void set_restore_previous_session(bool);
+
+    // The time zone the pages see, as an IANA name, or "system" for the one of the system. It applies to tabs opened
+    // after it changes.
+    static String const& default_time_zone();
+    String const& time_zone() const { return m_time_zone; }
+    void set_time_zone(String);
 
     Vector<String> const& banking_sites() const { return m_banking_sites; }
 

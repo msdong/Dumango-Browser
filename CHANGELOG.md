@@ -5,6 +5,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Time zone in the settings
+- Einstellungen → Allgemein → Region picks the time zone websites and the browser's own pages show times in. It is
+  Europe/Berlin unless the user picks another one or the system's own; it applies to tabs opened afterwards. An
+  unknown name falls back to the default. Version 2026.48.40.
+
 ### Settings grouped in a sensible order
 - The settings categories follow one order now: Allgemein, Darstellung, Suche, Tabs und Speicher, Datenschutz und
   Sicherheit, Passwörter und Passkeys, Banking, Website-Berechtigungen, Inhaltsblockierung, Profile, Erweitert and
@@ -296,7 +301,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.39-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.40-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

@@ -5,6 +5,11 @@ const defaultBrowserGroup = document.querySelector("#default-browser-group");
 const defaultBrowserLabel = document.querySelector("#default-browser-label");
 const defaultBrowserStatus = document.querySelector("#default-browser-status");
 const makeDefaultBrowser = document.querySelector("#make-default-browser");
+const timeZone = document.querySelector("#time-zone");
+
+// The system's own time zone comes first, then every time zone the browser knows, by name.
+timeZone.add(new Option("Zeitzone des Systems", "system"));
+for (const zone of Intl.supportedValuesOf("timeZone")) timeZone.add(new Option(zone.replaceAll("_", " "), zone));
 
 const DEFAULT_BROWSER_STATUS = {
     default: "Links aus anderen Apps werden in Dumango Browser geöffnet.",
@@ -44,6 +49,12 @@ const loadSettings = settings => {
         restorePreviousSession.checked = settings.restorePreviousSession === true;
     }
 
+    if (Object.hasOwn(settings, "timeZone")) {
+        if (![...timeZone.options].some(option => option.value === settings.timeZone))
+            timeZone.add(new Option(settings.timeZone.replaceAll("_", " "), settings.timeZone));
+        timeZone.value = settings.timeZone;
+    }
+
     if (Object.hasOwn(settings, "defaultNewTabPageURL")) {
         newTabPageURLReset.classList.remove("hidden");
         newTabPageURL.placeholder = settings.defaultNewTabPageURL;
@@ -65,6 +76,10 @@ makeDefaultBrowser.addEventListener("click", () => {
 
 restorePreviousSession.addEventListener("change", () => {
     ladybird.sendMessage("setRestorePreviousSession", restorePreviousSession.checked);
+});
+
+timeZone.addEventListener("change", () => {
+    ladybird.sendMessage("setTimeZone", timeZone.value);
 });
 
 newTabPageURL.addEventListener("change", () => {

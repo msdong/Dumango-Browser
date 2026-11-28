@@ -46,6 +46,7 @@ private:
     virtual void register_interfaces() override;
 
     virtual void new_tab_page_url_changed() override { broadcast_settings_change(); }
+    virtual void time_zone_changed() override { broadcast_settings_change(); }
     virtual void restore_previous_session_changed() override { broadcast_settings_change(); }
     virtual void languages_changed() override { broadcast_settings_change(); }
     virtual void appearance_changed() override { broadcast_settings_change(); }

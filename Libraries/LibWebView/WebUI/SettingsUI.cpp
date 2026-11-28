@@ -239,6 +239,10 @@ void SettingsUI::register_interfaces()
         async_send_message("crashReportsStatus"sv, result.is_error() ? "Der Ordner mit den Absturzberichten konnte nicht geöffnet werden."_string : String {});
     });
 
+    register_interface("setTimeZone"sv, [](auto const& data) {
+        if (data.is_string())
+            Application::settings().set_time_zone(data.as_string());
+    });
     register_interface("setNewTabPageURL"sv, [this](auto const& data) {
         set_new_tab_page_url(data);
     });
@@ -415,6 +419,7 @@ JsonObject SettingsUI::serialize_settings() const
     auto settings = move(settings_json.as_object());
 
     settings.set("defaultNewTabPageURL"sv, Settings::default_new_tab_page_url().serialize());
+    settings.set("defaultTimeZone"sv, Settings::default_time_zone());
 
     switch (Application::the().default_browser().status()) {
     case DefaultBrowserStatus::Unknown:
