@@ -3764,6 +3764,15 @@ bool Application::https_only_mode_enabled() const
     return is_banking_profile() || m_settings->config_variable_as_bool(ConfigVariableID::HttpsOnlyMode);
 }
 
+Optional<String> Application::banking_site_of(URL::URL const& url)
+{
+    if (url.scheme() != "https"sv || !url.host().has_value())
+        return {};
+    if (auto domain = url.host()->registrable_domain(); domain.has_value())
+        return domain;
+    return MUST(String::from_utf8(url.serialized_host()));
+}
+
 bool Application::is_banking_profile() const
 {
     return m_profile.has_value() && !m_profile->is_temporary() && m_profile->identifier() == BANKING_PROFILE_NAME;

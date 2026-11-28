@@ -268,6 +268,12 @@ void Application::import_browser_data(String folder_title, JsonArray const& book
         ui->async_app_import_browser_data(move(folder_title), bookmarks.serialized(), history.serialized());
 }
 
+void Application::open_url_outside_banking(URL::URL const& url) const
+{
+    if (auto* ui = ConnectionFromUI::the())
+        ui->async_app_open_url_outside_banking(url);
+}
+
 void Application::display_error_dialog(StringView error_message) const
 {
     if (auto* ui = ConnectionFromUI::the())

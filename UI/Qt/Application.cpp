@@ -24,6 +24,7 @@
 #include <LibURL/URL.h>
 #include <LibWebCommon/MimeSniff/MimeType.h>
 #include <LibWebCommon/WebView/Utilities.h>
+#include <LibWebView/Profile.h>
 #include <LibWebView/AutocompleteService.h>
 #include <LibWebView/BrowserProcess.h>
 #include <LibWebView/CanonicalTraversable.h>
@@ -126,6 +127,7 @@
 #include <QScreen>
 #include <QShortcut>
 #include <QStandardPaths>
+#include <QProcess>
 #include <QTimer>
 
 #if defined(AK_OS_MACOS)
@@ -412,6 +414,13 @@ public:
         m_new_private_window_action->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N));
         QObject::connect(m_new_private_window_action, &QAction::triggered, this, []() { Application::the().open_new_window(WebView::IsPrivate::Yes); });
 
+        // The banking window is a browser of its own, with the banking profile; one that runs already comes forward.
+        m_open_banking_window_action = make_action("&Banking-Fenster öffnen");
+        m_open_banking_window_action->setVisible(!Application::is_banking_window());
+        QObject::connect(m_open_banking_window_action, &QAction::triggered, this, []() {
+            QProcess::startDetached(QCoreApplication::applicationFilePath(), { QStringLiteral("--profile"), qstring_from_ak_string(MUST(String::from_utf8(WebView::BANKING_PROFILE_NAME))) });
+        });
+
         m_reopen_recently_closed_tab_action = make_action("Geschlossenen Tab &wieder öffnen");
         m_reopen_recently_closed_tab_action->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_T));
         QObject::connect(m_reopen_recently_closed_tab_action, &QAction::triggered, this, []() { Application::the().reopen_recently_closed_tab(Application::the().active_window_if_any()); });
@@ -656,6 +665,7 @@ private:
     QAction* m_new_tab_action { nullptr };
     QAction* m_new_window_action { nullptr };
     QAction* m_new_private_window_action { nullptr };
+    QAction* m_open_banking_window_action { nullptr };
     QAction* m_reopen_recently_closed_tab_action { nullptr };
     QAction* m_close_current_tab_action { nullptr };
     QAction* m_open_next_tab_action { nullptr };
@@ -3113,6 +3123,7 @@ QMenuBar* Application::create_application_menu_bar(ForBrowserWindow for_browser_
     file_menu->addAction(new_tab_action());
     file_menu->addAction(new_window_action());
     file_menu->addAction(new_private_window_action());
+    file_menu->addAction(open_banking_window_action());
     file_menu->addAction(reopen_recently_closed_tab_action());
     if (for_browser_window == ForBrowserWindow::Yes)
         file_menu->addAction(close_current_tab_action());
@@ -3238,6 +3249,18 @@ DEFINE_APP_MENU_GETTER(QMenu, help_menu);
 DEFINE_APP_MENU_GETTER(QAction, new_tab_action);
 DEFINE_APP_MENU_GETTER(QAction, new_window_action);
 DEFINE_APP_MENU_GETTER(QAction, new_private_window_action);
+DEFINE_APP_MENU_GETTER(QAction, open_banking_window_action);
+
+bool Application::is_banking_window()
+{
+    auto arguments = QCoreApplication::arguments();
+    auto banking = qstring_from_ak_string(MUST(String::from_utf8(WebView::BANKING_PROFILE_NAME)));
+    for (qsizetype i = 0; i < arguments.size(); ++i) {
+        if (arguments[i] == QStringLiteral("--profile=") + banking || (arguments[i] == QStringLiteral("--profile") && i + 1 < arguments.size() && arguments[i + 1] == banking))
+            return true;
+    }
+    return false;
+}
 DEFINE_APP_MENU_GETTER(QAction, reopen_recently_closed_tab_action);
 DEFINE_APP_MENU_GETTER(QAction, close_current_tab_action);
 DEFINE_APP_MENU_GETTER(QAction, open_next_tab_action);

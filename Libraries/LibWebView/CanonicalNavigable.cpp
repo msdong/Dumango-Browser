@@ -196,6 +196,23 @@ void CanonicalNavigable::begin_navigation(Web::HTML::PreparedNavigationDescripto
         }
     }
 
+    // The banking window keeps to the user's banks. A site the user opens through the address bar becomes one of them;
+    // a link the user follows to any other site opens in a normal window instead. Redirects, forms and the page's own
+    // navigations stay, as a bank's sign-in and payment steps pass through other sites.
+    if (is_top_level_traversable() && Application::the().is_banking_profile() && navigation.url.scheme().is_one_of("http"sv, "https"sv)) {
+        auto& application = Application::the();
+        auto site = Application::banking_site_of(navigation.url);
+        if (navigation.user_involvement == Web::HTML::UserNavigationInvolvement::BrowserUI) {
+            if (site.has_value())
+                Application::settings().add_banking_site(site.release_value());
+        } else if (navigation.user_involvement == Web::HTML::UserNavigationInvolvement::Activation
+            && !Application::settings().banking_sites().is_empty()
+            && (!site.has_value() || !Application::settings().banking_sites().contains_slow(*site))) {
+            application.open_url_outside_banking(navigation.url);
+            return;
+        }
+    }
+
     auto& traversable = top_level_traversable();
     auto const& url = navigation.url;
     auto user_involvement = navigation.user_involvement;

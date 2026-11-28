@@ -5,6 +5,14 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### The banking window
+- "Banking-Fenster öffnen" in the menu starts the browser with the banking profile; its title says
+  "Banking-Fenster". A site the user opens there through the address bar becomes one of the user's banks, and a link
+  the user follows to any other site opens in a normal window instead. Redirects, forms and the page's own
+  navigations stay, as a bank's sign-in and payment steps pass through other sites. The settings of the banking
+  window list the banks under "Datenschutz und Sicherheit", where each can be taken off the list.
+- The tooltip of the menu button is German in every window. Version 2026.48.15.
+
 ### The banking profile, first part
 - A profile named `banking` (`dumango-browser --profile banking`) keeps its own cookies, storage, cache, permissions
   and sign-ins, and is held to the strictest rules: pages load only over HTTPS, without the offer to load them
@@ -137,7 +145,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.14-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.15-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

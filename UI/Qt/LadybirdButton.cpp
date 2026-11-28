@@ -107,8 +107,8 @@ LadybirdButton::LadybirdButton(WebView::IsPrivate is_private, QWidget* parent)
     , m_is_private(is_private)
 {
     setObjectName("LadybirdButton");
-    setAccessibleName(is_private == WebView::IsPrivate::Yes ? "Dumango Browser-Menü, privates Fenster" : "Dumango Browser menu");
-    setToolTip(is_private == WebView::IsPrivate::Yes ? "Dumango Browser-Menü, privates Fenster" : "Dumango Browser menu");
+    setAccessibleName(is_private == WebView::IsPrivate::Yes ? "Dumango Browser-Menü, privates Fenster" : "Dumango Browser-Menü");
+    setToolTip(is_private == WebView::IsPrivate::Yes ? "Dumango Browser-Menü, privates Fenster" : "Dumango Browser-Menü");
     setFocusPolicy(Qt::TabFocus);
     setPopupMode(QToolButton::InstantPopup);
     setFixedSize(sizeHint());

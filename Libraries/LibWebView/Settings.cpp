@@ -111,6 +111,7 @@ static constexpr auto DNS_SETTINGS_KEY = "dnsSettings"sv;
 
 static constexpr auto CONFIG_VARIABLES_KEY = "configVariables"sv;
 static constexpr auto APPLIED_MIGRATIONS_KEY = "appliedMigrations"sv;
+static constexpr auto BANKING_SITES_KEY = "bankingSites"sv;
 // Version 2026.48.10 loads sites over HTTPS by default. A profile that had it off, as every profile did before, has it
 // turned on once; the user may turn it off again for good.
 static constexpr auto HTTPS_ONLY_BY_DEFAULT_MIGRATION = "httpsOnlyByDefault"sv;
@@ -640,6 +641,13 @@ void Settings::load_from_json(JsonValue const& json_value)
         }
     }
 
+    if (auto sites = json.get_array(BANKING_SITES_KEY); sites.has_value()) {
+        sites->for_each([&](JsonValue const& site) {
+            if (site.is_string() && !m_banking_sites.contains_slow(site.as_string()))
+                m_banking_sites.append(site.as_string());
+        });
+    }
+
     if (auto migrations = json.get_array(APPLIED_MIGRATIONS_KEY); migrations.has_value()) {
         migrations->for_each([&](JsonValue const& migration) {
             if (migration.is_string())
@@ -1080,6 +1088,11 @@ JsonValue Settings::serialize_json() const
         config_variables.set(variable.name, m_config_variables[static_cast<size_t>(variable.id)]);
     settings.set(CONFIG_VARIABLES_KEY, move(config_variables));
 
+    JsonArray banking_sites;
+    for (auto const& site : m_banking_sites)
+        banking_sites.must_append(site);
+    settings.set(BANKING_SITES_KEY, move(banking_sites));
+
     JsonArray applied_migrations;
     for (auto const& migration : m_applied_migrations)
         applied_migrations.must_append(migration);
@@ -1154,6 +1167,21 @@ void Settings::set_restore_previous_session(bool restore_previous_session)
 
     for (auto& observer : m_observers)
         observer.restore_previous_session_changed();
+}
+
+void Settings::add_banking_site(String site)
+{
+    if (site.is_empty() || m_banking_sites.contains_slow(site))
+        return;
+    m_banking_sites.append(move(site));
+    persist_settings();
+}
+
+void Settings::remove_banking_site(StringView site)
+{
+    if (!m_banking_sites.remove_first_matching([&](auto const& existing) { return existing == site; }))
+        return;
+    persist_settings();
 }
 
 Vector<String> Settings::parse_json_languages(JsonValue const& languages)

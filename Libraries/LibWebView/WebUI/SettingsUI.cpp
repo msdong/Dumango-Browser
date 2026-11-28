@@ -100,6 +100,14 @@ void SettingsUI::register_interfaces()
         load_available_engines();
     });
 
+    register_interface("loadBankingSites"sv, [this](auto const&) {
+        load_banking_sites();
+    });
+    register_interface("removeBankingSite"sv, [this](auto const& data) {
+        if (data.is_string())
+            Application::settings().remove_banking_site(data.as_string());
+        load_banking_sites();
+    });
     register_interface("setTabSettings"sv, [this](auto const& data) {
         set_tab_settings(data);
     });
@@ -991,6 +999,17 @@ void SettingsUI::set_site_setting(JsonValue const& data)
         Application::default_session().permission_manager->set_decision(*name, site->origin, decision);
     }
     load_site_settings(site->serialized_origin);
+}
+
+void SettingsUI::load_banking_sites()
+{
+    JsonArray sites;
+    for (auto const& site : Application::settings().banking_sites())
+        sites.must_append(site);
+    JsonObject result;
+    result.set("banking"sv, Application::the().is_banking_profile());
+    result.set("sites"sv, move(sites));
+    async_send_message("bankingSites"sv, move(result));
 }
 
 void SettingsUI::reset_site_settings(JsonValue const& data)

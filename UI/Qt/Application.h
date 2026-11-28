@@ -200,6 +200,9 @@ public:
     QAction* new_tab_action();
     QAction* new_window_action();
     QAction* new_private_window_action();
+    QAction* open_banking_window_action();
+    // Whether this browser runs with the banking profile.
+    static bool is_banking_window();
     QAction* reopen_recently_closed_tab_action();
     QAction* close_current_tab_action();
     QAction* open_next_tab_action();

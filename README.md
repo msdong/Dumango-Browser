@@ -41,6 +41,7 @@ Dumango Browser ist **vollständig Open Source**. Der gesamte Quellcode, alle Re
 - **Leseliste**: „Zur Leseliste“ in der Leseansicht speichert den Artikeltext im Profil, sodass er sich später auch ohne Internetverbindung lesen lässt. `about:readinglist` (Menü Verlauf → Leseliste anzeigen) listet alle Artikel mit Suche, Filter ungelesen/gelesen und Entfernen.
 - **Zurück ohne Wartezeit**: Ein Zurück/Vorwärts-Cache hält die drei zuletzt verlassenen Seiten einer Website bis zu zehn Minuten eingefroren im Speicher. Beim Zurück- oder Vorwärtsgehen erscheinen sie sofort und genau so, wie sie verlassen wurden. Seiten mit Frames, unload-Handlern, offenen Verbindungen oder „no-store“ sowie private Fenster bleiben außen vor.
 - **Linkziel als Karte**: Fährt die Maus über einen Link, zeigt eine kleine, abgerundete Karte unten am Rand der Seite, wohin er führt, mit hervorgehobener Domain.
+- **Banking-Fenster**: Menü → „Banking-Fenster öffnen“ startet ein eigenes, abgeschottetes Profil für Onlinebanking: nur HTTPS, keine Zertifikatsausnahmen, keine Berechtigungen, keine externen Apps, keine unsicheren Downloads oder Programme, kein Fernsteuern, Zugangsdaten nur mit Master-Passwort. Links zu anderen Websites als deinen Banken öffnen sich im normalen Fenster.
 - **Nur HTTPS verwenden**: Standardmäßig an. Lädt Websites immer verschlüsselt. Fehlt HTTPS, fragt Dumango Browser nach, bevor eine Seite unverschlüsselt geladen wird. Einem nicht passenden Zertifikat lässt sich nur für Geräte im lokalen Netz und Entwicklungsserver vertrauen, nie für öffentliche Websites.
 - **Besserer Inhaltsblocker**: Blockierte Werbe-Einbettungen hinterlassen keine leeren Flächen mehr, ein Zähler in der Adressleiste zeigt blockierte Anfragen. Das Website-Menü listet pro Tab, was blockiert wurde (Host, Art, Anzahl); einzelne Hosts lassen sich dort für diese Website erlauben und wieder blockieren. Ausnahmen für ganze Websites lassen sich von Hand eintragen. Regeländerungen gestalten nur die Dokumente neu, bei denen sich wirklich etwas ändert.
 - **Website-Daten verwalten**: Einstellungen → Datenschutz → „Website-Daten verwalten“ zeigt für jede Website, wie viele Cookies und wie viel Speicher sie belegt, mit Suche. Cookies, lokaler Speicher und Cache Storage lassen sich pro Website oder für alle angezeigten löschen, auch direkt aus dem Website-Menü (inklusive Subdomains). Cookies werden über einen Index nach Domain gefunden statt alle durchzugehen. Sitzungscookies enden mit dem Browser, außer er stellt die letzte Sitzung wieder her.
@@ -128,7 +129,7 @@ Browser direkt.
 ```
 
 Das baut das Paket für dein System (RPM oder Debian) und installiert es mit `pkexec`, das nach deinem Passwort fragt.
-Das Paket heißt `dumango-browser-<Version>`, zum Beispiel `dumango-browser-2026.48.14-1.fc45.x86_64.rpm`, und ersetzt
+Das Paket heißt `dumango-browser-<Version>`, zum Beispiel `dumango-browser-2026.48.15-1.fc45.x86_64.rpm`, und ersetzt
 ein älteres `ladybird`-Paket von selbst. Die Versionsnummer (Jahr, Kalenderwoche, laufende Nummer) ist auf allen
 Plattformen dieselbe. Ohne `--install` liegt das Paket danach in `Build/packages` und lässt sich so installieren:
 

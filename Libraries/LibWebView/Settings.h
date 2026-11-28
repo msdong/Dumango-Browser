@@ -263,6 +263,9 @@ struct WEBVIEW_API SettingsData {
 
     // The one-time changes an update made to the settings of the profile, so that none is made twice.
     HashTable<String> m_applied_migrations;
+
+    // The sites of the user's banks, as registrable domains, which the banking window keeps to.
+    Vector<String> m_banking_sites;
 };
 
 class WEBVIEW_API Settings
@@ -305,6 +308,10 @@ public:
     // Read only at launch, so a change applies at the next launch.
     bool restore_previous_session() const { return m_restore_previous_session; }
     void set_restore_previous_session(bool);
+
+    Vector<String> const& banking_sites() const { return m_banking_sites; }
+    void add_banking_site(String);
+    void remove_banking_site(StringView);
 
     static Vector<String> parse_json_languages(JsonValue const&);
     Vector<String> const& languages() const { return m_languages; }

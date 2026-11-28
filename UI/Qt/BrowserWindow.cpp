@@ -557,6 +557,7 @@ void BrowserWindow::initialize_ladybird_menu()
     m_ladybird_menu->addAction(application.new_tab_action());
     m_ladybird_menu->addAction(application.new_window_action());
     m_ladybird_menu->addAction(application.new_private_window_action());
+    m_ladybird_menu->addAction(application.open_banking_window_action());
     m_ladybird_menu->addAction(application.reopen_recently_closed_tab_action());
     if (m_is_private == WebView::IsPrivate::Yes) {
         auto* restart_private_session_action = m_ladybird_menu->addAction("Neue private Sitzung starten…");
@@ -1688,7 +1689,10 @@ int BrowserWindow::tab_index(Tab* tab)
 
 void BrowserWindow::update_window_title(QString const& title)
 {
-    char const* format = is_private() == WebView::IsPrivate::Yes
+    // The banking window says so in its title, so that it is never taken for another.
+    char const* format = Application::is_banking_window()
+        ? "%1 - " BROWSER_PRODUCT_NAME " (Banking-Fenster)"
+        : is_private() == WebView::IsPrivate::Yes
         ? "%1 - " BROWSER_PRODUCT_NAME " (Privat)"
         : "%1 - " BROWSER_PRODUCT_NAME;
     setWindowTitle(QString(format).arg(title));

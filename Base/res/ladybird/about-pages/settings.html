@@ -1493,6 +1493,18 @@
             </div>
 
             <div class="tab-panel" id="tab-privacy" data-title="Datenschutz und Sicherheit">
+                <section id="banking-section" hidden>
+                    <h3 class="card-title">Banking-Fenster</h3>
+                    <div class="card credentials-card">
+                        <div class="card-body">
+                            <p class="card-group description">
+                                Websites, die du hier über die Adressleiste öffnest, gelten als deine Banken. Links zu
+                                anderen Websites öffnen sich im normalen Fenster.
+                            </p>
+                            <div id="banking-sites" class="card-group"></div>
+                        </div>
+                    </div>
+                </section>
                 <h3 class="card-title">Browserdaten</h3>
                 <div class="card">
                     <div class="card-body">
@@ -2207,6 +2219,7 @@
 
         <script src="resource://ladybird/about-pages/settings/advanced.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/appearance.js" type="module"></script>
+        <script src="resource://ladybird/about-pages/settings/banking.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/blocking.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/browsing-behavior.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/content.js" type="module"></script>
