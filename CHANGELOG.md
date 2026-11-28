@@ -5,6 +5,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### A modern dialog for reporting phishing
+- Reporting a site as phishing asks in the same style as the other dialogs: a softly tinted shield with an exclamation
+  mark, the site's address as a chip, the public report services in a rounded choice and the colored button
+  "Melden und sperren". Version 2026.48.64.
+
 ### A modern list of passwords and passkeys
 - The passwords and passkeys show a softly tinted symbol beside their title with the number of entries, a colored
   tile with the first letter for every site, the account in its own line and the date below it; the actions come
@@ -465,7 +470,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.63-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.64-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

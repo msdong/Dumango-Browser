@@ -101,6 +101,7 @@ Die Funktionen sind nach Bereichen gruppiert, jeder Bereich hat seine eigene dez
 > - Der Passwort-Import fragt bei gesperrtem Passwortspeicher nach dem Master-Passwort, statt abzubrechen.
 > - „Öffnen“ bei Passwörter und Passkeys in den Datenschutz-Einstellungen öffnet die Passwörter wieder.
 > - Die Passwortliste zeigt farbige Kacheln je Website, eine Suche mit Trefferzahl und lädt 25 Einträge auf einmal nach; das Entsperrfeld erscheint nur noch, wenn die Passwörter gesperrt sind.
+> - Der Dialog „Als Phishing melden“ hat das moderne Dialogdesign mit Schild-Symbol und Adress-Chip.
 > - Der Verbindungsstatus oben im Website-Menü bricht nicht mehr unnötig um.
 > - Absturz beim Wiederherstellen mehrerer Tabs nach einem Absturz und beim Update-Hinweis behoben (deutsche Umlaute im Text).
 > - Statische Position fest positionierter Elemente nach dem Verschieben eines Vorfahren korrigiert.
@@ -169,7 +170,7 @@ Browser direkt.
 ```
 
 Das baut das Paket für dein System (RPM oder Debian) und installiert es mit `pkexec`, das nach deinem Passwort fragt.
-Das Paket heißt `dumango-browser-<Version>`, zum Beispiel `dumango-browser-2026.48.63-1.fc45.x86_64.rpm`, und ersetzt
+Das Paket heißt `dumango-browser-<Version>`, zum Beispiel `dumango-browser-2026.48.64-1.fc45.x86_64.rpm`, und ersetzt
 ein älteres `ladybird`-Paket von selbst. Die Versionsnummer (Jahr, Kalenderwoche, laufende Nummer) ist auf allen
 Plattformen dieselbe. Ohne `--install` liegt das Paket danach in `Build/packages` und lässt sich so installieren:
 

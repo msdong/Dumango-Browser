@@ -952,48 +952,33 @@ void Tab::show_report_phishing_dialog()
         return;
 
     auto page_url = url();
-    auto host = qstring_from_ak_string(MUST(String::from_utf8(page_url.serialized_host()))).toHtmlEscaped();
+    auto host = qstring_from_ak_string(MUST(String::from_utf8(page_url.serialized_host())));
 
-    auto* dialog = new QDialog(this);
+    auto* dialog = new ModernDialog(this, ModernDialog::Symbol::Phishing, QStringLiteral("Als Phishing melden?"),
+        QStringLiteral("Dumango Browser sperrt die Website sofort auf diesem Gerät und warnt beim nächsten Besuch. "
+                       "Zurücknehmen kannst du die Meldung unter Datenschutz und Sicherheit."));
     dialog->setAttribute(Qt::WA_DeleteOnClose);
-    dialog->setWindowTitle(QStringLiteral("Als Phishing melden"));
-    dialog->setMinimumWidth(420);
-    auto* layout = new QVBoxLayout(dialog);
-    layout->setSpacing(12);
+    dialog->add_chip(host);
 
-    auto* text = new QLabel(dialog);
-    text->setWordWrap(true);
-    text->setTextFormat(Qt::RichText);
-    text->setText(QStringLiteral("<b>%1</b> als Phishing melden?<br><br>Dumango Browser sperrt die Website sofort auf diesem Gerät "
-                                 "und zeigt beim nächsten Besuch eine Warnung. Die Meldung kannst du in den Einstellungen unter "
-                                 "Datenschutz und Sicherheit zurücknehmen.")
-                      .arg(host));
-    layout->addWidget(text);
-
-    auto* service_label = new QLabel(QStringLiteral("Zusätzlich öffentlich melden bei:"), dialog);
-    layout->addWidget(service_label);
+    auto* service_label = new QLabel(QStringLiteral("Zusätzlich öffentlich melden"), dialog);
+    service_label->setObjectName("LadybirdDialogSection");
+    dialog->content().addSpacing(6);
+    dialog->content().addWidget(service_label);
     auto* service = new QComboBox(dialog);
     service->setAccessibleName(QStringLiteral("Öffentlicher Meldedienst"));
     service->addItem(QStringLiteral("Niemandem"));
     service->addItem(QStringLiteral("Phishing.Database (GitHub, Konto nötig)"));
     service->addItem(QStringLiteral("Netcraft"));
     service->addItem(QStringLiteral("Google Safe Browsing"));
-    layout->addWidget(service);
+    dialog->content().addWidget(service);
+    dialog->add_detail(QStringLiteral("Der Dienst öffnet sich in einem neuen Tab, die Adresse liegt dann in der Zwischenablage. "
+                                      "Erst die Prüfung dort sperrt die Seite auch für andere."));
 
-    auto* hint = new QLabel(QStringLiteral("Der Dienst öffnet sich in einem neuen Tab; die Adresse liegt dann in der Zwischenablage. "
-                                           "Erst die Prüfung dort sperrt die Seite auch für andere."),
-        dialog);
-    hint->setWordWrap(true);
-    hint->setStyleSheet(QStringLiteral("color: palette(placeholder-text);"));
-    layout->addWidget(hint);
-
-    auto* buttons = new QDialogButtonBox(dialog);
-    buttons->addButton(QStringLiteral("Abbrechen"), QDialogButtonBox::RejectRole);
-    auto* report = buttons->addButton(QStringLiteral("Melden und sperren"), QDialogButtonBox::AcceptRole);
+    auto* cancel = dialog->add_button(QStringLiteral("Abbrechen"), ModernDialog::ButtonRole::Secondary);
+    auto* report = dialog->add_button(QStringLiteral("Melden und sperren"), ModernDialog::ButtonRole::Primary);
     report->setDefault(true);
-    layout->addWidget(buttons);
-    QObject::connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
-    QObject::connect(buttons, &QDialogButtonBox::accepted, dialog, [this, dialog, service, page_url] {
+    QObject::connect(cancel, &QPushButton::clicked, dialog, &QDialog::reject);
+    QObject::connect(report, &QPushButton::clicked, dialog, [this, dialog, service, page_url] {
         dialog->accept();
         if (!is_loaded())
             return;

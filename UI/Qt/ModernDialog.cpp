@@ -34,6 +34,8 @@ static QColor color_for(ModernDialog::Symbol symbol)
         return QColor(0xd9, 0x8a, 0x10);
     case ModernDialog::Symbol::SecurityKey:
         return QColor(0x0f, 0x92, 0x8c);
+    case ModernDialog::Symbol::Phishing:
+        return QColor(0xe0, 0x5a, 0x2b);
     }
     VERIFY_NOT_REACHED();
 }
@@ -123,6 +125,20 @@ private:
             dot(center + QPointF(0, -3), 3);
             break;
         }
+        case ModernDialog::Symbol::Phishing: {
+            // A shield with an exclamation mark.
+            QPainterPath shield;
+            shield.moveTo(center + QPointF(0, -13));
+            shield.lineTo(center + QPointF(11, -9));
+            shield.cubicTo(center + QPointF(11, 3), center + QPointF(6, 10), center + QPointF(0, 14));
+            shield.cubicTo(center + QPointF(-6, 10), center + QPointF(-11, 3), center + QPointF(-11, -9));
+            shield.closeSubpath();
+            painter.drawPath(shield);
+            painter.setPen(QPen(color, 2.8, Qt::SolidLine, Qt::RoundCap));
+            painter.drawLine(center + QPointF(0, -6), center + QPointF(0, 2));
+            dot(center + QPointF(0, 7), 1.9);
+            break;
+        }
         }
     }
 
@@ -155,6 +171,10 @@ QLineEdit:focus { border: 2px solid %4; padding: 0 9px; }
 QListWidget { border-radius: 8px; border: 1px solid %6; background: %7; color: %2; padding: 4px; font-size: 13px; }
 QListWidget::item { padding: 6px 8px; border-radius: 6px; }
 QListWidget::item:selected { background: %5; color: %2; }
+QComboBox { min-height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid %6; background: %7; color: %2; font-size: 13px; }
+QComboBox:focus { border: 2px solid %4; padding: 0 9px; }
+QComboBox QAbstractItemView { border: 1px solid %6; border-radius: 8px; background: %7; color: %2; padding: 4px; selection-background-color: %5; selection-color: %2; outline: none; }
+QLabel#LadybirdDialogSection { font-size: 12px; font-weight: 600; color: %2; }
 QPushButton { min-height: 30px; padding: 0 16px; border-radius: 8px; font-size: 13px; border: 1px solid %6; background: %7; color: %2; }
 QPushButton:hover { background: %8; }
 QPushButton#LadybirdDialogPrimary { border: none; background: %9; color: white; font-weight: 600; }

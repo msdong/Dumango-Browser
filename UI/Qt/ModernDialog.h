@@ -27,6 +27,7 @@ public:
         Passkey,
         Lock,
         SecurityKey,
+        Phishing,
     };
 
     enum class ButtonRole {
