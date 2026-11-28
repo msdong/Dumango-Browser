@@ -24,4 +24,8 @@ WEBVIEW_API ErrorOr<Optional<ByteBuffer>> load_secret(StringView name, StringVie
 WEBVIEW_API ErrorOr<void> store_secret(StringView name, StringView profile, StringView label, ReadonlyBytes secret);
 WEBVIEW_API ErrorOr<void> remove_secret(StringView name, StringView profile);
 
+// The secret another application keeps under its name alone, such as the key Chrome and Brave encrypt their saved
+// passwords with on Linux ("chrome", "brave"). Only the Secret Service has such secrets.
+WEBVIEW_API ErrorOr<Optional<ByteBuffer>> load_application_secret(StringView application);
+
 }

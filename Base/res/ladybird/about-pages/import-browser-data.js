@@ -10,6 +10,8 @@ const section = document.querySelector("#import-browser-data");
 const sourcesList = section.querySelector(".import-sources");
 const bookmarksOption = section.querySelector('input[name="import-bookmarks"]');
 const historyOption = section.querySelector('input[name="import-history"]');
+const passwordsOptionLabel = section.querySelector(".import-passwords-option");
+const passwordsOption = section.querySelector('input[name="import-passwords"]');
 const startButton = section.querySelector(".import-start");
 const passwordsHint = section.querySelector(".import-passwords-hint");
 const passwordsFile = section.querySelector('.import-passwords input[type="file"]');
@@ -42,8 +44,14 @@ function updatePasswordsHint() {
         : "Exportiere die Passwörter im anderen Browser als CSV-Datei, wähle sie hier aus und lösche sie danach, denn sie ist unverschlüsselt.";
 }
 
+function selectedSourceReadsPasswords() {
+    return sources.find(source => source.id === selectedSource())?.passwords === true;
+}
+
 function updateStart() {
-    startButton.disabled = !selectedSource() || (!bookmarksOption.checked && !historyOption.checked);
+    passwordsOptionLabel.hidden = !selectedSourceReadsPasswords();
+    const passwords = selectedSourceReadsPasswords() && passwordsOption.checked;
+    startButton.disabled = !selectedSource() || (!bookmarksOption.checked && !historyOption.checked && !passwords);
 }
 
 function renderSources() {
@@ -87,17 +95,24 @@ function renderSources() {
 }
 
 const numberFormatter = new Intl.NumberFormat("de-DE");
+const passwordsCount = count => `${numberFormatter.format(count)} ${count === 1 ? "Passwort" : "Passwörter"}`;
 
 startButton.addEventListener("click", () => {
     const id = selectedSource();
     if (!id) return;
     startButton.disabled = true;
     setStatus("Wird übernommen …");
-    ladybird.sendMessage("importBrowserData", { id, bookmarks: bookmarksOption.checked, history: historyOption.checked });
+    ladybird.sendMessage("importBrowserData", {
+        id,
+        bookmarks: bookmarksOption.checked,
+        history: historyOption.checked,
+        passwords: selectedSourceReadsPasswords() && passwordsOption.checked,
+    });
 });
 
 bookmarksOption.addEventListener("change", updateStart);
 historyOption.addEventListener("change", updateStart);
+passwordsOption.addEventListener("change", updateStart);
 
 passwordsFile.addEventListener("change", async () => {
     const file = passwordsFile.files[0];
@@ -122,11 +137,16 @@ document.addEventListener("WebUIMessage", event => {
         const parts = [];
         if (bookmarksOption.checked) parts.push(`${numberFormatter.format(data.bookmarks)} Lesezeichen`);
         if (historyOption.checked) parts.push(`${numberFormatter.format(data.history)} Seiten aus dem Verlauf`);
+        if (data.passwords !== undefined) parts.push(passwordsCount(data.passwords));
         const failed = data.bookmarksError || data.historyError;
-        setStatus(
-            `Aus ${source} übernommen: ${parts.join(" und ")}.` + (failed ? " Ein Teil ließ sich nicht lesen." : ""),
-            false
-        );
+        let text = parts.length ? `Aus ${source} übernommen: ${parts.join(", ").replace(/, ([^,]*)$/, " und $1")}.` : "";
+        if (failed) text += " Ein Teil ließ sich nicht lesen.";
+        if (data.passwordsSkipped)
+            text += ` ${passwordsCount(data.passwordsSkipped)} ${data.passwordsSkipped === 1 ? "war" : "waren"} schon gespeichert.`;
+        if (data.passwordsUnreadable)
+            text += ` ${passwordsCount(data.passwordsUnreadable)} ${data.passwordsUnreadable === 1 ? "ließ" : "ließen"} sich nicht entschlüsseln; nimm dafür die Exportdatei.`;
+        if (data.passwordsError) text += ` ${data.passwordsError}`;
+        setStatus(text.trim(), Boolean(data.passwordsError) && !parts.length);
     } else if (name === "passwordsImported") {
         if (data.error) {
             setStatus(data.error, true);

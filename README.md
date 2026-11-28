@@ -62,7 +62,7 @@ Die Funktionen sind nach Bereichen gruppiert, jeder Bereich hat seine eigene dez
 > - **Zeitzone**: Unter Einstellungen → Allgemein → Region lässt sich die Zeitzone wählen, in der Websites und die Seiten des Browsers Uhrzeiten anzeigen. Standard ist Europa/Berlin, auf Wunsch die Zeitzone des Systems.
 > - **Tabgruppen**: Tabs in benannte, farbige Gruppen zusammenfassen, per Klick auf den Gruppennamen ein- und ausklappen, waagerecht wie senkrecht. Gruppen werden mit der Sitzung gespeichert und nach dem Neustart wiederhergestellt.
 > - **Zuletzt geschlossen**: Die zehn zuletzt geschlossenen Tabs und Fenster direkt im Verlauf-Menü.
-> - **Daten übernehmen**: Beim ersten Start und in den Einstellungen übernimmt der Browser Lesezeichen und Verlauf aus Firefox, Chrome, Brave und Opera, auch aus Flatpak- und Snap-Installationen, und Passwörter aus deren CSV-Exportdatei.
+> - **Daten übernehmen**: Beim ersten Start und in den Einstellungen übernimmt der Browser Lesezeichen und Verlauf aus Firefox, Chrome, Brave und Opera, auch aus Flatpak- und Snap-Installationen, und Passwörter aus deren CSV-Exportdatei. Bei Chrome, Brave und Opera kommen die Passwörter auch direkt herüber, ohne Exportdatei: Der Browser holt den Schlüssel aus dem Schlüsselbund des Systems (unter Windows über DPAPI) und speichert die Passwörter sofort verschlüsselt. Übernommen wird das zuletzt benutzte Profil.
 
 > [!NOTE]
 > **Lesen und Lesezeichen**
@@ -163,7 +163,7 @@ Browser direkt.
 ```
 
 Das baut das Paket für dein System (RPM oder Debian) und installiert es mit `pkexec`, das nach deinem Passwort fragt.
-Das Paket heißt `dumango-browser-<Version>`, zum Beispiel `dumango-browser-2026.48.47-1.fc45.x86_64.rpm`, und ersetzt
+Das Paket heißt `dumango-browser-<Version>`, zum Beispiel `dumango-browser-2026.48.48-1.fc45.x86_64.rpm`, und ersetzt
 ein älteres `ladybird`-Paket von selbst. Die Versionsnummer (Jahr, Kalenderwoche, laufende Nummer) ist auf allen
 Plattformen dieselbe. Ohne `--install` liegt das Paket danach in `Build/packages` und lässt sich so installieren:
 

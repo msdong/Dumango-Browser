@@ -2358,12 +2358,13 @@
             <div class="dialog-body">
                 <div id="import-browser-data" class="import-browser-data">
                     <p class="muted small description">
-                        Lesezeichen und Verlauf kommen direkt herüber, Passwörter aus der Exportdatei des anderen Browsers. Der andere Browser bleibt dabei unverändert.
+                        Lesezeichen, Verlauf und bei Chrome, Brave und Opera auch die Passwörter kommen direkt herüber, sonst Passwörter aus der Exportdatei des anderen Browsers. Die Passwörter werden sofort verschlüsselt gespeichert. Der andere Browser bleibt dabei unverändert.
                     </p>
                     <div class="import-sources" role="radiogroup" aria-labelledby="import-dialog-title"></div>
                     <div class="import-options">
                         <label class="import-option"><input type="checkbox" name="import-bookmarks" checked /> Lesezeichen</label>
                         <label class="import-option"><input type="checkbox" name="import-history" checked /> Verlauf</label>
+                        <label class="import-option import-passwords-option" hidden><input type="checkbox" name="import-passwords" checked /> Passwörter</label>
                         <button class="secondary-button import-start" type="button">Übernehmen</button>
                     </div>
                     <div class="import-passwords">

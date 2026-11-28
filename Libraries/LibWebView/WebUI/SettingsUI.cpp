@@ -1214,6 +1214,12 @@ void SettingsUI::load_import_sources()
         JsonObject object;
         object.set("id"sv, source.id);
         object.set("name"sv, source.name);
+        // NB: The passwords of a Chromium-based browser can be read directly, except on macOS, where its keychain keeps them.
+#if defined(AK_OS_MACOS)
+        object.set("passwords"sv, false);
+#else
+        object.set("passwords"sv, source.kind == ImportBrowserKind::Chromium);
+#endif
         sources.must_append(move(object));
     }
     async_send_message("importSources"sv, move(sources));
@@ -1275,10 +1281,43 @@ void SettingsUI::import_browser_data(JsonValue const& data)
         }
     }
 
+    if (options.get_bool("passwords"sv).value_or(false)) {
+        auto& store = Application::password_store();
+        if (store.profile_key().is_locked()) {
+            result.set("passwordsError"sv, "Die Passwörter sind gesperrt. Entsperre sie zuerst mit deinem Master-Passwort."sv);
+        } else if (auto read = read_imported_logins(*source); read.is_error()) {
+            result.set("passwordsError"sv, MUST(String::formatted("Die Passwörter von {} ließen sich nicht lesen.", source->name)));
+        } else {
+            auto saved = save_imported_logins(move(read.value().logins));
+            result.set("passwords"sv, saved.imported);
+            result.set("passwordsSkipped"sv, saved.skipped);
+            result.set("passwordsUnreadable"sv, read.value().unreadable);
+        }
+    }
+
     result.set("bookmarks"sv, count_bookmarks(bookmarks));
     result.set("history"sv, history.size());
     Application::the().import_browser_data(MUST(String::formatted("Aus {} importiert", source->name)), bookmarks, history);
     async_send_message("browserDataImported"sv, move(result));
+}
+
+// NB: A saved sign-in stays as it is; only accounts the browser does not know yet are added, sealed as every other.
+SettingsUI::SavedLogins SettingsUI::save_imported_logins(Vector<ImportedLogin> logins)
+{
+    auto& store = Application::password_store();
+    SavedLogins saved;
+    for (auto& login : logins) {
+        auto would_save = store.would_save(login.origin, login.username, login.password);
+        if (would_save.is_error() || would_save.value() != PasswordStore::SaveResult::Saved) {
+            ++saved.skipped;
+            continue;
+        }
+        if (store.save(move(login.origin), move(login.username), login.password).is_error())
+            ++saved.skipped;
+        else
+            ++saved.imported;
+    }
+    return saved;
 }
 
 void SettingsUI::import_passwords_csv(JsonValue const& data)
@@ -1292,22 +1331,9 @@ void SettingsUI::import_passwords_csv(JsonValue const& data)
     } else if (auto logins = parse_password_csv(data.as_string()); logins.is_error()) {
         result.set("error"sv, "Die Datei ist keine Passwort-Exportdatei mit den Spalten url, username und password."sv);
     } else {
-        // NB: A saved sign-in stays as it is; only accounts the browser does not know yet are added.
-        size_t imported = 0;
-        size_t skipped = 0;
-        for (auto& login : logins.value()) {
-            auto would_save = store.would_save(login.origin, login.username, login.password);
-            if (would_save.is_error() || would_save.value() != PasswordStore::SaveResult::Saved) {
-                ++skipped;
-                continue;
-            }
-            if (store.save(move(login.origin), move(login.username), login.password).is_error())
-                ++skipped;
-            else
-                ++imported;
-        }
-        result.set("imported"sv, imported);
-        result.set("skipped"sv, skipped);
+        auto saved = save_imported_logins(logins.release_value());
+        result.set("imported"sv, saved.imported);
+        result.set("skipped"sv, saved.skipped);
     }
     async_send_message("passwordsImported"sv, move(result));
     if (host() != "welcome"sv)

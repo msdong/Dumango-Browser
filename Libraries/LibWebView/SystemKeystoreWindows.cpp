@@ -72,4 +72,9 @@ ErrorOr<void> remove_secret(StringView name, StringView profile)
     return {};
 }
 
+ErrorOr<Optional<ByteBuffer>> load_application_secret(StringView)
+{
+    return Error::from_string_literal("No secrets of other applications on this platform");
+}
+
 }

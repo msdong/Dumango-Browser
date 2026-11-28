@@ -7,6 +7,7 @@
 #pragma once
 
 #include <AK/JsonObject.h>
+#include <LibWebView/BrowserImport.h>
 #include <LibWebView/CrashReportOutbox.h>
 #include <LibWebView/Forward.h>
 #include <LibWebView/PermissionManager.h>
@@ -110,6 +111,11 @@ private:
     void load_new_tab();
     void import_browser_data(JsonValue const&);
     void import_passwords_csv(JsonValue const&);
+    struct SavedLogins {
+        size_t imported { 0 };
+        size_t skipped { 0 };
+    };
+    SavedLogins save_imported_logins(Vector<ImportedLogin>);
     void reveal_password(JsonValue const&);
     void copy_password(JsonValue const&);
     void delete_password(JsonValue const&);

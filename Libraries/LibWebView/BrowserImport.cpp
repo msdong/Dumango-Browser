@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/Base64.h>
 #include <AK/JsonObject.h>
 #include <AK/LexicalPath.h>
 #include <AK/QuickSort.h>
@@ -14,10 +15,19 @@
 #include <LibCore/File.h>
 #include <LibCore/StandardPaths.h>
 #include <LibCore/System.h>
+#include <LibCrypto/Cipher/AESCBC.h>
+#include <LibCrypto/Cipher/AESGCM.h>
+#include <LibCrypto/KDF/PBKDF2.h>
 #include <LibDatabase/Database.h>
 #include <LibFileSystem/FileSystem.h>
 #include <LibURL/Parser.h>
 #include <LibWebView/BrowserImport.h>
+#include <LibWebView/SystemKeystore.h>
+
+#if defined(AK_OS_WINDOWS)
+#    include <AK/Windows.h>
+#    include <dpapi.h>
+#endif
 
 namespace WebView {
 
@@ -89,6 +99,28 @@ static Optional<ByteString> default_firefox_profile(ByteString const& firefox_di
     return {};
 }
 
+static Optional<ByteString> last_used_chromium_profile(ByteString const& user_data_directory)
+{
+    auto file = Core::File::open(join(user_data_directory, "Local State"sv), Core::File::OpenMode::Read);
+    if (file.is_error())
+        return {};
+    auto contents = file.value()->read_until_eof();
+    if (contents.is_error())
+        return {};
+    auto json = JsonValue::from_string(contents.value());
+    if (json.is_error() || !json.value().is_object())
+        return {};
+    auto profile = json.value().as_object().get_object("profile"sv);
+    auto last_used = profile.has_value() ? profile->get_string("last_used"sv) : Optional<String> {};
+    // A name with a path in it does not name a profile of this directory.
+    if (!last_used.has_value() || last_used->is_empty() || last_used->contains('/') || last_used->contains('\\') || last_used->bytes_as_string_view() == ".."sv)
+        return {};
+    auto directory = join(user_data_directory, *last_used);
+    if (!FileSystem::exists(join(directory, "Bookmarks"sv)) && !FileSystem::exists(join(directory, "History"sv)) && !FileSystem::exists(join(directory, "Login Data"sv)))
+        return {};
+    return directory;
+}
+
 Vector<ImportSource> find_import_sources(ImportSearchRoots const& roots)
 {
     Vector<ImportSource> sources;
@@ -106,7 +138,12 @@ Vector<ImportSource> find_import_sources(ImportSearchRoots const& roots)
             add("firefox"sv, "Firefox"sv, ImportBrowserKind::Firefox, profile.release_value());
     };
     auto add_chromium = [&](StringView id, StringView name, ByteString const& user_data_directory) {
-        // NB: Opera keeps its profile right in its directory, the others in a "Default" profile within it.
+        // NB: The profile the user used last, as "Local State" names it, such as "Profile 1"; otherwise the "Default" one.
+        //     Opera keeps its profile right in its directory.
+        if (auto last_used = last_used_chromium_profile(user_data_directory); last_used.has_value()) {
+            add(id, name, ImportBrowserKind::Chromium, last_used.release_value());
+            return;
+        }
         auto default_profile = join(user_data_directory, "Default"sv);
         add(id, name, ImportBrowserKind::Chromium, FileSystem::exists(default_profile) ? default_profile : user_data_directory);
     };
@@ -489,6 +526,144 @@ ErrorOr<Vector<ImportedLogin>> parse_password_csv(StringView text)
         logins.append({ url->origin().serialize(), get(username_column), move(password) });
     }
     return logins;
+}
+
+// https://source.chromium.org/chromium/chromium/src/+/main:components/os_crypt/sync/os_crypt_linux.cc
+// NB: On Linux the key is derived from a secret in the keyring ("v11"), or from a fixed one where there is no keyring
+//     ("v10"); on Windows it is a random key sealed with DPAPI in "Local State", and the values are AES-256-GCM.
+ByteBuffer chromium_password_key(ReadonlyBytes secret)
+{
+    return MUST(Crypto::KDF::pbkdf2_hmac_sha1(secret, "saltysalt"sv.bytes(), 1, 16));
+}
+
+Optional<String> decrypt_chromium_password(ReadonlyBytes value, ChromiumPasswordKeys const& keys)
+{
+    if (value.size() < 3)
+        return {};
+    auto prefix = StringView { value.slice(0, 3) };
+    auto rest = value.slice(3);
+    Optional<ByteBuffer> plaintext;
+    if (keys.windows_key.has_value() && prefix.is_one_of("v10"sv, "v11"sv)) {
+        if (auto opened = Crypto::Cipher::aes_256_gcm_open(*keys.windows_key, rest); !opened.is_error())
+            plaintext = opened.release_value();
+    } else if (prefix == "v11"sv && keys.keyring_key.has_value()) {
+        static constexpr Array<u8, 16> iv { ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ' };
+        if (auto decrypted = Crypto::Cipher::aes_128_cbc_decrypt(*keys.keyring_key, iv, rest); !decrypted.is_error())
+            plaintext = decrypted.release_value();
+    } else if (prefix == "v10"sv && !keys.windows_key.has_value()) {
+        static constexpr Array<u8, 16> iv { ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ' };
+        auto fixed_key = chromium_password_key("peanuts"sv.bytes());
+        if (auto decrypted = Crypto::Cipher::aes_128_cbc_decrypt(fixed_key, iv, rest); !decrypted.is_error())
+            plaintext = decrypted.release_value();
+    }
+    if (!plaintext.has_value())
+        return {};
+    auto password = String::from_utf8(StringView { plaintext->bytes() });
+    if (password.is_error())
+        return {};
+    return password.release_value();
+}
+
+#if defined(AK_OS_WINDOWS)
+static Optional<ByteBuffer> unprotect_with_dpapi(ReadonlyBytes sealed)
+{
+    DATA_BLOB input { static_cast<DWORD>(sealed.size()), const_cast<BYTE*>(sealed.data()) };
+    DATA_BLOB output {};
+    if (!CryptUnprotectData(&input, nullptr, nullptr, nullptr, nullptr, 0, &output))
+        return {};
+    auto key = ByteBuffer::copy(ReadonlyBytes { output.pbData, output.cbData });
+    SecureZeroMemory(output.pbData, output.cbData);
+    LocalFree(output.pbData);
+    if (key.is_error())
+        return {};
+    return key.release_value();
+}
+
+// The key in "Local State" beside the profile, sealed with DPAPI after the prefix "DPAPI".
+static Optional<ByteBuffer> windows_password_key(ImportSource const& source)
+{
+    auto profile = LexicalPath { source.profile_directory };
+    for (auto const& directory : { profile.parent().string(), profile.string() }) {
+        auto file = Core::File::open(join(directory, "Local State"sv), Core::File::OpenMode::Read);
+        if (file.is_error())
+            continue;
+        auto contents = file.value()->read_until_eof();
+        if (contents.is_error())
+            continue;
+        auto json = JsonValue::from_string(contents.value());
+        if (json.is_error() || !json.value().is_object())
+            continue;
+        auto os_crypt = json.value().as_object().get_object("os_crypt"sv);
+        auto encoded = os_crypt.has_value() ? os_crypt->get_string("encrypted_key"sv) : Optional<String> {};
+        if (!encoded.has_value())
+            continue;
+        auto sealed = decode_base64(*encoded);
+        if (sealed.is_error() || !sealed.value().bytes().starts_with("DPAPI"sv.bytes()))
+            continue;
+        return unprotect_with_dpapi(sealed.value().bytes().slice(5));
+    }
+    return {};
+}
+#endif
+
+ErrorOr<ImportedLogins> read_imported_logins(ImportSource const& source)
+{
+    if (source.kind != ImportBrowserKind::Chromium)
+        return Error::from_string_literal("Only the passwords of Chromium-based browsers can be read directly");
+    auto copy = TRY(DatabaseCopy::create(join(source.profile_directory, "Login Data"sv)));
+    auto& database = copy.database();
+
+    ChromiumPasswordKeys keys;
+#if defined(AK_OS_WINDOWS)
+    keys.windows_key = windows_password_key(source);
+#endif
+    // NB: The keyring is asked only once a password needs its secret. Each browser keeps the secret under its own name;
+    //     Chromium's own builds and Opera use "chromium".
+    bool asked_keyring = false;
+    auto ensure_keyring_key = [&] {
+#if !defined(AK_OS_WINDOWS) && !defined(AK_OS_MACOS)
+        if (asked_keyring)
+            return;
+        asked_keyring = true;
+        for (auto application : { source.id.bytes_as_string_view(), "chromium"sv }) {
+            if (auto secret = SystemKeystore::load_application_secret(application); !secret.is_error() && secret.value().has_value()) {
+                keys.keyring_key = chromium_password_key(secret.value()->bytes());
+                break;
+            }
+        }
+#endif
+    };
+
+    auto statement = TRY(database.prepare_statement("SELECT origin_url, username_value, password_value FROM logins WHERE blacklisted_by_user = 0;"sv));
+    ImportedLogins result;
+    database.execute_statement(statement, [&](auto statement_id) -> ErrorOr<void> {
+        auto url = URL::Parser::basic_parse(database.result_column<String>(statement_id, 0));
+        if (!url.has_value() || !url->scheme().is_one_of("http"sv, "https"sv))
+            return {};
+        auto value = database.result_column<ByteBuffer>(statement_id, 2);
+        // NB: A sign-in saved without a password has nothing to take over.
+        if (value.is_empty())
+            return {};
+        if (value.bytes().starts_with("v11"sv.bytes()))
+            ensure_keyring_key();
+        auto password = decrypt_chromium_password(value, keys);
+#if defined(AK_OS_WINDOWS)
+        // NB: Chrome before version 80 sealed each password with DPAPI itself.
+        if (!password.has_value() && !value.bytes().starts_with("v1"sv.bytes()) && !value.bytes().starts_with("v2"sv.bytes())) {
+            if (auto unsealed = unprotect_with_dpapi(value); unsealed.has_value()) {
+                if (auto text = String::from_utf8(StringView { unsealed->bytes() }); !text.is_error())
+                    password = text.release_value();
+            }
+        }
+#endif
+        if (!password.has_value() || password->is_empty()) {
+            ++result.unreadable;
+            return {};
+        }
+        result.logins.append({ url->origin().serialize(), database.result_column<String>(statement_id, 1), password.release_value() });
+        return {};
+    });
+    return result;
 }
 
 }

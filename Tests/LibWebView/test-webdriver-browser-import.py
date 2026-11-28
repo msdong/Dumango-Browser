@@ -9,6 +9,7 @@
 
 import argparse
 import base64
+import hashlib
 import json
 import os
 import runpy
@@ -43,11 +44,31 @@ def lay_out_browsers(home):
     places.commit()
     places.close()
 
-    brave = home / ".config" / "BraveSoftware" / "Brave-Browser" / "Default"
+    # The profile the user used last, as Brave's "Local State" names it.
+    brave_data = home / ".config" / "BraveSoftware" / "Brave-Browser"
+    brave = brave_data / "Profile 3"
     brave.mkdir(parents=True)
+    (brave_data / "Local State").write_text(json.dumps({"profile": {"last_used": "Profile 3"}}))
     (brave / "Bookmarks").write_text(
         json.dumps({"roots": {"bookmark_bar": {"children": [{"type": "url", "name": "Wiki", "url": "https://de.wikipedia.org/"}]}}})
     )
+    # A saved password as Chromium encrypts it without a keyring ("v10"), and one whose keyring secret is not there.
+    key = hashlib.pbkdf2_hmac("sha1", b"peanuts", b"saltysalt", 1, 16)
+    encrypted = subprocess.run(
+        ["openssl", "enc", "-aes-128-cbc", "-K", key.hex(), "-iv", "20" * 16],
+        input=b"Geheimnis 7",
+        capture_output=True,
+        check=True,
+    ).stdout
+    logins = sqlite3.connect(brave / "Login Data")
+    logins.executescript(
+        "CREATE TABLE logins (origin_url TEXT, username_value TEXT, password_value BLOB, blacklisted_by_user INTEGER);"
+    )
+    logins.execute("INSERT INTO logins VALUES ('https://wiki.example/login', 'bert', ?, 0)", (b"v10" + encrypted,))
+    logins.execute("INSERT INTO logins VALUES ('https://other.example/', 'carl', ?, 0)", (b"v11" + encrypted,))
+    logins.execute("INSERT INTO logins VALUES ('https://never.example/', '', X'', 1)")
+    logins.commit()
+    logins.close()
 
 
 def run_test(webdriver_binary):
@@ -57,7 +78,13 @@ def run_test(webdriver_binary):
         profile = Path(directory) / "profile"
         (profile / "config").mkdir(parents=True)
         (profile / "config" / "Settings.json").write_text(json.dumps({"firstRunComplete": True}))
-        environment = {**os.environ, "HOME": str(home), "XDG_CONFIG_HOME": str(home / ".config")}
+        # NB: The keyring of the user running the test stays out of it.
+        environment = {
+            **os.environ,
+            "HOME": str(home),
+            "XDG_CONFIG_HOME": str(home / ".config"),
+            "DBUS_SESSION_BUS_ADDRESS": f"unix:path={directory}/no-bus",
+        }
         process, port = helpers["launch_webdriver"](webdriver_binary, "--headless", "--profile-path", str(profile), env=environment)
         session = None
         try:
@@ -106,6 +133,18 @@ def run_test(webdriver_binary):
             wait_for("return document.querySelector('.import-status').textContent.includes('Passwörter übernommen');", "the passwords")
             answer = call("POST", "ladybird/browser-ui-command", {"command": "password-prompt-answer", "choice": None})
             assert answer["passwords"] == 1, answer
+
+            # Brave's own saved passwords come over directly; one that needs the missing keyring secret is counted.
+            script("document.querySelectorAll('input[name=\"import-source\"]')[1].click();")
+            wait_for("return !document.querySelector('.import-passwords-option').hidden;", "the passwords option")
+            script("document.querySelector('input[name=\"import-bookmarks\"]').checked = false; document.querySelector('input[name=\"import-history\"]').checked = false; document.querySelector('.import-start').disabled = false; document.querySelector('.import-start').click();")
+            wait_for("return document.querySelector('.import-status').textContent.startsWith('Aus Brave');", "the Brave import")
+            text = script("return document.querySelector('.import-status').textContent;")
+            assert text == "Aus Brave übernommen: 1 Passwort. 1 Passwort ließ sich nicht entschlüsseln; nimm dafür die Exportdatei.", text
+            answer = call("POST", "ladybird/browser-ui-command", {"command": "password-prompt-answer", "choice": None})
+            assert answer["passwords"] == 2, answer
+            saved = (profile / "data" / "Passwords.json").read_text()
+            assert "bert" in saved and "Geheimnis" not in saved, saved
 
             print("PASS: data of other browsers is taken over on the welcome page")
         finally:

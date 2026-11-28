@@ -107,30 +107,35 @@ private:
     DBusConnection* m_connection { nullptr };
 };
 
-static void append_attributes(DBusMessageIter& iterator, StringView name, StringView profile)
-{
-    auto name_string = name.to_byte_string();
-    auto profile_string = profile.to_byte_string();
-    struct Attribute {
-        char const* key;
-        char const* value;
-    };
-    Attribute attributes[] = {
-        { "application", application_attribute },
-        { "secret", name_string.characters() },
-        { "profile", profile_string.characters() },
-    };
+struct Attribute {
+    ByteString key;
+    ByteString value;
+};
 
+static void append_attribute_dictionary(DBusMessageIter& iterator, Vector<Attribute> const& attributes)
+{
     DBusMessageIter dictionary;
     dbus_message_iter_open_container(&iterator, DBUS_TYPE_ARRAY, "{ss}", &dictionary);
     for (auto const& attribute : attributes) {
         DBusMessageIter entry;
+        auto const* key = attribute.key.characters();
+        auto const* value = attribute.value.characters();
         dbus_message_iter_open_container(&dictionary, DBUS_TYPE_DICT_ENTRY, nullptr, &entry);
-        dbus_message_iter_append_basic(&entry, DBUS_TYPE_STRING, &attribute.key);
-        dbus_message_iter_append_basic(&entry, DBUS_TYPE_STRING, &attribute.value);
+        dbus_message_iter_append_basic(&entry, DBUS_TYPE_STRING, &key);
+        dbus_message_iter_append_basic(&entry, DBUS_TYPE_STRING, &value);
         dbus_message_iter_close_container(&dictionary, &entry);
     }
     dbus_message_iter_close_container(&iterator, &dictionary);
+}
+
+static Vector<Attribute> attributes_for(StringView name, StringView profile)
+{
+    return { { "application", application_attribute }, { "secret", name }, { "profile", profile } };
+}
+
+static void append_attributes(DBusMessageIter& iterator, StringView name, StringView profile)
+{
+    append_attribute_dictionary(iterator, attributes_for(name, profile));
 }
 
 static Vector<ByteString> read_object_paths(DBusMessageIter& iterator)
@@ -180,12 +185,12 @@ static ErrorOr<ByteString> open_session(Connection& connection)
 }
 
 // The items holding the secret, unlocked first if the keystore is locked.
-static ErrorOr<Vector<ByteString>> find_items(Connection& connection, StringView name, StringView profile)
+static ErrorOr<Vector<ByteString>> find_items(Connection& connection, Vector<Attribute> const& attributes)
 {
     auto* message = dbus_message_new_method_call(service_name, service_path, "org.freedesktop.Secret.Service", "SearchItems");
     DBusMessageIter iterator;
     dbus_message_iter_init_append(message, &iterator);
-    append_attributes(iterator, name, profile);
+    append_attribute_dictionary(iterator, attributes);
 
     auto* reply = TRY(connection.call(message));
     ScopeGuard unref_reply = [&] { dbus_message_unref(reply); };
@@ -247,11 +252,11 @@ bool is_available()
     return !open_session(connection.value()).is_error();
 }
 
-ErrorOr<Optional<ByteBuffer>> load_secret(StringView name, StringView profile)
+static ErrorOr<Optional<ByteBuffer>> load_secret_with(Vector<Attribute> const& attributes)
 {
     auto connection = TRY(Connection::open());
     auto session = TRY(open_session(connection));
-    auto items = TRY(find_items(connection, name, profile));
+    auto items = TRY(find_items(connection, attributes));
     if (items.is_empty())
         return OptionalNone {};
 
@@ -277,6 +282,16 @@ ErrorOr<Optional<ByteBuffer>> load_secret(StringView name, StringView profile)
     int length = 0;
     dbus_message_iter_get_fixed_array(&value, &bytes, &length);
     return TRY(ByteBuffer::copy(bytes, length));
+}
+
+ErrorOr<Optional<ByteBuffer>> load_secret(StringView name, StringView profile)
+{
+    return load_secret_with(attributes_for(name, profile));
+}
+
+ErrorOr<Optional<ByteBuffer>> load_application_secret(StringView application)
+{
+    return load_secret_with({ { "application", application } });
 }
 
 ErrorOr<void> store_secret(StringView name, StringView profile, StringView label, ReadonlyBytes secret)
@@ -343,7 +358,7 @@ ErrorOr<void> store_secret(StringView name, StringView profile, StringView label
 ErrorOr<void> remove_secret(StringView name, StringView profile)
 {
     auto connection = TRY(Connection::open());
-    for (auto const& item : TRY(find_items(connection, name, profile))) {
+    for (auto const& item : TRY(find_items(connection, attributes_for(name, profile)))) {
         auto* message = dbus_message_new_method_call(service_name, item.characters(), "org.freedesktop.Secret.Item", "Delete");
         auto* reply = TRY(connection.call(message));
         ScopeGuard unref_reply = [&] { dbus_message_unref(reply); };

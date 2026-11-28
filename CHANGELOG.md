@@ -5,6 +5,14 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Passwords straight from Chrome, Brave and Opera
+- Taking data over from a Chromium-based browser can take its saved passwords too, without an export file: the
+  browser reads its "Login Data" from a copy, gets its key from the system keyring on Linux (asked only when a password
+  needs it) or from DPAPI on Windows, decrypts the passwords and saves them sealed in its own password manager at once.
+  Sign-ins it already knows stay as they are; passwords the other browser sealed so only it can open them are counted.
+- The profile of a Chromium-based browser the user used last, as its "Local State" names it (such as "Profile 1"), is
+  the one taken over, also for bookmarks and history. Version 2026.48.48.
+
 ### Statistics of the new tab page on one line
 - The labels and values of the statistics on the new tab page stay on one line each ("Tracker & Werbung blockiert"),
   the hint below takes the width of the card instead of widening it, and statistics and weather share the bottom
@@ -349,7 +357,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.47-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.48-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.
