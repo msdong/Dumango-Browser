@@ -85,6 +85,9 @@ WEBVIEW_API bool is_newer_version(StringView candidate, StringView current);
 WEBVIEW_API ErrorOr<Optional<String>> newest_release_for_system(StringView releases_json, SystemDescription const&, Optional<UnixDateTime> published_before = {});
 WEBVIEW_API AK::Duration time_until_next_update_check(UnixDateTime last_check, UnixDateTime now, AK::Duration interval);
 WEBVIEW_API String release_page_url(StringView version);
+// https://theupdateframework.io/ in its essentials: the feed must carry a valid Ed25519 signature of the release key, may
+// not have expired, and may not have a lower serial than the last one seen. Returns the feed's serial.
+WEBVIEW_API ErrorOr<u64> verify_release_feed(ReadonlyBytes feed, StringView signature_base64, UnixDateTime now, Optional<u64> last_serial);
 
 class WEBVIEW_API UpdateChecker : public Weakable<UpdateChecker> {
     AK_MAKE_NONCOPYABLE(UpdateChecker);
@@ -108,6 +111,8 @@ private:
         Optional<UnixDateTime> first_start;
         Optional<UnixDateTime> last_check;
         Optional<String> skipped_version;
+        // The serial of the last signed feed, which a later feed may not go back behind.
+        Optional<u64> feed_serial;
     };
 
     State read_state() const;
@@ -132,6 +137,8 @@ private:
     RefPtr<Core::Timer> m_timeout;
     RefPtr<Requests::Request> m_request;
     ByteBuffer m_payload;
+    RefPtr<Requests::Request> m_signature_request;
+    void verify_and_finish(ByteBuffer payload);
     Vector<UpdateCheckTrigger> m_waiting_triggers;
 };
 

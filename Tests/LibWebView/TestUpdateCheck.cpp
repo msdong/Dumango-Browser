@@ -220,3 +220,20 @@ TEST_CASE(the_release_page_is_the_tag_on_github)
 {
     EXPECT_EQ(WebView::release_page_url("2026.46.2"sv), "https://codeberg.org/msdong/Dumango_Browser/releases/tag/2026.46.2"sv);
 }
+
+TEST_CASE(only_a_signed_current_feed_that_does_not_go_back_counts)
+{
+    auto now = UnixDateTime::from_seconds_since_epoch(1'800'000'000);
+    auto valid = R"({"serial":5,"expires":"2099-01-01T00:00:00Z","releases":[]})"sv;
+    auto valid_signature = "CZltudYqlVRYXbVjuvBQQf0dxTbrRKZMiFHXhaPMP4kZX8M3jzGjEw4aD1M8RZzWHe5PnNHVqEq5vNI+XbEXCg=="sv;
+    EXPECT_EQ(MUST(WebView::verify_release_feed(valid.bytes(), valid_signature, now, {})), 5u);
+    EXPECT_EQ(MUST(WebView::verify_release_feed(valid.bytes(), valid_signature, now, 5)), 5u);
+
+    // A changed feed, a feed older than the last one seen, and an expired feed do not count.
+    auto changed = R"({"serial":5,"expires":"2099-01-01T00:00:00Z","releases":[{}]})"sv;
+    EXPECT(WebView::verify_release_feed(changed.bytes(), valid_signature, now, {}).is_error());
+    EXPECT(WebView::verify_release_feed(valid.bytes(), valid_signature, now, 6).is_error());
+    auto expired = R"({"serial":5,"expires":"2020-01-01T00:00:00Z","releases":[]})"sv;
+    EXPECT(WebView::verify_release_feed(expired.bytes(), "f/4KJcIcpsed2ayamYiKeOGceyJDT3BcfP7QYnp58tIP0XpZHw+683Rq/6dxdECNUQcwuTELdoXJPHkQjbuHCg=="sv, now, {}).is_error());
+    EXPECT(WebView::verify_release_feed(valid.bytes(), "bm90IGEgc2lnbmF0dXJl"sv, now, {}).is_error());
+}

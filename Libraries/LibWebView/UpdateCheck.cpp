@@ -5,6 +5,7 @@
  */
 
 #include <AK/AllOf.h>
+#include <AK/Base64.h>
 #include <AK/AnyOf.h>
 #include <AK/CharacterTypes.h>
 #include <AK/GenericShorthands.h>
@@ -14,6 +15,7 @@
 #include <AK/LexicalPath.h>
 #include <AK/StringBuilder.h>
 #include <LibCore/BrowserVersion.h>
+#include <LibCrypto/Curves/EdwardsCurve.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/File.h>
 #include <LibCore/Timer.h>
@@ -57,6 +59,12 @@ static constexpr auto VERSION_KEY = "version"sv;
 static constexpr auto FIRST_START_KEY = "firstStart"sv;
 static constexpr auto LAST_CHECK_KEY = "lastCheck"sv;
 static constexpr auto SKIPPED_VERSION_KEY = "skippedVersion"sv;
+static constexpr auto FEED_SERIAL_KEY = "feedSerial"sv;
+// The public half of the key the maintainers sign releases.json with; see Meta/sign_releases.py.
+static constexpr u8 release_feed_public_key[32] = {
+    0xdf, 0x4a, 0xea, 0x97, 0xa6, 0xf1, 0x59, 0x50, 0x41, 0x70, 0x4d, 0x42, 0x2e, 0x59, 0x1b, 0x2d,
+    0xe4, 0x36, 0xc7, 0xae, 0x87, 0x8a, 0x75, 0xc5, 0x29, 0x63, 0x08, 0x02, 0x8c, 0x8a, 0x29, 0xc1
+};
 
 Optional<Vector<u64>> parse_version(StringView version)
 {
@@ -505,6 +513,8 @@ UpdateChecker::State UpdateChecker::read_state() const
         state.last_check = UnixDateTime::from_milliseconds_since_epoch(*last_check);
     if (auto skipped_version = json.value().get_string(SKIPPED_VERSION_KEY); skipped_version.has_value())
         state.skipped_version = *skipped_version;
+    if (auto feed_serial = json.value().get_integer<u64>(FEED_SERIAL_KEY); feed_serial.has_value())
+        state.feed_serial = *feed_serial;
     return state;
 }
 
@@ -518,6 +528,8 @@ void UpdateChecker::write_state(State const& state) const
         json.set(LAST_CHECK_KEY, state.last_check->milliseconds_since_epoch());
     if (state.skipped_version.has_value())
         json.set(SKIPPED_VERSION_KEY, *state.skipped_version);
+    if (state.feed_serial.has_value())
+        json.set(FEED_SERIAL_KEY, *state.feed_serial);
     if (auto result = write_json_file(m_state_path, json); result.is_error())
         warnln("Unable to save the state of update checks: {}", result.error());
 }
@@ -671,8 +683,66 @@ void UpdateChecker::check(UpdateCheckTrigger trigger)
                 warnln("Unable to check for updates: {}", Requests::network_error_to_string(*network_error));
                 weak_this->finish(Error::from_string_literal("The request for releases.json failed"));
             } else {
-                weak_this->finish(StringView { payload.bytes() });
+                weak_this->verify_and_finish(move(payload));
             }
+        });
+}
+
+ErrorOr<u64> verify_release_feed(ReadonlyBytes feed, StringView signature_base64, UnixDateTime now, Optional<u64> last_serial)
+{
+    auto signature = TRY(decode_base64(signature_base64.trim_whitespace()));
+    if (signature.size() != 64 || !TRY(Crypto::Curves::ed25519_verify({ release_feed_public_key, sizeof(release_feed_public_key) }, signature, feed)))
+        return Error::from_string_literal("releases.json does not carry a valid signature");
+
+    auto json = TRY(JsonValue::from_string(feed));
+    if (!json.is_object())
+        return Error::from_string_literal("releases.json is not a JSON object");
+    auto serial = json.as_object().get_integer<u64>("serial"sv);
+    auto expires = json.as_object().get_string("expires"sv);
+    if (!serial.has_value() || !expires.has_value())
+        return Error::from_string_literal("releases.json names no serial or expiry");
+    auto expiry = UnixDateTime::parse("%Y-%m-%dT%H:%M:%SZ"sv, expires->bytes_as_string_view(), true);
+    if (!expiry.has_value() || *expiry <= now)
+        return Error::from_string_literal("releases.json has expired");
+    if (last_serial.has_value() && *serial < *last_serial)
+        return Error::from_string_literal("releases.json is older than the one seen before");
+    return *serial;
+}
+
+// The signature is fetched beside the feed and checked before anything of the feed counts.
+void UpdateChecker::verify_and_finish(ByteBuffer payload)
+{
+    auto client = Application::request_server_client(IsPrivate::No);
+    auto url = URL::Parser::basic_parse(MUST(String::formatted("{}.sig", RELEASES_FEED_URL)));
+    if (client.is_error() || !url.has_value()) {
+        finish(Error::from_string_literal("Unable to start the request for the signature of releases.json"));
+        return;
+    }
+    auto headers = HTTP::HeaderList::create();
+    headers->set({ "User-Agent"sv, Web::default_user_agent });
+    m_signature_request = client.value()->start_request("GET"sv, *url, {}, *headers, {}, HTTP::CacheMode::NoStore, HTTP::Cookie::IncludeCredentials::No);
+    if (!m_signature_request) {
+        finish(Error::from_string_literal("Unable to start the request for the signature of releases.json"));
+        return;
+    }
+    m_signature_request->set_buffered_request_finished_callback(
+        [weak_this = make_weak_ptr(), payload = move(payload)](u64, Requests::RequestTimingInfo const&, Optional<Requests::NetworkError> const& network_error, NonnullRefPtr<HTTP::HeaderList>, Optional<u32> response_code, Optional<String>, Requests::CacheState, Core::ImmutableBytes signature) mutable {
+            if (!weak_this)
+                return;
+            Core::deferred_invoke([request = move(weak_this->m_signature_request)] { });
+            if (network_error.has_value() || response_code != 200u || signature.size() > 1024) {
+                weak_this->finish(Error::from_string_literal("The signature of releases.json could not be fetched"));
+                return;
+            }
+            auto state = weak_this->read_state();
+            auto serial = verify_release_feed(payload, StringView { signature.bytes() }, UnixDateTime::now(), state.feed_serial);
+            if (serial.is_error()) {
+                weak_this->finish(serial.release_error());
+                return;
+            }
+            state.feed_serial = serial.value();
+            weak_this->write_state(state);
+            weak_this->finish(StringView { payload.bytes() });
         });
 }
 

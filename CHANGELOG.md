@@ -5,6 +5,14 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Signed update information
+- The update check believes releases.json only with a valid Ed25519 signature of the release key, fetched beside it
+  as releases.json.sig, only while the feed has not expired, and never if its serial goes back behind the last one
+  seen; otherwise it reports the check as failed. `Meta/sign_releases.py` raises the serial, sets the expiry and signs
+  the feed with the private key, which stays on the maintainer's machine.
+- `Meta/dumango.py package` writes a SHA-256 checksum and, with the maintainer's GPG key, a detached signature beside
+  the package. Version 2026.48.37.
+
 ### Revoked certificates are refused
 - The browser asks every server for a stapled answer of its certificate authority (OCSP stapling) and refuses a
   certificate that a valid, current answer says was revoked. Without a stapled answer nothing changes, as most
@@ -276,7 +284,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.36-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.37-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

@@ -47,6 +47,14 @@ def package_main(build_dir, install):
     if not packages:
         sys.exit("No package was built")
     print(f"Package: {packages[-1]}")
+    # A checksum and a detached signature go beside the package, so that a download can be checked before it is
+    # installed; the signature needs the maintainer's GPG key and is left out without one.
+    package = packages[-1]
+    digest = subprocess.run(["sha256sum", package.name], cwd=package.parent, check=True, capture_output=True, text=True).stdout
+    package.with_name(package.name + ".sha256").write_text(digest)
+    if shutil.which("gpg"):
+        signed = subprocess.run(["gpg", "--batch", "--yes", "--armor", "--detach-sign", str(package)], capture_output=True)
+        print(f"Signature: {package}.asc" if signed.returncode == 0 else "No signature: no GPG key available")
     if install:
         command = ["pkexec", "rpm", "-Uvh", "--nosignature", str(packages[-1])] if generator == "RPM" else ["pkexec", "apt-get", "install", "-y", str(packages[-1])]
         subprocess.run(command, check=True)
