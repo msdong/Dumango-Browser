@@ -89,6 +89,10 @@ public:
     ViewImplementation& view() const;
     bool displays_tab() const;
     Optional<CanonicalDocument&> hosted_top_level_document() const;
+    struct RefCountedFlag : public RefCounted<RefCountedFlag> {
+        bool value { false };
+    };
+    HashTable<Utf16String> m_navigations_checked_online;
     String dump_process_tree() const;
     Optional<CanonicalNavigable&> hosted_navigable(Web::HTML::CrossProcessId) const;
     bool hosts_active_document_of(CanonicalNavigable const&) const;

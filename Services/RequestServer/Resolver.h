@@ -74,6 +74,9 @@ void set_proxy_configuration(HTTP::ProxyConfiguration);
 // Whether this RequestServer refuses every unencrypted connection, as it does for the banking profile: no http: request,
 // whatever asks for it, and no ws: socket.
 bool process_requires_encryption();
+// A loopback, private, link-local or shared address, of this device or the local network.
+bool is_local_network_address(IPv4Address const&);
+bool is_local_network_address(IPv6Address const&);
 void set_process_requires_encryption(bool);
 
 // The top-level site this RequestServer serves, when there is one per site.

@@ -3193,6 +3193,33 @@ void WebContentPage::did_complete_navigation_unload_check(Web::HTML::CrossProces
     if (!checking || ongoing_navigation->worker() != this)
         return;
 
+    // The banking window waits for Google Safe Browsing before it fetches a page: the answer belongs to this navigation,
+    // which goes on only once it came, and is stopped by the warning if the page is listed. Without an answer, the page
+    // loads after the local lists let it through, and the log says why.
+    auto& application = Application::the();
+    if (navigable->is_top_level_traversable() && displays_tab() && application.is_banking_profile() && application.google_safe_browsing_enabled()
+        && !m_navigations_checked_online.remove(navigation_id)) {
+        auto url = checking->start_request.url;
+        NonnullRefPtr page = *this;
+        auto found = make_ref_counted<RefCountedFlag>();
+        application.check_url_with_google_safe_browsing(
+            url,
+            [page, url, found](SafeBrowsingMatch match) {
+                found->value = true;
+                if (page->displays_tab())
+                    page->view().show_safe_browsing_warning(url, match);
+            },
+            [page, navigable_id, navigation_id, found](bool answered) {
+                if (found->value)
+                    return;
+                if (!answered)
+                    dbgln("WebContentPage: Google Safe Browsing did not answer for a page of the banking window; the local lists let it through");
+                page->m_navigations_checked_online.set(navigation_id);
+                page->did_complete_navigation_unload_check(navigable_id, navigation_id);
+            });
+        return;
+    }
+
     auto population_request = Web::HTML::create_navigation_population_request(
         move(checking->start_request),
         Application::the().allocate_ui_process_cross_process_id());
@@ -3210,7 +3237,8 @@ void WebContentPage::did_complete_navigation_unload_check(Web::HTML::CrossProces
     }
 
     // NB: The check with Google Safe Browsing runs beside the load, which it stops with the warning if the page is listed.
-    if (navigable->is_top_level_traversable() && displays_tab() && Application::the().google_safe_browsing_enabled()) {
+    //     The banking window asked before the load instead.
+    if (navigable->is_top_level_traversable() && displays_tab() && Application::the().google_safe_browsing_enabled() && !Application::the().is_banking_profile()) {
         auto url = population_request.history_entry.url;
         // The answer belongs to this navigation: it stops the page the navigation committed, or the navigation while it
         // still loads, but no other navigation the tab started meanwhile.

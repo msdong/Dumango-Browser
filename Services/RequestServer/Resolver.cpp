@@ -41,6 +41,21 @@ void set_proxy_configuration(HTTP::ProxyConfiguration proxy_configuration)
 
 static bool g_process_requires_encryption { false };
 
+bool is_local_network_address(IPv4Address const& address)
+{
+    auto a = address[0];
+    auto b = address[1];
+    return a == 127 || a == 10 || a == 0 || (a == 172 && (b & 0xf0) == 16) || (a == 192 && b == 168) || (a == 169 && b == 254) || (a == 100 && (b & 0xc0) == 64);
+}
+
+bool is_local_network_address(IPv6Address const& address)
+{
+    if (auto mapped = address.ipv4_mapped_address(); mapped.has_value())
+        return is_local_network_address(*mapped);
+    auto bytes = address.to_in6_addr_t();
+    return address == IPv6Address::loopback() || address.is_zero() || (bytes[0] & 0xfe) == 0xfc || (bytes[0] == 0xfe && (bytes[1] & 0xc0) == 0x80);
+}
+
 bool process_requires_encryption()
 {
     return g_process_requires_encryption;

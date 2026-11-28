@@ -3085,10 +3085,16 @@ Optional<SafeBrowsingMatch> Application::match_cached_google_safe_browsing_hashe
 }
 
 // https://developers.google.com/safe-browsing/reference/rest/v5/hashes/search
-void Application::check_url_with_google_safe_browsing(URL::URL const& url, Function<void(SafeBrowsingMatch)> on_match)
+void Application::check_url_with_google_safe_browsing(URL::URL const& url, Function<void(SafeBrowsingMatch)> on_match, Function<void(bool answered)> on_finished)
 {
-    if (!google_safe_browsing_enabled() || !url.scheme().is_one_of("http"sv, "https"sv))
+    auto finish = [&](bool answered) {
+        if (on_finished)
+            on_finished(answered);
+    };
+    if (!google_safe_browsing_enabled() || !url.scheme().is_one_of("http"sv, "https"sv)) {
+        finish(false);
         return;
+    }
 
     // The full hashes of the page's expressions, and the 4-byte prefixes that are all Google learns of them.
     Vector<ByteBuffer> full_hashes;
@@ -3107,6 +3113,7 @@ void Application::check_url_with_google_safe_browsing(URL::URL const& url, Funct
     if (prefixes_to_ask.is_empty()) {
         if (auto match = match_cached_google_safe_browsing_hashes(full_hashes); match.has_value())
             on_match(*match);
+        finish(true);
         return;
     }
 
@@ -3121,26 +3128,34 @@ void Application::check_url_with_google_safe_browsing(URL::URL const& url, Funct
     }
     auto parsed = URL::Parser::basic_parse(request_url.string_view());
     auto client = request_server_client();
-    if (!parsed.has_value() || client.is_error())
+    if (!parsed.has_value() || client.is_error()) {
+        finish(false);
         return;
+    }
 
     auto request_headers = HTTP::HeaderList::create();
     request_headers->set({ "User-Agent"sv, Web::default_user_agent });
     auto request = client.value()->start_request("GET"sv, *parsed, {}, *request_headers, {}, HTTP::CacheMode::NoStore, HTTP::Cookie::IncludeCredentials::No);
-    if (!request)
+    if (!request) {
+        finish(false);
         return;
+    }
 
     auto request_id = m_next_google_safe_browsing_request_id++;
     m_google_safe_browsing_requests.set(request_id, *request);
     request->set_buffered_request_finished_callback(
-        [this, request_id, prefixes_to_ask = move(prefixes_to_ask), full_hashes = move(full_hashes), on_match = move(on_match)](u64, Requests::RequestTimingInfo const&, Optional<Requests::NetworkError> const& network_error, NonnullRefPtr<HTTP::HeaderList>, Optional<u32> response_code, Optional<String>, Requests::CacheState, Core::ImmutableBytes payload_bytes) mutable {
+        [this, request_id, prefixes_to_ask = move(prefixes_to_ask), full_hashes = move(full_hashes), on_match = move(on_match), on_finished = move(on_finished)](u64, Requests::RequestTimingInfo const&, Optional<Requests::NetworkError> const& network_error, NonnullRefPtr<HTTP::HeaderList>, Optional<u32> response_code, Optional<String>, Requests::CacheState, Core::ImmutableBytes payload_bytes) mutable {
             auto payload = payload_bytes.bytes();
             Core::deferred_invoke([this, request_id] { m_google_safe_browsing_requests.remove(request_id); });
+            auto finish = [&](bool answered) {
+                if (on_finished)
+                    on_finished(answered);
+            };
             if (network_error.has_value() || response_code != 200u)
-                return;
+                return finish(false);
             auto json = JsonValue::from_string(payload);
             if (json.is_error() || !json.value().is_object())
-                return;
+                return finish(false);
             auto const& response = json.value().as_object();
 
             // The cache duration applies to every prefix that was asked for, whether a full hash came back for it or not.
@@ -3190,6 +3205,7 @@ void Application::check_url_with_google_safe_browsing(URL::URL const& url, Funct
 
             if (auto match = match_cached_google_safe_browsing_hashes(full_hashes); match.has_value())
                 on_match(*match);
+            finish(true);
         });
 }
 

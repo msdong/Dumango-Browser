@@ -134,7 +134,8 @@ public:
     // It needs the user's own API key, which is kept in the system keystore where there is one.
     bool google_safe_browsing_enabled() const { return m_safe_browsing_enabled && m_google_safe_browsing_key.has_value(); }
     void set_google_safe_browsing_key(Optional<String>);
-    void check_url_with_google_safe_browsing(URL::URL const&, Function<void(SafeBrowsingMatch)> on_match);
+    // The finished callback says whether Google answered, after any match was reported.
+    void check_url_with_google_safe_browsing(URL::URL const&, Function<void(SafeBrowsingMatch)> on_match, Function<void(bool answered)> on_finished = {});
     // How a view with no user to ask, as in headless mode, answers passkey prompts: WebDriver tests choose an account.
     // Without a choice it declines.
     Optional<u32> passkey_prompt_answer_for_testing() const { return m_passkey_prompt_answer_for_testing; }

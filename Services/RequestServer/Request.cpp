@@ -1366,6 +1366,18 @@ void Request::handle_dns_lookup_state()
                 self.transition_to_state(State::Error);
                 return;
             }
+            // NB: The banking profile's network refuses a name that leads to this device or the local network, as a
+            //     site could otherwise reach them by pointing its own name there.
+            if (process_requires_encryption()) {
+                for (auto const& address : dns_result->cached_addresses()) {
+                    if (address.visit([](auto const& value) { return is_local_network_address(value); })) {
+                        dbgln("Request::handle_dns_lookup_state: Refused '{}', which leads to the local network, for the banking profile", host);
+                        self.m_network_error = Requests::NetworkError::UnableToConnect;
+                        self.transition_to_state(State::Error);
+                        return;
+                    }
+                }
+            }
             self.m_dns_result = move(dns_result);
             self.continue_after_dns_lookup();
         }));

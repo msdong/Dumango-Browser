@@ -5,6 +5,13 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### The banking window asks first and stays off the local network
+- With Google Safe Browsing set up, the banking window waits for its answer before it fetches a page, and a listed page
+  is never fetched; without an answer, the local lists decide and the log says so. Other windows keep checking beside
+  the load.
+- The banking profile's network refuses a site name that resolves to this device or the local network, so no site can
+  reach a router or another device by pointing its own name there. Version 2026.48.34.
+
 ### Passwords lock with the screen
 - When the system locks the screen or the session, passwords and passkeys behind a master password lock too; the next
   sign-in asks for the master password again. On Linux the browser listens to the screen savers of GNOME and of the
@@ -258,7 +265,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.33-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.34-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

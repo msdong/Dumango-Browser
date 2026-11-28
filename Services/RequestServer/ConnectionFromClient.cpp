@@ -283,15 +283,10 @@ static bool is_local_network_host(URL::URL const& url)
     auto host = url.serialized_host();
     if (host.starts_with('[') && host.ends_with(']'))
         host = host.substring_view(1, host.length() - 2);
-    if (auto address = IPv4Address::from_string(host); address.has_value()) {
-        auto a = (*address)[0];
-        auto b = (*address)[1];
-        return a == 127 || a == 10 || a == 0 || (a == 172 && (b & 0xf0) == 16) || (a == 192 && b == 168) || (a == 169 && b == 254) || (a == 100 && (b & 0xc0) == 64);
-    }
-    if (auto address = IPv6Address::from_string(host); address.has_value() && host.contains(':')) {
-        auto bytes = address->to_in6_addr_t();
-        return *address == IPv6Address::loopback() || (bytes[0] & 0xfe) == 0xfc || (bytes[0] == 0xfe && (bytes[1] & 0xc0) == 0x80) || address->is_ipv4_mapped();
-    }
+    if (auto address = IPv4Address::from_string(host); address.has_value())
+        return is_local_network_address(*address);
+    if (auto address = IPv6Address::from_string(host); address.has_value() && host.contains(':'))
+        return is_local_network_address(*address);
     if (!host.contains('.'))
         return true;
     for (auto suffix : { ".localhost"sv, ".local"sv, ".lan"sv, ".home.arpa"sv, ".internal"sv }) {
