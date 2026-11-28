@@ -11,7 +11,11 @@
 
 namespace Crypto::Cipher {
 
-// AES-128 in CBC mode with PKCS #7 padding, as other browsers store passwords with; it only decrypts what they wrote.
-ErrorOr<ByteBuffer> aes_128_cbc_decrypt(ReadonlyBytes key, ReadonlyBytes iv, ReadonlyBytes ciphertext);
+// AES in CBC mode with PKCS #7 padding, as other browsers store passwords with; it only decrypts what they wrote. The
+// key's size picks AES-128, AES-192 or AES-256.
+ErrorOr<ByteBuffer> aes_cbc_decrypt(ReadonlyBytes key, ReadonlyBytes iv, ReadonlyBytes ciphertext);
+inline ErrorOr<ByteBuffer> aes_128_cbc_decrypt(ReadonlyBytes key, ReadonlyBytes iv, ReadonlyBytes ciphertext) { return aes_cbc_decrypt(key, iv, ciphertext); }
+// Triple DES in CBC mode, with which Firefox sealed saved passwords before it moved to AES.
+ErrorOr<ByteBuffer> des_ede3_cbc_decrypt(ReadonlyBytes key, ReadonlyBytes iv, ReadonlyBytes ciphertext);
 
 }

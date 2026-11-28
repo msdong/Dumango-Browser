@@ -5,6 +5,13 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Passwords straight from Firefox
+- Taking data over from Firefox can take its saved passwords too, without an export file: the browser reads copies of
+  key4.db and logins.json, opens Firefox's key with an empty primary password (PBES2 with PBKDF2-SHA-256 and AES-256),
+  decrypts the logins (AES-256-CBC, or Triple DES as older versions sealed them) and saves them sealed in its own
+  password manager at once. A Firefox protected by a primary password is reported, and its passwords then come over
+  through its export file. Version 2026.48.58.
+
 ### JavaScript, cookies and pop-ups for single sites
 - The settings of a website choose whether it may run JavaScript, keep cookies and open pop-ups and redirects, in
   place of the general rule: scripts and cookies are allowed and pop-ups without a click blocked unless the user
@@ -426,7 +433,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.57-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.58-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

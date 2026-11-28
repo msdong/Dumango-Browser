@@ -11,17 +11,15 @@
 
 namespace Crypto::Cipher {
 
-ErrorOr<ByteBuffer> aes_128_cbc_decrypt(ReadonlyBytes key, ReadonlyBytes iv, ReadonlyBytes ciphertext)
+static ErrorOr<ByteBuffer> cbc_decrypt(EVP_CIPHER const* cipher, size_t block_size, ReadonlyBytes key, ReadonlyBytes iv, ReadonlyBytes ciphertext)
 {
-    if (key.size() != 16 || iv.size() != 16)
-        return Error::from_string_literal("AES-128-CBC needs a 16-byte key and IV");
-    if (ciphertext.is_empty() || ciphertext.size() % 16 != 0)
+    if (ciphertext.is_empty() || ciphertext.size() % block_size != 0)
         return Error::from_string_literal("The ciphertext is not a whole number of blocks");
 
     auto plaintext = TRY(ByteBuffer::create_zeroed(ciphertext.size()));
     auto* ctx = OPENSSL_TRY_PTR(EVP_CIPHER_CTX_new());
     ScopeGuard const free_ctx = [&] { EVP_CIPHER_CTX_free(ctx); };
-    OPENSSL_TRY(EVP_DecryptInit_ex(ctx, EVP_aes_128_cbc(), nullptr, key.data(), iv.data()));
+    OPENSSL_TRY(EVP_DecryptInit_ex(ctx, cipher, nullptr, key.data(), iv.data()));
 
     int length = 0;
     OPENSSL_TRY(EVP_DecryptUpdate(ctx, plaintext.data(), &length, ciphertext.data(), static_cast<int>(ciphertext.size())));
@@ -30,6 +28,23 @@ ErrorOr<ByteBuffer> aes_128_cbc_decrypt(ReadonlyBytes key, ReadonlyBytes iv, Rea
         return Error::from_string_literal("The key is wrong or the data was altered");
     plaintext.resize(length + final_length);
     return plaintext;
+}
+
+ErrorOr<ByteBuffer> aes_cbc_decrypt(ReadonlyBytes key, ReadonlyBytes iv, ReadonlyBytes ciphertext)
+{
+    if (iv.size() != 16)
+        return Error::from_string_literal("AES-CBC needs a 16-byte IV");
+    EVP_CIPHER const* cipher = key.size() == 16 ? EVP_aes_128_cbc() : key.size() == 24 ? EVP_aes_192_cbc() : key.size() == 32 ? EVP_aes_256_cbc() : nullptr;
+    if (!cipher)
+        return Error::from_string_literal("AES needs a 16, 24 or 32-byte key");
+    return cbc_decrypt(cipher, 16, key, iv, ciphertext);
+}
+
+ErrorOr<ByteBuffer> des_ede3_cbc_decrypt(ReadonlyBytes key, ReadonlyBytes iv, ReadonlyBytes ciphertext)
+{
+    if (key.size() != 24 || iv.size() != 8)
+        return Error::from_string_literal("Triple DES needs a 24-byte key and an 8-byte IV");
+    return cbc_decrypt(EVP_des_ede3_cbc(), 8, key, iv, ciphertext);
 }
 
 }

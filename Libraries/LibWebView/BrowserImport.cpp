@@ -17,6 +17,7 @@
 #include <LibCore/System.h>
 #include <LibCrypto/Cipher/AESCBC.h>
 #include <LibCrypto/Cipher/AESGCM.h>
+#include <LibCrypto/Hash/Hash.h>
 #include <LibCrypto/KDF/PBKDF2.h>
 #include <LibDatabase/Database.h>
 #include <LibFileSystem/FileSystem.h>
@@ -606,10 +607,204 @@ static Optional<ByteBuffer> windows_password_key(ImportSource const& source)
 }
 #endif
 
+// https://firefox-source-docs.mozilla.org/security/nss/legacy/nss_tech_notes/nss_tech_note8/
+// NB: Firefox seals each saved login with a key it keeps in key4.db, itself sealed with PBES2 (PBKDF2 with SHA-256 and
+//     AES-256-CBC) under the user's primary password, empty unless the user set one. Only that empty one is tried here.
+namespace {
+
+struct DER {
+    u8 tag { 0 };
+    ReadonlyBytes content;
+};
+
+// One DER element at the start of the bytes, and what follows it.
+Optional<DER> read_der(ReadonlyBytes& bytes)
+{
+    if (bytes.size() < 2)
+        return {};
+    u8 tag = bytes[0];
+    size_t length = bytes[1];
+    size_t offset = 2;
+    if (length & 0x80) {
+        size_t count = length & 0x7f;
+        if (count == 0 || count > 4 || bytes.size() < 2 + count)
+            return {};
+        length = 0;
+        for (size_t i = 0; i < count; ++i)
+            length = (length << 8) | bytes[2 + i];
+        offset += count;
+    }
+    if (bytes.size() < offset + length)
+        return {};
+    DER element { tag, bytes.slice(offset, length) };
+    bytes = bytes.slice(offset + length);
+    return element;
+}
+
+Vector<DER> der_children(ReadonlyBytes content)
+{
+    Vector<DER> children;
+    while (!content.is_empty()) {
+        auto child = read_der(content);
+        if (!child.has_value())
+            return {};
+        children.append(*child);
+    }
+    return children;
+}
+
+u64 der_integer(ReadonlyBytes content)
+{
+    u64 value = 0;
+    for (auto byte : content)
+        value = (value << 8) | byte;
+    return value;
+}
+
+constexpr u8 oid_pbes2[] = { 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x05, 0x0d };
+constexpr u8 oid_des_ede3_cbc[] = { 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x03, 0x07 };
+constexpr u8 oid_aes_256_cbc[] = { 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x01, 0x2a };
+
+// SEQUENCE { SEQUENCE { pkcs5PBES2, SEQUENCE { SEQUENCE { pbkdf2, SEQUENCE { salt, iterations, keyLength, prf } },
+//            SEQUENCE { aes256-CBC, iv } } }, ciphertext }
+Optional<ByteBuffer> decrypt_pbes2(ReadonlyBytes der, ReadonlyBytes global_salt)
+{
+    auto top = read_der(der);
+    if (!top.has_value())
+        return {};
+    auto outer = der_children(top->content);
+    if (outer.size() != 2)
+        return {};
+    auto algorithm = der_children(outer[0].content);
+    if (algorithm.size() != 2 || algorithm[0].content != ReadonlyBytes { oid_pbes2, sizeof(oid_pbes2) })
+        return {};
+    auto parameters = der_children(algorithm[1].content);
+    if (parameters.size() != 2)
+        return {};
+    auto kdf = der_children(parameters[0].content);
+    auto cipher = der_children(parameters[1].content);
+    if (kdf.size() != 2 || cipher.size() != 2)
+        return {};
+    auto kdf_parameters = der_children(kdf[1].content);
+    if (kdf_parameters.size() < 2)
+        return {};
+    auto salt = kdf_parameters[0].content;
+    auto iterations = der_integer(kdf_parameters[1].content);
+    size_t key_length = kdf_parameters.size() >= 3 && kdf_parameters[2].tag == 0x02 ? der_integer(kdf_parameters[2].content) : 32;
+    if (iterations == 0 || iterations > 10'000'000 || key_length != 32)
+        return {};
+
+    // The password is the SHA-1 of the global salt and the primary password, which is empty here.
+    auto password = ::Crypto::Hash::digest(::Crypto::Hash::HashKind::SHA1, global_salt);
+    auto key = Crypto::KDF::pbkdf2_hmac_sha256(password.bytes(), salt, static_cast<u32>(iterations), key_length);
+    if (key.is_error())
+        return {};
+    // NB: NSS keeps the IV without the tag and length of its OCTET STRING, which belong to it.
+    ByteBuffer iv;
+    iv.append(0x04);
+    iv.append(static_cast<u8>(cipher[1].content.size()));
+    iv.append(cipher[1].content);
+    if (iv.size() != 16)
+        return {};
+    auto plaintext = Crypto::Cipher::aes_cbc_decrypt(key.value(), iv, outer[1].content);
+    if (plaintext.is_error())
+        return {};
+    return plaintext.release_value();
+}
+
+// SEQUENCE { keyId, SEQUENCE { des-ede3-cbc or aes256-cbc, iv }, ciphertext }
+Optional<String> decrypt_firefox_field(StringView base64, ReadonlyBytes key)
+{
+    auto decoded = decode_base64(base64);
+    if (decoded.is_error())
+        return {};
+    ReadonlyBytes bytes = decoded.value();
+    auto top = read_der(bytes);
+    if (!top.has_value())
+        return {};
+    auto parts = der_children(top->content);
+    if (parts.size() != 3)
+        return {};
+    auto algorithm = der_children(parts[1].content);
+    if (algorithm.size() != 2)
+        return {};
+    ErrorOr<ByteBuffer> plaintext = Error::from_string_literal("Unknown cipher");
+    if (algorithm[0].content == ReadonlyBytes { oid_des_ede3_cbc, sizeof(oid_des_ede3_cbc) } && key.size() >= 24)
+        plaintext = Crypto::Cipher::des_ede3_cbc_decrypt(key.slice(0, 24), algorithm[1].content, parts[2].content);
+    else if (algorithm[0].content == ReadonlyBytes { oid_aes_256_cbc, sizeof(oid_aes_256_cbc) } && key.size() >= 32)
+        plaintext = Crypto::Cipher::aes_cbc_decrypt(key.slice(0, 32), algorithm[1].content, parts[2].content);
+    if (plaintext.is_error())
+        return {};
+    auto text = String::from_utf8(StringView { plaintext.value().bytes() });
+    if (text.is_error())
+        return {};
+    return text.release_value();
+}
+
+}
+
+static ErrorOr<ImportedLogins> read_firefox_logins(ImportSource const& source)
+{
+    auto copy = TRY(DatabaseCopy::create(join(source.profile_directory, "key4.db"sv)));
+    auto& database = copy.database();
+
+    ByteBuffer global_salt;
+    ByteBuffer password_check;
+    auto metadata = TRY(database.prepare_statement("SELECT item1, item2 FROM metadata WHERE id = 'password';"sv));
+    database.execute_statement(metadata, [&](auto statement_id) -> ErrorOr<void> {
+        global_salt = database.result_column<ByteBuffer>(statement_id, 0);
+        password_check = database.result_column<ByteBuffer>(statement_id, 1);
+        return {};
+    });
+    // The check opens only with the right primary password.
+    auto check = decrypt_pbes2(password_check, global_salt);
+    if (!check.has_value() || !check->bytes().starts_with("password-check"sv.bytes()))
+        return Error::from_string_literal("Firefox protects its passwords with a primary password");
+
+    Optional<ByteBuffer> key;
+    auto keys = TRY(database.prepare_statement("SELECT a11 FROM nssPrivate;"sv));
+    database.execute_statement(keys, [&](auto statement_id) -> ErrorOr<void> {
+        if (!key.has_value()) {
+            auto sealed = database.result_column<ByteBuffer>(statement_id, 0);
+            if (auto opened = decrypt_pbes2(sealed, global_salt); opened.has_value() && opened->size() >= 24)
+                key = opened.release_value();
+        }
+        return {};
+    });
+    if (!key.has_value())
+        return Error::from_string_literal("Firefox's key could not be read");
+
+    auto file = TRY(Core::File::open(join(source.profile_directory, "logins.json"sv), Core::File::OpenMode::Read));
+    auto contents = TRY(file->read_until_eof());
+    auto json = TRY(JsonValue::from_string(contents));
+    ImportedLogins result;
+    if (!json.is_object())
+        return result;
+    if (auto logins = json.as_object().get_array("logins"sv); logins.has_value()) {
+        logins->for_each([&](JsonValue const& entry) {
+            if (!entry.is_object())
+                return;
+            auto const& login = entry.as_object();
+            auto hostname = login.get_string("hostname"sv);
+            auto url = hostname.has_value() ? URL::Parser::basic_parse(*hostname) : Optional<URL::URL> {};
+            if (!url.has_value() || !url->scheme().is_one_of("http"sv, "https"sv))
+                return;
+            auto username = decrypt_firefox_field(login.get_string("encryptedUsername"sv).value_or({}), *key);
+            auto password = decrypt_firefox_field(login.get_string("encryptedPassword"sv).value_or({}), *key);
+            if (!username.has_value() || !password.has_value() || password->is_empty()) {
+                ++result.unreadable;
+                return;
+            }
+            result.logins.append({ url->origin().serialize(), username.release_value(), password.release_value() });
+        });
+    }
+    return result;
+}
+
 ErrorOr<ImportedLogins> read_imported_logins(ImportSource const& source)
 {
-    if (source.kind != ImportBrowserKind::Chromium)
-        return Error::from_string_literal("Only the passwords of Chromium-based browsers can be read directly");
+    if (source.kind == ImportBrowserKind::Firefox)
+        return read_firefox_logins(source);
     auto copy = TRY(DatabaseCopy::create(join(source.profile_directory, "Login Data"sv)));
     auto& database = copy.database();
 

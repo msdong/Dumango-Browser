@@ -1290,11 +1290,12 @@ void SettingsUI::load_import_sources()
         JsonObject object;
         object.set("id"sv, source.id);
         object.set("name"sv, source.name);
-        // NB: The passwords of a Chromium-based browser can be read directly, except on macOS, where its keychain keeps them.
+        // NB: The passwords of Firefox can be read directly everywhere, those of a Chromium-based browser except on
+        //     macOS, where its keychain keeps them.
 #if defined(AK_OS_MACOS)
-        object.set("passwords"sv, false);
+        object.set("passwords"sv, source.kind == ImportBrowserKind::Firefox);
 #else
-        object.set("passwords"sv, source.kind == ImportBrowserKind::Chromium);
+        object.set("passwords"sv, true);
 #endif
         sources.must_append(move(object));
     }
