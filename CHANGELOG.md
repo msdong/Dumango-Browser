@@ -18,6 +18,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   connection as a small pill (green when it is secure), then soft cards for the connection (the certificate with its
   issuer and how long it is valid), the protection (the content blocker, with what it blocked as a badge) and the
   site's settings, and the actions as tiles two by two.
+- "Einstellungen" there opens the settings of just this website (`about:settings?site=<origin>#site`): what it keeps
+  on the device (size and cookies, with "Daten löschen"), and its location, microphone, notification, autoplay, dark
+  mode and content blocking settings, each "Standard (…)" until set for the site, which then overrides the general
+  setting. "Berechtigungen zurücksetzen" returns them all to the defaults. They are kept with the profile.
 
 ### Fixes
 - **Packages open the user's profile again**: the first dumango-browser package was a development build, which opens

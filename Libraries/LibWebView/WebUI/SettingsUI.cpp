@@ -15,6 +15,8 @@
 #include <LibCore/Timer.h>
 #include <LibURL/Parser.h>
 #include <LibWebCommon/HTML/AutoplayPolicy.h>
+#include <LibWebCommon/Permissions/Permissions.h>
+#include <LibWebCommon/Loader/ContentBlocking.h>
 #include <LibWebView/Application.h>
 #include <LibWebView/BrowserImport.h>
 #include <LibWebView/BrowsingSession.h>
@@ -232,6 +234,15 @@ void SettingsUI::register_interfaces()
         if (data.is_string())
             Application::the().forget_reported_phishing_host(data.as_string());
         load_safe_browsing();
+    });
+    register_interface("loadSiteSettings"sv, [this](auto const& data) {
+        load_site_settings(data);
+    });
+    register_interface("setSiteSetting"sv, [this](auto const& data) {
+        set_site_setting(data);
+    });
+    register_interface("resetSiteSettings"sv, [this](auto const& data) {
+        reset_site_settings(data);
     });
     register_interface("loadPasswords"sv, [this](auto const&) {
         load_passwords();
@@ -849,6 +860,146 @@ static StringView protection_name(ProfileKey::Protection protection)
         return "master"sv;
     }
     VERIFY_NOT_REACHED();
+}
+
+// The site a settings page is about, from the origin the page was opened for.
+struct SettingsSite {
+    URL::URL url;
+    URL::Origin origin;
+    String serialized_origin;
+    String host;
+    Optional<String> blocking_site;
+};
+
+static Optional<SettingsSite> settings_site(JsonValue const& data)
+{
+    auto origin_string = data.is_string() ? Optional<String> { data.as_string() } : data.is_object() ? data.as_object().get_string("origin"sv).map([](auto const& value) { return String { value }; }) : Optional<String> {};
+    if (!origin_string.has_value())
+        return {};
+    auto url = URL::Parser::basic_parse(*origin_string);
+    if (!url.has_value() || !url->scheme().is_one_of("http"sv, "https"sv) || !url->host().has_value())
+        return {};
+    auto origin = url->origin();
+    return SettingsSite {
+        .url = *url,
+        .origin = origin,
+        .serialized_origin = origin.serialize(),
+        .host = MUST(String::from_utf8(url->serialized_host())),
+        .blocking_site = Web::content_blocking_site(*url),
+    };
+}
+
+static StringView decision_name(Optional<PermissionDecision> decision)
+{
+    if (!decision.has_value())
+        return "default"sv;
+    return *decision == PermissionDecision::Block ? "block"sv : "allow"sv;
+}
+
+void SettingsUI::load_site_settings(JsonValue const& data)
+{
+    auto site = settings_site(data);
+    if (!site.has_value())
+        return;
+    auto& settings = Application::settings();
+    auto& permissions = *Application::default_session().permission_manager;
+
+    JsonObject result;
+    result.set("origin"sv, site->serialized_origin);
+    result.set("host"sv, site->host);
+
+    // What the site keeps on this device: cookies and storage of the site and the hosts below it.
+    u64 size = 0;
+    size_t cookies = 0;
+    JsonArray usage_sites;
+    for (auto const& usage : Application::the().site_data_usage()) {
+        if (usage.site != site->host && !site->host.bytes_as_string_view().ends_with(ByteString::formatted(".{}", usage.site)) && usage.site != site->blocking_site)
+            continue;
+        size += usage.cookie_size + usage.storage_size;
+        cookies += usage.cookies;
+        usage_sites.must_append(usage.site);
+    }
+    JsonObject usage;
+    usage.set("size"sv, size);
+    usage.set("cookies"sv, cookies);
+    usage.set("sites"sv, move(usage_sites));
+    result.set("usage"sv, move(usage));
+
+    JsonArray permission_rows;
+    for (auto name : Web::Permissions::PERMISSION_NAMES) {
+        JsonObject row;
+        row.set("name"sv, Web::Permissions::to_string(name));
+        row.set("value"sv, decision_name(permissions.decision(name, site->origin)));
+        row.set("default"sv, permissions.global_default(name) == Web::Permissions::EffectiveState::Denied ? "block"sv : "ask"sv);
+        permission_rows.must_append(move(row));
+    }
+    result.set("permissions"sv, move(permission_rows));
+
+    auto const& autoplay = settings.autoplay_settings();
+    auto autoplay_policy = autoplay.site_filters.get(site->serialized_origin);
+    result.set("autoplay"sv, autoplay_policy.has_value() ? Web::HTML::autoplay_policy_to_string(*autoplay_policy).to_utf8_but_should_be_ported_to_utf16() : "default"_string);
+    result.set("autoplayDefault"sv, Web::HTML::autoplay_policy_to_string(autoplay.policy).to_utf8_but_should_be_ported_to_utf16());
+
+    auto const& content = settings.content_settings();
+    auto force_dark = content.force_dark_per_host.get(site->host);
+    result.set("forceDark"sv, force_dark.has_value() ? (*force_dark ? "allow"sv : "block"sv) : "default"sv);
+    result.set("forceDarkDefault"sv, content.enable_force_dark ? "allow"sv : "block"sv);
+
+    if (site->blocking_site.has_value()) {
+        result.set("blockingSite"sv, *site->blocking_site);
+        result.set("contentBlocking"sv, settings.content_blocker_enabled_for_site(*site->blocking_site) ? "default"sv : "block"sv);
+    }
+
+    async_send_message("siteSettings"sv, move(result));
+}
+
+void SettingsUI::set_site_setting(JsonValue const& data)
+{
+    auto site = settings_site(data);
+    if (!site.has_value())
+        return;
+    auto const& object = data.as_object();
+    auto setting = object.get_string("setting"sv).value_or({});
+    auto value = object.get_string("value"sv).value_or("default"_string);
+    auto& settings = Application::settings();
+
+    if (setting == "autoplay"sv) {
+        if (auto policy = Web::HTML::autoplay_policy_from_string(Utf16String::from_utf8(value)); policy.has_value())
+            settings.add_autoplay_site_filter(site->serialized_origin, *policy);
+        else
+            settings.remove_autoplay_site_filter(site->serialized_origin);
+    } else if (setting == "forceDark"sv) {
+        if (value == "default"sv)
+            settings.reset_host_setting(HostSetting::ForceDark, site->host);
+        else
+            settings.set_force_dark_for_host(site->host, value == "allow"sv);
+    } else if (setting == "contentBlocking"sv) {
+        if (site->blocking_site.has_value())
+            (void)settings.set_content_blocker_enabled_for_site(*site->blocking_site, value != "block"sv);
+    } else if (auto name = Web::Permissions::permission_name_from_string(setting); name.has_value()) {
+        Optional<PermissionDecision> decision;
+        if (value == "allow"sv)
+            decision = PermissionDecision::Allow;
+        else if (value == "block"sv)
+            decision = PermissionDecision::Block;
+        Application::default_session().permission_manager->set_decision(*name, site->origin, decision);
+    }
+    load_site_settings(site->serialized_origin);
+}
+
+void SettingsUI::reset_site_settings(JsonValue const& data)
+{
+    auto site = settings_site(data);
+    if (!site.has_value())
+        return;
+    auto& settings = Application::settings();
+    Application::default_session().permission_manager->reset_origin(site->origin);
+    settings.remove_autoplay_site_filter(site->serialized_origin);
+    settings.reset_host_setting(HostSetting::ForceDark, site->host);
+    settings.reset_host_setting(HostSetting::Zoom, site->host);
+    if (site->blocking_site.has_value())
+        (void)settings.set_content_blocker_enabled_for_site(*site->blocking_site, true);
+    load_site_settings(site->serialized_origin);
 }
 
 void SettingsUI::load_import_sources()

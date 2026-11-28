@@ -1850,8 +1850,13 @@ void Tab::show_site_settings_popover()
                 return;
             view().reload();
         };
+        // NB: The settings open for the site shown, as about:settings?site=<origin>#site.
         m_site_settings_popover->on_open_all_site_settings = [this] {
-            m_window->new_tab_from_url(URL::Parser::basic_parse("about:settings#permissions"sv).release_value(), Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
+            auto origin = view().url().origin();
+            auto url = origin.is_opaque()
+                ? URL::Parser::basic_parse("about:settings#permissions"sv)
+                : URL::Parser::basic_parse(MUST(String::formatted("about:settings?site={}#site", URL::percent_encode(origin.serialize(), URL::PercentEncodeSet::Component))));
+            m_window->new_tab_from_url(url.release_value(), Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
         };
         m_site_settings_popover->on_report_broken_site = [] {
             ApplicationActions::the().report_website_issue_action().activate();

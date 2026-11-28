@@ -453,6 +453,69 @@
                 color: var(--accent);
             }
 
+            #site-settings-dialog .site-settings-host {
+                font-size: 17px;
+                font-weight: 600;
+                margin: 0 0 4px;
+                overflow-wrap: anywhere;
+            }
+
+            #site-settings-dialog .site-settings-section {
+                margin: 16px 0 6px;
+                font-weight: 600;
+            }
+
+            #site-settings-dialog .site-settings-card {
+                border-radius: 10px;
+                background-color: var(--control);
+                padding: 4px 12px;
+            }
+
+            #site-settings-dialog .site-settings-usage {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+                padding: 10px 12px;
+            }
+
+            #site-settings-dialog .site-settings-row {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+                min-height: 40px;
+            }
+
+            #site-settings-dialog .site-settings-row + .site-settings-row {
+                border-top: 1px solid var(--separator);
+            }
+
+            #site-settings-dialog .site-settings-row select {
+                max-width: 220px;
+            }
+
+            #site-settings-dialog .site-settings-row label {
+                margin: 0;
+            }
+
+            #site-settings-dialog .site-settings-usage button {
+                flex: none;
+                white-space: nowrap;
+            }
+
+            #site-settings-dialog .site-settings-row.changed label::after {
+                content: "  ·  geändert";
+                color: var(--accent);
+                font-size: 12px;
+            }
+
+            #site-settings-dialog .site-settings-footer {
+                display: flex;
+                justify-content: flex-end;
+                margin-top: 14px;
+            }
+
             #passwords-search {
                 padding: 0 10px;
                 margin-bottom: 8px;
@@ -1920,6 +1983,27 @@
             </div>
         </dialog>
 
+        <dialog id="site-settings-dialog" closedby="any" aria-labelledby="site-settings-title">
+            <div class="dialog-header">
+                <h3 id="site-settings-title" class="dialog-title">Website-Einstellungen</h3>
+                <button id="site-settings-close" class="close-button dialog-button" aria-label="Schließen">&times;</button>
+            </div>
+            <div class="dialog-body">
+                <p id="site-settings-host" class="site-settings-host"></p>
+                <p class="site-settings-section">Verwendung</p>
+                <div class="site-settings-card site-settings-usage">
+                    <span id="site-settings-usage" class="description"></span>
+                    <button id="site-settings-delete" class="secondary-button">Daten löschen</button>
+                </div>
+                <p class="site-settings-section">Berechtigungen</p>
+                <p class="description">Was hier steht, gilt für diese Website statt der allgemeinen Einstellung.</p>
+                <div id="site-settings-permissions" class="site-settings-card"></div>
+                <div class="site-settings-footer">
+                    <button id="site-settings-reset" class="secondary-button">Berechtigungen zurücksetzen</button>
+                </div>
+            </div>
+        </dialog>
+
         <dialog id="import-dialog" closedby="any" aria-labelledby="import-dialog-title">
             <div class="dialog-header">
                 <h3 id="import-dialog-title" class="dialog-title">Daten aus einem anderen Browser übernehmen</h3>
@@ -2090,6 +2174,7 @@
         <script src="resource://ladybird/about-pages/settings/passkeys.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/passwords.js" type="module"></script>
         <script src="resource://ladybird/about-pages/import-browser-data.js" type="module"></script>
+        <script src="resource://ladybird/about-pages/settings/site-settings.js" type="module"></script>
         <script type="module">
             import { registerDialogDeepLink } from "resource://ladybird/about-pages/settings/dialog-deep-link.js";
             const importDialog = document.querySelector("#import-dialog");

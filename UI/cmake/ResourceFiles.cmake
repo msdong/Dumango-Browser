@@ -70,6 +70,7 @@ set(ABOUT_SETTINGS_RESOURCES
     passkeys.js
     passwords.js
     site-data.js
+    site-settings.js
     search.js
     services.js
     startup.js
