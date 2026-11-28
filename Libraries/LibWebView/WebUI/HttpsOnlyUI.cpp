@@ -6,6 +6,7 @@
 
 #include <AK/JsonObject.h>
 #include <LibURL/Parser.h>
+#include <LibWebView/Application.h>
 #include <LibWebView/ViewImplementation.h>
 #include <LibWebView/WebContentClient.h>
 #include <LibWebView/WebContentPage.h>
@@ -51,6 +52,8 @@ void HttpsOnlyUI::load_https_only_warning()
     // The URL identifies the answer. The page shows the host only, which leaves out credentials, paths and queries.
     object.set("url"sv, warning.https_url.serialize());
     object.set("host"sv, MUST(String::from_utf8(warning.http_url.serialized_host())));
+    // The banking window never loads a page unencrypted, so it does not offer to.
+    object.set("banking"sv, Application::the().is_banking_profile());
     async_send_message("loadHttpsOnlyWarning"sv, move(object));
 }
 

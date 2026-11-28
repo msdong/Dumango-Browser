@@ -128,12 +128,33 @@ static ErrorOr<Vector<DevTools::DevToolsDelegate::StorageItem>> parse_storage_it
     return items;
 }
 
+// What the banking window refuses to download: a file sent unencrypted, which anyone on the way could replace, and a
+// program, which no bank sends to be run.
+static Optional<StringView> reason_the_banking_window_refuses_download(URL::URL const& url, ByteString const& suggested_filename)
+{
+    if (url.scheme() != "https"sv && url.scheme() != "blob"sv && url.scheme() != "data"sv)
+        return "Das Banking-Fenster lädt keine Dateien über unverschlüsselte Verbindungen herunter."sv;
+    auto extension = LexicalPath { suggested_filename }.extension().to_ascii_lowercase_string();
+    for (auto program : { "exe"sv, "msi"sv, "bat"sv, "cmd"sv, "com"sv, "scr"sv, "ps1"sv, "vbs"sv, "js"sv, "jar"sv, "lnk"sv, "sh"sv, "run"sv, "bin"sv, "appimage"sv, "deb"sv, "rpm"sv, "flatpakref"sv, "desktop"sv, "dmg"sv, "pkg"sv, "app"sv }) {
+        if (extension == program)
+            return "Das Banking-Fenster lädt keine Programme herunter."sv;
+    }
+    return {};
+}
+
 static Optional<LexicalPath> choose_download_destination_or_report_error(URL::URL const& url, ByteString const& suggested_filename)
 {
+    if (Application::the().is_banking_profile()) {
+        if (auto reason = reason_the_banking_window_refuses_download(url, suggested_filename); reason.has_value()) {
+            Application::the().display_error_dialog(ByteString::formatted("{} ({})", *reason, url));
+            return {};
+        }
+    }
+
     auto destination = Application::the().default_path_for_downloaded_file(suggested_filename);
     if (destination.is_error()) {
         if (!destination.error().is_errno() || destination.error().code() != ECANCELED)
-            Application::the().display_error_dialog(ByteString::formatted("Unable to download {}: {}", url, destination.error()));
+            Application::the().display_error_dialog(ByteString::formatted("Download von {} nicht möglich: {}", url, destination.error()));
         return {};
     }
 
@@ -1177,6 +1198,9 @@ void WebContentPage::did_middle_click_link(Web::HTML::PreparedNavigationDescript
 
 void WebContentPage::did_request_external_url(URL::URL url, URL::Origin initiator_origin, bool has_transient_activation)
 {
+    // The banking window opens no other app.
+    if (Application::the().is_banking_profile())
+        return;
     // NB: The page's own claim of activation counts only along with input the UI process delivered to it.
     view().handle_external_url({}, move(url), move(initiator_origin), has_transient_activation && has_transient_user_activation());
 }
@@ -1894,6 +1918,12 @@ void WebContentPage::did_request_permission(u64 request_id, Web::HTML::CrossProc
 
     auto deny = [&] { async_permission_request_completed(request_id, Web::Permissions::EffectiveState::Denied); };
 
+    // The banking window gives no site the camera, the microphone, the location or notifications, and does not ask.
+    if (Application::the().is_banking_profile()) {
+        deny();
+        return;
+    }
+
     view().did_request_permission({}, *permission_name);
 
     // The UI process decides from what it knows of the requesting document, never from what the renderer says of it.
@@ -2495,8 +2525,9 @@ void WebContentPage::request_webauthn_ceremony(u64 request_id, bool is_create, S
     prompt.user_verification = user_verification;
 
     if (is_create) {
-        // A private window keeps nothing for good, and a passkey would outlive it.
-        if (view().is_private() == IsPrivate::Yes) {
+        // A private window keeps nothing for good, and a passkey would outlive it. The banking window keeps passkeys
+        // only behind a master password.
+        if (view().is_private() == IsPrivate::Yes || (Application::the().is_banking_profile() && !Application::master_password().is_set())) {
             fail("NotAllowedError"sv);
             return;
         }
@@ -2633,8 +2664,10 @@ void WebContentPage::with_unlocked_secrets(Function<void(bool unlocked)> on_done
 
 void WebContentPage::did_submit_login_form(String origin, String username, String password)
 {
-    // NB: A private window keeps nothing for good.
+    // NB: A private window keeps nothing for good, and the banking window keeps passwords only behind a master password.
     if (!displays_tab() || view().is_private() == IsPrivate::Yes || !view().on_request_password_prompt)
+        return;
+    if (Application::the().is_banking_profile() && !Application::master_password().is_set())
         return;
     if (password.is_empty() || !is_origin_of_displayed_site(origin))
         return;

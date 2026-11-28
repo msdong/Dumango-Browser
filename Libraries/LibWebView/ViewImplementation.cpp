@@ -978,7 +978,7 @@ void ViewImplementation::load_html(StringView html)
 
 void ViewImplementation::did_request_certificate_warning(Badge<WebContentPage>, URL::URL const& url, Web::HTML::CrossProcessId document_state_id)
 {
-    if (!Application::settings().config_variable_as_bool(ConfigVariableID::OfferToTrustSelfSignedCertificates))
+    if (!Application::settings().config_variable_as_bool(ConfigVariableID::OfferToTrustSelfSignedCertificates) || Application::the().is_banking_profile())
         return;
 
     // A public site has a certificate of a public authority, so one that does not fit means someone may be listening in:
@@ -1048,6 +1048,9 @@ void ViewImplementation::answer_https_only_warning(Badge<HttpsOnlyUI>, URL::URL 
         return;
     }
 
+    // The banking window never loads a page unencrypted.
+    if (Application::the().is_banking_profile())
+        return;
     if (auto host = Web::content_blocking_site(warning->http_url); host.has_value())
         Application::the().add_https_only_exemption(host.release_value());
     load(traversable().prepare_navigation(warning->http_url, {}, Web::Bindings::NavigationHistoryBehavior::Replace));
@@ -1180,7 +1183,7 @@ void ViewImplementation::answer_certificate_warning(Badge<CertificateUI>, URL::U
         return;
     }
 
-    if (!is_local_or_development_host(warning->certificate.host))
+    if (Application::the().is_banking_profile() || !is_local_or_development_host(warning->certificate.host))
         return;
     RequestServerManager::the().trust_certificate(session(), warning->certificate);
 

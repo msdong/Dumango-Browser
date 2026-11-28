@@ -5,6 +5,14 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### The banking profile, first part
+- A profile named `banking` (`dumango-browser --profile banking`) keeps its own cookies, storage, cache, permissions
+  and sign-ins, and is held to the strictest rules: pages load only over HTTPS, without the offer to load them
+  unencrypted; no certificate is trusted by hand; camera, microphone, location and notifications are refused without
+  asking; no other app opens; nothing unencrypted and no program is downloaded; WebDriver and the developer tools are
+  off; and passwords and passkeys are kept only behind a master password. A menu entry and the list of bank addresses
+  follow. Version 2026.48.14.
+
 ### Passwords lock themselves again
 - With a master password set, passwords and passkeys lock again once they have not been needed for 15 minutes; the
   next sign-in asks for the master password. The time is set under "Passwörter nach Inaktivität sperren" in the
@@ -129,7 +137,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.13-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.14-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

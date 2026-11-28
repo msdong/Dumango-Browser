@@ -172,6 +172,11 @@
                 }
 
                 for (const host of document.querySelectorAll(".host")) host.textContent = warning.host;
+                if (warning.banking) {
+                    document.getElementById("load-over-http").hidden = true;
+                    document.querySelector("#warning .secondary").textContent =
+                        "Im Banking-Fenster werden Seiten nur verschlüsselt geladen.";
+                }
                 document.getElementById("warning").hidden = false;
 
                 // Autofocus skips the initially hidden button.

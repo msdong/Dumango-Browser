@@ -250,6 +250,7 @@ public:
 
     // HTTPS-Only Mode, and the sites the user chose to load over HTTP until Ladybird quits.
     bool https_only_mode_enabled() const;
+    bool is_banking_profile() const;
     Vector<String> https_only_exempt_hosts() const { return m_https_only_exempt_hosts.values(); }
     void add_https_only_exemption(String host);
     void apply_https_only_policy(WebContentPage&);

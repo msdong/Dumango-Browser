@@ -15,6 +15,10 @@
 namespace WebView {
 
 constexpr inline auto DEFAULT_PROFILE_NAME = BROWSER_IS_RELEASE_BUILD ? "default"sv : "developer"sv;
+// The profile of the banking window, which keeps its own cookies, storage, cache, permissions and sign-ins, and is held
+// to the strictest rules: only HTTPS, no certificate trusted by hand, no permission, no external app, no unsafe
+// download, and no remote control.
+constexpr inline auto BANKING_PROFILE_NAME = "banking"sv;
 
 struct ProfileSelection {
     Optional<ByteString> name {};

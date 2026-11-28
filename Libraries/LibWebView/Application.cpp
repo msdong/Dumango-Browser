@@ -696,6 +696,13 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
         }
     }
 
+    // Nothing drives or inspects the banking window from outside.
+    if (is_banking_profile()) {
+        if (webdriver_browser_endpoint.has_value())
+            return Error::from_string_literal("The banking profile cannot be driven by WebDriver");
+        m_browser_options.devtools_port = {};
+    }
+
     // Reports belong to the profile they came from, whose own setting decides what happens to them.
     CrashReport::set_sandbox_is_disabled(m_browser_options.disable_sandbox);
     auto& crash_report_store = CrashReportStore::the();
@@ -2523,6 +2530,8 @@ void Application::configure_request_server_control_client(Requests::RequestContr
 ErrorOr<void> Application::launch_devtools_server()
 {
     VERIFY(!m_devtools);
+    if (is_banking_profile())
+        return Error::from_string_literal("The banking profile has no developer tools");
 
     if (!m_browser_options.devtools_port.has_value())
         m_browser_options.devtools_port = WebView::default_devtools_port;
@@ -3700,8 +3709,9 @@ void Application::apply_permanently_trusted_certificates()
         auto port = site.bytes_as_string_view().substring_view(*separator + 1).to_number<u16>();
         if (!port.has_value())
             continue;
-        // NB: The entry stays in the settings, but a public site is never trusted by hand any more.
-        if (!is_local_or_development_host(site.bytes_as_string_view().substring_view(0, *separator)))
+        // NB: The entry stays in the settings, but a public site is never trusted by hand any more, and the banking
+        //     window trusts no certificate by hand at all.
+        if (is_banking_profile() || !is_local_or_development_host(site.bytes_as_string_view().substring_view(0, *separator)))
             continue;
         m_request_server_manager->trust_certificate(*m_default_session, {
                                                                             .host = site.bytes_as_string_view().substring_view(0, *separator),
@@ -3751,7 +3761,12 @@ void Application::apply_content_blocking_policy(WebContentPage& page)
 
 bool Application::https_only_mode_enabled() const
 {
-    return m_settings->config_variable_as_bool(ConfigVariableID::HttpsOnlyMode);
+    return is_banking_profile() || m_settings->config_variable_as_bool(ConfigVariableID::HttpsOnlyMode);
+}
+
+bool Application::is_banking_profile() const
+{
+    return m_profile.has_value() && !m_profile->is_temporary() && m_profile->identifier() == BANKING_PROFILE_NAME;
 }
 
 void Application::apply_https_only_policy(WebContentPage& page)
