@@ -5,6 +5,13 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Banks are confirmed by their exact address
+- A bank of the banking window is the exact HTTPS origin the user confirmed with "Als Bank speichern"; nothing is added
+  by itself any more. Every page there that is not one of the banks, whether the user opened it or a bank went
+  there, shows a bar saying so, with "Als Bank speichern" and "Im normalen Fenster öffnen". A link the user follows
+  to another origin still opens in a normal window. Entries of the first version keep covering their domain.
+  Version 2026.48.24.
+
 ### The banking window's network refuses anything unencrypted
 - The network service of the banking profile refuses every unencrypted connection itself: no http: request, whatever
   asks for it, so no redirect, worker, fetch or download of the banking window goes unencrypted, and no ws: socket.
@@ -188,7 +195,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.23-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.24-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

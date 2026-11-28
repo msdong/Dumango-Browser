@@ -13,7 +13,7 @@ function render(data) {
     if (data.sites.length === 0) {
         const placeholder = document.createElement("div");
         placeholder.className = "dialog-list-item-placeholder";
-        placeholder.textContent = "Noch keine Bank gespeichert. Öffne die Website deiner Bank über die Adressleiste.";
+        placeholder.textContent = "Noch keine Bank gespeichert. Öffne die Website deiner Bank und wähle „Als Bank speichern“.";
         list.appendChild(placeholder);
         return;
     }

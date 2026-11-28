@@ -66,7 +66,9 @@
 #include <QListWidget>
 #include <QLocale>
 #include <QMenu>
+#include <QCoreApplication>
 #include <QMessageBox>
+#include <QProcess>
 #include <QMimeData>
 #include <QMimeDatabase>
 #include <QPainter>
@@ -406,6 +408,7 @@ void Tab::initialize(Optional<u64> hub_view_id)
 
     view().on_url_change = [this](auto const& url) {
         m_location_edit->set_url(url);
+        update_banking_site_bar(url);
     };
 
     m_location_edit->on_navigation = [this](auto input, auto fallback_url, auto destination_kind) {
@@ -1420,6 +1423,46 @@ void Tab::location_edit_return_pressed(String input, Optional<URL::URL> fallback
         m_location_edit->set_url(view().displayed_url());
 
     view().setFocus();
+}
+
+// The banking window marks every page that is not one of the user's banks, whether the user opened it or the bank went
+// there. The user confirms a bank by its exact origin, or takes the page to a normal window.
+void Tab::update_banking_site_bar(URL::URL const& url)
+{
+    auto is_web_page = url.scheme().is_one_of("http"sv, "https"sv);
+    if (!Application::is_banking_window() || !is_web_page || Application::settings().is_banking_url(url)) {
+        if (m_banking_site_bar) {
+            layout()->removeWidget(m_banking_site_bar);
+            m_banking_site_bar->hide();
+            m_banking_site_bar->deleteLater();
+            m_banking_site_bar = nullptr;
+        }
+        return;
+    }
+    if (m_banking_site_bar && m_banking_site_bar->property("origin").toString() == qstring_from_ak_string(url.origin().serialize()))
+        return;
+    if (m_banking_site_bar) {
+        layout()->removeWidget(m_banking_site_bar);
+        m_banking_site_bar->deleteLater();
+    }
+
+    auto origin = url.origin().serialize();
+    Vector<NotificationBar::Button> buttons;
+    if (url.scheme() == "https"sv) {
+        buttons.append({ QStringLiteral("Als Bank speichern"), [this, origin] {
+                            Application::settings().add_banking_site(origin);
+                            update_banking_site_bar(view().url());
+                        } });
+    }
+    buttons.append({ QStringLiteral("Im normalen Fenster öffnen"), [this] {
+                        auto url = view().url();
+                        QProcess::startDetached(QCoreApplication::applicationFilePath(), { qstring_from_ak_string(url.serialize()) });
+                    } });
+    auto message = QStringLiteral("%1 gehört nicht zu deinen gespeicherten Banken. Gib hier nur Daten ein, wenn du der Seite vertraust.").arg(qstring_from_ak_string(MUST(String::from_utf8(url.serialized_host()))));
+    m_banking_site_bar = new NotificationBar(*this, message, AK::move(buttons), {});
+    m_banking_site_bar->setProperty("origin", qstring_from_ak_string(origin));
+    auto* tab_layout = static_cast<QBoxLayout*>(layout());
+    tab_layout->insertWidget(tab_layout->indexOf(m_view), m_banking_site_bar);
 }
 
 // A page keeps what it was allowed when it loaded, so after the user changed the settings of its site, a bar above it

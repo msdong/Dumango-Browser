@@ -196,21 +196,16 @@ void CanonicalNavigable::begin_navigation(Web::HTML::PreparedNavigationDescripto
         }
     }
 
-    // The banking window keeps to the user's banks. A site the user opens through the address bar becomes one of them;
-    // a link the user follows to any other site opens in a normal window instead. Redirects, forms and the page's own
-    // navigations stay, as a bank's sign-in and payment steps pass through other sites.
-    if (is_top_level_traversable() && Application::the().is_banking_profile() && navigation.url.scheme().is_one_of("http"sv, "https"sv)) {
-        auto& application = Application::the();
-        auto site = Application::banking_site_of(navigation.url);
-        if (navigation.user_involvement == Web::HTML::UserNavigationInvolvement::BrowserUI) {
-            if (site.has_value())
-                Application::settings().add_banking_site(site.release_value());
-        } else if (navigation.user_involvement == Web::HTML::UserNavigationInvolvement::Activation
-            && !Application::settings().banking_sites().is_empty()
-            && (!site.has_value() || !Application::settings().banking_sites().contains_slow(*site))) {
-            application.open_url_outside_banking(navigation.url);
-            return;
-        }
+    // The banking window keeps to the user's banks, each the exact HTTPS origin the user confirmed. A link the user
+    // follows to any other origin opens in a normal window instead. Redirects, forms and the page's own navigations
+    // stay, as a bank's sign-in and payment steps pass through other sites; the window marks every page that is not one
+    // of the banks, and asks the user to confirm it as one.
+    if (is_top_level_traversable() && Application::the().is_banking_profile() && navigation.url.scheme().is_one_of("http"sv, "https"sv)
+        && navigation.user_involvement == Web::HTML::UserNavigationInvolvement::Activation
+        && !Application::settings().banking_sites().is_empty()
+        && !Application::settings().is_banking_url(navigation.url)) {
+        Application::the().open_url_outside_banking(navigation.url);
+        return;
     }
 
     auto& traversable = top_level_traversable();

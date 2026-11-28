@@ -257,8 +257,6 @@ public:
     // to the system's trash.
     virtual void open_profile(StringView) const { }
     virtual void move_profile_folders_to_trash(Vector<ByteString> const&) const { }
-    // The site of a URL as the banking window keeps its banks: the registrable domain, or the host if it has none.
-    static Optional<String> banking_site_of(URL::URL const&);
     // A link the user follows in the banking window to a site other than the user's banks opens in a normal window.
     virtual void open_url_outside_banking(URL::URL const&) const { }
     Vector<String> https_only_exempt_hosts() const { return m_https_only_exempt_hosts.values(); }

@@ -310,6 +310,9 @@ public:
     void set_restore_previous_session(bool);
 
     Vector<String> const& banking_sites() const { return m_banking_sites; }
+    // Whether the URL belongs to one of the user's banks: an entry is the exact HTTPS origin the user confirmed, or, as
+    // the first version kept them, a registrable domain.
+    bool is_banking_url(URL::URL const&) const;
     void add_banking_site(String);
     void remove_banking_site(StringView);
 

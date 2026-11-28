@@ -241,6 +241,7 @@ private:
     bool hover_text_belongs_on_right(QPoint pointer) const;
     QImage render_hover_text() const;
     void show_reload_for_settings_bar();
+    void update_banking_site_bar(URL::URL const&);
     void hide_reload_for_settings_bar();
     void show_hover_text();
     void set_loading(bool);
@@ -255,6 +256,7 @@ private:
     QTimer* m_content_blocking_update_timer { nullptr };
     QTimer* m_hover_text_delay { nullptr };
     NotificationBar* m_reload_for_settings_bar { nullptr };
+    NotificationBar* m_banking_site_bar { nullptr };
     QPointer<Popover> m_zoom_popover;
     QPointer<QAction> m_translate_action;
     QPointer<QMenu> m_translation_menu;

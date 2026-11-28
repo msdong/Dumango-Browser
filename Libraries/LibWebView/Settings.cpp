@@ -1169,6 +1169,19 @@ void Settings::set_restore_previous_session(bool restore_previous_session)
         observer.restore_previous_session_changed();
 }
 
+bool Settings::is_banking_url(URL::URL const& url) const
+{
+    if (url.scheme() != "https"sv || !url.host().has_value())
+        return false;
+    auto origin = url.origin().serialize();
+    auto domain = url.host()->registrable_domain();
+    return any_of(m_banking_sites, [&](auto const& entry) {
+        if (entry.starts_with_bytes("https://"sv))
+            return entry == origin;
+        return domain.has_value() && entry == *domain;
+    });
+}
+
 void Settings::add_banking_site(String site)
 {
     if (site.is_empty() || m_banking_sites.contains_slow(site))

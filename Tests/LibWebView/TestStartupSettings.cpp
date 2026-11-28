@@ -12,6 +12,7 @@
 #include <LibCore/System.h>
 #include <LibFileSystem/FileSystem.h>
 #include <LibTest/TestCase.h>
+#include <LibURL/Parser.h>
 #include <LibWebView/Settings.h>
 
 static ByteString settings_path()
@@ -122,5 +123,22 @@ TEST_CASE(passwords_lock_after_a_quarter_of_an_hour_by_default)
     EXPECT_EQ(settings.config_variable_as_integer<u32>(WebView::ConfigVariableID::LockSecretsAfterMinutes), 15u);
     settings.set_config_variable(WebView::ConfigVariableID::LockSecretsAfterMinutes, 0);
     EXPECT_EQ(settings.config_variable_as_integer<u32>(WebView::ConfigVariableID::LockSecretsAfterMinutes), 0u);
+    remove_settings_file();
+}
+
+TEST_CASE(a_bank_is_its_exact_https_origin)
+{
+    remove_settings_file();
+    write_settings_file(R"({"bankingSites":["https://banking.bank.example","alte-bank.example"]})"sv);
+    auto settings = WebView::Settings::create(settings_path());
+    auto is_bank = [&](StringView url) { return settings.is_banking_url(URL::Parser::basic_parse(url).release_value()); };
+
+    EXPECT(is_bank("https://banking.bank.example/login"sv));
+    EXPECT(!is_bank("https://www.bank.example/"sv));
+    EXPECT(!is_bank("http://banking.bank.example/"sv));
+    EXPECT(!is_bank("https://banking.bank.example:8443/"sv));
+    // An entry of the first version is a registrable domain, which keeps covering its hosts.
+    EXPECT(is_bank("https://login.alte-bank.example/"sv));
+    EXPECT(!is_bank("https://alte-bank.example.evil.example/"sv));
     remove_settings_file();
 }
