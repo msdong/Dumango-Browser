@@ -6,7 +6,8 @@
 
 # Cache Storage and the registrations of service workers outlive the browser: what a page and a service worker put in
 # their caches, with the bodies of the responses and their headers, is there again after a restart of the browser with
-# the same profile, and the worker controls the page again and answers its requests.
+# the same profile, and the worker controls the page again and answers its requests, page loads included, also when
+# the server is gone.
 
 import argparse
 import http.server
@@ -26,11 +27,13 @@ self.addEventListener("install", event => {
     event.waitUntil(caches.open("worker").then(cache => Promise.all([
         cache.addAll(["/resource.txt"]),
         cache.put("/made-by-worker", new Response("vom Worker gemacht", { headers: { "X-Made": "worker" } })),
+        cache.put("/app", new Response("<!DOCTYPE html><title>Offline-App</title><p>aus dem Worker</p>", { headers: { "Content-Type": "text/html" } })),
     ])));
 });
 self.addEventListener("fetch", event => {
-    if (new URL(event.request.url).pathname === "/from-worker")
-        event.respondWith(caches.match("/made-by-worker"));
+    const path = new URL(event.request.url).pathname;
+    if (path === "/from-worker" || path === "/app")
+        event.respondWith(caches.match(path === "/app" ? "/app" : "/made-by-worker"));
 });
 """
 
@@ -104,7 +107,10 @@ def with_session(webdriver_binary, directory, origin, body):
             return payload["value"]
 
         call("POST", "url", {"url": f"{origin}/"})
-        return body(lambda source: call("POST", "execute/async", {"script": source, "args": []}))
+        run = lambda source: call("POST", "execute/async", {"script": source, "args": []})
+        run.navigate = lambda url: call("POST", "url", {"url": url})
+        run.title = lambda: call("GET", "title")
+        return body(run)
     finally:
         if session is not None:
             helpers["request"](port, "DELETE", f"/session/{session}")
@@ -134,7 +140,16 @@ def run_test(webdriver_binary):
 
         with_session(webdriver_binary, directory, origin, fill)
 
-        result = with_session(webdriver_binary, directory, origin, lambda run: run(READ))
+        def read(run):
+            result = run(READ)
+            # With the server gone, a page of the site still loads, from the worker.
+            server.shutdown()
+            server.server_close()
+            run.navigate(f"{origin}/app")
+            result["offlineTitle"] = run.title()
+            return result
+
+        result = with_session(webdriver_binary, directory, origin, read)
         assert result["keys"] == ["page", "worker"], result
         assert result["greeting"] == ["Hallo aus dem Cache", 200, "eins"], result
         assert result["resource"] == ["Inhalt vom Server ü", 200, "text/plain; charset=utf-8"], result
@@ -143,7 +158,7 @@ def run_test(webdriver_binary):
         assert result["registration"] == f"{origin}/worker.js", result
         assert result["controller"] == f"{origin}/worker.js", result
         assert result["fromWorker"] == "vom Worker gemacht", result
-    server.shutdown()
+        assert result["offlineTitle"] == "Offline-App", result
     print("PASS: Cache Storage and service worker registrations outlive the browser")
 
 

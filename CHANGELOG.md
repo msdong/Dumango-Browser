@@ -5,6 +5,17 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Page loads through the service worker
+- A navigation of a document goes through Handle Fetch: when the document that navigates (or that a reload or an
+  address entered replaces) is of the same origin, its thread finds the registration whose scope the URL matches and
+  asks its active worker, so a web app loads its pages from its caches, also with no network. A navigation from
+  another site still goes to the network, as its process may not learn the registrations of the site it goes to.
+- The browser process takes the response a page process made for a navigation only when that process has hosted
+  documents of the response's site alone and the profile keeps a registration of that site whose scope covers the
+  URL; any other response a page process makes up is still refused.
+- A test of the error page after a failed redirected navigation looks for the German text of the page.
+  Version 2026.48.52.
+
 ### Service worker registrations outlive the browser
 - A registration whose worker activated is kept in the profile (web storage endpoint "ServiceWorkerRegistrations":
   scope, script URL, worker type and update via cache mode), and forgotten once it is unregistered. The first page of
@@ -378,7 +389,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.51-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.52-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

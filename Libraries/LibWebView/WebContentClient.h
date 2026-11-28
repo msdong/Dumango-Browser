@@ -138,6 +138,8 @@ public:
     bool may_read_local_files() const;
     // Documents with no site, such as those of an opaque origin, come with whatever made them, so they do not count.
     void did_host_document_of_site(Utf16String site);
+    // Whether every document the process ever hosted that has a site is of this one.
+    bool has_hosted_documents_of_only_site(Utf16String const& site) const { return !m_has_hosted_documents_of_several_sites && m_site_of_hosted_documents == site; }
 
     // Connects a client to the ImageDecoder of this process, for its main thread or for a worker on a thread of it.
     Optional<IPC::TransportHandle> connect_new_image_decoder_client(Optional<u64>& client_generation);

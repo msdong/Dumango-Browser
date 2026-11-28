@@ -23,6 +23,7 @@
 #include <LibWebCommon/Loader/FileResponseHeaders.h>
 #include <LibWebCommon/SecureContexts/AbstractOperations.h>
 #include <LibWebView/Application.h>
+#include <LibWebView/BrowsingSession.h>
 #include <LibWebView/CanonicalBrowsingContext.h>
 #include <LibWebView/CanonicalBrowsingContextGroup.h>
 #include <LibWebView/CanonicalDocument.h>
@@ -32,6 +33,7 @@
 #include <LibWebView/CanonicalWindow.h>
 #include <LibWebView/NavigationLoader.h>
 #include <LibWebView/RequestServerManager.h>
+#include <LibWebView/StorageJar.h>
 #include <LibWebView/RequestServerSiteBindings.h>
 #include <LibWebView/Utilities.h>
 #include <LibWebView/WebContentClient.h>
@@ -411,7 +413,7 @@ void NavigationLoader::acquire_response_body(WebContentClient const& population_
         }
     }
     if (!body_handle) {
-        did_acquire(!reports_an_http_response_of_its_own());
+        did_acquire(!reports_an_http_response_of_its_own() || may_be_answered_by_service_worker_of(population_worker));
         return;
     }
     if (!response_body_was_fetched_by(*body_handle, population_worker)) {
@@ -563,6 +565,34 @@ bool NavigationLoader::reports_an_http_response_of_its_own() const
     if (reported_bytes != provided.body.bytes())
         return true;
     return !reported_urls_match_the_response_url(response_url);
+}
+
+// NB: A service worker answers a navigation of its site in a process of that site, which reports the response it made.
+//     That response is taken only from a process that has hosted documents of that site alone, so it can show only
+//     what that site's own documents could, and only where the profile keeps a registration of the site whose scope
+//     covers the URL. Anything else stays a made-up response.
+bool NavigationLoader::may_be_answered_by_service_worker_of(WebContentClient const& population_worker) const
+{
+    auto const* navigation_params = m_result->navigation_params.get_pointer<Web::HTML::NavigationParamsDescriptor>();
+    if (!navigation_params)
+        return false;
+    auto const& response_url = navigation_params->response.url_list.is_empty() ? m_request.history_entry.url : navigation_params->response.url_list.last();
+    if (!Web::Fetch::Infrastructure::is_http_or_https_scheme(response_url.scheme()) || !reported_urls_match_the_response_url(response_url))
+        return false;
+    auto origin = response_url.origin();
+    auto site = URL::Site::serialize_for_partitioning(origin);
+    if (!site.has_value() || !population_worker.has_hosted_documents_of_only_site(*site))
+        return false;
+    auto const& storage_jar = population_worker.session().storage_jar;
+    if (!storage_jar)
+        return false;
+    auto url_string = response_url.serialize(URL::ExcludeFragment::Yes);
+    for (auto const& item : storage_jar->get_all_items(Web::StorageAPI::StorageEndpointType::ServiceWorkerRegistrations, origin.serialize())) {
+        auto scope = URL::Parser::basic_parse(item.key.to_utf8());
+        if (scope.has_value() && scope->origin().is_same_origin(origin) && url_string.starts_with_bytes(scope->serialize(URL::ExcludeFragment::Yes)))
+            return true;
+    }
+    return false;
 }
 
 void NavigationLoader::set_response_body_callbacks(Requests::Request& request)

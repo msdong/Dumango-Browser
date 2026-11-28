@@ -131,6 +131,7 @@ private:
     void determine_the_origin_of_the_response();
     bool reported_urls_match_the_response_url(URL::URL const&) const;
     bool reports_an_http_response_of_its_own() const;
+    bool may_be_answered_by_service_worker_of(WebContentClient const& population_worker) const;
     void did_acquire(bool succeeded);
     void set_response_body_callbacks(Requests::Request&);
     void did_designate_response_body_adopter();

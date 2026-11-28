@@ -24,7 +24,8 @@
         // Bound the wait well inside the harness's 30-second per-test timeout — so a missing error page fails with a
         // diagnosable message, instead of a bare test timeout.
         const deadline = performance.now() + 15_000;
-        while (!dumpContains("reach")) {
+        // NB: The error page is German: "… nicht erreichbar".
+        while (!dumpContains("erreichbar")) {
             if (performance.now() > deadline)
                 throw new Error("Timed out waiting for the error page to appear in the layout dump");
             await new Promise(resolve => setTimeout(resolve, 50));

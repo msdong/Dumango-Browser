@@ -37,6 +37,8 @@
 #include <LibWeb/Fetch/Fetching/ClientContextSnapshots.h>
 #include <LibWeb/Fetch/Fetching/FetchEventSink.h>
 #include <LibWeb/Fetch/Fetching/Fetching.h>
+#include <LibWeb/StorageAPI/StorageKey.h>
+#include <LibWeb/ServiceWorker/Registration.h>
 #include <LibWeb/HTML/WorkerAgentParent.h>
 #include <LibWeb/ServiceWorker/FetchEventData.h>
 #include <LibWeb/ServiceWorker/Job.h>
@@ -1791,20 +1793,46 @@ GC::Ref<PendingResponse> scheme_fetch(JS::Realm& realm, Infrastructure::FetchPar
 // worker, the request goes to the network, as one whose service-workers mode is "none".
 static GC::Ptr<PendingResponse> handle_fetch_with_service_worker(JS::Realm& realm, Infrastructure::FetchParams const& fetch_params, Infrastructure::Request const& request, MakeCORSPreflight make_cors_preflight)
 {
-    // 4. If request is a non-subresource request, then:
-    // FIXME: Navigations do not go through a service worker yet. A document in the scope of one is controlled by it
-    //        once it is created, see WindowEnvironmentSettingsObject::setup().
-    if (request.is_navigation_request() || !request.is_subresource_request())
+    auto client = resolve_client(request);
+    // NB: A navigation the user started, such as a reload, has no client. The document it replaces hosts the worker then.
+    if (!client && request.is_navigation_request())
+        client = HTML::environment_settings_object_with_id(request.replaces_client_id());
+    if (!client)
         return nullptr;
+    ServiceWorker::ServiceWorkerRecord* active_worker = nullptr;
 
+    // 4. If request is a non-subresource request, then:
+    if (request.is_navigation_request() || !request.is_subresource_request()) {
+        // NB: A navigation of a document goes through the worker of the registration its URL matches when the document
+        //     that navigates is of the same origin, as on a reload or a link within the site: that document's thread
+        //     knows the registrations of the site and runs its worker. A navigation from another site goes to the
+        //     network, as its thread may not learn the registrations of the site it goes to.
+        if (!request.is_navigation_request() || request.mode() != Infrastructure::Request::Mode::Navigate || request.destination() != Infrastructure::Request::Destination::Document)
+            return nullptr;
+        if (!client->origin().is_same_origin(request.current_url().origin()))
+            return nullptr;
+        // 2. Let storage key be the result of running obtain a storage key given request's reserved client.
+        auto storage_key = StorageAPI::obtain_a_storage_key(*client);
+        if (!storage_key.has_value())
+            return nullptr;
+        // 3. Set registration to the result of running Match Service Worker Registration given storage key and
+        //    request's url.
+        auto registration = ServiceWorker::Registration::match(*storage_key, request.current_url());
+        // 4. If registration is null or registration's active worker is null, return null.
+        if (!registration.has_value() || !registration->active_worker())
+            return nullptr;
+        active_worker = registration->active_worker();
+    }
     // 5. Else, if request is a subresource request, then:
     //    1. If client's active service worker is non-null, set registration to client's active service worker's
     //       containing service worker registration.
     //    2. Else, return null.
-    auto client = resolve_client(request);
-    if (!client || !client->active_service_worker)
-        return nullptr;
-    auto& worker = *client->active_service_worker;
+    else {
+        if (!client->active_service_worker)
+            return nullptr;
+        active_worker = client->active_service_worker.ptr();
+    }
+    auto& worker = *active_worker;
 
     // NB: Only a request whose body is all here can be copied to the worker's thread.
     if (request.body().has<Infrastructure::FetchBody>())
