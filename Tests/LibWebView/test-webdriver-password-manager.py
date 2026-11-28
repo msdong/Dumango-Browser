@@ -171,6 +171,9 @@ def run_test(webdriver_binary):
             wait_for(lambda: script(f"return !!{row};"), "the settings row")
             text = script(f"return {row}.textContent;")
             assert "localhost" in text and "anna" in text and "Geheimnis" not in text, text
+            assert script(f"return !!{row}.querySelector('.site-tile');")
+            assert script("return document.querySelector('#passwords-count').textContent;") == "2"
+            assert script("return document.querySelector('#passwords-more').hidden;")
 
             if os.environ.get("DUMANGO_SCREENSHOT_DIRECTORY"):
                 screenshot = call("GET", "screenshot")

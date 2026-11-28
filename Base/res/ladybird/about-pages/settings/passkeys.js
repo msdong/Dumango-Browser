@@ -1,4 +1,5 @@
 const passkeysList = document.querySelector("#passkeys-list");
+const passkeysCount = document.querySelector("#passkeys-count");
 const passkeysProtection = document.querySelector("#passkeys-protection");
 
 const REMOVE_ICON =
@@ -9,6 +10,19 @@ const EDIT_ICON =
 
 let renaming = null;
 
+// NB: The same tiles as the passwords', tinted by the site's name.
+function siteTile(site) {
+    const tile = document.createElement("span");
+    tile.className = "site-tile";
+    tile.setAttribute("aria-hidden", "true");
+    const host = site.replace(/^www\./, "");
+    tile.textContent = (host.match(/[\p{L}\p{N}]/u) ?? ["?"])[0];
+    let hash = 0;
+    for (const character of host) hash = (hash * 31 + character.codePointAt(0)) >>> 0;
+    tile.style.setProperty("--tile-hue", String(hash % 360));
+    return tile;
+}
+
 const dateFormatter = new Intl.DateTimeFormat("de-DE", { dateStyle: "medium" });
 
 let lastData = null;
@@ -16,6 +30,7 @@ let lastData = null;
 function renderPasskeys(data) {
     lastData = data;
     passkeysList.replaceChildren();
+    passkeysCount.textContent = data.passkeys.length ? `${data.passkeys.length}` : "";
 
     passkeysProtection.textContent = {
         keystore: "Die Passkeys sind verschlüsselt gespeichert; ihr Schlüssel liegt im Schlüsselbund deines Systems.",
@@ -50,7 +65,12 @@ function renderPasskeys(data) {
         const used = passkey.lastUsedAt
             ? `zuletzt benutzt am ${dateFormatter.format(new Date(passkey.lastUsedAt))}`
             : "noch nicht benutzt";
-        description.textContent = `${account} · erstellt am ${dateFormatter.format(new Date(passkey.createdAt))} · ${used}`;
+        const accountLine = document.createElement("p");
+        accountLine.className = "description password-account";
+        accountLine.textContent = account;
+        label.appendChild(accountLine);
+        description.classList.add("password-meta");
+        description.textContent = `erstellt am ${dateFormatter.format(new Date(passkey.createdAt))} · ${used}`;
         label.appendChild(description);
 
         if (renaming === passkey.id) {
@@ -114,7 +134,8 @@ function renderPasskeys(data) {
             ladybird.sendMessage("deletePasskey", passkey.id);
         });
 
-        item.append(label, rename, remove);
+        remove.classList.add("danger");
+        item.append(siteTile(passkey.site), label, rename, remove);
         passkeysList.appendChild(item);
     }
 }

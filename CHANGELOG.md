@@ -5,6 +5,16 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### A modern list of passwords and passkeys
+- The passwords and passkeys show a softly tinted symbol beside their title with the number of entries, a colored
+  tile with the first letter for every site, the account in its own line and the date below it; the actions come
+  forward under the pointer and deleting turns red. The tiles stand in for site icons, since fetching those would tell
+  every saved site that its sign-in is kept here.
+- The list shows 25 sign-ins at a time with a button for the next ones, and the search, with a magnifier like the other
+  search fields, narrows them as you type and shows how many match.
+- Hidden forms and buttons of the password settings stay hidden: the unlock field no longer shows while the passwords
+  are unlocked. Version 2026.48.63.
+
 ### The settings follow their own links
 - The settings follow a change of their address, so "Öffnen" at "Passwörter und Passkeys" in the privacy settings
   opens the passwords, as every other link within the settings does. Dialogs keep as much room below their buttons as
@@ -455,7 +465,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.62-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.63-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

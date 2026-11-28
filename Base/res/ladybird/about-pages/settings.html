@@ -746,9 +746,159 @@
                 border-top: 1px solid var(--border-color);
             }
 
+            /* The passwords and passkeys: a softly tinted symbol beside each title, a tile per site and actions that
+               come forward under the pointer. */
+            .credentials-header {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+            }
+
+            .credentials-header .credentials-title {
+                margin: 0;
+                font-size: 16px;
+                font-weight: 600;
+            }
+
+            .credentials-symbol {
+                display: grid;
+                place-items: center;
+                flex: none;
+                width: 32px;
+                height: 32px;
+                border-radius: 50%;
+                color: var(--accent);
+                background: color-mix(in srgb, var(--accent) 14%, transparent);
+            }
+
+            .credentials-symbol.passkey-symbol {
+                color: #8b5cf6;
+                background: color-mix(in srgb, #8b5cf6 14%, transparent);
+            }
+
+            .credentials-symbol svg {
+                width: 17px;
+                height: 17px;
+            }
+
+            .credentials-count:not(:empty) {
+                padding: 1px 8px;
+                border-radius: 999px;
+                background: var(--control);
+                font-size: 12px;
+                font-variant-numeric: tabular-nums;
+                opacity: 0.8;
+            }
+
+            #passwords-protection,
+            #passkeys-protection {
+                margin: 8px 0 12px;
+                font-size: 13px;
+            }
+
+            #passwords-dialog .dialog-list,
+            #passkeys-dialog .dialog-list {
+                padding: 4px;
+            }
+
+            #passwords-dialog .dialog-list-item,
+            #passkeys-dialog .dialog-list-item {
+                gap: 12px;
+                padding: 8px 10px;
+                border-radius: 8px;
+            }
+
+            #passwords-dialog .dialog-list-item:hover,
+            #passkeys-dialog .dialog-list-item:hover {
+                background: var(--hover-faint);
+            }
+
+            /* NB: The forms and buttons here set their own display, which would otherwise show them while hidden. */
+            .credentials-card [hidden] {
+                display: none !important;
+            }
+
+            .credentials-card .site-tile {
+                flex: none;
+                display: grid;
+                place-items: center;
+                width: 34px;
+                height: 34px;
+                border-radius: 9px;
+                color: hsl(var(--tile-hue, 210) 55% 42%);
+                background: hsl(var(--tile-hue, 210) 70% 50% / 0.14);
+                font-size: 15px;
+                font-weight: 600;
+                text-transform: uppercase;
+            }
+
+            @media (prefers-color-scheme: dark) {
+                .credentials-card .site-tile {
+                    color: hsl(var(--tile-hue, 210) 70% 72%);
+                    background: hsl(var(--tile-hue, 210) 60% 55% / 0.18);
+                }
+            }
+
+            #passwords-dialog .dialog-list-item-label,
+            #passkeys-dialog .dialog-list-item-label {
+                font-size: 14px;
+                font-weight: 500;
+            }
+
+            .credentials-card .password-account {
+                margin: 1px 0 0;
+                font-size: 13px;
+                font-weight: 400;
+                opacity: 0.85;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            #passwords-dialog .dialog-list-item .password-meta,
+            #passkeys-dialog .dialog-list-item .password-meta {
+                margin: 1px 0 0;
+                font-size: 12px;
+                font-weight: 400;
+                font-variant-numeric: tabular-nums;
+                opacity: 0.75;
+            }
+
+            .credentials-card .dialog-list-item .dialog-button {
+                opacity: 0.5;
+            }
+
+            .credentials-card .dialog-list-item:hover .dialog-button,
+            .credentials-card .dialog-list-item .dialog-button:focus-visible {
+                opacity: 0.9;
+            }
+
+            .credentials-card .dialog-list-item .dialog-button.danger:hover,
+            .credentials-card .dialog-list-item .dialog-button.danger[data-confirm="true"] {
+                color: var(--error);
+                opacity: 1;
+            }
+
+            .credentials-more {
+                display: block;
+                margin: 0 auto 6px;
+            }
+
             #passwords-search {
-                padding: 0 10px;
-                margin-bottom: 8px;
+                width: 100%;
+                box-sizing: border-box;
+                height: 34px;
+                margin: 0 0 4px;
+                padding: 0 12px 0 34px;
+                border: 1px solid var(--field-edge);
+                border-radius: 8px;
+                background: var(--control) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238e8e93' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='7' cy='7' r='4.5'/%3E%3Cpath d='M10.5 10.5L14 14'/%3E%3C/svg%3E") no-repeat 11px center / 15px;
+            }
+
+            #passwords-search:focus {
+                outline: none;
+                border-color: var(--accent);
+                box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
             }
 
             #passkeys-dialog .dialog-list-item-label {
@@ -1866,7 +2016,11 @@
             <div class="tab-panel" id="tab-passwords" data-title="Passwörter und Passkeys">
                 <div class="card credentials-card" id="passwords-dialog">
                     <div class="card-body">
-                        <h3 id="passwords-title" class="credentials-title">Passwörter</h3>
+                        <div class="credentials-header">
+                            <span class="credentials-symbol"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.6" /><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" /></svg></span>
+                            <h3 id="passwords-title" class="credentials-title">Passwörter</h3>
+                            <span id="passwords-count" class="credentials-count"></span>
+                        </div>
                         <p id="passwords-protection" class="description"></p>
                         <form id="passwords-unlock" class="passwords-form" hidden>
                             <input id="passwords-unlock-input" type="password" placeholder="Master-Passwort" autocomplete="off" aria-label="Master-Passwort" />
@@ -1874,6 +2028,7 @@
                         </form>
                         <input id="passwords-search" type="search" placeholder="Anmeldungen durchsuchen" spellcheck="false" aria-label="Anmeldungen durchsuchen" />
                         <div id="passwords-list" class="dialog-list" role="list" aria-labelledby="passwords-title"></div>
+                        <button id="passwords-more" class="secondary-button credentials-more" hidden></button>
         
                         <p class="passwords-section">Master-Passwort</p>
                         <p id="master-password-description" class="description"></p>
@@ -1892,7 +2047,11 @@
                 </div>
                 <div class="card credentials-card" id="passkeys-dialog">
                     <div class="card-body">
-                        <h3 id="passkeys-title" class="credentials-title">Passkeys</h3>
+                        <div class="credentials-header">
+                            <span class="credentials-symbol passkey-symbol"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="8" r="2.8" /><path d="M8.3 8H14.5M12.5 8v2.3M14.5 8v1.6" /></svg></span>
+                            <h3 id="passkeys-title" class="credentials-title">Passkeys</h3>
+                            <span id="passkeys-count" class="credentials-count"></span>
+                        </div>
                         <p id="passkeys-protection" class="description"></p>
                         <div id="passkeys-list" class="dialog-list" role="list" aria-labelledby="passkeys-title"></div>
                     

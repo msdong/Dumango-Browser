@@ -5,6 +5,8 @@ const passwordsUnlock = document.querySelector("#passwords-unlock");
 const passwordsUnlockInput = document.querySelector("#passwords-unlock-input");
 const passwordsSearch = document.querySelector("#passwords-search");
 const passwordsList = document.querySelector("#passwords-list");
+const passwordsCount = document.querySelector("#passwords-count");
+const passwordsMore = document.querySelector("#passwords-more");
 const passwordsNeverSaved = document.querySelector("#passwords-never-saved");
 const masterPasswordDescription = document.querySelector("#master-password-description");
 const masterPasswordForm = document.querySelector("#master-password-form");
@@ -25,6 +27,11 @@ const EDIT_ICON = icon('<path d="M10.5 2.5l3 3L6 13H3v-3z" /><path d="M9 4l3 3" 
 const MASKED = "••••••••";
 const dateFormatter = new Intl.DateTimeFormat("de-DE", { dateStyle: "medium" });
 
+// The list shows a page of sign-ins at a time, so a large collection stays quick to scroll and search.
+const PAGE_SIZE = 25;
+let shown = PAGE_SIZE;
+let searchTimer = null;
+
 let state = null;
 const revealed = new Map();
 // The sign-in being edited, whose row shows fields in place of its text.
@@ -37,6 +44,24 @@ function siteName(origin) {
     } catch {
         return origin;
     }
+}
+
+// A tile with the site's first letter, tinted by its name, stands in for a site icon: fetching the icons would tell
+// every saved site that its sign-in is kept here.
+function siteTile(origin) {
+    const tile = document.createElement("span");
+    tile.className = "site-tile";
+    tile.setAttribute("aria-hidden", "true");
+    let host = origin;
+    try {
+        host = new URL(origin).hostname;
+    } catch {}
+    host = host.replace(/^www\./, "");
+    tile.textContent = (host.match(/[\p{L}\p{N}]/u) ?? ["?"])[0];
+    let hash = 0;
+    for (const character of host) hash = (hash * 31 + character.codePointAt(0)) >>> 0;
+    tile.style.setProperty("--tile-hue", String(hash % 360));
+    return tile;
 }
 
 function iconButton(html, title, onClick) {
@@ -78,6 +103,7 @@ function renderProtection() {
 
 function renderLogins() {
     passwordsList.replaceChildren();
+    passwordsMore.hidden = true;
     const query = passwordsSearch.value.trim().toLowerCase();
     const logins = state.logins
         .filter(login => !query || login.site.toLowerCase().includes(query) || login.username.toLowerCase().includes(query))
@@ -91,10 +117,18 @@ function renderLogins() {
                     : "Keine Anmeldung passt zur Suche."
             )
         );
+        passwordsCount.textContent = state.logins.length ? `0 von ${state.logins.length}` : "";
         return;
     }
 
-    for (const login of logins) {
+    passwordsCount.textContent =
+        logins.length === state.logins.length ? `${state.logins.length}` : `${logins.length} von ${state.logins.length}`;
+    const page = logins.slice(0, Math.max(shown, PAGE_SIZE));
+    const rest = logins.length - page.length;
+    passwordsMore.hidden = rest <= 0;
+    passwordsMore.textContent = `${Math.min(rest, PAGE_SIZE)} weitere anzeigen (noch ${rest})`;
+
+    for (const login of page) {
         const item = document.createElement("div");
         item.className = "dialog-list-item";
         item.setAttribute("role", "listitem");
@@ -103,25 +137,26 @@ function renderLogins() {
         label.className = "dialog-list-item-label";
         label.textContent = siteName(login.site);
 
-        const description = document.createElement("p");
-        description.className = "description";
-        const account = document.createElement("span");
+        const account = document.createElement("p");
+        account.className = "description password-account";
         account.textContent = login.username || "Ohne Benutzername";
+        const description = document.createElement("p");
+        description.className = "description password-meta";
         const value = document.createElement("span");
         value.className = "password-value";
         value.textContent = revealed.get(login.id) ?? MASKED;
         const used = login.lastUsedAt
             ? `zuletzt benutzt am ${dateFormatter.format(new Date(login.lastUsedAt))}`
             : `gespeichert am ${dateFormatter.format(new Date(login.changedAt))}`;
-        description.append(account, " · ", value, ` · ${used}`);
-        label.appendChild(description);
+        description.append(value, ` · ${used}`);
+        label.append(account, description);
 
         if (editing === login.id) {
             item.appendChild(editForm(login));
             passwordsList.appendChild(item);
             continue;
         }
-        item.appendChild(label);
+        item.append(siteTile(login.site), label);
 
         if (!state.locked) {
             item.appendChild(
@@ -164,6 +199,7 @@ function renderLogins() {
             revealed.delete(login.id);
             ladybird.sendMessage("deletePassword", login.id);
         });
+        remove.classList.add("danger");
         item.appendChild(remove);
         passwordsList.appendChild(item);
     }
@@ -218,6 +254,7 @@ function renderNeverSaved() {
         label.className = "dialog-list-item-label";
         label.textContent = siteName(origin);
         item.append(
+            siteTile(origin),
             label,
             iconButton(REMOVE_ICON, `Speichern für ${siteName(origin)} wieder anbieten`, () =>
                 ladybird.sendMessage("allowSavingPasswordsOn", origin)
@@ -241,6 +278,7 @@ passwordsSettings.addEventListener("click", () => {
 function syncWithTab() {
     revealed.clear();
     editing = null;
+    shown = PAGE_SIZE;
     if (location.hash === "#passwords") {
         masterPasswordHint.textContent = "";
         ladybird.sendMessage("loadPasswords");
@@ -255,7 +293,16 @@ document.querySelector("#tab-button-passwords").addEventListener("click", () => 
 });
 
 passwordsSearch.addEventListener("input", () => {
-    if (state) renderLogins();
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+        shown = PAGE_SIZE;
+        if (state) renderLogins();
+    }, 120);
+});
+
+passwordsMore.addEventListener("click", () => {
+    shown += PAGE_SIZE;
+    renderLogins();
 });
 
 passwordsUnlock.addEventListener("submit", event => {
