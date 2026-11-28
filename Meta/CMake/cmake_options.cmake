@@ -52,9 +52,13 @@ option(LADYBIRD_BASELINE_CPU_TARGET "Use a common CPU baseline for portable bina
 
 # The version of Dumango Browser, the same for the packages of every platform: the year, the week of the year and a
 # number counting the releases of that week.
-set(DUMANGO_VERSION "2026.48.0")
+set(DUMANGO_VERSION "2026.48.1")
 
 set(LADYBIRD_VERSION "" CACHE STRING "Version of a release, such as 2026.48.0, if it is not Dumango's own version")
+
+# A release build opens the profile "default", which keeps the user's bookmarks, settings, passwords and history from one
+# version to the next. A development build opens a profile of its own, "developer", and must never be installed.
+option(DUMANGO_RELEASE_BUILD "Build Dumango Browser as a release, which uses the user's default profile" ON)
 set(LADYBIRD_BROWSER_VERSION "${DUMANGO_VERSION}")
 if (NOT LADYBIRD_VERSION STREQUAL "")
     set(LADYBIRD_BROWSER_VERSION "${LADYBIRD_VERSION}")

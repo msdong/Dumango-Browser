@@ -14,8 +14,11 @@
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMenu>
 #include <QPushButton>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QSignalBlocker>
 #include <QStyle>
 #include <QToolButton>
@@ -26,6 +29,8 @@ namespace Ladybird {
 static constexpr int POPOVER_WIDTH = 344;
 static constexpr int ROW_HEIGHT = 36;
 static constexpr int BLOCKED_RESOURCE_ROW_HEIGHT = 26;
+static constexpr int BLOCKED_RESOURCES_VISIBLE_ROWS = 10;
+static constexpr size_t BLOCKED_RESOURCES_WITHOUT_FILTER = 8;
 // NB: The heading of a page without a site leaves its text the card's width less the card's border, the page's and the
 //     heading's side margins, and the favicon and the space after it.
 static constexpr int NO_SITE_TITLE_WIDTH = POPOVER_WIDTH - 2 * 1 - 2 * 6 - 2 * 10 - 28 - 10;
@@ -425,10 +430,32 @@ SiteSettingsPopover::SiteSettingsPopover(QWidget* parent, WebView::Settings& set
 
     add_separator(*m_blocked_page, *blocked_layout, 0, 6);
 
-    m_blocked_list = new QVBoxLayout;
+    // A long list scrolls within the popover, and a filter finds a host in it.
+    m_blocked_filter = new QLineEdit(m_blocked_page);
+    m_blocked_filter->setObjectName("LadybirdBlockedFilter");
+    m_blocked_filter->setPlaceholderText("Hosts filtern");
+    m_blocked_filter->setAccessibleName("Blockierte Hosts filtern");
+    m_blocked_filter->setClearButtonEnabled(true);
+    m_blocked_filter->setFixedHeight(28);
+    QObject::connect(m_blocked_filter, &QLineEdit::textChanged, this, [this] { filter_blocked_resources(); });
+    auto* filter_layout = new QHBoxLayout;
+    filter_layout->setContentsMargins(10, 0, 10, 6);
+    filter_layout->addWidget(m_blocked_filter);
+    blocked_layout->addLayout(filter_layout);
+
+    m_blocked_scroll = new QScrollArea(m_blocked_page);
+    m_blocked_scroll->setFrameShape(QFrame::NoFrame);
+    m_blocked_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_blocked_scroll->setWidgetResizable(true);
+    m_blocked_scroll->viewport()->setAutoFillBackground(false);
+    auto* blocked_list_widget = new QWidget(m_blocked_scroll);
+    blocked_list_widget->setAutoFillBackground(false);
+    m_blocked_list = new QVBoxLayout(blocked_list_widget);
     m_blocked_list->setContentsMargins(10, 0, 10, 0);
     m_blocked_list->setSpacing(0);
-    blocked_layout->addLayout(m_blocked_list);
+    m_blocked_list->setSizeConstraint(QLayout::SetMinAndMaxSize);
+    m_blocked_scroll->setWidget(blocked_list_widget);
+    blocked_layout->addWidget(m_blocked_scroll);
 
     add_separator(*m_blocked_page, *blocked_layout, 8, 6);
 
@@ -703,6 +730,7 @@ void SiteSettingsPopover::set_content_blocking(WebView::ContentBlockingSnapshot 
         m_blocked_list->addWidget(row);
     };
 
+    auto row_count = blocking.blocked_resources.size();
     for (auto const& resource : blocking.blocked_resources) {
         auto detail = blocked_resource_kind_name(resource.kind);
         if (resource.count > 1)
@@ -712,9 +740,33 @@ void SiteSettingsPopover::set_content_blocking(WebView::ContentBlockingSnapshot 
 
     // The hosts let through on this site stay listed, so letting one through can be taken back here.
     if (blocking.site.has_value()) {
-        for (auto const& host : m_settings.content_blocker_hosts_allowed_on_site(*blocking.site))
+        auto allowed_hosts = m_settings.content_blocker_hosts_allowed_on_site(*blocking.site);
+        row_count += allowed_hosts.size();
+        for (auto const& host : allowed_hosts)
             add_row(host, QStringLiteral("erlaubt"), QStringLiteral("Blockieren"), false);
     }
+    m_blocked_filter->setVisible(row_count > BLOCKED_RESOURCES_WITHOUT_FILTER);
+    filter_blocked_resources();
+}
+
+void SiteSettingsPopover::filter_blocked_resources()
+{
+    auto filter = m_blocked_filter->isHidden() ? QString {} : m_blocked_filter->text().trimmed();
+    int visible_rows = 0;
+    for (int i = 0; i < m_blocked_list->count(); ++i) {
+        auto* row = m_blocked_list->itemAt(i)->widget();
+        if (!row)
+            continue;
+        auto* host = row->findChild<QLabel*>();
+        bool matches = filter.isEmpty() || !host || host->toolTip().contains(filter, Qt::CaseInsensitive);
+        row->setVisible(matches);
+        if (matches)
+            ++visible_rows;
+    }
+    // NB: The list is as high as its rows, up to a height that leaves the popover on the screen; beyond that it scrolls.
+    auto rows = clamp(visible_rows, 1, BLOCKED_RESOURCES_VISIBLE_ROWS);
+    m_blocked_scroll->setFixedHeight(rows * BLOCKED_RESOURCE_ROW_HEIGHT + (visible_rows > BLOCKED_RESOURCES_VISIBLE_ROWS ? BLOCKED_RESOURCE_ROW_HEIGHT / 2 : 0));
+    m_blocked_scroll->setVerticalScrollBarPolicy(visible_rows > BLOCKED_RESOURCES_VISIBLE_ROWS ? Qt::ScrollBarAsNeeded : Qt::ScrollBarAlwaysOff);
     fit_to_page();
 }
 

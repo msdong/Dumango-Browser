@@ -19,7 +19,9 @@
 #include <QCheckBox>
 #include <QCoreApplication>
 #include <QMenu>
+#include <QLineEdit>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QTimer>
 
 static ByteString settings_path()
@@ -202,4 +204,42 @@ TEST_CASE(links_are_shown_in_full)
         for (size_t j = i + 1; j < links.size(); ++j)
             EXPECT(links[i]->y() != links[j]->y());
     }
+}
+
+TEST_CASE(a_long_list_of_blocked_hosts_scrolls_and_can_be_filtered)
+{
+    remove_settings();
+    ScopeGuard cleanup { remove_settings };
+    auto settings = WebView::Settings::create(settings_path());
+    Ladybird::SiteSettingsPopover popover(nullptr, settings);
+    auto site = site_for();
+    site.content_blocking.site = "example.com"_string;
+    site.content_blocking.state = WebView::ContentBlockingState::Enabled;
+    for (size_t i = 0; i < 40; ++i)
+        site.content_blocking.blocked_resources.append({ MUST(String::formatted("tracker{}.example.net", i)), "script"_string, 1 });
+    site.content_blocking.blocked_request_count = 40;
+    popover.set_site(move(site));
+
+    QScrollArea* list = nullptr;
+    for (auto* scroll_area : popover.findChildren<QScrollArea*>())
+        list = scroll_area;
+    VERIFY(list);
+    // The list keeps to a height that leaves the popover on the screen, and scrolls the rest.
+    EXPECT(list->height() < 40 * 26);
+    EXPECT(list->widget()->sizeHint().height() >= 40 * 26);
+
+    QLineEdit* filter = nullptr;
+    for (auto* line_edit : popover.findChildren<QLineEdit*>()) {
+        if (line_edit->accessibleName() == "Blockierte Hosts filtern")
+            filter = line_edit;
+    }
+    VERIFY(filter);
+    filter->setText("tracker3");
+    int visible = 0;
+    for (auto* button : list->widget()->findChildren<QPushButton*>()) {
+        if (!button->parentWidget()->isHidden())
+            ++visible;
+    }
+    // tracker3 and tracker30 to tracker39.
+    EXPECT_EQ(visible, 11);
 }

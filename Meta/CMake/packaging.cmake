@@ -30,6 +30,11 @@ set(CPACK_PACKAGE_CONTACT "Dumango Browser <https://codeberg.org/msdong/Dumango_
 set(CPACK_PACKAGE_DESCRIPTION
     "Dumango Browser is a modern, fully open source fork of the Ladybird web browser.")
 set(CPACK_PROJECT_CONFIG_FILE "${CMAKE_CURRENT_LIST_DIR}/cpack_project_config.cmake")
+if (DUMANGO_RELEASE_BUILD OR NOT LADYBIRD_VERSION STREQUAL "")
+    set(CPACK_DUMANGO_RELEASE_BUILD ON)
+else()
+    set(CPACK_DUMANGO_RELEASE_BUILD OFF)
+endif()
 set(CPACK_LADYBIRD_PACKAGE_INSTALL_PREFIX "${LADYBIRD_PACKAGE_INSTALL_PREFIX}")
 set(CPACK_LADYBIRD_RESOURCE_DIRECTORY "${CMAKE_INSTALL_DATADIR}/Lagom")
 

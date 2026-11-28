@@ -5,8 +5,16 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Fixes
+- **Packages open the user's profile again**: the first dumango-browser package was a development build, which opens
+  a profile of its own ("developer"), so bookmarks and settings seemed gone, though nothing was lost. Builds are
+  releases by default now (`DUMANGO_RELEASE_BUILD`), CPack refuses to package a development build, and a test keeps
+  the profile where earlier versions left it.
+- The list of what the content blocker blocked scrolls when it is long, and a filter field finds a host in it once
+  there are more than eight.
+
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.0-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.1-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

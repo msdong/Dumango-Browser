@@ -305,3 +305,15 @@ TEST_CASE(profile_caches_are_isolated)
 
     remove_test_root();
 }
+
+// The profiles of earlier versions, with the user's bookmarks, settings, passwords, passkeys, history and downloads, are
+// where every later version looks for them. A renamed product or package must not move them.
+TEST_CASE(the_users_profile_stays_where_earlier_versions_kept_it)
+{
+    auto profile_roots = roots();
+    auto profile = MUST(WebView::Profile::create({ .name = "default" }, profile_roots));
+    EXPECT_EQ(profile.paths().config, LexicalPath::join(profile_roots.config, "Ladybird/Profiles/default"sv).string());
+    EXPECT_EQ(profile.paths().data, LexicalPath::join(profile_roots.data, "Ladybird/Profiles/default"sv).string());
+    if constexpr (BROWSER_IS_RELEASE_BUILD)
+        EXPECT_EQ(WebView::DEFAULT_PROFILE_NAME, "default"sv);
+}

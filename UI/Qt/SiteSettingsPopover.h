@@ -20,7 +20,9 @@
 #include <UI/Qt/Popover.h>
 
 class QLabel;
+class QLineEdit;
 class QPushButton;
+class QScrollArea;
 class QToolButton;
 class QVBoxLayout;
 
@@ -84,6 +86,7 @@ private:
     void update_security();
     void update_icons();
     void show_blocked_resources(bool);
+    void filter_blocked_resources();
     void show_certificate_details(bool);
     void fit_to_page();
 
@@ -137,6 +140,8 @@ private:
     QLabel* m_blocked_count { nullptr };
     QLabel* m_blocked_page_count { nullptr };
     QVBoxLayout* m_blocked_list { nullptr };
+    QScrollArea* m_blocked_scroll { nullptr };
+    QLineEdit* m_blocked_filter { nullptr };
     QWidget* m_certificate_page { nullptr };
     QToolButton* m_certificate_back_button { nullptr };
     QVBoxLayout* m_certificate_details { nullptr };
