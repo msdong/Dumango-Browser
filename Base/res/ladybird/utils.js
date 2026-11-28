@@ -23,7 +23,7 @@ export function getByteFormatter(optionsFunction) {
                 if (optionsFunction) {
                     options = { ...options, ...optionsFunction(unit) };
                 }
-                BYTE_FORMATTERS[unit] = new Intl.NumberFormat([], options);
+                BYTE_FORMATTERS[unit] = new Intl.NumberFormat("de-DE", options);
             }
 
             return BYTE_FORMATTERS[unit].format(bytes);

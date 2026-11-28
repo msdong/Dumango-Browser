@@ -5,6 +5,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Calmer site data
+- The dialog "Website-Daten" fits its content: each site is a row with a tile of its initial in the accent, its name
+  and what it keeps, without the frame around the list; the search field has a magnifier and the accent while
+  typing; the count and total sit in the footer beside "Alle löschen", which turns red on hover.
+- Sizes on the browser's own pages are written the German way, such as "4,9 kB". Version 2026.48.20.
+
 ### The banking window is recognized at a glance
 - The banking window has a green frame, kept when it is maximized, and a green "Banking" badge with a lock in front
   of every address, which opens the site settings like the usual icon there. Version 2026.48.19.
@@ -165,7 +171,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.19-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.20-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

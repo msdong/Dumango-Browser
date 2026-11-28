@@ -30,7 +30,12 @@ function describeSite(site) {
     if (site.storageAreas > 0) {
         parts.push(`${byteFormatter.formatBytes(site.storageSize)} gespeichert`);
     }
-    parts.push(`insgesamt ${byteFormatter.formatBytes(site.cookieSize + site.storageSize)}`);
+    // NB: The total says something of its own only beside both kinds of data.
+    if (site.cookies > 0 && site.storageAreas > 0) {
+        parts.push(`zusammen ${byteFormatter.formatBytes(site.cookieSize + site.storageSize)}`);
+    } else if (parts.length === 0) {
+        parts.push(byteFormatter.formatBytes(site.cookieSize + site.storageSize));
+    }
     return parts.join(" · ");
 }
 
@@ -86,9 +91,15 @@ function renderSiteData() {
         item.setAttribute("role", "listitem");
         item.dataset.site = site.site;
 
+        const tile = document.createElement("span");
+        tile.className = "site-data-tile";
+        tile.setAttribute("aria-hidden", "true");
+        tile.textContent = site.site.replace(/^www\./, "").charAt(0);
+
         const label = document.createElement("div");
         label.className = "dialog-list-item-label";
         label.textContent = site.site;
+        label.title = site.site;
 
         const description = document.createElement("p");
         description.className = "description";
@@ -104,7 +115,7 @@ function renderSiteData() {
             deleteSites([site.site]);
         });
 
-        item.append(label, remove);
+        item.append(tile, label, remove);
         siteDataList.appendChild(item);
     }
 }
