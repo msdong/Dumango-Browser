@@ -45,7 +45,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ### Tab preview with memory
 - Hovering over a tab shows a card: its title in bold and larger, its site in grey, and on a grey band below the
-  memory of the processes that render it ("Arbeitsspeichernutzung: 142 MB"), asked for each time the preview opens. Windows gets its own process statistics
+  memory of the processes that render it ("Arbeitsspeichernutzung: 142 MB"), asked for each time the preview opens.
+  The site keeps room to the band below it. Windows gets its own process statistics
   for this (private memory and CPU time), as Linux and macOS have them.
 
 ### Passwords and passkeys in the settings
@@ -76,7 +77,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.7-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.8-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

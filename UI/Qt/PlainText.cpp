@@ -56,6 +56,8 @@ static constexpr int CARD_MAXIMUM_TEXT_WIDTH = 260;
 static constexpr int CARD_HORIZONTAL_MARGIN = 12;
 static constexpr int CARD_VERTICAL_MARGIN = 10;
 static constexpr int CARD_BAND_PADDING = 9;
+// The room between the site and the band below it.
+static constexpr int CARD_BAND_GAP = 10;
 
 static constexpr int HIDE_DELAY_MS = 300;
 
@@ -266,8 +268,8 @@ private:
             line.setLineWidth(text_width);
             // NB: The band of a card starts a little below the text above it, and its text keeps clear of its edges.
             if (m_band_start >= 0 && line.textStart() <= m_band_start && m_band_start < line.textStart() + max(1, line.textLength()) && line.lineNumber() > 0) {
-                m_band_top = height + CARD_BAND_PADDING;
-                height += 2 * CARD_BAND_PADDING;
+                m_band_top = height + CARD_BAND_GAP + CARD_BAND_PADDING;
+                height += CARD_BAND_GAP + 2 * CARD_BAND_PADDING;
             }
             line.setPosition({ 0, height });
             height += line.height();
