@@ -67,6 +67,7 @@ add_library(ladybird_impl STATIC
     SessionHistorySnapshotStorage.cpp
     SessionStore.cpp
     SelectDropdown.cpp
+    SavePasswordPopover.cpp
     SiteSettingsPopover.cpp
     StringUtils.cpp
     SuggestionProvider.cpp

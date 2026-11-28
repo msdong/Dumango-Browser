@@ -430,7 +430,13 @@ public:
     // The browser's password manager: a sign-in form the user submitted, a sign-in field the user focused, and the saved
     // account the user chose for it.
     void did_submit_login_form(HTML::HTMLFormElement&);
+    // A sign-in the page sends itself, such as with fetch(), leaves a password the user typed behind when the page
+    // goes on; it counts as submitted then.
+    void document_will_unload(DOM::Document&);
     void did_focus_login_field(HTML::HTMLInputElement&);
+    // A sign-in form in a page that finished loading, which the browser fills in by itself if the user saved exactly
+    // one sign-in for the page's origin.
+    void did_load_login_document(DOM::Document&);
     void fill_login(String const& username, String const& password);
     enum class GeolocationRequestType : u8 {
         OneShot,
@@ -734,6 +740,9 @@ private:
     HashMap<u64, PendingGeolocationRequest> m_pending_geolocation_requests;
     HashMap<u64, WebAuthnCeremonyCallback> m_pending_webauthn_ceremonies;
     GC::Weak<HTML::HTMLInputElement> m_focused_login_field;
+    // NB: A sign-in is offered once, however many ways the page reports it.
+    String m_last_reported_login;
+    void report_login(DOM::Document&, Utf16String const& username, Utf16String const& password);
     u64 m_next_webauthn_ceremony_id { 1 };
     u64 m_next_geolocation_request_id { 0 };
     Optional<u64> m_active_geolocation_request_id;
@@ -1070,7 +1079,7 @@ public:
     virtual void page_did_request_geolocation_position([[maybe_unused]] u64 request_id, [[maybe_unused]] HTML::CrossProcessId requesting_document_id) { }
     virtual void page_did_request_webauthn_ceremony([[maybe_unused]] u64 request_id, [[maybe_unused]] Page::WebAuthnCeremony const& ceremony) { }
     virtual void page_did_submit_login_form([[maybe_unused]] String const& origin, [[maybe_unused]] String const& username, [[maybe_unused]] String const& password) { }
-    virtual void page_did_focus_login_field([[maybe_unused]] HTML::CrossProcessId local_root_id, [[maybe_unused]] String const& origin, [[maybe_unused]] Web::CSSPixelPoint content_position) { }
+    virtual void page_did_focus_login_field([[maybe_unused]] HTML::CrossProcessId local_root_id, [[maybe_unused]] String const& origin, [[maybe_unused]] Web::CSSPixelPoint content_position, [[maybe_unused]] bool automatic) { }
     virtual void page_did_cancel_geolocation_position_request([[maybe_unused]] u64 request_id) { }
     virtual void page_did_start_geolocation_position_watch([[maybe_unused]] u64 request_id, [[maybe_unused]] HTML::CrossProcessId requesting_document_id) { }
     virtual void page_did_stop_geolocation_position_watch([[maybe_unused]] u64 request_id) { }

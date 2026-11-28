@@ -2246,9 +2246,9 @@ void PageClient::page_did_submit_login_form(String const& origin, String const& 
     client().async_did_submit_login_form(m_id, origin, username, password);
 }
 
-void PageClient::page_did_focus_login_field(Web::HTML::CrossProcessId local_root_id, String const& origin, Web::CSSPixelPoint content_position)
+void PageClient::page_did_focus_login_field(Web::HTML::CrossProcessId local_root_id, String const& origin, Web::CSSPixelPoint content_position, bool automatic)
 {
-    client().async_did_focus_login_field(m_id, local_root_id, origin, page().css_to_device_point(content_position).to_type<int>());
+    client().async_did_focus_login_field(m_id, local_root_id, origin, page().css_to_device_point(content_position).to_type<int>(), automatic);
 }
 
 void PageClient::page_did_request_select_dropdown(Web::HTML::CrossProcessId local_root_id, Web::CSSPixelPoint content_position, Web::CSSPixels minimum_width, Vector<Web::HTML::SelectItem> items)

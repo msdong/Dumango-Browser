@@ -198,8 +198,12 @@ WebIDL::ExceptionOr<void> HTMLFormElement::submit_form(GC::Ref<HTMLElement> subm
         m_firing_submission_events = false;
 
         // 8. If shouldContinue is false, then return.
-        if (!should_continue)
+        // NB: A page that signs in with script cancels the submission and sends the form itself, so the browser's
+        //     password manager offers to save the password then too.
+        if (!should_continue) {
+            form_document->page().did_submit_login_form(*this);
             return {};
+        }
 
         // 9. If form cannot navigate, then return.
         // Spec Note: Cannot navigate is run again as dispatching the submit event could have changed the outcome.

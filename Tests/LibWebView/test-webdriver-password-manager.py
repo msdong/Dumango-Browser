@@ -30,6 +30,20 @@ LOGIN = b"""<!DOCTYPE html><title>Anmelden</title>
     <button>Anmelden</button>
 </form>"""
 WELCOME = b"<!DOCTYPE html><title>Willkommen</title><p>Willkommen</p>"
+# A page that signs in with script: it cancels the submission, sends the form with fetch() and shows the result itself.
+SPA_LOGIN = b"""<!DOCTYPE html><title>Anmelden</title>
+<form id="form">
+    <input id="username" name="username" type="text" autocomplete="username">
+    <input id="password" name="password" type="password">
+    <button>Anmelden</button>
+</form>
+<script>
+document.querySelector("#form").addEventListener("submit", async event => {
+    event.preventDefault();
+    await fetch("/api/login", { method: "POST", body: new FormData(event.target) });
+    document.title = "Willkommen";
+});
+</script>"""
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -41,6 +55,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        if self.path.startswith("/spa"):
+            self.respond(SPA_LOGIN)
+            return
         self.respond(WELCOME if self.path.startswith("/welcome") else LOGIN)
 
     def do_POST(self):
@@ -121,11 +138,17 @@ def run_test(webdriver_binary):
             assert "anna" in saved and "Geheimnis" not in saved, saved
             assert (data / "Passwords.json").stat().st_mode & 0o077 == 0
 
-            # Focusing the field offers the account, and picking it fills in the form.
+            # With the one sign-in saved for the origin, the form is filled in as the page loads, without a click.
             call("POST", "url", {"url": f"{origin}/login"})
-            script("document.querySelector('#password').focus();")
             filled = "return [document.querySelector('#username').value, document.querySelector('#password').value];"
             wait_for(lambda: script(filled) == ["anna", "Geheimnis 1"], "the filled-in form")
+
+            # A page that signs in with script is offered to save the password too.
+            answer(0)
+            call("POST", "url", {"url": f"{origin}/spa"})
+            script(SIGN_IN, "dora", "Geheimnis 4")
+            wait_for(lambda: script("return document.title;") == "Willkommen", "the script sign-in")
+            wait_for(lambda: answer(0)["passwords"] == 2, "the password of the script sign-in")
 
             # A site the user never wants passwords saved for is left alone.
             answer(1)
@@ -134,7 +157,7 @@ def run_test(webdriver_binary):
             answer(0)
             sign_in("carla", "Geheimnis 3")
             time.sleep(0.3)
-            assert answer(0)["passwords"] == 1
+            assert answer(0)["passwords"] == 2
 
             # The settings list the sign-in and set a master password, which seals the keys.
             call("POST", "url", {"url": "about:settings#passwords"})

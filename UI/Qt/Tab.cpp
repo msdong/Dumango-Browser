@@ -40,6 +40,7 @@
 #include <UI/Qt/SuggestionProvider.h>
 #include <UI/Qt/SystemAppearance.h>
 #include <UI/Qt/NotificationBar.h>
+#include <UI/Qt/SavePasswordPopover.h>
 #include <UI/Qt/Theme.h>
 #include <UI/Qt/UserVerification.h>
 
@@ -2210,6 +2211,19 @@ void Tab::show_password_prompt(WebView::PasswordPromptRequest const& request, We
             QTimer::singleShot(0, [answer] { answer->send({}); });
         });
         menu->popup(view().map_point_to_global_position(request.position));
+        return;
+    }
+
+    // Saving and updating ask at the address bar, as other browsers do, with the account's name editable.
+    if (request.kind == WebView::PasswordPromptKind::Save || request.kind == WebView::PasswordPromptKind::Update) {
+        auto* popover = new SavePasswordPopover(this, request, site, [answer](WebView::PasswordPromptAnswer reply) {
+            answer->send(AK::move(reply));
+        });
+        popover->setAttribute(Qt::WA_DeleteOnClose);
+        move_popover_below(*popover, site_settings_anchor(), PopoverAlignment::Leading);
+        popover->show();
+        move_popover_below(*popover, site_settings_anchor(), PopoverAlignment::Leading);
+        popover->raise();
         return;
     }
 

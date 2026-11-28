@@ -5321,6 +5321,9 @@ void Document::completely_finish_loading()
 {
     m_ongoing_navigation_fetch = Empty {};
 
+    // NB: The browser's password manager may fill in a sign-in form the page loaded with.
+    page().did_load_login_document(*this);
+
     // 2. Set document's completely loaded time to the current time.
     // AD-HOC: Set this unconditionally, even if the document has no navigable yet.
     //         In the async state machine, documents created during populate may complete
@@ -7050,6 +7053,9 @@ void Document::ensure_style_engine_tracks_tree()
 //         then stands in for newDocument, and keeps the unload's times until newDocument exists.
 void Document::unload(GC::Ptr<Document> new_document, Optional<UnloadOfReplacedDocument>* unload_of_replaced_document)
 {
+    // NB: The browser's password manager offers to save a password the user typed and the page sent on its own.
+    page().document_will_unload(*this);
+
     // FIXME: 1. Assert: this is running as part of a task queued on oldDocument's event loop.
 
     // 2. Let unloadTimingInfo be a new document unload timing info.

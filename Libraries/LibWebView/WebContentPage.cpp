@@ -2696,19 +2696,41 @@ void WebContentPage::did_submit_login_form(String origin, String username, Strin
             }
             if (answer.choice != 0u)
                 return;
+            // NB: The user may have corrected the account's name before saving.
+            if (!answer.text.is_empty())
+                username = move(answer.text);
             if (auto saved = store.save(move(origin), move(username), password); saved.is_error())
                 warnln("Unable to save the password: {}", saved.error());
         });
     });
 }
 
-void WebContentPage::did_focus_login_field(Web::HTML::CrossProcessId local_root_id, String origin, Gfx::IntPoint content_position)
+void WebContentPage::did_focus_login_field(Web::HTML::CrossProcessId local_root_id, String origin, Gfx::IntPoint content_position, bool automatic)
 {
     if (!displays_tab() || !view().on_request_password_prompt || !is_origin_of_displayed_site(origin))
         return;
     auto logins = Application::password_store().logins_for(origin);
     if (logins.is_empty())
         return;
+    if (Application::the().is_banking_profile() && !Application::master_password().is_set())
+        return;
+
+    // A page that loaded with a sign-in form gets the one sign-in saved for exactly its origin, without a question. With
+    // several, or while the passwords are locked, the user picks one when focusing the field. The banking window fills
+    // in only behind a master password.
+    if (automatic) {
+        auto& application = Application::the();
+        if (logins.size() != 1 || application.secrets_are_locked() || view().is_private() == IsPrivate::Yes
+            || (application.is_banking_profile() && !Application::master_password().is_set()))
+            return;
+        auto const& login = *logins.first();
+        auto password = Application::password_store().password(login.id);
+        if (password.is_error())
+            return;
+        application.note_secrets_used();
+        async_fill_login(login.username, password.value());
+        return;
+    }
     auto target = view_position(local_root_id, content_position);
     if (!target.has_value())
         return;

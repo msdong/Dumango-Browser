@@ -5,6 +5,16 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Passwords are offered to save again, and filled in by themselves
+- Most sites sign in with script: they cancel the form's submission and send it with fetch(). The password manager
+  offered nothing then; it now offers to save the password when a page takes over the submission, and when a page the
+  user typed a password into goes on without submitting a form.
+- The question hangs from the address bar as a small card: "Speichern", "Später" and "Nie für diese Website", with the
+  account's name editable before it is saved; a changed password is offered as "Aktualisieren".
+- A page that loads with a sign-in form gets the one sign-in saved for exactly its origin filled in by itself, without
+  overwriting what the user typed. With several sign-ins, or while the passwords are locked, the user picks one by
+  clicking the field, as before. The banking window fills in only behind a master password. Version 2026.48.26.
+
 ### The banking window runs only sandboxed and isolated
 - The banking profile refuses to start without its renderer sandbox; a renderer that cannot enter it ends instead of
   loading anything, as before. On Windows, whose renderers have no sandbox yet, the banking window is not offered.
@@ -201,7 +211,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.25-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.26-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

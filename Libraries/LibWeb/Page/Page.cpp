@@ -1883,8 +1883,36 @@ void Page::did_submit_login_form(HTML::HTMLFormElement& form)
     auto password = fields.passwords.last()->value();
     if (password.is_empty())
         return;
-    auto username = fields.username ? fields.username->value() : Utf16String {};
-    m_client->page_did_submit_login_form(document.origin().serialize(), username.to_utf8(), password.to_utf8());
+    report_login(document, fields.username ? fields.username->value() : Utf16String {}, password);
+}
+
+void Page::document_will_unload(DOM::Document& document)
+{
+    if (!is_login_document(document))
+        return;
+    GC::Ptr<HTML::HTMLInputElement> typed_password;
+    document.for_each_in_inclusive_subtree_of_type<HTML::HTMLInputElement>([&](auto& input) {
+        if (input.type_state() == HTML::HTMLInputElement::TypeAttributeState::Password && input.dirty_value_flag() && !input.value().is_empty()) {
+            typed_password = input;
+            return TraversalDecision::Break;
+        }
+        return TraversalDecision::Continue;
+    });
+    if (!typed_password)
+        return;
+    auto fields = HTML::login_fields_around(*typed_password);
+    report_login(document, fields.username ? fields.username->value() : Utf16String {}, typed_password->value());
+}
+
+void Page::report_login(DOM::Document& document, Utf16String const& username, Utf16String const& password)
+{
+    auto origin = document.origin().serialize();
+    // NB: Only the same document reports the same sign-in twice, such as on submitting and then going on.
+    auto key = MUST(String::formatted("{:p}\n{}\n{}\n{}", &document, origin, username, password));
+    if (key == m_last_reported_login)
+        return;
+    m_last_reported_login = key;
+    m_client->page_did_submit_login_form(origin, username.to_utf8(), password.to_utf8());
 }
 
 void Page::did_focus_login_field(HTML::HTMLInputElement& input)
@@ -1904,7 +1932,28 @@ void Page::did_focus_login_field(HTML::HTMLInputElement& input)
     auto rect = input.get_bounding_client_rect();
     auto navigable = document.navigable();
     auto position = navigable->to_page_position(CSSPixelPoint { rect.x(), rect.bottom() });
-    m_client->page_did_focus_login_field(navigable->local_root()->id(), document.origin().serialize(), position);
+    m_client->page_did_focus_login_field(navigable->local_root()->id(), document.origin().serialize(), position, false);
+}
+
+void Page::did_load_login_document(DOM::Document& document)
+{
+    if (!is_login_document(document) || !document.navigable())
+        return;
+    GC::Ptr<HTML::HTMLInputElement> password;
+    document.for_each_in_inclusive_subtree_of_type<HTML::HTMLInputElement>([&](auto& input) {
+        if (input.type_state() != HTML::HTMLInputElement::TypeAttributeState::Password || input.dirty_value_flag())
+            return TraversalDecision::Continue;
+        for (auto const& token : input.autocomplete_tokens()) {
+            if (token.equals_ignoring_ascii_case("new-password"sv))
+                return TraversalDecision::Continue;
+        }
+        password = input;
+        return TraversalDecision::Break;
+    });
+    if (!password)
+        return;
+    m_focused_login_field = *password;
+    m_client->page_did_focus_login_field(document.navigable()->local_root()->id(), document.origin().serialize(), {}, true);
 }
 
 void Page::fill_login(String const& username, String const& password)
@@ -1913,10 +1962,11 @@ void Page::fill_login(String const& username, String const& password)
     if (!input || !input->is_connected() || !is_login_document(input->document()))
         return;
 
+    // NB: What the user typed already stays.
     auto fields = HTML::login_fields_around(*input);
-    if (fields.username && !username.is_empty())
+    if (fields.username && !username.is_empty() && !fields.username->dirty_value_flag())
         fields.username->autofill(Utf16String::from_utf8(username));
-    if (!fields.passwords.is_empty())
+    if (!fields.passwords.is_empty() && !fields.passwords.first()->dirty_value_flag())
         fields.passwords.first()->autofill(Utf16String::from_utf8(password));
 }
 

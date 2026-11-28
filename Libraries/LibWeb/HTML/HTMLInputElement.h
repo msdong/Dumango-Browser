@@ -104,6 +104,7 @@ public:
     virtual Optional<Utf16String> selected_text_for_stringifier() const override;
 
     virtual void set_dirty_value_flag(bool flag) override { m_dirty_value = flag; }
+    bool dirty_value_flag() const { return m_dirty_value; }
 
     bool user_validity() const { return m_user_validity; }
     void set_user_validity(bool);
