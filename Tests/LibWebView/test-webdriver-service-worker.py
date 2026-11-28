@@ -27,6 +27,18 @@ self.addEventListener("install", event => {
 self.addEventListener("activate", event => {
     event.waitUntil(Promise.resolve());
 });
+self.addEventListener("fetch", event => {
+    const url = new URL(event.request.url);
+    if (url.pathname === "/good/hello")
+        event.respondWith(new Response("aus dem Worker " + event.request.method, { headers: { "X-Worker": "ja" } }));
+    else if (url.pathname === "/good/cached")
+        // NB: Cache Storage does not outlive the worker yet, so the entry is put first.
+        event.respondWith(caches.open("v1")
+            .then(cache => cache.put(event.request, new Response("aus dem Cache")).then(() => cache))
+            .then(cache => cache.match(event.request)));
+    else if (url.pathname === "/good/broken")
+        event.respondWith(Promise.reject(new Error("kaputt")));
+});
 """
 FAILING_WORKER = b"""
 self.addEventListener("install", event => {
@@ -48,6 +60,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.respond(GOOD_WORKER, "text/javascript")
         elif self.path == "/bad/worker.js":
             self.respond(FAILING_WORKER, "text/javascript")
+        elif self.path.startswith("/good/"):
+            self.respond(b"vom Server", "text/plain")
         elif self.path.endswith(".js"):
             self.respond(b"", "text/plain", 404)
         else:
@@ -88,6 +102,27 @@ REGISTER = """
 """
 
 
+FETCHES = """
+    const done = arguments[arguments.length - 1];
+    (async () => {
+        const hello = await fetch("/good/hello");
+        const result = {
+            controller: navigator.serviceWorker.controller && navigator.serviceWorker.controller.scriptURL,
+            hello: [await hello.text(), hello.headers.get("X-Worker")],
+            cached: await (await fetch("/good/cached")).text(),
+            network: await (await fetch("/good/other")).text(),
+        };
+        try {
+            await fetch("/good/broken");
+            result.broken = "resolved";
+        } catch (error) {
+            result.broken = error.name;
+        }
+        done(result);
+    })().catch(error => done({ error: String(error) }));
+"""
+
+
 def run_test(webdriver_binary):
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -124,6 +159,17 @@ def run_test(webdriver_binary):
             assert installed["states"] == ["installed", "activating", "activated"], installed
             assert installed["ready"] and installed["active"], installed
             assert installed["scriptURL"] == f"{origin}/good/worker.js", installed
+
+            # A page loaded in the scope of the active worker is controlled by it, and its requests go through it.
+            call("POST", "url", {"url": f"{origin}/good/page"})
+            controlled = call("POST", "execute/async", {"script": FETCHES, "args": []})
+            assert controlled == {
+                "controller": f"{origin}/good/worker.js",
+                "hello": ["aus dem Worker GET", "ja"],
+                "cached": "aus dem Cache",
+                "network": "vom Server",
+                "broken": "TypeError",
+            }, controlled
 
             call("POST", "url", {"url": f"{origin}/bad/"})
             failed = register("/bad/worker.js", "/bad/")

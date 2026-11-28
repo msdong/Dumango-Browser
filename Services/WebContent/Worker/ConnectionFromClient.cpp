@@ -35,7 +35,14 @@
 #include <LibWeb/Platform/FontPlugin.h>
 #include <LibWeb/Platform/ImageCodecPlugin.h>
 #include <LibWeb/Platform/RemoteImageCodecPlugin.h>
+#include <LibWeb/DOM/AbortSignal.h>
+#include <LibWeb/Fetch/Headers.h>
+#include <LibWeb/Fetch/Infrastructure/HTTP/Bodies.h>
+#include <LibWeb/Fetch/Request.h>
+#include <LibWeb/Fetch/Response.h>
+#include <LibWeb/ServiceWorker/EventNames.h>
 #include <LibWeb/ServiceWorker/ExtendableEvent.h>
+#include <LibWeb/ServiceWorker/FetchEvent.h>
 #include <LibWeb/WebRTC/RTCEncodedAudioFrame.h>
 #include <LibWeb/WebRTC/RTCRtpScriptTransformer.h>
 #include <LibWeb/WebRTC/RTCTransformEvent.h>
@@ -345,6 +352,9 @@ void ConnectionFromClient::start_worker(URL::URL url, Web::HTML::WorkerType type
         auto pending_events = move(connection->m_pending_service_worker_events);
         for (auto& event : pending_events)
             connection->dispatch_service_worker_event(move(event.type), move(event.on_done));
+        auto pending_fetches = move(connection->m_pending_service_worker_fetches);
+        for (auto& fetch : pending_fetches)
+            connection->dispatch_service_worker_fetch(move(fetch.request), move(fetch.on_done));
     }));
 
     m_worker_host->run(page(), move(implicit_port), outside_settings, credentials, is_shared, move(origin), move(environment_id), has_process_to_itself);
@@ -380,6 +390,103 @@ void ConnectionFromClient::dispatch_service_worker_event(Utf16FlyString type, Fu
     };
     event->when_lifetime_promises_settle(realm, GC::create_function(realm.heap(), GC::captures(DoneCallback { move(on_done) }), [](auto& on_done, bool rejected) {
         on_done.function(!rejected);
+    }));
+}
+
+// A response of a service worker whose body is still being read.
+struct PendingServiceWorkerResponse : RefCounted<PendingServiceWorkerResponse> {
+    GC_HOLDS_NO_CELL_EDGES;
+    Web::ServiceWorker::ServiceWorkerFetchResponse response;
+    Function<void(Web::ServiceWorker::ServiceWorkerFetchOutcome)> on_done;
+};
+
+static Web::ServiceWorker::ServiceWorkerFetchResponse service_worker_network_error()
+{
+    Web::ServiceWorker::ServiceWorkerFetchResponse response;
+    response.is_network_error = true;
+    return response;
+}
+
+// https://w3c.github.io/ServiceWorker/#fire-fetch-event
+void ConnectionFromClient::dispatch_service_worker_fetch(Web::ServiceWorker::ServiceWorkerFetchRequest request, Function<void(Web::ServiceWorker::ServiceWorkerFetchOutcome)> on_done)
+{
+    if (m_worker_host && !m_worker_host->is_service_worker()) {
+        on_done({});
+        return;
+    }
+    if (!m_worker_host || !m_worker_host->script_has_run()) {
+        m_pending_service_worker_fetches.append({ move(request), move(on_done) });
+        return;
+    }
+    auto global_scope = m_worker_host->global_scope();
+    if (!global_scope || global_scope->is_closing()) {
+        on_done({});
+        return;
+    }
+
+    auto& realm = Web::HTML::relevant_realm(*global_scope);
+    Web::HTML::TemporaryExecutionContext context(realm, Web::HTML::TemporaryExecutionContext::CallbacksEnabled::Yes);
+
+    // 1. Let request be a new Request object whose request is a copy of the request of the client, in the worker's realm.
+    auto infrastructure_request = Web::Fetch::Infrastructure::Request::create();
+    infrastructure_request->set_method(move(request.method));
+    infrastructure_request->set_url(move(request.url));
+    infrastructure_request->set_header_list(HTTP::HeaderList::create(move(request.headers)));
+    if (!request.body.is_empty())
+        infrastructure_request->set_body(move(request.body));
+    infrastructure_request->set_mode(request.mode);
+    infrastructure_request->set_credentials_mode(request.credentials_mode);
+    infrastructure_request->set_redirect_mode(request.redirect_mode);
+    infrastructure_request->set_destination(request.destination);
+
+    // 2. Let e be the result of creating an event with FetchEvent, and fire it at the worker's global object.
+    auto event = Web::ServiceWorker::FetchEvent::create_for_request(realm, infrastructure_request, move(request.client_id), move(request.resulting_client_id));
+    global_scope->dispatch_event(event);
+
+    // 3. If e's respond-with entered flag is unset, the request goes to the network.
+    if (!event->respond_with_entered()) {
+        on_done({});
+        return;
+    }
+
+    // NB: The callback goes back to the owner's thread and holds nothing of this heap.
+    struct FetchCallback {
+        GC_HOLDS_NO_CELL_EDGES;
+        Function<void(Web::ServiceWorker::ServiceWorkerFetchOutcome)> function;
+    };
+    event->when_response_settles(GC::create_function(realm.heap(), GC::captures(GC::Ref { realm }, FetchCallback { move(on_done) }), [](auto& realm, auto& on_done, GC::Ptr<Web::Fetch::Response> response) {
+        if (!response) {
+            on_done.function(service_worker_network_error());
+            return;
+        }
+        auto view = response->response();
+        Web::ServiceWorker::ServiceWorkerFetchResponse result;
+        result.is_network_error = view->type() == Web::Fetch::Infrastructure::Response::Type::Error;
+        result.type = view->type();
+        result.status = view->status();
+        result.status_message = view->status_message();
+        result.headers = view->header_list()->headers();
+        result.url_list = view->url_list();
+        auto body = view->body();
+        if (!body || result.is_network_error) {
+            on_done.function(move(result));
+            return;
+        }
+
+        // NB: The body is read in full, as it goes to the other thread in one piece.
+        auto pending = adopt_ref(*new PendingServiceWorkerResponse);
+        pending->response = move(result);
+        pending->on_done = move(on_done.function);
+        auto process_body = GC::create_function(realm->heap(), GC::captures(pending), [](auto& pending, ByteBuffer bytes) {
+            pending->response.body = move(bytes);
+            if (auto on_done = move(pending->on_done))
+                on_done(move(pending->response));
+        });
+        auto process_body_error = GC::create_function(realm->heap(), GC::captures(pending), [](auto& pending, JS::Value) {
+            if (auto on_done = move(pending->on_done))
+                on_done(service_worker_network_error());
+        });
+        body->fully_read(realm, process_body, process_body_error, GC::Ref { realm->global_object() });
     }));
 }
 

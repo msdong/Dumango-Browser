@@ -80,4 +80,9 @@ void schedule_job(JS::VM&, GC::Ref<Job>);
 // The queues of an agent hold roots, which have to go before its heap does.
 void forget_job_queues_of_this_agent();
 
+// https://w3c.github.io/ServiceWorker/#run-service-worker-algorithm
+// Starts the worker for a client of it, unless it runs already.
+struct ServiceWorkerRecord;
+bool run_service_worker(ServiceWorkerRecord&, HTML::EnvironmentSettingsObject& client);
+
 }

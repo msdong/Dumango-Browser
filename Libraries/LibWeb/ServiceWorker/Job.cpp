@@ -670,13 +670,15 @@ static void terminate_service_worker(ServiceWorkerRecord& worker)
 }
 
 // https://w3c.github.io/ServiceWorker/#run-service-worker-algorithm
-static bool run_service_worker(GC::Ref<Job> job, ServiceWorkerRecord& worker)
+bool run_service_worker(ServiceWorkerRecord& worker, HTML::EnvironmentSettingsObject& client)
 {
-    // NB: The worker runs like a dedicated worker of the environment that registered it, in the same process.
-    // FIXME: A service worker should outlive the client that started it, and be shared by every client of its origin.
-    if (!job->client)
-        return false;
-    auto& client = *job->client;
+    // 1. If serviceWorker is running, then return serviceWorker's start status.
+    if (worker.agent && worker.agent->is_running())
+        return true;
+
+    // NB: The worker runs like a dedicated worker of a client of it, in that client's process, and lives as long as
+    //     that client. Another client starts it again when it needs it.
+    // FIXME: A service worker should outlive its clients, and be shared by every client of its origin.
     auto& realm = client.realm();
     HTML::TemporaryExecutionContext const context(realm, HTML::TemporaryExecutionContext::CallbacksEnabled::Yes);
 
@@ -686,6 +688,13 @@ static bool run_service_worker(GC::Ref<Job> job, ServiceWorkerRecord& worker)
     auto worker_object = client.get_service_worker_object(&worker);
     worker.agent = HTML::WorkerAgentParent::create(worker.script_url, options, false, outside_port, client, worker_object, HTML::AgentType::ServiceWorker);
     return true;
+}
+
+static bool run_service_worker(GC::Ref<Job> job, ServiceWorkerRecord& worker)
+{
+    if (!job->client)
+        return false;
+    return run_service_worker(worker, *job->client);
 }
 
 static void activate(Registration&);

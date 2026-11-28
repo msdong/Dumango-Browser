@@ -250,12 +250,31 @@ void WorkerAgentParent::dispatch_service_worker_event(Utf16FlyString type, Funct
     });
 }
 
+void WorkerAgentParent::dispatch_service_worker_fetch(ServiceWorker::ServiceWorkerFetchRequest request, Function<void(ServiceWorker::ServiceWorkerFetchOutcome)> on_done)
+{
+    if (!m_dedicated_worker_thread_link) {
+        on_done({});
+        return;
+    }
+    // NB: A fetch the worker never answers, as it died, goes to the network when the worker does.
+    auto id = m_next_service_worker_event_id++;
+    m_pending_service_worker_fetches.set(id, move(on_done));
+    m_dedicated_worker_thread_link->dispatch_service_worker_fetch(move(request), [parent = GC::Weak<WorkerAgentParent> { *this }, id](ServiceWorker::ServiceWorkerFetchOutcome outcome) {
+        if (!parent)
+            return;
+        if (auto on_done = parent->m_pending_service_worker_fetches.take(id); on_done.has_value())
+            (*on_done)(move(outcome));
+    });
+}
+
 void WorkerAgentParent::dispatch_error_event()
 {
     if (auto on_failure = move(m_on_failure))
         on_failure();
     for (auto& entry : exchange(m_pending_service_worker_events, {}))
         entry.value(false);
+    for (auto& entry : exchange(m_pending_service_worker_fetches, {}))
+        entry.value({});
 
     // See: https://html.spec.whatwg.org/multipage/workers.html#worker-processing-model, onComplete handler for fetching script.
     // 1. Queue a global task on the DOM manipulation task source given worker's relevant global object to fire an event named error at worker.

@@ -10,6 +10,7 @@
 #include <AK/ByteBuffer.h>
 #include <AK/Function.h>
 #include <AK/Utf16FlyString.h>
+#include <LibWeb/ServiceWorker/FetchEventData.h>
 #include <LibWebCommon/HTML/SerializationRecords.h>
 
 namespace Web::HTML {
@@ -21,6 +22,8 @@ public:
     virtual void terminate() = 0;
     // Fires a lifecycle event of a service worker; on_done runs on the owner's thread.
     virtual void dispatch_service_worker_event(Utf16FlyString type, Function<void(bool succeeded)> on_done) = 0;
+    // Fires a fetch event at a service worker; on_done runs on the owner's thread.
+    virtual void dispatch_service_worker_fetch(ServiceWorker::ServiceWorkerFetchRequest, Function<void(ServiceWorker::ServiceWorkerFetchOutcome)> on_done) = 0;
 
     virtual void rtc_transform_init(u64 transform_id, SerializedTransferRecord options_record) = 0;
     virtual void rtc_transform_teardown(u64 transform_id) = 0;

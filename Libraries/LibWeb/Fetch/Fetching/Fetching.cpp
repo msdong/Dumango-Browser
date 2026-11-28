@@ -37,6 +37,10 @@
 #include <LibWeb/Fetch/Fetching/ClientContextSnapshots.h>
 #include <LibWeb/Fetch/Fetching/FetchEventSink.h>
 #include <LibWeb/Fetch/Fetching/Fetching.h>
+#include <LibWeb/HTML/WorkerAgentParent.h>
+#include <LibWeb/ServiceWorker/FetchEventData.h>
+#include <LibWeb/ServiceWorker/Job.h>
+#include <LibWeb/ServiceWorker/ServiceWorkerRecord.h>
 #include <LibWeb/Fetch/Fetching/NetworkBodyPump.h>
 #include <LibWeb/Fetch/Fetching/PendingResponse.h>
 #include <LibWeb/Fetch/Fetching/RefCountedFlag.h>
@@ -1782,6 +1786,93 @@ GC::Ref<PendingResponse> scheme_fetch(JS::Realm& realm, Infrastructure::FetchPar
     return PendingResponse::create(fetch_params, Infrastructure::Response::network_error(move(message)));
 }
 
+// https://w3c.github.io/ServiceWorker/#handle-fetch
+// The fetch event goes to the active service worker of the request's client, if it has one. Without a response from the
+// worker, the request goes to the network, as one whose service-workers mode is "none".
+static GC::Ptr<PendingResponse> handle_fetch_with_service_worker(JS::Realm& realm, Infrastructure::FetchParams const& fetch_params, Infrastructure::Request const& request, MakeCORSPreflight make_cors_preflight)
+{
+    // 4. If request is a non-subresource request, then:
+    // FIXME: Navigations do not go through a service worker yet. A document in the scope of one is controlled by it
+    //        once it is created, see WindowEnvironmentSettingsObject::setup().
+    if (request.is_navigation_request() || !request.is_subresource_request())
+        return nullptr;
+
+    // 5. Else, if request is a subresource request, then:
+    //    1. If client's active service worker is non-null, set registration to client's active service worker's
+    //       containing service worker registration.
+    //    2. Else, return null.
+    auto client = resolve_client(request);
+    if (!client || !client->active_service_worker)
+        return nullptr;
+    auto& worker = *client->active_service_worker;
+
+    // NB: Only a request whose body is all here can be copied to the worker's thread.
+    if (request.body().has<Infrastructure::FetchBody>())
+        return nullptr;
+    if (!request.current_url().scheme().is_one_of("http"sv, "https"sv))
+        return nullptr;
+
+    ServiceWorker::ServiceWorkerFetchRequest worker_request;
+    worker_request.method = request.method();
+    worker_request.url = request.current_url();
+    worker_request.url.set_blob_url_entry({});
+    worker_request.headers = request.header_list()->headers();
+    if (auto const* body = request.body().get_pointer<ByteBuffer>())
+        worker_request.body = *body;
+    worker_request.mode = request.mode();
+    worker_request.credentials_mode = request.credentials_mode();
+    worker_request.redirect_mode = request.redirect_mode();
+    worker_request.destination = request.destination();
+    worker_request.client_id = Utf16String::from_utf8(client->id.to_string());
+
+    // https://w3c.github.io/ServiceWorker/#handle-fetch (step 19): If activeWorker is not running, run it.
+    if (!ServiceWorker::run_service_worker(worker, *client) || !worker.agent)
+        return nullptr;
+
+    auto pending_response = PendingResponse::create(fetch_params);
+    auto protected_fetch_params = NonnullRefPtr<Infrastructure::FetchParams const> { fetch_params };
+    worker.agent->dispatch_service_worker_fetch(move(worker_request), [realm = GC::Root { realm }, pending_response = GC::Root { pending_response }, fetch_params = move(protected_fetch_params), make_cors_preflight](ServiceWorker::ServiceWorkerFetchOutcome outcome) {
+        if (pending_response->is_resolved())
+            return;
+
+        // 4. If response is null, the request goes to the network.
+        if (!outcome.has_value()) {
+            fetch_params->request()->set_service_workers_mode(Infrastructure::Request::ServiceWorkersMode::None);
+            auto network_response = http_fetch(*realm, fetch_params, make_cors_preflight);
+            network_response->when_loaded(GC::create_function(realm->heap(), GC::captures(GC::Ref { *pending_response }), [](auto& pending_response, NonnullRefPtr<Infrastructure::Response> response) {
+                if (!pending_response->is_resolved())
+                    pending_response->resolve(move(response));
+            }));
+            return;
+        }
+
+        // https://w3c.github.io/ServiceWorker/#fetch-event-respondwith (step 10.2): the response the worker answered with.
+        if (outcome->is_network_error) {
+            pending_response->resolve(Infrastructure::Response::network_error("The service worker answered with a network error"_string));
+            return;
+        }
+        auto response = Infrastructure::Response::create();
+        response->set_type(outcome->type);
+        response->set_status(outcome->status);
+        response->set_status_message(move(outcome->status_message));
+        response->set_header_list(HTTP::HeaderList::create(move(outcome->headers)));
+        response->set_url_list(outcome->url_list.is_empty() ? Vector<URL::URL> { fetch_params->request()->current_url() } : move(outcome->url_list));
+        response->set_body(Infrastructure::byte_sequence_as_response_body(outcome->body));
+
+        // HTTP fetch, step 3.5.4: A response that the request could not have had is a network error.
+        auto const& request = *fetch_params->request();
+        if ((request.mode() == Infrastructure::Request::Mode::SameOrigin && response->type() == Infrastructure::Response::Type::CORS)
+            || (request.mode() != Infrastructure::Request::Mode::NoCORS && response->type() == Infrastructure::Response::Type::Opaque)
+            || (request.redirect_mode() != Infrastructure::Request::RedirectMode::Manual && response->type() == Infrastructure::Response::Type::OpaqueRedirect)
+            || (request.redirect_mode() != Infrastructure::Request::RedirectMode::Follow && response->url_list().size() > 1)) {
+            pending_response->resolve(Infrastructure::Response::network_error("Invalid request/response state combination"_string));
+            return;
+        }
+        pending_response->resolve(response);
+    });
+    return pending_response;
+}
+
 // https://fetch.spec.whatwg.org/#concept-http-fetch
 GC::Ref<PendingResponse> http_fetch(JS::Realm& realm, Infrastructure::FetchParams const& fetch_params, MakeCORSPreflight make_cors_preflight)
 {
@@ -1813,8 +1904,12 @@ GC::Ref<PendingResponse> http_fetch(JS::Realm& realm, Infrastructure::FetchParam
         //    capability.
         auto service_worker_start_time = HighResolutionTime::coarsened_shared_current_time(fetch_params.cross_origin_isolated_capability());
 
-        // FIXME: 4. Set response to the result of invoking handle fetch for requestForServiceWorker, with fetchParams’s
-        //           controller and fetchParams’s cross-origin isolated capability.
+        // 4. Set response to the result of invoking handle fetch for requestForServiceWorker, with fetchParams’s
+        //    controller and fetchParams’s cross-origin isolated capability.
+        // NB: The service worker runs on a thread of its own, so its response arrives later, and the rest of these steps
+        //     run then, in handle_fetch_with_service_worker().
+        if (auto pending_service_worker_response = handle_fetch_with_service_worker(realm, fetch_params, *request_for_service_worker, make_cors_preflight))
+            return *pending_service_worker_response;
 
         // 5. If response is non-null, then:
         if (response) {

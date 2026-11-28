@@ -122,8 +122,9 @@ def run_test(webdriver_binary):
                     return send(name, data);
                 };
             """)
+            # NB: The default bookmarks show before the imported ones, so the wait is for one of those.
             wait_for(
-                "return document.querySelectorAll('[role=listitem], .row').length > 0;",
+                "return document.querySelectorAll('[role=listitem], .row').length > 2;",
                 "the imported bookmarks to be shown",
             )
             script("document.getElementById('export-button').click();")

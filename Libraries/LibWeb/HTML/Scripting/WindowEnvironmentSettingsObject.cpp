@@ -70,7 +70,7 @@ void WindowEnvironmentSettingsObject::setup(Page& page, URL::URL const& creation
         // AD-HOC: An id the UI process already learned stands in for the new unique opaque string.
         settings_object->id = environment_id.has_value() ? environment_id.release_value() : EnvironmentId::generate();
         settings_object->target_browsing_context = nullptr;
-        // FIXME: Set settings object's active service worker to null.
+        settings_object->active_service_worker = nullptr;
     }
 
     // 6. Set settings object's creation URL to creationURL,

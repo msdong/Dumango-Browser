@@ -60,7 +60,8 @@ public:
     // https://html.spec.whatwg.org/multipage/webappapis.html#concept-environment-target-browsing-context
     GC::Weak<BrowsingContext> target_browsing_context;
 
-    // FIXME: An active service worker https://html.spec.whatwg.org/multipage/webappapis.html#concept-environment-active-service-worker
+    // https://html.spec.whatwg.org/multipage/webappapis.html#concept-environment-active-service-worker
+    RefPtr<ServiceWorker::ServiceWorkerRecord> active_service_worker;
 
     // https://html.spec.whatwg.org/multipage/webappapis.html#concept-environment-execution-ready-flag
     bool execution_ready { false };

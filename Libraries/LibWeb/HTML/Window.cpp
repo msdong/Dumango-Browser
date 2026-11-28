@@ -96,6 +96,8 @@
 #include <LibWeb/WebIDL/AbstractOperations.h>
 #include <LibWeb/WebIDL/ExceptionOrUtils.h>
 #include <LibWeb/WebIDL/Promise.h>
+#include <LibWeb/ServiceWorker/Registration.h>
+#include <LibWeb/StorageAPI/StorageKey.h>
 #include <LibWebCommon/Infra/CharacterTypes.h>
 
 namespace Web::Bindings {
@@ -1089,6 +1091,18 @@ void Window::set_associated_document(DOM::Document& document)
             wrapper->clear_cached_accessor_value("document"_utf16_fly_string);
     }
     m_associated_document = &document;
+
+    // AD-HOC: A document in the scope of a registration with an active worker is controlled by that worker, as if its
+    //         navigation request had gone through Handle Fetch, which does not run for navigations yet.
+    if (m_environment_settings_object && !m_environment_settings_object->active_service_worker) {
+        auto& settings_object = *m_environment_settings_object;
+        if (settings_object.creation_url.scheme().is_one_of("http"sv, "https"sv) && HTML::is_secure_context(settings_object)) {
+            if (auto storage_key = StorageAPI::obtain_a_storage_key(settings_object); storage_key.has_value()) {
+                if (auto registration = ServiceWorker::Registration::match(*storage_key, settings_object.creation_url); registration.has_value())
+                    settings_object.active_service_worker = registration->active_worker();
+            }
+        }
+    }
 }
 
 void Window::set_environment_settings_object(Badge<WindowEnvironmentSettingsObject>, WindowEnvironmentSettingsObject& settings_object)

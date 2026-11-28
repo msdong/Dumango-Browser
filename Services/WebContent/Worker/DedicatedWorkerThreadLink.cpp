@@ -91,6 +91,15 @@ void DedicatedWorkerThreadLink::dispatch_service_worker_event(Utf16FlyString typ
     });
 }
 
+void DedicatedWorkerThreadLink::dispatch_service_worker_fetch(Web::ServiceWorker::ServiceWorkerFetchRequest request, Function<void(Web::ServiceWorker::ServiceWorkerFetchOutcome)> on_done)
+{
+    post_to_worker([link = NonnullRefPtr { *this }, request = move(request), on_done = move(on_done)](ConnectionFromClient& connection) mutable {
+        connection.dispatch_service_worker_fetch(move(request), [link, on_done = move(on_done)](Web::ServiceWorker::ServiceWorkerFetchOutcome outcome) mutable {
+            link->post_to_owner([on_done = move(on_done), outcome = move(outcome)] mutable { on_done(move(outcome)); });
+        });
+    });
+}
+
 void DedicatedWorkerThreadLink::report_script_load_failure_to_owner()
 {
     post_to_owner([owner_token = m_owner_token] {

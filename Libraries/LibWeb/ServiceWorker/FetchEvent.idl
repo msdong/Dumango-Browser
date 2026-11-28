@@ -1,0 +1,18 @@
+// https://w3c.github.io/ServiceWorker/#fetchevent-interface
+[Exposed=ServiceWorker]
+interface FetchEvent : ExtendableEvent {
+    constructor(DOMString type, FetchEventInit eventInitDict);
+    [SameObject] readonly attribute Request request;
+    readonly attribute DOMString clientId;
+    readonly attribute DOMString resultingClientId;
+    readonly attribute DOMString replacesClientId;
+
+    undefined respondWith(Promise<Response> r);
+};
+
+dictionary FetchEventInit : ExtendableEventInit {
+    required Request request;
+    DOMString clientId = "";
+    DOMString resultingClientId = "";
+    DOMString replacesClientId = "";
+};

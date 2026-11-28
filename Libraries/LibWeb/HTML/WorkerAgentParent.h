@@ -40,6 +40,8 @@ public:
     // A service worker's lifecycle events, and what happens when it fails to start or dies.
     void dispatch_service_worker_event(Utf16FlyString type, Function<void(bool succeeded)> on_done);
     void set_on_failure(Function<void()> on_failure) { m_on_failure = move(on_failure); }
+    bool is_running() const { return m_dedicated_worker_thread_link; }
+    void dispatch_service_worker_fetch(ServiceWorker::ServiceWorkerFetchRequest, Function<void(ServiceWorker::ServiceWorkerFetchOutcome)> on_done);
 
 protected:
     virtual void visit_edges(Cell::Visitor&) override;
@@ -84,6 +86,7 @@ private:
     HashMap<u64, TransformFrameWrittenCallback> m_transform_frame_callbacks;
     Function<void()> m_on_failure;
     HashMap<u64, Function<void(bool)>> m_pending_service_worker_events;
+    HashMap<u64, Function<void(ServiceWorker::ServiceWorkerFetchOutcome)>> m_pending_service_worker_fetches;
     u64 m_next_service_worker_event_id { 1 };
 };
 

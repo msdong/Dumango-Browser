@@ -11,6 +11,15 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.
 
+### Service workers, stage 2
+- **Controlled pages and fetch events**: a page loaded in the scope of a registration with an active worker is
+  controlled by it (`navigator.serviceWorker.controller`), and its requests go to the worker as a `fetch` event
+  (`FetchEvent` with `request`, `clientId` and `respondWith()`). The worker answers with a `Response` of its own or
+  from `caches`, a rejected or non-`Response` answer is a network error, and without `respondWith()` the request goes
+  to the network. A worker that no longer runs is started again for the request.
+- Not yet: navigations do not go through the worker, and Cache Storage lasts only as long as the worker runs; both
+  follow with stage 3, as offline web apps need them.
+
 ### Service workers, stage 1
 - A registered service worker now really runs: `navigator.serviceWorker.register()` starts its script in a
   `ServiceWorkerGlobalScope`, fires `install` and then `activate` (`ExtendableEvent` with `waitUntil()`), and resolves
