@@ -74,6 +74,8 @@ class WEBVIEW_API WebContentPage final
     friend class WebContentTestClient;
 
 public:
+    // Asks for the master password if the passkeys and passwords are locked.
+    void with_unlocked_secrets(Function<void(bool unlocked)>, bool retry = false);
     WebContentPage(WebContentClient&, Web::PageId, CanonicalTraversable&);
     virtual ~WebContentPage() override;
 
@@ -213,8 +215,6 @@ private:
 
     // Whether the origin a page reported is the one of the site the tab shows, which the password manager serves.
     bool is_origin_of_displayed_site(StringView origin) const;
-    // Asks for the master password if the passkeys and passwords are locked.
-    void with_unlocked_secrets(Function<void(bool unlocked)>, bool retry = false);
     void register_security_key(u64 request_id, String rp_id, String rp_name, ByteBuffer user_id, String user_name, String user_display_name, ByteBuffer client_data_json, u8 user_verification, Vector<ByteBuffer> excluded_credential_ids, Web::HTML::CrossProcessId document_id, Optional<String> pin = {});
     void ask_security_key(u64 request_id, String rp_id, Optional<String> appid, ByteBuffer client_data_json, u8 user_verification, Vector<ByteBuffer> credential_ids, Web::HTML::CrossProcessId document_id, Optional<String> pin = {}, bool pin_retry = false);
     void did_open_dialog(Web::PendingDialog, Utf16String const& message);

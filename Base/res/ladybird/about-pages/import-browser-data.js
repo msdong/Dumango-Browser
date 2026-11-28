@@ -39,6 +39,11 @@ function setStatus(text, isError = false) {
 function updatePasswordsHint() {
     const id = selectedSource();
     const browser = id ? BROWSERS[id] : null;
+    const source = sources.find(candidate => candidate.id === id);
+    if (source?.passwords) {
+        passwordsHint.textContent = `Die Passwörter von ${source.name} kommen mit dem Haken „Passwörter“ oben direkt herüber, verschlüsselt. Eine Exportdatei brauchst du nur, wenn das nicht klappt.`;
+        return;
+    }
     passwordsHint.textContent = browser
         ? `${browser.export}. Wähle die Datei danach hier aus und lösche sie dann, denn sie ist unverschlüsselt.`
         : "Exportiere die Passwörter im anderen Browser als CSV-Datei, wähle sie hier aus und lösche sie danach, denn sie ist unverschlüsselt.";

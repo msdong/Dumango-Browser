@@ -1316,11 +1316,40 @@ static size_t count_bookmarks(JsonArray const& items)
     return count;
 }
 
+// NB: The master password is asked for in the tab of the settings, as anywhere else the passwords are needed.
+void SettingsUI::with_unlocked_passwords(Function<void(bool unlocked)> on_done)
+{
+    if (!Application::password_store().profile_key().is_locked()) {
+        on_done(true);
+        return;
+    }
+    auto* page = has_client() ? client().page(page_id()) : nullptr;
+    if (!page) {
+        on_done(false);
+        return;
+    }
+    page->with_unlocked_secrets(move(on_done));
+}
+
 void SettingsUI::import_browser_data(JsonValue const& data)
 {
     if (!data.is_object())
         return;
     auto const& options = data.as_object();
+    // The passwords come in only once the user unlocked them; the import then starts again.
+    if (options.get_bool("passwords"sv).value_or(false) && Application::password_store().profile_key().is_locked()) {
+        with_unlocked_passwords([self = NonnullRefPtr { *this }, data](bool unlocked) {
+            if (unlocked) {
+                self->import_browser_data(data);
+                return;
+            }
+            JsonObject result;
+            result.set("id"sv, data.as_object().get_string("id"sv).value_or({}));
+            result.set("error"sv, "Die Passwörter sind gesperrt. Ohne Master-Passwort wurde nichts übernommen."sv);
+            self->async_send_message("browserDataImported"sv, move(result));
+        });
+        return;
+    }
     auto id = options.get_string("id"sv).value_or({});
     JsonObject result;
     result.set("id"sv, id);
@@ -1399,6 +1428,18 @@ SettingsUI::SavedLogins SettingsUI::save_imported_logins(Vector<ImportedLogin> l
 
 void SettingsUI::import_passwords_csv(JsonValue const& data)
 {
+    if (data.is_string() && Application::password_store().profile_key().is_locked()) {
+        with_unlocked_passwords([self = NonnullRefPtr { *this }, data](bool unlocked) {
+            if (unlocked) {
+                self->import_passwords_csv(data);
+                return;
+            }
+            JsonObject result;
+            result.set("error"sv, "Die Passwörter sind gesperrt. Ohne Master-Passwort wurde nichts übernommen."sv);
+            self->async_send_message("passwordsImported"sv, move(result));
+        });
+        return;
+    }
     JsonObject result;
     auto& store = Application::password_store();
     if (!data.is_string()) {

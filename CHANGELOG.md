@@ -5,6 +5,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Importing passwords asks for the master password
+- Taking passwords over, from another browser or from an export file, asks for the master password in its modern
+  dialog when the passwords are locked, and goes on once they are unlocked, instead of only saying that they are
+  locked. The hint of the import says that the passwords of Firefox, Chrome, Brave and Opera come over with the
+  "Passwörter" option, without an export file. Version 2026.48.61.
+
 ### Statistics and weather as cards of one size
 - On the new tab page the statistics and the weather are cards of the same width and height, at the same height at
   the bottom, with headings that look alike; in a window too narrow for both they stand one above the other, as wide
@@ -444,7 +450,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.60-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.61-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.
