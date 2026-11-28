@@ -18,7 +18,12 @@
 #    include <sys/event.h>
 #elif defined(AK_OS_LINUX)
 #    include <poll.h>
+#    include <sys/prctl.h>
+#    include <sys/resource.h>
 #    include <sys/syscall.h>
+#endif
+#if defined(AK_OS_WINDOWS)
+#    include <AK/Windows.h>
 #endif
 #if !defined(AK_OS_WINDOWS)
 #    include <errno.h>
@@ -101,9 +106,29 @@ static void end_with_ui_process([[maybe_unused]] Main::Arguments const& argument
 #endif
 }
 
+// The Hub holds the profile's passwords, passkeys and cookies, so it gives up what it never needs: it cannot gain rights
+// through a program it starts, writes no core file with those secrets in it, and loads no DLL that Windows would inject
+// into every process. Its helpers inherit the first two.
+static void reduce_privileges()
+{
+#if defined(AK_OS_LINUX)
+    if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) < 0)
+        warnln("Unable to keep the Hub from gaining rights: {}", strerror(errno));
+    rlimit no_core_file {};
+    if (setrlimit(RLIMIT_CORE, &no_core_file) < 0)
+        warnln("Unable to keep the Hub from writing core files: {}", strerror(errno));
+#elif defined(AK_OS_WINDOWS)
+    PROCESS_MITIGATION_EXTENSION_POINT_DISABLE_POLICY extension_points {};
+    extension_points.DisableExtensionPoints = 1;
+    if (!SetProcessMitigationPolicy(ProcessExtensionPointDisablePolicy, &extension_points, sizeof(extension_points)))
+        warnln("Unable to keep extension DLLs out of the Hub: {}", GetLastError());
+#endif
+}
+
 ErrorOr<int> ladybird_main(Main::Arguments arguments)
 {
     AK::set_rich_debug_enabled(true);
+    reduce_privileges();
 
     end_with_ui_process(arguments);
 

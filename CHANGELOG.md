@@ -5,6 +5,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### A browser process with fewer rights
+- The Hub, which holds the profile's passwords, passkeys and cookies, gives up what it never needs: on Linux it can
+  gain no rights through a program it starts, and writes no core file that would hold those secrets, both inherited
+  by its helpers; on Windows it loads no extension DLL that the system would inject into every process.
+  Version 2026.48.12.
+
 ### Calmer details of the chrome
 - The preview of a tab, and every tooltip, has rounded corners; the gray band of the preview follows them.
 - The target of a hovered link shows as a small rounded card above the bottom corner of the page, after a short
@@ -118,7 +124,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.11-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.12-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.
