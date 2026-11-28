@@ -5,6 +5,13 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Fuzzers for what the browser process takes in
+- New fuzzers in `Meta/Fuzzers`: the messages a renderer sends to the browser process, Set-Cookie headers, the rules
+  for local hosts and banking sites, and the profile's settings and passkey files.
+- The first runs found that a renderer could end the browser process with a WebDriver answer of an unknown type; the
+  decoder now refuses it. The cookie parser ignores a name, value or path that is not UTF-8 instead of stopping on it.
+- A test of the reading view loads its pages over HTTPS, as HTTPS-only is on by default. Version 2026.48.17.
+
 ### A link's target is easy to read
 - The card with a hovered link's target has an opaque background, a clear edge and a soft shadow, so it stands out
   from any page; the rest of the address is quieter than the domain but stays easy to read. Version 2026.48.16.
@@ -149,7 +156,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.16-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.17-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

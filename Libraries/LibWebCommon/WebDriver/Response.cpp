@@ -66,5 +66,6 @@ ErrorOr<Web::WebDriver::Response> IPC::decode(Decoder& decoder)
     }
     }
 
-    VERIFY_NOT_REACHED();
+    // NB: The type comes from another process, which may send any value.
+    return Error::from_string_literal("Invalid WebDriver response type");
 }

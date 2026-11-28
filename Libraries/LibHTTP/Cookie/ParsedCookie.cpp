@@ -92,7 +92,12 @@ Optional<ParsedCookie> parse_cookie(URL::URL const& url, StringView cookie_strin
         return {};
 
     // 6. The cookie-name is the name string, and the cookie-value is the value string.
-    ParsedCookie parsed_cookie { MUST(String::from_utf8(name)), MUST(String::from_utf8(value)) };
+    // NB: A set-cookie-string that is not UTF-8 is ignored rather than trusted to be.
+    auto cookie_name = String::from_utf8(name);
+    auto cookie_value = String::from_utf8(value);
+    if (cookie_name.is_error() || cookie_value.is_error())
+        return {};
+    ParsedCookie parsed_cookie { cookie_name.release_value(), cookie_value.release_value() };
 
     if (parse_attributes(url, parsed_cookie, unparsed_attributes).is_error())
         return {};
@@ -369,7 +374,9 @@ void on_path_attribute(URL::URL const& url, ParsedCookie& parsed_cookie, StringV
     // Otherwise:
     else {
         // 1. Let cookie-path be the attribute-value.
-        cookie_path = MUST(String::from_utf8(attribute_value));
+        // NB: A path that is not UTF-8 falls back to the default-path rather than being trusted to be.
+        auto path = String::from_utf8(attribute_value);
+        cookie_path = path.is_error() ? default_path(url) : path.release_value();
     }
 
     // 2. Append an attribute to the cookie-attribute-list with an attribute-name of Path and an attribute-value of

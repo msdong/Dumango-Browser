@@ -1,6 +1,7 @@
 set(FUZZER_TARGETS
     Base64Roundtrip
     BMPLoader
+    CookieParser
     GIFLoader
     ICOLoader
     Js
@@ -19,8 +20,17 @@ if (TARGET LibWeb)
     list(APPEND FUZZER_TARGETS CSSParser)
 endif()
 
+# What the browser process takes from renderers and from the profile's files.
+if (TARGET LibWebView)
+    list(APPEND FUZZER_TARGETS HostRules ProfileStores WebContentClientMessages)
+endif()
+
 set(FUZZER_DEPENDENCIES_BMPLoader LibGfx LibImageDecoders)
+set(FUZZER_DEPENDENCIES_CookieParser LibHTTP LibURL)
 set(FUZZER_DEPENDENCIES_CSSParser LibWeb)
+set(FUZZER_DEPENDENCIES_HostRules LibURL LibWebView)
+set(FUZZER_DEPENDENCIES_ProfileStores LibCore LibWebView)
+set(FUZZER_DEPENDENCIES_WebContentClientMessages LibIPC LibWebCommon)
 set(FUZZER_DEPENDENCIES_GIFLoader LibGfx LibImageDecoders)
 set(FUZZER_DEPENDENCIES_ICOLoader LibGfx LibImageDecoders)
 set(FUZZER_DEPENDENCIES_Js LibJSStandalone LibGC)

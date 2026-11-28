@@ -18,8 +18,8 @@ from pathlib import Path
 
 helpers = runpy.run_path(str(Path(__file__).with_name("test-webdriver-delete-session.py")))
 
-ARTICLE_URL = "http://news.example/artikel"
-LINKS_URL = "http://news.example/uebersicht"
+ARTICLE_URL = "https://news.example/artikel"
+LINKS_URL = "https://news.example/uebersicht"
 
 PARAGRAPH = (
     "Die neue Brücke ist 420 Meter lang und hat zwei Fahrspuren, einen breiten Radweg und einen Fußweg, und sie "
