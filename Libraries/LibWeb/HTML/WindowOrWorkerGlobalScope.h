@@ -127,6 +127,8 @@ public:
     void set_import_map(ImportMap const& import_map) { m_import_map = import_map; }
 
     static void set_experimental_interfaces_exposed(bool);
+    // Service workers, which the user turns on in the settings, without the other experimental interfaces.
+    static WEB_API void set_service_workers_exposed(bool);
     static bool expose_experimental_interfaces();
     static bool expose_experimental_interface(EnvironmentSettingsObject const&, StringView name);
 

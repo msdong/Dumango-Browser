@@ -291,6 +291,10 @@ void SettingsUI::register_interfaces()
         async_send_message("crashReportsStatus"sv, result.is_error() ? "Der Ordner mit den Absturzberichten konnte nicht geöffnet werden."_string : String {});
     });
 
+    register_interface("setServiceWorkers"sv, [](auto const& data) {
+        if (data.is_bool())
+            Application::settings().set_service_workers_enabled(data.as_bool());
+    });
     register_interface("setBankingWindowHint"sv, [](auto const& data) {
         if (data.is_bool())
             Application::settings().set_banking_window_hint(data.as_bool());

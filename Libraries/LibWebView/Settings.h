@@ -277,6 +277,8 @@ struct WEBVIEW_API SettingsData {
     // Whether a normal window points the user to the banking window on the site of a bank, and the registrable domains
     // the user asked it not to for.
     bool m_banking_window_hint { true };
+    // Whether pages may use service workers, a preview the user turns on.
+    bool m_service_workers_enabled { false };
     Vector<String> m_banking_window_hint_dismissed;
 
     // The new tab page: the sites the user pinned to it, and how many requests the content blocker stopped in all.
@@ -344,6 +346,8 @@ public:
     void add_banking_site(String);
     void remove_banking_site(StringView);
 
+    bool service_workers_enabled() const { return m_service_workers_enabled; }
+    void set_service_workers_enabled(bool);
     bool banking_window_hint() const { return m_banking_window_hint; }
     void set_banking_window_hint(bool);
     Vector<String> const& banking_window_hint_dismissed() const { return m_banking_window_hint_dismissed; }

@@ -1531,6 +1531,12 @@ Optional<URL::Origin> WindowOrWorkerGlobalScopeMixin::window_or_worker_global_sc
 }
 
 static bool s_experimental_interfaces_exposed = false;
+static bool s_service_workers_exposed = false;
+
+void WindowOrWorkerGlobalScopeMixin::set_service_workers_exposed(bool exposed)
+{
+    s_service_workers_exposed = exposed;
+}
 
 void WindowOrWorkerGlobalScopeMixin::set_experimental_interfaces_exposed(bool exposed)
 {
@@ -1548,6 +1554,8 @@ bool WindowOrWorkerGlobalScopeMixin::expose_experimental_interfaces()
 bool WindowOrWorkerGlobalScopeMixin::expose_experimental_interface(EnvironmentSettingsObject const& settings, StringView name)
 {
     if (s_experimental_interfaces_exposed)
+        return true;
+    if (s_service_workers_exposed && name.is_one_of("ServiceWorker"sv, "ServiceWorkerContainer"sv, "ServiceWorkerRegistration"sv, "Navigator.serviceWorker"sv, "WorkerNavigator.serviceWorker"sv))
         return true;
 
     // NB: A Window's interfaces are set up before it has a document to take the origin of.

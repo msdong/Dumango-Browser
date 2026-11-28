@@ -122,6 +122,7 @@ static constexpr auto CONFIG_VARIABLES_KEY = "configVariables"sv;
 static constexpr auto APPLIED_MIGRATIONS_KEY = "appliedMigrations"sv;
 static constexpr auto BANKING_SITES_KEY = "bankingSites"sv;
 static constexpr auto BANKING_WINDOW_HINT_KEY = "bankingWindowHint"sv;
+static constexpr auto SERVICE_WORKERS_KEY = "serviceWorkers"sv;
 static constexpr auto BANKING_WINDOW_HINT_DISMISSED_KEY = "bankingWindowHintDismissed"sv;
 static constexpr auto NEW_TAB_FAVORITES_KEY = "newTabFavorites"sv;
 static constexpr auto BLOCKED_REQUESTS_TOTAL_KEY = "blockedRequestsTotal"sv;
@@ -677,6 +678,7 @@ void Settings::load_from_json(JsonValue const& json_value)
         });
     }
     m_banking_window_hint = json.get_bool(BANKING_WINDOW_HINT_KEY).value_or(true);
+    m_service_workers_enabled = json.get_bool(SERVICE_WORKERS_KEY).value_or(false);
     if (auto domains = json.get_array(BANKING_WINDOW_HINT_DISMISSED_KEY); domains.has_value()) {
         domains->for_each([&](JsonValue const& domain) {
             if (domain.is_string() && !m_banking_window_hint_dismissed.contains_slow(domain.as_string()))
@@ -1144,6 +1146,7 @@ JsonValue Settings::serialize_json() const
         banking_sites.must_append(site);
     settings.set(BANKING_SITES_KEY, move(banking_sites));
     settings.set(BANKING_WINDOW_HINT_KEY, m_banking_window_hint);
+    settings.set(SERVICE_WORKERS_KEY, m_service_workers_enabled);
     JsonArray banking_window_hint_dismissed;
     for (auto const& domain : m_banking_window_hint_dismissed)
         banking_window_hint_dismissed.must_append(domain);
@@ -1283,6 +1286,12 @@ void Settings::add_banking_site(String site)
     if (site.is_empty() || m_banking_sites.contains_slow(site))
         return;
     m_banking_sites.append(move(site));
+    persist_settings();
+}
+
+void Settings::set_service_workers_enabled(bool enabled)
+{
+    m_service_workers_enabled = enabled;
     persist_settings();
 }
 

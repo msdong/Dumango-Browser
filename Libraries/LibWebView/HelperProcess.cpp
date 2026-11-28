@@ -368,6 +368,9 @@ ErrorOr<NonnullRefPtr<WebView::WebContentClient>> launch_web_content_process(Bro
         arguments.append("--enable-http-memory-cache"sv);
     if (web_content_options.expose_experimental_interfaces == WebView::ExposeExperimentalInterfaces::Yes)
         arguments.append("--expose-experimental-interfaces"sv);
+    // NB: The user turns service workers on in the settings; tests turn them on with the experimental interfaces.
+    if (web_content_options.is_test_mode == WebView::IsTestMode::No && WebView::Application::settings().service_workers_enabled())
+        arguments.append("--enable-service-workers"sv);
     if (web_content_options.expose_internals_object == WebView::ExposeInternalsObject::Yes)
         arguments.append("--expose-internals-object"sv);
     if (web_content_options.collect_garbage_on_every_allocation == WebView::CollectGarbageOnEveryAllocation::Yes)

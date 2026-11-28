@@ -5,6 +5,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Service workers as a preview in the settings
+- Einstellungen → Erweitert → "Service Worker (Vorschau)" lets pages use service workers without the command-line
+  switch for experimental interfaces, and exposes only them: ServiceWorker, ServiceWorkerContainer,
+  ServiceWorkerRegistration and navigator.serviceWorker. It is off by default and applies to tabs opened afterwards.
+  Version 2026.48.53.
+
 ### Page loads through the service worker
 - A navigation of a document goes through Handle Fetch: when the document that navigates (or that a reload or an
   address entered replaces) is of the same origin, its thread finds the registration whose scope the URL matches and
@@ -389,7 +395,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.52-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.53-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

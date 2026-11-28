@@ -1,3 +1,14 @@
+const serviceWorkersToggle = document.querySelector("#service-workers-toggle");
+
+serviceWorkersToggle.addEventListener("change", () => {
+    ladybird.sendMessage("setServiceWorkers", serviceWorkersToggle.checked);
+});
+
+document.addEventListener("WebUIMessage", event => {
+    if (event.detail.name === "loadSettings" && Object.hasOwn(event.detail.data, "serviceWorkers"))
+        serviceWorkersToggle.checked = event.detail.data.serviceWorkers === true;
+});
+
 const configFilter = document.querySelector("#config-filter");
 const configList = document.querySelector("#config-list");
 

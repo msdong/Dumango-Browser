@@ -82,7 +82,7 @@ Die Funktionen sind nach Bereichen gruppiert, jeder Bereich hat seine eigene dez
 > [!WARNING]
 > **In Arbeit**
 >
-> - **Service Worker (in Arbeit)**: Registrierte Service Worker laufen mit `install`, `activate` und `waitUntil`, steuern die Seiten in ihrem Bereich und beantworten deren Anfragen über `fetch`-Ereignisse. Der Cache Storage bleibt dauerhaft im Profil erhalten, für Seiten wie für Service Worker, mit Inhalt, Status und Kopfzeilen der Antworten; er lässt sich mit den Website-Daten löschen, private Fenster und das Banking-Fenster halten ihn nur im Speicher. Auch die Registrierungen bleiben im Profil: Nach einem Neustart steuert der Worker die Seiten seines Bereichs wieder und beantwortet ihre Anfragen. Auch Seitenaufrufe gehen über den Worker, sodass eine Web-App ihre Seiten offline aus ihrem Cache lädt, beim Neuladen und bei Links innerhalb der Website; den Inhalt einer Seite nimmt der Browser dabei nur von einem Prozess, der ausschließlich diese Website gezeigt hat, und nur wenn das Profil eine Registrierung dieser Website für die Adresse hat. Bis dahin ist die Schnittstelle nur mit `--expose-experimental-interfaces` sichtbar.
+> - **Service Worker (in Arbeit)**: Registrierte Service Worker laufen mit `install`, `activate` und `waitUntil`, steuern die Seiten in ihrem Bereich und beantworten deren Anfragen über `fetch`-Ereignisse. Der Cache Storage bleibt dauerhaft im Profil erhalten, für Seiten wie für Service Worker, mit Inhalt, Status und Kopfzeilen der Antworten; er lässt sich mit den Website-Daten löschen, private Fenster und das Banking-Fenster halten ihn nur im Speicher. Auch die Registrierungen bleiben im Profil: Nach einem Neustart steuert der Worker die Seiten seines Bereichs wieder und beantwortet ihre Anfragen. Auch Seitenaufrufe gehen über den Worker, sodass eine Web-App ihre Seiten offline aus ihrem Cache lädt, beim Neuladen und bei Links innerhalb der Website; den Inhalt einer Seite nimmt der Browser dabei nur von einem Prozess, der ausschließlich diese Website gezeigt hat, und nur wenn das Profil eine Registrierung dieser Website für die Adresse hat. Noch als Vorschau: Unter Einstellungen → Erweitert → „Service Worker (Vorschau)“ lassen sie sich einschalten, standardmäßig sind sie aus; die übrigen experimentellen Schnittstellen bleiben dabei verborgen.
 
 ### Sicherheit
 
@@ -163,7 +163,7 @@ Browser direkt.
 ```
 
 Das baut das Paket für dein System (RPM oder Debian) und installiert es mit `pkexec`, das nach deinem Passwort fragt.
-Das Paket heißt `dumango-browser-<Version>`, zum Beispiel `dumango-browser-2026.48.52-1.fc45.x86_64.rpm`, und ersetzt
+Das Paket heißt `dumango-browser-<Version>`, zum Beispiel `dumango-browser-2026.48.53-1.fc45.x86_64.rpm`, und ersetzt
 ein älteres `ladybird`-Paket von selbst. Die Versionsnummer (Jahr, Kalenderwoche, laufende Nummer) ist auf allen
 Plattformen dieselbe. Ohne `--install` liegt das Paket danach in `Build/packages` und lässt sich so installieren:
 
