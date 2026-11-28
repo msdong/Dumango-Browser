@@ -76,6 +76,7 @@
 #include <UI/Qt/StringUtils.h>
 #include <UI/Qt/Tab.h>
 #include <UI/Qt/Theme.h>
+#include <UI/Qt/UpdateDialog.h>
 #include <UI/Qt/VersionPage.h>
 #include <UI/Qt/WebContentView.h>
 #include <UI/Qt/WebUIPage.h>
@@ -2573,17 +2574,36 @@ void Application::display_error_dialog(StringView error_message) const
 void Application::display_update_check_result(WebView::UpdateCheckResult::Kind kind, Optional<String> const& version, WebView::InstallMethod install_method, WebView::UpdateCheckTrigger trigger)
 {
     static constexpr auto current_version = BROWSER_VERSION ""sv;
+    auto installed = qstring_from_ak_string(MUST(String::from_utf8(current_version)));
+    auto single_button = [](QString text) {
+        Vector<UpdateDialog::Button> buttons;
+        buttons.append({ move(text), true, {} });
+        return buttons;
+    };
 
     switch (kind) {
     case WebView::UpdateCheckResult::Kind::UpToDate:
-        create_message_box(QMessageBox::Information, MUST(String::formatted("Dumango Browser {} ist die neueste Version.", current_version)), active_window_if_any())->open();
+        UpdateDialog::show(active_window_if_any(), UpdateDialog::Kind::UpToDate, QStringLiteral("Alles auf dem neuesten Stand"),
+            QStringLiteral("Du verwendest die aktuelle Version von Dumango Browser."), QStringLiteral("Version %1").arg(installed),
+            single_button(QStringLiteral("Fertig")));
         return;
     case WebView::UpdateCheckResult::Kind::DevelopmentBuild:
-        create_message_box(QMessageBox::Information, "Entwicklungsversionen von Dumango Browser suchen nicht nach Updates."sv, active_window_if_any())->open();
+        UpdateDialog::show(active_window_if_any(), UpdateDialog::Kind::Information, QStringLiteral("Entwicklungsversion"),
+            QStringLiteral("Entwicklungsversionen von Dumango Browser suchen nicht nach Updates."), QStringLiteral("Version %1").arg(installed),
+            single_button(QStringLiteral("Fertig")));
         return;
-    case WebView::UpdateCheckResult::Kind::Failed:
-        display_error_dialog("Dumango Browser konnte nicht nach Updates suchen. Prüfe deine Internetverbindung und versuche es erneut."sv);
+    case WebView::UpdateCheckResult::Kind::Failed: {
+        Vector<UpdateDialog::Button> retry;
+        retry.append({ QStringLiteral("Schließen"), false, {} });
+        retry.append({ QStringLiteral("Erneut versuchen"), true, [] {
+                          if (auto* hub = HubConnection::the_if_connected())
+                              hub->async_check_for_updates(WebView::UpdateCheckTrigger::UserInitiated);
+                      } });
+        UpdateDialog::show(active_window_if_any(), UpdateDialog::Kind::Failed, QStringLiteral("Suche nach Updates fehlgeschlagen"),
+            QStringLiteral("Dumango Browser konnte den Update-Server nicht erreichen. Prüfe deine Internetverbindung und versuche es erneut."), {},
+            move(retry));
         return;
+    }
     case WebView::UpdateCheckResult::Kind::UpdateAvailable:
         break;
     }
@@ -2598,29 +2618,27 @@ void Application::display_update_check_result(WebView::UpdateCheckResult::Kind k
         return;
     }
 
-    // A later automatic check finds the update again, but one that the user asked for answers now, in a new window if
-    // no window is open. On macOS, the menu bar outlives the last window.
+    // A later automatic check finds the update again, but one that the user asked for answers now, in a dialog. An
+    // automatic one shows a card in the window, which does not interrupt.
     auto* window = active_window_if_any();
     if (!window && trigger == WebView::UpdateCheckTrigger::Automatic)
         return;
-    if (!window)
-        window = &new_window({ Application::settings().new_tab_page_url() }, configuration_for_new_window());
 
-    Vector<PageCard::Button> buttons;
+    Vector<UpdateDialog::Button> choices;
     // A version skipped for the debug action would also be skipped when it is offered for real.
-    buttons.append({ "Skip", PageCard::ButtonRole::Secondary, [version = *version, trigger] {
+    choices.append({ QStringLiteral("Überspringen"), false, [version = *version, trigger] {
                         if (trigger != WebView::UpdateCheckTrigger::Debug)
                             HubConnection::the().async_skip_update_version(version);
                     } });
 
-    auto text = qformatted("Du hast Dumango Browser {}.", current_version);
+    auto text = QStringLiteral("Eine neue Version von Dumango Browser steht bereit.");
     if (first_is_one_of(install_method, WebView::InstallMethod::DEB, WebView::InstallMethod::RPM, WebView::InstallMethod::Flatpak)) {
-        text = qformatted("Du hast Dumango Browser {}. Aktualisiere es mit der Softwareverwaltung deines Systems.", current_version);
-        buttons.append({ "Später erinnern", PageCard::ButtonRole::Primary, {} });
+        text = QStringLiteral("Eine neue Version steht bereit. Aktualisiere Dumango Browser mit der Softwareverwaltung deines Systems.");
+        choices.append({ QStringLiteral("Später erinnern"), true, {} });
 #    if defined(LADYBIRD_HAS_SPARKLE)
     } else if (install_method == WebView::InstallMethod::MacOSApp) {
-        buttons.append({ "Später erinnern", PageCard::ButtonRole::Secondary, {} });
-        buttons.append({ "Update installieren", PageCard::ButtonRole::Primary, [trigger] {
+        choices.append({ QStringLiteral("Später erinnern"), false, {} });
+        choices.append({ QStringLiteral("Update installieren"), true, [trigger] {
                             auto* software_updater = Application::the().software_updater();
                             if (!software_updater)
                                 return;
@@ -2631,13 +2649,22 @@ void Application::display_update_check_result(WebView::UpdateCheckResult::Kind k
                         } });
 #    endif
     } else {
-        buttons.append({ "Später erinnern", PageCard::ButtonRole::Secondary, {} });
-        buttons.append({ "Version ansehen", PageCard::ButtonRole::Primary, [url = WebView::release_page_url(*version)] {
+        choices.append({ QStringLiteral("Später erinnern"), false, {} });
+        choices.append({ QStringLiteral("Version ansehen"), true, [url = WebView::release_page_url(*version)] {
                             if (auto release_page = URL::Parser::basic_parse(url); release_page.has_value())
                                 Application::the().open_url_in_new_tab(*release_page, Web::HTML::ActivateTab::Yes, {}, WebView::IsPrivate::No);
                         } });
     }
 
+    auto versions = QStringLiteral("%1  →  %2").arg(installed, qstring_from_ak_string(*version));
+    if (trigger != WebView::UpdateCheckTrigger::Automatic) {
+        UpdateDialog::show(window, UpdateDialog::Kind::UpdateAvailable, QStringLiteral("Update verfügbar"), text, versions, move(choices));
+        return;
+    }
+
+    Vector<PageCard::Button> buttons;
+    for (auto& choice : choices)
+        buttons.append({ choice.text, choice.primary ? PageCard::ButtonRole::Primary : PageCard::ButtonRole::Secondary, move(choice.on_click) });
     window->show_page_card(BrowserWindow::PageCardSlot::Update, QStringLiteral("Dumango Browser %1 ist verfügbar").arg(qstring_from_ak_string(*version)), text, move(buttons));
 }
 #endif
@@ -2687,7 +2714,7 @@ void Application::offer_restart_after_update()
 
     Vector<PageCard::Button> buttons;
     buttons.append({ "Jetzt nicht", PageCard::ButtonRole::Secondary, {} });
-    buttons.append({ "Restart", PageCard::ButtonRole::Primary, [] { Application::the().restart(); } });
+    buttons.append({ "Neu starten", PageCard::ButtonRole::Primary, [] { Application::the().restart(); } });
     // A temporary profile is gone once Ladybird quits, and its windows and tabs with it. A session that could not be
     // saved, as when its database would not open, is gone as well.
     auto reopens = !m_profile_is_temporary && m_session_store && m_session_store->is_persistent();

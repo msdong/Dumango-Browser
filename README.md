@@ -55,6 +55,7 @@ Die Funktionen sind nach Bereichen gruppiert, jeder Bereich hat seine eigene dez
 > - **Profile**: Einstellungen → Profile legt eigene Profile mit Name und Farbe an, öffnet, bearbeitet und löscht sie. Gelöschte Profile landen im Papierkorb und lassen sich wiederherstellen.
 > - **Einheitliche Schrift**: Menüs, Auswahllisten, Dialoge, Popups und die Seiten des Browsers schreiben alle in derselben Größe.
 > - **Deutsche Oberfläche**: Menüs, Dialoge, Einstellungen und alle internen Seiten auf Deutsch.
+> - **Update-Dialog**: „Nach Updates suchen“ antwortet in einem modernen Dialog mit dezent farbigem Symbol: grüner Haken, wenn alles aktuell ist, blauer Pfeil mit alter und neuer Version, wenn ein Update bereitsteht, und ein roter Hinweis mit „Erneut versuchen“, wenn die Suche fehlschlug.
 > - **Geordnete Einstellungen**: Die Kategorien folgen einer festen Reihenfolge von Allgemein über Datenschutz, Passwörter und Banking bis Erweitert und Über; die Einstellungen öffnen bei Allgemein.
 > - **Zeitzone**: Unter Einstellungen → Allgemein → Region lässt sich die Zeitzone wählen, in der Websites und die Seiten des Browsers Uhrzeiten anzeigen. Standard ist Europa/Berlin, auf Wunsch die Zeitzone des Systems.
 > - **Tabgruppen**: Tabs in benannte, farbige Gruppen zusammenfassen, per Klick auf den Gruppennamen ein- und ausklappen, waagerecht wie senkrecht. Gruppen werden mit der Sitzung gespeichert und nach dem Neustart wiederhergestellt.
@@ -159,7 +160,7 @@ Browser direkt.
 ```
 
 Das baut das Paket für dein System (RPM oder Debian) und installiert es mit `pkexec`, das nach deinem Passwort fragt.
-Das Paket heißt `dumango-browser-<Version>`, zum Beispiel `dumango-browser-2026.48.42-1.fc45.x86_64.rpm`, und ersetzt
+Das Paket heißt `dumango-browser-<Version>`, zum Beispiel `dumango-browser-2026.48.43-1.fc45.x86_64.rpm`, und ersetzt
 ein älteres `ladybird`-Paket von selbst. Die Versionsnummer (Jahr, Kalenderwoche, laufende Nummer) ist auf allen
 Plattformen dieselbe. Ohne `--install` liegt das Paket danach in `Build/packages` und lässt sich so installieren:
 

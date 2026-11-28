@@ -5,6 +5,13 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### A modern answer to "Nach Updates suchen"
+- Checking for updates answers in a dialog of its own with a softly colored round symbol: a green check when the
+  browser is up to date, a blue download arrow and the step from the installed to the new version when an update is
+  ready, and a red mark with "Erneut versuchen" when the check failed. An automatic check still shows its quiet card in
+  the window. The last English buttons of the update notices are German now ("Überspringen", "Neu starten").
+  Version 2026.48.43.
+
 ### Site menu heading on one line
 - The state of the connection at the top of the site menu stays on one line instead of breaking short text: it reads
   "Verschlüsselt · Zertifikat akzeptiert" for a certificate the user accepted and "Unverschlüsselt · von dir vertraut"
@@ -315,7 +322,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.42-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.43-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.
