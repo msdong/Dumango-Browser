@@ -31,49 +31,72 @@ Dumango Browser ist **vollständig Open Source**. Der gesamte Quellcode, alle Re
 
 ### Neue Funktionen
 
-- **Schutz vor Phishing und Schadsoftware**: Bekannte Phishing- und Schadsoftware-Adressen (Phishing.Database, OpenPhish, URLhaus) werden vor dem Laden geblockt, mit einer deutlichen Warnseite. Die Prüfung läuft lokal; optional prüft Google Safe Browsing mit eigenem API-Schlüssel zusätzlich, wobei nur 4-Byte-Hash-Präfixe übertragen werden. „Als Phishing melden“ im Website-Menü sperrt eine Seite sofort und kann sie bei Phishing.Database, Netcraft oder Google melden.
-- **Einheitliche Schrift**: Menüs, Auswahllisten, Dialoge, Popups und die Seiten des Browsers schreiben alle in derselben Größe.
-- **Daten übernehmen**: Beim ersten Start und in den Einstellungen übernimmt der Browser Lesezeichen und Verlauf aus Firefox, Chrome, Brave und Opera, auch aus Flatpak- und Snap-Installationen, und Passwörter aus deren CSV-Exportdatei.
-- **Passwortmanager**: Nach dem Anmelden fragt der Browser an der Adressleiste, ob er das Passwort speichern soll, auch bei Seiten, die per Skript anmelden; der Benutzername lässt sich dabei korrigieren. Beim nächsten Besuch füllt er die gespeicherte Anmeldung für genau diese Website selbst aus. Die Passwörter liegen verschlüsselt im Profil, ihr Schlüssel im Schlüsselbund des Systems. Ein optionales Master-Passwort (Argon2id) schützt Passwörter und Passkeys zusätzlich, auch ohne Schlüsselbund; nach 15 Minuten ohne Nutzung sperren sie sich wieder. Unter Einstellungen → Datenschutz lassen sich alle Anmeldungen durchsuchen, ansehen, kopieren und löschen.
-- **Passkeys**: Websites können mit `navigator.credentials` Passkeys anlegen und sich damit ohne Passwort anmelden. Der Browser fragt vorher nach und zeigt dabei die Herkunft, die er selbst geprüft hat. Verlangt eine Website eine Bestätigung der Identität, fragt das System nach dem Passwort des Benutzerkontos oder dem Fingerabdruck (polkit). Die Passkeys liegen verschlüsselt im Profil, der Schlüssel dazu im Schlüsselbund des Systems (Secret Service unter Linux, DPAPI unter Windows). Unter Einstellungen → Datenschutz lassen sich alle Passkeys ansehen und löschen.
-- **Service Worker (in Arbeit)**: Registrierte Service Worker laufen mit `install`, `activate` und `waitUntil`, steuern die Seiten in ihrem Bereich und beantworten deren Anfragen über `fetch`-Ereignisse. Seitenaufrufe über den Worker, ein dauerhafter Cache Storage für Offline-Web-Apps und das Speichern im Profil folgen in der nächsten Stufe. Bis dahin ist die Schnittstelle nur mit `--expose-experimental-interfaces` sichtbar.
-- **Leseansicht**: Artikel in ruhiger Typografie, mit Hell-, Sepia- und Dunkelmodus, sieben Schriftgrößen und Lesezeit. Aufruf über das Symbol in der Adressleiste oder <kbd>Strg</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd>. Skripte und Styles der Seite werden nie übernommen.
-- **Leseliste**: „Zur Leseliste“ in der Leseansicht speichert den Artikeltext im Profil, sodass er sich später auch ohne Internetverbindung lesen lässt. `about:readinglist` (Menü Verlauf → Leseliste anzeigen) listet alle Artikel mit Suche, Filter ungelesen/gelesen und Entfernen.
-- **Zurück ohne Wartezeit**: Ein Zurück/Vorwärts-Cache hält die drei zuletzt verlassenen Seiten einer Website bis zu zehn Minuten eingefroren im Speicher. Beim Zurück- oder Vorwärtsgehen erscheinen sie sofort und genau so, wie sie verlassen wurden. Seiten mit Frames, unload-Handlern, offenen Verbindungen oder „no-store“ sowie private Fenster bleiben außen vor.
-- **Linkziel als Karte**: Fährt die Maus über einen Link, zeigt eine kleine, abgerundete Karte unten am Rand der Seite, wohin er führt, mit hervorgehobener Domain.
-- **Banking-Fenster**: Menü → „Banking-Fenster öffnen“ startet ein eigenes, abgeschottetes Profil für Onlinebanking, erkennbar am grünen Fensterrahmen und am grünen Abzeichen „Banking“ in der Adressleiste: nur HTTPS, keine Zertifikatsausnahmen, keine Berechtigungen, keine externen Apps, nur Dokumente wie Kontoauszüge als Download, kein Verlauf und kein Cache, Sitzungsdaten werden beim Schließen gelöscht, kein Fernsteuern, Zugangsdaten nur mit Master-Passwort, jede Website in einem eigenen, abgeschotteten Prozess. Unter Windows gibt es das Banking-Fenster erst, wenn die Renderer dort eine Sandbox haben. Deine Banken bestätigst du genau mit ihrer Adresse („Als Bank speichern“); jede andere Seite wird dort deutlich markiert, und Links zu anderen Websites öffnen sich im normalen Fenster.
-- **Profile**: Einstellungen → Profile legt eigene Profile mit Name und Farbe an, öffnet, bearbeitet und löscht sie. Gelöschte Profile landen im Papierkorb und lassen sich wiederherstellen.
-- **Neuer Tab**: Farbverlauf, große Uhr, eigene Favoriten-Kacheln, Suchfeld der gewählten Suchmaschine und Statistiken des Inhaltsblockers. Über das Zahnrad lassen sich die Bereiche ein- und ausblenden.
-- **Nur HTTPS verwenden**: Standardmäßig an. Lädt Websites immer verschlüsselt. Fehlt HTTPS, fragt Dumango Browser nach, bevor eine Seite unverschlüsselt geladen wird. Einem nicht passenden Zertifikat lässt sich nur für Geräte im lokalen Netz und Entwicklungsserver vertrauen, nie für öffentliche Websites.
-- **Besserer Inhaltsblocker**: Blockierte Werbe-Einbettungen hinterlassen keine leeren Flächen mehr, ein Zähler in der Adressleiste zeigt blockierte Anfragen. Das Website-Menü listet pro Tab, was blockiert wurde (Host, Art, Anzahl); einzelne Hosts lassen sich dort für diese Website erlauben und wieder blockieren. Ausnahmen für ganze Websites lassen sich von Hand eintragen. Regeländerungen gestalten nur die Dokumente neu, bei denen sich wirklich etwas ändert.
-- **Website-Daten verwalten**: Einstellungen → Datenschutz → „Website-Daten verwalten“ zeigt für jede Website, wie viele Cookies und wie viel Speicher sie belegt, mit Suche. Cookies, lokaler Speicher und Cache Storage lassen sich pro Website oder für alle angezeigten löschen, auch direkt aus dem Website-Menü (inklusive Subdomains). Cookies werden über einen Index nach Domain gefunden statt alle durchzugehen. Sitzungscookies enden mit dem Browser, außer er stellt die letzte Sitzung wieder her.
-- **Modernes Lesezeichen-Menü**: Durchsuchbare Baumansicht mit Favicons und aufklappbaren Ordnern statt verschachtelter Untermenüs.
-- **Tabgruppen**: Tabs in benannte, farbige Gruppen zusammenfassen, per Klick auf den Gruppennamen ein- und ausklappen, waagerecht wie senkrecht. Gruppen werden mit der Sitzung gespeichert und nach dem Neustart wiederhergestellt.
-- **Doppelte Lesezeichen**: Findet Lesezeichen, die zur selben Seite führen, zeigt vor dem Zusammenführen, welche bleiben und welche entfernt werden, und übernimmt fehlende Titel. Ordner lassen sich in der Lesezeichenverwaltung per Drag-and-drop verschieben.
-- **Zuletzt geschlossen**: Die zehn zuletzt geschlossenen Tabs und Fenster direkt im Verlauf-Menü.
-- **Zertifikate im Heimnetz**: Gültige Zertifikate, die auf einen anderen Namen lauten (etwa ein NAS über seine lokale IP), lassen sich gezielt vertrauen – bis zum Beenden oder dauerhaft.
-- **Verbindungssicherheit**: Das Website-Menü zeigt, wie sicher die Verbindung ist, und zeigt die Zertifikatsdetails kompakt direkt im Menü, mit farbigem Status, Restlaufzeit und SHA-256-Fingerabdruck. Unverschlüsselte Geräte im Heimnetz lassen sich dauerhaft als vertrauenswürdig markieren, dann entfällt die Warnung „Nicht sicher“.
-- **Deutsche Oberfläche**: Menüs, Dialoge, Einstellungen und alle internen Seiten auf Deutsch.
-- **Fehler melden auf Codeberg**: Das Feedback-Menü öffnet ein vorausgefülltes Issue in diesem Repository.
-- **Eigene Update-Prüfung**: Neue Versionen werden über die Release-Liste dieses Repositorys gefunden.
+Die Funktionen sind nach Bereichen gruppiert, jeder Bereich hat seine eigene dezente Farbe.
+
+> [!IMPORTANT]
+> **Sicherheit und Datenschutz**
+>
+> - **Banking-Fenster**: Menü → „Banking-Fenster öffnen“ startet ein eigenes, abgeschottetes Profil für Onlinebanking, erkennbar am grünen Fensterrahmen und am grünen Abzeichen „Banking“ in der Adressleiste: nur HTTPS, keine Zertifikatsausnahmen, keine Berechtigungen, keine externen Apps, nur Dokumente wie Kontoauszüge als Download, kein Verlauf und kein Cache, Sitzungsdaten werden beim Schließen gelöscht, kein Fernsteuern, Zugangsdaten nur mit Master-Passwort, jede Website in einem eigenen, abgeschotteten Prozess. Unter Windows gibt es das Banking-Fenster erst, wenn die Renderer dort eine Sandbox haben. Deine Banken bestätigst du genau mit ihrer Adresse („Als Bank speichern“); jede andere Seite wird dort deutlich markiert, und Links zu anderen Websites öffnen sich im normalen Fenster.
+> - **Nur HTTPS verwenden**: Standardmäßig an. Lädt Websites immer verschlüsselt. Fehlt HTTPS, fragt Dumango Browser nach, bevor eine Seite unverschlüsselt geladen wird. Einem nicht passenden Zertifikat lässt sich nur für Geräte im lokalen Netz und Entwicklungsserver vertrauen, nie für öffentliche Websites.
+> - **Schutz vor Phishing und Schadsoftware**: Bekannte Phishing- und Schadsoftware-Adressen (Phishing.Database, OpenPhish, URLhaus) werden vor dem Laden geblockt, mit einer deutlichen Warnseite. Die Prüfung läuft lokal; optional prüft Google Safe Browsing mit eigenem API-Schlüssel zusätzlich, wobei nur 4-Byte-Hash-Präfixe übertragen werden. „Als Phishing melden“ im Website-Menü sperrt eine Seite sofort und kann sie bei Phishing.Database, Netcraft oder Google melden.
+> - **Passwortmanager**: Nach dem Anmelden fragt der Browser an der Adressleiste, ob er das Passwort speichern soll, auch bei Seiten, die per Skript anmelden; der Benutzername lässt sich dabei korrigieren. Beim nächsten Besuch füllt er die gespeicherte Anmeldung für genau diese Website selbst aus. Die Passwörter liegen verschlüsselt im Profil, ihr Schlüssel im Schlüsselbund des Systems. Ein optionales Master-Passwort (Argon2id) schützt Passwörter und Passkeys zusätzlich, auch ohne Schlüsselbund; nach 15 Minuten ohne Nutzung sperren sie sich wieder. Unter Einstellungen → Datenschutz lassen sich alle Anmeldungen durchsuchen, ansehen, kopieren und löschen.
+> - **Passkeys**: Websites können mit `navigator.credentials` Passkeys anlegen und sich damit ohne Passwort anmelden. Der Browser fragt vorher nach und zeigt dabei die Herkunft, die er selbst geprüft hat. Verlangt eine Website eine Bestätigung der Identität, fragt das System nach dem Passwort des Benutzerkontos oder dem Fingerabdruck (polkit). Die Passkeys liegen verschlüsselt im Profil, der Schlüssel dazu im Schlüsselbund des Systems (Secret Service unter Linux, DPAPI unter Windows). Unter Einstellungen → Datenschutz lassen sich alle Passkeys ansehen und löschen.
+> - **Besserer Inhaltsblocker**: Blockierte Werbe-Einbettungen hinterlassen keine leeren Flächen mehr, ein Zähler in der Adressleiste zeigt blockierte Anfragen. Das Website-Menü listet pro Tab, was blockiert wurde (Host, Art, Anzahl); einzelne Hosts lassen sich dort für diese Website erlauben und wieder blockieren. Ausnahmen für ganze Websites lassen sich von Hand eintragen. Regeländerungen gestalten nur die Dokumente neu, bei denen sich wirklich etwas ändert.
+> - **Website-Daten verwalten**: Einstellungen → Datenschutz → „Website-Daten verwalten“ zeigt für jede Website, wie viele Cookies und wie viel Speicher sie belegt, mit Suche. Cookies, lokaler Speicher und Cache Storage lassen sich pro Website oder für alle angezeigten löschen, auch direkt aus dem Website-Menü (inklusive Subdomains). Cookies werden über einen Index nach Domain gefunden statt alle durchzugehen. Sitzungscookies enden mit dem Browser, außer er stellt die letzte Sitzung wieder her.
+> - **Verbindungssicherheit**: Das Website-Menü zeigt, wie sicher die Verbindung ist, und zeigt die Zertifikatsdetails kompakt direkt im Menü, mit farbigem Status, Restlaufzeit und SHA-256-Fingerabdruck. Unverschlüsselte Geräte im Heimnetz lassen sich dauerhaft als vertrauenswürdig markieren, dann entfällt die Warnung „Nicht sicher“.
+> - **Zertifikate im Heimnetz**: Gültige Zertifikate, die auf einen anderen Namen lauten (etwa ein NAS über seine lokale IP), lassen sich gezielt vertrauen – bis zum Beenden oder dauerhaft.
+
+> [!TIP]
+> **Oberfläche und Bedienung**
+>
+> - **Neuer Tab**: Farbverlauf, große Uhr, eigene Favoriten-Kacheln, Suchfeld der gewählten Suchmaschine und Statistiken des Inhaltsblockers. Über das Zahnrad lassen sich die Bereiche ein- und ausblenden.
+> - **Linkziel als Karte**: Fährt die Maus über einen Link, zeigt eine kleine, abgerundete Karte unten am Rand der Seite, wohin er führt, mit hervorgehobener Domain.
+> - **Profile**: Einstellungen → Profile legt eigene Profile mit Name und Farbe an, öffnet, bearbeitet und löscht sie. Gelöschte Profile landen im Papierkorb und lassen sich wiederherstellen.
+> - **Einheitliche Schrift**: Menüs, Auswahllisten, Dialoge, Popups und die Seiten des Browsers schreiben alle in derselben Größe.
+> - **Deutsche Oberfläche**: Menüs, Dialoge, Einstellungen und alle internen Seiten auf Deutsch.
+> - **Tabgruppen**: Tabs in benannte, farbige Gruppen zusammenfassen, per Klick auf den Gruppennamen ein- und ausklappen, waagerecht wie senkrecht. Gruppen werden mit der Sitzung gespeichert und nach dem Neustart wiederhergestellt.
+> - **Zuletzt geschlossen**: Die zehn zuletzt geschlossenen Tabs und Fenster direkt im Verlauf-Menü.
+> - **Daten übernehmen**: Beim ersten Start und in den Einstellungen übernimmt der Browser Lesezeichen und Verlauf aus Firefox, Chrome, Brave und Opera, auch aus Flatpak- und Snap-Installationen, und Passwörter aus deren CSV-Exportdatei.
+
+> [!NOTE]
+> **Lesen und Lesezeichen**
+>
+> - **Leseansicht**: Artikel in ruhiger Typografie, mit Hell-, Sepia- und Dunkelmodus, sieben Schriftgrößen und Lesezeit. Aufruf über das Symbol in der Adressleiste oder <kbd>Strg</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd>. Skripte und Styles der Seite werden nie übernommen.
+> - **Leseliste**: „Zur Leseliste“ in der Leseansicht speichert den Artikeltext im Profil, sodass er sich später auch ohne Internetverbindung lesen lässt. `about:readinglist` (Menü Verlauf → Leseliste anzeigen) listet alle Artikel mit Suche, Filter ungelesen/gelesen und Entfernen.
+> - **Modernes Lesezeichen-Menü**: Durchsuchbare Baumansicht mit Favicons und aufklappbaren Ordnern statt verschachtelter Untermenüs.
+> - **Doppelte Lesezeichen**: Findet Lesezeichen, die zur selben Seite führen, zeigt vor dem Zusammenführen, welche bleiben und welche entfernt werden, und übernimmt fehlende Titel. Ordner lassen sich in der Lesezeichenverwaltung per Drag-and-drop verschieben.
+> - **Zurück ohne Wartezeit**: Ein Zurück/Vorwärts-Cache hält die drei zuletzt verlassenen Seiten einer Website bis zu zehn Minuten eingefroren im Speicher. Beim Zurück- oder Vorwärtsgehen erscheinen sie sofort und genau so, wie sie verlassen wurden. Seiten mit Frames, unload-Handlern, offenen Verbindungen oder „no-store“ sowie private Fenster bleiben außen vor.
+
+> [!NOTE]
+> **Projekt und Updates**
+>
+> - **Fehler melden auf Codeberg**: Das Feedback-Menü öffnet ein vorausgefülltes Issue in diesem Repository.
+> - **Eigene Update-Prüfung**: Neue Versionen werden über die Release-Liste dieses Repositorys gefunden.
+
+> [!WARNING]
+> **In Arbeit**
+>
+> - **Service Worker (in Arbeit)**: Registrierte Service Worker laufen mit `install`, `activate` und `waitUntil`, steuern die Seiten in ihrem Bereich und beantworten deren Anfragen über `fetch`-Ereignisse. Seitenaufrufe über den Worker, ein dauerhafter Cache Storage für Offline-Web-Apps und das Speichern im Profil folgen in der nächsten Stufe. Bis dahin ist die Schnittstelle nur mit `--expose-experimental-interfaces` sichtbar.
 
 ### Sicherheit
 
-- **Sandbox-Ausbruch behoben:** Ein per Sandbox ohne Skripte eingebettetes Dokument konnte über einen `javascript:`-Link in einem Popup doch Skript ausführen. Dumango Browser beachtet jetzt die Sandbox des Auslösers.
-- **`--disable-sandbox` nur in Entwickler-Builds:** Release-Builds lassen sich nicht mehr ohne Prozess-Sandbox starten.
-- Zusätzliche Sandbox-Tests aus der Web Platform Test Suite.
+> [!IMPORTANT]
+> - **Sandbox-Ausbruch behoben:** Ein per Sandbox ohne Skripte eingebettetes Dokument konnte über einen `javascript:`-Link in einem Popup doch Skript ausführen. Dumango Browser beachtet jetzt die Sandbox des Auslösers.
+> - **`--disable-sandbox` nur in Entwickler-Builds:** Release-Builds lassen sich nicht mehr ohne Prozess-Sandbox starten.
+> - Zusätzliche Sandbox-Tests aus der Web Platform Test Suite.
 
 ### Fehlerbehebungen
 
-- Statische Position fest positionierter Elemente nach dem Verschieben eines Vorfahren korrigiert.
-- `Accept-Encoding` in der üblichen Browser-Reihenfolge, damit keine fehlerhaften Server-Caches greifen.
-- `Cache.matchAll()` lehnt Promises korrekt in einer Task ab.
-- Lesezeichen-Import und -Export als HTML repariert.
-- Schnelleres Schließen von Fenstern mit vielen wiederhergestellten Tabs.
-- Absturz beim Verlassen des Vollbildmodus auf Seiten mit Inhalten anderer Websites behoben.
-- Screenreader Orca 51 (Fedora 45) wird vollständig unterstützt: Strukturnavigation und Vorlesen funktionieren wieder, auch Linktexte in Absätzen.
-- Der Werbeblocker blendet responsive Bilder (`<picture>`) nicht mehr fälschlich aus.
-- Strg+Klick im Lesezeichenmenü öffnet im Hintergrund-Tab; das Lesezeichenmenü öffnet auch bei großen Sammlungen schnell.
+> [!NOTE]
+> - Statische Position fest positionierter Elemente nach dem Verschieben eines Vorfahren korrigiert.
+> - `Accept-Encoding` in der üblichen Browser-Reihenfolge, damit keine fehlerhaften Server-Caches greifen.
+> - `Cache.matchAll()` lehnt Promises korrekt in einer Task ab.
+> - Lesezeichen-Import und -Export als HTML repariert.
+> - Schnelleres Schließen von Fenstern mit vielen wiederhergestellten Tabs.
+> - Absturz beim Verlassen des Vollbildmodus auf Seiten mit Inhalten anderer Websites behoben.
+> - Screenreader Orca 51 (Fedora 45) wird vollständig unterstützt: Strukturnavigation und Vorlesen funktionieren wieder, auch Linktexte in Absätzen.
+> - Der Werbeblocker blendet responsive Bilder (`<picture>`) nicht mehr fälschlich aus.
+> - Strg+Klick im Lesezeichenmenü öffnet im Hintergrund-Tab; das Lesezeichenmenü öffnet auch bei großen Sammlungen schnell.
 
 Alle Änderungen im Detail stehen im [CHANGELOG](CHANGELOG.md).
 

@@ -5,6 +5,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### A calmer README
+- The improvements over Ladybird in the README are grouped by area, each in a quietly colored box: security and
+  privacy, interface and handling, reading and bookmarks, the project, and what is still in the works; the security
+  fixes and the bug fixes have boxes of their own.
+
 ### A calmer bookmark card
 - The card of the star in the address bar opens with a star on a tile in the accent, what happened and the site the
   bookmark is for. The folder list opens as a rounded list with the accent on the chosen folder and a hover state on
