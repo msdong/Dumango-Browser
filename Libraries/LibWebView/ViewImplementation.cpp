@@ -2173,7 +2173,7 @@ static void send_force_dark(WebContentPage const& page)
 static void send_site_content_settings(WebContentPage const& page)
 {
     auto const& settings = Application::settings().content_settings();
-    page.async_set_site_content_settings(settings.javascript_per_host, settings.pop_ups_per_host);
+    page.async_set_site_content_settings(settings.javascript_per_host, settings.cookies_per_host, settings.pop_ups_per_host);
 }
 
 void ViewImplementation::send_preferences_to_page(WebContentPage& page)

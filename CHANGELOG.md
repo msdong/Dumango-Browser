@@ -5,6 +5,15 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Service workers for every website
+- Service workers are on for every website, as in other browsers, so web apps work offline and load faster on a return
+  visit. They are off once more under Erweitert, and the choice sticks; having them off from the time they were a
+  preview counts as no choice.
+- As other browsers do, private windows and the banking window keep none, a frame embedded by another site registers
+  none, and a site whose cookies are blocked neither registers one nor is answered by one it registered before.
+- Checked on twelve large websites, among them YouTube, WhatsApp Web, Element, Excalidraw, Squoosh, GitHub, Wikipedia,
+  Spiegel and Tagesschau: all load, and a web app opened again is answered by its service worker. Version 2026.48.65.
+
 ### A modern dialog for reporting phishing
 - Reporting a site as phishing asks in the same style as the other dialogs: a softly tinted shield with an exclamation
   mark, the site's address as a chip, the public report services in a rounded choice and the colored button
@@ -470,7 +479,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.64-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.65-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

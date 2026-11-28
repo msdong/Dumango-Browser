@@ -3594,10 +3594,10 @@ void ConnectionFromClient::set_content_blockers(Core::AnonymousBuffer patterns_b
         m_page_host->update_content_blocker_style_sheets();
 }
 
-void ConnectionFromClient::set_site_content_settings(Web::PageId page_id, HashMap<String, bool> javascript_per_host, HashMap<String, bool> pop_ups_per_host)
+void ConnectionFromClient::set_site_content_settings(Web::PageId page_id, HashMap<String, bool> javascript_per_host, HashMap<String, bool> cookies_per_host, HashMap<String, bool> pop_ups_per_host)
 {
     if (auto page = this->page(page_id); page.has_value())
-        page->page().set_site_content_settings(move(javascript_per_host), move(pop_ups_per_host));
+        page->page().set_site_content_settings(move(javascript_per_host), move(cookies_per_host), move(pop_ups_per_host));
 }
 
 void ConnectionFromClient::set_force_dark_settings(Web::PageId page_id, bool enabled, HashMap<String, bool> per_host)

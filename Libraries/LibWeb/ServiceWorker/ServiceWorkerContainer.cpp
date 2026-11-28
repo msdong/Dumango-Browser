@@ -8,6 +8,7 @@
 #include <AK/NeverDestroyed.h>
 #include <LibGC/Heap.h>
 #include <LibJS/Runtime/Array.h>
+#include <LibJS/Runtime/Object.h>
 #include <LibJS/Runtime/Realm.h>
 #include <LibWeb/Bindings/Wrappable.h>
 #include <LibWeb/Bindings/WrapperWorld.h>
@@ -15,6 +16,8 @@
 #include <LibWeb/HTML/EventLoop/EventLoop.h>
 #include <LibWeb/HTML/EventNames.h>
 #include <LibWeb/HTML/Scripting/TemporaryExecutionContext.h>
+#include <LibWeb/DOM/Document.h>
+#include <LibWeb/Page/Page.h>
 #include <LibWeb/Platform/EventLoopPlugin.h>
 #include <LibWeb/ServiceWorker/Job.h>
 #include <LibWeb/ServiceWorker/Registration.h>
@@ -347,6 +350,17 @@ void ServiceWorkerContainer::start_register(JS::Realm& realm, Optional<URL::URL>
     //    reject promise with a TypeError and abort these steps.
     if (any_of(scope_url->path_segments(), is_invalid_path_segment)) {
         WebIDL::reject_promise(promise, JS::TypeError::create(realm, "scopeURL path must not contain '%2f' or '%5c'"_utf16));
+        return;
+    }
+
+    // AD-HOC: As in other browsers, a frame embedded by another site registers no service worker, and neither does a
+    //         site the user keeps from storing cookies.
+    if (client.top_level_origin.has_value() && !client.top_level_origin->is_same_site(client.origin())) {
+        WebIDL::reject_promise(promise, WebIDL::SecurityError::create(realm, "Service workers are not available in third-party frames"_utf16));
+        return;
+    }
+    if (auto document = client.responsible_document(); document && !document->page().are_cookies_allowed_for(client.creation_url)) {
+        WebIDL::reject_promise(promise, WebIDL::SecurityError::create(realm, "Service workers are blocked for this site"_utf16));
         return;
     }
 

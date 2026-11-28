@@ -133,6 +133,7 @@ static constexpr auto BLOCKED_REQUESTS_TOTAL_KEY = "blockedRequestsTotal"sv;
 // Version 2026.48.10 loads sites over HTTPS by default. A profile that had it off, as every profile did before, has it
 // turned on once; the user may turn it off again for good.
 static constexpr auto HTTPS_ONLY_BY_DEFAULT_MIGRATION = "httpsOnlyByDefault"sv;
+static constexpr auto SERVICE_WORKERS_BY_DEFAULT_MIGRATION = "serviceWorkersByDefault"sv;
 
 static bool is_valid_content_blocker_list_identifier(StringView identifier)
 {
@@ -684,7 +685,7 @@ void Settings::load_from_json(JsonValue const& json_value)
         });
     }
     m_banking_window_hint = json.get_bool(BANKING_WINDOW_HINT_KEY).value_or(true);
-    m_service_workers_enabled = json.get_bool(SERVICE_WORKERS_KEY).value_or(false);
+    m_service_workers_enabled = json.get_bool(SERVICE_WORKERS_KEY).value_or(true);
     if (auto domains = json.get_array(BANKING_WINDOW_HINT_DISMISSED_KEY); domains.has_value()) {
         domains->for_each([&](JsonValue const& domain) {
             if (domain.is_string() && !m_banking_window_hint_dismissed.contains_slow(domain.as_string()))
@@ -697,6 +698,12 @@ void Settings::load_from_json(JsonValue const& json_value)
             if (migration.is_string())
                 m_applied_migrations.set(migration.as_string());
         });
+    }
+    // NB: Service workers were a preview that stayed off unless turned on, so being off was no choice of the user's.
+    //     They are on once for everyone; turning them off afterwards sticks.
+    if (!m_applied_migrations.contains(SERVICE_WORKERS_BY_DEFAULT_MIGRATION)) {
+        m_service_workers_enabled = true;
+        m_applied_migrations.set(MUST(String::from_utf8(SERVICE_WORKERS_BY_DEFAULT_MIGRATION)));
     }
     if (!m_applied_migrations.contains(HTTPS_ONLY_BY_DEFAULT_MIGRATION)) {
         m_config_variables[static_cast<size_t>(ConfigVariableID::HttpsOnlyMode)] = true;

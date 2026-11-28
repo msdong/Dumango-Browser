@@ -4,7 +4,9 @@
 #
 # SPDX-License-Identifier: BSD-2-Clause
 
-# The setting for service workers exposes them to pages, and only them: the other experimental interfaces stay hidden.
+# Service workers are on unless the user turns them off, and the setting exposes them and nothing else: the other
+# experimental interfaces stay hidden. A frame embedded by another site and a site whose cookies are blocked register
+# none.
 
 import argparse
 import http.server
@@ -13,6 +15,7 @@ import runpy
 import subprocess
 import tempfile
 import threading
+import time
 
 from pathlib import Path
 
@@ -21,11 +24,25 @@ helpers = runpy.run_path(str(Path(__file__).with_name("test-webdriver-delete-ses
 PROBE = "return [typeof navigator.serviceWorker, typeof ServiceWorkerRegistration, typeof document.startViewTransition];"
 
 
+REGISTER = "navigator.serviceWorker.register('/sw.js').then(() => 'ok', error => error.name)"
+FRAME = f"""<!DOCTYPE html><script>{REGISTER}.then(result => parent.postMessage(result, "*"));</script>"""
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        body = b"<!DOCTYPE html><title>Probe</title>"
+        content_type = "text/html"
+        if self.path == "/sw.js":
+            body, content_type = b"", "text/javascript"
+        elif self.path == "/frame":
+            body = FRAME.encode()
+        elif self.path.startswith("/embed"):
+            other = self.path.split("?", 1)[1]
+            body = f"""<!DOCTYPE html><script>addEventListener("message", event => window.frameResult = event.data);</script>
+<iframe src="{other}/frame"></iframe>""".encode()
+        else:
+            body = b"<!DOCTYPE html><title>Probe</title>"
         self.send_response(200)
-        self.send_header("Content-Type", "text/html")
+        self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -34,7 +51,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         pass
 
 
-def probe(webdriver_binary, origin, settings):
+def probe(webdriver_binary, origin, settings, check=None):
     with tempfile.TemporaryDirectory() as directory:
         config = Path(directory) / "config"
         config.mkdir()
@@ -51,6 +68,8 @@ def probe(webdriver_binary, origin, settings):
                 assert status == 200, raw
                 return payload["value"]
 
+            if check:
+                return check(call)
             call("POST", "url", {"url": f"{origin}/"})
             return call("POST", "execute/sync", {"script": PROBE, "args": []})
         finally:
@@ -68,10 +87,33 @@ def run_test(webdriver_binary):
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     origin = f"http://localhost:{server.server_address[1]}"
-    assert probe(webdriver_binary, origin, {}) == ["undefined", "undefined", "undefined"]
-    assert probe(webdriver_binary, origin, {"serviceWorkers": True}) == ["object", "function", "undefined"]
+    other = f"http://127.0.0.1:{server.server_address[1]}"
+    on = ["object", "function", "undefined"]
+    off = ["undefined", "undefined", "undefined"]
+    turned_off = {"serviceWorkers": False, "appliedMigrations": ["serviceWorkersByDefault"]}
+    assert probe(webdriver_binary, origin, {}) == on
+    # Being off from the time they were a preview was no choice of the user's; turning them off later sticks.
+    assert probe(webdriver_binary, origin, {"serviceWorkers": False}) == on
+    assert probe(webdriver_binary, origin, turned_off) == off
+
+    def register(call):
+        call("POST", "url", {"url": f"{origin}/"})
+        return call("POST", "execute/async", {"script": f"{REGISTER}.then(arguments[0]);", "args": []})
+
+    def register_in_frame(call):
+        call("POST", "url", {"url": f"{origin}/embed?{other}"})
+        for _ in range(100):
+            result = call("POST", "execute/sync", {"script": "return window.frameResult ?? null;", "args": []})
+            if result is not None:
+                return result
+            time.sleep(0.1)
+        raise AssertionError("timed out waiting for the frame")
+
+    assert probe(webdriver_binary, origin, {}, register) == "ok"
+    assert probe(webdriver_binary, origin, {"content": {"cookiesPerHost": {"localhost": False}}}, register) == "SecurityError"
+    assert probe(webdriver_binary, origin, {}, register_in_frame) == "SecurityError"
     server.shutdown()
-    print("PASS: the setting exposes service workers and nothing else")
+    print("PASS: service workers are on, the setting exposes nothing else, and embedded or cookie-blocked sites get none")
 
 
 if __name__ == "__main__":

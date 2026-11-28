@@ -1852,9 +1852,10 @@ void Page::notifications_document_destroyed(DOM::Document const& document)
         notification->abandon();
 }
 
-void Page::set_site_content_settings(HashMap<String, bool> javascript_per_host, HashMap<String, bool> pop_ups_per_host)
+void Page::set_site_content_settings(HashMap<String, bool> javascript_per_host, HashMap<String, bool> cookies_per_host, HashMap<String, bool> pop_ups_per_host)
 {
     m_javascript_per_host = move(javascript_per_host);
+    m_cookies_per_host = move(cookies_per_host);
     m_pop_ups_per_host = move(pop_ups_per_host);
 }
 
@@ -1862,6 +1863,22 @@ bool Page::is_scripting_allowed_for(URL::URL const& url) const
 {
     auto host = WebView::host_for_settings(url);
     return host.is_empty() || m_javascript_per_host.get(host).value_or(true);
+}
+
+// NB: A choice for a domain covers its subdomains, as the cookie jar has it.
+bool Page::are_cookies_allowed_for(URL::URL const& url) const
+{
+    auto full_host = WebView::host_for_settings(url);
+    StringView host = full_host;
+    while (!host.is_empty()) {
+        if (auto allowed = m_cookies_per_host.get(host); allowed.has_value())
+            return *allowed;
+        auto dot = host.find('.');
+        if (!dot.has_value())
+            break;
+        host = host.substring_view(*dot + 1);
+    }
+    return true;
 }
 
 bool Page::should_block_pop_ups_for(URL::URL const& url) const

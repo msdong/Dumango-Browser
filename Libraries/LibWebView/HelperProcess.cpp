@@ -368,8 +368,11 @@ ErrorOr<NonnullRefPtr<WebView::WebContentClient>> launch_web_content_process(Bro
         arguments.append("--enable-http-memory-cache"sv);
     if (web_content_options.expose_experimental_interfaces == WebView::ExposeExperimentalInterfaces::Yes)
         arguments.append("--expose-experimental-interfaces"sv);
-    // NB: The user turns service workers on in the settings; tests turn them on with the experimental interfaces.
-    if (web_content_options.is_test_mode == WebView::IsTestMode::No && WebView::Application::settings().service_workers_enabled())
+    // NB: Service workers are on unless the user turns them off; tests turn them on with the experimental interfaces.
+    //     As in other browsers, private windows and the banking window keep none: a worker outlives the page and its
+    //     caches would keep what those windows promise to forget or to keep apart.
+    if (web_content_options.is_test_mode == WebView::IsTestMode::No && WebView::Application::settings().service_workers_enabled()
+        && session.is_private() == IsPrivate::No && !WebView::Application::the().is_banking_profile())
         arguments.append("--enable-service-workers"sv);
     if (web_content_options.expose_internals_object == WebView::ExposeInternalsObject::Yes)
         arguments.append("--expose-internals-object"sv);

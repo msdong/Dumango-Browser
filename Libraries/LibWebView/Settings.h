@@ -289,7 +289,7 @@ struct WEBVIEW_API SettingsData {
     // the user asked it not to for.
     bool m_banking_window_hint { true };
     // Whether pages may use service workers, a preview the user turns on.
-    bool m_service_workers_enabled { false };
+    bool m_service_workers_enabled { true };
     Vector<String> m_banking_window_hint_dismissed;
 
     // The new tab page: the sites the user pinned to it, and how many requests the content blocker stopped in all.

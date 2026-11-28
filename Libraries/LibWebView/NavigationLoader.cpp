@@ -579,6 +579,9 @@ bool NavigationLoader::may_be_answered_by_service_worker_of(WebContentClient con
     auto const& response_url = navigation_params->response.url_list.is_empty() ? m_request.history_entry.url : navigation_params->response.url_list.last();
     if (!Web::Fetch::Infrastructure::is_http_or_https_scheme(response_url.scheme()) || !reported_urls_match_the_response_url(response_url))
         return false;
+    // A site the user keeps from storing cookies keeps no service worker either.
+    if (!Application::settings().cookies_allowed_for_host(host_for_settings(response_url)))
+        return false;
     auto origin = response_url.origin();
     auto site = URL::Site::serialize_for_partitioning(origin);
     if (!site.has_value() || !population_worker.has_hosted_documents_of_only_site(*site))

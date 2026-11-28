@@ -262,8 +262,9 @@ public:
 
     bool should_block_pop_ups() const { return m_should_block_pop_ups; }
     // What the user chose for single sites: whether they may run scripts and open pop-ups.
-    void set_site_content_settings(HashMap<String, bool> javascript_per_host, HashMap<String, bool> pop_ups_per_host);
+    void set_site_content_settings(HashMap<String, bool> javascript_per_host, HashMap<String, bool> cookies_per_host, HashMap<String, bool> pop_ups_per_host);
     bool is_scripting_allowed_for(URL::URL const&) const;
+    bool are_cookies_allowed_for(URL::URL const&) const;
     bool should_block_pop_ups_for(URL::URL const&) const;
     void set_should_block_pop_ups(bool b) { m_should_block_pop_ups = b; }
 
@@ -685,6 +686,7 @@ private:
     bool m_is_scripting_enabled { true };
     bool m_should_block_pop_ups { true };
     HashMap<String, bool> m_javascript_per_host;
+    HashMap<String, bool> m_cookies_per_host;
     HashMap<String, bool> m_pop_ups_per_host;
     bool m_enable_autoscroll { true };
     bool m_enable_primary_paste { true };
