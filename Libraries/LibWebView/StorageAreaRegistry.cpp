@@ -39,7 +39,7 @@ StorageAreaRegistry::Area* StorageAreaRegistry::area_for(StorageJar& jar, Storag
 
 Optional<StorageAreaRegistry::Connection> StorageAreaRegistry::connect(StorageAreaListener& listener, StorageJar& jar, StorageEndpointType storage_endpoint, String const& storage_key)
 {
-    if (storage_endpoint != StorageEndpointType::LocalStorage && storage_endpoint != StorageEndpointType::SessionStorage)
+    if (storage_endpoint != StorageEndpointType::LocalStorage && storage_endpoint != StorageEndpointType::SessionStorage && storage_endpoint != StorageEndpointType::Caches)
         return {};
 
     StorageBottleLocation location { storage_endpoint, storage_key };

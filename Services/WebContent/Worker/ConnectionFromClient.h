@@ -22,18 +22,25 @@
 #include <WebContent/WebWorkerClientEndpoint.h>
 #include <WebContent/WebWorkerServerEndpoint.h>
 #include <WebContent/Worker/Forward.h>
+#include <LibWeb/ServiceWorker/CacheStorageClient.h>
 #include <WebContent/Worker/PageHost.h>
 
 namespace WebWorker {
 
 class ConnectionFromClient final
-    : public IPC::ConnectionFromClient<WebWorkerClientEndpoint, WebWorkerServerEndpoint> {
+    : public IPC::ConnectionFromClient<WebWorkerClientEndpoint, WebWorkerServerEndpoint>
+    , public Web::ServiceWorker::CacheStorageClient {
     C_OBJECT(ConnectionFromClient);
 
 public:
     virtual ~ConnectionFromClient() override;
 
     virtual void die() override;
+
+    // Web::ServiceWorker::CacheStorageClient: the caches of the worker, which the browser process keeps in the profile.
+    virtual Optional<Web::ServiceWorker::StoredCaches> load_caches(Web::HTML::EnvironmentSettingsObject&) override;
+    virtual void store_cache(Web::StorageAPI::StorageAreaId, Utf16String const& name, Utf16String const& value) override;
+    virtual void remove_cache(Web::StorageAPI::StorageAreaId, Utf16String const& name) override;
     virtual void did_lose_peer_during_sync_request() override;
 
     // Gives the agent of this thread its connections to other processes.

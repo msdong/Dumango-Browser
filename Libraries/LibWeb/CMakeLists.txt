@@ -724,6 +724,8 @@ set(SOURCES
     Selection/SelectionModifier.cpp
     ServiceWorker/Cache.cpp
     ServiceWorker/CacheStorage.cpp
+    ServiceWorker/CachePersistence.cpp
+    ServiceWorker/CacheStorageClient.cpp
     ServiceWorker/EventNames.cpp
     ServiceWorker/ExtendableEvent.cpp
     ServiceWorker/FetchEvent.cpp

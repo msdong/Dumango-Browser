@@ -12,6 +12,7 @@
 #include <LibWeb/ServiceWorker/Cache.h>
 #include <LibWeb/ServiceWorker/NameToCacheMap.h>
 #include <LibWeb/WebIDL/Promise.h>
+#include <LibWebCommon/StorageAPI/StorageAreaId.h>
 
 namespace Web::ServiceWorker {
 
@@ -33,14 +34,28 @@ public:
     Vector<Utf16String> cache_keys();
     GC::Ref<RequestResponseList> get_or_create_cache(Utf16String const& cache_name);
 
+    // A cache changed: the profile keeps it, once the bodies of all its responses are read.
+    void cache_did_change(JS::Realm&, GC::Ref<RequestResponseList>);
+    // Another process changed a cache in the profile: a name with no value removes it, no name clears them all.
+    void apply_stored_change(Optional<Utf16String> const& name, Optional<Utf16String> const& value);
+
 private:
-    CacheStorage();
+    explicit CacheStorage(GC::Ptr<HTML::EnvironmentSettingsObject>);
+
+    void ensure_loaded();
+    void store(Utf16String const& cache_name, RequestResponseList const&);
 
     virtual void visit_edges(GC::Cell::Visitor&) override;
+    virtual void finalize() override;
 
     NameToCacheMap& relevant_name_to_cache_map();
 
     NameToCacheMap m_relevant_name_to_cache_map;
+
+    // The environment whose storage key the caches belong to, and where the browser process keeps them.
+    GC::Ptr<HTML::EnvironmentSettingsObject> m_settings;
+    bool m_loaded { false };
+    Optional<StorageAPI::StorageAreaId> m_area_id;
 };
 
 }

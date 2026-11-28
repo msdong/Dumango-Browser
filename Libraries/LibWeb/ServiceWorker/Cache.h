@@ -61,7 +61,8 @@ public:
     void keys(JS::Realm&, Optional<Fetch::RequestInfo>, CacheQueryOptions, GC::Ref<WebIDL::Promise>);
 
 private:
-    explicit Cache(GC::Ref<RequestResponseList>);
+    // The cache storage keeps the cache in the profile; a cache that no storage names is kept in memory only.
+    explicit Cache(GC::Ref<RequestResponseList>, GC::Ptr<CacheStorage> = {});
 
     virtual void visit_edges(GC::Cell::Visitor&) override;
 
@@ -73,6 +74,7 @@ private:
     WebIDL::ExceptionOr<bool> batch_cache_operations(JS::Realm&, GC::Ref<GC::HeapVector<GC::Ref<CacheBatchOperation>>>);
 
     GC::Ref<RequestResponseList> m_request_response_list;
+    GC::Ptr<CacheStorage> m_cache_storage;
 };
 
 }

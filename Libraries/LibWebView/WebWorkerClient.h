@@ -23,6 +23,7 @@
 #include <LibWebView/BrowsingSession.h>
 #include <LibWebView/Export.h>
 #include <LibWebView/RequestServerSiteBindings.h>
+#include <LibWebView/StorageAreaRegistry.h>
 #include <WebContent/WebWorkerClientEndpoint.h>
 #include <WebContent/WebWorkerServerEndpoint.h>
 
@@ -30,7 +31,8 @@ namespace WebView {
 
 class WEBVIEW_API WebWorkerClient final
     : public IPC::ConnectionToServer<WebWorkerClientEndpoint, WebWorkerServerEndpoint>
-    , public WebWorkerClientEndpoint {
+    , public WebWorkerClientEndpoint
+    , public StorageAreaListener {
     C_OBJECT_ABSTRACT(WebWorkerClient);
 
 public:
@@ -67,6 +69,15 @@ public:
     virtual void did_fail_loading_worker_script() override;
     virtual void did_report_outside_settings_content_security_policy_violation(u64 policy_index, String effective_directive, URL::URL resource) override;
     virtual Messages::WebWorkerClient::DidRequestCookieResponse did_request_cookie(URL::URL, HTTP::Cookie::Source) override;
+    virtual Messages::WebWorkerClient::ConnectToCacheStorageResponse connect_to_cache_storage() override;
+    virtual void store_cache(Web::StorageAPI::StorageAreaId, Utf16String, Utf16String) override;
+    virtual void remove_cache(Web::StorageAPI::StorageAreaId, Utf16String) override;
+
+    // StorageAreaListener: a worker reads its caches when it starts, and hears of no changes after.
+    virtual void storage_area_changed(Web::StorageAPI::StorageAreaId, Optional<Utf16String> const&, Optional<Utf16String> const&, Optional<Utf16String> const&, String const&) override { }
+    virtual void storage_area_write_acknowledged(Web::StorageAPI::StorageAreaId) override { }
+    virtual void storage_area_write_refused(Web::StorageAPI::StorageAreaId, Vector<StorageItem>) override { }
+    virtual void storage_area_reset(Web::StorageAPI::StorageAreaId, Vector<StorageItem>) override { }
     virtual Messages::WebWorkerClient::DidAddBlobUrlEntryResponse did_add_blob_url_entry(Web::HTML::EnvironmentId environment_id, Utf16String url, Web::FileAPI::SerializedBlobURLEntry entry) override;
     virtual void did_remove_blob_url_entries(Web::HTML::EnvironmentId environment_id, Vector<Utf16String> urls) override;
     virtual Messages::WebWorkerClient::DidRequestBlobUrlEntryResponse did_request_blob_url_entry(Utf16String url, Optional<URL::BlobURLEntry::Token> token) override;

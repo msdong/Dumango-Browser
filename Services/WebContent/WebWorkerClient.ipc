@@ -8,8 +8,13 @@
 #include <LibWebCommon/HTML/WorkerAgentForward.h>
 #include <LibWebCommon/HTML/WorkerAgentTypes.h>
 #include <LibWebCommon/Permissions/Permissions.h>
+#include <LibWebCommon/StorageAPI/StorageAreaId.h>
 
 endpoint WebWorkerClient {
+    // The caches of the worker's storage key, which the browser process keeps in the profile.
+    connect_to_cache_storage() => (Optional<Web::StorageAPI::StorageAreaId> area_id, Vector<Utf16String> names, Vector<Utf16String> values)
+    store_cache(Web::StorageAPI::StorageAreaId area_id, Utf16String name, Utf16String value) =|
+    remove_cache(Web::StorageAPI::StorageAreaId area_id, Utf16String name) =|
     did_add_blob_url_entry(Web::HTML::EnvironmentId environment_id, Utf16String url, Web::FileAPI::SerializedBlobURLEntry entry) => (URL::BlobURLEntry::Token token)
     did_remove_blob_url_entries(Web::HTML::EnvironmentId environment_id, Vector<Utf16String> urls) => ()
     did_request_blob_url_entry(Utf16String url, Optional<URL::BlobURLEntry::Token> token) => (Optional<Web::FileAPI::SerializedBlobURLEntry> entry)

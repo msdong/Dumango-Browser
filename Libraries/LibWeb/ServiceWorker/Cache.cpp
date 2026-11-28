@@ -24,6 +24,7 @@
 #include <LibWeb/HTML/WorkerGlobalScope.h>
 #include <LibWeb/Platform/EventLoopPlugin.h>
 #include <LibWeb/ServiceWorker/Cache.h>
+#include <LibWeb/ServiceWorker/CacheStorage.h>
 #include <LibWeb/ServiceWorker/ServiceWorkerGlobalScope.h>
 #include <LibWeb/Streams/ReadableStream.h>
 #include <LibWeb/Streams/ReadableStreamDefaultReader.h>
@@ -53,8 +54,9 @@ static void resolve_cache_request_list(JS::Realm& realm, WebIDL::Promise& promis
     WebIDL::resolve_promise(promise, JS::Array::create_from(realm, request_list->elements()));
 }
 
-Cache::Cache(GC::Ref<RequestResponseList> request_response_list)
+Cache::Cache(GC::Ref<RequestResponseList> request_response_list, GC::Ptr<CacheStorage> cache_storage)
     : m_request_response_list(request_response_list)
+    , m_cache_storage(cache_storage)
 {
 }
 
@@ -62,6 +64,7 @@ void Cache::visit_edges(GC::Cell::Visitor& visitor)
 {
     Base::visit_edges(visitor);
     visitor.visit(m_request_response_list);
+    visitor.visit(m_cache_storage);
 }
 
 // https://w3c.github.io/ServiceWorker/#cache-match
@@ -955,6 +958,10 @@ WebIDL::ExceptionOr<bool> Cache::batch_cache_operations(JS::Realm& realm, GC::Re
         // 3. Return resultList.
         return removed_any_items;
     }();
+
+    // The profile keeps the cache as it is now, once the bodies of its new responses are read.
+    if (!result.is_error() && m_cache_storage)
+        m_cache_storage->cache_did_change(realm, cache);
 
     // 5. And then, if an exception was thrown, then:
     if (result.is_error()) {

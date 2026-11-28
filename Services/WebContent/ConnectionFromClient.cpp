@@ -129,6 +129,7 @@ ConnectionFromClient::ConnectionFromClient(NonnullOwnPtr<IPC::Transport> transpo
     , m_enable_test_mode(enable_test_mode)
 {
     Web::StorageAPI::set_storage_area_mirror_client(this);
+    Web::ServiceWorker::set_cache_storage_client_for_this_thread(this);
 }
 
 ConnectionFromClient::~ConnectionFromClient()
@@ -1614,6 +1615,26 @@ Web::StorageAPI::StorageAreaConnection ConnectionFromClient::connect_to_storage_
     return { response->area_id(), response->take_keys(), response->take_values(), response->usage() };
 }
 
+Optional<Web::ServiceWorker::StoredCaches> ConnectionFromClient::load_caches(Web::HTML::EnvironmentSettingsObject& settings)
+{
+    // NB: Workers keep their caches over the connections of their own threads, so a page's caches belong to a window.
+    auto& window = Web::HTML::relevant_window(settings.global_object());
+    auto connection = connect_to_storage_area(window.page().client().id(), Web::StorageAPI::StorageEndpointType::Caches, settings.id);
+    if (!connection.id.has_value())
+        return {};
+    return Web::ServiceWorker::StoredCaches { *connection.id, move(connection.keys), move(connection.values) };
+}
+
+void ConnectionFromClient::store_cache(Web::StorageAPI::StorageAreaId area_id, Utf16String const& name, Utf16String const& value)
+{
+    async_set_storage_item(area_id, name, value, {});
+}
+
+void ConnectionFromClient::remove_cache(Web::StorageAPI::StorageAreaId area_id, Utf16String const& name)
+{
+    async_remove_storage_item(area_id, name, {});
+}
+
 void ConnectionFromClient::disconnect_from_storage_area(Web::StorageAPI::StorageAreaId area_id)
 {
     async_disconnect_from_storage_area(area_id);
@@ -1637,6 +1658,7 @@ void ConnectionFromClient::clear_storage_area(Web::StorageAPI::StorageAreaId are
 void ConnectionFromClient::storage_area_changed(Web::StorageAPI::StorageAreaId area_id, Optional<Utf16String> key, Optional<Utf16String> old_value, Optional<Utf16String> new_value, String url)
 {
     Web::StorageAPI::storage_area_did_change(area_id, key, old_value, new_value, url);
+    Web::ServiceWorker::cache_storage_area_did_change(area_id, key, new_value);
 }
 
 void ConnectionFromClient::storage_area_write_acknowledged(Web::StorageAPI::StorageAreaId area_id)
@@ -1651,6 +1673,7 @@ void ConnectionFromClient::storage_area_write_refused(Web::StorageAPI::StorageAr
 
 void ConnectionFromClient::storage_area_reset(Web::StorageAPI::StorageAreaId area_id, Vector<Utf16String> keys, Vector<Utf16String> values)
 {
+    Web::ServiceWorker::cache_storage_area_did_reset(area_id, keys, values);
     Web::StorageAPI::storage_area_did_reset(area_id, move(keys), move(values));
 }
 

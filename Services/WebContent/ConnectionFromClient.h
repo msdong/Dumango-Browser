@@ -27,6 +27,7 @@
 #include <LibWeb/Loader/FileRequest.h>
 #include <LibWeb/Page/Page.h>
 #include <LibWeb/Platform/Timer.h>
+#include <LibWeb/ServiceWorker/CacheStorageClient.h>
 #include <LibWeb/StorageAPI/StorageAreaMirrorClient.h>
 #include <LibWebCommon/CSS/PreferredColorScheme.h>
 #include <LibWebCommon/CSS/PreferredContrast.h>
@@ -54,7 +55,8 @@ namespace WebContent {
 
 class ConnectionFromClient final
     : public IPC::ConnectionFromClient<WebContentClientEndpoint, WebContentServerEndpoint>
-    , public Web::StorageAPI::StorageAreaMirrorClient {
+    , public Web::StorageAPI::StorageAreaMirrorClient
+    , public Web::ServiceWorker::CacheStorageClient {
     C_OBJECT(ConnectionFromClient);
 
     friend class TestConnection;
@@ -190,6 +192,11 @@ private:
     virtual void set_storage_item(Web::StorageAPI::StorageAreaId, Utf16String const& key, Utf16String const& value, String const& document_url) override;
     virtual void remove_storage_item(Web::StorageAPI::StorageAreaId, Utf16String const& key, String const& document_url) override;
     virtual void clear_storage_area(Web::StorageAPI::StorageAreaId, String const& document_url) override;
+
+    // Web::ServiceWorker::CacheStorageClient: the caches of the pages, which the browser process keeps in the profile.
+    virtual Optional<Web::ServiceWorker::StoredCaches> load_caches(Web::HTML::EnvironmentSettingsObject&) override;
+    virtual void store_cache(Web::StorageAPI::StorageAreaId, Utf16String const& name, Utf16String const& value) override;
+    virtual void remove_cache(Web::StorageAPI::StorageAreaId, Utf16String const& name) override;
 
     virtual void storage_area_changed(Web::StorageAPI::StorageAreaId area_id, Optional<Utf16String> key, Optional<Utf16String> old_value, Optional<Utf16String> new_value, String url) override;
     virtual void storage_area_write_acknowledged(Web::StorageAPI::StorageAreaId area_id) override;

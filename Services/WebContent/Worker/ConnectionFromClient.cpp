@@ -293,6 +293,7 @@ ConnectionFromClient::ConnectionFromClient(NonnullOwnPtr<IPC::Transport> transpo
     // e.g. because the page terminated the worker while it was still starting — shut down right away, rather than handle
     // startup messages and make sync requests on a closed connection.
     set_peer_owns_this_process(true);
+    Web::ServiceWorker::set_cache_storage_client_for_this_thread(this);
 
     Web::HTML::current_event_loop().set_on_destroyed([] {
         Core::EventLoop::current().quit(0);
@@ -316,7 +317,30 @@ ConnectionFromClient::ConnectionFromClient(NonnullOwnPtr<IPC::Transport> transpo
     });
 }
 
-ConnectionFromClient::~ConnectionFromClient() = default;
+ConnectionFromClient::~ConnectionFromClient()
+{
+    if (Web::ServiceWorker::cache_storage_client_for_this_thread() == this)
+        Web::ServiceWorker::set_cache_storage_client_for_this_thread(nullptr);
+}
+
+// NB: Each worker runs on a thread of its own, which talks to the browser process over this connection alone.
+Optional<Web::ServiceWorker::StoredCaches> ConnectionFromClient::load_caches(Web::HTML::EnvironmentSettingsObject&)
+{
+    auto response = send_sync_but_allow_failure<Messages::WebWorkerClient::ConnectToCacheStorage>();
+    if (!response || !response->area_id().has_value())
+        return {};
+    return Web::ServiceWorker::StoredCaches { *response->area_id(), response->take_names(), response->take_values() };
+}
+
+void ConnectionFromClient::store_cache(Web::StorageAPI::StorageAreaId area_id, Utf16String const& name, Utf16String const& value)
+{
+    async_store_cache(area_id, name, value);
+}
+
+void ConnectionFromClient::remove_cache(Web::StorageAPI::StorageAreaId area_id, Utf16String const& name)
+{
+    async_remove_cache(area_id, name);
+}
 
 Web::Page& ConnectionFromClient::page()
 {

@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <AK/ByteBuffer.h>
 #include <AK/Utf16String.h>
 #include <LibGC/Cell.h>
 #include <LibGC/CellAllocator.h>
@@ -25,6 +26,10 @@ struct RequestResponse : public GC::Cell {
 
     NonnullRefPtr<Fetch::Infrastructure::Request> request;
     GC::Ref<Fetch::Infrastructure::ResponseView> response;
+
+    // The bytes of the response's body, once read, so that the cache can be kept in the profile.
+    Optional<ByteBuffer> body_bytes;
+    bool is_reading_body { false };
 };
 
 // https://w3c.github.io/ServiceWorker/#dfn-request-response-list

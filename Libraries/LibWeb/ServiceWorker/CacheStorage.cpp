@@ -13,14 +13,20 @@
 #include <LibWeb/HTML/Scripting/TemporaryExecutionContext.h>
 #include <LibWeb/Platform/EventLoopPlugin.h>
 #include <LibWeb/ServiceWorker/Cache.h>
+#include <LibWeb/Fetch/Infrastructure/HTTP/Bodies.h>
+#include <LibWeb/Fetch/Infrastructure/HTTP/ResponseView.h>
+#include <LibWeb/HTML/Scripting/Environments.h>
+#include <LibWeb/ServiceWorker/CachePersistence.h>
 #include <LibWeb/ServiceWorker/CacheStorage.h>
+#include <LibWeb/ServiceWorker/CacheStorageClient.h>
 #include <LibWeb/WebIDL/Promise.h>
 
 namespace Web::ServiceWorker {
 
 GC_DEFINE_ALLOCATOR(CacheStorage);
 
-CacheStorage::CacheStorage()
+CacheStorage::CacheStorage(GC::Ptr<HTML::EnvironmentSettingsObject> settings)
+    : m_settings(settings)
 {
 }
 
@@ -28,6 +34,100 @@ void CacheStorage::visit_edges(GC::Cell::Visitor& visitor)
 {
     Base::visit_edges(visitor);
     visitor.visit(m_relevant_name_to_cache_map);
+    visitor.visit(m_settings);
+}
+
+void CacheStorage::finalize()
+{
+    Base::finalize();
+    if (m_area_id.has_value())
+        unregister_cache_storage(*m_area_id, *this);
+}
+
+void CacheStorage::apply_stored_change(Optional<Utf16String> const& name, Optional<Utf16String> const& value)
+{
+    if (!name.has_value()) {
+        m_relevant_name_to_cache_map.clear();
+        return;
+    }
+    if (!value.has_value() || !m_settings) {
+        m_relevant_name_to_cache_map.remove(*name);
+        return;
+    }
+    m_relevant_name_to_cache_map.set(*name, deserialize_cache(m_settings->realm(), *value));
+}
+
+// The caches the profile keeps for the storage key are read once, the first time the page uses one.
+void CacheStorage::ensure_loaded()
+{
+    if (m_loaded)
+        return;
+    m_loaded = true;
+    auto* client = cache_storage_client_for_this_thread();
+    if (!client || !m_settings)
+        return;
+    auto stored = client->load_caches(*m_settings);
+    if (!stored.has_value())
+        return;
+    m_area_id = stored->area_id;
+    register_cache_storage(*m_area_id, *this);
+    auto& realm = m_settings->realm();
+    for (size_t i = 0; i < stored->names.size() && i < stored->values.size(); ++i)
+        m_relevant_name_to_cache_map.set(stored->names[i], deserialize_cache(realm, stored->values[i]));
+}
+
+void CacheStorage::store(Utf16String const& cache_name, RequestResponseList const& list)
+{
+    auto* client = cache_storage_client_for_this_thread();
+    if (!client || !m_area_id.has_value())
+        return;
+    client->store_cache(*m_area_id, cache_name, serialize_cache(list));
+}
+
+void CacheStorage::cache_did_change(JS::Realm& realm, GC::Ref<RequestResponseList> list)
+{
+    if (!m_area_id.has_value())
+        return;
+    Optional<Utf16String> cache_name;
+    for (auto const& [name, cache] : m_relevant_name_to_cache_map) {
+        if (cache == list) {
+            cache_name = name;
+            break;
+        }
+    }
+    if (!cache_name.has_value())
+        return;
+
+    // NB: A response's body is read once, from a copy, as the cache keeps the response itself readable.
+    bool waiting = false;
+    for (auto& item : list->elements()) {
+        if (item->body_bytes.has_value())
+            continue;
+        if (auto source = item->response->body_source(); source.has_value()) {
+            item->body_bytes = MUST(ByteBuffer::copy(source->bytes()));
+            continue;
+        }
+        if (!item->response->body()) {
+            item->body_bytes = ByteBuffer {};
+            continue;
+        }
+        waiting = true;
+        if (item->is_reading_body)
+            continue;
+        item->is_reading_body = true;
+        auto copy = item->response->clone(realm);
+        auto on_read = GC::create_function(GC::Heap::the(), GC::captures(*this, item, list, realm), [](auto& self, auto& item, auto& list, auto& realm, ByteBuffer bytes) {
+            item->is_reading_body = false;
+            item->body_bytes = move(bytes);
+            self.cache_did_change(realm, list);
+        });
+        auto on_error = GC::create_function(GC::Heap::the(), GC::captures(item), [](auto& item, JS::Value) {
+            item->is_reading_body = false;
+        });
+        copy->body()->fully_read(realm, on_read, on_error, GC::Ref { realm.global_object() });
+    }
+    if (!waiting)
+        store(*cache_name, *list);
 }
 
 // https://w3c.github.io/ServiceWorker/#cache-storage-match
@@ -45,7 +145,7 @@ void CacheStorage::match(JS::Realm& realm, Fetch::RequestInfo request, MultiCach
                 // 1. Resolve promise with the result of running the algorithm specified in match(request, options)
                 //    method of Cache interface with request and options (providing cache as thisArgument to the
                 //    [[Call]] internal method of match(request, options).)
-                auto cache = GC::Heap::the().allocate<Cache>(result.release_value());
+                auto cache = GC::Heap::the().allocate<Cache>(result.release_value(), self);
                 auto match_promise = WebIDL::create_promise(realm);
                 cache->match(realm, move(request), move(options), match_promise);
                 WebIDL::resolve_promise(promise, match_promise->promise());
@@ -125,7 +225,7 @@ void CacheStorage::open(JS::Realm& realm, Utf16String const& cache_name, GC::Ref
         auto cache = self.get_or_create_cache(cache_name);
 
         // 4. Resolve promise with a new Cache object that represents cache.
-        auto cache_object = GC::Heap::the().allocate<Cache>(cache);
+        auto cache_object = GC::Heap::the().allocate<Cache>(cache, self);
         WebIDL::resolve_promise(promise, Bindings::wrap(Bindings::host_defined_wrapper_world(realm), realm, cache_object));
     }));
 }
@@ -178,6 +278,8 @@ bool CacheStorage::delete_cache(Utf16String const& cache_name)
         return false;
 
     relevant_name_to_cache_map().remove(cache_name);
+    if (auto* client = cache_storage_client_for_this_thread(); client && m_area_id.has_value())
+        client->remove_cache(*m_area_id, cache_name);
     return true;
 }
 
@@ -185,6 +287,10 @@ size_t CacheStorage::delete_all_caches()
 {
     auto& name_to_cache_map = relevant_name_to_cache_map();
     auto count = name_to_cache_map.size();
+    if (auto* client = cache_storage_client_for_this_thread(); client && m_area_id.has_value()) {
+        for (auto const& name : name_to_cache_map.keys())
+            client->remove_cache(*m_area_id, name);
+    }
     name_to_cache_map.clear();
     return count;
 }
@@ -196,6 +302,7 @@ GC::Ref<RequestResponseList> CacheStorage::get_or_create_cache(Utf16String const
 
     auto cache = GC::Heap::the().allocate<RequestResponseList>();
     relevant_name_to_cache_map().set(cache_name, cache);
+    store(cache_name, *cache);
     return cache;
 }
 
@@ -210,8 +317,8 @@ NameToCacheMap& CacheStorage::relevant_name_to_cache_map()
     // The relevant name to cache map for a CacheStorage object is the name to cache map associated with the result of
     // running obtain a local storage bottle map with the object’s relevant settings object and "caches".
 
-    // FIXME: We don't yet have a way to serialize request/response pairs for storage in the UI process. For now, we
-    //        use an ephemeral name to cache map.
+    // NB: The browser process keeps the caches in the profile; this process holds them as they were read from there.
+    ensure_loaded();
     return m_relevant_name_to_cache_map;
 }
 

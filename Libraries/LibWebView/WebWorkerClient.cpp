@@ -35,6 +35,7 @@ WebWorkerClient::WebWorkerClient(NonnullOwnPtr<IPC::Transport> transport, Browsi
 
 WebWorkerClient::~WebWorkerClient()
 {
+    StorageAreaRegistry::the().remove_listener(*this);
     remove_blob_url_entries();
 }
 
@@ -132,6 +133,37 @@ Messages::WebWorkerClient::DidRequestPermissionSnapshotResponse WebWorkerClient:
     if (worker_top_level_origin.has_value() && worker_top_level_origin->is_same_origin(top_level_origin) && !top_level_origin.is_opaque() && !m_permission_origins.contains_slow(top_level_origin))
         m_permission_origins.append(top_level_origin);
     return session->permission_manager->snapshot_for(m_permission_origins);
+}
+
+// NB: The storage key is the one of the worker's own environment, as the browser process knows it.
+Messages::WebWorkerClient::ConnectToCacheStorageResponse WebWorkerClient::connect_to_cache_storage()
+{
+    auto session = this->session();
+    if (!m_inside_settings || !session || !session->storage_jar)
+        return { {}, {}, {} };
+    auto storage_key = obtain_a_storage_key(*m_inside_settings);
+    if (!storage_key.has_value())
+        return { {}, {}, {} };
+    auto connection = StorageAreaRegistry::the().connect(*this, *session->storage_jar, Web::StorageAPI::StorageEndpointType::Caches, storage_key->to_string());
+    if (!connection.has_value())
+        return { {}, {}, {} };
+    Vector<Utf16String> names;
+    Vector<Utf16String> values;
+    for (auto& item : connection->items) {
+        names.append(move(item.key));
+        values.append(move(item.value));
+    }
+    return { connection->id, move(names), move(values) };
+}
+
+void WebWorkerClient::store_cache(Web::StorageAPI::StorageAreaId area_id, Utf16String name, Utf16String value)
+{
+    StorageAreaRegistry::the().set_item(*this, area_id, name, value, {});
+}
+
+void WebWorkerClient::remove_cache(Web::StorageAPI::StorageAreaId area_id, Utf16String name)
+{
+    StorageAreaRegistry::the().remove_item(*this, area_id, name, {});
 }
 
 Messages::WebWorkerClient::DidRequestCookieResponse WebWorkerClient::did_request_cookie(URL::URL url, HTTP::Cookie::Source source)

@@ -5,6 +5,15 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Cache Storage outlives the browser
+- The caches of pages and service workers are kept in the profile, in the browser process's web storage under the
+  "Caches" endpoint: each cache with its requests (method, URL, headers) and its responses (type, status, headers,
+  URLs and body), read once from a copy of the body. They are loaded the first time a page or worker uses Cache
+  Storage and written after every change, so they are there again after a restart. A page sees at once what a service
+  worker of its site put in its caches. Deleting a site's data deletes its caches; private windows and the banking
+  window keep them in memory only. Opaque responses stay in memory. Workers reach the browser process over their own
+  connection. Version 2026.48.50.
+
 ### Signed RPM packages
 - `Meta/dumango.py package` signs an RPM inside with the maintainer's GPG key when rpmsign is installed (the key comes
   from `DUMANGO_PACKAGE_SIGNING_KEY` or git's `user.signingkey`), beside the checksum and the detached signature, so
@@ -362,7 +371,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.49-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.50-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.
