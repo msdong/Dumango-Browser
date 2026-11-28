@@ -2828,6 +2828,10 @@ void Application::display_download_confirmation_dialog(StringView download_name,
     outln("{} saved to: {}", download_name, path);
 }
 
+void Application::import_browser_data(String, JsonArray const&, JsonArray const&) const
+{
+}
+
 void Application::display_error_dialog(StringView error_message) const
 {
     warnln("{}", error_message);

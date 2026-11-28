@@ -16,6 +16,7 @@
 #include <LibURL/Parser.h>
 #include <LibWebCommon/HTML/AutoplayPolicy.h>
 #include <LibWebView/Application.h>
+#include <LibWebView/BrowserImport.h>
 #include <LibWebView/BrowsingSession.h>
 #include <LibWebView/CrashReport.h>
 #include <LibWebView/CrashReportStore.h>
@@ -125,6 +126,17 @@ void SettingsUI::register_interfaces()
     });
     register_interface("makeDefaultBrowser"sv, [this](auto const& data) {
         make_default_browser(data);
+    });
+
+    // NB: The welcome page offers to take data over from another browser too.
+    register_interface("loadImportSources"sv, [this](auto const&) {
+        load_import_sources();
+    });
+    register_interface("importBrowserData"sv, [this](auto const& data) {
+        import_browser_data(data);
+    });
+    register_interface("importPasswordsCsv"sv, [this](auto const& data) {
+        import_passwords_csv(data);
     });
 
     if (host() == "welcome"sv) {
@@ -837,6 +849,113 @@ static StringView protection_name(ProfileKey::Protection protection)
         return "master"sv;
     }
     VERIFY_NOT_REACHED();
+}
+
+void SettingsUI::load_import_sources()
+{
+    JsonArray sources;
+    for (auto const& source : find_import_sources()) {
+        JsonObject object;
+        object.set("id"sv, source.id);
+        object.set("name"sv, source.name);
+        sources.must_append(move(object));
+    }
+    async_send_message("importSources"sv, move(sources));
+}
+
+static size_t count_bookmarks(JsonArray const& items)
+{
+    size_t count = 0;
+    items.for_each([&](JsonValue const& value) {
+        if (!value.is_object())
+            return;
+        if (auto children = value.as_object().get_array("children"sv); children.has_value())
+            count += count_bookmarks(*children);
+        else
+            ++count;
+    });
+    return count;
+}
+
+void SettingsUI::import_browser_data(JsonValue const& data)
+{
+    if (!data.is_object())
+        return;
+    auto const& options = data.as_object();
+    auto id = options.get_string("id"sv).value_or({});
+    JsonObject result;
+    result.set("id"sv, id);
+
+    auto sources = find_import_sources();
+    auto source = sources.first_matching([&](auto const& source) { return source.id == id; });
+    if (!source.has_value()) {
+        result.set("error"sv, "Der Browser wurde nicht gefunden."sv);
+        async_send_message("browserDataImported"sv, move(result));
+        return;
+    }
+
+    JsonArray bookmarks;
+    if (options.get_bool("bookmarks"sv).value_or(false)) {
+        if (auto read = read_imported_bookmarks(*source); !read.is_error())
+            bookmarks = read.release_value();
+        else
+            result.set("bookmarksError"sv, MUST(String::formatted("{}", read.error())));
+    }
+
+    // NB: The most recent visits come over, oldest first, as the history counts them in the order they happened.
+    static constexpr size_t maximum_visits = 20'000;
+    JsonArray history;
+    if (options.get_bool("history"sv).value_or(false)) {
+        if (auto read = read_imported_history(*source, maximum_visits); !read.is_error()) {
+            for (auto const& visit : read.value().in_reverse()) {
+                JsonObject object;
+                object.set("url"sv, visit.url);
+                object.set("title"sv, visit.title);
+                object.set("visitedAt"sv, visit.visited_at.milliseconds_since_epoch());
+                history.must_append(move(object));
+            }
+        } else {
+            result.set("historyError"sv, MUST(String::formatted("{}", read.error())));
+        }
+    }
+
+    result.set("bookmarks"sv, count_bookmarks(bookmarks));
+    result.set("history"sv, history.size());
+    Application::the().import_browser_data(MUST(String::formatted("Aus {} importiert", source->name)), bookmarks, history);
+    async_send_message("browserDataImported"sv, move(result));
+}
+
+void SettingsUI::import_passwords_csv(JsonValue const& data)
+{
+    JsonObject result;
+    auto& store = Application::password_store();
+    if (!data.is_string()) {
+        result.set("error"sv, "Die Datei konnte nicht gelesen werden."sv);
+    } else if (store.profile_key().is_locked()) {
+        result.set("error"sv, "Die Passwörter sind gesperrt. Entsperre sie zuerst mit deinem Master-Passwort."sv);
+    } else if (auto logins = parse_password_csv(data.as_string()); logins.is_error()) {
+        result.set("error"sv, "Die Datei ist keine Passwort-Exportdatei mit den Spalten url, username und password."sv);
+    } else {
+        // NB: A saved sign-in stays as it is; only accounts the browser does not know yet are added.
+        size_t imported = 0;
+        size_t skipped = 0;
+        for (auto& login : logins.value()) {
+            auto would_save = store.would_save(login.origin, login.username, login.password);
+            if (would_save.is_error() || would_save.value() != PasswordStore::SaveResult::Saved) {
+                ++skipped;
+                continue;
+            }
+            if (store.save(move(login.origin), move(login.username), login.password).is_error())
+                ++skipped;
+            else
+                ++imported;
+        }
+        result.set("imported"sv, imported);
+        result.set("skipped"sv, skipped);
+    }
+    async_send_message("passwordsImported"sv, move(result));
+    if (host() != "welcome"sv)
+        load_passwords();
 }
 
 void SettingsUI::load_passwords()

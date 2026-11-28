@@ -100,6 +100,9 @@ private:
     void load_site_data();
     void load_passkeys();
     void load_passwords();
+    void load_import_sources();
+    void import_browser_data(JsonValue const&);
+    void import_passwords_csv(JsonValue const&);
     void reveal_password(JsonValue const&);
     void copy_password(JsonValue const&);
     void delete_password(JsonValue const&);

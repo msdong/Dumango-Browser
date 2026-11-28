@@ -5,6 +5,7 @@
         <link rel="icon" type="image/png" href="resource://icons/48x48/app-browser.png" />
         <link rel="stylesheet" type="text/css" href="resource://ladybird/ladybird.css" />
         <link rel="stylesheet" type="text/css" href="resource://ladybird/about-pages/webui.css" />
+        <link rel="stylesheet" type="text/css" href="resource://ladybird/about-pages/import-browser-data.css" />
         <style>
             body {
                 font-size: 14px;
@@ -1394,6 +1395,13 @@
                             <button id="site-data-settings" class="secondary-button">Verwalten…</button>
                         </div>
                         <div class="card-group inline-container control-row">
+                            <label for="import-settings">
+                                Daten übernehmen
+                                <p class="description">Lesezeichen, Verlauf und Passwörter aus Firefox, Chrome, Brave oder Opera</p>
+                            </label>
+                            <button id="import-settings" class="secondary-button">Übernehmen…</button>
+                        </div>
+                        <div class="card-group inline-container control-row">
                             <label for="passwords-settings">
                                 Passwörter
                                 <p class="description">Gespeicherte Anmeldungen ansehen und löschen, Master-Passwort festlegen</p>
@@ -1912,6 +1920,37 @@
             </div>
         </dialog>
 
+        <dialog id="import-dialog" closedby="any" aria-labelledby="import-dialog-title">
+            <div class="dialog-header">
+                <h3 id="import-dialog-title" class="dialog-title">Daten aus einem anderen Browser übernehmen</h3>
+                <button id="import-close" class="close-button dialog-button" aria-label="Schließen">&times;</button>
+            </div>
+            <div class="dialog-body">
+                <div id="import-browser-data" class="import-browser-data">
+                    <p class="muted small description">
+                        Lesezeichen und Verlauf kommen direkt herüber, Passwörter aus der Exportdatei des anderen Browsers. Der andere Browser bleibt dabei unverändert.
+                    </p>
+                    <div class="import-sources" role="radiogroup" aria-labelledby="import-dialog-title"></div>
+                    <div class="import-options">
+                        <label class="import-option"><input type="checkbox" name="import-bookmarks" checked /> Lesezeichen</label>
+                        <label class="import-option"><input type="checkbox" name="import-history" checked /> Verlauf</label>
+                        <button class="secondary-button import-start" type="button">Übernehmen</button>
+                    </div>
+                    <div class="import-passwords">
+                        <div>
+                            <strong>Passwörter</strong>
+                            <p class="muted small description import-passwords-hint"></p>
+                        </div>
+                        <label class="secondary-button import-passwords-button">
+                            CSV-Datei wählen…
+                            <input type="file" accept=".csv,text/csv" hidden />
+                        </label>
+                    </div>
+                    <p class="muted small import-status" role="status"></p>
+                </div>
+            </div>
+        </dialog>
+
         <dialog id="passwords-dialog" closedby="any" aria-labelledby="passwords-title">
             <div class="dialog-header">
                 <h3 id="passwords-title" class="dialog-title">Passwörter</h3>
@@ -2050,6 +2089,14 @@
         <script src="resource://ladybird/about-pages/settings/site-data.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/passkeys.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/passwords.js" type="module"></script>
+        <script src="resource://ladybird/about-pages/import-browser-data.js" type="module"></script>
+        <script type="module">
+            import { registerDialogDeepLink } from "resource://ladybird/about-pages/settings/dialog-deep-link.js";
+            const importDialog = document.querySelector("#import-dialog");
+            registerDialogDeepLink({ hash: "import", tab: "privacy", dialog: importDialog, onOpen: () => {} });
+            document.querySelector("#import-settings").addEventListener("click", () => (location.hash = "import"));
+            document.querySelector("#import-close").addEventListener("click", () => importDialog.close());
+        </script>
         <script src="resource://ladybird/about-pages/settings/safe-browsing.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/search.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/services.js" type="module"></script>

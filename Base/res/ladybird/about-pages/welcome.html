@@ -12,7 +12,9 @@ SPDX-License-Identifier: BSD-2-Clause
         <link rel="stylesheet" href="resource://ladybird/ladybird.css" />
         <link rel="stylesheet" href="resource://ladybird/about-pages/webui.css" />
         <link rel="stylesheet" href="resource://ladybird/about-pages/welcome.css" />
+        <link rel="stylesheet" href="resource://ladybird/about-pages/import-browser-data.css" />
         <script type="module" src="resource://ladybird/about-pages/welcome.js"></script>
+        <script type="module" src="resource://ladybird/about-pages/import-browser-data.js"></script>
     </head>
     <body>
         <form id="welcome-form">
@@ -112,6 +114,29 @@ SPDX-License-Identifier: BSD-2-Clause
                             <input type="radio" name="color-theme" value="lavender" aria-label="Lavender" />
                         </label>
                     </div>
+                </section>
+                <section id="import-browser-data" class="import-browser-data" aria-labelledby="import-title">
+                    <h2 id="import-title">Daten aus einem anderen Browser übernehmen</h2>
+                    <p class="muted small description">
+                        Lesezeichen und Verlauf kommen direkt herüber, Passwörter aus der Exportdatei des anderen Browsers. Der andere Browser bleibt dabei unverändert.
+                    </p>
+                    <div class="import-sources" role="radiogroup" aria-labelledby="import-title"></div>
+                    <div class="import-options">
+                        <label class="import-option"><input type="checkbox" name="import-bookmarks" checked /> Lesezeichen</label>
+                        <label class="import-option"><input type="checkbox" name="import-history" checked /> Verlauf</label>
+                        <button class="secondary-button import-start" type="button">Übernehmen</button>
+                    </div>
+                    <div class="import-passwords">
+                        <div>
+                            <strong>Passwörter</strong>
+                            <p class="muted small description import-passwords-hint"></p>
+                        </div>
+                        <label class="secondary-button import-passwords-button">
+                            CSV-Datei wählen…
+                            <input type="file" accept=".csv,text/csv" hidden />
+                        </label>
+                    </div>
+                    <p class="muted small import-status" role="status"></p>
                 </section>
                 <section class="switch-list">
                     <div class="switch-row control-row">

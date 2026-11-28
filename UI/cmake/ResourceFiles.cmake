@@ -35,6 +35,8 @@ set(ABOUT_PAGES
     certificate.html
     crashes.html
     https-only.html
+    import-browser-data.css
+    import-browser-data.js
     downloads.html
     history.html
     licenses.html

@@ -9,6 +9,7 @@ set(SOURCES
     AutocompleteRanker.cpp
     AutocompleteService.cpp
     BlobURLStore.cpp
+    BrowserImport.cpp
     BrowsingSession.cpp
     CanonicalBrowsingContext.cpp
     CanonicalBrowsingContextGroup.cpp

@@ -5,6 +5,14 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Taking data over from other browsers
+- The welcome page, and "Daten übernehmen" in the settings (Datenschutz und Sicherheit), find Firefox, Google Chrome,
+  Brave and Opera on the device, as regular installations or as Flatpak or Snap, on Linux, Windows and macOS. One
+  click takes their bookmarks (in a folder "Aus … importiert") and the 20,000 most recent pages of their history over.
+  Their files are only read, from copies, so a browser that is open keeps working.
+- Saved passwords come from the CSV file every browser exports them to; the page says where each browser offers that,
+  and to delete the file afterwards. Sign-ins the browser has saved already stay as they are.
+
 ### Fixes
 - **Packages open the user's profile again**: the first dumango-browser package was a development build, which opens
   a profile of its own ("developer"), so bookmarks and settings seemed gone, though nothing was lost. Builds are

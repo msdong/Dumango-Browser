@@ -302,7 +302,7 @@ String BookmarkStore::add_folder(Optional<String> title, Optional<String const&>
     return id;
 }
 
-void BookmarkStore::import_items(JsonArray const& items_array)
+void BookmarkStore::import_items(JsonArray const& items_array, Optional<String> folder_title)
 {
     auto imported_items = parse_bookmark_items(items_array);
     if (imported_items.is_empty())
@@ -315,7 +315,7 @@ void BookmarkStore::import_items(JsonArray const& items_array)
         .date_added = now,
         .last_modified = now,
         .data = BookmarkItem::Folder {
-            .title = "Importierte Lesezeichen"_string,
+            .title = folder_title.value_or("Importierte Lesezeichen"_string),
             .children = move(imported_items),
         },
     });

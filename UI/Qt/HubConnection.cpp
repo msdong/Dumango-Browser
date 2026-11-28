@@ -7,7 +7,9 @@
 #include <AK/JsonValue.h>
 #include <LibCore/Process.h>
 #include <LibGamepad/SDLGamepadSource.h>
+#include <LibURL/Parser.h>
 #include <LibWebView/CrashReportOutbox.h>
+#include <LibWebView/HistoryStore.h>
 #include <LibWebView/MicrophoneAuthorizer.h>
 #include <UI/Qt/Application.h>
 #include <UI/Qt/ApplicationActions.h>
@@ -387,6 +389,30 @@ void HubConnection::app_open_view_in_new_tab(u64 view_id, Optional<u64> source_v
 void HubConnection::app_display_error_dialog(String message)
 {
     Application::the().display_error_dialog(message);
+}
+
+void HubConnection::app_import_browser_data(String folder_title, String bookmarks, String history)
+{
+    if (auto json = JsonValue::from_string(bookmarks); !json.is_error() && json.value().is_array() && !json.value().as_array().is_empty())
+        Application::bookmark_store().import_items(json.value().as_array(), move(folder_title));
+
+    // NB: The visits come oldest first, so that the history counts them in the order they happened.
+    if (auto json = JsonValue::from_string(history); !json.is_error() && json.value().is_array()) {
+        auto& history_store = Application::history_store();
+        json.value().as_array().for_each([&](JsonValue const& value) {
+            if (!value.is_object())
+                return;
+            auto const& visit = value.as_object();
+            auto url = URL::Parser::basic_parse(visit.get_string("url"sv).value_or({}));
+            if (!url.has_value())
+                return;
+            Optional<String> title;
+            if (auto value = visit.get_string("title"sv); value.has_value() && !value->is_empty())
+                title = *value;
+            auto visited_at = UnixDateTime::from_milliseconds_since_epoch(visit.get_i64("visitedAt"sv).value_or(0));
+            history_store.record_visit(*url, move(title), visited_at, WebView::HistoryVisitTransition::Other);
+        });
+    }
 }
 
 void HubConnection::app_display_update_check_result([[maybe_unused]] WebView::UpdateCheckResult::Kind kind, [[maybe_unused]] Optional<String> version, [[maybe_unused]] WebView::InstallMethod install_method, [[maybe_unused]] WebView::UpdateCheckTrigger trigger)

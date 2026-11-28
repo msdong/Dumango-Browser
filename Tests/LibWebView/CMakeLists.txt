@@ -46,6 +46,7 @@ if (BUILD_TESTING AND NOT WIN32)
     ladybird_python_test(test-webdriver-passkeys.py ARGS $<TARGET_FILE:WebDriver>)
     ladybird_python_test(test-webdriver-password-manager.py ARGS $<TARGET_FILE:WebDriver>)
     ladybird_python_test(test-webdriver-service-worker.py ARGS $<TARGET_FILE:WebDriver>)
+    ladybird_python_test(test-webdriver-browser-import.py ARGS $<TARGET_FILE:WebDriver>)
     ladybird_python_test(test-webdriver-phishing-protection.py ARGS $<TARGET_FILE:WebDriver>)
     if (PDFJS_FOUND)
         ladybird_python_test(test-webdriver-pdf-viewer-ignores-the-csp-of-its-pdf.py ARGS $<TARGET_FILE:WebDriver>)
@@ -85,6 +86,7 @@ set(TEST_SOURCES
     TestAutocompleteMuxer.cpp
     TestAutocompleteRanker.cpp
     TestBackgroundNetworking.cpp
+    TestBrowserImport.cpp
     TestCanonicalBrowsingContextGroup.cpp
     TestCookieJar.cpp
     TestCrashReportDiagnostics.cpp

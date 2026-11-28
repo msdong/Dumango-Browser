@@ -262,6 +262,12 @@ void Application::display_download_confirmation_dialog(StringView download_name,
         WebView::Application::display_download_confirmation_dialog(download_name, path);
 }
 
+void Application::import_browser_data(String folder_title, JsonArray const& bookmarks, JsonArray const& history) const
+{
+    if (auto* ui = ConnectionFromUI::the())
+        ui->async_app_import_browser_data(move(folder_title), bookmarks.serialized(), history.serialized());
+}
+
 void Application::display_error_dialog(StringView error_message) const
 {
     if (auto* ui = ConnectionFromUI::the())
