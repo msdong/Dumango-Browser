@@ -195,8 +195,8 @@ SiteSettingsPopover::SiteSettingsPopover(QWidget* parent, WebView::Settings& set
     m_security_label = new QLabel(m_site_page);
     m_security_label->setObjectName("LadybirdSiteSettingsSecurity");
     m_security_label->setTextFormat(Qt::PlainText);
-    // NB: What the user decided about the site makes the line long, so it goes on to a second one.
-    m_security_label->setWordWrap(true);
+    // NB: The pill stays on one line; a wrapping label would take the narrowest width it could and break short text.
+    m_security_label->setWordWrap(false);
     m_security_label->setMinimumHeight(18);
     // NB: The state of the connection reads as a small pill, green when it is secure.
     auto* security_row = new QHBoxLayout;
@@ -891,9 +891,9 @@ void SiteSettingsPopover::update_security()
 
     QString security;
     if (!m_is_secure)
-        security = trusted_insecure ? QStringLiteral("Unverschlüsselt · als vertrauenswürdig markiert") : QStringLiteral("Verbindung ist nicht sicher");
+        security = trusted_insecure ? QStringLiteral("Unverschlüsselt · von dir vertraut") : QStringLiteral("Verbindung ist nicht sicher");
     else if (accepted_certificate)
-        security = QStringLiteral("Verschlüsselt · Zertifikat von dir akzeptiert");
+        security = QStringLiteral("Verschlüsselt · Zertifikat akzeptiert");
     else
         security = QStringLiteral("Verbindung ist sicher");
     m_security_label->setText(security);

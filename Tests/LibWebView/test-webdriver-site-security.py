@@ -156,7 +156,7 @@ def run_test(webdriver_binary):
             # The certificate shows with who it was issued to, the names it is valid for and its fingerprint.
             state = security("accepted-certificate")
             assert not state["notSecureWarning"], state
-            assert state["heading"] == "Verschlüsselt · Zertifikat von dir akzeptiert", state
+            assert state["heading"] == "Verschlüsselt · Zertifikat akzeptiert", state
             assert state["certificateRow"] == "Zertifikat von dir akzeptiert", state
             assert state["trustRow"] == "Zertifikat dauerhaft vertrauen" and state["trusted"], state
             certificate_summary = state["certificate"]
@@ -191,7 +191,7 @@ def run_test(webdriver_binary):
 
             state = security("insecure-trusted", trust=True)
             assert not state["notSecureWarning"], state
-            assert state["heading"] == "Unverschlüsselt · als vertrauenswürdig markiert", state
+            assert state["heading"] == "Unverschlüsselt · von dir vertraut", state
             assert state["trusted"], state
             wait_for_settings(
                 profile,

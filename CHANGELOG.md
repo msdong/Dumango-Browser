@@ -5,6 +5,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Site menu heading on one line
+- The state of the connection at the top of the site menu stays on one line instead of breaking short text: it reads
+  "Verschlüsselt · Zertifikat akzeptiert" for a certificate the user accepted and "Unverschlüsselt · von dir vertraut"
+  for a site the user trusts without encryption. Version 2026.48.42.
+
 ### A normal window points to the banking window
 - On the site of a well-known bank, savings bank, broker or payment service, or of a bank the user saved in the
   banking window, a normal tab shows a bar that offers to open the page in the sealed-off banking window; the tab then
@@ -310,7 +315,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.41-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.42-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.
