@@ -1098,6 +1098,7 @@ void Window::set_associated_document(DOM::Document& document)
         auto& settings_object = *m_environment_settings_object;
         if (settings_object.creation_url.scheme().is_one_of("http"sv, "https"sv) && HTML::is_secure_context(settings_object)) {
             if (auto storage_key = StorageAPI::obtain_a_storage_key(settings_object); storage_key.has_value()) {
+                ServiceWorker::Registration::load_persisted(settings_object, *storage_key);
                 if (auto registration = ServiceWorker::Registration::match(*storage_key, settings_object.creation_url); registration.has_value())
                     settings_object.active_service_worker = registration->active_worker();
             }

@@ -29,6 +29,12 @@ public:
 
     static void forget_registrations_of_this_agent();
 
+    // The registrations the profile keeps for the storage key of the environment come in once, with their active
+    // workers, which start when a client needs them. A registration whose worker activated is kept, and one that is
+    // removed is forgotten.
+    static void load_persisted(HTML::EnvironmentSettingsObject&, StorageAPI::StorageKey const&);
+    static void persist(Registration const&);
+
     // https://w3c.github.io/ServiceWorker/#get-registration-algorithm
     static Optional<Registration&> get(StorageAPI::StorageKey const&, Optional<URL::URL> scope);
 

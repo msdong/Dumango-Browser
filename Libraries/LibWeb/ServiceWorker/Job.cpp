@@ -754,13 +754,17 @@ static void activate(Registration& registration)
 
     // 9-11. Fire activate at the active worker, and wait for the promises it extended the event with.
     // 12. Run the Update Worker State algorithm passing registration's active worker and "activated" as the arguments.
+    // NB: The profile keeps the registration once its worker activated.
     if (!waiting->agent) {
         update_worker_state(*waiting, ServiceWorkerState::Activated);
+        Registration::persist(registration);
         return;
     }
-    waiting->agent->dispatch_service_worker_event(EventNames::activate, [worker = waiting](bool) {
-        if (worker->state == ServiceWorkerState::Activating)
+    waiting->agent->dispatch_service_worker_event(EventNames::activate, [worker = waiting, registration = NonnullRefPtr { registration }](bool) {
+        if (worker->state == ServiceWorkerState::Activating) {
             update_worker_state(*worker, ServiceWorkerState::Activated);
+            Registration::persist(registration);
+        }
     });
 }
 

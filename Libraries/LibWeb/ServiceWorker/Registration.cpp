@@ -9,7 +9,10 @@
 #include <AK/NonnullRefPtr.h>
 #include <LibWeb/Crypto/Crypto.h>
 #include <LibWeb/DOMURL/DOMURL.h>
+#include <LibURL/Parser.h>
+#include <LibWeb/ServiceWorker/CacheStorageClient.h>
 #include <LibWeb/ServiceWorker/Registration.h>
+#include <LibWeb/ServiceWorker/ServiceWorkerRecord.h>
 
 namespace Web::ServiceWorker {
 
@@ -24,6 +27,64 @@ static OrderedHashMap<RegistrationKey, NonnullRefPtr<Registration>>& registratio
 void Registration::forget_registrations_of_this_agent()
 {
     registration_map().clear();
+}
+
+// Where the browser process keeps the registrations of each storage key this thread loaded, by the key's string.
+static HashMap<String, StorageAPI::StorageAreaId>& persisted_areas()
+{
+    static thread_local NeverDestroyed<HashMap<String, StorageAPI::StorageAreaId>> areas;
+    return *areas;
+}
+
+static constexpr auto PERSISTED_FORMAT = "1"sv;
+
+void Registration::load_persisted(HTML::EnvironmentSettingsObject& settings, StorageAPI::StorageKey const& storage_key)
+{
+    auto key_string = storage_key.to_string();
+    if (persisted_areas().contains(key_string))
+        return;
+    auto* client = cache_storage_client_for_this_thread();
+    if (!client)
+        return;
+    auto stored = client->load_registrations(settings);
+    if (!stored.has_value())
+        return;
+    persisted_areas().set(key_string, stored->area_id);
+
+    for (size_t i = 0; i < stored->names.size() && i < stored->values.size(); ++i) {
+        auto scope = URL::Parser::basic_parse(stored->names[i].to_utf8());
+        // The value is the format, the script's URL, the worker's type and the update via cache mode, one per line.
+        auto value = stored->values[i].to_utf8();
+        auto lines = value.bytes_as_string_view().split_view('\n', SplitBehavior::KeepEmpty);
+        if (!scope.has_value() || lines.size() != 4 || lines[0] != PERSISTED_FORMAT)
+            continue;
+        auto script_url = URL::Parser::basic_parse(lines[1]);
+        auto worker_type = lines[2].to_number<u8>();
+        auto update_via_cache = lines[3].to_number<u8>();
+        if (!script_url.has_value() || !worker_type.has_value() || *worker_type > 1 || !update_via_cache.has_value() || *update_via_cache > 2)
+            continue;
+        // NB: The origins must agree, as a registration may only serve its own origin.
+        if (!scope->origin().is_same_origin(script_url->origin()) || get(storage_key, *scope).has_value())
+            continue;
+
+        auto& registration = set(storage_key, *scope, static_cast<ServiceWorkerUpdateViaCache>(*update_via_cache));
+        auto worker = adopt_ref(*new ServiceWorkerRecord);
+        worker->script_url = script_url.release_value();
+        worker->worker_type = *worker_type == 1 ? WorkerType::Module : WorkerType::Classic;
+        worker->state = ServiceWorkerState::Activated;
+        registration.set_active_worker(move(worker));
+    }
+}
+
+void Registration::persist(Registration const& registration)
+{
+    auto* client = cache_storage_client_for_this_thread();
+    auto area = persisted_areas().get(registration.storage_key().to_string());
+    auto const* worker = registration.active_worker();
+    if (!client || !area.has_value() || !worker)
+        return;
+    auto value = MUST(String::formatted("{}\n{}\n{}\n{}", PERSISTED_FORMAT, worker->script_url.serialize(), worker->worker_type == WorkerType::Module ? 1 : 0, static_cast<u8>(registration.update_via_cache())));
+    client->store_cache(*area, Utf16String::from_utf8(registration.scope_url().serialize(URL::ExcludeFragment::Yes)), Utf16String::from_utf8(value));
 }
 
 Registration::Registration(StorageAPI::StorageKey storage_key, URL::URL scope, ServiceWorkerUpdateViaCache update_via_cache)
@@ -146,6 +207,10 @@ Vector<Registration*> Registration::for_storage_key(StorageAPI::StorageKey const
 void Registration::remove(StorageAPI::StorageKey const& key, URL::URL const& scope)
 {
     (void)registration_map().remove({ key, scope.serialize(URL::ExcludeFragment::Yes).to_byte_string() });
+    if (auto* client = cache_storage_client_for_this_thread()) {
+        if (auto area = persisted_areas().get(key.to_string()); area.has_value())
+            client->remove_cache(*area, Utf16String::from_utf8(scope.serialize(URL::ExcludeFragment::Yes)));
+    }
 }
 
 // https://w3c.github.io/ServiceWorker/#get-newest-worker

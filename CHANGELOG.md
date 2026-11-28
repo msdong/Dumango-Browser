@@ -5,6 +5,13 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Service worker registrations outlive the browser
+- A registration whose worker activated is kept in the profile (web storage endpoint "ServiceWorkerRegistrations":
+  scope, script URL, worker type and update via cache mode), and forgotten once it is unregistered. The first page of
+  the storage key after a restart brings the registrations back with their active workers, which start again as soon
+  as a page needs them, so the worker controls its pages and answers their requests after a restart, also from its
+  caches. Version 2026.48.51.
+
 ### Cache Storage outlives the browser
 - The caches of pages and service workers are kept in the profile, in the browser process's web storage under the
   "Caches" endpoint: each cache with its requests (method, URL, headers) and its responses (type, status, headers,
@@ -371,7 +378,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.50-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.51-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

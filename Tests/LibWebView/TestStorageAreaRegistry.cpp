@@ -309,7 +309,7 @@ TEST_CASE(areas_are_per_jar)
     EXPECT_EQ(private_jar->get_item(StorageEndpointType::LocalStorage, KEY, "k"_utf16), Optional<Utf16String> {});
 }
 
-// Web storage and Cache Storage are kept here. A process asking for any other endpoint gets nothing, and the jar gets no
+// Web storage, Cache Storage and the registrations of service workers are kept here. A process asking for any other endpoint gets nothing, and the jar gets no
 // bottle for it.
 TEST_CASE(connect_refuses_endpoints_that_are_not_kept_here)
 {
@@ -318,10 +318,10 @@ TEST_CASE(connect_refuses_endpoints_that_are_not_kept_here)
 
     FakeListener a;
     EXPECT(!registry.connect(a, *jar, StorageEndpointType::IndexedDB, KEY).has_value());
-    EXPECT(!registry.connect(a, *jar, StorageEndpointType::ServiceWorkerRegistrations, KEY).has_value());
     EXPECT(registry.connect(a, *jar, StorageEndpointType::LocalStorage, KEY).has_value());
     EXPECT(registry.connect(a, *jar, StorageEndpointType::SessionStorage, KEY).has_value());
     EXPECT(registry.connect(a, *jar, StorageEndpointType::Caches, KEY).has_value());
+    EXPECT(registry.connect(a, *jar, StorageEndpointType::ServiceWorkerRegistrations, KEY).has_value());
     EXPECT_EQ(jar->bottle_usage(StorageEndpointType::Caches, KEY), 0u);
 }
 

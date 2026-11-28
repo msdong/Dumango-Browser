@@ -4,8 +4,9 @@
 #
 # SPDX-License-Identifier: BSD-2-Clause
 
-# Cache Storage outlives the browser: what a page and a service worker put in their caches, with the bodies of the
-# responses and their headers, is there again after a restart of the browser with the same profile.
+# Cache Storage and the registrations of service workers outlive the browser: what a page and a service worker put in
+# their caches, with the bodies of the responses and their headers, is there again after a restart of the browser with
+# the same profile, and the worker controls the page again and answers its requests.
 
 import argparse
 import http.server
@@ -26,6 +27,10 @@ self.addEventListener("install", event => {
         cache.addAll(["/resource.txt"]),
         cache.put("/made-by-worker", new Response("vom Worker gemacht", { headers: { "X-Made": "worker" } })),
     ])));
+});
+self.addEventListener("fetch", event => {
+    if (new URL(event.request.url).pathname === "/from-worker")
+        event.respondWith(caches.match("/made-by-worker"));
 });
 """
 
@@ -77,6 +82,9 @@ READ = """
             resource: await text("page", "/resource.txt"),
             workerResource: await text("worker", "/resource.txt"),
             madeByWorker: await text("worker", "/made-by-worker"),
+            registration: (await navigator.serviceWorker.getRegistration("/"))?.active?.scriptURL ?? null,
+            controller: navigator.serviceWorker.controller?.scriptURL ?? null,
+            fromWorker: await (await fetch("/from-worker")).text(),
         });
     })().catch(error => done({ error: String(error) }));
 """
@@ -132,8 +140,11 @@ def run_test(webdriver_binary):
         assert result["resource"] == ["Inhalt vom Server ü", 200, "text/plain; charset=utf-8"], result
         assert result["workerResource"] == ["Inhalt vom Server ü", 200, "text/plain; charset=utf-8"], result
         assert result["madeByWorker"] == ["vom Worker gemacht", 200, "worker"], result
+        assert result["registration"] == f"{origin}/worker.js", result
+        assert result["controller"] == f"{origin}/worker.js", result
+        assert result["fromWorker"] == "vom Worker gemacht", result
     server.shutdown()
-    print("PASS: Cache Storage outlives the browser")
+    print("PASS: Cache Storage and service worker registrations outlive the browser")
 
 
 if __name__ == "__main__":

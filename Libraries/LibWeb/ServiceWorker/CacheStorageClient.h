@@ -30,6 +30,9 @@ public:
     virtual ~CacheStorageClient() = default;
 
     virtual Optional<StoredCaches> load_caches(HTML::EnvironmentSettingsObject&) = 0;
+    // The registrations of service workers of the environment's storage key, one entry per scope. Only a window's
+    // thread keeps them; a worker's has none.
+    virtual Optional<StoredCaches> load_registrations(HTML::EnvironmentSettingsObject&) { return {}; }
     virtual void store_cache(StorageAPI::StorageAreaId, Utf16String const& name, Utf16String const& value) = 0;
     virtual void remove_cache(StorageAPI::StorageAreaId, Utf16String const& name) = 0;
 };

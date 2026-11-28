@@ -1625,6 +1625,15 @@ Optional<Web::ServiceWorker::StoredCaches> ConnectionFromClient::load_caches(Web
     return Web::ServiceWorker::StoredCaches { *connection.id, move(connection.keys), move(connection.values) };
 }
 
+Optional<Web::ServiceWorker::StoredCaches> ConnectionFromClient::load_registrations(Web::HTML::EnvironmentSettingsObject& settings)
+{
+    auto& window = Web::HTML::relevant_window(settings.global_object());
+    auto connection = connect_to_storage_area(window.page().client().id(), Web::StorageAPI::StorageEndpointType::ServiceWorkerRegistrations, settings.id);
+    if (!connection.id.has_value())
+        return {};
+    return Web::ServiceWorker::StoredCaches { *connection.id, move(connection.keys), move(connection.values) };
+}
+
 void ConnectionFromClient::store_cache(Web::StorageAPI::StorageAreaId area_id, Utf16String const& name, Utf16String const& value)
 {
     async_set_storage_item(area_id, name, value, {});
