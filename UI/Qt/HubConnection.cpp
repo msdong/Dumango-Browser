@@ -284,7 +284,7 @@ void HubConnection::view_request_password_prompt(u64 view_id, u64 answer_id, u8 
     });
 }
 
-void HubConnection::view_request_passkey_prompt(u64 view_id, u64 answer_id, bool is_create, String rp_id, String origin, u8 user_verification, String user_name, String user_display_name, Vector<String> accounts)
+void HubConnection::view_request_passkey_prompt(u64 view_id, u64 answer_id, bool is_create, String rp_id, String origin, u8 user_verification, String user_name, String user_display_name, Vector<String> accounts, bool offers_security_key)
 {
     auto* view = RemoteView::find(view_id);
     if (!view || !view->on_request_passkey_prompt) {
@@ -299,6 +299,7 @@ void HubConnection::view_request_passkey_prompt(u64 view_id, u64 answer_id, bool
         .user_name = move(user_name),
         .user_display_name = move(user_display_name),
         .accounts = move(accounts),
+        .offers_security_key = offers_security_key,
     };
     view->on_request_passkey_prompt(request, [view_id, answer_id](Optional<u32> choice, bool user_verified) {
         if (auto* hub = HubConnection::the_if_connected())

@@ -412,6 +412,8 @@ public:
         Vector<ByteBuffer> credential_ids;
         // https://w3c.github.io/webauthn/#sctn-appid-extension
         Optional<String> appid;
+        // A site that asks for a security key, as authenticatorAttachment "cross-platform" does.
+        bool wants_security_key { false };
     };
     // How the browser process completed a ceremony, beside its result.
     enum WebAuthnCeremonyFlags : u8 {

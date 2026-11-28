@@ -115,7 +115,7 @@ static ByteBuffer cose_es256_public_key(ReadonlyBytes x, ReadonlyBytes y)
     return writer.take();
 }
 
-static ByteBuffer subject_public_key_info(ReadonlyBytes x, ReadonlyBytes y)
+ByteBuffer PasskeyStore::subject_public_key_info(ReadonlyBytes x, ReadonlyBytes y)
 {
     // SEQUENCE { SEQUENCE { id-ecPublicKey, prime256v1 }, BIT STRING { uncompressed point } }
     static constexpr u8 prefix[] = {
@@ -162,6 +162,20 @@ ByteBuffer PasskeyStore::authenticator_data(StringView rp_id, u8 flags, Readonly
     return data;
 }
 
+// https://w3c.github.io/webauthn/#sctn-none-attestation
+ByteBuffer PasskeyStore::none_attestation_object(ReadonlyBytes authenticator_data)
+{
+    CBORWriter attestation;
+    attestation.map(3);
+    attestation.text("fmt"sv);
+    attestation.text("none"sv);
+    attestation.text("attStmt"sv);
+    attestation.map(0);
+    attestation.text("authData"sv);
+    attestation.bytes(authenticator_data);
+    return attestation.take();
+}
+
 ErrorOr<PasskeyStore::Registration> PasskeyStore::make_credential(String rp_id, ByteBuffer user_handle, String user_name, String user_display_name, ReadonlyBytes client_data_hash, UserVerified user_verified)
 {
     auto key_pair = TRY(Crypto::PK::ecdsa_p256_generate_key_pair());
@@ -190,16 +204,7 @@ ErrorOr<PasskeyStore::Registration> PasskeyStore::make_credential(String rp_id, 
     registration.authenticator_data = authenticator_data(rp_id, user_flags(user_verified) | flag_attested_credential_data, attested_credential_data);
     registration.public_key_spki = subject_public_key_info(key_pair.x, key_pair.y);
 
-    // https://w3c.github.io/webauthn/#sctn-none-attestation
-    CBORWriter attestation;
-    attestation.map(3);
-    attestation.text("fmt"sv);
-    attestation.text("none"sv);
-    attestation.text("attStmt"sv);
-    attestation.map(0);
-    attestation.text("authData"sv);
-    attestation.bytes(registration.authenticator_data);
-    registration.attestation_object = attestation.take();
+    registration.attestation_object = none_attestation_object(registration.authenticator_data);
 
     // NB: client_data_hash is not signed: an attestation of the format "none" has no signature.
     (void)client_data_hash;

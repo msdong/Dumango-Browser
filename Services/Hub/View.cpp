@@ -258,7 +258,7 @@ void View::forward_callbacks_to_ui(bool is_tab)
             auto answer_id = m_next_answer_id++;
             m_pending_passkey_answers.set(answer_id, move(on_choice));
             push_state_to_ui();
-            ui->async_view_request_passkey_prompt(view_id(), answer_id, request.is_create, request.rp_id, request.origin, request.user_verification, request.user_name, request.user_display_name, request.accounts);
+            ui->async_view_request_passkey_prompt(view_id(), answer_id, request.is_create, request.rp_id, request.origin, request.user_verification, request.user_name, request.user_display_name, request.accounts, request.offers_security_key);
         };
 
         on_request_password_prompt = [this](WebView::PasswordPromptRequest const& request, WebView::PasswordPromptCallback on_answer) {

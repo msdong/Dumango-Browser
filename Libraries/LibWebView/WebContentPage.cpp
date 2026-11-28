@@ -2499,7 +2499,7 @@ static bool is_allowed_appid(StringView appid, URL::Origin const& origin)
 // NB: The browser's own authenticator, which asks the user through the view before it creates or uses a passkey. The
 //     page only names the relying party and sends the challenge: the origin is the one of the document the browser put
 //     in this page, and the client data that the passkey signs for is written here.
-void WebContentPage::request_webauthn_ceremony(u64 request_id, bool is_create, String rp_id, String rp_name, ByteBuffer user_id, String user_name, String user_display_name, ByteBuffer challenge, u8 user_verification, Vector<ByteBuffer> credential_ids, Optional<String> appid)
+void WebContentPage::request_webauthn_ceremony(u64 request_id, bool is_create, String rp_id, String rp_name, ByteBuffer user_id, String user_name, String user_display_name, ByteBuffer challenge, u8 user_verification, Vector<ByteBuffer> credential_ids, Optional<String> appid, bool wants_security_key)
 {
     auto fail = [this, request_id](StringView error) {
         async_did_complete_webauthn_ceremony(request_id, MUST(String::from_utf8(error)), {}, {}, {}, {}, {}, {}, {}, 0);
@@ -2538,6 +2538,13 @@ void WebContentPage::request_webauthn_ceremony(u64 request_id, bool is_create, S
     auto serialized_client_data = client_data.serialized();
     auto client_data_json = MUST(ByteBuffer::copy(serialized_client_data.bytes()));
 
+    // A site that asks for a security key, or a private window, which keeps no passkey of its own, registers the
+    // credential on a key the user plugs in. Nothing of it stays in the profile.
+    if (is_create && SecurityKey::is_available() && (wants_security_key || view().is_private() == IsPrivate::Yes)) {
+        register_security_key(request_id, move(rp_id), move(rp_name), move(user_id), move(user_name), move(user_display_name), move(client_data_json), user_verification, move(credential_ids), document->id());
+        return;
+    }
+
     // The banking window uses passkeys only behind a master password.
     if (Application::the().is_banking_profile() && !Application::master_password().is_set()) {
         fail("NotAllowedError"sv);
@@ -2566,6 +2573,7 @@ void WebContentPage::request_webauthn_ceremony(u64 request_id, bool is_create, S
         }
         prompt.user_name = user_name;
         prompt.user_display_name = user_display_name;
+        prompt.offers_security_key = SecurityKey::is_available();
     } else {
         auto passkeys = store.passkeys_for(rp_id, credential_ids);
         if (passkeys.is_empty()) {
@@ -2593,24 +2601,29 @@ void WebContentPage::request_webauthn_ceremony(u64 request_id, bool is_create, S
 
     NonnullRefPtr page = *this;
     if (Application::the().secrets_are_locked()) {
-        with_unlocked_secrets([page, request_id, is_create, rp_id = move(rp_id), rp_name = move(rp_name), user_id = move(user_id), user_name = move(user_name), user_display_name = move(user_display_name), challenge = move(challenge), user_verification, credential_ids = move(credential_ids), appid = move(appid)](bool unlocked) mutable {
+        with_unlocked_secrets([page, request_id, is_create, rp_id = move(rp_id), rp_name = move(rp_name), user_id = move(user_id), user_name = move(user_name), user_display_name = move(user_display_name), challenge = move(challenge), user_verification, credential_ids = move(credential_ids), appid = move(appid), wants_security_key](bool unlocked) mutable {
             if (!unlocked) {
                 page->async_did_complete_webauthn_ceremony(request_id, "NotAllowedError"_string, {}, {}, {}, {}, {}, {}, {}, 0);
                 return;
             }
-            page->request_webauthn_ceremony(request_id, is_create, move(rp_id), move(rp_name), move(user_id), move(user_name), move(user_display_name), move(challenge), user_verification, move(credential_ids), move(appid));
+            page->request_webauthn_ceremony(request_id, is_create, move(rp_id), move(rp_name), move(user_id), move(user_name), move(user_display_name), move(challenge), user_verification, move(credential_ids), move(appid), wants_security_key);
         });
         return;
     }
 
     // The answer counts only for the document it was asked for: a page that navigated meanwhile gets nothing.
     auto document_id = document->id();
-    view().on_request_passkey_prompt(prompt, [page, request_id, is_create, rp_id, user_id = move(user_id), user_name, user_display_name, client_data_json = move(client_data_json), user_verification, credential_ids = move(credential_ids), document_id](Optional<u32> choice, bool user_verified) mutable {
+    view().on_request_passkey_prompt(prompt, [page, request_id, is_create, rp_id, rp_name, user_id = move(user_id), user_name, user_display_name, client_data_json = move(client_data_json), user_verification, credential_ids = move(credential_ids), document_id](Optional<u32> choice, bool user_verified) mutable {
         auto refuse = [&] {
             page->async_did_complete_webauthn_ceremony(request_id, "NotAllowedError"_string, {}, {}, {}, {}, {}, {}, {}, 0);
         };
         if (!choice.has_value() || (!is_create && *choice >= credential_ids.size())) {
             refuse();
+            return;
+        }
+        // The user chose to put the passkey on a security key.
+        if (is_create && *choice == 1) {
+            page->register_security_key(request_id, move(rp_id), move(rp_name), move(user_id), move(user_name), move(user_display_name), move(client_data_json), user_verification, move(credential_ids), document_id);
             return;
         }
         auto document = page->hosted_top_level_document();
@@ -2645,6 +2658,62 @@ void WebContentPage::request_webauthn_ceremony(u64 request_id, bool is_create, S
             return;
         }
         page->async_did_complete_webauthn_ceremony(request_id, {}, assertion.value().credential_id, client_data_json, assertion.value().authenticator_data, {}, {}, assertion.value().signature, assertion.value().user_handle, 0);
+    });
+}
+
+void WebContentPage::register_security_key(u64 request_id, String rp_id, String rp_name, ByteBuffer user_id, String user_name, String user_display_name, ByteBuffer client_data_json, u8 user_verification, Vector<ByteBuffer> excluded_credential_ids, Web::HTML::CrossProcessId document_id, Optional<String> pin)
+{
+    SecurityKey::CredentialRequest request {
+        .rp_id = rp_id,
+        .rp_name = rp_name,
+        .user_id = user_id,
+        .user_name = user_name,
+        .user_display_name = user_display_name,
+        .client_data_hash = MUST(ByteBuffer::copy(::Crypto::Hash::digest(::Crypto::Hash::HashKind::SHA256, client_data_json.bytes()).bytes())),
+        .excluded_credential_ids = excluded_credential_ids,
+        .user_verification_required = user_verification == 2 || pin.has_value(),
+        .pin = pin,
+    };
+
+    NonnullRefPtr page = *this;
+    SecurityKey::make_credential(move(request), [page, request_id, rp_id = move(rp_id), rp_name = move(rp_name), user_id = move(user_id), user_name = move(user_name), user_display_name = move(user_display_name), client_data_json = move(client_data_json), user_verification, excluded_credential_ids = move(excluded_credential_ids), document_id](SecurityKey::CredentialResult result) mutable {
+        auto complete_with_error = [&](StringView error) {
+            page->async_did_complete_webauthn_ceremony(request_id, MUST(String::from_utf8(error)), {}, {}, {}, {}, {}, {}, {}, 0);
+        };
+        // The answer counts only for the document it was asked for.
+        auto document = page->hosted_top_level_document();
+        if (!page->is_open() || !document.has_value() || document->id() != document_id) {
+            complete_with_error("NotAllowedError"sv);
+            return;
+        }
+        if (auto const* error = result.get_pointer<SecurityKey::Error>()) {
+            if (*error == SecurityKey::Error::AlreadyRegistered) {
+                complete_with_error("InvalidStateError"sv);
+                return;
+            }
+            if ((*error == SecurityKey::Error::PinRequired || *error == SecurityKey::Error::PinInvalid) && page->displays_tab() && page->view().on_request_password_prompt) {
+                PasswordPromptRequest prompt;
+                prompt.kind = PasswordPromptKind::SecurityKeyPin;
+                prompt.site = rp_id;
+                prompt.retry = *error == SecurityKey::Error::PinInvalid;
+                page->view().on_request_password_prompt(prompt, [page, request_id, rp_id, rp_name, user_id, user_name, user_display_name, client_data_json, user_verification, excluded_credential_ids, document_id](PasswordPromptAnswer answer) mutable {
+                    if (!answer.choice.has_value() || answer.text.is_empty()) {
+                        page->async_did_complete_webauthn_ceremony(request_id, "NotAllowedError"_string, {}, {}, {}, {}, {}, {}, {}, 0);
+                        return;
+                    }
+                    page->register_security_key(request_id, move(rp_id), move(rp_name), move(user_id), move(user_name), move(user_display_name), move(client_data_json), user_verification, move(excluded_credential_ids), document_id, move(answer.text));
+                });
+                return;
+            }
+            dbgln("WebContentPage: the security key registered no credential ({})", to_underlying(*error));
+            complete_with_error("NotAllowedError"sv);
+            return;
+        }
+        auto& credential = result.get<SecurityKey::Credential>();
+        auto attestation_object = PasskeyStore::none_attestation_object(credential.authenticator_data);
+        auto public_key = PasskeyStore::subject_public_key_info(credential.public_key_x, credential.public_key_y);
+        // NB: As Web::Page::WebAuthnCeremonyFlags has it: 1 for a cross-platform authenticator.
+        page->async_did_complete_webauthn_ceremony(request_id, {}, move(credential.credential_id), move(client_data_json), move(credential.authenticator_data), move(attestation_object), move(public_key), {}, {}, 1);
     });
 }
 

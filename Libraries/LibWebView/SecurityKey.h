@@ -33,6 +33,7 @@ enum class Error : u8 {
     NoCredential,
     PinRequired,
     PinInvalid,
+    AlreadyRegistered,
     TimedOut,
     Failed,
 };
@@ -47,10 +48,34 @@ struct Assertion {
 
 using AssertionResult = Variant<Assertion, Error>;
 
+struct CredentialRequest {
+    String rp_id;
+    String rp_name;
+    ByteBuffer user_id;
+    String user_name;
+    String user_display_name;
+    ByteBuffer client_data_hash;
+    // The credentials the site already has, which a key that holds one of them refuses to register again.
+    Vector<ByteBuffer> excluded_credential_ids;
+    bool user_verification_required { false };
+    Optional<String> pin;
+};
+
+// A new credential on the key: its ID, the authenticator data the key signed, and its P-256 public key.
+struct Credential {
+    ByteBuffer credential_id;
+    ByteBuffer authenticator_data;
+    ByteBuffer public_key_x;
+    ByteBuffer public_key_y;
+};
+
+using CredentialResult = Variant<Credential, Error>;
+
 // Whether the system can reach security keys at all.
 WEBVIEW_API bool is_available();
 
 // Asks a plugged-in key on a worker thread, and answers on the event loop it was asked from.
 WEBVIEW_API void get_assertion(AssertionRequest, Function<void(AssertionResult)>);
+WEBVIEW_API void make_credential(CredentialRequest, Function<void(CredentialResult)>);
 
 }

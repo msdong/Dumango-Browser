@@ -2178,6 +2178,9 @@ void Tab::show_passkey_prompt(WebView::PasskeyPromptRequest const& request, WebV
     dialog->add_detail(details);
 
     auto* cancel = dialog->add_button(QStringLiteral("Abbrechen"), ModernDialog::ButtonRole::Secondary);
+    QPushButton* security_key = nullptr;
+    if (request.is_create && request.offers_security_key)
+        security_key = dialog->add_button(QStringLiteral("Sicherheitsschlüssel verwenden"), ModernDialog::ButtonRole::Secondary);
     auto* confirm = dialog->add_button(request.is_create ? QStringLiteral("Passkey erstellen") : QStringLiteral("Anmelden"), ModernDialog::ButtonRole::Primary);
 
     // NB: The callback is answered exactly once, whether the dialog is confirmed, declined or closed.
@@ -2218,6 +2221,15 @@ void Tab::show_passkey_prompt(WebView::PasskeyPromptRequest const& request, WebV
         });
     });
     QObject::connect(cancel, &QPushButton::clicked, dialog, &QDialog::reject);
+    // NB: The second choice of a passkey to create is a security key, which asks the user to touch it itself.
+    if (security_key) {
+        QObject::connect(security_key, &QPushButton::clicked, dialog, [dialog, answer] {
+            auto callback = AK::move(answer->callback);
+            dialog->accept();
+            if (callback)
+                callback(1u, false);
+        });
+    }
     if (accounts) {
         QObject::connect(accounts, &QListWidget::itemDoubleClicked, dialog, [confirm] { confirm->click(); });
     }

@@ -131,11 +131,6 @@ void web_webauthn_run_ceremony(HTML::Window* window, GC::Cell* request, WebAuthn
         complete(*request, "NotSupportedError"sv);
         return;
     }
-    // NB: The browser's own authenticator is a platform one, so a request for a security key cannot be met.
-    if (options.is_create && options.wants_cross_platform) {
-        complete(*request, "NotAllowedError"sv);
-        return;
-    }
 
     // NB: The browser process checks the relying party again against the document it knows the page shows, and writes
     //     the client data with the origin of that document, so a page cannot sign in for a site it does not show.
@@ -150,6 +145,7 @@ void web_webauthn_run_ceremony(HTML::Window* window, GC::Cell* request, WebAuthn
         .user_verification = min<u8>(options.user_verification, 2),
         .credential_ids = unpack_credential_ids(options.credential_ids),
         .appid = options.has_appid ? MUST(String::from_utf8(StringView { options.appid })) : Optional<String> {},
+        .wants_security_key = options.is_create && options.wants_cross_platform,
     };
 
     document.page().request_webauthn_ceremony(move(ceremony), GC::create_function(GC::Heap::the(), GC::captures(GC::Ref { *request }), [](auto& request, Page::WebAuthnCeremonyResult const& result) {

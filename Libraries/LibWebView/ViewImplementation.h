@@ -139,6 +139,8 @@ struct PasskeyPromptRequest {
     String user_name;
     String user_display_name;
     Vector<String> accounts;
+    // Whether a security key can take the passkey instead, which the dialog then offers.
+    bool offers_security_key { false };
 };
 
 // The account the user chose, or none if the user declined, and whether the system checked who the user is.

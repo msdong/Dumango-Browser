@@ -5,6 +5,14 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Registering a security key
+- A site can register a security key such as a YubiKey now: a site that asks for one (authenticatorAttachment
+  "cross-platform") gets it from the key right away, and the dialog that creates a passkey offers "Sicherheitsschlüssel
+  verwenden" whenever a key can be reached. The key asks to be touched, and for its PIN when it wants one; a key that
+  holds a credential the site excluded is refused as already registered. A private window, which keeps no passkey of
+  its own, registers on a security key. The credential stays on the key; the site gets its public key and an
+  attestation of the format "none". Version 2026.48.56.
+
 ### Modern dialogs for passkeys, the master password and security keys
 - The dialogs that create a passkey, sign in with one, unlock the passwords with the master password and ask for the
   PIN of a security key look like the update dialog now: a round, softly colored symbol (a violet key for passkeys,
@@ -410,7 +418,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.55-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.56-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

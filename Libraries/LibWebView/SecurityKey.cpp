@@ -34,6 +34,8 @@ constexpr int FIDO_ERR_PIN_AUTH_BLOCKED = 0x34;
 constexpr int FIDO_ERR_PIN_BLOCKED = 0x32;
 constexpr int FIDO_ERR_OPERATION_DENIED = 0x27;
 constexpr int FIDO_ERR_UNSUPPORTED_OPTION = 0x2b;
+constexpr int FIDO_ERR_CREDENTIAL_EXCLUDED = 0x19;
+constexpr int COSE_ES256 = -7;
 constexpr int FIDO_OPT_OMIT = 0;
 constexpr int FIDO_OPT_TRUE = 2;
 
@@ -67,6 +69,21 @@ struct Fido {
     size_t (*assert_id_len)(void const*, size_t);
     unsigned char const* (*assert_user_id_ptr)(void const*, size_t);
     size_t (*assert_user_id_len)(void const*, size_t);
+    void* (*cred_new)();
+    void (*cred_free)(void**);
+    int (*cred_set_type)(void*, int);
+    int (*cred_set_clientdata_hash)(void*, unsigned char const*, size_t);
+    int (*cred_set_rp)(void*, char const*, char const*);
+    int (*cred_set_user)(void*, unsigned char const*, size_t, char const*, char const*, char const*);
+    int (*cred_set_uv)(void*, int);
+    int (*cred_exclude)(void*, unsigned char const*, size_t);
+    int (*dev_make_cred)(void*, void*, char const*);
+    unsigned char const* (*cred_authdata_raw_ptr)(void const*);
+    size_t (*cred_authdata_raw_len)(void const*);
+    unsigned char const* (*cred_id_ptr)(void const*);
+    size_t (*cred_id_len)(void const*);
+    unsigned char const* (*cred_pubkey_ptr)(void const*);
+    size_t (*cred_pubkey_len)(void const*);
 };
 
 Fido const* fido()
@@ -116,6 +133,21 @@ Fido const* fido()
     load(functions.assert_id_len, "fido_assert_id_len");
     load(functions.assert_user_id_ptr, "fido_assert_user_id_ptr");
     load(functions.assert_user_id_len, "fido_assert_user_id_len");
+    load(functions.cred_new, "fido_cred_new");
+    load(functions.cred_free, "fido_cred_free");
+    load(functions.cred_set_type, "fido_cred_set_type");
+    load(functions.cred_set_clientdata_hash, "fido_cred_set_clientdata_hash");
+    load(functions.cred_set_rp, "fido_cred_set_rp");
+    load(functions.cred_set_user, "fido_cred_set_user");
+    load(functions.cred_set_uv, "fido_cred_set_uv");
+    load(functions.cred_exclude, "fido_cred_exclude");
+    load(functions.dev_make_cred, "fido_dev_make_cred");
+    load(functions.cred_authdata_raw_ptr, "fido_cred_authdata_raw_ptr");
+    load(functions.cred_authdata_raw_len, "fido_cred_authdata_raw_len");
+    load(functions.cred_id_ptr, "fido_cred_id_ptr");
+    load(functions.cred_id_len, "fido_cred_id_len");
+    load(functions.cred_pubkey_ptr, "fido_cred_pubkey_ptr");
+    load(functions.cred_pubkey_len, "fido_cred_pubkey_len");
     if (!complete) {
         dlclose(library);
         return nullptr;
@@ -130,6 +162,8 @@ Error error_for(int status)
     switch (status) {
     case FIDO_ERR_NO_CREDENTIALS:
         return Error::NoCredential;
+    case FIDO_ERR_CREDENTIAL_EXCLUDED:
+        return Error::AlreadyRegistered;
     case FIDO_ERR_PIN_REQUIRED:
     case FIDO_ERR_UNSUPPORTED_OPTION:
         return Error::PinRequired;
@@ -213,6 +247,98 @@ AssertionResult assert_with(Fido const& f, void* device, AssertionRequest const&
     return result;
 }
 
+// A device opened for one request, closed and freed when it goes.
+struct OpenDevice {
+    AK_ALLOC_WITH_KMALLOC;
+
+    Fido const* f { nullptr };
+    void* device { nullptr };
+    ~OpenDevice()
+    {
+        if (device) {
+            f->dev_close(device);
+            f->dev_free(&device);
+        }
+    }
+};
+
+static Variant<OwnPtr<OpenDevice>, Error> open_first_device()
+{
+    auto const* f = fido();
+    if (!f)
+        return Error::Unavailable;
+    auto path = first_device(*f);
+    if (!path.has_value())
+        return Error::NoDevice;
+    auto* device = f->dev_new();
+    if (!device)
+        return Error::Failed;
+    if (f->dev_open(device, path->characters()) != FIDO_OK) {
+        f->dev_free(&device);
+        return Error::NoDevice;
+    }
+    // The user has a minute to touch the key.
+    f->dev_set_timeout(device, 60'000);
+    OwnPtr<OpenDevice> open = make<OpenDevice>();
+    open->f = f;
+    open->device = device;
+    return open;
+}
+
+CredentialResult run_make_credential(CredentialRequest const& request)
+{
+    auto opened = open_first_device();
+    if (opened.has<Error>())
+        return opened.get<Error>();
+    auto& open = *opened.get<OwnPtr<OpenDevice>>();
+    auto const& f = *open.f;
+
+    auto* credential = f.cred_new();
+    if (!credential)
+        return Error::Failed;
+    ScopeGuard free_credential = [&] { f.cred_free(&credential); };
+
+    auto rp_id = request.rp_id.to_byte_string();
+    auto rp_name = request.rp_name.to_byte_string();
+    auto user_name = request.user_name.to_byte_string();
+    auto user_display_name = request.user_display_name.to_byte_string();
+    if (f.cred_set_type(credential, COSE_ES256) != FIDO_OK
+        || f.cred_set_clientdata_hash(credential, request.client_data_hash.data(), request.client_data_hash.size()) != FIDO_OK
+        || f.cred_set_rp(credential, rp_id.characters(), rp_name.is_empty() ? nullptr : rp_name.characters()) != FIDO_OK
+        || f.cred_set_user(credential, request.user_id.data(), request.user_id.size(), user_name.characters(), user_display_name.is_empty() ? nullptr : user_display_name.characters(), nullptr) != FIDO_OK
+        || f.cred_set_uv(credential, request.user_verification_required ? FIDO_OPT_TRUE : FIDO_OPT_OMIT) != FIDO_OK)
+        return Error::Failed;
+    for (auto const& id : request.excluded_credential_ids) {
+        if (f.cred_exclude(credential, id.data(), id.size()) != FIDO_OK)
+            return Error::Failed;
+    }
+
+    ByteString pin_string;
+    if (request.pin.has_value())
+        pin_string = request.pin->to_byte_string();
+    auto status = f.dev_make_cred(open.device, credential, request.pin.has_value() ? pin_string.characters() : nullptr);
+    if (status != FIDO_OK) {
+        // NB: A key with a PIN often wants it to register a credential at all.
+        if (!request.pin.has_value() && f.dev_has_pin(open.device) && status != FIDO_ERR_CREDENTIAL_EXCLUDED && status != FIDO_ERR_USER_PRESENCE_REQUIRED && status != FIDO_ERR_ACTION_TIMEOUT && status != FIDO_ERR_RX)
+            return Error::PinRequired;
+        return error_for(status);
+    }
+
+    auto copy = [](unsigned char const* data, size_t length) {
+        return MUST(ByteBuffer::copy(ReadonlyBytes { data, length }));
+    };
+    Credential result;
+    result.authenticator_data = copy(f.cred_authdata_raw_ptr(credential), f.cred_authdata_raw_len(credential));
+    result.credential_id = copy(f.cred_id_ptr(credential), f.cred_id_len(credential));
+    // NB: The public key of an ES256 credential is its point, x and then y.
+    auto public_key = ReadonlyBytes { f.cred_pubkey_ptr(credential), f.cred_pubkey_len(credential) };
+    if (result.authenticator_data.is_empty() || result.credential_id.is_empty() || public_key.size() != 64)
+        return Error::Failed;
+    result.public_key_x = copy(public_key.data(), 32);
+    result.public_key_y = copy(public_key.data() + 32, 32);
+    return result;
+}
+
 AssertionResult run(AssertionRequest const& request)
 {
     auto const* f = fido();
@@ -249,6 +375,19 @@ bool is_available()
     return fido() != nullptr;
 }
 
+void make_credential(CredentialRequest request, Function<void(CredentialResult)> callback)
+{
+    Threading::ThreadPool::the().submit([request = move(request), callback = move(callback), event_loop = Core::EventLoop::current_weak()] mutable {
+        auto result = run_make_credential(request);
+        auto origin_event_loop = event_loop->take();
+        if (!origin_event_loop.is_alive())
+            return;
+        origin_event_loop->deferred_invoke([callback = move(callback), result = move(result)] mutable {
+            callback(move(result));
+        });
+    });
+}
+
 void get_assertion(AssertionRequest request, Function<void(AssertionResult)> callback)
 {
     Threading::ThreadPool::the().submit([request = move(request), callback = move(callback), event_loop = Core::EventLoop::current_weak()] mutable {
@@ -270,6 +409,11 @@ bool is_available()
 }
 
 void get_assertion(AssertionRequest, Function<void(AssertionResult)> callback)
+{
+    callback(Error::Unavailable);
+}
+
+void make_credential(CredentialRequest, Function<void(CredentialResult)> callback)
 {
     callback(Error::Unavailable);
 }

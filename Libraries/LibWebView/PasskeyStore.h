@@ -78,8 +78,15 @@ public:
     // The name the passkey is shown with here; the site keeps its own.
     bool rename(ReadonlyBytes credential_id, String display_name);
 
+    // The public key of a P-256 credential as a SubjectPublicKeyInfo, and an attestation object of the format "none".
+
+    static ByteBuffer subject_public_key_info(ReadonlyBytes x, ReadonlyBytes y);
+
+    static ByteBuffer none_attestation_object(ReadonlyBytes authenticator_data);
+
 private:
     PasskeyStore(ByteString directory, ProfileKey);
+
 
     static ByteBuffer authenticator_data(StringView rp_id, u8 flags, ReadonlyBytes attested_credential_data = {});
 
