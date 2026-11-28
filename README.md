@@ -123,10 +123,12 @@ Browser direkt.
 ```bash
 cd Build/release
 cpack -G RPM -B ../packages -D "CPACK_COMPONENTS_ALL=ladybird_Runtime;ladybird_SystemIntegration"
-sudo rpm -Uvh --replacepkgs --nosignature ../packages/ladybird-*.rpm
+sudo rpm -Uvh --replacepkgs --nosignature ../packages/dumango-browser-*.rpm
 ```
 
-Das selbst gebaute Paket ist nicht signiert, daher `--nosignature`. Dumango Browser liegt danach unter
+Das Paket heißt `dumango-browser-<Version>`, zum Beispiel `dumango-browser-2026.48.0-1.fc45.x86_64.rpm`, und ersetzt ein
+älteres `ladybird`-Paket von selbst. Die Versionsnummer (Jahr, Kalenderwoche, laufende Nummer) ist auf allen
+Plattformen dieselbe. Das selbst gebaute Paket ist nicht signiert, daher `--nosignature`. Dumango Browser liegt danach unter
 `/opt/ladybird` und erscheint als **Dumango Browser** im Anwendungsmenü; im Terminal startet er mit `ladybird`.
 
 ### Aktualisieren
