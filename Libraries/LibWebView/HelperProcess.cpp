@@ -611,6 +611,10 @@ ErrorOr<NonnullRefPtr<Requests::RequestControlClient>> launch_request_server_pro
         arguments.append(site->to_byte_string());
     }
 
+    // The banking profile's network service refuses every unencrypted connection itself, whatever a page asks for.
+    if (Application::the().is_banking_profile())
+        arguments.append("--require-encryption"sv);
+
     if (browser_options.disable_sandbox == DisableSandbox::Yes)
         arguments.append("--disable-sandbox"sv);
     for (auto const& certificate : request_server_options.certificates)

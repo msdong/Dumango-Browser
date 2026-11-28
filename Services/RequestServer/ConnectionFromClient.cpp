@@ -334,6 +334,12 @@ void ConnectionFromClient::start_request(u64 request_id, ByteString method, URL:
         async_request_finished(request_id, 0, {}, Requests::NetworkError::MalformedUrl);
         return;
     }
+    // NB: Every hop of a redirect comes here as a request of its own, so none of them goes unencrypted either.
+    if (process_requires_encryption() && url.scheme() == "http"sv) {
+        dbgln("RequestServer: Refused the unencrypted request for {}", url);
+        async_request_finished(request_id, 0, {}, Requests::NetworkError::Unknown);
+        return;
+    }
 
     if (network_isolation_key.has_value() && !may_use_network_isolation_key(*network_isolation_key, &url)) {
         dbgln("RequestServer: Client {} is not bound to the network isolation key of its request for {}", client_id(), url);
@@ -921,7 +927,7 @@ void ConnectionFromClient::websocket_connect(u64 websocket_id, URL::URL url, Opt
     // https://websockets.spec.whatwg.org/#concept-websocket-establish
     // 1. Let requestURL be a copy of url, with its scheme set to "http", if url’s scheme is "ws"; otherwise to "https".
     // The fetch of requestURL then blocks bad ports like any other.
-    if (!url.scheme().is_one_of("ws"sv, "wss"sv) || !url.host().has_value() || (url.port().has_value() && HTTP::is_bad_port(*url.port()))) {
+    if (!url.scheme().is_one_of("ws"sv, "wss"sv) || (process_requires_encryption() && url.scheme() != "wss"sv) || !url.host().has_value() || (url.port().has_value() && HTTP::is_bad_port(*url.port()))) {
         fail_websocket(websocket_id, Requests::WebSocket::Error::CouldNotEstablishConnection);
         return;
     }

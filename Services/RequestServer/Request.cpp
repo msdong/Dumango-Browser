@@ -1476,8 +1476,8 @@ void Request::handle_connect_state()
     set_option(CURLOPT_URL, url_without_credentials(m_url).characters());
     set_option(CURLOPT_DISALLOW_USERNAME_IN_URL, 1L);
     set_option(CURLOPT_PORT, m_url.port_or_default());
-    set_option(CURLOPT_PROTOCOLS_STR, "http,https");
-    set_option(CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
+    set_option(CURLOPT_PROTOCOLS_STR, process_requires_encryption() ? "https" : "http,https");
+    set_option(CURLOPT_REDIR_PROTOCOLS_STR, process_requires_encryption() ? "https" : "http,https");
     set_option(CURLOPT_CONNECTTIMEOUT, s_connect_timeout_seconds);
     set_option(CURLOPT_CONNECT_ONLY, 1L);
     set_option(CURLOPT_PROXY, m_proxy.has_value() ? m_proxy->to_curl_url().characters() : "");
@@ -1534,8 +1534,8 @@ void Request::handle_fetch_state()
     set_option(CURLOPT_URL, url_without_credentials(m_url).characters());
     set_option(CURLOPT_DISALLOW_USERNAME_IN_URL, 1L);
     set_option(CURLOPT_PORT, m_url.port_or_default());
-    set_option(CURLOPT_PROTOCOLS_STR, "http,https");
-    set_option(CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
+    set_option(CURLOPT_PROTOCOLS_STR, process_requires_encryption() ? "https" : "http,https");
+    set_option(CURLOPT_REDIR_PROTOCOLS_STR, process_requires_encryption() ? "https" : "http,https");
     set_option(CURLOPT_CONNECTTIMEOUT, s_connect_timeout_seconds);
 
 #ifdef LIBCURL_WAKES_ALL_PENDING_TRANSFERS

@@ -5,6 +5,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### The banking window's network refuses anything unencrypted
+- The network service of the banking profile refuses every unencrypted connection itself: no http: request, whatever
+  asks for it, so no redirect, worker, fetch or download of the banking window goes unencrypted, and no ws: socket.
+  It also lets libcurl speak HTTPS only.
+- The page shown when a site cannot be reached is German, with the reason in plain words. Version 2026.48.23.
+
 ### Profiles in the settings
 - Settings → Profile lists every profile of the installation with its color and size, and creates, opens, renames
   and deletes them. A profile keeps its folder name for good; its name and color are kept apart in Profiles.json, so
@@ -182,7 +188,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.22-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.23-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

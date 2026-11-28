@@ -39,6 +39,18 @@ void set_proxy_configuration(HTTP::ProxyConfiguration proxy_configuration)
     g_proxy_configuration = move(proxy_configuration);
 }
 
+static bool g_process_requires_encryption { false };
+
+bool process_requires_encryption()
+{
+    return g_process_requires_encryption;
+}
+
+void set_process_requires_encryption(bool requires_encryption)
+{
+    g_process_requires_encryption = requires_encryption;
+}
+
 Optional<Utf16String> const& process_top_level_site()
 {
     return g_process_top_level_site;

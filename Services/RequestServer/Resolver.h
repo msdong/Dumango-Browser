@@ -71,6 +71,11 @@ void set_default_certificate_path(ByteString);
 HTTP::ProxyConfiguration const& proxy_configuration();
 void set_proxy_configuration(HTTP::ProxyConfiguration);
 
+// Whether this RequestServer refuses every unencrypted connection, as it does for the banking profile: no http: request,
+// whatever asks for it, and no ws: socket.
+bool process_requires_encryption();
+void set_process_requires_encryption(bool);
+
 // The top-level site this RequestServer serves, when there is one per site.
 Optional<Utf16String> const& process_top_level_site();
 void set_process_top_level_site(Optional<Utf16String>);

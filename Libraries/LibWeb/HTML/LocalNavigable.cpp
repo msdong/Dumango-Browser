@@ -3268,6 +3268,33 @@ static bool should_offer_to_load_over_http(LocalNavigable& navigable, URL::URL c
     return navigable.page().should_upgrade_to_https_for_https_only_mode(http_url);
 }
 
+// The error page speaks German, as the rest of the browser does. The message of the failed fetch stays as it is for the
+// page's script and the logs; only what the page shows is put into words.
+static String error_message_for_display(String const& error_message)
+{
+    static constexpr Array translations {
+        Array { "Unable to resolve proxy"sv, "Der Proxy-Server wurde nicht gefunden."sv },
+        Array { "Unable to resolve host"sv, "Die Adresse wurde nicht gefunden. Prüfe die Schreibweise oder die Internetverbindung."sv },
+        Array { "Unable to connect"sv, "Der Server antwortet nicht."sv },
+        Array { "Timeout reached"sv, "Der Server hat zu lange nicht geantwortet."sv },
+        Array { "Too many redirects"sv, "Die Seite leitet zu oft weiter."sv },
+        Array { "SSL handshake failed"sv, "Es konnte keine sichere Verbindung aufgebaut werden."sv },
+        Array { "SSL verification failed"sv, "Das Zertifikat der Website ist nicht vertrauenswürdig."sv },
+        Array { "self-signed or issued for another name"sv, "Das Zertifikat der Website ist selbst ausgestellt oder für einen anderen Namen."sv },
+        Array { "not formatted properly"sv, "Die Adresse ist nicht gültig."sv },
+        Array { "Connection was closed"sv, "Die Verbindung wurde vorzeitig beendet."sv },
+        Array { "Content-Encoding"sv, "Die Antwort des Servers konnte nicht entpackt werden."sv },
+        Array { "RequestServer is currently unavailable"sv, "Der Netzwerkdienst ist gerade nicht verfügbar."sv },
+        Array { "error reading a cached"sv, "Die zwischengespeicherte Seite konnte nicht gelesen werden."sv },
+        Array { "An unexpected network error occurred"sv, "Die Verbindung wurde abgelehnt oder ist unerwartet fehlgeschlagen."sv },
+    };
+    for (auto const& translation : translations) {
+        if (error_message.contains(translation[0]))
+            return MUST(String::from_utf8(translation[1]));
+    }
+    return error_message;
+}
+
 static GC::Ref<DOM::Document> create_navigation_error_document(NavigationParams const& navigation_params, URL::URL const& url, Utf16String const& error_message)
 {
     auto is_self_signed_certificate_error = should_offer_to_trust_self_signed_certificate(*navigation_params.navigable, error_message);
@@ -3276,7 +3303,7 @@ static GC::Ref<DOM::Document> create_navigation_error_document(NavigationParams 
     // NB: A certificate the user may trust is asked about first, as trusting it loads the site over HTTPS after all.
     auto offer_to_load_over_http = !offer_to_trust_certificate && should_offer_to_load_over_http(*navigation_params.navigable, url);
     auto mention_certificate_setting = is_self_signed_certificate_error && !offer_to_trust_certificate ? MentionCertificateSetting::Yes : MentionCertificateSetting::No;
-    auto error_html = load_error_page(url, error_message.to_utf8(), mention_certificate_setting).release_value_but_fixme_should_propagate_errors();
+    auto error_html = load_error_page(url, error_message_for_display(error_message.to_utf8()), mention_certificate_setting).release_value_but_fixme_should_propagate_errors();
     auto document = create_document_for_inline_content(navigation_params, [&error_html, offer_to_trust_certificate, offer_to_load_over_http, &url](auto& document) {
         auto scripting_mode = document.is_scripting_enabled() ? HTML::ParserScriptingMode::Normal : HTML::ParserScriptingMode::Disabled;
         auto parser = HTMLParser::create_from_byte_string(document, error_html, scripting_mode, "utf-8"sv);
