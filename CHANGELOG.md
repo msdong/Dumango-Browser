@@ -5,6 +5,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Revoked certificates are refused
+- The browser asks every server for a stapled answer of its certificate authority (OCSP stapling) and refuses a
+  certificate that a valid, current answer says was revoked. Without a stapled answer nothing changes, as most
+  servers send none and the authorities are moving away from OCSP. Version 2026.48.36.
+
 ### The address bar suggests from the whole history again
 - The address bar's suggestions read the same history the browser keeps, Verlauf.db, instead of a database of their
   own that a fresh profile could not open ("SQL logic error") and that missed the pages of the browser's history.
@@ -271,7 +276,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.35-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.36-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

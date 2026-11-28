@@ -7,11 +7,13 @@
 
 #include <AK/Enumerate.h>
 #include <AK/Format.h>
+#include <AK/ScopeGuard.h>
 #include <RequestServer/AIA.h>
 #include <RequestServer/CURL.h>
 #include <RequestServer/CertificateExceptions.h>
 #include <RequestServer/Resolver.h>
 #include <openssl/err.h>
+#include <openssl/ocsp.h>
 #include <openssl/ssl.h>
 #include <openssl/x509v3.h>
 #include <string.h>
@@ -109,6 +111,61 @@ CURLcode configure_certificate_verification(CURL* handle, AIACollector& collecto
     return curl_easy_setopt(handle, CURLOPT_SSL_VERIFYHOST, collector.checks_host_name ? 0L : 2L);
 }
 
+// https://www.rfc-editor.org/rfc/rfc6066#section-8
+// A server may staple a current answer of its certificate authority to the handshake. One that is valid and says the
+// certificate was revoked ends the handshake. Without a stapled answer, or with one that cannot be checked, nothing is
+// decided here, as most servers send none and the authorities are moving away from OCSP.
+static int check_stapled_revocation_status(SSL* ssl, void*)
+{
+    unsigned char const* response_bytes = nullptr;
+    auto length = SSL_get_tlsext_status_ocsp_resp(ssl, &response_bytes);
+    if (length <= 0 || !response_bytes)
+        return 1;
+
+    auto* response = d2i_OCSP_RESPONSE(nullptr, &response_bytes, length);
+    if (!response)
+        return 1;
+    ScopeGuard free_response = [&] { OCSP_RESPONSE_free(response); };
+    if (OCSP_response_status(response) != OCSP_RESPONSE_STATUS_SUCCESSFUL)
+        return 1;
+    auto* basic = OCSP_response_get1_basic(response);
+    if (!basic)
+        return 1;
+    ScopeGuard free_basic = [&] { OCSP_BASICRESP_free(basic); };
+
+    auto* chain = SSL_get_peer_cert_chain(ssl);
+    auto* leaf = SSL_get0_peer_certificate(ssl);
+    if (!chain || !leaf || sk_X509_num(chain) < 2)
+        return 1;
+    auto* issuer = sk_X509_value(chain, 1);
+    auto* store = SSL_CTX_get_cert_store(SSL_get_SSL_CTX(ssl));
+    if (OCSP_basic_verify(basic, chain, store, 0) <= 0) {
+        ERR_clear_error();
+        return 1;
+    }
+
+    auto* id = OCSP_cert_to_id(nullptr, leaf, issuer);
+    if (!id)
+        return 1;
+    ScopeGuard free_id = [&] { OCSP_CERTID_free(id); };
+    int status = 0;
+    int reason = 0;
+    ASN1_GENERALIZEDTIME* revoked_at = nullptr;
+    ASN1_GENERALIZEDTIME* this_update = nullptr;
+    ASN1_GENERALIZEDTIME* next_update = nullptr;
+    if (OCSP_resp_find_status(basic, id, &status, &reason, &revoked_at, &this_update, &next_update) != 1)
+        return 1;
+    if (OCSP_check_validity(this_update, next_update, 5 * 60, -1) != 1) {
+        ERR_clear_error();
+        return 1;
+    }
+    if (status == V_OCSP_CERTSTATUS_REVOKED) {
+        dbgln("RequestServer: The server's certificate was revoked by its authority");
+        return 0;
+    }
+    return 1;
+}
+
 CURLcode configure_ssl_context(CURL*, [[maybe_unused]] void* ssl_context, [[maybe_unused]] void* aia_collector)
 {
     [[maybe_unused]] auto const uses_openssl = curl_uses_openssl();
@@ -120,6 +177,13 @@ CURLcode configure_ssl_context(CURL*, [[maybe_unused]] void* ssl_context, [[mayb
     if (uses_openssl)
         SSL_CTX_set_options(static_cast<SSL_CTX*>(ssl_context), SSL_OP_IGNORE_UNEXPECTED_EOF);
 #endif
+
+    // Ask the server for a stapled answer of its certificate authority, and refuse a certificate it says was revoked.
+    if (uses_openssl) {
+        auto* context = static_cast<SSL_CTX*>(ssl_context);
+        SSL_CTX_set_tlsext_status_type(context, TLSEXT_STATUSTYPE_ocsp);
+        SSL_CTX_set_tlsext_status_cb(context, check_stapled_revocation_status);
+    }
 
     // Keep curl's verify mode: it sets SSL_VERIFY_NONE and checks the verification result once the handshake is done.
     if (uses_openssl) {
