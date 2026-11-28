@@ -744,15 +744,22 @@ void SiteSettingsPopover::set_content_blocking(WebView::ContentBlockingSnapshot 
         auto* row_layout = new QHBoxLayout(row);
         row_layout->setContentsMargins(0, 0, 0, 0);
         row_layout->setSpacing(10);
-        auto* host = new QLabel(row);
-        host->setTextFormat(Qt::PlainText);
-        host->setText(host->fontMetrics().elidedText(qstring_from_ak_string(host_name), Qt::ElideRight, POPOVER_WIDTH - 190));
-        host->setToolTip(qstring_from_ak_string(host_name));
-        row_layout->addWidget(host, 1);
+        // The action keeps its whole width; the host gives way, cut short at its end.
+        auto* button = create_link(*row, action);
+        button->setObjectName("LadybirdBlockedHostAction");
+        button->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
         auto* kind = new QLabel(detail, row);
         kind->setObjectName("LadybirdSiteSettingsDetail");
+        kind->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
+        auto* host = new QLabel(row);
+        host->setObjectName("LadybirdBlockedHost");
+        host->setTextFormat(Qt::PlainText);
+        host->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        auto host_width = POPOVER_WIDTH - 2 * 16 - kind->sizeHint().width() - button->sizeHint().width() - 2 * row_layout->spacing() - 8;
+        host->setText(host->fontMetrics().elidedText(qstring_from_ak_string(host_name), Qt::ElideRight, max(60, host_width)));
+        host->setToolTip(qstring_from_ak_string(host_name));
+        row_layout->addWidget(host, 1);
         row_layout->addWidget(kind);
-        auto* button = create_link(*row, action);
         button->setAccessibleName(allow
                 ? qformatted("{} auf dieser Website erlauben", host_name)
                 : qformatted("{} auf dieser Website wieder blockieren", host_name));
@@ -791,7 +798,7 @@ void SiteSettingsPopover::filter_blocked_resources()
         auto* row = m_blocked_list->itemAt(i)->widget();
         if (!row)
             continue;
-        auto* host = row->findChild<QLabel*>();
+        auto* host = row->findChild<QLabel*>("LadybirdBlockedHost");
         bool matches = filter.isEmpty() || !host || host->toolTip().contains(filter, Qt::CaseInsensitive);
         row->setVisible(matches);
         if (matches)

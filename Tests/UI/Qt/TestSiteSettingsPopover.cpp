@@ -19,6 +19,7 @@
 
 #include <QCheckBox>
 #include <QApplication>
+#include <QThread>
 #include <QCoreApplication>
 #include <QMenu>
 #include <QLineEdit>
@@ -277,6 +278,10 @@ TEST_CASE(pictures_of_the_popover)
             break;
         }
     }
-    QCoreApplication::processEvents();
+    // NB: The page slides in, so the picture waits for it.
+    for (int i = 0; i < 50; ++i) {
+        QCoreApplication::processEvents();
+        QThread::msleep(10);
+    }
     popover.grab().save(QString::fromUtf8(ByteString::formatted("{}/blocked-popover.png", directory).characters()));
 }

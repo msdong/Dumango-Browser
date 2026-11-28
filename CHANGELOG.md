@@ -5,6 +5,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Blocked hosts can be let through again with a visible button
+- In the list of what was blocked on a page, "Erlauben" and "Blockieren" keep their whole width as small buttons in
+  the accent, with a hand cursor and a hover state; a long host name gives way and is cut short instead.
+  Version 2026.48.30.
+
 ### The banking window stays off the local network
 - The network service of the banking profile refuses requests to this device and the local network by address or
   local name, such as 127.0.0.1, 192.168.x.x or example.local, as no bank lives there.
@@ -230,7 +235,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.29-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.30-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

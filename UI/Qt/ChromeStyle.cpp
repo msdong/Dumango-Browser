@@ -1385,6 +1385,7 @@ QPushButton#LadybirdPopoverRow:hover {{
     background: {6};
 }}
 
+
 QPushButton#LadybirdPopoverRow {{
     color: {0};
     background: transparent;
@@ -1878,6 +1879,22 @@ QToolButton#LadybirdPopoverIconButton {{
     background: transparent;
     border: 0;
     border-radius: 6px;
+}}
+QPushButton#LadybirdBlockedHostAction {{
+    color: {10};
+    background: {8};
+    border: 0;
+    border-radius: 6px;
+    padding: 0 10px;
+    min-height: 24px;
+    font-size: 13px;
+    font-weight: 500;
+}}
+
+QPushButton#LadybirdBlockedHostAction:hover,
+QPushButton#LadybirdBlockedHostAction:focus {{
+    color: {0};
+    background: {7};
 }}
 )",
         style_sheet_color(panel.text), style_sheet_color(panel.surface), style_sheet_color(over(panel.edge, panel.surface)), style_sheet_color(panel.muted),
