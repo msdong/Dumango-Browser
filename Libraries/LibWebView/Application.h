@@ -712,6 +712,7 @@ private:
     u64 m_unsaved_blocked_requests { 0 };
     RefPtr<Core::Timer> m_blocked_requests_save_timer;
     Optional<ProfileRoots> m_profile_roots;
+    bool m_banking_profile_for_testing { false };
     OwnPtr<PasskeyStore> m_passkey_store;
     OwnPtr<PasswordStore> m_password_store;
     Optional<u32> m_passkey_prompt_answer_for_testing;

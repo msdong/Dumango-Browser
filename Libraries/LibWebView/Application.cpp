@@ -698,8 +698,11 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
 
     // Nothing drives or inspects the banking window from outside, and its pages run only in a sandbox: a renderer that
     // cannot enter it ends instead of loading anything, and no option turns the sandbox off.
+    // NB: The banking window's tests run its rules in a profile that WebDriver drives. That only makes the
+    //     browser stricter; the real banking profile is never driven.
+    m_banking_profile_for_testing = webdriver_browser_endpoint.has_value() && Core::Environment::get("DUMANGO_BANKING_PROFILE_FOR_TESTING"sv) == "1"sv;
     if (is_banking_profile()) {
-        if (webdriver_browser_endpoint.has_value())
+        if (webdriver_browser_endpoint.has_value() && profile().identifier() == BANKING_PROFILE_NAME)
             return Error::from_string_literal("The banking profile cannot be driven by WebDriver");
         if (m_browser_options.disable_sandbox == DisableSandbox::Yes)
             return Error::from_string_literal("The banking profile cannot run without its sandbox");
@@ -3805,7 +3808,7 @@ Optional<ProfileManager> Application::profile_manager() const
 
 bool Application::is_banking_profile() const
 {
-    return m_profile.has_value() && !m_profile->is_temporary() && m_profile->identifier() == BANKING_PROFILE_NAME;
+    return m_banking_profile_for_testing || (m_profile.has_value() && !m_profile->is_temporary() && m_profile->identifier() == BANKING_PROFILE_NAME);
 }
 
 void Application::apply_https_only_policy(WebContentPage& page)

@@ -5,6 +5,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### The banking window is tested end to end
+- A WebDriver test runs the banking window's rules in a profile of its own: an unencrypted page and an encrypted page
+  on this device are both refused before any request reaches the server, no certificate exception is offered, and the
+  settings show the list of the user's banks. WebDriver still never drives the real banking profile.
+  Version 2026.48.38.
+
 ### Signed update information
 - The update check believes releases.json only with a valid Ed25519 signature of the release key, fetched beside it
   as releases.json.sig, only while the feed has not expired, and never if its serial goes back behind the last one
@@ -284,7 +290,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.37-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.38-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.
