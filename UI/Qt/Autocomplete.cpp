@@ -82,7 +82,7 @@ static QFont autocomplete_title_font()
 static QFont autocomplete_detail_font()
 {
     QFont font = QApplication::font();
-    font.setPixelSize(12);
+    font.setPixelSize(13);
     return font;
 }
 

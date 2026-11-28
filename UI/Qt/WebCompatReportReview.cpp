@@ -256,7 +256,7 @@ WebCompatReportReview::WebCompatReportReview(WebView::WebCompatReport::Page page
     // The footer is set smaller than the review above it.
     for (QWidget* widget : { static_cast<QWidget*>(contents_summary), static_cast<QWidget*>(m_show_report_button) }) {
         auto font = contents_summary->font();
-        font.setPixelSize(12);
+        font.setPixelSize(13);
         widget->setFont(font);
     }
 

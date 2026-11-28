@@ -156,7 +156,7 @@ with tempfile.TemporaryDirectory() as directory:
                 const form = panel.querySelector('#add-filter-list-form');
                 return location.hash === '#blocking' && tab.textContent.trim() === 'Inhaltsblockierung'
                     && heading.getBoundingClientRect().left === lists.getBoundingClientRect().left
-                    && getComputedStyle(details).fontSize === '12px' && !details.textContent.includes('easylist.to')
+                    && getComputedStyle(details).fontSize === '13px' && !details.textContent.includes('easylist.to')
                     && form.hidden
                     && ['label', 'summary', 'textarea'].every(selector =>
                         getComputedStyle(panel.querySelector(selector)).fontSize === '13px');

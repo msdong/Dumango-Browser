@@ -32,6 +32,7 @@ Dumango Browser ist **vollständig Open Source**. Der gesamte Quellcode, alle Re
 ### Neue Funktionen
 
 - **Schutz vor Phishing und Schadsoftware**: Bekannte Phishing- und Schadsoftware-Adressen (Phishing.Database, OpenPhish, URLhaus) werden vor dem Laden geblockt, mit einer deutlichen Warnseite. Die Prüfung läuft lokal; optional prüft Google Safe Browsing mit eigenem API-Schlüssel zusätzlich, wobei nur 4-Byte-Hash-Präfixe übertragen werden. „Als Phishing melden“ im Website-Menü sperrt eine Seite sofort und kann sie bei Phishing.Database, Netcraft oder Google melden.
+- **Einheitliche Schrift**: Menüs, Auswahllisten, Dialoge, Popups und die Seiten des Browsers schreiben alle in derselben Größe.
 - **Daten übernehmen**: Beim ersten Start und in den Einstellungen übernimmt der Browser Lesezeichen und Verlauf aus Firefox, Chrome, Brave und Opera, auch aus Flatpak- und Snap-Installationen, und Passwörter aus deren CSV-Exportdatei.
 - **Passwortmanager**: Nach dem Anmelden fragt der Browser, ob er das Passwort speichern soll, und setzt es beim nächsten Mal auf Wunsch ein. Die Passwörter liegen verschlüsselt im Profil, ihr Schlüssel im Schlüsselbund des Systems. Ein optionales Master-Passwort (Argon2id) schützt Passwörter und Passkeys zusätzlich, auch ohne Schlüsselbund. Unter Einstellungen → Datenschutz lassen sich alle Anmeldungen durchsuchen, ansehen, kopieren und löschen.
 - **Passkeys**: Websites können mit `navigator.credentials` Passkeys anlegen und sich damit ohne Passwort anmelden. Der Browser fragt vorher nach; die Passkeys liegen verschlüsselt im Profil, der Schlüssel dazu im Schlüsselbund des Systems (Secret Service unter Linux, DPAPI unter Windows). Unter Einstellungen → Datenschutz lassen sich alle Passkeys ansehen und löschen.
@@ -127,7 +128,7 @@ cpack -G RPM -B ../packages -D "CPACK_COMPONENTS_ALL=ladybird_Runtime;ladybird_S
 sudo rpm -Uvh --replacepkgs --nosignature ../packages/dumango-browser-*.rpm
 ```
 
-Das Paket heißt `dumango-browser-<Version>`, zum Beispiel `dumango-browser-2026.48.2-1.fc45.x86_64.rpm`, und ersetzt ein
+Das Paket heißt `dumango-browser-<Version>`, zum Beispiel `dumango-browser-2026.48.3-1.fc45.x86_64.rpm`, und ersetzt ein
 älteres `ladybird`-Paket von selbst. Die Versionsnummer (Jahr, Kalenderwoche, laufende Nummer) ist auf allen
 Plattformen dieselbe. Das selbst gebaute Paket ist nicht signiert, daher `--nosignature`. Dumango Browser liegt danach unter
 `/opt/ladybird` und erscheint als **Dumango Browser** im Anwendungsmenü; im Terminal startet er mit `ladybird`.

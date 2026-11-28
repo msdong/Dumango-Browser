@@ -420,7 +420,7 @@ LocationEdit::LocationEdit(QWidget* parent, WebView::Settings& settings, Nonnull
     m_completion_title->setObjectName("LadybirdLocationCompletionTitle");
     m_completion_title->setAttribute(Qt::WA_TransparentForMouseEvents);
     auto completion_title_font = m_completion_title->font();
-    completion_title_font.setPointSizeF(12);
+    completion_title_font.setPixelSize(13);
     m_completion_title->setFont(completion_title_font);
     m_completion_title->hide();
 
@@ -1409,7 +1409,7 @@ void LocationEdit::update_location_icon()
         m_leading_icon_button->setText("Nicht sicher");
 
         auto font = m_leading_icon_button->font();
-        font.setPixelSize(12);
+        font.setPixelSize(13);
         font.setWeight(QFont::Medium);
         auto width = QFontMetrics(font).horizontalAdvance("Nicht sicher") + 14 + 5 + LOCATION_PILL_HORIZONTAL_PADDING;
         m_leading_icon_button->setFixedSize(width, LOCATION_PILL_HEIGHT);

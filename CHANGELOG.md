@@ -13,6 +13,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - Saved passwords come from the CSV file every browser exports them to; the page says where each browser offers that,
   and to delete the file afterwards. Sign-ins the browser has saved already stay as they are.
 
+### One text size
+- All text of the browser's own interface is 13 pixels in the desktop's font: menus, dropdowns, dialogs, popovers,
+  chips in the address bar, the tab list and the browser's pages (settings, history, bookmarks and the others), where
+  it was 10 to 15 pixels before. The reader view keeps its own typography.
+
 ### Window buttons and open tabs
 - The window's own buttons at the end of the tab strip are square with hairline glyphs and a soft rounded fill on
   hover, red for closing, as browsers draw them; minimize, maximize and close always show, with German tooltips.
@@ -55,7 +60,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.2-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.3-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

@@ -586,7 +586,7 @@ QToolButton#LadybirdLocationIcon[notSecure="true"] {{
     border: 0;
     border-radius: 5px;
     padding: 0 8px;
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 500;
 }}
 
@@ -605,7 +605,7 @@ QToolButton#LadybirdLocationZoomIndicator {{
     border: 0;
     border-radius: 5px;
     padding: 0 8px;
-    font-size: 12px;
+    font-size: 13px;
 }}
 
 QToolButton#LadybirdLocationZoomIndicator:hover {{
@@ -622,7 +622,7 @@ QToolButton#LadybirdInUseChip {{
     border: 0;
     border-radius: 5px;
     padding: 0 8px;
-    font-size: 12px;
+    font-size: 13px;
 }}
 
 QToolButton#LadybirdInUseChip:hover {{
@@ -725,7 +725,7 @@ QWidget#LadybirdFindInPageField[noResults="true"] {{
 
 QLabel#LadybirdFindInPageResult {{
     color: {2};
-    font-size: 12px;
+    font-size: 13px;
 }}
 
 QLabel#LadybirdFindInPageResult[noResults="true"] {{
@@ -737,7 +737,7 @@ QPushButton#LadybirdFindInPageButton {{
     background: transparent;
     border: 0;
     border-radius: 6px;
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 600;
 }}
 
@@ -785,7 +785,7 @@ QLabel#LadybirdJavaScriptDialogTitle {{
     color: {3};
     background: transparent;
     border: 0;
-    font-size: 12px;
+    font-size: 13px;
 }}
 
 QScrollArea#LadybirdJavaScriptDialogMessageArea,
@@ -809,7 +809,7 @@ QFrame#LadybirdJavaScriptDialogPanel QLineEdit {{
 QCheckBox#LadybirdJavaScriptDialogBlockFurtherDialogs {{
     color: {8};
     background: transparent;
-    font-size: 12px;
+    font-size: 13px;
     spacing: 8px;
 }}
 
@@ -1306,7 +1306,7 @@ QLabel#LadybirdDownloadFileName {{
 QLabel#LadybirdDownloadStatus,
 QLabel#LadybirdDownloadsEmpty {{
     color: {3};
-    font-size: 12px;
+    font-size: 13px;
 }}
 
 QLabel#LadybirdDownloadStatus[failed="true"] {{
@@ -1347,7 +1347,7 @@ QPushButton#LadybirdPopoverLink {{
     border: 0;
     border-radius: 5px;
     padding: 4px 6px;
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 500;
 }}
 
@@ -1412,7 +1412,7 @@ QLabel#LadybirdMessagePopoverIcon {{
 
 QLabel#LadybirdMessagePopoverBody {{
     color: {3};
-    font-size: 12px;
+    font-size: 13px;
 }}
 
 QPushButton#LadybirdMessagePopoverDismissButton {{
@@ -1476,7 +1476,7 @@ QLabel#LadybirdBookmarkPopoverTitle {{
 
 QLabel#LadybirdBookmarkPopoverLabel {{
     color: {3};
-    font-size: 12px;
+    font-size: 13px;
 }}
 
 QLineEdit#LadybirdBookmarkPopoverName {{
@@ -1574,7 +1574,7 @@ QLabel#LadybirdPermissionPromptIcon {{
 
 QLabel#LadybirdPermissionPromptHint {{
     color: {4};
-    font-size: 12px;
+    font-size: 13px;
 }}
 
 QPushButton#LadybirdPermissionPromptAllowAlways,
@@ -1743,7 +1743,7 @@ QFrame#LadybirdSiteSettingsPopover QLabel#LadybirdPopoverBadge {{
     border: 0;
     border-radius: 9px;
     padding: 1px 8px;
-    font-size: 11px;
+    font-size: 13px;
     font-weight: 600;
 }}
 
@@ -1753,7 +1753,7 @@ QPushButton#LadybirdPopoverAction {{
     border: 0;
     border-radius: 8px;
     padding: 7px 8px;
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 500;
 }}
 
@@ -1775,7 +1775,7 @@ QLabel#LadybirdSiteSettingsHost {{
 
 QFrame#LadybirdSiteSettingsPopover QLabel#LadybirdSiteSettingsDetail {{
     color: {3};
-    font-size: 12px;
+    font-size: 13px;
 }}
 
 QFrame#LadybirdSiteSettingsPopover QLabel#LadybirdSiteSettingsSecurity {{
@@ -1784,7 +1784,7 @@ QFrame#LadybirdSiteSettingsPopover QLabel#LadybirdSiteSettingsSecurity {{
     border: 0;
     border-radius: 9px;
     padding: 1px 8px;
-    font-size: 11px;
+    font-size: 13px;
     font-weight: 600;
 }}
 
@@ -1806,7 +1806,7 @@ QPushButton#LadybirdPopoverValueButton {{
     min-height: 24px;
     max-height: 24px;
     padding: 0 6px 0 9px;
-    font-size: 12px;
+    font-size: 13px;
 }}
 
 QPushButton#LadybirdPopoverValueButton:hover,
@@ -1820,7 +1820,7 @@ QPushButton#LadybirdPopoverLink {{
     border: 0;
     border-radius: 5px;
     padding: 6px;
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 500;
 }}
 
@@ -1878,7 +1878,7 @@ QFrame#LadybirdFeedbackPopover QLabel {{
 
 QFrame#LadybirdFeedbackPopover QLabel#LadybirdFeedbackDetail {{
     color: {3};
-    font-size: 12px;
+    font-size: 13px;
 }}
 
 QFrame#LadybirdPopoverSeparator {{
@@ -1933,14 +1933,14 @@ QScrollArea#LadybirdAllTabsList, QScrollArea#LadybirdAllTabsList > QWidget {{
 QLabel#LadybirdAllTabsHeading {{
     color: {0};
     background: transparent;
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 600;
 }}
 
 QLabel#LadybirdAllTabsShortcut {{
     color: {4};
     background: transparent;
-    font-size: 11px;
+    font-size: 13px;
 }}
 
 QFrame#LadybirdPopoverSeparator {{
@@ -1968,7 +1968,7 @@ QFrame#LadybirdZoomPopover {{
 
 QLabel#LadybirdZoomLevel {{
     color: {0};
-    font-size: 15px;
+    font-size: 13px;
     font-weight: 600;
 }}
 
@@ -1992,7 +1992,7 @@ QPushButton#LadybirdPopoverLink {{
     border: 0;
     border-radius: 5px;
     padding: 4px 6px;
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 500;
 }}
 
@@ -2203,6 +2203,12 @@ public:
 void install_application_style()
 {
     QApplication::setStyle(new ApplicationStyle);
+
+    // NB: Menus, dialogs, popovers and the pages of the browser all write in one size, 13 pixels, in the desktop's
+    //     font, so no text is larger or smaller than the rest.
+    auto font = QApplication::font();
+    font.setPixelSize(13);
+    QApplication::setFont(font);
 }
 
 QString primary_button_style_sheet()

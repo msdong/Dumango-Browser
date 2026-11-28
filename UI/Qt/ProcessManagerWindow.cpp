@@ -134,7 +134,7 @@ private:
         painter->fillRect(QRect(rect.left(), rect.bottom(), rect.width(), 1), Theme::panel().separator_soft);
 
         auto font = this->font();
-        font.setPixelSize(12);
+        font.setPixelSize(13);
         font.setWeight(is_sorted ? QFont::DemiBold : QFont::Normal);
         painter->setFont(font);
         painter->setPen(is_sorted ? Theme::panel().text : Theme::panel().muted);
@@ -269,7 +269,7 @@ public:
         auto name_width = QFontMetrics(adjusted_option.font).horizontalAdvance(adjusted_option.text);
         auto note_font = adjusted_option.font;
         note_font.setWeight(QFont::Normal);
-        note_font.setPixelSize(12);
+        note_font.setPixelSize(13);
         auto note_rect = text_rect.adjusted(name_width + 8, 0, 0, 0);
         if (note_rect.width() <= 0)
             return;
@@ -678,7 +678,7 @@ QTreeWidget::item {{
     m_processes->setPalette(tree_palette);
 
     auto summary_font = m_summary->font();
-    summary_font.setPixelSize(12);
+    summary_font.setPixelSize(13);
     m_summary->setFont(summary_font);
 
     m_browser_icon = load_icon_from_uri("resource://icons/48x48/app-browser.png"sv);
@@ -925,7 +925,7 @@ void ProcessManagerWindow::refresh()
         item->setData(Name, KindRole, static_cast<int>(RowKind::Group));
         item->setFlags(Qt::ItemIsEnabled);
         auto font = item->font(Name);
-        font.setPixelSize(12);
+        font.setPixelSize(13);
         font.setWeight(QFont::DemiBold);
         item->setFont(Name, font);
         item->setForeground(Name, Theme::panel().muted);

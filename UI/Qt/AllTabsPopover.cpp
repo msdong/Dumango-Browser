@@ -148,7 +148,7 @@ private:
         title_font.setWeight(QFont::DemiBold);
         QFontMetrics title_metrics(title_font);
         auto detail_font = font();
-        detail_font.setPixelSize(12);
+        detail_font.setPixelSize(13);
         QFontMetricsF detail_metrics(detail_font);
 
         for (size_t row = 0; row < m_rows.size(); ++row) {
