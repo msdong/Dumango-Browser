@@ -76,6 +76,7 @@ add_library(ladybird_impl STATIC
     TabGroupEditor.cpp
     TabBar.cpp
     Theme.cpp
+    UserVerification.cpp
     VersionPage.cpp
     WebCompatReportReview.cpp
     WebContentView.cpp

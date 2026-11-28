@@ -169,10 +169,10 @@ void ConnectionFromUI::view_answer_password_prompt(u64 view_id, u64 answer_id, O
         view->did_get_password_answer(answer_id, { choice, move(text) });
 }
 
-void ConnectionFromUI::view_answer_passkey_prompt(u64 view_id, u64 answer_id, Optional<u32> choice)
+void ConnectionFromUI::view_answer_passkey_prompt(u64 view_id, u64 answer_id, Optional<u32> choice, bool user_verified)
 {
     if (auto* view = find_view(view_id))
-        view->did_get_passkey_answer(answer_id, choice);
+        view->did_get_passkey_answer(answer_id, choice, user_verified);
 }
 
 void ConnectionFromUI::active_view_changed(Optional<u64> view_id)

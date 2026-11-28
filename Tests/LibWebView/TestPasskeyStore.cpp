@@ -78,10 +78,11 @@ TEST_CASE(a_passkey_signs_assertions_the_public_key_verifies)
     auto registration = MUST(store.make_credential("example.com"_string, user_handle, "erika@example.com"_string, "Erika"_string, client_data_hash()));
     EXPECT_EQ(registration.credential_id.size(), 32uz);
     EXPECT_EQ(registration.public_key_spki.size(), 91uz);
-    // rpIdHash, flags with user present, verified and attested credential data, and a zero counter.
+    // rpIdHash, flags with user present and attested credential data, and a zero counter. The user confirmed, but no
+    // system checked who the user is, so the user is not verified.
     auto rp_id_hash = Crypto::Hash::digest(Crypto::Hash::HashKind::SHA256, "example.com"sv.bytes());
     EXPECT(registration.authenticator_data.bytes().slice(0, 32) == rp_id_hash.bytes());
-    EXPECT_EQ(registration.authenticator_data[32], 0x45);
+    EXPECT_EQ(registration.authenticator_data[32], 0x41);
     // A CBOR map of three entries whose first key is "fmt".
     EXPECT_EQ(registration.attestation_object[0], 0xa3);
     EXPECT(registration.attestation_object.bytes().slice(1, 4) == "cfmt"sv.bytes());
@@ -89,8 +90,13 @@ TEST_CASE(a_passkey_signs_assertions_the_public_key_verifies)
     auto assertion = MUST(store.get_assertion(registration.credential_id, "example.com"sv, client_data_hash()));
     EXPECT(assertion.user_handle == user_handle);
     EXPECT_EQ(assertion.authenticator_data.size(), 37uz);
-    EXPECT_EQ(assertion.authenticator_data[32], 0x05);
+    EXPECT_EQ(assertion.authenticator_data[32], 0x01);
     EXPECT(signature_is_valid(registration.public_key_spki, assertion.authenticator_data, assertion.signature));
+
+    // Only after a check by the system is the user verified too.
+    auto verified = MUST(store.get_assertion(registration.credential_id, "example.com"sv, client_data_hash(), WebView::PasskeyStore::UserVerified::Yes));
+    EXPECT_EQ(verified.authenticator_data[32], 0x05);
+    EXPECT(signature_is_valid(registration.public_key_spki, verified.authenticator_data, verified.signature));
 
     // A passkey is only good for its own site.
     EXPECT(store.get_assertion(registration.credential_id, "example.org"sv, client_data_hash()).is_error());

@@ -55,7 +55,12 @@ public:
     };
     // https://w3c.github.io/webauthn/#sctn-op-make-cred
     // A passkey of the same site and user handle is replaced, as the site created a new one for the same account.
-    ErrorOr<Registration> make_credential(String rp_id, ByteBuffer user_handle, String user_name, String user_display_name, ReadonlyBytes client_data_hash);
+    // The user is always present, as the user confirmed; verified only if the system checked who the user is.
+    enum class UserVerified : bool {
+        No,
+        Yes,
+    };
+    ErrorOr<Registration> make_credential(String rp_id, ByteBuffer user_handle, String user_name, String user_display_name, ReadonlyBytes client_data_hash, UserVerified = UserVerified::No);
 
     struct Assertion {
         ByteBuffer credential_id;
@@ -64,7 +69,7 @@ public:
         ByteBuffer user_handle;
     };
     // https://w3c.github.io/webauthn/#sctn-op-get-assertion
-    ErrorOr<Assertion> get_assertion(ReadonlyBytes credential_id, StringView rp_id, ReadonlyBytes client_data_hash);
+    ErrorOr<Assertion> get_assertion(ReadonlyBytes credential_id, StringView rp_id, ReadonlyBytes client_data_hash, UserVerified = UserVerified::No);
 
     Vector<Passkey> const& passkeys() const { return m_passkeys; }
     // The passkeys of the site, restricted to the allowed credentials if there are any, most recently used first.

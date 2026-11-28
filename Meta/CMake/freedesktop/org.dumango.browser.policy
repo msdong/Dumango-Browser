@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- The system checks who the user is before Dumango Browser uses a passkey with user verification. -->
+<policyconfig>
+  <vendor>Dumango Browser</vendor>
+  <action id="org.dumango.browser.verify-user">
+    <description>Verify the user for a passkey</description>
+    <description xml:lang="de">Benutzer für einen Passkey bestätigen</description>
+    <message>Confirm your identity to use a passkey in Dumango Browser</message>
+    <message xml:lang="de">Bestätige deine Identität, um in Dumango Browser einen Passkey zu verwenden</message>
+    <icon_name>org.ladybird.Ladybird</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_self</allow_active>
+    </defaults>
+  </action>
+</policyconfig>

@@ -102,8 +102,16 @@ GET = """
             userHandle: new TextDecoder().decode(response.userHandle),
             valid,
             isAssertion: response instanceof AuthenticatorAssertionResponse,
+            flags: new Uint8Array(response.authenticatorData)[32],
         });
     }, error => done({ error: error.name }));
+"""
+
+# A site that wants the user verified, or names another site as the relying party.
+GET_WITH = """
+    const [options, done] = arguments;
+    navigator.credentials.get({ publicKey: { challenge: new Uint8Array([5, 6, 7]), ...options } })
+        .then(() => done({ ok: true }), error => done({ error: error.name }));
 """
 
 
@@ -162,7 +170,13 @@ def run_test(webdriver_binary):
 
             # Signing in signs what the site can verify with the public key.
             signed_in = run(GET, created["rawId"], created["publicKey"])
-            assert signed_in == {"type": "webauthn.get", "userHandle": "user-1", "valid": True, "isAssertion": True}, signed_in
+            # The user confirmed, but no system checked who the user is: present, not verified.
+            assert signed_in == {"type": "webauthn.get", "userHandle": "user-1", "valid": True, "isAssertion": True, "flags": 0x01}, signed_in
+
+            # A site that requires a verified user gets nothing without a check by the system.
+            assert run(GET_WITH, {"userVerification": "required"}) == {"error": "NotAllowedError"}
+            # A page cannot sign in for another site.
+            assert run(GET_WITH, {"rpId": "example.com"}) == {"error": "SecurityError"}
 
             # A discoverable passkey is found without the site naming it.
             signed_in = run(GET, None, created["publicKey"])

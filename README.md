@@ -35,7 +35,7 @@ Dumango Browser ist **vollständig Open Source**. Der gesamte Quellcode, alle Re
 - **Einheitliche Schrift**: Menüs, Auswahllisten, Dialoge, Popups und die Seiten des Browsers schreiben alle in derselben Größe.
 - **Daten übernehmen**: Beim ersten Start und in den Einstellungen übernimmt der Browser Lesezeichen und Verlauf aus Firefox, Chrome, Brave und Opera, auch aus Flatpak- und Snap-Installationen, und Passwörter aus deren CSV-Exportdatei.
 - **Passwortmanager**: Nach dem Anmelden fragt der Browser, ob er das Passwort speichern soll, und setzt es beim nächsten Mal auf Wunsch ein. Die Passwörter liegen verschlüsselt im Profil, ihr Schlüssel im Schlüsselbund des Systems. Ein optionales Master-Passwort (Argon2id) schützt Passwörter und Passkeys zusätzlich, auch ohne Schlüsselbund. Unter Einstellungen → Datenschutz lassen sich alle Anmeldungen durchsuchen, ansehen, kopieren und löschen.
-- **Passkeys**: Websites können mit `navigator.credentials` Passkeys anlegen und sich damit ohne Passwort anmelden. Der Browser fragt vorher nach; die Passkeys liegen verschlüsselt im Profil, der Schlüssel dazu im Schlüsselbund des Systems (Secret Service unter Linux, DPAPI unter Windows). Unter Einstellungen → Datenschutz lassen sich alle Passkeys ansehen und löschen.
+- **Passkeys**: Websites können mit `navigator.credentials` Passkeys anlegen und sich damit ohne Passwort anmelden. Der Browser fragt vorher nach und zeigt dabei die Herkunft, die er selbst geprüft hat. Verlangt eine Website eine Bestätigung der Identität, fragt das System nach dem Passwort des Benutzerkontos oder dem Fingerabdruck (polkit). Die Passkeys liegen verschlüsselt im Profil, der Schlüssel dazu im Schlüsselbund des Systems (Secret Service unter Linux, DPAPI unter Windows). Unter Einstellungen → Datenschutz lassen sich alle Passkeys ansehen und löschen.
 - **Service Worker (in Arbeit)**: Registrierte Service Worker laufen mit `install`, `activate` und `waitUntil`, steuern die Seiten in ihrem Bereich und beantworten deren Anfragen über `fetch`-Ereignisse. Seitenaufrufe über den Worker, ein dauerhafter Cache Storage für Offline-Web-Apps und das Speichern im Profil folgen in der nächsten Stufe. Bis dahin ist die Schnittstelle nur mit `--expose-experimental-interfaces` sichtbar.
 - **Leseansicht**: Artikel in ruhiger Typografie, mit Hell-, Sepia- und Dunkelmodus, sieben Schriftgrößen und Lesezeit. Aufruf über das Symbol in der Adressleiste oder <kbd>Strg</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd>. Skripte und Styles der Seite werden nie übernommen.
 - **Leseliste**: „Zur Leseliste“ in der Leseansicht speichert den Artikeltext im Profil, sodass er sich später auch ohne Internetverbindung lesen lässt. `about:readinglist` (Menü Verlauf → Leseliste anzeigen) listet alle Artikel mit Suche, Filter ungelesen/gelesen und Entfernen.
@@ -127,7 +127,7 @@ Browser direkt.
 ```
 
 Das baut das Paket für dein System (RPM oder Debian) und installiert es mit `pkexec`, das nach deinem Passwort fragt.
-Das Paket heißt `dumango-browser-<Version>`, zum Beispiel `dumango-browser-2026.48.8-1.fc45.x86_64.rpm`, und ersetzt
+Das Paket heißt `dumango-browser-<Version>`, zum Beispiel `dumango-browser-2026.48.9-1.fc45.x86_64.rpm`, und ersetzt
 ein älteres `ladybird`-Paket von selbst. Die Versionsnummer (Jahr, Kalenderwoche, laufende Nummer) ist auf allen
 Plattformen dieselbe. Ohne `--install` liegt das Paket danach in `Build/packages` und lässt sich so installieren:
 

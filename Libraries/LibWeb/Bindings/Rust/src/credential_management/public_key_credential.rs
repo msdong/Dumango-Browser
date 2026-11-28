@@ -60,7 +60,6 @@ pub(crate) struct AuthenticatorSelectionCriteria {
     pub(crate) resident_key: Option<Utf16String>,
     #[expect(dead_code, reason = "every passkey of the browser's own authenticator is discoverable")]
     pub(crate) require_resident_key: bool,
-    #[expect(dead_code, reason = "the browser's own authenticator always asks the user")]
     pub(crate) user_verification: Utf16String,
 }
 
@@ -83,7 +82,6 @@ pub(crate) struct PublicKeyCredentialRequestOptions {
     pub(crate) timeout: Option<u32>,
     pub(crate) rp_id: Option<Utf16String>,
     pub(crate) allow_credentials: Option<Value>,
-    #[expect(dead_code, reason = "the browser's own authenticator always asks the user")]
     pub(crate) user_verification: Utf16String,
 }
 
@@ -153,6 +151,7 @@ struct WebAuthnOptionsAbi<'a> {
     wants_cross_platform: bool,
     timeout_ms: u32,
     credential_ids: ak::Span<'a, u8>,
+    user_verification: u8,
 }
 
 /// The outcome of a WebAuthn ceremony. An error names the DOMException to reject with.
@@ -237,6 +236,16 @@ fn dom_exception(name: &'static str, message: &str) -> Exception {
     Exception::Dom(name, Utf16String::from_utf8(message))
 }
 
+/// https://w3c.github.io/webauthn/#enumdef-userverificationrequirement
+/// As LibWeb takes it: 0 for discouraged, 1 for preferred, 2 for required. An unknown value counts as preferred.
+fn user_verification_requirement(requirement: &Utf16String) -> u8 {
+    match utf8(requirement).as_str() {
+        "discouraged" => 0,
+        "required" => 2,
+        _ => 1,
+    }
+}
+
 fn run_ceremony(cx: &mut CallContext, promise: WebIdlPromise, options: &WebAuthnOptionsAbi<'_>) {
     let vm = cx.vm();
     let Some(window) = window_from_global_object(cx.realm().global_object()) else {
@@ -304,6 +313,10 @@ pub(crate) fn create_a_public_key_credential(cx: &mut CallContext, promise: WebI
         wants_cross_platform,
         timeout_ms: options.timeout.unwrap_or(0),
         credential_ids: ak::Span::new(&excluded),
+        user_verification: options
+            .authenticator_selection
+            .as_ref()
+            .map_or(1, |selection| user_verification_requirement(&selection.user_verification)),
     };
     run_ceremony(cx, promise, &abi);
 }
@@ -333,6 +346,7 @@ pub(crate) fn get_a_public_key_credential(cx: &mut CallContext, promise: WebIdlP
         wants_cross_platform: false,
         timeout_ms: options.timeout.unwrap_or(0),
         credential_ids: ak::Span::new(&allowed),
+        user_verification: user_verification_requirement(&options.user_verification),
     };
     run_ceremony(cx, promise, &abi);
 }

@@ -279,23 +279,25 @@ void HubConnection::view_request_password_prompt(u64 view_id, u64 answer_id, u8 
     });
 }
 
-void HubConnection::view_request_passkey_prompt(u64 view_id, u64 answer_id, bool is_create, String rp_id, String user_name, String user_display_name, Vector<String> accounts)
+void HubConnection::view_request_passkey_prompt(u64 view_id, u64 answer_id, bool is_create, String rp_id, String origin, u8 user_verification, String user_name, String user_display_name, Vector<String> accounts)
 {
     auto* view = RemoteView::find(view_id);
     if (!view || !view->on_request_passkey_prompt) {
-        async_view_answer_passkey_prompt(view_id, answer_id, {});
+        async_view_answer_passkey_prompt(view_id, answer_id, {}, false);
         return;
     }
     WebView::PasskeyPromptRequest request {
         .is_create = is_create,
         .rp_id = move(rp_id),
+        .origin = move(origin),
+        .user_verification = user_verification,
         .user_name = move(user_name),
         .user_display_name = move(user_display_name),
         .accounts = move(accounts),
     };
-    view->on_request_passkey_prompt(request, [view_id, answer_id](Optional<u32> choice) {
+    view->on_request_passkey_prompt(request, [view_id, answer_id](Optional<u32> choice, bool user_verified) {
         if (auto* hub = HubConnection::the_if_connected())
-            hub->async_view_answer_passkey_prompt(view_id, answer_id, choice);
+            hub->async_view_answer_passkey_prompt(view_id, answer_id, choice, user_verified);
     });
 }
 

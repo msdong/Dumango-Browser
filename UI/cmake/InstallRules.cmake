@@ -386,4 +386,10 @@ if (LINUX)
         COMPONENT dumango_SystemIntegration
         EXCLUDE_FROM_ALL
     )
+    # The system asks for the user's password, or a fingerprint, when a site wants the user of a passkey verified.
+    install(FILES "${FREEDESKTOP_RESOURCE_DIR}/org.dumango.browser.policy"
+        DESTINATION /usr/share/polkit-1/actions
+        COMPONENT dumango_SystemIntegration
+        EXCLUDE_FROM_ALL
+    )
 endif()

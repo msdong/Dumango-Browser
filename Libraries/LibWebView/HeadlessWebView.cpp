@@ -88,9 +88,9 @@ HeadlessWebView::HeadlessWebView(Core::AnonymousBuffer theme, Web::DevicePixelSi
         return adopt_child_web_view(move(web_view)).handle();
     };
 
-    // NB: No one can be asked, so the answer is the one a test chose, or a refusal.
+    // NB: No one can be asked, so the answer is the one a test chose, or a refusal. No system checks who the user is.
     on_request_passkey_prompt = [](PasskeyPromptRequest const&, PasskeyPromptCallback on_choice) {
-        on_choice(Application::the().passkey_prompt_answer_for_testing());
+        on_choice(Application::the().passkey_prompt_answer_for_testing(), false);
     };
     on_request_password_prompt = [](PasswordPromptRequest const&, PasswordPromptCallback on_answer) {
         on_answer(Application::the().password_prompt_answer_for_testing());

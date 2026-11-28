@@ -181,10 +181,10 @@ void View::did_get_password_answer(u64 answer_id, WebView::PasswordPromptAnswer 
         (*on_answer)(move(answer));
 }
 
-void View::did_get_passkey_answer(u64 answer_id, Optional<u32> choice)
+void View::did_get_passkey_answer(u64 answer_id, Optional<u32> choice, bool user_verified)
 {
     if (auto on_answer = m_pending_passkey_answers.take(answer_id); on_answer.has_value())
-        (*on_answer)(choice);
+        (*on_answer)(choice, user_verified);
 }
 
 // NB: The UI may keep the tab, such as when the user sees it after all. It then stays as it is.
@@ -252,13 +252,13 @@ void View::forward_callbacks_to_ui(bool is_tab)
         on_request_passkey_prompt = [this](WebView::PasskeyPromptRequest const& request, WebView::PasskeyPromptCallback on_choice) {
             auto* ui = ConnectionFromUI::the();
             if (!ui) {
-                on_choice({});
+                on_choice({}, false);
                 return;
             }
             auto answer_id = m_next_answer_id++;
             m_pending_passkey_answers.set(answer_id, move(on_choice));
             push_state_to_ui();
-            ui->async_view_request_passkey_prompt(view_id(), answer_id, request.is_create, request.rp_id, request.user_name, request.user_display_name, request.accounts);
+            ui->async_view_request_passkey_prompt(view_id(), answer_id, request.is_create, request.rp_id, request.origin, request.user_verification, request.user_name, request.user_display_name, request.accounts);
         };
 
         on_request_password_prompt = [this](WebView::PasswordPromptRequest const& request, WebView::PasswordPromptCallback on_answer) {

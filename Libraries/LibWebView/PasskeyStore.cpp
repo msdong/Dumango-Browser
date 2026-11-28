@@ -33,6 +33,11 @@ static constexpr u8 flag_user_present = 1 << 0;
 static constexpr u8 flag_user_verified = 1 << 2;
 static constexpr u8 flag_attested_credential_data = 1 << 6;
 
+static u8 user_flags(PasskeyStore::UserVerified user_verified)
+{
+    return flag_user_present | (user_verified == PasskeyStore::UserVerified::Yes ? flag_user_verified : 0);
+}
+
 // A minimal CBOR encoder, for the few structures WebAuthn wants: https://www.rfc-editor.org/rfc/rfc8949
 class CBORWriter {
 public:
@@ -157,7 +162,7 @@ ByteBuffer PasskeyStore::authenticator_data(StringView rp_id, u8 flags, Readonly
     return data;
 }
 
-ErrorOr<PasskeyStore::Registration> PasskeyStore::make_credential(String rp_id, ByteBuffer user_handle, String user_name, String user_display_name, ReadonlyBytes client_data_hash)
+ErrorOr<PasskeyStore::Registration> PasskeyStore::make_credential(String rp_id, ByteBuffer user_handle, String user_name, String user_display_name, ReadonlyBytes client_data_hash, UserVerified user_verified)
 {
     auto key_pair = TRY(Crypto::PK::ecdsa_p256_generate_key_pair());
 
@@ -182,7 +187,7 @@ ErrorOr<PasskeyStore::Registration> PasskeyStore::make_credential(String rp_id, 
 
     Registration registration;
     registration.credential_id = passkey.credential_id;
-    registration.authenticator_data = authenticator_data(rp_id, flag_user_present | flag_user_verified | flag_attested_credential_data, attested_credential_data);
+    registration.authenticator_data = authenticator_data(rp_id, user_flags(user_verified) | flag_attested_credential_data, attested_credential_data);
     registration.public_key_spki = subject_public_key_info(key_pair.x, key_pair.y);
 
     // https://w3c.github.io/webauthn/#sctn-none-attestation
@@ -205,7 +210,7 @@ ErrorOr<PasskeyStore::Registration> PasskeyStore::make_credential(String rp_id, 
     return registration;
 }
 
-ErrorOr<PasskeyStore::Assertion> PasskeyStore::get_assertion(ReadonlyBytes credential_id, StringView rp_id, ReadonlyBytes client_data_hash)
+ErrorOr<PasskeyStore::Assertion> PasskeyStore::get_assertion(ReadonlyBytes credential_id, StringView rp_id, ReadonlyBytes client_data_hash, UserVerified user_verified)
 {
     auto index = m_passkeys.find_first_index_if([&](auto const& passkey) { return passkey.credential_id.bytes() == credential_id && passkey.rp_id == rp_id; });
     if (!index.has_value())
@@ -217,7 +222,7 @@ ErrorOr<PasskeyStore::Assertion> PasskeyStore::get_assertion(ReadonlyBytes crede
 
     Assertion assertion;
     assertion.credential_id = passkey.credential_id;
-    assertion.authenticator_data = authenticator_data(rp_id, flag_user_present | flag_user_verified);
+    assertion.authenticator_data = authenticator_data(rp_id, user_flags(user_verified));
     assertion.user_handle = passkey.user_handle;
 
     // https://w3c.github.io/webauthn/#fig-signature

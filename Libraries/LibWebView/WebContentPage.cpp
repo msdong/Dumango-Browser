@@ -4,13 +4,16 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/Base64.h>
 #include <AK/Debug.h>
 #include <AK/JsonArray.h>
 #include <AK/JsonObject.h>
 #include <LibCore/ElapsedTimer.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/StatsLog.h>
+#include <LibCrypto/Hash/Hash.h>
 #include <LibHTTP/Cookie/ParsedCookie.h>
+#include <LibURL/PublicSuffixData.h>
 #include <LibWebCommon/Geolocation/GeolocationPositionErrorCode.h>
 #include <LibWebCommon/HTML/BrowsingContext.h>
 #include <LibWebCommon/Page/InputEvent.h>
@@ -2411,13 +2414,57 @@ void WebContentPage::request_navigable_document_abort(Web::HTML::CrossProcessId 
     endpoint->async_abort_navigable_document(navigable_id);
 }
 
+// https://w3c.github.io/webappsec-secure-contexts/#is-origin-trustworthy, for the origins a top-level document can have.
+static bool is_potentially_trustworthy_for_passkeys(URL::Origin const& origin)
+{
+    if (origin.is_opaque())
+        return false;
+    if (origin.scheme() == "https"sv)
+        return true;
+    if (origin.scheme() != "http"sv)
+        return false;
+    auto host = origin.host().serialize();
+    return host == "localhost"sv || host.bytes_as_string_view().ends_with(".localhost"sv) || host == "127.0.0.1"sv || host == "[::1]"sv;
+}
+
+// https://html.spec.whatwg.org/multipage/browsers.html#is-a-registrable-domain-suffix-of-or-is-equal-to
+static bool is_registrable_domain_suffix_of_or_is_equal_to(StringView host_suffix, URL::Host const& original_host)
+{
+    auto host = original_host.serialize();
+    if (host_suffix == host.bytes_as_string_view())
+        return true;
+
+    // An address has no other domain than itself.
+    if (!original_host.is_domain() || host_suffix.is_empty())
+        return false;
+    if (!host.bytes_as_string_view().ends_with(host_suffix) || host.bytes()[host.bytes().size() - host_suffix.length() - 1] != '.')
+        return false;
+
+    // A public suffix, such as com or co.uk, is no site's own.
+    return !URL::PublicSuffixData::is_matching_public_suffix(host_suffix, URL::PublicSuffixData::IncludeStarRule::Yes);
+}
+
+// The top-level document this page hosts, if the page shows one of its own: a page asking for anything of a site must
+// be the process that the browser itself put that site's document in.
+Optional<CanonicalDocument&> WebContentPage::hosted_top_level_document() const
+{
+    if (!has_traversable())
+        return {};
+    auto& document = traversable().active_document();
+    if (document.host().ptr() != this)
+        return {};
+    return document;
+}
+
 // https://w3c.github.io/webauthn/#sctn-op-make-cred
 // https://w3c.github.io/webauthn/#sctn-op-get-assertion
-// NB: The browser's own authenticator, which asks the user through the view before it creates or uses a passkey.
-void WebContentPage::request_webauthn_ceremony(u64 request_id, bool is_create, String origin, String rp_id, String rp_name, ByteBuffer user_id, String user_name, String user_display_name, ByteBuffer client_data_hash, Vector<ByteBuffer> credential_ids)
+// NB: The browser's own authenticator, which asks the user through the view before it creates or uses a passkey. The
+//     page only names the relying party and sends the challenge: the origin is the one of the document the browser put
+//     in this page, and the client data that the passkey signs for is written here.
+void WebContentPage::request_webauthn_ceremony(u64 request_id, bool is_create, String rp_id, String rp_name, ByteBuffer user_id, String user_name, String user_display_name, ByteBuffer challenge, u8 user_verification, Vector<ByteBuffer> credential_ids)
 {
     auto fail = [this, request_id](StringView error) {
-        async_did_complete_webauthn_ceremony(request_id, MUST(String::from_utf8(error)), {}, {}, {}, {}, {}, {});
+        async_did_complete_webauthn_ceremony(request_id, MUST(String::from_utf8(error)), {}, {}, {}, {}, {}, {}, {});
     };
 
     if (!displays_tab() || !view().on_request_passkey_prompt) {
@@ -2425,10 +2472,40 @@ void WebContentPage::request_webauthn_ceremony(u64 request_id, bool is_create, S
         return;
     }
 
+    auto document = hosted_top_level_document();
+    if (!document.has_value() || !is_potentially_trustworthy_for_passkeys(document->origin())) {
+        dbgln("WebContentPage: refused a passkey ceremony of a page without a secure top-level document of its own");
+        fail("NotAllowedError"sv);
+        return;
+    }
+    auto const& origin = document->origin();
+    if (rp_id.is_empty())
+        rp_id = origin.host().serialize();
+    if (!is_registrable_domain_suffix_of_or_is_equal_to(rp_id, origin.host())) {
+        dbgln("WebContentPage: refused a passkey ceremony for {} from {}", rp_id, origin.serialize());
+        fail("SecurityError"sv);
+        return;
+    }
+    if (challenge.size() > 4096 || user_id.size() > 64 || user_verification > 2) {
+        fail("NotAllowedError"sv);
+        return;
+    }
+
+    // https://w3c.github.io/webauthn/#dictionary-client-data
+    JsonObject client_data;
+    client_data.set("type"sv, is_create ? "webauthn.create"sv : "webauthn.get"sv);
+    client_data.set("challenge"sv, MUST(encode_base64url(challenge, AK::OmitPadding::Yes)));
+    client_data.set("origin"sv, origin.serialize());
+    client_data.set("crossOrigin"sv, false);
+    auto serialized_client_data = client_data.serialized();
+    auto client_data_json = MUST(ByteBuffer::copy(serialized_client_data.bytes()));
+
     auto& store = Application::passkey_store();
     PasskeyPromptRequest prompt;
     prompt.is_create = is_create;
     prompt.rp_id = rp_id;
+    prompt.origin = origin.serialize();
+    prompt.user_verification = user_verification;
 
     if (is_create) {
         // A private window keeps nothing for good, and a passkey would outlive it.
@@ -2462,38 +2539,58 @@ void WebContentPage::request_webauthn_ceremony(u64 request_id, bool is_create, S
 
     NonnullRefPtr page = *this;
     if (Application::the().secrets_are_locked()) {
-        with_unlocked_secrets([page, request_id, is_create, origin = move(origin), rp_id = move(rp_id), rp_name = move(rp_name), user_id = move(user_id), user_name = move(user_name), user_display_name = move(user_display_name), client_data_hash = move(client_data_hash), credential_ids = move(credential_ids)](bool unlocked) mutable {
+        with_unlocked_secrets([page, request_id, is_create, rp_id = move(rp_id), rp_name = move(rp_name), user_id = move(user_id), user_name = move(user_name), user_display_name = move(user_display_name), challenge = move(challenge), user_verification, credential_ids = move(credential_ids)](bool unlocked) mutable {
             if (!unlocked) {
-                page->async_did_complete_webauthn_ceremony(request_id, "NotAllowedError"_string, {}, {}, {}, {}, {}, {});
+                page->async_did_complete_webauthn_ceremony(request_id, "NotAllowedError"_string, {}, {}, {}, {}, {}, {}, {});
                 return;
             }
-            page->request_webauthn_ceremony(request_id, is_create, move(origin), move(rp_id), move(rp_name), move(user_id), move(user_name), move(user_display_name), move(client_data_hash), move(credential_ids));
+            page->request_webauthn_ceremony(request_id, is_create, move(rp_id), move(rp_name), move(user_id), move(user_name), move(user_display_name), move(challenge), user_verification, move(credential_ids));
         });
         return;
     }
-    view().on_request_passkey_prompt(prompt, [page, request_id, is_create, rp_id, user_id = move(user_id), user_name, user_display_name, client_data_hash = move(client_data_hash), credential_ids = move(credential_ids)](Optional<u32> choice) mutable {
-        auto& store = Application::passkey_store();
+
+    // The answer counts only for the document it was asked for: a page that navigated meanwhile gets nothing.
+    auto document_id = document->id();
+    view().on_request_passkey_prompt(prompt, [page, request_id, is_create, rp_id, user_id = move(user_id), user_name, user_display_name, client_data_json = move(client_data_json), user_verification, credential_ids = move(credential_ids), document_id](Optional<u32> choice, bool user_verified) mutable {
+        auto refuse = [&] {
+            page->async_did_complete_webauthn_ceremony(request_id, "NotAllowedError"_string, {}, {}, {}, {}, {}, {}, {});
+        };
         if (!choice.has_value() || (!is_create && *choice >= credential_ids.size())) {
-            page->async_did_complete_webauthn_ceremony(request_id, "NotAllowedError"_string, {}, {}, {}, {}, {}, {});
+            refuse();
             return;
         }
+        auto document = page->hosted_top_level_document();
+        if (!document.has_value() || document->id() != document_id) {
+            dbgln("WebContentPage: dropped a passkey answer for a document the page no longer shows");
+            refuse();
+            return;
+        }
+        // https://w3c.github.io/webauthn/#enumdef-userverificationrequirement: required means the system must have
+        // checked who the user is.
+        if (user_verification == 2 && !user_verified) {
+            refuse();
+            return;
+        }
+        auto verified = user_verified ? PasskeyStore::UserVerified::Yes : PasskeyStore::UserVerified::No;
+        auto client_data_hash = ::Crypto::Hash::digest(::Crypto::Hash::HashKind::SHA256, client_data_json.bytes());
 
+        auto& store = Application::passkey_store();
         if (is_create) {
-            auto registration = store.make_credential(rp_id, move(user_id), user_name, user_display_name, client_data_hash);
+            auto registration = store.make_credential(rp_id, move(user_id), user_name, user_display_name, client_data_hash.bytes(), verified);
             if (registration.is_error()) {
-                page->async_did_complete_webauthn_ceremony(request_id, "NotAllowedError"_string, {}, {}, {}, {}, {}, {});
+                refuse();
                 return;
             }
-            page->async_did_complete_webauthn_ceremony(request_id, {}, registration.value().credential_id, registration.value().authenticator_data, registration.value().attestation_object, registration.value().public_key_spki, {}, {});
+            page->async_did_complete_webauthn_ceremony(request_id, {}, registration.value().credential_id, client_data_json, registration.value().authenticator_data, registration.value().attestation_object, registration.value().public_key_spki, {}, {});
             return;
         }
 
-        auto assertion = store.get_assertion(credential_ids[*choice], rp_id, client_data_hash);
+        auto assertion = store.get_assertion(credential_ids[*choice], rp_id, client_data_hash.bytes(), verified);
         if (assertion.is_error()) {
-            page->async_did_complete_webauthn_ceremony(request_id, "NotAllowedError"_string, {}, {}, {}, {}, {}, {});
+            refuse();
             return;
         }
-        page->async_did_complete_webauthn_ceremony(request_id, {}, assertion.value().credential_id, assertion.value().authenticator_data, {}, {}, assertion.value().signature, assertion.value().user_handle);
+        page->async_did_complete_webauthn_ceremony(request_id, {}, assertion.value().credential_id, client_data_json, assertion.value().authenticator_data, {}, {}, assertion.value().signature, assertion.value().user_handle);
     });
 }
 

@@ -5,6 +5,16 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Safer passkeys
+- The browser process checks every passkey request against the document it put in the page itself: the page must
+  show a secure top-level document of its own, the relying party must be that document's site, and the client data
+  that the passkey signs for is written by the browser process with that document's origin. A page that navigated
+  while the dialog was open gets nothing. The dialog names the origin that asks.
+- A passkey shows the user as verified only after the system checked who the user is, with the password of the
+  user's account or a fingerprint through polkit; the package installs the polkit action for it. A confirmation in
+  the dialog alone shows the user as present. A site that requires a verified user gets no passkey where the system
+  offers no check, such as on Windows for now. Version 2026.48.9.
+
 ### Taking data over from other browsers
 - The welcome page, and "Daten übernehmen" in the settings (Datenschutz und Sicherheit), find Firefox, Google Chrome,
   Brave and Opera on the device, as regular installations or as Flatpak or Snap, on Linux, Windows and macOS. One
@@ -77,7 +87,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.8-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.9-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

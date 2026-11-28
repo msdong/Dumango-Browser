@@ -132,13 +132,17 @@ using PermissionPromptCallback = Function<void(Web::Permissions::PromptOutcome)>
 struct PasskeyPromptRequest {
     bool is_create { false };
     String rp_id;
+    // The origin of the document the browser itself put in the page that asks, never one the page named.
+    String origin;
+    // https://w3c.github.io/webauthn/#enumdef-userverificationrequirement: 0 discouraged, 1 preferred, 2 required.
+    u8 user_verification { 1 };
     String user_name;
     String user_display_name;
     Vector<String> accounts;
 };
 
-// The account the user chose, or none if the user declined.
-using PasskeyPromptCallback = Function<void(Optional<u32> choice)>;
+// The account the user chose, or none if the user declined, and whether the system checked who the user is.
+using PasskeyPromptCallback = Function<void(Optional<u32> choice, bool user_verified)>;
 
 // One permission as the site information panel shows it for the site a view shows.
 struct SitePermissionRow {

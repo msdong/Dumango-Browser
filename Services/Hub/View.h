@@ -43,7 +43,7 @@ public:
 
     void did_get_answer(u64 answer_id, bool answer);
     void did_get_permission_answer(u64 answer_id, Web::Permissions::PromptOutcome);
-    void did_get_passkey_answer(u64 answer_id, Optional<u32> choice);
+    void did_get_passkey_answer(u64 answer_id, Optional<u32> choice, bool user_verified);
     void did_get_password_answer(u64 answer_id, WebView::PasswordPromptAnswer);
 
     Gfx::IntSize screen_size() const;

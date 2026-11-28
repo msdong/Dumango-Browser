@@ -401,19 +401,22 @@ public:
     // A WebAuthn ceremony the browser's own authenticator runs for a document of the page, once the user agrees.
     struct WebAuthnCeremony {
         bool is_create { false };
-        String origin;
         String rp_id;
         String rp_name;
         ByteBuffer user_id;
         String user_name;
         String user_display_name;
-        ByteBuffer client_data_hash;
+        ByteBuffer challenge;
+        // https://w3c.github.io/webauthn/#enumdef-userverificationrequirement: 0 discouraged, 1 preferred, 2 required.
+        u8 user_verification { 1 };
         Vector<ByteBuffer> credential_ids;
     };
     struct WebAuthnCeremonyResult {
         // The name of the DOMException to reject with, or empty on success.
         String error;
         ByteBuffer credential_id;
+        // The client data the browser process signed for, with the origin of the document it knows the page shows.
+        ByteBuffer client_data_json;
         ByteBuffer authenticator_data;
         ByteBuffer attestation_object;
         ByteBuffer public_key;

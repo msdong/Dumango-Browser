@@ -40,6 +40,7 @@
 #include <UI/Qt/SuggestionProvider.h>
 #include <UI/Qt/SystemAppearance.h>
 #include <UI/Qt/Theme.h>
+#include <UI/Qt/UserVerification.h>
 
 #include <QAction>
 #include <QApplication>
@@ -1961,6 +1962,16 @@ void Tab::show_passkey_prompt(WebView::PasskeyPromptRequest const& request, WebV
         layout->addWidget(accounts);
     }
 
+    // The origin is the one the browser itself knows the page shows, so a page cannot pass itself off as another site.
+    auto details = QStringLiteral("Angefragt von %1").arg(qstring_from_ak_string(request.origin).toHtmlEscaped());
+    if (request.user_verification != 0)
+        details += QStringLiteral("<br>Danach bestätigst du deine Identität mit dem Passwort deines Benutzerkontos.");
+    auto* origin = new QLabel(details, dialog);
+    origin->setWordWrap(true);
+    origin->setTextFormat(Qt::RichText);
+    origin->setForegroundRole(QPalette::PlaceholderText);
+    layout->addWidget(origin);
+
     auto* buttons = new QDialogButtonBox(dialog);
     buttons->addButton(QStringLiteral("Abbrechen"), QDialogButtonBox::RejectRole);
     auto* confirm = buttons->addButton(request.is_create ? QStringLiteral("Passkey erstellen") : QStringLiteral("Anmelden"), QDialogButtonBox::AcceptRole);
@@ -1973,10 +1984,36 @@ void Tab::show_passkey_prompt(WebView::PasskeyPromptRequest const& request, WebV
     };
     auto answer = adopt_ref(*new Answer);
     answer->callback = AK::move(on_choice);
-    QObject::connect(buttons, &QDialogButtonBox::accepted, dialog, [dialog, accounts, answer] {
-        if (auto callback = AK::move(answer->callback))
-            callback(static_cast<u32>(accounts ? max(accounts->currentRow(), 0) : 0));
+    QObject::connect(buttons, &QDialogButtonBox::accepted, dialog, [this, dialog, accounts, answer, user_verification = request.user_verification] {
+        auto callback = AK::move(answer->callback);
+        auto choice = static_cast<u32>(accounts ? max(accounts->currentRow(), 0) : 0);
         dialog->accept();
+        if (!callback)
+            return;
+        // https://w3c.github.io/webauthn/#user-verification
+        // The confirmation shows that the user is present; only the system can check who the user is.
+        if (user_verification == 0) {
+            callback(choice, false);
+            return;
+        }
+        verify_user(*this, [this, callback = AK::move(callback), choice, user_verification](UserVerificationResult result) {
+            switch (result) {
+            case UserVerificationResult::Verified:
+                callback(choice, true);
+                return;
+            case UserVerificationResult::Declined:
+                callback(OptionalNone {}, false);
+                return;
+            case UserVerificationResult::Unavailable:
+                if (user_verification == 2) {
+                    QMessageBox::warning(this, QStringLiteral("Passkey"), QStringLiteral("Die Website verlangt, dass du deine Identität bestätigst. Dieses System bietet dafür keine Prüfung an, daher wurde der Passkey nicht verwendet."));
+                    callback(OptionalNone {}, false);
+                    return;
+                }
+                callback(choice, false);
+                return;
+            }
+        });
     });
     QObject::connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
     if (accounts) {
@@ -1984,7 +2021,7 @@ void Tab::show_passkey_prompt(WebView::PasskeyPromptRequest const& request, WebV
     }
     QObject::connect(dialog, &QDialog::finished, dialog, [answer] {
         if (auto callback = AK::move(answer->callback))
-            callback({});
+            callback(OptionalNone {}, false);
     });
     dialog->open();
 }

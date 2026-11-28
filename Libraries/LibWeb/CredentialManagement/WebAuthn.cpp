@@ -4,9 +4,6 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
-#include <AK/Base64.h>
-#include <AK/JsonObject.h>
-#include <LibCrypto/Hash/Hash.h>
 #include <LibGC/Heap.h>
 #include <LibJS/HostClassBuilder.h>
 #include <LibJS/Runtime/VM.h>
@@ -34,6 +31,7 @@ struct WebAuthnOptionsAbi {
     bool wants_cross_platform;
     u32 timeout_ms;
     ReadonlyBytes credential_ids;
+    u8 user_verification;
 };
 
 struct WebAuthnResultAbi {
@@ -55,12 +53,12 @@ void web_rust_webauthn_complete(JSVM*, GC::Cell* request, WebAuthnResultAbi cons
 void web_webauthn_run_ceremony(HTML::Window*, GC::Cell* request, WebAuthnOptionsAbi const&);
 }
 
-static void complete(GC::Cell& request, StringView error, Page::WebAuthnCeremonyResult const& result = {}, ReadonlyBytes client_data_json = {})
+static void complete(GC::Cell& request, StringView error, Page::WebAuthnCeremonyResult const& result = {})
 {
     WebAuthnResultAbi abi {
         .error = error.bytes(),
         .credential_id = result.credential_id,
-        .client_data_json = client_data_json,
+        .client_data_json = result.client_data_json,
         .authenticator_data = result.authenticator_data,
         .attestation_object = result.attestation_object,
         .public_key = result.public_key,
@@ -133,30 +131,22 @@ void web_webauthn_run_ceremony(HTML::Window* window, GC::Cell* request, WebAuthn
         return;
     }
 
-    // https://w3c.github.io/webauthn/#dictionary-client-data
-    JsonObject client_data;
-    client_data.set("type"sv, options.is_create ? "webauthn.create"sv : "webauthn.get"sv);
-    client_data.set("challenge"sv, MUST(encode_base64url(options.challenge, AK::OmitPadding::Yes)));
-    client_data.set("origin"sv, origin.serialize());
-    client_data.set("crossOrigin"sv, false);
-    auto client_data_json = client_data.serialized();
-    auto client_data_hash = ::Crypto::Hash::digest(::Crypto::Hash::HashKind::SHA256, client_data_json.bytes());
-
+    // NB: The browser process checks the relying party again against the document it knows the page shows, and writes
+    //     the client data with the origin of that document, so a page cannot sign in for a site it does not show.
     Page::WebAuthnCeremony ceremony {
         .is_create = options.is_create,
-        .origin = origin.serialize(),
         .rp_id = move(rp_id),
         .rp_name = MUST(String::from_utf8(StringView { options.rp_name })),
         .user_id = MUST(ByteBuffer::copy(options.user_id)),
         .user_name = MUST(String::from_utf8(StringView { options.user_name })),
         .user_display_name = MUST(String::from_utf8(StringView { options.user_display_name })),
-        .client_data_hash = MUST(ByteBuffer::copy(client_data_hash.bytes())),
+        .challenge = MUST(ByteBuffer::copy(options.challenge)),
+        .user_verification = min<u8>(options.user_verification, 2),
         .credential_ids = unpack_credential_ids(options.credential_ids),
     };
 
-    auto client_data_bytes = MUST(ByteBuffer::copy(client_data_json.bytes()));
-    document.page().request_webauthn_ceremony(move(ceremony), GC::create_function(GC::Heap::the(), GC::captures(GC::Ref { *request }, move(client_data_bytes)), [](auto& request, auto& client_data_bytes, Page::WebAuthnCeremonyResult const& result) {
-        complete(*request, result.error, result, client_data_bytes);
+    document.page().request_webauthn_ceremony(move(ceremony), GC::create_function(GC::Heap::the(), GC::captures(GC::Ref { *request }), [](auto& request, Page::WebAuthnCeremonyResult const& result) {
+        complete(*request, result.error, result);
     }));
 }
 
