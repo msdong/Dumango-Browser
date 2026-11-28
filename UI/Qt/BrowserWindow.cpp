@@ -2419,6 +2419,9 @@ void BrowserWindow::update_window_border()
     // The rectangular contents must fit inside the inner edge of the rounded outline. Child widgets paint after us,
     // and native page surfaces on Wayland are not clipped by the window mask.
     auto contents_inset = draw_border ? qCeil(WINDOW_CORNER_RADIUS - ((WINDOW_CORNER_RADIUS - 1) / AK::sqrt(2.0))) : 0;
+    // The banking window keeps its green frame visible, maximized too; only full screen leaves it out.
+    if (Application::is_banking_window() && !isFullScreen())
+        contents_inset = max(contents_inset, ChromeStyle::BANKING_FRAME_WIDTH);
     setContentsMargins(contents_inset, contents_inset, contents_inset, contents_inset);
 
     if (draw_border) {
@@ -2437,10 +2440,16 @@ void BrowserWindow::paintEvent(QPaintEvent* event)
     QMainWindow::paintEvent(event);
 
     QPainter painter(this);
+    auto is_banking = Application::is_banking_window() && !isFullScreen();
     if (!should_draw_window_border()) {
 #if !defined(AK_OS_MACOS)
         painter.fillRect(rect(), palette().window());
 #endif
+        if (is_banking) {
+            painter.setPen(QPen(QColor::fromRgba(ChromeStyle::BANKING_COLOR), ChromeStyle::BANKING_FRAME_WIDTH));
+            painter.setBrush(Qt::NoBrush);
+            painter.drawRect(QRectF(rect()).adjusted(ChromeStyle::BANKING_FRAME_WIDTH / 2.0, ChromeStyle::BANKING_FRAME_WIDTH / 2.0, -ChromeStyle::BANKING_FRAME_WIDTH / 2.0, -ChromeStyle::BANKING_FRAME_WIDTH / 2.0));
+        }
         return;
     }
 
@@ -2448,10 +2457,12 @@ void BrowserWindow::paintEvent(QPaintEvent* event)
         painter.fillRect(rect(), palette().window());
     painter.setRenderHint(QPainter::Antialiasing);
 
-    auto color = ChromeStyle::chrome_window_outline(Theme::chrome_palette(*this));
-    painter.setPen(QPen(color, 1));
+    auto color = is_banking ? QColor::fromRgba(ChromeStyle::BANKING_COLOR) : ChromeStyle::chrome_window_outline(Theme::chrome_palette(*this));
+    auto width = is_banking ? ChromeStyle::BANKING_FRAME_WIDTH : 1;
+    painter.setPen(QPen(color, width));
     painter.setBrush(palette().window());
-    painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), WINDOW_CORNER_RADIUS - 0.5, WINDOW_CORNER_RADIUS - 0.5);
+    auto inset = width / 2.0;
+    painter.drawRoundedRect(QRectF(rect()).adjusted(inset, inset, -inset, -inset), WINDOW_CORNER_RADIUS - inset, WINDOW_CORNER_RADIUS - inset);
 }
 
 void BrowserWindow::moveEvent(QMoveEvent* event)

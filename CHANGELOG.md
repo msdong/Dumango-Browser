@@ -5,6 +5,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### The banking window is recognized at a glance
+- The banking window has a green frame, kept when it is maximized, and a green "Banking" badge with a lock in front
+  of every address, which opens the site settings like the usual icon there. Version 2026.48.19.
+
 ### Reload after changing a site's settings
 - After the permissions of a site are changed or reset in the site information of the address bar, a bar above the
   page offers "Neu laden", as the page keeps what it was allowed when it loaded. The bar goes away once the page
@@ -161,7 +165,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.18-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.19-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

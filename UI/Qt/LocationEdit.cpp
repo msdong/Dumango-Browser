@@ -11,6 +11,7 @@
 #include <LibURL/InternalURLs.h>
 #include <LibURL/URL.h>
 #include <LibWebView/URL.h>
+#include <UI/Qt/Application.h>
 #include <UI/Qt/Autocomplete.h>
 #include <UI/Qt/ChromeStyle.h>
 #include <UI/Qt/Icon.h>
@@ -1206,11 +1207,11 @@ void LocationEdit::fit_in_use_chips()
         chip->set_words_fit(width() >= width_for_words);
 }
 
-// The "Not secure" pill is inset as far from the field's leading edge as from its top and bottom. Any other indicator
-// is an icon, centered in its button.
+// The "Not secure" and "Banking" pills are inset as far from the field's leading edge as from its top and bottom. Any
+// other indicator is an icon, centered in its button.
 static int leading_indicator_inset(QWidget const& field, QToolButton const& indicator)
 {
-    if (indicator.property("notSecure").toBool())
+    if (indicator.property("notSecure").toBool() || indicator.property("banking").toBool())
         return (field.height() - indicator.height()) / 2;
     return LOCATION_LEADING_ICON_X - ((indicator.width() - indicator.iconSize().width()) / 2);
 }
@@ -1368,11 +1369,12 @@ void LocationEdit::update_location_icon()
         return;
     }
 
-    auto update_indicator_style = [this](bool not_secure) {
-        if (m_leading_icon_button->property("notSecure").toBool() == not_secure)
+    auto update_indicator_style = [this](bool not_secure, bool banking = false) {
+        if (m_leading_icon_button->property("notSecure").toBool() == not_secure && m_leading_icon_button->property("banking").toBool() == banking)
             return;
 
         m_leading_icon_button->setProperty("notSecure", not_secure);
+        m_leading_icon_button->setProperty("banking", banking);
         m_leading_icon_button->style()->unpolish(m_leading_icon_button);
         m_leading_icon_button->style()->polish(m_leading_icon_button);
     };
@@ -1418,6 +1420,24 @@ void LocationEdit::update_location_icon()
         show_indicator(leading_indicator_inset(*this, *m_leading_icon_button) + width + LOCATION_LEADING_ITEM_GAP - LOCATION_TEXT_PADDING);
     };
 
+    // The banking window says so in front of every address, in its green, with the site settings behind a click as
+    // everywhere else.
+    auto show_banking_indicator = [&] {
+        update_indicator_style(false, true);
+        m_leading_icon_button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        m_leading_icon_button->setIcon(create_chrome_icon(ChromeIcon::Lock, QColor(Qt::white)));
+        m_leading_icon_button->setIconSize({ 14, 14 });
+        m_leading_icon_button->setText("Banking");
+
+        auto font = m_leading_icon_button->font();
+        font.setPixelSize(13);
+        font.setWeight(QFont::DemiBold);
+        auto width = QFontMetrics(font).horizontalAdvance("Banking") + 14 + 5 + LOCATION_PILL_HORIZONTAL_PADDING;
+        m_leading_icon_button->setFixedSize(width, LOCATION_PILL_HEIGHT);
+        m_leading_icon_button->setToolTip("Banking-Fenster: eigenes, abgeschottetes Profil für Onlinebanking. Klicken für die Website-Einstellungen.");
+        show_indicator(leading_indicator_inset(*this, *m_leading_icon_button) + width + LOCATION_LEADING_ITEM_GAP - LOCATION_TEXT_PADDING);
+    };
+
     if (m_is_editing_location) {
         update_indicator_style(false);
         m_leading_icon_button->setToolButtonStyle(Qt::ToolButtonIconOnly);
@@ -1448,6 +1468,8 @@ void LocationEdit::update_location_icon()
     //     place.
     if (is_showing_insecure_url_for_display)
         show_not_secure_indicator();
+    else if (Application::is_banking_window())
+        show_banking_indicator();
     else
         show_site_settings_button();
     set_panel_open(*m_leading_icon_button, m_site_settings_popover && m_site_settings_popover->isVisible());

@@ -23,6 +23,10 @@ class QWidget;
 namespace Ladybird::ChromeStyle {
 
 constexpr inline int LOCATION_EDIT_CORNER_RADIUS = 7;
+// The green of the banking window: its frame and the badge in its address bar, the same in light and dark.
+constexpr inline QRgb BANKING_COLOR = 0xff1f8f4e;
+constexpr inline QRgb BANKING_COLOR_HOVER = 0xff1a7a43;
+constexpr inline int BANKING_FRAME_WIDTH = 3;
 // One turn of the loading ring.
 constexpr inline int LOADING_RING_PERIOD_MS = 900;
 // Before the site responds, the ring turns more slowly, at half opacity.

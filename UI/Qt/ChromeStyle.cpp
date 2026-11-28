@@ -599,6 +599,22 @@ QToolButton#LadybirdLocationIcon[notSecure="true"][panelOpen="true"] {{
     background: {10};
 }}
 
+QToolButton#LadybirdLocationIcon[banking="true"] {{
+    color: #ffffff;
+    background: #1f8f4e;
+    border: 0;
+    border-radius: 5px;
+    padding: 0 8px;
+    font-size: 13px;
+    font-weight: 600;
+}}
+
+QToolButton#LadybirdLocationIcon[banking="true"]:hover,
+QToolButton#LadybirdLocationIcon[banking="true"]:pressed,
+QToolButton#LadybirdLocationIcon[banking="true"][panelOpen="true"] {{
+    background: #1a7a43;
+}}
+
 QToolButton#LadybirdLocationZoomIndicator {{
     color: {11};
     background: {12};
