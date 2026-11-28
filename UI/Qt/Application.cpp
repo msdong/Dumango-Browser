@@ -416,7 +416,12 @@ public:
 
         // The banking window is a browser of its own, with the banking profile; one that runs already comes forward.
         m_open_banking_window_action = make_action("&Banking-Fenster öffnen");
+        // NB: The banking window needs the renderer sandbox, which Windows builds do not have yet.
+#if defined(Q_OS_WINDOWS)
+        m_open_banking_window_action->setVisible(false);
+#else
         m_open_banking_window_action->setVisible(!Application::is_banking_window());
+#endif
         QObject::connect(m_open_banking_window_action, &QAction::triggered, this, []() {
             QProcess::startDetached(QCoreApplication::applicationFilePath(), { QStringLiteral("--profile"), qstring_from_ak_string(MUST(String::from_utf8(WebView::BANKING_PROFILE_NAME))) });
         });

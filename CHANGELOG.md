@@ -5,6 +5,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### The banking window runs only sandboxed and isolated
+- The banking profile refuses to start without its renderer sandbox; a renderer that cannot enter it ends instead of
+  loading anything, as before. On Windows, whose renderers have no sandbox yet, the banking window is not offered.
+- In the banking window every origin runs in a process of its own, whatever the process setting or a debugging option
+  says. Version 2026.48.25.
+
 ### Banks are confirmed by their exact address
 - A bank of the banking window is the exact HTTPS origin the user confirmed with "Als Bank speichern"; nothing is added
   by itself any more. Every page there that is not one of the banks, whether the user opened it or a bank went
@@ -195,7 +201,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.24-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.25-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

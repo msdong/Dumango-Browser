@@ -696,10 +696,17 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
         }
     }
 
-    // Nothing drives or inspects the banking window from outside.
+    // Nothing drives or inspects the banking window from outside, and its pages run only in a sandbox: a renderer that
+    // cannot enter it ends instead of loading anything, and no option turns the sandbox off.
     if (is_banking_profile()) {
         if (webdriver_browser_endpoint.has_value())
             return Error::from_string_literal("The banking profile cannot be driven by WebDriver");
+        if (m_browser_options.disable_sandbox == DisableSandbox::Yes)
+            return Error::from_string_literal("The banking profile cannot run without its sandbox");
+#if defined(AK_OS_WINDOWS)
+        // FIXME: Open the banking window on Windows once its renderers have a sandbox there.
+        return Error::from_string_literal("The banking profile needs a renderer sandbox, which Windows builds do not have yet");
+#endif
         m_browser_options.devtools_port = {};
     }
 
@@ -1779,6 +1786,9 @@ void Application::crash_compositor_process()
 
 TabProcesses Application::tab_processes() const
 {
+    // The banking window keeps every origin in a process of its own, whatever the settings or debugging options say.
+    if (is_banking_profile())
+        return TabProcesses::PerOrigin;
     // Disable site isolation when debugging WebContent. Otherwise, the process swap may interfere with the gdb session.
     if (browser_options().debug_helper_processes.contains_slow(ProcessType::WebContent))
         return TabProcesses::PerTabWithoutSiteIsolation;
