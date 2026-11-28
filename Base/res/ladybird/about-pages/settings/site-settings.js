@@ -4,7 +4,7 @@ import { registerDialogDeepLink } from "./dialog-deep-link.js";
 // device, and the permissions that apply to it instead of the general ones.
 
 const dialog = document.querySelector("#site-settings-dialog");
-const closeButton = document.querySelector("#site-settings-close");
+const closeButton = document.querySelector("#site-page-close");
 const hostLabel = document.querySelector("#site-settings-host");
 const usageLabel = document.querySelector("#site-settings-usage");
 const deleteButton = document.querySelector("#site-settings-delete");

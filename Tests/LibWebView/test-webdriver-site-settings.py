@@ -82,6 +82,15 @@ def run_test(webdriver_binary):
             script("document.querySelector('#site-settings-reset').click();")
             wait_for("return document.querySelectorAll('#site-settings-permissions .changed').length === 0;", "the reset")
 
+            # The close button closes the dialog, and it stays closed.
+            # NB: The click goes through the page as a pointer's would, so whatever lies over the button would take it.
+            element = call("POST", "element", {"using": "css selector", "value": "#site-page-close"})
+            element_id = next(iter(element.values()))
+            call("POST", f"element/{element_id}/click", {})
+            time.sleep(0.5)
+            state = script("return [document.querySelector('#site-settings-dialog').open, location.href];")
+            assert state[0] is False, state
+
             print("PASS: the settings of a website override and reset its permissions")
         finally:
             if session is not None:
