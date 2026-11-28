@@ -460,6 +460,7 @@ private:
 
     void rebuild_layout();
     void rebuild_layout_for_horizontal_tabs();
+    void set_horizontal_tab_list_button(bool horizontal);
     bool sidebar_toggle_stays_in_corner() const;
     bool bookmarks_are_in_sidebar() const;
     void place_all_tabs_and_sidebar_toggle();
@@ -516,6 +517,7 @@ private:
     QStackedWidget* m_stacked_widget { nullptr };
     QToolButton* m_new_tab_button { nullptr };
     QToolButton* m_all_tabs_button { nullptr };
+    QToolButton* m_tab_list_button { nullptr };
     ChromeHeaderButton* m_bookmarks_menu_button { nullptr };
     QMenu* m_bookmarks_menu { nullptr };
     AllTabsPopover* m_all_tabs_popover { nullptr };

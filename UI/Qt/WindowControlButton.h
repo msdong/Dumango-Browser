@@ -38,6 +38,7 @@ public:
 
 private:
     virtual void paintEvent(QPaintEvent*) override;
+    void paint_square(QPainter&);
     virtual void enterEvent(QEnterEvent*) override;
     virtual void leaveEvent(QEvent*) override;
     virtual void mouseMoveEvent(QMouseEvent*) override;

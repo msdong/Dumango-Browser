@@ -24,12 +24,17 @@
 
 namespace Ladybird {
 
-static constexpr int POPOVER_WIDTH = 384;
-static constexpr int ROW_HEIGHT = 30;
-static constexpr int ROW_RADIUS = 6;
-static constexpr int ROW_HORIZONTAL_PADDING = 10;
+static constexpr int POPOVER_WIDTH = 320;
+static constexpr int ROW_HEIGHT = 48;
+static constexpr int ROW_RADIUS = 8;
+static constexpr int ROW_HORIZONTAL_PADDING = 8;
 static constexpr int ROW_ICON_SIZE = 16;
+// The favicon sits on a rounded tile.
+static constexpr int ROW_TILE_SIZE = 32;
+static constexpr int ROW_TILE_RADIUS = 8;
 static constexpr int ROW_GAP = 10;
+// The button that closes a tab, which shows on the row under the pointer.
+static constexpr int ROW_CLOSE_SIZE = 24;
 static constexpr int LIST_MAX_HEIGHT = 420;
 // A list that scrolls fades out over the bottom of its visible part.
 static constexpr int LIST_FADE_HEIGHT = 50;
@@ -54,6 +59,8 @@ public:
     }
 
     Function<void(size_t)> on_activate;
+    // Rows whose tab can be closed from the list show a close button while the pointer is on them.
+    Function<void(size_t)> on_close;
 
     void set_entries(Vector<AllTabsPopover::Entry> entries)
     {
@@ -126,13 +133,20 @@ public:
     }
 
 private:
+    QRect close_rect(int row) const
+    {
+        auto rect = row_rect(row);
+        return { rect.right() + 1 - ROW_HORIZONTAL_PADDING - ROW_CLOSE_SIZE, rect.center().y() - ROW_CLOSE_SIZE / 2, ROW_CLOSE_SIZE, ROW_CLOSE_SIZE };
+    }
+
     virtual void paintEvent(QPaintEvent*) override
     {
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
         auto const& panel = Theme::panel();
-
         auto title_font = font();
+        title_font.setWeight(QFont::DemiBold);
+        QFontMetrics title_metrics(title_font);
         auto detail_font = font();
         detail_font.setPixelSize(12);
         QFontMetricsF detail_metrics(detail_font);
@@ -140,29 +154,50 @@ private:
         for (size_t row = 0; row < m_rows.size(); ++row) {
             auto const& entry = m_entries[m_rows[row]];
             auto rect = row_rect(static_cast<int>(row));
+            auto is_highlighted = static_cast<int>(row) == m_highlighted_row;
 
-            if (entry.is_current || static_cast<int>(row) == m_highlighted_row) {
+            if (entry.is_current || is_highlighted) {
                 QPainterPath path;
                 path.addRoundedRect(QRectF(rect), ROW_RADIUS, ROW_RADIUS);
-                painter.fillPath(path, static_cast<int>(row) == m_highlighted_row && !entry.is_current ? panel.pressed : panel.control);
+                painter.fillPath(path, is_highlighted && !entry.is_current ? panel.pressed : panel.control);
             }
 
             auto x = rect.left() + ROW_HORIZONTAL_PADDING;
-            QRect icon_rect { x, rect.center().y() - (ROW_ICON_SIZE / 2) + 1, ROW_ICON_SIZE, ROW_ICON_SIZE };
+            QRectF tile { static_cast<qreal>(x), rect.center().y() - ROW_TILE_SIZE / 2.0 + 0.5, ROW_TILE_SIZE, ROW_TILE_SIZE };
+            QPainterPath tile_path;
+            tile_path.addRoundedRect(tile, ROW_TILE_RADIUS, ROW_TILE_RADIUS);
+            painter.fillPath(tile_path, entry.is_current || is_highlighted ? panel.surface : panel.control);
+            QRect icon_rect { static_cast<int>(tile.center().x()) - ROW_ICON_SIZE / 2, static_cast<int>(tile.center().y()) - ROW_ICON_SIZE / 2, ROW_ICON_SIZE, ROW_ICON_SIZE };
             auto icon = entry.icon.isNull() ? create_chrome_icon(ChromeIcon::Globe, panel.muted) : entry.icon;
             icon.paint(&painter, icon_rect);
-            x += ROW_ICON_SIZE + ROW_GAP;
+            x += ROW_TILE_SIZE + ROW_GAP;
 
-            auto right = rect.right() + 1 - ROW_HORIZONTAL_PADDING;
-            auto detail_width = min(qCeil(detail_metrics.horizontalAdvance(entry.detail)), (right - x) / 2);
-            painter.setFont(detail_font);
-            painter.setPen(panel.muted);
-            painter.drawText(QRect(right - detail_width, rect.top(), detail_width, rect.height()), Qt::AlignVCenter | Qt::AlignRight, detail_metrics.elidedText(entry.detail, Qt::ElideMiddle, detail_width));
+            auto shows_close = on_close && is_highlighted && m_pointer_is_over;
+            auto right = rect.right() + 1 - ROW_HORIZONTAL_PADDING - (shows_close ? ROW_CLOSE_SIZE + 4 : 0);
+            auto text_width = right - x;
+            auto line_height = title_metrics.height();
+            auto text_top = rect.center().y() - (line_height + qCeil(detail_metrics.height())) / 2;
 
             painter.setFont(title_font);
             painter.setPen(panel.text);
-            auto title_width = right - detail_width - ROW_GAP - x;
-            painter.drawText(QRect(x, rect.top(), title_width, rect.height()), Qt::AlignVCenter | Qt::AlignLeft, QFontMetrics(title_font).elidedText(entry.title, Qt::ElideRight, title_width));
+            painter.drawText(QRect(x, text_top, text_width, line_height), Qt::AlignVCenter | Qt::AlignLeft, title_metrics.elidedText(entry.title.isEmpty() ? QStringLiteral("Unbenannt") : entry.title, Qt::ElideRight, text_width));
+
+            painter.setFont(detail_font);
+            painter.setPen(panel.muted);
+            painter.drawText(QRect(x, text_top + line_height, text_width, qCeil(detail_metrics.height())), Qt::AlignVCenter | Qt::AlignLeft, detail_metrics.elidedText(entry.detail, Qt::ElideMiddle, text_width));
+
+            if (shows_close) {
+                auto close = close_rect(static_cast<int>(row));
+                if (close.contains(m_pointer_position)) {
+                    QPainterPath close_path;
+                    close_path.addRoundedRect(QRectF(close), 6, 6);
+                    painter.fillPath(close_path, panel.pressed);
+                }
+                painter.setPen(QPen(panel.body, 1.4, Qt::SolidLine, Qt::RoundCap));
+                auto center = QRectF(close).center();
+                painter.drawLine(center + QPointF(-4, -4), center + QPointF(4, 4));
+                painter.drawLine(center + QPointF(4, -4), center + QPointF(-4, 4));
+            }
         }
 
         // More rows below the visible part of the list fade in from under it.
@@ -180,16 +215,19 @@ private:
 
     virtual void mouseMoveEvent(QMouseEvent* event) override
     {
-        auto row = event->position().toPoint().y() / ROW_HEIGHT;
-        if (row >= 0 && row < static_cast<int>(m_rows.size()) && row != m_highlighted_row) {
+        m_pointer_is_over = true;
+        m_pointer_position = event->position().toPoint();
+        auto row = m_pointer_position.y() / ROW_HEIGHT;
+        if (row >= 0 && row < static_cast<int>(m_rows.size()))
             m_highlighted_row = row;
-            update();
-        }
+        update();
     }
 
     // Once the pointer leaves, the highlight goes back to the row the keyboard had.
     virtual void leaveEvent(QEvent*) override
     {
+        m_pointer_is_over = false;
+        update();
         if (m_highlighted_row != m_keyboard_row) {
             m_highlighted_row = m_keyboard_row;
             update();
@@ -201,6 +239,10 @@ private:
         if (event->button() != Qt::LeftButton || !rect().contains(event->position().toPoint()))
             return;
         m_highlighted_row = event->position().toPoint().y() / ROW_HEIGHT;
+        if (on_close && m_highlighted_row >= 0 && m_highlighted_row < static_cast<int>(m_rows.size()) && close_rect(m_highlighted_row).contains(event->position().toPoint())) {
+            on_close(m_rows[m_highlighted_row]);
+            return;
+        }
         activate_highlighted_row();
     }
 
@@ -211,6 +253,8 @@ private:
     // The row highlighted for the keyboard, which the pointer's highlight only stands in for while the pointer is over
     // the list.
     int m_keyboard_row { -1 };
+    bool m_pointer_is_over { false };
+    QPoint m_pointer_position;
 };
 
 AllTabsPopover::AllTabsPopover(QWidget* parent)
@@ -221,26 +265,41 @@ AllTabsPopover::AllTabsPopover(QWidget* parent)
     card().setFixedWidth(POPOVER_WIDTH);
 
     auto* layout = new QVBoxLayout(&card());
-    layout->setContentsMargins(6, 8, 6, 6);
+    layout->setContentsMargins(8, 10, 8, 8);
     layout->setSpacing(0);
 
     m_search_field = new QLineEdit(&card());
     m_search_field->setObjectName("LadybirdAllTabsSearch");
-    m_search_field->setAccessibleName("Tabs durchsuchen");
+    m_search_field->setAccessibleName("Tabs suchen");
+    m_search_field->setPlaceholderText("Tabs suchen");
     m_search_field->addAction(create_chrome_icon(ChromeIcon::Search, Theme::panel().muted), QLineEdit::LeadingPosition);
     m_search_field->installEventFilter(this);
     QObject::connect(m_search_field, &QLineEdit::textChanged, this, [this] { update_search(); });
     auto* search_row = new QHBoxLayout;
-    search_row->setContentsMargins(4, 0, 4, 0);
-    search_row->addWidget(m_search_field);
+    search_row->setContentsMargins(0, 0, 0, 0);
+    search_row->setSpacing(8);
+    search_row->addWidget(m_search_field, 1);
+    // The shortcut that opens the list with its search field, beside the field.
+    m_shortcut_label = new QLabel(&card());
+    m_shortcut_label->setObjectName("LadybirdAllTabsShortcut");
+    search_row->addWidget(m_shortcut_label);
     layout->addLayout(search_row);
-    layout->addSpacing(8);
+    layout->addSpacing(10);
+
+    auto* open_heading = new QLabel("Geöffnete Tabs", &card());
+    open_heading->setObjectName("LadybirdAllTabsHeading");
+    open_heading->setContentsMargins(4, 0, 4, 6);
+    layout->addWidget(open_heading);
 
     m_tab_list = new AllTabsList(AllTabsList::Highlight::Keyboard, &card());
     m_tab_list->on_activate = [this](size_t index) {
         close();
         if (on_tab_activated)
             on_tab_activated(index);
+    };
+    m_tab_list->on_close = [this](size_t index) {
+        if (on_tab_close)
+            on_tab_close(index);
     };
 
     m_scroll_area = new QScrollArea(&card());
@@ -293,9 +352,14 @@ void AllTabsPopover::set_recently_closed(Vector<Entry> entries)
     adjustSize();
 }
 
+void AllTabsPopover::set_shortcut(QString const& shortcut)
+{
+    m_shortcut_label->setText(shortcut);
+    m_shortcut_label->setVisible(!shortcut.isEmpty());
+}
+
 void AllTabsPopover::set_tabs(Vector<Entry> entries)
 {
-    m_search_field->setPlaceholderText(QString("%1 Tabs durchsuchen").arg(entries.size()));
     // NB: The search and the tab picked with the keyboard stay as they were while the list is filled again for tabs that
     //     open, close or change behind it. If that tab is gone, the highlight starts over.
     QPointer<QObject> keyboard_tab = isVisible() ? m_tab_list->keyboard_tab() : nullptr;

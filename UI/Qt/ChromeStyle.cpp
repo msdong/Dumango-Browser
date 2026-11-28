@@ -1919,9 +1919,9 @@ QLineEdit#LadybirdAllTabsSearch {{
     color: {0};
     background: {3};
     border: 0;
-    border-radius: 7px;
-    min-height: 28px;
-    max-height: 28px;
+    border-radius: 8px;
+    min-height: 32px;
+    max-height: 32px;
     padding: 0 6px 0 2px;
     font-size: 13px;
 }}
@@ -1931,9 +1931,16 @@ QScrollArea#LadybirdAllTabsList, QScrollArea#LadybirdAllTabsList > QWidget {{
 }}
 
 QLabel#LadybirdAllTabsHeading {{
-    color: {4};
+    color: {0};
     background: transparent;
     font-size: 12px;
+    font-weight: 600;
+}}
+
+QLabel#LadybirdAllTabsShortcut {{
+    color: {4};
+    background: transparent;
+    font-size: 11px;
 }}
 
 QFrame#LadybirdPopoverSeparator {{

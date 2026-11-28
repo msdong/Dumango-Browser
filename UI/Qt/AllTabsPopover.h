@@ -13,6 +13,7 @@
 #include <QIcon>
 #include <QPointer>
 
+class QLabel;
 class QLineEdit;
 class QScrollArea;
 
@@ -37,10 +38,12 @@ public:
     };
     void set_tabs(Vector<Entry>);
     void set_recently_closed(Vector<Entry>);
+    void set_shortcut(QString const&);
     void update_chrome_style(QPalette const&);
 
     Function<void(size_t)> on_tab_activated;
     Function<void(size_t)> on_recently_closed_activated;
+    Function<void(size_t)> on_tab_close;
 
 private:
     virtual void showEvent(QShowEvent*) override;
@@ -50,6 +53,7 @@ private:
     void filter_recently_closed(QString const& query);
 
     QLineEdit* m_search_field { nullptr };
+    QLabel* m_shortcut_label { nullptr };
     QScrollArea* m_scroll_area { nullptr };
     AllTabsList* m_tab_list { nullptr };
     QWidget* m_recently_closed_section { nullptr };

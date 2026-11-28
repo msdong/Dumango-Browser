@@ -150,6 +150,9 @@ public:
     WebView::TabPerformanceStats const& performance_stats() const { return m_performance_stats; }
     // The memory of the processes that render the tab, as last asked for.
     Optional<u64> memory_usage() const { return m_memory_usage; }
+    // When the tab was last the selected one, for the list of open tabs.
+    UnixDateTime last_activated() const { return m_last_activated; }
+    void set_last_activated(UnixDateTime time) { m_last_activated = time; }
     Optional<Compositing::CompositorLayersDescription> const& compositor_layers() const { return m_compositor_layers; }
 
     void set_window(BrowserWindow&);
@@ -281,6 +284,7 @@ private:
     QAction* m_pin_tab_action { nullptr };
     WebView::TabPerformanceStats m_performance_stats;
     Optional<u64> m_memory_usage;
+    UnixDateTime m_last_activated { UnixDateTime::now() };
     Optional<Compositing::CompositorLayersDescription> m_compositor_layers;
 
     JavaScriptDialog* m_javascript_dialog { nullptr };

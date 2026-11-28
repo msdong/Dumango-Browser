@@ -102,6 +102,7 @@ static constexpr int HORIZONTAL_WINDOW_CONTROL_HEIGHT = 2 * (HORIZONTAL_TAB_STRI
 static constexpr int HORIZONTAL_TAB_STRIP_LEADING_MARGIN = use_native_macos_window_controls() ? NATIVE_MACOS_WINDOW_CONTROLS_INSET : 13;
 // The window controls run to the window's edge.
 static constexpr int HORIZONTAL_TAB_STRIP_TRAILING_MARGIN = use_native_macos_window_controls() ? 8 : 0;
+static constexpr int HORIZONTAL_TAB_LIST_BUTTON_TRAILING_GAP = 4;
 // Horizontal tabs shrink until they are just wide enough for their favicon, and past that the strip scrolls. Below the
 // padded width, a tab gives up the room around its card and its content, until only its favicon is left.
 static constexpr int HORIZONTAL_TAB_MIN_WIDTH = 20;
@@ -3719,6 +3720,24 @@ TabWidget::TabWidget(WebView::IsPrivate is_private, QWidget* parent)
         show_all_tabs();
     });
 
+    // With horizontal tabs, the list of open tabs opens from a chevron at the end of the strip, before the window
+    // controls.
+    auto* tab_list_button = new ChromeHeaderButton(this);
+    tab_list_button->set_size(ALL_TABS_BUTTON_SIZE);
+    m_tab_list_button = tab_list_button;
+    m_tab_list_button->setObjectName("LadybirdAllTabsButton");
+    m_tab_list_button->setAutoRaise(true);
+    m_tab_list_button->setIconSize(QSize(16, 16));
+    m_tab_list_button->setFocusPolicy(Qt::NoFocus);
+    m_tab_list_button->setAccessibleName("Geöffnete Tabs");
+    m_tab_list_button->setToolTip(QStringLiteral("Geöffnete Tabs  %1").arg(Application::the().search_tabs_action()->shortcut().toString(QKeySequence::NativeText)));
+    m_tab_list_button->setCheckable(true);
+    m_tab_list_button->hide();
+    QObject::connect(m_tab_list_button, &QToolButton::clicked, this, [this] {
+        m_tab_list_button->setChecked(m_all_tabs_popover && m_all_tabs_popover->isVisible());
+        show_all_tabs();
+    });
+
     m_bookmarks_menu_button = new ChromeHeaderButton(this);
     m_bookmarks_menu_button->setObjectName("LadybirdSidebarBookmarksButton");
     m_bookmarks_menu_button->set_size(ALL_TABS_BUTTON_SIZE);
@@ -3876,8 +3895,10 @@ TabWidget::TabWidget(WebView::IsPrivate is_private, QWidget* parent)
 
     connect(m_tab_bar, &QTabBar::currentChanged, this, [this](int index) {
         // The tab being left keeps its omnibox's editing session for when it is shown again.
-        if (auto* previous_tab = qobject_cast<Tab*>(m_stacked_widget->currentWidget()); previous_tab && m_stacked_widget->indexOf(previous_tab) != index)
+        if (auto* previous_tab = qobject_cast<Tab*>(m_stacked_widget->currentWidget()); previous_tab && m_stacked_widget->indexOf(previous_tab) != index) {
             previous_tab->park_location_editing();
+            previous_tab->set_last_activated(UnixDateTime::now());
+        }
 
         // Showing a tab shows its waiting permission prompt, which is placed below the tab's location field, so the
         // field moves into the toolbar first.
@@ -5191,9 +5212,25 @@ void TabWidget::rebuild_layout_for_horizontal_tabs()
     m_tab_bar_row_layout->addWidget(m_tab_bar, 0, Qt::AlignBottom);
     m_tab_bar_row_layout->addSpacing(new_tab_button_room);
     m_tab_bar_row_layout->addStretch(1);
+    // NB: The chevron for the list of open tabs takes the place of the all-tabs button beside the Ladybird button.
+    set_horizontal_tab_list_button(true);
+    m_tab_list_button->setParent(m_tab_bar_row);
+    m_tab_list_button->show();
+    m_tab_bar_row_layout->addWidget(m_tab_list_button, 0, Qt::AlignVCenter);
+    m_tab_bar_row_layout->addSpacing(HORIZONTAL_TAB_LIST_BUTTON_TRAILING_GAP);
     if (!window_controls_on_left())
         m_tab_bar_row_layout->addWidget(m_window_controls, 0, Qt::AlignBottom);
     place_horizontal_new_tab_button();
+}
+
+void TabWidget::set_horizontal_tab_list_button(bool horizontal)
+{
+    auto size_policy = m_all_tabs_button->sizePolicy();
+    size_policy.setRetainSizeWhenHidden(!horizontal);
+    m_all_tabs_button->setSizePolicy(size_policy);
+    m_all_tabs_button->setVisible(!horizontal);
+    if (!horizontal)
+        m_tab_list_button->hide();
 }
 
 void TabWidget::place_horizontal_new_tab_button()
@@ -5248,6 +5285,12 @@ void TabWidget::show_all_tabs()
         m_all_tabs_popover->update_chrome_style(palette());
         m_all_tabs_popover->on_visibility_change = [this](bool visible) {
             m_all_tabs_button->setChecked(visible);
+            m_tab_list_button->setChecked(visible);
+        };
+        m_all_tabs_popover->set_shortcut(Application::the().search_tabs_action()->shortcut().toString(QKeySequence::NativeText));
+        m_all_tabs_popover->on_tab_close = [this](size_t index) {
+            if (static_cast<int>(index) < count())
+                emit tab_close_requested(static_cast<int>(index));
         };
         m_all_tabs_popover->on_tab_activated = [this](size_t index) {
             if (static_cast<int>(index) < count())
@@ -5263,13 +5306,14 @@ void TabWidget::show_all_tabs()
 
     // The list hangs from the button that opens it, toward the middle of the window. In the sidebar's footer, it rises
     // from the button instead.
-    auto button_center = m_all_tabs_button->mapTo(window(), m_all_tabs_button->rect().center());
+    auto& button = m_tab_list_button->isVisible() ? *m_tab_list_button : *m_all_tabs_button;
+    auto button_center = button.mapTo(window(), button.rect().center());
     auto is_in_right_half = button_center.x() > window()->width() / 2;
     auto alignment = is_in_right_half ? PopoverAlignment::Trailing : PopoverAlignment::Leading;
     if (toolbar_is_in_sidebar())
-        move_popover_above(*m_all_tabs_popover, *m_all_tabs_button, alignment);
+        move_popover_above(*m_all_tabs_popover, button, alignment);
     else
-        move_popover_below(*m_all_tabs_popover, *m_all_tabs_button, alignment);
+        move_popover_below(*m_all_tabs_popover, button, alignment);
     m_all_tabs_popover->show();
 }
 
@@ -5310,11 +5354,15 @@ void TabWidget::update_all_tabs_entries()
     for (int index = 0; index < count(); ++index) {
         auto* tab = this->tab(index);
         auto url = tab->url();
+        auto host = url.host().has_value() ? qstring_from_ak_string(url.serialized_host()) : QString {};
+        // NB: The site comes with when the tab was last shown, as "example.com • vor 5 Min.".
+        auto is_current = index == current_index();
+        auto when = is_current ? QStringLiteral("Aktiver Tab") : time_since_closed(UnixDateTime::now() - tab->last_activated());
         entries.unchecked_append({
             .icon = tab->favicon(),
             .title = tab->title(),
-            .detail = url.host().has_value() ? qstring_from_ak_string(url.serialized_host()) : QString {},
-            .is_current = index == current_index(),
+            .detail = host.isEmpty() ? when : QStringLiteral("%1 • %2").arg(host, when),
+            .is_current = is_current,
             .tab = tab,
         });
     }
@@ -5490,6 +5538,7 @@ void TabWidget::place_toolbar_sidebar_buttons()
 
 void TabWidget::rebuild_layout_for_vertical_tabs()
 {
+    set_horizontal_tab_list_button(false);
     update_vertical_tabs_toggle_icon();
     auto reserved_width = vertical_tabs_layout_width();
     auto side_bar_width = current_vertical_tabs_width();
@@ -5998,6 +6047,7 @@ void TabWidget::recreate_icons()
     auto activity = ChromeStyle::window_activity(*this);
     m_new_tab_button->setIcon(create_chrome_icon(ChromeIcon::NewTab, Theme::chrome_palette(*this), activity));
     m_all_tabs_button->setIcon(create_chrome_icon(ChromeIcon::AllTabs, Theme::chrome_palette(*this), activity));
+    m_tab_list_button->setIcon(create_chrome_icon(ChromeIcon::ChevronDown, Theme::chrome_palette(*this), activity));
     m_bookmarks_menu_button->setIcon(create_chrome_icon(ChromeIcon::Bookmarks, Theme::chrome_palette(*this), activity));
     update_window_button_icons();
 }

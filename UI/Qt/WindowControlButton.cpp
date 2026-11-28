@@ -43,13 +43,14 @@ namespace Ladybird {
 // A round button is a 24 px circle at the end of its button, with a little room before it.
 static constexpr int ROUND_BUTTON_SIZE = 24;
 static constexpr int ROUND_BUTTON_LEADING_GAP = 6;
-// Square buttons run to the window's edge, but a circle keeps clear of it.
-static constexpr int ROUND_BUTTONS_TRAILING_GAP = 8;
 // Its glyph is drawn in a 10 px box, with a heavier line than the hairlines of the square buttons.
 static constexpr qreal ROUND_BUTTON_GLYPH_SIZE = 10;
 static constexpr qreal ROUND_BUTTON_GLYPH_STROKE_WIDTH = 1.5;
 
 static constexpr auto pressed_outside_property = "pressedOutside";
+// The hover fill of a square button keeps a little room to its edges, and has round corners.
+static constexpr qreal SQUARE_BUTTON_INSET = 4;
+static constexpr qreal SQUARE_BUTTON_RADIUS = 6;
 
 static char const* object_name_for_type(ControlButton type)
 {
@@ -85,10 +86,63 @@ void WindowControlButton::set_round(bool is_round)
     update();
 }
 
-void WindowControlButton::paintEvent(QPaintEvent* event)
+// Square buttons are drawn as browsers draw them in the tab strip: a soft rounded fill on hover, red for closing, and
+// a glyph of hairlines.
+void WindowControlButton::paint_square(QPainter& painter)
+{
+    auto const& chrome = Theme::chrome(*this);
+    auto is_hovered = isDown() || underMouse();
+    auto is_close_hovered = m_type == ControlButton::Close && is_hovered;
+    if (is_hovered) {
+        QRectF fill = QRectF(rect()).adjusted(SQUARE_BUTTON_INSET, SQUARE_BUTTON_INSET, -SQUARE_BUTTON_INSET, -SQUARE_BUTTON_INSET);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(is_close_hovered ? QColor(0xc4, 0x2b, 0x1c) : isDown() ? Theme::panel().pressed : chrome.hover);
+        painter.drawRoundedRect(fill, SQUARE_BUTTON_RADIUS, SQUARE_BUTTON_RADIUS);
+    }
+
+    QPainterPath glyph;
+    switch (m_type) {
+    case ControlButton::Minimize:
+        glyph.moveTo(0.5, 5.5);
+        glyph.lineTo(10.5, 5.5);
+        break;
+    case ControlButton::Maximize:
+        if (window() && window()->isMaximized()) {
+            // Two overlapping windows, as the button restores the window.
+            glyph.addRoundedRect(QRectF(0.5, 2.5, 8, 8), 1, 1);
+            glyph.moveTo(2.5, 2.5);
+            glyph.lineTo(2.5, 1.5);
+            glyph.arcTo(QRectF(2.5, 0.5, 2, 2), 180, -90);
+            glyph.lineTo(9.5, 0.5);
+            glyph.arcTo(QRectF(8.5, 0.5, 2, 2), 90, -90);
+            glyph.lineTo(10.5, 8.5);
+        } else {
+            glyph.addRoundedRect(QRectF(0.5, 0.5, 10, 10), 1.5, 1.5);
+        }
+        break;
+    case ControlButton::Close:
+        glyph.moveTo(0.5, 0.5);
+        glyph.lineTo(10.5, 10.5);
+        glyph.moveTo(10.5, 0.5);
+        glyph.lineTo(0.5, 10.5);
+        break;
+    }
+    auto inactive = ChromeStyle::window_activity(*this) == ChromeStyle::WindowActivity::Inactive;
+    auto glyph_color = inactive ? chrome.muted : chrome.icon;
+    if (is_close_hovered)
+        glyph_color = Qt::white;
+    painter.translate(QPointF(qRound((width() - 11) / 2.0), qRound((height() - 11) / 2.0)));
+    painter.setPen(QPen(glyph_color, 1.0, Qt::SolidLine, Qt::FlatCap, Qt::MiterJoin));
+    painter.setBrush(Qt::NoBrush);
+    painter.drawPath(glyph);
+}
+
+void WindowControlButton::paintEvent(QPaintEvent*)
 {
     if (!m_is_round) {
-        QToolButton::paintEvent(event);
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        paint_square(painter);
         return;
     }
 
@@ -409,8 +463,8 @@ WindowControlButtons create_window_control_buttons(QWidget& parent, char const* 
     layout->setSpacing(0);
     layout->setContentsMargins(0, 0, 0, 0);
 
-    auto* minimize = new WindowControlButton(ControlButton::Minimize, "Minimize", icon_size, button_size, container);
-    auto* maximize = new WindowControlButton(ControlButton::Maximize, "Maximize", icon_size, button_size, container);
+    auto* minimize = new WindowControlButton(ControlButton::Minimize, "Minimieren", icon_size, button_size, container);
+    auto* maximize = new WindowControlButton(ControlButton::Maximize, "Maximieren", icon_size, button_size, container);
     auto* close = new WindowControlButton(ControlButton::Close, "Schließen", icon_size, button_size, container);
     auto const& desktop_buttons = desktop_window_buttons();
     for (auto button : desktop_buttons.order) {
@@ -426,12 +480,12 @@ WindowControlButtons create_window_control_buttons(QWidget& parent, char const* 
             break;
         }
     }
+    // NB: The buttons are square with a soft hover, as browsers draw them in their tab strip, and all three show, as
+    //     a browser window is minimized and maximized often, whatever the desktop's own windows offer.
     for (auto* button : { minimize, maximize, close }) {
-        button->setVisible(desktop_buttons.shows(button->type()));
-        button->set_round(desktop_buttons.round);
+        button->setVisible(true);
+        button->set_round(false);
     }
-    if (desktop_buttons.round)
-        layout->setContentsMargins(0, 0, ROUND_BUTTONS_TRAILING_GAP, 0);
 
     return { container, minimize, maximize, close };
 }

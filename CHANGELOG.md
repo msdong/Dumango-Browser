@@ -13,6 +13,15 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - Saved passwords come from the CSV file every browser exports them to; the page says where each browser offers that,
   and to delete the file afterwards. Sign-ins the browser has saved already stay as they are.
 
+### Window buttons and open tabs
+- The window's own buttons at the end of the tab strip are square with hairline glyphs and a soft rounded fill on
+  hover, red for closing, as browsers draw them; minimize, maximize and close always show, with German tooltips.
+- With tabs at the top, a chevron before them opens "Geöffnete Tabs": a search field ("Tabs suchen", with its shortcut
+  Strg+Umschalt+A beside it), the heading, and a scrolling list 320 pixels wide in which each tab shows its favicon
+  on a rounded tile, its title in bold on one line, and below it in grey its site and when it was last shown
+  ("localhost • vor 5 Min."); the row under the pointer has a button to close the tab. The icons are drawn by the
+  browser itself, no other browser's artwork is used.
+
 ### Tab preview with memory
 - Hovering over a tab shows its title in full, its site and, in the accent color, the memory of the processes that
   render it ("Speicher: 142 MB"), asked for each time the preview opens. Windows gets its own process statistics
