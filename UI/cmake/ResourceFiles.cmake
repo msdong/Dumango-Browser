@@ -70,6 +70,7 @@ set(ABOUT_SETTINGS_RESOURCES
     safe-browsing.js
     passkeys.js
     passwords.js
+    profiles.js
     site-data.js
     site-settings.js
     search.js

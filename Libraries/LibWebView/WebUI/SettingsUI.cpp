@@ -100,6 +100,46 @@ void SettingsUI::register_interfaces()
         load_available_engines();
     });
 
+    register_interface("loadProfiles"sv, [this](auto const&) {
+        load_profiles();
+    });
+    register_interface("createProfile"sv, [this](auto const& data) {
+        if (auto manager = Application::the().profile_manager(); manager.has_value() && data.is_object()) {
+            auto name = data.as_object().get_string("name"sv);
+            auto color = data.as_object().get_string("color"sv);
+            if (name.has_value() && color.has_value()) {
+                if (auto result = manager->create(*name, *color); result.is_error())
+                    Application::the().display_error_dialog(ByteString::formatted("Das Profil konnte nicht angelegt werden: {}", result.error()));
+            }
+        }
+        load_profiles();
+    });
+    register_interface("editProfile"sv, [this](auto const& data) {
+        if (auto manager = Application::the().profile_manager(); manager.has_value() && data.is_object()) {
+            auto id = data.as_object().get_string("id"sv);
+            auto name = data.as_object().get_string("name"sv);
+            auto color = data.as_object().get_string("color"sv);
+            if (id.has_value() && name.has_value() && color.has_value())
+                (void)manager->edit(*id, *name, *color);
+        }
+        load_profiles();
+    });
+    register_interface("openProfile"sv, [](auto const& data) {
+        if (data.is_string() && Profile::is_valid_name(data.as_string()))
+            Application::the().open_profile(data.as_string());
+    });
+    register_interface("deleteProfile"sv, [this](auto const& data) {
+        if (auto manager = Application::the().profile_manager(); manager.has_value() && data.is_string()) {
+            auto folders = manager->folders_to_delete(data.as_string());
+            if (folders.is_error()) {
+                Application::the().display_error_dialog(ByteString::formatted("Das Profil kann nicht gelöscht werden: {}", folders.error()));
+            } else {
+                Application::the().move_profile_folders_to_trash(folders.value());
+                manager->forget(data.as_string());
+            }
+        }
+        load_profiles();
+    });
     register_interface("loadBankingSites"sv, [this](auto const&) {
         load_banking_sites();
     });
@@ -999,6 +1039,30 @@ void SettingsUI::set_site_setting(JsonValue const& data)
         Application::default_session().permission_manager->set_decision(*name, site->origin, decision);
     }
     load_site_settings(site->serialized_origin);
+}
+
+void SettingsUI::load_profiles()
+{
+    JsonObject result;
+    JsonArray profiles;
+    auto manager = Application::the().profile_manager();
+    result.set("available"sv, manager.has_value());
+    if (manager.has_value()) {
+        for (auto const& entry : manager->profiles()) {
+            JsonObject profile;
+            profile.set("id"sv, MUST(String::from_byte_string(entry.id)));
+            profile.set("name"sv, entry.name);
+            profile.set("color"sv, entry.color);
+            profile.set("size"sv, entry.size);
+            profile.set("isDefault"sv, entry.is_default);
+            profile.set("isBanking"sv, entry.is_banking);
+            profile.set("isCurrent"sv, entry.is_current);
+            profile.set("isRunning"sv, entry.is_running);
+            profiles.must_append(move(profile));
+        }
+    }
+    result.set("profiles"sv, move(profiles));
+    async_send_message("profiles"sv, move(result));
 }
 
 void SettingsUI::load_banking_sites()

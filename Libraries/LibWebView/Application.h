@@ -62,6 +62,7 @@
 #include <LibWebView/Process.h>
 #include <LibWebView/ProcessManager.h>
 #include <LibWebView/Profile.h>
+#include <LibWebView/ProfileManager.h>
 #include <LibWebView/PasskeyStore.h>
 #include <LibWebView/PasswordStore.h>
 #include <LibWebView/ReadingList.h>
@@ -251,6 +252,11 @@ public:
     // HTTPS-Only Mode, and the sites the user chose to load over HTTP until Ladybird quits.
     bool https_only_mode_enabled() const;
     bool is_banking_profile() const;
+    Optional<ProfileManager> profile_manager() const;
+    // The settings ask the interface to open a window with another profile, and to move the folders of a deleted one
+    // to the system's trash.
+    virtual void open_profile(StringView) const { }
+    virtual void move_profile_folders_to_trash(Vector<ByteString> const&) const { }
     // The site of a URL as the banking window keeps its banks: the registrable domain, or the host if it has none.
     static Optional<String> banking_site_of(URL::URL const&);
     // A link the user follows in the banking window to a site other than the user's banks opens in a normal window.
@@ -702,6 +708,7 @@ private:
     OwnPtr<ReadingList> m_reading_list;
     OwnPtr<MasterPassword> m_master_password;
     RefPtr<Core::Timer> m_secrets_lock_timer;
+    Optional<ProfileRoots> m_profile_roots;
     OwnPtr<PasskeyStore> m_passkey_store;
     OwnPtr<PasswordStore> m_password_store;
     Optional<u32> m_passkey_prompt_answer_for_testing;

@@ -24,6 +24,7 @@
 #include <LibWebView/FaviconStore.h>
 #include <LibWebView/HSTSStore.h>
 #include <LibWebView/HistoryStore.h>
+#include <LibWebView/ProfileManager.h>
 #include <LibWebView/Profile.h>
 #include <LibWebView/Settings.h>
 #include <LibWebView/StorageJar.h>
@@ -316,4 +317,40 @@ TEST_CASE(the_users_profile_stays_where_earlier_versions_kept_it)
     EXPECT_EQ(profile.paths().data, LexicalPath::join(profile_roots.data, "Ladybird/Profiles/default"sv).string());
     if constexpr (BROWSER_IS_RELEASE_BUILD)
         EXPECT_EQ(WebView::DEFAULT_PROFILE_NAME, "default"sv);
+}
+
+TEST_CASE(profiles_are_created_renamed_and_only_deletable_when_safe)
+{
+    auto root = LexicalPath::join(Core::StandardPaths::tempfile_directory(), ByteString::formatted("test-profile-manager-{}", Core::System::getpid())).string();
+    WebView::ProfileRoots roots { .config = LexicalPath::join(root, "config"sv).string(), .data = LexicalPath::join(root, "data"sv).string(), .cache = LexicalPath::join(root, "cache"sv).string(), .runtime = LexicalPath::join(root, "run"sv).string(), .temporary = root };
+    for (auto const* base : { &roots.config, &roots.data }) {
+        for (auto name : { WebView::DEFAULT_PROFILE_NAME, WebView::BANKING_PROFILE_NAME })
+            MUST(Core::Directory::create(LexicalPath::join(*base, "Ladybird"sv, "Profiles"sv, name), Core::Directory::CreateDirectories::Yes));
+    }
+    WebView::ProfileManager manager { roots, WebView::DEFAULT_PROFILE_NAME };
+
+    // A name becomes a folder name of its own, which stays when the profile is renamed.
+    auto id = MUST(manager.create("Büro & Arbeit"sv, "#d0631c"sv));
+    EXPECT_EQ(id, "buero-arbeit"sv);
+    EXPECT_EQ(MUST(manager.create("Büro & Arbeit"sv, "#d0631c"sv)), "buero-arbeit-2"sv);
+    EXPECT(manager.create("Banking"sv, "#000000"sv).value() != WebView::BANKING_PROFILE_NAME);
+    EXPECT(manager.create(""sv, "#000000"sv).is_error());
+    EXPECT(manager.create("Farbe"sv, "rot"sv).is_error());
+    MUST(manager.edit(id, "Arbeit"sv, "#2f6fd6"sv));
+    auto profiles = manager.profiles();
+    auto entry = profiles.find_if([&](auto const& profile) { return profile.id == id; });
+    EXPECT(!entry.is_end() && entry->name == "Arbeit"sv && entry->color == "#2f6fd6"sv);
+    EXPECT(profiles.first().is_default);
+
+    // The default, the banking and the open profile are never deleted; another one only by its real folders.
+    EXPECT(manager.folders_to_delete(WebView::DEFAULT_PROFILE_NAME).is_error());
+    EXPECT(manager.folders_to_delete(WebView::BANKING_PROFILE_NAME).is_error());
+    MUST(Core::Directory::create(LexicalPath::join(roots.config, "Ladybird"sv, "Profiles"sv, id), Core::Directory::CreateDirectories::Yes));
+    MUST(Core::System::symlink(roots.data, LexicalPath::join(roots.data, "Ladybird"sv, "Profiles"sv, id).string()));
+    EXPECT(manager.folders_to_delete(id).is_error());
+    MUST(Core::System::unlink(LexicalPath::join(roots.data, "Ladybird"sv, "Profiles"sv, id).string()));
+    EXPECT_EQ(MUST(manager.folders_to_delete(id)).size(), 1u);
+
+    manager.forget(id);
+    MUST(FileSystem::remove(root, FileSystem::RecursionMode::Allowed));
 }

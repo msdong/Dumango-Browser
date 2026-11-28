@@ -274,6 +274,18 @@ void Application::open_url_outside_banking(URL::URL const& url) const
         ui->async_app_open_url_outside_banking(url);
 }
 
+void Application::open_profile(StringView id) const
+{
+    if (auto* ui = ConnectionFromUI::the())
+        ui->async_app_open_profile(id);
+}
+
+void Application::move_profile_folders_to_trash(Vector<ByteString> const& folders) const
+{
+    if (auto* ui = ConnectionFromUI::the())
+        ui->async_app_move_profile_folders_to_trash(folders);
+}
+
 void Application::display_error_dialog(StringView error_message) const
 {
     if (auto* ui = ConnectionFromUI::the())

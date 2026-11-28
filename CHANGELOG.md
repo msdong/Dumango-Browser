@@ -5,6 +5,13 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Profiles in the settings
+- Settings → Profile lists every profile of the installation with its color and size, and creates, opens, renames
+  and deletes them. A profile keeps its folder name for good; its name and color are kept apart in Profiles.json, so
+  renaming moves nothing. The default, the banking and the open profile cannot be deleted; deleting another asks for
+  its name and moves its folders to the system's trash, on Linux and Windows, from where it can be brought back. A
+  profile that is open or being opened, or one of whose folders is a link, is not deleted. Version 2026.48.22.
+
 ### The settings page is marked as sensitive
 - On about:settings, where passwords, passkeys and permissions are managed, the address field has a quiet red frame
   and tint, and its tooltip says why, so the user always sees where they are. Version 2026.48.21.
@@ -175,7 +182,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.21-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.22-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

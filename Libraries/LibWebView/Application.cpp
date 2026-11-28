@@ -867,6 +867,7 @@ ErrorOr<void> Application::create_profile([[maybe_unused]] Optional<StringView> 
 #endif
 
     m_instance_data_directory = LexicalPath::join(profile_roots.data, "Ladybird"sv).string();
+    m_profile_roots = profile_roots;
 
 #if defined(AK_OS_ANDROID)
     m_profile = TRY(Profile::create_legacy(profile_roots));
@@ -3762,6 +3763,14 @@ void Application::apply_content_blocking_policy(WebContentPage& page)
 bool Application::https_only_mode_enabled() const
 {
     return is_banking_profile() || m_settings->config_variable_as_bool(ConfigVariableID::HttpsOnlyMode);
+}
+
+// NB: A temporary profile, as tests and WebDriver use, manages no profiles of the installation.
+Optional<ProfileManager> Application::profile_manager() const
+{
+    if (!m_profile.has_value() || m_profile->is_temporary() || !m_profile_roots.has_value())
+        return {};
+    return ProfileManager { *m_profile_roots, m_profile->identifier() };
 }
 
 Optional<String> Application::banking_site_of(URL::URL const& url)

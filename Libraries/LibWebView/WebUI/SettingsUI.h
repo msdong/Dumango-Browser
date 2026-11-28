@@ -105,6 +105,7 @@ private:
     void set_site_setting(JsonValue const&);
     void reset_site_settings(JsonValue const&);
     void load_banking_sites();
+    void load_profiles();
     void import_browser_data(JsonValue const&);
     void import_passwords_csv(JsonValue const&);
     void reveal_password(JsonValue const&);

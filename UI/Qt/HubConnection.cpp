@@ -20,7 +20,9 @@
 #include <UI/Qt/Tab.h>
 #include <UI/Qt/StringUtils.h>
 #include <UI/Qt/WebUIPage.h>
+#include <LibWebView/Profile.h>
 #include <QCoreApplication>
+#include <QFile>
 #include <QProcess>
 
 namespace Ladybird {
@@ -398,6 +400,22 @@ void HubConnection::app_open_url_outside_banking(URL::URL url)
     if (!url.scheme().is_one_of("http"sv, "https"sv))
         return;
     QProcess::startDetached(QCoreApplication::applicationFilePath(), { qstring_from_ak_string(url.serialize()) });
+}
+
+void HubConnection::app_open_profile(ByteString id)
+{
+    if (!WebView::Profile::is_valid_name(id))
+        return;
+    QProcess::startDetached(QCoreApplication::applicationFilePath(), { QStringLiteral("--profile"), QString::fromUtf8(id.characters()) });
+}
+
+// NB: The folders go to the system's trash on Linux and Windows alike, from where the user can bring them back.
+void HubConnection::app_move_profile_folders_to_trash(Vector<ByteString> folders)
+{
+    for (auto const& folder : folders) {
+        if (!QFile::moveToTrash(QString::fromUtf8(folder.characters())))
+            Application::the().display_error_dialog(MUST(String::formatted("Der Ordner {} konnte nicht in den Papierkorb verschoben werden. Er bleibt unverändert.", folder)));
+    }
 }
 
 void HubConnection::app_display_error_dialog(String message)
