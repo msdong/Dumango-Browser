@@ -348,6 +348,9 @@ bool is_scripting_enabled(EnvironmentSettingsObject const& settings)
     // NB: WebUI pages are internal pages requiring javascript, so we do not consider user configuration for these.
     if (!document.page().is_scripting_enabled() && !URL::is_webui_url(document.url()))
         return false;
+    // NB: A site the user keeps from running scripts runs none, in its frames too.
+    if (!URL::is_webui_url(document.url()) && !document.page().is_scripting_allowed_for(document.url()))
+        return false;
 
     // Either settings's global object is not a Window object, or settings's global object's associated Document's active sandboxing flag set does not have its sandboxed scripts browsing context flag set.
     if (has_flag(document.active_sandboxing_flag_set(), SandboxingFlagSet::SandboxedScripts))

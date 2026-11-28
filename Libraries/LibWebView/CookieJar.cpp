@@ -18,6 +18,7 @@
 #include <LibURL/PublicSuffixData.h>
 #include <LibURL/Site.h>
 #include <LibURL/URL.h>
+#include <LibWebView/Application.h>
 #include <LibWebView/CookieJar.h>
 #include <LibWebView/ViewImplementation.h>
 
@@ -201,8 +202,18 @@ CookieJar::~CookieJar()
 }
 
 // https://datatracker.ietf.org/doc/html/draft-ietf-httpbis-rfc6265bis-22#section-5.8.3
+// A site the user keeps from having cookies neither gets nor sets any, through scripts or HTTP alike.
+static bool cookies_allowed_for(URL::URL const& url)
+{
+    if (!Application::is_initialized() || !url.host().has_value())
+        return true;
+    return Application::settings().cookies_allowed_for_host(url.serialized_host());
+}
+
 String CookieJar::get_cookie(URL::URL const& url, HTTP::Cookie::Source source, Optional<HTTP::Cookie::PartitionContext> const& context, HTTP::Cookie::SameSiteContext same_site_context)
 {
+    if (!cookies_allowed_for(url))
+        return {};
     m_transient_storage.purge_expired_cookies();
 
     auto cookie_list = get_matching_cookies(url, source, partition_key_for(url, context), same_site_context);
@@ -231,6 +242,8 @@ String CookieJar::get_cookie(URL::URL const& url, HTTP::Cookie::Source source, O
 // https://datatracker.ietf.org/doc/html/draft-ietf-httpbis-rfc6265bis-22#section-5.7
 void CookieJar::set_cookie(URL::URL const& url, HTTP::Cookie::ParsedCookie const& parsed_cookie, HTTP::Cookie::Source source, Optional<HTTP::Cookie::PartitionContext> const& context, HTTP::Cookie::SameSiteContext same_site_context)
 {
+    if (!cookies_allowed_for(url))
+        return;
     // 1. A user agent MAY ignore a received cookie in its entirety. See Section 5.3.
 
     // 2. If cookie-name is empty and cookie-value is empty, abort this algorithm and ignore the cookie entirely.

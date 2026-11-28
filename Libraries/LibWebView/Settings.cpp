@@ -60,6 +60,9 @@ static constexpr auto WINDOW_MAXIMIZED_KEY = "maximized"sv;
 static constexpr auto CONTENT_SETTINGS_KEY = "content"sv;
 static constexpr auto DEFAULT_ZOOM_LEVEL_FACTOR_KEY = "defaultZoomLevelFactor"sv;
 static constexpr auto FORCE_DARK_PER_HOST_KEY = "forceDarkPerHost"sv;
+static constexpr auto JAVASCRIPT_PER_HOST_KEY = "javascriptPerHost"sv;
+static constexpr auto COOKIES_PER_HOST_KEY = "cookiesPerHost"sv;
+static constexpr auto POP_UPS_PER_HOST_KEY = "popUpsPerHost"sv;
 static constexpr auto ZOOM_PER_HOST_KEY = "zoomPerHost"sv;
 static constexpr auto ENABLE_FORCE_DARK_KEY = "enableForceDark"sv;
 static constexpr auto TRUSTED_INSECURE_SITES_KEY = "trustedInsecureSites"sv;
@@ -966,6 +969,15 @@ JsonValue Settings::serialize_json() const
     for (auto const& [host, enabled] : m_content_settings.force_dark_per_host)
         force_dark_per_host.set(host, enabled);
     content_settings.set(FORCE_DARK_PER_HOST_KEY, move(force_dark_per_host));
+    auto serialize_per_host = [&](StringView key, HashMap<String, bool> const& per_host) {
+        JsonObject object;
+        for (auto const& [host, allowed] : per_host)
+            object.set(host, allowed);
+        content_settings.set(key, move(object));
+    };
+    serialize_per_host(JAVASCRIPT_PER_HOST_KEY, m_content_settings.javascript_per_host);
+    serialize_per_host(COOKIES_PER_HOST_KEY, m_content_settings.cookies_per_host);
+    serialize_per_host(POP_UPS_PER_HOST_KEY, m_content_settings.pop_ups_per_host);
     JsonObject trusted_insecure_sites;
     for (auto const& [site, trusted] : m_content_settings.trusted_insecure_sites)
         trusted_insecure_sites.set(site, trusted);
@@ -1425,6 +1437,17 @@ ContentSettings Settings::parse_content_settings(JsonValue const& settings)
                 content_settings.force_dark_per_host.set(host, value.as_bool());
         });
     }
+    auto parse_per_host = [&](StringView key, HashMap<String, bool>& per_host) {
+        if (auto object = settings.as_object().get_object(key); object.has_value()) {
+            object->for_each_member([&](auto const& host, JsonValue const& value) {
+                if (!host.is_empty() && value.is_bool())
+                    per_host.set(host, value.as_bool());
+            });
+        }
+    };
+    parse_per_host(JAVASCRIPT_PER_HOST_KEY, content_settings.javascript_per_host);
+    parse_per_host(COOKIES_PER_HOST_KEY, content_settings.cookies_per_host);
+    parse_per_host(POP_UPS_PER_HOST_KEY, content_settings.pop_ups_per_host);
 
     if (auto sites = settings.as_object().get_object(TRUSTED_INSECURE_SITES_KEY); sites.has_value()) {
         sites->for_each_member([&](auto const& site, JsonValue const& value) {
@@ -1467,6 +1490,34 @@ void Settings::set_force_dark_for_host(String const& host, bool enabled)
     persist_settings();
     for (auto& observer : m_observers)
         observer.content_settings_changed();
+}
+
+void Settings::set_host_permission(HostSetting setting, String const& host, bool allowed)
+{
+    auto* per_host = setting == HostSetting::JavaScript ? &m_content_settings.javascript_per_host
+        : setting == HostSetting::Cookies              ? &m_content_settings.cookies_per_host
+        : setting == HostSetting::PopUps               ? &m_content_settings.pop_ups_per_host
+                                                       : nullptr;
+    if (!per_host || host.is_empty() || per_host->get(host) == allowed)
+        return;
+    per_host->set(host, allowed);
+    persist_settings();
+    for (auto& observer : m_observers)
+        observer.content_settings_changed();
+}
+
+// NB: A host's choice holds for the hosts below it too, as the cookies of a site go to its subdomains.
+bool Settings::cookies_allowed_for_host(StringView host) const
+{
+    while (!host.is_empty()) {
+        if (auto allowed = m_content_settings.cookies_per_host.get(host); allowed.has_value())
+            return *allowed;
+        auto dot = host.find('.');
+        if (!dot.has_value())
+            break;
+        host = host.substring_view(*dot + 1);
+    }
+    return true;
 }
 
 String Settings::site_key(StringView host, u16 port)
@@ -1527,6 +1578,12 @@ void Settings::reset_host_setting(HostSetting setting, Optional<StringView> host
             return reset(m_content_settings.zoom_per_host);
         case HostSetting::ForceDark:
             return reset(m_content_settings.force_dark_per_host);
+        case HostSetting::JavaScript:
+            return reset(m_content_settings.javascript_per_host);
+        case HostSetting::Cookies:
+            return reset(m_content_settings.cookies_per_host);
+        case HostSetting::PopUps:
+            return reset(m_content_settings.pop_ups_per_host);
         }
         VERIFY_NOT_REACHED();
     }();

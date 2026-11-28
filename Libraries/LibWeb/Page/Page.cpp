@@ -57,6 +57,7 @@
 #include <LibWeb/MediaSession/ActiveMediaSessionTracker.h>
 #include <LibWeb/NotificationsAPI/Notification.h>
 #include <LibWeb/Page/Page.h>
+#include <LibWebCommon/WebView/Utilities.h>
 #include <LibWeb/Page/RenderingStats.h>
 #include <LibWeb/Painting/BoxViews.h>
 #include <LibWeb/Painting/PaintFacts.h>
@@ -1849,6 +1850,26 @@ void Page::notifications_document_destroyed(DOM::Document const& document)
     }
     for (auto const& notification : abandoned)
         notification->abandon();
+}
+
+void Page::set_site_content_settings(HashMap<String, bool> javascript_per_host, HashMap<String, bool> pop_ups_per_host)
+{
+    m_javascript_per_host = move(javascript_per_host);
+    m_pop_ups_per_host = move(pop_ups_per_host);
+}
+
+bool Page::is_scripting_allowed_for(URL::URL const& url) const
+{
+    auto host = WebView::host_for_settings(url);
+    return host.is_empty() || m_javascript_per_host.get(host).value_or(true);
+}
+
+bool Page::should_block_pop_ups_for(URL::URL const& url) const
+{
+    auto host = WebView::host_for_settings(url);
+    if (auto allowed = m_pop_ups_per_host.get(host); !host.is_empty() && allowed.has_value())
+        return !*allowed;
+    return m_should_block_pop_ups;
 }
 
 void Page::request_webauthn_ceremony(WebAuthnCeremony ceremony, WebAuthnCeremonyCallback callback)

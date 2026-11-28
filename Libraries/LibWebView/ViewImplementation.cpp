@@ -2170,8 +2170,15 @@ static void send_force_dark(WebContentPage const& page)
     page.async_set_force_dark_settings(settings.enable_force_dark, settings.force_dark_per_host);
 }
 
+static void send_site_content_settings(WebContentPage const& page)
+{
+    auto const& settings = Application::settings().content_settings();
+    page.async_set_site_content_settings(settings.javascript_per_host, settings.pop_ups_per_host);
+}
+
 void ViewImplementation::send_preferences_to_page(WebContentPage& page)
 {
+    send_site_content_settings(page);
     send_system_theme_to_page(page);
     page.async_set_preferred_color_scheme(preferred_color_scheme_for_page(page));
     page.async_set_preferred_contrast(contrast_for_pages(m_preferred_contrast));
@@ -5407,6 +5414,9 @@ void ViewImplementation::content_settings_changed()
     send_force_dark(page());
     traversable().for_each_pending_host(send_force_dark);
     send_force_dark_to_embedded_pages();
+    // Every page of the tab learns what the user chose for single sites, as frames of those sites may be in any of them.
+    traversable().for_each_hosting_page([](WebContentPage& page) { send_site_content_settings(page); });
+    traversable().for_each_pending_host(send_site_content_settings);
 }
 
 // A page embedding out-of-process iframes of the tab has no local traversable to resolve force-dark for, so it takes the

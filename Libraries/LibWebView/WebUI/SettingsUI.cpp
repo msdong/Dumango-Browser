@@ -1148,6 +1148,13 @@ void SettingsUI::load_site_settings(JsonValue const& data)
     auto force_dark = content.force_dark_per_host.get(site->host);
     result.set("forceDark"sv, force_dark.has_value() ? (*force_dark ? "allow"sv : "block"sv) : "default"sv);
     result.set("forceDarkDefault"sv, content.enable_force_dark ? "allow"sv : "block"sv);
+    auto choice = [&](HashMap<String, bool> const& per_host) {
+        auto allowed = per_host.get(site->host);
+        return allowed.has_value() ? (*allowed ? "allow"sv : "block"sv) : "default"sv;
+    };
+    result.set("javascript"sv, choice(content.javascript_per_host));
+    result.set("cookies"sv, choice(content.cookies_per_host));
+    result.set("popUps"sv, choice(content.pop_ups_per_host));
 
     if (site->blocking_site.has_value()) {
         result.set("blockingSite"sv, *site->blocking_site);
@@ -1177,6 +1184,12 @@ void SettingsUI::set_site_setting(JsonValue const& data)
             settings.reset_host_setting(HostSetting::ForceDark, site->host);
         else
             settings.set_force_dark_for_host(site->host, value == "allow"sv);
+    } else if (setting == "javascript"sv || setting == "cookies"sv || setting == "popUps"sv) {
+        auto host_setting = setting == "javascript"sv ? HostSetting::JavaScript : setting == "cookies"sv ? HostSetting::Cookies : HostSetting::PopUps;
+        if (value == "default"sv)
+            settings.reset_host_setting(host_setting, site->host);
+        else
+            settings.set_host_permission(host_setting, site->host, value == "allow"sv);
     } else if (setting == "contentBlocking"sv) {
         if (site->blocking_site.has_value())
             (void)settings.set_content_blocker_enabled_for_site(*site->blocking_site, value != "block"sv);

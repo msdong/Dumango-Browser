@@ -77,6 +77,9 @@ struct Appearance {
 enum class HostSetting : u8 {
     Zoom,
     ForceDark,
+    JavaScript,
+    Cookies,
+    PopUps,
 };
 
 struct ContentSettings {
@@ -85,6 +88,12 @@ struct ContentSettings {
 
     bool enable_force_dark { false };
     HashMap<String, bool> force_dark_per_host;
+
+    // Whether a host may run scripts, keep cookies and open pop-ups, where the user chose for it: scripts and
+    // cookies are allowed everywhere else, pop-ups blocked.
+    HashMap<String, bool> javascript_per_host;
+    HashMap<String, bool> cookies_per_host;
+    HashMap<String, bool> pop_ups_per_host;
 
     // Sites, as host:port, the user marked trusted though their connection is not encrypted. Their warning is gone.
     HashMap<String, bool> trusted_insecure_sites;
@@ -379,6 +388,8 @@ public:
 
     bool force_dark_for_host(StringView host) const;
     void set_force_dark_for_host(String const& host, bool enabled);
+    void set_host_permission(HostSetting, String const& host, bool allowed);
+    bool cookies_allowed_for_host(StringView host) const;
 
     // A site is its host and port, as in "printer.example.local:8080".
     static String site_key(StringView host, u16 port);

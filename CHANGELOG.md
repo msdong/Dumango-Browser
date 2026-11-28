@@ -5,6 +5,14 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### JavaScript, cookies and pop-ups for single sites
+- The settings of a website choose whether it may run JavaScript, keep cookies and open pop-ups and redirects, in
+  place of the general rule: scripts and cookies are allowed and pop-ups without a click blocked unless the user
+  chose otherwise for the site. A site kept from scripts runs none, in its frames in other processes too; one kept
+  from cookies neither sets nor reads any, through scripts or HTTP, for its subdomains as well; one allowed pop-ups
+  opens them without a click. The choices are kept with the profile and reset with the site's other settings.
+- The camera has a row that says it is not supported yet, as the engine has no camera access. Version 2026.48.57.
+
 ### Registering a security key
 - A site can register a security key such as a YubiKey now: a site that asks for one (authenticatorAttachment
   "cross-platform") gets it from the key right away, and the dialog that creates a passkey offers "Sicherheitsschlüssel
@@ -418,7 +426,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.56-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.57-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.
