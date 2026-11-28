@@ -933,9 +933,9 @@ String Omnibox::text_for_paste_and_go_action(String const& clipboard_text, bool 
 
     bool clipboard_holds_url = !clipboard_text.is_empty() && WebView::location_looks_like_url(clipboard_text);
     if (clipboard_holds_url || !has_search_engine_enabled)
-        return MUST(String::formatted("Paste and Go to {}", display_text));
+        return MUST(String::formatted("Einfügen und {} öffnen", display_text));
 
-    return MUST(String::formatted("Paste and Search for '{}'", display_text));
+    return MUST(String::formatted("Einfügen und nach „{}“ suchen", display_text));
 }
 
 }

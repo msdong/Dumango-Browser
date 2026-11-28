@@ -52,6 +52,37 @@ TEST_CASE(cookies_round_trip_on_fresh_database)
     EXPECT_EQ(cookies[0].value, "bar"_string);
 }
 
+TEST_CASE(session_cookies_stay_in_memory_unless_the_session_is_restored)
+{
+    auto database = TRY_OR_FAIL(Database::Database::create_memory_backed());
+    EXPECT_EQ(TRY_OR_FAIL(WebView::CookieJar::migrate_schema(*database)), Database::MigrationOutcome::Success);
+    auto url = parse_url("https://example.com/"sv);
+
+    for (auto keep : { WebView::CookieJar::KeepSessionCookies::Yes, WebView::CookieJar::KeepSessionCookies::No }) {
+        {
+            auto jar = TRY_OR_FAIL(WebView::CookieJar::create(*database, keep));
+            HTTP::Cookie::ParsedCookie session { .name = "session"_string, .value = "1"_string };
+            HTTP::Cookie::ParsedCookie lasting {
+                .name = "lasting"_string,
+                .value = "2"_string,
+                .expiry_time_from_expires_attribute = UnixDateTime::now() + AK::Duration::from_seconds(3600),
+            };
+            jar->set_cookie(url, session, HTTP::Cookie::Source::Http, {}, HTTP::Cookie::SameSiteContext::same_site());
+            jar->set_cookie(url, lasting, HTTP::Cookie::Source::Http, {}, HTTP::Cookie::SameSiteContext::same_site());
+            EXPECT_EQ(jar->get_all_cookies().size(), 2uz);
+        }
+
+        auto jar = TRY_OR_FAIL(WebView::CookieJar::create(*database, keep));
+        auto cookies = jar->get_all_cookies();
+        if (keep == WebView::CookieJar::KeepSessionCookies::Yes) {
+            EXPECT_EQ(cookies.size(), 2uz);
+        } else {
+            EXPECT_EQ(cookies.size(), 1uz);
+            EXPECT_EQ(cookies[0].name, "lasting"_string);
+        }
+    }
+}
+
 TEST_CASE(same_site_cookie_storage_and_retrieval)
 {
     using namespace HTTP::Cookie;

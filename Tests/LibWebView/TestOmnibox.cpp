@@ -374,8 +374,8 @@ TEST_CASE(all_web_ui_pages_are_suggested)
 
 TEST_CASE(paste_and_go_treats_external_urls_as_urls)
 {
-    EXPECT_EQ(Omnibox::text_for_paste_and_go_action("mailto:hello@example.com"_string, true), "Paste and Go to mailto:hello@example.com"sv);
-    EXPECT_EQ(Omnibox::text_for_paste_and_go_action("hello world"_string, true), "Paste and Search for 'hello world'"sv);
+    EXPECT_EQ(Omnibox::text_for_paste_and_go_action("mailto:hello@example.com"_string, true), "Einfügen und mailto:hello@example.com öffnen"sv);
+    EXPECT_EQ(Omnibox::text_for_paste_and_go_action("hello world"_string, true), "Einfügen und nach „hello world“ suchen"sv);
 }
 
 TEST_CASE(web_ui_pages_are_matched_by_case_insensitive_url_prefix)
@@ -384,7 +384,7 @@ TEST_CASE(web_ui_pages_are_matched_by_case_insensitive_url_prefix)
 
     EXPECT_EQ(suggestions.size(), 1u);
     EXPECT_EQ(suggestions[0].text, "about:settings"sv);
-    EXPECT_EQ(suggestions[0].title, "Settings"sv);
+    EXPECT_EQ(suggestions[0].title, "Einstellungen"sv);
     EXPECT(suggestions[0].can_be_automatically_selected);
     EXPECT(suggestions[0].can_be_inline_completed);
 }

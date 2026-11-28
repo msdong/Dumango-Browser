@@ -2414,19 +2414,6 @@ void WebContentPage::request_navigable_document_abort(Web::HTML::CrossProcessId 
     endpoint->async_abort_navigable_document(navigable_id);
 }
 
-// https://w3c.github.io/webappsec-secure-contexts/#is-origin-trustworthy, for the origins a top-level document can have.
-static bool is_potentially_trustworthy_for_passkeys(URL::Origin const& origin)
-{
-    if (origin.is_opaque())
-        return false;
-    if (origin.scheme() == "https"sv)
-        return true;
-    if (origin.scheme() != "http"sv)
-        return false;
-    auto host = origin.host().serialize();
-    return host == "localhost"sv || host.bytes_as_string_view().ends_with(".localhost"sv) || host == "127.0.0.1"sv || host == "[::1]"sv;
-}
-
 // https://html.spec.whatwg.org/multipage/browsers.html#is-a-registrable-domain-suffix-of-or-is-equal-to
 static bool is_registrable_domain_suffix_of_or_is_equal_to(StringView host_suffix, URL::Host const& original_host)
 {
@@ -2473,7 +2460,7 @@ void WebContentPage::request_webauthn_ceremony(u64 request_id, bool is_create, S
     }
 
     auto document = hosted_top_level_document();
-    if (!document.has_value() || !is_potentially_trustworthy_for_passkeys(document->origin())) {
+    if (!document.has_value() || Web::SecureContexts::is_origin_potentially_trustworthy(document->origin()) != Web::SecureContexts::Trustworthiness::PotentiallyTrustworthy) {
         dbgln("WebContentPage: refused a passkey ceremony of a page without a secure top-level document of its own");
         fail("NotAllowedError"sv);
         return;
@@ -2594,11 +2581,15 @@ void WebContentPage::request_webauthn_ceremony(u64 request_id, bool is_create, S
     });
 }
 
+// NB: The origin must be the one of the top-level document that the browser itself put in this page. A frame of another
+//     site runs in a process of its own, which is not this top-level document's host, so it can neither save nor
+//     receive the passwords of the site the tab shows, whatever origin it names.
 bool WebContentPage::is_origin_of_displayed_site(StringView origin) const
 {
-    auto url = view().url();
-    auto url_origin = url.origin();
-    return !url_origin.is_opaque() && url_origin.serialize() == origin;
+    auto document = hosted_top_level_document();
+    if (!document.has_value() || document->origin().is_opaque())
+        return false;
+    return document->origin().serialize() == origin;
 }
 
 void WebContentPage::with_unlocked_secrets(Function<void(bool unlocked)> on_done, bool retry)
@@ -3157,11 +3148,14 @@ void WebContentPage::did_complete_navigation_unload_check(Web::HTML::CrossProces
     // NB: The check with Google Safe Browsing runs beside the load, which it stops with the warning if the page is listed.
     if (navigable->is_top_level_traversable() && displays_tab() && Application::the().google_safe_browsing_enabled()) {
         auto url = population_request.history_entry.url;
-        Application::the().check_url_with_google_safe_browsing(url, [page = NonnullRefPtr<WebContentPage>(*this), url](SafeBrowsingMatch match) {
+        // The answer belongs to this navigation: it stops the page the navigation committed, or the navigation while it
+        // still loads, but no other navigation the tab started meanwhile.
+        Application::the().check_url_with_google_safe_browsing(url, [page = NonnullRefPtr<WebContentPage>(*this), url, navigation_id](SafeBrowsingMatch match) {
             if (!page->displays_tab())
                 return;
             auto& view = page->view();
-            if (view.url() == url || view.traversable().has_uncommitted_navigation())
+            auto pending = view.traversable().uncommitted_navigation();
+            if (pending ? pending->navigation_id == navigation_id : view.url() == url)
                 view.show_safe_browsing_warning(url, match);
         });
     }

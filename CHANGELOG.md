@@ -5,6 +5,27 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Calmer details of the chrome
+- The preview of a tab, and every tooltip, has rounded corners; the gray band of the preview follows them.
+- The target of a hovered link shows as a small rounded card above the bottom corner of the page, after a short
+  moment so that it does not flash at every link the pointer passes. The site's domain stands out, the rest of the
+  address is muted and gives way first when the address is long.
+- The browser's own pages, such as a new tab, show the logo in gray and slightly faded in their tab.
+- The menu of the address bar offers "Einfügen und … öffnen" and "Einfügen und nach „…“ suchen", and the browser's
+  own pages have German titles in suggestions and lists.
+
+### Tighter checks in the browser process
+- Saving a password, offering saved sign-ins and filling them in now need the request to come from the process that
+  the browser itself put the tab's top-level document in, with that document's origin. A frame of another site can
+  no longer name the tab's origin to save or receive its passwords.
+- Session cookies stay in memory and end with the browser, unless it restores the previous session, as other
+  browsers do then too. Cookies with an expiry date are kept as before.
+- The answer of Google Safe Browsing stops only the navigation it was asked for, or the page that navigation
+  committed, and no other navigation the tab started meanwhile.
+- The programs are built with indirect branch tracking and shadow stacks on x86_64, and `Meta/dumango.py package`
+  checks before it builds the package that every program is position-independent, with full RELRO and stack
+  protection. Version 2026.48.11.
+
 ### HTTPS by default, certificates trusted by hand only on the local network
 - Sites load over HTTPS by default; a site without HTTPS asks before it loads unencrypted, and addresses of the local
   network stay as they are. A profile that had HTTPS-only off has it turned on once with this update; it can be
@@ -97,7 +118,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.10-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.11-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

@@ -1987,7 +1987,7 @@ ErrorOr<void> Application::launch_services()
         }
 
         if (cookies_outcome == Database::MigrationOutcome::Success)
-            m_default_session->cookie_jar = TRY(CookieJar::create(database));
+            m_default_session->cookie_jar = TRY(CookieJar::create(database, settings().restore_previous_session() ? CookieJar::KeepSessionCookies::Yes : CookieJar::KeepSessionCookies::No));
         else
             m_default_session->cookie_jar = CookieJar::create();
 

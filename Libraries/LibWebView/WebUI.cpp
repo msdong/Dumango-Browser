@@ -23,18 +23,18 @@
 namespace WebView {
 
 static constexpr auto s_pages = to_array<WebUI::Page>({
-    { "about"sv, "About URLs"sv, WebUI::PageType::Dynamic },
-    { "certificate"sv, "Certificate Warning"sv, WebUI::PageType::Dynamic },
-    { "crashes"sv, "Crash Reports"sv, WebUI::PageType::Dynamic },
-    { "https-only"sv, "HTTPS-Only Warning"sv, WebUI::PageType::Dynamic },
-    { "licenses"sv, "Licenses"sv, WebUI::PageType::Static },
-    { "newtab"sv, "New Tab"sv, WebUI::PageType::Static },
-    { "phishing"sv, "Phishing Warning"sv, WebUI::PageType::Dynamic },
-    { "reader"sv, "Reader View"sv, WebUI::PageType::Dynamic },
-    { "readinglist"sv, "Reading List"sv, WebUI::PageType::Dynamic },
-    { "settings"sv, "Settings"sv, WebUI::PageType::Dynamic },
-    { "support"sv, "Support"sv, WebUI::PageType::Dynamic },
-    { "welcome"sv, "Welcome"sv, WebUI::PageType::Dynamic },
+    { "about"sv, "Interne Seiten"sv, WebUI::PageType::Dynamic },
+    { "certificate"sv, "Zertifikatswarnung"sv, WebUI::PageType::Dynamic },
+    { "crashes"sv, "Absturzberichte"sv, WebUI::PageType::Dynamic },
+    { "https-only"sv, "HTTPS-Warnung"sv, WebUI::PageType::Dynamic },
+    { "licenses"sv, "Lizenzen"sv, WebUI::PageType::Static },
+    { "newtab"sv, "Neuer Tab"sv, WebUI::PageType::Static },
+    { "phishing"sv, "Phishing-Warnung"sv, WebUI::PageType::Dynamic },
+    { "reader"sv, "Leseansicht"sv, WebUI::PageType::Dynamic },
+    { "readinglist"sv, "Leseliste"sv, WebUI::PageType::Dynamic },
+    { "settings"sv, "Einstellungen"sv, WebUI::PageType::Dynamic },
+    { "support"sv, "Hilfe"sv, WebUI::PageType::Dynamic },
+    { "welcome"sv, "Willkommen"sv, WebUI::PageType::Dynamic },
 });
 
 struct ApplicationPage {

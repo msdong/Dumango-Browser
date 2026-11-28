@@ -238,7 +238,8 @@ private:
     void update_permission_prompts();
     void hide_hover_label();
     bool hover_text_belongs_on_right(QPoint pointer) const;
-    QImage render_hover_text(QString const&) const;
+    QImage render_hover_text() const;
+    void show_hover_text();
     void set_loading(bool);
     void update_tab_icon();
     int tab_index();
@@ -249,6 +250,7 @@ private:
     // The site the open popover shows, which its changes apply to whatever the tab shows by then.
     Optional<URL::Origin> m_site_settings_popover_origin;
     QTimer* m_content_blocking_update_timer { nullptr };
+    QTimer* m_hover_text_delay { nullptr };
     QPointer<Popover> m_zoom_popover;
     QPointer<QAction> m_translate_action;
     QPointer<QMenu> m_translation_menu;

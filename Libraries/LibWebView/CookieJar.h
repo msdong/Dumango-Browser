@@ -57,7 +57,13 @@ public:
 
     static ErrorOr<Database::MigrationOutcome> migrate_schema(Database::Database&, Database::MigrationMode = Database::MigrationMode::Apply);
 
-    static ErrorOr<NonnullOwnPtr<CookieJar>> create(Database::Database&);
+    // A session cookie lasts until the browser quits, so only a browser that restores the previous session, as other
+    // browsers do, keeps it on disk for the next start. Otherwise it is only in memory.
+    enum class KeepSessionCookies : bool {
+        No,
+        Yes,
+    };
+    static ErrorOr<NonnullOwnPtr<CookieJar>> create(Database::Database&, KeepSessionCookies = KeepSessionCookies::Yes);
     static NonnullOwnPtr<CookieJar> create(IsPrivate = IsPrivate::No);
 
     ~CookieJar();
@@ -90,6 +96,7 @@ private:
         Database::StatementID insert_cookie { 0 };
         Database::StatementID expire_cookie { 0 };
         Database::StatementID select_all_cookies { 0 };
+        Database::StatementID delete_session_cookies { 0 };
     };
 
     class WEBVIEW_API TransientStorage {
@@ -178,6 +185,7 @@ private:
         NonnullRefPtr<Database::Database> database;
         Statements statements;
         RefPtr<Core::Timer> synchronization_timer {};
+        KeepSessionCookies keep_session_cookies { KeepSessionCookies::Yes };
     };
 
     CookieJar(Optional<PersistedStorage>, IsPrivate);

@@ -36,6 +36,8 @@ def package_main(build_dir, install):
     packages_dir = Path(build_dir).parent / "packages"
     for old_package in packages_dir.glob("dumango-browser*"):
         old_package.unlink()
+    if sys.platform.startswith("linux"):
+        subprocess.run([sys.executable, str(LADYBIRD_SOURCE_DIR / "Meta" / "check_package_hardening.py"), str(build_dir)], check=True)
     subprocess.run(
         ["cpack", "-G", generator, "-B", str(packages_dir), "-D", "CPACK_COMPONENTS_ALL=dumango_Runtime;dumango_SystemIntegration"],
         cwd=build_dir,

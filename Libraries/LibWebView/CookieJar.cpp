@@ -142,15 +142,16 @@ ErrorOr<Database::MigrationOutcome> CookieJar::migrate_schema(Database::Database
     return database.migrate("Cookies"sv, migrations, mode);
 }
 
-ErrorOr<NonnullOwnPtr<CookieJar>> CookieJar::create(Database::Database& database)
+ErrorOr<NonnullOwnPtr<CookieJar>> CookieJar::create(Database::Database& database, KeepSessionCookies keep_session_cookies)
 {
     Statements statements {};
 
     statements.insert_cookie = TRY(database.prepare_statement("INSERT OR REPLACE INTO Cookies (name, value, same_site, creation_time, last_access_time, expiry_time, domain, path, secure, http_only, host_only, persistent, partition_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);"sv));
     statements.expire_cookie = TRY(database.prepare_statement("DELETE FROM Cookies WHERE (expiry_time < ?);"sv));
     statements.select_all_cookies = TRY(database.prepare_statement("SELECT name, value, same_site, creation_time, last_access_time, expiry_time, domain, path, secure, http_only, host_only, persistent, partition_key FROM Cookies;"sv));
+    statements.delete_session_cookies = TRY(database.prepare_statement("DELETE FROM Cookies WHERE persistent = 0;"sv));
 
-    return adopt_own(*new CookieJar { PersistedStorage { database, statements }, IsPrivate::No });
+    return adopt_own(*new CookieJar { PersistedStorage { database, statements, {}, keep_session_cookies }, IsPrivate::No });
 }
 
 NonnullOwnPtr<CookieJar> CookieJar::create(IsPrivate is_private)
@@ -165,15 +166,24 @@ CookieJar::CookieJar(Optional<PersistedStorage> persisted_storage, IsPrivate is_
     if (!m_persisted_storage.has_value())
         return;
 
+    // The session cookies of the last session ended with it, unless the browser restores that session.
+    auto keeps_session_cookies = m_persisted_storage->keep_session_cookies == KeepSessionCookies::Yes;
+    if (!keeps_session_cookies)
+        m_persisted_storage->database->execute_statement(m_persisted_storage->statements.delete_session_cookies, {});
+
     // FIXME: Make cookie retrieval lazy so we don't need to retrieve all cookies up front.
     auto cookies = m_persisted_storage->select_all_cookies();
     m_transient_storage.set_cookies(move(cookies));
 
     m_persisted_storage->synchronization_timer = Core::Timer::create_repeating(
         DATABASE_SYNCHRONIZATION_TIMER,
-        [this]() {
+        [this, keeps_session_cookies]() {
             for (auto const& it : m_transient_storage.take_dirty_cookies())
                 m_persisted_storage->insert_cookie(it.value);
+            // NB: A cookie that became a session cookie leaves its persistent row behind, so the rows go after the
+            //     insertions.
+            if (!keeps_session_cookies)
+                m_persisted_storage->database->execute_statement(m_persisted_storage->statements.delete_session_cookies, {});
 
             auto now = m_transient_storage.purge_expired_cookies();
             m_persisted_storage->database->execute_statement(m_persisted_storage->statements.expire_cookie, {}, now);

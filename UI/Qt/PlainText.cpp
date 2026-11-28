@@ -25,10 +25,9 @@
 #include <QPointer>
 #include <QScreen>
 #include <QStyle>
-#include <QStyleHintReturnMask>
-#include <QStyleOption>
 #include <QTextLayout>
 #include <QTimerEvent>
+#include <QPainterPath>
 #include <QToolTip>
 #include <QWidget>
 #include <QtMath>
@@ -58,6 +57,9 @@ static constexpr int CARD_VERTICAL_MARGIN = 10;
 static constexpr int CARD_BAND_PADDING = 9;
 // The room between the site and the band below it.
 static constexpr int CARD_BAND_GAP = 10;
+// The corners of the window: a card, such as the preview of a tab, is rounded like the popovers, a short tooltip less so.
+static constexpr qreal CARD_CORNER_RADIUS = 10;
+static constexpr qreal CORNER_RADIUS = 6;
 
 static constexpr int HIDE_DELAY_MS = 300;
 
@@ -139,6 +141,10 @@ public:
 #endif
     {
         setAttribute(Qt::WA_ShowWithoutActivating);
+        // NB: The window's corners are left out of its rounded panel, as for the popovers.
+        setWindowFlag(Qt::FramelessWindowHint);
+        setWindowFlag(Qt::NoDropShadowWindowHint);
+        setAttribute(Qt::WA_TranslucentBackground);
         setFont(QToolTip::font());
         setMouseTracking(true);
         ensurePolished();
@@ -337,28 +343,31 @@ private:
         //     translucent fill in dark mode, so this window looks like our other panels instead.
         auto const& panel = Theme::panel();
         QPainter painter(this);
-        painter.fillRect(rect(), panel.surface);
-        painter.setPen(ChromeStyle::opaque_panel_edge());
-        painter.drawRect(rect().adjusted(0, 0, -1, -1));
+        painter.setRenderHint(QPainter::Antialiasing);
+        auto radius = m_band_top >= 0 ? CARD_CORNER_RADIUS : CORNER_RADIUS;
+        auto frame = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+        QPainterPath panel_path;
+        panel_path.addRoundedRect(frame, radius, radius);
+        painter.fillPath(panel_path, panel.surface);
 
         if (m_band_top >= 0) {
+            // The band fills the bottom of the card, so its lower corners follow the card's.
             auto band_top = m_vertical_margin + m_band_top - CARD_BAND_PADDING;
-            painter.fillRect(QRect(1, band_top, width() - 2, height() - 1 - band_top), panel.control);
+            painter.save();
+            painter.setClipPath(panel_path);
+            painter.fillRect(QRectF(0, band_top, width(), height() - band_top), panel.control);
             painter.setPen(panel.separator);
-            painter.drawLine(1, band_top, width() - 2, band_top);
+            painter.drawLine(QPointF(1, band_top + 0.5), QPointF(width() - 1, band_top + 0.5));
+            painter.restore();
         }
 
+        painter.setPen(QPen(ChromeStyle::opaque_panel_edge(), 1));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawRoundedRect(frame, radius, radius);
+
+        painter.setRenderHint(QPainter::Antialiasing, false);
         painter.setPen(panel.text);
         m_layout.draw(&painter, QPointF(m_horizontal_margin, m_vertical_margin));
-    }
-
-    virtual void resizeEvent(QResizeEvent*) override
-    {
-        QStyleHintReturnMask frame_mask;
-        QStyleOption option;
-        option.initFrom(this);
-        if (style()->styleHint(QStyle::SH_ToolTip_Mask, &option, this, &frame_mask))
-            setMask(frame_mask.region);
     }
 
     virtual void mouseMoveEvent(QMouseEvent* event) override

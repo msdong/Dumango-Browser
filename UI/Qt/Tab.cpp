@@ -83,8 +83,14 @@
 
 namespace Ladybird {
 
-static constexpr int HOVER_TEXT_CORNER_RADIUS = 4;
-static constexpr int HOVER_TEXT_VERTICAL_PADDING = 2 + 1;
+// The target of a hovered link floats above the bottom corner of the page as a small rounded card, like the preview of a
+// tab: the site's own domain stands out, and the rest of the address is muted.
+static constexpr int HOVER_TEXT_CORNER_RADIUS = 8;
+static constexpr int HOVER_TEXT_VERTICAL_PADDING = 5;
+static constexpr int HOVER_TEXT_HORIZONTAL_PADDING = 10;
+static constexpr int HOVER_TEXT_MARGIN = 8;
+// The card waits a moment, so that moving the pointer across a page does not flash it at every link it passes.
+static constexpr int HOVER_TEXT_DELAY_MS = 150;
 
 // The calendar's month buttons get chevrons in the palette's text color, since the style's own arrows stay dark in dark
 // mode.
@@ -241,8 +247,12 @@ void Tab::initialize(Optional<u64> hub_view_id)
 
     m_hover_label = new HyperlinkLabel(this);
     m_hover_label->hide();
-    m_hover_label->setContentsMargins(4, 2, 4, 2);
-    m_hover_label->setAutoFillBackground(true);
+    m_hover_label->setAttribute(Qt::WA_TranslucentBackground);
+
+    m_hover_text_delay = new QTimer(this);
+    m_hover_text_delay->setSingleShot(true);
+    m_hover_text_delay->setInterval(HOVER_TEXT_DELAY_MS);
+    QObject::connect(m_hover_text_delay, &QTimer::timeout, this, &Tab::show_hover_text);
 
     tab_layout->addWidget(m_view);
 
@@ -1409,11 +1419,32 @@ void Tab::location_edit_return_pressed(String input, Optional<URL::URL> fallback
     view().setFocus();
 }
 
+// The browser's own pages, such as a new tab, show the logo in gray and a little faded, so that it does not stand out
+// among the tabs of the sites.
+static QIcon subdued_icon(QIcon const& icon)
+{
+    QIcon subdued;
+    for (auto size : icon.availableSizes()) {
+        auto image = icon.pixmap(size).toImage().convertToFormat(QImage::Format_ARGB32);
+        for (int y = 0; y < image.height(); ++y) {
+            auto* line = reinterpret_cast<QRgb*>(image.scanLine(y));
+            for (int x = 0; x < image.width(); ++x) {
+                auto gray = qGray(line[x]);
+                line[x] = qRgba(gray, gray, gray, qAlpha(line[x]) * 3 / 4);
+            }
+        }
+        subdued.addPixmap(QPixmap::fromImage(image));
+    }
+    return subdued;
+}
+
 // A tab whose page crashed shows a warning in place of its favicon.
 QIcon Tab::tab_icon() const
 {
     if (is_loaded() && view().crash_overlay_active())
         return create_chrome_icon(ChromeIcon::Warning, Theme::chrome(*this).warning);
+    if (!m_favicon.isNull() && view().url().scheme() == "about"sv)
+        return subdued_icon(m_favicon);
     return m_favicon;
 }
 
@@ -1603,14 +1634,29 @@ void Tab::update_hover_label()
 {
     if (m_hover_text.isEmpty())
         return;
+    // Once the card shows, it follows the pointer from link to link at once.
+    if (!m_hover_text_is_over_page && !m_hover_label->isVisible()) {
+        if (!m_hover_text_delay->isActive())
+            m_hover_text_delay->start();
+        return;
+    }
+    show_hover_text();
+}
+
+void Tab::show_hover_text()
+{
+    if (m_hover_text.isEmpty())
+        return;
     m_hover_text_is_on_right = hover_text_belongs_on_right(m_view->mapFromGlobal(QCursor::pos()));
-    auto text = QFontMetrics(m_hover_label->font()).elidedText(m_hover_text, Qt::ElideRight, width() / 2 - 10);
 
     // NB: Where the view can stack the text above the page itself, it stays inside the window and costs the page
     //     nothing. A tooltip is a window of its own instead, which can stick out of the browser window.
-    auto image = render_hover_text(text);
+    auto image = render_hover_text();
     auto size = image.deviceIndependentSize().toSize();
-    QPoint position { m_hover_text_is_on_right ? m_view->width() - size.width() : 0, m_view->height() - size.height() };
+    QPoint position {
+        m_hover_text_is_on_right ? m_view->width() - size.width() - HOVER_TEXT_MARGIN : HOVER_TEXT_MARGIN,
+        m_view->height() - size.height() - HOVER_TEXT_MARGIN,
+    };
     if (m_view->show_image_over_page(image, position)) {
         m_hover_text_is_over_page = true;
         m_hover_label->hide();
@@ -1621,11 +1667,7 @@ void Tab::update_hover_label()
         m_hover_text_is_over_page = false;
     }
 
-    update_chrome_style();
-    m_hover_label->setText(text);
-    // NB: The label adds room of its own around the text, so only its size hint is wide enough for the whole text.
-    size = m_hover_label->sizeHint();
-    position = { m_hover_text_is_on_right ? m_view->width() - size.width() : 0, m_view->height() - size.height() };
+    m_hover_label->setPixmap(QPixmap::fromImage(image));
     m_hover_label->resize(size);
     m_hover_label->move(m_view->mapToGlobal(position));
     m_hover_label->raise();
@@ -1635,6 +1677,7 @@ void Tab::update_hover_label()
 void Tab::hide_hover_label()
 {
     m_hover_text = {};
+    m_hover_text_delay->stop();
     if (m_hover_text_is_over_page) {
         m_view->hide_image_over_page();
         m_hover_text_is_over_page = false;
@@ -1648,47 +1691,65 @@ void Tab::hide_hover_label()
 bool Tab::hover_text_belongs_on_right(QPoint pointer) const
 {
     // NB: Text on the right returns only when the pointer is clearly away, so it can't flip at the edge of the strip.
-    auto text_height = QFontMetrics { m_hover_label->font() }.height() + 2 * HOVER_TEXT_VERTICAL_PADDING;
+    auto text_height = QFontMetrics { m_hover_label->font() }.height() + 2 * HOVER_TEXT_VERTICAL_PADDING + HOVER_TEXT_MARGIN;
     auto strip_height = m_hover_text_is_on_right ? 2 * text_height : text_height;
     return pointer.y() >= m_view->height() - strip_height && pointer.x() < m_view->width() / 2;
 }
 
 // Paints the hover text the way the hover label's style sheet does. It sits in a bottom corner of the page, and only
 // its corner toward the page is rounded.
-QImage Tab::render_hover_text(QString const& text) const
+QImage Tab::render_hover_text() const
 {
-    static constexpr int horizontal_padding = 4 + 1;
+    // The address as the address bar shows it: without the scheme of a web page, its domain apart from the rest.
+    QString leading;
+    QString domain;
+    QString trailing = m_hover_text;
+    if (auto url = URL::Parser::basic_parse(ak_string_from_qstring(m_hover_text)); url.has_value() && url->scheme().is_one_of("http"sv, "https"sv)) {
+        auto serialized = url->serialize();
+        if (auto parts = WebView::break_url_into_parts(serialized); parts.has_value()) {
+            auto subdomain = parts->scheme_and_subdomain.substring_view(min(parts->scheme_and_subdomain.length(), url->scheme().length() + "://"sv.length()));
+            if (subdomain.starts_with("www."sv, CaseSensitivity::CaseInsensitive))
+                subdomain = subdomain.substring_view(4);
+            leading = qstring_from_ak_string(MUST(String::from_utf8(subdomain)));
+            domain = qstring_from_ak_string(MUST(String::from_utf8(parts->effective_tld_plus_one)));
+            trailing = parts->remainder == "/"sv ? QString {} : qstring_from_ak_string(MUST(String::from_utf8(parts->remainder)));
+        }
+    }
 
     QFontMetrics metrics { m_hover_label->font() };
-    QSize size { metrics.horizontalAdvance(text) + 2 * horizontal_padding, metrics.height() + 2 * HOVER_TEXT_VERTICAL_PADDING };
+    auto maximum_text_width = max(120, m_view->width() / 2 - 2 * HOVER_TEXT_MARGIN - 2 * HOVER_TEXT_HORIZONTAL_PADDING);
+    // The domain is what the user needs to see, so the rest of the address gives way first.
+    leading = metrics.elidedText(leading, Qt::ElideLeft, max(0, maximum_text_width - metrics.horizontalAdvance(domain)));
+    domain = metrics.elidedText(domain, Qt::ElideMiddle, maximum_text_width);
+    trailing = metrics.elidedText(trailing, Qt::ElideRight, max(0, maximum_text_width - metrics.horizontalAdvance(leading + domain)));
+    auto text_width = metrics.horizontalAdvance(leading) + metrics.horizontalAdvance(domain) + metrics.horizontalAdvance(trailing);
+
+    QSize size { text_width + 2 * HOVER_TEXT_HORIZONTAL_PADDING, metrics.height() + 2 * HOVER_TEXT_VERTICAL_PADDING };
     auto device_pixel_ratio = devicePixelRatioF();
     QImage image { size * device_pixel_ratio, QImage::Format_ARGB32_Premultiplied };
     image.setDevicePixelRatio(device_pixel_ratio);
     image.fill(Qt::transparent);
 
-    auto palette = Theme::chrome_palette(*this);
+    auto const& panel = Theme::panel();
     QPainter painter { &image };
     painter.setRenderHint(QPainter::Antialiasing);
-    painter.setPen(ChromeStyle::chrome_border(palette));
-    painter.setBrush(ChromeStyle::chrome_surface(palette));
-    auto rect = QRectF { QPointF {}, size }.adjusted(0.5, 0.5, -0.5, -0.5);
-    QPainterPath path;
-    path.moveTo(rect.bottomLeft());
-    if (m_hover_text_is_on_right) {
-        path.lineTo(rect.left(), rect.top() + HOVER_TEXT_CORNER_RADIUS);
-        path.arcTo(rect.left(), rect.top(), 2 * HOVER_TEXT_CORNER_RADIUS, 2 * HOVER_TEXT_CORNER_RADIUS, 180, -90);
-        path.lineTo(rect.topRight());
-    } else {
-        path.lineTo(rect.topLeft());
-        path.lineTo(rect.right() - HOVER_TEXT_CORNER_RADIUS, rect.top());
-        path.arcTo(rect.right() - 2 * HOVER_TEXT_CORNER_RADIUS, rect.top(), 2 * HOVER_TEXT_CORNER_RADIUS, 2 * HOVER_TEXT_CORNER_RADIUS, 90, -90);
-    }
-    path.lineTo(rect.bottomRight());
-    path.closeSubpath();
-    painter.drawPath(path);
+    painter.setPen(QPen(ChromeStyle::opaque_panel_edge(), 1));
+    painter.setBrush(panel.control);
+    painter.drawRoundedRect(QRectF { QPointF {}, size }.adjusted(0.5, 0.5, -0.5, -0.5), HOVER_TEXT_CORNER_RADIUS, HOVER_TEXT_CORNER_RADIUS);
+
     painter.setFont(m_hover_label->font());
-    painter.setPen(ChromeStyle::chrome_text(palette));
-    painter.drawText(QRect { QPoint {}, size }, Qt::AlignCenter, text);
+    auto x = HOVER_TEXT_HORIZONTAL_PADDING;
+    auto baseline = HOVER_TEXT_VERTICAL_PADDING + metrics.ascent();
+    auto draw_run = [&](QString const& run, QColor const& color) {
+        if (run.isEmpty())
+            return;
+        painter.setPen(color);
+        painter.drawText(x, baseline, run);
+        x += metrics.horizontalAdvance(run);
+    };
+    draw_run(leading, panel.muted);
+    draw_run(domain, panel.text);
+    draw_run(trailing, panel.muted);
     return image;
 }
 
@@ -1732,14 +1793,9 @@ void Tab::update_chrome_style()
     if (m_is_updating_chrome_style)
         return;
     m_is_updating_chrome_style = true;
-    auto hover_surface = ChromeStyle::style_sheet_color(ChromeStyle::chrome_surface(Theme::chrome_palette(*this)));
-    auto hover_border = ChromeStyle::style_sheet_color(ChromeStyle::chrome_border(Theme::chrome_palette(*this)));
-    auto hover_text = ChromeStyle::style_sheet_color(ChromeStyle::chrome_text(Theme::chrome_palette(*this)));
-    // NB: Only the corner toward the page is rounded. Setting a style sheet repolishes the label, even if unchanged.
-    auto hover_label_style = qformatted("background: {}; color: {}; border: 1px solid {}; border-top-{}-radius: {}px;",
-        hover_surface, hover_text, hover_border, m_hover_text_is_on_right ? "left" : "right", HOVER_TEXT_CORNER_RADIUS);
-    if (m_hover_label->styleSheet() != hover_label_style)
-        m_hover_label->setStyleSheet(hover_label_style);
+    // The card of a hovered link is drawn in the colors of the appearance, so a change of it draws the card again.
+    if (!m_hover_text.isEmpty() && (m_hover_text_is_over_page || m_hover_label->isVisible()))
+        show_hover_text();
     m_is_updating_chrome_style = false;
 }
 

@@ -891,7 +891,7 @@ void LocationEdit::contextMenuEvent(QContextMenuEvent* event)
         m_omnibox.navigate_directly_to_query(clipboard_text);
     });
 
-    // Try to insert "Paste and Go" after the "Paste" action if we can find it.
+    // Try to insert "Einfügen und öffnen" after the "Paste" action if we can find it.
     bool added_paste_and_go_action = false;
     if (paste_action) {
         auto const& actions = menu->actions();

@@ -222,6 +222,10 @@ if (LINUX)
     add_cxx_compile_options(-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3)
     add_cxx_compile_definitions(_FILE_OFFSET_BITS=64)
     add_cxx_compile_options(-fstack-clash-protection)
+    # Indirect branch tracking and shadow stacks on processors that have them, as in the distributions' own packages.
+    if (CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+        add_cxx_compile_options(-fcf-protection=full)
+    endif()
     add_cxx_link_option_if_supported(LINKER:-z,relro)
     add_cxx_link_option_if_supported(LINKER:-z,now)
 
