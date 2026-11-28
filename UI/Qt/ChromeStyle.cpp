@@ -1501,6 +1501,11 @@ QLabel#LadybirdBookmarkPopoverTitle {{
     font-weight: 600;
 }}
 
+QFrame#LadybirdBookmarkPopover QLabel#LadybirdBookmarkPopoverIcon {{
+    background: {10};
+    border-radius: 8px;
+}}
+
 QLabel#LadybirdBookmarkPopoverLabel {{
     color: {3};
     font-size: 13px;
@@ -1532,6 +1537,21 @@ QComboBox#LadybirdBookmarkPopoverFolder {{
     font-size: 13px;
 }}
 
+QComboBox#LadybirdBookmarkPopoverFolder:hover {{
+    background: {9};
+}}
+
+QComboBox#LadybirdBookmarkPopoverFolder QAbstractItemView {{
+    color: {0};
+    background: {1};
+    border: 1px solid {2};
+    border-radius: 8px;
+    padding: 4px;
+    outline: 0;
+    selection-color: {0};
+    selection-background-color: {10};
+}}
+
 QComboBox#LadybirdBookmarkPopoverFolder::drop-down {{
     border: 0;
     width: 24px;
@@ -1551,8 +1571,16 @@ QPushButton#LadybirdBookmarkPopoverRemove {{
     font-size: 13px;
 }}
 
+QPushButton#LadybirdBookmarkPopoverRemove:hover {{
+    color: {11};
+}}
+
 QPushButton#LadybirdBookmarkPopoverRemove:pressed {{
     background: {9};
+}}
+
+QPushButton#LadybirdBookmarkPopoverDone:hover {{
+    background: {7};
 }}
 
 QPushButton#LadybirdBookmarkPopoverDone {{
@@ -1572,7 +1600,8 @@ QPushButton#LadybirdBookmarkPopoverDone:pressed {{
 )",
                style_sheet_color(panel.text), style_sheet_color(panel.surface), style_sheet_color(over(panel.edge, panel.surface)), style_sheet_color(panel.muted),
                style_sheet_color(panel.page), style_sheet_color(panel.control), style_sheet_color(primary), style_sheet_color(primary.darker(122)),
-               style_sheet_color(Theme::focus_edge()), style_sheet_color(panel.pressed))
+               style_sheet_color(Theme::focus_edge()), style_sheet_color(panel.pressed), style_sheet_color(mix(panel.surface, Theme::accent(), Theme::is_dark() ? 0.28 : 0.16)),
+               style_sheet_color(QColor(0xd1, 0x34, 0x4b)))
         + panel_text_selection_style_sheet({ "QLineEdit#LadybirdBookmarkPopoverName" }, panel.text);
 }
 

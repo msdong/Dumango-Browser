@@ -10,7 +10,9 @@
 #include <UI/Qt/BookmarkPopover.h>
 #include <UI/Qt/BookmarkStore.h>
 #include <UI/Qt/ChromeStyle.h>
+#include <UI/Qt/Icon.h>
 #include <UI/Qt/StringUtils.h>
+#include <UI/Qt/Theme.h>
 
 #include <QComboBox>
 #include <QFrame>
@@ -69,9 +71,25 @@ BookmarkPopover::BookmarkPopover(QWidget* parent)
     layout->setContentsMargins(14, 14, 14, 14);
     layout->setSpacing(12);
 
+    // The header: a star in the accent, what happened, and the site the bookmark is for.
+    auto* header = new QHBoxLayout;
+    header->setSpacing(10);
+    m_icon_tile = new QLabel(&card());
+    m_icon_tile->setObjectName("LadybirdBookmarkPopoverIcon");
+    m_icon_tile->setFixedSize(32, 32);
+    m_icon_tile->setAlignment(Qt::AlignCenter);
+    header->addWidget(m_icon_tile, 0, Qt::AlignTop);
+    auto* heading = new QVBoxLayout;
+    heading->setSpacing(1);
     m_title_label = new QLabel(&card());
     m_title_label->setObjectName("LadybirdBookmarkPopoverTitle");
-    layout->addWidget(m_title_label);
+    heading->addWidget(m_title_label);
+    m_site_label = new QLabel(&card());
+    m_site_label->setObjectName("LadybirdBookmarkPopoverLabel");
+    m_site_label->setTextFormat(Qt::PlainText);
+    heading->addWidget(m_site_label);
+    header->addLayout(heading, 1);
+    layout->addLayout(header);
 
     auto add_field = [&](QString const& label_text, QWidget* field) {
         auto* row = new QWidget(&card());
@@ -103,6 +121,7 @@ BookmarkPopover::BookmarkPopover(QWidget* parent)
     buttons->setContentsMargins(0, 2, 0, 0);
     buttons->setSpacing(8);
     auto* remove_button = new QPushButton("Entfernen", &card());
+    remove_button->setCursor(Qt::PointingHandCursor);
     remove_button->setObjectName("LadybirdBookmarkPopoverRemove");
     // NB: The platform style lays out a push button by a frame of its own rather than by the button, which would
     //     make it overlap its neighbors.
@@ -119,6 +138,7 @@ BookmarkPopover::BookmarkPopover(QWidget* parent)
     buttons->addWidget(remove_button);
     buttons->addStretch(1);
     auto* done_button = new QPushButton("Fertig", &card());
+    done_button->setCursor(Qt::PointingHandCursor);
     done_button->setObjectName("LadybirdBookmarkPopoverDone");
     done_button->setAttribute(Qt::WA_LayoutUsesWidgetRect);
     done_button->setDefault(true);
@@ -140,6 +160,11 @@ void BookmarkPopover::set_bookmark(String id, JustAdded just_added)
 
     auto const& bookmark = item->bookmark();
     m_name_field->setText(qstring_from_ak_string(bookmark.title.value_or({})));
+    m_icon_tile->setPixmap(create_chrome_icon(ChromeIcon::StarFilled, Theme::accent()).pixmap(16, 16));
+    auto host = bookmark.url.host().has_value() ? qstring_from_ak_string(MUST(String::from_utf8(bookmark.url.serialized_host()))) : qstring_from_ak_string(bookmark.url.serialize());
+    if (host.startsWith(QStringLiteral("www.")))
+        host = host.mid(4);
+    m_site_label->setText(m_site_label->fontMetrics().elidedText(host, Qt::ElideMiddle, POPOVER_WIDTH - 80));
 
     auto place = find_bookmark_place(store.root_items(), m_bookmark_id);
     auto folder_id = place.has_value() ? place->folder_id : Optional<String> {};

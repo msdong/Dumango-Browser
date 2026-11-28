@@ -5,6 +5,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### A calmer bookmark card
+- The card of the star in the address bar opens with a star on a tile in the accent, what happened and the site the
+  bookmark is for. The folder list opens as a rounded list with the accent on the chosen folder and a hover state on
+  its field; "Entfernen" turns red and "Fertig" darker on hover, both with a hand cursor. Version 2026.48.32.
+
 ### A new tab page of its own
 - The new tab page shows a soft gradient from the accent over violet to magenta, calmer in the dark; a large clock
   with the date; the sites the user pinned as frosted tiles with their initial, and a tile to add one; a wide search
@@ -243,7 +248,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.31-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.32-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

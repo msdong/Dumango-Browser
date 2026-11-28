@@ -41,6 +41,8 @@ private:
 
     String m_bookmark_id;
     QLabel* m_title_label { nullptr };
+    QLabel* m_site_label { nullptr };
+    QLabel* m_icon_tile { nullptr };
     QLineEdit* m_name_field { nullptr };
     QComboBox* m_folder_picker { nullptr };
     QWidget* m_folder_row { nullptr };
