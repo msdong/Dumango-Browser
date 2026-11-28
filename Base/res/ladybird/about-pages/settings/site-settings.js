@@ -21,9 +21,9 @@ const PERMISSIONS = {
 };
 const DECISIONS = { ask: "Fragen", allow: "Erlauben", block: "Blockieren" };
 const AUTOPLAY = {
-    "allow-audio-and-video": "Ton und Video erlauben",
+    "allow-audio-and-video": "Erlauben",
     "block-audio": "Ton blockieren",
-    "block-audio-and-video": "Ton und Video blockieren",
+    "block-audio-and-video": "Blockieren",
 };
 
 const sizeFormatter = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 1 });
@@ -58,6 +58,7 @@ function addRow(setting, label, value, defaultLabel, options) {
 
 function render() {
     hostLabel.textContent = state.host;
+    hostLabel.title = state.host;
     usageLabel.textContent =
         state.usage.size === 0 && state.usage.cookies === 0
             ? "Diese Website speichert keine Daten auf diesem Gerät."

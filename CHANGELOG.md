@@ -13,6 +13,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - Saved passwords come from the CSV file every browser exports them to; the page says where each browser offers that,
   and to delete the file afterwards. Sign-ins the browser has saved already stay as they are.
 
+### Calmer site settings
+- The settings of a website are laid out anew: its name in the header, every choice as wide as the others and with
+  short labels, a site's own setting marked by a small dot and the accent around its choice instead of a word that
+  moved the row, and the reset button in a footer of its own, clear of the dialog's edge. Version 2026.48.5.
+
 ### Dumango Browser everywhere the user looks
 - The package installs into `/opt/dumango-browser` and starts in a terminal with `dumango-browser`; it is removed with
   `pkexec rpm -e dumango-browser`. Its install components are `dumango_Runtime`, `dumango_SystemIntegration` and
@@ -69,7 +74,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.4-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.5-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

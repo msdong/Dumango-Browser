@@ -460,22 +460,43 @@
                 color: var(--accent);
             }
 
-            #site-settings-dialog .site-settings-host {
-                font-size: 17px;
-                font-weight: 600;
-                margin: 0 0 4px;
-                overflow-wrap: anywhere;
+            #site-settings-dialog .dialog-body {
+                height: auto;
+                max-height: min(64vh, 520px);
+                overflow-y: auto;
+                padding: 4px 20px 16px;
+            }
+
+            #site-settings-dialog .site-settings-heading {
+                display: flex;
+                flex-direction: column;
+                gap: 2px;
+                min-width: 0;
+            }
+
+            #site-settings-dialog .site-settings-kicker {
+                color: var(--muted);
+            }
+
+            #site-settings-dialog #site-settings-host {
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
             }
 
             #site-settings-dialog .site-settings-section {
-                margin: 16px 0 6px;
+                margin: 16px 0 8px;
                 font-weight: 600;
+            }
+
+            #site-settings-dialog .site-settings-hint {
+                margin: -2px 0 8px;
             }
 
             #site-settings-dialog .site-settings-card {
                 border-radius: 10px;
                 background-color: var(--control);
-                padding: 4px 12px;
+                padding: 0 14px;
             }
 
             #site-settings-dialog .site-settings-usage {
@@ -483,27 +504,7 @@
                 align-items: center;
                 justify-content: space-between;
                 gap: 12px;
-                padding: 10px 12px;
-            }
-
-            #site-settings-dialog .site-settings-row {
-                display: flex;
-                align-items: center;
-                justify-content: space-between;
-                gap: 12px;
-                min-height: 40px;
-            }
-
-            #site-settings-dialog .site-settings-row + .site-settings-row {
-                border-top: 1px solid var(--separator);
-            }
-
-            #site-settings-dialog .site-settings-row select {
-                max-width: 220px;
-            }
-
-            #site-settings-dialog .site-settings-row label {
-                margin: 0;
+                min-height: 52px;
             }
 
             #site-settings-dialog .site-settings-usage button {
@@ -511,58 +512,56 @@
                 white-space: nowrap;
             }
 
-            #site-settings-dialog .site-settings-row.changed label::after {
-                content: "  ·  geändert";
-                color: var(--accent);
-                font-size: 13px;
+            #site-settings-dialog .site-settings-row {
+                display: grid;
+                grid-template-columns: minmax(0, 1fr) 200px;
+                align-items: center;
+                gap: 16px;
+                min-height: 48px;
+            }
+
+            #site-settings-dialog .site-settings-row + .site-settings-row {
+                border-top: 1px solid var(--separator);
+            }
+
+            #site-settings-dialog .site-settings-row label {
+                margin: 0;
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                min-width: 0;
+            }
+
+            #site-settings-dialog .site-settings-row select {
+                width: 200px;
+                max-width: none;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            /* A setting of the site's own is marked by a small dot before its name and the accent around its choice. */
+            #site-settings-dialog .site-settings-row label::before {
+                content: "";
+                flex: none;
+                width: 6px;
+                height: 6px;
+                border-radius: 50%;
+                background-color: transparent;
+            }
+
+            #site-settings-dialog .site-settings-row.changed label::before {
+                background-color: var(--accent);
+            }
+
+            #site-settings-dialog .site-settings-row.changed select {
+                box-shadow: inset 0 0 0 1.5px var(--accent);
             }
 
             #site-settings-dialog .site-settings-footer {
                 display: flex;
                 justify-content: flex-end;
-                margin-top: 14px;
-            }
-
-            .passwords-form[hidden],
-            .credentials-card [hidden] {
-                display: none !important;
-            }
-
-            .credentials-card .dialog-list {
-                margin-top: 8px;
-            }
-
-            .credentials-card + .credentials-card {
-                margin-top: 16px;
-            }
-
-            .credentials-title {
-                margin: 0 0 6px;
-                font-size: 15px;
-                font-weight: 600;
-            }
-
-            #passwords-dialog .password-edit {
-                display: grid;
-                grid-template-columns: 1fr 1fr auto auto;
-                gap: 6px;
-                align-items: center;
-                width: 100%;
-            }
-
-            #passwords-dialog .password-edit input {
-                padding: 0 10px;
-            }
-
-            #passkeys-dialog .passkey-edit {
-                display: flex;
-                gap: 6px;
-                width: 100%;
-            }
-
-            #passkeys-dialog .passkey-edit input {
-                flex: 1;
-                padding: 0 10px;
+                padding: 14px 20px 18px;
+                border-top: 1px solid var(--border-color);
             }
 
             #passwords-search {
@@ -2055,24 +2054,26 @@
         </dialog>
 
 
-        <dialog id="site-settings-dialog" closedby="any" aria-labelledby="site-settings-title">
+        <dialog id="site-settings-dialog" closedby="any" aria-labelledby="site-settings-host">
             <div class="dialog-header">
-                <h3 id="site-settings-title" class="dialog-title">Website-Einstellungen</h3>
+                <div class="site-settings-heading">
+                    <span class="site-settings-kicker">Website-Einstellungen</span>
+                    <h3 id="site-settings-host" class="dialog-title"></h3>
+                </div>
                 <button id="site-settings-close" class="close-button dialog-button" aria-label="Schließen">&times;</button>
             </div>
             <div class="dialog-body">
-                <p id="site-settings-host" class="site-settings-host"></p>
                 <p class="site-settings-section">Verwendung</p>
                 <div class="site-settings-card site-settings-usage">
                     <span id="site-settings-usage" class="description"></span>
                     <button id="site-settings-delete" class="secondary-button">Daten löschen</button>
                 </div>
                 <p class="site-settings-section">Berechtigungen</p>
-                <p class="description">Was hier steht, gilt für diese Website statt der allgemeinen Einstellung.</p>
+                <p class="description site-settings-hint">Was hier steht, gilt für diese Website statt der allgemeinen Einstellung.</p>
                 <div id="site-settings-permissions" class="site-settings-card"></div>
-                <div class="site-settings-footer">
-                    <button id="site-settings-reset" class="secondary-button">Berechtigungen zurücksetzen</button>
-                </div>
+            </div>
+            <div class="site-settings-footer">
+                <button id="site-settings-reset" class="secondary-button">Berechtigungen zurücksetzen</button>
             </div>
         </dialog>
 

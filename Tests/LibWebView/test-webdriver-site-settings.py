@@ -55,9 +55,6 @@ def run_test(webdriver_binary):
             options = script("return [...document.querySelectorAll('#site-settings-permissions select')].map(select => select.value);")
             assert options == ["default", "default", "default", "default", "default", "default"], options
 
-            if os.environ.get("DUMANGO_SCREENSHOT_DIRECTORY"):
-                screenshot = call("GET", "screenshot")
-                Path(os.environ["DUMANGO_SCREENSHOT_DIRECTORY"], "site-settings.png").write_bytes(base64.b64decode(screenshot))
 
             # The microphone is blocked for the site, which the settings keep with the profile.
             script("const select = document.querySelector('#site-setting-microphone'); select.value = 'block'; select.dispatchEvent(new Event('change'));")
@@ -71,6 +68,15 @@ def run_test(webdriver_binary):
 
             script("const select = document.querySelector('#site-setting-forceDark'); select.value = 'allow'; select.dispatchEvent(new Event('change'));")
             wait_for("return document.querySelectorAll('#site-settings-permissions .changed').length === 2;", "two changes")
+
+            # The choices are all as wide, and the footer keeps its distance from the dialog's edge.
+            widths = script("return [...document.querySelectorAll('#site-settings-permissions select')].map(select => select.getBoundingClientRect().width);")
+            assert len(set(widths)) == 1, widths
+            gap = script("const dialog = document.querySelector('#site-settings-dialog').getBoundingClientRect(); const button = document.querySelector('#site-settings-reset').getBoundingClientRect(); return dialog.bottom - button.bottom;")
+            assert gap >= 14, gap
+            if os.environ.get("DUMANGO_SCREENSHOT_DIRECTORY"):
+                screenshot = call("GET", "screenshot")
+                Path(os.environ["DUMANGO_SCREENSHOT_DIRECTORY"], "site-settings.png").write_bytes(base64.b64decode(screenshot))
 
             # Resetting returns every setting to the default.
             script("document.querySelector('#site-settings-reset').click();")
