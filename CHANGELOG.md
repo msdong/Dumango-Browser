@@ -5,6 +5,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### The banking window stays off the local network
+- The network service of the banking profile refuses requests to this device and the local network by address or
+  local name, such as 127.0.0.1, 192.168.x.x or example.local, as no bank lives there.
+- A crash report from the banking window names only the bank's origin, never the page or what its address holds.
+  Version 2026.48.29.
+
 ### The banking window always shows where the user is
 - A page in the banking window cannot go full screen, so the address bar, the badge and the green frame stay in
   sight; the frame stays when the user puts the window in full screen too. The address bar shows the whole host as
@@ -224,7 +230,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.28-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.29-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

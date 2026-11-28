@@ -6,6 +6,8 @@
 
 #include <AK/AllOf.h>
 #include <AK/IDAllocator.h>
+#include <AK/IPv4Address.h>
+#include <AK/IPv6Address.h>
 #include <AK/Math.h>
 #include <AK/NonnullOwnPtr.h>
 #include <AK/WeakPtr.h>
@@ -273,6 +275,32 @@ static bool is_supported_protocol_name(StringView protocol)
     return protocol.is_one_of("http"sv, "https"sv);
 }
 
+// A host of this device or the local network: a loopback, private or link-local address, or a local name.
+static bool is_local_network_host(URL::URL const& url)
+{
+    if (!url.host().has_value())
+        return false;
+    auto host = url.serialized_host();
+    if (host.starts_with('[') && host.ends_with(']'))
+        host = host.substring_view(1, host.length() - 2);
+    if (auto address = IPv4Address::from_string(host); address.has_value()) {
+        auto a = (*address)[0];
+        auto b = (*address)[1];
+        return a == 127 || a == 10 || a == 0 || (a == 172 && (b & 0xf0) == 16) || (a == 192 && b == 168) || (a == 169 && b == 254) || (a == 100 && (b & 0xc0) == 64);
+    }
+    if (auto address = IPv6Address::from_string(host); address.has_value() && host.contains(':')) {
+        auto bytes = address->to_in6_addr_t();
+        return *address == IPv6Address::loopback() || (bytes[0] & 0xfe) == 0xfc || (bytes[0] == 0xfe && (bytes[1] & 0xc0) == 0x80) || address->is_ipv4_mapped();
+    }
+    if (!host.contains('.'))
+        return true;
+    for (auto suffix : { ".localhost"sv, ".local"sv, ".lan"sv, ".home.arpa"sv, ".internal"sv }) {
+        if (host.ends_with(suffix, CaseSensitivity::CaseInsensitive))
+            return true;
+    }
+    return false;
+}
+
 static bool is_fetchable_url(URL::URL const& url)
 {
     if (!is_supported_protocol_name(url.scheme()))
@@ -334,9 +362,10 @@ void ConnectionFromClient::start_request(u64 request_id, ByteString method, URL:
         async_request_finished(request_id, 0, {}, Requests::NetworkError::MalformedUrl);
         return;
     }
-    // NB: Every hop of a redirect comes here as a request of its own, so none of them goes unencrypted either.
-    if (process_requires_encryption() && url.scheme() == "http"sv) {
-        dbgln("RequestServer: Refused the unencrypted request for {}", url);
+    // NB: Every hop of a redirect comes here as a request of its own, so none of them goes unencrypted either. Nor
+    //     does any reach this device or the local network by its address or a local name, as no bank lives there.
+    if (process_requires_encryption() && (url.scheme() == "http"sv || is_local_network_host(url))) {
+        dbgln("RequestServer: Refused the request for {} of the banking profile", url);
         async_request_finished(request_id, 0, {}, Requests::NetworkError::Unknown);
         return;
     }

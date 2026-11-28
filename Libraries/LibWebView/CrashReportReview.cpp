@@ -8,6 +8,7 @@
 #include <AK/WeakPtr.h>
 #include <LibCrypto/Hash/Hash.h>
 #include <LibURL/URL.h>
+#include <LibWebView/Application.h>
 #include <LibWebView/CrashReportDiagnostics.h>
 #include <LibWebView/CrashReportReview.h>
 
@@ -98,6 +99,10 @@ Optional<String> CrashReportReview::website_from_url(URL::URL const& url)
 {
     if (url.scheme() != "http"sv && url.scheme() != "https"sv)
         return {};
+
+    // NB: A report from the banking window names only the bank's origin, never the page or what its address holds.
+    if (Application::is_initialized() && Application::the().is_banking_profile())
+        return url.origin().serialize();
 
     auto website = url;
     website.set_username(""sv);
