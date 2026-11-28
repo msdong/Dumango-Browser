@@ -83,6 +83,7 @@ pub(crate) struct PublicKeyCredentialRequestOptions {
     pub(crate) rp_id: Option<Utf16String>,
     pub(crate) allow_credentials: Option<Value>,
     pub(crate) user_verification: Utf16String,
+    pub(crate) extensions: Option<Value>,
 }
 
 #[derive(Trace)]
@@ -91,6 +92,9 @@ pub(crate) struct PublicKeyCredential {
     credential: Credential,
     raw_id: Gc<ArrayBuffer>,
     response: AnyAuthenticatorResponse,
+    cross_platform: bool,
+    // https://w3c.github.io/webauthn/#sctn-appid-extension: whether the AppID was used, if the page asked for it.
+    appid_used: Option<bool>,
 }
 
 impl Wrappable for PublicKeyCredential {}
@@ -114,13 +118,18 @@ impl PublicKeyCredential {
 
     // https://w3c.github.io/webauthn/#dom-publickeycredential-authenticatorattachment
     pub(crate) fn authenticator_attachment(&self, _: &mut CallContext) -> WebIdlResult<Option<Utf16String>> {
-        Ok(Some(Utf16String::from_utf8("platform")))
+        Ok(Some(Utf16String::from_utf8(if self.cross_platform { "cross-platform" } else { "platform" })))
     }
 
     // https://w3c.github.io/webauthn/#dom-publickeycredential-getclientextensionresults
     pub(crate) fn get_client_extension_results(&self, cx: &mut CallContext) -> WebIdlResult<Gc<Object>> {
+        static APPID_KEY: LazyLock<PropertyKey> = LazyLock::new(|| PropertyKey::from_utf8("appid"));
         let realm = cx.realm();
-        Ok(Object::create(cx.vm(), realm, Some(realm.intrinsics().object_prototype(cx.vm()))))
+        let results = Object::create(cx.vm(), realm, Some(realm.intrinsics().object_prototype(cx.vm())));
+        if let Some(appid_used) = self.appid_used {
+            results.create_data_property(cx.vm(), &APPID_KEY, Value::from_bool(appid_used), None, None)?;
+        }
+        Ok(results)
     }
 
     // https://w3c.github.io/webauthn/#dom-publickeycredential-isconditionalmediationavailable
@@ -152,6 +161,8 @@ struct WebAuthnOptionsAbi<'a> {
     timeout_ms: u32,
     credential_ids: ak::Span<'a, u8>,
     user_verification: u8,
+    appid: ak::Span<'a, u8>,
+    has_appid: bool,
 }
 
 /// The outcome of a WebAuthn ceremony. An error names the DOMException to reject with.
@@ -166,6 +177,8 @@ pub(crate) struct WebAuthnResultAbi<'a> {
     signature: ak::Span<'a, u8>,
     user_handle: ak::Span<'a, u8>,
     has_user_handle: bool,
+    cross_platform: bool,
+    appid_used: bool,
 }
 
 unsafe extern "C" {
@@ -177,6 +190,7 @@ unsafe extern "C" {
 struct WebAuthnRequest {
     promise: WebIdlPromise,
     realm: Gc<Realm>,
+    asked_for_appid: bool,
 }
 
 static WEBAUTHN_REQUEST_CLASS: EmbedderClass<WebAuthnRequest> = EmbedderClass::new("WebAuthnRequest");
@@ -256,6 +270,7 @@ fn run_ceremony(cx: &mut CallContext, promise: WebIdlPromise, options: &WebAuthn
     let request = WEBAUTHN_REQUEST_CLASS.allocate(vm, |_| WebAuthnRequest {
         promise,
         realm: cx.realm(),
+        asked_for_appid: options.has_appid,
     });
     // SAFETY: The window and the cell are live; LibWeb keeps the cell until it completes the request.
     unsafe { web_webauthn_run_ceremony(window.as_ptr(), request.as_ptr().cast(), options) };
@@ -317,6 +332,8 @@ pub(crate) fn create_a_public_key_credential(cx: &mut CallContext, promise: WebI
             .authenticator_selection
             .as_ref()
             .map_or(1, |selection| user_verification_requirement(&selection.user_verification)),
+        appid: ak::Span::default(),
+        has_appid: false,
     };
     run_ceremony(cx, promise, &abi);
 }
@@ -333,6 +350,27 @@ pub(crate) fn get_a_public_key_credential(cx: &mut CallContext, promise: WebIdlP
         }
     };
 
+    static APPID_KEY: LazyLock<PropertyKey> = LazyLock::new(|| PropertyKey::from_utf8("appid"));
+    let appid = match options.extensions.filter(|extensions| !extensions.is_undefined()) {
+        Some(extensions) => {
+            let read = || -> ThrowCompletionOr<Option<String>> {
+                let object = dictionary_object(cx.vm(), extensions, "AuthenticationExtensionsClientInputs")?;
+                match dictionary_member(cx.vm(), object, &APPID_KEY)? {
+                    Some(member) => Ok(Some(utf8(&to_dom_string(cx.vm(), member)?))),
+                    None => Ok(None),
+                }
+            };
+            match read() {
+                Ok(appid) => appid,
+                Err(error) => {
+                    reject_promise_with_exception(cx.vm(), promise, Exception::from(error));
+                    return;
+                }
+            }
+        }
+        None => None,
+    };
+
     let abi = WebAuthnOptionsAbi {
         is_create: false,
         rp_id: ak::Span::new(rp_id.as_deref().unwrap_or("").as_bytes()),
@@ -347,6 +385,8 @@ pub(crate) fn get_a_public_key_credential(cx: &mut CallContext, promise: WebIdlP
         timeout_ms: options.timeout.unwrap_or(0),
         credential_ids: ak::Span::new(&allowed),
         user_verification: user_verification_requirement(&options.user_verification),
+        appid: ak::Span::new(appid.as_deref().unwrap_or("").as_bytes()),
+        has_appid: appid.is_some(),
     };
     run_ceremony(cx, promise, &abi);
 }
@@ -411,10 +451,13 @@ fn complete_request(vm: &Vm, request: Gc<EmbedderCell<WebAuthnRequest>>, result:
     };
 
     let id = UsvString::from_ascii(base64url(result.credential_id.as_slice()).as_bytes());
+    let appid_used = request.asked_for_appid.then_some(result.appid_used);
     let credential: Ref<PublicKeyCredential> = allocate(vm, |_| PublicKeyCredential {
         credential: Credential::new(id, "public-key"),
         raw_id,
         response,
+        cross_platform: result.cross_platform,
+        appid_used,
     });
 
     let cx = CallContext::new(vm, realm);

@@ -2346,6 +2346,24 @@ void Tab::show_password_prompt(WebView::PasswordPromptRequest const& request, We
         buttons->addButton(QStringLiteral("Entsperren"), QDialogButtonBox::AcceptRole)->setDefault(true);
         break;
     }
+    case WebView::PasswordPromptKind::SecurityKeyPin: {
+        dialog->setWindowTitle(QStringLiteral("PIN des Sicherheitsschlüssels"));
+        text->setText(QStringLiteral("<b>%1</b> möchte prüfen, dass du es bist. Gib die PIN deines Sicherheitsschlüssels ein und berühre ihn danach.").arg(site.toHtmlEscaped()));
+        master_password = new QLineEdit(dialog);
+        master_password->setEchoMode(QLineEdit::Password);
+        master_password->setAccessibleName(QStringLiteral("PIN"));
+        master_password->setPlaceholderText(QStringLiteral("PIN"));
+        layout->addWidget(master_password);
+        if (request.retry) {
+            auto* hint = new QLabel(QStringLiteral("Die PIN war nicht richtig. Versuche es noch einmal; nach mehreren Fehlversuchen sperrt sich der Schlüssel."), dialog);
+            hint->setWordWrap(true);
+            hint->setStyleSheet(QStringLiteral("color: palette(link);"));
+            layout->addWidget(hint);
+        }
+        buttons->addButton(QStringLiteral("Abbrechen"), QDialogButtonBox::RejectRole);
+        buttons->addButton(QStringLiteral("Weiter"), QDialogButtonBox::AcceptRole)->setDefault(true);
+        break;
+    }
     case WebView::PasswordPromptKind::Choose:
         VERIFY_NOT_REACHED();
     }

@@ -215,6 +215,7 @@ private:
     bool is_origin_of_displayed_site(StringView origin) const;
     // Asks for the master password if the passkeys and passwords are locked.
     void with_unlocked_secrets(Function<void(bool unlocked)>, bool retry = false);
+    void ask_security_key(u64 request_id, String rp_id, Optional<String> appid, ByteBuffer client_data_json, u8 user_verification, Vector<ByteBuffer> credential_ids, Web::HTML::CrossProcessId document_id, Optional<String> pin = {}, bool pin_retry = false);
     void did_open_dialog(Web::PendingDialog, Utf16String const& message);
     void maybe_record_history_visit_for_current_load(URL::URL const&, Optional<String> title, StringView reason);
 
@@ -348,7 +349,7 @@ private:
     virtual void descendant_unload_task_complete(Web::HTML::CrossProcessId unload_id, Web::HTML::CrossProcessId navigable_id) override;
     virtual void request_navigable_document_abort(Web::HTML::CrossProcessId navigable_id) override;
     virtual void did_keep_document_for_back_forward(Web::HTML::CrossProcessId document_id) override;
-    virtual void request_webauthn_ceremony(u64 request_id, bool is_create, String rp_id, String rp_name, ByteBuffer user_id, String user_name, String user_display_name, ByteBuffer challenge, u8 user_verification, Vector<ByteBuffer> credential_ids) override;
+    virtual void request_webauthn_ceremony(u64 request_id, bool is_create, String rp_id, String rp_name, ByteBuffer user_id, String user_name, String user_display_name, ByteBuffer challenge, u8 user_verification, Vector<ByteBuffer> credential_ids, Optional<String> appid) override;
     virtual void did_evict_document_from_back_forward_cache(Web::HTML::CrossProcessId document_id) override;
     virtual void request_navigable_document_unfullscreen(Web::HTML::CrossProcessId navigable_id) override;
     virtual void request_navigable_container_fullscreen(Web::HTML::CrossProcessId navigable_id, Web::HTML::CrossProcessId requesting_navigable_id, Web::Fullscreen::RequestType request_type) override;

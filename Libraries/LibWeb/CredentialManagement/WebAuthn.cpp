@@ -32,6 +32,8 @@ struct WebAuthnOptionsAbi {
     u32 timeout_ms;
     ReadonlyBytes credential_ids;
     u8 user_verification;
+    ReadonlyBytes appid;
+    bool has_appid;
 };
 
 struct WebAuthnResultAbi {
@@ -44,6 +46,8 @@ struct WebAuthnResultAbi {
     ReadonlyBytes signature;
     ReadonlyBytes user_handle;
     bool has_user_handle;
+    bool cross_platform;
+    bool appid_used;
 };
 
 }
@@ -65,6 +69,8 @@ static void complete(GC::Cell& request, StringView error, Page::WebAuthnCeremony
         .signature = result.signature,
         .user_handle = result.user_handle.has_value() ? result.user_handle->bytes() : ReadonlyBytes {},
         .has_user_handle = result.user_handle.has_value(),
+        .cross_platform = (result.flags & Page::WebAuthnCeremonyFlags::CrossPlatform) != 0,
+        .appid_used = (result.flags & Page::WebAuthnCeremonyFlags::AppIdUsed) != 0,
     };
     web_rust_webauthn_complete(JS::HostABI::vm_to_abi(JS::VM::the()), &request, abi);
 }
@@ -143,6 +149,7 @@ void web_webauthn_run_ceremony(HTML::Window* window, GC::Cell* request, WebAuthn
         .challenge = MUST(ByteBuffer::copy(options.challenge)),
         .user_verification = min<u8>(options.user_verification, 2),
         .credential_ids = unpack_credential_ids(options.credential_ids),
+        .appid = options.has_appid ? MUST(String::from_utf8(StringView { options.appid })) : Optional<String> {},
     };
 
     document.page().request_webauthn_ceremony(move(ceremony), GC::create_function(GC::Heap::the(), GC::captures(GC::Ref { *request }), [](auto& request, Page::WebAuthnCeremonyResult const& result) {

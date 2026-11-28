@@ -40,6 +40,8 @@ enum class PasswordPromptKind : u8 {
     Update,
     Choose,
     Unlock,
+    // The PIN of a security key, which the site wants the user verified with.
+    SecurityKeyPin,
 };
 
 struct PasswordPromptRequest {

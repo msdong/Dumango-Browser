@@ -410,6 +410,13 @@ public:
         // https://w3c.github.io/webauthn/#enumdef-userverificationrequirement: 0 discouraged, 1 preferred, 2 required.
         u8 user_verification { 1 };
         Vector<ByteBuffer> credential_ids;
+        // https://w3c.github.io/webauthn/#sctn-appid-extension
+        Optional<String> appid;
+    };
+    // How the browser process completed a ceremony, beside its result.
+    enum WebAuthnCeremonyFlags : u8 {
+        CrossPlatform = 1 << 0,
+        AppIdUsed = 1 << 1,
     };
     struct WebAuthnCeremonyResult {
         // The name of the DOMException to reject with, or empty on success.
@@ -422,6 +429,7 @@ public:
         ByteBuffer public_key;
         ByteBuffer signature;
         Optional<ByteBuffer> user_handle;
+        u8 flags { 0 };
     };
     using WebAuthnCeremonyCallback = GC::Ref<GC::Function<void(WebAuthnCeremonyResult const&)>>;
     void request_webauthn_ceremony(WebAuthnCeremony, WebAuthnCeremonyCallback);

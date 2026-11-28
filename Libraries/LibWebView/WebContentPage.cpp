@@ -19,6 +19,7 @@
 #include <LibWebCommon/Page/InputEvent.h>
 #include <LibWebCommon/SecureContexts/AbstractOperations.h>
 #include <LibWebCommon/WebDriver/Error.h>
+#include <LibURL/Parser.h>
 #include <LibWebView/Application.h>
 #include <LibWebView/BlobURLStore.h>
 #include <LibWebView/BrowsingSession.h>
@@ -45,6 +46,7 @@
 #include <LibWebView/ViewImplementation.h>
 #include <LibWebView/WebContentClient.h>
 #include <LibWebView/PasskeyStore.h>
+#include <LibWebView/SecurityKey.h>
 #include <LibWebView/WebContentPage.h>
 #include <LibWebView/WebContentTestClient.h>
 #include <LibWebView/WebDriverBiDi.h>
@@ -2475,15 +2477,32 @@ Optional<CanonicalDocument&> WebContentPage::hosted_top_level_document() const
     return document;
 }
 
+// https://w3c.github.io/webauthn/#sctn-appid-extension
+// https://fidoalliance.org/specs/fido-v2.0-id-20180227/fido-appid-and-facets-v2.0-id-20180227.html#determining-if-a-caller-s-facetid-is-authorized-for-an-appid
+// NB: The AppID must be of the caller's own site. Google's sign-in names the one of its security keys on gstatic.com,
+//     which browsers allow its own sites, as the facet list there does.
+static bool is_allowed_appid(StringView appid, URL::Origin const& origin)
+{
+    auto url = URL::Parser::basic_parse(appid);
+    if (!url.has_value() || url->scheme() != "https"sv || !url->host().has_value() || origin.is_opaque())
+        return false;
+    auto caller_domain = origin.host().registrable_domain();
+    if (!caller_domain.has_value())
+        return false;
+    if (url->host()->registrable_domain() == caller_domain)
+        return true;
+    return appid == "https://www.gstatic.com/securitykey/origins.json"sv && caller_domain == "google.com"sv;
+}
+
 // https://w3c.github.io/webauthn/#sctn-op-make-cred
 // https://w3c.github.io/webauthn/#sctn-op-get-assertion
 // NB: The browser's own authenticator, which asks the user through the view before it creates or uses a passkey. The
 //     page only names the relying party and sends the challenge: the origin is the one of the document the browser put
 //     in this page, and the client data that the passkey signs for is written here.
-void WebContentPage::request_webauthn_ceremony(u64 request_id, bool is_create, String rp_id, String rp_name, ByteBuffer user_id, String user_name, String user_display_name, ByteBuffer challenge, u8 user_verification, Vector<ByteBuffer> credential_ids)
+void WebContentPage::request_webauthn_ceremony(u64 request_id, bool is_create, String rp_id, String rp_name, ByteBuffer user_id, String user_name, String user_display_name, ByteBuffer challenge, u8 user_verification, Vector<ByteBuffer> credential_ids, Optional<String> appid)
 {
     auto fail = [this, request_id](StringView error) {
-        async_did_complete_webauthn_ceremony(request_id, MUST(String::from_utf8(error)), {}, {}, {}, {}, {}, {}, {});
+        async_did_complete_webauthn_ceremony(request_id, MUST(String::from_utf8(error)), {}, {}, {}, {}, {}, {}, {}, 0);
     };
 
     if (!displays_tab() || !view().on_request_passkey_prompt) {
@@ -2550,6 +2569,15 @@ void WebContentPage::request_webauthn_ceremony(u64 request_id, bool is_create, S
     } else {
         auto passkeys = store.passkeys_for(rp_id, credential_ids);
         if (passkeys.is_empty()) {
+            // A passkey the browser does not keep itself may be on a security key the user plugs in, such as a YubiKey.
+            if (SecurityKey::is_available()) {
+                if (appid.has_value() && !is_allowed_appid(*appid, origin)) {
+                    fail("SecurityError"sv);
+                    return;
+                }
+                ask_security_key(request_id, move(rp_id), move(appid), move(client_data_json), user_verification, move(credential_ids), document->id());
+                return;
+            }
             fail("NotAllowedError"sv);
             return;
         }
@@ -2565,12 +2593,12 @@ void WebContentPage::request_webauthn_ceremony(u64 request_id, bool is_create, S
 
     NonnullRefPtr page = *this;
     if (Application::the().secrets_are_locked()) {
-        with_unlocked_secrets([page, request_id, is_create, rp_id = move(rp_id), rp_name = move(rp_name), user_id = move(user_id), user_name = move(user_name), user_display_name = move(user_display_name), challenge = move(challenge), user_verification, credential_ids = move(credential_ids)](bool unlocked) mutable {
+        with_unlocked_secrets([page, request_id, is_create, rp_id = move(rp_id), rp_name = move(rp_name), user_id = move(user_id), user_name = move(user_name), user_display_name = move(user_display_name), challenge = move(challenge), user_verification, credential_ids = move(credential_ids), appid = move(appid)](bool unlocked) mutable {
             if (!unlocked) {
-                page->async_did_complete_webauthn_ceremony(request_id, "NotAllowedError"_string, {}, {}, {}, {}, {}, {}, {});
+                page->async_did_complete_webauthn_ceremony(request_id, "NotAllowedError"_string, {}, {}, {}, {}, {}, {}, {}, 0);
                 return;
             }
-            page->request_webauthn_ceremony(request_id, is_create, move(rp_id), move(rp_name), move(user_id), move(user_name), move(user_display_name), move(challenge), user_verification, move(credential_ids));
+            page->request_webauthn_ceremony(request_id, is_create, move(rp_id), move(rp_name), move(user_id), move(user_name), move(user_display_name), move(challenge), user_verification, move(credential_ids), move(appid));
         });
         return;
     }
@@ -2579,7 +2607,7 @@ void WebContentPage::request_webauthn_ceremony(u64 request_id, bool is_create, S
     auto document_id = document->id();
     view().on_request_passkey_prompt(prompt, [page, request_id, is_create, rp_id, user_id = move(user_id), user_name, user_display_name, client_data_json = move(client_data_json), user_verification, credential_ids = move(credential_ids), document_id](Optional<u32> choice, bool user_verified) mutable {
         auto refuse = [&] {
-            page->async_did_complete_webauthn_ceremony(request_id, "NotAllowedError"_string, {}, {}, {}, {}, {}, {}, {});
+            page->async_did_complete_webauthn_ceremony(request_id, "NotAllowedError"_string, {}, {}, {}, {}, {}, {}, {}, 0);
         };
         if (!choice.has_value() || (!is_create && *choice >= credential_ids.size())) {
             refuse();
@@ -2607,7 +2635,7 @@ void WebContentPage::request_webauthn_ceremony(u64 request_id, bool is_create, S
                 refuse();
                 return;
             }
-            page->async_did_complete_webauthn_ceremony(request_id, {}, registration.value().credential_id, client_data_json, registration.value().authenticator_data, registration.value().attestation_object, registration.value().public_key_spki, {}, {});
+            page->async_did_complete_webauthn_ceremony(request_id, {}, registration.value().credential_id, client_data_json, registration.value().authenticator_data, registration.value().attestation_object, registration.value().public_key_spki, {}, {}, 0);
             return;
         }
 
@@ -2616,7 +2644,59 @@ void WebContentPage::request_webauthn_ceremony(u64 request_id, bool is_create, S
             refuse();
             return;
         }
-        page->async_did_complete_webauthn_ceremony(request_id, {}, assertion.value().credential_id, client_data_json, assertion.value().authenticator_data, {}, {}, assertion.value().signature, assertion.value().user_handle);
+        page->async_did_complete_webauthn_ceremony(request_id, {}, assertion.value().credential_id, client_data_json, assertion.value().authenticator_data, {}, {}, assertion.value().signature, assertion.value().user_handle, 0);
+    });
+}
+
+void WebContentPage::ask_security_key(u64 request_id, String rp_id, Optional<String> appid, ByteBuffer client_data_json, u8 user_verification, Vector<ByteBuffer> credential_ids, Web::HTML::CrossProcessId document_id, Optional<String> pin, bool pin_retry)
+{
+    SecurityKey::AssertionRequest request {
+        .rp_id = rp_id,
+        .appid = appid,
+        .client_data_hash = MUST(ByteBuffer::copy(::Crypto::Hash::digest(::Crypto::Hash::HashKind::SHA256, client_data_json.bytes()).bytes())),
+        .credential_ids = credential_ids,
+        .user_verification_required = user_verification == 2 || pin.has_value(),
+        .pin = pin,
+    };
+    (void)pin_retry;
+
+    NonnullRefPtr page = *this;
+    SecurityKey::get_assertion(move(request), [page, request_id, rp_id = move(rp_id), appid = move(appid), client_data_json = move(client_data_json), user_verification, credential_ids = move(credential_ids), document_id](SecurityKey::AssertionResult result) mutable {
+        auto refuse = [&] {
+            page->async_did_complete_webauthn_ceremony(request_id, "NotAllowedError"_string, {}, {}, {}, {}, {}, {}, {}, 0);
+        };
+        // The answer counts only for the document it was asked for.
+        auto document = page->hosted_top_level_document();
+        if (!page->is_open() || !document.has_value() || document->id() != document_id) {
+            refuse();
+            return;
+        }
+        if (auto const* error = result.get_pointer<SecurityKey::Error>()) {
+            // A key with a PIN asks for it when the site wants the user verified.
+            if ((*error == SecurityKey::Error::PinRequired || *error == SecurityKey::Error::PinInvalid) && page->displays_tab() && page->view().on_request_password_prompt) {
+                PasswordPromptRequest prompt;
+                prompt.kind = PasswordPromptKind::SecurityKeyPin;
+                prompt.site = rp_id;
+                prompt.retry = *error == SecurityKey::Error::PinInvalid;
+                page->view().on_request_password_prompt(prompt, [page, request_id, rp_id, appid, client_data_json, user_verification, credential_ids, document_id](PasswordPromptAnswer answer) mutable {
+                    if (!answer.choice.has_value() || answer.text.is_empty()) {
+                        page->async_did_complete_webauthn_ceremony(request_id, "NotAllowedError"_string, {}, {}, {}, {}, {}, {}, {}, 0);
+                        return;
+                    }
+                    page->ask_security_key(request_id, move(rp_id), move(appid), move(client_data_json), user_verification, move(credential_ids), document_id, move(answer.text), true);
+                });
+                return;
+            }
+            dbgln("WebContentPage: the security key gave no assertion ({})", to_underlying(*error));
+            refuse();
+            return;
+        }
+        auto& assertion = result.get<SecurityKey::Assertion>();
+        // NB: As Web::Page::WebAuthnCeremonyFlags has them: 1 for a cross-platform authenticator, 2 for the AppID used.
+        u8 flags = 1;
+        if (assertion.appid_used)
+            flags |= 2;
+        page->async_did_complete_webauthn_ceremony(request_id, {}, move(assertion.credential_id), move(client_data_json), move(assertion.authenticator_data), {}, {}, move(assertion.signature), move(assertion.user_handle), flags);
     });
 }
 

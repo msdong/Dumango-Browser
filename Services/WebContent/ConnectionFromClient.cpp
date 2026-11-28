@@ -835,7 +835,7 @@ void ConnectionFromClient::drop_document_from_back_forward_cache(Web::PageId pag
         page->page().drop_document_from_back_forward_cache(document_id);
 }
 
-void ConnectionFromClient::did_complete_webauthn_ceremony(Web::PageId page_id, u64 request_id, String error, ByteBuffer credential_id, ByteBuffer client_data_json, ByteBuffer authenticator_data, ByteBuffer attestation_object, ByteBuffer public_key, ByteBuffer signature, Optional<ByteBuffer> user_handle)
+void ConnectionFromClient::did_complete_webauthn_ceremony(Web::PageId page_id, u64 request_id, String error, ByteBuffer credential_id, ByteBuffer client_data_json, ByteBuffer authenticator_data, ByteBuffer attestation_object, ByteBuffer public_key, ByteBuffer signature, Optional<ByteBuffer> user_handle, u8 flags)
 {
     auto page = this->page(page_id);
     if (!page.has_value())
@@ -849,6 +849,7 @@ void ConnectionFromClient::did_complete_webauthn_ceremony(Web::PageId page_id, u
                                                                 .public_key = move(public_key),
                                                                 .signature = move(signature),
                                                                 .user_handle = move(user_handle),
+                                                                .flags = flags,
                                                             });
 }
 

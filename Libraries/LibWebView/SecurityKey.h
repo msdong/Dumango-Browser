@@ -1,0 +1,56 @@
+/*
+ * Copyright (c) 2026-present, the Dumango Browser developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
+#pragma once
+
+#include <AK/ByteBuffer.h>
+#include <AK/Function.h>
+#include <AK/Optional.h>
+#include <AK/String.h>
+#include <AK/Vector.h>
+#include <LibWebView/Export.h>
+
+// A security key, such as a YubiKey, that the user plugs in: the browser asks it for an assertion over USB with
+// libfido2, which speaks CTAP2 and, to older keys, U2F. The key itself asks the user to touch it.
+namespace WebView::SecurityKey {
+
+struct AssertionRequest {
+    String rp_id;
+    // https://w3c.github.io/webauthn/#sctn-appid-extension: the AppID a key registered with U2F knows the site by.
+    Optional<String> appid;
+    ByteBuffer client_data_hash;
+    Vector<ByteBuffer> credential_ids;
+    bool user_verification_required { false };
+    Optional<String> pin;
+};
+
+enum class Error : u8 {
+    Unavailable,
+    NoDevice,
+    NoCredential,
+    PinRequired,
+    PinInvalid,
+    TimedOut,
+    Failed,
+};
+
+struct Assertion {
+    ByteBuffer credential_id;
+    ByteBuffer authenticator_data;
+    ByteBuffer signature;
+    Optional<ByteBuffer> user_handle;
+    bool appid_used { false };
+};
+
+using AssertionResult = Variant<Assertion, Error>;
+
+// Whether the system can reach security keys at all.
+WEBVIEW_API bool is_available();
+
+// Asks a plugged-in key on a worker thread, and answers on the event loop it was asked from.
+WEBVIEW_API void get_assertion(AssertionRequest, Function<void(AssertionResult)>);
+
+}

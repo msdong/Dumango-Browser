@@ -141,7 +141,7 @@ endpoint WebContentServer routed by Web::PageId page_id
     continue_child_navigable_destruction(Web::PageId page_id, Web::HTML::CrossProcessId navigable_id) =|
     abort_navigable_document(Web::PageId page_id, Web::HTML::CrossProcessId navigable_id) =|
     drop_document_from_back_forward_cache(Web::PageId page_id, Web::HTML::CrossProcessId document_id) =|
-    did_complete_webauthn_ceremony(Web::PageId page_id, u64 request_id, String error, ByteBuffer credential_id, ByteBuffer client_data_json, ByteBuffer authenticator_data, ByteBuffer attestation_object, ByteBuffer public_key, ByteBuffer signature, Optional<ByteBuffer> user_handle) =|
+    did_complete_webauthn_ceremony(Web::PageId page_id, u64 request_id, String error, ByteBuffer credential_id, ByteBuffer client_data_json, ByteBuffer authenticator_data, ByteBuffer attestation_object, ByteBuffer public_key, ByteBuffer signature, Optional<ByteBuffer> user_handle, u8 flags) =|
     unfullscreen_navigable_document(Web::PageId page_id, Web::HTML::CrossProcessId navigable_id) =|
     fullscreen_navigable_container(Web::PageId page_id, Web::HTML::CrossProcessId navigable_id, Web::HTML::CrossProcessId requesting_navigable_id, Web::Fullscreen::RequestType request_type) =|
     container_fullscreen_complete(Web::PageId page_id, Web::HTML::CrossProcessId navigable_id) =|

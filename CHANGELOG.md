@@ -5,6 +5,14 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Sign in with a security key such as a YubiKey
+- A site that asks for a passkey the browser does not keep itself, such as Google's sign-in with a security key, now
+  gets it from a security key the user plugs in: the browser asks the key over USB with the system's libfido2 (CTAP2,
+  and U2F for older keys), and the key waits up to a minute for the user to touch it. A key with a PIN asks for it
+  when the site wants the user verified. Keys registered with U2F are found by their AppID, which a site may name only
+  for itself; Google's sites may name the one of their security keys on gstatic.com. The answer counts only for the
+  page it was asked for. On Windows, security keys follow with the system's own WebAuthn. Version 2026.48.46.
+
 ### Link to get a Google Safe Browsing key
 - Einstellungen → Datenschutz und Sicherheit → "Zusätzlich Google Safe Browsing" has a link "API-Schlüssel besorgen"
   that opens the Safe Browsing API in the Google Cloud Console in a new tab, with a short hint on how to create the
@@ -336,7 +344,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.45-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.46-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

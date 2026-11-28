@@ -71,6 +71,7 @@ set(SOURCES
     PasskeyStore.cpp
     BankingSites.cpp
     NewTabServices.cpp
+    SecurityKey.cpp
     ProfileManager.cpp
     PasswordStore.cpp
     Profile.cpp
