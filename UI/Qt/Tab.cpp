@@ -924,8 +924,9 @@ void Tab::initialize(Optional<u64> hub_view_id)
     };
 
     view().on_fullscreen_window = [this]() {
-        // NB: Only the tab on display goes full screen. A request from another tab came after the user moved on.
-        if (m_window->current_tab() != this) {
+        // NB: Only the tab on display goes full screen. A request from another tab came after the user moved on. A page
+        //     in the banking window never does, so its address and frame always stay in sight.
+        if (m_window->current_tab() != this || Application::is_banking_window()) {
             view().deny_fullscreen_window();
             return;
         }

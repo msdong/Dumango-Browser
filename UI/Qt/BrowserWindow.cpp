@@ -2419,8 +2419,8 @@ void BrowserWindow::update_window_border()
     // The rectangular contents must fit inside the inner edge of the rounded outline. Child widgets paint after us,
     // and native page surfaces on Wayland are not clipped by the window mask.
     auto contents_inset = draw_border ? qCeil(WINDOW_CORNER_RADIUS - ((WINDOW_CORNER_RADIUS - 1) / AK::sqrt(2.0))) : 0;
-    // The banking window keeps its green frame visible, maximized too; only full screen leaves it out.
-    if (Application::is_banking_window() && !isFullScreen())
+    // The banking window keeps its green frame visible, maximized and in full screen too.
+    if (Application::is_banking_window())
         contents_inset = max(contents_inset, ChromeStyle::BANKING_FRAME_WIDTH);
     setContentsMargins(contents_inset, contents_inset, contents_inset, contents_inset);
 
@@ -2440,7 +2440,7 @@ void BrowserWindow::paintEvent(QPaintEvent* event)
     QMainWindow::paintEvent(event);
 
     QPainter painter(this);
-    auto is_banking = Application::is_banking_window() && !isFullScreen();
+    auto is_banking = Application::is_banking_window();
     if (!should_draw_window_border()) {
 #if !defined(AK_OS_MACOS)
         painter.fillRect(rect(), palette().window());

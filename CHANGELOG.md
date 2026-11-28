@@ -5,6 +5,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### The banking window always shows where the user is
+- A page in the banking window cannot go full screen, so the address bar, the badge and the green frame stay in
+  sight; the frame stays when the user puts the window in full screen too. The address bar shows the whole host as
+  clearly as the domain there. Version 2026.48.28.
+
 ### A banking window that forgets and refuses more
 - The banking window forgets its session cookies and web storage once it closes, keeps no disk cache and no history,
   and restores no session.
@@ -219,7 +224,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.27-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.28-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

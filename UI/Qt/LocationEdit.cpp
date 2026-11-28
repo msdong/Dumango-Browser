@@ -1654,7 +1654,13 @@ void LocationEdit::highlight_location()
             if (remainder == "/"sv || m_shows_host_only)
                 remainder = {};
 
-            append_attributes(scheme_and_subdomain, url_parts->effective_tld_plus_one, remainder);
+            // NB: The banking window shows the whole host as clearly as the domain, as a bank's subdomain matters there.
+            if (Application::is_banking_window()) {
+                auto whole_host = ByteString::formatted("{}{}", scheme_and_subdomain, url_parts->effective_tld_plus_one);
+                append_attributes({}, whole_host, remainder);
+            } else {
+                append_attributes(scheme_and_subdomain, url_parts->effective_tld_plus_one, remainder);
+            }
         }
     } else if (auto url_parts = WebView::break_url_into_parts(url); url_parts.has_value()) {
         append_attributes(url_parts->scheme_and_subdomain, url_parts->effective_tld_plus_one, url_parts->remainder);
