@@ -33,6 +33,10 @@ public:
     virtual bool eventFilter(QObject*, QEvent*) override;
 };
 
+// A line of a tooltip that starts with this invisible character is drawn in the accent color, such as the memory a tab
+// takes in its preview.
+static constexpr char16_t TOOLTIP_ACCENT_LINE_MARKER = u'\u2063';
+
 struct ToolTipContent {
     QString text;
     QRect rect;

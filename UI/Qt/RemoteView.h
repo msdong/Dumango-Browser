@@ -372,6 +372,9 @@ public:
     Function<void()> on_load_from_user_input;
     decltype(Hub::View::on_ready_to_paint) on_ready_to_paint;
     decltype(Hub::View::on_performance_stats) on_performance_stats;
+    // The memory of the tab's processes, asked for with request_memory_usage().
+    Function<void(Optional<u64>)> on_memory_usage;
+    void request_memory_usage();
     decltype(Hub::View::on_compositor_layers_change) on_compositor_layers_change;
     Function<void(Web::HTML::ActivateTab, Web::HTML::WebViewHints, u64 view_id)> on_open_new_view;
     decltype(Hub::View::on_activate_tab) on_activate_tab;

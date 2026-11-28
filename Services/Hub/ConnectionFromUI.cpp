@@ -1477,6 +1477,23 @@ void ConnectionFromUI::view_date_picker_closed(u64 view_id, Optional<Utf16String
     }
 }
 
+// The memory of the processes that render the tab, for its preview. A process that several tabs share counts in full
+// for each of them.
+void ConnectionFromUI::view_request_memory_usage(u64 view_id)
+{
+    Optional<u64> bytes;
+    WebView::Application::process_manager().for_each_process([&](WebView::Process& process) {
+        if (process.type() != WebView::ProcessType::WebContent)
+            return;
+        auto client = process.client<WebView::WebContentClient>();
+        if (!client || !client->performance_owners().contains_slow(view_id))
+            return;
+        if (auto usage = WebView::Application::process_manager().resource_usage(process.pid()); usage.has_value())
+            bytes = bytes.value_or(0) + usage->attributed_memory_bytes;
+    });
+    async_view_memory_usage(view_id, bytes);
+}
+
 void ConnectionFromUI::view_select_dropdown_closed(u64 view_id, Optional<u32> selected_item_id)
 {
     if (auto* view = find_view(view_id)) {

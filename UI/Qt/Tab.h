@@ -148,6 +148,8 @@ public:
 
     LocationEdit& location_edit() { return *m_location_edit; }
     WebView::TabPerformanceStats const& performance_stats() const { return m_performance_stats; }
+    // The memory of the processes that render the tab, as last asked for.
+    Optional<u64> memory_usage() const { return m_memory_usage; }
     Optional<Compositing::CompositorLayersDescription> const& compositor_layers() const { return m_compositor_layers; }
 
     void set_window(BrowserWindow&);
@@ -195,6 +197,7 @@ signals:
     void microphone_in_use_changed();
     void loading_changed();
     void performance_stats_changed();
+    void memory_usage_changed();
     void loaded();
 
 private:
@@ -277,6 +280,7 @@ private:
 
     QAction* m_pin_tab_action { nullptr };
     WebView::TabPerformanceStats m_performance_stats;
+    Optional<u64> m_memory_usage;
     Optional<Compositing::CompositorLayersDescription> m_compositor_layers;
 
     JavaScriptDialog* m_javascript_dialog { nullptr };

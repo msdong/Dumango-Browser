@@ -13,6 +13,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - Saved passwords come from the CSV file every browser exports them to; the page says where each browser offers that,
   and to delete the file afterwards. Sign-ins the browser has saved already stay as they are.
 
+### Tab preview with memory
+- Hovering over a tab shows its title in full, its site and, in the accent color, the memory of the processes that
+  render it ("Speicher: 142 MB"), asked for each time the preview opens. Windows gets its own process statistics
+  for this (private memory and CPU time), as Linux and macOS have them.
+
 ### Passwords and passkeys in the settings
 - They have a section of their own in the settings, "Passwörter und Passkeys": the sign-ins with search, which can be
   shown, copied, edited in place (the account's name and the password) and deleted, the master password and the

@@ -92,6 +92,8 @@ public:
     void set_available_width(int width);
 
     Optional<ToolTipContent> tooltip_at(QPoint) const;
+    Optional<ToolTipContent> tooltip_at_without_request(QPoint) const;
+    void request_memory_usage_for_tooltip(Tab&, int index) const;
 
     TabWidget* tab_widget() const { return m_tab_widget; }
     TabLayout tab_layout() const { return m_tab_layout; }
@@ -291,6 +293,7 @@ private:
     QVariantAnimation* m_selection_animation { nullptr };
 
     Optional<int> m_drop_slot;
+    mutable bool m_requests_memory_usage { true };
     DropPreview m_drop_preview_start;
     DropPreview m_drop_preview_target;
     qreal m_drop_preview_progress { 1.0 };

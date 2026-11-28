@@ -62,6 +62,7 @@
 #include <QLabel>
 #include <QLayoutItem>
 #include <QLinearGradient>
+#include <QLocale>
 #include <QMenu>
 #include <QMimeData>
 #include <QMouseEvent>
@@ -1135,6 +1136,35 @@ bool TabBar::event(QEvent* event)
     return QTabBar::event(event);
 }
 
+// Megabytes as German writes them, such as 142 MB or 1,2 GB.
+static QString memory_text(u64 bytes)
+{
+    QLocale locale(QLocale::German);
+    if (bytes >= 1'000'000'000)
+        return QStringLiteral("%1 GB").arg(locale.toString(bytes / 1'000'000'000.0, 'f', 1));
+    return QStringLiteral("%1 MB").arg(locale.toString(bytes / 1'000'000.0, 'f', bytes >= 100'000'000 ? 0 : 1));
+}
+
+void TabBar::request_memory_usage_for_tooltip(Tab& tab, int index) const
+{
+    // NB: The preview is shown again with the memory once it comes, if the mouse is still on the tab.
+    QObject::connect(&tab, &Tab::memory_usage_changed, this, [this, tab = QPointer { &tab }, index] {
+        if (!tab || !isVisible() || tab_index_at(mapFromGlobal(QCursor::pos())) != index)
+            return;
+        if (auto content = tooltip_at_without_request(mapFromGlobal(QCursor::pos())); content.has_value())
+            show_tooltip(QCursor::pos(), content->text, const_cast<TabBar&>(*this), content->rect);
+    }, Qt::SingleShotConnection);
+    tab.view().request_memory_usage();
+}
+
+Optional<ToolTipContent> TabBar::tooltip_at_without_request(QPoint position) const
+{
+    m_requests_memory_usage = false;
+    auto content = tooltip_at(position);
+    m_requests_memory_usage = true;
+    return content;
+}
+
 Optional<ToolTipContent> TabBar::tooltip_at(QPoint position) const
 {
     // A tab group's chip tells the group's name, how many tabs it holds, and what a click does.
@@ -1157,12 +1187,17 @@ Optional<ToolTipContent> TabBar::tooltip_at(QPoint position) const
 
     auto* tab = m_tab_widget ? m_tab_widget->tab(hovered_tab) : nullptr;
 
-    // A title too long for its tab shows in full, with the site, in a tooltip.
-    if (tab && m_tabs_with_cut_titles.contains(tab)) {
+    // The preview of a tab shows its title in full, its site, and the memory its processes take, which is asked for
+    // afresh each time and filled in once it is known.
+    if (tab) {
         auto text = tabText(hovered_tab);
         // A URL without a host (about:blank, e.g.) has no site to show.
         if (auto url = tab->url(); url.host().has_value() && !url.serialized_host().is_empty())
             text = qformatted("{}\n{}", ak_string_from_qstring(text), url.serialized_host());
+        if (auto memory = tab->memory_usage(); memory.has_value())
+            text = QStringLiteral("%1\n%2Speicher: %3").arg(text, QChar(TOOLTIP_ACCENT_LINE_MARKER), memory_text(*memory));
+        if (m_requests_memory_usage)
+            request_memory_usage_for_tooltip(*tab, hovered_tab);
         return ToolTipContent { .text = AK::move(text), .rect = visual_tab_rect(hovered_tab) };
     }
 

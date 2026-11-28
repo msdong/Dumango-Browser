@@ -853,4 +853,10 @@ void RemoteView::finish_external_url()
     });
 }
 
+void RemoteView::request_memory_usage()
+{
+    if (auto* hub = HubConnection::the_if_connected())
+        hub->async_view_request_memory_usage(view_id());
+}
+
 }

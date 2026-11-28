@@ -224,6 +224,16 @@ private:
         m_layout.setFont(font());
         m_layout.setText(text);
         m_layout.setTextOption(option);
+        QList<QTextLayout::FormatRange> formats;
+        if (auto marker = text.indexOf(QChar(TOOLTIP_ACCENT_LINE_MARKER)); marker >= 0) {
+            QTextLayout::FormatRange accent;
+            accent.start = static_cast<int>(marker);
+            accent.length = static_cast<int>(text.length() - marker);
+            accent.format.setForeground(Theme::accent());
+            accent.format.setFontWeight(QFont::DemiBold);
+            formats.append(accent);
+        }
+        m_layout.setFormats(formats);
         m_layout.setCacheEnabled(true);
 
         qreal height = 0;
