@@ -102,6 +102,9 @@ public:
     Function<void(Vector<URL::URL> const&)> on_new_tab;
     Function<void(Vector<URL::URL> const&)> on_new_window;
     static WebView::Settings& settings() { return *s_the->m_settings; }
+    // The settings file of the banking profile beside this one, which holds the user's banks; a profile outside the
+    // installation's profiles, such as a temporary one, has none.
+    Optional<ByteString> banking_settings_path() const;
     static Bookmarks& bookmarks() { return *s_the->m_bookmarks; }
     static BookmarkStore& bookmark_store() { return *s_the->m_bookmark_store; }
 
@@ -371,6 +374,7 @@ private:
     OwnPtr<WebView::MicrophoneAuthorizer> m_microphone_authorizer;
     OwnPtr<WebView::DefaultBrowser> m_default_browser;
     OwnPtr<WebView::Settings> m_settings;
+    ByteString m_profile_config_directory;
 #if defined(LADYBIRD_HAS_SPARKLE)
     OwnPtr<SoftwareUpdater> m_software_updater;
 #endif

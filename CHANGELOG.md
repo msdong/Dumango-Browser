@@ -5,6 +5,15 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### A normal window points to the banking window
+- On the site of a well-known bank, savings bank, broker or payment service, or of a bank the user saved in the
+  banking window, a normal tab shows a bar that offers to open the page in the sealed-off banking window; the tab then
+  closes. The list ships with the browser and the check runs on this device only: a look-alike domain never counts.
+  "Nicht mehr für diese Seite fragen" remembers the site, and Einstellungen → Datenschutz und Sicherheit turns the
+  hint off. Not on Windows, which has no banking window yet.
+- Restoring the tabs after a crash, and the update notice, no longer crash the browser on their German text.
+  Version 2026.48.41.
+
 ### Time zone in the settings
 - Einstellungen → Allgemein → Region picks the time zone websites and the browser's own pages show times in. It is
   Europe/Berlin unless the user picks another one or the system's own; it applies to tabs opened afterwards. An
@@ -301,7 +310,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.40-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.41-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

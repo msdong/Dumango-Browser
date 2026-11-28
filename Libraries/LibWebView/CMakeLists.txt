@@ -69,6 +69,7 @@ set(SOURCES
     TabPerformanceMonitor.cpp
     ProcessMonitor.cpp
     PasskeyStore.cpp
+    BankingSites.cpp
     ProfileManager.cpp
     PasswordStore.cpp
     Profile.cpp

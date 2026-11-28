@@ -121,6 +121,8 @@ static constexpr auto DNS_SETTINGS_KEY = "dnsSettings"sv;
 static constexpr auto CONFIG_VARIABLES_KEY = "configVariables"sv;
 static constexpr auto APPLIED_MIGRATIONS_KEY = "appliedMigrations"sv;
 static constexpr auto BANKING_SITES_KEY = "bankingSites"sv;
+static constexpr auto BANKING_WINDOW_HINT_KEY = "bankingWindowHint"sv;
+static constexpr auto BANKING_WINDOW_HINT_DISMISSED_KEY = "bankingWindowHintDismissed"sv;
 static constexpr auto NEW_TAB_FAVORITES_KEY = "newTabFavorites"sv;
 static constexpr auto BLOCKED_REQUESTS_TOTAL_KEY = "blockedRequestsTotal"sv;
 // Version 2026.48.10 loads sites over HTTPS by default. A profile that had it off, as every profile did before, has it
@@ -674,6 +676,13 @@ void Settings::load_from_json(JsonValue const& json_value)
                 m_banking_sites.append(site.as_string());
         });
     }
+    m_banking_window_hint = json.get_bool(BANKING_WINDOW_HINT_KEY).value_or(true);
+    if (auto domains = json.get_array(BANKING_WINDOW_HINT_DISMISSED_KEY); domains.has_value()) {
+        domains->for_each([&](JsonValue const& domain) {
+            if (domain.is_string() && !m_banking_window_hint_dismissed.contains_slow(domain.as_string()))
+                m_banking_window_hint_dismissed.append(domain.as_string());
+        });
+    }
 
     if (auto migrations = json.get_array(APPLIED_MIGRATIONS_KEY); migrations.has_value()) {
         migrations->for_each([&](JsonValue const& migration) {
@@ -1134,6 +1143,11 @@ JsonValue Settings::serialize_json() const
     for (auto const& site : m_banking_sites)
         banking_sites.must_append(site);
     settings.set(BANKING_SITES_KEY, move(banking_sites));
+    settings.set(BANKING_WINDOW_HINT_KEY, m_banking_window_hint);
+    JsonArray banking_window_hint_dismissed;
+    for (auto const& domain : m_banking_window_hint_dismissed)
+        banking_window_hint_dismissed.must_append(domain);
+    settings.set(BANKING_WINDOW_HINT_DISMISSED_KEY, move(banking_window_hint_dismissed));
 
     JsonArray applied_migrations;
     for (auto const& migration : m_applied_migrations)
@@ -1269,6 +1283,23 @@ void Settings::add_banking_site(String site)
     if (site.is_empty() || m_banking_sites.contains_slow(site))
         return;
     m_banking_sites.append(move(site));
+    persist_settings();
+}
+
+void Settings::set_banking_window_hint(bool enabled)
+{
+    m_banking_window_hint = enabled;
+    // Turning the hint on again asks on every bank once more.
+    if (enabled)
+        m_banking_window_hint_dismissed.clear();
+    persist_settings();
+}
+
+void Settings::dismiss_banking_window_hint(String domain)
+{
+    if (domain.is_empty() || m_banking_window_hint_dismissed.contains_slow(domain))
+        return;
+    m_banking_window_hint_dismissed.append(move(domain));
     persist_settings();
 }
 

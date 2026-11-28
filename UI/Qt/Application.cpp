@@ -985,6 +985,7 @@ ErrorOr<void> Application::connect_to_hub(Main::Arguments const& arguments)
     create_session_store(state.data_directory, state.persists_sessions);
     create_history_store(state.data_directory, state.uses_sql_database);
     m_bookmark_store = make<BookmarkStore>(BookmarkStore::create(LexicalPath::join(state.config_directory, "Bookmarks.json"sv).string(), *m_favicon_store));
+    m_profile_config_directory = state.config_directory;
 
     m_browser_options.disable_sandbox = state.sandbox_is_disabled ? WebView::DisableSandbox::Yes : WebView::DisableSandbox::No;
     WebView::CrashReport::set_sandbox_is_disabled(m_browser_options.disable_sandbox);
@@ -1325,6 +1326,7 @@ void Application::create_platform_actions()
     create_session_store(WebView::Application::profile().paths().data, hub.persists_sessions());
     create_history_store(WebView::Application::profile().paths().data, WebView::Application::browser_options().disable_sql_database == WebView::DisableSQLDatabase::No);
     m_bookmark_store = make<BookmarkStore>(BookmarkStore::create(LexicalPath::join(WebView::Application::profile().paths().config, "Bookmarks.json"sv).string(), *m_favicon_store));
+    m_profile_config_directory = WebView::Application::profile().paths().config;
 
     m_application_actions = make<ApplicationActions>(ApplicationActions::PageOptions {
         .user_agent = hub.user_agent_string(),
@@ -1818,7 +1820,7 @@ void Application::offer_to_restore_unexpectedly_closed_tabs(BrowserWindow& windo
         if (new_tab_page && window->tab_count() > 1)
             window->close_tab_without_keeping_it(window->tab_index(new_tab_page));
     };
-    auto question = tab_count == 1 ? QStringLiteral("Den zuletzt geöffneten Tab wiederherstellen?") : qformatted("Die {} zuletzt geöffneten Tabs wiederherstellen?", tab_count);
+    auto question = tab_count == 1 ? QStringLiteral("Den zuletzt geöffneten Tab wiederherstellen?") : QStringLiteral("Die %1 zuletzt geöffneten Tabs wiederherstellen?").arg(tab_count);
     Vector<PageCard::Button> buttons;
     buttons.append({ "Jetzt nicht", PageCard::ButtonRole::Secondary, {} });
     buttons.append({ "Tabs wiederherstellen", PageCard::ButtonRole::Primary, AK::move(restore_tabs) });
@@ -2636,7 +2638,7 @@ void Application::display_update_check_result(WebView::UpdateCheckResult::Kind k
                         } });
     }
 
-    window->show_page_card(BrowserWindow::PageCardSlot::Update, qformatted("Dumango Browser {} ist verfügbar", *version), text, move(buttons));
+    window->show_page_card(BrowserWindow::PageCardSlot::Update, QStringLiteral("Dumango Browser %1 ist verfügbar").arg(qstring_from_ak_string(*version)), text, move(buttons));
 }
 #endif
 
@@ -3272,6 +3274,17 @@ DEFINE_APP_MENU_GETTER(QAction, new_tab_action);
 DEFINE_APP_MENU_GETTER(QAction, new_window_action);
 DEFINE_APP_MENU_GETTER(QAction, new_private_window_action);
 DEFINE_APP_MENU_GETTER(QAction, open_banking_window_action);
+
+Optional<ByteString> Application::banking_settings_path() const
+{
+    if (m_profile_is_temporary || m_profile_config_directory.is_empty())
+        return {};
+    // NB: The profiles of the installation are the folders of one directory, named after them.
+    auto profiles = LexicalPath { m_profile_config_directory }.parent();
+    if (profiles.basename() != "Profiles"sv)
+        return {};
+    return profiles.append(WebView::BANKING_PROFILE_NAME).append("Settings.json"sv).string();
+}
 
 bool Application::is_banking_window()
 {

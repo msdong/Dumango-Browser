@@ -14,6 +14,7 @@
 #include <LibWakeLock/DisplaySleepInhibitor.h>
 #include <LibWebCommon/HTML/SelectedFile.h>
 #include <LibWebView/Application.h>
+#include <LibWebView/BankingSites.h>
 #include <LibWebView/MicrophoneAuthorizer.h>
 #include <LibWebView/PageTranslation.h>
 #include <LibWebView/URL.h>
@@ -1431,6 +1432,8 @@ void Tab::location_edit_return_pressed(String input, Optional<URL::URL> fallback
 // there. The user confirms a bank by its exact origin, or takes the page to a normal window.
 void Tab::update_banking_site_bar(URL::URL const& url)
 {
+    update_banking_window_hint_bar(url);
+
     auto is_web_page = url.scheme().is_one_of("http"sv, "https"sv);
     if (!Application::is_banking_window() || !is_web_page || Application::settings().is_banking_url(url)) {
         if (m_banking_site_bar) {
@@ -1465,6 +1468,67 @@ void Tab::update_banking_site_bar(URL::URL const& url)
     m_banking_site_bar->setProperty("origin", qstring_from_ak_string(origin));
     auto* tab_layout = static_cast<QBoxLayout*>(layout());
     tab_layout->insertWidget(tab_layout->indexOf(m_view), m_banking_site_bar);
+}
+
+// A normal window points the user to the banking window on the site of a bank, which the banking window keeps apart from
+// everything else the user does on the web.
+void Tab::update_banking_window_hint_bar(URL::URL const& url)
+{
+    // NB: The banking window needs the renderer sandbox, which Windows builds do not have yet.
+#if defined(Q_OS_WINDOWS)
+    (void)url;
+    return;
+#else
+    auto site = QString {};
+    if (url.host().has_value()) {
+        if (auto domain = url.host()->registrable_domain(); domain.has_value())
+            site = qstring_from_ak_string(*domain);
+        else
+            site = qstring_from_ak_string(MUST(String::from_utf8(url.serialized_host())));
+    }
+    if (Application::is_banking_window() || site.isEmpty() || site == m_banking_window_hint_closed_for || !WebView::suggests_banking_window_for(url, Application::settings(), Application::the().banking_settings_path())) {
+        remove_banking_window_hint_bar();
+        return;
+    }
+    if (m_banking_window_hint_bar && m_banking_window_hint_bar->property("site").toString() == site)
+        return;
+    remove_banking_window_hint_bar();
+
+    Vector<NotificationBar::Button> buttons;
+    buttons.append({ QStringLiteral("Im Banking-Fenster öffnen"), [this] {
+                        auto url = view().url();
+                        QProcess::startDetached(QCoreApplication::applicationFilePath(), { QStringLiteral("--profile"), qstring_from_ak_string(MUST(String::from_utf8(WebView::BANKING_PROFILE_NAME))), qstring_from_ak_string(url.serialize()) });
+                        // NB: The bar belongs to this tab, so the tab goes only once the click is over.
+                        QTimer::singleShot(0, this, [this] {
+                            if (m_window->tab_count() > 1)
+                                m_window->close_tab_without_keeping_it(m_window->tab_index(this));
+                            else
+                                view().load(Application::settings().new_tab_page_url());
+                        });
+                    } });
+    buttons.append({ QStringLiteral("Nicht mehr für diese Seite fragen"), [this, site] {
+                        Application::settings().dismiss_banking_window_hint(ak_string_from_qstring(site));
+                        remove_banking_window_hint_bar();
+                    } });
+    auto message = QStringLiteral("%1 ist eine Bank- oder Finanzseite. Sicherer geht es im abgeschotteten Banking-Fenster.").arg(site);
+    m_banking_window_hint_bar = new NotificationBar(*this, message, AK::move(buttons), [this, site] {
+        m_banking_window_hint_closed_for = site;
+        remove_banking_window_hint_bar();
+    });
+    m_banking_window_hint_bar->setProperty("site", site);
+    auto* tab_layout = static_cast<QBoxLayout*>(layout());
+    tab_layout->insertWidget(tab_layout->indexOf(m_view), m_banking_window_hint_bar);
+#endif
+}
+
+void Tab::remove_banking_window_hint_bar()
+{
+    if (!m_banking_window_hint_bar)
+        return;
+    layout()->removeWidget(m_banking_window_hint_bar);
+    m_banking_window_hint_bar->hide();
+    m_banking_window_hint_bar->deleteLater();
+    m_banking_window_hint_bar = nullptr;
 }
 
 // A page keeps what it was allowed when it loaded, so after the user changed the settings of its site, a bar above it

@@ -274,6 +274,11 @@ struct WEBVIEW_API SettingsData {
     // The sites of the user's banks, as registrable domains, which the banking window keeps to.
     Vector<String> m_banking_sites;
 
+    // Whether a normal window points the user to the banking window on the site of a bank, and the registrable domains
+    // the user asked it not to for.
+    bool m_banking_window_hint { true };
+    Vector<String> m_banking_window_hint_dismissed;
+
     // The new tab page: the sites the user pinned to it, and how many requests the content blocker stopped in all.
     Vector<NewTabFavorite> m_new_tab_favorites;
     u64 m_blocked_requests_total { 0 };
@@ -338,6 +343,11 @@ public:
     bool is_banking_url(URL::URL const&) const;
     void add_banking_site(String);
     void remove_banking_site(StringView);
+
+    bool banking_window_hint() const { return m_banking_window_hint; }
+    void set_banking_window_hint(bool);
+    Vector<String> const& banking_window_hint_dismissed() const { return m_banking_window_hint_dismissed; }
+    void dismiss_banking_window_hint(String domain);
 
     static Vector<String> parse_json_languages(JsonValue const&);
     Vector<String> const& languages() const { return m_languages; }

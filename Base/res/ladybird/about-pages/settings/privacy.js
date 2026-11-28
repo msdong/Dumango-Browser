@@ -24,8 +24,11 @@ const clearBrowsingDataTimeRange = document.querySelector("#clear-browsing-data-
 
 const globalPrivacyControlToggle = document.querySelector("#global-privacy-control-toggle");
 const httpsOnlyModeToggle = document.querySelector("#https-only-mode-toggle");
+const bankingWindowHintGroup = document.querySelector("#banking-window-hint-group");
+const bankingWindowHintToggle = document.querySelector("#banking-window-hint-toggle");
 
 function loadSettings(settings) {
+    if (Object.hasOwn(settings, "bankingWindowHint")) bankingWindowHintToggle.checked = settings.bankingWindowHint === true;
     const httpsOnlyMode = settings.configVariableDefinitions?.find(
         candidate => candidate.name === "security.https_only_mode"
     );
@@ -126,6 +129,10 @@ httpsOnlyModeToggle.addEventListener("change", () => {
     });
 });
 
+bankingWindowHintToggle.addEventListener("change", () => {
+    ladybird.sendMessage("setBankingWindowHint", bankingWindowHintToggle.checked);
+});
+
 globalPrivacyControlToggle.addEventListener("change", () => {
     ladybird.sendMessage("setGlobalPrivacyControl", globalPrivacyControlToggle.checked);
 });
@@ -133,6 +140,7 @@ globalPrivacyControlToggle.addEventListener("change", () => {
 document.addEventListener("WebUILoaded", estimateBrowsingDataSizes);
 
 document.addEventListener("WebUIMessage", event => {
+    if (event.detail.name === "loadFeatures") bankingWindowHintGroup.classList.toggle("hidden", !event.detail.data.bankingWindow);
     if (event.detail.name === "loadSettings") {
         loadSettings(event.detail.data);
     } else if (event.detail.name === "estimatedBrowsingDataSizes") {

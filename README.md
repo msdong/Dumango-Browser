@@ -37,6 +37,7 @@ Die Funktionen sind nach Bereichen gruppiert, jeder Bereich hat seine eigene dez
 > **Sicherheit und Datenschutz**
 >
 > - **Banking-Fenster**: Menü → „Banking-Fenster öffnen“ startet ein eigenes, abgeschottetes Profil für Onlinebanking, erkennbar am grünen Fensterrahmen und am grünen Abzeichen „Banking“ in der Adressleiste: nur HTTPS, keine Zertifikatsausnahmen, keine Berechtigungen, keine externen Apps, nur Dokumente wie Kontoauszüge als Download, kein Verlauf und kein Cache, Sitzungsdaten werden beim Schließen gelöscht, kein Fernsteuern, Zugangsdaten nur mit Master-Passwort, jede Website in einem eigenen, abgeschotteten Prozess. Unter Windows gibt es das Banking-Fenster erst, wenn die Renderer dort eine Sandbox haben. Deine Banken bestätigst du genau mit ihrer Adresse („Als Bank speichern“); jede andere Seite wird dort deutlich markiert, und Links zu anderen Websites öffnen sich im normalen Fenster.
+> - **Hinweis auf das Banking-Fenster**: Ruft man in einem normalen Tab die Seite einer bekannten Bank, Sparkasse, eines Brokers oder Bezahldienstes oder eine der im Banking-Fenster gespeicherten Banken auf, bietet eine Leiste an, sie im Banking-Fenster zu öffnen. Die Liste ist im Browser enthalten, die Erkennung läuft nur auf dem Gerät, nachgemachte Adressen zählen nicht. Abschaltbar unter Einstellungen → Datenschutz und Sicherheit.
 > - **Nur HTTPS verwenden**: Standardmäßig an. Lädt Websites immer verschlüsselt. Fehlt HTTPS, fragt Dumango Browser nach, bevor eine Seite unverschlüsselt geladen wird. Einem nicht passenden Zertifikat lässt sich nur für Geräte im lokalen Netz und Entwicklungsserver vertrauen, nie für öffentliche Websites.
 > - **Schutz vor Phishing und Schadsoftware**: Bekannte Phishing- und Schadsoftware-Adressen (Phishing.Database, OpenPhish, URLhaus) werden vor dem Laden geblockt, mit einer deutlichen Warnseite. Die Prüfung läuft lokal; optional prüft Google Safe Browsing mit eigenem API-Schlüssel zusätzlich, wobei nur 4-Byte-Hash-Präfixe übertragen werden. „Als Phishing melden“ im Website-Menü sperrt eine Seite sofort und kann sie bei Phishing.Database, Netcraft oder Google melden.
 > - **Passwortmanager**: Nach dem Anmelden fragt der Browser an der Adressleiste, ob er das Passwort speichern soll, auch bei Seiten, die per Skript anmelden; der Benutzername lässt sich dabei korrigieren. Beim nächsten Besuch füllt er die gespeicherte Anmeldung für genau diese Website selbst aus. Die Passwörter liegen verschlüsselt im Profil, ihr Schlüssel im Schlüsselbund des Systems. Ein optionales Master-Passwort (Argon2id) schützt Passwörter und Passkeys zusätzlich, auch ohne Schlüsselbund; nach 15 Minuten ohne Nutzung und beim Sperren des Bildschirms sperren sie sich wieder. Unter Einstellungen → Datenschutz lassen sich alle Anmeldungen durchsuchen, ansehen, kopieren und löschen.
@@ -90,6 +91,7 @@ Die Funktionen sind nach Bereichen gruppiert, jeder Bereich hat seine eigene dez
 ### Fehlerbehebungen
 
 > [!NOTE]
+> - Absturz beim Wiederherstellen mehrerer Tabs nach einem Absturz und beim Update-Hinweis behoben (deutsche Umlaute im Text).
 > - Statische Position fest positionierter Elemente nach dem Verschieben eines Vorfahren korrigiert.
 > - `Accept-Encoding` in der üblichen Browser-Reihenfolge, damit keine fehlerhaften Server-Caches greifen.
 > - `Cache.matchAll()` lehnt Promises korrekt in einer Task ab.
@@ -156,7 +158,7 @@ Browser direkt.
 ```
 
 Das baut das Paket für dein System (RPM oder Debian) und installiert es mit `pkexec`, das nach deinem Passwort fragt.
-Das Paket heißt `dumango-browser-<Version>`, zum Beispiel `dumango-browser-2026.48.40-1.fc45.x86_64.rpm`, und ersetzt
+Das Paket heißt `dumango-browser-<Version>`, zum Beispiel `dumango-browser-2026.48.41-1.fc45.x86_64.rpm`, und ersetzt
 ein älteres `ladybird`-Paket von selbst. Die Versionsnummer (Jahr, Kalenderwoche, laufende Nummer) ist auf allen
 Plattformen dieselbe. Ohne `--install` liegt das Paket danach in `Build/packages` und lässt sich so installieren:
 

@@ -242,6 +242,8 @@ private:
     QImage render_hover_text() const;
     void show_reload_for_settings_bar();
     void update_banking_site_bar(URL::URL const&);
+    void update_banking_window_hint_bar(URL::URL const&);
+    void remove_banking_window_hint_bar();
     void hide_reload_for_settings_bar();
     void show_hover_text();
     void set_loading(bool);
@@ -257,6 +259,9 @@ private:
     QTimer* m_hover_text_delay { nullptr };
     NotificationBar* m_reload_for_settings_bar { nullptr };
     NotificationBar* m_banking_site_bar { nullptr };
+    NotificationBar* m_banking_window_hint_bar { nullptr };
+    // The site the user closed the banking window hint on in this tab, which it is not shown again for.
+    QString m_banking_window_hint_closed_for;
     QPointer<Popover> m_zoom_popover;
     QPointer<QAction> m_translate_action;
     QPointer<QMenu> m_translation_menu;
