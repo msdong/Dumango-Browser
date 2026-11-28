@@ -104,6 +104,13 @@ def run_test(webdriver_binary):
             wait_for(lambda: script(logo).startswith("data:image/png;base64,"), "the logo of the favorite")
             assert script(logo) == "data:image/png;base64," + base64.b64encode(PNG).decode(), script(logo)
 
+            # The engine menu of the search field offers the built-in engines, and the one chosen is used from then on.
+            script("document.querySelector('#engine-button').click();")
+            names = script("return [...document.querySelectorAll('#engine-menu button span:last-child')].map(name => name.textContent);")
+            assert "DuckDuckGo" in names and "Google" in names, names
+            script("[...document.querySelectorAll('#engine-menu button')].find(button => button.lastElementChild.textContent === 'DuckDuckGo').click();")
+            assert script("return document.querySelector('#search').placeholder;") == "Mit DuckDuckGo suchen"
+
             # Nothing is asked of the weather service before the user chose a place.
             assert server.forecasts == 0
             script("document.querySelector('#weather-change').click();")
@@ -117,6 +124,12 @@ def run_test(webdriver_binary):
             # The refresh button asks again.
             script("document.querySelector('#weather-refresh').click();")
             wait_for(lambda: server.forecasts >= 2, "the refreshed weather")
+
+            # The engine and the place are kept by the browser, so the next new tab has them again.
+            call("POST", "url", {"url": "about:newtab"})
+            wait_for(lambda: script("return document.querySelector('#search').placeholder;") == "Mit DuckDuckGo suchen", "the kept engine")
+            wait_for(lambda: script("return document.querySelector('#weather-place').textContent;") == "BERLIN", "the kept place")
+            wait_for(lambda: script("return document.querySelector('#weather-temperature').textContent;") == "7 °C", "the weather of the kept place")
 
             if os.environ.get("DUMANGO_SCREENSHOT_DIRECTORY"):
                 screenshot = call("GET", "screenshot")

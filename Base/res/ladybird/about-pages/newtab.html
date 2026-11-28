@@ -219,16 +219,104 @@
                 width: 100%;
                 height: 48px;
                 box-sizing: border-box;
-                padding: 0 20px 0 48px;
+                padding: 0 20px 0 70px;
                 border: 0;
                 border-radius: 24px;
-                background: #ffffff
-                    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%236b6b73' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='7' cy='7' r='4.5'/%3E%3Cpath d='M10.5 10.5L14 14'/%3E%3C/svg%3E")
-                    no-repeat 18px center / 18px;
+                background: #ffffff;
                 color: #1d1d1f;
                 font-size: 15px;
                 box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18);
                 outline: none;
+            }
+
+            /* The engine of this search, as in Brave: its logo and an arrow open the menu of the engines. */
+            #engine-button {
+                position: absolute;
+                left: 8px;
+                top: 8px;
+                height: 32px;
+                display: flex;
+                align-items: center;
+                gap: 4px;
+                padding: 0 8px 0 6px;
+                border: 0;
+                border-radius: 16px;
+                background: none;
+                color: #6b6b73;
+                cursor: pointer;
+                z-index: 1;
+            }
+
+            #engine-button:hover,
+            #engine-button:focus-visible,
+            #engine-button[aria-expanded="true"] {
+                background: #eef0f4;
+            }
+
+            .engine-logo {
+                width: 20px;
+                height: 20px;
+                border-radius: 5px;
+                display: grid;
+                place-items: center;
+                flex: none;
+                font-size: 12px;
+                font-weight: 700;
+                color: #ffffff;
+                background: #6b6b73;
+                overflow: hidden;
+            }
+
+            .engine-logo img {
+                width: 20px;
+                height: 20px;
+                object-fit: contain;
+                background: #ffffff;
+            }
+
+            #engine-menu {
+                position: absolute;
+                left: 0;
+                top: 56px;
+                width: 260px;
+                max-height: 340px;
+                overflow-y: auto;
+                margin: 0;
+                padding: 6px;
+                list-style: none;
+                color: var(--text);
+                background: var(--surface);
+                border: 1px solid var(--edge);
+                border-radius: 12px;
+                box-shadow: var(--popover-shadow);
+                z-index: 3;
+            }
+
+            #engine-menu button {
+                width: 100%;
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                padding: 8px 10px;
+                border: 0;
+                border-radius: 8px;
+                background: none;
+                color: inherit;
+                font: inherit;
+                text-align: left;
+                cursor: pointer;
+            }
+
+            #engine-menu button:hover,
+            #engine-menu button:focus-visible {
+                background: color-mix(in srgb, currentColor 9%, transparent);
+            }
+
+            #engine-menu button[aria-checked="true"]::after {
+                content: "✓";
+                margin-left: auto;
+                color: var(--accent, #2f6fd6);
+                font-weight: 700;
             }
 
             #search:focus {
@@ -481,6 +569,11 @@
                 <button class="primary-button" type="submit">Hinzufügen</button>
             </form>
             <form id="search-form" role="search">
+                <button id="engine-button" type="button" aria-haspopup="menu" aria-expanded="false" title="Suchmaschine wählen" aria-label="Suchmaschine wählen">
+                    <span class="engine-logo" id="engine-logo"></span>
+                    <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                </button>
+                <ul id="engine-menu" role="menu" aria-label="Suchmaschine" hidden></ul>
                 <input id="search" type="search" placeholder="Im Web suchen" aria-label="Im Web suchen" autocomplete="off" spellcheck="false" />
             </form>
         </main>
@@ -540,13 +633,11 @@
             tick();
             setInterval(tick, 10_000);
 
-            // The parts shown are a choice of this browser only, kept where the page can keep it.
-            function loadParts() {
-                try {
-                    return JSON.parse(localStorage.getItem("newtab-hidden") ?? "[]");
-                } catch {
-                    return [];
-                }
+            // What the user chose on this page is kept in the browser's settings, which send it with the page's data.
+            let preferences = {};
+            function savePreferences(changes) {
+                preferences = { ...preferences, ...changes };
+                ladybird.sendMessage("setNewTabPreferences", preferences);
             }
             function applyParts(hidden) {
                 for (const box of document.querySelectorAll("#panel input[data-part]")) {
@@ -554,13 +645,10 @@
                     document.getElementById(box.dataset.part).hidden = !box.checked;
                 }
             }
-            applyParts(loadParts());
             for (const box of document.querySelectorAll("#panel input[data-part]")) {
                 box.addEventListener("change", () => {
                     const hidden = [...document.querySelectorAll("#panel input[data-part]")].filter(b => !b.checked).map(b => b.dataset.part);
-                    try {
-                        localStorage.setItem("newtab-hidden", JSON.stringify(hidden));
-                    } catch {}
+                    savePreferences({ hidden });
                     applyParts(hidden);
                 });
             }
@@ -581,11 +669,8 @@
             const favorites = document.getElementById("favorites");
             const addForm = document.getElementById("add-form");
 
-            // The logos are fetched afresh from the sites each time the page opens; the last ones show until then.
+            // The logos are fetched afresh from the sites each time the page opens.
             let iconCache = {};
-            try {
-                iconCache = JSON.parse(localStorage.getItem("newtab-icons") ?? "{}");
-            } catch {}
 
             function showIcon(square, favorite, icon) {
                 square.replaceChildren();
@@ -602,7 +687,7 @@
 
             function renderFavorites(list) {
                 favorites.replaceChildren();
-                const known = new Set(list.map(favorite => favorite.url));
+                const known = new Set([...list.map(favorite => favorite.url), ...engines.map(engine => engine.site + "/")]);
                 for (const url of Object.keys(iconCache)) if (!known.has(url)) delete iconCache[url];
                 if (list.length) ladybird.sendMessage("loadNewTabIcons", list.map(favorite => favorite.url));
                 for (const favorite of list) {
@@ -663,23 +748,116 @@
             }
 
             const search = document.getElementById("search");
+            const engineButton = document.getElementById("engine-button");
+            const engineMenu = document.getElementById("engine-menu");
+            const engineLogo = document.getElementById("engine-logo");
+            let engines = [];
+            let defaultEngine = null;
+            // The engine chosen in the menu is kept for the page; without one, the browser's own engine is used.
+            let chosenEngine = null;
+            const currentEngine = () => engines.find(engine => engine.name === chosenEngine)?.name ?? defaultEngine;
+
+            function fillLogo(element, engine) {
+                element.replaceChildren();
+                element.textContent = engine ? engine.name.charAt(0) : "?";
+                const icon = engine && engine.site ? iconCache[engine.site + "/"] : null;
+                if (icon) {
+                    const image = document.createElement("img");
+                    image.alt = "";
+                    image.src = icon;
+                    element.replaceChildren(image);
+                }
+            }
+
+            function showEngine() {
+                const name = currentEngine();
+                const engine = engines.find(candidate => candidate.name === name);
+                fillLogo(engineLogo, engine);
+                search.placeholder = name ? `Mit ${name} suchen` : "Im Web suchen";
+                engineButton.title = name ? `Suchmaschine: ${name}` : "Suchmaschine wählen";
+            }
+
+            function renderEngineMenu() {
+                engineMenu.replaceChildren();
+                for (const engine of engines) {
+                    const item = document.createElement("li");
+                    const button = document.createElement("button");
+                    button.type = "button";
+                    button.setAttribute("role", "menuitemradio");
+                    button.setAttribute("aria-checked", String(engine.name === currentEngine()));
+                    const logo = document.createElement("span");
+                    logo.className = "engine-logo";
+                    fillLogo(logo, engine);
+                    const name = document.createElement("span");
+                    name.textContent = engine.name;
+                    button.append(logo, name);
+                    button.addEventListener("click", () => {
+                        chosenEngine = engine.name;
+                        savePreferences({ engine: chosenEngine });
+                        engineMenu.hidden = true;
+                        engineButton.setAttribute("aria-expanded", "false");
+                        showEngine();
+                        search.focus();
+                    });
+                    item.appendChild(button);
+                    engineMenu.appendChild(item);
+                }
+            }
+
+            engineButton.addEventListener("click", event => {
+                event.stopPropagation();
+                engineMenu.hidden = !engineMenu.hidden;
+                engineButton.setAttribute("aria-expanded", String(!engineMenu.hidden));
+                if (!engineMenu.hidden) {
+                    renderEngineMenu();
+                    engineMenu.querySelector('[aria-checked="true"]')?.focus();
+                }
+            });
+            document.addEventListener("click", event => {
+                if (!engineMenu.hidden && !engineMenu.contains(event.target)) {
+                    engineMenu.hidden = true;
+                    engineButton.setAttribute("aria-expanded", "false");
+                }
+            });
+            document.addEventListener("keydown", event => {
+                if (event.key === "Escape" && !engineMenu.hidden) {
+                    engineMenu.hidden = true;
+                    engineButton.setAttribute("aria-expanded", "false");
+                    engineButton.focus();
+                }
+            });
+
             document.getElementById("search-form").addEventListener("submit", event => {
                 event.preventDefault();
                 const query = search.value.trim();
-                if (query) ladybird.sendMessage("searchFromNewTab", query);
+                if (query) ladybird.sendMessage("searchFromNewTab", { query, engine: currentEngine() });
             });
 
             document.addEventListener("WebUIMessage", event => {
                 const { name, data } = event.detail;
                 if (name === "newTab") {
+                    engines = data.engines ?? [];
+                    const firstLoad = !preferences.loaded;
+                    preferences = { ...(data.preferences ?? {}) };
+                    applyParts(preferences.hidden ?? []);
+                    chosenEngine = preferences.engine ?? null;
+                    if (firstLoad) {
+                        weatherLocation = preferences.weatherPlace ?? null;
+                        showPlace();
+                        if (!document.getElementById("weather").hidden) requestWeather();
+                    }
+                    preferences.loaded = true;
                     renderFavorites(data.favorites);
                     renderStats(data.blocked);
-                    if (data.engine) search.placeholder = `Mit ${data.engine} suchen`;
+                    defaultEngine = data.engine ?? null;
+                    showEngine();
+                    // The logos of the engines come from their sites, as those of the favorites do.
+                    const sites = engines.map(engine => engine.site && engine.site + "/").filter(Boolean);
+                    if (sites.length) ladybird.sendMessage("loadNewTabIcons", sites);
                 } else if (name === "newTabIcon") {
                     iconCache[data.url] = data.icon;
-                    try {
-                        localStorage.setItem("newtab-icons", JSON.stringify(iconCache));
-                    } catch {}
+                    showEngine();
+                    if (!engineMenu.hidden) renderEngineMenu();
                     for (const square of favorites.querySelectorAll(".square[data-url]")) {
                         if (square.dataset.url === data.url) showIcon(square, { title: square.dataset.title, url: data.url }, data.icon);
                     }
@@ -776,14 +954,7 @@
             const weatherPlaces = document.getElementById("weather-places");
             const temperatureFormatter = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 0 });
 
-            function loadWeatherPlace() {
-                try {
-                    return JSON.parse(localStorage.getItem("newtab-weather-place") ?? "null");
-                } catch {
-                    return null;
-                }
-            }
-            let weatherLocation = loadWeatherPlace();
+            let weatherLocation = null;
 
             function requestWeather() {
                 if (!weatherLocation) return;
@@ -844,9 +1015,7 @@
                     button.appendChild(region);
                     button.addEventListener("click", () => {
                         weatherLocation = { name: place.name, latitude: place.latitude, longitude: place.longitude };
-                        try {
-                            localStorage.setItem("newtab-weather-place", JSON.stringify(weatherLocation));
-                        } catch {}
+                        savePreferences({ weatherPlace: weatherLocation });
                         weatherPicker.hidden = true;
                         showPlace();
                         weatherStatus.textContent = "Wetter wird geladen …";
@@ -876,7 +1045,6 @@
             document.addEventListener("WebUILoaded", () => {
                 ladybird.sendMessage("loadNewTab");
                 showPlace();
-                if (!document.getElementById("weather").hidden) requestWeather();
             });
         </script>
     </body>

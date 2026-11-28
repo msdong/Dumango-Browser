@@ -6,6 +6,8 @@
 
 #pragma once
 
+#include <AK/JsonObject.h>
+
 #include <AK/Array.h>
 #include <AK/HashMap.h>
 #include <AK/HashTable.h>
@@ -284,6 +286,10 @@ struct WEBVIEW_API SettingsData {
     // The new tab page: the sites the user pinned to it, and how many requests the content blocker stopped in all.
     Vector<NewTabFavorite> m_new_tab_favorites;
     u64 m_blocked_requests_total { 0 };
+
+    // What the user chose on the new tab page: the parts it hides, the engine of its search field and the place of
+    // its weather, which the page cannot keep itself.
+    JsonObject m_new_tab_preferences;
 };
 
 class WEBVIEW_API Settings
@@ -339,6 +345,8 @@ public:
     void add_new_tab_favorite(NewTabFavorite);
     void remove_new_tab_favorite(StringView url);
     u64 blocked_requests_total() const { return m_blocked_requests_total; }
+    JsonObject const& new_tab_preferences() const { return m_new_tab_preferences; }
+    void set_new_tab_preferences(JsonObject);
     void add_blocked_requests(u64);
     // Whether the URL belongs to one of the user's banks: an entry is the exact HTTPS origin the user confirmed, or, as
     // the first version kept them, a registrable domain.

@@ -57,7 +57,7 @@ Die Funktionen sind nach Bereichen gruppiert, jeder Bereich hat seine eigene dez
 > - **Einheitliche Schrift**: Menüs, Auswahllisten, Dialoge, Popups und die Seiten des Browsers schreiben alle in derselben Größe.
 > - **Deutsche Oberfläche**: Menüs, Dialoge, Einstellungen und alle internen Seiten auf Deutsch.
 > - **Update-Dialog**: „Nach Updates suchen“ antwortet in einem modernen Dialog mit dezent farbigem Symbol: grüner Haken, wenn alles aktuell ist, blauer Pfeil mit alter und neuer Version, wenn ein Update bereitsteht, und ein roter Hinweis mit „Erneut versuchen“, wenn die Suche fehlschlug.
-> - **Neuer Tab mit Logos und Wetter**: Die Favoriten zeigen das aktuelle Logo ihrer Website, frisch von der Website geladen. Unten rechts zeigt eine Wetterkarte das aktuelle Wetter der gewählten Stadt in °C mit farbigem Symbol, Höchst- und Tiefstwert, gefühlter Temperatur, Wind und Aktualisieren-Knopf; die Daten kommen kostenlos und ohne Konto von Open-Meteo, erst nachdem eine Stadt gewählt wurde.
+> - **Neuer Tab mit Logos und Wetter**: Die Favoriten zeigen das aktuelle Logo ihrer Website, frisch von der Website geladen. Unten rechts zeigt eine Wetterkarte das aktuelle Wetter der gewählten Stadt in °C mit farbigem Symbol, Höchst- und Tiefstwert, gefühlter Temperatur, Wind und Aktualisieren-Knopf; die Daten kommen kostenlos und ohne Konto von Open-Meteo, erst nachdem eine Stadt gewählt wurde. Wie bei Brave lässt sich die Suchmaschine direkt im Suchfeld per Klick auf ihr Logo wählen; die Auswahl, die Stadt und die ausgeblendeten Bereiche bleiben gespeichert.
 > - **Geordnete Einstellungen**: Die Kategorien folgen einer festen Reihenfolge von Allgemein über Datenschutz, Passwörter und Banking bis Erweitert und Über; die Einstellungen öffnen bei Allgemein.
 > - **Zeitzone**: Unter Einstellungen → Allgemein → Region lässt sich die Zeitzone wählen, in der Websites und die Seiten des Browsers Uhrzeiten anzeigen. Standard ist Europa/Berlin, auf Wunsch die Zeitzone des Systems.
 > - **Tabgruppen**: Tabs in benannte, farbige Gruppen zusammenfassen, per Klick auf den Gruppennamen ein- und ausklappen, waagerecht wie senkrecht. Gruppen werden mit der Sitzung gespeichert und nach dem Neustart wiederhergestellt.
@@ -163,7 +163,7 @@ Browser direkt.
 ```
 
 Das baut das Paket für dein System (RPM oder Debian) und installiert es mit `pkexec`, das nach deinem Passwort fragt.
-Das Paket heißt `dumango-browser-<Version>`, zum Beispiel `dumango-browser-2026.48.53-1.fc45.x86_64.rpm`, und ersetzt
+Das Paket heißt `dumango-browser-<Version>`, zum Beispiel `dumango-browser-2026.48.54-1.fc45.x86_64.rpm`, und ersetzt
 ein älteres `ladybird`-Paket von selbst. Die Versionsnummer (Jahr, Kalenderwoche, laufende Nummer) ist auf allen
 Plattformen dieselbe. Ohne `--install` liegt das Paket danach in `Build/packages` und lässt sich so installieren:
 

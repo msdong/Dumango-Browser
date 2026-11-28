@@ -5,6 +5,14 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Engine menu in the search field of the new tab page
+- As in Brave, the search field of the new tab page starts with the logo of its engine and an arrow: a click opens a
+  menu of the built-in engines with their logos, fetched from their sites, and the one chosen is used for the field's
+  searches from then on. Without a choice, the browser's own engine is used.
+- The new tab page keeps what the user chose on it, the hidden parts, the engine and the place of the weather, in the
+  browser's settings: the page has no storage of its own, so they were forgotten with every new tab before.
+  Version 2026.48.54.
+
 ### Service workers as a preview in the settings
 - Einstellungen → Erweitert → "Service Worker (Vorschau)" lets pages use service workers without the command-line
   switch for experimental interfaces, and exposes only them: ServiceWorker, ServiceWorkerContainer,
@@ -395,7 +403,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.53-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.54-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

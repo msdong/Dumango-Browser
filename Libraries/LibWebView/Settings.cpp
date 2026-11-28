@@ -125,6 +125,7 @@ static constexpr auto BANKING_WINDOW_HINT_KEY = "bankingWindowHint"sv;
 static constexpr auto SERVICE_WORKERS_KEY = "serviceWorkers"sv;
 static constexpr auto BANKING_WINDOW_HINT_DISMISSED_KEY = "bankingWindowHintDismissed"sv;
 static constexpr auto NEW_TAB_FAVORITES_KEY = "newTabFavorites"sv;
+static constexpr auto NEW_TAB_PREFERENCES_KEY = "newTabPreferences"sv;
 static constexpr auto BLOCKED_REQUESTS_TOTAL_KEY = "blockedRequestsTotal"sv;
 // Version 2026.48.10 loads sites over HTTPS by default. A profile that had it off, as every profile did before, has it
 // turned on once; the user may turn it off again for good.
@@ -658,6 +659,8 @@ void Settings::load_from_json(JsonValue const& json_value)
         }
     }
 
+    if (auto preferences = json.get_object(NEW_TAB_PREFERENCES_KEY); preferences.has_value())
+        m_new_tab_preferences = *preferences;
     if (auto favorites = json.get_array(NEW_TAB_FAVORITES_KEY); favorites.has_value()) {
         favorites->for_each([&](JsonValue const& favorite) {
             if (!favorite.is_object())
@@ -1139,6 +1142,7 @@ JsonValue Settings::serialize_json() const
         new_tab_favorites.must_append(move(object));
     }
     settings.set(NEW_TAB_FAVORITES_KEY, move(new_tab_favorites));
+    settings.set(NEW_TAB_PREFERENCES_KEY, m_new_tab_preferences);
     settings.set(BLOCKED_REQUESTS_TOTAL_KEY, m_blocked_requests_total);
 
     JsonArray banking_sites;
@@ -1258,6 +1262,12 @@ void Settings::remove_new_tab_favorite(StringView url)
 {
     if (m_new_tab_favorites.remove_first_matching([&](auto const& favorite) { return favorite.url == url; }))
         persist_settings();
+}
+
+void Settings::set_new_tab_preferences(JsonObject preferences)
+{
+    m_new_tab_preferences = move(preferences);
+    persist_settings();
 }
 
 void Settings::add_blocked_requests(u64 count)

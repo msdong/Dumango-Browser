@@ -144,6 +144,40 @@ void SettingsUI::register_interfaces()
         if (auto url = URL::Parser::basic_parse(data.as_string()); url.has_value() && url->scheme() == "https"sv)
             Application::the().open_url_in_new_tab(*url, Web::HTML::ActivateTab::Yes);
     });
+    // NB: Only what the page knows is kept, checked, as the page is web content of a kind.
+    register_interface("setNewTabPreferences"sv, [](auto const& data) {
+        if (!data.is_object())
+            return;
+        auto const& input = data.as_object();
+        JsonObject preferences;
+        if (auto hidden = input.get_array("hidden"sv); hidden.has_value()) {
+            JsonArray parts;
+            hidden->for_each([&](JsonValue const& part) {
+                if (part.is_string() && part.as_string().bytes_as_string_view().is_one_of("clock-area"sv, "favorites"sv, "search-form"sv, "stats"sv, "weather"sv))
+                    parts.must_append(part.as_string());
+            });
+            preferences.set("hidden"sv, move(parts));
+        }
+        if (auto engine = input.get_string("engine"sv); engine.has_value()) {
+            for (auto const& candidate : builtin_search_engines()) {
+                if (candidate.name == *engine)
+                    preferences.set("engine"sv, *engine);
+            }
+        }
+        if (auto place = input.get_object("weatherPlace"sv); place.has_value()) {
+            auto name = place->get_string("name"sv);
+            auto latitude = place->get_double_with_precision_loss("latitude"sv);
+            auto longitude = place->get_double_with_precision_loss("longitude"sv);
+            if (name.has_value() && name->bytes().size() <= 200 && latitude.has_value() && longitude.has_value() && *latitude >= -90 && *latitude <= 90 && *longitude >= -180 && *longitude <= 180) {
+                JsonObject stored;
+                stored.set("name"sv, *name);
+                stored.set("latitude"sv, *latitude);
+                stored.set("longitude"sv, *longitude);
+                preferences.set("weatherPlace"sv, move(stored));
+            }
+        }
+        Application::settings().set_new_tab_preferences(move(preferences));
+    });
     register_interface("searchWeatherPlaces"sv, [this](auto const& data) {
         if (!data.is_string())
             return;
@@ -174,13 +208,27 @@ void SettingsUI::register_interfaces()
         load_new_tab();
     });
     register_interface("searchFromNewTab"sv, [this](auto const& data) {
-        if (!data.is_string())
+        // NB: The page may name one of the built-in engines for this search, as its engine menu chose; otherwise the
+        //     browser's own engine is used, and without one the page leads to the settings to choose one.
+        Optional<String> query;
+        Optional<SearchEngine> engine = Application::settings().search_engine_settings().engine;
+        if (data.is_string()) {
+            query = data.as_string();
+        } else if (data.is_object()) {
+            if (auto text = data.as_object().get_string("query"sv); text.has_value())
+                query = *text;
+            if (auto name = data.as_object().get_string("engine"sv); name.has_value()) {
+                for (auto const& candidate : builtin_search_engines()) {
+                    if (candidate.name == *name)
+                        engine = candidate;
+                }
+            }
+        }
+        if (!query.has_value())
             return;
-        // NB: Without a search engine, the page leads to the settings to choose one.
-        auto const& engine = Application::settings().search_engine_settings().engine;
         JsonObject result;
         if (engine.has_value())
-            result.set("url"sv, engine->format_search_query_for_navigation(data.as_string()));
+            result.set("url"sv, engine->format_search_query_for_navigation(*query));
         async_send_message("newTabSearch"sv, move(result));
     });
     register_interface("loadProfiles"sv, [this](auto const&) {
@@ -1149,6 +1197,17 @@ void SettingsUI::load_new_tab()
     JsonObject result;
     if (auto const& engine = settings.search_engine_settings().engine; engine.has_value())
         result.set("engine"sv, engine->name);
+    // The engines the page offers in its menu, each with the site its logo comes from.
+    JsonArray engines;
+    for (auto const& candidate : builtin_search_engines()) {
+        JsonObject object;
+        object.set("name"sv, candidate.name);
+        if (auto url = URL::Parser::basic_parse(candidate.query_url); url.has_value())
+            object.set("site"sv, url->origin().serialize());
+        engines.must_append(move(object));
+    }
+    result.set("engines"sv, move(engines));
+    result.set("preferences"sv, settings.new_tab_preferences());
     JsonArray favorites;
     for (auto const& favorite : settings.new_tab_favorites()) {
         JsonObject object;
