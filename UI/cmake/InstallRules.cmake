@@ -30,21 +30,21 @@ if (NOT MSVC)
       message(FATAL_ERROR \"Cannot strip the installed binaries, since the strip tool '${CMAKE_STRIP}' does not exist\")
     endif()
   "
-            COMPONENT ladybird_Runtime)
+            COMPONENT dumango_Runtime)
 endif()
 
 install(TARGETS ladybird WebDriver
   EXPORT ladybirdTargets
   ${vcpkg_runtime_dependencies}
   RUNTIME
-    COMPONENT ladybird_Runtime
+    COMPONENT dumango_Runtime
     DESTINATION ${ladybird_executable_install_dir}
   BUNDLE
-    COMPONENT ladybird_Runtime
+    COMPONENT dumango_Runtime
     DESTINATION bundle
   LIBRARY
-    COMPONENT ladybird_Runtime
-    NAMELINK_COMPONENT ladybird_Development
+    COMPONENT dumango_Runtime
+    NAMELINK_COMPONENT dumango_Development
     DESTINATION ${CMAKE_INSTALL_LIBDIR}
   FILE_SET browser
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
@@ -56,7 +56,7 @@ install(TARGETS ${ladybird_helper_processes}
   EXPORT ladybirdTargets
   ${vcpkg_runtime_dependencies}
   RUNTIME
-    COMPONENT ladybird_Runtime
+    COMPONENT dumango_Runtime
     DESTINATION ${ladybird_helper_install_dir}
 )
 
@@ -94,19 +94,19 @@ if (APPLE)
       file(COPY \${shared_libraries} DESTINATION \${contents_dir}/lib)
     endif()
   "
-            COMPONENT ladybird_Runtime)
+            COMPONENT dumango_Runtime)
 
     install(FILES "${LADYBIRD_SOURCE_DIR}/Meta/Entitlements.plist" DESTINATION entitlements
-        RENAME Ladybird.release.entitlements COMPONENT ladybird_Runtime)
+        RENAME Ladybird.release.entitlements COMPONENT dumango_Runtime)
 endif()
 
 install(TARGETS ${all_required_lagom_libraries}
   EXPORT ladybirdTargets
   ${vcpkg_runtime_dependencies}
-  COMPONENT ladybird_Runtime
+  COMPONENT dumango_Runtime
   LIBRARY
-    COMPONENT ladybird_Runtime
-    NAMELINK_COMPONENT ladybird_Development
+    COMPONENT dumango_Runtime
+    NAMELINK_COMPONENT dumango_Development
     DESTINATION ${CMAKE_INSTALL_LIBDIR}
   FILE_SET server
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
@@ -167,7 +167,7 @@ if (vcpkg_runtime_dependencies)
         )
         install(DIRECTORY "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/sbom/"
             DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/ladybird/qt
-            COMPONENT ladybird_Runtime
+            COMPONENT dumango_Runtime
             FILES_MATCHING PATTERN "qt*.spdx"
         )
     endif()
@@ -183,7 +183,7 @@ if (vcpkg_runtime_dependencies)
             set(plugin_install_dir "${qt_plugins_dir}/${plugin_type}")
             install(IMPORTED_RUNTIME_ARTIFACTS Qt6::${plugin_target}
                 RUNTIME_DEPENDENCY_SET ladybird_vcpkg_libraries
-                LIBRARY DESTINATION ${plugin_install_dir} COMPONENT ladybird_Runtime
+                LIBRARY DESTINATION ${plugin_install_dir} COMPONENT dumango_Runtime
             )
             if (LINUX AND NOT vcpkg_library_install_dir STREQUAL "lib")
                 # Make the imported plugin's runpath relative to the actual library destination.
@@ -196,18 +196,18 @@ if (vcpkg_runtime_dependencies)
                     execute_process(COMMAND \"${PATCHELF_EXECUTABLE}\" --set-rpath \"\$ORIGIN:\$ORIGIN/\${qt_library_dir}\"
                         \"\$ENV{DESTDIR}\${qt_plugin_dir}/$<TARGET_FILE_NAME:Qt6::${plugin_target}>\"
                         COMMAND_ERROR_IS_FATAL ANY)
-                " COMPONENT ladybird_Runtime)
+                " COMPONENT dumango_Runtime)
             endif()
         endforeach()
 
         if (APPLE)
             file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/qt.conf" "[Paths]\nPlugins = ${qt_conf_plugins}\n")
-            install(FILES "${CMAKE_CURRENT_BINARY_DIR}/qt.conf" DESTINATION ${qt_conf_dir} COMPONENT ladybird_Runtime)
+            install(FILES "${CMAKE_CURRENT_BINARY_DIR}/qt.conf" DESTINATION ${qt_conf_dir} COMPONENT dumango_Runtime)
         endif()
     endif()
 
     ladybird_install_vcpkg_libraries(ladybird_vcpkg_libraries
-        DESTINATION ${vcpkg_library_install_dir} COMPONENT ladybird_Runtime)
+        DESTINATION ${vcpkg_library_install_dir} COMPONENT dumango_Runtime)
 endif()
 
 if (LADYBIRD_GENERATE_SYMBOL_FILES)
@@ -240,14 +240,14 @@ if (LADYBIRD_GENERATE_SYMBOL_FILES)
 
     install(DIRECTORY "${symbol_files_dir}/"
         DESTINATION symbols
-        COMPONENT ladybird_Symbols
+        COMPONENT dumango_Symbols
         EXCLUDE_FROM_ALL
     )
 
     if (LINUX)
         install(DIRECTORY "${symbol_files_dir}/.build-id"
             DESTINATION /usr/lib/debug
-            COMPONENT ladybird_SystemSymbols
+            COMPONENT dumango_SystemSymbols
             EXCLUDE_FROM_ALL
         )
     endif()
@@ -269,25 +269,25 @@ install(
     FILES cmake/LadybirdInstallConfig.cmake
     DESTINATION "${ladybird_INSTALL_CMAKEDIR}"
     RENAME "${package}Config.cmake"
-    COMPONENT ladybird_Development
+    COMPONENT dumango_Development
 )
 
 install(
     FILES "${CMAKE_CURRENT_BINARY_DIR}/${package}ConfigVersion.cmake"
     DESTINATION "${ladybird_INSTALL_CMAKEDIR}"
-    COMPONENT ladybird_Development
+    COMPONENT dumango_Development
 )
 
 install(
     EXPORT ladybirdTargets
     NAMESPACE ladybird::
     DESTINATION "${ladybird_INSTALL_CMAKEDIR}"
-    COMPONENT ladybird_Development
+    COMPONENT dumango_Development
 )
 
 if (NOT APPLE)
     # On macOS the resources are handled via the MACOSX_PACKAGE_LOCATION property on each resource file
-    install_ladybird_resources("${CMAKE_INSTALL_DATADIR}/Lagom" ladybird_Runtime)
+    install_ladybird_resources("${CMAKE_INSTALL_DATADIR}/Lagom" dumango_Runtime)
 endif()
 
 if (ENABLE_INSTALL_FREEDESKTOP_FILES OR LINUX)
@@ -329,22 +329,22 @@ if (ENABLE_INSTALL_FREEDESKTOP_FILES)
     install(FILES
         "${FREEDESKTOP_RESOURCE_DIR}/org.ladybird.Ladybird.svg"
         DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps"
-        COMPONENT ladybird_Freedesktop
+        COMPONENT dumango_Freedesktop
     )
     install(FILES
         "${FREEDESKTOP_RESOURCE_DIR}/org.ladybird.Ladybird.desktop"
         DESTINATION "${CMAKE_INSTALL_DATADIR}/applications"
-        COMPONENT ladybird_Freedesktop
+        COMPONENT dumango_Freedesktop
     )
     install(FILES
         "${FREEDESKTOP_RESOURCE_DIR}/org.ladybird.Ladybird.service"
         DESTINATION "${CMAKE_INSTALL_DATADIR}/dbus-1/services"
-        COMPONENT ladybird_Freedesktop
+        COMPONENT dumango_Freedesktop
     )
     install(FILES
         "${CMAKE_CURRENT_BINARY_DIR}/org.ladybird.Ladybird.metainfo.xml"
         DESTINATION "${CMAKE_INSTALL_DATADIR}/metainfo"
-        COMPONENT ladybird_Freedesktop
+        COMPONENT dumango_Freedesktop
     )
 endif()
 
@@ -359,31 +359,31 @@ if (LINUX)
         file(WRITE "${system_integration_dir}/${file}" "${contents}")
     endforeach()
     file(MAKE_DIRECTORY "${system_integration_dir}/bin")
-    file(CREATE_LINK "${packaged_ladybird}" "${system_integration_dir}/bin/ladybird" SYMBOLIC)
+    file(CREATE_LINK "${packaged_ladybird}" "${system_integration_dir}/bin/dumango-browser" SYMBOLIC)
 
-    install(FILES "${system_integration_dir}/bin/ladybird"
+    install(FILES "${system_integration_dir}/bin/dumango-browser"
         DESTINATION /usr/bin
-        COMPONENT ladybird_SystemIntegration
+        COMPONENT dumango_SystemIntegration
         EXCLUDE_FROM_ALL
     )
     install(FILES "${system_integration_dir}/org.ladybird.Ladybird.desktop"
         DESTINATION /usr/share/applications
-        COMPONENT ladybird_SystemIntegration
+        COMPONENT dumango_SystemIntegration
         EXCLUDE_FROM_ALL
     )
     install(FILES "${system_integration_dir}/org.ladybird.Ladybird.service"
         DESTINATION /usr/share/dbus-1/services
-        COMPONENT ladybird_SystemIntegration
+        COMPONENT dumango_SystemIntegration
         EXCLUDE_FROM_ALL
     )
     install(FILES "${FREEDESKTOP_RESOURCE_DIR}/org.ladybird.Ladybird.svg"
         DESTINATION /usr/share/icons/hicolor/scalable/apps
-        COMPONENT ladybird_SystemIntegration
+        COMPONENT dumango_SystemIntegration
         EXCLUDE_FROM_ALL
     )
     install(FILES "${CMAKE_CURRENT_BINARY_DIR}/org.ladybird.Ladybird.metainfo.xml"
         DESTINATION /usr/share/metainfo
-        COMPONENT ladybird_SystemIntegration
+        COMPONENT dumango_SystemIntegration
         EXCLUDE_FROM_ALL
     )
 endif()

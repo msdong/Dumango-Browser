@@ -54,7 +54,7 @@ function(ladybird_sign_helper_process target)
     endif()
     ladybird_write_entitlements("${CMAKE_CURRENT_BINARY_DIR}/${target}.release.entitlements" ${release_entitlements})
     install(FILES "${CMAKE_CURRENT_BINARY_DIR}/${target}.release.entitlements" DESTINATION entitlements
-        COMPONENT ladybird_Runtime)
+        COMPONENT dumango_Runtime)
 
     ladybird_codesign_command(codesign_command "${target}" --entitlements "${entitlements_file}" -o runtime "$<TARGET_FILE:${target}>")
     add_custom_command(TARGET ${target} POST_BUILD COMMAND ${codesign_command} VERBATIM)

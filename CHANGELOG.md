@@ -13,6 +13,15 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - Saved passwords come from the CSV file every browser exports them to; the page says where each browser offers that,
   and to delete the file afterwards. Sign-ins the browser has saved already stay as they are.
 
+### Dumango Browser everywhere the user looks
+- The package installs into `/opt/dumango-browser` and starts in a terminal with `dumango-browser`; it is removed with
+  `pkexec rpm -e dumango-browser`. Its install components are `dumango_Runtime`, `dumango_SystemIntegration` and
+  the others.
+- The build script is `Meta/dumango.py` (`Meta/ladybird.py` stays as a link to it). Its new command
+  `./Meta/dumango.py package --install` builds the package for the system, RPM or Debian, and installs it with pkexec.
+- The profile stays where it was, so bookmarks, settings, passwords, passkeys, history and downloads carry over.
+  Version 2026.48.4.
+
 ### One text size
 - All text of the browser's own interface is 13 pixels in the desktop's font: menus, dropdowns, dialogs, popovers,
   chips in the address bar, the tab list and the browser's pages (settings, history, bookmarks and the others), where
@@ -60,7 +69,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.3-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.4-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

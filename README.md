@@ -91,12 +91,12 @@ Dumango Browser nutzt die [Multiprozess-Architektur](Documentation/ProcessArchit
 ## Bauen und installieren
 
 Dumango Browser wird aus dem Quellcode gebaut. Die Anleitung unten gilt für Fedora; Pakete für andere
-Distributionen stehen in der [Build-Anleitung](Documentation/BuildInstructionsLadybird.md).
+Distributionen stehen in der [Build-Anleitung](Documentation/BuildInstructionsLadybird.md); dort heißt das Build-Skript noch `Meta/ladybird.py`, was weiterhin funktioniert.
 
 ### 1. Voraussetzungen installieren
 
 ```bash
-sudo dnf install autoconf-archive automake ccache cmake curl git glslang libdrm-devel liberation-sans-fonts \
+pkexec dnf install autoconf-archive automake ccache cmake curl git glslang libdrm-devel liberation-sans-fonts \
     libglvnd-devel libtool nasm ncurses-devel ninja-build patchelf perl-FindBin perl-IPC-Cmd perl-lib \
     perl-Time-Piece pulseaudio-libs-devel qt6-qtbase-devel qt6-qtpositioning-devel qt6-qttools-devel \
     qt6-qtwayland-devel rpm-build tar unzip xcb-util-wm-devel zip zlib-ng-compat-static
@@ -113,42 +113,50 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 ```bash
 git clone https://codeberg.org/msdong/Dumango_Browser.git
 cd Dumango_Browser
-./Meta/ladybird.py build
+./Meta/dumango.py build
 ```
 
 Der erste Build lädt und baut alle Abhängigkeiten (vcpkg) und dauert je nach Rechner eine Stunde oder länger. Spätere
-Builds sind deutlich schneller. Zum Ausprobieren ohne Installation startet `./Meta/ladybird.py run` den frisch gebauten
+Builds sind deutlich schneller. Zum Ausprobieren ohne Installation startet `./Meta/dumango.py run` den frisch gebauten
 Browser direkt.
 
 ### 3. Als Paket installieren
 
 ```bash
-cd Build/release
-cpack -G RPM -B ../packages -D "CPACK_COMPONENTS_ALL=ladybird_Runtime;ladybird_SystemIntegration"
-sudo rpm -Uvh --replacepkgs --nosignature ../packages/dumango-browser-*.rpm
+./Meta/dumango.py package --install
 ```
 
-Das Paket heißt `dumango-browser-<Version>`, zum Beispiel `dumango-browser-2026.48.3-1.fc45.x86_64.rpm`, und ersetzt ein
-älteres `ladybird`-Paket von selbst. Die Versionsnummer (Jahr, Kalenderwoche, laufende Nummer) ist auf allen
-Plattformen dieselbe. Das selbst gebaute Paket ist nicht signiert, daher `--nosignature`. Dumango Browser liegt danach unter
-`/opt/ladybird` und erscheint als **Dumango Browser** im Anwendungsmenü; im Terminal startet er mit `ladybird`.
+Das baut das Paket für dein System (RPM oder Debian) und installiert es mit `pkexec`, das nach deinem Passwort fragt.
+Das Paket heißt `dumango-browser-<Version>`, zum Beispiel `dumango-browser-2026.48.4-1.fc45.x86_64.rpm`, und ersetzt
+ein älteres `ladybird`-Paket von selbst. Die Versionsnummer (Jahr, Kalenderwoche, laufende Nummer) ist auf allen
+Plattformen dieselbe. Ohne `--install` liegt das Paket danach in `Build/packages` und lässt sich so installieren:
+
+```bash
+pkexec rpm -Uvh --nosignature Build/packages/dumango-browser-*.rpm
+```
+
+Das selbst gebaute Paket ist nicht signiert, daher `--nosignature`. Dumango Browser liegt danach unter
+`/opt/dumango-browser` und erscheint als **Dumango Browser** im Anwendungsmenü; im Terminal startet er mit
+`dumango-browser`.
 
 ### Aktualisieren
 
 ```bash
 cd Dumango_Browser
 git pull
-./Meta/ladybird.py build
+./Meta/dumango.py package --install
 ```
 
-Danach Schritt 3 wiederholen. Profile, Lesezeichen und Einstellungen bleiben erhalten. Bestehende Ladybird-Profile
-werden weiterverwendet, da Profilordner und interne Kennungen unverändert bleiben.
+Lesezeichen, Einstellungen, Passwörter, Passkeys, Verlauf und Downloads bleiben bei jedem Update erhalten: Sie liegen
+im Profilordner, den jede Version am selben Ort sucht, und ein Test sichert das ab.
 
 ### Deinstallieren
 
 ```bash
-sudo rpm -e ladybird
+pkexec rpm -e dumango-browser
 ```
+
+Das entfernt nur das Programm. Dein Profil mit allen Daten bleibt erhalten.
 
 ## Mitmachen
 
