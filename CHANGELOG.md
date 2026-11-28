@@ -5,6 +5,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Security keys on Windows
+- On Windows the browser asks security keys through the system's WebAuthn (webauthn.dll) instead of libfido2: to sign
+  in, with the AppID of keys registered with U2F, and to register a key. Windows shows its own dialog for the touch
+  and the PIN. The client data the browser wrote goes to Windows as it is; the public key of a new credential is read
+  from its authenticator data. This part is built for Windows but could not be run there yet. Version 2026.48.59.
+
 ### Passwords straight from Firefox
 - Taking data over from Firefox can take its saved passwords too, without an export file: the browser reads copies of
   key4.db and logins.json, opens Firefox's key with an empty primary password (PBES2 with PBKDF2-SHA-256 and AES-256),
@@ -433,7 +439,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.58-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.59-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

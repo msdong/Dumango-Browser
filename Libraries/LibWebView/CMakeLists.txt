@@ -226,7 +226,7 @@ if (LINUX OR CMAKE_SYSTEM_NAME STREQUAL "FreeBSD")
 endif()
 
 if (WIN32)
-    target_link_libraries(LibWebView PRIVATE crypt32)
+    target_link_libraries(LibWebView PRIVATE crypt32 webauthn)
 endif()
 
 # Third-party

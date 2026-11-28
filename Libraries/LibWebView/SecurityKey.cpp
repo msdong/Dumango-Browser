@@ -12,6 +12,10 @@
 #if defined(AK_OS_LINUX) || defined(AK_OS_BSD_GENERIC)
 #    include <dlfcn.h>
 #    define HAS_LIBFIDO2 1
+#elif defined(AK_OS_WINDOWS)
+#    include <AK/ScopeGuard.h>
+#    include <AK/Windows.h>
+#    include <webauthn.h>
 #endif
 
 namespace WebView::SecurityKey {
@@ -399,6 +403,215 @@ void get_assertion(AssertionRequest request, Function<void(AssertionResult)> cal
             callback(move(result));
         });
     });
+}
+
+#elif defined(AK_OS_WINDOWS)
+
+// https://learn.microsoft.com/en-us/windows/win32/api/webauthn/
+// NB: Windows's own WebAuthn talks to security keys, shows its dialog for the touch and the PIN, and needs a window to
+//     place that dialog over, which is the one in front, the browser's.
+namespace {
+
+Vector<wchar_t> wide(StringView text)
+{
+    Vector<wchar_t> result;
+    auto length = MultiByteToWideChar(CP_UTF8, 0, text.characters_without_null_termination(), static_cast<int>(text.length()), nullptr, 0);
+    result.resize(length + 1);
+    if (length > 0)
+        MultiByteToWideChar(CP_UTF8, 0, text.characters_without_null_termination(), static_cast<int>(text.length()), result.data(), length);
+    result[length] = 0;
+    return result;
+}
+
+Error error_for(HRESULT result)
+{
+    if (result == NTE_EXISTS)
+        return Error::AlreadyRegistered;
+    if (result == NTE_NOT_FOUND)
+        return Error::NoCredential;
+    if (result == NTE_USER_CANCELLED || result == HRESULT_FROM_WIN32(ERROR_CANCELLED))
+        return Error::TimedOut;
+    return Error::Failed;
+}
+
+Vector<WEBAUTHN_CREDENTIAL> credential_list(Vector<ByteBuffer> const& ids)
+{
+    Vector<WEBAUTHN_CREDENTIAL> credentials;
+    for (auto const& id : ids) {
+        WEBAUTHN_CREDENTIAL credential {};
+        credential.dwVersion = WEBAUTHN_CREDENTIAL_CURRENT_VERSION;
+        credential.cbId = static_cast<DWORD>(id.size());
+        credential.pbId = const_cast<BYTE*>(id.data());
+        credential.pwszCredentialType = WEBAUTHN_CREDENTIAL_TYPE_PUBLIC_KEY;
+        credentials.append(credential);
+    }
+    return credentials;
+}
+
+WEBAUTHN_CLIENT_DATA client_data(ByteBuffer const& json)
+{
+    WEBAUTHN_CLIENT_DATA data {};
+    data.dwVersion = WEBAUTHN_CLIENT_DATA_CURRENT_VERSION;
+    data.cbClientDataJSON = static_cast<DWORD>(json.size());
+    data.pbClientDataJSON = const_cast<BYTE*>(json.data());
+    data.pwszHashAlgId = WEBAUTHN_HASH_ALGORITHM_SHA_256;
+    return data;
+}
+
+ByteBuffer copy(BYTE const* data, DWORD length)
+{
+    return MUST(ByteBuffer::copy(ReadonlyBytes { data, length }));
+}
+
+// The x and y of the credential's P-256 public key, from the COSE key at the end of its attested credential data.
+Optional<Credential> credential_from_authenticator_data(ReadonlyBytes data)
+{
+    // rpIdHash (32), flags (1), signCount (4), AAGUID (16), credentialIdLength (2), credentialId, credentialPublicKey.
+    if (data.size() < 55)
+        return {};
+    size_t id_length = (data[53] << 8) | data[54];
+    if (data.size() < 55 + id_length)
+        return {};
+    Credential credential;
+    credential.credential_id = MUST(ByteBuffer::copy(data.slice(55, id_length)));
+    auto key = data.slice(55 + id_length);
+    // NB: An ES256 COSE key holds -2 (x) and -3 (y) as 32-byte strings: 0x21 0x58 0x20 and 0x22 0x58 0x20 lead them.
+    auto find = [&](u8 label) -> Optional<ByteBuffer> {
+        for (size_t i = 0; i + 35 <= key.size(); ++i) {
+            if (key[i] == label && key[i + 1] == 0x58 && key[i + 2] == 0x20)
+                return MUST(ByteBuffer::copy(key.slice(i + 3, 32)));
+        }
+        return {};
+    };
+    auto x = find(0x21);
+    auto y = find(0x22);
+    if (!x.has_value() || !y.has_value())
+        return {};
+    credential.public_key_x = x.release_value();
+    credential.public_key_y = y.release_value();
+    return credential;
+}
+
+AssertionResult run(AssertionRequest const& request)
+{
+    auto rp_id = wide(request.rp_id);
+    auto credentials = credential_list(request.credential_ids);
+    auto data = client_data(request.client_data_json);
+
+    WEBAUTHN_AUTHENTICATOR_GET_ASSERTION_OPTIONS options {};
+    options.dwVersion = WEBAUTHN_AUTHENTICATOR_GET_ASSERTION_OPTIONS_CURRENT_VERSION;
+    options.dwTimeoutMilliseconds = 60'000;
+    options.CredentialList.cCredentials = static_cast<DWORD>(credentials.size());
+    options.CredentialList.pCredentials = credentials.data();
+    options.dwAuthenticatorAttachment = WEBAUTHN_AUTHENTICATOR_ATTACHMENT_CROSS_PLATFORM;
+    options.dwUserVerificationRequirement = request.user_verification_required ? WEBAUTHN_USER_VERIFICATION_REQUIREMENT_REQUIRED : WEBAUTHN_USER_VERIFICATION_REQUIREMENT_DISCOURAGED;
+    Vector<wchar_t> appid;
+    BOOL appid_used = FALSE;
+    if (request.appid.has_value()) {
+        appid = wide(*request.appid);
+        options.pwszU2fAppId = appid.data();
+        options.pbU2fAppId = &appid_used;
+    }
+
+    PWEBAUTHN_ASSERTION assertion = nullptr;
+    auto result = WebAuthNAuthenticatorGetAssertion(GetForegroundWindow(), rp_id.data(), &data, &options, &assertion);
+    if (FAILED(result) || !assertion)
+        return error_for(result);
+    ScopeGuard free_assertion = [&] { WebAuthNFreeAssertion(assertion); };
+
+    Assertion answer;
+    answer.authenticator_data = copy(assertion->pbAuthenticatorData, assertion->cbAuthenticatorData);
+    answer.signature = copy(assertion->pbSignature, assertion->cbSignature);
+    answer.credential_id = copy(assertion->Credential.pbId, assertion->Credential.cbId);
+    if (assertion->cbUserId > 0)
+        answer.user_handle = copy(assertion->pbUserId, assertion->cbUserId);
+    answer.appid_used = appid_used == TRUE;
+    if (answer.authenticator_data.is_empty() || answer.signature.is_empty() || answer.credential_id.is_empty())
+        return Error::Failed;
+    return answer;
+}
+
+CredentialResult run_make_credential(CredentialRequest const& request)
+{
+    auto rp_id = wide(request.rp_id);
+    auto rp_name = wide(request.rp_name.is_empty() ? request.rp_id : request.rp_name);
+    auto user_name = wide(request.user_name);
+    auto user_display_name = wide(request.user_display_name.is_empty() ? request.user_name : request.user_display_name);
+
+    WEBAUTHN_RP_ENTITY_INFORMATION rp {};
+    rp.dwVersion = WEBAUTHN_RP_ENTITY_INFORMATION_CURRENT_VERSION;
+    rp.pwszId = rp_id.data();
+    rp.pwszName = rp_name.data();
+
+    WEBAUTHN_USER_ENTITY_INFORMATION user {};
+    user.dwVersion = WEBAUTHN_USER_ENTITY_INFORMATION_CURRENT_VERSION;
+    user.cbId = static_cast<DWORD>(request.user_id.size());
+    user.pbId = const_cast<BYTE*>(request.user_id.data());
+    user.pwszName = user_name.data();
+    user.pwszDisplayName = user_display_name.data();
+
+    WEBAUTHN_COSE_CREDENTIAL_PARAMETER es256 {};
+    es256.dwVersion = WEBAUTHN_COSE_CREDENTIAL_PARAMETER_CURRENT_VERSION;
+    es256.pwszCredentialType = WEBAUTHN_CREDENTIAL_TYPE_PUBLIC_KEY;
+    es256.lAlg = WEBAUTHN_COSE_ALGORITHM_ECDSA_P256_WITH_SHA256;
+    WEBAUTHN_COSE_CREDENTIAL_PARAMETERS parameters {};
+    parameters.cCredentialParameters = 1;
+    parameters.pCredentialParameters = &es256;
+
+    auto data = client_data(request.client_data_json);
+    auto excluded = credential_list(request.excluded_credential_ids);
+    WEBAUTHN_AUTHENTICATOR_MAKE_CREDENTIAL_OPTIONS options {};
+    options.dwVersion = WEBAUTHN_AUTHENTICATOR_MAKE_CREDENTIAL_OPTIONS_CURRENT_VERSION;
+    options.dwTimeoutMilliseconds = 60'000;
+    options.CredentialList.cCredentials = static_cast<DWORD>(excluded.size());
+    options.CredentialList.pCredentials = excluded.data();
+    options.dwAuthenticatorAttachment = WEBAUTHN_AUTHENTICATOR_ATTACHMENT_CROSS_PLATFORM;
+    options.dwUserVerificationRequirement = request.user_verification_required ? WEBAUTHN_USER_VERIFICATION_REQUIREMENT_REQUIRED : WEBAUTHN_USER_VERIFICATION_REQUIREMENT_DISCOURAGED;
+    options.dwAttestationConveyancePreference = WEBAUTHN_ATTESTATION_CONVEYANCE_PREFERENCE_NONE;
+
+    PWEBAUTHN_CREDENTIAL_ATTESTATION attestation = nullptr;
+    auto result = WebAuthNAuthenticatorMakeCredential(GetForegroundWindow(), &rp, &user, &parameters, &data, &options, &attestation);
+    if (FAILED(result) || !attestation)
+        return error_for(result);
+    ScopeGuard free_attestation = [&] { WebAuthNFreeCredentialAttestation(attestation); };
+
+    auto authenticator_data = copy(attestation->pbAuthenticatorData, attestation->cbAuthenticatorData);
+    auto credential = credential_from_authenticator_data(authenticator_data);
+    if (!credential.has_value())
+        return Error::Failed;
+    credential->authenticator_data = move(authenticator_data);
+    return credential.release_value();
+}
+
+template<typename Result, typename Request>
+void run_on_worker(Request request, Result (*run_request)(Request const&), Function<void(Result)> callback)
+{
+    Threading::ThreadPool::the().submit([request = move(request), run_request, callback = move(callback), event_loop = Core::EventLoop::current_weak()] mutable {
+        auto result = run_request(request);
+        auto origin_event_loop = event_loop->take();
+        if (!origin_event_loop.is_alive())
+            return;
+        origin_event_loop->deferred_invoke([callback = move(callback), result = move(result)] mutable {
+            callback(move(result));
+        });
+    });
+}
+
+}
+
+bool is_available()
+{
+    return WebAuthNGetApiVersionNumber() >= 1;
+}
+
+void get_assertion(AssertionRequest request, Function<void(AssertionResult)> callback)
+{
+    run_on_worker<AssertionResult, AssertionRequest>(move(request), run, move(callback));
+}
+
+void make_credential(CredentialRequest request, Function<void(CredentialResult)> callback)
+{
+    run_on_worker<CredentialResult, CredentialRequest>(move(request), run_make_credential, move(callback));
 }
 
 #else

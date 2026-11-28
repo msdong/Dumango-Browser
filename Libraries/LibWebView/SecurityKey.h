@@ -13,14 +13,17 @@
 #include <AK/Vector.h>
 #include <LibWebView/Export.h>
 
-// A security key, such as a YubiKey, that the user plugs in: the browser asks it for an assertion over USB with
-// libfido2, which speaks CTAP2 and, to older keys, U2F. The key itself asks the user to touch it.
+// A security key, such as a YubiKey, that the user plugs in: on Linux the browser asks it over USB with libfido2, which
+// speaks CTAP2 and, to older keys, U2F, and the key itself asks the user to touch it; on Windows the system's WebAuthn
+// asks it, with its own dialog for the touch and the PIN.
 namespace WebView::SecurityKey {
 
 struct AssertionRequest {
     String rp_id;
     // https://w3c.github.io/webauthn/#sctn-appid-extension: the AppID a key registered with U2F knows the site by.
     Optional<String> appid;
+    // Windows's WebAuthn takes the client data itself, libfido2 its hash.
+    ByteBuffer client_data_json;
     ByteBuffer client_data_hash;
     Vector<ByteBuffer> credential_ids;
     bool user_verification_required { false };
@@ -54,6 +57,7 @@ struct CredentialRequest {
     ByteBuffer user_id;
     String user_name;
     String user_display_name;
+    ByteBuffer client_data_json;
     ByteBuffer client_data_hash;
     // The credentials the site already has, which a key that holds one of them refuses to register again.
     Vector<ByteBuffer> excluded_credential_ids;
