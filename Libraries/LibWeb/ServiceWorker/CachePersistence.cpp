@@ -6,6 +6,7 @@
 
 #include <AK/Base64.h>
 #include <AK/MemoryStream.h>
+#include <AK/Utf16StringBuilder.h>
 #include <LibGC/Heap.h>
 #include <LibURL/Parser.h>
 #include <LibWeb/Fetch/Infrastructure/HTTP/FetchBody.h>
@@ -16,7 +17,14 @@
 
 namespace Web::ServiceWorker {
 
+// NB: Version 1 kept a whole cache in one entry. Now a cache's entry lists the entries of its requests and responses,
+//     each of which is written once, as it comes.
 static constexpr u32 FORMAT_VERSION = 1;
+static constexpr u32 MANIFEST_FORMAT_VERSION = 2;
+static constexpr u32 ENTRY_FORMAT_VERSION = 3;
+static constexpr char16_t MANIFEST_PREFIX = 0x1D;
+static constexpr char16_t ENTRY_PREFIX = 0x1E;
+static constexpr char16_t ENTRY_SEPARATOR = 0x1F;
 
 bool can_persist(RequestResponse const& request_response)
 {
@@ -44,18 +52,10 @@ static ErrorOr<void> write_headers(AllocatingMemoryStream& stream, HTTP::HeaderL
     return {};
 }
 
-static ErrorOr<ByteBuffer> encode(RequestResponseList const& list)
+static ErrorOr<void> write_item(AllocatingMemoryStream& stream, RequestResponse const& item_cell)
 {
-    AllocatingMemoryStream stream;
-    TRY(stream.write_value<u32>(FORMAT_VERSION));
-    size_t count = 0;
-    for (auto const& item : list.elements())
-        count += can_persist(*item);
-    TRY(stream.write_value<u32>(static_cast<u32>(count)));
-
-    for (auto const& item : list.elements()) {
-        if (!can_persist(*item))
-            continue;
+    auto const* item = &item_cell;
+    {
         auto const& request = *item->request;
         TRY(write_bytes(stream, request.url().serialize().bytes()));
         TRY(write_bytes(stream, request.method().bytes()));
@@ -71,18 +71,103 @@ static ErrorOr<ByteBuffer> encode(RequestResponseList const& list)
         TRY(write_headers(stream, response.header_list()));
         TRY(write_bytes(stream, *item->body_bytes));
     }
+    return {};
+}
+
+static ErrorOr<ByteBuffer> encode_entry(RequestResponse const& item)
+{
+    AllocatingMemoryStream stream;
+    TRY(stream.write_value<u32>(ENTRY_FORMAT_VERSION));
+    TRY(write_item(stream, item));
     return stream.read_until_eof();
 }
 
-Utf16String serialize_cache(RequestResponseList const& list)
+static Utf16String base64_text(ErrorOr<ByteBuffer> bytes)
 {
-    auto bytes = encode(list);
     if (bytes.is_error())
         return {};
     auto text = encode_base64(bytes.value());
     if (text.is_error())
         return {};
     return Utf16String::from_utf8(text.value());
+}
+
+Utf16String serialize_entry(RequestResponse const& item)
+{
+    return base64_text(encode_entry(item));
+}
+
+Utf16String serialize_manifest(ReadonlySpan<u64> entry_ids)
+{
+    auto bytes = [&]() -> ErrorOr<ByteBuffer> {
+        AllocatingMemoryStream stream;
+        TRY(stream.write_value<u32>(MANIFEST_FORMAT_VERSION));
+        TRY(stream.write_value<u32>(static_cast<u32>(entry_ids.size())));
+        for (auto id : entry_ids)
+            TRY(stream.write_value<u64>(id));
+        return stream.read_until_eof();
+    }();
+    return base64_text(move(bytes));
+}
+
+Optional<Vector<u64>> deserialize_manifest(Utf16String const& text)
+{
+    auto bytes = decode_base64(text.to_utf8());
+    if (bytes.is_error())
+        return {};
+    auto ids = [&]() -> ErrorOr<Vector<u64>> {
+        FixedMemoryStream stream { bytes.value().bytes() };
+        if (TRY(stream.read_value<u32>()) != MANIFEST_FORMAT_VERSION)
+            return Error::from_string_literal("Not a cache manifest");
+        auto count = TRY(stream.read_value<u32>());
+        if (count > stream.remaining() / sizeof(u64))
+            return Error::from_string_literal("Truncated cache manifest");
+        Vector<u64> ids;
+        TRY(ids.try_ensure_capacity(count));
+        for (u32 i = 0; i < count; ++i)
+            ids.unchecked_append(TRY(stream.read_value<u64>()));
+        return ids;
+    }();
+    if (ids.is_error())
+        return {};
+    return ids.release_value();
+}
+
+Utf16String stored_manifest_name(Utf16String const& cache_name)
+{
+    Utf16StringBuilder builder;
+    builder.append_code_unit(MANIFEST_PREFIX);
+    builder.append(cache_name.utf16_view());
+    return builder.to_string();
+}
+
+Utf16String stored_entry_name(Utf16String const& cache_name, u64 entry_id)
+{
+    Utf16StringBuilder builder;
+    builder.append_code_unit(ENTRY_PREFIX);
+    builder.append_ascii(ByteString::number(entry_id));
+    builder.append_code_unit(ENTRY_SEPARATOR);
+    builder.append(cache_name.utf16_view());
+    return builder.to_string();
+}
+
+StoredName parse_stored_name(Utf16String const& name)
+{
+    auto view = name.utf16_view();
+    if (!view.is_empty() && view.code_unit_at(0) == MANIFEST_PREFIX)
+        return { StoredName::Kind::Manifest, Utf16String::from_utf16(view.substring_view(1)), {} };
+    if (!view.is_empty() && view.code_unit_at(0) == ENTRY_PREFIX) {
+        for (size_t i = 1; i < view.length_in_code_units(); ++i) {
+            if (view.code_unit_at(i) != ENTRY_SEPARATOR)
+                continue;
+            auto id = view.substring_view(1, i - 1).to_number<u64>();
+            if (!id.has_value())
+                break;
+            return { StoredName::Kind::Entry, Utf16String::from_utf16(view.substring_view(i + 1)), *id };
+        }
+        return { StoredName::Kind::Unknown, {}, {} };
+    }
+    return { StoredName::Kind::WholeCache, name, {} };
 }
 
 static ErrorOr<ByteBuffer> read_bytes(FixedMemoryStream& stream)
@@ -107,14 +192,10 @@ static ErrorOr<NonnullRefPtr<HTTP::HeaderList>> read_headers(FixedMemoryStream& 
     return headers;
 }
 
-static ErrorOr<void> decode(JS::Realm& realm, ReadonlyBytes bytes, RequestResponseList& list)
+static ErrorOr<GC::Ptr<RequestResponse>> read_item(JS::Realm& realm, FixedMemoryStream& stream)
 {
     using Type = Fetch::Infrastructure::Response::Type;
-    FixedMemoryStream stream { bytes };
-    if (TRY(stream.read_value<u32>()) != FORMAT_VERSION)
-        return Error::from_string_literal("Unknown cache format");
-    auto count = TRY(stream.read_value<u32>());
-    for (u32 i = 0; i < count; ++i) {
+    {
         auto request_url_bytes = TRY(read_bytes(stream));
         auto request_url = URL::Parser::basic_parse(StringView { request_url_bytes.bytes() });
         auto method = TRY(read_bytes(stream));
@@ -134,7 +215,7 @@ static ErrorOr<void> decode(JS::Realm& realm, ReadonlyBytes bytes, RequestRespon
         auto body = TRY(read_bytes(stream));
 
         if (!request_url.has_value() || !first_is_one_of(type, Type::Basic, Type::CORS, Type::Default))
-            continue;
+            return GC::Ptr<RequestResponse> {};
 
         auto request = Fetch::Infrastructure::Request::create();
         request->set_method(ByteString { method.bytes() });
@@ -156,9 +237,39 @@ static ErrorOr<void> decode(JS::Realm& realm, ReadonlyBytes bytes, RequestRespon
 
         auto item = GC::Heap::the().allocate<RequestResponse>(request, Fetch::Infrastructure::ResponseView::create(realm, record));
         item->body_bytes = move(body);
-        list.elements().append(item);
+        return GC::Ptr<RequestResponse> { item };
+    }
+}
+
+static ErrorOr<void> decode(JS::Realm& realm, ReadonlyBytes bytes, RequestResponseList& list)
+{
+    FixedMemoryStream stream { bytes };
+    if (TRY(stream.read_value<u32>()) != FORMAT_VERSION)
+        return Error::from_string_literal("Unknown cache format");
+    auto count = TRY(stream.read_value<u32>());
+    for (u32 i = 0; i < count; ++i) {
+        if (auto item = TRY(read_item(realm, stream)))
+            list.elements().append(*item);
     }
     return {};
+}
+
+GC::Ptr<RequestResponse> deserialize_entry(JS::Realm& realm, Utf16String const& text)
+{
+    auto bytes = decode_base64(text.to_utf8());
+    if (bytes.is_error())
+        return {};
+    auto item = [&]() -> ErrorOr<GC::Ptr<RequestResponse>> {
+        FixedMemoryStream stream { bytes.value().bytes() };
+        if (TRY(stream.read_value<u32>()) != ENTRY_FORMAT_VERSION)
+            return Error::from_string_literal("Not a cache entry");
+        return read_item(realm, stream);
+    }();
+    if (item.is_error()) {
+        dbgln("CacheStorage: a stored cache entry could not be read: {}", item.error());
+        return {};
+    }
+    return item.release_value();
 }
 
 GC::Ref<RequestResponseList> deserialize_cache(JS::Realm& realm, Utf16String const& text)

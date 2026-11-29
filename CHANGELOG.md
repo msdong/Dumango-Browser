@@ -5,6 +5,15 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Caches are kept one response at a time
+- The profile keeps each request and response of a Cache Storage cache as an entry of its own, written once when it
+  comes, and each cache as a short entry that lists them. A change writes only the new responses and removes the ones
+  that left, instead of writing the whole cache again, so a large cache costs no more to keep than its changes.
+- The limit of 16 MB now applies to a single response instead of a whole cache, so large offline apps keep their
+  caches across restarts. A cache an earlier version kept whole is read as before and moves to entries the first time
+  it changes; nothing is lost on the way. The pages and workers of a site see each other's changes as before. A test
+  restarts the browser with old and new caches. Version 2026.48.100.
+
 ### Fewer wake-ups for hidden tabs
 - While there are hidden tabs, the browser looks at them every 30 seconds instead of every 5 as long as the system has
   memory to spare, and every 5 seconds again once it runs short, so an idle browser wakes up less and saves power.

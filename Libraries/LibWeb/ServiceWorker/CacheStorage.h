@@ -38,11 +38,16 @@ public:
     void cache_did_change(JS::Realm&, GC::Ref<RequestResponseList>);
     // Another process changed a cache in the profile: a name with no value removes it, no name clears them all.
     void apply_stored_change(Optional<Utf16String> const& name, Optional<Utf16String> const& value);
+    // Another process replaced all the caches in the profile with these.
+    void apply_stored_reset(Vector<Utf16String> const& names, Vector<Utf16String> const& values);
 
 private:
     explicit CacheStorage(GC::Ptr<HTML::EnvironmentSettingsObject>);
 
     void ensure_loaded();
+    void load_stored(Vector<Utf16String> const& names, Vector<Utf16String> const& values);
+    void build_cache_from_manifest(Utf16String const& cache_name, Vector<u64> entry_ids);
+    void remove_stored_cache(Utf16String const& cache_name);
     void store(Utf16String const& cache_name, RequestResponseList const&);
     void store_changed_caches();
 
@@ -63,6 +68,12 @@ private:
     //     A cache stored for the first time is written at once, so the other pages and workers of the site see it.
     HashTable<Utf16String> m_changed_caches;
     HashTable<Utf16String> m_stored_caches;
+
+    // NB: Each request and response is an entry of its own in the profile, written once, and each cache an entry that
+    //     lists them. A cache an earlier version kept whole stays that way until it changes.
+    HashMap<u64, GC::Ref<RequestResponse>> m_stored_entries;
+    HashMap<Utf16String, Vector<u64>> m_stored_manifests;
+    HashTable<Utf16String> m_whole_stored_caches;
     GC::Ptr<Platform::Timer> m_store_timer;
 };
 

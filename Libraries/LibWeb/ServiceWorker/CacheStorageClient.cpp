@@ -58,11 +58,8 @@ void cache_storage_area_did_reset(StorageAPI::StorageAreaId area_id, Vector<Utf1
     if (!s_cache_storages_by_area)
         return;
     if (auto storages = s_cache_storages_by_area->get(area_id.value()); storages.has_value()) {
-        for (auto* storage : *storages) {
-            storage->apply_stored_change({}, {});
-            for (size_t i = 0; i < names.size() && i < values.size(); ++i)
-                storage->apply_stored_change(names[i], values[i]);
-        }
+        for (auto* storage : *storages)
+            storage->apply_stored_reset(names, values);
     }
 }
 

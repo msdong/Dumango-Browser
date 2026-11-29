@@ -5,6 +5,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/Random.h>
 #include <LibGC/Heap.h>
 #include <LibJS/Runtime/Array.h>
 #include <LibJS/Runtime/PrimitiveString.h>
@@ -37,6 +38,8 @@ void CacheStorage::visit_edges(GC::Cell::Visitor& visitor)
     visitor.visit(m_relevant_name_to_cache_map);
     visitor.visit(m_settings);
     visitor.visit(m_store_timer);
+    for (auto& [id, entry] : m_stored_entries)
+        visitor.visit(entry);
 }
 
 void CacheStorage::finalize()
@@ -46,25 +49,94 @@ void CacheStorage::finalize()
         unregister_cache_storage(*m_area_id, *this);
 }
 
-// A cache larger than this stays in memory only, and its site fetches what it needs again after a restart. Writing it
-// whole for every change would cost more than fetching it.
-static constexpr size_t maximum_stored_cache_length = 16 * MiB;
+// A response larger than this stays in memory only, and its site fetches it again after a restart.
+static constexpr size_t maximum_stored_entry_length = 16 * MiB;
 static constexpr auto store_delay = AK::Duration::from_milliseconds(500);
+
+void CacheStorage::build_cache_from_manifest(Utf16String const& cache_name, Vector<u64> entry_ids)
+{
+    auto list = GC::Heap::the().allocate<RequestResponseList>();
+    for (auto id : entry_ids) {
+        if (auto entry = m_stored_entries.get(id); entry.has_value())
+            list->elements().append(*entry);
+    }
+    m_relevant_name_to_cache_map.set(cache_name, list);
+    m_stored_manifests.set(cache_name, move(entry_ids));
+    m_whole_stored_caches.remove(cache_name);
+    m_stored_caches.set(cache_name);
+}
 
 void CacheStorage::apply_stored_change(Optional<Utf16String> const& name, Optional<Utf16String> const& value)
 {
     if (!name.has_value()) {
         m_relevant_name_to_cache_map.clear();
         m_stored_caches.clear();
+        m_stored_entries.clear();
+        m_stored_manifests.clear();
+        m_whole_stored_caches.clear();
         return;
     }
-    if (!value.has_value() || !m_settings) {
-        m_relevant_name_to_cache_map.remove(*name);
-        m_stored_caches.remove(*name);
+    auto stored = parse_stored_name(*name);
+    switch (stored.kind) {
+    case StoredName::Kind::Entry:
+        if (!value.has_value() || !m_settings) {
+            m_stored_entries.remove(*stored.entry_id);
+        } else if (auto entry = deserialize_entry(m_settings->realm(), *value)) {
+            entry->stored_id = stored.entry_id;
+            m_stored_entries.set(*stored.entry_id, *entry);
+        }
+        return;
+    case StoredName::Kind::Manifest:
+        if (!value.has_value() || !m_settings) {
+            m_relevant_name_to_cache_map.remove(stored.cache_name);
+            m_stored_caches.remove(stored.cache_name);
+            m_stored_manifests.remove(stored.cache_name);
+        } else if (auto ids = deserialize_manifest(*value); ids.has_value()) {
+            build_cache_from_manifest(stored.cache_name, ids.release_value());
+        }
+        return;
+    case StoredName::Kind::WholeCache:
+        if (!value.has_value() || !m_settings) {
+            m_whole_stored_caches.remove(stored.cache_name);
+            // NB: Only a cache the profile keeps whole goes with it; one kept in entries changes with its manifest.
+            if (!m_stored_manifests.contains(stored.cache_name)) {
+                m_relevant_name_to_cache_map.remove(stored.cache_name);
+                m_stored_caches.remove(stored.cache_name);
+            }
+            return;
+        }
+        m_whole_stored_caches.set(stored.cache_name);
+        m_stored_caches.set(stored.cache_name);
+        m_relevant_name_to_cache_map.set(stored.cache_name, deserialize_cache(m_settings->realm(), *value));
+        return;
+    case StoredName::Kind::Unknown:
         return;
     }
-    m_stored_caches.set(*name);
-    m_relevant_name_to_cache_map.set(*name, deserialize_cache(m_settings->realm(), *value));
+}
+
+// NB: The entries come first, so that the caches that list them find them.
+void CacheStorage::load_stored(Vector<Utf16String> const& names, Vector<Utf16String> const& values)
+{
+    auto* client = cache_storage_client_for_this_thread();
+    for (auto pass : { StoredName::Kind::Entry, StoredName::Kind::Manifest, StoredName::Kind::WholeCache }) {
+        for (size_t i = 0; i < names.size() && i < values.size(); ++i) {
+            if (parse_stored_name(names[i]).kind != pass)
+                continue;
+            // NB: An earlier version stored caches of any size; those are dropped now, and refilled by their site.
+            if (pass == StoredName::Kind::WholeCache && values[i].length_in_code_units() > maximum_stored_entry_length) {
+                if (client && m_area_id.has_value())
+                    client->remove_cache(*m_area_id, names[i]);
+                continue;
+            }
+            apply_stored_change(names[i], values[i]);
+        }
+    }
+}
+
+void CacheStorage::apply_stored_reset(Vector<Utf16String> const& names, Vector<Utf16String> const& values)
+{
+    apply_stored_change({}, {});
+    load_stored(names, values);
 }
 
 // The caches the profile keeps for the storage key are read once, the first time the page uses one.
@@ -81,16 +153,7 @@ void CacheStorage::ensure_loaded()
         return;
     m_area_id = stored->area_id;
     register_cache_storage(*m_area_id, *this);
-    auto& realm = m_settings->realm();
-    for (size_t i = 0; i < stored->names.size() && i < stored->values.size(); ++i) {
-        // NB: An earlier version stored caches of any size; those are dropped now, and refilled by their site.
-        if (stored->values[i].length_in_code_units() > maximum_stored_cache_length) {
-            client->remove_cache(*m_area_id, stored->names[i]);
-            continue;
-        }
-        m_relevant_name_to_cache_map.set(stored->names[i], deserialize_cache(realm, stored->values[i]));
-        m_stored_caches.set(stored->names[i]);
-    }
+    load_stored(stored->names, stored->values);
 }
 
 void CacheStorage::store(Utf16String const& cache_name, RequestResponseList const&)
@@ -111,6 +174,8 @@ void CacheStorage::store(Utf16String const& cache_name, RequestResponseList cons
         m_store_timer->start();
 }
 
+// NB: Only the entries that are new are written, and those that left the cache removed, so that a large cache costs no
+//     more to keep than its changes.
 void CacheStorage::store_changed_caches()
 {
     auto* client = cache_storage_client_for_this_thread();
@@ -121,14 +186,61 @@ void CacheStorage::store_changed_caches()
         auto list = m_relevant_name_to_cache_map.get(cache_name);
         if (!list.has_value())
             continue;
-        auto value = serialize_cache(**list);
-        if (value.length_in_code_units() > maximum_stored_cache_length) {
-            client->remove_cache(*m_area_id, cache_name);
-            continue;
+
+        Vector<u64> entry_ids;
+        for (auto& item : (*list)->elements()) {
+            if (!can_persist(*item))
+                continue;
+            if (!item->stored_id.has_value()) {
+                if (item->body_bytes->size() > maximum_stored_entry_length)
+                    continue;
+                auto value = serialize_entry(*item);
+                if (value.is_empty())
+                    continue;
+                // NB: The pages and workers of a site write to the same caches, so an entry's id is random.
+                u64 id = 0;
+                do {
+                    id = get_random<u64>();
+                } while (id == 0 || m_stored_entries.contains(id));
+                client->store_cache(*m_area_id, stored_entry_name(cache_name, id), value);
+                item->stored_id = id;
+                m_stored_entries.set(id, item);
+            }
+            entry_ids.append(*item->stored_id);
         }
-        client->store_cache(*m_area_id, cache_name, value);
+
+        if (auto previous = m_stored_manifests.get(cache_name); previous.has_value()) {
+            for (auto id : *previous) {
+                if (entry_ids.contains_slow(id))
+                    continue;
+                client->remove_cache(*m_area_id, stored_entry_name(cache_name, id));
+                m_stored_entries.remove(id);
+            }
+        }
+        client->store_cache(*m_area_id, stored_manifest_name(cache_name), serialize_manifest(entry_ids));
+        m_stored_manifests.set(cache_name, move(entry_ids));
         m_stored_caches.set(cache_name);
+        if (m_whole_stored_caches.remove(cache_name))
+            client->remove_cache(*m_area_id, cache_name);
     }
+}
+
+void CacheStorage::remove_stored_cache(Utf16String const& cache_name)
+{
+    m_changed_caches.remove(cache_name);
+    m_stored_caches.remove(cache_name);
+    auto* client = cache_storage_client_for_this_thread();
+    if (!client || !m_area_id.has_value())
+        return;
+    if (auto previous = m_stored_manifests.take(cache_name); previous.has_value()) {
+        for (auto id : *previous) {
+            client->remove_cache(*m_area_id, stored_entry_name(cache_name, id));
+            m_stored_entries.remove(id);
+        }
+        client->remove_cache(*m_area_id, stored_manifest_name(cache_name));
+    }
+    if (m_whole_stored_caches.remove(cache_name))
+        client->remove_cache(*m_area_id, cache_name);
 }
 
 void CacheStorage::cache_did_change(JS::Realm& realm, GC::Ref<RequestResponseList> list)
@@ -325,8 +437,7 @@ bool CacheStorage::delete_cache(Utf16String const& cache_name)
         return false;
 
     relevant_name_to_cache_map().remove(cache_name);
-    if (auto* client = cache_storage_client_for_this_thread(); client && m_area_id.has_value())
-        client->remove_cache(*m_area_id, cache_name);
+    remove_stored_cache(cache_name);
     return true;
 }
 
@@ -334,10 +445,8 @@ size_t CacheStorage::delete_all_caches()
 {
     auto& name_to_cache_map = relevant_name_to_cache_map();
     auto count = name_to_cache_map.size();
-    if (auto* client = cache_storage_client_for_this_thread(); client && m_area_id.has_value()) {
-        for (auto const& name : name_to_cache_map.keys())
-            client->remove_cache(*m_area_id, name);
-    }
+    for (auto const& name : name_to_cache_map.keys())
+        remove_stored_cache(name);
     name_to_cache_map.clear();
     return count;
 }

@@ -30,6 +30,9 @@ struct RequestResponse : public GC::Cell {
     // The bytes of the response's body, once read, so that the cache can be kept in the profile.
     Optional<ByteBuffer> body_bytes;
     bool is_reading_body { false };
+
+    // The entry the profile keeps the request and response in, once it does.
+    Optional<u64> stored_id;
 };
 
 // https://w3c.github.io/ServiceWorker/#dfn-request-response-list
