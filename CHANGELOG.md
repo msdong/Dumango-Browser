@@ -5,6 +5,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### A quiet hint when selecting a screenshot area
+- Selecting an area no longer shows a card with buttons over the page. A small hint at the top says how it works,
+  disappears as soon as the frame is dragged and so never covers it. The other choices are in the screenshot
+  button's menu already.
+
 ### Spell checking on Linux
 - Text fields are checked as the user types, with the system's dictionaries through Enchant, locally: no text leaves
   the device. A word is right if the German, the English or a dictionary of the system's languages knows it, as text

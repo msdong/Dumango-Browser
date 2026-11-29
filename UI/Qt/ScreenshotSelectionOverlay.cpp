@@ -75,6 +75,21 @@ ScreenshotSelectionOverlay::ScreenshotSelectionOverlay(QImage frame, QWidget* pa
     m_scroll_settle_timer->setInterval(SCROLL_SETTLE_TIME_MS);
     QObject::connect(m_scroll_settle_timer, &QTimer::timeout, this, [this] { cover_page(); });
 
+    // Saving a screenshot shows a small hint at the top rather than a card. It goes while the user drags, so it never
+    // covers the frame, and the choices of the card are in the screenshot button's menu already.
+    if (purpose == Purpose::SaveScreenshot) {
+        auto* chip = new QLabel(tr("Rahmen aufziehen · Esc bricht ab"), this);
+        chip->setObjectName("ScreenshotSelectionChip");
+        chip->setAttribute(Qt::WA_TransparentForMouseEvents);
+        chip->setAttribute(Qt::WA_StyledBackground);
+        chip->setAlignment(Qt::AlignCenter);
+        m_instructions = chip;
+        update_chrome_style();
+        if (parent)
+            setGeometry(parent->rect());
+        return;
+    }
+
     auto* instructions = new QFrame(this);
     instructions->setObjectName("ScreenshotSelectionInstructions");
     instructions->setAttribute(Qt::WA_StyledBackground);
@@ -317,6 +332,8 @@ void ScreenshotSelectionOverlay::mousePressEvent(QMouseEvent* event)
     cover_page();
     m_drag_start = event->position().toPoint();
     m_drag_end = *m_drag_start;
+    if (!m_close_button)
+        m_instructions->hide();
     update();
 }
 
@@ -338,6 +355,9 @@ void ScreenshotSelectionOverlay::mouseReleaseEvent(QMouseEvent* event)
     m_drag_end = event->position().toPoint();
     auto selected = selection();
     m_drag_start.clear();
+    // NB: A click without a drag leaves the overlay open, with its hint back.
+    if (!m_close_button && !m_reveals_page)
+        m_instructions->show();
     update();
     once_page_is_covered([this, selected] { select(selected); });
 }
@@ -433,7 +453,8 @@ void ScreenshotSelectionOverlay::changeEvent(QEvent* event)
 void ScreenshotSelectionOverlay::update_chrome_style()
 {
     m_instructions->setStyleSheet(ChromeStyle::screenshot_selection_style_sheet(palette()));
-    m_close_button->setIcon(create_chrome_icon(ChromeIcon::Close, palette()));
+    if (m_close_button)
+        m_close_button->setIcon(create_chrome_icon(ChromeIcon::Close, palette()));
 }
 
 }

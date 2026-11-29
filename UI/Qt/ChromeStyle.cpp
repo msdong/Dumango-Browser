@@ -1679,6 +1679,14 @@ QString screenshot_selection_style_sheet(QPalette const&)
 {
     auto const& panel = Theme::panel();
     return qformatted(R"(
+QLabel#ScreenshotSelectionChip {{
+    color: #ffffff;
+    background: rgba(24, 24, 27, 200);
+    border-radius: 14px;
+    padding: 6px 14px;
+    font-size: 13px;
+}}
+
 QFrame#ScreenshotSelectionInstructions {{
     color: {0};
     background: {1};
