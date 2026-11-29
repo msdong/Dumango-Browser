@@ -196,6 +196,7 @@ private:
     // Web::ServiceWorker::CacheStorageClient: the caches of the pages, which the browser process keeps in the profile.
     virtual Optional<Web::ServiceWorker::StoredCaches> load_caches(Web::HTML::EnvironmentSettingsObject&) override;
     virtual Optional<Web::ServiceWorker::StoredCaches> load_registrations(Web::HTML::EnvironmentSettingsObject&) override;
+    virtual Optional<Web::ServiceWorker::StoredCaches> load_indexed_databases(Web::HTML::EnvironmentSettingsObject&) override;
     virtual void store_cache(Web::StorageAPI::StorageAreaId, Utf16String const& name, Utf16String const& value) override;
     virtual void remove_cache(Web::StorageAPI::StorageAreaId, Utf16String const& name) override;
 

@@ -1171,6 +1171,14 @@ pub(crate) fn commit_a_transaction(vm: &Vm, transaction: Ref<IDBTransaction>) {
 
                     // AD-HOC: Discard mutation logs now that changes are permanent.
                     transaction.notify_devtools_of_committed_changes();
+                    // NB: The changes reach the profile shortly after, together with those of the transactions that
+                    //     commit until then.
+                    if !transaction.is_readonly() {
+                        crate::indexed_db::internal::persistence::database_changed_by_transaction(
+                            vm,
+                            transaction.connection_object().associated_database(),
+                        );
+                    }
                     transaction.discard_mutation_logs(vm);
 
                     // 2. Set transaction’s state to finished.

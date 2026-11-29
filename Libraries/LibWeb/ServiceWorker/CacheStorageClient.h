@@ -33,6 +33,9 @@ public:
     // The registrations of service workers of the environment's storage key, one entry per scope. Only a window's
     // thread keeps them; a worker's has none.
     virtual Optional<StoredCaches> load_registrations(HTML::EnvironmentSettingsObject&) { return {}; }
+    // The IndexedDB databases of the environment's storage key, one entry per database. Only a window's thread keeps
+    // them; a worker's keeps its databases in memory.
+    virtual Optional<StoredCaches> load_indexed_databases(HTML::EnvironmentSettingsObject&) { return {}; }
     virtual void store_cache(StorageAPI::StorageAreaId, Utf16String const& name, Utf16String const& value) = 0;
     virtual void remove_cache(StorageAPI::StorageAreaId, Utf16String const& name) = 0;
 };

@@ -173,6 +173,7 @@ impl Database {
 
     pub(crate) fn delete_for_key_and_name(vm: &Vm, key: &StorageKey, name: &Utf16String) {
         storage(vm).remove_database(vm, key, name);
+        crate::indexed_db::internal::persistence::database_changed(key, name);
     }
 
     pub(crate) fn for_each_database(vm: &Vm, mut visitor: impl FnMut(DatabaseRef)) {

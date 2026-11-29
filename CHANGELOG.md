@@ -5,6 +5,15 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### IndexedDB databases stay in the profile
+- A website's IndexedDB databases outlive a restart: each database is kept as one entry in the storage area of its
+  storage key, with its version, object stores, indexes, records and key generators. The browser stores the databases
+  a write or upgrade transaction committed to half a second later, together with those of the transactions that
+  commit until then, removes deleted ones, and loads a site's databases when its script first opens, deletes or lists
+  one. Private windows and the banking window keep the area in memory, and deleting the site data deletes it.
+- A database over 64 MB stays in memory, as a large cache does, and so do the databases of workers. An entry this
+  build cannot read is left out instead of half loaded. A test restarts the browser to check it. Version 2026.48.88.
+
 ### The update dialog names the browser once, in its own title bar
 - The update dialog draws its own title bar, with the Dumango logo right before the name Dumango Browser in its
   middle and a close button, instead of the window manager's title and a second line with logo and name. The name

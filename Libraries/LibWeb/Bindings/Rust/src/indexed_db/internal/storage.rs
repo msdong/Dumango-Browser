@@ -114,6 +114,14 @@ impl Storage {
         }
     }
 
+    pub(crate) fn key_of_database(&self, database: DatabaseRef) -> Option<StorageKey> {
+        self.databases
+            .borrow()
+            .iter()
+            .find(|entry| entry.databases.iter().any(|(_, candidate)| *candidate == database))
+            .map(|entry| entry.storage_key.clone())
+    }
+
     pub(crate) fn database(&self, key: &StorageKey, name: &Utf16String) -> Option<DatabaseRef> {
         let databases = self.databases.borrow();
         let databases_of_key = databases.iter().find(|entry| entry.storage_key == *key)?;

@@ -374,3 +374,15 @@ pub unsafe extern "C" fn web_rust_indexed_db_delete_record_for_inspection(
     delete_records_from_an_object_store(vm, object_store, &range);
     InspectionStatus::Done
 }
+
+/// Stores the databases of the agent that changed since they were last stored in the profile.
+///
+/// # Safety
+///
+/// The caller passes the live VM of the agent's thread.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn web_rust_indexed_db_store_changed_databases(vm: *mut c_void) {
+    // SAFETY: The caller passes the live VM.
+    let vm = unsafe { vm_from_abi(vm) };
+    crate::indexed_db::internal::persistence::store_changed_databases(vm);
+}

@@ -20,6 +20,8 @@
 #include <LibWeb/HTML/Scripting/Environments.h>
 #include <LibWeb/Page/Page.h>
 #include <LibWeb/Platform/EventLoopPlugin.h>
+#include <LibWeb/Platform/Timer.h>
+#include <LibWeb/ServiceWorker/CacheStorageClient.h>
 #include <LibWeb/WebIDL/DOMException.h>
 #include <LibWebCommon/IndexedDB/TransactionChanges.h>
 
@@ -49,6 +51,10 @@ JsonValue* web_indexed_db_json_binary(ReadonlyBytes);
 JsonValue* web_indexed_db_json_null();
 JsonValue* web_indexed_db_json_array();
 void web_indexed_db_json_array_append(JsonValue* array, JsonValue* value);
+void web_indexed_db_load_persisted_databases(void* environment, FlatPtr key, void* ctx, void (*on_database)(void*, FlatPtr name, FlatPtr value));
+void web_indexed_db_store_persisted_database(FlatPtr key, FlatPtr name, FlatPtr value);
+void web_indexed_db_schedule_storing_databases();
+void web_rust_indexed_db_store_changed_databases(JSVM*);
 }
 
 void* web_indexed_db_create_dom_exception(ReadonlyBytes name, FlatPtr message)
@@ -181,4 +187,51 @@ void web_indexed_db_json_array_append(JsonValue* array, JsonValue* value)
 {
     array->as_array().must_append(move(*value));
     delete value;
+}
+
+// Where the browser process keeps the databases of each storage key this thread loaded, by the key's string.
+static HashMap<String, StorageAPI::StorageAreaId>& persisted_database_areas()
+{
+    static thread_local NeverDestroyed<HashMap<String, StorageAPI::StorageAreaId>> areas;
+    return *areas;
+}
+
+void web_indexed_db_load_persisted_databases(void* environment, FlatPtr key, void* ctx, void (*on_database)(void*, FlatPtr name, FlatPtr value))
+{
+    auto key_string = Utf16String::from_raw(key).to_utf8();
+    auto* client = ServiceWorker::cache_storage_client_for_this_thread();
+    if (persisted_database_areas().contains(key_string) || !client)
+        return;
+    auto stored = client->load_indexed_databases(*static_cast<HTML::EnvironmentSettingsObject*>(environment));
+    if (!stored.has_value())
+        return;
+    persisted_database_areas().set(key_string, stored->area_id);
+    for (size_t i = 0; i < stored->names.size() && i < stored->values.size(); ++i)
+        on_database(ctx, stored->names[i].raw_identity(), stored->values[i].raw_identity());
+}
+
+void web_indexed_db_store_persisted_database(FlatPtr key, FlatPtr name, FlatPtr value)
+{
+    auto* client = ServiceWorker::cache_storage_client_for_this_thread();
+    auto area = persisted_database_areas().get(Utf16String::from_raw(key).to_utf8());
+    if (!client || !area.has_value())
+        return;
+    if (!value) {
+        client->remove_cache(*area, Utf16String::from_raw(name));
+        return;
+    }
+    client->store_cache(*area, Utf16String::from_raw(name), Utf16String::from_raw(value));
+}
+
+void web_indexed_db_schedule_storing_databases()
+{
+    // NB: The databases that changed are stored together, so that a burst of transactions writes each of them once.
+    static constexpr auto store_delay = AK::Duration::from_milliseconds(500);
+    static thread_local NeverDestroyed<GC::Root<Platform::Timer>> timer;
+    if (*timer && (*timer)->is_active())
+        return;
+    *timer = GC::make_root(Platform::Timer::create_single_shot(GC::Heap::the(), store_delay, GC::create_function(GC::Heap::the(), [] {
+        web_rust_indexed_db_store_changed_databases(JS::HostABI::vm_to_abi(JS::VM::the()));
+    })));
+    (*timer)->start();
 }

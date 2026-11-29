@@ -27,6 +27,7 @@ use crate::indexed_db::internal::algorithms::{
 use crate::indexed_db::internal::database::{Database, DatabaseRef};
 use crate::indexed_db::internal::function::{NoCells, create_function, create_function_with};
 use crate::indexed_db::internal::key::Key;
+use crate::indexed_db::internal::persistence::load_persisted_databases;
 use crate::storage_api::storage_key::obtain_a_storage_key;
 
 /// The dictionary IDBDatabaseInfo of IndexedDB/IDBFactory.idl.
@@ -71,12 +72,15 @@ impl IDBFactory {
         // 2. Let environment be this's relevant settings object.
         // 3. Let storageKey be the result of running obtain a storage key given environment.
         //    If failure is returned, then throw a "SecurityError" DOMException and abort these steps.
-        let Some(storage_key) = obtain_a_storage_key(&relevant_settings_object(realm.global_object())) else {
+        let environment = relevant_settings_object(realm.global_object());
+        let Some(storage_key) = obtain_a_storage_key(&environment) else {
             return Err(Exception::Dom(
                 "SecurityError",
                 Utf16String::from_utf8("Failed to obtain a storage key"),
             ));
         };
+        // NB: The databases the profile keeps for the storage key are there before script first sees them.
+        load_persisted_databases(vm, &environment, &storage_key);
 
         // 4. Let request be a new open request.
         let request = IDBOpenDBRequest::create(vm, realm);
@@ -192,12 +196,15 @@ impl IDBFactory {
         // 1. Let environment be this's relevant settings object.
         // 2. Let storageKey be the result of running obtain a storage key given environment.
         //    If failure is returned, then throw a "SecurityError" DOMException and abort these steps.
-        let Some(storage_key) = obtain_a_storage_key(&relevant_settings_object(realm.global_object())) else {
+        let environment = relevant_settings_object(realm.global_object());
+        let Some(storage_key) = obtain_a_storage_key(&environment) else {
             return Err(Exception::Dom(
                 "SecurityError",
                 Utf16String::from_utf8("Failed to obtain a storage key"),
             ));
         };
+        // NB: The databases the profile keeps for the storage key are there before script first sees them.
+        load_persisted_databases(vm, &environment, &storage_key);
 
         // 3. Let request be a new open request.
         let request = IDBOpenDBRequest::create(vm, realm);
@@ -262,7 +269,8 @@ impl IDBFactory {
         // 1. Let environment be this's relevant settings object.
         // 2. Let storageKey be the result of running obtain a storage key given environment.
         //    If failure is returned, then return a promise rejected with a "SecurityError" DOMException
-        let Some(storage_key) = obtain_a_storage_key(&relevant_settings_object(realm.global_object())) else {
+        let environment = relevant_settings_object(realm.global_object());
+        let Some(storage_key) = obtain_a_storage_key(&environment) else {
             let cx = CallContext::new(vm, realm);
             let error = Exception::Dom(
                 "SecurityError",
@@ -272,6 +280,8 @@ impl IDBFactory {
             reject_promise(vm, promise, error.value());
             return Ok(promise);
         };
+        // NB: The databases the profile keeps for the storage key are there before script first sees them.
+        load_persisted_databases(vm, &environment, &storage_key);
 
         // 3. Let p be a new promise.
         // NB: p is the promise created above.
