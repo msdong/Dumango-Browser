@@ -5000,9 +5000,14 @@ void Application::note_blocked_request()
 void Application::note_secrets_used()
 {
     auto minutes = settings().config_variable_as_integer<u32>(ConfigVariableID::LockSecretsAfterMinutes);
-    if (minutes == 0 || !m_master_password->is_set()) {
+    // The banking window asks for the master password every time: the passwords lock again a moment after each use.
+    auto lock_after = is_banking_profile() ? AK::Duration::from_seconds(30) : AK::Duration::from_seconds(static_cast<i64>(minutes) * 60);
+    if ((minutes == 0 && !is_banking_profile()) || !m_master_password->is_set()) {
         if (m_secrets_lock_timer)
             m_secrets_lock_timer->stop();
+        m_secrets_unlocked_until.clear();
+        if (on_secrets_lock_changed)
+            on_secrets_lock_changed();
         return;
     }
     if (!m_secrets_lock_timer) {
@@ -5010,7 +5015,10 @@ void Application::note_secrets_used()
             lock_secrets();
         });
     }
-    m_secrets_lock_timer->restart(AK::Duration::from_seconds(static_cast<i64>(minutes) * 60));
+    m_secrets_lock_timer->restart(lock_after);
+    m_secrets_unlocked_until = UnixDateTime::now() + lock_after;
+    if (on_secrets_lock_changed)
+        on_secrets_lock_changed();
 }
 
 // NB: Without a master password the key comes back from the system's keystore at once, so only a profile with one
@@ -5022,6 +5030,11 @@ void Application::lock_secrets()
     m_password_store->profile_key().lock();
     m_passkey_store->profile_key().lock();
     m_master_password->lock();
+    m_secrets_unlocked_until.clear();
+    if (m_secrets_lock_timer)
+        m_secrets_lock_timer->stop();
+    if (on_secrets_lock_changed)
+        on_secrets_lock_changed();
 }
 
 ErrorOr<void> Application::set_master_password(StringView master_password)

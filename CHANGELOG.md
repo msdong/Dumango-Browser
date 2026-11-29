@@ -5,6 +5,16 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### How long the passwords stay unlocked
+- The dialog that unlocks the passwords with the master password asks how long they stay unlocked after their last
+  use: 1 minute, 15 minutes (the default), 1 hour, 4 hours or until the browser closes. The choice is remembered, and
+  the settings change it too.
+- While they are unlocked, a lock in the toolbar says for how many minutes more; a click locks them at once. They also
+  lock when the screen locks, when the system goes to sleep, and on Windows when another user takes over.
+- The banking window asks for the master password every time: the passwords lock again half a minute after each use.
+- The keys of the passwords and passkeys stay out of the swap space (mlock, VirtualLock) and are overwritten when they
+  lock. They never leave the main process. Version 2026.48.70.
+
 ### Certificate Transparency
 - As in Chrome, the certificate of a public site must have been published in at least two of the known Certificate
   Transparency logs, so that a certificate an authority issued in secret, or for an attacker, is refused. The browser
@@ -515,7 +525,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.69-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.70-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

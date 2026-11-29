@@ -47,6 +47,13 @@ static void on_screen_saver_signal(GDBusConnection*, char const*, char const*, c
             deliver_lock();
     } else if (g_strcmp0(signal_name, "Lock") == 0) {
         deliver_lock();
+    } else if (g_strcmp0(signal_name, "PrepareForSleep") == 0) {
+        // The system is about to sleep or hibernate.
+        gboolean sleeping = false;
+        if (g_variant_is_of_type(parameters, G_VARIANT_TYPE("(b)")))
+            g_variant_get(parameters, "(b)", &sleeping);
+        if (sleeping)
+            deliver_lock();
     }
 }
 
@@ -60,8 +67,10 @@ static void watch_on_own_thread()
             for (auto const* interface : { "org.gnome.ScreenSaver", "org.freedesktop.ScreenSaver" })
                 g_dbus_connection_signal_subscribe(session, nullptr, interface, "ActiveChanged", nullptr, nullptr, G_DBUS_SIGNAL_FLAGS_NONE, on_screen_saver_signal, nullptr, nullptr);
         }
-        if (auto* system = g_bus_get_sync(G_BUS_TYPE_SYSTEM, nullptr, nullptr))
+        if (auto* system = g_bus_get_sync(G_BUS_TYPE_SYSTEM, nullptr, nullptr)) {
             g_dbus_connection_signal_subscribe(system, "org.freedesktop.login1", "org.freedesktop.login1.Session", "Lock", nullptr, nullptr, G_DBUS_SIGNAL_FLAGS_NONE, on_screen_saver_signal, nullptr, nullptr);
+            g_dbus_connection_signal_subscribe(system, "org.freedesktop.login1", "org.freedesktop.login1.Manager", "PrepareForSleep", "/org/freedesktop/login1", nullptr, G_DBUS_SIGNAL_FLAGS_NONE, on_screen_saver_signal, nullptr, nullptr);
+        }
         auto* loop = g_main_loop_new(context, false);
         g_main_loop_run(loop);
         return 0;
@@ -78,7 +87,10 @@ public:
         if (event_type != "windows_generic_MSG")
             return false;
         auto const* msg = static_cast<MSG const*>(message);
-        if (msg->message == WM_WTSSESSION_CHANGE && msg->wParam == WTS_SESSION_LOCK)
+        // The screen locks, another user takes over the console, or the system goes to sleep.
+        if (msg->message == WM_WTSSESSION_CHANGE && (msg->wParam == WTS_SESSION_LOCK || msg->wParam == WTS_CONSOLE_DISCONNECT || msg->wParam == WTS_REMOTE_DISCONNECT || msg->wParam == WTS_SESSION_LOGOFF))
+            deliver_lock();
+        if (msg->message == WM_POWERBROADCAST && msg->wParam == PBT_APMSUSPEND)
             deliver_lock();
         return false;
     }

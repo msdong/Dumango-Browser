@@ -15,6 +15,7 @@
 #include <UI/Qt/ApplicationActions.h>
 #include <UI/Qt/Bookmarks.h>
 #include <UI/Qt/HubConnection.h>
+#include <UI/Qt/WindowToolbar.h>
 #include <UI/Qt/RemoteDownloads.h>
 #include <UI/Qt/RemoteView.h>
 #include <UI/Qt/Tab.h>
@@ -907,6 +908,11 @@ void HubConnection::send_settings_changes(JsonValue const& settings)
     auto change_id = m_next_settings_change_id++;
     async_update_settings(change_id, JsonValue { changes }.serialized().to_byte_string());
     m_unconfirmed_settings_changes.append({ change_id, move(changes) });
+}
+
+void HubConnection::secrets_lock_changed(bool unlocked, i64 locks_at_unix_seconds)
+{
+    WindowToolbar::secrets_lock_changed(unlocked, locks_at_unix_seconds);
 }
 
 void HubConnection::settings_changed(ByteString settings_json, u64 last_applied_change_id)

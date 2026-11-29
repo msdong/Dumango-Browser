@@ -19,6 +19,12 @@
 #include <LibWebView/SystemKeystore.h>
 #include <LibWebView/Utilities.h>
 
+#if defined(AK_OS_WINDOWS)
+#    include <AK/Windows.h>
+#else
+#    include <sys/mman.h>
+#endif
+
 namespace WebView {
 
 static constexpr size_t key_size = 32;
@@ -27,10 +33,28 @@ static constexpr size_t salt_size = 16;
 static constexpr size_t sealed_key_size = 12 + key_size + 16;
 static constexpr auto verifier_plaintext = "Dumango Browser"sv;
 
+// A key in memory stays out of the swap space, so that it never reaches the disk, and is overwritten once it goes.
+static void pin_in_memory(Optional<ByteBuffer> const& key)
+{
+    if (!key.has_value() || key->is_empty())
+        return;
+#if defined(AK_OS_WINDOWS)
+    VirtualLock(const_cast<u8*>(key->data()), key->size());
+#else
+    (void)mlock(key->data(), key->size());
+#endif
+}
+
 static void forget(Optional<ByteBuffer>& key)
 {
-    if (key.has_value())
+    if (key.has_value()) {
         secure_zero(key->data(), key->size());
+#if defined(AK_OS_WINDOWS)
+        VirtualUnlock(key->data(), key->size());
+#else
+        (void)munlock(key->data(), key->size());
+#endif
+    }
     key.clear();
 }
 
@@ -105,6 +129,7 @@ ErrorOr<bool> MasterPassword::unlock(StringView password)
 
     forget(m_key);
     m_key = move(key);
+    pin_in_memory(m_key);
     return true;
 }
 
@@ -136,6 +161,7 @@ ErrorOr<void> MasterPassword::set(StringView password)
     m_verifier = move(verifier);
     forget(m_key);
     m_key = move(key);
+    pin_in_memory(m_key);
     return {};
 }
 
@@ -158,6 +184,7 @@ ErrorOr<ProfileKey> ProfileKey::ephemeral()
 {
     ProfileKey key;
     key.m_key = TRY(random_bytes(key_size));
+    pin_in_memory(key.m_key);
     return key;
 }
 
@@ -217,6 +244,7 @@ ErrorOr<ProfileKey> ProfileKey::open(ByteString directory, StringView name, Stri
     if (use_system_keystore == UseSystemKeystore::Yes) {
         if (auto stored = SystemKeystore::load_secret(keystore_name, profile_key.m_directory); !stored.is_error() && stored.value().has_value() && stored.value()->size() == key_size) {
             profile_key.m_key = stored.release_value();
+            pin_in_memory(profile_key.m_key);
             profile_key.m_protection = Protection::SystemKeystore;
         }
     }
@@ -224,13 +252,16 @@ ErrorOr<ProfileKey> ProfileKey::open(ByteString directory, StringView name, Stri
     // 3. A key file, from a browser that kept the key there, or from a system without keystore.
     if (!profile_key.m_key.has_value() && file_contents.has_value() && file_contents->size() == key_size) {
         profile_key.m_key = file_contents.release_value();
+        pin_in_memory(profile_key.m_key);
         profile_key.m_protection = Protection::File;
     }
 
     // 4. A new key.
     bool key_is_new = !profile_key.m_key.has_value();
-    if (key_is_new)
+    if (key_is_new) {
         profile_key.m_key = TRY(random_bytes(key_size));
+        pin_in_memory(profile_key.m_key);
+    }
 
     // The key moves into the system keystore where there is one, and its file goes. Without one, it stays in the file.
     if (profile_key.m_protection != Protection::SystemKeystore && use_system_keystore == UseSystemKeystore::Yes) {
@@ -260,6 +291,7 @@ ErrorOr<void> ProfileKey::unlock(MasterPassword const& master_password)
         auto file = TRY(Core::File::open(key_path(), Core::File::OpenMode::Read));
         auto sealed = TRY(file->read_until_eof());
         m_key = TRY(Crypto::Cipher::aes_256_gcm_open(*master_password.key(), sealed));
+        pin_in_memory(m_key);
         return {};
     }
 
@@ -268,6 +300,7 @@ ErrorOr<void> ProfileKey::unlock(MasterPassword const& master_password)
     auto sealed = TRY(Crypto::Cipher::aes_256_gcm_seal(*master_password.key(), key));
     TRY(write_key_file(sealed));
     m_key = move(key);
+    pin_in_memory(m_key);
     return {};
 }
 

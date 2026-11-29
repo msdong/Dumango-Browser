@@ -36,6 +36,7 @@
 #include <UI/Qt/Theme.h>
 #include <UI/Qt/WebContentView.h>
 #include <UI/Qt/WindowControlButton.h>
+#include <UI/Qt/HubConnection.h>
 #include <UI/Qt/WindowToolbar.h>
 
 #include <QApplication>
@@ -1201,6 +1202,36 @@ private:
     Vector<DownloadRow*> m_download_rows;
 };
 
+static HashTable<WindowToolbar*> s_toolbars;
+static bool s_secrets_unlocked = false;
+static i64 s_secrets_lock_at = -1;
+
+void WindowToolbar::secrets_lock_changed(bool unlocked, i64 locks_at_unix_seconds)
+{
+    s_secrets_unlocked = unlocked;
+    s_secrets_lock_at = locks_at_unix_seconds;
+    for (auto* toolbar : s_toolbars)
+        toolbar->update_secrets_lock_button();
+}
+
+void WindowToolbar::update_secrets_lock_button()
+{
+    m_secrets_lock_button->setVisible(s_secrets_unlocked);
+    if (!s_secrets_unlocked)
+        return;
+    QString tooltip;
+    if (s_secrets_lock_at < 0) {
+        tooltip = QStringLiteral("Passwörter entsperrt, bis der Browser geschlossen wird. Klicken zum Sperren.");
+    } else {
+        auto minutes = max<i64>(1, (s_secrets_lock_at - UnixDateTime::now().seconds_since_epoch() + 59) / 60);
+        tooltip = minutes >= 60
+            ? QStringLiteral("Passwörter entsperrt, noch %1 Std. %2 Min. Klicken zum Sperren.").arg(minutes / 60).arg(minutes % 60)
+            : QStringLiteral("Passwörter entsperrt, noch %1 Min. Klicken zum Sperren.").arg(minutes);
+    }
+    m_secrets_lock_button->setToolTip(tooltip);
+    m_secrets_lock_button->setAccessibleName(tooltip);
+}
+
 WindowToolbar::WindowToolbar(WebView::IsPrivate is_private, QWidget* parent)
     : QWidget(parent)
     , WebView::SettingsObserver(Application::settings())
@@ -1222,6 +1253,26 @@ WindowToolbar::WindowToolbar(WebView::IsPrivate is_private, QWidget* parent)
     auto* toolbar_container_layout = new QVBoxLayout(this);
     toolbar_container_layout->setSpacing(0);
     toolbar_container_layout->setContentsMargins(0, 0, 0, TOOLBAR_BOTTOM_LINE_HEIGHT);
+
+    m_secrets_lock_button = new ToolbarButton(m_toolbar);
+    m_secrets_lock_button->setObjectName("LadybirdSecretsLockButton");
+    m_secrets_lock_button->setAutoRaise(true);
+    m_secrets_lock_button->setFocusPolicy(Qt::NoFocus);
+    m_secrets_lock_button->setIconSize({ TOOLBAR_ICON_SIZE, TOOLBAR_ICON_SIZE });
+    m_secrets_lock_button->setFixedSize(TOOLBAR_BUTTON_SIZE);
+    m_secrets_lock_button->setAttribute(Qt::WA_LayoutUsesWidgetRect);
+    m_secrets_lock_button->hide();
+    QObject::connect(m_secrets_lock_button, &QToolButton::clicked, this, [] {
+        if (auto* hub = HubConnection::the_if_connected())
+            hub->async_lock_secrets();
+    });
+    // NB: The minutes left in the tooltip count down while the button shows.
+    auto* secrets_lock_refresh = new QTimer(this);
+    secrets_lock_refresh->setInterval(30'000);
+    QObject::connect(secrets_lock_refresh, &QTimer::timeout, this, [this] { update_secrets_lock_button(); });
+    secrets_lock_refresh->start();
+    s_toolbars.set(this);
+    update_secrets_lock_button();
 
     m_downloads_button = new DownloadsButton(m_toolbar);
     QObject::connect(m_downloads_button, &QToolButton::clicked, this, [this] {
@@ -1369,6 +1420,7 @@ WindowToolbar::WindowToolbar(WebView::IsPrivate is_private, QWidget* parent)
 //     as it is in a row. A window that was never shown deletes the panel first, and the container with it.
 WindowToolbar::~WindowToolbar()
 {
+    s_toolbars.remove(this);
     qApp->removeEventFilter(this);
     if (!m_field_panel)
         return;
@@ -1436,6 +1488,7 @@ void WindowToolbar::lay_out_as_row()
     toolbar_layout->addWidget(m_navigation_buttons, 0, Qt::AlignVCenter);
     m_navigation_buttons->show();
     toolbar_layout->addWidget(&field_slot(), 1);
+    toolbar_layout->addWidget(m_secrets_lock_button, 0, Qt::AlignVCenter);
     toolbar_layout->addWidget(m_downloads_button, 0, Qt::AlignVCenter);
     if (m_feedback_button)
         toolbar_layout->addWidget(m_feedback_button, 0, Qt::AlignVCenter);
@@ -1474,6 +1527,7 @@ void WindowToolbar::lay_out_in_sidebar()
     m_window_controls_separator->hide();
 
     auto* footer_layout = static_cast<QBoxLayout*>(m_sidebar_footer->layout());
+    footer_layout->addWidget(m_secrets_lock_button, 0, Qt::AlignVCenter);
     footer_layout->addWidget(m_downloads_button, 0, Qt::AlignVCenter);
     if (m_feedback_button)
         footer_layout->addWidget(m_feedback_button, 0, Qt::AlignVCenter);
@@ -2035,6 +2089,7 @@ void WindowToolbar::recreate_icons()
     m_reload_action->setIcon(create_chrome_icon(ChromeIcon::Reload, Theme::chrome_palette(*this), activity, TOOLBAR_ICON_SIZE));
     m_stop_action->setIcon(create_chrome_icon(ChromeIcon::Stop, Theme::chrome_palette(*this), activity, TOOLBAR_ICON_SIZE));
     m_downloads_button->setIcon(create_chrome_icon(ChromeIcon::Download, Theme::chrome_palette(*this), activity, TOOLBAR_ICON_SIZE));
+    m_secrets_lock_button->setIcon(create_chrome_icon(ChromeIcon::Lock, Theme::chrome_palette(*this), activity, TOOLBAR_ICON_SIZE));
     if (m_feedback_button)
         m_feedback_button->setIcon(create_chrome_icon(ChromeIcon::Feedback, Theme::chrome_palette(*this), activity, TOOLBAR_ICON_SIZE));
     update_window_control_icons();

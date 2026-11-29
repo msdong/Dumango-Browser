@@ -117,6 +117,11 @@ public:
     void note_secrets_used();
     void note_blocked_request();
     void lock_secrets();
+    // When the passwords lock again unless they are used, if a master password protects them and they are unlocked;
+    // none while they stay unlocked until the browser closes.
+    Optional<UnixDateTime> secrets_unlocked_until() const { return m_secrets_unlocked_until; }
+    bool secrets_are_unlocked_by_master_password() const { return m_master_password->is_set() && !secrets_are_locked(); }
+    Function<void()> on_secrets_lock_changed;
     ErrorOr<void> set_master_password(StringView master_password);
     ErrorOr<void> remove_master_password();
 
@@ -708,6 +713,7 @@ private:
     OwnPtr<ReadingList> m_reading_list;
     OwnPtr<MasterPassword> m_master_password;
     RefPtr<Core::Timer> m_secrets_lock_timer;
+    Optional<UnixDateTime> m_secrets_unlocked_until;
     // NB: The blocked requests are counted for the new tab page in memory and written now and then, not one by one.
     u64 m_unsaved_blocked_requests { 0 };
     RefPtr<Core::Timer> m_blocked_requests_save_timer;

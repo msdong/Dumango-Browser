@@ -100,6 +100,11 @@ public:
 
     void show_downloads_popover();
     void update_downloads_button();
+
+    // The passwords' lock: shown while the master password keeps them unlocked, with the minutes left; a click locks
+    // them at once. locks_at_unix_seconds is -1 while they stay unlocked until the browser closes.
+    static void secrets_lock_changed(bool unlocked, i64 locks_at_unix_seconds);
+    void update_secrets_lock_button();
     void update_feedback_button();
 
 private:
@@ -180,6 +185,7 @@ private:
     ReloadButton* m_reload_button { nullptr };
 
     DownloadsButton* m_downloads_button { nullptr };
+    QToolButton* m_secrets_lock_button { nullptr };
     QPointer<DownloadsPopover> m_downloads_popover;
     size_t m_completed_download_count { 0 };
 

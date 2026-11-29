@@ -40,6 +40,12 @@ ConnectionFromUI::ConnectionFromUI(NonnullOwnPtr<IPC::Transport> transport)
 
     // NB: The UI reads the gamepads.
     WebView::GamepadManager::the().set_source(make<GamepadSourceInUI>());
+    // The toolbar shows a lock while the master password keeps the passwords unlocked, and until when.
+    Application::the().on_secrets_lock_changed = [this] {
+        auto& application = Application::the();
+        auto locks_at = application.secrets_unlocked_until();
+        async_secrets_lock_changed(application.secrets_are_unlocked_by_master_password(), locks_at.has_value() ? locks_at->seconds_since_epoch() : -1);
+    };
     Application::settings().on_persist = [this](JsonValue const& settings) {
         async_settings_changed(settings.serialized().to_byte_string(), m_last_applied_settings_change_id);
     };

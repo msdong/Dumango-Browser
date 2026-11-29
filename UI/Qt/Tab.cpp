@@ -2296,6 +2296,29 @@ void Tab::show_password_prompt(WebView::PasswordPromptRequest const& request, We
     secret->setPlaceholderText(is_pin ? QStringLiteral("PIN") : QStringLiteral("Master-Passwort"));
     secret->setMinimumWidth(300);
     dialog->content().addWidget(secret, 0, Qt::AlignHCenter);
+    // How long the passwords stay unlocked after their last use, remembered for the next time and in the settings.
+    QComboBox* unlock_duration = nullptr;
+    if (!is_pin && !Application::is_banking_window()) {
+        auto* row = new QHBoxLayout;
+        row->setSpacing(8);
+        auto* clock = new QLabel(dialog);
+        clock->setPixmap(create_chrome_icon(ChromeIcon::Lock, Theme::chrome_palette(*dialog), ChromeStyle::window_activity(*dialog), 16).pixmap(16, 16));
+        auto* label = new QLabel(QStringLiteral("Entsperrt lassen für"), dialog);
+        label->setObjectName("LadybirdDialogDetail");
+        unlock_duration = new QComboBox(dialog);
+        unlock_duration->setAccessibleName(QStringLiteral("Entsperrt lassen für"));
+        for (auto [minutes, text] : { std::pair { 1, "1 Minute" }, { 15, "15 Minuten" }, { 60, "1 Stunde" }, { 240, "4 Stunden" }, { 0, "bis der Browser geschlossen wird" } })
+            unlock_duration->addItem(QString::fromUtf8(text), minutes);
+        auto current = Application::settings().config_variable_as_integer<u32>(WebView::ConfigVariableID::LockSecretsAfterMinutes);
+        auto index = unlock_duration->findData(static_cast<int>(current));
+        unlock_duration->setCurrentIndex(index >= 0 ? index : 1);
+        row->addStretch(1);
+        row->addWidget(clock);
+        row->addWidget(label);
+        row->addWidget(unlock_duration);
+        row->addStretch(1);
+        dialog->content().addLayout(row);
+    }
     if (request.retry) {
         dialog->add_error(is_pin ? QStringLiteral("Die PIN war nicht richtig. Nach mehreren Fehlversuchen sperrt sich der Schlüssel.")
                                  : QStringLiteral("Das Master-Passwort war nicht richtig. Versuche es noch einmal."));
@@ -2303,7 +2326,12 @@ void Tab::show_password_prompt(WebView::PasswordPromptRequest const& request, We
     auto* cancel = dialog->add_button(QStringLiteral("Abbrechen"), ModernDialog::ButtonRole::Secondary);
     auto* confirm = dialog->add_button(is_pin ? QStringLiteral("Weiter") : QStringLiteral("Entsperren"), ModernDialog::ButtonRole::Primary);
 
-    QObject::connect(confirm, &QPushButton::clicked, dialog, [dialog, answer, secret] {
+    QObject::connect(confirm, &QPushButton::clicked, dialog, [dialog, answer, secret, unlock_duration] {
+        if (unlock_duration) {
+            auto minutes = static_cast<u32>(unlock_duration->currentData().toInt());
+            if (minutes != Application::settings().config_variable_as_integer<u32>(WebView::ConfigVariableID::LockSecretsAfterMinutes))
+                Application::settings().set_config_variable(WebView::ConfigVariableID::LockSecretsAfterMinutes, JsonValue { minutes });
+        }
         answer->send({ 0u, ak_string_from_qstring(secret->text()) });
         dialog->accept();
     });
