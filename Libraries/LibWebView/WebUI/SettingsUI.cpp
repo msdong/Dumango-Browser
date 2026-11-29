@@ -28,6 +28,7 @@
 #include <LibWebView/WebContentClient.h>
 #include <LibWebView/NewTabServices.h>
 #include <LibWebView/CertificateTransparency.h>
+#include <LibWebView/PasswordExport.h>
 #include <LibWebView/WebUI/SettingsUI.h>
 #include <LibWebView/SystemKeystore.h>
 #include <LibWebView/SystemAuthentication.h>
@@ -322,6 +323,12 @@ void SettingsUI::register_interfaces()
     });
     register_interface("importPasswordsCsv"sv, [this](auto const& data) {
         import_passwords_csv(data);
+    });
+    register_interface("exportPasswords"sv, [this](auto const& data) {
+        export_passwords(data);
+    });
+    register_interface("importPasswordExport"sv, [this](auto const& data) {
+        import_password_export(data);
     });
 
     if (host() == "welcome"sv) {
@@ -1511,6 +1518,113 @@ void SettingsUI::import_passwords_csv(JsonValue const& data)
     async_send_message("passwordsImported"sv, move(result));
     if (host() != "welcome"sv)
         load_passwords();
+}
+
+// The passwords leave the browser only encrypted, with a password of the file's own, and only once the user has shown
+// they may read them: with the master password, where there is one.
+void SettingsUI::export_passwords(JsonValue const& data)
+{
+    auto fail = [this](StringView error) {
+        JsonObject result;
+        result.set("error"sv, error);
+        async_send_message("passwordsExported"sv, move(result));
+    };
+    if (!data.is_object())
+        return fail("Das hat nicht geklappt. Bitte versuche es noch einmal."sv);
+    auto file_password = data.as_object().get_string("password"sv);
+    if (!file_password.has_value() || file_password->bytes().size() < minimum_password_export_password_length)
+        return fail(ByteString::formatted("Das Passwort für die Datei braucht mindestens {} Zeichen.", minimum_password_export_password_length));
+
+    auto& store = Application::password_store();
+    if (store.profile_key().is_locked())
+        return fail("Die Passwörter sind gesperrt. Entsperre sie zuerst mit deinem Master-Passwort."sv);
+    if (Application::master_password().is_set()) {
+        auto master_password = data.as_object().get_string("masterPassword"sv);
+        auto confirmed = master_password.has_value() ? Application::master_password().unlock(*master_password) : ErrorOr<bool> { false };
+        if (confirmed.is_error() || !confirmed.value())
+            return fail("Das Master-Passwort war nicht richtig."sv);
+    }
+
+    Vector<ImportedLogin> logins;
+    for (auto const& login : store.logins()) {
+        auto password = store.password(login.id);
+        if (password.is_error())
+            continue;
+        logins.append({ login.origin, login.username, password.release_value() });
+    }
+    if (logins.is_empty())
+        return fail("Es gibt keine gespeicherten Passwörter zum Exportieren."sv);
+
+    auto encrypted = encrypt_password_export(logins, *file_password);
+    if (encrypted.is_error())
+        return fail("Die Datei ließ sich nicht verschlüsseln."sv);
+
+    auto file_name = UnixDateTime::now().to_byte_string("Passwoerter-%Y-%m-%d.dumango-passwords"sv);
+    auto count = logins.size();
+    Application::the().path_for_downloaded_file(file_name)->when_resolved([self = NonnullRefPtr { *this }, encrypted = encrypted.release_value(), count](LexicalPath const& path) {
+        // NB: The file is for its owner alone, though nothing in it is readable without its password.
+        auto written = [&]() -> ErrorOr<void> {
+            auto file = TRY(Core::File::open(path.string(), Core::File::OpenMode::Write | Core::File::OpenMode::Truncate, 0600));
+            TRY(file->write_until_depleted(encrypted.bytes()));
+            return {};
+        }();
+        JsonObject result;
+        if (written.is_error()) {
+            result.set("error"sv, "Die Datei ließ sich nicht speichern."sv);
+        } else {
+            result.set("count"sv, count);
+            result.set("fileName"sv, path.basename());
+        }
+        self->async_send_message("passwordsExported"sv, move(result));
+    }).when_rejected([self = NonnullRefPtr { *this }](auto const&) {
+        JsonObject result;
+        result.set("cancelled"sv, true);
+        self->async_send_message("passwordsExported"sv, move(result));
+    });
+}
+
+void SettingsUI::import_password_export(JsonValue const& data)
+{
+    auto finish = [this](JsonObject result) {
+        async_send_message("passwordExportImported"sv, move(result));
+        if (host() != "welcome"sv)
+            load_passwords();
+    };
+    JsonObject result;
+    if (!data.is_object()) {
+        result.set("error"sv, "Die Datei konnte nicht gelesen werden."sv);
+        return finish(move(result));
+    }
+    auto contents = data.as_object().get_string("contents"sv);
+    auto file_password = data.as_object().get_string("password"sv);
+    if (!contents.has_value() || !file_password.has_value()) {
+        result.set("error"sv, "Die Datei konnte nicht gelesen werden."sv);
+        return finish(move(result));
+    }
+    if (Application::password_store().profile_key().is_locked()) {
+        with_unlocked_passwords([self = NonnullRefPtr { *this }, data](bool unlocked) {
+            if (unlocked) {
+                self->import_password_export(data);
+                return;
+            }
+            JsonObject result;
+            result.set("error"sv, "Die Passwörter sind gesperrt. Ohne Master-Passwort wurde nichts übernommen."sv);
+            self->async_send_message("passwordExportImported"sv, move(result));
+        });
+        return;
+    }
+
+    auto logins = decrypt_password_export(contents->bytes(), *file_password);
+    if (logins.is_error()) {
+        result.set("error"sv, logins.error() == PasswordExportError::WrongPassword
+                ? "Das Passwort der Datei war nicht richtig."sv
+                : "Die Datei ist keine Passwort-Sicherung von Dumango Browser."sv);
+        return finish(move(result));
+    }
+    auto saved = save_imported_logins(logins.release_value());
+    result.set("imported"sv, saved.imported);
+    result.set("skipped"sv, saved.skipped);
+    finish(move(result));
 }
 
 void SettingsUI::load_passwords()

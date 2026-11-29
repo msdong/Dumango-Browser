@@ -75,6 +75,7 @@ set(SOURCES
     NewTabServices.cpp
     SecurityKey.cpp
     ProfileManager.cpp
+    PasswordExport.cpp
     PasswordStore.cpp
     Profile.cpp
     ProfileKey.cpp

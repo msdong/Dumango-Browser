@@ -121,6 +121,7 @@ Die Funktionen sind nach Bereichen gruppiert, jeder Bereich hat seine eigene dez
 > - Lesezeichen-Import und -Export als HTML repariert.
 > - Schnelleres Schließen von Fenstern mit vielen wiederhergestellten Tabs.
 > - Das erste Fenster erscheint unter Linux etwa doppelt so schnell, weil die Grafiktreiber schon laden, während der Browser startet.
+> - **Passwörter sichern**: Export und Import als Datei, verschlüsselt mit einem eigenen Passwort (Argon2id und AES-256-GCM).
 > - Die Phishing-Listen laden beim Start in der halben Zeit.
 > - Die Phishing-Listen laden beim Start aus einem geprüften Index, statt jedes Mal neu eingelesen zu werden.
 > - Neue Tabs starten schneller: Der Inhaltsblocker lädt einen fertigen Index seiner Filterlisten, statt sie in jedem Tab-Prozess neu einzulesen.
@@ -212,7 +213,7 @@ Zum Ausprobieren ohne Installation startet `./Meta/dumango.py run` den frisch ge
 
 Das baut das passende Paket für dein System, ein RPM unter Fedora oder ein Debian-Paket unter Debian und Ubuntu, und
 installiert es; dabei wirst du nach deinem Passwort gefragt. Das Paket heißt `dumango-browser-<Version>`, zum
-Beispiel `dumango-browser-2026.48.112-1.fc45.x86_64.rpm`, und ersetzt ein älteres `ladybird`-Paket von selbst. Ohne
+Beispiel `dumango-browser-2026.48.113-1.fc45.x86_64.rpm`, und ersetzt ein älteres `ladybird`-Paket von selbst. Ohne
 `--install` liegt es in `Build/packages` und lässt sich so installieren:
 
 ```bash

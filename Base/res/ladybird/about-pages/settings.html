@@ -633,6 +633,14 @@
                 padding: 0 10px;
             }
 
+            #passwords-dialog .passwords-import-file-button {
+                max-width: 40%;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+                cursor: pointer;
+            }
+
             #passwords-dialog .passwords-hint {
                 color: var(--accent);
             }
@@ -2383,6 +2391,25 @@
                         </div>
                         <p id="master-password-hint" class="description passwords-hint" role="status"></p>
         
+                        <p class="passwords-section">Sichern und übertragen</p>
+                        <p class="description">
+                            Die Datei ist mit einem eigenen Passwort verschlüsselt, das du beim Exportieren festlegst. Ohne
+                            dieses Passwort lässt sie sich nicht öffnen, auch nicht von Dumango Browser.
+                        </p>
+                        <form id="passwords-export-form" class="passwords-form">
+                            <input id="passwords-export-master" type="password" placeholder="Master-Passwort" autocomplete="off" aria-label="Master-Passwort zur Bestätigung" hidden />
+                            <input id="passwords-export-input" type="password" placeholder="Passwort für die Datei" autocomplete="new-password" aria-label="Passwort für die Datei" />
+                            <input id="passwords-export-repeat" type="password" placeholder="Wiederholen" autocomplete="new-password" aria-label="Passwort für die Datei wiederholen" />
+                            <button class="secondary-button" type="submit">Exportieren…</button>
+                        </form>
+                        <form id="passwords-import-form" class="passwords-form">
+                            <button id="passwords-import-file-name" class="secondary-button passwords-import-file-button" type="button">Datei wählen…</button>
+                            <input id="passwords-import-file" type="file" accept=".dumango-passwords" hidden />
+                            <input id="passwords-import-input" type="password" placeholder="Passwort der Datei" autocomplete="off" aria-label="Passwort der Datei" />
+                            <button class="secondary-button" type="submit">Importieren</button>
+                        </form>
+                        <p id="passwords-transfer-hint" class="description passwords-hint" role="status"></p>
+
                         <p class="passwords-section">Nie speichern für</p>
                         <div id="passwords-never-saved" class="dialog-list" role="list" aria-label="Websites, für die nie gespeichert wird"></div>
                     

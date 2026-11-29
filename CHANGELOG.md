@@ -5,6 +5,15 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Encrypted export and import of passwords
+- Under Passwords and passkeys, "Sichern und übertragen" saves all logins to a file for a backup or another device.
+  The file is encrypted with a password of its own, at least twelve characters, using AES-256-GCM with a key Argon2id
+  derives from it, as for the master password. Without that password nothing in it is readable, not even the sites.
+- Exporting needs unlocked passwords and, where one is set, the master password once more. The file is saved where the
+  user chooses and is readable only by them.
+- Importing asks for the file and its password; a wrong password or a changed file is refused, and logins that are
+  already saved are kept as they are.
+
 ### Phishing lists load from a checked index
 - Each phishing and malware list is saved with an index of its entries when it is updated. At the start the browser
   loads the index instead of parsing the list: for Phishing.Database with about 390,000 hosts that takes about 2 ms

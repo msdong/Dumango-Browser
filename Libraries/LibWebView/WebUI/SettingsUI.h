@@ -115,6 +115,8 @@ private:
     void load_new_tab();
     void import_browser_data(JsonValue const&);
     void import_passwords_csv(JsonValue const&);
+    void export_passwords(JsonValue const&);
+    void import_password_export(JsonValue const&);
     void with_unlocked_passwords(Function<void(bool unlocked)>);
     struct SavedLogins {
         size_t imported { 0 };

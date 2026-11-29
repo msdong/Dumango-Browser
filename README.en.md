@@ -121,6 +121,7 @@ The features are grouped by area, each area with its own subtle color.
 > - Bookmark import and export as HTML repaired.
 > - Faster closing of windows with many restored tabs.
 > - On Linux the first window appears about twice as fast, as the graphics drivers already load while the browser starts.
+> - **Password backup**: export and import as a file, encrypted with a password of its own (Argon2id and AES-256-GCM).
 > - The phishing lists load in half the time at startup.
 > - The phishing lists load at the start from a checked index instead of being parsed every time.
 > - New tabs start sooner: the content blocker loads a ready index of its filter lists instead of parsing them again in every tab process.
@@ -212,7 +213,7 @@ To try it without installing, `./Meta/dumango.py run` starts the freshly built b
 
 This builds the right package for your system, an RPM on Fedora or a Debian package on Debian and Ubuntu, and
 installs it; you are asked for your password. The package is called `dumango-browser-<version>`, for example
-`dumango-browser-2026.48.112-1.fc45.x86_64.rpm`, and replaces an older `ladybird` package by itself. Without
+`dumango-browser-2026.48.113-1.fc45.x86_64.rpm`, and replaces an older `ladybird` package by itself. Without
 `--install` it ends up in `Build/packages` and can be installed like this:
 
 ```bash

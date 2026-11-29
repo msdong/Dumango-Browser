@@ -121,6 +121,7 @@ set(TEST_SOURCES
     TestNowPlayingInfo.cpp
     TestOmnibox.cpp
     TestPasskeyStore.cpp
+    TestPasswordExport.cpp
     TestPasswordStore.cpp
     TestPermissionManager.cpp
     TestPictureInPictureWindow.cpp

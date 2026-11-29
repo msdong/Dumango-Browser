@@ -392,6 +392,66 @@ masterPasswordRemove.addEventListener("click", () => {
     ladybird.sendMessage("removeMasterPassword");
 });
 
+const passwordsExportForm = document.querySelector("#passwords-export-form");
+const passwordsExportMaster = document.querySelector("#passwords-export-master");
+const passwordsExportInput = document.querySelector("#passwords-export-input");
+const passwordsExportRepeat = document.querySelector("#passwords-export-repeat");
+const passwordsImportForm = document.querySelector("#passwords-import-form");
+const passwordsImportFile = document.querySelector("#passwords-import-file");
+const passwordsImportFileName = document.querySelector("#passwords-import-file-name");
+const passwordsImportInput = document.querySelector("#passwords-import-input");
+const passwordsTransferHint = document.querySelector("#passwords-transfer-hint");
+// The same as the browser's: a file password shorter than this is refused.
+const MINIMUM_EXPORT_PASSWORD_LENGTH = 12;
+
+function renderPasswordTransfer() {
+    // Exporting needs the master password once more, where there is one, and passwords that are unlocked.
+    passwordsExportMaster.hidden = !state.masterPasswordSet;
+    passwordsExportForm.hidden = state.locked;
+}
+
+passwordsExportForm.addEventListener("submit", event => {
+    event.preventDefault();
+    const password = passwordsExportInput.value;
+    if (password.length < MINIMUM_EXPORT_PASSWORD_LENGTH) {
+        passwordsTransferHint.textContent = `Das Passwort für die Datei braucht mindestens ${MINIMUM_EXPORT_PASSWORD_LENGTH} Zeichen.`;
+        return;
+    }
+    if (password !== passwordsExportRepeat.value) {
+        passwordsTransferHint.textContent = "Die beiden Eingaben stimmen nicht überein.";
+        return;
+    }
+    if (state.masterPasswordSet && !passwordsExportMaster.value) {
+        passwordsTransferHint.textContent = "Bitte bestätige das Exportieren mit deinem Master-Passwort.";
+        return;
+    }
+    passwordsTransferHint.textContent = "Wird verschlüsselt…";
+    ladybird.sendMessage("exportPasswords", { password, masterPassword: passwordsExportMaster.value });
+});
+
+passwordsImportFileName.addEventListener("click", () => passwordsImportFile.click());
+
+passwordsImportFile.addEventListener("change", () => {
+    const file = passwordsImportFile.files[0];
+    passwordsImportFileName.textContent = file ? file.name : "Datei wählen…";
+    passwordsTransferHint.textContent = "";
+});
+
+passwordsImportForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const file = passwordsImportFile.files[0];
+    if (!file) {
+        passwordsTransferHint.textContent = "Bitte wähle zuerst die Datei.";
+        return;
+    }
+    if (!passwordsImportInput.value) {
+        passwordsTransferHint.textContent = "Bitte gib das Passwort der Datei ein.";
+        return;
+    }
+    passwordsTransferHint.textContent = "Wird entschlüsselt…";
+    ladybird.sendMessage("importPasswordExport", { contents: await file.text(), password: passwordsImportInput.value });
+});
+
 document.addEventListener("WebUIMessage", event => {
     const { name, data } = event.detail;
 
@@ -403,6 +463,30 @@ document.addEventListener("WebUIMessage", event => {
             editing = null;
         }
         render();
+        renderPasswordTransfer();
+    } else if (name === "passwordsExported") {
+        if (data.cancelled) {
+            passwordsTransferHint.textContent = "";
+            return;
+        }
+        passwordsExportMaster.value = "";
+        if (data.error) {
+            passwordsTransferHint.textContent = data.error;
+            return;
+        }
+        passwordsExportInput.value = "";
+        passwordsExportRepeat.value = "";
+        passwordsTransferHint.textContent = `${data.count} ${data.count === 1 ? "Anmeldung" : "Anmeldungen"} verschlüsselt gespeichert als ${data.fileName}.`;
+    } else if (name === "passwordExportImported") {
+        if (data.error) {
+            passwordsTransferHint.textContent = data.error;
+            return;
+        }
+        passwordsImportInput.value = "";
+        passwordsImportFile.value = "";
+        passwordsImportFileName.textContent = "Datei wählen…";
+        const skipped = data.skipped ? `, ${data.skipped} schon vorhanden oder übersprungen` : "";
+        passwordsTransferHint.textContent = `${data.imported} ${data.imported === 1 ? "Anmeldung" : "Anmeldungen"} übernommen${skipped}.`;
     } else if (name === "passwordRevealed") {
         revealed.set(data.id, data.password);
         if (editing === data.id) {
