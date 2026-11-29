@@ -5,6 +5,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### No private examples in the repository
+- Examples in comments, tests and the CHANGELOG use neutral addresses and names (192.0.2.10, printer.example.local),
+  and Meta/sign_releases.py takes the signing key by option or the DUMANGO_RELEASE_KEY environment variable instead of
+  naming a place on the maintainer's machine. The language buttons of the READMEs link to the full address, so they
+  work on the repository's front page, and show the flags of the language.
+
 ### README in English
 - README.en.md describes the browser fully in English; a button at the top of each README switches between Deutsch
   and English, drawn as a local SVG without any outside service. Both are kept up to date with every step.

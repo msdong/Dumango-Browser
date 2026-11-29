@@ -510,7 +510,7 @@ TEST_CASE(search_query_display_truncation)
 
 TEST_CASE(local_and_development_hosts)
 {
-    for (auto host : { "localhost"sv, "nas"sv, "example.local"sv, "fritz.box.lan"sv, "router.home.arpa"sv, "app.test"sv, "dev.localhost"sv,
+    for (auto host : { "localhost"sv, "printer"sv, "printer.example.local"sv, "router.example.lan"sv, "router.home.arpa"sv, "app.test"sv, "dev.localhost"sv,
              "127.0.0.1"sv, "10.1.2.3"sv, "172.16.0.1"sv, "172.31.255.255"sv, "192.168.178.1"sv, "169.254.1.1"sv, "100.64.0.1"sv,
              "[::1]"sv, "[fd00::1]"sv, "[fe80::1]"sv, "[::ffff:192.168.0.1]"sv })
         EXPECT(WebView::is_local_or_development_host(host));

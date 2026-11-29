@@ -1,7 +1,30 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="132" height="32" viewBox="0 0 132 32" role="img" aria-label="English">
+<svg xmlns="http://www.w3.org/2000/svg" width="140" height="32" viewBox="0 0 140 32" role="img" aria-label="English">
   <title>English</title>
-  <rect x="0.5" y="0.5" width="131" height="31" rx="15.5" fill="#f4f1fb" stroke="#d9d0f0"/>
-  <rect x="5" y="5" width="30" height="22" rx="11" fill="#7c4ddb"/>
-  <text x="20" y="20.5" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">EN</text>
-  <text x="80" y="21" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#3b2a66" text-anchor="middle">English</text>
+  <defs>
+    <clipPath id="pill"><rect x="6" y="6" width="30" height="20" rx="4"/></clipPath>
+    <clipPath id="upper"><polygon points="6,6 36,6 6,26"/></clipPath>
+    <clipPath id="lower"><polygon points="36,6 36,26 6,26"/></clipPath>
+  </defs>
+  <rect x="0.5" y="0.5" width="139" height="31" rx="15.5" fill="#f4f1fb" stroke="#d9d0f0"/>
+  <g clip-path="url(#pill)">
+    <g clip-path="url(#upper)">
+      <rect x="6" y="6" width="30" height="20" fill="#b22234"/>
+      <g fill="#ffffff">
+        <rect x="6" y="7.54" width="30" height="1.54"/><rect x="6" y="10.62" width="30" height="1.54"/>
+        <rect x="6" y="13.7" width="30" height="1.54"/><rect x="6" y="16.78" width="30" height="1.54"/>
+        <rect x="6" y="19.86" width="30" height="1.54"/><rect x="6" y="22.94" width="30" height="1.54"/>
+      </g>
+      <rect x="6" y="6" width="13" height="10.8" fill="#3c3b6e"/>
+    </g>
+    <g clip-path="url(#lower)">
+      <rect x="6" y="6" width="30" height="20" fill="#012169"/>
+      <path d="M6 6L36 26M36 6L6 26" stroke="#ffffff" stroke-width="4"/>
+      <path d="M6 6L36 26M36 6L6 26" stroke="#c8102e" stroke-width="1.6"/>
+      <path d="M21 6V26M6 16H36" stroke="#ffffff" stroke-width="5.4"/>
+      <path d="M21 6V26M6 16H36" stroke="#c8102e" stroke-width="3"/>
+    </g>
+    <path d="M36 6L6 26" stroke="#ffffff" stroke-width="0.8" opacity="0.9"/>
+  </g>
+  <rect x="6" y="6" width="30" height="20" rx="4" fill="none" stroke="#00000022"/>
+  <text x="88" y="21" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#3b2a66" text-anchor="middle">English</text>
 </svg>

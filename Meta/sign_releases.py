@@ -19,15 +19,17 @@ import tempfile
 from pathlib import Path
 
 FEED = Path(__file__).resolve().parent / "releases.json"
-DEFAULT_KEY = Path(os.environ.get("DUMANGO_RELEASE_KEY", "release-key.pem"))
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--key", default=str(DEFAULT_KEY), help="Path to the Ed25519 private key in PEM format")
+    # NB: The key's place is the maintainer's own, so it is given by option or environment, never written down here.
+    parser.add_argument("--key", default=os.environ.get("DUMANGO_RELEASE_KEY"), help="Path to the Ed25519 private key in PEM format (or DUMANGO_RELEASE_KEY)")
     parser.add_argument("--days", type=int, default=90, help="How many days the signed feed stays valid")
     parser.add_argument("--release", help="A version to add at the top of the feed, with the source archive of its tag")
     arguments = parser.parse_args()
+    if not arguments.key:
+        parser.error("the signing key is needed: --key or DUMANGO_RELEASE_KEY")
 
     feed = json.loads(FEED.read_text())
     if arguments.release and not any(release.get("version") == arguments.release for release in feed.get("releases", [])):

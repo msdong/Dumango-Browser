@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="README.md"><img src="Documentation/badges/deutsch.svg" alt="Deutsch" height="32"></a>
+  <a href="https://codeberg.org/msdong/Dumango_Browser/src/branch/master/README.md"><img src="Documentation/badges/deutsch.svg" alt="Deutsch" height="32"></a>
 </p>
 
 <p align="center">
