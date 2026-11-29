@@ -5,6 +5,16 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Certificate Transparency
+- As in Chrome, the certificate of a public site must have been published in at least two of the known Certificate
+  Transparency logs, so that a certificate an authority issued in secret, or for an attacker, is refused. The browser
+  checks the signed timestamps against the log list Chrome uses (Base/res/ladybird/CTLogList.cnf, made from Google's
+  list with Meta/generate-ct-log-list.py) for 70 days after the list's date; an older list checks nothing. Timestamps
+  embedded in certificates that OpenSSL misses are read from the certificate itself. Sites of the local network,
+  certificates the user trusts by exception and roots given on the command line are left alone. Checked on Spiegel,
+  GitHub, Tagesschau, Amazon, Wikipedia, YouTube, PayPal and Reddit; a test site without timestamps is refused.
+  Version 2026.48.69.
+
 ### The browser stays quick with service workers on every site
 - Since service workers run on every site, sites like YouTube and WhatsApp fill their caches one response at a time,
   and each response wrote the whole cache into the profile again, on the browser's main thread. The main process grew
@@ -505,7 +515,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.68-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.69-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

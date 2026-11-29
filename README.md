@@ -49,6 +49,7 @@ Die Funktionen sind nach Bereichen gruppiert, jeder Bereich hat seine eigene dez
 > - **Verbindungssicherheit**: Das Website-Menü zeigt, wie sicher die Verbindung ist, und zeigt die Zertifikatsdetails kompakt direkt im Menü, mit farbigem Status, Restlaufzeit und SHA-256-Fingerabdruck. Unverschlüsselte Geräte im Heimnetz lassen sich dauerhaft als vertrauenswürdig markieren, dann entfällt die Warnung „Nicht sicher“.
 > - **Zertifikate im Heimnetz**: Gültige Zertifikate, die auf einen anderen Namen lauten (etwa ein NAS über seine lokale IP), lassen sich gezielt vertrauen – bis zum Beenden oder dauerhaft.
 > - **Schutz vor Fingerprinting**: Canvas- und WebGL-Auslesen bekommt wie bei Brave ein unmerkliches Rauschen je Website und Sitzung, Grafikkarte und Prozessorzahl werden nur grob genannt; Global Privacy Control ist standardmäßig an.
+> - **Certificate Transparency**: Wie in Chrome muss das Zertifikat einer öffentlichen Website in mindestens zwei bekannten CT-Logs stehen, sonst wird es abgelehnt; heimlich ausgestellte Zertifikate fallen so auf. Lokale Adressen und ausdrücklich vertraute Zertifikate bleiben ausgenommen.
 
 > [!TIP]
 > **Oberfläche und Bedienung**
@@ -167,7 +168,7 @@ Browser direkt.
 ```
 
 Das baut das Paket für dein System (RPM oder Debian) und installiert es mit `pkexec`, das nach deinem Passwort fragt.
-Das Paket heißt `dumango-browser-<Version>`, zum Beispiel `dumango-browser-2026.48.68-1.fc45.x86_64.rpm`, und ersetzt
+Das Paket heißt `dumango-browser-<Version>`, zum Beispiel `dumango-browser-2026.48.69-1.fc45.x86_64.rpm`, und ersetzt
 ein älteres `ladybird`-Paket von selbst. Die Versionsnummer (Jahr, Kalenderwoche, laufende Nummer) ist auf allen
 Plattformen dieselbe. Ohne `--install` liegt das Paket danach in `Build/packages` und lässt sich so installieren:
 

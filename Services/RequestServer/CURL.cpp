@@ -12,6 +12,7 @@
 #include <RequestServer/CURL.h>
 #include <RequestServer/CertificateExceptions.h>
 #include <RequestServer/Resolver.h>
+#include <openssl/ct.h>
 #include <openssl/err.h>
 #include <openssl/ocsp.h>
 #include <openssl/ssl.h>
@@ -166,6 +167,81 @@ static int check_stapled_revocation_status(SSL* ssl, void*)
     return 1;
 }
 
+static ByteString s_certificate_transparency_log_list;
+
+void set_certificate_transparency_log_list(ByteString path)
+{
+    s_certificate_transparency_log_list = move(path);
+}
+
+// Names that only a local network knows, whose certificates no public log has.
+static bool is_local_host_name(StringView host)
+{
+    if (host.is_empty() || !host.contains('.') || host.starts_with('['))
+        return true;
+    if (all_of(host, [](char c) { return is_ascii_digit(c) || c == '.'; }))
+        return true;
+    for (auto suffix : { ".local"sv, ".lan"sv, ".home"sv, ".home.arpa"sv, ".internal"sv, ".localhost"sv, ".test"sv, ".fritz.box"sv })
+        if (host.ends_with(suffix, CaseSensitivity::CaseInsensitive))
+            return true;
+    return false;
+}
+
+// https://www.rfc-editor.org/rfc/rfc6962
+// As in Chrome, the certificate of a public site must have been published in at least two of the known Certificate
+// Transparency logs, by distinct logs, so that a certificate an authority issued in secret is refused. The handshake
+// goes on, but the verification result says so, and curl fails the request like for any other certificate problem.
+// Sites of the local network and certificates the user trusts by exception are left alone.
+static int check_certificate_transparency(CT_POLICY_EVAL_CTX const* policy_context, STACK_OF(SCT) const* scts, void* argument)
+{
+    auto const& collector = *static_cast<AIACollector const*>(argument);
+    if (is_local_host_name(collector.host) || has_any_certificate_exception(collector.host, collector.port))
+        return 1;
+
+    // NB: OpenSSL misses the timestamps embedded in some certificates, so those are read from the certificate here and
+    //     checked against the same logs.
+    STACK_OF(SCT)* embedded_scts = nullptr;
+    CT_POLICY_EVAL_CTX* embedded_context = nullptr;
+    ScopeGuard free_embedded = [&] {
+        SCT_LIST_free(embedded_scts);
+        CT_POLICY_EVAL_CTX_free(embedded_context);
+    };
+    if (sk_SCT_num(scts) <= 0) {
+        auto* certificate = CT_POLICY_EVAL_CTX_get0_cert(policy_context);
+        auto* issuer = CT_POLICY_EVAL_CTX_get0_issuer(policy_context);
+        embedded_scts = certificate ? static_cast<STACK_OF(SCT)*>(X509_get_ext_d2i(certificate, NID_ct_precert_scts, nullptr, nullptr)) : nullptr;
+        embedded_context = CT_POLICY_EVAL_CTX_new();
+        if (embedded_scts && embedded_context && issuer
+            && CT_POLICY_EVAL_CTX_set1_cert(embedded_context, certificate) == 1
+            && CT_POLICY_EVAL_CTX_set1_issuer(embedded_context, issuer) == 1) {
+            CT_POLICY_EVAL_CTX_set_shared_CTLOG_STORE(embedded_context, const_cast<CTLOG_STORE*>(CT_POLICY_EVAL_CTX_get0_log_store(policy_context)));
+            CT_POLICY_EVAL_CTX_set_time(embedded_context, CT_POLICY_EVAL_CTX_get_time(policy_context));
+            for (int i = 0; i < sk_SCT_num(embedded_scts); ++i)
+                SCT_set_source(sk_SCT_value(embedded_scts, i), SCT_SOURCE_X509V3_EXTENSION);
+            if (SCT_LIST_validate(embedded_scts, embedded_context) < 0)
+                ERR_clear_error();
+            scts = embedded_scts;
+        }
+    }
+
+    Vector<ByteBuffer, 4> logs;
+    for (int i = 0; i < sk_SCT_num(scts); ++i) {
+        auto const* sct = sk_SCT_value(scts, i);
+        if (SCT_get_validation_status(sct) != SCT_VALIDATION_STATUS_VALID)
+            continue;
+        unsigned char* log_id = nullptr;
+        auto length = SCT_get0_log_id(sct, &log_id);
+        auto id = ByteBuffer::copy(ReadonlyBytes { log_id, length });
+        if (id.is_error() || logs.contains_slow(id.value()))
+            continue;
+        logs.append(id.release_value());
+    }
+    if (logs.size() >= 2)
+        return 1;
+    dbgln("RequestServer: The certificate of {} appears in {} known Certificate Transparency logs", collector.host, logs.size());
+    return 0;
+}
+
 CURLcode configure_ssl_context(CURL*, [[maybe_unused]] void* ssl_context, [[maybe_unused]] void* aia_collector)
 {
     [[maybe_unused]] auto const uses_openssl = curl_uses_openssl();
@@ -183,6 +259,14 @@ CURLcode configure_ssl_context(CURL*, [[maybe_unused]] void* ssl_context, [[mayb
         auto* context = static_cast<SSL_CTX*>(ssl_context);
         SSL_CTX_set_tlsext_status_type(context, TLSEXT_STATUSTYPE_ocsp);
         SSL_CTX_set_tlsext_status_cb(context, check_stapled_revocation_status);
+    }
+
+    if (uses_openssl && aia_collector && !s_certificate_transparency_log_list.is_empty()) {
+        auto* context = static_cast<SSL_CTX*>(ssl_context);
+        if (SSL_CTX_set_ctlog_list_file(context, s_certificate_transparency_log_list.characters()) == 1)
+            SSL_CTX_set_ct_validation_callback(context, check_certificate_transparency, aia_collector);
+        else
+            ERR_clear_error();
     }
 
     // Keep curl's verify mode: it sets SSL_VERIFY_NONE and checks the verification result once the handshake is done.

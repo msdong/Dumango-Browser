@@ -25,6 +25,10 @@ namespace RequestServer {
 
 class AIACollector;
 
+// The Certificate Transparency logs certificates of public sites must appear in, as an OpenSSL CT log list file. None
+// leaves certificates unchecked.
+void set_certificate_transparency_log_list(ByteString path);
+
 // CURLOPT_RESOLVE entries look like "[+]HOST:PORT:ADDRESS[,ADDRESS]", and "-HOST:PORT" removes an entry, so a host
 // beginning with either sign cannot be pinned. Callers must not resolve such hosts through the resolve list at all.
 bool can_pin_host_in_curl_resolve_list(StringView host);

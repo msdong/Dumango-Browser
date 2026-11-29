@@ -109,7 +109,7 @@ static ErrorOr<void> add_certificate_store_paths(Vector<Sandbox::PathRule>& path
     return {};
 }
 
-ErrorOr<void> apply_sandbox(StringView, Vector<ByteString> const& certificates, Optional<StringView> disk_cache_directory)
+ErrorOr<void> apply_sandbox(StringView, Vector<ByteString> const& certificates, StringView certificate_transparency_log_list, Optional<StringView> disk_cache_directory)
 {
     TRY(Sandbox::install_no_new_privileges());
     TRY(Sandbox::configure_runtime());
@@ -122,6 +122,8 @@ ErrorOr<void> apply_sandbox(StringView, Vector<ByteString> const& certificates, 
 
     for (auto const& certificate : certificates)
         TRY(Sandbox::add_path_if_exists(paths, certificate, Sandbox::PathRule::Access::ReadOnly));
+    if (!certificate_transparency_log_list.is_empty())
+        TRY(Sandbox::add_path_if_exists(paths, certificate_transparency_log_list, Sandbox::PathRule::Access::ReadOnly));
 
     if (g_resource_substitution_map) {
         TRY(g_resource_substitution_map->for_each_substitution([&](auto const& substitution) -> ErrorOr<void> {

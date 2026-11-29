@@ -47,6 +47,7 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
     AK::set_rich_debug_enabled(true);
 
     Vector<ByteString> certificates;
+    ByteString certificate_transparency_log_list;
     StringView mach_server_name;
     StringView http_disk_cache_mode;
     StringView resource_map_path;
@@ -62,6 +63,7 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
     args_parser.add_option(stats_log_directory, "Directory for process statistics (JSON lines)", "stats-log-dir", 0, "path");
     args_parser.add_option(crash_report_fd, "Descriptor for anonymous crash diagnostics", "crash-report-fd", 0, "fd");
     args_parser.add_option(certificates, "Path to a certificate file", "certificate", 'C', "certificate");
+    args_parser.add_option(certificate_transparency_log_list, "Path to the Certificate Transparency log list", "ct-log-list", 0, "path");
     args_parser.add_option(mach_server_name, "Mach server name", "mach-server-name", 0, "mach_server_name");
     args_parser.add_option(http_disk_cache_mode, "HTTP disk cache mode", "http-disk-cache-mode", 0, "mode");
     args_parser.add_option(resource_map_path, "Path to JSON file mapping URLs to local files", "resource-map", 0, "path");
@@ -97,6 +99,9 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
     // FIXME: Update RequestServer to support multiple custom root certificates.
     if (!certificates.is_empty())
         RequestServer::set_default_certificate_path(certificates.first());
+    // NB: Certificates of a root the browser was given on the command line, as tests do, are in no public log.
+    else if (!certificate_transparency_log_list.is_empty())
+        RequestServer::set_certificate_transparency_log_list(certificate_transparency_log_list);
 
     if (!resource_map_path.is_empty()) {
         auto map = RequestServer::ResourceSubstitutionMap::load_from_file(resource_map_path);
@@ -148,7 +153,7 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
         Optional<StringView> disk_cache_directory;
         if (disk_cache.has_value())
             disk_cache_directory = disk_cache->cache_directory().string();
-        TRY(RequestServer::apply_sandbox(mach_server_name, certificates, disk_cache_directory));
+        TRY(RequestServer::apply_sandbox(mach_server_name, certificates, certificate_transparency_log_list, disk_cache_directory));
     }
 
     // Connections are stored on the stack to ensure they are destroyed before static destruction begins. This prevents
