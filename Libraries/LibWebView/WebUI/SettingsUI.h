@@ -107,6 +107,7 @@ private:
     void load_import_sources();
     void load_site_settings(JsonValue const&);
     void send_certificate_transparency_status(Optional<CertificateTransparency::UpdateResult> = {});
+    virtual void secrets_locked_or_unlocked() override;
     void set_site_setting(JsonValue const&);
     void reset_site_settings(JsonValue const&);
     void load_banking_sites();

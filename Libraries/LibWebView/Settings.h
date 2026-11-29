@@ -237,6 +237,8 @@ public:
     virtual void config_variable_changed(ConfigVariableID) { }
     virtual void background_networking_settings_changed() { }
     virtual void content_blocker_settings_changed() { }
+    // The passwords and passkeys locked or unlocked.
+    virtual void secrets_locked_or_unlocked() { }
 
 private:
     WeakPtr<Settings> m_settings;
@@ -375,6 +377,7 @@ public:
     // Whether the passwords open after the system confirms the user, with the key kept in the system keyring.
     bool unlock_with_system() const { return m_unlock_with_system; }
     void set_unlock_with_system(bool);
+    void notify_secrets_lock_changed();
     bool banking_window_hint() const { return m_banking_window_hint; }
     void set_banking_window_hint(bool);
     Vector<String> const& banking_window_hint_dismissed() const { return m_banking_window_hint_dismissed; }

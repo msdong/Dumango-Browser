@@ -5117,6 +5117,7 @@ void Application::note_secrets_used()
         m_secrets_unlocked_until.clear();
         if (on_secrets_lock_changed)
             on_secrets_lock_changed();
+        settings().notify_secrets_lock_changed();
         return;
     }
     if (!m_secrets_lock_timer) {
@@ -5128,6 +5129,7 @@ void Application::note_secrets_used()
     m_secrets_unlocked_until = UnixDateTime::now() + lock_after;
     if (on_secrets_lock_changed)
         on_secrets_lock_changed();
+    settings().notify_secrets_lock_changed();
 }
 
 // NB: Without a master password the key comes back from the system's keystore at once, so only a profile with one
@@ -5144,6 +5146,7 @@ void Application::lock_secrets()
         m_secrets_lock_timer->stop();
     if (on_secrets_lock_changed)
         on_secrets_lock_changed();
+    settings().notify_secrets_lock_changed();
 }
 
 static constexpr auto system_unlock_secret_name = "MasterPasswordKey"sv;

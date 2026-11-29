@@ -1342,6 +1342,12 @@ void Settings::add_banking_site(String site)
     persist_settings();
 }
 
+void Settings::notify_secrets_lock_changed()
+{
+    for (auto& observer : m_observers)
+        observer.secrets_locked_or_unlocked();
+}
+
 void Settings::set_unlock_with_system(bool enabled)
 {
     m_unlock_with_system = enabled;

@@ -200,6 +200,13 @@ def run_test(webdriver_binary):
             # The change went through whole, so its journal is gone again.
             assert not (data / "SecretsChange").exists()
 
+            # A revealed password goes from the page as soon as the passwords lock.
+            reveal = f"{row}.querySelector('button[aria-label=\"Passwort anzeigen\"]').click();"
+            script(reveal)
+            wait_for(lambda: "Geheimnis" in script(f"return {row}.textContent;"), "the revealed password")
+            assert call("POST", "ladybird/browser-ui-command", {"command": "lock-secrets"}) is True
+            wait_for(lambda: "Geheimnis" not in script(f"return {row}.textContent;"), "the password to be hidden")
+
             print("PASS: passwords are saved, filled in and protected by the master password")
         finally:
             if session is not None:

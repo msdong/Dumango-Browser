@@ -1895,4 +1895,12 @@ void SettingsUI::send_certificate_transparency_status(Optional<CertificateTransp
     async_send_message("certificateTransparency"sv, move(status));
 }
 
+
+// NB: A page showing the passwords hears at once when they lock, so it hides what it showed of them.
+void SettingsUI::secrets_locked_or_unlocked()
+{
+    load_passwords();
+    load_passkeys();
+}
+
 }

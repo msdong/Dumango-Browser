@@ -5,6 +5,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Locking hides the passwords a page showed
+- When the passwords lock, by the lock in the toolbar, the screen lock or the time running out, an open settings page
+  hears of it at once: passwords it showed in plain text and an open edit form go, and the list shows the locked
+  state. Version 2026.48.82.
+
 ### Changing the master password cannot lose the passwords
 - Setting, changing or removing the master password rewrites several files, and a crash in between could have left
   keys that no longer open the passwords. The files are now copied aside first, with a list of which existed; the
@@ -613,7 +618,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.81-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.82-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

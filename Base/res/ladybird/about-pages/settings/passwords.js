@@ -352,6 +352,11 @@ document.addEventListener("WebUIMessage", event => {
 
     if (name === "passwords") {
         state = data;
+        // Revealed passwords and an open edit form go as soon as the passwords lock.
+        if (state.locked) {
+            revealed.clear();
+            editing = null;
+        }
         render();
     } else if (name === "passwordRevealed") {
         revealed.set(data.id, data.password);

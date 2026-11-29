@@ -211,6 +211,13 @@ void WebDriverBrowserConnection::run_browser_ui_command(u64 command_id, String w
         return;
     }
 
+    // Tests lock the passwords as the lock in the toolbar or the screen lock would.
+    if (payload.is_object() && payload.as_object().get_string("command"sv) == "lock-secrets"sv) {
+        Application::the().lock_secrets();
+        async_command_complete(command_id, JsonValue { Application::the().secrets_are_locked() });
+        return;
+    }
+
     // The answer to passkey prompts is the browser's own, whatever its interface.
     if (payload.is_object() && payload.as_object().get_string("command"sv) == "passkey-prompt-answer"sv) {
         auto choice = payload.as_object().get_u32("choice"sv);
