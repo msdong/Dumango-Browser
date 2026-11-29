@@ -5,6 +5,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Clearer installation guide
+- The READMEs explain building and installing step by step for Fedora, Debian and Ubuntu, and for Windows through
+  WSL2, with the commands to install, update and remove the package `dumango-browser` on each, the versions of Qt and
+  CMake it needs, and the disk space a build takes.
+
 ### Strong passwords for new accounts
 - A password field that asks for a new password, as a sign-up form's does, offers "Sicheres Passwort verwenden" when
   it gets the focus: 20 characters of lower and upper case letters, digits and symbols from the system's random

@@ -154,25 +154,42 @@ Dumango Browser nutzt die [Multiprozess-Architektur](Documentation/ProcessArchit
 
 ## Bauen und installieren
 
-Dumango Browser wird aus dem Quellcode gebaut. Die Anleitung unten gilt für Fedora; Pakete für andere
-Distributionen stehen in der [Build-Anleitung](Documentation/BuildInstructionsLadybird.md); dort heißt das Build-Skript noch `Meta/ladybird.py`, was weiterhin funktioniert.
+Dumango Browser wird aus dem Quellcode gebaut und dann als Paket installiert. Das dauert beim ersten Mal eine Stunde
+oder länger, die Schritte selbst sind kurz. Du brauchst eine Internetverbindung und etwa 25 GB freien Speicherplatz.
 
-### 1. Voraussetzungen installieren
+### Linux
+
+**1. Voraussetzungen installieren**
+
+Fedora:
 
 ```bash
-pkexec dnf install autoconf-archive automake ccache cmake curl git glslang libdrm-devel liberation-sans-fonts \
+sudo dnf install autoconf-archive automake ccache cmake curl git glslang libdrm-devel liberation-sans-fonts \
     libglvnd-devel libtool nasm ncurses-devel ninja-build patchelf perl-FindBin perl-IPC-Cmd perl-lib \
     perl-Time-Piece pulseaudio-libs-devel qt6-qtbase-devel qt6-qtpositioning-devel qt6-qttools-devel \
     qt6-qtwayland-devel rpm-build tar unzip xcb-util-wm-devel zip zlib-ng-compat-static
 ```
 
-Zusätzlich wird eine Rust-Toolchain benötigt, am einfachsten über [rustup](https://rustup.rs/):
+Debian und Ubuntu:
+
+```bash
+sudo apt install autoconf autoconf-archive automake build-essential ccache cmake curl fonts-liberation2 git \
+    glslang-tools libdrm-dev libgl1-mesa-dev libncurses-dev libpulse-dev libtool libwayland-dev libxcb-icccm4-dev \
+    nasm ninja-build pkg-config python3-venv qt6-base-dev qt6-positioning-dev qt6-tools-dev-tools qt6-wayland tar \
+    unzip zip
+```
+
+Dumango Browser braucht Qt 6.10 oder neuer und CMake 3.30 oder neuer. Ältere Distributionen, etwa Debian 13, liefern
+ältere Versionen; was dann zu tun ist, steht in der [Build-Anleitung](Documentation/BuildInstructionsLadybird.md).
+
+Auf allen Distributionen kommt eine Rust-Toolchain dazu, am einfachsten über [rustup](https://rustup.rs/). Danach
+ein neues Terminal öffnen:
 
 ```bash
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 ```
 
-### 2. Quellcode holen und bauen
+**2. Quellcode holen und bauen**
 
 ```bash
 git clone https://codeberg.org/msdong/Dumango_Browser.git
@@ -180,30 +197,30 @@ cd Dumango_Browser
 ./Meta/dumango.py build
 ```
 
-Der erste Build lädt und baut alle Abhängigkeiten (vcpkg) und dauert je nach Rechner eine Stunde oder länger. Spätere
-Builds sind deutlich schneller. Zum Ausprobieren ohne Installation startet `./Meta/dumango.py run` den frisch gebauten
-Browser direkt.
+Zum Ausprobieren ohne Installation startet `./Meta/dumango.py run` den frisch gebauten Browser direkt.
 
-### 3. Als Paket installieren
+**3. Als Paket installieren**
 
 ```bash
 ./Meta/dumango.py package --install
 ```
 
-Das baut das Paket für dein System (RPM oder Debian) und installiert es mit `pkexec`, das nach deinem Passwort fragt.
-Das Paket heißt `dumango-browser-<Version>`, zum Beispiel `dumango-browser-2026.48.105-1.fc45.x86_64.rpm`, und ersetzt
-ein älteres `ladybird`-Paket von selbst. Die Versionsnummer (Jahr, Kalenderwoche, laufende Nummer) ist auf allen
-Plattformen dieselbe. Ohne `--install` liegt das Paket danach in `Build/packages` und lässt sich so installieren:
+Das baut das passende Paket für dein System, ein RPM unter Fedora oder ein Debian-Paket unter Debian und Ubuntu, und
+installiert es; dabei wirst du nach deinem Passwort gefragt. Das Paket heißt `dumango-browser-<Version>`, zum
+Beispiel `dumango-browser-2026.48.105-1.fc45.x86_64.rpm`, und ersetzt ein älteres `ladybird`-Paket von selbst. Ohne
+`--install` liegt es in `Build/packages` und lässt sich so installieren:
 
 ```bash
-pkexec rpm -Uvh --nosignature Build/packages/dumango-browser-*.rpm
+# Fedora (das selbst gebaute Paket ist nicht signiert, daher --nosignature)
+sudo rpm -Uvh --nosignature Build/packages/dumango-browser-*.rpm
+# Debian und Ubuntu
+sudo apt install ./Build/packages/dumango-browser-*.deb
 ```
 
-Das selbst gebaute Paket ist nicht signiert, daher `--nosignature`. Dumango Browser liegt danach unter
-`/opt/dumango-browser` und erscheint als **Dumango Browser** im Anwendungsmenü; im Terminal startet er mit
-`dumango-browser`.
+Dumango Browser liegt danach unter `/opt/dumango-browser` und erscheint als **Dumango Browser** im Anwendungsmenü; im
+Terminal startet er mit `dumango-browser`.
 
-### Aktualisieren
+**Aktualisieren**
 
 ```bash
 cd Dumango_Browser
@@ -214,13 +231,28 @@ git pull
 Lesezeichen, Einstellungen, Passwörter, Passkeys, Verlauf und Downloads bleiben bei jedem Update erhalten: Sie liegen
 im Profilordner, den jede Version am selben Ort sucht, und ein Test sichert das ab.
 
-### Deinstallieren
+**Deinstallieren**
 
 ```bash
-pkexec rpm -e dumango-browser
+# Fedora
+sudo rpm -e dumango-browser
+# Debian und Ubuntu
+sudo apt remove dumango-browser
 ```
 
 Das entfernt nur das Programm. Dein Profil mit allen Daten bleibt erhalten.
+
+### Windows
+
+Unter Windows läuft Dumango Browser über WSL2, das Linux-Subsystem von Windows; ein eigenes Windows-Paket gibt es noch
+nicht.
+
+1. WSL2 mit Ubuntu einrichten: in einer Eingabeaufforderung als Administrator `wsl --install -d Ubuntu` ausführen,
+   den Rechner neu starten und in Ubuntu einen Benutzer anlegen.
+2. In Ubuntu die Schritte oben für **Debian und Ubuntu** ausführen, von den Voraussetzungen bis zur Installation.
+3. Den Browser in Ubuntu mit `dumango-browser` starten. Unter Windows 11 erscheint das Fenster direkt auf dem Desktop.
+
+Das Banking-Fenster gibt es unter Windows erst, wenn die Renderer dort eine eigene Sandbox haben.
 
 ## Mitmachen
 

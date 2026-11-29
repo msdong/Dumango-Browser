@@ -154,24 +154,42 @@ Dumango Browser uses Ladybird's [multi-process architecture](Documentation/Proce
 
 ## Build and install
 
-Dumango Browser is built from source. The instructions below are for Fedora; packages for other distributions are listed in the [build instructions](Documentation/BuildInstructionsLadybird.md), where the build script is still called `Meta/ladybird.py`, which keeps working.
+Dumango Browser is built from source and then installed as a package. The first build takes an hour or more; the
+steps themselves are short. You need an internet connection and about 25 GB of free disk space.
 
-### 1. Install the prerequisites
+### Linux
+
+**1. Install the prerequisites**
+
+Fedora:
 
 ```bash
-pkexec dnf install autoconf-archive automake ccache cmake curl git glslang libdrm-devel liberation-sans-fonts \
+sudo dnf install autoconf-archive automake ccache cmake curl git glslang libdrm-devel liberation-sans-fonts \
     libglvnd-devel libtool nasm ncurses-devel ninja-build patchelf perl-FindBin perl-IPC-Cmd perl-lib \
     perl-Time-Piece pulseaudio-libs-devel qt6-qtbase-devel qt6-qtpositioning-devel qt6-qttools-devel \
     qt6-qtwayland-devel rpm-build tar unzip xcb-util-wm-devel zip zlib-ng-compat-static
 ```
 
-A Rust toolchain is also required, most easily via [rustup](https://rustup.rs/):
+Debian and Ubuntu:
+
+```bash
+sudo apt install autoconf autoconf-archive automake build-essential ccache cmake curl fonts-liberation2 git \
+    glslang-tools libdrm-dev libgl1-mesa-dev libncurses-dev libpulse-dev libtool libwayland-dev libxcb-icccm4-dev \
+    nasm ninja-build pkg-config python3-venv qt6-base-dev qt6-positioning-dev qt6-tools-dev-tools qt6-wayland tar \
+    unzip zip
+```
+
+Dumango Browser needs Qt 6.10 or newer and CMake 3.30 or newer. Older distributions, such as Debian 13, ship older
+versions; what to do then is in the [build instructions](Documentation/BuildInstructionsLadybird.md).
+
+Every distribution also needs a Rust toolchain, most easily via [rustup](https://rustup.rs/). Open a new terminal
+afterwards:
 
 ```bash
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 ```
 
-### 2. Get the source and build
+**2. Get the source and build**
 
 ```bash
 git clone https://codeberg.org/msdong/Dumango_Browser.git
@@ -179,23 +197,30 @@ cd Dumango_Browser
 ./Meta/dumango.py build
 ```
 
-The first build downloads and builds all dependencies (vcpkg) and takes an hour or more depending on the machine. Later builds are much faster. To try it without installing, `./Meta/dumango.py run` starts the freshly built browser directly.
+To try it without installing, `./Meta/dumango.py run` starts the freshly built browser directly.
 
-### 3. Install as a package
+**3. Install as a package**
 
 ```bash
 ./Meta/dumango.py package --install
 ```
 
-This builds the package for your system (RPM or Debian) and installs it with `pkexec`, which asks for your password. The package is called `dumango-browser-<version>`, for example `dumango-browser-2026.48.105-1.fc45.x86_64.rpm`, and replaces an older `ladybird` package by itself. The version number (year, calendar week, running number) is the same on all platforms. Without `--install` the package ends up in `Build/packages` and can be installed like this:
+This builds the right package for your system, an RPM on Fedora or a Debian package on Debian and Ubuntu, and
+installs it; you are asked for your password. The package is called `dumango-browser-<version>`, for example
+`dumango-browser-2026.48.105-1.fc45.x86_64.rpm`, and replaces an older `ladybird` package by itself. Without
+`--install` it ends up in `Build/packages` and can be installed like this:
 
 ```bash
-pkexec rpm -Uvh --nosignature Build/packages/dumango-browser-*.rpm
+# Fedora (the package you built yourself is not signed, hence --nosignature)
+sudo rpm -Uvh --nosignature Build/packages/dumango-browser-*.rpm
+# Debian and Ubuntu
+sudo apt install ./Build/packages/dumango-browser-*.deb
 ```
 
-A self-built package is not signed, hence `--nosignature`. Dumango Browser is then installed under `/opt/dumango-browser` and appears as **Dumango Browser** in the application menu; in a terminal it starts with `dumango-browser`.
+Dumango Browser then lives in `/opt/dumango-browser` and shows up as **Dumango Browser** in the application menu; in a
+terminal it starts with `dumango-browser`.
 
-### Update
+**Update**
 
 ```bash
 cd Dumango_Browser
@@ -203,15 +228,30 @@ git pull
 ./Meta/dumango.py package --install
 ```
 
-Bookmarks, settings, passwords, passkeys, history and downloads are kept with every update: they live in the profile folder, which every version looks for in the same place, and a test makes sure of it.
+Bookmarks, settings, passwords, passkeys, history and downloads are kept on every update: they live in the profile
+folder, which every version looks for in the same place, and a test makes sure of it.
 
-### Uninstall
+**Uninstall**
 
 ```bash
-pkexec rpm -e dumango-browser
+# Fedora
+sudo rpm -e dumango-browser
+# Debian and Ubuntu
+sudo apt remove dumango-browser
 ```
 
-This removes only the program. Your profile with all its data stays.
+This removes only the program. Your profile with all your data stays.
+
+### Windows
+
+On Windows, Dumango Browser runs in WSL2, the Linux subsystem of Windows; there is no Windows package of its own yet.
+
+1. Set up WSL2 with Ubuntu: run `wsl --install -d Ubuntu` in a command prompt as administrator, restart the computer
+   and create a user in Ubuntu.
+2. In Ubuntu, follow the steps above for **Debian and Ubuntu**, from the prerequisites to the installation.
+3. Start the browser in Ubuntu with `dumango-browser`. On Windows 11 its window appears right on the desktop.
+
+The banking window becomes available on Windows only once the renderers there have a sandbox of their own.
 
 ## Contributing
 
