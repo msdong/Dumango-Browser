@@ -173,6 +173,9 @@ void WorkerHost::run(GC::Ref<Web::Page> page, Web::HTML::TransferDataEncoder mes
 
     auto outside_settings = Web::HTML::RemoteEnvironmentSettings::create(outside_settings_snapshot);
 
+    if (m_is_service_worker)
+        static_cast<Web::ServiceWorker::ServiceWorkerGlobalScope&>(*worker_global_scope).set_client(Utf16String::from_utf8(outside_settings_snapshot.id.to_string()), outside_settings_snapshot.creation_url);
+
     // 10. If is shared is true, then:
     if (is_shared) {
         auto& shared_global_scope = static_cast<Web::HTML::SharedWorkerGlobalScope&>(*worker_global_scope);

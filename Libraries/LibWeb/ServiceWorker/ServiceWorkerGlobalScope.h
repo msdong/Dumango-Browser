@@ -37,6 +37,18 @@ public:
 
     GC::Ref<WebIDL::Promise> skip_waiting();
 
+    [[nodiscard]] GC::Ref<Clients> clients();
+
+    // The client that started the worker, which it reaches through its port.
+    void set_client(Utf16String id, URL::URL url)
+    {
+        m_client_id = move(id);
+        m_client_url = move(url);
+    }
+    bool has_client() const { return !m_client_id.is_empty(); }
+    Utf16String const& client_id() const { return m_client_id; }
+    URL::URL const& client_url() const { return m_client_url; }
+
 protected:
     explicit ServiceWorkerGlobalScope(GC::Ref<Web::Page>);
 
@@ -46,6 +58,9 @@ private:
     virtual void visit_edges(Cell::Visitor&) override;
 
     GC::Ptr<CookieStore::CookieStore> m_cookie_store;
+    GC::Ptr<Clients> m_clients;
+    Utf16String m_client_id;
+    URL::URL m_client_url;
 };
 
 }

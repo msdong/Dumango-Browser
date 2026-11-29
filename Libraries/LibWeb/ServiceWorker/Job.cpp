@@ -31,6 +31,9 @@
 #include <LibWeb/HTML/MessagePort.h>
 #include <LibWeb/HTML/WorkerAgentParent.h>
 #include <LibWeb/ServiceWorker/EventNames.h>
+#include <LibWeb/DOM/Document.h>
+#include <LibWeb/HTML/Navigator.h>
+#include <LibWeb/HTML/Window.h>
 #include <LibWeb/ServiceWorker/Job.h>
 #include <LibWeb/ServiceWorker/ServiceWorker.h>
 #include <LibWeb/ServiceWorker/ServiceWorkerContainer.h>
@@ -686,6 +689,10 @@ bool run_service_worker(ServiceWorkerRecord& worker, HTML::EnvironmentSettingsOb
     options.type = worker.worker_type;
     auto outside_port = HTML::MessagePort::create(realm);
     auto worker_object = client.get_service_worker_object(&worker);
+    // NB: What the worker posts to its client arrives at the client's ServiceWorkerContainer.
+    if (auto document = client.responsible_document(); document && document->window())
+        outside_port->set_message_event_target(document->window()->navigator()->service_worker());
+    worker.outside_port = outside_port;
     worker.agent = HTML::WorkerAgentParent::create(worker.script_url, options, false, outside_port, client, worker_object, HTML::AgentType::ServiceWorker);
     return true;
 }

@@ -9,6 +9,7 @@
 #include <LibWeb/Page/Page.h>
 #include <LibWeb/WebIDL/Promise.h>
 #include <LibWeb/HTML/Scripting/Environments.h>
+#include <LibWeb/ServiceWorker/Clients.h>
 #include <LibWeb/ServiceWorker/EventNames.h>
 #include <LibWeb/ServiceWorker/ServiceWorkerGlobalScope.h>
 
@@ -28,6 +29,7 @@ void ServiceWorkerGlobalScope::visit_edges(Cell::Visitor& visitor)
     Base::visit_edges(visitor);
 
     visitor.visit(m_cookie_store);
+    visitor.visit(m_clients);
 }
 
 // https://w3c.github.io/ServiceWorker/#dom-serviceworkerglobalscope-oninstall
@@ -97,6 +99,14 @@ GC::Ref<CookieStore::CookieStore> ServiceWorkerGlobalScope::cookie_store()
     if (!m_cookie_store)
         m_cookie_store = CookieStore::CookieStore::create(realm());
     return *m_cookie_store;
+}
+
+// https://w3c.github.io/ServiceWorker/#dom-serviceworkerglobalscope-clients
+GC::Ref<Clients> ServiceWorkerGlobalScope::clients()
+{
+    if (!m_clients)
+        m_clients = Clients::create(*this);
+    return *m_clients;
 }
 
 // https://w3c.github.io/ServiceWorker/#dom-serviceworkerglobalscope-skipwaiting

@@ -128,6 +128,7 @@ public:
     void set_location(GC::Ref<WorkerLocation> loc) { m_location = move(loc); }
 
     void set_internal_port(GC::Ref<MessagePort> port);
+    GC::Ptr<MessagePort> internal_port() const { return m_internal_port; }
 
     Web::Page* page() { return m_page.ptr(); }
 

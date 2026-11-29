@@ -5,6 +5,13 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Pages and their service worker talk to each other
+- A page posts a message to its service worker with `postMessage`, also with a `MessageChannel` port for the answer,
+  and the worker answers on that port or through `clients`: `matchAll()`, `get()` and `Client.postMessage()` reach
+  the page, whose `navigator.serviceWorker` receives the message. `claim()` resolves at once, as the page that
+  started the worker is controlled by it already; `openWindow()` waits for notifications, which service workers
+  cannot show yet. Version 2026.48.66.
+
 ### Service workers for every website
 - Service workers are on for every website, as in other browsers, so web apps work offline and load faster on a return
   visit. They are off once more under Erweitert, and the choice sticks; having them off from the time they were a
@@ -479,7 +486,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.65-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.66-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

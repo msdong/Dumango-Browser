@@ -727,6 +727,8 @@ set(SOURCES
     ServiceWorker/CachePersistence.cpp
     ServiceWorker/CacheStorageClient.cpp
     ServiceWorker/EventNames.cpp
+    ServiceWorker/Client.cpp
+    ServiceWorker/Clients.cpp
     ServiceWorker/ExtendableEvent.cpp
     ServiceWorker/FetchEvent.cpp
     ServiceWorker/Job.cpp

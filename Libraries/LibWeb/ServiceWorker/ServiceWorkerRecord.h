@@ -43,6 +43,9 @@ struct ServiceWorkerRecord : public RefCounted<ServiceWorkerRecord> {
     // The worker agent that runs the service worker, while it runs.
     GC::Root<HTML::WorkerAgentParent> agent;
 
+    // The port the page side of the worker talks through, while it runs.
+    GC::Root<HTML::MessagePort> outside_port;
+
     // FIXME: A lot more fields after this...
 };
 

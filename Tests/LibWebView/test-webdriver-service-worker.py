@@ -39,6 +39,16 @@ self.addEventListener("fetch", event => {
     else if (url.pathname === "/good/broken")
         event.respondWith(Promise.reject(new Error("kaputt")));
 });
+// A message is answered on the port it brings, and to every client the worker knows.
+self.addEventListener("message", async event => {
+    if (event.ports[0])
+        event.ports[0].postMessage("Antwort auf " + event.data);
+    const clients = await self.clients.matchAll({ type: "window" });
+    const found = clients.length ? await self.clients.get(clients[0].id) : undefined;
+    for (const client of clients)
+        client.postMessage({ echo: event.data, url: client.url, type: client.type, found: found && found.id === client.id });
+    await self.clients.claim();
+});
 """
 FAILING_WORKER = b"""
 self.addEventListener("install", event => {
@@ -99,6 +109,19 @@ REGISTER = """
             }
         });
     }, error => done({ error: error.name }));
+"""
+
+
+MESSAGES = """
+    const done = arguments[arguments.length - 1];
+    (async () => {
+        const worker = navigator.serviceWorker.controller;
+        const fromClient = new Promise(resolve => navigator.serviceWorker.addEventListener("message", event => resolve(event.data)));
+        const channel = new MessageChannel();
+        const onPort = new Promise(resolve => (channel.port1.onmessage = event => resolve(event.data)));
+        worker.postMessage("Hallo", [channel.port2]);
+        done({ port: await onPort, client: await fromClient });
+    })().catch(error => done({ error: String(error) }));
 """
 
 
@@ -170,6 +193,13 @@ def run_test(webdriver_binary):
                 "network": "vom Server",
                 "broken": "TypeError",
             }, controlled
+
+            # A page and its worker talk through postMessage, on a port of their own and through the Clients API.
+            messages = call("POST", "execute/async", {"script": MESSAGES, "args": []})
+            assert messages == {
+                "port": "Antwort auf Hallo",
+                "client": {"echo": "Hallo", "url": f"{origin}/good/page", "type": "window", "found": True},
+            }, messages
 
             call("POST", "url", {"url": f"{origin}/bad/"})
             failed = register("/bad/worker.js", "/bad/")
