@@ -646,8 +646,18 @@ void ConnectionFromClient::fetch_aia_intermediate(Badge<Request>, ByteString con
     }
     m_pending_aia_lookups.set(url, { for_request_id });
 
+    // NB: The address of a missing intermediate certificate comes from the server's certificate, so a server could name
+    //     any address there. A server out on the internet gets none fetched from this device or the local network, and
+    //     the banking profile, whose network is encrypted only, fetches none: its sites have to send their whole chain.
+    auto server_is_local = [&] {
+        auto request = m_active_requests.get(for_request_id);
+        if (!request.has_value())
+            request = m_active_revalidation_requests.get(for_request_id);
+        return request.has_value() && is_local_network_host((*request)->url());
+    }();
+    m_aia_fetch_may_reach_local_network.set(url, server_is_local);
     auto parsed = URL::Parser::basic_parse(url);
-    if (!parsed.has_value() || !parsed->host().has_value() || !can_pin_host_in_curl_resolve_list(parsed->serialized_host()) || parsed->includes_credentials()) {
+    if (process_requires_encryption() || !parsed.has_value() || !parsed->host().has_value() || (!server_is_local && is_local_network_host(*parsed)) || !can_pin_host_in_curl_resolve_list(parsed->serialized_host()) || parsed->includes_credentials()) {
         abandon_aia_lookup(url);
         return;
     }
@@ -699,6 +709,13 @@ void ConnectionFromClient::look_up_aia_host(ByteString const& url, ByteString co
                 self->abandon_aia_lookup(url);
                 return;
             }
+            for (auto const& address : dns_result->cached_addresses()) {
+                if (!self->m_aia_fetch_may_reach_local_network.get(url).value_or(false) && address.visit([](auto const& value) { return is_local_network_address(value); })) {
+                    dbgln("AIA: Refused {}, which leads to the local network", url);
+                    self->abandon_aia_lookup(url);
+                    return;
+                }
+            }
             self->start_aia_fetch(url, fetch_url, move(proxy), build_curl_resolve_list(*dns_result, host, port));
         });
 }
@@ -706,6 +723,7 @@ void ConnectionFromClient::look_up_aia_host(ByteString const& url, ByteString co
 // Nothing will arrive to wake the waiting requests, so release them to retry without the intermediate.
 void ConnectionFromClient::abandon_aia_lookup(ByteString const& url)
 {
+    m_aia_fetch_may_reach_local_network.remove(url);
     auto waiting = m_pending_aia_lookups.take(url);
     if (!waiting.has_value())
         return;
@@ -772,6 +790,8 @@ void ConnectionFromClient::complete_aia_fetch(void* easy_handle, int result_code
     curl_easy_getinfo(easy_handle, CURLINFO_RESPONSE_CODE, &response_code);
 
     auto fetch = m_aia_fetches.take(easy_handle);
+    if (fetch.has_value())
+        m_aia_fetch_may_reach_local_network.remove((*fetch)->url);
     curl_multi_remove_handle(m_fetch_curl.handle, easy_handle);
     curl_easy_cleanup(easy_handle);
     if (!fetch.has_value())
@@ -951,7 +971,9 @@ void ConnectionFromClient::websocket_connect(u64 websocket_id, URL::URL url, Opt
     // https://websockets.spec.whatwg.org/#concept-websocket-establish
     // 1. Let requestURL be a copy of url, with its scheme set to "http", if url’s scheme is "ws"; otherwise to "https".
     // The fetch of requestURL then blocks bad ports like any other.
-    if (!url.scheme().is_one_of("ws"sv, "wss"sv) || (process_requires_encryption() && url.scheme() != "wss"sv) || !url.host().has_value() || (url.port().has_value() && HTTP::is_bad_port(*url.port()))) {
+    // NB: The banking profile's WebSockets keep to the same rules as its requests: encrypted, and never to this device
+    //     or the local network, by address, local name, or a name that leads there.
+    if (!url.scheme().is_one_of("ws"sv, "wss"sv) || (process_requires_encryption() && (url.scheme() != "wss"sv || is_local_network_host(url))) || !url.host().has_value() || (url.port().has_value() && HTTP::is_bad_port(*url.port()))) {
         fail_websocket(websocket_id, Requests::WebSocket::Error::CouldNotEstablishConnection);
         return;
     }
@@ -1075,6 +1097,17 @@ void ConnectionFromClient::look_up_websocket_host(u64 websocket_id, u64 originat
                     return;
                 self->fail_websocket(websocket_id, Requests::WebSocket::Error::CouldNotEstablishConnection);
                 return;
+            }
+
+            if (process_requires_encryption()) {
+                for (auto const& address : dns_result->cached_addresses()) {
+                    if (!address.visit([](auto const& value) { return is_local_network_address(value); }))
+                        continue;
+                    dbgln("WebSocketConnect: Refused '{}', which leads to the local network, for the banking profile", host);
+                    if (self->m_pending_websockets.remove(websocket_id))
+                        self->fail_websocket(websocket_id, Requests::WebSocket::Error::CouldNotEstablishConnection);
+                    return;
+                }
             }
 
             // Don't connect the websocket if we already requested to close it before the DNS lookup completed.

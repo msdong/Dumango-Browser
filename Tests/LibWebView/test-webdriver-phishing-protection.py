@@ -43,6 +43,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(body)
             return
 
+        if self.path.startswith("/redirect-to-phish"):
+            self.send_response(302)
+            self.send_header("Location", "/phish/redirected.php")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+
         title = "Phish" if self.path.startswith("/phish") else "Harmless"
         body = f"<!DOCTYPE html><title>{title}</title><p>{title}</p>".encode()
         self.send_response(200)
@@ -69,7 +76,7 @@ def run_test(webdriver_binary):
         (config / "Settings.json").write_text(json.dumps({"firstRunComplete": True, "backgroundNetworking": {"enabled": False}}))
         lists = Path(directory) / "data" / "SafeBrowsing"
         lists.mkdir(parents=True)
-        (lists / "openphish.txt").write_text(f"{origin}/phish/login.php\n")
+        (lists / "openphish.txt").write_text(f"{origin}/phish/login.php\n{origin}/phish/redirected.php\n")
         # A host the user reported before is blocked as well.
         (lists / "State.json").write_text(json.dumps({"enabled": True, "reportedHosts": ["127.0.0.1"]}))
 
@@ -113,6 +120,13 @@ def run_test(webdriver_binary):
             script("document.getElementById('go-back').click();")
             wait_for(lambda: call("GET", "url") == f"{origin}/start", "going back")
 
+            # A page that redirects to a listed one leads to the warning too, before the listed page loads.
+            call("POST", "url", {"url": f"{origin}/redirect-to-phish"})
+            wait_for(lambda: call("GET", "url") == "about:phishing", "the warning after a redirect")
+            wait_for(lambda: not script("return document.getElementById('warning').hidden;"), "the warning after a redirect to show")
+            script("document.getElementById('go-back').click();")
+            wait_for(lambda: call("GET", "url") == f"{origin}/start", "going back after the redirect")
+
             # Opening it anyway loads it, until the browser quits.
             call("POST", "url", {"url": f"{origin}/phish/login.php"})
             wait_for(lambda: call("GET", "url") == "about:phishing", "the warning again")
@@ -132,7 +146,7 @@ def run_test(webdriver_binary):
 
             # The settings show the lists and take the report back.
             call("POST", "url", {"url": "about:settings#reportedPhishing"})
-            wait_for(lambda: script("return document.getElementById('safe-browsing-status').textContent;") == "1 gefährliche Adresse", "the list status")
+            wait_for(lambda: script("return document.getElementById('safe-browsing-status').textContent;") == "2 gefährliche Adressen", "the list status")
             wait_for(lambda: script("return !!document.querySelector('#reported-phishing-list [data-host=\"127.0.0.1\"] button');"), "the reported host")
             script("document.querySelector('#reported-phishing-list [data-host=\"127.0.0.1\"] button').click();")
             wait_for(lambda: json.loads((lists / "State.json").read_text())["reportedHosts"] == [], "the report to be taken back")

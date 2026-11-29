@@ -2080,9 +2080,10 @@ ErrorOr<void> Application::launch_services()
             downloads_outcome = Database::MigrationOutcome::DatabaseTooNew;
         }
 
-        // The banking window forgets its session cookies and web storage once it closes, and restores no session.
+        // The banking window keeps its cookies and web storage in memory only, so that they go once it closes, those with
+        // an expiry date as well, and it restores no session.
         auto keeps_session = settings().restore_previous_session() && !is_banking_profile();
-        if (cookies_outcome == Database::MigrationOutcome::Success)
+        if (cookies_outcome == Database::MigrationOutcome::Success && !is_banking_profile())
             m_default_session->cookie_jar = TRY(CookieJar::create(database, keeps_session ? CookieJar::KeepSessionCookies::Yes : CookieJar::KeepSessionCookies::No));
         else
             m_default_session->cookie_jar = CookieJar::create();

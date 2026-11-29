@@ -5,6 +5,20 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Security: banking window and phishing protection tightened
+- A page that redirects to one the phishing lists name now leads to the warning as well, in every window: each
+  address a navigation reached is checked before the page's content loads. Before, only the first address was.
+- The banking window keeps its cookies in memory only, so that those with an expiry date go too once it closes.
+  Before, they stayed in the profile.
+- Saving a link or an image from the menu, and downloading again from the downloads page, go through the banking
+  window's download rules, which every download now passes in one place. Before, saving a link went around them.
+- The banking window's WebSockets keep to the rules of its requests: encrypted, and never to this device or the local
+  network, neither by address or local name nor by a public name that leads there.
+- Intermediate certificates missing from a server's chain are fetched from this device or the local network only for
+  a server there itself, as a server on the internet could otherwise make the browser call into the local network.
+  The banking window fetches none, as that would go unencrypted; its sites send their whole chain.
+- The phishing protection test covers a redirect to a listed page. Version 2026.48.104.
+
 ### Embedded sites keep their storage apart for each site
 - A site that a page of another site embeds, such as a tracker in a frame, gets local storage, session storage,
   IndexedDB and Cache Storage of its own for each top-level site, so it can no longer recognize the user across sites

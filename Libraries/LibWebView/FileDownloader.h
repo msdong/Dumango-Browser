@@ -89,6 +89,10 @@ public:
         Yes,
     };
 
+    // What the banking window refuses to download, if anything: every download of it goes through this.
+    static Optional<StringView> reason_the_banking_window_refuses_download(URL::URL const&, ByteString const& suggested_filename);
+
+    // Returns 0 for a download that the banking window refuses.
     u64 download_file(IsPrivate, URL::URL const&, LexicalPath, MayReplaceDestination = MayReplaceDestination::No);
     using ResponseFinished = Function<void(u64 decoded_body_size, Requests::RequestTimingInfo const*,
         Optional<StringView> error)>;

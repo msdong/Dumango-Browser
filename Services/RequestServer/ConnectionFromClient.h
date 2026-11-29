@@ -149,6 +149,9 @@ private:
 
     HashMap<u64, NonnullOwnPtr<Request>> m_active_requests;
     HashMap<u64, NonnullOwnPtr<Request>> m_active_revalidation_requests;
+    // Whether the intermediate certificate at an address may come from this device or the local network, as it may
+    // only for a server there itself.
+    HashMap<ByteString, bool> m_aia_fetch_may_reach_local_network;
     void look_up_aia_host(ByteString const& url, ByteString const& fetch_url, ByteString const& host, u16 port, Optional<HTTP::Proxy>);
     void start_aia_fetch(ByteString const& url, ByteString const& fetch_url, Optional<HTTP::Proxy>, Optional<ByteString> resolve_entry);
     void abandon_aia_lookup(ByteString const& url);

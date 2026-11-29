@@ -130,25 +130,10 @@ static ErrorOr<Vector<DevTools::DevToolsDelegate::StorageItem>> parse_storage_it
     return items;
 }
 
-// What the banking window refuses to download: a file sent unencrypted, which anyone on the way could replace, and a
-// program, which no bank sends to be run.
-static Optional<StringView> reason_the_banking_window_refuses_download(URL::URL const& url, ByteString const& suggested_filename)
-{
-    if (url.scheme() != "https"sv && url.scheme() != "blob"sv && url.scheme() != "data"sv)
-        return "Das Banking-Fenster lädt keine Dateien über unverschlüsselte Verbindungen herunter."sv;
-    // Only what a bank sends to keep: statements, receipts and exports.
-    auto extension = LexicalPath { suggested_filename }.extension().to_ascii_lowercase_string();
-    for (auto document : { "pdf"sv, "csv"sv, "txt"sv, "xml"sv, "xls"sv, "xlsx"sv, "ods"sv, "sta"sv, "mt940"sv, "camt"sv, "png"sv, "jpg"sv, "jpeg"sv }) {
-        if (extension == document)
-            return {};
-    }
-    return "Das Banking-Fenster lädt nur Dokumente wie Kontoauszüge herunter (PDF, CSV, XML, Tabellen, Bilder)."sv;
-}
-
 static Optional<LexicalPath> choose_download_destination_or_report_error(URL::URL const& url, ByteString const& suggested_filename)
 {
     if (Application::the().is_banking_profile()) {
-        if (auto reason = reason_the_banking_window_refuses_download(url, suggested_filename); reason.has_value()) {
+        if (auto reason = FileDownloader::reason_the_banking_window_refuses_download(url, suggested_filename); reason.has_value()) {
             Application::the().display_error_dialog(ByteString::formatted("{} ({})", *reason, url));
             return {};
         }
@@ -3473,6 +3458,25 @@ void WebContentPage::did_finish_navigation_params_creation(Web::HTML::CrossProce
     if (!result.has_value()) {
         navigable->did_cancel_navigation(navigation_id);
         return;
+    }
+
+    // NB: A page that the lists let through may redirect to one they list. Each address the navigation reached is
+    //     checked before the page's content is loaded, and a listed one gets the warning in place of the page.
+    if (navigable->is_top_level_traversable() && displays_tab() && Application::the().safe_browsing_enabled()) {
+        Vector<URL::URL> reached_urls;
+        if (result->redirected_url.has_value())
+            reached_urls.append(*result->redirected_url);
+        if (auto const* navigation_params = result->navigation_params.get_pointer<Web::HTML::NavigationParamsDescriptor>())
+            reached_urls.extend(navigation_params->response.url_list);
+        for (auto const& url : reached_urls) {
+            auto match = Application::safe_browsing().check(url);
+            if (!match.has_value())
+                continue;
+            NavigationLoader::discard(client(), *result);
+            did_fail_navigation_population(navigable_id, navigation_id);
+            view().show_safe_browsing_warning(url, *match);
+            return;
+        }
     }
 
     // Steps 1-4 have produced final navigation params. Keep the pending entry in

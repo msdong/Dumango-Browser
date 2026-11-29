@@ -213,8 +213,31 @@ static String status_to_error_string(Optional<Requests::NetworkError> const& net
     return MUST(String::formatted("Fehlercode {} beim Herunterladen der Datei", *response_code));
 }
 
+// What the banking window refuses to download: a file sent unencrypted, which anyone on the way could replace, and a
+// program, which no bank sends to be run.
+Optional<StringView> FileDownloader::reason_the_banking_window_refuses_download(URL::URL const& url, ByteString const& suggested_filename)
+{
+    if (url.scheme() != "https"sv && url.scheme() != "blob"sv && url.scheme() != "data"sv)
+        return "Das Banking-Fenster lädt keine Dateien über unverschlüsselte Verbindungen herunter."sv;
+    // Only what a bank sends to keep: statements, receipts and exports.
+    auto extension = LexicalPath { suggested_filename }.extension().to_ascii_lowercase_string();
+    for (auto document : { "pdf"sv, "csv"sv, "txt"sv, "xml"sv, "xls"sv, "xlsx"sv, "ods"sv, "sta"sv, "mt940"sv, "camt"sv, "png"sv, "jpg"sv, "jpeg"sv }) {
+        if (extension == document)
+            return {};
+    }
+    return "Das Banking-Fenster lädt nur Dokumente wie Kontoauszüge herunter (PDF, CSV, XML, Tabellen, Bilder)."sv;
+}
+
 u64 FileDownloader::download_file(IsPrivate is_private, URL::URL const& url, LexicalPath destination, MayReplaceDestination may_replace_destination)
 {
+    // NB: Saving a link or an image from the menu, or downloading again, comes here, not through a page's download.
+    if (Application::the().is_banking_profile()) {
+        if (auto reason = reason_the_banking_window_refuses_download(url, destination.basename()); reason.has_value()) {
+            Application::the().display_error_dialog(ByteString::formatted("{} ({})", *reason, url));
+            return 0;
+        }
+    }
+
     auto download_id = start_download(is_private, url, move(destination), {}, may_replace_destination);
     auto* active = active_download(download_id);
     if (!active)
