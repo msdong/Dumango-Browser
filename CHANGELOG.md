@@ -5,6 +5,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### The first window appears sooner
+- On Linux the browser loads the Vulkan drivers while its Hub starts, instead of afterwards when the first window's
+  page is made. Measured on a fresh profile, the first window was ready after about 280 ms instead of 560 ms; the
+  window itself was built in 50 ms instead of 370 ms. Version 2026.48.92.
+
 ### A compact warning about the key file
 - The warning in the password settings is one short line with a shield symbol and a small button to the master
   password; hovering it explains the risk. The line about the key file above it no longer repeats the advice.

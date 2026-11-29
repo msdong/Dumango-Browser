@@ -78,6 +78,11 @@ static QVulkanInstance* vulkan_instance()
     return instance;
 }
 
+void WebContentView::prepare_vulkan()
+{
+    (void)vulkan_instance();
+}
+
 struct PresentationGpu {
     int physical_device_index { 0 };
     Gfx::GpuDeviceIdentity identity;

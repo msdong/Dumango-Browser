@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/AnyOf.h>
 #include <AK/LexicalPath.h>
 #include <AK/GenericShorthands.h>
 #include <AK/Hex.h>
@@ -949,6 +950,12 @@ ErrorOr<void> Application::connect_to_hub(Main::Arguments const& arguments)
         auto transport = make<IPC::Transport>(move(ipc_socket));
 #    endif
         m_hub_connection = adopt_ref(*new HubConnection(move(transport)));
+
+#    ifdef LADYBIRD_QT_USE_VULKAN_WINDOW
+        // NB: The Vulkan drivers load while the Hub starts, instead of after it as the first window's page is made.
+        if (!replace_browser_from_before.has_value() && !any_of(arguments.strings, [](auto argument) { return argument.starts_with("--headless"sv); }))
+            WebContentView::prepare_vulkan();
+#    endif
 
         // The Hub can find that there is nothing for us to do, as when another process has this profile and takes our
         // URLs, or when asked for its usage. It ends right away then, and how it ended is how we end.
