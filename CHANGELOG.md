@@ -5,6 +5,13 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### The address field searches the history about four times faster
+- The history keeps each address in the form the address field compares, lowercase and without its scheme and
+  "www.", and each title in lowercase, ready in columns of their own that triggers keep current, instead of working
+  them out for every entry on every keystroke. With 50,000 entries a search took 12 ms instead of 55 ms. An existing
+  history gets the columns once, keeping all its entries.
+- The storage registry test expects the IndexedDB areas that the browser keeps since 2026.48.88. Version 2026.48.97.
+
 ### A hung page no longer keeps a window open
 - When a window closes, a page with a beforeunload handler that does not answer within five seconds, and shows no
   prompt meanwhile, is taken to hang, and the window closes without it. A page that does ask still waits for the

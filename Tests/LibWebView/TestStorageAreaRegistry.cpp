@@ -309,15 +309,16 @@ TEST_CASE(areas_are_per_jar)
     EXPECT_EQ(private_jar->get_item(StorageEndpointType::LocalStorage, KEY, "k"_utf16), Optional<Utf16String> {});
 }
 
-// Web storage, Cache Storage and the registrations of service workers are kept here. A process asking for any other endpoint gets nothing, and the jar gets no
-// bottle for it.
+// Web storage, Cache Storage, IndexedDB and the registrations of service workers are kept here. A process asking for any
+// other endpoint gets nothing.
 TEST_CASE(connect_refuses_endpoints_that_are_not_kept_here)
 {
     auto& registry = WebView::StorageAreaRegistry::the();
     auto jar = WebView::StorageJar::create();
 
     FakeListener a;
-    EXPECT(!registry.connect(a, *jar, StorageEndpointType::IndexedDB, KEY).has_value());
+    EXPECT(!registry.connect(a, *jar, StorageEndpointType::Count, KEY).has_value());
+    EXPECT(registry.connect(a, *jar, StorageEndpointType::IndexedDB, KEY).has_value());
     EXPECT(registry.connect(a, *jar, StorageEndpointType::LocalStorage, KEY).has_value());
     EXPECT(registry.connect(a, *jar, StorageEndpointType::SessionStorage, KEY).has_value());
     EXPECT(registry.connect(a, *jar, StorageEndpointType::Caches, KEY).has_value());

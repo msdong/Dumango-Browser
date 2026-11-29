@@ -28,6 +28,7 @@ static constexpr u32 HISTORY_SCHEMA_BASELINE_VERSION = 1u;
 static constexpr u32 HISTORY_SCHEMA_RANKING_SIGNALS_VERSION = 2u;
 static constexpr u32 HISTORY_SCHEMA_OMNIBOX_ENGAGEMENTS_VERSION = 3u;
 static constexpr u32 HISTORY_SCHEMA_FAVICON_STORE_VERSION = 4u;
+static constexpr u32 HISTORY_SCHEMA_SEARCH_KEYS_VERSION = 5u;
 
 static Optional<StringView> url_without_scheme(StringView url)
 {
@@ -201,6 +202,47 @@ ErrorOr<Database::MigrationOutcome> HistoryStore::migrate_schema(Database::Datab
                 ALTER TABLE History ADD COLUMN favicon_hash TEXT;
             )#"sv,
         },
+        {
+            // NB: The address field searches the lowercase address without its scheme and "www.", and the lowercase title,
+            //     which the database keeps ready instead of working them out for every entry on every keystroke.
+            .version = HISTORY_SCHEMA_SEARCH_KEYS_VERSION,
+            .sql = R"#(
+                ALTER TABLE History ADD COLUMN search_url TEXT NOT NULL DEFAULT '';
+                ALTER TABLE History ADD COLUMN search_title TEXT NOT NULL DEFAULT '';
+
+                UPDATE History
+                SET search_title = LOWER(title),
+                    search_url = LOWER(CASE
+                        WHEN LOWER(CASE WHEN INSTR(url, '://') > 0 THEN SUBSTR(url, INSTR(url, '://') + 3) ELSE url END) LIKE 'www.%'
+                        THEN SUBSTR(CASE WHEN INSTR(url, '://') > 0 THEN SUBSTR(url, INSTR(url, '://') + 3) ELSE url END, 5)
+                        ELSE CASE WHEN INSTR(url, '://') > 0 THEN SUBSTR(url, INSTR(url, '://') + 3) ELSE url END
+                    END);
+
+                CREATE TRIGGER HistorySearchKeysAfterInsert AFTER INSERT ON History
+                BEGIN
+                    UPDATE History
+                    SET search_title = LOWER(NEW.title),
+                        search_url = LOWER(CASE
+                        WHEN LOWER(CASE WHEN INSTR(NEW.url, '://') > 0 THEN SUBSTR(NEW.url, INSTR(NEW.url, '://') + 3) ELSE NEW.url END) LIKE 'www.%'
+                        THEN SUBSTR(CASE WHEN INSTR(NEW.url, '://') > 0 THEN SUBSTR(NEW.url, INSTR(NEW.url, '://') + 3) ELSE NEW.url END, 5)
+                        ELSE CASE WHEN INSTR(NEW.url, '://') > 0 THEN SUBSTR(NEW.url, INSTR(NEW.url, '://') + 3) ELSE NEW.url END
+                    END)
+                    WHERE url = NEW.url;
+                END;
+
+                CREATE TRIGGER HistorySearchKeysAfterUpdate AFTER UPDATE OF url, title ON History
+                BEGIN
+                    UPDATE History
+                    SET search_title = LOWER(NEW.title),
+                        search_url = LOWER(CASE
+                        WHEN LOWER(CASE WHEN INSTR(NEW.url, '://') > 0 THEN SUBSTR(NEW.url, INSTR(NEW.url, '://') + 3) ELSE NEW.url END) LIKE 'www.%'
+                        THEN SUBSTR(CASE WHEN INSTR(NEW.url, '://') > 0 THEN SUBSTR(NEW.url, INSTR(NEW.url, '://') + 3) ELSE NEW.url END, 5)
+                        ELSE CASE WHEN INSTR(NEW.url, '://') > 0 THEN SUBSTR(NEW.url, INSTR(NEW.url, '://') + 3) ELSE NEW.url END
+                    END)
+                    WHERE url = NEW.url;
+                END;
+            )#"sv,
+        },
     });
 
     return database.migrate("History"sv, migrations, mode);
@@ -332,44 +374,16 @@ ErrorOr<NonnullOwnPtr<HistoryStore>> HistoryStore::create(Database::Database& da
                 decayed_direct_score,
                 score_updated_at,
                 CASE
-                    WHEN ?1 != '' AND LOWER(searchable_url) = LOWER(?1) THEN 0
-                    WHEN ?1 != '' AND LOWER(searchable_url) LIKE LOWER(?1) || '%' THEN 1
-                    WHEN ?3 != '' AND LOWER(title) LIKE LOWER(?3) || '%' THEN 2
+                    WHEN ?1 != '' AND search_url = LOWER(?1) THEN 0
+                    WHEN ?1 != '' AND search_url LIKE LOWER(?1) || '%' THEN 1
+                    WHEN ?3 != '' AND search_title LIKE LOWER(?3) || '%' THEN 2
                     ELSE 3
                 END AS match_rank
-            FROM (
-                SELECT
-                    url,
-                    title,
-                    visit_count,
-                    last_visited_time,
-                    favicon_hash,
-                    direct_visit_count,
-                    last_qualifying_visit_time,
-                    last_direct_visit_time,
-                    decayed_visit_score,
-                    decayed_direct_score,
-                    score_updated_at,
-                    CASE
-                        WHEN LOWER(CASE
-                            WHEN INSTR(url, '://') > 0 THEN SUBSTR(url, INSTR(url, '://') + 3)
-                            ELSE url
-                        END) LIKE 'www.%'
-                        THEN SUBSTR(CASE
-                            WHEN INSTR(url, '://') > 0 THEN SUBSTR(url, INSTR(url, '://') + 3)
-                            ELSE url
-                        END, 5)
-                        ELSE CASE
-                            WHEN INSTR(url, '://') > 0 THEN SUBSTR(url, INSTR(url, '://') + 3)
-                            ELSE url
-                        END
-                    END AS searchable_url
-                FROM History
-                WHERE url LIKE 'http://%' OR url LIKE 'https://%' OR url LIKE 'file:%'
-            )
-            WHERE ((?1 != '' AND LOWER(searchable_url) LIKE LOWER(?1) || '%')
-                OR (?2 != '' AND INSTR(LOWER(searchable_url), LOWER(?2)) > 0)
-                OR (?3 != '' AND INSTR(LOWER(title), LOWER(?3)) > 0))
+            FROM History
+            WHERE (url LIKE 'http://%' OR url LIKE 'https://%' OR url LIKE 'file:%')
+                AND ((?1 != '' AND search_url LIKE LOWER(?1) || '%')
+                    OR (?2 != '' AND INSTR(search_url, LOWER(?2)) > 0)
+                    OR (?3 != '' AND INSTR(search_title, LOWER(?3)) > 0))
             ORDER BY
                 match_rank,
                 direct_visit_count DESC,
