@@ -32,6 +32,8 @@ public:
 
     // Whether the password is the right one. If it is, the master password stays unlocked until lock().
     ErrorOr<bool> unlock(StringView password);
+    // The same with the key the password derives, kept where the system guards it; it is checked like a password.
+    ErrorOr<bool> unlock_with_key(ReadonlyBytes key);
     void lock();
 
     // Sets a new master password, which is then unlocked, or removes it.

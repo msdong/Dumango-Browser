@@ -93,7 +93,7 @@ if (LINUX AND LADYBIRD_INSTALLS_VCPKG_LIBRARIES)
     endif()
 endif()
 set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION /opt /usr/lib/debug /usr/lib/debug/.build-id /usr/share/applications
-    /usr/share/dbus-1 /usr/share/dbus-1/services /usr/share/icons /usr/share/icons/hicolor
+    /usr/share/dbus-1 /usr/share/dbus-1/services /usr/share/polkit-1 /usr/share/polkit-1/actions /usr/share/icons /usr/share/icons/hicolor
     /usr/share/icons/hicolor/scalable /usr/share/icons/hicolor/scalable/apps /usr/share/metainfo)
 
 include(CPack)

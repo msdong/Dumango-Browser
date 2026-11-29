@@ -2800,6 +2800,18 @@ void WebContentPage::with_unlocked_secrets(Function<void(bool unlocked)> on_done
     request.retry = retry;
     NonnullRefPtr page = *this;
     view().on_request_password_prompt(request, [page, on_done = move(on_done)](PasswordPromptAnswer answer) mutable {
+        // The second choice asks the system to confirm the user instead of the master password.
+        if (answer.choice == 1u) {
+            Application::the().unlock_secrets_with_system([page, on_done = move(on_done)](bool unlocked) mutable {
+                if (unlocked)
+                    on_done(true);
+                else if (page->is_open())
+                    page->with_unlocked_secrets(move(on_done), true);
+                else
+                    on_done(false);
+            });
+            return;
+        }
         if (!answer.choice.has_value() || answer.text.is_empty()) {
             on_done(false);
             return;

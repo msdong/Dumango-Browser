@@ -70,6 +70,7 @@ set(SOURCES
     ProcessMonitor.cpp
     PasskeyStore.cpp
     BankingSites.cpp
+    SystemAuthentication.cpp
     CertificateTransparency.cpp
     NewTabServices.cpp
     SecurityKey.cpp

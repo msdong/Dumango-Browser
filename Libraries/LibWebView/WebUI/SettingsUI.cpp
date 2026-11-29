@@ -29,6 +29,8 @@
 #include <LibWebView/NewTabServices.h>
 #include <LibWebView/CertificateTransparency.h>
 #include <LibWebView/WebUI/SettingsUI.h>
+#include <LibWebView/SystemKeystore.h>
+#include <LibWebView/SystemAuthentication.h>
 
 namespace WebView {
 
@@ -343,6 +345,15 @@ void SettingsUI::register_interfaces()
     register_interface("setServiceWorkers"sv, [](auto const& data) {
         if (data.is_bool())
             Application::settings().set_service_workers_enabled(data.as_bool());
+    });
+    register_interface("setUnlockWithSystem"sv, [this](auto const& data) {
+        if (!data.is_bool())
+            return;
+        auto result = Application::the().set_unlock_with_system(data.as_bool());
+        JsonObject answer;
+        answer.set("ok"sv, !result.is_error());
+        answer.set("enabled"sv, Application::settings().unlock_with_system());
+        async_send_message("unlockWithSystem"sv, move(answer));
     });
     register_interface("setFingerprintingProtection"sv, [](auto const& data) {
         if (data.is_bool())
@@ -1526,6 +1537,8 @@ void SettingsUI::load_passwords()
     result.set("locked"sv, Application::the().secrets_are_locked());
     result.set("masterPasswordSet"sv, Application::master_password().is_set());
     result.set("minimumLength"sv, MasterPassword::minimum_length);
+    result.set("systemUnlockAvailable"sv, SystemAuthentication::is_available() && SystemKeystore::is_available() && !Application::the().is_banking_profile());
+    result.set("unlockWithSystem"sv, Application::settings().unlock_with_system());
     async_send_message("passwords"sv, move(result));
 }
 

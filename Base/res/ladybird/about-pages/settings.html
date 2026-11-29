@@ -2286,6 +2286,17 @@
                             <button id="master-password-submit" class="secondary-button" type="submit">Festlegen</button>
                         </form>
                         <button id="master-password-remove" class="secondary-button" hidden>Master-Passwort entfernen</button>
+                        <div id="system-unlock-group" class="inline-container control-row system-unlock" hidden>
+                            <label for="system-unlock-toggle">
+                                Mit Fingerabdruck oder Systemanmeldung entsperren
+                                <p class="description">
+                                    Das System bestätigt, dass du es bist, je nach Einrichtung mit Fingerabdruck oder deinem
+                                    Kennwort; dann öffnet der Schlüssel im Schlüsselbund deine Passwörter. Das Master-Passwort
+                                    geht weiterhin, im Banking-Fenster immer.
+                                </p>
+                            </label>
+                            <input id="system-unlock-toggle" type="checkbox" switch />
+                        </div>
                         <p id="master-password-hint" class="description passwords-hint" role="status"></p>
         
                         <p class="passwords-section">Nie speichern für</p>

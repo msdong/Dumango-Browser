@@ -291,6 +291,7 @@ struct WEBVIEW_API SettingsData {
     // Whether a normal window points the user to the banking window on the site of a bank, and the registrable domains
     // the user asked it not to for.
     bool m_banking_window_hint { true };
+    bool m_unlock_with_system { false };
     bool m_fingerprinting_protection { true };
     // Whether pages may use service workers, a preview the user turns on.
     bool m_service_workers_enabled { true };
@@ -371,6 +372,9 @@ public:
     void set_service_workers_enabled(bool);
     bool fingerprinting_protection() const { return m_fingerprinting_protection; }
     void set_fingerprinting_protection(bool);
+    // Whether the passwords open after the system confirms the user, with the key kept in the system keyring.
+    bool unlock_with_system() const { return m_unlock_with_system; }
+    void set_unlock_with_system(bool);
     bool banking_window_hint() const { return m_banking_window_hint; }
     void set_banking_window_hint(bool);
     Vector<String> const& banking_window_hint_dismissed() const { return m_banking_window_hint_dismissed; }

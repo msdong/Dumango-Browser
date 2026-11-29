@@ -122,6 +122,10 @@ public:
     Optional<UnixDateTime> secrets_unlocked_until() const { return m_secrets_unlocked_until; }
     bool secrets_are_unlocked_by_master_password() const { return m_master_password->is_set() && !secrets_are_locked(); }
     Function<void()> on_secrets_lock_changed;
+    // The system confirms the user, and the key of the master password, kept in the system keyring while the user
+    // allows it, opens the passwords. The master password works as well, always.
+    ErrorOr<void> set_unlock_with_system(bool);
+    void unlock_secrets_with_system(Function<void(bool unlocked)>);
     ErrorOr<void> set_master_password(StringView master_password);
     ErrorOr<void> remove_master_password();
 

@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/Memory.h>
 #include <AK/AnyOf.h>
 #include <AK/Base64.h>
 #include <AK/Checked.h>
@@ -50,6 +51,7 @@
 #include <LibWebCommon/Page/InputEvent.h>
 #include <LibWebCommon/WebDriver/TimeoutsConfiguration.h>
 #include <LibWebView/Application.h>
+#include <LibWebView/SystemAuthentication.h>
 #include <LibWebView/CertificateTransparency.h>
 #include <LibWebView/BlobURLStore.h>
 #include <LibWebView/CompositorClient.h>
@@ -5131,6 +5133,54 @@ void Application::lock_secrets()
         on_secrets_lock_changed();
 }
 
+static constexpr auto system_unlock_secret_name = "MasterPasswordKey"sv;
+
+ErrorOr<void> Application::set_unlock_with_system(bool enabled)
+{
+    auto profile_name = m_profile.has_value() ? m_profile->paths().data : ByteString {};
+    if (!enabled) {
+        (void)SystemKeystore::remove_secret(system_unlock_secret_name, profile_name);
+        settings().set_unlock_with_system(false);
+        return {};
+    }
+    if (!m_master_password->is_set() || !m_master_password->is_unlocked() || !SystemKeystore::is_available() || !SystemAuthentication::is_available())
+        return Error::from_string_literal("Unlocking with the system is not available");
+    TRY(SystemKeystore::store_secret(system_unlock_secret_name, profile_name, "Dumango Browser: Schlüssel des Master-Passworts"sv, m_master_password->key()->bytes()));
+    settings().set_unlock_with_system(true);
+    return {};
+}
+
+void Application::unlock_secrets_with_system(Function<void(bool unlocked)> on_done)
+{
+    // NB: The banking window asks for the master password every time.
+    if (!settings().unlock_with_system() || is_banking_profile()) {
+        on_done(false);
+        return;
+    }
+    SystemAuthentication::verify_user([this, on_done = move(on_done)](bool confirmed) mutable {
+        if (!confirmed) {
+            on_done(false);
+            return;
+        }
+        auto profile_name = m_profile.has_value() ? m_profile->paths().data : ByteString {};
+        auto key = SystemKeystore::load_secret(system_unlock_secret_name, profile_name);
+        if (key.is_error() || !key.value().has_value()) {
+            on_done(false);
+            return;
+        }
+        auto unlocked = [&]() -> ErrorOr<bool> {
+            if (!TRY(m_master_password->unlock_with_key(key.value()->bytes())))
+                return false;
+            TRY(m_passkey_store->profile_key().unlock(*m_master_password));
+            TRY(m_password_store->profile_key().unlock(*m_master_password));
+            note_secrets_used();
+            return true;
+        }();
+        secure_zero(key.value()->data(), key.value()->size());
+        on_done(!unlocked.is_error() && unlocked.value());
+    });
+}
+
 ErrorOr<void> Application::set_master_password(StringView master_password)
 {
     if (secrets_are_locked())
@@ -5138,6 +5188,9 @@ ErrorOr<void> Application::set_master_password(StringView master_password)
     TRY(m_master_password->set(master_password));
     TRY(m_passkey_store->profile_key().master_password_changed(*m_master_password));
     TRY(m_password_store->profile_key().master_password_changed(*m_master_password));
+    // NB: The key in the system keyring belongs to the master password it was made from.
+    if (settings().unlock_with_system())
+        TRY(set_unlock_with_system(true));
     return {};
 }
 
@@ -5145,6 +5198,7 @@ ErrorOr<void> Application::remove_master_password()
 {
     if (secrets_are_locked())
         return Error::from_string_literal("The passwords are locked");
+    TRY(set_unlock_with_system(false));
     TRY(m_master_password->remove());
     TRY(m_passkey_store->profile_key().master_password_changed(*m_master_password));
     TRY(m_password_store->profile_key().master_password_changed(*m_master_password));

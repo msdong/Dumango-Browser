@@ -5,6 +5,15 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Unlocking the passwords with a fingerprint or the system sign-in
+- On Linux, the passwords can open after the system confirms the user, with a fingerprint or the user's password as
+  the system is set up: polkit asks, by a rule the package installs (org.dumango.browser.policy), every time. The key
+  of the master password then comes from the system keyring, where it is kept only while the user allows it in the
+  password settings; changing or removing the master password renews or removes it. The unlock dialog offers "Mit
+  Fingerabdruck entsperren" beside the master password, which keeps working. The banking window always asks for the
+  master password. On Windows, Windows Hello follows in a later step; until then the master password unlocks.
+  Version 2026.48.77.
+
 ### Progress while the filter lists load
 - Updating the filter lists of the content blocker shows the same progress as the protection lists: a bar with
   "Liste 1 von 2" and the percentage, a line for each list with its number of rules and date, "Bereits aktuell" for
@@ -570,7 +579,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.76-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.77-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

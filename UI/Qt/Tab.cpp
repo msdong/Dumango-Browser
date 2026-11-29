@@ -2324,6 +2324,14 @@ void Tab::show_password_prompt(WebView::PasswordPromptRequest const& request, We
                                  : QStringLiteral("Das Master-Passwort war nicht richtig. Versuche es noch einmal."));
     }
     auto* cancel = dialog->add_button(QStringLiteral("Abbrechen"), ModernDialog::ButtonRole::Secondary);
+    // The system can confirm the user instead, with a fingerprint or the user's password, where the user allowed it.
+    if (!is_pin && !Application::is_banking_window() && Application::settings().unlock_with_system()) {
+        auto* system = dialog->add_button(QStringLiteral("Mit Fingerabdruck entsperren"), ModernDialog::ButtonRole::Secondary);
+        QObject::connect(system, &QPushButton::clicked, dialog, [dialog, answer] {
+            answer->send({ 1u, {} });
+            dialog->accept();
+        });
+    }
     auto* confirm = dialog->add_button(is_pin ? QStringLiteral("Weiter") : QStringLiteral("Entsperren"), ModernDialog::ButtonRole::Primary);
 
     QObject::connect(confirm, &QPushButton::clicked, dialog, [dialog, answer, secret, unlock_duration] {

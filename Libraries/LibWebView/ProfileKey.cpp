@@ -133,6 +133,20 @@ ErrorOr<bool> MasterPassword::unlock(StringView password)
     return true;
 }
 
+ErrorOr<bool> MasterPassword::unlock_with_key(ReadonlyBytes candidate)
+{
+    if (!is_set())
+        return false;
+    auto verifier = Crypto::Cipher::aes_256_gcm_open(candidate, m_verifier);
+    if (verifier.is_error() || verifier.value().bytes() != verifier_plaintext.bytes())
+        return false;
+
+    forget(m_key);
+    m_key = TRY(ByteBuffer::copy(candidate));
+    pin_in_memory(m_key);
+    return true;
+}
+
 void MasterPassword::lock()
 {
     forget(m_key);

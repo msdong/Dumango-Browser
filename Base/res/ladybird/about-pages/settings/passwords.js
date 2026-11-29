@@ -15,6 +15,8 @@ const masterPasswordRepeat = document.querySelector("#master-password-repeat");
 const masterPasswordSubmit = document.querySelector("#master-password-submit");
 const masterPasswordRemove = document.querySelector("#master-password-remove");
 const masterPasswordHint = document.querySelector("#master-password-hint");
+const systemUnlockGroup = document.querySelector("#system-unlock-group");
+const systemUnlockToggle = document.querySelector("#system-unlock-toggle");
 
 const icon = path =>
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
@@ -99,6 +101,9 @@ function renderProtection() {
     masterPasswordSubmit.textContent = state.masterPasswordSet ? "Ändern" : "Festlegen";
     masterPasswordForm.hidden = state.locked;
     masterPasswordRemove.hidden = !state.masterPasswordSet || state.locked;
+    systemUnlockGroup.hidden = !state.masterPasswordSet || !state.systemUnlockAvailable;
+    systemUnlockToggle.checked = !!state.unlockWithSystem;
+    systemUnlockToggle.disabled = state.locked;
 }
 
 function renderLogins() {
@@ -325,6 +330,10 @@ masterPasswordForm.addEventListener("submit", event => {
     ladybird.sendMessage("setMasterPassword", password);
 });
 
+systemUnlockToggle.addEventListener("change", () => {
+    ladybird.sendMessage("setUnlockWithSystem", systemUnlockToggle.checked);
+});
+
 masterPasswordRemove.addEventListener("click", () => {
     if (masterPasswordRemove.dataset.confirm !== "true") {
         masterPasswordRemove.dataset.confirm = "true";
@@ -368,6 +377,9 @@ document.addEventListener("WebUIMessage", event => {
     } else if (name === "passwordsUnlocked") {
         passwordsUnlockInput.value = "";
         passwordsProtection.textContent = data.ok ? passwordsProtection.textContent : "Das Master-Passwort war nicht richtig.";
+    } else if (name === "unlockWithSystem") {
+        systemUnlockToggle.checked = data.enabled;
+        if (!data.ok) masterPasswordHint.textContent = "Das Entsperren mit dem System ließ sich nicht einrichten.";
     } else if (name === "masterPasswordChanged") {
         masterPasswordInput.value = "";
         masterPasswordRepeat.value = "";

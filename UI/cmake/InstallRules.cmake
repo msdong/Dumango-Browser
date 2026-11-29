@@ -376,6 +376,12 @@ if (LINUX)
         COMPONENT dumango_SystemIntegration
         EXCLUDE_FROM_ALL
     )
+    # The rule by which polkit asks for a fingerprint or the password before the passwords open with the system.
+    install(FILES "${FREEDESKTOP_RESOURCE_DIR}/org.dumango.browser.policy"
+        DESTINATION /usr/share/polkit-1/actions
+        COMPONENT dumango_SystemIntegration
+        EXCLUDE_FROM_ALL
+    )
     install(FILES "${FREEDESKTOP_RESOURCE_DIR}/org.ladybird.Ladybird.svg"
         DESTINATION /usr/share/icons/hicolor/scalable/apps
         COMPONENT dumango_SystemIntegration
