@@ -5,6 +5,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Pages wait less for a busy cache entry
+- A request whose cache entry another request is still writing waits for it only while it makes progress, now for
+  3 seconds without progress instead of 10 and at most 10 seconds instead of 30, and then fetches from the network,
+  so that a page does not stay blank behind a stalled or slow transfer of the same address. Version 2026.48.98.
+
 ### The address field searches the history about four times faster
 - The history keeps each address in the form the address field compares, lowercase and without its scheme and
   "www.", and each title in lowercase, ready in columns of their own that triggers keep current, instead of working

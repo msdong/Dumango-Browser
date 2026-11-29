@@ -37,8 +37,10 @@ static long s_connect_timeout_seconds = 90L;
 static constexpr long s_alternative_service_connect_timeout_seconds = 2L;
 
 static constexpr size_t max_response_header_count = 1000;
-static AK::Duration s_wait_for_cache_timeout = AK::Duration::from_seconds(10);
-static AK::Duration s_maximum_wait_for_cache = AK::Duration::from_seconds(30);
+// NB: A request waits behind the one that writes its cache entry only while that one makes progress, and not for long,
+//     so that a page does not stay blank behind a stalled or slow transfer; it goes to the network then.
+static AK::Duration s_wait_for_cache_timeout = AK::Duration::from_seconds(3);
+static AK::Duration s_maximum_wait_for_cache = AK::Duration::from_seconds(10);
 static AK::Duration s_revalidation_stall_timeout = AK::Duration::from_seconds(30);
 
 // Let Fetch authorize credentials; otherwise curl sends URL credentials itself.
