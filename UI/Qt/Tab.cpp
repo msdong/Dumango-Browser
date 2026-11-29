@@ -89,6 +89,22 @@
 
 namespace Ladybird {
 
+namespace {
+
+struct RefCountedOnce : RefCounted<RefCountedOnce> {
+    bool answered { false };
+};
+
+struct RefCountedFunction : RefCounted<RefCountedFunction> {
+    explicit RefCountedFunction(Function<void(bool)> function)
+        : function(move(function))
+    {
+    }
+    Function<void(bool)> function;
+};
+
+}
+
 // The target of a hovered link floats above the bottom corner of the page as a small rounded card, like the preview of a
 // tab: the site's own domain stands out, and the rest of the address is muted.
 static constexpr int HOVER_TEXT_CORNER_RADIUS = 8;
@@ -2495,13 +2511,25 @@ void Tab::request_window_close_preflight(Function<void(bool)> on_complete)
         return;
     }
 
+    // NB: A page that does not answer within a few seconds, and asks nothing meanwhile, is taken to hang, and does not
+    //     keep the window from closing. A page that asks waits for the user's answer, however long it takes.
+    static constexpr int unresponsive_page_timeout_ms = 5000;
+    auto answer = make_ref_counted<RefCountedOnce>();
+    auto shared_on_complete = make_ref_counted<RefCountedFunction>(AK::move(on_complete));
     auto weak_this = QPointer<Tab>(this);
-    view().request_close_preflight([weak_this, on_complete = AK::move(on_complete)](bool approved) mutable {
-        if (!weak_this) {
-            on_complete(true);
+    view().request_close_preflight([weak_this, answer, shared_on_complete](bool approved) {
+        if (answer->answered)
             return;
-        }
-        on_complete(approved);
+        answer->answered = true;
+        shared_on_complete->function(weak_this ? approved : true);
+    });
+    QTimer::singleShot(unresponsive_page_timeout_ms, this, [weak_this, answer, shared_on_complete] {
+        if (answer->answered || !weak_this)
+            return;
+        if (weak_this->m_javascript_dialog->type() == JavaScriptDialog::Type::BeforeUnload)
+            return;
+        answer->answered = true;
+        shared_on_complete->function(true);
     });
 }
 
