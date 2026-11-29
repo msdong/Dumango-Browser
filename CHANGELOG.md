@@ -5,6 +5,15 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### New tabs start without parsing the filter lists again
+- The browser builds an index of the content blocker's rules once in its main process and keeps it beside the lists.
+  Each new tab process loads that index instead of parsing the lists: for EasyList, EasyPrivacy, the cookie list and
+  EasyList Germany that takes about 1 ms instead of about 100 ms.
+- The index is built again on another thread whenever the lists or the own filters change, and until it is ready new
+  tabs get the rules as before. Matches, exceptions and hidden elements stay exactly the same.
+- Tab processes never build an index for others, and an index from an earlier run is only used once it loads, so a
+  damaged file is rebuilt rather than turning the blocker off.
+
 ### Screenshot area selection shows its frame, and screenshots leave no trace
 - Selecting an area works with pages the GPU draws too: the browser now reads the picture back from the compositor
   where it has no copy in memory, so the selection opens instead of the visible part being saved. Should no picture

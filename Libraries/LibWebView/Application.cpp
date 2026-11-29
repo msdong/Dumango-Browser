@@ -27,6 +27,7 @@
 #include <LibCore/TimeZoneWatcher.h>
 #include <LibCore/Timer.h>
 #include <LibCrypto/Hash/Hash.h>
+#include <LibThreading/Thread.h>
 #include <LibDatabase/Database.h>
 #include <LibDevTools/DevToolsServer.h>
 #include <LibDevTools/FirefoxClient.h>
@@ -243,6 +244,9 @@ OwnPtr<MediaSessionPlatformBackend> Application::create_media_session_platform_b
 
 Application::~Application()
 {
+    if (m_content_blocker_index_thread && m_content_blocker_index_thread->needs_to_be_joined())
+        (void)m_content_blocker_index_thread->join();
+
 #if !defined(AK_OS_WINDOWS)
     // No event loop runs the handlers during teardown, so a signal from here on takes its default action again.
     for (auto handler : m_session_signal_handlers)
@@ -982,9 +986,11 @@ ErrorOr<bool> Application::load_content_blocker_lists()
 {
     auto custom_filters = m_settings->custom_content_blocker_filters();
     if (m_browser_options.content_blocker_list_paths.is_empty() && custom_filters.is_empty()) {
-        if (m_content_blocker_list_buffer.has_value() && m_content_blocker_list_buffer->size() == 0)
+        if (m_content_blocker_rules_buffer.has_value() && m_content_blocker_rules_buffer->size() == 0)
             return false;
         m_content_blocker_list_buffer = TRY(Core::AnonymousBuffer::create_with_size(0));
+        m_content_blocker_rules_buffer = m_content_blocker_list_buffer;
+        ++m_content_blocker_index_generation;
         return true;
     }
 
@@ -1016,11 +1022,94 @@ ErrorOr<bool> Application::load_content_blocker_lists()
     bytes[offset++] = '\n';
     VERIFY(offset == bytes.size());
 
-    if (m_content_blocker_list_buffer.has_value() && m_content_blocker_list_buffer->bytes() == blocker_list_buffer.bytes())
+    if (m_content_blocker_rules_buffer.has_value() && m_content_blocker_rules_buffer->bytes() == blocker_list_buffer.bytes())
         return false;
 
+    m_content_blocker_rules_buffer = blocker_list_buffer;
     m_content_blocker_list_buffer = move(blocker_list_buffer);
+    prepare_content_blocker_index();
     return true;
+}
+
+// The index sits beside the lists, keyed by a digest of the rules it was built from.
+ByteString Application::content_blocker_index_path() const
+{
+    return LexicalPath::join(LexicalPath { m_content_blocker_lists_directory }.dirname(), "Index.bin"sv).string();
+}
+
+static constexpr size_t content_blocker_index_digest_size = 32;
+
+// OPTIMIZATION: Each renderer would parse the rules into an engine of its own, which takes about 75 ms for the default
+//               lists. The index holds that engine, so a renderer loads it in a few milliseconds. An index from the last
+//               run is used at once when the rules are the same; otherwise renderers get the rules until a new index is
+//               built on another thread, and the index is kept for the next run.
+void Application::prepare_content_blocker_index()
+{
+    auto generation = ++m_content_blocker_index_generation;
+    if (!m_content_blocker_rules_buffer.has_value() || m_content_blocker_rules_buffer->size() == 0)
+        return;
+
+    auto rules = ByteBuffer::copy(m_content_blocker_rules_buffer->bytes());
+    if (rules.is_error())
+        return;
+    auto digest = Crypto::Hash::digest(Crypto::Hash::HashKind::SHA256, rules.value().bytes());
+    auto digest_bytes = digest.bytes();
+
+    if (auto file = Core::File::open(content_blocker_index_path(), Core::File::OpenMode::Read); !file.is_error()) {
+        if (auto contents = file.value()->read_until_eof(); !contents.is_error() && contents.value().size() > content_blocker_index_digest_size) {
+            auto stored = contents.value().bytes();
+            auto index = stored.slice(content_blocker_index_digest_size);
+            if (stored.trim(content_blocker_index_digest_size) == digest_bytes && content_blocker_index_is_valid(index)) {
+                if (auto buffer = Core::AnonymousBuffer::create_with_size(index.size()); !buffer.is_error()) {
+                    index.copy_to(Bytes { buffer.value().data<u8>(), buffer.value().size() });
+                    m_content_blocker_list_buffer = buffer.release_value();
+                    return;
+                }
+            }
+        }
+    }
+
+    if (m_content_blocker_index_thread && m_content_blocker_index_thread->needs_to_be_joined())
+        (void)m_content_blocker_index_thread->join();
+
+    auto event_loop = Core::EventLoop::current_weak();
+    m_content_blocker_index_thread = Threading::Thread::construct("Content blocker index"sv, [this, generation, event_loop, rules = rules.release_value(), digest = ByteBuffer::copy(digest_bytes)]() mutable {
+        auto index = build_content_blocker_index(rules.bytes());
+        if (!index.has_value() || digest.is_error())
+            return 0;
+
+        // NB: The new file replaces the old one whole, so a renderer never loads half of one.
+        auto path = content_blocker_index_path();
+        auto temporary_path = ByteString::formatted("{}.new", path);
+        if (auto file = Core::File::open(temporary_path, Core::File::OpenMode::Write | Core::File::OpenMode::Truncate); !file.is_error()) {
+            auto written = file.value()->write_until_depleted(digest.value().bytes());
+            if (!written.is_error())
+                written = file.value()->write_until_depleted(index->bytes());
+            file.value()->close();
+            if (written.is_error() || FileSystem::move_file(path, temporary_path, FileSystem::PreserveMode::Nothing).is_error())
+                (void)FileSystem::remove(temporary_path, FileSystem::RecursionMode::Disallowed);
+        }
+
+        auto buffer = Core::AnonymousBuffer::create_with_size(index->size());
+        if (buffer.is_error())
+            return 0;
+        index->bytes().copy_to(Bytes { buffer.value().data<u8>(), buffer.value().size() });
+        if (auto loop = event_loop->take(); loop.is_alive()) {
+            loop->deferred_invoke([this, generation, buffer = buffer.release_value()]() mutable {
+                did_build_content_blocker_index(generation, move(buffer));
+            });
+        }
+        return 0;
+    });
+    m_content_blocker_index_thread->start();
+}
+
+// Renderers that have the rules keep the engine they built from them, which is the same; new renderers get the index.
+void Application::did_build_content_blocker_index(u64 generation, Core::AnonymousBuffer index)
+{
+    if (generation != m_content_blocker_index_generation)
+        return;
+    m_content_blocker_list_buffer = move(index);
 }
 
 void Application::start_content_blocker_list_update(ContentBlockerListUpdateTrigger trigger, Optional<StringView> requested_identifier)

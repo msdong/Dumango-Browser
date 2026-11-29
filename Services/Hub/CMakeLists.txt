@@ -27,6 +27,8 @@ target_include_directories(hubservice PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/../..)
 target_include_directories(hubservice PRIVATE ${LADYBIRD_SOURCE_DIR}/Services/)
 
 target_link_libraries(hubservice PRIVATE LibCore LibGfx LibHTTP LibIPC LibRequests LibURL LibWebView hubipc)
+# The Hub builds the content blocker index that renderers load.
+target_link_libraries(hubservice PRIVATE libweb_content_blocker_rust)
 
 add_executable(Hub main.cpp)
 target_include_directories(Hub PRIVATE ${LADYBIRD_SOURCE_DIR}/Services/)

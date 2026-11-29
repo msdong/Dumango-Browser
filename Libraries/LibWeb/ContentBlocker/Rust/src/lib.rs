@@ -132,39 +132,48 @@ fn selector_key_from_start(selector: &str) -> Option<SelectorKey> {
     }
 }
 
-impl GenericSelectorListRules {
-    fn from_rules(rules: &str) -> Self {
-        let mut selector_list_rules = Self::default();
+/// The selector lists of the generic hiding rules, which the index keeps so that a renderer need not parse every rule.
+fn generic_hiding_selectors(rules: &str) -> Vec<String> {
+    let mut selectors = Vec::new();
 
-        for line in rules.lines() {
-            let trimmed_line = line.trim();
-            if trimmed_line.is_empty() || trimmed_line.starts_with('!') || trimmed_line.starts_with('[') {
-                continue;
-            }
-
-            let Ok(filter) = adblock::filters::cosmetic::CosmeticFilter::parse(
-                trimmed_line,
-                false,
-                adblock::resources::PermissionMask::default(),
-            ) else {
-                continue;
-            };
-
-            let generic_filter = if filter.has_hostname_constraint() {
-                filter.hidden_generic_rule()
-            } else {
-                Some(filter)
-            };
-
-            let Some(generic_filter) = generic_filter else {
-                continue;
-            };
-            let Some(selector) = generic_filter.plain_css_selector() else {
-                continue;
-            };
-            selector_list_rules.add_selector(selector);
+    for line in rules.lines() {
+        let trimmed_line = line.trim();
+        if trimmed_line.is_empty() || trimmed_line.starts_with('!') || trimmed_line.starts_with('[') {
+            continue;
         }
 
+        let Ok(filter) = adblock::filters::cosmetic::CosmeticFilter::parse(
+            trimmed_line,
+            false,
+            adblock::resources::PermissionMask::default(),
+        ) else {
+            continue;
+        };
+
+        let generic_filter = if filter.has_hostname_constraint() {
+            filter.hidden_generic_rule()
+        } else {
+            Some(filter)
+        };
+
+        let Some(generic_filter) = generic_filter else {
+            continue;
+        };
+        let Some(selector) = generic_filter.plain_css_selector() else {
+            continue;
+        };
+        selectors.push(selector.to_string());
+    }
+
+    selectors
+}
+
+impl GenericSelectorListRules {
+    fn from_selectors<'a>(selectors: impl IntoIterator<Item = &'a str>) -> Self {
+        let mut selector_list_rules = Self::default();
+        for selector in selectors {
+            selector_list_rules.add_selector(selector);
+        }
         selector_list_rules
     }
 
@@ -339,6 +348,45 @@ fn has_generic_cosmetic_selectors_for_url(
         )
 }
 
+/// Only selector lists of two or more items are hidden by class or ID; the engine handles the others.
+fn is_selector_list(selector: &str) -> bool {
+    let mut count = 0;
+    for_each_selector_list_item(selector, |_| count += 1);
+    count >= 2
+}
+
+/// Whether a line is a cosmetic rule the content blocker applies: `##`, `#@#`, `#?#` or `#@?#` between its parts.
+fn line_looks_like_supported_cosmetic_rule(line: &str) -> bool {
+    let line = line.trim();
+    if line.is_empty() || line.starts_with('!') || line.starts_with('[') {
+        return false;
+    }
+    let Some(sharp_index) = line.find('#') else {
+        return false;
+    };
+    let after_sharp = &line[sharp_index + 1..];
+    let Some(second_sharp_index) = after_sharp.find('#') else {
+        return false;
+    };
+    let mut between_sharps = &after_sharp[..second_sharp_index];
+    if let Some(rest) = between_sharps.strip_prefix('@') {
+        if sharp_index == 0 {
+            return false;
+        }
+        between_sharps = rest;
+    }
+    if let Some(rest) = between_sharps.strip_prefix('?') {
+        between_sharps = rest;
+    }
+    between_sharps.is_empty()
+}
+
+fn engine_for_rules(rules: &str) -> adblock::engine::Engine {
+    let mut filter_set = adblock::lists::FilterSet::new(false);
+    filter_set.add_filter_list(rules.to_string(), adblock::lists::ParseOptions::default());
+    adblock::engine::Engine::new_with_filter_set(filter_set)
+}
+
 /// An engine for `rules`, which C++ frees with `rust_content_blocker_free`, or null where the rules are not UTF-8.
 #[unsafe(no_mangle)]
 pub extern "C" fn rust_content_blocker_create(rules: ak::Span<'_, u8>) -> *mut ContentBlockerEngine {
@@ -347,14 +395,122 @@ pub extern "C" fn rust_content_blocker_create(rules: ak::Span<'_, u8>) -> *mut C
             return std::ptr::null_mut();
         };
 
-        let mut filter_set = adblock::lists::FilterSet::new(false);
-        filter_set.add_filter_list(rules.to_string(), adblock::lists::ParseOptions::default());
-        let engine = adblock::engine::Engine::new_with_filter_set(filter_set);
-        let generic_selector_list_rules = GenericSelectorListRules::from_rules(rules);
+        let selectors = generic_hiding_selectors(rules);
         let engine = ContentBlockerEngine {
-            engine,
-            generic_selector_list_rules,
+            engine: engine_for_rules(rules),
+            generic_selector_list_rules: GenericSelectorListRules::from_selectors(selectors.iter().map(String::as_str)),
         };
+        Box::into_raw(Box::new(engine))
+    })
+}
+
+// The index of a list state holds what building an engine works out, so that each renderer loads it instead of
+// parsing the rules again:
+//   the magic, a byte that says whether there are cosmetic rules, the selector lists as a count and lengths, and the
+//   engine as adblock serializes it, whose own checksum rejects a truncated or damaged index.
+const INDEX_MAGIC: &[u8; 8] = b"DGCBIDX1";
+
+/// Whether `bytes` are an index rather than rules, which never start with the magic.
+#[unsafe(no_mangle)]
+pub extern "C" fn rust_content_blocker_is_index(bytes: ak::Span<'_, u8>) -> bool {
+    bytes.as_slice().starts_with(INDEX_MAGIC)
+}
+
+/// The index for `rules`, which C++ frees with `rust_content_blocker_free_string`, or empty where the rules are not
+/// UTF-8.
+#[unsafe(no_mangle)]
+pub extern "C" fn rust_content_blocker_build_index(rules: ak::Span<'_, u8>) -> ContentBlockerString {
+    abort_on_panic(|| {
+        let Some(rules) = as_str(rules) else {
+            return string_to_ffi(String::new());
+        };
+
+        let has_cosmetic_rules = rules.lines().any(line_looks_like_supported_cosmetic_rule);
+        let selectors: Vec<String> = generic_hiding_selectors(rules)
+            .into_iter()
+            .filter(|selector| is_selector_list(selector))
+            .collect();
+        let engine = engine_for_rules(rules).serialize();
+
+        let mut index = Vec::with_capacity(
+            INDEX_MAGIC.len() + 1 + 4 + engine.len() + selectors.iter().map(|s| s.len() + 4).sum::<usize>(),
+        );
+        index.extend_from_slice(INDEX_MAGIC);
+        index.push(u8::from(has_cosmetic_rules));
+        index.extend_from_slice(&(selectors.len() as u32).to_le_bytes());
+        for selector in &selectors {
+            index.extend_from_slice(&(selector.len() as u32).to_le_bytes());
+            index.extend_from_slice(selector.as_bytes());
+        }
+        index.extend_from_slice(&engine);
+
+        let bytes = Box::leak(index.into_boxed_slice());
+        ContentBlockerString {
+            data: bytes.as_mut_ptr(),
+            length: bytes.len(),
+        }
+    })
+}
+
+struct IndexReader<'a> {
+    bytes: &'a [u8],
+}
+
+impl<'a> IndexReader<'a> {
+    fn take(&mut self, count: usize) -> Option<&'a [u8]> {
+        if self.bytes.len() < count {
+            return None;
+        }
+        let (taken, rest) = self.bytes.split_at(count);
+        self.bytes = rest;
+        Some(taken)
+    }
+
+    fn take_u32(&mut self) -> Option<usize> {
+        let bytes: [u8; 4] = self.take(4)?.try_into().ok()?;
+        Some(u32::from_le_bytes(bytes) as usize)
+    }
+}
+
+fn engine_from_index(index: &[u8]) -> Option<(ContentBlockerEngine, bool)> {
+    let mut reader = IndexReader { bytes: index };
+    if reader.take(INDEX_MAGIC.len())? != INDEX_MAGIC {
+        return None;
+    }
+    let has_cosmetic_rules = match reader.take(1)?[0] {
+        0 => false,
+        1 => true,
+        _ => return None,
+    };
+
+    let selector_count = reader.take_u32()?;
+    let mut selectors = Vec::new();
+    for _ in 0..selector_count {
+        let length = reader.take_u32()?;
+        selectors.push(std::str::from_utf8(reader.take(length)?).ok()?);
+    }
+
+    let mut engine = adblock::engine::Engine::default();
+    engine.deserialize(reader.bytes).ok()?;
+    let engine = ContentBlockerEngine {
+        engine,
+        generic_selector_list_rules: GenericSelectorListRules::from_selectors(selectors),
+    };
+    Some((engine, has_cosmetic_rules))
+}
+
+/// The engine an index holds, which C++ frees with `rust_content_blocker_free`, or null where the index is not one or is
+/// damaged.
+#[unsafe(no_mangle)]
+pub extern "C" fn rust_content_blocker_create_from_index(
+    index: ak::Span<'_, u8>,
+    has_cosmetic_rules: &mut bool,
+) -> *mut ContentBlockerEngine {
+    abort_on_panic(|| {
+        let Some((engine, has_cosmetic)) = engine_from_index(index.as_slice()) else {
+            return std::ptr::null_mut();
+        };
+        *has_cosmetic_rules = has_cosmetic;
         Box::into_raw(Box::new(engine))
     })
 }

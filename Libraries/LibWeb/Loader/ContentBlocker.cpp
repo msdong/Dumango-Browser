@@ -161,11 +161,17 @@ ErrorOr<void> ContentBlocker::set_rules_from_bytes(ReadonlyBytes rules_bytes)
         return {};
     }
 
-    auto* engine = ContentBlocking::FFI::rust_content_blocker_create(rules_bytes);
+    // The Hub hands over the index of the rules once it has built one, which loads without parsing them again.
+    bool has_cosmetic_rules = false;
+    void* engine = nullptr;
+    if (ContentBlocking::FFI::rust_content_blocker_is_index(rules_bytes)) {
+        engine = ContentBlocking::FFI::rust_content_blocker_create_from_index(rules_bytes, &has_cosmetic_rules);
+    } else {
+        engine = ContentBlocking::FFI::rust_content_blocker_create(rules_bytes);
+        has_cosmetic_rules = rules_contain_cosmetic_rules(rules_bytes);
+    }
     if (!engine)
         return Error::from_string_literal("Failed to create content blocker");
-
-    auto has_cosmetic_rules = rules_contain_cosmetic_rules(rules_bytes);
 
     MutexLocker locker(m_mutex);
     ContentBlocking::FFI::rust_content_blocker_free(m_engine.exchange(engine));

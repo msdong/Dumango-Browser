@@ -32,6 +32,7 @@
 #include <LibIPC/Forward.h>
 #include <LibMain/Main.h>
 #include <LibRequests/Forward.h>
+#include <LibThreading/Forward.h>
 #include <LibURL/URL.h>
 #include <LibWebCommon/CSS/PreferredColorScheme.h>
 #include <LibWebCommon/CSS/PreferredContrast.h>
@@ -584,6 +585,11 @@ protected:
 
     virtual void update_tabs_display() const { }
 
+    // The index of the content blocker rules, which renderers load instead of parsing the rules each time, for an
+    // application that has the content blocker. Both are called on another thread.
+    virtual Optional<ByteBuffer> build_content_blocker_index(ReadonlyBytes) const { return {}; }
+    virtual bool content_blocker_index_is_valid(ReadonlyBytes) const { return false; }
+
     // The user cleared the history from this time on, so the application's records of it go too.
     virtual void did_clear_history_since(UnixDateTime) const { }
 
@@ -628,6 +634,9 @@ private:
     // Returns whether the combined rules changed.
     ErrorOr<bool> load_content_blocker_lists();
     void apply_content_blocker_settings();
+    void prepare_content_blocker_index();
+    void did_build_content_blocker_index(u64 generation, Core::AnonymousBuffer index);
+    ByteString content_blocker_index_path() const;
     void rebuild_content_blocker_list_paths();
     ByteString content_blocker_list_path(StringView identifier) const;
     ErrorOr<void> save_content_blocker_list(ByteString const& path, ReadonlyBytes);
@@ -818,7 +827,12 @@ private:
     RefPtr<FontService> m_font_service;
     OwnPtr<FontServiceHost> m_font_service_host;
     JsonValue m_site_compatibility_data;
+    // What renderers get: the rules, or their index once it is ready.
     Optional<Core::AnonymousBuffer> m_content_blocker_list_buffer;
+    // The rules themselves, which tell whether a list state changed.
+    Optional<Core::AnonymousBuffer> m_content_blocker_rules_buffer;
+    u64 m_content_blocker_index_generation { 0 };
+    RefPtr<Threading::Thread> m_content_blocker_index_thread;
     HashTable<String> m_https_only_exempt_hosts;
     RefPtr<Core::Timer> m_content_blocker_list_update_timer;
     ByteString m_instance_data_directory;

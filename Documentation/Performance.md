@@ -35,6 +35,7 @@ the same machine, not as absolute figures.
 | Saving a changed cache | whole cache | only new responses | 2026.48.100 |
 | Decoded video frames held ahead in 4K | up to about 400 MB | at most 128 MB | 2026.48.101 |
 | New tab clock | every 10 s in every tab | once a minute, only while seen | 2026.48.102 |
+| Content blocker in each new tab process (four default lists, 4.8 MB of rules) | about 100 ms | about 1 ms | 2026.48.111 |
 
 Loading and scrolling Wikipedia, Spiegel, GitHub and Focus with the engine statistics on showed garbage collection
 pauses of about 13 ms at most, and rendering updates of 12 ms at the 95th percentile; the longer ones, up to 133 ms,
@@ -42,6 +43,4 @@ came while pages loaded, not while they scrolled. No change was needed there.
 
 ## Not changed
 
-- The content blocker builds its engine in each renderer, about 75 ms for the default lists. Handing renderers a
-  prebuilt engine would save that, at the price of moving larger data between processes; it stays a possible next
-  step.
+- Nothing measured is left open at the moment.

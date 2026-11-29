@@ -9,6 +9,7 @@
 #include <AK/Queue.h>
 #include <Hub/Application.h>
 #include <Hub/ConnectionFromUI.h>
+#include <LibWeb/ContentBlockerRustFFI.h>
 #include <Hub/Proxies.h>
 #include <LibCore/ArgsParser.h>
 #include <LibCore/EventLoop.h>
@@ -388,6 +389,31 @@ void Application::quit_for_signal()
 void Application::destroy_view(u64 view_id)
 {
     m_views.remove(view_id);
+}
+
+// The Hub builds the content blocker's index, since renderers, which load it without checking it again, must not be
+// able to hand one to each other.
+Optional<ByteBuffer> Application::build_content_blocker_index(ReadonlyBytes rules) const
+{
+    auto index = Web::ContentBlocking::FFI::rust_content_blocker_build_index(rules);
+    if (!index.data)
+        return {};
+    auto buffer = ByteBuffer::copy({ index.data, index.length });
+    Web::ContentBlocking::FFI::rust_content_blocker_free_string(index.data, index.length);
+    if (buffer.is_error())
+        return {};
+    return buffer.release_value();
+}
+
+// An index from an earlier run is used only once it loads, so that renderers never get one they cannot.
+bool Application::content_blocker_index_is_valid(ReadonlyBytes index) const
+{
+    bool has_cosmetic_rules = false;
+    auto* engine = Web::ContentBlocking::FFI::rust_content_blocker_create_from_index(index, &has_cosmetic_rules);
+    if (!engine)
+        return false;
+    Web::ContentBlocking::FFI::rust_content_blocker_free(engine);
+    return true;
 }
 
 Core::EventLoop& Application::create_platform_event_loop()

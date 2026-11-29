@@ -116,6 +116,8 @@ private:
     virtual NonnullOwnPtr<WebView::NotificationBackend> create_notification_backend() override;
     virtual OwnPtr<WebView::MediaSessionPlatformBackend> create_media_session_platform_backend() override;
     virtual bool captures_browser_crashes() const override { return true; }
+    virtual Optional<ByteBuffer> build_content_blocker_index(ReadonlyBytes rules) const override;
+    virtual bool content_blocker_index_is_valid(ReadonlyBytes index) const override;
     virtual void on_devtools_enabled() const override;
     virtual void on_devtools_disabled() const override;
     virtual void on_compositor_gpu_painting_changed() const override;

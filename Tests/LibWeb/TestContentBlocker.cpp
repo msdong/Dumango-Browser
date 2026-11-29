@@ -8,6 +8,8 @@
 #include <LibTest/TestCase.h>
 #include <LibURL/Parser.h>
 #include <LibURL/URL.h>
+#include <AK/StringBuilder.h>
+#include <LibWeb/ContentBlockerRustFFI.h>
 #include <LibWeb/Loader/ContentBlocker.h>
 
 namespace Web {
@@ -287,6 +289,89 @@ TEST_CASE(cosmetic_rule_detection)
 
     auto& blocker_with_cosmetics = make_blocker({ "example.com##.ad-banner"_string });
     EXPECT(blocker_with_cosmetics.has_cosmetic_rules());
+}
+
+// The index the Hub builds for renderers loads into the same engine as the rules it was built from.
+static ByteBuffer index_for(ReadonlySpan<StringView> rules)
+{
+    StringBuilder builder;
+    for (auto rule : rules) {
+        builder.append(rule);
+        builder.append('\n');
+    }
+    auto rules_string = builder.to_byte_string();
+    auto index = ContentBlocking::FFI::rust_content_blocker_build_index(rules_string.bytes());
+    EXPECT(index.data);
+    auto buffer = MUST(ByteBuffer::copy({ index.data, index.length }));
+    ContentBlocking::FFI::rust_content_blocker_free_string(index.data, index.length);
+    return buffer;
+}
+
+TEST_CASE(index_matches_rules)
+{
+    Array rules {
+        "||ads.example.com^"sv,
+        "@@||ads.example.com/allowed.js"sv,
+        "||tracker.example^$third-party"sv,
+        "example.com##.ad-banner"sv,
+        "##.first-ad-class, .second-ad-class"sv,
+        "##.class-keyed-arm, [data-ad]"sv,
+        "###generic-sponsor"sv,
+    };
+    auto index = index_for(rules);
+
+    auto& blocker = ContentBlocker::the();
+    MUST(blocker.set_rules_from_bytes(index.bytes()));
+    EXPECT(blocker.has_rules());
+    EXPECT(blocker.has_cosmetic_rules());
+
+    auto source_url = url("https://example.com/"sv);
+    EXPECT(blocker.is_filtered(url("https://ads.example.com/blocked.js"sv), source_url, ContentBlocker::ResourceType::Script));
+    EXPECT(!blocker.is_filtered(url("https://ads.example.com/allowed.js"sv), source_url, ContentBlocker::ResourceType::Script));
+    EXPECT(blocker.is_filtered(url("https://tracker.example/pixel.gif"sv), source_url, ContentBlocker::ResourceType::Image));
+    EXPECT(!blocker.is_filtered(url("https://tracker.example/pixel.gif"sv), url("https://tracker.example/"sv), ContentBlocker::ResourceType::Image));
+
+    Vector<Utf16FlyString> classes = { "second-ad-class"_utf16_fly_string };
+    Vector<Utf16FlyString> ids = { "generic-sponsor"_utf16_fly_string };
+    auto style_sheet = blocker.cosmetic_style_sheet_for_url(source_url, classes, ids);
+    EXPECT(style_sheet.contains(".ad-banner { display: none !important; }"sv));
+    EXPECT(style_sheet.contains(".first-ad-class, .second-ad-class { display: none !important; }"sv));
+    EXPECT(style_sheet.contains("#generic-sponsor { display: none !important; }"sv));
+    auto style_sheet_without_hints = blocker.cosmetic_style_sheet_for_url(source_url, {}, {});
+    EXPECT(style_sheet_without_hints.contains(".class-keyed-arm, [data-ad] { display: none !important; }"sv));
+}
+
+TEST_CASE(index_detects_cosmetic_rules)
+{
+    auto& blocker = ContentBlocker::the();
+    Array network_only { "||example.com/ad^"sv };
+    auto network_only_index = index_for(network_only);
+    MUST(blocker.set_rules_from_bytes(network_only_index.bytes()));
+    EXPECT(!blocker.has_cosmetic_rules());
+
+    for (auto rule : { "example.com#@#.ad"sv, "example.com#?#.ad:has(span)"sv, "##.ad"sv }) {
+        Array cosmetic { rule };
+        auto cosmetic_index = index_for(cosmetic);
+        MUST(blocker.set_rules_from_bytes(cosmetic_index.bytes()));
+        EXPECT(blocker.has_cosmetic_rules());
+    }
+}
+
+TEST_CASE(damaged_index_keeps_previous_rules)
+{
+    auto& blocker = make_blocker({ "||ads.example.com^"_string });
+
+    Array rules { "||other.example^"sv };
+    auto index = index_for(rules);
+    auto truncated = index.bytes().trim(index.size() - 16);
+    EXPECT(blocker.set_rules_from_bytes(truncated).is_error());
+
+    auto corrupted = MUST(ByteBuffer::copy(index.bytes()));
+    corrupted[corrupted.size() - 8] ^= 0xff;
+    EXPECT(blocker.set_rules_from_bytes(corrupted.bytes()).is_error());
+
+    EXPECT(blocker.is_filtered(url("https://ads.example.com/a.js"sv), url("https://example.com/"sv), ContentBlocker::ResourceType::Script));
+    EXPECT(!blocker.is_filtered(url("https://other.example/a.js"sv), url("https://example.com/"sv), ContentBlocker::ResourceType::Script));
 }
 
 }
