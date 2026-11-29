@@ -193,30 +193,6 @@ static Optional<String> current_macos_version()
 #endif
 }
 
-#if defined(AK_OS_WINDOWS) && defined(LADYBIRD_HAS_UPDATE_CHECK)
-// GetVersionEx reports an older version of Windows to an application that does not declare in its manifest that it
-// supports the newer one. RtlGetVersion always reports the version that runs.
-static Optional<String> current_windows_version()
-{
-    using RtlGetVersionFunction = NTSTATUS(WINAPI*)(PRTL_OSVERSIONINFOW);
-
-    auto* ntdll = GetModuleHandleW(L"ntdll.dll");
-    if (!ntdll)
-        return {};
-#    pragma clang diagnostic push
-#    pragma clang diagnostic ignored "-Wcast-function-type-mismatch"
-    auto rtl_get_version = reinterpret_cast<RtlGetVersionFunction>(GetProcAddress(ntdll, "RtlGetVersion"));
-#    pragma clang diagnostic pop
-    if (!rtl_get_version)
-        return {};
-
-    RTL_OSVERSIONINFOW info {};
-    info.dwOSVersionInfoSize = sizeof(info);
-    if (rtl_get_version(&info) != STATUS_SUCCESS)
-        return {};
-    return MUST(String::formatted("{}.{}.{}", info.dwMajorVersion, info.dwMinorVersion, info.dwBuildNumber));
-}
-#endif
 
 SystemDescription describe_current_system()
 {
@@ -377,107 +353,6 @@ AK::Duration time_until_next_update_check(UnixDateTime last_check, UnixDateTime 
     return interval - elapsed;
 }
 
-struct CountedPeriods {
-    bool _new { false };
-    bool day { false };
-    bool week { false };
-    bool month { false };
-};
-
-// Days, weeks and months begin at midnight UTC. Weeks start on Monday, like those of ISO 8601, and the Unix epoch fell
-// on a Thursday.
-static CountedPeriods periods_begun_since(UnixDateTime earlier, UnixDateTime now)
-{
-    auto days = [](UnixDateTime time) { return time.seconds_since_epoch() / (24 * 60 * 60); };
-    auto weeks = [&](UnixDateTime time) { return (days(time) + 3) / 7; };
-    auto month = [](UnixDateTime time) { return time.to_byte_string("%Y-%m"sv, UnixDateTime::LocalTime::No); };
-    return { .day = days(now) > days(earlier), .week = weeks(now) > weeks(earlier), .month = month(now) > month(earlier) };
-}
-
-static StringView install_method_name(InstallMethod install_method)
-{
-    switch (install_method) {
-    case InstallMethod::MacOSApp:
-        return "app"sv;
-    case InstallMethod::DEB:
-        return "deb"sv;
-    case InstallMethod::RPM:
-        return "rpm"sv;
-    case InstallMethod::Flatpak:
-        return "flatpak"sv;
-    case InstallMethod::AppImage:
-        return "appimage"sv;
-    case InstallMethod::Source:
-        return "source"sv;
-    }
-    VERIFY_NOT_REACHED();
-}
-
-static void append_member(StringBuilder& builder, StringView key, StringView value)
-{
-    if (!builder.is_empty())
-        builder.append(", "sv);
-    builder.append(key);
-    if (!value.is_empty())
-        builder.appendff("={}", value);
-}
-
-static void append_string_member(StringBuilder& builder, StringView key, StringView value)
-{
-    if (value.is_empty() || !all_of(value, [](char c) { return c >= 0x20 && c <= 0x7e; }))
-        return;
-
-    StringBuilder string;
-    string.append('"');
-    for (auto c : value) {
-        if (c == '"' || c == '\\')
-            string.append('\\');
-        string.append(c);
-    }
-    string.append('"');
-    append_member(builder, key, string.string_view());
-}
-
-// The header is a dictionary of structured field values (RFC 9651), which the server parses like any other. It tells
-// which kind of installation checks, and nothing that tells one installation apart from another of the same kind.
-static ByteString update_check_header(SystemDescription const& system, StringView browser_version, CountedPeriods counted)
-{
-    StringBuilder builder;
-    append_string_member(builder, "version"sv, browser_version);
-
-#    if defined(AK_OS_MACOS)
-    append_member(builder, "os"sv, "macos"sv);
-    if (system.macos_version.has_value())
-        append_string_member(builder, "os-version"sv, system.macos_version->bytes_as_string_view().find_first_split_view('.'));
-#    elif defined(AK_OS_LINUX)
-    append_member(builder, "os"sv, "linux"sv);
-    if (system.os_release.version_id.has_value())
-        append_string_member(builder, "os-version"sv, *system.os_release.version_id);
-    if (system.os_release.id.has_value())
-        append_string_member(builder, "distro"sv, *system.os_release.id);
-#    elif defined(AK_OS_WINDOWS)
-    append_member(builder, "os"sv, "windows"sv);
-    if (auto windows_version = current_windows_version(); windows_version.has_value())
-        append_string_member(builder, "os-version"sv, *windows_version);
-#    endif
-
-    if (system.architecture == Architecture::X86_64)
-        append_member(builder, "arch"sv, "x86_64"sv);
-    else if (system.architecture == Architecture::AArch64)
-        append_member(builder, "arch"sv, "aarch64"sv);
-
-    append_member(builder, "pkg"sv, install_method_name(system.install_method));
-    if (counted._new)
-        append_member(builder, "new"sv, {});
-    if (counted.day)
-        append_member(builder, "daily"sv, {});
-    if (counted.week)
-        append_member(builder, "weekly"sv, {});
-    if (counted.month)
-        append_member(builder, "monthly"sv, {});
-    return builder.to_byte_string();
-}
-
 String release_page_url(StringView version)
 {
     return MUST(String::formatted(DUMANGO_REPOSITORY_URL "/releases/tag/{}", version));
@@ -625,19 +500,10 @@ void UpdateChecker::check(UpdateCheckTrigger trigger)
         return;
     }
 
-    // The first check of each day, week and month counts this installation once for it, and the very first check counts
-    // it for all three and marks the installation as new.
-    CountedPeriods counted;
-    if (BROWSER_IS_RELEASE_BUILD) {
-        if (auto previous_check = last_check(); previous_check.has_value())
-            counted = periods_begun_since(*previous_check, m_check_started);
-        else
-            counted = { ._new = true, .day = true, .week = true, .month = true };
-    }
-
+    // NB: The check asks for the signed release list and nothing else: it tells no server which system runs the
+    //     browser, how it was installed, or how often it checks.
     auto headers = HTTP::HeaderList::create();
     headers->set({ "User-Agent"sv, Web::default_user_agent });
-    headers->set({ "Ladybird-Update-Check"sv, update_check_header(describe_current_system(), BROWSER_VERSION ""sv, counted) });
     m_request = client.value()->start_request("GET"sv, URL::Parser::basic_parse(RELEASES_FEED_URL).release_value(), {}, *headers, {},
         HTTP::CacheMode::NoStore, HTTP::Cookie::IncludeCredentials::No);
     if (!m_request) {

@@ -668,6 +668,8 @@
                     const hidden = [...document.querySelectorAll("#panel input[data-part]")].filter(b => !b.checked).map(b => b.dataset.part);
                     savePreferences({ hidden });
                     applyParts(hidden);
+                    // Favorites shown again get their logos now.
+                    if (box.dataset.part === "favorites" && box.checked) renderFavorites(shownFavorites);
                 });
             }
 
@@ -703,11 +705,15 @@
                 }
             }
 
+            let shownFavorites = [];
             function renderFavorites(list) {
+                shownFavorites = list;
                 favorites.replaceChildren();
                 const known = new Set([...list.map(favorite => favorite.url), ...engines.map(engine => engine.site + "/")]);
                 for (const url of Object.keys(iconCache)) if (!known.has(url)) delete iconCache[url];
-                if (list.length) ladybird.sendMessage("loadNewTabIcons", list.map(favorite => favorite.url));
+                // NB: Hidden favorites ask no site for its logo.
+                const favoritesHidden = (preferences.hidden ?? []).includes("favorites");
+                if (list.length && !favoritesHidden) ladybird.sendMessage("loadNewTabIcons", list.map(favorite => favorite.url));
                 for (const favorite of list) {
                     const tile = document.createElement("a");
                     tile.className = "tile";
@@ -777,7 +783,7 @@
 
             // NB: The built-in engines bring their icons along, so none is fetched for them.
             let bundledEngineIcons = {};
-            import("./settings/search-engine-icons.js").then(module => {
+            const bundledEngineIconsLoaded = import("./settings/search-engine-icons.js").then(module => {
                 bundledEngineIcons = module.SEARCH_ENGINE_ICONS;
                 if (typeof showEngine === "function") showEngine();
             });
@@ -876,9 +882,11 @@
                     renderStats(data.blocked);
                     defaultEngine = data.engine ?? null;
                     showEngine();
-                    // The logos of the engines come from their sites, as those of the favorites do.
-                    const sites = engines.map(engine => engine.site && engine.site + "/").filter(Boolean);
-                    if (sites.length) ladybird.sendMessage("loadNewTabIcons", sites);
+                    // The built-in engines bring their logos along; only an engine of the user's own is asked for its logo.
+                    bundledEngineIconsLoaded.then(() => {
+                        const sites = engines.filter(engine => engine.site && !bundledEngineIcons[engine.name]).map(engine => engine.site + "/");
+                        if (sites.length) ladybird.sendMessage("loadNewTabIcons", sites);
+                    });
                 } else if (name === "newTabIcon") {
                     iconCache[data.url] = data.icon;
                     showEngine();

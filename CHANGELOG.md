@@ -5,6 +5,13 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### No usage data in the update check, no logo requests the browser does not need
+- The update check asks for the signed release list and sends nothing else: no operating system and version, no
+  distribution, architecture or kind of installation, and no counting of daily, weekly or monthly checks, as the
+  README promises no telemetry.
+- The new tab page asks no site for the logo of a built-in search engine, which the browser brings along, and asks
+  for the logos of the favorites only while they are shown. Version 2026.48.83.
+
 ### No private examples in the repository
 - Examples in comments, tests and the CHANGELOG use neutral addresses and names (192.0.2.10, printer.example.local),
   and Meta/sign_releases.py takes the signing key by option or the DUMANGO_RELEASE_KEY environment variable instead of
@@ -628,7 +635,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.82-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.83-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.
