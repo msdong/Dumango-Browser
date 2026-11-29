@@ -5,6 +5,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Logo and name at the top left of the update dialog
+- The update dialog shows the Dumango logo and the name Dumango Browser at its top left, close to the edge, like a
+  title bar, instead of the logo before its title. Version 2026.48.86.
+
 ### Service workers update when their script changes, can be unregistered, and stay out of third-party frames
 - An update check compares the fetched script with the one the worker runs, by a SHA-256 digest that the profile keeps
   with the registration. A changed script at the same address now installs a new worker; before, only a new address

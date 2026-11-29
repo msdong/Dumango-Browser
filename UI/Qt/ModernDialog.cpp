@@ -164,6 +164,7 @@ ModernDialog::ModernDialog(QWidget* parent, Symbol symbol, QString const& title,
     setStyleSheet(QStringLiteral(R"(
 QDialog#LadybirdModernDialog { background: %1; }
 QLabel#LadybirdDialogTitle { font-size: 17px; font-weight: 600; color: %2; }
+QLabel#LadybirdDialogBrand { font-size: 13px; font-weight: 600; color: %2; }
 QLabel#LadybirdDialogText { font-size: 13px; color: %3; }
 QLabel#LadybirdDialogDetail { font-size: 12px; color: %3; }
 QLabel#LadybirdDialogError { font-size: 12px; font-weight: 600; color: #d93a3a; }
@@ -188,9 +189,17 @@ QPushButton#LadybirdDialogDestructive { color: #d93a3a; }
                           css(ChromeStyle::chrome_surface_hover(palette)), css(primary))
                       .arg(css(primary.darker(112))));
 
-    auto* layout = new QVBoxLayout(this);
+    // NB: The outer layout holds the body, and above it the header with the browser's name where a dialog shows one,
+    //     which reaches closer to the dialog's edge than the body does.
+    m_outer = new QVBoxLayout(this);
+    m_outer->setContentsMargins(0, 0, 0, 0);
+    m_outer->setSpacing(0);
+    m_outer->setSizeConstraint(QLayout::SetFixedSize);
+    auto* layout = new QVBoxLayout;
     layout->setContentsMargins(28, 26, 28, 26);
     layout->setSpacing(0);
+    m_outer->addLayout(layout);
+    m_body = layout;
 
     layout->addWidget(new DialogSymbol(symbol, this), 0, Qt::AlignHCenter);
     layout->addSpacing(14);
@@ -199,14 +208,7 @@ QPushButton#LadybirdDialogDestructive { color: #d93a3a; }
     title_label->setObjectName("LadybirdDialogTitle");
     title_label->setAlignment(Qt::AlignHCenter);
     title_label->setTextFormat(Qt::PlainText);
-    // NB: The title sits in a row of its own, so that a logo can stand before it without moving anything else.
-    m_title_row = new QHBoxLayout;
-    m_title_row->setSpacing(10);
-    m_title_row->addStretch(1);
-    m_title_row->addWidget(title_label, 0, Qt::AlignVCenter);
-    m_title_row->addStretch(1);
-    layout->addLayout(m_title_row);
-    m_title_label = title_label;
+    layout->addWidget(title_label);
     layout->addSpacing(6);
 
     auto* text_label = new QLabel(text, this);
@@ -228,28 +230,40 @@ QPushButton#LadybirdDialogDestructive { color: #d93a3a; }
     m_buttons->addStretch(1);
     m_buttons->addStretch(1);
     layout->addLayout(m_buttons);
-    layout->setSizeConstraint(QLayout::SetFixedSize);
 }
 
-void ModernDialog::show_logo_before_title()
+void ModernDialog::show_browser_header()
 {
-    static constexpr int logo_size = 26;
+    static constexpr int logo_size = 20;
+    auto* header = new QHBoxLayout;
+    header->setContentsMargins(12, 10, 12, 0);
+    header->setSpacing(8);
+
     // NB: The window the dialog belongs to shows the browser's logo, which the application may not have set for itself.
     auto icon = parentWidget() ? parentWidget()->window()->windowIcon() : QApplication::windowIcon();
     if (icon.isNull())
         icon = QIcon(QStringLiteral(":/Icons/ladybird.png"));
-    if (icon.isNull())
-        return;
-    auto* logo = new QLabel(this);
-    logo->setAccessibleName(QStringLiteral("Dumango Browser"));
-    // NB: The pixmap is drawn at the screen's density, so the logo stays sharp on HiDPI screens.
-    auto ratio = devicePixelRatioF();
-    auto pixmap = icon.pixmap(QSize(logo_size, logo_size), ratio);
-    pixmap.setDevicePixelRatio(ratio);
-    logo->setPixmap(pixmap);
-    logo->setFixedSize(logo_size, logo_size);
-    m_title_row->insertWidget(1, logo, 0, Qt::AlignVCenter);
-    m_title_label->setWordWrap(false);
+    if (!icon.isNull()) {
+        auto* logo = new QLabel(this);
+        logo->setAccessibleName(QStringLiteral("Dumango Browser"));
+        // NB: The pixmap is drawn at the screen's density, so the logo stays sharp on HiDPI screens.
+        auto ratio = devicePixelRatioF();
+        auto pixmap = icon.pixmap(QSize(logo_size, logo_size), ratio);
+        pixmap.setDevicePixelRatio(ratio);
+        logo->setPixmap(pixmap);
+        logo->setFixedSize(logo_size, logo_size);
+        header->addWidget(logo, 0, Qt::AlignVCenter);
+    }
+
+    auto* name = new QLabel(QStringLiteral("Dumango Browser"), this);
+    name->setObjectName("LadybirdDialogBrand");
+    name->setTextFormat(Qt::PlainText);
+    header->addWidget(name, 0, Qt::AlignVCenter);
+    header->addStretch(1);
+
+    m_outer->insertLayout(0, header);
+    // NB: The header takes the room above the symbol.
+    m_body->setContentsMargins(28, 12, 28, 26);
 }
 
 void ModernDialog::add_chip(QString const& text)
