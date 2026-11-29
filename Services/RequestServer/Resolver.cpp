@@ -10,6 +10,7 @@
 #include <LibTLS/TLSv12.h>
 #include <RequestServer/CURL.h>
 #include <RequestServer/ControlConnectionFromClient.h>
+#include <RequestServer/DNSOverHTTPSSocket.h>
 #include <RequestServer/Resolver.h>
 
 namespace RequestServer {
@@ -225,6 +226,13 @@ NonnullRefPtr<Resolver> Resolver::create()
 
             auto address = resolved->cached_addresses().first().visit([&](auto& addr) -> Core::SocketAddress { return { addr, dns_info.port }; });
             dns_info.server_address = address;
+        }
+
+        if (dns_info.dns_over_https_path.has_value()) {
+            return DNS::Resolver::SocketResult {
+                MaybeOwned<Core::Socket>(TRY(DNSOverHTTPSSocket::connect(*dns_info.server_address, *dns_info.server_hostname, dns_info.port, *dns_info.dns_over_https_path, g_default_certificate_path))),
+                DNS::Resolver::ConnectionMode::TCP,
+            };
         }
 
         if (dns_info.use_dns_over_tls) {

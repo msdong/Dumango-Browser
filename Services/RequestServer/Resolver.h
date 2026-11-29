@@ -24,6 +24,8 @@ struct DNSInfo {
     Optional<ByteString> server_hostname;
     u16 port { 0 };
     bool use_dns_over_tls { true };
+    // The path of the server's DNS over HTTPS endpoint, for DNS over HTTPS.
+    Optional<ByteString> dns_over_https_path;
     bool validate_dnssec_locally { false };
     Vector<ByteString> loopback_domains;
 

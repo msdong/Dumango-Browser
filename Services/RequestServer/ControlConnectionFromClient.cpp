@@ -168,7 +168,7 @@ void ControlConnectionFromClient::set_dns_server(ByteString host_or_address, u16
 {
     auto& dns_info = DNSInfo::the();
 
-    if (host_or_address == dns_info.server_hostname && port == dns_info.port && use_tls == dns_info.use_dns_over_tls && validate_dnssec_locally == dns_info.validate_dnssec_locally)
+    if (host_or_address == dns_info.server_hostname && port == dns_info.port && use_tls == dns_info.use_dns_over_tls && validate_dnssec_locally == dns_info.validate_dnssec_locally && !dns_info.dns_over_https_path.has_value())
         return;
 
     if (auto v4 = IPv4Address::from_string(host_or_address); v4.has_value())
@@ -181,6 +181,33 @@ void ControlConnectionFromClient::set_dns_server(ByteString host_or_address, u16
     dns_info.server_hostname = host_or_address;
     dns_info.port = port;
     dns_info.use_dns_over_tls = use_tls;
+    dns_info.dns_over_https_path = {};
+    dns_info.validate_dnssec_locally = validate_dnssec_locally;
+
+    Resolver::reset_connections();
+}
+
+void ControlConnectionFromClient::set_dns_over_https_server(ByteString host_or_address, u16 port, ByteString path, bool validate_dnssec_locally)
+{
+    // NB: The path goes into the request line as it is, so one that could end it is refused.
+    if (!path.starts_with('/') || any_of(path, [](char c) { return c <= ' ' || c >= 127; }) || host_or_address.is_empty())
+        return;
+
+    auto& dns_info = DNSInfo::the();
+    if (host_or_address == dns_info.server_hostname && port == dns_info.port && dns_info.dns_over_https_path == path && validate_dnssec_locally == dns_info.validate_dnssec_locally)
+        return;
+
+    if (auto v4 = IPv4Address::from_string(host_or_address); v4.has_value())
+        dns_info.server_address = Core::SocketAddress { v4.value(), port };
+    else if (auto v6 = IPv6Address::from_string(host_or_address); v6.has_value())
+        dns_info.server_address = Core::SocketAddress { v6.value(), port };
+    else
+        dns_info.server_address = {};
+
+    dns_info.server_hostname = host_or_address;
+    dns_info.port = port;
+    dns_info.use_dns_over_tls = false;
+    dns_info.dns_over_https_path = move(path);
     dns_info.validate_dnssec_locally = validate_dnssec_locally;
 
     Resolver::reset_connections();
@@ -191,6 +218,7 @@ void ControlConnectionFromClient::set_use_system_dns()
     auto& dns_info = DNSInfo::the();
     dns_info.server_hostname = {};
     dns_info.server_address = {};
+    dns_info.dns_over_https_path = {};
 
     Resolver::reset_connections();
 }

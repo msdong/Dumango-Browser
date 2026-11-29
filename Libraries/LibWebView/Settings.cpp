@@ -1153,6 +1153,15 @@ JsonValue Settings::serialize_json() const
             dns_settings.set("type"sv, "udp"sv);
             dns_settings.set("dnssec"sv, dns.validate_dnssec_locally);
             dns_settings.set("forciblyEnabled"sv, m_dns_override_by_command_line);
+        },
+        [&](DNSOverHTTPS const& doh) {
+            dns_settings.set("mode"sv, "custom"sv);
+            dns_settings.set("server"sv, doh.server_address.view());
+            dns_settings.set("port"sv, doh.port);
+            dns_settings.set("path"sv, doh.path.view());
+            dns_settings.set("type"sv, "https"sv);
+            dns_settings.set("dnssec"sv, doh.validate_dnssec_locally);
+            dns_settings.set("forciblyEnabled"sv, m_dns_override_by_command_line);
         });
 
     // Proxy-side resolution bypasses our DNS server and DNSSEC settings.
@@ -1956,6 +1965,13 @@ DNSSettings Settings::parse_dns_settings(JsonValue const& dns_settings)
                     return DNSOverTLS { .server_address = server->to_byte_string(), .port = *port, .validate_dnssec_locally = validate_dnssec_locally.value_or(false) };
                 if (*type == "udp"sv)
                     return DNSOverUDP { .server_address = server->to_byte_string(), .port = *port, .validate_dnssec_locally = validate_dnssec_locally.value_or(false) };
+                if (*type == "https"sv) {
+                    // NB: The path goes into the request line, so it is a plain absolute path, nothing that could end it.
+                    auto path = dns_settings_object.get_string("path"sv).value_or("/dns-query"_string).to_byte_string();
+                    auto path_is_plain = path.starts_with('/') && all_of(path, [](char c) { return c > ' ' && c < 127; });
+                    if (path_is_plain && !server->is_empty())
+                        return DNSOverHTTPS { .server_address = server->to_byte_string(), .port = *port, .path = move(path), .validate_dnssec_locally = validate_dnssec_locally.value_or(false) };
+                }
             }
         }
     }

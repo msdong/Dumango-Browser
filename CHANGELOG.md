@@ -5,6 +5,14 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### DNS over HTTPS
+- Under Network, the DNS provider can now be Cloudflare, Quad9 or Mullvad, encrypted over HTTPS, so the names of the
+  sites visited stay private on the way. Under "Eigener DNS-Server" any server works with type HTTPS and its path.
+- The queries go over HTTP/2 where the server offers it, as Quad9 and Mullvad only do, on one connection the queries
+  share, on a thread of their own. The server's certificate is checked like any other, and its own name is looked up
+  once by the system.
+- A path that could change the request is refused, and the system's DNS is used instead.
+
 ### Encrypted export and import of passwords
 - Under Passwords and passkeys, "Sichern und übertragen" saves all logins to a file for a backup or another device.
   The file is encrypted with a password of its own, at least twelve characters, using AES-256-GCM with a key Argon2id

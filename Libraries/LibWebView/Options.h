@@ -64,7 +64,15 @@ struct DNSOverUDP {
     bool validate_dnssec_locally;
 };
 
-using DNSSettings = Variant<SystemDNS, DNSOverTLS, DNSOverUDP>;
+// DNS over HTTPS (RFC 8484), to a server such as https://dns.quad9.net/dns-query.
+struct DNSOverHTTPS {
+    ByteString server_address;
+    u16 port;
+    ByteString path;
+    bool validate_dnssec_locally;
+};
+
+using DNSSettings = Variant<SystemDNS, DNSOverTLS, DNSOverUDP, DNSOverHTTPS>;
 
 constexpr inline u16 default_devtools_port = 6000;
 

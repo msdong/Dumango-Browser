@@ -2679,6 +2679,9 @@
                             <label for="dns-upstream">DNS-Anbieter</label>
                             <select id="dns-upstream">
                                 <option value="system">System-DNS</option>
+                                <option value="cloudflare">Cloudflare (verschlüsselt über HTTPS)</option>
+                                <option value="quad9">Quad9 (verschlüsselt über HTTPS)</option>
+                                <option value="mullvad">Mullvad (verschlüsselt über HTTPS)</option>
                                 <option value="custom">Eigener DNS-Server</option>
                             </select>
                         </div>
@@ -2688,7 +2691,12 @@
                                 <select id="dns-type">
                                     <option value="udp">UDP</option>
                                     <option value="tls">TLS</option>
+                                    <option value="https">HTTPS</option>
                                 </select>
+                            </div>
+                            <div id="dns-path-row" class="card-group inline-container control-row hidden">
+                                <label for="dns-path">Pfad</label>
+                                <input id="dns-path" type="text" placeholder="/dns-query" spellcheck="false" />
                             </div>
                             <div class="card-group inline-container control-row">
                                 <label for="dnssec-toggle">DNSSEC lokal validieren</label>
