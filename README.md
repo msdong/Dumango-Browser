@@ -122,6 +122,7 @@ Die Funktionen sind nach Bereichen gruppiert, jeder Bereich hat seine eigene dez
 > - Schnelleres Schließen von Fenstern mit vielen wiederhergestellten Tabs.
 > - Das erste Fenster erscheint unter Linux etwa doppelt so schnell, weil die Grafiktreiber schon laden, während der Browser startet.
 > - Die Phishing-Listen laden beim Start in der halben Zeit.
+> - Die Phishing-Listen laden beim Start aus einem geprüften Index, statt jedes Mal neu eingelesen zu werden.
 > - Neue Tabs starten schneller: Der Inhaltsblocker lädt einen fertigen Index seiner Filterlisten, statt sie in jedem Tab-Prozess neu einzulesen.
 > - **Screenshots**: Das Symbol rechts in der Adressleiste nimmt den sichtbaren Bereich, die ganze Seite samt Scrollbereich oder einen per Ziehen gewählten Bereich auf. Gefragt wird immer, wohin die Datei gespeichert wird; im privaten und im Banking-Fenster bleibt dabei keine Spur des Speicherorts zurück.
 > - Die ersten Seiten nach dem Start zeichnen schneller, weil der Browser die kompilierten Grafik-Shader im Profil-Cache behält.
@@ -211,7 +212,7 @@ Zum Ausprobieren ohne Installation startet `./Meta/dumango.py run` den frisch ge
 
 Das baut das passende Paket für dein System, ein RPM unter Fedora oder ein Debian-Paket unter Debian und Ubuntu, und
 installiert es; dabei wirst du nach deinem Passwort gefragt. Das Paket heißt `dumango-browser-<Version>`, zum
-Beispiel `dumango-browser-2026.48.111-1.fc45.x86_64.rpm`, und ersetzt ein älteres `ladybird`-Paket von selbst. Ohne
+Beispiel `dumango-browser-2026.48.112-1.fc45.x86_64.rpm`, und ersetzt ein älteres `ladybird`-Paket von selbst. Ohne
 `--install` liegt es in `Build/packages` und lässt sich so installieren:
 
 ```bash

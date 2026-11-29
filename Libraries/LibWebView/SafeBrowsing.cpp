@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/BinarySearch.h>
+#include <AK/Endian.h>
+#include <AK/QuickSort.h>
 #include <AK/StringBuilder.h>
 #include <LibURL/Parser.h>
 #include <LibURL/PublicSuffixData.h>
@@ -129,7 +132,7 @@ void SafeBrowsing::set_feed_contents(StringView identifier, StringView text)
         return;
 
     FeedEntries entries { feed->threat, feed->name, {} };
-    // NB: A list has about one entry per 22 bytes, and its table grows only once this way.
+    // NB: A list has about one entry per 22 bytes, and its entries grow only once this way.
     entries.expressions.ensure_capacity(text.length() / 22);
     text.for_each_split_view('\n', SplitBehavior::Nothing, [&](StringView line) {
         line = line.trim_whitespace();
@@ -153,7 +156,7 @@ void SafeBrowsing::set_feed_contents(StringView identifier, StringView text)
                 u64 hash = expression_hash(""sv);
                 for (auto byte : host.bytes())
                     hash = (hash ^ to_ascii_lowercase(byte)) * 0x100000001b3;
-                entries.expressions.set((hash ^ '/') * 0x100000001b3);
+                entries.expressions.append((hash ^ '/') * 0x100000001b3);
                 return;
             }
         } else {
@@ -163,9 +166,89 @@ void SafeBrowsing::set_feed_contents(StringView identifier, StringView text)
                 expression = canonical_expression(*url);
         }
         if (expression.has_value())
-            entries.expressions.set(expression_hash(*expression));
+            entries.expressions.append(expression_hash(*expression));
     });
+    quick_sort(entries.expressions);
+    // NB: Lists repeat some entries, which are kept once.
+    size_t unique_count = 0;
+    for (size_t i = 0; i < entries.expressions.size(); ++i) {
+        if (unique_count == 0 || entries.expressions[unique_count - 1] != entries.expressions[i])
+            entries.expressions[unique_count++] = entries.expressions[i];
+    }
+    entries.expressions.shrink(unique_count);
     m_feeds.set(feed->identifier, move(entries));
+}
+
+// The index is the magic, the size and time of change of the list, the number of entries, a checksum of the entries,
+// and the sorted entries, all little-endian.
+static constexpr auto feed_index_magic = "DGSBIDX1"sv;
+static constexpr size_t feed_index_header_size = 8 + 8 + 8 + 8 + 8;
+
+static u64 feed_index_checksum(ReadonlySpan<u64> entries)
+{
+    u64 checksum = 0xcbf29ce484222325;
+    for (auto entry : entries)
+        checksum = (((checksum << 5) | (checksum >> 59)) ^ entry) * 0x100000001b3;
+    return checksum;
+}
+
+Optional<ByteBuffer> SafeBrowsing::feed_index(StringView identifier, u64 list_size, i64 list_modified) const
+{
+    auto feed = m_feeds.get(identifier);
+    if (!feed.has_value())
+        return {};
+
+    auto const& entries = feed->expressions;
+    auto index = ByteBuffer::create_uninitialized(feed_index_header_size + entries.size() * sizeof(u64));
+    if (index.is_error())
+        return {};
+    auto* data = index.value().data();
+    auto put = [&](size_t offset, u64 value) {
+        auto little_endian = AK::convert_between_host_and_little_endian(value);
+        __builtin_memcpy(data + offset, &little_endian, sizeof(u64));
+    };
+    __builtin_memcpy(data, feed_index_magic.characters_without_null_termination(), 8);
+    put(8, list_size);
+    put(16, static_cast<u64>(list_modified));
+    put(24, entries.size());
+    put(32, feed_index_checksum(entries));
+    for (size_t i = 0; i < entries.size(); ++i)
+        put(feed_index_header_size + i * sizeof(u64), entries[i]);
+    return index.release_value();
+}
+
+bool SafeBrowsing::set_feed_index(StringView identifier, ReadonlyBytes index, u64 list_size, i64 list_modified)
+{
+    auto feed = find_value(feed_list, [&](auto const& feed) { return feed.identifier == identifier; });
+    if (!feed.has_value() || index.size() < feed_index_header_size)
+        return false;
+
+    auto get = [&](size_t offset) {
+        u64 value;
+        __builtin_memcpy(&value, index.data() + offset, sizeof(u64));
+        return AK::convert_between_host_and_little_endian(value);
+    };
+    if (StringView { index.trim(8) } != feed_index_magic || get(8) != list_size || get(16) != static_cast<u64>(list_modified))
+        return false;
+    auto count = get(24);
+    if (count > (index.size() - feed_index_header_size) / sizeof(u64) || feed_index_header_size + count * sizeof(u64) != index.size())
+        return false;
+
+    Vector<u64> entries;
+    if (entries.try_resize(count).is_error())
+        return false;
+    for (size_t i = 0; i < count; ++i)
+        entries[i] = get(feed_index_header_size + i * sizeof(u64));
+    if (feed_index_checksum(entries) != get(32))
+        return false;
+    // NB: Lookups search the entries by halves, which a damaged order would make miss.
+    for (size_t i = 1; i < entries.size(); ++i) {
+        if (entries[i - 1] >= entries[i])
+            return false;
+    }
+
+    m_feeds.set(feed->identifier, FeedEntries { feed->threat, feed->name, move(entries) });
+    return true;
 }
 
 size_t SafeBrowsing::listed_count() const
@@ -197,7 +280,7 @@ Optional<SafeBrowsingMatch> SafeBrowsing::check(URL::URL const& url) const
     for (auto const& expression : lookup_expressions(url)) {
         auto hash = expression_hash(expression);
         for (auto const& [identifier, feed] : m_feeds) {
-            if (feed.expressions.contains(hash))
+            if (binary_search(feed.expressions, hash))
                 return SafeBrowsingMatch { feed.threat, feed.name };
         }
     }

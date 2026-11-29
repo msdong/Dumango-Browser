@@ -772,6 +772,8 @@ private:
     void update_next_safe_browsing_feed();
     void finish_safe_browsing_feed_update(bool saved);
     ByteString safe_browsing_path(StringView file) const;
+    ByteString safe_browsing_index_path(StringView identifier) const;
+    void save_safe_browsing_index(StringView identifier) const;
     OwnPtr<SafeBrowsing> m_safe_browsing;
     bool m_safe_browsing_enabled { true };
     HashTable<String> m_reported_phishing_hosts;

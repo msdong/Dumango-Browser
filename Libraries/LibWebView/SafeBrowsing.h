@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <AK/ByteBuffer.h>
 #include <AK/ByteString.h>
 #include <AK/HashMap.h>
 #include <AK/HashTable.h>
@@ -64,6 +65,12 @@ public:
 
     // Replaces what the feed lists with the URLs of the text, one per line. Lines starting with # are comments.
     void set_feed_contents(StringView identifier, StringView text);
+    // The feed's entries as an index, which loads without parsing the list again. It names the size and time of change
+    // of the list it was made from, so an index of another list is not taken for it.
+    Optional<ByteBuffer> feed_index(StringView identifier, u64 list_size, i64 list_modified) const;
+    // Takes the feed's entries from an index, or returns false, leaving the feed as it was, for one that is damaged or
+    // was made from another list.
+    bool set_feed_index(StringView identifier, ReadonlyBytes index, u64 list_size, i64 list_modified);
     size_t listed_count() const;
     size_t entry_count(StringView identifier) const;
 
@@ -81,7 +88,8 @@ private:
     struct FeedEntries {
         SafeBrowsingThreat threat;
         StringView name;
-        HashTable<u64> expressions;
+        // Sorted, each once.
+        Vector<u64> expressions;
     };
     HashMap<StringView, FeedEntries> m_feeds;
     HashTable<String> m_reported_hosts;

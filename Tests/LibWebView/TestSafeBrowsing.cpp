@@ -100,4 +100,57 @@ TEST_CASE(a_large_host_feed_loads_quickly)
     auto elapsed = MonotonicTime::now() - start;
     outln("Loaded {} hosts in {} ms", safe_browsing.listed_count(), elapsed.to_milliseconds());
     EXPECT(safe_browsing.listed_count() > 0);
+
+    auto index = safe_browsing.feed_index("phishingdatabase"sv, contents.size(), 0);
+    EXPECT(index.has_value());
+    WebView::SafeBrowsing from_index;
+    start = MonotonicTime::now();
+    EXPECT(from_index.set_feed_index("phishingdatabase"sv, index->bytes(), contents.size(), 0));
+    elapsed = MonotonicTime::now() - start;
+    outln("Loaded the index of {} hosts in {} ms", from_index.listed_count(), elapsed.to_milliseconds());
+}
+
+// A list is kept with an index of its entries, which loads into the same lookups as the list.
+TEST_CASE(a_feed_index_finds_what_its_list_does)
+{
+    WebView::SafeBrowsing safe_browsing;
+    safe_browsing.set_feed_contents("phishingdatabase"sv, "phish-bank.example\nphish-bank.example\n198.51.100.23\n"sv);
+    safe_browsing.set_feed_contents("openphish"sv, "https://evil.example/login/index.html\n"sv);
+    EXPECT_EQ(safe_browsing.entry_count("phishingdatabase"sv), 2uz);
+
+    auto hosts_index = safe_browsing.feed_index("phishingdatabase"sv, 42, 1700000000);
+    auto urls_index = safe_browsing.feed_index("openphish"sv, 40, 1700000001);
+    EXPECT(hosts_index.has_value() && urls_index.has_value());
+
+    WebView::SafeBrowsing from_index;
+    EXPECT(from_index.set_feed_index("phishingdatabase"sv, hosts_index->bytes(), 42, 1700000000));
+    EXPECT(from_index.set_feed_index("openphish"sv, urls_index->bytes(), 40, 1700000001));
+    EXPECT_EQ(from_index.listed_count(), 3uz);
+    EXPECT(from_index.check(parse_url("https://secure.phish-bank.example/"sv)).has_value());
+    EXPECT(from_index.check(parse_url("http://198.51.100.23/x.html"sv)).has_value());
+    EXPECT(from_index.check(parse_url("https://evil.example/login/index.html"sv)).has_value());
+    EXPECT(!from_index.check(parse_url("https://bank.example/"sv)).has_value());
+}
+
+TEST_CASE(a_damaged_or_outdated_feed_index_is_not_taken)
+{
+    WebView::SafeBrowsing safe_browsing;
+    safe_browsing.set_feed_contents("phishingdatabase"sv, "a.example\nb.example\nc.example\n"sv);
+    auto index = MUST(ByteBuffer::copy(safe_browsing.feed_index("phishingdatabase"sv, 30, 5)->bytes()));
+
+    WebView::SafeBrowsing other;
+    other.set_feed_contents("phishingdatabase"sv, "kept.example\n"sv);
+    // Made from a list of another size or time of change.
+    EXPECT(!other.set_feed_index("phishingdatabase"sv, index.bytes(), 31, 5));
+    EXPECT(!other.set_feed_index("phishingdatabase"sv, index.bytes(), 30, 6));
+    // Cut short, or with a changed entry.
+    EXPECT(!other.set_feed_index("phishingdatabase"sv, index.bytes().trim(index.size() - 8), 30, 5));
+    auto changed = MUST(ByteBuffer::copy(index.bytes()));
+    changed[changed.size() - 3] ^= 0x10;
+    EXPECT(!other.set_feed_index("phishingdatabase"sv, changed.bytes(), 30, 5));
+    // An unknown feed.
+    EXPECT(!other.set_feed_index("unknown"sv, index.bytes(), 30, 5));
+
+    EXPECT_EQ(other.listed_count(), 1uz);
+    EXPECT(other.check(parse_url("https://kept.example/"sv)).has_value());
 }

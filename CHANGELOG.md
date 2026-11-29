@@ -5,6 +5,14 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Phishing lists load from a checked index
+- Each phishing and malware list is saved with an index of its entries when it is updated. At the start the browser
+  loads the index instead of parsing the list: for Phishing.Database with about 390,000 hosts that takes about 2 ms
+  instead of about 51 ms.
+- The index names the size and time of change of its list and carries a checksum of its entries, which must be in
+  order. An index that is damaged, cut short or made from another list is not used: the browser parses the list as
+  before and writes a new index.
+
 ### New tabs start without parsing the filter lists again
 - The browser builds an index of the content blocker's rules once in its main process and keeps it beside the lists.
   Each new tab process loads that index instead of parsing the lists: for EasyList, EasyPrivacy, the cookie list and

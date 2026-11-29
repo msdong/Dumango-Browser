@@ -3384,6 +3384,36 @@ static constexpr auto safe_browsing_update_interval = AK::Duration::from_seconds
 // NB: A feed bigger than this is not a list of URLs, and is not kept.
 static constexpr size_t safe_browsing_feed_size_limit = 64 * MiB;
 
+ByteString Application::safe_browsing_index_path(StringView identifier) const
+{
+    return safe_browsing_path(ByteString::formatted("{}.index", identifier));
+}
+
+// The index replaces the old one whole, and one that cannot be written leaves the list to be parsed at the next start.
+void Application::save_safe_browsing_index(StringView identifier) const
+{
+    auto list_status = Core::System::stat(safe_browsing_path(ByteString::formatted("{}.txt", identifier)));
+    if (list_status.is_error())
+        return;
+    auto index = m_safe_browsing->feed_index(identifier, static_cast<u64>(list_status.value().st_size), static_cast<i64>(list_status.value().st_mtime));
+    if (!index.has_value())
+        return;
+
+    auto path = safe_browsing_index_path(identifier);
+    auto temporary_path = ByteString::formatted("{}.new", path);
+    auto result = [&]() -> ErrorOr<void> {
+        auto file = TRY(Core::File::open(temporary_path, Core::File::OpenMode::Write | Core::File::OpenMode::Truncate));
+        TRY(file->write_until_depleted(index->bytes()));
+        file->close();
+        TRY(FileSystem::move_file(path, temporary_path, FileSystem::PreserveMode::Nothing));
+        return {};
+    }();
+    if (result.is_error()) {
+        (void)FileSystem::remove(temporary_path, FileSystem::RecursionMode::Disallowed);
+        (void)FileSystem::remove(path, FileSystem::RecursionMode::Disallowed);
+    }
+}
+
 ByteString Application::safe_browsing_path(StringView file) const
 {
     return LexicalPath::join(profile().paths().data, "SafeBrowsing"sv, file).string();
@@ -3407,12 +3437,28 @@ void Application::load_safe_browsing_state()
         }
     }
 
+    // OPTIMIZATION: Each list is kept beside an index of its entries, made when it is saved, which loads without parsing
+    //               the list. A missing, damaged or outdated index falls back to the list, and is made again from it.
     for (auto const& feed : SafeBrowsing::feeds()) {
-        auto file = Core::File::open(safe_browsing_path(ByteString::formatted("{}.txt", feed.identifier)), Core::File::OpenMode::Read);
+        auto list_path = safe_browsing_path(ByteString::formatted("{}.txt", feed.identifier));
+        auto list_status = Core::System::stat(list_path);
+        if (list_status.is_error())
+            continue;
+        auto list_size = static_cast<u64>(list_status.value().st_size);
+        auto list_modified = static_cast<i64>(list_status.value().st_mtime);
+
+        if (auto index_file = Core::File::open(safe_browsing_index_path(feed.identifier), Core::File::OpenMode::Read); !index_file.is_error()) {
+            if (auto index = index_file.value()->read_until_eof(); !index.is_error() && m_safe_browsing->set_feed_index(feed.identifier, index.value().bytes(), list_size, list_modified))
+                continue;
+        }
+
+        auto file = Core::File::open(list_path, Core::File::OpenMode::Read);
         if (file.is_error())
             continue;
-        if (auto contents = file.value()->read_until_eof(); !contents.is_error())
+        if (auto contents = file.value()->read_until_eof(); !contents.is_error()) {
             m_safe_browsing->set_feed_contents(feed.identifier, StringView { contents.value().bytes() });
+            save_safe_browsing_index(feed.identifier);
+        }
     }
     m_safe_browsing->set_reported_hosts(m_reported_phishing_hosts);
 }
@@ -3598,6 +3644,7 @@ void Application::update_next_safe_browsing_feed()
                     m_safe_browsing_failure = "Die Liste ließ sich nicht speichern"_string;
                 if (!result.is_error()) {
                     m_safe_browsing->set_feed_contents(identifier, StringView { m_safe_browsing_update_payload.bytes() });
+                    save_safe_browsing_index(identifier);
                     m_safe_browsing_updated_at.set(MUST(String::from_utf8(identifier)), UnixDateTime::now());
                     saved = true;
                 }

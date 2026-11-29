@@ -35,6 +35,7 @@ the same machine, not as absolute figures.
 | Saving a changed cache | whole cache | only new responses | 2026.48.100 |
 | Decoded video frames held ahead in 4K | up to about 400 MB | at most 128 MB | 2026.48.101 |
 | New tab clock | every 10 s in every tab | once a minute, only while seen | 2026.48.102 |
+| Loading the phishing lists at the start, from their index (about 390,000 hosts) | 51 ms | 2 ms | 2026.48.112 |
 | Content blocker in each new tab process (four default lists, 4.8 MB of rules) | about 100 ms | about 1 ms | 2026.48.111 |
 
 Loading and scrolling Wikipedia, Spiegel, GitHub and Focus with the engine statistics on showed garbage collection
