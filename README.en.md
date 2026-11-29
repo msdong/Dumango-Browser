@@ -1,0 +1,213 @@
+<p align="center">
+  <a href="README.md"><img src="Documentation/badges/deutsch.svg" alt="Deutsch" height="32"></a>
+</p>
+
+<p align="center">
+  <img src="Base/res/icons/dumango-logo.svg" alt="Dumango Browser Logo" width="160" height="160">
+</p>
+
+<h1 align="center">Dumango Browser</h1>
+
+<p align="center">
+  <strong>A modern, fully open source fork of the Ladybird browser.</strong><br>
+  Independent web engine · German interface · More privacy · Open source under BSD-2-Clause
+</p>
+
+<p align="center">
+  License: <a href="LICENSE">BSD-2-Clause</a> · Platform: Linux · Based on: Ladybird
+</p>
+
+---
+
+> [!IMPORTANT]
+> **Dumango Browser is a fork of [Ladybird](https://github.com/LadybirdBrowser/ladybird).** It is based on the source code of the Ladybird project, but is developed independently and is not an official product of the Ladybird Browser Initiative. Dumango Browser is fully open source under the BSD-2-Clause license.
+
+## What is Dumango Browser?
+
+Dumango Browser is a **modern fork of [Ladybird](https://ladybird.org)**, the truly independent web browser with its own engine built around web standards. Dumango Browser takes over Ladybird's engine and multi-process architecture and adds features for everyday use: reader view, HTTPS-only mode, a better content blocker, a modern bookmarks menu and a fully German interface.
+
+Dumango Browser is **fully open source**. All source code, all resources and the build system are in this repository; there are no proprietary parts and no telemetry.
+
+> [!NOTE]
+> Like Ladybird, Dumango Browser is at an early stage of development. Expect bugs and missing features.
+
+## Improvements over Ladybird
+
+### New features
+
+The features are grouped by area, each area with its own subtle color.
+
+> [!IMPORTANT]
+> **Security and privacy**
+>
+> - **Banking window**: Menu → "Banking-Fenster öffnen" starts a separate, isolated profile for online banking, recognizable by the green window frame and the green "Banking" badge in the address bar: HTTPS only, no certificate exceptions, no permissions, no external apps, only documents such as bank statements as downloads, no history and no cache, session data is deleted on close, no remote control, credentials only with a master password, and every website in its own isolated process. On Windows the banking window is only available once the renderers there have a sandbox. You confirm your banks by their exact address ("Als Bank speichern"); any other page is clearly marked there, and links to other websites open in a normal window.
+> - **Hint to use the banking window**: Opening the page of a well-known bank, savings bank, broker or payment service, or one of the banks saved in the banking window, in a normal tab shows a bar offering to open it in the banking window. The list ships with the browser, detection runs only on the device, and look-alike addresses do not count. Can be turned off under Settings → Privacy and Security.
+> - **HTTPS only**: On by default. Websites always load encrypted. Without HTTPS, Dumango Browser asks before loading a page unencrypted. A mismatching certificate can only be trusted for devices on the local network and development servers, never for public websites.
+> - **Protection from phishing and malware**: Known phishing and malware addresses (Phishing.Database, OpenPhish, URLhaus) are blocked before loading, with a clear warning page. The check runs locally; optionally Google Safe Browsing checks as well with your own API key, sending only 4-byte hash prefixes; a link in the settings leads straight to the page where you create the free key. "Als Phishing melden" in the site menu blocks a page immediately and can report it to Phishing.Database, Netcraft or Google.
+> - **Password manager**: After signing in, the browser asks at the address bar whether to save the password, also on pages that sign in by script; the username can be corrected. On the next visit it fills in the saved sign-in for exactly that website. Passwords are stored encrypted in the profile, their key in the system keyring. An optional master password (Argon2id) protects passwords and passkeys additionally, even without a keyring; they lock again after 15 minutes of not being used and when the screen locks. Under Settings → Privacy all sign-ins can be searched, viewed, copied and deleted.
+> - **Security keys (YubiKey)**: Signing in with a USB security key such as a YubiKey works, for example at Google: the browser asks the key via libfido2 (CTAP2 and U2F), you touch it to confirm, with a PIN if needed. Older U2F registrations are found as well. New security keys can be registered with websites via "Sicherheitsschlüssel verwenden" in the passkey dialog. On Windows the browser asks the key through the system's WebAuthn, with the Windows dialog for touch and PIN (not yet tested).
+> - **Passkeys**: Websites can create passkeys with `navigator.credentials` and sign in with them without a password. The browser asks first and shows the origin it verified itself. If a website asks for confirmation of identity, the system asks for the account password or fingerprint (polkit). Passkeys are stored encrypted in the profile, their key in the system keyring (Secret Service on Linux, DPAPI on Windows). Under Settings → Privacy all passkeys can be viewed and deleted.
+> - **Better content blocker**: Blocked ad embeds no longer leave empty areas, and a counter in the address bar shows blocked requests. The site menu lists per tab what was blocked (host, type, count); single hosts can be allowed and blocked again there for that website. Exceptions for whole websites can be entered by hand. Rule changes only restyle the documents where something really changes.
+> - **Per-site settings**: JavaScript, cookies, and pop-ups and redirects can be allowed or blocked for each website, in addition to location, microphone, notifications, autoplay and dark mode. The camera is not yet supported by the engine.
+> - **Manage site data**: Settings → Privacy → "Website-Daten verwalten" shows for every website how many cookies and how much storage it uses, with search. Cookies, local storage and Cache Storage can be deleted per website or for all shown, also directly from the site menu (including subdomains). Cookies are found through an index by domain instead of going through all of them. Session cookies end with the browser, unless it restores the last session.
+> - **Connection security**: The site menu shows how secure the connection is and shows the certificate details compactly right in the menu, with colored status, remaining validity and SHA-256 fingerprint. Unencrypted devices on the home network can be marked as trusted permanently, which removes the "Nicht sicher" warning.
+> - **Certificates on the home network**: Valid certificates issued for another name (such as a NAS reached by its local IP) can be trusted specifically, until quitting or permanently.
+> - **Fingerprinting protection**: Like in Brave, canvas and WebGL readouts get imperceptible noise per website and session, the graphics card and processor count are only named roughly; Global Privacy Control is on by default.
+> - **Certificate Transparency**: Like in Chrome, the certificate of a public website must appear in at least two known CT logs, otherwise it is refused; secretly issued certificates stand out this way. Local addresses and explicitly trusted certificates are exempt. The log list updates itself daily, checked against Google's signature; the settings show its state.
+> - **Unlock duration**: The unlock dialog asks how long the passwords stay unlocked (1 minute up to closing the browser); a lock in the toolbar shows the time left and locks with a click. Screen lock and sleep lock immediately, the banking window asks every time; the keys stay out of swap. On Linux the passwords can optionally be unlocked with a fingerprint or the system sign-in (polkit); Windows Hello will follow.
+> - **Private window**: Cookies, storage, IndexedDB, Cache Storage, HSTS additions and permissions only in memory, no disk cache, no service workers, no history, no password saving, no session restore; everything disappears with the last private window.
+
+> [!TIP]
+> **Interface and usability**
+>
+> - **New tab**: Gradient, large clock, your own favorite tiles, search box of the chosen search engine and content blocker statistics. The gear icon shows and hides the areas.
+> - **Link target as a card**: When the mouse is over a link, a small rounded card at the bottom edge of the page shows where it leads, with the domain highlighted.
+> - **Profiles**: Settings → Profiles creates profiles with a name and color, opens, edits and deletes them. Deleted profiles go to the trash and can be restored.
+> - **Consistent font**: Menus, drop-down lists, dialogs, pop-ups and the browser's own pages all use the same size.
+> - **German interface**: Menus, dialogs, settings and all internal pages in German.
+> - **Modern dialogs**: Creating and using passkeys, the master password and the security key PIN appear in modern dialogs with a subtly colored symbol (violet key, amber lock, turquoise security key).
+> - **Update dialog**: "Nach Updates suchen" answers in a modern dialog with a subtly colored symbol: a green check mark when everything is up to date, a blue arrow with old and new version when an update is available, and a red notice with "Erneut versuchen" when the check failed.
+> - **New tab with logos and weather**: The favorites show the current logo of their website, loaded fresh from the website. At the bottom right, a weather card shows the current weather of the chosen city in °C with a colored symbol, high and low, feels-like temperature, wind and a refresh button; the data comes free of charge and without an account from Open-Meteo, only after a city was chosen. Like in Brave, the search engine can be chosen right in the search box by clicking its logo; the choice, the city and the hidden areas are remembered.
+> - **Ordered settings**: The categories follow a fixed order from General through Privacy, Passwords and Banking to Advanced and About; the settings open at General.
+> - **Time zone**: Under Settings → General → Region you can choose the time zone in which websites and the browser's pages show times. The default is Europe/Berlin, or the system time zone on request.
+> - **Tab groups**: Combine tabs into named, colored groups, collapse and expand them by clicking the group name, horizontally and vertically. Groups are saved with the session and restored after a restart.
+> - **Recently closed**: The ten most recently closed tabs and windows right in the History menu.
+> - **Import data**: On first start and in the settings, the browser imports bookmarks and history from Firefox, Chrome, Brave and Opera, also from Flatpak and Snap installations, and passwords from their CSV export file. For Firefox, Chrome, Brave and Opera the passwords also come over directly, without an export file: for Chrome, Brave and Opera the browser gets the key from the system keyring (via DPAPI on Windows), for Firefox from its key4.db; the passwords are stored encrypted right away. A Firefox with a primary password is detected; its passwords then come via the export file. The most recently used profile is imported.
+> - **Service workers**: Registered service workers run with `install`, `activate` and `waitUntil`, control the pages in their scope and answer their requests through `fetch` events. Cache Storage persists in the profile, for pages and service workers alike, with the body, status and headers of the responses; it can be deleted with the site data, and private windows and the banking window keep it in memory only. Registrations persist in the profile too: after a restart the worker controls the pages of its scope again and answers their requests. Page loads go through the worker as well, so a web app loads its pages offline from its cache, on reload and for links within the website; the browser takes a page's content only from a process that has shown nothing but that website, and only if the profile has a registration of that website for the address. As in other browsers they are on for all websites, but not in private windows, in the banking window, in third-party embedded frames or for websites with blocked cookies; they can be turned off under Settings → Advanced. Checked with twelve large websites, including YouTube, WhatsApp Web, Element, Excalidraw and Squoosh. Pages and workers exchange messages via `postMessage` and the Clients API. Changed caches are saved in batches, and caches over 16 MB stay in memory, so the browser stays smooth.
+> - **Bars like in Brave**: A home button next to reload, the bookmarks bar with favicons and folders visible by default, compact tabs with "+" right next to them. The start page of the home button can be set under General → Start (new tab or an address of your own), and the button can be hidden. When the protection and filter lists update, a progress bar and a status line per list show what happens. The settings are sorted into the groups Basics, Protection and System. The search engines show their colored logos, shipped with the browser instead of loaded at runtime.
+
+> [!NOTE]
+> **Reading and bookmarks**
+>
+> - **Reader view**: Articles in calm typography, with light, sepia and dark mode, seven font sizes and reading time. Open it via the icon in the address bar or <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd>. The page's scripts and styles are never taken over.
+> - **Reading list**: "Zur Leseliste" in reader view saves the article text in the profile, so it can be read later even without an internet connection. `about:readinglist` (History menu → Leseliste anzeigen) lists all articles with search, an unread/read filter and removal.
+> - **Modern bookmarks menu**: A searchable tree view with favicons and expandable folders instead of nested submenus.
+> - **Duplicate bookmarks**: Finds bookmarks that lead to the same page, shows before merging which stay and which are removed, and takes over missing titles. Folders can be moved by drag and drop in the bookmarks manager.
+> - **Back without waiting**: A back/forward cache keeps the three most recently left pages of a website frozen in memory for up to ten minutes. Going back or forward shows them instantly and exactly as they were left. Pages with frames, unload handlers, open connections or "no-store", as well as private windows, are left out.
+
+> [!NOTE]
+> **Project and updates**
+>
+> - **Report bugs on Codeberg**: The feedback menu opens a prefilled issue in this repository.
+> - **Own update check**: New versions are found through the release list of this repository. The list is signed, expires and cannot be rolled back to an older state; packages come with a checksum and signature, RPM packages additionally with a built-in GPG signature that rpm and dnf check themselves.
+
+### Security
+
+> [!IMPORTANT]
+> - **Sandbox escape fixed:** A document embedded through a sandbox without scripts could still run script via a `javascript:` link in a pop-up. Dumango Browser now respects the sandbox of the initiator.
+> - **`--disable-sandbox` only in developer builds:** Release builds can no longer be started without the process sandbox.
+> - Additional sandbox tests from the Web Platform Test suite.
+
+### Bug fixes
+
+> [!NOTE]
+> - The statistics on the new tab page stand uniformly in one row and no longer wrap.
+> - The statistics and weather tiles on the new tab page are the same size and aligned.
+> - The password import asks for the master password when the password store is locked instead of giving up.
+> - "Öffnen" for passwords and passkeys in the privacy settings opens the passwords again.
+> - The password list shows colored tiles per website, a search with the number of matches, and loads 25 entries at a time; the unlock field only appears when the passwords are locked.
+> - The "Als Phishing melden" dialog has the modern dialog design with a shield symbol and address chip.
+> - The connection status at the top of the site menu no longer wraps needlessly.
+> - Crash when restoring several tabs after a crash and with the update notice fixed (German umlauts in the text).
+> - Static position of fixed-position elements after moving an ancestor corrected.
+> - `Accept-Encoding` in the usual browser order, so no faulty server caches apply.
+> - `Cache.matchAll()` rejects promises correctly in a task.
+> - Bookmark import and export as HTML repaired.
+> - Faster closing of windows with many restored tabs.
+> - Crash when leaving full screen on pages with content from other websites fixed.
+> - The Orca 51 screen reader (Fedora 45) is fully supported: structural navigation and reading work again, including link texts in paragraphs.
+> - The ad blocker no longer hides responsive images (`<picture>`) by mistake.
+> - Ctrl+click in the bookmarks menu opens in a background tab; the bookmarks menu opens quickly even with large collections.
+
+All changes in detail are in the [CHANGELOG](CHANGELOG.md).
+
+## Architecture
+
+Dumango Browser uses Ladybird's [multi-process architecture](Documentation/ProcessArchitecture.md): a UI process, isolated WebContent processes per website, and separate processes for networking, image decoding, compositing and media. The core libraries come from Ladybird and SerenityOS:
+
+- **LibWeb** – web rendering engine
+- **LibJS** – JavaScript engine
+- **LibWasm** – WebAssembly
+- **LibCrypto / LibTLS** – cryptography and TLS
+- **LibHTTP** – HTTP/1.1 client
+- **LibGfx** – 2D graphics and image formats
+- **LibUnicode** – Unicode and localization
+- **LibMedia** – audio and video playback
+- **LibCore** – event loop and operating system abstraction
+- **LibIPC** – communication between the processes
+
+## Build and install
+
+Dumango Browser is built from source. The instructions below are for Fedora; packages for other distributions are listed in the [build instructions](Documentation/BuildInstructionsLadybird.md), where the build script is still called `Meta/ladybird.py`, which keeps working.
+
+### 1. Install the prerequisites
+
+```bash
+pkexec dnf install autoconf-archive automake ccache cmake curl git glslang libdrm-devel liberation-sans-fonts \
+    libglvnd-devel libtool nasm ncurses-devel ninja-build patchelf perl-FindBin perl-IPC-Cmd perl-lib \
+    perl-Time-Piece pulseaudio-libs-devel qt6-qtbase-devel qt6-qtpositioning-devel qt6-qttools-devel \
+    qt6-qtwayland-devel rpm-build tar unzip xcb-util-wm-devel zip zlib-ng-compat-static
+```
+
+A Rust toolchain is also required, most easily via [rustup](https://rustup.rs/):
+
+```bash
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+```
+
+### 2. Get the source and build
+
+```bash
+git clone https://codeberg.org/msdong/Dumango_Browser.git
+cd Dumango_Browser
+./Meta/dumango.py build
+```
+
+The first build downloads and builds all dependencies (vcpkg) and takes an hour or more depending on the machine. Later builds are much faster. To try it without installing, `./Meta/dumango.py run` starts the freshly built browser directly.
+
+### 3. Install as a package
+
+```bash
+./Meta/dumango.py package --install
+```
+
+This builds the package for your system (RPM or Debian) and installs it with `pkexec`, which asks for your password. The package is called `dumango-browser-<version>`, for example `dumango-browser-2026.48.82-1.fc45.x86_64.rpm`, and replaces an older `ladybird` package by itself. The version number (year, calendar week, running number) is the same on all platforms. Without `--install` the package ends up in `Build/packages` and can be installed like this:
+
+```bash
+pkexec rpm -Uvh --nosignature Build/packages/dumango-browser-*.rpm
+```
+
+A self-built package is not signed, hence `--nosignature`. Dumango Browser is then installed under `/opt/dumango-browser` and appears as **Dumango Browser** in the application menu; in a terminal it starts with `dumango-browser`.
+
+### Update
+
+```bash
+cd Dumango_Browser
+git pull
+./Meta/dumango.py package --install
+```
+
+Bookmarks, settings, passwords, passkeys, history and downloads are kept with every update: they live in the profile folder, which every version looks for in the same place, and a test makes sure of it.
+
+### Uninstall
+
+```bash
+pkexec rpm -e dumango-browser
+```
+
+This removes only the program. Your profile with all its data stays.
+
+## Contributing
+
+Bug reports and improvements are welcome:
+
+- **Report bugs:** [Issues on Codeberg](https://codeberg.org/msdong/Dumango_Browser/issues)
+- **Contribute code:** Pull requests on Codeberg
+
+Bugs that also affect the original belong to [Ladybird](https://github.com/LadybirdBrowser/ladybird) as well.
+
+## License and origin
+
+Dumango Browser is a fork of **Ladybird** and, like the original, is licensed under the [BSD-2-Clause license](LICENSE). All copyright notices of the Ladybird and SerenityOS developers are preserved. Many thanks to the Ladybird team for the great foundation.
+
+"Ladybird" is a name of the Ladybird Browser Initiative. Dumango Browser is an independent project and is not affiliated with the Ladybird Browser Initiative.

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="132" height="32" viewBox="0 0 132 32" role="img" aria-label="English">
+  <title>English</title>
+  <rect x="0.5" y="0.5" width="131" height="31" rx="15.5" fill="#f4f1fb" stroke="#d9d0f0"/>
+  <rect x="5" y="5" width="30" height="22" rx="11" fill="#7c4ddb"/>
+  <text x="20" y="20.5" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">EN</text>
+  <text x="80" y="21" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#3b2a66" text-anchor="middle">English</text>
+</svg>

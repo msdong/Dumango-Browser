@@ -1,4 +1,8 @@
 <p align="center">
+  <a href="README.en.md"><img src="Documentation/badges/english.svg" alt="English" height="32"></a>
+</p>
+
+<p align="center">
   <img src="Base/res/icons/dumango-logo.svg" alt="Dumango Browser Logo" width="160" height="160">
 </p>
 

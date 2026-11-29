@@ -5,6 +5,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### README in English
+- README.en.md describes the browser fully in English; a button at the top of each README switches between Deutsch
+  and English, drawn as a local SVG without any outside service. Both are kept up to date with every step.
+
 ### Locking hides the passwords a page showed
 - When the passwords lock, by the lock in the toolbar, the screen lock or the time running out, an open settings page
   hears of it at once: passwords it showed in plain text and an open edit form go, and the list shows the locked
