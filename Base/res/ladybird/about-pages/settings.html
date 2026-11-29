@@ -908,6 +908,12 @@
                 color: var(--error);
             }
 
+            /* NB: These set their own display, which would otherwise show them while hidden. */
+            .list-progress[hidden],
+            .ct-result[hidden] {
+                display: none;
+            }
+
             /* The progress of updating the protection lists: a bar, then a line for each list. */
             .list-progress {
                 position: relative;
@@ -1352,6 +1358,23 @@
                 border-bottom: none;
             }
 
+            .tab-group-label {
+                margin: 14px 10px 4px;
+                font-size: 11px;
+                font-weight: 600;
+                letter-spacing: 0.04em;
+                text-transform: uppercase;
+                color: var(--muted);
+            }
+
+            .tab-group-label:first-of-type {
+                margin-top: 4px;
+            }
+
+            body.searching .tab-group-label {
+                display: none;
+            }
+
             .tab-button {
                 height: 30px;
                 padding: 0 10px;
@@ -1646,6 +1669,10 @@
                     overflow-x: auto;
                 }
 
+                .tab-group-label {
+                    display: none;
+                }
+
                 .settings-content {
                     padding: 20px;
                 }
@@ -1669,26 +1696,29 @@
                 <input id="settings-search" type="search" placeholder="Einstellungen durchsuchen" spellcheck="false" />
             </label>
             <div class="tab-bar" role="tablist" aria-label="Einstellungskategorien">
-                <!-- The categories run from everyday settings to the special ones. -->
+                <!-- The categories run from everyday settings over protection to the special ones, in three groups. -->
+                <p class="tab-group-label" aria-hidden="true">Grundlagen</p>
                 <button id="tab-button-browsing" class="tab-button active" data-tab="browsing" role="tab">Allgemein</button>
                 <button id="tab-button-appearance" class="tab-button" data-tab="appearance" role="tab">
                     Darstellung
                 </button>
                 <button id="tab-button-search" class="tab-button" data-tab="search" role="tab">Suche</button>
                 <button id="tab-button-memory" class="tab-button" data-tab="memory" role="tab">Tabs und Speicher</button>
+                <p class="tab-group-label" aria-hidden="true">Schutz</p>
                 <button id="tab-button-privacy" class="tab-button" data-tab="privacy" role="tab">
                     Datenschutz und Sicherheit
+                </button>
+                <button id="tab-button-blocking" class="tab-button" data-tab="blocking" role="tab">
+                    Inhaltsblockierung
+                </button>
+                <button id="tab-button-permissions" class="tab-button" data-tab="permissions" role="tab">
+                    Website-Berechtigungen
                 </button>
                 <button id="tab-button-passwords" class="tab-button" data-tab="passwords" role="tab">
                     Passwörter und Passkeys
                 </button>
                 <button id="tab-button-banking" class="tab-button" data-tab="banking" role="tab" hidden>Banking</button>
-                <button id="tab-button-permissions" class="tab-button" data-tab="permissions" role="tab">
-                    Website-Berechtigungen
-                </button>
-                <button id="tab-button-blocking" class="tab-button" data-tab="blocking" role="tab">
-                    Inhaltsblockierung
-                </button>
+                <p class="tab-group-label" aria-hidden="true">System</p>
                 <button id="tab-button-profiles" class="tab-button" data-tab="profiles" role="tab">Profile</button>
                 <button id="tab-button-advanced" class="tab-button" data-tab="advanced" role="tab">Erweitert</button>
                 <button id="tab-button-feedback" class="tab-button" data-tab="feedback" role="tab">Über und Feedback</button>
@@ -2029,38 +2059,6 @@
             </div>
 
             <div class="tab-panel" id="tab-privacy" data-title="Datenschutz und Sicherheit">
-                <h3 class="card-title">Browserdaten</h3>
-                <div class="card">
-                    <div class="card-body">
-                        <p id="browsing-data-total-size" class="card-group"></p>
-                        <div class="card-group inline-container control-row">
-                            <label for="browsing-data-settings">Browserdaten löschen</label>
-                            <button id="browsing-data-settings" class="secondary-button">Löschen…</button>
-                        </div>
-                        <div class="card-group inline-container control-row">
-                            <label for="site-data-settings">
-                                Website-Daten verwalten
-                                <p class="description">Cookies und gespeicherte Daten einzelner Websites ansehen und löschen</p>
-                            </label>
-                            <button id="site-data-settings" class="secondary-button">Verwalten…</button>
-                        </div>
-                        <div class="card-group inline-container control-row">
-                            <label for="import-settings">
-                                Daten übernehmen
-                                <p class="description">Lesezeichen, Verlauf und Passwörter aus Firefox, Chrome, Brave oder Opera</p>
-                            </label>
-                            <button id="import-settings" class="secondary-button">Übernehmen…</button>
-                        </div>
-                        <div class="card-group inline-container control-row">
-                            <label for="passwords-settings">
-                                Passwörter und Passkeys
-                                <p class="description">Gespeicherte Anmeldungen und Passkeys ansehen, bearbeiten und löschen</p>
-                            </label>
-                            <button id="passwords-settings" class="secondary-button">Öffnen</button>
-                        </div>
-                    </div>
-                </div>
-
                 <h3 class="card-title">Schutz vor Phishing und Schadsoftware</h3>
                 <div class="card">
                     <div class="card-body">
@@ -2172,6 +2170,38 @@
                                 </p>
                             </label>
                             <input id="banking-window-hint-toggle" type="checkbox" switch />
+                        </div>
+                    </div>
+                </div>
+
+                <h3 class="card-title">Browserdaten</h3>
+                <div class="card">
+                    <div class="card-body">
+                        <p id="browsing-data-total-size" class="card-group"></p>
+                        <div class="card-group inline-container control-row">
+                            <label for="browsing-data-settings">Browserdaten löschen</label>
+                            <button id="browsing-data-settings" class="secondary-button">Löschen…</button>
+                        </div>
+                        <div class="card-group inline-container control-row">
+                            <label for="site-data-settings">
+                                Website-Daten verwalten
+                                <p class="description">Cookies und gespeicherte Daten einzelner Websites ansehen und löschen</p>
+                            </label>
+                            <button id="site-data-settings" class="secondary-button">Verwalten…</button>
+                        </div>
+                        <div class="card-group inline-container control-row">
+                            <label for="import-settings">
+                                Daten übernehmen
+                                <p class="description">Lesezeichen, Verlauf und Passwörter aus Firefox, Chrome, Brave oder Opera</p>
+                            </label>
+                            <button id="import-settings" class="secondary-button">Übernehmen…</button>
+                        </div>
+                        <div class="card-group inline-container control-row">
+                            <label for="passwords-settings">
+                                Passwörter und Passkeys
+                                <p class="description">Gespeicherte Anmeldungen und Passkeys ansehen, bearbeiten und löschen</p>
+                            </label>
+                            <button id="passwords-settings" class="secondary-button">Öffnen</button>
                         </div>
                     </div>
                 </div>

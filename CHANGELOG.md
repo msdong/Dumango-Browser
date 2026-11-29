@@ -5,6 +5,14 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Settings sorted
+- The categories of the settings stand in three groups with soft headings: Grundlagen (Allgemein, Darstellung,
+  Suche, Tabs und Speicher), Schutz (Datenschutz und Sicherheit, Inhaltsblockierung, Website-Berechtigungen,
+  Passwörter und Passkeys, Banking) and System (Profile, Erweitert, Über und Feedback). Datenschutz und Sicherheit
+  begins with the protection from phishing and the settings for websites, then the browsing data.
+- The progress of the protection lists and the answer to fetching the log list no longer show as empty bars while
+  they are hidden. Version 2026.48.74.
+
 ### A home page of your own, and progress while the protection lists load
 - Allgemein, Start: the home button can be hidden, and opens the new tab page or an address of your own, which the
   settings check as it is typed; one without its scheme gets https.
@@ -551,7 +559,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.73-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.74-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.
