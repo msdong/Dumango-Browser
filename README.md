@@ -67,6 +67,7 @@ Die Funktionen sind nach Bereichen gruppiert, jeder Bereich hat seine eigene dez
 > - **Deutsche Oberfläche**: Menüs, Dialoge, Einstellungen und alle internen Seiten auf Deutsch.
 > - **Moderne Dialoge**: Passkey erstellen und verwenden, Master-Passwort und PIN des Sicherheitsschlüssels erscheinen in modernen Dialogen mit dezent farbigem Symbol (violetter Schlüssel, bernsteinfarbenes Schloss, türkiser Sicherheitsschlüssel).
 > - **Update-Dialog**: „Nach Updates suchen“ antwortet in einem modernen Dialog mit eigener Titelleiste, in deren Mitte das Logo direkt vor dem Namen Dumango Browser steht, und mit dezent farbigem Symbol: grüner Haken, wenn alles aktuell ist, blauer Pfeil mit alter und neuer Version, wenn ein Update bereitsteht, und ein roter Hinweis mit „Erneut versuchen“, wenn die Suche fehlschlug.
+> - **Downloads**: Die Seite about:downloads listet die Downloads nach Heute, Gestern und Älter, mit Suche, einer Karte je Datei mit dezent farbigem Dateityp, Größe, Quelle, Zeit und Fortschrittsbalken. Öffnen, Im Ordner anzeigen, Pausieren, Fortsetzen, Abbrechen und Erneut herunterladen liegen als Symbole an der Karte, Adresse kopieren und Entfernen im ⋮-Menü; „Liste leeren“ räumt die abgeschlossenen Einträge weg, die Dateien bleiben.
 > - **Neuer Tab mit Logos und Wetter**: Die Favoriten zeigen das aktuelle Logo ihrer Website, frisch von der Website geladen. Unten rechts zeigt eine Wetterkarte das aktuelle Wetter der gewählten Stadt in °C mit farbigem Symbol, Höchst- und Tiefstwert, gefühlter Temperatur, Wind und Aktualisieren-Knopf; die Daten kommen kostenlos und ohne Konto von Open-Meteo, erst nachdem eine Stadt gewählt wurde. Wie bei Brave lässt sich die Suchmaschine direkt im Suchfeld per Klick auf ihr Logo wählen; die Auswahl, die Stadt und die ausgeblendeten Bereiche bleiben gespeichert.
 > - **Geordnete Einstellungen**: Die Kategorien folgen einer festen Reihenfolge von Allgemein über Datenschutz, Passwörter und Banking bis Erweitert und Über; die Einstellungen öffnen bei Allgemein.
 > - **Zeitzone**: Unter Einstellungen → Allgemein → Region lässt sich die Zeitzone wählen, in der Websites und die Seiten des Browsers Uhrzeiten anzeigen. Standard ist Europa/Berlin, auf Wunsch die Zeitzone des Systems.
@@ -176,7 +177,7 @@ Browser direkt.
 ```
 
 Das baut das Paket für dein System (RPM oder Debian) und installiert es mit `pkexec`, das nach deinem Passwort fragt.
-Das Paket heißt `dumango-browser-<Version>`, zum Beispiel `dumango-browser-2026.48.89-1.fc45.x86_64.rpm`, und ersetzt
+Das Paket heißt `dumango-browser-<Version>`, zum Beispiel `dumango-browser-2026.48.90-1.fc45.x86_64.rpm`, und ersetzt
 ein älteres `ladybird`-Paket von selbst. Die Versionsnummer (Jahr, Kalenderwoche, laufende Nummer) ist auf allen
 Plattformen dieselbe. Ohne `--install` liegt das Paket danach in `Build/packages` und lässt sich so installieren:
 

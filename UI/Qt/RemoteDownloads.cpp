@@ -143,6 +143,16 @@ void RemoteDownloads::show_in_folder(u64 id)
     open_path(download->destination.dirname(), "Heruntergeladene Datei kann nicht angezeigt werden: Der Pfad ist hier nicht darstellbar"sv);
 }
 
+void RemoteDownloads::remove_download(u64 id)
+{
+    HubConnection::the().async_remove_download(id);
+}
+
+void RemoteDownloads::retry_download(u64 id)
+{
+    HubConnection::the().async_retry_download(id);
+}
+
 void RemoteDownloads::prune_inactive_downloads(WebView::IsPrivate is_private)
 {
     HubConnection::the().async_prune_inactive_downloads(is_private);

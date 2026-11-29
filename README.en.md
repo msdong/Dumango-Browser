@@ -67,6 +67,7 @@ The features are grouped by area, each area with its own subtle color.
 > - **German interface**: Menus, dialogs, settings and all internal pages in German.
 > - **Modern dialogs**: Creating and using passkeys, the master password and the security key PIN appear in modern dialogs with a subtly colored symbol (violet key, amber lock, turquoise security key).
 > - **Update dialog**: "Nach Updates suchen" answers in a modern dialog with its own title bar, which shows the logo right before the name Dumango Browser in its middle, and with a subtly colored symbol: a green check mark when everything is up to date, a blue arrow with old and new version when an update is available, and a red notice with "Erneut versuchen" when the check failed.
+> - **Downloads**: The about:downloads page lists downloads by today, yesterday and older, with a search and one card per file showing a subtly colored file type, size, source, time and progress bar. Open, show in folder, pause, resume, cancel and download again sit as icons on the card, copying the address and removing in the ⋮ menu; "Liste leeren" clears the finished entries, and the files stay.
 > - **New tab with logos and weather**: The favorites show the current logo of their website, loaded fresh from the website. At the bottom right, a weather card shows the current weather of the chosen city in °C with a colored symbol, high and low, feels-like temperature, wind and a refresh button; the data comes free of charge and without an account from Open-Meteo, only after a city was chosen. Like in Brave, the search engine can be chosen right in the search box by clicking its logo; the choice, the city and the hidden areas are remembered.
 > - **Ordered settings**: The categories follow a fixed order from General through Privacy, Passwords and Banking to Advanced and About; the settings open at General.
 > - **Time zone**: Under Settings → General → Region you can choose the time zone in which websites and the browser's pages show times. The default is Europe/Berlin, or the system time zone on request.
@@ -172,7 +173,7 @@ The first build downloads and builds all dependencies (vcpkg) and takes an hour 
 ./Meta/dumango.py package --install
 ```
 
-This builds the package for your system (RPM or Debian) and installs it with `pkexec`, which asks for your password. The package is called `dumango-browser-<version>`, for example `dumango-browser-2026.48.89-1.fc45.x86_64.rpm`, and replaces an older `ladybird` package by itself. The version number (year, calendar week, running number) is the same on all platforms. Without `--install` the package ends up in `Build/packages` and can be installed like this:
+This builds the package for your system (RPM or Debian) and installs it with `pkexec`, which asks for your password. The package is called `dumango-browser-<version>`, for example `dumango-browser-2026.48.90-1.fc45.x86_64.rpm`, and replaces an older `ladybird` package by itself. The version number (year, calendar week, running number) is the same on all platforms. Without `--install` the package ends up in `Build/packages` and can be installed like this:
 
 ```bash
 pkexec rpm -Uvh --nosignature Build/packages/dumango-browser-*.rpm

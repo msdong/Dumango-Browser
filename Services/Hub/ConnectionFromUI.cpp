@@ -270,6 +270,16 @@ void ConnectionFromUI::prune_inactive_downloads(WebView::IsPrivate is_private)
     (void)Application::the().file_downloader().prune_inactive_downloads(is_private);
 }
 
+void ConnectionFromUI::remove_download(u64 id)
+{
+    Application::the().file_downloader().remove_inactive_download(id);
+}
+
+void ConnectionFromUI::retry_download(u64 id)
+{
+    Application::the().file_downloader().retry_download(id);
+}
+
 void ConnectionFromUI::pause_active_downloads()
 {
     Application::the().file_downloader().pause_active_downloads();

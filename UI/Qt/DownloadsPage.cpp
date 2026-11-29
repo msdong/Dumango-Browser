@@ -63,6 +63,7 @@ static JsonObject serialize_download(FileDownloader::Download const& download)
         segments.must_append(move(serialized_segment));
     }
     serialized.set("segments"sv, move(segments));
+    serialized.set("createdTime"sv, download.created_time.milliseconds_since_epoch());
 
     return serialized;
 }
@@ -96,6 +97,10 @@ void DownloadsPage::received_message(String const& name, JsonValue const& data)
         open_download(data);
     else if (name == "showDownloadInFolder"sv)
         show_download_in_folder(data);
+    else if (name == "removeDownload"sv)
+        remove_download(data);
+    else if (name == "retryDownload"sv)
+        retry_download(data);
 }
 
 void DownloadsPage::download_added(FileDownloader::Download const& download)
@@ -206,6 +211,27 @@ void DownloadsPage::show_download_in_folder(JsonValue const& data)
     if (!consume_user_activation())
         return;
     RemoteDownloads::the().show_in_folder(download->id);
+}
+
+void DownloadsPage::remove_download(JsonValue const& data)
+{
+    auto download = download_from_message(data, m_is_private);
+    if (!download.has_value() || FileDownloader::status_is_active(download->status))
+        return;
+    RemoteDownloads::the().remove_download(download->id);
+}
+
+// Downloading again fetches from the network, so only the user's own click in the page does it.
+void DownloadsPage::retry_download(JsonValue const& data)
+{
+    auto download = download_from_message(data, m_is_private);
+    if (!download.has_value())
+        return;
+    if (download->status != FileDownloader::DownloadStatus::Failed && download->status != FileDownloader::DownloadStatus::Canceled)
+        return;
+    if (!consume_user_activation())
+        return;
+    RemoteDownloads::the().retry_download(download->id);
 }
 
 }

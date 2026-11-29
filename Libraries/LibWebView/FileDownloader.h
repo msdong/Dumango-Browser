@@ -107,6 +107,10 @@ public:
     void pause_active_downloads();
     void fail_download(u64 id, String);
     Vector<u64> prune_inactive_downloads(IsPrivate);
+    // Takes one finished, failed or canceled download off the list, leaving its file where it is.
+    void remove_inactive_download(u64 id);
+    // Downloads the address of a failed or canceled download again, as a new download.
+    void retry_download(u64 id);
     Vector<u64> remove_inactive_downloads_created_since(UnixDateTime, Optional<IsPrivate> = {});
 
     ReadonlySpan<Download> downloads() const { return m_downloads.span(); }

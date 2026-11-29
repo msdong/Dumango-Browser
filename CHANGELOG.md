@@ -5,6 +5,16 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### A modern downloads page
+- about:downloads groups the downloads under Heute, Gestern and Älter, newest first, with a search over names and
+  addresses. Each download is a card with a file type symbol tinted by kind (document, image, video, audio, archive,
+  program), its name, size, source site, time or date, status and a progress bar, which shows the parts of a download
+  over several connections as well.
+- The actions are quiet icons on the card: open and show in folder, pause, resume and cancel, or download again after
+  a failure or cancellation. A ⋮ menu copies the address and removes a finished entry from the list, leaving its file.
+  "Liste leeren" clears the finished entries, and an empty list shows a symbol. The download history in the profile
+  stays as it was across updates. Version 2026.48.90.
+
 ### Hints toward a master password
 - When the passwords' key lies in a file only, the password settings warn that whoever gets at that file, through a
   backup or malware, can read the passwords, with a button to the master password.

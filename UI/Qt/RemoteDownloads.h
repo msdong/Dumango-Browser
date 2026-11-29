@@ -39,6 +39,8 @@ public:
     void open(u64 id);
     void show_in_folder(u64 id);
     void prune_inactive_downloads(WebView::IsPrivate);
+    void remove_download(u64 id);
+    void retry_download(u64 id);
     void pause_active_downloads();
     void cancel_unresumable_downloads();
 
