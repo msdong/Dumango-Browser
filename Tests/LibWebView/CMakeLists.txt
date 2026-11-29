@@ -87,6 +87,8 @@ endif()
 ladybird_test_suite(LibWebView)
 # TestHelperProcessPaths looks for these where the browser would.
 add_dependencies(TestLibWebView Compositor ImageDecoder RequestServer SystemProbe WebContent)
+# NB: The build rewrites the paths in __FILE__, so the signed log list the test checks is found by this one.
+target_compile_definitions(TestLibWebView PRIVATE CERTIFICATE_TRANSPARENCY_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/CertificateTransparency")
 
 set(TEST_SOURCES
     TestAccessibilityTreeManager.cpp
@@ -128,6 +130,7 @@ set(TEST_SOURCES
     TestStartupSettings.cpp
     TestStorageAreaRegistry.cpp
     TestBankingSites.cpp
+    TestCertificateTransparency.cpp
     TestStorageJar.cpp
     TestTabIndicators.cpp
     TestTabPerformanceStats.cpp

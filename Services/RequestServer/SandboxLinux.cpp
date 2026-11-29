@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/LexicalPath.h>
 #include <AK/AllOf.h>
 #include <AK/CharacterTypes.h>
 #include <AK/String.h>
@@ -122,8 +123,9 @@ ErrorOr<void> apply_sandbox(StringView, Vector<ByteString> const& certificates, 
 
     for (auto const& certificate : certificates)
         TRY(Sandbox::add_path_if_exists(paths, certificate, Sandbox::PathRule::Access::ReadOnly));
+    // NB: A newer list replaces the file, so its directory is what may be read.
     if (!certificate_transparency_log_list.is_empty())
-        TRY(Sandbox::add_path_if_exists(paths, certificate_transparency_log_list, Sandbox::PathRule::Access::ReadOnly));
+        TRY(Sandbox::add_path_if_exists(paths, LexicalPath::dirname(certificate_transparency_log_list), Sandbox::PathRule::Access::ReadOnly));
 
     if (g_resource_substitution_map) {
         TRY(g_resource_substitution_map->for_each_substitution([&](auto const& substitution) -> ErrorOr<void> {

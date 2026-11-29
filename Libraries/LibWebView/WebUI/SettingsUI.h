@@ -104,6 +104,7 @@ private:
     void load_passwords();
     void load_import_sources();
     void load_site_settings(JsonValue const&);
+    void send_certificate_transparency_status();
     void set_site_setting(JsonValue const&);
     void reset_site_settings(JsonValue const&);
     void load_banking_sites();

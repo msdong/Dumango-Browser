@@ -148,6 +148,7 @@ public:
     PasswordPromptAnswer password_prompt_answer_for_testing() const { return m_password_prompt_answer_for_testing; }
     void set_password_prompt_answer_for_testing(PasswordPromptAnswer answer) { m_password_prompt_answer_for_testing = move(answer); }
     static Profile const& profile() { return *the().m_profile; }
+    bool has_profile() const { return m_profile.has_value(); }
     static LocalFileGrantPolicy const& local_file_grant_policy() { return the().m_local_file_grant_policy; }
     BrowserProcess& browser_process() { return *m_browser_process; }
     bool should_exit_after_profile_coordination() const { return m_should_exit_after_profile_coordination; }
@@ -741,6 +742,7 @@ private:
     Optional<URL::URL> m_safe_browsing_redirect_url;
     u8 m_safe_browsing_redirect_count { 0 };
     RefPtr<Core::Timer> m_safe_browsing_update_timer;
+    RefPtr<Core::Timer> m_certificate_transparency_update_timer;
 
     struct GoogleSafeBrowsingFullHash {
         ByteBuffer hash;

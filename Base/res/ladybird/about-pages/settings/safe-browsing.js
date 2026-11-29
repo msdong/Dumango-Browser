@@ -107,3 +107,27 @@ for (const link of document.querySelectorAll("a.external-link")) {
         ladybird.sendMessage("openLinkInNewTab", link.href);
     });
 }
+
+// The Certificate Transparency check: whether it runs, and the date of its log list, which comes from Google daily.
+const certificateTransparencyStatus = document.querySelector("#certificate-transparency-status");
+const certificateTransparencyUpdate = document.querySelector("#certificate-transparency-update");
+const certificateTransparencyDate = new Intl.DateTimeFormat("de-DE", { dateStyle: "medium" });
+
+certificateTransparencyUpdate.addEventListener("click", () => {
+    certificateTransparencyUpdate.disabled = true;
+    certificateTransparencyStatus.textContent = "Die Log-Liste wird bei Google abgerufen…";
+    ladybird.sendMessage("updateCertificateTransparency");
+});
+
+document.addEventListener("WebUILoaded", () => ladybird.sendMessage("loadCertificateTransparency"));
+document.addEventListener("WebUIMessage", event => {
+    if (event.detail.name !== "certificateTransparency")
+        return;
+    const { current, date } = event.detail.data;
+    certificateTransparencyUpdate.disabled = false;
+    const day = date ? certificateTransparencyDate.format(new Date(date)) : null;
+    certificateTransparencyStatus.classList.toggle("warning-text", !current);
+    certificateTransparencyStatus.textContent = current
+        ? `Aktiv: Zertifikate öffentlicher Websites müssen in mindestens zwei bekannten Logs stehen. Log-Liste vom ${day}, sie wird täglich mit Googles Signatur aktualisiert.`
+        : `Pausiert: Die Log-Liste${day ? ` vom ${day}` : ""} ist älter als 70 Tage. Der Browser lädt eine neue; bis dahin werden Zertifikate nicht gegen die Logs geprüft.`;
+});

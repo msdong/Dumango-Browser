@@ -884,6 +884,10 @@
                 margin: 0 auto 6px;
             }
 
+            #certificate-transparency-status.warning-text {
+                color: var(--error);
+            }
+
             #passwords-search {
                 width: 100%;
                 box-sizing: border-box;
@@ -1906,6 +1910,13 @@
                                 <p class="description" id="safe-browsing-status"></p>
                             </label>
                             <button id="safe-browsing-update" class="secondary-button">Jetzt aktualisieren</button>
+                        </div>
+                        <div class="card-group inline-container control-row">
+                            <label for="certificate-transparency-update">
+                                Certificate Transparency
+                                <p class="description" id="certificate-transparency-status"></p>
+                            </label>
+                            <button id="certificate-transparency-update" class="secondary-button">Jetzt aktualisieren</button>
                         </div>
                         <div class="card-group inline-container control-row">
                             <label for="google-safe-browsing-key">

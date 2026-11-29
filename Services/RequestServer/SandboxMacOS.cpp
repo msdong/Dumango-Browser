@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/LexicalPath.h>
 #include <AK/String.h>
 #include <LibCore/System.h>
 #include <LibSandbox/Sandbox.h>
@@ -36,7 +37,7 @@ ErrorOr<void> apply_sandbox(StringView mach_server_name, Vector<ByteString> cons
     for (auto const& certificate : certificates)
         TRY(Sandbox::add_seatbelt_path_if_exists(paths, certificate, Sandbox::SeatbeltPath::Access::ReadOnly));
     if (!certificate_transparency_log_list.is_empty())
-        TRY(Sandbox::add_seatbelt_path_if_exists(paths, certificate_transparency_log_list, Sandbox::SeatbeltPath::Access::ReadOnly));
+        TRY(Sandbox::add_seatbelt_path_if_exists(paths, LexicalPath::dirname(certificate_transparency_log_list), Sandbox::SeatbeltPath::Access::ReadOnly));
 
     if (g_resource_substitution_map) {
         TRY(g_resource_substitution_map->for_each_substitution([&](auto const& substitution) -> ErrorOr<void> {

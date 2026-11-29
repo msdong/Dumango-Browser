@@ -27,6 +27,7 @@
 #include <LibWebView/SearchEngine.h>
 #include <LibWebView/WebContentClient.h>
 #include <LibWebView/NewTabServices.h>
+#include <LibWebView/CertificateTransparency.h>
 #include <LibWebView/WebUI/SettingsUI.h>
 
 namespace WebView {
@@ -429,6 +430,16 @@ void SettingsUI::register_interfaces()
         if (data.is_string())
             Application::the().forget_reported_phishing_host(data.as_string());
         load_safe_browsing();
+    });
+    register_interface("loadCertificateTransparency"sv, [this](auto const&) {
+        send_certificate_transparency_status();
+    });
+    register_interface("updateCertificateTransparency"sv, [this](auto const&) {
+        if (!Application::the().has_profile())
+            return;
+        CertificateTransparency::update(Application::profile().paths().data, CertificateTransparency::Force::Yes, [self = NonnullRefPtr { *this }] {
+            self->send_certificate_transparency_status();
+        });
     });
     register_interface("loadSiteSettings"sv, [this](auto const& data) {
         load_site_settings(data);
@@ -1822,6 +1833,19 @@ void SettingsUI::report_content_blocker_result(String operation, String message)
 void SettingsUI::set_dns_settings(JsonValue const& dns_settings)
 {
     Application::settings().set_dns_settings(Settings::parse_dns_settings(dns_settings));
+}
+
+
+// Whether the Certificate Transparency check runs, with the date of its log list.
+void SettingsUI::send_certificate_transparency_status()
+{
+    auto data_directory = Application::the().has_profile() ? Application::profile().paths().data : ByteString {};
+    auto log_list = CertificateTransparency::newest_log_list(data_directory);
+    JsonObject status;
+    status.set("current"sv, log_list.has_value() && CertificateTransparency::is_current(*log_list));
+    if (log_list.has_value())
+        status.set("date"sv, log_list->date.seconds_since_epoch() * 1000);
+    async_send_message("certificateTransparency"sv, move(status));
 }
 
 }

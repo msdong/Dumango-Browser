@@ -20,6 +20,7 @@
 #include <LibWebView/CompositorClient.h>
 #include <LibWebView/FontService.h>
 #include <LibWebView/FontServiceHost.h>
+#include <LibWebView/CertificateTransparency.h>
 #include <LibWebView/HelperProcess.h>
 #include <LibWebView/ImageDecoderControlClient.h>
 #include <LibWebView/RequestServerManager.h>
@@ -612,25 +613,16 @@ void apply_dns_settings(Requests::RequestControlClient& client)
         });
 }
 
-// The Certificate Transparency log list, while it is recent enough to know the logs certificates appear in now. As in
-// Chrome, an older list checks nothing, rather than refusing certificates from logs it does not know.
+// The Certificate Transparency log list, while it is recent enough to know the logs certificates appear in now. With
+// an older one, the settings say so and the browser fetches a new one.
 static Optional<ByteString> current_certificate_transparency_log_list()
 {
-    static auto const path = []() -> Optional<ByteString> {
-        auto resource = Core::Resource::load_from_uri("resource://ladybird/CTLogList.cnf"sv);
-        if (resource.is_error())
-            return {};
-        StringView text { resource.value()->data() };
-        auto first_line = text.substring_view(0, text.find('\n').value_or(text.length()));
-        constexpr auto prefix = "# log_list_timestamp: "sv;
-        if (!first_line.starts_with(prefix))
-            return {};
-        auto timestamp = UnixDateTime::parse("%Y-%m-%dT%H:%M:%SZ"sv, first_line.substring_view(prefix.length()), true);
-        if (!timestamp.has_value() || UnixDateTime::now() - *timestamp > AK::Duration::from_seconds(70 * 24 * 60 * 60))
-            return {};
-        return resource.value()->filesystem_path().to_byte_string();
-    }();
-    return path;
+    auto& application = Application::the();
+    auto data_directory = application.has_profile() ? application.profile().paths().data : ByteString {};
+    auto log_list = CertificateTransparency::newest_log_list(data_directory);
+    if (!log_list.has_value() || !CertificateTransparency::is_current(*log_list))
+        return {};
+    return log_list->path;
 }
 
 ErrorOr<NonnullRefPtr<Requests::RequestControlClient>> launch_request_server_process(ByteString const& cache_path, Optional<Utf16String> const& site, IsPrivate is_private, HTTPDiskCacheMode http_disk_cache_mode)

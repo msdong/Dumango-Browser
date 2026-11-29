@@ -5,6 +5,15 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### The Certificate Transparency log list updates itself
+- The browser fetches the log list Chrome uses from Google (log_list.json with log_list.sig) in the background, at
+  most once a day, checks Google's signature against the key built into the browser, and keeps the newest valid list
+  in the profile, written in one step. A list that does not carry Google's signature is refused, and the last valid
+  one stays. The bundled list is refreshed with every release.
+- Datenschutz und Sicherheit shows whether the check runs and the date of its list, with a button to fetch it now.
+  Should the list ever be older than 70 days, the page says the check is paused while a new list is fetched, instead
+  of turning it off silently. Version 2026.48.71.
+
 ### How long the passwords stay unlocked
 - The dialog that unlocks the passwords with the master password asks how long they stay unlocked after their last
   use: 1 minute, 15 minutes (the default), 1 hour, 4 hours or until the browser closes. The choice is remembered, and
@@ -525,7 +534,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.70-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.71-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.
