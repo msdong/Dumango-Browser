@@ -3951,6 +3951,12 @@ void ConnectionFromClient::fill_login(Web::PageId page_id, String username, Stri
         page->page().fill_login(username, password);
 }
 
+void ConnectionFromClient::fill_address(Web::PageId page_id, Vector<String> kinds, Vector<String> values)
+{
+    if (auto page = this->page(page_id); page.has_value())
+        page->page().fill_address(kinds, values);
+}
+
 void ConnectionFromClient::select_dropdown_closed(Web::PageId page_id, Optional<u32> selected_item_id)
 {
     if (auto page = this->page(page_id); page.has_value())

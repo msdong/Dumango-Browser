@@ -51,6 +51,7 @@
 #include <LibWebCommon/Loader/UserAgent.h>
 #include <LibWebCommon/Page/InputEvent.h>
 #include <LibWebCommon/WebDriver/TimeoutsConfiguration.h>
+#include <LibWebView/AddressStore.h>
 #include <LibWebView/Application.h>
 #include <LibWebView/SystemAuthentication.h>
 #include <LibWebView/CertificateTransparency.h>
@@ -764,6 +765,7 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
         warnln("Unable to open the password store: {}", password_store.error());
         m_password_store = make<PasswordStore>(MUST(PasswordStore::create({})));
     }
+    m_address_store = make<AddressStore>(profile().paths().data);
     // A browser that crashed left a report that was recovered before the settings were read.
     if (m_settings->crash_report_sending() == CrashReportSending::NeverSend)
         CrashReportOutbox::the().discard_all();

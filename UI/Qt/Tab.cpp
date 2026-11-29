@@ -2289,6 +2289,29 @@ void Tab::show_password_prompt(WebView::PasswordPromptRequest const& request, We
         return;
     }
 
+    if (request.kind == WebView::PasswordPromptKind::ChooseAddress) {
+        auto* menu = new QMenu(this->window());
+        menu->setAttribute(Qt::WA_DeleteOnClose);
+        menu->setAccessibleName(QStringLiteral("Gespeicherte Adressen"));
+        auto* heading = menu->addAction(QStringLiteral("Adresse einsetzen"));
+        heading->setEnabled(false);
+        for (size_t i = 0; i < request.accounts.size(); ++i) {
+            auto* action = menu->addAction(qstring_from_ak_string(request.accounts[i]));
+            QObject::connect(action, &QAction::triggered, menu, [answer, i] { answer->send({ static_cast<u32>(i), {} }); });
+        }
+        menu->addSeparator();
+        auto* manage = menu->addAction(QStringLiteral("Adressen verwalten…"));
+        QObject::connect(manage, &QAction::triggered, this, [this] {
+            m_window->new_tab_from_url(URL::Parser::basic_parse("about:settings#passwords"sv).release_value(), Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
+        });
+        QObject::connect(menu, &QMenu::aboutToHide, menu, [answer] {
+            // NB: The chosen action is triggered after the menu hides, so a choice is not answered as a dismissal.
+            QTimer::singleShot(0, [answer] { answer->send({}); });
+        });
+        menu->popup(view().map_point_to_global_position(request.position));
+        return;
+    }
+
     if (request.kind == WebView::PasswordPromptKind::Choose) {
         auto* menu = new QMenu(this->window());
         menu->setAttribute(Qt::WA_DeleteOnClose);

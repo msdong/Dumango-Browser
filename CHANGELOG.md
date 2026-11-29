@@ -5,6 +5,15 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Addresses filled in automatically
+- Under Passwords and passkeys, a new card "Adressen" keeps addresses: name, company, street, postal code, city,
+  country, e-mail and phone. They are sealed with the passwords' key and readable only while the passwords are
+  unlocked.
+- In a form that asks for at least two parts of an address, focusing one of its fields offers the saved addresses.
+  Picking one fills the empty fields; what the user typed stays. Fields are recognised by their autocomplete values
+  and by German and English names such as Vorname, PLZ, Ort, street or zip. Sign-in forms get no address.
+- While the passwords are locked, the offer unlocks them first.
+
 ### DNS over HTTPS
 - Under Network, the DNS provider can now be Cloudflare, Quad9 or Mullvad, encrypted over HTTPS, so the names of the
   sites visited stay private on the way. Under "Eigener DNS-Server" any server works with type HTTPS and its path.

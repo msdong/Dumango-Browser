@@ -107,6 +107,7 @@ public:
     static ReadingList& reading_list() { return *the().m_reading_list; }
     static PasskeyStore& passkey_store() { return *the().m_passkey_store; }
     static PasswordStore& password_store() { return *the().m_password_store; }
+    static AddressStore& address_store() { return *the().m_address_store; }
 
     // The master password seals the keys of the passkeys and passwords where the user set one. Until it is entered,
     // they are locked.
@@ -764,6 +765,7 @@ private:
     bool m_banking_profile_for_testing { false };
     OwnPtr<PasskeyStore> m_passkey_store;
     OwnPtr<PasswordStore> m_password_store;
+    OwnPtr<AddressStore> m_address_store;
     Optional<u32> m_passkey_prompt_answer_for_testing;
     PasswordPromptAnswer m_password_prompt_answer_for_testing;
 

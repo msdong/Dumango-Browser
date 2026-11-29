@@ -39,6 +39,7 @@
 #include <LibWeb/HTML/HTMLMediaElement.h>
 #include <LibWeb/HTML/HTMLSelectElement.h>
 #include <LibWeb/HTML/HTMLVideoElement.h>
+#include <LibWeb/HTML/AddressFields.h>
 #include <LibWeb/HTML/LoginFields.h>
 #include <LibWeb/HTML/HistoryExecutor.h>
 #include <LibWeb/HTML/LocalTraversableNavigable.h>
@@ -2014,6 +2015,44 @@ void Page::fill_login(String const& username, String const& password)
         fields.username->autofill(Utf16String::from_utf8(username));
     if (!fields.passwords.is_empty() && !fields.passwords.first()->dirty_value_flag())
         fields.passwords.first()->autofill(Utf16String::from_utf8(password));
+}
+
+// A form that asks for at least two parts of an address gets the saved addresses offered, as a single field may well
+// ask for something else.
+void Page::did_focus_address_field(HTML::HTMLInputElement& input)
+{
+    auto& document = input.document();
+    if (!is_login_document(document) || input.dirty_value_flag())
+        return;
+    auto fields = HTML::address_fields_around(input);
+    if (fields.size() < 2 || !any_of(fields, [&](auto const& field) { return field.input.ptr() == &input; }))
+        return;
+
+    m_focused_address_field = input;
+    auto rect = input.get_bounding_client_rect();
+    auto navigable = document.navigable();
+    auto position = navigable->to_page_position(CSSPixelPoint { rect.x(), rect.bottom() });
+    m_client->page_did_focus_address_field(navigable->local_root()->id(), document.origin().serialize(), position);
+}
+
+void Page::fill_address(Vector<String> const& kinds, Vector<String> const& values)
+{
+    auto input = m_focused_address_field.ptr();
+    if (!input || !input->is_connected() || !is_login_document(input->document()) || kinds.size() != values.size())
+        return;
+
+    HashMap<HTML::AddressFieldKind, String> values_by_kind;
+    for (size_t i = 0; i < kinds.size(); ++i) {
+        if (auto kind = HTML::address_field_kind_from_name(kinds[i]); kind.has_value() && !values[i].is_empty())
+            values_by_kind.set(*kind, values[i]);
+    }
+    // NB: What the user typed already stays.
+    for (auto const& field : HTML::address_fields_around(*input)) {
+        if (field.input->dirty_value_flag() || !field.input->value().is_empty())
+            continue;
+        if (auto value = values_by_kind.get(field.kind); value.has_value())
+            field.input->autofill(Utf16String::from_utf8(*value));
+    }
 }
 
 u64 Page::request_geolocation_position(HTML::CrossProcessId requesting_document_id, GeolocationPositionCallback callback, GeolocationRequestType type)

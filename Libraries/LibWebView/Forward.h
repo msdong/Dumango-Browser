@@ -13,6 +13,7 @@
 
 namespace WebView {
 
+class AddressStore;
 class Application;
 class ApplyHistoryStep;
 class AudioServerControlClient;

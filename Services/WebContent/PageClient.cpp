@@ -2257,6 +2257,11 @@ void PageClient::page_did_focus_login_field(Web::HTML::CrossProcessId local_root
     client().async_did_focus_login_field(m_id, local_root_id, origin, page().css_to_device_point(content_position).to_type<int>(), automatic, new_password);
 }
 
+void PageClient::page_did_focus_address_field(Web::HTML::CrossProcessId local_root_id, String const& origin, Web::CSSPixelPoint content_position)
+{
+    client().async_did_focus_address_field(m_id, local_root_id, origin, page().css_to_device_point(content_position).to_type<int>());
+}
+
 void PageClient::page_did_request_select_dropdown(Web::HTML::CrossProcessId local_root_id, Web::CSSPixelPoint content_position, Web::CSSPixels minimum_width, Vector<Web::HTML::SelectItem> items)
 {
     client().async_did_request_select_dropdown(m_id, local_root_id, page().css_to_device_point(content_position).to_type<int>(), minimum_width * device_pixels_per_css_pixel(), items);

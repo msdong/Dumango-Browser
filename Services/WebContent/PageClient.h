@@ -382,6 +382,7 @@ private:
     virtual void page_did_submit_login_form(String const& origin, String const& username, String const& password) override;
     virtual bool page_should_stop_navigation_redirect(URL::URL const&) override;
     virtual void page_did_focus_login_field(Web::HTML::CrossProcessId local_root_id, String const& origin, Web::CSSPixelPoint content_position, bool automatic, bool new_password) override;
+    virtual void page_did_focus_address_field(Web::HTML::CrossProcessId local_root_id, String const& origin, Web::CSSPixelPoint content_position) override;
     virtual void page_did_request_select_dropdown(Web::HTML::CrossProcessId local_root_id, Web::CSSPixelPoint content_position, Web::CSSPixels minimum_width, Vector<Web::HTML::SelectItem> items) override;
     virtual void page_did_request_geolocation_position(u64 request_id, Web::HTML::CrossProcessId requesting_document_id) override;
     virtual void page_did_cancel_geolocation_position_request(u64 request_id) override;

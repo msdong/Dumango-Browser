@@ -17,6 +17,7 @@
 #include <LibWebCommon/HTML/AutoplayPolicy.h>
 #include <LibWebCommon/Permissions/Permissions.h>
 #include <LibWebCommon/Loader/ContentBlocking.h>
+#include <LibWebView/AddressStore.h>
 #include <LibWebView/Application.h>
 #include <LibWebView/BrowserImport.h>
 #include <LibWebView/BrowsingSession.h>
@@ -498,6 +499,15 @@ void SettingsUI::register_interfaces()
     });
     register_interface("removeMasterPassword"sv, [this](auto const&) {
         remove_master_password();
+    });
+    register_interface("loadAddresses"sv, [this](auto const&) {
+        load_addresses();
+    });
+    register_interface("saveAddress"sv, [this](auto const& data) {
+        save_address(data);
+    });
+    register_interface("deleteAddress"sv, [this](auto const& data) {
+        delete_address(data);
     });
     register_interface("loadPasskeys"sv, [this](auto const&) {
         load_passkeys();
@@ -1775,6 +1785,77 @@ void SettingsUI::remove_master_password()
     result.set("ok"sv, !removed.is_error());
     async_send_message("masterPasswordChanged"sv, move(result));
     load_passwords();
+}
+
+void SettingsUI::load_addresses()
+{
+    auto const& key = Application::password_store().profile_key();
+    JsonObject result;
+    JsonArray addresses;
+    result.set("locked"sv, key.is_locked());
+    if (!key.is_locked()) {
+        auto saved = Application::address_store().read(key);
+        if (saved.is_error())
+            warnln("Unable to read the saved addresses: {}", saved.error());
+        for (auto const& address : saved.is_error() ? Vector<SavedAddress> {} : saved.release_value()) {
+            JsonObject object;
+            object.set("id"sv, address.id);
+            object.set("name"sv, address.name);
+            object.set("organization"sv, address.organization);
+            object.set("street"sv, address.street);
+            object.set("postalCode"sv, address.postal_code);
+            object.set("city"sv, address.city);
+            object.set("country"sv, address.country);
+            object.set("email"sv, address.email);
+            object.set("telephone"sv, address.telephone);
+            addresses.must_append(move(object));
+        }
+    }
+    result.set("addresses"sv, move(addresses));
+    async_send_message("addresses"sv, move(result));
+}
+
+void SettingsUI::save_address(JsonValue const& data)
+{
+    JsonObject result;
+    auto const& key = Application::password_store().profile_key();
+    if (!data.is_object()) {
+        result.set("error"sv, "Die Adresse ließ sich nicht speichern."sv);
+    } else if (key.is_locked()) {
+        result.set("error"sv, "Die Passwörter sind gesperrt. Entsperre sie zuerst mit deinem Master-Passwort."sv);
+    } else {
+        auto const& object = data.as_object();
+        auto field = [&](StringView name) { return object.get_string(name).value_or({}); };
+        SavedAddress address {
+            .id = field("id"sv),
+            .name = field("name"sv),
+            .organization = field("organization"sv),
+            .street = field("street"sv),
+            .postal_code = field("postalCode"sv),
+            .city = field("city"sv),
+            .country = field("country"sv),
+            .email = field("email"sv),
+            .telephone = field("telephone"sv),
+        };
+        if (auto saved = Application::address_store().save(key, move(address)); saved.is_error()) {
+            warnln("Unable to save the address: {}", saved.error());
+            result.set("error"sv, "Die Adresse ließ sich nicht speichern."sv);
+        } else {
+            result.set("ok"sv, true);
+        }
+    }
+    async_send_message("addressSaved"sv, move(result));
+    load_addresses();
+}
+
+void SettingsUI::delete_address(JsonValue const& id)
+{
+    auto const& key = Application::password_store().profile_key();
+    if (id.is_string() && !key.is_locked()) {
+        if (auto removed = Application::address_store().remove(key, id.as_string()); removed.is_error())
+            warnln("Unable to delete the address: {}", removed.error());
+    }
+    load_addresses();
 }
 
 void SettingsUI::load_passkeys()

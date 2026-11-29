@@ -46,6 +46,8 @@ enum class PasswordPromptKind : u8 {
     OfferMasterPassword,
     // A strong password for a field that asks for a new one, which the request carries as its username.
     SuggestPassword,
+    // A saved address for the focused field's form, whose labels the request carries as its accounts.
+    ChooseAddress,
 };
 
 struct PasswordPromptRequest {

@@ -21,6 +21,7 @@
 #include <LibWebCommon/SecureContexts/AbstractOperations.h>
 #include <LibWebCommon/WebDriver/Error.h>
 #include <LibURL/Parser.h>
+#include <LibWebView/AddressStore.h>
 #include <LibWebView/Application.h>
 #include <LibWebView/BlobURLStore.h>
 #include <LibWebView/BrowsingSession.h>
@@ -2923,6 +2924,61 @@ void WebContentPage::offer_strong_password(Web::HTML::CrossProcessId local_root_
     view().on_request_password_prompt(request, [page, password = request.username](PasswordPromptAnswer answer) {
         if (answer.choice == 0u && page->is_open())
             page->async_fill_login({}, password);
+    });
+}
+
+// The saved addresses are offered for a form that asks for an address. While the passwords are locked, the one choice
+// unlocks them first and offers the addresses then.
+void WebContentPage::did_focus_address_field(Web::HTML::CrossProcessId local_root_id, String origin, Gfx::IntPoint content_position)
+{
+    if (!displays_tab() || !view().on_request_password_prompt || !is_origin_of_displayed_site(origin))
+        return;
+    auto target = view_position(local_root_id, content_position);
+    if (!target.has_value())
+        return;
+
+    auto& key = Application::password_store().profile_key();
+    PasswordPromptRequest request;
+    request.kind = PasswordPromptKind::ChooseAddress;
+    request.site = origin;
+    request.position = target->position;
+    Vector<SavedAddress> addresses;
+    bool locked = key.is_locked();
+    if (locked) {
+        request.accounts.append("Gespeicherte Adressen entsperren…"_string);
+    } else {
+        auto read = Application::address_store().read(key);
+        if (read.is_error() || read.value().is_empty())
+            return;
+        addresses = read.release_value();
+        for (auto const& address : addresses)
+            request.accounts.append(address.label());
+    }
+
+    NonnullRefPtr page = *this;
+    view().on_request_password_prompt(request, [page, local_root_id, content_position, origin = move(origin), addresses = move(addresses), locked](PasswordPromptAnswer answer) mutable {
+        if (!answer.choice.has_value())
+            return;
+        if (locked) {
+            page->with_unlocked_secrets([page, local_root_id, content_position, origin = move(origin)](bool unlocked) mutable {
+                if (unlocked && page->is_open())
+                    page->did_focus_address_field(local_root_id, move(origin), content_position);
+            });
+            return;
+        }
+        // NB: The tab may have moved on to another site in the meantime.
+        if (*answer.choice >= addresses.size() || !page->is_open() || !page->displays_tab() || !page->is_origin_of_displayed_site(origin))
+            return;
+        Vector<String> kinds;
+        Vector<String> values;
+        addresses[*answer.choice].for_each_field([&](StringView kind, String const& value) {
+            if (value.is_empty())
+                return;
+            kinds.append(MUST(String::from_utf8(kind)));
+            values.append(value);
+        });
+        Application::the().note_secrets_used();
+        page->async_fill_address(kinds, values);
     });
 }
 

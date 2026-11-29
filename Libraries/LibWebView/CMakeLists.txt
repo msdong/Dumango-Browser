@@ -1,5 +1,6 @@
 set(SOURCES
     AccessibilityTreeManager.cpp
+    AddressStore.cpp
     Application.cpp
     ApplyHistoryStep.cpp
     AudioServerActivity.cpp

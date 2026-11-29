@@ -103,6 +103,9 @@ private:
     void clear_browsing_data(JsonValue const&);
     void load_site_data();
     void load_passkeys();
+    void load_addresses();
+    void save_address(JsonValue const&);
+    void delete_address(JsonValue const&);
     void load_passwords();
     void load_import_sources();
     void load_site_settings(JsonValue const&);

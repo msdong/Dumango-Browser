@@ -267,7 +267,7 @@ void HubConnection::view_request_permission(u64 view_id, u64 answer_id, WebView:
 void HubConnection::view_request_password_prompt(u64 view_id, u64 answer_id, u8 kind, String site, String username, Vector<String> accounts, Gfx::IntPoint position, bool retry)
 {
     auto* view = RemoteView::find(view_id);
-    if (!view || !view->on_request_password_prompt || kind > to_underlying(WebView::PasswordPromptKind::SuggestPassword)) {
+    if (!view || !view->on_request_password_prompt || kind > to_underlying(WebView::PasswordPromptKind::ChooseAddress)) {
         async_view_answer_password_prompt(view_id, answer_id, Optional<u32> {}, String {});
         return;
     }

@@ -453,6 +453,9 @@ public:
     // one sign-in for the page's origin.
     void did_load_login_document(DOM::Document&);
     void fill_login(String const& username, String const& password);
+    void did_focus_address_field(HTML::HTMLInputElement&);
+    // Fills the empty address fields of the focused field's form, by the names of their kinds.
+    void fill_address(Vector<String> const& kinds, Vector<String> const& values);
     enum class GeolocationRequestType : u8 {
         OneShot,
         Watch,
@@ -758,6 +761,7 @@ private:
     HashMap<u64, PendingGeolocationRequest> m_pending_geolocation_requests;
     HashMap<u64, WebAuthnCeremonyCallback> m_pending_webauthn_ceremonies;
     GC::Weak<HTML::HTMLInputElement> m_focused_login_field;
+    GC::Weak<HTML::HTMLInputElement> m_focused_address_field;
     // NB: A sign-in is offered once, however many ways the page reports it.
     String m_last_reported_login;
     void report_login(DOM::Document&, Utf16String const& username, Utf16String const& password);
@@ -1100,6 +1104,7 @@ public:
     virtual void page_did_request_webauthn_ceremony([[maybe_unused]] u64 request_id, [[maybe_unused]] Page::WebAuthnCeremony const& ceremony) { }
     virtual void page_did_submit_login_form([[maybe_unused]] String const& origin, [[maybe_unused]] String const& username, [[maybe_unused]] String const& password) { }
     virtual void page_did_focus_login_field([[maybe_unused]] HTML::CrossProcessId local_root_id, [[maybe_unused]] String const& origin, [[maybe_unused]] Web::CSSPixelPoint content_position, [[maybe_unused]] bool automatic, [[maybe_unused]] bool new_password) { }
+    virtual void page_did_focus_address_field([[maybe_unused]] HTML::CrossProcessId local_root_id, [[maybe_unused]] String const& origin, [[maybe_unused]] Web::CSSPixelPoint content_position) { }
     virtual void page_did_cancel_geolocation_position_request([[maybe_unused]] u64 request_id) { }
     virtual void page_did_start_geolocation_position_watch([[maybe_unused]] u64 request_id, [[maybe_unused]] HTML::CrossProcessId requesting_document_id) { }
     virtual void page_did_stop_geolocation_position_watch([[maybe_unused]] u64 request_id) { }

@@ -1812,6 +1812,8 @@ void HTMLInputElement::did_receive_focus()
 
     if (type_state() == TypeAttributeState::Password || is_text_like_login_field(*this))
         document().page().did_focus_login_field(*this);
+    if (is_text_like_login_field(*this))
+        document().page().did_focus_address_field(*this);
 
     if (!m_text_node)
         return;

@@ -633,6 +633,32 @@
                 padding: 0 10px;
             }
 
+            #addresses-dialog .address-form {
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+                margin: 8px 0;
+            }
+
+            #addresses-dialog .address-form input {
+                flex: 1;
+                min-width: 0;
+                padding: 0 10px;
+            }
+
+            #addresses-dialog .address-form-row {
+                display: flex;
+                gap: 8px;
+            }
+
+            #addresses-dialog .address-form-row #address-postal-code {
+                flex: 0 0 30%;
+            }
+
+            #addresses-dialog .address-form-buttons {
+                justify-content: flex-end;
+            }
+
             #passwords-dialog .passwords-import-file-button {
                 max-width: 40%;
                 overflow: hidden;
@@ -2415,6 +2441,40 @@
                     
                     </div>
                 </div>
+                <div class="card credentials-card" id="addresses-dialog">
+                    <div class="card-body">
+                        <div class="credentials-header">
+                            <span class="credentials-symbol"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 14.5s-4.5-4.2-4.5-7.5a4.5 4.5 0 0 1 9 0c0 3.3-4.5 7.5-4.5 7.5z" /><circle cx="8" cy="7" r="1.6" /></svg></span>
+                            <h3 id="addresses-title" class="credentials-title">Adressen</h3>
+                            <span id="addresses-count" class="credentials-count"></span>
+                        </div>
+                        <p id="addresses-description" class="description">
+                            Gespeicherte Adressen setzt der Browser in Formulare ein, wenn du ins Feld klickst und eine
+                            auswählst. Sie sind verschlüsselt wie die Passwörter.
+                        </p>
+                        <div id="addresses-list" class="dialog-list" role="list" aria-labelledby="addresses-title"></div>
+                        <form id="address-form" class="address-form" hidden>
+                            <input id="address-name" type="text" placeholder="Vor- und Nachname" autocomplete="off" aria-label="Vor- und Nachname" />
+                            <input id="address-organization" type="text" placeholder="Firma (optional)" autocomplete="off" aria-label="Firma" />
+                            <input id="address-street" type="text" placeholder="Straße und Hausnummer" autocomplete="off" aria-label="Straße und Hausnummer" />
+                            <div class="address-form-row">
+                                <input id="address-postal-code" type="text" placeholder="PLZ" autocomplete="off" aria-label="Postleitzahl" />
+                                <input id="address-city" type="text" placeholder="Ort" autocomplete="off" aria-label="Ort" />
+                            </div>
+                            <input id="address-country" type="text" placeholder="Land" autocomplete="off" aria-label="Land" />
+                            <div class="address-form-row">
+                                <input id="address-email" type="email" placeholder="E-Mail" autocomplete="off" aria-label="E-Mail" />
+                                <input id="address-telephone" type="tel" placeholder="Telefon" autocomplete="off" aria-label="Telefon" />
+                            </div>
+                            <div class="address-form-row address-form-buttons">
+                                <button id="address-cancel" class="secondary-button" type="button">Abbrechen</button>
+                                <button class="primary-button" type="submit">Speichern</button>
+                            </div>
+                        </form>
+                        <button id="address-add" class="secondary-button credentials-more">Adresse hinzufügen</button>
+                        <p id="addresses-hint" class="description passwords-hint" role="status"></p>
+                    </div>
+                </div>
                 <div class="card credentials-card" id="passkeys-dialog">
                     <div class="card-body">
                         <div class="credentials-header">
@@ -3059,6 +3119,7 @@
         <script src="resource://ladybird/about-pages/settings/permissions.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/privacy.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/site-data.js" type="module"></script>
+        <script src="resource://ladybird/about-pages/settings/addresses.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/passkeys.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/passwords.js" type="module"></script>
         <script src="resource://ladybird/about-pages/import-browser-data.js" type="module"></script>
