@@ -195,7 +195,8 @@ void SettingsUI::register_interfaces()
         auto longitude = data.as_object().get_double_with_precision_loss("longitude"sv);
         if (!latitude.has_value() || !longitude.has_value())
             return;
-        NewTabServices::fetch_weather(*latitude, *longitude, [self = NonnullRefPtr { *this }](Optional<JsonObject> weather) {
+        auto freshness = data.as_object().get_bool("fresh"sv).value_or(false) ? NewTabServices::WeatherFreshness::Fetch : NewTabServices::WeatherFreshness::MayBeCached;
+        NewTabServices::fetch_weather(*latitude, *longitude, freshness, [self = NonnullRefPtr { *this }](Optional<JsonObject> weather) {
             if (weather.has_value()) {
                 self->async_send_message("weather"sv, move(*weather));
             } else {

@@ -26,6 +26,12 @@ WEBVIEW_API Optional<URL::URL> best_icon_url(StringView html, URL::URL const& pa
 
 WEBVIEW_API void fetch_site_icon(URL::URL const& site, Function<void(Optional<String> data_url)>);
 WEBVIEW_API void search_places(String const& query, Function<void(JsonArray)>);
-WEBVIEW_API void fetch_weather(double latitude, double longitude, Function<void(Optional<JsonObject>)>);
+// The weather of a place is fetched once for all new tabs that ask at the same time, and kept for a few minutes, unless
+// the user asks for it anew.
+enum class WeatherFreshness : u8 {
+    MayBeCached,
+    Fetch,
+};
+WEBVIEW_API void fetch_weather(double latitude, double longitude, WeatherFreshness, Function<void(Optional<JsonObject>)>);
 
 }

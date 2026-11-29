@@ -294,12 +294,49 @@ void search_places(String const& query, Function<void(JsonArray)> callback)
     });
 }
 
-void fetch_weather(double latitude, double longitude, Function<void(Optional<JsonObject>)> callback)
+struct CachedWeather {
+    MonotonicTime fetched_at;
+    JsonObject weather;
+};
+
+static HashMap<String, CachedWeather>& weather_cache()
+{
+    static HashMap<String, CachedWeather> cache;
+    return cache;
+}
+
+static HashMap<String, Vector<Function<void(Optional<JsonObject>)>>>& weather_waiters()
+{
+    static HashMap<String, Vector<Function<void(Optional<JsonObject>)>>> waiters;
+    return waiters;
+}
+
+static constexpr auto weather_cache_lifetime = AK::Duration::from_seconds(10 * 60);
+
+void fetch_weather(double latitude, double longitude, WeatherFreshness freshness, Function<void(Optional<JsonObject>)> callback)
 {
     if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
         callback({});
         return;
     }
+    auto place = MUST(String::formatted("{:.4},{:.4}", latitude, longitude));
+    if (auto cached = weather_cache().get(place); freshness == WeatherFreshness::MayBeCached && cached.has_value() && MonotonicTime::now() - cached->fetched_at < weather_cache_lifetime) {
+        callback(cached->weather);
+        return;
+    }
+    // NB: A fetch for the place that is already on its way answers this one too.
+    if (auto waiters = weather_waiters().find(place); waiters != weather_waiters().end()) {
+        waiters->value.append(move(callback));
+        return;
+    }
+    weather_waiters().set(place, {});
+    weather_waiters().find(place)->value.append(move(callback));
+    callback = [place](Optional<JsonObject> weather) {
+        if (weather.has_value())
+            weather_cache().set(place, { MonotonicTime::now(), *weather });
+        for (auto& waiter : weather_waiters().take(place).value_or({}))
+            waiter(weather);
+    };
     auto url = URL::Parser::basic_parse(open_meteo_url("api.open-meteo.com"sv, MUST(String::formatted(
         "/v1/forecast?latitude={:.4}&longitude={:.4}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=auto&temperature_unit=celsius&wind_speed_unit=kmh",
         latitude, longitude))));

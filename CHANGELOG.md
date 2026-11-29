@@ -5,6 +5,13 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### A quieter new tab page
+- The clock of the new tab page changes once a minute, at the turn of the minute, and only while the page is seen,
+  instead of every ten seconds in every open new tab.
+- The weather of a place is fetched once for all the new tabs that ask at the same time and kept for ten minutes;
+  an open new tab refreshes it every half hour only while it is seen, and catches up when it is seen again. The
+  refresh button still fetches it anew. Version 2026.48.102.
+
 ### Video decodes ahead by memory, not only by frames
 - The video decoder lends at most 128 MB of decoded frames ahead to the page, besides at most 32 frames, and always
   at least 4. A video in full HD keeps its 32 frames, one in 4K about 10, which spares several hundred megabytes while

@@ -648,8 +648,23 @@
                 clock.textContent = now.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
                 date.textContent = now.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
             }
+            // NB: The clock shows minutes, so it changes once a minute, and only while the page is seen.
+            let clockTimer = null;
+            function scheduleTick() {
+                clearTimeout(clockTimer);
+                if (document.hidden) return;
+                const now = new Date();
+                clockTimer = setTimeout(() => {
+                    tick();
+                    scheduleTick();
+                }, (60 - now.getSeconds()) * 1000 - now.getMilliseconds() + 50);
+            }
             tick();
-            setInterval(tick, 10_000);
+            scheduleTick();
+            document.addEventListener("visibilitychange", () => {
+                if (!document.hidden) tick();
+                scheduleTick();
+            });
 
             // What the user chose on this page is kept in the browser's settings, which send it with the page's data.
             let preferences = {};
@@ -989,10 +1004,12 @@
 
             let weatherLocation = null;
 
-            function requestWeather() {
+            let weatherRequestedAt = 0;
+            function requestWeather(fresh = false) {
                 if (!weatherLocation) return;
+                weatherRequestedAt = Date.now();
                 weatherRefresh.classList.add("spinning");
-                ladybird.sendMessage("loadWeather", { latitude: weatherLocation.latitude, longitude: weatherLocation.longitude });
+                ladybird.sendMessage("loadWeather", { latitude: weatherLocation.latitude, longitude: weatherLocation.longitude, fresh });
             }
 
             function showWeather(data) {
@@ -1068,12 +1085,18 @@
                 weatherPicker.hidden = !weatherPicker.hidden;
                 if (!weatherPicker.hidden) weatherSearch.focus();
             });
-            weatherRefresh.addEventListener("click", requestWeather);
+            weatherRefresh.addEventListener("click", () => requestWeather(true));
             document.addEventListener("click", event => {
                 if (!weatherPicker.hidden && !weatherCard.contains(event.target)) weatherPicker.hidden = true;
             });
-            // An open new tab keeps its weather current.
-            setInterval(requestWeather, 30 * 60 * 1000);
+            // An open new tab keeps its weather current while it is seen, and catches up when it is seen again.
+            const weatherInterval = 30 * 60 * 1000;
+            setInterval(() => {
+                if (!document.hidden) requestWeather();
+            }, weatherInterval);
+            document.addEventListener("visibilitychange", () => {
+                if (!document.hidden && weatherRequestedAt && Date.now() - weatherRequestedAt > weatherInterval) requestWeather();
+            });
 
             document.addEventListener("WebUILoaded", () => {
                 ladybird.sendMessage("loadNewTab");
