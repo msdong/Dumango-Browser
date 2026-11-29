@@ -121,6 +121,7 @@ The features are grouped by area, each area with its own subtle color.
 > - Bookmark import and export as HTML repaired.
 > - Faster closing of windows with many restored tabs.
 > - On Linux the first window appears about twice as fast, as the graphics drivers already load while the browser starts.
+> - **Spell checking on Linux**: locally with the system's dictionaries (Enchant), German and English mixed, with corrections in the context menu.
 > - **Address autofill**: saved addresses (encrypted like the passwords) fill order and contact forms when picked.
 > - **DNS over HTTPS**: Cloudflare, Quad9, Mullvad or your own server, so the names of the sites you visit are resolved encrypted.
 > - **Password backup**: export and import as a file, encrypted with a password of its own (Argon2id and AES-256-GCM).
@@ -215,7 +216,7 @@ To try it without installing, `./Meta/dumango.py run` starts the freshly built b
 
 This builds the right package for your system, an RPM on Fedora or a Debian package on Debian and Ubuntu, and
 installs it; you are asked for your password. The package is called `dumango-browser-<version>`, for example
-`dumango-browser-2026.48.115-1.fc45.x86_64.rpm`, and replaces an older `ladybird` package by itself. Without
+`dumango-browser-2026.48.116-1.fc45.x86_64.rpm`, and replaces an older `ladybird` package by itself. Without
 `--install` it ends up in `Build/packages` and can be installed like this:
 
 ```bash

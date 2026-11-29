@@ -102,6 +102,7 @@
 
 #if defined(AK_OS_LINUX)
 #    include <UI/Qt/DefaultBrowserLinux.h>
+#    include <UI/Qt/SpellCheckerEnchant.h>
 #    include <UI/Qt/X11Window.h>
 #endif
 
@@ -866,6 +867,11 @@ ErrorOr<void> Application::connect_to_hub(Main::Arguments const& arguments)
 #    elif defined(AK_OS_LINUX)
     auto desktop_id = ByteString::formatted("{}.desktop", ak_byte_string_from_qstring(QGuiApplication::desktopFileName()));
     m_default_browser = make<DefaultBrowserLinux>(move(desktop_id));
+    // NB: German comes first, as the browser speaks it, and English is there too, as text so often mixes it in.
+    auto spelling_languages = platform_preferred_languages();
+    spelling_languages.append("de_DE"_string);
+    spelling_languages.append("en_US"_string);
+    m_spell_checker = create_enchant_spell_checker(spelling_languages);
 #    endif
 
     IPC::MessageBuffer ui_info_buffer;

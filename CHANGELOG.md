@@ -5,6 +5,13 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Spell checking on Linux
+- Text fields are checked as the user types, with the system's dictionaries through Enchant, locally: no text leaves
+  the device. A word is right if the German, the English or a dictionary of the system's languages knows it, as text
+  often mixes them. The context menu offers corrections, and ignoring or learning a word.
+- Enchant is loaded when the system has it, as most Linux desktops do; without it nothing changes. On Windows,
+  spell checking is still to come.
+
 ### Addresses filled in automatically
 - Under Passwords and passkeys, a new card "Adressen" keeps addresses: name, company, street, postal code, city,
   country, e-mail and phone. They are sealed with the passwords' key and readable only while the passwords are
