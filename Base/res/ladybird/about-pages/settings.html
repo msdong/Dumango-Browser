@@ -637,6 +637,56 @@
                 color: var(--accent);
             }
 
+            #passwords-dialog .passwords-warning {
+                display: flex;
+                gap: 12px;
+                align-items: center;
+                margin: 8px 0;
+                padding: 10px 12px;
+                border-radius: 8px;
+                color: var(--warning);
+                background: color-mix(in srgb, var(--warning-icon) 12%, transparent);
+            }
+
+            #passwords-dialog .passwords-warning p {
+                flex: 1;
+                margin: 0;
+            }
+
+            #passwords-dialog .password-strength {
+                display: flex;
+                gap: 10px;
+                align-items: center;
+                margin: 0 0 8px;
+            }
+
+            #passwords-dialog .password-strength-bar {
+                flex: 1;
+                height: 6px;
+                border-radius: 3px;
+                overflow: hidden;
+                background: color-mix(in srgb, currentColor 14%, transparent);
+            }
+
+            #passwords-dialog .password-strength-bar > span {
+                display: block;
+                height: 100%;
+                width: var(--strength, 0%);
+                background: var(--strength-color, var(--error));
+                transition: width 0.15s;
+            }
+
+            #passwords-dialog .password-strength-label {
+                min-width: 90px;
+                font-size: 12px;
+                color: var(--strength-color, var(--error));
+            }
+
+            #passwords-dialog .passwords-warning[hidden],
+            #passwords-dialog .password-strength[hidden] {
+                display: none;
+            }
+
             #site-settings-dialog .dialog-body {
                 height: auto;
                 max-height: min(64vh, 520px);
@@ -2270,6 +2320,13 @@
                             <span id="passwords-count" class="credentials-count"></span>
                         </div>
                         <p id="passwords-protection" class="description"></p>
+                        <div id="passwords-protection-warning" class="passwords-warning" role="note" hidden>
+                            <p>
+                                Wer an die Schlüsseldatei deines Profils kommt, etwa über eine Sicherung oder ein
+                                Schadprogramm, kann deine Passwörter lesen. Ein Master-Passwort verhindert das.
+                            </p>
+                            <button id="passwords-protection-warning-button" class="secondary-button" type="button">Master-Passwort festlegen</button>
+                        </div>
                         <form id="passwords-unlock" class="passwords-form" hidden>
                             <input id="passwords-unlock-input" type="password" placeholder="Master-Passwort" autocomplete="off" aria-label="Master-Passwort" />
                             <button class="primary-button" type="submit">Entsperren</button>
@@ -2285,6 +2342,10 @@
                             <input id="master-password-repeat" type="password" placeholder="Wiederholen" autocomplete="new-password" aria-label="Master-Passwort wiederholen" />
                             <button id="master-password-submit" class="secondary-button" type="submit">Festlegen</button>
                         </form>
+                        <div id="master-password-strength" class="password-strength" hidden>
+                            <span class="password-strength-bar"><span></span></span>
+                            <span id="master-password-strength-label" class="password-strength-label" aria-live="polite"></span>
+                        </div>
                         <button id="master-password-remove" class="secondary-button" hidden>Master-Passwort entfernen</button>
                         <div id="system-unlock-group" class="inline-container control-row system-unlock" hidden>
                             <label for="system-unlock-toggle">

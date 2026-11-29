@@ -294,6 +294,7 @@ struct WEBVIEW_API SettingsData {
     // the user asked it not to for.
     bool m_banking_window_hint { true };
     bool m_unlock_with_system { false };
+    bool m_master_password_offered { false };
     bool m_fingerprinting_protection { true };
     // Whether pages may use service workers, a preview the user turns on.
     bool m_service_workers_enabled { true };
@@ -377,6 +378,9 @@ public:
     // Whether the passwords open after the system confirms the user, with the key kept in the system keyring.
     bool unlock_with_system() const { return m_unlock_with_system; }
     void set_unlock_with_system(bool);
+    // Whether the browser has once offered a master password, after the first password was saved without one.
+    bool master_password_offered() const { return m_master_password_offered; }
+    void set_master_password_offered(bool);
     void notify_secrets_lock_changed();
     bool banking_window_hint() const { return m_banking_window_hint; }
     void set_banking_window_hint(bool);

@@ -421,6 +421,7 @@ private:
     void did_close_browsing_context();
     virtual void did_complete_close_preflight(u64 request_id, bool approved) override;
     virtual void did_submit_login_form(String origin, String username, String password) override;
+    void offer_master_password_once();
     virtual void did_focus_login_field(Web::HTML::CrossProcessId local_root_id, String origin, Gfx::IntPoint content_position, bool automatic) override;
     virtual void did_request_select_dropdown(Web::HTML::CrossProcessId local_root_id, Gfx::IntPoint content_position, i32 minimum_width, Vector<Web::HTML::SelectItem> items) override;
     virtual void did_request_primary_paste() override;

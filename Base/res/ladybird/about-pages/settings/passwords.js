@@ -15,6 +15,10 @@ const masterPasswordRepeat = document.querySelector("#master-password-repeat");
 const masterPasswordSubmit = document.querySelector("#master-password-submit");
 const masterPasswordRemove = document.querySelector("#master-password-remove");
 const masterPasswordHint = document.querySelector("#master-password-hint");
+const passwordsProtectionWarning = document.querySelector("#passwords-protection-warning");
+const passwordsProtectionWarningButton = document.querySelector("#passwords-protection-warning-button");
+const masterPasswordStrength = document.querySelector("#master-password-strength");
+const masterPasswordStrengthLabel = document.querySelector("#master-password-strength-label");
 const systemUnlockGroup = document.querySelector("#system-unlock-group");
 const systemUnlockToggle = document.querySelector("#system-unlock-toggle");
 
@@ -93,6 +97,8 @@ function renderProtection() {
     }[state.protection] ??
         "Die Passwörter sind verschlüsselt gespeichert; ihr Schlüssel liegt in einer Datei, die nur du lesen kannst. Ein Master-Passwort schützt sie zusätzlich.";
     passwordsUnlock.hidden = !state.locked;
+    // NB: A key in a file protects the passwords only as long as nobody else gets at the file.
+    passwordsProtectionWarning.hidden = state.protection !== "file";
 
     masterPasswordDescription.textContent = state.masterPasswordSet
         ? "Ein Master-Passwort schützt deine Passwörter und Passkeys. Du kannst es hier ändern."
@@ -315,6 +321,45 @@ passwordsUnlock.addEventListener("submit", event => {
     if (passwordsUnlockInput.value) ladybird.sendMessage("unlockPasswords", passwordsUnlockInput.value);
 });
 
+// A rough estimate of how hard the master password is to guess, which stays on this page: 0 is very weak, 3 strong.
+function masterPasswordStrengthOf(password) {
+    const kinds = [/\p{Ll}/u, /\p{Lu}/u, /\p{Nd}/u, /[^\p{L}\p{Nd}]/u].filter(kind => kind.test(password)).length;
+    let score = 0;
+    if (password.length >= state.minimumLength) score++;
+    if (password.length >= 12) score++;
+    if (password.length >= 16 || (password.length >= 12 && kinds >= 3)) score++;
+    if (kinds <= 1 && password.length < 20) score--;
+    const repetitive = new Set(password).size <= password.length / 3 || /(.)\1\1/u.test(password);
+    const common = /^(?:passwor|passw|kennwor|qwert|qwertz|asdf|12345|abc12|letmein|hallo|admin)/iu.test(password);
+    if (repetitive || common) score -= 2;
+    return Math.max(0, Math.min(3, score));
+}
+
+function renderMasterPasswordStrength() {
+    const password = masterPasswordInput.value;
+    masterPasswordStrength.hidden = password.length === 0;
+    if (password.length === 0) {
+        return;
+    }
+    const strength = masterPasswordStrengthOf(password);
+    const levels = [
+        ["Sehr schwach", "var(--error)"],
+        ["Schwach", "var(--warning-icon)"],
+        ["Gut", "var(--accent)"],
+        ["Stark", "var(--success)"],
+    ];
+    masterPasswordStrength.style.setProperty("--strength", `${(strength + 1) * 25}%`);
+    masterPasswordStrength.style.setProperty("--strength-color", levels[strength][1]);
+    masterPasswordStrengthLabel.textContent = levels[strength][0];
+}
+
+masterPasswordInput.addEventListener("input", renderMasterPasswordStrength);
+
+passwordsProtectionWarningButton.addEventListener("click", () => {
+    masterPasswordInput.scrollIntoView({ block: "center" });
+    masterPasswordInput.focus();
+});
+
 masterPasswordForm.addEventListener("submit", event => {
     event.preventDefault();
     const password = masterPasswordInput.value;
@@ -388,6 +433,7 @@ document.addEventListener("WebUIMessage", event => {
     } else if (name === "masterPasswordChanged") {
         masterPasswordInput.value = "";
         masterPasswordRepeat.value = "";
+        renderMasterPasswordStrength();
         masterPasswordHint.textContent = data.ok
             ? "Gespeichert."
             : "Das hat nicht geklappt. Bitte versuche es noch einmal.";

@@ -128,6 +128,7 @@ static constexpr auto APPLIED_MIGRATIONS_KEY = "appliedMigrations"sv;
 static constexpr auto BANKING_SITES_KEY = "bankingSites"sv;
 static constexpr auto BANKING_WINDOW_HINT_KEY = "bankingWindowHint"sv;
 static constexpr auto UNLOCK_WITH_SYSTEM_KEY = "unlockWithSystem"sv;
+static constexpr auto MASTER_PASSWORD_OFFERED_KEY = "masterPasswordOffered"sv;
 static constexpr auto FINGERPRINTING_PROTECTION_KEY = "fingerprintingProtection"sv;
 static constexpr auto SERVICE_WORKERS_KEY = "serviceWorkers"sv;
 static constexpr auto BANKING_WINDOW_HINT_DISMISSED_KEY = "bankingWindowHintDismissed"sv;
@@ -692,6 +693,7 @@ void Settings::load_from_json(JsonValue const& json_value)
     }
     m_banking_window_hint = json.get_bool(BANKING_WINDOW_HINT_KEY).value_or(true);
     m_unlock_with_system = json.get_bool(UNLOCK_WITH_SYSTEM_KEY).value_or(false);
+    m_master_password_offered = json.get_bool(MASTER_PASSWORD_OFFERED_KEY).value_or(false);
     m_fingerprinting_protection = json.get_bool(FINGERPRINTING_PROTECTION_KEY).value_or(true);
     m_service_workers_enabled = json.get_bool(SERVICE_WORKERS_KEY).value_or(true);
     if (auto domains = json.get_array(BANKING_WINDOW_HINT_DISMISSED_KEY); domains.has_value()) {
@@ -1192,6 +1194,7 @@ JsonValue Settings::serialize_json() const
     settings.set(BANKING_SITES_KEY, move(banking_sites));
     settings.set(BANKING_WINDOW_HINT_KEY, m_banking_window_hint);
     settings.set(UNLOCK_WITH_SYSTEM_KEY, m_unlock_with_system);
+    settings.set(MASTER_PASSWORD_OFFERED_KEY, m_master_password_offered);
     settings.set(FINGERPRINTING_PROTECTION_KEY, m_fingerprinting_protection);
     settings.set(SERVICE_WORKERS_KEY, m_service_workers_enabled);
     JsonArray banking_window_hint_dismissed;
@@ -1351,6 +1354,12 @@ void Settings::notify_secrets_lock_changed()
 void Settings::set_unlock_with_system(bool enabled)
 {
     m_unlock_with_system = enabled;
+    persist_settings();
+}
+
+void Settings::set_master_password_offered(bool offered)
+{
+    m_master_password_offered = offered;
     persist_settings();
 }
 

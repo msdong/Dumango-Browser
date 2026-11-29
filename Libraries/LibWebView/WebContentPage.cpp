@@ -2859,7 +2859,7 @@ void WebContentPage::did_submit_login_form(String origin, String username, Strin
         request.kind = result.value() == PasswordStore::SaveResult::Updated ? PasswordPromptKind::Update : PasswordPromptKind::Save;
         request.site = origin;
         request.username = username;
-        page->view().on_request_password_prompt(request, [origin = move(origin), username = move(username), password = move(password)](PasswordPromptAnswer answer) mutable {
+        page->view().on_request_password_prompt(request, [page, origin = move(origin), username = move(username), password = move(password)](PasswordPromptAnswer answer) mutable {
             auto& store = Application::password_store();
             if (answer.choice == 1u) {
                 store.set_never_saved(move(origin), true);
@@ -2870,10 +2870,29 @@ void WebContentPage::did_submit_login_form(String origin, String username, Strin
             // NB: The user may have corrected the account's name before saving.
             if (!answer.text.is_empty())
                 username = move(answer.text);
-            if (auto saved = store.save(move(origin), move(username), password); saved.is_error())
+            if (auto saved = store.save(move(origin), move(username), password); saved.is_error()) {
                 warnln("Unable to save the password: {}", saved.error());
+                return;
+            }
+            page->offer_master_password_once();
         });
     });
+}
+
+// Once the first password is saved while its key lies in a file only, the browser offers a master password once.
+void WebContentPage::offer_master_password_once()
+{
+    auto& settings = Application::settings();
+    auto& store = Application::password_store();
+    if (settings.master_password_offered() || Application::master_password().is_set() || store.logins().size() != 1
+        || store.profile_key().protection() != ProfileKey::Protection::File)
+        return;
+    if (!is_open() || !displays_tab() || !view().on_request_password_prompt)
+        return;
+    settings.set_master_password_offered(true);
+    PasswordPromptRequest request;
+    request.kind = PasswordPromptKind::OfferMasterPassword;
+    view().on_request_password_prompt(request, [](PasswordPromptAnswer) { });
 }
 
 void WebContentPage::did_focus_login_field(Web::HTML::CrossProcessId local_root_id, String origin, Gfx::IntPoint content_position, bool automatic)

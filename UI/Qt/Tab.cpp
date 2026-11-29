@@ -2281,6 +2281,22 @@ void Tab::show_password_prompt(WebView::PasswordPromptRequest const& request, We
         return;
     }
 
+    if (request.kind == WebView::PasswordPromptKind::OfferMasterPassword) {
+        auto* dialog = new ModernDialog(this, ModernDialog::Symbol::Lock, QStringLiteral("Passwörter zusätzlich schützen?"),
+            QStringLiteral("Dein erstes Passwort ist gespeichert. Sein Schlüssel liegt in einer Datei deines Profils. Mit einem Master-Passwort kann niemand die Passwörter lesen, der an diese Datei kommt."));
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        auto* later = dialog->add_button(QStringLiteral("Später"), ModernDialog::ButtonRole::Secondary);
+        auto* set = dialog->add_button(QStringLiteral("Master-Passwort festlegen"), ModernDialog::ButtonRole::Primary);
+        QObject::connect(later, &QPushButton::clicked, dialog, &QDialog::reject);
+        QObject::connect(set, &QPushButton::clicked, dialog, [this, dialog] {
+            dialog->accept();
+            m_window->new_tab_from_url(URL::Parser::basic_parse("about:settings#passwords"sv).release_value(), Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
+        });
+        QObject::connect(dialog, &QDialog::finished, dialog, [answer] { answer->send({}); });
+        dialog->open();
+        return;
+    }
+
     // NB: Saving and updating ask in the popover above, so the dialog unlocks the passwords or asks for a security key's PIN.
     VERIFY(request.kind == WebView::PasswordPromptKind::Unlock || request.kind == WebView::PasswordPromptKind::SecurityKeyPin);
     auto is_pin = request.kind == WebView::PasswordPromptKind::SecurityKeyPin;

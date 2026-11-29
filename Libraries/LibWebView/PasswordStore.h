@@ -42,6 +42,8 @@ enum class PasswordPromptKind : u8 {
     Unlock,
     // The PIN of a security key, which the site wants the user verified with.
     SecurityKeyPin,
+    // A one-time offer to protect the saved passwords with a master password, as their key lies in a file only.
+    OfferMasterPassword,
 };
 
 struct PasswordPromptRequest {

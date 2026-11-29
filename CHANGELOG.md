@@ -5,6 +5,14 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Hints toward a master password
+- When the passwords' key lies in a file only, the password settings warn that whoever gets at that file, through a
+  backup or malware, can read the passwords, with a button to the master password.
+- After the first password is saved that way, the browser offers a master password once, in a dialog that opens the
+  password settings or waits for later. The new setting masterPasswordOffered remembers that it asked.
+- While a master password is typed, a meter shows how hard it is to guess, from very weak to strong. The estimate stays
+  on the settings page. The password manager test checks all three. Version 2026.48.89.
+
 ### IndexedDB databases stay in the profile
 - A website's IndexedDB databases outlive a restart: each database is kept as one entry in the storage area of its
   storage key, with its version, object stores, indexes, records and key generators. The browser stores the databases

@@ -137,6 +137,8 @@ def run_test(webdriver_binary):
             saved = (data / "Passwords.json").read_text()
             assert "anna" in saved and "Geheimnis" not in saved, saved
             assert (data / "Passwords.json").stat().st_mode & 0o077 == 0
+            # Saved without a master password, the first password brings the offer of one, once.
+            assert json.loads((config / "Settings.json").read_text()).get("masterPasswordOffered") is True
 
             # With the one sign-in saved for the origin, the form is filled in as the page loads, without a click.
             call("POST", "url", {"url": f"{origin}/login"})
@@ -187,6 +189,12 @@ def run_test(webdriver_binary):
             wait_for(lambda: "anna.neu" in (data / "Passwords.json").read_text(), "the edited sign-in")
             wait_for(lambda: not script("return !!document.querySelector('.password-edit');"), "the edit form to close")
 
+            # With the key in a file only, the settings warn and offer a master password, whose strength they show.
+            assert not script("return document.querySelector('#passwords-protection-warning').hidden;")
+            strength = """const input = document.querySelector('#master-password-input'); input.value = arguments[0];
+                input.dispatchEvent(new Event('input')); return document.querySelector('#master-password-strength-label').textContent;"""
+            assert script(strength, "passwort123") == "Sehr schwach"
+            assert script(strength, "Sonne-Mond-7-Sterne-Meer") == "Stark"
             script(
                 """
                 document.querySelector('#master-password-input').value = 'ein langes Master-Passwort';
@@ -195,6 +203,7 @@ def run_test(webdriver_binary):
                 """
             )
             wait_for(lambda: (data / "MasterPassword.json").exists(), "the master password")
+            wait_for(lambda: script("return document.querySelector('#passwords-protection-warning').hidden;"), "the warning to go")
             assert (data / "Passwords.key").stat().st_size > 32
             assert (data / "Passkeys.key").stat().st_size > 32
             # The change went through whole, so its journal is gone again.
