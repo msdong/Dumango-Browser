@@ -5,6 +5,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Large sessions start one page at a time
+- When a session comes back, the frontmost window's active tab loads at once, and the other tabs that load at the start,
+  the active tabs of the other windows and the pinned tabs, follow 120 ms apart, the frontmost window's first. The other
+  tabs still wait until they are opened. Version 2026.48.94.
+
 ### Phishing lists load in half the time
 - The browser reads the hosts of a phishing list without making a string for each of them, and sizes the table for
   the whole list at once. With the lists of an everyday profile, about half a million hosts, loading them at the start

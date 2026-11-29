@@ -753,20 +753,22 @@ void BrowserWindow::open_history_entry_in_new_tab(Tab& source_tab, int delta, We
         duplicate_tab(source_tab, activate_tab, *step);
 }
 
-void BrowserWindow::restore_tabs(Vector<RestoredSessionTab> const& tabs, i64 active_tab_index)
+Vector<Function<void()>> BrowserWindow::restore_tabs(Vector<RestoredSessionTab> const& tabs, i64 active_tab_index)
 {
+    Vector<Function<void()>> loads;
     if (tabs.is_empty())
-        return;
+        return loads;
 
     // The first tab a strip gets becomes its current tab, so the active tab goes in first, at what's then index 0, and
     // every other tab goes in around it at its own index.
     auto active_index = static_cast<size_t>(clamp<i64>(active_tab_index, 0, static_cast<i64>(tabs.size()) - 1));
-    create_restored_tab(tabs[active_index], 0, false);
+    create_restored_tab(tabs[active_index], 0, false, loads);
     for (size_t i = 0; i < tabs.size(); ++i) {
         if (i != active_index)
-            create_restored_tab(tabs[i], static_cast<int>(i), !tabs[i].pinned);
+            create_restored_tab(tabs[i], static_cast<int>(i), !tabs[i].pinned, loads);
     }
     restore_tab_groups(tabs);
+    return loads;
 }
 
 SessionStore& BrowserWindow::session() const
@@ -781,7 +783,7 @@ Optional<WebView::HistoryEntry> BrowserWindow::history_entry_for_url(URL::URL co
     return Application::history_store().entry_for_url(url);
 }
 
-Tab& BrowserWindow::create_restored_tab(RestoredSessionTab const& restored, int index, bool defer)
+Tab& BrowserWindow::create_restored_tab(RestoredSessionTab const& restored, int index, bool defer, Vector<Function<void()>>& loads)
 {
     if (defer) {
         // Until the tab loads, it shows what browsing history knows about its page.
@@ -812,9 +814,13 @@ Tab& BrowserWindow::create_restored_tab(RestoredSessionTab const& restored, int 
     m_tabs_container->insert_tab(index, tab, "Neuer Tab");
     initialize_tab(tab);
 
-    auto history = session().load_tab_history(restored.tab_id);
-    if (!history.has_value() || tab->view().restore_session_history_from_snapshot(history.release_value()).is_error())
-        tab->navigate(restored.url);
+    loads.append([this, tab = QPointer<Tab>(tab), tab_id = restored.tab_id, url = restored.url] {
+        if (!tab)
+            return;
+        auto history = session().load_tab_history(tab_id);
+        if (!history.has_value() || tab->view().restore_session_history_from_snapshot(history.release_value()).is_error())
+            tab->navigate(url);
+    });
     return *tab;
 }
 

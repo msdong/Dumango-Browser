@@ -208,7 +208,9 @@ public:
     void open_history_entry_in_new_tab(Tab&, int delta, Web::HTML::ActivateTab);
     void update_tab_audio_button(Tab&);
     // Opens a window's restored tabs, keeping the session rows the store re-adopted for them.
-    void restore_tabs(Vector<RestoredSessionTab> const&, i64 active_tab_index);
+    // Restores the tabs of a session window. The tabs that load right away, the active one and the pinned ones, load
+    // when the caller runs what this returns, the active tab's first.
+    [[nodiscard]] Vector<Function<void()>> restore_tabs(Vector<RestoredSessionTab> const&, i64 active_tab_index);
     Tab* current_tab() const { return m_current_tab; }
 
     enum class PageCardSlot : u8 {
@@ -314,7 +316,7 @@ private:
     virtual void appearance_changed() override;
     virtual void config_variable_changed(WebView::ConfigVariableID) override;
 
-    Tab& create_restored_tab(RestoredSessionTab const&, int index, bool defer);
+    Tab& create_restored_tab(RestoredSessionTab const&, int index, bool defer, Vector<Function<void()>>& loads);
     void initialize_tab(Tab*);
     void initialize_tab_view(Tab*);
     void uninitialize_tab(Tab*);

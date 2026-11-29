@@ -1777,6 +1777,7 @@ BrowserWindow* Application::restore_previous_session(WindowConfiguration const& 
     auto plan = session_store(WebView::IsPrivate::No).take_launch_plan();
 
     BrowserWindow* frontmost_window = nullptr;
+    Vector<Vector<Function<void()>>> loads_of_windows;
     for (size_t i = 0; i < plan.size(); ++i) {
         auto const& restored = plan[i];
         // The plan lists the frontmost window last, and opening the windows in that order leaves it on top.
@@ -1785,9 +1786,24 @@ BrowserWindow* Application::restore_previous_session(WindowConfiguration const& 
             : (i == plan.size() - 1 ? frontmost_window_configuration : configuration_for_new_window());
 
         auto* window = new BrowserWindow({}, BrowserWindow::IsPopupWindow::No, WebView::IsPrivate::No, {}, restored.window_id);
-        window->restore_tabs(restored.tabs, restored.active_tab_index);
+        loads_of_windows.append(window->restore_tabs(restored.tabs, restored.active_tab_index));
         present_window(*window, configuration, ShowWindow::Yes);
         frontmost_window = window;
+    }
+
+    // A large session does not start all its pages at once: the frontmost window's active tab loads right away, and the
+    // other tabs that load at the start follow one by one, the frontmost window's first, so that the page the user looks
+    // at does not share the machine with all of them.
+    static constexpr int delay_between_loads_ms = 120;
+    Vector<Function<void()>> loads;
+    for (size_t i = loads_of_windows.size(); i > 0; --i)
+        loads.extend(move(loads_of_windows[i - 1]));
+    for (size_t i = 0; i < loads.size(); ++i) {
+        if (i == 0) {
+            loads[i]();
+            continue;
+        }
+        QTimer::singleShot(static_cast<int>(i) * delay_between_loads_ms, m_application.ptr(), [load = move(loads[i])] { load(); });
     }
     return frontmost_window;
 }

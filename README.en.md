@@ -118,6 +118,7 @@ The features are grouped by area, each area with its own subtle color.
 > - Faster closing of windows with many restored tabs.
 > - On Linux the first window appears about twice as fast, as the graphics drivers already load while the browser starts.
 > - The phishing lists load in half the time at startup.
+> - Large sessions start their pages one after another, the visible one first, instead of all at once.
 > - Crash when leaving full screen on pages with content from other websites fixed.
 > - The Orca 51 screen reader (Fedora 45) is fully supported: structural navigation and reading work again, including link texts in paragraphs.
 > - The ad blocker no longer hides responsive images (`<picture>`) by mistake.
@@ -175,7 +176,7 @@ The first build downloads and builds all dependencies (vcpkg) and takes an hour 
 ./Meta/dumango.py package --install
 ```
 
-This builds the package for your system (RPM or Debian) and installs it with `pkexec`, which asks for your password. The package is called `dumango-browser-<version>`, for example `dumango-browser-2026.48.93-1.fc45.x86_64.rpm`, and replaces an older `ladybird` package by itself. The version number (year, calendar week, running number) is the same on all platforms. Without `--install` the package ends up in `Build/packages` and can be installed like this:
+This builds the package for your system (RPM or Debian) and installs it with `pkexec`, which asks for your password. The package is called `dumango-browser-<version>`, for example `dumango-browser-2026.48.94-1.fc45.x86_64.rpm`, and replaces an older `ladybird` package by itself. The version number (year, calendar week, running number) is the same on all platforms. Without `--install` the package ends up in `Build/packages` and can be installed like this:
 
 ```bash
 pkexec rpm -Uvh --nosignature Build/packages/dumango-browser-*.rpm
