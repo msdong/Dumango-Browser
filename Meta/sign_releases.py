@@ -26,9 +26,22 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--key", default=str(DEFAULT_KEY), help="Path to the Ed25519 private key in PEM format")
     parser.add_argument("--days", type=int, default=90, help="How many days the signed feed stays valid")
+    parser.add_argument("--release", help="A version to add at the top of the feed, with the source archive of its tag")
     arguments = parser.parse_args()
 
     feed = json.loads(FEED.read_text())
+    if arguments.release and not any(release.get("version") == arguments.release for release in feed.get("releases", [])):
+        published = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        feed.setdefault("releases", []).insert(0, {
+            "version": arguments.release,
+            "published": published,
+            "downloads": [{
+                "platform": "source",
+                "name": f"Dumango_Browser-{arguments.release}.tar.gz",
+                "url": f"https://codeberg.org/msdong/Dumango_Browser/archive/{arguments.release}.tar.gz",
+            }],
+            "repositories": {},
+        })
     feed["serial"] = int(feed.get("serial", 0)) + 1
     expires = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=arguments.days)
     feed["expires"] = expires.strftime("%Y-%m-%dT%H:%M:%SZ")

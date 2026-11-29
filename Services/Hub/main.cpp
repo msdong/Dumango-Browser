@@ -107,8 +107,8 @@ static void end_with_ui_process([[maybe_unused]] Main::Arguments const& argument
 }
 
 // The Hub holds the profile's passwords, passkeys and cookies, so it gives up what it never needs: it cannot gain rights
-// through a program it starts, writes no core file with those secrets in it, and loads no DLL that Windows would inject
-// into every process. Its helpers inherit the first two.
+// through a program it starts, writes no core file with those secrets in it, lets no other program read its memory, and
+// loads no DLL that Windows would inject into every process. Its helpers inherit the first two.
 static void reduce_privileges()
 {
 #if defined(AK_OS_LINUX)
@@ -117,11 +117,20 @@ static void reduce_privileges()
     rlimit no_core_file {};
     if (setrlimit(RLIMIT_CORE, &no_core_file) < 0)
         warnln("Unable to keep the Hub from writing core files: {}", strerror(errno));
+    // NB: Other programs of the user cannot attach to the Hub and read the unlocked keys out of its memory either.
+    if (prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) < 0)
+        warnln("Unable to keep other programs out of the Hub's memory: {}", strerror(errno));
 #elif defined(AK_OS_WINDOWS)
     PROCESS_MITIGATION_EXTENSION_POINT_DISABLE_POLICY extension_points {};
     extension_points.DisableExtensionPoints = 1;
     if (!SetProcessMitigationPolicy(ProcessExtensionPointDisablePolicy, &extension_points, sizeof(extension_points)))
         warnln("Unable to keep extension DLLs out of the Hub: {}", GetLastError());
+    // Nor DLLs from network shares or from beside a file the user opened in place of the system's own.
+    PROCESS_MITIGATION_IMAGE_LOAD_POLICY image_load {};
+    image_load.NoRemoteImages = 1;
+    image_load.PreferSystem32Images = 1;
+    if (!SetProcessMitigationPolicy(ProcessImageLoadPolicy, &image_load, sizeof(image_load)))
+        warnln("Unable to keep remote DLLs out of the Hub: {}", GetLastError());
 #endif
 }
 

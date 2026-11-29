@@ -5,6 +5,13 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### The update feed knows the current version, and the main process keeps its memory to itself
+- The signed update feed (Meta/releases.json) still named 2026.47.7. Every release now adds itself to the feed with
+  the source archive of its own tag and signs it anew: `Meta/sign_releases.py --release <Version>`.
+- The main process, which holds the unlocked keys of the passwords, lets no other program of the user attach to it
+  and read its memory (Linux), and loads no DLLs from network shares (Windows), beside what it gave up before.
+  Version 2026.48.79.
+
 ### Private window: readable menu bar, and what it keeps
 - In a private window, the menu titles under the pointer were light on a light surface and could not be read. The
   surfaces of the menu bar there are now a light veil over the dark strip, as its tabs have, with a contrast of about
@@ -589,7 +596,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.78-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.79-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.
