@@ -5,6 +5,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Video decodes ahead by memory, not only by frames
+- The video decoder lends at most 128 MB of decoded frames ahead to the page, besides at most 32 frames, and always
+  at least 4. A video in full HD keeps its 32 frames, one in 4K about 10, which spares several hundred megabytes while
+  it plays. Version 2026.48.101.
+
 ### Caches are kept one response at a time
 - The profile keeps each request and response of a Cache Storage cache as an entry of its own, written once when it
   comes, and each cache as a short entry that lists them. A change writes only the new responses and removes the ones

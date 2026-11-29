@@ -446,7 +446,16 @@ void RemoteVideoSink::ThreadData::pump_thread_loop()
             if (frames_to_lend_again.is_empty()) {
                 auto may_lend_another_frame = [&] {
                     MutexLocker lent_frames_locker { m_lent_frames_mutex };
-                    return m_lent_frames.size() < MAX_LENT_FRAME_COUNT;
+                    if (m_lent_frames.size() >= MAX_LENT_FRAME_COUNT)
+                        return false;
+                    if (m_lent_frames.size() < MINIMUM_LENT_FRAME_COUNT)
+                        return true;
+                    // NB: Frames lent ahead are bounded by their memory as well, which a video in 4K reaches with far
+                    //     fewer frames than one in full HD. Each pixel takes about one and a half bytes.
+                    u64 lent_bytes = 0;
+                    for (auto const& [lend_id, frame] : m_lent_frames)
+                        lent_bytes += static_cast<u64>(frame->width()) * frame->height() * 3 / 2;
+                    return lent_bytes < MAXIMUM_LENT_FRAME_BYTES;
                 }();
                 if (m_input == nullptr || !m_consumer_has_started_input || !may_lend_another_frame || m_direct_seek_timestamp.has_value()) {
                     wait_on_pump_thread(locker);

@@ -25,6 +25,8 @@ namespace Media {
 class MEDIA_API RemoteVideoSink final : public VideoSink {
 public:
     static constexpr size_t MAX_LENT_FRAME_COUNT = 32;
+    static constexpr size_t MINIMUM_LENT_FRAME_COUNT = 4;
+    static constexpr u64 MAXIMUM_LENT_FRAME_BYTES = 128 * MiB;
 
     struct LentFrame {
         u64 lend_id { 0 };

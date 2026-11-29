@@ -125,6 +125,7 @@ Die Funktionen sind nach Bereichen gruppiert, jeder Bereich hat seine eigene dez
 > - Seiten warten höchstens 10 statt 30 Sekunden auf einen Cache-Eintrag, den gerade eine andere Anfrage schreibt.
 > - Mit versteckten Tabs wacht der Browser seltener auf, solange genug Speicher frei ist, und spart so Strom.
 > - Service-Worker-Caches werden pro Antwort gespeichert statt jedes Mal komplett neu; große Offline-Apps behalten ihre Caches auch nach dem Neustart.
+> - 4K-Videos halten höchstens 128 MB vorab dekodierter Bilder statt bis zu 400 MB.
 > - Absturz beim Verlassen des Vollbildmodus auf Seiten mit Inhalten anderer Websites behoben.
 > - Screenreader Orca 51 (Fedora 45) wird vollständig unterstützt: Strukturnavigation und Vorlesen funktionieren wieder, auch Linktexte in Absätzen.
 > - Der Werbeblocker blendet responsive Bilder (`<picture>`) nicht mehr fälschlich aus.
@@ -186,7 +187,7 @@ Browser direkt.
 ```
 
 Das baut das Paket für dein System (RPM oder Debian) und installiert es mit `pkexec`, das nach deinem Passwort fragt.
-Das Paket heißt `dumango-browser-<Version>`, zum Beispiel `dumango-browser-2026.48.100-1.fc45.x86_64.rpm`, und ersetzt
+Das Paket heißt `dumango-browser-<Version>`, zum Beispiel `dumango-browser-2026.48.101-1.fc45.x86_64.rpm`, und ersetzt
 ein älteres `ladybird`-Paket von selbst. Die Versionsnummer (Jahr, Kalenderwoche, laufende Nummer) ist auf allen
 Plattformen dieselbe. Ohne `--install` liegt das Paket danach in `Build/packages` und lässt sich so installieren:
 
