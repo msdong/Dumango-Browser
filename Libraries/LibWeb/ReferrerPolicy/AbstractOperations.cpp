@@ -9,6 +9,7 @@
 #include <LibWeb/DOMURL/DOMURL.h>
 #include <LibWeb/Fetch/Infrastructure/HTTP/Requests.h>
 #include <LibWeb/Fetch/Infrastructure/HTTP/Responses.h>
+#include <LibWeb/Loader/TrackingParameters.h>
 #include <LibWeb/ReferrerPolicy/AbstractOperations.h>
 #include <LibWebCommon/Fetch/Infrastructure/URL.h>
 #include <LibWebCommon/ReferrerPolicy/ReferrerPolicy.h>
@@ -100,6 +101,10 @@ Optional<URL::URL> determine_requests_referrer(Fetch::Infrastructure::Request co
     // 7. The user agent MAY alter referrerURL or referrerOrigin at this point to enforce arbitrary policy
     //    considerations in the interests of minimizing data leakage. For example, the user agent could strip the URL
     //    down to an origin, modify its host, replace it with an empty string, etc.
+    // AD-HOC: Another site gets no more than the origin of the page, whatever policy the page set, so that a page cannot
+    //         hand the full address, with what it says about the user, to the sites it loads from or links to.
+    if (tracking_protection_enabled() && referrer_url.has_value() && referrer_origin.has_value() && !referrer_url->origin().is_same_site(request.current_url().origin()))
+        referrer_url = referrer_origin;
 
     // 8. Execute the statements corresponding to the value of policy:
     // Note: If request’s referrer policy is the empty string, Fetch will not call into this algorithm.

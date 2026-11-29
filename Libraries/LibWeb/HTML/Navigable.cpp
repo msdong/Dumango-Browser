@@ -8,6 +8,7 @@
 #include <LibWeb/HTML/BrowsingContext.h>
 #include <LibWeb/HTML/LocalNavigable.h>
 #include <LibWeb/HTML/Navigable.h>
+#include <LibWeb/Loader/TrackingParameters.h>
 #include <LibWeb/HTML/NavigableContainer.h>
 #include <LibWeb/HTML/PreparedNavigationDescriptor.h>
 #include <LibWeb/HTML/RemoteNavigable.h>
@@ -202,6 +203,13 @@ bool Navigable::is_too_deeply_nested_to_load(URL::URL const& url, MayNavigateToA
 WebIDL::ExceptionOr<void> Navigable::navigate(NavigateParams params)
 {
     auto source_document = params.source_document;
+
+    // AD-HOC: A link a page follows to another top-level page loses the query parameters that only track the user, and
+    //         a known redirect link of a search engine or social network leads straight to its destination. An address
+    //         the user typed, and a form's data, are left as they are, as are sites the user exempted from blocking.
+    if (tracking_protection_enabled() && is_top_level_traversable() && params.user_involvement != UserNavigationInvolvement::BrowserUI && !params.form_data_entry_list.has_value()
+        && page().content_blocking_enabled_for_url(params.url))
+        params.url = url_without_tracking(params.url);
 
     // 1. Let cspNavigationType be "form-submission" if formDataEntryList is non-null; otherwise "other".
     auto csp_navigation_type = params.form_data_entry_list.has_value()

@@ -6,7 +6,7 @@
 
 # A site that other sites embed keeps its storage apart for each of them: what it stores in a frame on one site, it
 # does not find on its own pages or in a frame on another site, and finds again in a frame on the same site, also after
-# a restart.
+# a restart. Nor do its pages and frames on other sites hear each other over a BroadcastChannel.
 
 import argparse, http.server, json, runpy, tempfile, threading, time
 from pathlib import Path
@@ -80,23 +80,45 @@ def session():
         call("POST", "url", {"url": embedded})
         return call("POST", "execute/async", {"script": READ_AND_WRITE, "args": [value]})
 
+    def broadcast_reaches_own_page(from_frame_of):
+        listen = "window.heard = []; new BroadcastChannel('kanal').onmessage = event => window.heard.push(event.data);"
+        call("POST", "url", {"url": embedded})
+        call("POST", "execute/sync", {"script": listen, "args": []})
+        listener = call("GET", "window")
+        call("POST", "window/new", {"type": "tab"})
+        other = [handle for handle in call("GET", "window/handles") if handle != listener][-1]
+        call("POST", "window", {"handle": other})
+        if from_frame_of:
+            call("POST", "url", {"url": f"{from_frame_of}/embed?f={embedded}"})
+            time.sleep(0.5)
+            call("POST", "frame", {"id": 0})
+        else:
+            call("POST", "url", {"url": embedded})
+        call("POST", "execute/sync", {"script": "new BroadcastChannel('kanal').postMessage('hallo');", "args": []})
+        time.sleep(1)
+        call("DELETE", "window")
+        call("POST", "window", {"handle": listener})
+        return call("POST", "execute/sync", {"script": "return window.heard;", "args": []}) == ["hallo"]
+
     def close():
         time.sleep(1.5)
         h["request"](driver_port, "DELETE", f"/session/{sid}")
         process.terminate()
         process.wait()
 
-    return in_frame, on_its_own, close
+    return in_frame, on_its_own, broadcast_reaches_own_page, close
 
 
-in_frame, on_its_own, close = session()
+in_frame, on_its_own, broadcast_reaches_own_page, close = session()
+assert broadcast_reaches_own_page(None), "a BroadcastChannel did not reach another page of the same site"
+assert not broadcast_reaches_own_page(first_site), "a BroadcastChannel reached the site's own page from a frame on another site"
 assert in_frame(first_site, "im Rahmen") == {"local": None, "idb": None}
 assert on_its_own("eigen") == {"local": None, "idb": None}, "the frame's storage reached the site's own pages"
 assert in_frame(second_site) == {"local": None, "idb": None}, "the frame's storage reached a frame on another site"
 assert in_frame(first_site) == {"local": "im Rahmen", "idb": "im Rahmen"}
 close()
 
-in_frame, on_its_own, close = session()
+in_frame, on_its_own, broadcast_reaches_own_page, close = session()
 assert in_frame(first_site) == {"local": "im Rahmen", "idb": "im Rahmen"}, "the partition was lost in a restart"
 assert on_its_own() == {"local": "eigen", "idb": "eigen"}
 close()

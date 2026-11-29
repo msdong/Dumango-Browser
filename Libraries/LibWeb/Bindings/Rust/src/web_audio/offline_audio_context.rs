@@ -303,10 +303,19 @@ impl OfflineAudioContext {
         // NB: Copy the rendered samples into [[rendered buffer]].
         let buffer = self.rendered_buffer.get().expect("offline rendering has a buffer");
         let mut cx = CallContext::new(vm, self.context.realm());
+        // NB: The fingerprinting protection's noise goes into what the page reads back of the rendering.
+        let seed = crate::fingerprinting::seed_for_realm(self.context.realm());
         for channel_index in 0..self.number_of_channels {
             let channel_data = AudioBuffer::get_channel_data(&buffer, &mut cx, channel_index)
                 .unwrap_or_else(|_| panic!("the rendered channel exists"));
-            overwrite_float32_array(&channel_data, &rendered_channels[channel_index as usize]);
+            match seed {
+                Some(seed) => {
+                    let mut samples = rendered_channels[channel_index as usize].clone();
+                    crate::fingerprinting::farble_audio_samples(&mut samples, seed);
+                    overwrite_float32_array(&channel_data, &samples);
+                }
+                None => overwrite_float32_array(&channel_data, &rendered_channels[channel_index as usize]),
+            }
         }
 
         // AD-HOC: Other engines transition the context to "closed" once rendering completes.

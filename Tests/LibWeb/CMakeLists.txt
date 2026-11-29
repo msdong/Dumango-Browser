@@ -13,6 +13,7 @@ ladybird_test_suite(LibWeb)
 set(TEST_SOURCES
     TestBlobBytes.cpp
     TestContentBlocker.cpp
+    TestTrackingParameters.cpp
     TestCSSDecodeBytes.cpp
     TestCSSIDSpeed.cpp
     TestCSSPropertyList.cpp

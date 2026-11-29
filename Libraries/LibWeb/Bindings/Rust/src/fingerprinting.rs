@@ -10,6 +10,7 @@ use std::borrow::Cow;
 
 unsafe extern "C" {
     fn web_fingerprinting_seed_for_current_realm() -> u64;
+    fn web_fingerprinting_seed_for_realm(realm: *mut core::ffi::c_void) -> u64;
     fn web_fingerprinting_is_enabled() -> bool;
     fn web_fingerprinting_farble_pixels(pixels: *mut u8, width: usize, height: usize, pitch: usize, seed: u64);
 }
@@ -49,4 +50,21 @@ pub(crate) fn farbled_rgba_readback(pixels: &[u8], width: i32, height: i32) -> C
     // SAFETY: The copy holds height rows of width pixels, as checked above.
     unsafe { farble_pixels(farbled.as_mut_ptr(), width, height, pitch, seed) };
     Cow::Owned(farbled)
+}
+
+/// The noise of a realm's site, if the protection is on.
+pub(crate) fn seed_for_realm(realm: libjs_rust::api::Gc<libjs_rust::api::Realm>) -> Option<u64> {
+    // SAFETY: The realm is live while the call reads its settings.
+    let seed = unsafe { web_fingerprinting_seed_for_realm(realm.as_ptr().cast()) };
+    (seed != 0).then_some(seed)
+}
+
+/// Scales the samples an offline audio context rendered by a factor just below one that differs from site to site, so
+/// that the sum of the samples, which identifies a device's audio stack, differs between sites as well, far below what
+/// anyone can hear.
+pub(crate) fn farble_audio_samples(samples: &mut [f32], seed: u64) {
+    let factor = 1.0 - ((seed % 997) + 1) as f64 * 1e-7;
+    for sample in samples {
+        *sample = (*sample as f64 * factor) as f32;
+    }
 }

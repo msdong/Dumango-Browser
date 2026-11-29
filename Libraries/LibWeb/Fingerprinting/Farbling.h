@@ -30,4 +30,8 @@ WEB_API void farble_pixels(u8* pixels, size_t width, size_t height, size_t pitch
 // The number of logical processors a page sees: the real one, rounded down to 2, 4 or 8 while the protection is on.
 WEB_API u32 hardware_concurrency(u32 logical_processors);
 
+// Whether a page may use a font of the system by its family name: with the protection, only fonts that come with
+// most systems, so that a page cannot tell from the fonts it finds which ones the user installed.
+WEB_API bool exposes_system_font_family(StringView family);
+
 }

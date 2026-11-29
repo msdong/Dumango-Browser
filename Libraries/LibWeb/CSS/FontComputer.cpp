@@ -14,6 +14,7 @@
 #include <LibGC/RootHashTable.h>
 #include <LibGfx/Font/Font.h>
 #include <LibGfx/Font/FontDatabase.h>
+#include <LibWeb/Fingerprinting/Farbling.h>
 #include <LibWeb/CSS/Fetch.h>
 #include <LibWeb/CSS/FontFaceSet.h>
 #include <LibWeb/CSS/FontFaceSnapshot.h>
@@ -141,7 +142,11 @@ void FontLoader::start_loading_next_source()
         // NB: Try local names and URLs in source order, continuing after an unavailable face.
         while (!m_sources.is_empty() && m_sources.first().has<Utf16FlyString>()) {
             auto name = MUST(m_sources.take_first().get<Utf16FlyString>().view().to_utf8());
-            if (auto typeface = Gfx::FontDatabase::the().get_typeface_by_local_name(name)) {
+            // NB: A local font a page names in @font-face is one it may find by its family name, see FontResolution.cpp.
+            auto typeface = Gfx::FontDatabase::the().get_typeface_by_local_name(name);
+            if (typeface && !Fingerprinting::exposes_system_font_family(typeface->family()))
+                typeface = nullptr;
+            if (typeface) {
                 font_did_load_or_fail(move(typeface));
                 return;
             }

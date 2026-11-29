@@ -11,10 +11,18 @@
 
 namespace Web::StorageAPI {
 
-StorageKey obtain_a_storage_key_for_non_storage_purposes(URL::Origin const& origin)
+StorageKey obtain_a_storage_key_for_non_storage_purposes(URL::Origin const& origin, Optional<URL::Origin> const& top_level_origin)
 {
     // NOTE: This function exists as there are cases where we don't have the full environment object, but we still need to obtain a storage key.
-    return { origin };
+    StorageKey key { origin };
+
+    // AD-HOC: Client-Side Storage Partitioning. An origin embedded by a page of another site gets the key of that
+    //         site's partition, so that what goes by the key, such as a BroadcastChannel, stays within it.
+    if (top_level_origin.has_value() && !top_level_origin->is_opaque() && !origin.is_opaque() && !top_level_origin->is_same_site(origin)) {
+        if (auto site = URL::Site::serialize_for_partitioning(*top_level_origin); site.has_value())
+            key.top_level_site = site->to_utf8();
+    }
+    return key;
 }
 
 // https://storage.spec.whatwg.org/#obtain-a-storage-key
@@ -22,7 +30,7 @@ Optional<StorageKey> obtain_a_storage_key(URL::Origin const& origin, Optional<UR
 {
     // 1. Let key be the result of running obtain a storage key for non-storage purposes with environment.
     // NB: The caller ran step 1; this is its key's origin.
-    auto key = obtain_a_storage_key_for_non_storage_purposes(origin);
+    auto key = obtain_a_storage_key_for_non_storage_purposes(origin, top_level_origin);
 
     // AD-HOC: "file://" URLs are opaque, but other browsers support storage on "file://" URLs.
     if (key.origin.is_opaque_file_origin())
@@ -33,12 +41,6 @@ Optional<StorageKey> obtain_a_storage_key(URL::Origin const& origin, Optional<UR
         return {};
 
     // FIXME: 3. If the user has disabled storage, then return failure.
-
-    // AD-HOC: An origin embedded by a page of another site gets the storage of that site's partition.
-    if (top_level_origin.has_value() && !top_level_origin->is_opaque() && !top_level_origin->is_same_site(key.origin)) {
-        if (auto site = URL::Site::serialize_for_partitioning(*top_level_origin); site.has_value())
-            key.top_level_site = site->to_utf8();
-    }
 
     // 4. Return key.
     return key;

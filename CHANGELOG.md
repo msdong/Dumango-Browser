@@ -5,6 +5,21 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Broader protection from tracking and fingerprinting
+- A link a page follows to another top-level page loses the query parameters that only track the user, such as
+  utm_*, fbclid, gclid, msclkid and mc_eid, and a known click redirect of Google, Facebook, Instagram, Messenger,
+  Reddit, YouTube, Steam or Slack leads straight to its destination, if that is a page on the web. An address the user
+  typed, a form's data and sites exempted from blocking stay as they are.
+- Another site gets no more than a page's origin as the referrer, whatever policy the page set.
+- BroadcastChannel keeps an embedded site's frames apart for each top-level site, as its storage already is, so a
+  tracker's frames on two sites cannot talk to each other. Shared workers and cookies were partitioned already.
+- With the fingerprinting protection, an offline audio rendering, which audio fingerprinting sums up, carries noise of
+  its site far below what anyone can hear, and a page finds only fonts that come with most systems by their name, so it
+  cannot tell which ones the user installed. Fonts a page loads itself and the browser's own fonts are unaffected; the
+  WebGL renderer was named by its family already, and the number of cores rounded.
+- Tests cover the tracking parameters, the redirect links, BroadcastChannel and the audio noise. Renderers of tests
+  keep the standards' behavior. Version 2026.48.107.
+
 ### Security: remaining gaps of the banking findings closed
 - A top-level page's redirect to an address the phishing lists name is no longer followed: the renderer asks the
   browser before it follows a redirect, and the warning takes the page's place. The listed page is not fetched at all;

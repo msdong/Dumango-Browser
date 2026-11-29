@@ -490,6 +490,7 @@ pub unsafe extern "C" fn web_rust_shut_down_agent(vm: *mut c_void) {
 pub unsafe extern "C" fn web_rust_broadcast_channel_deliver_message_locally(
     vm: *mut c_void,
     storage_key_origin: *const FfiOrigin,
+    storage_key_top_level_site: ak::Span<'_, u8>,
     channel_name: usize,
     source_origin: *const FfiOrigin,
     serialized_message: ak::Span<'_, u8>,
@@ -501,7 +502,8 @@ pub unsafe extern "C" fn web_rust_broadcast_channel_deliver_message_locally(
             &*vm.cast::<Vm>(),
             StorageKey {
                 origin: (*storage_key_origin).to_origin(),
-                top_level_site: None,
+                top_level_site: (!storage_key_top_level_site.as_slice().is_empty())
+                    .then(|| String::from_utf8_lossy(storage_key_top_level_site.as_slice()).into_owned()),
             },
             Utf16String::from_raw_owned(channel_name),
             (*source_origin).to_origin(),

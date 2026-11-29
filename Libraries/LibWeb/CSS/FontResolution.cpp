@@ -20,6 +20,7 @@
 #include <LibWeb/CSS/StyleValues/KeywordStyleValue.h>
 #include <LibWeb/CSS/StyleValues/StringStyleValue.h>
 #include <LibWeb/CSS/StyleValues/StyleValueList.h>
+#include <LibWeb/Fingerprinting/Farbling.h>
 #include <LibWeb/Platform/FontPlugin.h>
 #include <LibWeb/StyleEngineRustFFI.h>
 #include <LibWeb/StyleValueRustFFI.h>
@@ -211,6 +212,20 @@ struct MatchingFontCandidate {
     }
 };
 
+// NB: The fonts the browser picks for the generic families are always there, whatever the fingerprinting protection
+//     lets a page name.
+static bool system_font_family_is_exposed(FlyString const& family)
+{
+    if (Fingerprinting::exposes_system_font_family(family))
+        return true;
+    auto& font_plugin = Platform::FontPlugin::the();
+    for (size_t generic = 0; generic < to_underlying(Platform::GenericFont::__Count); ++generic) {
+        if (font_plugin.generic_font_name(static_cast<Platform::GenericFont>(generic)).equals_ignoring_ascii_case(family))
+            return true;
+    }
+    return false;
+}
+
 // Partial implementation of the font-matching algorithm: https://www.w3.org/TR/css-fonts-4/#font-matching-algorithm
 // FIXME: This should be replaced by the full CSS font selection algorithm.
 static RefPtr<Gfx::FontCascadeList const> font_matching_algorithm(FontFaceSnapshot const& snapshot, Utf16FlyString const& family_name, int weight, Percentage const& font_width, int slope, FontFaceSize size, Gfx::FontVariationSettings const& variations, WeightAxisFollowsFontWeight weight_axis_follows_font_weight, Gfx::ShapeFeatures const& shape_features, Gfx::FontSynthesisRequest const& synthesis_request)
@@ -224,7 +239,7 @@ static RefPtr<Gfx::FontCascadeList const> font_matching_algorithm(FontFaceSnapsh
             matching_family_fonts.last().width = font_width_bucket_from_percentage(key.width);
         }
     }
-    if (matching_family_fonts.is_empty()) {
+    if (matching_family_fonts.is_empty() && system_font_family_is_exposed(font_family_name_for_platform(family_name))) {
         Gfx::FontDatabase::the().for_each_typeface_with_family_name(font_family_name_for_platform(family_name), [&](Gfx::Typeface const& typeface) {
             matching_family_fonts.append({
                 .key = {

@@ -69,6 +69,42 @@ void farble_pixels(u8* pixels, size_t width, size_t height, size_t pitch, u64 se
     }
 }
 
+// Fonts of Windows, macOS and the common Linux distributions, which say little about a user.
+static constexpr StringView common_font_families[] = {
+    "Arial"sv, "Arial Black"sv, "Arial Narrow"sv, "Calibri"sv, "Cambria"sv, "Candara"sv, "Comic Sans MS"sv, "Consolas"sv,
+    "Constantia"sv, "Corbel"sv, "Courier"sv, "Courier New"sv, "Franklin Gothic Medium"sv, "Garamond"sv, "Georgia"sv,
+    "Helvetica"sv, "Helvetica Neue"sv, "Impact"sv, "Lucida Console"sv, "Lucida Grande"sv, "Lucida Sans Unicode"sv,
+    "Menlo"sv, "Monaco"sv, "Palatino"sv, "Palatino Linotype"sv, "Segoe UI"sv, "Segoe UI Emoji"sv, "Segoe UI Symbol"sv,
+    "Symbol"sv, "Tahoma"sv, "Times"sv, "Times New Roman"sv, "Trebuchet MS"sv, "Verdana"sv, "Webdings"sv, "Wingdings"sv,
+    "Apple Color Emoji"sv, "San Francisco"sv, "SF Pro"sv, "SF Pro Text"sv, "SF Mono"sv,
+    "DejaVu Sans"sv, "DejaVu Sans Mono"sv, "DejaVu Serif"sv, "Liberation Sans"sv, "Liberation Serif"sv,
+    "Liberation Mono"sv, "Noto Sans"sv, "Noto Serif"sv, "Noto Sans Mono"sv, "Noto Color Emoji"sv, "Cantarell"sv,
+    "Ubuntu"sv, "Ubuntu Mono"sv, "Roboto"sv, "Open Sans"sv, "Droid Sans"sv, "Droid Sans Mono"sv, "FreeSans"sv,
+    "FreeSerif"sv, "FreeMono"sv, "Nimbus Sans"sv, "Nimbus Roman"sv, "Nimbus Mono PS"sv, "Adwaita Sans"sv,
+    "Adwaita Mono"sv, "Inter"sv,
+};
+
+// Families named after scripts that a system brings for its languages, such as the CJK fonts of Noto.
+static constexpr StringView common_font_family_prefixes[] = {
+    "Noto Sans "sv,
+    "Noto Serif "sv,
+};
+
+bool exposes_system_font_family(StringView family)
+{
+    if (!is_enabled())
+        return true;
+    for (auto common : common_font_families) {
+        if (family.equals_ignoring_ascii_case(common))
+            return true;
+    }
+    for (auto prefix : common_font_family_prefixes) {
+        if (family.starts_with(prefix, CaseSensitivity::CaseInsensitive))
+            return true;
+    }
+    return false;
+}
+
 u32 hardware_concurrency(u32 logical_processors)
 {
     if (!is_enabled() || logical_processors < 2)
@@ -87,12 +123,20 @@ using namespace Web;
 extern "C" {
 
 u64 web_fingerprinting_seed_for_current_realm();
+u64 web_fingerprinting_seed_for_realm(void* realm);
 bool web_fingerprinting_is_enabled();
 void web_fingerprinting_farble_pixels(u8* pixels, size_t width, size_t height, size_t pitch, u64 seed);
 
 u64 web_fingerprinting_seed_for_current_realm()
 {
     return Fingerprinting::seed_for_current_realm().value_or(0);
+}
+
+u64 web_fingerprinting_seed_for_realm(void* realm)
+{
+    if (!Fingerprinting::is_enabled() || !realm)
+        return 0;
+    return Fingerprinting::seed_for(HTML::principal_realm_settings_object(*static_cast<JS::Realm*>(realm))).value_or(0);
 }
 
 bool web_fingerprinting_is_enabled()

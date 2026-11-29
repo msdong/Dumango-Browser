@@ -29,6 +29,7 @@ unsafe extern "C" {
         environment: *mut c_void,
         ctx: *mut c_void,
         on_origin: unsafe extern "C" fn(*mut c_void, *const FfiOrigin),
+        on_top_level_site: unsafe extern "C" fn(*mut c_void, ak::Span<'_, u8>),
     );
 }
 
@@ -62,11 +63,6 @@ impl PartialEq for StorageKey {
     }
 }
 
-#[cfg(not(test))]
-unsafe extern "C" fn on_origin(ctx: *mut c_void, ffi_origin: *const FfiOrigin) {
-    // SAFETY: ctx is the origin of the caller, and LibWeb lends the origin for the call.
-    unsafe { *ctx.cast::<Option<Origin>>() = Some((*ffi_origin).to_origin()) };
-}
 
 #[cfg(not(test))]
 #[derive(Default)]
@@ -109,17 +105,18 @@ pub(crate) fn obtain_a_storage_key(environment: &CppEnvironmentSettingsObject) -
 /// https://storage.spec.whatwg.org/#obtain-a-storage-key-for-non-storage-purposes
 #[cfg(not(test))]
 pub(crate) fn obtain_a_storage_key_for_non_storage_purposes(environment: &CppEnvironmentSettingsObject) -> StorageKey {
-    let mut origin: Option<Origin> = None;
-    // SAFETY: The environment settings object is live, and the origin outlives the call.
+    let mut key = ObtainedStorageKey::default();
+    // SAFETY: The environment settings object is live, and the key outlives the call.
     unsafe {
         web_storage_api_obtain_a_storage_key_for_non_storage_purposes(
             environment.as_ptr(),
-            (&raw mut origin).cast(),
-            on_origin,
+            (&raw mut key).cast(),
+            on_storage_key_origin,
+            on_storage_key_top_level_site,
         );
     }
     StorageKey {
-        origin: origin.expect("LibWeb lends the origin of the storage key"),
-        top_level_site: None,
+        origin: key.origin.expect("LibWeb lends the origin of the storage key"),
+        top_level_site: key.top_level_site,
     }
 }

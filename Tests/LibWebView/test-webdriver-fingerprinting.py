@@ -43,6 +43,26 @@ READ = """
 """
 
 
+# The sum that audio fingerprinting computes from an offline rendering.
+AUDIO = """
+    const done = arguments[arguments.length - 1];
+    const context = new OfflineAudioContext(1, 5000, 44100);
+    const oscillator = context.createOscillator();
+    oscillator.type = "triangle";
+    oscillator.frequency.value = 10000;
+    const compressor = context.createDynamicsCompressor();
+    oscillator.connect(compressor);
+    compressor.connect(context.destination);
+    oscillator.start(0);
+    context.startRendering().then(buffer => {
+        let sum = 0;
+        for (const sample of buffer.getChannelData(0).slice(4000))
+            sum += Math.abs(sample);
+        done(sum);
+    }, error => done("error " + error));
+"""
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         body = b"<!DOCTYPE html><title>Fingerprint</title>"
@@ -77,7 +97,9 @@ def read(webdriver_binary, origins, settings):
             for origin in origins:
                 call("POST", "url", {"url": f"{origin}/"})
                 helpers["wait_for_compositor"](port, session)
-                results.append(call("POST", "execute/sync", {"script": READ, "args": []}))
+                result = call("POST", "execute/sync", {"script": READ, "args": []})
+                result["audio"] = call("POST", "execute/async", {"script": AUDIO, "args": []})
+                results.append(result)
             return results
         finally:
             if session is not None:
@@ -102,13 +124,17 @@ def run_test(webdriver_binary):
     assert first["url"] != second["url"], "two sites get the same noise"
     assert first["cores"] in (1, 2, 4, 8) and first["cores"] <= (os.cpu_count() or 1), first["cores"]
     assert first["gpc"] is True, first["gpc"]
+    assert isinstance(first["audio"], float) and first["audio"] > 0, first["audio"]
+    assert first["audio"] == first_again["audio"], "the audio noise changes between reads of one site"
+    assert first["audio"] != second["audio"], "two sites get the same audio noise"
 
     (plain,) = read(webdriver_binary, [one], {"fingerprintingProtection": False})
     assert plain["changed"] == 0, plain["changed"]
     assert plain["url"] != first["url"]
+    assert plain["audio"] != first["audio"] and abs(plain["audio"] - first["audio"]) < plain["audio"] * 1e-3, (plain["audio"], first["audio"])
 
     server.shutdown()
-    print("PASS: canvas readbacks carry the noise of their site, and Global Privacy Control is on")
+    print("PASS: canvas and audio readbacks carry the noise of their site, and Global Privacy Control is on")
 
 
 if __name__ == "__main__":

@@ -59,7 +59,7 @@ Web::StorageAPI::StorageKey obtain_a_storage_key_for_non_storage_purposes(Canoni
     // 1. Let origin be environment’s origin if environment is an environment settings object; otherwise environment’s
     //    creation URL’s origin.
     // 2. Return a tuple consisting of origin.
-    return Web::StorageAPI::obtain_a_storage_key_for_non_storage_purposes(environment.origin());
+    return Web::StorageAPI::obtain_a_storage_key_for_non_storage_purposes(environment.origin(), environment.top_level_origin());
 }
 
 // https://storage.spec.whatwg.org/#obtain-a-storage-key
