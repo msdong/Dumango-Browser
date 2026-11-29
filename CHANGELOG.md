@@ -5,6 +5,14 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Tests for the renderer sandbox and the messages of renderers
+- On Linux, a test applies the real sandbox of the renderer and checks that a renderer taken over by a page can
+  neither read nor change the user's files, nor list the home directory, open network or local sockets, or start a
+  program.
+- Every build decodes messages of each ID with random and cut-off contents for the RequestServer and for the browser's
+  endpoints that renderers, internal pages and workers talk to, as a fuzzer would make them. Meta/Fuzzers has fuzzers
+  for the same decoders, to run for longer.
+
 ### Security: banking window and phishing protection tightened
 - A page that redirects to one the phishing lists name now leads to the warning as well, in every window: each
   address a navigation reached is checked before the page's content loads. Before, only the first address was.

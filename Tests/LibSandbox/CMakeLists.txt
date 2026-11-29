@@ -9,8 +9,11 @@ if (LINUX)
         TestLandlock.cpp
         TestSeccomp.cpp
         ${LADYBIRD_SOURCE_DIR}/Services/ImageDecoder/SandboxLinux.cpp
+        TestRendererSandbox.cpp
+        ${LADYBIRD_SOURCE_DIR}/Services/RendererSandboxLinux.cpp
     )
-    target_include_directories(TestLibSandbox PRIVATE ${LADYBIRD_SOURCE_DIR}/Services)
+    target_include_directories(TestLibSandbox PRIVATE ${LADYBIRD_SOURCE_DIR}/Services ${LADYBIRD_SOURCE_DIR})
+    target_link_libraries(TestLibSandbox PRIVATE LibWebView)
 endif()
 
 if (APPLE)
