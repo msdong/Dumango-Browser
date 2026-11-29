@@ -72,6 +72,9 @@ struct Appearance {
     ThemePreference interface_theme { ThemePreference::System };
     ThemePreference website_color_scheme { ThemePreference::System };
     ColorTheme color_theme { ColorTheme::Neutral };
+    // The home button beside reload, and the page it opens: the new tab page unless the user chose another.
+    bool show_home_button { true };
+    Optional<URL::URL> home_page;
 };
 
 enum class HostSetting : u8 {

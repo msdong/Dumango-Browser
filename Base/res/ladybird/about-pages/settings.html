@@ -884,8 +884,105 @@
                 margin: 0 auto 6px;
             }
 
+            .home-page-controls {
+                display: flex;
+                gap: 8px;
+                align-items: center;
+            }
+
+            #home-page-url {
+                width: 240px;
+                padding: 0 10px;
+            }
+
+            #home-page-url.invalid {
+                border-color: var(--error);
+                box-shadow: 0 0 0 3px color-mix(in srgb, var(--error) 18%, transparent);
+            }
+
+            #home-page-hint.error {
+                color: var(--error);
+            }
+
             #certificate-transparency-status.warning-text {
                 color: var(--error);
+            }
+
+            /* The progress of updating the protection lists: a bar, then a line for each list. */
+            .list-progress {
+                position: relative;
+                z-index: 1;
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+                margin-top: 8px;
+            }
+
+            .list-progress-head {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                font-size: 12px;
+                font-variant-numeric: tabular-nums;
+            }
+
+            .list-progress progress {
+                width: 180px;
+                height: 6px;
+                appearance: none;
+                border: none;
+                border-radius: 3px;
+                background: var(--control);
+                overflow: hidden;
+            }
+
+            .list-progress progress::-webkit-progress-bar {
+                background: var(--control);
+            }
+
+            .list-progress progress::-webkit-progress-value,
+            .list-progress progress::-moz-progress-bar {
+                background: var(--accent);
+                border-radius: 3px;
+            }
+
+            .list-progress-feeds {
+                display: flex;
+                flex-direction: column;
+                gap: 3px;
+                font-size: 12px;
+            }
+
+            .list-progress-feeds .feed {
+                display: flex;
+                gap: 6px;
+                align-items: baseline;
+            }
+
+            .list-progress-feeds .feed::before {
+                content: "";
+                flex: none;
+                width: 7px;
+                height: 7px;
+                border-radius: 50%;
+                background: var(--control-border, #9aa0a6);
+                transform: translateY(-1px);
+            }
+
+            .list-progress-feeds .feed.loading::before {
+                background: var(--accent);
+            }
+
+            .list-progress-feeds .feed.updated::before {
+                background: #1e9e5a;
+            }
+
+            .list-progress-feeds .feed.failed {
+                color: var(--error);
+            }
+
+            .list-progress-feeds .feed.failed::before {
+                background: var(--error);
             }
 
             /* The answer to fetching the log list: a soft colored line, green when it worked, red when it failed. */
@@ -923,7 +1020,7 @@
                 padding: 0;
             }
 
-            #certificate-transparency-update.checking::before {
+            .secondary-button.checking::before {
                 content: "";
                 display: inline-block;
                 width: 11px;
@@ -1628,6 +1725,26 @@
                                 </button>
                             </div>
                         </div>
+                        <div class="card-group inline-container control-row">
+                            <label for="show-home-button">
+                                Haus-Symbol in der Leiste
+                                <p class="description">Neben „Neu laden“; ein Klick darauf öffnet die Startseite.</p>
+                            </label>
+                            <input id="show-home-button" type="checkbox" switch />
+                        </div>
+                        <div class="card-group inline-container control-row">
+                            <label for="home-page-choice">
+                                Startseite
+                                <p class="description" id="home-page-hint">Was das Haus-Symbol öffnet.</p>
+                            </label>
+                            <div class="setting-controls home-page-controls">
+                                <select id="home-page-choice">
+                                    <option value="newtab">Neuer Tab</option>
+                                    <option value="custom">Eigene Adresse</option>
+                                </select>
+                                <input id="home-page-url" type="url" placeholder="https://www.beispiel.de" spellcheck="false" aria-label="Adresse der Startseite" hidden />
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -1962,6 +2079,14 @@
                             <label for="safe-browsing-update">
                                 Listen
                                 <p class="description" id="safe-browsing-status"></p>
+                                <span id="safe-browsing-progress" class="list-progress" hidden>
+                                    <span class="list-progress-head">
+                                        <progress id="safe-browsing-bar" max="100" value="0"></progress>
+                                        <span id="safe-browsing-step"></span>
+                                    </span>
+                                    <span id="safe-browsing-feeds" class="list-progress-feeds"></span>
+                                    <span id="safe-browsing-summary" class="ct-result" role="status" hidden></span>
+                                </span>
                             </label>
                             <button id="safe-browsing-update" class="secondary-button">Jetzt aktualisieren</button>
                         </div>

@@ -3332,10 +3332,13 @@ void Application::start_safe_browsing_update(bool forced)
         return;
 
     m_pending_safe_browsing_feeds.clear();
+    m_safe_browsing_run.clear();
     for (auto const& feed : SafeBrowsing::feeds()) {
         auto updated_at = m_safe_browsing_updated_at.get(MUST(String::from_utf8(feed.identifier)));
-        if (forced || !updated_at.has_value() || UnixDateTime::now() - *updated_at >= safe_browsing_update_interval)
+        if (forced || !updated_at.has_value() || UnixDateTime::now() - *updated_at >= safe_browsing_update_interval) {
             m_pending_safe_browsing_feeds.append(feed.identifier);
+            m_safe_browsing_run.append({ .identifier = feed.identifier, .name = feed.name, .state = SafeBrowsingFeedStatus::State::Waiting, .entries = 0, .updated_at = {}, .error = {} });
+        }
     }
     update_next_safe_browsing_feed();
 }
@@ -3346,9 +3349,16 @@ void Application::update_next_safe_browsing_feed()
         return;
     auto identifier = m_pending_safe_browsing_feeds.first();
     auto feed = find_value(SafeBrowsing::feeds(), [&](auto const& feed) { return feed.identifier == identifier; });
+    m_safe_browsing_failure = {};
+    m_safe_browsing_feed_unchanged = false;
+    for (auto& status : m_safe_browsing_run) {
+        if (status.identifier == identifier)
+            status.state = SafeBrowsingFeedStatus::State::Loading;
+    }
     auto url = m_safe_browsing_redirect_url.has_value() ? exchange(m_safe_browsing_redirect_url, {}) : URL::Parser::basic_parse(feed->url);
     auto client = request_server_client();
     if (!url.has_value() || client.is_error()) {
+        m_safe_browsing_failure = "Der Netzwerkdienst ist nicht verfügbar"_string;
         finish_safe_browsing_feed_update(false);
         return;
     }
@@ -3366,6 +3376,7 @@ void Application::update_next_safe_browsing_feed()
 
     auto timeout = Core::Timer::create_single_shot(AK::Duration::from_seconds(60), [this] {
         warnln("Download of a phishing protection list timed out");
+        m_safe_browsing_failure = "Zeitüberschreitung nach einer Minute"_string;
         if (auto request = m_safe_browsing_update_request)
             request->stop();
     });
@@ -3378,6 +3389,7 @@ void Application::update_next_safe_browsing_feed()
     auto receive = [this](ReadonlyBytes data) {
         if (m_safe_browsing_update_payload.size() + data.size() > safe_browsing_feed_size_limit) {
             m_safe_browsing_update_response_ok = false;
+            m_safe_browsing_failure = "Die Liste ist größer als erlaubt"_string;
             return;
         }
         m_safe_browsing_update_payload.append(data);
@@ -3385,6 +3397,8 @@ void Application::update_next_safe_browsing_feed()
     m_safe_browsing_update_request->set_unbuffered_request_callbacks(
         [this](NonnullRefPtr<HTTP::HeaderList> headers, Optional<u32> response_code, Optional<String> const&, Requests::CacheState) {
             m_safe_browsing_update_response_ok = response_code.has_value() && *response_code >= 200 && *response_code < 300;
+            if (!m_safe_browsing_update_response_ok)
+                m_safe_browsing_failure = MUST(String::formatted("Der Server antwortete mit Fehler {}", response_code.value_or(0)));
             // NB: A feed that moved is followed over HTTPS, a few times at most.
             if (response_code.has_value() && Web::Fetch::Infrastructure::is_redirect_status(*response_code) && m_safe_browsing_redirect_count < 5) {
                 if (auto location = headers->get("Location"sv); location.has_value()) {
@@ -3401,15 +3415,24 @@ void Application::update_next_safe_browsing_feed()
         [this, timeout](u64, Requests::RequestTimingInfo const&, Optional<Requests::NetworkError> network_error) {
             timeout->stop();
             auto saved = false;
+            if (network_error.has_value() && m_safe_browsing_failure.is_empty())
+                m_safe_browsing_failure = "Keine Verbindung zum Server"_string;
             if (!network_error.has_value() && m_safe_browsing_update_response_ok && !m_pending_safe_browsing_feeds.is_empty()) {
                 auto identifier = m_pending_safe_browsing_feeds.first();
                 auto path = safe_browsing_path(ByteString::formatted("{}.txt", identifier));
+                // NB: A list whose contents did not change since the last time is reported as up to date.
+                if (auto previous = Core::File::open(path, Core::File::OpenMode::Read); !previous.is_error()) {
+                    if (auto contents = previous.value()->read_until_eof(); !contents.is_error())
+                        m_safe_browsing_feed_unchanged = contents.value().bytes() == m_safe_browsing_update_payload.bytes();
+                }
                 auto result = [&]() -> ErrorOr<void> {
                     TRY(Core::Directory::create(LexicalPath { safe_browsing_path(""sv) }, Core::Directory::CreateDirectories::Yes));
                     auto file = TRY(Core::File::open(path, Core::File::OpenMode::Write | Core::File::OpenMode::Truncate));
                     TRY(file->write_until_depleted(m_safe_browsing_update_payload.bytes()));
                     return {};
                 }();
+                if (result.is_error())
+                    m_safe_browsing_failure = "Die Liste ließ sich nicht speichern"_string;
                 if (!result.is_error()) {
                     m_safe_browsing->set_feed_contents(identifier, StringView { m_safe_browsing_update_payload.bytes() });
                     m_safe_browsing_updated_at.set(MUST(String::from_utf8(identifier)), UnixDateTime::now());
@@ -3433,8 +3456,19 @@ void Application::finish_safe_browsing_feed_update(bool saved)
         return;
     }
     m_safe_browsing_redirect_count = 0;
-    if (!m_pending_safe_browsing_feeds.is_empty())
-        m_pending_safe_browsing_feeds.take_first();
+    if (!m_pending_safe_browsing_feeds.is_empty()) {
+        auto identifier = m_pending_safe_browsing_feeds.take_first();
+        for (auto& status : m_safe_browsing_run) {
+            if (status.identifier != identifier)
+                continue;
+            using State = SafeBrowsingFeedStatus::State;
+            status.state = !saved ? State::Failed : m_safe_browsing_feed_unchanged ? State::AlreadyCurrent : State::Updated;
+            status.entries = m_safe_browsing->entry_count(identifier);
+            status.updated_at = UnixDateTime::now();
+            if (!saved)
+                status.error = m_safe_browsing_failure.is_empty() ? "Unbekannter Fehler"_string : m_safe_browsing_failure;
+        }
+    }
     if (saved)
         persist_safe_browsing_state();
     // NB: The next feed starts on a later turn, outside of the request's callbacks.

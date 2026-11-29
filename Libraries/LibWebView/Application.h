@@ -135,6 +135,24 @@ public:
     void start_safe_browsing_update(bool forced = false);
     Optional<UnixDateTime> safe_browsing_last_update() const;
     bool safe_browsing_update_in_progress() const { return m_safe_browsing_update_request; }
+
+    // How the lists of the last update fared, one by one, for the settings to show while and after they load.
+    struct SafeBrowsingFeedStatus {
+        enum class State : u8 {
+            Waiting,
+            Loading,
+            Updated,
+            AlreadyCurrent,
+            Failed,
+        };
+        StringView identifier;
+        StringView name;
+        State state { State::Waiting };
+        size_t entries { 0 };
+        Optional<UnixDateTime> updated_at;
+        String error;
+    };
+    Vector<SafeBrowsingFeedStatus> const& safe_browsing_update_run() const { return m_safe_browsing_run; }
     // The optional check with Google Safe Browsing, which only learns 4-byte prefixes of hashes of the page's addresses.
     // It needs the user's own API key, which is kept in the system keystore where there is one.
     bool google_safe_browsing_enabled() const { return m_safe_browsing_enabled && m_google_safe_browsing_key.has_value(); }
@@ -738,6 +756,9 @@ private:
     RefPtr<Requests::Request> m_safe_browsing_update_request;
     ByteBuffer m_safe_browsing_update_payload;
     bool m_safe_browsing_update_response_ok { false };
+    Vector<SafeBrowsingFeedStatus> m_safe_browsing_run;
+    String m_safe_browsing_failure;
+    bool m_safe_browsing_feed_unchanged { false };
     URL::URL m_safe_browsing_update_request_url;
     Optional<URL::URL> m_safe_browsing_redirect_url;
     u8 m_safe_browsing_redirect_count { 0 };

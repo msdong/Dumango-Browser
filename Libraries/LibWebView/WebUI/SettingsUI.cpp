@@ -1063,6 +1063,20 @@ void SettingsUI::load_safe_browsing()
     for (auto const& host : application.reported_phishing_hosts())
         reported.must_append(host);
     result.set("reportedHosts"sv, move(reported));
+    JsonArray run;
+    for (auto const& status : application.safe_browsing_update_run()) {
+        using State = Application::SafeBrowsingFeedStatus::State;
+        JsonObject feed;
+        feed.set("name"sv, MUST(String::from_utf8(status.name)));
+        feed.set("state"sv, status.state == State::Waiting ? "waiting"sv : status.state == State::Loading ? "loading"sv : status.state == State::Updated ? "updated"sv : status.state == State::AlreadyCurrent ? "current"sv : "failed"sv);
+        feed.set("entries"sv, status.entries);
+        if (status.updated_at.has_value())
+            feed.set("updatedAt"sv, status.updated_at->milliseconds_since_epoch());
+        if (!status.error.is_empty())
+            feed.set("error"sv, status.error);
+        run.must_append(move(feed));
+    }
+    result.set("run"sv, move(run));
     async_send_message("safeBrowsing"sv, move(result));
 }
 

@@ -112,6 +112,7 @@ private:
     virtual bool eventFilter(QObject*, QEvent*) override;
 
     virtual void tab_settings_changed() override;
+    virtual void appearance_changed() override;
     virtual void config_variable_changed(WebView::ConfigVariableID) override;
 
     virtual void download_added(WebView::FileDownloader::Download const&) override;

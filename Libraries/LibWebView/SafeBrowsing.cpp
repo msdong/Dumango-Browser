@@ -169,6 +169,12 @@ size_t SafeBrowsing::listed_count() const
     return count;
 }
 
+size_t SafeBrowsing::entry_count(StringView identifier) const
+{
+    auto feed = m_feeds.get(identifier);
+    return feed.has_value() ? feed->expressions.size() : 0;
+}
+
 Optional<SafeBrowsingMatch> SafeBrowsing::check(URL::URL const& url) const
 {
     auto host = canonical_host(url);

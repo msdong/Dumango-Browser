@@ -65,6 +65,7 @@ public:
     // Replaces what the feed lists with the URLs of the text, one per line. Lines starting with # are comments.
     void set_feed_contents(StringView identifier, StringView text);
     size_t listed_count() const;
+    size_t entry_count(StringView identifier) const;
 
     Optional<SafeBrowsingMatch> check(URL::URL const&) const;
 

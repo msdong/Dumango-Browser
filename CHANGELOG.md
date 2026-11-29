@@ -5,6 +5,14 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### A home page of your own, and progress while the protection lists load
+- Allgemein, Start: the home button can be hidden, and opens the new tab page or an address of your own, which the
+  settings check as it is typed; one without its scheme gets https.
+- Updating the lists of the protection from phishing and malware shows a progress bar with "Liste 2 von 3" and the
+  percentage, then a line for each list, green "Fertig – n Einträge, Stand <Datum>", neutral "Bereits aktuell" or
+  red with the reason, and an overall result with "Erneut versuchen" when a list failed. The settings only ask for
+  news while the lists load. Version 2026.48.73.
+
 ### Home button, bookmarks bar and an answer when the log list is fetched
 - As in Brave, a home button beside reload opens the new tab page, and the bookmarks bar with favicons and folders
   shows under the address field, also in profiles that had it hidden by default, once; hiding it afterwards sticks.
@@ -543,7 +551,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.72-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.73-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

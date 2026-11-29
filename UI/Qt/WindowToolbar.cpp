@@ -1358,10 +1358,11 @@ WindowToolbar::WindowToolbar(WebView::IsPrivate is_private, QWidget* parent)
     m_home_action->setToolTip("Startseite öffnen");
     QObject::connect(m_home_action, &QAction::triggered, this, [this] {
         if (m_tab && m_tab->is_loaded())
-            m_tab->view().load(Application::settings().new_tab_page_url());
+            m_tab->view().load(Application::settings().appearance().home_page.value_or(Application::settings().new_tab_page_url()));
     });
     m_home_button = create_toolbar_button<ToolbarButton>(*navigation_button_cluster, *m_home_action);
     navigation_button_layout->addWidget(m_home_button);
+    m_home_button->setVisible(Application::settings().appearance().show_home_button);
 
     m_location_edit_container = new QWidget(m_toolbar);
     m_location_edit_container->setProperty(WINDOW_DRAG_REGION_PROPERTY, true);
@@ -2038,6 +2039,11 @@ bool WindowToolbar::event(QEvent* event)
         update_performance_monitor_row();
 
     return QWidget::event(event);
+}
+
+void WindowToolbar::appearance_changed()
+{
+    m_home_button->setVisible(Application::settings().appearance().show_home_button);
 }
 
 void WindowToolbar::tab_settings_changed()

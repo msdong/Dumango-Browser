@@ -43,6 +43,8 @@ static constexpr auto TRANSLATION_PREFERS_HIGHER_QUALITY_KEY = "translationPrefe
 
 static constexpr auto APPEARANCE_KEY = "appearance"sv;
 static constexpr auto SHOW_MENU_BAR_KEY = "showMenuBar"sv;
+static constexpr auto SHOW_HOME_BUTTON_KEY = "showHomeButton"sv;
+static constexpr auto HOME_PAGE_KEY = "homePage"sv;
 static constexpr auto SHOW_BOOKMARKS_BAR_KEY = "showBookmarksBar"sv;
 static constexpr auto INTERFACE_THEME_KEY = "interfaceTheme"sv;
 static constexpr auto WEBSITE_COLOR_SCHEME_KEY = "websiteColorScheme"sv;
@@ -974,6 +976,8 @@ JsonValue Settings::serialize_json() const
 
     JsonObject appearance;
     appearance.set(SHOW_MENU_BAR_KEY, m_appearance.show_menu_bar);
+    appearance.set(SHOW_HOME_BUTTON_KEY, m_appearance.show_home_button);
+    appearance.set(HOME_PAGE_KEY, m_appearance.home_page.has_value() ? m_appearance.home_page->serialize() : String {});
     appearance.set(SHOW_BOOKMARKS_BAR_KEY, show_bookmarks_bar_to_string(m_appearance.show_bookmarks_bar));
     appearance.set(INTERFACE_THEME_KEY, theme_preference_to_string(m_appearance.interface_theme));
     appearance.set(WEBSITE_COLOR_SCHEME_KEY, theme_preference_to_string(m_appearance.website_color_scheme));
@@ -1414,6 +1418,13 @@ Appearance Settings::parse_appearance(JsonValue const& settings)
 
     if (auto show_menu_bar = settings.as_object().get_bool(SHOW_MENU_BAR_KEY); show_menu_bar.has_value())
         appearance.show_menu_bar = *show_menu_bar;
+    if (auto show_home_button = settings.as_object().get_bool(SHOW_HOME_BUTTON_KEY); show_home_button.has_value())
+        appearance.show_home_button = *show_home_button;
+    // NB: Only a web page or a page of the browser can be the home page.
+    if (auto home_page = settings.as_object().get_string(HOME_PAGE_KEY); home_page.has_value() && !home_page->is_empty()) {
+        if (auto url = URL::Parser::basic_parse(*home_page); url.has_value() && url->scheme().is_one_of("http"sv, "https"sv, "about"sv))
+            appearance.home_page = url.release_value();
+    }
     if (auto show_bookmarks_bar = settings.as_object().get_string(SHOW_BOOKMARKS_BAR_KEY); show_bookmarks_bar.has_value()) {
         if (auto parsed = bookmarks_bar_position_from_string(*show_bookmarks_bar); parsed.has_value())
             appearance.show_bookmarks_bar = *parsed;
