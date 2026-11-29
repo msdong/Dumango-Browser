@@ -5,6 +5,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### The update dialog names the browser once, in its own title bar
+- The update dialog draws its own title bar, with the Dumango logo right before the name Dumango Browser in its
+  middle and a close button, instead of the window manager's title and a second line with logo and name. The name
+  shows once and does not wrap, dragging the title bar moves the dialog, and Escape closes it. Version 2026.48.87.
+
 ### Logo and name at the top left of the update dialog
 - The update dialog shows the Dumango logo and the name Dumango Browser at its top left, close to the edge, like a
   title bar, instead of the logo before its title. Version 2026.48.86.

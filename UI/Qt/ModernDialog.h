@@ -42,7 +42,8 @@ public:
 
     // Where what the dialog asks for goes: a field, a list, a hint.
     QVBoxLayout& content() { return *m_content; }
-    // Shows the browser's logo and name at the top left, as the dialogs about the browser itself do.
+    // Draws the dialog's own title bar with the browser's logo and name in its middle, as the dialogs about the browser
+    // itself do.
     void show_browser_header();
     void add_chip(QString const&);
     void add_detail(QString const& rich_text);

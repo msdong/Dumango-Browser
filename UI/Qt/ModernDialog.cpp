@@ -12,10 +12,12 @@
 #include <QIcon>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPushButton>
 #include <QVBoxLayout>
+#include <QWindow>
 
 namespace Ladybird {
 
@@ -43,6 +45,21 @@ static QColor color_for(ModernDialog::Symbol symbol)
 }
 
 // NB: The symbols are drawn rather than taken from an icon theme, so that they look the same on every system.
+// The title bar of a dialog about the browser itself, which draws it instead of the window manager: the browser's logo
+// and name in its middle, and a button that closes the dialog. Dragging it moves the dialog.
+class DialogTitleBar final : public QWidget {
+public:
+    using QWidget::QWidget;
+
+private:
+    virtual void mousePressEvent(QMouseEvent* event) override
+    {
+        if (event->button() == Qt::LeftButton && window()->windowHandle())
+            window()->windowHandle()->startSystemMove();
+        QWidget::mousePressEvent(event);
+    }
+};
+
 class DialogSymbol final : public QWidget {
 public:
     DialogSymbol(ModernDialog::Symbol symbol, QWidget* parent)
@@ -234,17 +251,28 @@ QPushButton#LadybirdDialogDestructive { color: #d93a3a; }
 
 void ModernDialog::show_browser_header()
 {
-    static constexpr int logo_size = 20;
-    auto* header = new QHBoxLayout;
-    header->setContentsMargins(12, 10, 12, 0);
+    static constexpr int logo_size = 18;
+    static constexpr int close_size = 26;
+
+    // NB: The dialog draws its own title bar, so the browser's name shows once, with the logo right before it.
+    setWindowFlag(Qt::FramelessWindowHint, true);
+    setStyleSheet(styleSheet() + QStringLiteral("QDialog#LadybirdModernDialog { border: 1px solid %1; } QPushButton#LadybirdDialogClose { min-height: 0; padding: 0; border: none; border-radius: 6px; background: transparent; font-size: 16px; }")
+                                     .arg(ChromeStyle::style_sheet_color(ChromeStyle::chrome_control_border(palette()))));
+
+    auto* title_bar = new DialogTitleBar(this);
+    auto* header = new QHBoxLayout(title_bar);
+    header->setContentsMargins(8, 6, 8, 0);
     header->setSpacing(8);
+    // NB: A spacer as wide as the close button keeps the name in the middle.
+    header->addSpacing(close_size);
+    header->addStretch(1);
 
     // NB: The window the dialog belongs to shows the browser's logo, which the application may not have set for itself.
     auto icon = parentWidget() ? parentWidget()->window()->windowIcon() : QApplication::windowIcon();
     if (icon.isNull())
         icon = QIcon(QStringLiteral(":/Icons/ladybird.png"));
     if (!icon.isNull()) {
-        auto* logo = new QLabel(this);
+        auto* logo = new QLabel(title_bar);
         logo->setAccessibleName(QStringLiteral("Dumango Browser"));
         // NB: The pixmap is drawn at the screen's density, so the logo stays sharp on HiDPI screens.
         auto ratio = devicePixelRatioF();
@@ -253,17 +281,29 @@ void ModernDialog::show_browser_header()
         logo->setPixmap(pixmap);
         logo->setFixedSize(logo_size, logo_size);
         header->addWidget(logo, 0, Qt::AlignVCenter);
+        setWindowIcon(icon);
     }
 
-    auto* name = new QLabel(QStringLiteral("Dumango Browser"), this);
+    auto* name = new QLabel(QStringLiteral("Dumango Browser"), title_bar);
     name->setObjectName("LadybirdDialogBrand");
     name->setTextFormat(Qt::PlainText);
+    name->setWordWrap(false);
     header->addWidget(name, 0, Qt::AlignVCenter);
     header->addStretch(1);
 
-    m_outer->insertLayout(0, header);
-    // NB: The header takes the room above the symbol.
-    m_body->setContentsMargins(28, 12, 28, 26);
+    auto* close = new QPushButton(QStringLiteral("×"), title_bar);
+    close->setObjectName("LadybirdDialogClose");
+    close->setAccessibleName(QStringLiteral("Schließen"));
+    close->setToolTip(QStringLiteral("Schließen"));
+    close->setFixedSize(close_size, close_size);
+    close->setAutoDefault(false);
+    close->setFocusPolicy(Qt::NoFocus);
+    QObject::connect(close, &QPushButton::clicked, this, &QDialog::reject);
+    header->addWidget(close, 0, Qt::AlignVCenter);
+
+    m_outer->insertWidget(0, title_bar);
+    // NB: The title bar takes the room above the symbol.
+    m_body->setContentsMargins(28, 8, 28, 26);
 }
 
 void ModernDialog::add_chip(QString const& text)
