@@ -12,12 +12,14 @@
 #include <Compositor/SkiaBackendContext.h>
 #include <LibCore/ArgsParser.h>
 #include <LibCore/CrashHandler.h>
+#include <LibCore/Directory.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/Platform/TaskRole.h>
 #include <LibCore/Platform/ThreadQoS.h>
 #include <LibCore/Process.h>
 #include <LibCore/ResourceImplementationFile.h>
 #include <LibCore/StatsLog.h>
+#include <LibCore/Timer.h>
 #include <LibGfx/Font/Font.h>
 #include <LibGfx/GpuDeviceIdentity.h>
 #include <LibIPC/SingleServer.h>
@@ -104,11 +106,22 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
     if (force_fontconfig)
         Compositor::set_font_rasterizer(Compositor::FontRasterizer::FreeType);
 
+    // NB: What the GPU driver compiled stays in the profile's cache, so that the pages of a later start draw at once. A
+    //     test starts from nothing every time.
+    ByteString gpu_cache_directory;
+    if (!cache_path.is_empty() && !enable_test_mode && features.is_enabled(PlatformFeatures::Feature::GpuPainting)) {
+        auto directory = ByteString::formatted("{}/GPUCache/skia-{}", cache_path, Gfx::SkiaBackendContext::skia_milestone());
+        if (!Core::Directory::create(directory, Core::Directory::CreateDirectories::Yes).is_error()) {
+            gpu_cache_directory = directory;
+            Gfx::SkiaBackendContext::set_persistent_cache_directory(directory);
+        }
+    }
+
 #if defined(AK_OS_LINUX)
     // NB: The GPU driver starts threads, and Landlock does not confine a thread that already runs. Seccomp covers every
     //     thread, so the rest of the sandbox can wait until the driver is done with the syscalls that only its setup uses.
     if (!disable_sandbox)
-        TRY(Compositor::restrict_filesystem(resource_root));
+        TRY(Compositor::restrict_filesystem(resource_root, gpu_cache_directory));
 #endif
 
     if (features.is_enabled(PlatformFeatures::Feature::GpuPainting))
@@ -116,6 +129,17 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
     auto skia_backend_context = Gfx::SkiaBackendContext::the_main_thread_context();
 
     auto& event_loop = Core::EventLoop::initialize_for_current_thread();
+
+    // NB: New pipelines come mostly while the first pages draw, so the cache is written soon after the start and then
+    //     now and then, each time only if something is new.
+    RefPtr<Core::Timer> gpu_cache_timer;
+    RefPtr<Core::Timer> first_gpu_cache_timer;
+    if (skia_backend_context && !gpu_cache_directory.is_empty()) {
+        gpu_cache_timer = Core::Timer::create_repeating(AK::Duration::from_seconds(30), [skia_backend_context] { skia_backend_context->store_persistent_cache(); });
+        gpu_cache_timer->start();
+        first_gpu_cache_timer = Core::Timer::create_single_shot(AK::Duration::from_seconds(5), [skia_backend_context] { skia_backend_context->store_persistent_cache(); });
+        first_gpu_cache_timer->start();
+    }
 #ifdef AK_OS_MACOS
     if (auto result = Compositor::drain_main_dispatch_queue_in_event_loop(); result.is_error())
         warnln("Unable to drain the main dispatch queue, so HDR video will not show: {}", result.error());

@@ -685,11 +685,18 @@ void ConnectionFromClient::look_up_aia_host(ByteString const& url, ByteString co
 {
     auto weak_self = make_weak_ptr<ConnectionFromClient>();
 
-    // Avoid leaking hostnames resolved by the proxy.
-    if (proxy.has_value() && proxy->resolves_hostnames()) {
-        start_aia_fetch(url, fetch_url, move(proxy), {});
+    // NB: The address comes from a server's certificate, so it is resolved and checked here even where a proxy would
+    //     resolve it: a proxy that resolves names gets the checked address instead (SOCKS), or, as an HTTP proxy would
+    //     resolve the name itself where nothing can pin it, fetches nothing. The names are those of certificate
+    //     authorities, which say nothing about the page.
+    if (proxy.has_value() && (proxy->type == HTTP::Proxy::Type::HTTP || proxy->type == HTTP::Proxy::Type::HTTPS)) {
+        abandon_aia_lookup(url);
         return;
     }
+    if (proxy.has_value() && proxy->type == HTTP::Proxy::Type::SOCKS5Hostname)
+        proxy->type = HTTP::Proxy::Type::SOCKS5;
+    else if (proxy.has_value() && proxy->type == HTTP::Proxy::Type::SOCKS4A)
+        proxy->type = HTTP::Proxy::Type::SOCKS4;
 
     // Resolve through RequestServer's own resolver rather than letting curl do it, so the AIA fetch honors the
     // same DNS configuration (DoH included) as every other request this process makes.
@@ -1115,9 +1122,10 @@ void ConnectionFromClient::look_up_websocket_host(u64 websocket_id, u64 originat
             if (!self->m_pending_websockets.remove(websocket_id))
                 return;
 
-            // NB: A proxy that resolves names gets the name, as it would without the check above.
+            // NB: A proxy that resolves names gets the name, as it would without the check above, except in the banking
+            //     profile, whose connection is pinned to the addresses it checked, see WebSocketImplCurl.
             auto proxy_resolves_hostnames = proxy.has_value() && proxy->resolves_hostnames();
-            self->open_websocket(websocket_id, originating_page_id, move(url), move(origin), move(protocols), move(extensions), move(additional_request_headers), move(proxy), proxy_resolves_hostnames ? nullptr : dns_result);
+            self->open_websocket(websocket_id, originating_page_id, move(url), move(origin), move(protocols), move(extensions), move(additional_request_headers), move(proxy), proxy_resolves_hostnames && !process_requires_encryption() ? nullptr : dns_result);
         });
 }
 

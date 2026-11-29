@@ -1381,15 +1381,46 @@ void Request::handle_dns_lookup_state()
                     }
                 }
             }
-            // NB: A proxy that resolves names gets the name, as it would without the check above.
-            if (!(self.m_proxy.has_value() && self.m_proxy->resolves_hostnames()))
-                self.m_dns_result = move(dns_result);
+            // NB: The banking profile keeps the addresses it checked, and pins its proxy to them, see proxy_for_curl().
+            self.m_dns_result = move(dns_result);
             self.continue_after_dns_lookup();
         }));
 }
 
 // Pins the request's host, if it was resolved, and its proxy's host, if that's given by name, so that curl resolves
 // neither itself.
+// NB: The banking profile checked where a name leads, so its proxy must not resolve the name once more, possibly to an
+//     address on the local network. A SOCKS proxy gets the checked address in place of the name.
+Optional<HTTP::Proxy> Request::proxy_for_curl() const
+{
+    if (!m_proxy.has_value() || !process_requires_encryption() || !m_dns_result)
+        return m_proxy;
+    auto proxy = *m_proxy;
+    if (proxy.type == HTTP::Proxy::Type::SOCKS5Hostname)
+        proxy.type = HTTP::Proxy::Type::SOCKS5;
+    else if (proxy.type == HTTP::Proxy::Type::SOCKS4A)
+        proxy.type = HTTP::Proxy::Type::SOCKS4;
+    return proxy;
+}
+
+// NB: An HTTP proxy tunnels to the address it is told in CONNECT, so the banking profile tells it the checked address;
+//     the TLS connection inside the tunnel still checks the certificate for the name.
+void Request::pin_proxy_tunnel_to_checked_address(StringView host, u16 port)
+{
+    if (!m_proxy.has_value() || !process_requires_encryption() || !m_dns_result || !m_dns_result->has_cached_addresses())
+        return;
+    if (m_proxy->type != HTTP::Proxy::Type::HTTP && m_proxy->type != HTTP::Proxy::Type::HTTPS)
+        return;
+    auto address = m_dns_result->cached_addresses().first().visit(
+        [](IPv4Address const& ipv4) { return ipv4.to_byte_string(); },
+        [](IPv6Address const& ipv6) { return ByteString::formatted("[{}]", MUST(ipv6.to_string())); });
+    auto connect_to = ByteString::formatted("{}:{}:{}:{}", host, port, address, port);
+    if (curl_slist* connect_to_list = curl_slist_append(nullptr, connect_to.characters())) {
+        (void)curl_easy_setopt(m_curl_easy_handle, CURLOPT_CONNECT_TO, connect_to_list);
+        m_curl_string_lists.append(connect_to_list);
+    }
+}
+
 void Request::set_curl_resolve_list(Optional<ByteString> host_entry)
 {
     curl_slist* resolve_list = nullptr;
@@ -1497,10 +1528,12 @@ void Request::handle_connect_state()
     set_option(CURLOPT_REDIR_PROTOCOLS_STR, process_requires_encryption() ? "https" : "http,https");
     set_option(CURLOPT_CONNECTTIMEOUT, s_connect_timeout_seconds);
     set_option(CURLOPT_CONNECT_ONLY, 1L);
-    set_option(CURLOPT_PROXY, m_proxy.has_value() ? m_proxy->to_curl_url().characters() : "");
+    auto proxy = proxy_for_curl();
+    set_option(CURLOPT_PROXY, proxy.has_value() ? proxy->to_curl_url().characters() : "");
 
     // Pre-populate the multi's hostcache so libcurl skips its threaded resolver entirely.
     set_curl_resolve_list(m_dns_result ? build_curl_resolve_list(*m_dns_result, m_url.serialized_host(), m_url.port_or_default()) : Optional<ByteString> {});
+    pin_proxy_tunnel_to_checked_address(m_url.serialized_host(), m_url.port_or_default());
 
     mark_lifecycle_event(this, &WireStats::curl_added_at);
     auto result = curl_multi_add_handle(m_curl_multi_handle, m_curl_easy_handle);
@@ -1668,9 +1701,11 @@ void Request::handle_fetch_state()
         set_option(CURLOPT_XFERINFODATA, this);
     }
 
-    set_option(CURLOPT_PROXY, m_proxy.has_value() ? m_proxy->to_curl_url().characters() : "");
+    auto proxy = proxy_for_curl();
+    set_option(CURLOPT_PROXY, proxy.has_value() ? proxy->to_curl_url().characters() : "");
 
     set_curl_resolve_list(m_dns_result ? build_curl_resolve_list(*m_dns_result, connect_host(), connect_port()) : Optional<ByteString> {});
+    pin_proxy_tunnel_to_checked_address(connect_host(), connect_port());
 
     // libcurl authenticates the alternative as the origin.
     if (m_alternative_service.has_value() && (connect_host() != m_url.serialized_host() || connect_port() != m_url.port_or_default())) {

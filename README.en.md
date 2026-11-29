@@ -122,6 +122,7 @@ The features are grouped by area, each area with its own subtle color.
 > - Faster closing of windows with many restored tabs.
 > - On Linux the first window appears about twice as fast, as the graphics drivers already load while the browser starts.
 > - The phishing lists load in half the time at startup.
+> - The first pages after a start draw sooner, as the browser keeps the compiled graphics shaders in the profile cache.
 > - Large sessions start their pages one after another, the visible one first, instead of all at once.
 > - The session is saved in one step, and an exit only counts as clean once everything is really saved.
 > - A hung page no longer holds up closing a window; after five seconds without an answer it closes anyway.
@@ -208,7 +209,7 @@ To try it without installing, `./Meta/dumango.py run` starts the freshly built b
 
 This builds the right package for your system, an RPM on Fedora or a Debian package on Debian and Ubuntu, and
 installs it; you are asked for your password. The package is called `dumango-browser-<version>`, for example
-`dumango-browser-2026.48.107-1.fc45.x86_64.rpm`, and replaces an older `ladybird` package by itself. Without
+`dumango-browser-2026.48.108-1.fc45.x86_64.rpm`, and replaces an older `ladybird` package by itself. Without
 `--install` it ends up in `Build/packages` and can be installed like this:
 
 ```bash

@@ -82,7 +82,25 @@ void WebSocketImplCurl::connect(WebSocket::ConnectionInfo const& info)
     set_option(CURLOPT_PORT, url.port_or_default());
     set_option(CURLOPT_PROTOCOLS_STR, "ws,wss");
     set_option(CURLOPT_CONNECTTIMEOUT, s_connect_timeout_seconds);
-    set_option(CURLOPT_PROXY, m_proxy.has_value() ? m_proxy->to_curl_url().characters() : "");
+    // NB: The banking profile checked where the name leads; its proxy is pinned to those addresses instead of resolving
+    //     the name once more, a SOCKS proxy by getting the address, an HTTP proxy by tunneling to it.
+    auto proxy = m_proxy;
+    auto pins_proxy = proxy.has_value() && process_requires_encryption() && info.dns_result().has_value() && info.dns_result()->has_cached_addresses();
+    if (pins_proxy && proxy->type == HTTP::Proxy::Type::SOCKS5Hostname)
+        proxy->type = HTTP::Proxy::Type::SOCKS5;
+    else if (pins_proxy && proxy->type == HTTP::Proxy::Type::SOCKS4A)
+        proxy->type = HTTP::Proxy::Type::SOCKS4;
+    set_option(CURLOPT_PROXY, proxy.has_value() ? proxy->to_curl_url().characters() : "");
+    if (pins_proxy && (proxy->type == HTTP::Proxy::Type::HTTP || proxy->type == HTTP::Proxy::Type::HTTPS)) {
+        auto address = info.dns_result()->cached_addresses().first().visit(
+            [](IPv4Address const& ipv4) { return ipv4.to_byte_string(); },
+            [](IPv6Address const& ipv6) { return ByteString::formatted("[{}]", MUST(ipv6.to_string())); });
+        auto connect_to = ByteString::formatted("{}:{}:{}:{}", url.serialized_host(), url.port_or_default(), address, url.port_or_default());
+        if (curl_slist* connect_to_list = curl_slist_append(nullptr, connect_to.characters())) {
+            set_option(CURLOPT_CONNECT_TO, connect_to_list);
+            m_curl_string_lists.append(connect_to_list);
+        }
+    }
 
     if (auto root_certs = info.root_certificates_path(); root_certs.has_value())
         set_option(CURLOPT_CAINFO, root_certs->characters());

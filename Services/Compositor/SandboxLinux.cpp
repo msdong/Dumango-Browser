@@ -15,7 +15,7 @@
 
 namespace Compositor {
 
-ErrorOr<void> restrict_filesystem(StringView resource_root)
+ErrorOr<void> restrict_filesystem(StringView resource_root, StringView gpu_cache_directory)
 {
     TRY(Sandbox::install_no_new_privileges());
     TRY(Sandbox::configure_runtime());
@@ -29,6 +29,8 @@ ErrorOr<void> restrict_filesystem(StringView resource_root)
     Vector<Sandbox::PathRule> paths;
     TRY(Sandbox::add_path_if_exists(paths, TRY(String::formatted("{}/fonts", resource_root)), Sandbox::PathRule::Access::ReadOnly));
     TRY(Sandbox::add_gpu_driver_paths(paths));
+    if (!gpu_cache_directory.is_empty())
+        TRY(Sandbox::add_path_if_exists(paths, gpu_cache_directory, Sandbox::PathRule::Access::ReadWrite));
 
     TRY(Sandbox::restrict_filesystem(paths.span()));
     return {};

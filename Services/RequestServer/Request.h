@@ -233,6 +233,8 @@ private:
     void handle_serve_substitution_state();
     void handle_dns_lookup_state();
     void continue_after_dns_lookup();
+    Optional<HTTP::Proxy> proxy_for_curl() const;
+    void pin_proxy_tunnel_to_checked_address(StringView host, u16 port);
     void set_curl_resolve_list(Optional<ByteString> host_entry);
     StringView connect_host() const;
     void reset_for_retry();

@@ -5,6 +5,22 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Security: proxies cannot lead the banking window or certificate fetches astray
+- The banking window pins a proxy that would resolve names itself to the addresses it checked: a SOCKS proxy gets the
+  address in place of the name, and an HTTP proxy tunnels to that address, while the TLS connection inside still checks
+  the certificate for the name. So a proxy can no longer resolve a bank's name to a device on the local network. This
+  holds for requests and WebSockets alike.
+- Intermediate certificates missing from a server's chain are resolved and checked by the browser even behind a proxy:
+  a SOCKS proxy gets the checked address, and behind an HTTP proxy, which would resolve the name where nothing can pin
+  it, none is fetched. The names are those of certificate authorities.
+
+### The first pages after a start draw sooner
+- The compositor keeps the GPU driver's pipeline cache and the shaders Skia translated in the profile's cache, so a
+  later start does not compile them again. In a test with the same page, the compositor needed 310 ms of CPU time in
+  its first twelve seconds instead of 500 ms. The cache is written five seconds after the start and then every half
+  minute if something is new, each entry checked against its key when read; tests start without it. Version
+  2026.48.108.
+
 ### Broader protection from tracking and fingerprinting
 - A link a page follows to another top-level page loses the query parameters that only track the user, such as
   utm_*, fbclid, gclid, msclkid and mc_eid, and a known click redirect of Google, Facebook, Instagram, Messenger,

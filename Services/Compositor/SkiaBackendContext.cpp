@@ -10,12 +10,16 @@
 #include <AK/RefPtr.h>
 #include <AK/Time.h>
 #include <Compositor/PaintingSurface.h>
+#include <LibCore/File.h>
 #include <LibGfx/Bitmap.h>
 #ifdef USE_DIRECTX
 #    include <LibGfx/Direct3DContext.h>
 #endif
 #include <Compositor/SkiaBackendContext.h>
 
+#include <core/SkData.h>
+#include <core/SkMilestone.h>
+#include <core/SkString.h>
 #include <core/SkSurface.h>
 #include <gpu/ganesh/GrContextOptions.h>
 #include <gpu/ganesh/GrDirectContext.h>
@@ -46,7 +50,111 @@ constexpr bool AllocatedWithSystemAllocator<skgpu::VulkanExtensions> = true;
 #    include <gpu/ganesh/mtl/GrMtlDirectContext.h>
 #endif
 
+#include <stdio.h>
+#include <unistd.h>
+
 namespace Gfx {
+
+// The cache of what the GPU driver compiled, as files in the profile's cache. Each file holds the key it is for, which
+// a load compares, so that a damaged or mismatched file is never used. Vulkan itself refuses pipeline cache data of
+// another GPU or driver, and the directory names Skia's version, so an update starts with a fresh cache.
+class GpuPersistentCache final : public GrContextOptions::PersistentCache {
+public:
+    static constexpr u32 magic = 0x31434744; // "DGC1"
+    static constexpr size_t maximum_entry_size = 8 * MiB;
+    static constexpr size_t maximum_entries = 4096;
+
+    explicit GpuPersistentCache(ByteString directory)
+        : m_directory(move(directory))
+    {
+    }
+
+    virtual sk_sp<SkData> load(SkData const& key) override
+    {
+        auto file = Core::File::open(path_for(key), Core::File::OpenMode::Read);
+        if (file.is_error())
+            return nullptr;
+        auto contents = file.value()->read_until_eof();
+        if (contents.is_error() || contents.value().size() < 8)
+            return nullptr;
+        auto const& bytes = contents.value();
+        u32 stored_magic = 0;
+        u32 key_size = 0;
+        memcpy(&stored_magic, bytes.data(), 4);
+        memcpy(&key_size, bytes.data() + 4, 4);
+        if (stored_magic != magic || key_size != key.size() || bytes.size() < 8 + key_size || memcmp(bytes.data() + 8, key.data(), key_size) != 0)
+            return nullptr;
+        return SkData::MakeWithCopy(bytes.data() + 8 + key_size, bytes.size() - 8 - key_size);
+    }
+
+    virtual void store(SkData const& key, SkData const& data) override
+    {
+        if (data.size() > maximum_entry_size || key.size() > maximum_entry_size || m_stored_entries >= maximum_entries)
+            return;
+        auto path = path_for(key);
+        auto temporary_path = ByteString::formatted("{}.tmp", path);
+        auto written = [&]() -> ErrorOr<void> {
+            auto file = TRY(Core::File::open(temporary_path, Core::File::OpenMode::Write | Core::File::OpenMode::Truncate));
+            u32 header[2] = { magic, static_cast<u32>(key.size()) };
+            TRY(file->write_until_depleted({ reinterpret_cast<u8 const*>(header), sizeof(header) }));
+            TRY(file->write_until_depleted({ key.bytes(), key.size() }));
+            TRY(file->write_until_depleted({ data.bytes(), data.size() }));
+            return {};
+        }();
+        if (written.is_error() || rename(temporary_path.characters(), path.characters()) != 0) {
+            (void)unlink(temporary_path.characters());
+            return;
+        }
+        ++m_stored_entries;
+    }
+
+    virtual void store(SkData const& key, SkData const& data, SkString const&) override
+    {
+        store(key, data);
+    }
+
+private:
+    ByteString path_for(SkData const& key) const
+    {
+        // NB: FNV-1a; the stored key settles a collision.
+        u64 hash = 0xcbf29ce484222325;
+        for (size_t i = 0; i < key.size(); ++i)
+            hash = (hash ^ key.bytes()[i]) * 0x100000001b3;
+        return ByteString::formatted("{}/{:016x}", m_directory, hash);
+    }
+
+    ByteString m_directory;
+    size_t m_stored_entries { 0 };
+};
+
+// NB: The cache lives as long as the process, as the GPU contexts keep using it.
+static GpuPersistentCache* s_persistent_cache = nullptr;
+
+[[maybe_unused]] static GrContextOptions::PersistentCache* persistent_cache()
+{
+    return s_persistent_cache;
+}
+
+int SkiaBackendContext::skia_milestone()
+{
+    return SK_MILESTONE;
+}
+
+void SkiaBackendContext::set_persistent_cache_directory(ByteString directory)
+{
+    VERIFY(!s_persistent_cache);
+    s_persistent_cache = new GpuPersistentCache(move(directory));
+}
+
+void SkiaBackendContext::store_persistent_cache()
+{
+    auto* context = sk_context();
+    if (!context || !persistent_cache())
+        return;
+    if (context->hasNewVkPipelineCacheData())
+        context->storeVkPipelineCacheData();
+}
+
 
 #if defined(AK_OS_MACOS) || defined(USE_DIRECTX) || defined(USE_VULKAN)
 static constexpr size_t skia_resource_cache_limit = 256 * MiB;
@@ -365,6 +473,9 @@ RefPtr<SkiaBackendContext> SkiaBackendContext::create_vulkan_context(VulkanConte
 
     GrContextOptions options;
     options.fReduceOpsTaskSplitting = GrContextOptions::Enable::kNo;
+    // NB: Skia keeps the driver's pipeline cache and the shaders it translated there, so that the first page drawn after
+    //     a start does not wait for the driver to compile them again.
+    options.fPersistentCache = persistent_cache();
 
     sk_sp<GrDirectContext> ctx = GrDirectContexts::MakeVulkan(backend_context, options);
     VERIFY(ctx);

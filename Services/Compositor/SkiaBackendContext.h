@@ -53,6 +53,13 @@ public:
     static RefPtr<SkiaBackendContext> create_metal_context(NonnullRefPtr<MetalContext>);
 #endif
 
+    // Where the GPU contexts keep what the GPU driver compiled, so that a later start does not compile it again. Has to
+    // be set before a context is made.
+    static void set_persistent_cache_directory(ByteString);
+    static int skia_milestone();
+    // Writes what the driver compiled since the last time, if anything.
+    void store_persistent_cache();
+
     // The preferred GPU is used when there is one, so that the backing stores can be shared with the presentation.
     static void initialize_gpu_backend(Optional<GpuDeviceIdentity> const& preferred_device = {});
     static RefPtr<SkiaBackendContext> create_independent_gpu_backend(Optional<GpuDeviceIdentity> const& preferred_device = {});
