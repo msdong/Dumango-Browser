@@ -5,6 +5,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### A compact warning about the key file
+- The warning in the password settings is one short line with a shield symbol and a small button to the master
+  password; hovering it explains the risk. The line about the key file above it no longer repeats the advice.
+  Version 2026.48.91.
+
 ### A modern downloads page
 - about:downloads groups the downloads under Heute, Gestern and Älter, newest first, with a search over names and
   addresses. Each download is a card with a file type symbol tinted by kind (document, image, video, audio, archive,

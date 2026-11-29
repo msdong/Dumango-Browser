@@ -95,7 +95,7 @@ function renderProtection() {
             : "Die Passwörter sind verschlüsselt gespeichert und mit deinem Master-Passwort geschützt.",
         memory: "Die Passwörter dieses Profils gibt es nur, solange der Browser läuft.",
     }[state.protection] ??
-        "Die Passwörter sind verschlüsselt gespeichert; ihr Schlüssel liegt in einer Datei, die nur du lesen kannst. Ein Master-Passwort schützt sie zusätzlich.";
+        "Die Passwörter sind verschlüsselt gespeichert; ihr Schlüssel liegt in einer Datei, die nur du lesen kannst.";
     passwordsUnlock.hidden = !state.locked;
     // NB: A key in a file protects the passwords only as long as nobody else gets at the file.
     passwordsProtectionWarning.hidden = state.protection !== "file";

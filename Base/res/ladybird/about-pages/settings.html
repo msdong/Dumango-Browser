@@ -639,18 +639,43 @@
 
             #passwords-dialog .passwords-warning {
                 display: flex;
-                gap: 12px;
+                gap: 8px;
                 align-items: center;
-                margin: 8px 0;
-                padding: 10px 12px;
+                margin: 6px 0 10px;
+                padding: 6px 6px 6px 10px;
                 border-radius: 8px;
                 color: var(--warning);
-                background: color-mix(in srgb, var(--warning-icon) 12%, transparent);
+                background: color-mix(in srgb, var(--warning-icon) 10%, transparent);
+                font-size: 12px;
+            }
+
+            #passwords-dialog .passwords-warning svg {
+                flex-shrink: 0;
+                width: 15px;
+                height: 15px;
+                color: var(--warning-icon);
             }
 
             #passwords-dialog .passwords-warning p {
                 flex: 1;
+                min-width: 0;
                 margin: 0;
+            }
+
+            #passwords-dialog .passwords-warning button {
+                flex-shrink: 0;
+                height: 24px;
+                padding: 0 10px;
+                border: none;
+                border-radius: 6px;
+                color: white;
+                background-color: var(--warning-icon);
+                font-size: 12px;
+                font-weight: 600;
+            }
+
+            #passwords-dialog .passwords-warning button:hover {
+                background-color: color-mix(in srgb, var(--warning-icon) 85%, black);
             }
 
             #passwords-dialog .password-strength {
@@ -2321,11 +2346,9 @@
                         </div>
                         <p id="passwords-protection" class="description"></p>
                         <div id="passwords-protection-warning" class="passwords-warning" role="note" hidden>
-                            <p>
-                                Wer an die Schlüsseldatei deines Profils kommt, etwa über eine Sicherung oder ein
-                                Schadprogramm, kann deine Passwörter lesen. Ein Master-Passwort verhindert das.
-                            </p>
-                            <button id="passwords-protection-warning-button" class="secondary-button" type="button">Master-Passwort festlegen</button>
+                            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.8l5.2 2v4c0 3.2-2.2 5.3-5.2 6.4C5 13.1 2.8 11 2.8 7.8v-4z" /><path d="M8 5.2v3.2M8 10.6h.01" /></svg>
+                            <p title="Wer an die Schlüsseldatei kommt, etwa über eine Sicherung, kann die Passwörter lesen.">Nur eine Schlüsseldatei schützt die Passwörter.</p>
+                            <button id="passwords-protection-warning-button" type="button">Master-Passwort</button>
                         </div>
                         <form id="passwords-unlock" class="passwords-form" hidden>
                             <input id="passwords-unlock-input" type="password" placeholder="Master-Passwort" autocomplete="off" aria-label="Master-Passwort" />
