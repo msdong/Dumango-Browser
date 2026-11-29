@@ -21,6 +21,69 @@ const enableContentBlocking = document.querySelector("#enable-content-blocking")
 const maximumCustomFilterSize = 4 * 1024 * 1024;
 
 let updateTimer;
+// The progress shows once the user asked for an update.
+let updateRequested = false;
+const progress = document.querySelector("#content-blocker-progress");
+const progressBar = document.querySelector("#content-blocker-bar");
+const progressStep = document.querySelector("#content-blocker-step");
+const progressLists = document.querySelector("#content-blocker-feeds");
+const progressSummary = document.querySelector("#content-blocker-summary");
+const ruleFormatter = new Intl.NumberFormat("de-DE");
+const dayFormatter = new Intl.DateTimeFormat("de-DE", { dateStyle: "medium" });
+
+function requestListUpdate() {
+    updateRequested = true;
+    ladybird.sendMessage("updateContentBlockerLists");
+}
+
+function renderProgress(run, updating) {
+    progress.hidden = !updateRequested || run.length === 0;
+    if (progress.hidden) return;
+    const finished = run.filter(list => !["waiting", "loading"].includes(list.state)).length;
+    const loadingIndex = run.findIndex(list => list.state === "loading");
+    const percent = Math.round((finished / run.length) * 100);
+    progressBar.value = percent;
+    progressStep.textContent = updating
+        ? `Liste ${(loadingIndex >= 0 ? loadingIndex : finished) + 1} von ${run.length} · ${percent} %`
+        : `${run.length} von ${run.length} · 100 %`;
+    progressLists.replaceChildren();
+    for (const list of run) {
+        const line = document.createElement("span");
+        line.className = `feed ${list.state}`;
+        const rules = ruleFormatter.format(list.rules);
+        const day = list.updatedAt ? dayFormatter.format(new Date(list.updatedAt)) : "";
+        line.textContent = {
+            waiting: `${list.name}: wartet`,
+            loading: `${list.name}: wird geladen…`,
+            updated: `${list.name}: Fertig – ${rules} Regeln, Stand ${day}`,
+            current: `${list.name}: Bereits aktuell – ${rules} Regeln`,
+            failed: `${list.name}: Fehlgeschlagen – ${list.error ?? "unbekannter Fehler"}`,
+        }[list.state];
+        progressLists.appendChild(line);
+    }
+    progressSummary.hidden = updating;
+    if (updating) return;
+    const failed = run.filter(list => list.state === "failed");
+    progressSummary.className = "ct-result";
+    progressSummary.replaceChildren();
+    if (failed.length > 0) {
+        progressSummary.classList.add("failure");
+        const retry = document.createElement("button");
+        retry.textContent = "Erneut versuchen";
+        retry.addEventListener("click", requestListUpdate);
+        progressSummary.append(
+            failed.length === run.length
+                ? "Keine Liste ließ sich laden. Die bisherigen Listen bleiben aktiv. "
+                : `${failed.length} von ${run.length} Listen ließen sich nicht laden; die übrigen sind aktuell. `,
+            retry
+        );
+    } else if (run.some(list => list.state === "updated")) {
+        progressSummary.classList.add("success");
+        progressSummary.textContent = `Fertig – alle ${run.length} Listen aktuell`;
+    } else {
+        progressSummary.textContent = "Bereits aktuell – keine Liste hat sich geändert";
+    }
+}
 let savedCustomFilters = "";
 
 function createListRow(list, removable = false) {
@@ -109,6 +172,7 @@ function loadSettings(settings) {
     if (Object.hasOwn(settings, "contentBlockerListUpdateInProgress")) {
         updateLists.disabled = settings.contentBlockerListUpdateInProgress;
         updateLists.innerText = settings.contentBlockerListUpdateInProgress ? "Wird aktualisiert…" : "Aktivierte Listen aktualisieren";
+        renderProgress(settings.contentBlockerUpdateRun ?? [], settings.contentBlockerListUpdateInProgress);
 
         clearInterval(updateTimer);
         if (settings.contentBlockerListUpdateInProgress) {
@@ -177,7 +241,7 @@ addSubscription.addEventListener("click", () => {
 });
 
 updateLists.addEventListener("click", () => {
-    ladybird.sendMessage("updateContentBlockerLists");
+    requestListUpdate();
 });
 
 importLocalList.addEventListener("click", () => localListPicker.click());

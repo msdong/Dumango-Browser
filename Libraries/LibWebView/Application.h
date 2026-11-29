@@ -153,6 +153,17 @@ public:
         String error;
     };
     Vector<SafeBrowsingFeedStatus> const& safe_browsing_update_run() const { return m_safe_browsing_run; }
+
+    // How the filter lists of the last update the user asked for fared, the same way.
+    struct ContentBlockerListStatus {
+        String identifier;
+        String name;
+        SafeBrowsingFeedStatus::State state { SafeBrowsingFeedStatus::State::Waiting };
+        size_t rules { 0 };
+        Optional<UnixDateTime> updated_at;
+        String error;
+    };
+    Vector<ContentBlockerListStatus> const& content_blocker_update_run() const { return m_content_blocker_run; }
     // The optional check with Google Safe Browsing, which only learns 4-byte prefixes of hashes of the page's addresses.
     // It needs the user's own API key, which is kept in the system keystore where there is one.
     bool google_safe_browsing_enabled() const { return m_safe_browsing_enabled && m_google_safe_browsing_key.has_value(); }
@@ -827,6 +838,10 @@ private:
     RefPtr<Requests::Request> m_content_blocker_list_update_request;
     bool m_content_blocker_list_update_cancelled { false };
     bool m_content_blocker_list_update_had_success { false };
+    Vector<ContentBlockerListStatus> m_content_blocker_run;
+    String m_content_blocker_failure;
+    Optional<SafeBrowsingFeedStatus::State> m_content_blocker_outcome;
+    size_t m_content_blocker_rules { 0 };
 
     RefPtr<WebDriverBrowserConnection> m_webdriver_browser_connection;
     bool m_webdriver_browser_connection_failed { false };

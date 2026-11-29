@@ -5,6 +5,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Progress while the filter lists load
+- Updating the filter lists of the content blocker shows the same progress as the protection lists: a bar with
+  "Liste 1 von 2" and the percentage, a line for each list with its number of rules and date, "Bereits aktuell" for
+  a list that did not change, the reason in words for one that failed, and an overall result with "Erneut
+  versuchen". An update that started on its own shows as well once the user asks. Version 2026.48.76.
+
 ### The search engines show their logos
 - The built-in search engines show their colored logos in the search settings and on the new tab page, as the engines
   publish them on their sites. The browser brings them along (settings/search-engine-icons.js), so no site is asked
@@ -564,7 +570,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.75-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.76-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

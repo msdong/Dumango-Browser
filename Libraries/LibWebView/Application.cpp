@@ -1020,6 +1020,9 @@ void Application::start_content_blocker_list_update(ContentBlockerListUpdateTrig
         return;
     if (content_blocker_list_update_in_progress() && !requested_identifier.has_value())
         return;
+    // NB: Each batch of updates starts a new run, which the settings show once the user asks for an update.
+    if (!content_blocker_list_update_in_progress())
+        m_content_blocker_run.clear();
 
     for (auto const& list : m_settings->content_blocker_lists()) {
         if (!list.enabled || !list.url.has_value() || (requested_identifier.has_value() && list.identifier != *requested_identifier))
@@ -1032,6 +1035,7 @@ void Application::start_content_blocker_list_update(ContentBlockerListUpdateTrig
         if (trigger == ContentBlockerListUpdateTrigger::Automatic && updated_at.has_value() && UnixDateTime::now() - *updated_at < AK::Duration::from_seconds(24 * 60 * 60))
             continue;
         m_pending_content_blocker_list_updates.append({ list.identifier, list.name, *list.url, content_blocker_list_path(list.identifier), trigger });
+        m_content_blocker_run.append({ .identifier = list.identifier, .name = list.name, .state = SafeBrowsingFeedStatus::State::Waiting, .rules = 0, .updated_at = {}, .error = {} });
     }
 
     if (!m_active_content_blocker_list_update.has_value())
@@ -1052,6 +1056,12 @@ void Application::start_next_content_blocker_list_update()
 
     m_active_content_blocker_list_update = m_pending_content_blocker_list_updates.take_first();
     auto& update = *m_active_content_blocker_list_update;
+    m_content_blocker_failure = {};
+    m_content_blocker_outcome.clear();
+    for (auto& status : m_content_blocker_run) {
+        if (status.identifier == update.identifier)
+            status.state = SafeBrowsingFeedStatus::State::Loading;
+    }
 
     auto request_headers = HTTP::HeaderList::create();
     request_headers->set({ "User-Agent"sv, Web::default_user_agent });
@@ -1059,6 +1069,7 @@ void Application::start_next_content_blocker_list_update()
     auto client = request_server_client();
     if (client.is_error()) {
         warnln("Unable to launch RequestServer: {}", client.error());
+        m_content_blocker_failure = "Der Netzwerkdienst ist nicht verfügbar"_string;
         finish_current_content_blocker_list_update();
         return;
     }
@@ -1067,6 +1078,7 @@ void Application::start_next_content_blocker_list_update()
         HTTP::Cookie::IncludeCredentials::No);
     if (!m_content_blocker_list_update_request) {
         warnln("Unable to start update request for {}", update.name);
+        m_content_blocker_failure = "Die Anfrage ließ sich nicht starten"_string;
         finish_current_content_blocker_list_update();
         return;
     }
@@ -1082,6 +1094,7 @@ void Application::start_next_content_blocker_list_update()
 
     auto timeout = Core::Timer::create_single_shot(AK::Duration::from_milliseconds(timeout_ms), [this] {
         warnln("Content blocker list download timed out");
+        m_content_blocker_failure = "Zeitüberschreitung nach 30 Sekunden"_string;
         stop_current_content_blocker_list_update_and_continue();
     });
     m_content_blocker_list_update_request->set_stop_callback([timeout] { timeout->stop(); });
@@ -1106,6 +1119,7 @@ void Application::start_next_content_blocker_list_update()
             m_content_blocker_list_update_response_ok = response_code.has_value() && *response_code >= 200 && *response_code < 300;
             if (!m_content_blocker_list_update_response_ok) {
                 warnln("Unable to update content blocker list: received HTTP status {} {}", response_code.value_or(0), reason_phrase.value_or(String {}));
+                m_content_blocker_failure = MUST(String::formatted("Der Server antwortete mit Fehler {}", response_code.value_or(0)));
                 stop_current_content_blocker_list_update_and_continue();
             }
         },
@@ -1120,11 +1134,30 @@ void Application::start_next_content_blocker_list_update()
             VERIFY(m_active_content_blocker_list_update.has_value());
             if (network_error.has_value()) {
                 warnln("Unable to update content blocker list: {}", Requests::network_error_to_string(*network_error));
+                m_content_blocker_failure = "Keine Verbindung zum Server"_string;
             } else if (!m_content_blocker_list_update_cancelled && m_content_blocker_list_update_response_ok) {
-                if (auto result = save_content_blocker_list(m_active_content_blocker_list_update->path, m_content_blocker_list_update_payload.bytes()); result.is_error())
+                auto const& path = m_active_content_blocker_list_update->path;
+                auto payload = m_content_blocker_list_update_payload.bytes();
+                // NB: A list whose contents did not change since the last time is reported as up to date.
+                auto unchanged = false;
+                if (auto previous = Core::File::open(path, Core::File::OpenMode::Read); !previous.is_error()) {
+                    if (auto contents = previous.value()->read_until_eof(); !contents.is_error())
+                        unchanged = contents.value().bytes() == payload;
+                }
+                if (auto result = save_content_blocker_list(path, payload); result.is_error()) {
                     warnln("Unable to save content blocker list update: {}", result.error());
-                else
+                    m_content_blocker_failure = "Die Liste ließ sich nicht speichern"_string;
+                } else {
                     m_content_blocker_list_update_had_success = true;
+                    m_content_blocker_outcome = unchanged ? SafeBrowsingFeedStatus::State::AlreadyCurrent : SafeBrowsingFeedStatus::State::Updated;
+                    // The rules of a filter list are its lines that are neither empty nor comments.
+                    m_content_blocker_rules = 0;
+                    for (auto line : StringView { payload }.lines()) {
+                        auto rule = line.trim_whitespace();
+                        if (!rule.is_empty() && !rule.starts_with('!') && !rule.starts_with('['))
+                            ++m_content_blocker_rules;
+                    }
+                }
             }
             finish_current_content_blocker_list_update();
         });
@@ -1138,6 +1171,7 @@ void Application::did_receive_content_blocker_list_update_data(ReadonlyBytes dat
     VERIFY(m_content_blocker_list_update_payload.size() <= maximum_content_blocker_list_size);
     if (data.size() > maximum_content_blocker_list_size - m_content_blocker_list_update_payload.size()) {
         warnln("Unable to update content blocker list: response exceeds {} bytes", maximum_content_blocker_list_size);
+        m_content_blocker_failure = "Die Liste ist größer als 64 MiB"_string;
         stop_current_content_blocker_list_update_and_continue();
         return;
     }
@@ -1163,6 +1197,21 @@ void Application::finish_current_content_blocker_list_update()
     Core::deferred_invoke([this, request = m_content_blocker_list_update_request] {
         if (m_content_blocker_list_update_request != request)
             return;
+        if (m_active_content_blocker_list_update.has_value()) {
+            auto const& identifier = m_active_content_blocker_list_update->identifier;
+            // NB: A list that moved is asked for again at its new address, and is still loading.
+            auto redirected = any_of(m_pending_content_blocker_list_updates, [&](auto const& update) { return update.identifier == identifier; });
+            for (auto& status : m_content_blocker_run) {
+                if (status.identifier != identifier || redirected)
+                    continue;
+                status.state = m_content_blocker_outcome.value_or(SafeBrowsingFeedStatus::State::Failed);
+                status.updated_at = UnixDateTime::now();
+                if (m_content_blocker_outcome.has_value())
+                    status.rules = m_content_blocker_rules;
+                else
+                    status.error = m_content_blocker_failure.is_empty() ? "Unbekannter Fehler"_string : m_content_blocker_failure;
+            }
+        }
         m_content_blocker_list_update_request = nullptr;
         m_active_content_blocker_list_update.clear();
         m_content_blocker_list_update_payload.clear();

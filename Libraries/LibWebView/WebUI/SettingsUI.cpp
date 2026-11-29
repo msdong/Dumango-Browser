@@ -630,6 +630,20 @@ JsonObject SettingsUI::serialize_settings() const
     }
     settings.set("contentBlockerLists"sv, move(lists));
     settings.set("contentBlockerListUpdateInProgress"sv, Application::the().content_blocker_list_update_in_progress());
+    JsonArray run;
+    for (auto const& status : Application::the().content_blocker_update_run()) {
+        using State = Application::SafeBrowsingFeedStatus::State;
+        JsonObject list;
+        list.set("name"sv, status.name);
+        list.set("state"sv, status.state == State::Waiting ? "waiting"sv : status.state == State::Loading ? "loading"sv : status.state == State::Updated ? "updated"sv : status.state == State::AlreadyCurrent ? "current"sv : "failed"sv);
+        list.set("rules"sv, status.rules);
+        if (status.updated_at.has_value())
+            list.set("updatedAt"sv, status.updated_at->milliseconds_since_epoch());
+        if (!status.error.is_empty())
+            list.set("error"sv, status.error);
+        run.must_append(move(list));
+    }
+    settings.set("contentBlockerUpdateRun"sv, move(run));
 
     return settings;
 }
