@@ -5,6 +5,15 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Service workers update when their script changes, can be unregistered, and stay out of third-party frames
+- An update check compares the fetched script with the one the worker runs, by a SHA-256 digest that the profile keeps
+  with the registration. A changed script at the same address now installs a new worker; before, only a new address
+  or type did. An unchanged script installs nothing.
+- `ServiceWorkerRegistration.update()` and `unregister()` work. Unregistering removes the registration from the
+  profile, makes its workers redundant and resolves with whether there was one. A test keeps both so.
+- The rule that keeps service workers out of third-party embedded frames is a policy of the browser, given to each
+  renderer, so the tests of the standard run as written. Version 2026.48.85.
+
 ### Deleting a site's data empties its open tabs too, Beta, logo in the update dialog
 - Deleting the data of a site empties the session storage and the IndexedDB databases of its tabs that stay open,
   beside its cookies, local storage and Cache Storage; before, those two stayed until the tab closed. A test keeps it

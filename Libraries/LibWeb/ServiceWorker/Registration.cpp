@@ -53,10 +53,11 @@ void Registration::load_persisted(HTML::EnvironmentSettingsObject& settings, Sto
 
     for (size_t i = 0; i < stored->names.size() && i < stored->values.size(); ++i) {
         auto scope = URL::Parser::basic_parse(stored->names[i].to_utf8());
-        // The value is the format, the script's URL, the worker's type and the update via cache mode, one per line.
+        // The value is the format, the script's URL, the worker's type, the update via cache mode and, since it is stored,
+        // the script's digest, one per line.
         auto value = stored->values[i].to_utf8();
         auto lines = value.bytes_as_string_view().split_view('\n', SplitBehavior::KeepEmpty);
-        if (!scope.has_value() || lines.size() != 4 || lines[0] != PERSISTED_FORMAT)
+        if (!scope.has_value() || (lines.size() != 4 && lines.size() != 5) || lines[0] != PERSISTED_FORMAT)
             continue;
         auto script_url = URL::Parser::basic_parse(lines[1]);
         auto worker_type = lines[2].to_number<u8>();
@@ -71,6 +72,8 @@ void Registration::load_persisted(HTML::EnvironmentSettingsObject& settings, Sto
         auto worker = adopt_ref(*new ServiceWorkerRecord);
         worker->script_url = script_url.release_value();
         worker->worker_type = *worker_type == 1 ? WorkerType::Module : WorkerType::Classic;
+        if (lines.size() == 5 && lines[4].length() == 64)
+            worker->script_digest = MUST(String::from_utf8(lines[4]));
         worker->state = ServiceWorkerState::Activated;
         registration.set_active_worker(move(worker));
     }
@@ -83,7 +86,7 @@ void Registration::persist(Registration const& registration)
     auto const* worker = registration.active_worker();
     if (!client || !area.has_value() || !worker)
         return;
-    auto value = MUST(String::formatted("{}\n{}\n{}\n{}", PERSISTED_FORMAT, worker->script_url.serialize(), worker->worker_type == WorkerType::Module ? 1 : 0, static_cast<u8>(registration.update_via_cache())));
+    auto value = MUST(String::formatted("{}\n{}\n{}\n{}\n{}", PERSISTED_FORMAT, worker->script_url.serialize(), worker->worker_type == WorkerType::Module ? 1 : 0, static_cast<u8>(registration.update_via_cache()), worker->script_digest.value_or({})));
     client->store_cache(*area, Utf16String::from_utf8(registration.scope_url().serialize(URL::ExcludeFragment::Yes)), Utf16String::from_utf8(value));
 }
 

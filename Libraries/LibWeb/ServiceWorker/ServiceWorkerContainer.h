@@ -32,6 +32,9 @@ class ServiceWorkerContainer : public DOM::EventTarget {
     GC_DECLARE_ALLOCATOR(ServiceWorkerContainer);
 
 public:
+    // The browser's own rule, outside of tests: a frame of another site than its top-level page registers none.
+    static WEB_API void set_third_party_frames_blocked(bool);
+
     [[nodiscard]] static GC::Ref<ServiceWorkerContainer> create(HTML::EnvironmentSettingsObject&);
     virtual ~ServiceWorkerContainer() override;
 

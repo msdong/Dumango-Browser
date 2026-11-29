@@ -5,9 +5,11 @@
  */
 
 #include <AK/HashMap.h>
+#include <AK/Hex.h>
 #include <AK/NeverDestroyed.h>
 #include <AK/NonnullOwnPtr.h>
 #include <AK/RefCounted.h>
+#include <LibCrypto/Hash/Hash.h>
 #include <LibGC/Heap.h>
 #include <LibJS/Runtime/VM.h>
 #include <LibTextCodec/Decoder.h>
@@ -189,6 +191,11 @@ public:
     bool has_updated_resources() const { return m_has_updated_resources; }
     void set_has_updated_resources(bool b) { m_has_updated_resources = b; }
 
+    // NB: The SHA-256 digest of the fetched top-level script's body, which stands in for its bytes in the
+    //     byte-for-byte comparison of the Update algorithm.
+    Optional<String> const& script_digest() const { return m_script_digest; }
+    void set_script_digest(Optional<String> digest) { m_script_digest = move(digest); }
+
 private:
     UpdateAlgorithmState(Registration& registration, ServiceWorkerRecord* newest_worker)
         : m_registration(registration)
@@ -208,6 +215,7 @@ private:
     ServiceWorkerRecord* m_newest_worker { nullptr };
     OrderedHashMap<URL::URL, GC::Ref<Fetch::Infrastructure::ResponseView>> m_map;
     bool m_has_updated_resources { false };
+    Optional<String> m_script_digest;
 };
 
 GC_DEFINE_ALLOCATOR(UpdateAlgorithmState);
@@ -339,7 +347,16 @@ static void update(JS::VM& vm, GC::Ref<Job> job)
         request->set_service_workers_mode(Fetch::Infrastructure::Request::ServiceWorkersMode::None);
 
         Web::Fetch::Infrastructure::FetchAlgorithms::Input fetch_algorithms_input { Web::Fetch::Engine::BodyIntent::ConsumeForCallback };
-        auto consume_body = ScriptFetchConsumeBody::create(process_custom_fetch_response);
+        auto consume_body = ScriptFetchConsumeBody::create(top_level == HTML::TopLevelModule::No
+                ? process_custom_fetch_response
+                : GC::create_function(GC::Heap::the(), GC::captures(state, process_custom_fetch_response), [](auto& state, auto& process_custom_fetch_response, GC::Ref<Fetch::Infrastructure::ResponseView> response, Fetch::Infrastructure::FetchAlgorithms::BodyBytes body_bytes) {
+                      state->set_script_digest({});
+                      if (auto const* bytes = body_bytes.template get_pointer<Core::ImmutableBytes>()) {
+                          auto digest = ::Crypto::Hash::digest(::Crypto::Hash::HashKind::SHA256, bytes->bytes());
+                          state->set_script_digest(MUST(String::from_byte_string(encode_hex(digest.bytes()))));
+                      }
+                      process_custom_fetch_response->function()(response, move(body_bytes));
+                  }));
 
         // 4. If the isTopLevel flag is unset, then return the result of fetching request.
         // FIXME: Needs spec issue, this wording is confusing and contradicts the way perform the fetch hook is used in `run a worker`
@@ -455,7 +472,8 @@ static void update(JS::VM& vm, GC::Ref<Job> job)
             // 20. Set hasUpdatedResources to true if any of the following are true:
             // - newestWorker is null.
             // - newestWorker’s script url is not url or newestWorker’s type is not job’s worker type.
-            // - FIXME: newestWorker’s script resource map[url]'s body is not byte-for-byte identical with response’s body.
+            // - newestWorker’s script resource map[url]'s body is not byte-for-byte identical with response’s body.
+            //   NB: The body has not arrived yet. Its digest is compared once the script has been fetched.
             if (newest_worker == nullptr
                 || newest_worker->script_url != url
                 || newest_worker->worker_type != job->worker_type) {
@@ -538,6 +556,10 @@ static void update(JS::VM& vm, GC::Ref<Job> job)
             return;
         }
 
+        // NB: The body comparison of step 20 of the perform the fetch hook.
+        if (!state->has_updated_resources() && (!state->script_digest().has_value() || state->script_digest() != newest_worker->script_digest))
+            state->set_has_updated_resources(true);
+
         // 9. If hasUpdatedResources is false, then:
         if (!state->has_updated_resources()) {
             // 1. Set registration’s update via cache mode to job’s update via cache mode.
@@ -558,6 +580,7 @@ static void update(JS::VM& vm, GC::Ref<Job> job)
         // FIXME: The worker fetches its script once more as it starts, instead of taking the script resource.
         worker->script_url = job->script_url;
         worker->worker_type = job->worker_type;
+        worker->script_digest = state->script_digest();
 
         // FIXME: 12. Append url to worker’s set of used scripts.
         // FIXME: 13. Set worker’s script resource’s policy container to policyContainer.
@@ -601,15 +624,56 @@ static void update(JS::VM& vm, GC::Ref<Job> job)
     }
 }
 
+static void update_registration_state(Registration&, Optional<ServiceWorkerRecord&> installing, Optional<ServiceWorkerRecord&> waiting, Optional<ServiceWorkerRecord&> active);
+static void update_worker_state(ServiceWorkerRecord&, ServiceWorkerState);
+static void terminate_service_worker(ServiceWorkerRecord&);
+
+// https://w3c.github.io/ServiceWorker/#unregister-algorithm
 static void unregister(JS::VM& vm, GC::Ref<Job> job)
 {
-    // If there's no client, there won't be any promises to resolve
-    if (job->client) {
-        auto& realm = job->client->realm();
-        auto context = HTML::TemporaryExecutionContext(realm, HTML::TemporaryExecutionContext::CallbacksEnabled::Yes);
-        WebIDL::reject_promise(*job->job_promise, vm.throw_completion<JS::InternalError>(JS::ErrorType::NotImplemented, "Service Worker unregistration"_utf16).value());
+    // 1. If the origin of job’s scope url is not job’s client's origin, then:
+    if (job->client && !job->scope_url.origin().is_same_origin(job->client->origin())) {
+        // 1. Invoke Reject Job Promise with job and "SecurityError" DOMException.
+        reject_job_promise<WebIDL::SecurityError>(job, "Service Worker unregistration has incompatible scope and client origins"_utf16);
+
+        // 2. Invoke Finish Job with job and abort these steps.
         finish_job(vm, job);
+        return;
     }
+
+    // 2. Let registration be the result of running Get Registration given job’s storage key and job’s scope url.
+    auto maybe_registration = Registration::get(job->storage_key, job->scope_url);
+
+    // 3. If registration is null, then:
+    if (!maybe_registration.has_value()) {
+        // 1. Invoke Resolve Job Promise with job and false.
+        resolve_job_promise(job, {}, JS::Value(false));
+
+        // 2. Invoke Finish Job with job and abort these steps.
+        finish_job(vm, job);
+        return;
+    }
+    NonnullRefPtr<Registration> registration = maybe_registration.value();
+
+    // 4. Remove registration map[(registration’s storage key, job’s scope url)].
+    Registration::remove(registration->storage_key(), registration->scope_url());
+
+    // 5. Invoke Resolve Job Promise with job and true.
+    resolve_job_promise(job, {}, JS::Value(true));
+
+    // 6. Invoke Try Clear Registration with registration.
+    // NB: The workers serve no client once the registration is gone, as no fetch is routed through them. The
+    //     registration is cleared right away.
+    for (RefPtr<ServiceWorkerRecord> worker : { RefPtr { registration->installing_worker() }, RefPtr { registration->waiting_worker() }, RefPtr { registration->active_worker() } }) {
+        if (!worker)
+            continue;
+        terminate_service_worker(*worker);
+        update_worker_state(*worker, ServiceWorkerState::Redundant);
+    }
+    update_registration_state(registration, {}, {}, {});
+
+    // 7. Invoke Finish Job with job.
+    finish_job(vm, job);
 }
 
 // https://w3c.github.io/ServiceWorker/#update-registration-state-algorithm

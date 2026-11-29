@@ -7,6 +7,7 @@
 #pragma once
 
 #include <AK/RefCounted.h>
+#include <AK/String.h>
 #include <LibGC/Root.h>
 #include <LibURL/URL.h>
 #include <LibWeb/Bindings/ServiceWorker.h>
@@ -32,6 +33,9 @@ struct ServiceWorkerRecord : public RefCounted<ServiceWorkerRecord> {
     // https://w3c.github.io/ServiceWorker/#dfn-type
     // A service worker has an associated type which is either "classic" or "module". Unless stated otherwise, it is "classic".
     WorkerType worker_type = WorkerType::Classic;
+
+    // NB: The SHA-256 digest of the script resource's body, which an update compares instead of the bytes.
+    Optional<String> script_digest;
 
     // https://w3c.github.io/ServiceWorker/#dfn-classic-scripts-imported-flag
     // A service worker has an associated classic scripts imported flag. It is initially unset.

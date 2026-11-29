@@ -1,0 +1,7 @@
+Registered: activated
+update() with the same script installs a new worker: false
+update() with a changed script installs a new worker: true
+unregister() resolves with: true
+getRegistration() after unregister(): undefined
+Worker after unregister(): redundant
+unregister() again resolves with: false

@@ -29,6 +29,7 @@
 #include <LibURL/Parser.h>
 #include <LibUnicode/TimeZone.h>
 #include <LibWeb/Fingerprinting/Farbling.h>
+#include <LibWeb/ServiceWorker/ServiceWorkerContainer.h>
 #include <LibWeb/Bindings/MainThreadVM.h>
 #include <LibWeb/DOM/Document.h>
 #include <LibWeb/Fetch/Fetching/FetchEngine.h>
@@ -187,6 +188,7 @@ NEVER_INLINE static ErrorOr<ProcessState> initialize_process(Main::Arguments arg
     bool expose_experimental_interfaces = false;
     bool enable_service_workers = false;
     u64 fingerprinting_key = 0;
+    bool block_third_party_service_workers = false;
     bool expose_internals_object = false;
     bool wait_for_debugger = false;
     bool log_all_js_exceptions = false;
@@ -208,6 +210,7 @@ NEVER_INLINE static ErrorOr<ProcessState> initialize_process(Main::Arguments arg
     args_parser.add_option(expose_experimental_interfaces, "Expose experimental IDL interfaces", "expose-experimental-interfaces");
     args_parser.add_option(enable_service_workers, "Expose service workers", "enable-service-workers");
     args_parser.add_option(fingerprinting_key, "Key of the fingerprinting protection, none to turn it off", "fingerprinting-key", 0, "key");
+    args_parser.add_option(block_third_party_service_workers, "Refuse service workers to frames of other sites", "block-third-party-service-workers");
     args_parser.add_option(expose_internals_object, "Expose internals object", "expose-internals-object");
     args_parser.add_option(certificates, "Path to a certificate file", "certificate", 'C', "certificate");
     args_parser.add_option(wait_for_debugger, "Wait for debugger", "wait-for-debugger");
@@ -292,6 +295,7 @@ NEVER_INLINE static ErrorOr<ProcessState> initialize_process(Main::Arguments arg
     Web::HTML::Window::set_internals_object_exposed(expose_internals_object);
     Web::HTML::WindowOrWorkerGlobalScopeMixin::set_experimental_interfaces_exposed(expose_experimental_interfaces);
     Web::HTML::WindowOrWorkerGlobalScopeMixin::set_service_workers_exposed(enable_service_workers);
+    Web::ServiceWorker::ServiceWorkerContainer::set_third_party_frames_blocked(block_third_party_service_workers);
     Web::Fingerprinting::set_session_key(fingerprinting_key);
 
     Web::Bindings::set_collect_garbage_on_every_allocation_in_new_agents(collect_garbage_on_every_allocation);
