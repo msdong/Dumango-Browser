@@ -124,6 +124,9 @@
 
 namespace WebView {
 
+static void recover_interrupted_secrets_change(ByteString const& data_directory);
+
+
 static constexpr size_t maximum_content_blocker_list_size = 64 * MiB;
 static constexpr size_t maximum_combined_content_blocker_list_size = 256 * MiB;
 
@@ -743,6 +746,7 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
     m_uses_system_keystore = use_system_keystore == PasskeyStore::UseSystemKeystore::Yes;
     if (m_uses_system_keystore)
         load_google_safe_browsing_key();
+    recover_interrupted_secrets_change(profile().paths().data);
     m_master_password = make<MasterPassword>(MasterPassword::load(profile().paths().data));
     if (auto passkey_store = PasskeyStore::create(profile().paths().data, use_system_keystore, *m_master_password); !passkey_store.is_error()) {
         m_passkey_store = make<PasskeyStore>(passkey_store.release_value());
@@ -5144,6 +5148,64 @@ void Application::lock_secrets()
 
 static constexpr auto system_unlock_secret_name = "MasterPasswordKey"sv;
 
+// A change of the master password rewrites several files. They are copied aside first, with a list of which existed,
+// and the copies go once all files are written; a change a crash interrupted goes back at the next start.
+static constexpr auto secrets_change_directory = "SecretsChange"sv;
+static constexpr Array secrets_files { "MasterPassword.json"sv, "Passwords.key"sv, "Passkeys.key"sv };
+
+// NB: The files are small, so they are copied whole, readable by the user alone.
+static ErrorOr<void> copy_secret_file(ByteString const& destination, ByteString const& source)
+{
+    auto contents = TRY(TRY(Core::File::open(source, Core::File::OpenMode::Read))->read_until_eof());
+    auto file = TRY(Core::File::open(destination, Core::File::OpenMode::Write | Core::File::OpenMode::Truncate, 0600));
+    TRY(file->write_until_depleted(contents));
+    return {};
+}
+
+static ErrorOr<void> begin_secrets_change(ByteString const& data_directory)
+{
+    auto journal = LexicalPath::join(data_directory, secrets_change_directory).string();
+    TRY(Core::Directory::create(LexicalPath { journal }, Core::Directory::CreateDirectories::Yes, 0700));
+    StringBuilder existing;
+    for (auto file : secrets_files) {
+        auto path = LexicalPath::join(data_directory, file).string();
+        if (!FileSystem::exists(path))
+            continue;
+        TRY(copy_secret_file(LexicalPath::join(journal, file).string(), path));
+        existing.appendff("{}\n", file);
+    }
+    // NB: The list is written last; without it, the copies are incomplete and nothing goes back.
+    auto list = TRY(Core::File::open(LexicalPath::join(journal, "files"sv).string(), Core::File::OpenMode::Write | Core::File::OpenMode::Truncate, 0600));
+    TRY(list->write_until_depleted(existing.string_view().bytes()));
+    return {};
+}
+
+static void finish_secrets_change(ByteString const& data_directory)
+{
+    (void)FileSystem::remove(LexicalPath::join(data_directory, secrets_change_directory).string(), FileSystem::RecursionMode::Allowed);
+}
+
+static void recover_interrupted_secrets_change(ByteString const& data_directory)
+{
+    auto journal = LexicalPath::join(data_directory, secrets_change_directory).string();
+    auto list = Core::File::open(LexicalPath::join(journal, "files"sv).string(), Core::File::OpenMode::Read);
+    if (!list.is_error()) {
+        auto contents = list.value()->read_until_eof();
+        if (!contents.is_error()) {
+            auto existing = StringView { contents.value() }.split_view('\n');
+            for (auto file : secrets_files) {
+                auto path = LexicalPath::join(data_directory, file).string();
+                if (existing.contains_slow(file))
+                    (void)copy_secret_file(path, LexicalPath::join(journal, file).string());
+                else
+                    (void)FileSystem::remove(path, FileSystem::RecursionMode::Disallowed);
+            }
+            warnln("Undid a change of the master password that did not finish");
+        }
+    }
+    finish_secrets_change(data_directory);
+}
+
 ErrorOr<void> Application::set_unlock_with_system(bool enabled)
 {
     auto profile_name = m_profile.has_value() ? m_profile->paths().data : ByteString {};
@@ -5194,9 +5256,16 @@ ErrorOr<void> Application::set_master_password(StringView master_password)
 {
     if (secrets_are_locked())
         return Error::from_string_literal("The passwords are locked");
+    auto data_directory = m_profile.has_value() ? m_profile->paths().data : ByteString {};
+    if (!data_directory.is_empty())
+        TRY(begin_secrets_change(data_directory));
     TRY(m_master_password->set(master_password));
     TRY(m_passkey_store->profile_key().master_password_changed(*m_master_password));
     TRY(m_password_store->profile_key().master_password_changed(*m_master_password));
+    if (!data_directory.is_empty())
+        finish_secrets_change(data_directory);
+    m_passkey_store->profile_key().finish_master_password_change();
+    m_password_store->profile_key().finish_master_password_change();
     // NB: The key in the system keyring belongs to the master password it was made from.
     if (settings().unlock_with_system())
         TRY(set_unlock_with_system(true));
@@ -5208,9 +5277,14 @@ ErrorOr<void> Application::remove_master_password()
     if (secrets_are_locked())
         return Error::from_string_literal("The passwords are locked");
     TRY(set_unlock_with_system(false));
+    auto data_directory = m_profile.has_value() ? m_profile->paths().data : ByteString {};
+    if (!data_directory.is_empty())
+        TRY(begin_secrets_change(data_directory));
     TRY(m_master_password->remove());
     TRY(m_passkey_store->profile_key().master_password_changed(*m_master_password));
     TRY(m_password_store->profile_key().master_password_changed(*m_master_password));
+    if (!data_directory.is_empty())
+        finish_secrets_change(data_directory);
     return {};
 }
 

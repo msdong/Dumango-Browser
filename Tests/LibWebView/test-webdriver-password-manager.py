@@ -197,6 +197,8 @@ def run_test(webdriver_binary):
             wait_for(lambda: (data / "MasterPassword.json").exists(), "the master password")
             assert (data / "Passwords.key").stat().st_size > 32
             assert (data / "Passkeys.key").stat().st_size > 32
+            # The change went through whole, so its journal is gone again.
+            assert not (data / "SecretsChange").exists()
 
             print("PASS: passwords are saved, filled in and protected by the master password")
         finally:

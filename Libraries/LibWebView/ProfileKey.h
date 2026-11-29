@@ -91,6 +91,8 @@ public:
     // Moves the key to where it belongs once the master password was set (sealed with it) or removed (to the keystore,
     // or a file without one).
     ErrorOr<void> master_password_changed(MasterPassword const&);
+    // Removes what the change left for the end, once all of it is done.
+    void finish_master_password_change();
 
 private:
     ProfileKey() = default;
@@ -105,6 +107,7 @@ private:
     UseSystemKeystore m_use_system_keystore { UseSystemKeystore::No };
     Optional<ByteBuffer> m_key;
     Protection m_protection { Protection::Memory };
+    bool m_keystore_copy_to_remove { false };
 };
 
 }

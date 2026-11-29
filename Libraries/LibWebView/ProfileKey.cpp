@@ -210,9 +210,15 @@ ByteString ProfileKey::key_path() const
 ErrorOr<void> ProfileKey::write_key_file(ReadonlyBytes contents) const
 {
     TRY(Core::Directory::create(LexicalPath { m_directory }, Core::Directory::CreateDirectories::Yes, 0700));
-    auto file = TRY(Core::File::open(key_path(), Core::File::OpenMode::Write | Core::File::OpenMode::Truncate));
-    TRY(Core::System::fchmod(file->fd(), 0600));
-    TRY(file->write_until_depleted(contents));
+    // NB: The key is written beside its file and moved over it, so the file holds the old key or the new one, never
+    //     half of either.
+    auto temporary_path = ByteString::formatted("{}.new", key_path());
+    {
+        auto file = TRY(Core::File::open(temporary_path, Core::File::OpenMode::Write | Core::File::OpenMode::Truncate, 0600));
+        TRY(Core::System::fchmod(file->fd(), 0600));
+        TRY(file->write_until_depleted(contents));
+    }
+    TRY(Core::System::rename(temporary_path, key_path()));
     return {};
 }
 
@@ -247,7 +253,10 @@ ErrorOr<ProfileKey> ProfileKey::open(ByteString directory, StringView name, Stri
     }
 
     // 1. With a master password, the key is sealed in its file, and opens once the master password is entered.
+    //    A copy a change of the master password left in the keystore goes, as it would open the key without it.
     if (master_password.is_set()) {
+        if (use_system_keystore == UseSystemKeystore::Yes)
+            (void)SystemKeystore::remove_secret(keystore_name, profile_key.m_directory);
         profile_key.m_protection = Protection::MasterPassword;
         if (master_password.is_unlocked())
             TRY(profile_key.unlock(master_password));
@@ -324,6 +333,12 @@ void ProfileKey::lock()
         forget(m_key);
 }
 
+void ProfileKey::finish_master_password_change()
+{
+    if (exchange(m_keystore_copy_to_remove, false))
+        (void)SystemKeystore::remove_secret(m_name.view().to_ascii_lowercase_string(), m_directory);
+}
+
 ErrorOr<void> ProfileKey::master_password_changed(MasterPassword const& master_password)
 {
     if (m_directory.is_empty())
@@ -337,9 +352,9 @@ ErrorOr<void> ProfileKey::master_password_changed(MasterPassword const& master_p
             return Error::from_string_literal("The master password is locked");
         auto sealed = TRY(Crypto::Cipher::aes_256_gcm_seal(*master_password.key(), *m_key));
         TRY(write_key_file(sealed));
-        // NB: A key left in the keystore would open the secrets without the master password.
-        if (m_protection == Protection::SystemKeystore)
-            (void)SystemKeystore::remove_secret(keystore_name, m_directory);
+        // NB: A key left in the keystore would open the secrets without the master password. It goes once the whole
+        //     change is done, in finish_master_password_change(), so an interrupted change can still go back.
+        m_keystore_copy_to_remove = m_protection == Protection::SystemKeystore;
         m_protection = Protection::MasterPassword;
         return {};
     }

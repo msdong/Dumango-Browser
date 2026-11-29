@@ -5,6 +5,13 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Changing the master password cannot lose the passwords
+- Setting, changing or removing the master password rewrites several files, and a crash in between could have left
+  keys that no longer open the passwords. The files are now copied aside first, with a list of which existed; the
+  copies go once all is written, and a change a crash interrupted goes back at the next start. A key that left the
+  system keyring is removed from it only after the whole change, and leftovers are cleared at the next start. Key
+  files are written beside themselves and moved into place, so they never hold half a key. Version 2026.48.81.
+
 ### Audit fixes: banking WebRTC, log list rollback, phishing lists from the start
 - The banking window gives WebRTC no network access: it would have reached peers and local addresses past the rule
   that the banking window only connects, encrypted, to the bank.
@@ -606,7 +613,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.80-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.81-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.
