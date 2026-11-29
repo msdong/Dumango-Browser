@@ -332,6 +332,9 @@ void Tab::initialize(Optional<u64> hub_view_id)
     m_location_edit->on_translate_requested = [this] {
         show_translation_menu();
     };
+    m_location_edit->on_screenshot_requested = [this] {
+        show_screenshot_menu();
+    };
 
     QObject::connect(m_view, &WebContentView::crash_overlay_changed, this, [this] {
         update_tab_icon();
@@ -1971,6 +1974,16 @@ void Tab::show_translation_menu()
     }
     auto& button = m_location_edit->translate_button();
     m_translation_menu->popup(button.mapToGlobal(QPoint { 0, button.height() }));
+}
+
+void Tab::show_screenshot_menu()
+{
+    if (!m_screenshot_menu) {
+        m_screenshot_menu = create_application_menu(*this, view().screenshot_menu());
+        m_location_edit->follow_screenshot_menu(*m_screenshot_menu);
+    }
+    auto& button = m_location_edit->screenshot_button();
+    m_screenshot_menu->popup(button.mapToGlobal(QPoint { 0, button.height() }));
 }
 
 void Tab::show_zoom_popover(QAction& zoom_level)

@@ -668,7 +668,8 @@ QToolButton#LadybirdInUseChip:pressed {{
 }}
 
 QToolButton#LadybirdLocationAction,
-QToolButton#LadybirdLocationTranslate {{
+QToolButton#LadybirdLocationTranslate,
+QToolButton#LadybirdLocationScreenshot {{
     background: transparent;
     border: 0;
     margin: 0;

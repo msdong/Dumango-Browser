@@ -402,6 +402,22 @@ LocationEdit::LocationEdit(QWidget* parent, WebView::Settings& settings, Nonnull
             on_translate_requested();
     });
 
+    m_screenshot_button = new LocationActionButton(this);
+    m_screenshot_button->setObjectName("LadybirdLocationScreenshot");
+    m_screenshot_button->setToolButtonStyle(Qt::ToolButtonIconOnly);
+    m_screenshot_button->setIconSize({ 16, 16 });
+    m_screenshot_button->setFixedSize(LOCATION_TRAILING_ACTION_WIDTH, LOCATION_TRAILING_ACTION_HEIGHT);
+    m_screenshot_button->setAutoRaise(true);
+    m_screenshot_button->setFocusPolicy(Qt::NoFocus);
+    m_screenshot_button->setCursor(Qt::ArrowCursor);
+    m_screenshot_button->setToolTip(QStringLiteral("Screenshot aufnehmen"));
+    m_screenshot_button->setAccessibleName(QStringLiteral("Screenshot aufnehmen"));
+    m_screenshot_button->hide();
+    connect(m_screenshot_button, &QToolButton::clicked, this, [this] {
+        if (on_screenshot_requested)
+            on_screenshot_requested();
+    });
+
     m_reader_view_button = new LocationActionButton(this);
     m_reader_view_button->setObjectName("LadybirdLocationReaderView");
     m_reader_view_button->setToolButtonStyle(Qt::ToolButtonIconOnly);
@@ -467,7 +483,7 @@ LocationEdit::LocationEdit(QWidget* parent, WebView::Settings& settings, Nonnull
     }
     update_in_use_chip_icons();
 
-    for (auto* button : { m_leading_icon_button, m_trailing_action_button, m_translate_button, m_reader_view_button, m_zoom_indicator_button, static_cast<QToolButton*>(m_location_in_use_chip), static_cast<QToolButton*>(m_microphone_in_use_chip) })
+    for (auto* button : { m_leading_icon_button, m_trailing_action_button, m_translate_button, m_reader_view_button, m_screenshot_button, m_zoom_indicator_button, static_cast<QToolButton*>(m_location_in_use_chip), static_cast<QToolButton*>(m_microphone_in_use_chip) })
         button->installEventFilter(this);
 
     update_text_margins();
@@ -618,6 +634,11 @@ void LocationEdit::follow_translation_menu(QWidget& menu)
     follow_panel(*this, menu, *m_translate_button);
 }
 
+void LocationEdit::follow_screenshot_menu(QWidget& menu)
+{
+    follow_panel(*this, menu, *m_screenshot_button);
+}
+
 void LocationEdit::slide_site_settings_knobs(qreal travel)
 {
     if (!m_site_settings_knob_animation) {
@@ -649,6 +670,7 @@ void LocationEdit::update_trailing_action_visibility()
     m_trailing_action_button->setVisible(m_trailing_action_button->defaultAction() && !m_is_editing_location && !m_url_is_hidden);
     update_translate_button();
     update_reader_view_button();
+    update_screenshot_button();
     update_zoom_indicator();
     update_text_margins();
     update_trailing_item_positions();
@@ -718,6 +740,27 @@ void LocationEdit::update_reader_view_button()
 QWidget& LocationEdit::translate_button() const
 {
     return *m_translate_button;
+}
+
+QWidget& LocationEdit::screenshot_button() const
+{
+    return *m_screenshot_button;
+}
+
+// The screenshot button is about the page too, and stands quietly before the others while the page is shown.
+void LocationEdit::update_screenshot_button()
+{
+    if (!m_screenshot_button)
+        return;
+
+    auto visible = !m_is_editing_location && !m_url_is_hidden;
+    m_screenshot_button->setIcon(create_chrome_icon(ChromeIcon::Screenshot, Theme::chrome(*this).muted));
+
+    if (m_screenshot_button->isHidden() != visible)
+        return;
+    m_screenshot_button->setVisible(visible);
+    update_text_margins();
+    update_trailing_item_positions();
 }
 
 // Like the bookmark star, the translate button is about the page, so it stands aside while the text is being edited.
@@ -1241,6 +1284,12 @@ void LocationEdit::update_trailing_item_positions()
     if (!m_reader_view_button->isHidden())
         items_x -= reader_view_button_size.width();
 
+    auto screenshot_button_size = m_screenshot_button->size();
+    m_screenshot_button->move(items_x - screenshot_button_size.width(), (height() - screenshot_button_size.height()) / 2);
+    m_screenshot_button->raise();
+    if (!m_screenshot_button->isHidden())
+        items_x -= screenshot_button_size.width();
+
     auto completion_title_size = m_completion_title->size();
     m_completion_title->move(width() - LOCATION_TRAILING_EDGE_MARGIN - LOCATION_TEXT_PADDING - completion_title_size.width(), (height() - completion_title_size.height()) / 2);
 
@@ -1286,6 +1335,8 @@ int LocationEdit::trailing_text_margin() const
         margin += m_translate_button->width();
     if (m_reader_view_button && !m_reader_view_button->isHidden())
         margin += m_reader_view_button->width();
+    if (m_screenshot_button && !m_screenshot_button->isHidden())
+        margin += m_screenshot_button->width();
     if (m_zoom_indicator_button && !m_zoom_indicator_button->isHidden())
         margin += m_zoom_indicator_button->width() + LOCATION_ZOOM_CHIP_GAP;
     for (auto* chip : { m_location_in_use_chip, m_microphone_in_use_chip }) {
@@ -1309,6 +1360,8 @@ void LocationEdit::update_chrome_style()
     m_is_updating_chrome_style = false;
     update_zoom_indicator();
     update_in_use_chip_icons();
+    update_reader_view_button();
+    update_screenshot_button();
 }
 
 void LocationEdit::schedule_chrome_style_update()

@@ -243,6 +243,8 @@ public:
     Action& translate_action() { return *m_translate_action; }
     bool is_translated() const { return m_state.is_translated; }
     Menu& translation_menu() { return *m_translation_menu; }
+    // The screenshot button's choices: the visible part, the whole page, or an area the user drags out.
+    Menu& screenshot_menu() { return *m_screenshot_menu; }
 
     Vector<WebView::ViewImplementation::SessionHistoryTraversalItem> session_history_traversal_items(int direction) const;
     Vector<SessionHistoryTraversalMenuItem> session_history_traversal_menu_items(int direction) const;
@@ -309,6 +311,7 @@ private:
 
     void update_view_actions();
     void create_translation_actions();
+    void create_screenshot_menu();
     void update_translation_actions();
 
 #ifndef LADYBIRD_HUB_IN_OWN_PROCESS
@@ -323,6 +326,7 @@ private:
     Optional<URL::URL> m_link_to_highlight;
     RefPtr<Action> m_translate_action;
     RefPtr<Menu> m_translation_menu;
+    RefPtr<Menu> m_screenshot_menu;
     // One of each per target language, in the order of the state's translation targets.
     Vector<NonnullRefPtr<Action>> m_translate_to_actions;
     Vector<NonnullRefPtr<Action>> m_download_languages_actions;

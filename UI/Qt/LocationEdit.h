@@ -59,6 +59,7 @@ public:
     // The bookmark star and the translate button look pressed while the given popover or menu is open.
     void follow_bookmark_popover(QWidget&);
     void follow_translation_menu(QWidget&);
+    void follow_screenshot_menu(QWidget&);
     void set_zoom_action(QAction*);
     // The translate button stands in the field, before the bookmark star, while the page can be translated.
     void set_translate_action(QAction*);
@@ -66,6 +67,9 @@ public:
     void set_reader_view_state(bool available, bool active);
     Function<void()> on_reader_view_requested;
     QWidget& translate_button() const;
+    // Asks for the screenshot menu, shown when the screenshot button is clicked.
+    Function<void()> on_screenshot_requested;
+    QWidget& screenshot_button() const;
     // Shows, while the page uses the user's location or microphone, a chip that says so.
     void set_location_in_use(bool);
     void set_microphone_in_use(bool);
@@ -128,6 +132,7 @@ private:
     void update_location_icon();
     void update_blocked_requests_badge();
     void update_reader_view_button();
+    void update_screenshot_button();
     void update_editing_icon();
     void update_zoom_indicator();
     void update_translate_button();
@@ -161,6 +166,7 @@ private:
     QToolButton* m_trailing_action_button { nullptr };
     QToolButton* m_translate_button { nullptr };
     QToolButton* m_reader_view_button { nullptr };
+    QToolButton* m_screenshot_button { nullptr };
     bool m_reader_view_available { false };
     bool m_reader_view_active { false };
     QAction* m_translate_action { nullptr };

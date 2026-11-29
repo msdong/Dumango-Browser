@@ -5,6 +5,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Screenshots from the address bar
+- A quiet screenshot button stands in the address bar, before the bookmark star. Its menu takes the visible part of
+  the page, the whole page including the parts further down, or an area dragged out on the page.
+- Every screenshot asks where to save it, so nothing is stored by itself, in a private or banking window either.
+- The reader view's button follows a change of theme too.
+
 ### Security: proxies cannot lead the banking window or certificate fetches astray
 - The banking window pins a proxy that would resolve names itself to the addresses it checked: a SOCKS proxy gets the
   address in place of the name, and an HTTP proxy tunnels to that address, while the TLS connection inside still checks

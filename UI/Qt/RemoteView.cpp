@@ -86,6 +86,7 @@ RemoteView::RemoteView(Optional<u64> view_id, Hub::View::InitialState initial_st
             Application::the().set_clipboard_text(MUST(String::from_byte_string(WebView::url_text_to_copy(*m_link_to_highlight))));
     });
     create_translation_actions();
+    create_screenshot_menu();
 
     update_view_actions();
     update_bookmark_action();
@@ -557,6 +558,22 @@ static String language_display_name(StringView language)
     if (auto name = Unicode::language_display_name("de"sv, primary_language, Unicode::LanguageDisplay::Standard); name.has_value())
         return name->to_utf8();
     return MUST(String::from_utf8(primary_language));
+}
+
+// Every choice asks where the file goes, so nothing is stored by itself, in a private or banking window either.
+void RemoteView::create_screenshot_menu()
+{
+    m_screenshot_menu = Menu::create("Screenshot"sv);
+    m_screenshot_menu->add_action(Action::create("Sichtbaren Bereich aufnehmen"sv, ActionID::TakeVisibleScreenshot, [this] {
+        take_and_save_screenshot(ScreenshotType::Visible);
+    }));
+    m_screenshot_menu->add_action(Action::create("Ganze Seite aufnehmen"sv, ActionID::TakeFullPageScreenshot, [this] {
+        take_and_save_screenshot(ScreenshotType::Full);
+    }));
+    m_screenshot_menu->add_action(Action::create("Bereich auswählen…"sv, ActionID::SelectScreenshotArea, [this] {
+        if (on_request_screenshot)
+            on_request_screenshot();
+    }));
 }
 
 void RemoteView::create_translation_actions()

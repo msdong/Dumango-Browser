@@ -53,6 +53,9 @@ enum class ActionID {
     LearnSpelling,
 
     TakeScreenshot,
+    TakeVisibleScreenshot,
+    TakeFullPageScreenshot,
+    SelectScreenshotArea,
     ReportWebsiteIssue,
 
     ToggleVerticalTabsExpanded,
