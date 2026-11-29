@@ -775,10 +775,17 @@
             let chosenEngine = null;
             const currentEngine = () => engines.find(engine => engine.name === chosenEngine)?.name ?? defaultEngine;
 
+            // NB: The built-in engines bring their icons along, so none is fetched for them.
+            let bundledEngineIcons = {};
+            import("./settings/search-engine-icons.js").then(module => {
+                bundledEngineIcons = module.SEARCH_ENGINE_ICONS;
+                if (typeof showEngine === "function") showEngine();
+            });
+
             function fillLogo(element, engine) {
                 element.replaceChildren();
                 element.textContent = engine ? engine.name.charAt(0) : "?";
-                const icon = engine && engine.site ? iconCache[engine.site + "/"] : null;
+                const icon = engine ? (bundledEngineIcons[engine.name] ?? (engine.site ? iconCache[engine.site + "/"] : null)) : null;
                 if (icon) {
                     const image = document.createElement("img");
                     image.alt = "";

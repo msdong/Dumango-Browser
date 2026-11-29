@@ -5,6 +5,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### The search engines show their logos
+- The built-in search engines show their colored logos in the search settings and on the new tab page, as the engines
+  publish them on their sites. The browser brings them along (settings/search-engine-icons.js), so no site is asked
+  for them at run time. The logos are trademarks of their owners and only name the engines. Version 2026.48.75.
+
 ### Settings sorted
 - The categories of the settings stand in three groups with soft headings: Grundlagen (Allgemein, Darstellung,
   Suche, Tabs und Speicher), Schutz (Datenschutz und Sicherheit, Inhaltsblockierung, Website-Berechtigungen,
@@ -559,7 +564,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.74-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.75-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

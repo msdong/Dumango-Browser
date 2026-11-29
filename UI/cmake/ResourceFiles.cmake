@@ -76,6 +76,7 @@ set(ABOUT_SETTINGS_RESOURCES
     site-data.js
     site-settings.js
     search.js
+    search-engine-icons.js
     services.js
     startup.js
     tabs.js

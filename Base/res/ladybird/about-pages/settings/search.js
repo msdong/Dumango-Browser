@@ -1,4 +1,5 @@
 import { registerDialogDeepLink } from "./dialog-deep-link.js";
+import { SEARCH_ENGINE_ICONS } from "./search-engine-icons.js";
 
 const searchClose = document.querySelector("#search-close");
 const searchCustomAdd = document.querySelector("#search-custom-add");
@@ -33,7 +34,13 @@ function createEngineChoice(name, supportsSuggestions) {
 
     const tile = document.createElement("span");
     tile.setAttribute("aria-hidden", "true");
-    if (name) {
+    if (SEARCH_ENGINE_ICONS[name]) {
+        tile.className = "engine-icon-tile";
+        const icon = document.createElement("img");
+        icon.alt = "";
+        icon.src = SEARCH_ENGINE_ICONS[name];
+        tile.appendChild(icon);
+    } else if (name) {
         tile.className = "letter-tile";
         tile.textContent = name.charAt(0).toUpperCase();
     } else {
