@@ -228,6 +228,13 @@ void update(StringView profile_data_directory, Force force, Function<void(Update
                 return;
             }
             auto date = date_of(converted.value());
+            // A list older than the one the profile has, though signed, never replaces it: an attacker could otherwise
+            // hand back an old list that lacks logs added since.
+            auto kept = read_log_list(LexicalPath::join(directory_in_profile(directory), file_name).string());
+            if (kept.has_value() && date.has_value() && *date < kept->date) {
+                on_done({ Kind::AlreadyCurrent, {} });
+                return;
+            }
             // NB: Even a list no newer than the bundled one is kept, so the day passes before the next fetch.
             if (auto result = store(directory, converted.value()); result.is_error()) {
                 dbgln("Certificate Transparency: The log list could not be stored: {}", result.error());

@@ -5,6 +5,16 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Audit fixes: banking WebRTC, log list rollback, phishing lists from the start
+- The banking window gives WebRTC no network access: it would have reached peers and local addresses past the rule
+  that the banking window only connects, encrypted, to the bank.
+- A Certificate Transparency log list older than the one the profile has, though validly signed, never replaces it,
+  so an old list without the logs added since cannot be played back.
+- The lists of the protection from phishing and malware come from the first start, whenever the browser may connect
+  to services on its own, instead of waiting for the filter list choice; a list that comes back empty keeps the one
+  before. The log list fetch, too, waits while the user turned automatic service connections off.
+  Version 2026.48.80.
+
 ### The update feed knows the current version, and the main process keeps its memory to itself
 - The signed update feed (Meta/releases.json) still named 2026.47.7. Every release now adds itself to the feed with
   the source archive of its own tag and signs it anew: `Meta/sign_releases.py --release <Version>`.
@@ -596,7 +606,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.79-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.80-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

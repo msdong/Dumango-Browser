@@ -465,7 +465,10 @@ ErrorOr<IPC::TransportHandle> launch_webrtc_client_process(WebContentClient& cli
         arguments.append("--disable-sandbox"sv);
     // None of WebRTC's traffic could go through a proxy, so with one configured the helper gets no network access at
     // all rather than reveal the user's address.
-    if (!Application::request_server_options().proxy_configuration.is_empty() || Application::web_content_options().proxy_autoconfig_url.has_value())
+    // NB: The banking window keeps to encrypted connections to the bank and stays out of local networks; WebRTC would
+    //     reach peers and local addresses past those rules, so there it gets no network access either.
+    if (!Application::request_server_options().proxy_configuration.is_empty() || Application::web_content_options().proxy_autoconfig_url.has_value()
+        || Application::the().is_banking_profile())
         arguments.append("--disable-network"sv);
     if (auto server = mach_server_name(); server.has_value()) {
         arguments.append("--mach-server-name"sv);

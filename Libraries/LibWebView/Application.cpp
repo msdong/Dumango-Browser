@@ -828,11 +828,14 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
     // The Certificate Transparency log list comes from Google once a day; a list that got too old checks nothing until
     // a new one arrives, and the settings say so.
     if (has_profile() && m_web_content_options.is_test_mode == IsTestMode::No) {
-        m_certificate_transparency_update_timer = Core::Timer::create_repeating(AK::Duration::from_seconds(6 * 60 * 60), [] {
-            CertificateTransparency::update(profile().paths().data, CertificateTransparency::Force::No, [](auto) { });
-        });
+        // NB: Like every connection the browser makes on its own, it waits while the user turned those off.
+        auto update_log_list = [] {
+            if (settings().background_networking_enabled())
+                CertificateTransparency::update(profile().paths().data, CertificateTransparency::Force::No, [](auto) { });
+        };
+        m_certificate_transparency_update_timer = Core::Timer::create_repeating(AK::Duration::from_seconds(6 * 60 * 60), [update_log_list] { update_log_list(); });
         m_certificate_transparency_update_timer->start();
-        CertificateTransparency::update(profile().paths().data, CertificateTransparency::Force::No, [](auto) { });
+        update_log_list();
     }
 
     if (m_browser_options.enable_content_blocker == EnableContentBlocker::Yes) {
@@ -3375,11 +3378,12 @@ Optional<UnixDateTime> Application::safe_browsing_last_update() const
 
 void Application::start_safe_browsing_update(bool forced)
 {
-    // NB: The lists are downloaded only where the user allows the browser to update lists on its own, as for the
-    //     filter lists, and a temporary profile, as tests use, downloads none.
+    // NB: The lists protect a new profile from its first page on, so they come whenever the browser may connect to
+    //     services on its own at all, even where the filter lists wait for the user's choice. Fetching public lists
+    //     tells nobody anything about the user. A temporary profile, as tests use, downloads none.
     if (!m_safe_browsing_enabled || m_safe_browsing_update_request || profile().is_temporary())
         return;
-    if (!forced && !m_settings->automatic_filter_list_updates_allowed())
+    if (!forced && !m_settings->background_networking_enabled())
         return;
 
     m_pending_safe_browsing_feeds.clear();
@@ -3468,6 +3472,11 @@ void Application::update_next_safe_browsing_feed()
             auto saved = false;
             if (network_error.has_value() && m_safe_browsing_failure.is_empty())
                 m_safe_browsing_failure = "Keine Verbindung zum Server"_string;
+            // A list that came back empty, as a broken server or someone in between can answer, keeps the one before.
+            if (!network_error.has_value() && m_safe_browsing_update_response_ok && StringView { m_safe_browsing_update_payload.bytes() }.trim_whitespace().is_empty()) {
+                m_safe_browsing_update_response_ok = false;
+                m_safe_browsing_failure = "Die Liste kam leer an; die bisherige bleibt aktiv"_string;
+            }
             if (!network_error.has_value() && m_safe_browsing_update_response_ok && !m_pending_safe_browsing_feeds.is_empty()) {
                 auto identifier = m_pending_safe_browsing_feeds.first();
                 auto path = safe_browsing_path(ByteString::formatted("{}.txt", identifier));

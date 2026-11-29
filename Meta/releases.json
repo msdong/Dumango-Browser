@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "2026.48.80",
+      "published": "2026-11-29T06:16:29Z",
+      "downloads": [
+        {
+          "platform": "source",
+          "name": "Dumango_Browser-2026.48.80.tar.gz",
+          "url": "https://codeberg.org/msdong/Dumango_Browser/archive/2026.48.80.tar.gz"
+        }
+      ],
+      "repositories": {}
+    },
+    {
       "version": "2026.48.79",
       "published": "2026-11-29T06:09:51Z",
       "downloads": [
@@ -25,6 +37,6 @@
       "repositories": {}
     }
   ],
-  "serial": 2,
-  "expires": "2027-02-27T06:09:51Z"
+  "serial": 3,
+  "expires": "2027-02-27T06:16:29Z"
 }

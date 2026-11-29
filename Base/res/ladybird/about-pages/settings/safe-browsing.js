@@ -105,7 +105,7 @@ function render(data) {
             ? `${count}, zuletzt aktualisiert am ${dateFormatter.format(new Date(data.lastUpdate))}`
             : count;
     } else {
-        status.textContent = "Noch keine Listen geladen. Sie werden automatisch geladen, wenn automatische Listen-Updates erlaubt sind.";
+        status.textContent = "Noch keine Listen geladen. Sie kommen automatisch, solange automatische Dienstverbindungen erlaubt sind, oder mit „Jetzt aktualisieren“.";
     }
 
     googleKey.placeholder = data.google ? "Schlüssel gespeichert" : "API-Schlüssel";
