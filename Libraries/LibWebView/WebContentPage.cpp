@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/Random.h>
 #include <AK/Base64.h>
 #include <AK/Debug.h>
 #include <AK/JsonArray.h>
@@ -2880,10 +2881,61 @@ void WebContentPage::offer_master_password_once()
     view().on_request_password_prompt(request, [](PasswordPromptAnswer) { });
 }
 
-void WebContentPage::did_focus_login_field(Web::HTML::CrossProcessId local_root_id, String origin, Gfx::IntPoint content_position, bool automatic)
+// A password from 20 characters of letters, digits and symbols, drawn by the system's random source, with no characters
+// that look alike, and with at least one of each kind.
+static String generate_strong_password()
+{
+    static constexpr StringView lowercase = "abcdefghijkmnopqrstuvwxyz"sv;
+    static constexpr StringView uppercase = "ABCDEFGHJKLMNPQRSTUVWXYZ"sv;
+    static constexpr StringView digits = "23456789"sv;
+    static constexpr StringView symbols = "-_.!?#%+"sv;
+    static constexpr size_t length = 20;
+    auto pick = [](StringView alphabet) {
+        return alphabet[get_random_uniform(static_cast<u32>(alphabet.length()))];
+    };
+    StringBuilder all;
+    all.append(lowercase);
+    all.append(uppercase);
+    all.append(digits);
+    all.append(symbols);
+    auto alphabet = all.to_byte_string();
+    for (;;) {
+        StringBuilder builder;
+        for (size_t i = 0; i < length; ++i)
+            builder.append(pick(alphabet));
+        auto password = builder.to_byte_string();
+        auto has = [&](StringView kind) { return any_of(password, [&](char c) { return kind.contains(c); }); };
+        if (has(lowercase) && has(uppercase) && has(digits) && has(symbols))
+            return MUST(String::from_byte_string(password));
+    }
+}
+
+void WebContentPage::offer_strong_password(Web::HTML::CrossProcessId local_root_id, Gfx::IntPoint content_position)
+{
+    auto target = view_position(local_root_id, content_position);
+    if (!target.has_value())
+        return;
+    PasswordPromptRequest request;
+    request.kind = PasswordPromptKind::SuggestPassword;
+    request.position = target->position;
+    request.username = generate_strong_password();
+    NonnullRefPtr page = *this;
+    view().on_request_password_prompt(request, [page, password = request.username](PasswordPromptAnswer answer) {
+        if (answer.choice == 0u && page->is_open())
+            page->async_fill_login({}, password);
+    });
+}
+
+void WebContentPage::did_focus_login_field(Web::HTML::CrossProcessId local_root_id, String origin, Gfx::IntPoint content_position, bool automatic, bool new_password)
 {
     if (!displays_tab() || !view().on_request_password_prompt || !is_origin_of_displayed_site(origin))
         return;
+    // NB: A private window keeps no password it could offer to save, and so suggests none.
+    if (new_password) {
+        if (!automatic && view().is_private() == IsPrivate::No)
+            offer_strong_password(local_root_id, content_position);
+        return;
+    }
     auto logins = Application::password_store().logins_for(origin);
     if (logins.is_empty())
         return;

@@ -30,6 +30,13 @@ LOGIN = b"""<!DOCTYPE html><title>Anmelden</title>
     <button>Anmelden</button>
 </form>"""
 WELCOME = b"<!DOCTYPE html><title>Willkommen</title><p>Willkommen</p>"
+SIGN_UP = b"""<!DOCTYPE html><title>Registrieren</title>
+<form action="/welcome" method="post">
+    <input id="new-username" name="username" type="text" autocomplete="username">
+    <input id="new-password" name="password" type="password" autocomplete="new-password">
+    <input id="confirm-password" name="confirm" type="password" autocomplete="new-password">
+    <button>Registrieren</button>
+</form>"""
 # A page that signs in with script: it cancels the submission, sends the form with fetch() and shows the result itself.
 SPA_LOGIN = b"""<!DOCTYPE html><title>Anmelden</title>
 <form id="form">
@@ -57,6 +64,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path.startswith("/spa"):
             self.respond(SPA_LOGIN)
+            return
+        if self.path.startswith("/signup"):
+            self.respond(SIGN_UP)
             return
         self.respond(WELCOME if self.path.startswith("/welcome") else LOGIN)
 
@@ -215,6 +225,20 @@ def run_test(webdriver_binary):
             wait_for(lambda: "Geheimnis" in script(f"return {row}.textContent;"), "the revealed password")
             assert call("POST", "ladybird/browser-ui-command", {"command": "lock-secrets"}) is True
             wait_for(lambda: "Geheimnis" not in script(f"return {row}.textContent;"), "the password to be hidden")
+
+            # A field for a new password gets a strong one offered, which fills it and its confirmation.
+            answer(0)
+            call("POST", "url", {"url": f"{origin}/signup"})
+            script("document.querySelector('#new-password').focus();")
+            generated = "return [document.querySelector('#new-password').value, document.querySelector('#confirm-password').value];"
+            wait_for(lambda: script(generated)[0] != "", "the suggested password")
+            first, confirmation = script(generated)
+            assert first == confirmation and len(first) == 20, (first, confirmation)
+            assert any(c.islower() for c in first) and any(c.isupper() for c in first) and any(c.isdigit() for c in first), first
+            call("POST", "url", {"url": f"{origin}/signup"})
+            script("document.querySelector('#new-password').focus();")
+            wait_for(lambda: script(generated)[0] != "", "a second suggested password")
+            assert script(generated)[0] != first, "the browser suggested the same password twice"
 
             print("PASS: passwords are saved, filled in and protected by the master password")
         finally:

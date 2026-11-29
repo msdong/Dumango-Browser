@@ -2260,6 +2260,22 @@ void Tab::show_password_prompt(WebView::PasswordPromptRequest const& request, We
         site = url.host();
     site = site.toHtmlEscaped();
 
+    if (request.kind == WebView::PasswordPromptKind::SuggestPassword) {
+        auto* menu = new QMenu(this);
+        menu->setAttribute(Qt::WA_DeleteOnClose);
+        auto* action = menu->addAction(QStringLiteral("Sicheres Passwort verwenden"));
+        action->setToolTip(qstring_from_ak_string(request.username));
+        auto* preview = menu->addAction(qstring_from_ak_string(request.username));
+        preview->setEnabled(false);
+        QObject::connect(action, &QAction::triggered, menu, [answer] { answer->send({ 0u, {} }); });
+        QObject::connect(menu, &QMenu::aboutToHide, menu, [answer] {
+            // NB: The chosen action is triggered after the menu hides, so a choice is not answered as a dismissal.
+            QTimer::singleShot(0, [answer] { answer->send({}); });
+        });
+        menu->popup(view().map_point_to_global_position(request.position));
+        return;
+    }
+
     if (request.kind == WebView::PasswordPromptKind::Choose) {
         auto* menu = new QMenu(this->window());
         menu->setAttribute(Qt::WA_DeleteOnClose);

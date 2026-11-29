@@ -44,6 +44,8 @@ enum class PasswordPromptKind : u8 {
     SecurityKeyPin,
     // A one-time offer to protect the saved passwords with a master password, as their key lies in a file only.
     OfferMasterPassword,
+    // A strong password for a field that asks for a new one, which the request carries as its username.
+    SuggestPassword,
 };
 
 struct PasswordPromptRequest {

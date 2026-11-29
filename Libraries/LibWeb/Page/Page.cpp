@@ -1958,11 +1958,11 @@ void Page::did_focus_login_field(HTML::HTMLInputElement& input)
     auto& document = input.document();
     if (!is_login_document(document))
         return;
-    // NB: A field for a new password is for creating an account, not for signing in.
-    for (auto const& token : input.autocomplete_tokens()) {
-        if (token.equals_ignoring_ascii_case("new-password"sv))
-            return;
-    }
+    // NB: A field for a new password is for creating an account, not for signing in: the browser offers a strong
+    //     password for it instead of a saved one.
+    auto is_new_password = any_of(input.autocomplete_tokens(), [](auto const& token) { return token.equals_ignoring_ascii_case("new-password"sv); });
+    if (is_new_password && (input.type_state() != HTML::HTMLInputElement::TypeAttributeState::Password || input.dirty_value_flag()))
+        return;
     if (HTML::login_fields_around(input).passwords.is_empty())
         return;
 
@@ -1970,7 +1970,7 @@ void Page::did_focus_login_field(HTML::HTMLInputElement& input)
     auto rect = input.get_bounding_client_rect();
     auto navigable = document.navigable();
     auto position = navigable->to_page_position(CSSPixelPoint { rect.x(), rect.bottom() });
-    m_client->page_did_focus_login_field(navigable->local_root()->id(), document.origin().serialize(), position, false);
+    m_client->page_did_focus_login_field(navigable->local_root()->id(), document.origin().serialize(), position, false, is_new_password);
 }
 
 void Page::did_load_login_document(DOM::Document& document)
@@ -1991,7 +1991,7 @@ void Page::did_load_login_document(DOM::Document& document)
     if (!password)
         return;
     m_focused_login_field = *password;
-    m_client->page_did_focus_login_field(document.navigable()->local_root()->id(), document.origin().serialize(), {}, true);
+    m_client->page_did_focus_login_field(document.navigable()->local_root()->id(), document.origin().serialize(), {}, true, false);
 }
 
 void Page::fill_login(String const& username, String const& password)
@@ -2002,6 +2002,14 @@ void Page::fill_login(String const& username, String const& password)
 
     // NB: What the user typed already stays.
     auto fields = HTML::login_fields_around(*input);
+    // NB: A new password goes in every password field of the form that is still empty, as forms ask for it twice.
+    if (any_of(input->autocomplete_tokens(), [](auto const& token) { return token.equals_ignoring_ascii_case("new-password"sv); })) {
+        for (auto& field : fields.passwords) {
+            if (!field->dirty_value_flag() && field->value().is_empty())
+                field->autofill(Utf16String::from_utf8(password));
+        }
+        return;
+    }
     if (fields.username && !username.is_empty() && !fields.username->dirty_value_flag())
         fields.username->autofill(Utf16String::from_utf8(username));
     if (!fields.passwords.is_empty() && !fields.passwords.first()->dirty_value_flag())

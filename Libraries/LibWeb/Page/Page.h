@@ -1097,7 +1097,7 @@ public:
     virtual void page_did_request_geolocation_position([[maybe_unused]] u64 request_id, [[maybe_unused]] HTML::CrossProcessId requesting_document_id) { }
     virtual void page_did_request_webauthn_ceremony([[maybe_unused]] u64 request_id, [[maybe_unused]] Page::WebAuthnCeremony const& ceremony) { }
     virtual void page_did_submit_login_form([[maybe_unused]] String const& origin, [[maybe_unused]] String const& username, [[maybe_unused]] String const& password) { }
-    virtual void page_did_focus_login_field([[maybe_unused]] HTML::CrossProcessId local_root_id, [[maybe_unused]] String const& origin, [[maybe_unused]] Web::CSSPixelPoint content_position, [[maybe_unused]] bool automatic) { }
+    virtual void page_did_focus_login_field([[maybe_unused]] HTML::CrossProcessId local_root_id, [[maybe_unused]] String const& origin, [[maybe_unused]] Web::CSSPixelPoint content_position, [[maybe_unused]] bool automatic, [[maybe_unused]] bool new_password) { }
     virtual void page_did_cancel_geolocation_position_request([[maybe_unused]] u64 request_id) { }
     virtual void page_did_start_geolocation_position_watch([[maybe_unused]] u64 request_id, [[maybe_unused]] HTML::CrossProcessId requesting_document_id) { }
     virtual void page_did_stop_geolocation_position_watch([[maybe_unused]] u64 request_id) { }

@@ -5,6 +5,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Strong passwords for new accounts
+- A password field that asks for a new password, as a sign-up form's does, offers "Sicheres Passwort verwenden" when
+  it gets the focus: 20 characters of lower and upper case letters, digits and symbols from the system's random
+  source, with none that look alike. Choosing it fills the field and its confirmation, and the browser offers to save
+  it as with any other sign-in. Private windows suggest none, as they keep no passwords. Version 2026.48.105.
+
 ### Tests for the renderer sandbox and the messages of renderers
 - On Linux, a test applies the real sandbox of the renderer and checks that a renderer taken over by a page can
   neither read nor change the user's files, nor list the home directory, open network or local sockets, or start a
