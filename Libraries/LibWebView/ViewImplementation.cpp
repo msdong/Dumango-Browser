@@ -5728,8 +5728,21 @@ static NonnullRefPtr<Core::Promise<LexicalPath>> write_screenshot(Gfx::Bitmap co
 
     auto promise = Core::Promise<LexicalPath>::construct();
     destination
-        ->when_resolved([promise, encoded = encoded.release_value()](auto const& path) {
-            if (auto result = write_screenshot_to_path(encoded, path); result.is_error())
+        ->when_resolved([promise, encoded = encoded.release_value()](auto const& chosen_path) mutable {
+            // A screenshot is always a PNG image, whatever name it was given, so it never lands as a file of another kind.
+            auto path = chosen_path;
+            if (!path.has_extension(".png"sv)) {
+                path = LexicalPath { ByteString::formatted("{}.png", chosen_path.string()) };
+                if (FileSystem::exists(path.string())) {
+                    encoded.clear();
+                    promise->reject(Error::from_string_literal("Eine Datei mit diesem Namen gibt es schon."));
+                    return;
+                }
+            }
+            auto result = write_screenshot_to_path(encoded, path);
+            // NB: The picture of the page is not kept once it is written.
+            encoded.clear();
+            if (result.is_error())
                 promise->reject(result.release_error());
             else
                 promise->resolve(path);

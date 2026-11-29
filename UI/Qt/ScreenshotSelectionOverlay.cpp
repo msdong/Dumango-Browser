@@ -9,6 +9,7 @@
 #include <UI/Qt/Icon.h>
 #include <UI/Qt/Popover.h>
 #include <UI/Qt/ScreenshotSelectionOverlay.h>
+#include <UI/Qt/Theme.h>
 
 #include <QApplication>
 #include <QEvent>
@@ -31,7 +32,11 @@ static constexpr int INSTRUCTIONS_MARGIN = 16;
 static constexpr int INSTRUCTIONS_PADDING = 16;
 static constexpr int INSTRUCTIONS_BUTTON_SPACING = 8;
 static constexpr int INSTRUCTIONS_ROW_SPACING = 12;
-static constexpr int DIMMING_ALPHA = 110;
+static constexpr int DIMMING_ALPHA = 96;
+static constexpr int SIZE_LABEL_GAP = 6;
+static constexpr int SIZE_LABEL_PADDING_X = 7;
+static constexpr int SIZE_LABEL_PADDING_Y = 3;
+static constexpr qreal SIZE_LABEL_RADIUS = 5;
 static constexpr int SCROLL_SETTLE_TIME_MS = 100;
 static constexpr int MAXIMUM_SCROLL_ANIMATION_TIME_MS = 300;
 
@@ -83,7 +88,7 @@ ScreenshotSelectionOverlay::ScreenshotSelectionOverlay(QImage frame, QWidget* pa
     layout->setSpacing(INSTRUCTIONS_ROW_SPACING);
     auto* text_layout = new QHBoxLayout;
     text_layout->setSpacing(INSTRUCTIONS_BUTTON_SPACING);
-    auto text = purpose == Purpose::ReportIssue ? tr("Ziehe, um den Teil der Seite auszuwählen, der das Problem zeigt.") : tr("Ziehe, um den zu speichernden Teil der Seite auszuwählen.");
+    auto text = purpose == Purpose::ReportIssue ? tr("Ziehe, um den Teil der Seite auszuwählen, der das Problem zeigt.") : tr("Ziehe einen Rahmen um den Bereich, den du speichern möchtest. Esc bricht ab.");
     text_layout->addWidget(new InstructionsLabel(text, instructions), 1);
     layout->addLayout(text_layout);
     auto* button_layout = new QHBoxLayout;
@@ -261,13 +266,13 @@ void ScreenshotSelectionOverlay::finish(QImage image)
         on_finished(AK::move(image));
 }
 
+// The page dims a little, and the selection shows it as it is, outlined in the accent color with its size beside it.
+// While the page scrolls underneath, the page shows through the dimming rather than the frame from before.
 void ScreenshotSelectionOverlay::paintEvent(QPaintEvent*)
 {
-    if (m_reveals_page)
-        return;
-
     QPainter painter(this);
-    painter.drawImage(rect(), m_frame);
+    if (!m_reveals_page)
+        painter.drawImage(rect(), m_frame);
 
     auto selected = selection();
     QRegion dimmed { rect() };
@@ -277,10 +282,32 @@ void ScreenshotSelectionOverlay::paintEvent(QPaintEvent*)
     painter.fillRect(rect(), QColor(0, 0, 0, DIMMING_ALPHA));
     painter.setClipping(false);
 
-    if (!selected.isEmpty()) {
-        painter.setPen(QPen(palette().color(QPalette::Highlight), 2));
-        painter.drawRect(selected.adjusted(1, 1, -1, -1));
-    }
+    if (selected.isEmpty())
+        return;
+
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    auto accent = Theme::accent();
+    painter.setPen(QPen(accent, 2));
+    painter.setBrush(Qt::NoBrush);
+    painter.drawRect(QRectF(selected).adjusted(1, 1, -1, -1));
+
+    // The size is in the pixels of the image that is saved.
+    auto scale = m_frame.isNull() || width() <= 0 ? devicePixelRatioF() : static_cast<qreal>(m_frame.width()) / width();
+    auto label = QStringLiteral("%1 × %2").arg(qRound(selected.width() * scale)).arg(qRound(selected.height() * scale));
+    QFontMetricsF metrics(font());
+    QSizeF label_size { metrics.horizontalAdvance(label) + 2 * SIZE_LABEL_PADDING_X, metrics.height() + 2 * SIZE_LABEL_PADDING_Y };
+    QPointF label_position { static_cast<qreal>(selected.left()), selected.bottom() + 1.0 + SIZE_LABEL_GAP };
+    if (label_position.y() + label_size.height() > height())
+        label_position.setY(selected.top() - SIZE_LABEL_GAP - label_size.height());
+    if (label_position.y() < 0)
+        label_position.setY(selected.top() + SIZE_LABEL_GAP);
+    label_position.setX(qMax(0.0, qMin(label_position.x(), width() - label_size.width())));
+    QRectF label_rect { label_position, label_size };
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(accent);
+    painter.drawRoundedRect(label_rect, SIZE_LABEL_RADIUS, SIZE_LABEL_RADIUS);
+    painter.setPen(accent.lightnessF() > 0.6 ? Qt::black : Qt::white);
+    painter.drawText(label_rect, Qt::AlignCenter, label);
 }
 
 void ScreenshotSelectionOverlay::mousePressEvent(QMouseEvent* event)
@@ -298,10 +325,9 @@ void ScreenshotSelectionOverlay::mouseMoveEvent(QMouseEvent* event)
     if (!m_drag_start.has_value())
         return;
 
-    // Only the area the selection leaves or enters changes, along with the outline around it.
-    auto previous_selection = selection();
     m_drag_end = event->position().toPoint();
-    update(previous_selection.united(selection()).adjusted(-2, -2, 2, 2));
+    // NB: The size beside the selection moves with it, so all of the overlay is painted again.
+    update();
 }
 
 // A click without a drag selects nothing, so the user can try again.
@@ -354,6 +380,13 @@ void ScreenshotSelectionOverlay::keyPressEvent(QKeyEvent* event)
     switch (event->key()) {
     case Qt::Key_Return:
     case Qt::Key_Enter: {
+        // A selection being dragged is taken as it is.
+        if (auto selected = selection(); m_drag_start.has_value() && !selected.isEmpty()) {
+            m_drag_start.clear();
+            update();
+            once_page_is_covered([this, selected] { select(selected); });
+            return;
+        }
         // A focused button does what it says. Otherwise, the whole frame is taken.
         QPointer<QPushButton> focused_button = qobject_cast<QPushButton*>(QApplication::focusWidget());
         if (focused_button && !m_buttons.contains_slow(focused_button.data()))

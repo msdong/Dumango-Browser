@@ -116,6 +116,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileDialog>
+#include <QSettings>
 #include <QFileOpenEvent>
 #include <QFont>
 #include <QKeySequence>
@@ -2554,6 +2555,27 @@ void Application::ask_user_for_download_path(u64 request_id, ByteString const& f
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setAcceptMode(QFileDialog::AcceptSave);
     dialog->selectFile(qstring_from_ak_string(file.view()));
+
+    // A private or banking window leaves no trace of where its files went. The system's dialog could add the file to
+    // its list of recent ones, so Qt's own dialog asks instead, and the folders it remembers are put back once it is gone.
+    auto* window = active_window_if_any();
+    if (is_banking_window() || (window && window->is_private() == WebView::IsPrivate::Yes)) {
+        dialog->setOption(QFileDialog::DontUseNativeDialog);
+        QVariantMap remembered;
+        {
+            QSettings settings(QSettings::UserScope, QStringLiteral("QtProject"));
+            settings.beginGroup(QStringLiteral("FileDialog"));
+            for (auto const& key : settings.childKeys())
+                remembered.insert(key, settings.value(key));
+        }
+        QObject::connect(dialog, &QObject::destroyed, [remembered = AK::move(remembered)] {
+            QSettings settings(QSettings::UserScope, QStringLiteral("QtProject"));
+            settings.remove(QStringLiteral("FileDialog"));
+            settings.beginGroup(QStringLiteral("FileDialog"));
+            for (auto it = remembered.cbegin(); it != remembered.cend(); ++it)
+                settings.setValue(it.key(), it.value());
+        });
+    }
 
     QObject::connect(dialog, &QDialog::finished, [request_id, dialog = QPointer { dialog }](auto result) {
         Optional<ByteString> path;

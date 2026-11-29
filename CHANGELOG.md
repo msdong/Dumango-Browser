@@ -5,6 +5,17 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Screenshot area selection shows its frame, and screenshots leave no trace
+- Selecting an area works with pages the GPU draws too: the browser now reads the picture back from the compositor
+  where it has no copy in memory, so the selection opens instead of the visible part being saved. Should no picture
+  be ready, a short notice says so rather than saving something else.
+- The page dims a little, and the area being dragged shows with an outline in the accent colour and its size in
+  pixels beside it. Enter takes the area while it is dragged, letting go takes it as well, Esc cancels.
+- A screenshot is always saved as a PNG file: a name with another ending gets `.png` added, and an existing file of
+  that name is not overwritten. The picture is released once it is written.
+- In a private or banking window the save dialog is the browser's own, so the system does not add the file to its
+  recent files, and the folders the dialog remembers are put back once it closes.
+
 ### Screenshots from the address bar
 - A quiet screenshot button stands in the address bar, before the bookmark star. Its menu takes the visible part of
   the page, the whole page including the parts further down, or an area dragged out on the page.

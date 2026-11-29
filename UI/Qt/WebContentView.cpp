@@ -40,6 +40,7 @@
 #include <UI/Qt/CrashReportReviewWidget.h>
 #include <UI/Qt/Icon.h>
 #include <UI/Qt/ReportReview.h>
+#include <UI/Qt/ModernDialog.h>
 #include <UI/Qt/ScreenshotViewer.h>
 #include <UI/Qt/WebCompatReportReview.h>
 #ifdef AK_OS_MACOS
@@ -1338,9 +1339,16 @@ bool WebContentView::holds_displayed_frame() const
 
 void WebContentView::take_visible_snapshot(Function<void(QImage)> on_snapshot)
 {
-    if (holds_displayed_frame() || !current_paintable().has_value()) {
-        on_snapshot(visible_snapshot());
+    if (!current_paintable().has_value()) {
+        on_snapshot({});
         return;
+    }
+    // A frame the GPU holds has no copy in memory here, so the compositor reads it back instead.
+    if (holds_displayed_frame()) {
+        if (auto snapshot = visible_snapshot(); !snapshot.isNull()) {
+            on_snapshot(AK::move(snapshot));
+            return;
+        }
     }
 
     take_frame_snapshot([self = QPointer { this }, on_snapshot = AK::move(on_snapshot)](Optional<Gfx::ShareableBitmap> snapshot) {
@@ -1781,8 +1789,14 @@ void WebContentView::start_screenshot()
     take_visible_snapshot([this](QImage frame) {
         if (m_screenshot_selection_overlay)
             return;
+        // Without a picture of the page there is nothing to select from, which the user hears about, rather than
+        // having something else saved.
         if (frame.isNull()) {
-            take_and_save_screenshot(ScreenshotType::Visible);
+            auto* dialog = new ModernDialog(this, ModernDialog::Symbol::Information, QStringLiteral("Bereich nicht auswählbar"),
+                QStringLiteral("Die Seite zeigt gerade noch kein Bild. Bitte versuche es gleich noch einmal."));
+            dialog->setAttribute(Qt::WA_DeleteOnClose);
+            QObject::connect(dialog->add_button(QStringLiteral("OK"), ModernDialog::ButtonRole::Primary), &QPushButton::clicked, dialog, &QDialog::accept);
+            dialog->open();
             return;
         }
 
