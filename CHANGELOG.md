@@ -5,6 +5,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Phishing lists load in half the time
+- The browser reads the hosts of a phishing list without making a string for each of them, and sizes the table for
+  the whole list at once. With the lists of an everyday profile, about half a million hosts, loading them at the start
+  took 66 ms instead of 145 ms, and the first window waits that much less. Version 2026.48.93.
+
 ### The first window appears sooner
 - On Linux the browser loads the Vulkan drivers while its Hub starts, instead of afterwards when the first window's
   page is made. Measured on a fresh profile, the first window was ready after about 280 ms instead of 560 ms; the

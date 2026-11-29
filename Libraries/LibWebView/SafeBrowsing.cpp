@@ -129,6 +129,8 @@ void SafeBrowsing::set_feed_contents(StringView identifier, StringView text)
         return;
 
     FeedEntries entries { feed->threat, feed->name, {} };
+    // NB: A list has about one entry per 22 bytes, and its table grows only once this way.
+    entries.expressions.ensure_capacity(text.length() / 22);
     text.for_each_split_view('\n', SplitBehavior::Nothing, [&](StringView line) {
         line = line.trim_whitespace();
         if (line.is_empty() || line.starts_with('#'))
@@ -147,7 +149,12 @@ void SafeBrowsing::set_feed_contents(StringView identifier, StringView text)
                 auto host = line.trim("."sv, TrimMode::Right);
                 if (host.is_empty() || host.contains(' '))
                     return;
-                expression = MUST(String::formatted("{}/", host.to_ascii_lowercase_string()));
+                // NB: The hash of the lowercase host and its slash, the same as of that expression, without making it.
+                u64 hash = expression_hash(""sv);
+                for (auto byte : host.bytes())
+                    hash = (hash ^ to_ascii_lowercase(byte)) * 0x100000001b3;
+                entries.expressions.set((hash ^ '/') * 0x100000001b3);
+                return;
             }
         } else {
             // NB: Some feeds leave out the scheme, which matters not, as no expression has one.

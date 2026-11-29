@@ -117,6 +117,7 @@ Die Funktionen sind nach Bereichen gruppiert, jeder Bereich hat seine eigene dez
 > - Lesezeichen-Import und -Export als HTML repariert.
 > - Schnelleres Schließen von Fenstern mit vielen wiederhergestellten Tabs.
 > - Das erste Fenster erscheint unter Linux etwa doppelt so schnell, weil die Grafiktreiber schon laden, während der Browser startet.
+> - Die Phishing-Listen laden beim Start in der halben Zeit.
 > - Absturz beim Verlassen des Vollbildmodus auf Seiten mit Inhalten anderer Websites behoben.
 > - Screenreader Orca 51 (Fedora 45) wird vollständig unterstützt: Strukturnavigation und Vorlesen funktionieren wieder, auch Linktexte in Absätzen.
 > - Der Werbeblocker blendet responsive Bilder (`<picture>`) nicht mehr fälschlich aus.
@@ -178,7 +179,7 @@ Browser direkt.
 ```
 
 Das baut das Paket für dein System (RPM oder Debian) und installiert es mit `pkexec`, das nach deinem Passwort fragt.
-Das Paket heißt `dumango-browser-<Version>`, zum Beispiel `dumango-browser-2026.48.92-1.fc45.x86_64.rpm`, und ersetzt
+Das Paket heißt `dumango-browser-<Version>`, zum Beispiel `dumango-browser-2026.48.93-1.fc45.x86_64.rpm`, und ersetzt
 ein älteres `ladybird`-Paket von selbst. Die Versionsnummer (Jahr, Kalenderwoche, laufende Nummer) ist auf allen
 Plattformen dieselbe. Ohne `--install` liegt das Paket danach in `Build/packages` und lässt sich so installieren:
 
