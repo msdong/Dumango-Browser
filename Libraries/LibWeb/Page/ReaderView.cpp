@@ -25,6 +25,8 @@ namespace Web {
 
 static constexpr size_t MINIMUM_ARTICLE_LENGTH = 500;
 static constexpr size_t MINIMUM_PARAGRAPH_LENGTH = 25;
+// A paragraph that counts towards a page being an article.
+static constexpr size_t MINIMUM_READABLE_PARAGRAPH_LENGTH = 80;
 static constexpr size_t MAXIMUM_CONTENT_LENGTH = 4 * MiB;
 
 static bool contains_any(StringView haystack, ReadonlySpan<StringView> needles)
@@ -75,7 +77,7 @@ static bool looks_like_page_furniture(DOM::Element const& element)
     static constexpr Array negative = { "comment"sv, "footer"sv, "sidebar"sv, "menu"sv, "nav"sv, "share"sv,
         "social"sv, "related"sv, "promo"sv, "sponsor"sv, "advert"sv, "cookie"sv, "consent"sv, "banner"sv,
         "newsletter"sv, "subscribe"sv, "popup"sv, "modal"sv, "breadcrumb"sv, "masthead"sv, "teaser"sv, "paywall"sv,
-        "outbrain"sv, "taboola"sv, "disqus"sv, "pagination"sv, "pager"sv };
+        "outbrain"sv, "taboola"sv, "disqus"sv, "pagination"sv, "pager"sv, "editsection"sv, "toolbar"sv, "noprint"sv };
     static constexpr Array negative_exact = { "ad"sv, "ads"sv, "adv"sv };
 
     // NB: The article itself is never left out, whatever its names say.
@@ -243,10 +245,40 @@ public:
     {
     }
 
+    // Inside a paragraph, a heading or a list item, every element only adds to the text. Outside one, a run of text
+    // and inline elements between blocks is one paragraph, rather than a paragraph for each <span> or loose line, which
+    // broke sentences apart.
     void write_children(DOM::Node const& node, bool preformatted = false)
     {
-        for (auto const* child = node.first_child(); child; child = child->next_sibling())
-            write(*child, preformatted);
+        if (preformatted || m_phrasing_depth > 0) {
+            for (auto const* child = node.first_child(); child; child = child->next_sibling())
+                write(*child, preformatted);
+            return;
+        }
+
+        Vector<DOM::Node const*> run;
+        auto flush_run = [&] {
+            if (!run_has_text(run)) {
+                run.clear();
+                return;
+            }
+            m_builder.append("<p>"sv);
+            ++m_phrasing_depth;
+            for (auto const* node_in_run : run)
+                write(*node_in_run);
+            --m_phrasing_depth;
+            m_builder.append("</p>"sv);
+            run.clear();
+        };
+        for (auto const* child = node.first_child(); child; child = child->next_sibling()) {
+            if (is_inline_content(*child)) {
+                run.append(child);
+                continue;
+            }
+            flush_run();
+            write(*child);
+        }
+        flush_run();
     }
 
     void write(DOM::Node const& node, bool preformatted = false)
@@ -259,7 +291,12 @@ public:
             if (preformatted) {
                 m_builder.append(escape_html_entities(string));
             } else {
+                // NB: The space between this text and the one before it counts once, as the words would run together
+                //     without it. Space at the start of a block, or after a line break, would show as an indent.
                 StringBuilder collapsed;
+                auto starts_with_space = !string.is_empty() && (is_ascii_space(string.bytes()[0]) || string.bytes_as_string_view().starts_with("\u00a0"sv));
+                if (starts_with_space && !is_at_line_start() && !m_builder.string_view().ends_with(' '))
+                    collapsed.append(' ');
                 append_collapsed_text(collapsed, string);
                 m_builder.append(escape_html_entities(collapsed.string_view()));
             }
@@ -282,6 +319,16 @@ public:
             write_wrapped(*element, MUST(String::formatted("h{}", level)));
             return;
         }
+
+        // NB: A block inside a paragraph, which the page's markup can have though HTML has none, only adds its text.
+        if (m_phrasing_depth > 0 && name.is_one_of("p"sv, "ul"sv, "ol"sv, "blockquote"sv, "figure"sv, "table"sv, "dl"sv)) {
+            write_children(*element, preformatted);
+            return;
+        }
+
+        // NB: A figure whose picture is gone would leave its caption alone.
+        if (name == "figure"sv && !has_image(*element))
+            return;
 
         if (name.is_one_of("p"sv, "ul"sv, "ol"sv, "li"sv, "blockquote"sv, "figure"sv, "figcaption"sv, "em"sv,
                 "strong"sv, "sub"sv, "sup"sv, "code"sv, "dl"sv, "dt"sv, "dd"sv, "table"sv, "thead"sv, "tbody"sv, "tr"sv,
@@ -306,8 +353,11 @@ public:
             m_builder.append("</pre>"sv);
             return;
         }
+        // NB: Pages break lines to lay text out, often several times in a row; one break at most is kept, and none at the
+        //     start of a block.
         if (name.is_one_of("br"sv)) {
-            m_builder.append("<br>"sv);
+            if (!is_at_line_start())
+                m_builder.append("<br>"sv);
             return;
         }
         if (name.is_one_of("hr"sv)) {
@@ -328,22 +378,114 @@ public:
             return;
         }
 
-        // Any other element only groups its contents. One that holds text of its own, but no block of the kinds above,
-        // is a paragraph as far as the reader is concerned.
-        if (!preformatted && has_own_text(*element) && !has_block_child(*element)) {
-            write_wrapped(*element, "p"_string);
-            return;
-        }
+        // Any other element only groups its contents, whose text runs become paragraphs.
         write_children(*element, preformatted);
     }
 
-    String take_html() { return m_builder.to_string_without_validation(); }
+    // The article without the empty blocks and the line breaks that end blocks, which the page's markup leaves.
+    String take_html()
+    {
+        auto html = m_builder.to_byte_string();
+        bool changed = true;
+        while (changed) {
+            changed = false;
+            for (auto const& replacement : Array { Array { "<br></p>"sv, "</p>"sv }, Array { "<br></li>"sv, "</li>"sv }, Array { "<br></h2>"sv, "</h2>"sv },
+                     Array { "<br></h3>"sv, "</h3>"sv }, Array { "<br></blockquote>"sv, "</blockquote>"sv }, Array { "<br><br>"sv, "<br>"sv },
+                     Array { "<p></p>"sv, ""sv }, Array { "<p> </p>"sv, ""sv }, Array { "<li></li>"sv, ""sv }, Array { "<strong></strong>"sv, ""sv },
+                     Array { "<em></em>"sv, ""sv }, Array { "<ul></ul>"sv, ""sv }, Array { "<ol></ol>"sv, ""sv }, Array { "<h2></h2>"sv, ""sv },
+                     Array { "<h3></h3>"sv, ""sv }, Array { "<figure></figure>"sv, ""sv } }) {
+                if (html.contains(replacement[0])) {
+                    html = html.replace(replacement[0], replacement[1], ReplaceMode::All);
+                    changed = true;
+                }
+            }
+        }
+        return MUST(String::from_byte_string(html));
+    }
 
 private:
+    static constexpr Array block_tags { "<p>"sv, "<li>"sv, "<h2>"sv, "<h3>"sv, "<h4>"sv, "<h5>"sv, "<h6>"sv, "<blockquote>"sv,
+        "<figcaption>"sv, "<td>"sv, "<th>"sv, "<dd>"sv, "<dt>"sv, "<br>"sv, "</p>"sv, "</li>"sv, "</h2>"sv, "</h3>"sv };
+
+    bool is_at_line_start() const
+    {
+        auto view = m_builder.string_view();
+        if (view.is_empty())
+            return true;
+        for (auto tag : block_tags) {
+            if (view.ends_with(tag))
+                return true;
+        }
+        return false;
+    }
+
+    // Text and the elements that sit in a line of text, which a run of them makes up a paragraph of.
+    static bool is_inline_content(DOM::Node const& node)
+    {
+        if (is<DOM::Text>(node))
+            return true;
+        auto const* element = as_if<DOM::Element>(node);
+        if (!element || should_skip(*element))
+            return false;
+        auto const& name = element->lowercased_local_name();
+        if (is_block_name(name) || name.is_one_of("img"sv, "picture"sv, "figcaption"sv, "video"sv, "dt"sv, "dd"sv))
+            return false;
+        // NB: An element that groups blocks, such as a <span> some pages wrap paragraphs in, is not inline.
+        return !has_block_descendant(*element);
+    }
+
+    static bool has_block_descendant(DOM::Element const& element)
+    {
+        bool found = false;
+        element.for_each_in_subtree_of_type<DOM::Element>([&](DOM::Element const& descendant) {
+            if (is_block_name(descendant.lowercased_local_name())) {
+                found = true;
+                return TraversalDecision::Break;
+            }
+            return TraversalDecision::Continue;
+        });
+        return found;
+    }
+
+    // NB: A picture in a link has no text, but is content all the same.
+    static bool run_has_text(Vector<DOM::Node const*> const& run)
+    {
+        for (auto const* node : run) {
+            if (measure(*node).length > 0 || has_image(*node))
+                return true;
+        }
+        return false;
+    }
+
+    static bool has_image(DOM::Node const& node)
+    {
+        if (auto const* element = as_if<DOM::Element>(node); element && element->lowercased_local_name() == "img"sv)
+            return true;
+        bool found = false;
+        node.for_each_in_subtree_of_type<DOM::Element>([&](DOM::Element const& descendant) {
+            if (descendant.lowercased_local_name() == "img"sv) {
+                found = true;
+                return TraversalDecision::Break;
+            }
+            return TraversalDecision::Continue;
+        });
+        return found;
+    }
+
     void write_wrapped(DOM::Element const& element, String const& tag)
     {
+        auto is_phrasing = tag.is_one_of("p"sv, "li"sv, "h2"sv, "h3"sv, "h4"sv, "h5"sv, "h6"sv, "figcaption"sv, "td"sv, "th"sv,
+            "caption"sv, "dt"sv, "dd"sv, "em"sv, "strong"sv, "sub"sv, "sup"sv, "code"sv, "mark"sv, "q"sv, "cite"sv, "small"sv,
+            "s"sv, "del"sv, "ins"sv, "abbr"sv);
+        // NB: A list item, cell or caption may hold blocks of its own, which it then keeps.
+        if (tag.is_one_of("li"sv, "td"sv, "th"sv, "dd"sv) && has_block_descendant(element))
+            is_phrasing = false;
         m_builder.appendff("<{}>", tag);
+        if (is_phrasing)
+            ++m_phrasing_depth;
         write_children(element);
+        if (is_phrasing)
+            --m_phrasing_depth;
         m_builder.appendff("</{}>", tag);
     }
 
@@ -392,27 +534,11 @@ private:
             "blockquote"sv, "pre"sv, "figure"sv, "h1"sv, "h2"sv, "h3"sv, "h4"sv, "h5"sv, "h6"sv, "dl"sv, "header"sv, "hr"sv);
     }
 
-    static bool has_block_child(DOM::Element const& element)
-    {
-        for (auto const* child = element.first_child(); child; child = child->next_sibling()) {
-            if (auto const* child_element = as_if<DOM::Element>(*child); child_element && is_block_name(child_element->lowercased_local_name()))
-                return true;
-        }
-        return false;
-    }
-
-    static bool has_own_text(DOM::Element const& element)
-    {
-        for (auto const* child = element.first_child(); child; child = child->next_sibling()) {
-            if (auto const* text = as_if<DOM::Text>(*child); text && !text->data().utf16_view().is_ascii_whitespace())
-                return true;
-        }
-        return false;
-    }
-
     DOM::Document& m_document;
     String m_title;
     StringBuilder m_builder;
+    // How many paragraphs, headings and other blocks of text the writer is in.
+    size_t m_phrasing_depth { 0 };
 };
 
 static Optional<String> meta_content(DOM::Document& document, StringView attribute_name, StringView value)
@@ -476,8 +602,10 @@ static Vector<DOM::Element*> find_article_parts(DOM::Document& document)
             }
             auto sibling_score = scores.get(element).value_or(0);
             auto text = measure(*element);
+            // NB: A lead kept in a section of its own, as encyclopaedias do, reads like the article without scoring like it.
             auto reads_like_article = sibling_score >= max(10.0, root_score * 0.2)
-                || (element->lowercased_local_name() == "p"sv && text.length > 80 && text.link_density() < 0.25);
+                || (element->lowercased_local_name() == "p"sv && text.length > 80 && text.link_density() < 0.25)
+                || (text.length > 200 && text.link_density() < 0.3);
             if (reads_like_article)
                 parts.append(element);
         }
@@ -485,10 +613,28 @@ static Vector<DOM::Element*> find_article_parts(DOM::Document& document)
     if (parts.is_empty())
         parts.append(root);
 
-    size_t text_length = 0;
-    for (auto* part : parts)
-        text_length += measure(*part).length;
-    if (text_length < MINIMUM_ARTICLE_LENGTH)
+    // An article reads as paragraphs of text, not as lists of links or a few lines: it has enough text, little of it in
+    // links, and at least a few paragraphs of some length.
+    TextMeasure total;
+    size_t paragraphs = 0;
+    for (auto* part : parts) {
+        auto part_measure = measure(*part);
+        total.length += part_measure.length;
+        total.link_length += part_measure.link_length;
+        part->for_each_in_inclusive_subtree_of_type<DOM::Element>([&](DOM::Element const& element) {
+            if (should_skip(element))
+                return TraversalDecision::SkipChildrenAndContinue;
+            if (!element.lowercased_local_name().is_one_of("p"sv, "pre"sv, "blockquote"sv))
+                return TraversalDecision::Continue;
+            auto paragraph = measure(element);
+            if (paragraph.length >= MINIMUM_READABLE_PARAGRAPH_LENGTH && paragraph.link_density() < 0.3)
+                ++paragraphs;
+            return TraversalDecision::SkipChildrenAndContinue;
+        });
+    }
+    if (total.length < MINIMUM_ARTICLE_LENGTH || total.link_density() > 0.4)
+        return {};
+    if (paragraphs < 3 && !(paragraphs >= 1 && total.length >= MINIMUM_ARTICLE_LENGTH * 3))
         return {};
     return parts;
 }

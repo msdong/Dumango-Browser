@@ -84,7 +84,7 @@ Die Funktionen sind nach Bereichen gruppiert, jeder Bereich hat seine eigene dez
 > [!NOTE]
 > **Lesen und Lesezeichen**
 >
-> - **Leseansicht**: Artikel in ruhiger Typografie, mit Hell-, Sepia- und Dunkelmodus, sieben Schriftgrößen und Lesezeit. Aufruf über das Symbol in der Adressleiste oder <kbd>Strg</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd>. Skripte und Styles der Seite werden nie übernommen.
+> - **Leseansicht**: Artikel in ruhiger Typografie mit ganzen Sätzen und sauberen Absätzen, nur bei erkennbaren Artikeln angeboten, mit Hell-, Sepia- und Dunkelmodus, sieben Schriftgrößen und Lesezeit. Aufruf über das Symbol in der Adressleiste oder <kbd>Strg</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd>. Skripte und Styles der Seite werden nie übernommen.
 > - **Leseliste**: „Zur Leseliste“ in der Leseansicht speichert den Artikeltext im Profil, sodass er sich später auch ohne Internetverbindung lesen lässt. `about:readinglist` (Menü Verlauf → Leseliste anzeigen) listet alle Artikel mit Suche, Filter ungelesen/gelesen und Entfernen.
 > - **Modernes Lesezeichen-Menü**: Durchsuchbare Baumansicht mit Favicons und aufklappbaren Ordnern statt verschachtelter Untermenüs.
 > - **Doppelte Lesezeichen**: Findet Lesezeichen, die zur selben Seite führen, zeigt vor dem Zusammenführen, welche bleiben und welche entfernt werden, und übernimmt fehlende Titel. Ordner lassen sich in der Lesezeichenverwaltung per Drag-and-drop verschieben.
@@ -216,7 +216,7 @@ Zum Ausprobieren ohne Installation startet `./Meta/dumango.py run` den frisch ge
 
 Das baut das passende Paket für dein System, ein RPM unter Fedora oder ein Debian-Paket unter Debian und Ubuntu, und
 installiert es; dabei wirst du nach deinem Passwort gefragt. Das Paket heißt `dumango-browser-<Version>`, zum
-Beispiel `dumango-browser-2026.48.117-1.fc45.x86_64.rpm`, und ersetzt ein älteres `ladybird`-Paket von selbst. Ohne
+Beispiel `dumango-browser-2026.48.118-1.fc45.x86_64.rpm`, und ersetzt ein älteres `ladybird`-Paket von selbst. Ohne
 `--install` liegt es in `Build/packages` und lässt sich so installieren:
 
 ```bash

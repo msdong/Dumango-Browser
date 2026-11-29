@@ -84,7 +84,7 @@ The features are grouped by area, each area with its own subtle color.
 > [!NOTE]
 > **Reading and bookmarks**
 >
-> - **Reader view**: Articles in calm typography, with light, sepia and dark mode, seven font sizes and reading time. Open it via the icon in the address bar or <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd>. The page's scripts and styles are never taken over.
+> - **Reader view**: Articles in calm typography with whole sentences and clean paragraphs, offered only for recognisable articles, with light, sepia and dark mode, seven font sizes and reading time. Open it via the icon in the address bar or <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd>. The page's scripts and styles are never taken over.
 > - **Reading list**: "Zur Leseliste" in reader view saves the article text in the profile, so it can be read later even without an internet connection. `about:readinglist` (History menu → Leseliste anzeigen) lists all articles with search, an unread/read filter and removal.
 > - **Modern bookmarks menu**: A searchable tree view with favicons and expandable folders instead of nested submenus.
 > - **Duplicate bookmarks**: Finds bookmarks that lead to the same page, shows before merging which stay and which are removed, and takes over missing titles. Folders can be moved by drag and drop in the bookmarks manager.
@@ -216,7 +216,7 @@ To try it without installing, `./Meta/dumango.py run` starts the freshly built b
 
 This builds the right package for your system, an RPM on Fedora or a Debian package on Debian and Ubuntu, and
 installs it; you are asked for your password. The package is called `dumango-browser-<version>`, for example
-`dumango-browser-2026.48.117-1.fc45.x86_64.rpm`, and replaces an older `ladybird` package by itself. Without
+`dumango-browser-2026.48.118-1.fc45.x86_64.rpm`, and replaces an older `ladybird` package by itself. Without
 `--install` it ends up in `Build/packages` and can be installed like this:
 
 ```bash

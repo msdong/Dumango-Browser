@@ -5,6 +5,17 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### A calmer reader view
+- Sentences stay whole: text in `<span>` and other inline elements no longer becomes a paragraph of its own, and words
+  next to them no longer run together. Text outside paragraphs is put together into paragraphs.
+- Line breaks pages use for spacing are reduced to one at most, none at the start or end of a block, and empty
+  blocks are left out.
+- Pictures in links are kept, figures without a picture are left out, and captions sit below their picture with
+  some room. A lead that a page keeps apart from the rest, as encyclopaedias do, is part of the article, and edit
+  links are left out.
+- The reader view is offered only for a page that reads like an article: enough text, little of it in links, and at
+  least a few paragraphs of some length.
+
 ### A quiet hint when selecting a screenshot area
 - Selecting an area no longer shows a card with buttons over the page. A small hint at the top says how it works,
   disappears as soon as the frame is dragged and so never covers it. The other choices are in the screenshot

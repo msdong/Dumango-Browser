@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<script src="./include.js"></script>
+<head><title>Ruhige Absätze</title></head>
+<body>
+    <div class="article-body">
+        <h1>Ruhige Absätze</h1>
+        <p>Der erste Absatz hat <span class="highlight">ein hervorgehobenes Wort</span> und <span>noch ein <b>fettes</b> Wort</span> mitten im Satz, der trotzdem ein einziger Absatz bleiben soll.</p>
+        <div>Ein Text ohne Absatz-Element, <span>mit einem Teil in einem span</span>, gefolgt von weiterem Text,<br><br><br>und nach drei Umbrüchen geht es weiter, wie es manche Seiten bauen, um Abstand zu schaffen.</div>
+        <p><br>Ein Absatz, der mit einem Umbruch beginnt und mit einem endet, was als leere Zeile erscheinen würde, obwohl der Text lang genug ist.<br></p>
+        <p></p>
+        <p>   </p>
+        <div><span>Ein span, das einen ganzen Absatz trägt, mit genug Text, damit er als Teil des Artikels zählt und gelesen wird.</span></div>
+        <p>Der letzte Absatz schließt den Artikel ab und hat ebenfalls genug Text, damit die Seite sicher als Artikel erkannt wird.</p>
+    </div>
+</body>
+<script>
+    test(() => {
+        const article = JSON.parse(internals.readerArticle());
+        const content = new DOMParser().parseFromString(article.content, "text/html");
+        const paragraphs = [...content.querySelectorAll("p")].map(p => p.textContent);
+        println(`paragraphs: ${paragraphs.length}`);
+        println(`first sentence whole: ${paragraphs.some(p => p.includes("ein hervorgehobenes Wort und noch ein fettes Wort mitten im Satz"))}`);
+        println(`loose text is one paragraph: ${paragraphs.some(p => p.startsWith("Ein Text ohne Absatz-Element, mit einem Teil in einem span, gefolgt"))}`);
+        println(`at most one line break in a row: ${!article.content.includes("<br><br>")}`);
+        println(`no line break at block edges: ${!/<p><br>|<br><\/p>/.test(article.content)}`);
+        println(`no empty paragraphs: ${paragraphs.every(p => p.trim().length > 0)}`);
+    });
+</script>

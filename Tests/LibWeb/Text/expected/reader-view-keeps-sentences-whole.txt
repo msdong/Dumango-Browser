@@ -1,0 +1,6 @@
+paragraphs: 5
+first sentence whole: true
+loose text is one paragraph: true
+at most one line break in a row: true
+no line break at block edges: true
+no empty paragraphs: true
