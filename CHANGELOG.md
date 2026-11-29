@@ -5,6 +5,14 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### The browser stays quick with service workers on every site
+- Since service workers run on every site, sites like YouTube and WhatsApp fill their caches one response at a time,
+  and each response wrote the whole cache into the profile again, on the browser's main thread. The main process grew
+  to gigabytes and the browser and its settings hung. Changed caches are now written together half a second later,
+  a new cache at once so the other pages of the site see it, and a cache larger than 16 MB stays in memory only.
+  Such caches stored by the earlier version are dropped and refilled by their site. With five service worker sites
+  open, the main process now stays below 100 MB and the settings open at once. Version 2026.48.68.
+
 ### Fingerprinting protection and Global Privacy Control on by default
 - As in Brave, what a page reads back from a canvas (`toDataURL`, `toBlob`, `getImageData`, `OffscreenCanvas`) and
   from WebGL (`readPixels`) carries faint noise: the lowest bit of a few opaque pixels flips, the same for every read
@@ -497,7 +505,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.67-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.68-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

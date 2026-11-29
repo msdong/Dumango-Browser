@@ -17,6 +17,7 @@
 #include <LibWeb/Fetch/Infrastructure/HTTP/ResponseView.h>
 #include <LibWeb/HTML/Scripting/Environments.h>
 #include <LibWeb/ServiceWorker/CachePersistence.h>
+#include <LibWeb/Platform/Timer.h>
 #include <LibWeb/ServiceWorker/CacheStorage.h>
 #include <LibWeb/ServiceWorker/CacheStorageClient.h>
 #include <LibWeb/WebIDL/Promise.h>
@@ -35,6 +36,7 @@ void CacheStorage::visit_edges(GC::Cell::Visitor& visitor)
     Base::visit_edges(visitor);
     visitor.visit(m_relevant_name_to_cache_map);
     visitor.visit(m_settings);
+    visitor.visit(m_store_timer);
 }
 
 void CacheStorage::finalize()
@@ -44,16 +46,24 @@ void CacheStorage::finalize()
         unregister_cache_storage(*m_area_id, *this);
 }
 
+// A cache larger than this stays in memory only, and its site fetches what it needs again after a restart. Writing it
+// whole for every change would cost more than fetching it.
+static constexpr size_t maximum_stored_cache_length = 16 * MiB;
+static constexpr auto store_delay = AK::Duration::from_milliseconds(500);
+
 void CacheStorage::apply_stored_change(Optional<Utf16String> const& name, Optional<Utf16String> const& value)
 {
     if (!name.has_value()) {
         m_relevant_name_to_cache_map.clear();
+        m_stored_caches.clear();
         return;
     }
     if (!value.has_value() || !m_settings) {
         m_relevant_name_to_cache_map.remove(*name);
+        m_stored_caches.remove(*name);
         return;
     }
+    m_stored_caches.set(*name);
     m_relevant_name_to_cache_map.set(*name, deserialize_cache(m_settings->realm(), *value));
 }
 
@@ -72,16 +82,53 @@ void CacheStorage::ensure_loaded()
     m_area_id = stored->area_id;
     register_cache_storage(*m_area_id, *this);
     auto& realm = m_settings->realm();
-    for (size_t i = 0; i < stored->names.size() && i < stored->values.size(); ++i)
+    for (size_t i = 0; i < stored->names.size() && i < stored->values.size(); ++i) {
+        // NB: An earlier version stored caches of any size; those are dropped now, and refilled by their site.
+        if (stored->values[i].length_in_code_units() > maximum_stored_cache_length) {
+            client->remove_cache(*m_area_id, stored->names[i]);
+            continue;
+        }
         m_relevant_name_to_cache_map.set(stored->names[i], deserialize_cache(realm, stored->values[i]));
+        m_stored_caches.set(stored->names[i]);
+    }
 }
 
-void CacheStorage::store(Utf16String const& cache_name, RequestResponseList const& list)
+void CacheStorage::store(Utf16String const& cache_name, RequestResponseList const&)
+{
+    if (!m_area_id.has_value())
+        return;
+    m_changed_caches.set(cache_name);
+    if (!m_stored_caches.contains(cache_name)) {
+        store_changed_caches();
+        return;
+    }
+    if (!m_store_timer) {
+        m_store_timer = Platform::Timer::create_single_shot(GC::Heap::the(), store_delay, GC::create_function(GC::Heap::the(), GC::captures(*this), [](auto& self) {
+            self.store_changed_caches();
+        }));
+    }
+    if (!m_store_timer->is_active())
+        m_store_timer->start();
+}
+
+void CacheStorage::store_changed_caches()
 {
     auto* client = cache_storage_client_for_this_thread();
+    auto changed_caches = move(m_changed_caches);
     if (!client || !m_area_id.has_value())
         return;
-    client->store_cache(*m_area_id, cache_name, serialize_cache(list));
+    for (auto const& cache_name : changed_caches) {
+        auto list = m_relevant_name_to_cache_map.get(cache_name);
+        if (!list.has_value())
+            continue;
+        auto value = serialize_cache(**list);
+        if (value.length_in_code_units() > maximum_stored_cache_length) {
+            client->remove_cache(*m_area_id, cache_name);
+            continue;
+        }
+        client->store_cache(*m_area_id, cache_name, value);
+        m_stored_caches.set(cache_name);
+    }
 }
 
 void CacheStorage::cache_did_change(JS::Realm& realm, GC::Ref<RequestResponseList> list)

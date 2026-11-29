@@ -44,6 +44,7 @@ private:
 
     void ensure_loaded();
     void store(Utf16String const& cache_name, RequestResponseList const&);
+    void store_changed_caches();
 
     virtual void visit_edges(GC::Cell::Visitor&) override;
     virtual void finalize() override;
@@ -56,6 +57,13 @@ private:
     GC::Ptr<HTML::EnvironmentSettingsObject> m_settings;
     bool m_loaded { false };
     Optional<StorageAPI::StorageAreaId> m_area_id;
+
+    // NB: A site fills its caches one response at a time, so the changed caches are written together a moment later
+    //     instead of once for every response.
+    //     A cache stored for the first time is written at once, so the other pages and workers of the site see it.
+    HashTable<Utf16String> m_changed_caches;
+    HashTable<Utf16String> m_stored_caches;
+    GC::Ptr<Platform::Timer> m_store_timer;
 };
 
 }
