@@ -5,6 +5,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Performance measurements written down
+- Documentation/Performance.md describes how the performance work of 2026.48.92 to 2026.48.102 was measured and lists
+  the results, from the first window to the new tab page.
+
 ### A quieter new tab page
 - The clock of the new tab page changes once a minute, at the turn of the minute, and only while the page is seen,
   instead of every ten seconds in every open new tab.

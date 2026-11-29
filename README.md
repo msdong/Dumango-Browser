@@ -132,7 +132,7 @@ Die Funktionen sind nach Bereichen gruppiert, jeder Bereich hat seine eigene dez
 > - Der Werbeblocker blendet responsive Bilder (`<picture>`) nicht mehr fälschlich aus.
 > - Strg+Klick im Lesezeichenmenü öffnet im Hintergrund-Tab; das Lesezeichenmenü öffnet auch bei großen Sammlungen schnell.
 
-Alle Änderungen im Detail stehen im [CHANGELOG](CHANGELOG.md).
+Alle Änderungen im Detail stehen im [CHANGELOG](CHANGELOG.md), die Messungen zur Geschwindigkeit in [Documentation/Performance.md](Documentation/Performance.md).
 
 ## Architektur
 

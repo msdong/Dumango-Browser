@@ -132,7 +132,7 @@ The features are grouped by area, each area with its own subtle color.
 > - The ad blocker no longer hides responsive images (`<picture>`) by mistake.
 > - Ctrl+click in the bookmarks menu opens in a background tab; the bookmarks menu opens quickly even with large collections.
 
-All changes in detail are in the [CHANGELOG](CHANGELOG.md).
+All changes in detail are in the [CHANGELOG](CHANGELOG.md), the speed measurements in [Documentation/Performance.md](Documentation/Performance.md).
 
 ## Architecture
 
