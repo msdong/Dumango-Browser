@@ -578,6 +578,19 @@ pub unsafe extern "C" fn web_rust_html_storage_for_each_item(
     }
 }
 
+/// Empties the map of the Storage object, as deleting the data of its site does, without telling the page.
+///
+/// # Safety
+///
+/// `storage` must be the live cell of a Storage object.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn web_rust_html_storage_clear(storage: *mut c_void) {
+    // SAFETY: The caller passes a live Storage object.
+    let storage = unsafe { object_from_abi::<Storage>(storage) };
+    let url = storage.document_url();
+    storage.map().clear(&url);
+}
+
 /// The Event of a new StorageEvent in the realm whose type is the empty string and whose attributes are their
 /// defaults, for createEvent().
 ///

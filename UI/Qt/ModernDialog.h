@@ -10,6 +10,7 @@
 #include <QString>
 
 class QHBoxLayout;
+class QLabel;
 class QPushButton;
 class QVBoxLayout;
 
@@ -41,6 +42,8 @@ public:
 
     // Where what the dialog asks for goes: a field, a list, a hint.
     QVBoxLayout& content() { return *m_content; }
+    // Puts the browser's logo before the title, as the dialogs about the browser itself show it.
+    void show_logo_before_title();
     void add_chip(QString const&);
     void add_detail(QString const& rich_text);
     void add_error(QString const&);
@@ -48,6 +51,8 @@ public:
 
 private:
     QVBoxLayout* m_content { nullptr };
+    QLabel* m_title_label { nullptr };
+    QHBoxLayout* m_title_row { nullptr };
     QHBoxLayout* m_buttons { nullptr };
 };
 

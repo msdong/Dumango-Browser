@@ -52,7 +52,7 @@ option(LADYBIRD_BASELINE_CPU_TARGET "Use a common CPU baseline for portable bina
 
 # The version of Dumango Browser, the same for the packages of every platform: the year, the week of the year and a
 # number counting the releases of that week.
-set(DUMANGO_VERSION "2026.48.83")
+set(DUMANGO_VERSION "2026.48.84")
 
 set(LADYBIRD_VERSION "" CACHE STRING "Version of a release, such as 2026.48.0, if it is not Dumango's own version")
 
@@ -65,7 +65,7 @@ if (NOT LADYBIRD_VERSION STREQUAL "")
 endif()
 
 # The stage of development that releases are in, if any, such as Alpha or Beta.
-set(LADYBIRD_RELEASE_STAGE "Alpha")
+set(LADYBIRD_RELEASE_STAGE "Beta")
 
 # Like other browsers, our Linux packages keep Ladybird in a directory of its own.
 set(LADYBIRD_PACKAGE_INSTALL_PREFIX "/opt/dumango-browser")

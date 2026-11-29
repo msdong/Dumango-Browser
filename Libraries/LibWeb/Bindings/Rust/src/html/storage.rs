@@ -227,7 +227,7 @@ impl Storage {
     }
 
     /// The serialization of the URL of the associated Document of the relevant global object.
-    fn document_url(&self) -> String {
+    pub(crate) fn document_url(&self) -> String {
         self.window()
             .associated_document()
             .url()

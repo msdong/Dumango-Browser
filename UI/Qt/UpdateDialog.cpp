@@ -30,6 +30,7 @@ void UpdateDialog::show(QWidget* parent, Kind kind, QString const& title, QStrin
 {
     auto* dialog = new ModernDialog(parent, symbol_for(kind), title, text.toHtmlEscaped());
     dialog->setWindowTitle(QStringLiteral("Dumango Browser"));
+    dialog->show_logo_before_title();
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     if (!versions.isEmpty())
         dialog->add_chip(versions);

@@ -30,6 +30,6 @@ bool cleanup_indexed_database_transactions(HTML::EventLoop&);
 
 // Runs close a database connection with every connection of the realm's global object whose close pending flag is
 // unset.
-void close_all_database_connections(JS::Realm&);
+WEB_API void close_all_database_connections(JS::Realm&);
 
 }

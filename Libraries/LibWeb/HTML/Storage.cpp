@@ -21,6 +21,7 @@ extern "C" {
 void* web_rust_html_create_storage(JSVM*, void* realm, u8 type);
 void web_rust_html_storage_connect(Storage*);
 void web_rust_html_storage_for_each_item(Storage*, void* ctx, void (*on_item)(void*, FlatPtr key, FlatPtr value));
+void web_rust_html_storage_clear(Storage*);
 
 // Declared on the Rust side in Bindings/Rust/src/html/storage.rs.
 Storage* web_html_window_storage(Window*, u8 type);
@@ -42,6 +43,11 @@ void Storage::for_each_item(Function<void(Utf16String const& key, Utf16String co
     web_rust_html_storage_for_each_item(this, const_cast<void*>(static_cast<void const*>(&callback)), [](void* ctx, FlatPtr key, FlatPtr value) {
         (*static_cast<Function<void(Utf16String const&, Utf16String const&)> const*>(ctx))(Utf16String::from_raw(key), Utf16String::from_raw(value));
     });
+}
+
+void Storage::clear_for_site_data_deletion()
+{
+    web_rust_html_storage_clear(this);
 }
 
 void Storage::dump()

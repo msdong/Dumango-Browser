@@ -80,6 +80,8 @@
 #include <LibWeb/HTML/Scripting/TemporaryExecutionContext.h>
 #include <LibWeb/HTML/SessionHistoryEntry.h>
 #include <LibWeb/HTML/Storage.h>
+#include <LibWeb/IndexedDB/Inspection.h>
+#include <LibWeb/IndexedDB/IDBFactory.h>
 #include <LibWeb/HTML/Window.h>
 #include <LibWeb/ServiceWorker/CacheStorage.h>
 #include <LibWeb/HTML/WorkerAgentParent.h>
@@ -1486,6 +1488,18 @@ void ConnectionFromClient::debug_request(Web::PageId page_id, ByteString request
             if (!belongs_to_site)
                 continue;
             document->window()->caches()->delete_all_caches();
+            // NB: The session storage of an open tab and its IndexedDB databases live in this process, so they go here,
+            //     as the browser process takes the cookies and the local storage.
+            if (auto session_storage = document->window()->session_storage(); !session_storage.is_error())
+                session_storage.value()->clear_for_site_data_deletion();
+            Web::IndexedDB::close_all_database_connections(Web::HTML::relevant_realm(*document));
+            Function<bool(URL::URL const&)> matches_document = [origin = document->origin()](URL::URL const& url) {
+                return url.origin().is_same_origin(origin);
+            };
+            for (auto const& storage_host : Web::IndexedDB::inspect_indexed_database_storage(*document)) {
+                for (auto const& database : storage_host.databases)
+                    (void)Web::IndexedDB::delete_indexed_database_for_inspection(*document, matches_document, database.name);
+            }
         }
         return;
     }

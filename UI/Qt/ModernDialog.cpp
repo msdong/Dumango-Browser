@@ -8,6 +8,8 @@
 #include <UI/Qt/ModernDialog.h>
 #include <UI/Qt/Theme.h>
 
+#include <QApplication>
+#include <QIcon>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPainter>
@@ -197,7 +199,14 @@ QPushButton#LadybirdDialogDestructive { color: #d93a3a; }
     title_label->setObjectName("LadybirdDialogTitle");
     title_label->setAlignment(Qt::AlignHCenter);
     title_label->setTextFormat(Qt::PlainText);
-    layout->addWidget(title_label);
+    // NB: The title sits in a row of its own, so that a logo can stand before it without moving anything else.
+    m_title_row = new QHBoxLayout;
+    m_title_row->setSpacing(10);
+    m_title_row->addStretch(1);
+    m_title_row->addWidget(title_label, 0, Qt::AlignVCenter);
+    m_title_row->addStretch(1);
+    layout->addLayout(m_title_row);
+    m_title_label = title_label;
     layout->addSpacing(6);
 
     auto* text_label = new QLabel(text, this);
@@ -220,6 +229,27 @@ QPushButton#LadybirdDialogDestructive { color: #d93a3a; }
     m_buttons->addStretch(1);
     layout->addLayout(m_buttons);
     layout->setSizeConstraint(QLayout::SetFixedSize);
+}
+
+void ModernDialog::show_logo_before_title()
+{
+    static constexpr int logo_size = 26;
+    // NB: The window the dialog belongs to shows the browser's logo, which the application may not have set for itself.
+    auto icon = parentWidget() ? parentWidget()->window()->windowIcon() : QApplication::windowIcon();
+    if (icon.isNull())
+        icon = QIcon(QStringLiteral(":/Icons/ladybird.png"));
+    if (icon.isNull())
+        return;
+    auto* logo = new QLabel(this);
+    logo->setAccessibleName(QStringLiteral("Dumango Browser"));
+    // NB: The pixmap is drawn at the screen's density, so the logo stays sharp on HiDPI screens.
+    auto ratio = devicePixelRatioF();
+    auto pixmap = icon.pixmap(QSize(logo_size, logo_size), ratio);
+    pixmap.setDevicePixelRatio(ratio);
+    logo->setPixmap(pixmap);
+    logo->setFixedSize(logo_size, logo_size);
+    m_title_row->insertWidget(1, logo, 0, Qt::AlignVCenter);
+    m_title_label->setWordWrap(false);
 }
 
 void ModernDialog::add_chip(QString const& text)

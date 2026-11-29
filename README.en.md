@@ -29,7 +29,7 @@ Dumango Browser is a **modern fork of [Ladybird](https://ladybird.org)**, the tr
 Dumango Browser is **fully open source**. All source code, all resources and the build system are in this repository; there are no proprietary parts and no telemetry.
 
 > [!NOTE]
-> Like Ladybird, Dumango Browser is at an early stage of development. Expect bugs and missing features.
+> Dumango Browser is in **beta**. Like Ladybird, it is still in development; expect bugs and missing features.
 
 ## Improvements over Ladybird
 
@@ -171,7 +171,7 @@ The first build downloads and builds all dependencies (vcpkg) and takes an hour 
 ./Meta/dumango.py package --install
 ```
 
-This builds the package for your system (RPM or Debian) and installs it with `pkexec`, which asks for your password. The package is called `dumango-browser-<version>`, for example `dumango-browser-2026.48.83-1.fc45.x86_64.rpm`, and replaces an older `ladybird` package by itself. The version number (year, calendar week, running number) is the same on all platforms. Without `--install` the package ends up in `Build/packages` and can be installed like this:
+This builds the package for your system (RPM or Debian) and installs it with `pkexec`, which asks for your password. The package is called `dumango-browser-<version>`, for example `dumango-browser-2026.48.84-1.fc45.x86_64.rpm`, and replaces an older `ladybird` package by itself. The version number (year, calendar week, running number) is the same on all platforms. Without `--install` the package ends up in `Build/packages` and can be installed like this:
 
 ```bash
 pkexec rpm -Uvh --nosignature Build/packages/dumango-browser-*.rpm

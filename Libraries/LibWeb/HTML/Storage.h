@@ -40,6 +40,9 @@ public:
 
     void for_each_item(Function<void(Utf16String const& key, Utf16String const& value)> const&);
 
+    // Empties the storage when the user deletes the data of its site.
+    void clear_for_site_data_deletion();
+
     void dump();
 };
 

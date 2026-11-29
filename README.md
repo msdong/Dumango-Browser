@@ -29,7 +29,7 @@ Dumango Browser ist ein **moderner Fork von [Ladybird](https://ladybird.org)**, 
 Dumango Browser ist **vollständig Open Source**. Der gesamte Quellcode, alle Ressourcen und das Build-System liegen in diesem Repository, es gibt keine proprietären Bestandteile und keine Telemetrie.
 
 > [!NOTE]
-> Wie Ladybird befindet sich auch Dumango Browser in einem frühen Entwicklungsstadium. Rechne mit Fehlern und fehlenden Funktionen.
+> Dumango Browser ist im **Beta**-Stadium. Wie Ladybird ist er noch in Entwicklung; rechne mit Fehlern und fehlenden Funktionen.
 
 ## Verbesserungen gegenüber Ladybird
 
@@ -175,7 +175,7 @@ Browser direkt.
 ```
 
 Das baut das Paket für dein System (RPM oder Debian) und installiert es mit `pkexec`, das nach deinem Passwort fragt.
-Das Paket heißt `dumango-browser-<Version>`, zum Beispiel `dumango-browser-2026.48.83-1.fc45.x86_64.rpm`, und ersetzt
+Das Paket heißt `dumango-browser-<Version>`, zum Beispiel `dumango-browser-2026.48.84-1.fc45.x86_64.rpm`, und ersetzt
 ein älteres `ladybird`-Paket von selbst. Die Versionsnummer (Jahr, Kalenderwoche, laufende Nummer) ist auf allen
 Plattformen dieselbe. Ohne `--install` liegt das Paket danach in `Build/packages` und lässt sich so installieren:
 
