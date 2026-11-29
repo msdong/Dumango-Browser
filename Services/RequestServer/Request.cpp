@@ -1331,7 +1331,8 @@ void Request::handle_dns_lookup_state()
     }
 
     // Avoid leaking hostnames resolved by the proxy.
-    if (m_proxy.has_value() && m_proxy->resolves_hostnames()) {
+    // NB: The banking profile resolves them itself anyway, as it checks where a name leads before it connects.
+    if (m_proxy.has_value() && m_proxy->resolves_hostnames() && !process_requires_encryption()) {
         m_dns_result = nullptr;
         continue_after_dns_lookup();
         return;
@@ -1380,7 +1381,9 @@ void Request::handle_dns_lookup_state()
                     }
                 }
             }
-            self.m_dns_result = move(dns_result);
+            // NB: A proxy that resolves names gets the name, as it would without the check above.
+            if (!(self.m_proxy.has_value() && self.m_proxy->resolves_hostnames()))
+                self.m_dns_result = move(dns_result);
             self.continue_after_dns_lookup();
         }));
 }

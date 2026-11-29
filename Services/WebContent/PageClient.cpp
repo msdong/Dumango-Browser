@@ -1113,6 +1113,12 @@ Optional<u64> PageClient::page_did_start_download(Web::HTML::CrossProcessId navi
     return response->download_id();
 }
 
+bool PageClient::page_should_stop_navigation_redirect(URL::URL const& url)
+{
+    auto response = client().send_sync_but_allow_failure<Messages::WebContentClient::DidRequestNavigationRedirectCheck>(m_id, url);
+    return response && response->stop();
+}
+
 Optional<u64> PageClient::page_did_start_download(URL::URL const& url, ByteString const& suggested_filename, Optional<u64> total_size)
 {
     auto response = client().send_sync<Messages::WebContentClient::DidStartDownloadWithoutRequest>(m_id, url, suggested_filename, total_size);

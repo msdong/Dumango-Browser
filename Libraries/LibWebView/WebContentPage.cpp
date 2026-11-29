@@ -3485,6 +3485,22 @@ void WebContentPage::did_complete_navigation_unload_check(Web::HTML::CrossProces
     }
 }
 
+// NB: The renderer asks before it follows a redirect of a top-level page, so the listed page is not even fetched.
+bool WebContentPage::should_stop_navigation_redirect(URL::URL const& url)
+{
+    if (!displays_tab() || !Application::the().safe_browsing_enabled())
+        return false;
+    auto match = Application::safe_browsing().check(url);
+    if (!match.has_value())
+        return false;
+    // NB: The warning replaces the navigation once this answer is on its way.
+    Core::deferred_invoke([page = NonnullRefPtr { *this }, url, match = *match] {
+        if (page->is_open() && page->displays_tab())
+            page->view().show_safe_browsing_warning(url, match);
+    });
+    return true;
+}
+
 void WebContentPage::did_finish_navigation_params_creation(Web::HTML::CrossProcessId navigable_id, Utf16String navigation_id, Optional<Web::HTML::NavigationPopulationResult> result)
 {
     if (result.has_value() && NavigationLoader::response_body_belongs_to_another_process(*result, client())) {

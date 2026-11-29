@@ -2534,6 +2534,15 @@ static void perform_navigation_params_fetch(JS::Realm& realm, GC::Ref<Navigation
         }
 
         // 16. Assert: locationURL is a URL.
+
+        // AD-HOC: A redirect of a top-level page to an address that the protection from phishing lists is not
+        //         followed: the browser shows its warning in place of the page instead.
+        if (state_holder->navigable->is_top_level_traversable()
+            && state_holder->navigable->page().client().page_should_stop_navigation_redirect(*state_holder->location_url.value())) {
+            fetch_completion_steps->function()();
+            return;
+        }
+
         // 17. Set entry's classic history API state to StructuredSerializeForStorage(null).
         state_holder->redirect_classic_history_api_state = MUST(structured_serialize_for_storage(realm.vm(), JS::js_null()));
 

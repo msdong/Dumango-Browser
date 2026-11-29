@@ -1071,7 +1071,8 @@ void ConnectionFromClient::look_up_websocket_host(u64 websocket_id, u64 originat
     auto weak_self = make_weak_ptr<ConnectionFromClient>();
 
     // Avoid leaking hostnames resolved by the proxy.
-    if (proxy.has_value() && proxy->resolves_hostnames()) {
+    // NB: The banking profile resolves them itself anyway, as it checks where a name leads before it connects.
+    if (proxy.has_value() && proxy->resolves_hostnames() && !process_requires_encryption()) {
         if (m_pending_websockets.remove(websocket_id))
             open_websocket(websocket_id, originating_page_id, move(url), move(origin), move(protocols), move(extensions), move(additional_request_headers), move(proxy), nullptr);
         return;
@@ -1114,7 +1115,9 @@ void ConnectionFromClient::look_up_websocket_host(u64 websocket_id, u64 originat
             if (!self->m_pending_websockets.remove(websocket_id))
                 return;
 
-            self->open_websocket(websocket_id, originating_page_id, move(url), move(origin), move(protocols), move(extensions), move(additional_request_headers), move(proxy), dns_result);
+            // NB: A proxy that resolves names gets the name, as it would without the check above.
+            auto proxy_resolves_hostnames = proxy.has_value() && proxy->resolves_hostnames();
+            self->open_websocket(websocket_id, originating_page_id, move(url), move(origin), move(protocols), move(extensions), move(additional_request_headers), move(proxy), proxy_resolves_hostnames ? nullptr : dns_result);
         });
 }
 

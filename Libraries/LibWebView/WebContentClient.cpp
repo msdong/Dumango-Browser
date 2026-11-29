@@ -983,6 +983,13 @@ void WebContentClient::storage_area_reset(Web::StorageAPI::StorageAreaId area_id
     async_storage_area_reset(area_id, move(keys), move(values));
 }
 
+Messages::WebContentClient::DidRequestNavigationRedirectCheckResponse WebContentClient::did_request_navigation_redirect_check(Web::PageId page_id, URL::URL url)
+{
+    if (auto* page = this->page(page_id))
+        return page->should_stop_navigation_redirect(url);
+    return false;
+}
+
 Messages::WebContentClient::DidStartDownloadWithoutRequestResponse WebContentClient::did_start_download_without_request(Web::PageId page_id, URL::URL url, ByteString suggested_filename, Optional<u64> total_size)
 {
     if (auto* page = this->page(page_id))

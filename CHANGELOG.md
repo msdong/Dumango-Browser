@@ -5,6 +5,16 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Security: remaining gaps of the banking findings closed
+- A top-level page's redirect to an address the phishing lists name is no longer followed: the renderer asks the
+  browser before it follows a redirect, and the warning takes the page's place. The listed page is not fetched at all;
+  the test checks that its server never hears from the browser.
+- The banking window checks where a name leads before its requests and WebSockets connect also behind a proxy that
+  resolves names itself, and refuses names that lead to this device or the local network. The proxy still gets the
+  name, as before.
+- The cookies an earlier version kept for the banking window in its own profile are deleted at its start; no other
+  profile's cookies are touched. Version 2026.48.106.
+
 ### Clearer installation guide
 - The READMEs explain building and installing step by step for Fedora, Debian and Ubuntu, and for Windows through
   WSL2, with the commands to install, update and remove the package `dumango-browser` on each, the versions of Qt and

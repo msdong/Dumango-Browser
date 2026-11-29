@@ -2083,10 +2083,19 @@ ErrorOr<void> Application::launch_services()
         // The banking window keeps its cookies and web storage in memory only, so that they go once it closes, those with
         // an expiry date as well, and it restores no session.
         auto keeps_session = settings().restore_previous_session() && !is_banking_profile();
-        if (cookies_outcome == Database::MigrationOutcome::Success && !is_banking_profile())
+        if (cookies_outcome == Database::MigrationOutcome::Success && !is_banking_profile()) {
             m_default_session->cookie_jar = TRY(CookieJar::create(database, keeps_session ? CookieJar::KeepSessionCookies::Yes : CookieJar::KeepSessionCookies::No));
-        else
+        } else {
+            // NB: An earlier version kept the banking window's cookies in its own profile's database. They go now; the
+            //     database is the banking profile's alone, so no other profile's cookies are touched.
+            if (cookies_outcome == Database::MigrationOutcome::Success && is_banking_profile()) {
+                for (auto statement : { "DELETE FROM Cookies;"sv, "DELETE FROM PartitionedCookies;"sv }) {
+                    if (auto result = database->execute_raw(statement); result.is_error())
+                        warnln("Could not remove the cookies the banking window kept before: {}", result.error());
+                }
+            }
             m_default_session->cookie_jar = CookieJar::create();
+        }
 
         if (hsts_outcome == Database::MigrationOutcome::Success)
             m_default_session->hsts_store = TRY(HSTSStore::create(database));

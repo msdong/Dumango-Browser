@@ -43,6 +43,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(body)
             return
 
+        Handler.requested_paths.append(self.path)
         if self.path.startswith("/redirect-to-phish"):
             self.send_response(302)
             self.send_header("Location", "/phish/redirected.php")
@@ -62,6 +63,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         pass
 
     asked_prefixes = []
+    requested_paths = []
 
 
 def run_test(webdriver_binary):
@@ -123,6 +125,7 @@ def run_test(webdriver_binary):
             # A page that redirects to a listed one leads to the warning too, before the listed page loads.
             call("POST", "url", {"url": f"{origin}/redirect-to-phish"})
             wait_for(lambda: call("GET", "url") == "about:phishing", "the warning after a redirect")
+            assert "/phish/redirected.php" not in Handler.requested_paths, "the listed page was fetched"
             wait_for(lambda: not script("return document.getElementById('warning').hidden;"), "the warning after a redirect to show")
             script("document.getElementById('go-back').click();")
             wait_for(lambda: call("GET", "url") == f"{origin}/start", "going back after the redirect")
