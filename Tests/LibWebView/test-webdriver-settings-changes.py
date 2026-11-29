@@ -142,6 +142,7 @@ def run_test(webdriver_binary):
                 "contentBlockers",
                 "contentBlockerLists",
                 "contentBlockerListUpdateInProgress",
+                "contentBlockerUpdateRun",
             }, changes
             assert changes["contentBlockerListUpdateInProgress"] is True
             assert script("return document.querySelector('#update-content-blocker-lists').disabled;")
@@ -160,7 +161,7 @@ def run_test(webdriver_binary):
                 "execute/async",
                 {"script": "window.finalSettingsChanges.then(arguments[0]);", "args": []},
             )
-            assert set(final_changes) == {"contentBlockerLists", "contentBlockerListUpdateInProgress"}, final_changes
+            assert set(final_changes) == {"contentBlockerLists", "contentBlockerListUpdateInProgress", "contentBlockerUpdateRun"}, final_changes
             assert any(item["lastUpdatedAt"] is not None for item in final_changes["contentBlockerLists"])
             assert script("return draftInput === document.getElementById(draftInput.id) && draftInput.value === '999';")
 

@@ -9,7 +9,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - Updating the filter lists of the content blocker shows the same progress as the protection lists: a bar with
   "Liste 1 von 2" and the percentage, a line for each list with its number of rules and date, "Bereits aktuell" for
   a list that did not change, the reason in words for one that failed, and an overall result with "Erneut
-  versuchen". An update that started on its own shows as well once the user asks. Version 2026.48.76.
+  versuchen". An update that started on its own shows as well once the user asks. The settings test knows the new progress field. Version 2026.48.76.
 
 ### The search engines show their logos
 - The built-in search engines show their colored logos in the search settings and on the new tab page, as the engines
