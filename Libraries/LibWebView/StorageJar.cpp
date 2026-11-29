@@ -9,6 +9,7 @@
 #include <AK/StdLibExtras.h>
 #include <LibDatabase/Database.h>
 #include <LibURL/Parser.h>
+#include <LibWebCommon/StorageAPI/StorageKey.h>
 #include <LibWebView/StorageAreaRegistry.h>
 #include <LibWebView/StorageJar.h>
 
@@ -139,14 +140,23 @@ void StorageJar::remove_items_accessed_since(UnixDateTime since)
         notify({ StorageChange::Type::Reset, bottle.storage_endpoint, bottle.storage_key, {}, {}, {} });
 }
 
-// A storage key is the serialization of an origin, such as https://www.example.com.
-static bool storage_key_belongs_to_site(String const& storage_key, StringView site)
+static bool serialized_origin_belongs_to_site(StringView serialized_origin, StringView site)
 {
-    auto url = URL::Parser::basic_parse(storage_key);
+    auto url = URL::Parser::basic_parse(serialized_origin);
     if (!url.has_value() || !url->host().has_value())
         return false;
     auto host = url->serialized_host();
     return host == site || (host.length() > site.length() && host.ends_with(site) && host[host.length() - site.length() - 1] == '.');
+}
+
+// A storage key is the serialization of an origin, such as https://www.example.com, and for an origin another site
+// embeds also that site after a caret. Deleting a site's data deletes what other sites keep in its pages too.
+static bool storage_key_belongs_to_site(String const& storage_key, StringView site)
+{
+    auto parts = Web::StorageAPI::parts_of_storage_key_string(storage_key);
+    if (serialized_origin_belongs_to_site(parts.origin, site))
+        return true;
+    return parts.top_level_site.has_value() && serialized_origin_belongs_to_site(*parts.top_level_site, site);
 }
 
 size_t StorageJar::remove_items_for_site(StringView site)
@@ -175,7 +185,9 @@ HashMap<String, StorageSiteUsage> StorageJar::usage_by_site()
 
     auto bottles = m_persisted_storage.has_value() ? m_persisted_storage->bottles() : m_transient_storage.bottles();
     for (auto const& bottle : bottles) {
-        auto url = URL::Parser::basic_parse(bottle.storage_key);
+        // NB: Storage that another site keeps in a site's pages counts for the site of the pages.
+        auto parts = Web::StorageAPI::parts_of_storage_key_string(bottle.storage_key);
+        auto url = URL::Parser::basic_parse(parts.top_level_site.value_or(parts.origin));
         if (!url.has_value() || !url->host().has_value())
             continue;
 

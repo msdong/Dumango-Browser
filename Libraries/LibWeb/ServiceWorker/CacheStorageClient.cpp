@@ -43,6 +43,16 @@ void unregister_cache_storage(StorageAPI::StorageAreaId area_id, CacheStorage& s
         s_cache_storages_by_area->remove(storages);
 }
 
+void store_changed_caches_of_this_thread()
+{
+    if (!s_cache_storages_by_area)
+        return;
+    for (auto& [area, storages] : *s_cache_storages_by_area) {
+        for (auto* storage : storages)
+            storage->store_changed_caches();
+    }
+}
+
 void cache_storage_area_did_change(StorageAPI::StorageAreaId area_id, Optional<Utf16String> const& name, Optional<Utf16String> const& value)
 {
     if (!s_cache_storages_by_area)

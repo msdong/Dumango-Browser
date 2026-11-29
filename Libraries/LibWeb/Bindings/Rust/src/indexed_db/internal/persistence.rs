@@ -58,7 +58,7 @@ unsafe extern "C" fn on_persisted_database(ctx: *mut c_void, name: usize, value:
 
 /// Loads the databases the profile keeps for the storage key, once per agent.
 pub(crate) fn load_persisted_databases(vm: &Vm, environment: &CppEnvironmentSettingsObject, key: &StorageKey) {
-    let key_string = key.origin.serialize();
+    let key_string = key.to_key_string();
     let already_loaded = LOADED_KEYS.with_borrow_mut(|keys| {
         if keys.contains(&key_string) {
             return true;
@@ -122,7 +122,7 @@ pub(crate) fn database_changed_by_transaction(vm: &Vm, database: DatabaseRef) {
 pub(crate) fn store_changed_databases(vm: &Vm) {
     let changed = CHANGED_DATABASES.with_borrow_mut(core::mem::take);
     for (key, name) in changed {
-        let key_string = Utf16String::from_utf8(&key.origin.serialize());
+        let key_string = Utf16String::from_utf8(&key.to_key_string());
         let Some(database) = Database::for_key_and_name(vm, &key, &name) else {
             // SAFETY: The strings are lent for the call.
             unsafe { web_indexed_db_store_persisted_database(key_string.raw_identity(), name.raw_identity(), 0) };

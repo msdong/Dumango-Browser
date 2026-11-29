@@ -5,6 +5,17 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Embedded sites keep their storage apart for each site
+- A site that a page of another site embeds, such as a tracker in a frame, gets local storage, session storage,
+  IndexedDB and Cache Storage of its own for each top-level site, so it can no longer recognize the user across sites
+  by what it stored. The storage key carries the top-level site for such an origin, and the browser keeps that
+  partition apart in the profile. A site's own pages keep their storage as before.
+- Deleting a site's data deletes what other sites stored in its pages as well, and the storage overview counts it for
+  the site of the pages.
+- What a page stored in IndexedDB or Cache Storage and the profile had not kept yet is written as the page unloads.
+  Before, the changes of the last half second before a page went away together with its process could be lost.
+- A test embeds a site in two others and restarts the browser. Version 2026.48.103.
+
 ### Performance measurements written down
 - Documentation/Performance.md describes how the performance work of 2026.48.92 to 2026.48.102 was measured and lists
   the results, from the first window to the new tab page.

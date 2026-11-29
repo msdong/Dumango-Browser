@@ -13,6 +13,7 @@
 #include <LibJS/Runtime/Realm.h>
 #include <LibWeb/Bindings/MainThreadVM.h>
 #include <LibWeb/Bindings/RustInterface.h>
+#include <LibWeb/IndexedDB/IDBFactory.h>
 #include <LibWeb/Bindings/Wrappable.h>
 #include <LibWeb/Bindings/WrapperWorld.h>
 #include <LibWeb/DOM/Document.h>
@@ -221,6 +222,15 @@ void web_indexed_db_store_persisted_database(FlatPtr key, FlatPtr name, FlatPtr 
         return;
     }
     client->store_cache(*area, Utf16String::from_raw(name), Utf16String::from_raw(value));
+}
+
+namespace Web::IndexedDB {
+
+void store_changed_databases_now()
+{
+    web_rust_indexed_db_store_changed_databases(JS::HostABI::vm_to_abi(JS::VM::the()));
+}
+
 }
 
 void web_indexed_db_schedule_storing_databases()

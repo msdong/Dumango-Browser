@@ -130,7 +130,7 @@ fn client() -> Option<Rc<dyn StorageAreaMirrorClient>> {
 
 fn registry_key_for(endpoint_type: StorageEndpointType, session_page: Option<u64>, storage_key: &StorageKey) -> String {
     let endpoint = endpoint_type as u8;
-    let storage_key = storage_key.origin.serialize();
+    let storage_key = storage_key.to_key_string();
     match session_page {
         Some(page) => format!("{endpoint}/{page}/{storage_key}"),
         None => format!("{endpoint}//{storage_key}"),
@@ -866,6 +866,7 @@ mod tests {
                 port: None,
                 domain: None,
             },
+            top_level_site: None,
         }
     }
 

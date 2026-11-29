@@ -31,6 +31,7 @@ unsafe fn storage_key_from_abi(origin: *const FfiOrigin) -> StorageKey {
     // SAFETY: The caller lends a live origin.
     StorageKey {
         origin: unsafe { (*origin).to_origin() },
+        top_level_site: None,
     }
 }
 

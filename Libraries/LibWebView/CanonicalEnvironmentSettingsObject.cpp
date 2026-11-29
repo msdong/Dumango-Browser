@@ -69,7 +69,7 @@ Optional<Web::StorageAPI::StorageKey> obtain_a_storage_key(CanonicalEnvironmentS
     auto key = obtain_a_storage_key_for_non_storage_purposes(environment);
 
     // 2-4. The rest is the same for every origin; see the overload taking one.
-    return Web::StorageAPI::obtain_a_storage_key(key.origin);
+    return Web::StorageAPI::obtain_a_storage_key(key.origin, environment.top_level_origin());
 }
 
 }

@@ -47,6 +47,8 @@ WEB_API void set_cache_storage_client_for_this_thread(CacheStorageClient*);
 WEB_API void cache_storage_area_did_change(StorageAPI::StorageAreaId, Optional<Utf16String> const& name, Optional<Utf16String> const& value);
 WEB_API void cache_storage_area_did_reset(StorageAPI::StorageAreaId, Vector<Utf16String> const& names, Vector<Utf16String> const& values);
 WEB_API CacheStorageClient* cache_storage_client_for_this_thread();
+// Writes what the caches of this thread changed and have not written yet, as when a page goes away.
+WEB_API void store_changed_caches_of_this_thread();
 void register_cache_storage(StorageAPI::StorageAreaId, CacheStorage&);
 void unregister_cache_storage(StorageAPI::StorageAreaId, CacheStorage&);
 

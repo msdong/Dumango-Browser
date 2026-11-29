@@ -99,6 +99,8 @@
 #include <LibWeb/DOM/CustomEvent.h>
 #include <LibWeb/DOM/DOMImplementation.h>
 #include <LibWeb/DOM/Document.h>
+#include <LibWeb/IndexedDB/IDBFactory.h>
+#include <LibWeb/ServiceWorker/CacheStorageClient.h>
 #include <LibWeb/DOM/DocumentFragment.h>
 #include <LibWeb/DOM/DocumentObserver.h>
 #include <LibWeb/DOM/DocumentOrShadowRoot.h>
@@ -7178,6 +7180,10 @@ void Document::unload(GC::Ptr<Document> new_document, Optional<UnloadOfReplacedD
     }
 
     did_stop_being_active_document_in_navigable();
+
+    // NB: What the page stored and the profile has yet to keep is written now, as the process may end with the page.
+    IndexedDB::store_changed_databases_now();
+    ServiceWorker::store_changed_caches_of_this_thread();
 }
 
 // https://html.spec.whatwg.org/multipage/document-lifecycle.html#unload-a-document

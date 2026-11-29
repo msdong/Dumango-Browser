@@ -18,7 +18,7 @@ Optional<StorageKey> obtain_a_storage_key(HTML::Environment const& environment)
     auto key = obtain_a_storage_key_for_non_storage_purposes(environment);
 
     // 2-4. The rest is the same for every origin; see the overload taking one.
-    return obtain_a_storage_key(key.origin);
+    return obtain_a_storage_key(key.origin, environment.top_level_origin);
 }
 
 // https://storage.spec.whatwg.org/#obtain-a-storage-key-for-non-storage-purposes
@@ -38,11 +38,11 @@ StorageKey obtain_a_storage_key_for_non_storage_purposes(HTML::Environment const
 // Declared on the Rust side in Libraries/LibWeb/Bindings/Rust/src/storage_api/storage_key.rs.
 extern "C" {
 
-bool web_storage_api_obtain_a_storage_key(HTML::EnvironmentSettingsObject* environment, void* ctx, void (*on_origin)(void*, URL::FFI::FfiOrigin const*));
+bool web_storage_api_obtain_a_storage_key(HTML::EnvironmentSettingsObject* environment, void* ctx, void (*on_origin)(void*, URL::FFI::FfiOrigin const*), void (*on_top_level_site)(void*, ReadonlyBytes));
 void web_storage_api_obtain_a_storage_key_for_non_storage_purposes(HTML::EnvironmentSettingsObject* environment, void* ctx, void (*on_origin)(void*, URL::FFI::FfiOrigin const*));
 }
 
-bool web_storage_api_obtain_a_storage_key(HTML::EnvironmentSettingsObject* environment, void* ctx, void (*on_origin)(void*, URL::FFI::FfiOrigin const*))
+bool web_storage_api_obtain_a_storage_key(HTML::EnvironmentSettingsObject* environment, void* ctx, void (*on_origin)(void*, URL::FFI::FfiOrigin const*), void (*on_top_level_site)(void*, ReadonlyBytes))
 {
     auto storage_key = StorageAPI::obtain_a_storage_key(*environment);
     if (!storage_key.has_value())
@@ -50,6 +50,8 @@ bool web_storage_api_obtain_a_storage_key(HTML::EnvironmentSettingsObject* envir
     URL::RustIntegration::lend_origin_to_ffi(storage_key->origin, [&](URL::FFI::FfiOrigin const& origin) {
         on_origin(ctx, &origin);
     });
+    if (storage_key->top_level_site.has_value())
+        on_top_level_site(ctx, storage_key->top_level_site->bytes());
     return true;
 }
 

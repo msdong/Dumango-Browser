@@ -38,6 +38,8 @@ public:
     void cache_did_change(JS::Realm&, GC::Ref<RequestResponseList>);
     // Another process changed a cache in the profile: a name with no value removes it, no name clears them all.
     void apply_stored_change(Optional<Utf16String> const& name, Optional<Utf16String> const& value);
+    // Writes the caches that changed since they were last written, without waiting for the moment to gather changes.
+    void store_changed_caches();
     // Another process replaced all the caches in the profile with these.
     void apply_stored_reset(Vector<Utf16String> const& names, Vector<Utf16String> const& values);
 
@@ -49,7 +51,6 @@ private:
     void build_cache_from_manifest(Utf16String const& cache_name, Vector<u64> entry_ids);
     void remove_stored_cache(Utf16String const& cache_name);
     void store(Utf16String const& cache_name, RequestResponseList const&);
-    void store_changed_caches();
 
     virtual void visit_edges(GC::Cell::Visitor&) override;
     virtual void finalize() override;

@@ -501,6 +501,7 @@ pub unsafe extern "C" fn web_rust_broadcast_channel_deliver_message_locally(
             &*vm.cast::<Vm>(),
             StorageKey {
                 origin: (*storage_key_origin).to_origin(),
+                top_level_site: None,
             },
             Utf16String::from_raw_owned(channel_name),
             (*source_origin).to_origin(),
