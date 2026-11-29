@@ -421,6 +421,14 @@ QString menu_bar_style_sheet(QPalette const& palette)
     auto hover = style_sheet_color(chrome_control_surface_hover(palette));
     auto pressed = style_sheet_color(chrome_control_surface_pressed(palette));
     auto control_border = style_sheet_color(chrome_control_border(palette));
+    // NB: The surfaces of controls come from the light panel, which under the light titles of a private window's dark
+    //     strip would leave them unreadable; there they are a light veil over the strip, as its tabs have.
+    if (Theme::is_private(palette)) {
+        auto const& colors = Theme::chrome(palette);
+        hover = style_sheet_color(over(colors.strip_hover, colors.strip));
+        pressed = style_sheet_color(over(colors.hover, over(colors.strip_hover, colors.strip)));
+        control_border = style_sheet_color(colors.separator);
+    }
     auto text = style_sheet_color(chrome_button_text(palette));
     auto disabled_text = style_sheet_color(chrome_muted_text(palette));
     auto close_hover = style_sheet_color(chrome_destructive_hover());

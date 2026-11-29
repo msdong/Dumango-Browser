@@ -5,6 +5,16 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Private window: readable menu bar, and what it keeps
+- In a private window, the menu titles under the pointer were light on a light surface and could not be read. The
+  surfaces of the menu bar there are now a light veil over the dark strip, as its tabs have, with a contrast of about
+  13:1 (WCAG AA asks for 4.5:1).
+- Checked what a private window keeps: its cookies, local and session storage, IndexedDB, Cache Storage, HSTS
+  additions, blob URLs and site permissions live in a session of their own in memory and go when the last private
+  window closes; it uses no disk cache, runs no service workers, records no history, offers no saving of passwords,
+  keeps its tabs for no session restore and lists its downloads only while it lasts. Global Privacy Control and the
+  fingerprinting protection apply, with a key of its own. Version 2026.48.78.
+
 ### Unlocking the passwords with a fingerprint or the system sign-in
 - On Linux, the passwords can open after the system confirms the user, with a fingerprint or the user's password as
   the system is set up: polkit asks, by a rule the package installs (org.dumango.browser.policy), every time. The key
@@ -579,7 +589,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.77-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.78-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.
