@@ -1170,13 +1170,18 @@ Application::~Application()
         // Only a normal exit gets this far, after every window is gone. A crash, or the Hub going away, ends this
         // process at once, so it never records a clean exit.
         if (m_session_store) {
-            m_session_store->flush_dirty_state();
+            // NB: A session that could not all be written is not marked as left cleanly, so the next launch offers to
+            //     restore it instead of taking what is on disk for all of it.
+            auto session_is_written = m_session_store->flush_dirty_state();
             auto after_exit = SessionStore::AfterExit::KeepPinnedTabs;
             if (m_restart != Restart::None)
                 after_exit = SessionStore::AfterExit::Restart;
             else if (Application::settings().restore_previous_session())
                 after_exit = SessionStore::AfterExit::KeepEverything;
-            m_session_store->mark_clean_exit(after_exit);
+            if (session_is_written)
+                m_session_store->mark_clean_exit(after_exit);
+            else
+                warnln("The session could not all be saved, so this exit is not marked as clean");
         }
 
         // NB: The views go along with the windows that showed them, and their timers need the QApplication.

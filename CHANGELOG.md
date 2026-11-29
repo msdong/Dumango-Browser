@@ -5,6 +5,13 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### The session is saved in one go
+- The tabs that changed since the last save are written in one transaction, which syncs the session database once
+  instead of once per tab; should that fail, each is written on its own as before.
+- An exit is recorded as clean only once everything of the session is on disk. If some of it could not be written,
+  the next launch offers to restore the tabs instead of taking the older state on disk for all of it.
+  Version 2026.48.95.
+
 ### Large sessions start one page at a time
 - When a session comes back, the frontmost window's active tab loads at once, and the other tabs that load at the start,
   the active tabs of the other windows and the pinned tabs, follow 120 ms apart, the frontmost window's first. The other

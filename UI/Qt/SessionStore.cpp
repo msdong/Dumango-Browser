@@ -403,7 +403,7 @@ ErrorOr<NonnullOwnPtr<SessionStore>> SessionStore::create(Database::Database& da
     TRY(store->run_startup_recovery(UnixDateTime::now(), policy));
 
     store->m_flush_timer = Core::Timer::create_repeating(AK::Duration::from_milliseconds(FLUSH_TIMER_INTERVAL_MILLISECONDS), [store = store.ptr()]() {
-        store->flush_dirty_state();
+        (void)store->flush_dirty_state();
     });
     store->m_flush_timer->start();
 
@@ -425,7 +425,7 @@ SessionStore::~SessionStore()
     if (m_flush_timer)
         m_flush_timer->stop();
     on_closed_units_changed = nullptr;
-    flush_dirty_state();
+    (void)flush_dirty_state();
 }
 
 void SessionStore::TransientStorage::open_window(SessionWindowId window_id)
@@ -838,6 +838,15 @@ ErrorOr<void> SessionStore::PersistedStorage::flush_tab(TabWrite const& write)
 {
     return database->transaction([&]() -> ErrorOr<void> {
         return apply_tab_row_write(write);
+    });
+}
+
+ErrorOr<void> SessionStore::PersistedStorage::flush_tabs(Vector<TabWrite> const& writes)
+{
+    return database->transaction([&]() -> ErrorOr<void> {
+        for (auto const& write : writes)
+            TRY(apply_tab_row_write(write));
+        return {};
     });
 }
 
@@ -2350,7 +2359,7 @@ ErrorOr<void> SessionStore::window_closing(WindowClosing closing)
 void SessionStore::application_quitting()
 {
     m_quitting = true;
-    flush_dirty_state();
+    (void)flush_dirty_state();
 }
 
 void SessionStore::application_quit_aborted()
@@ -2546,10 +2555,10 @@ ErrorOr<void> SessionStore::retry_pending_clear_closed_units()
     return {};
 }
 
-void SessionStore::flush_dirty_state()
+bool SessionStore::flush_dirty_state()
 {
     if (!m_persisted_storage.has_value())
-        return;
+        return true;
 
     if (m_pending_clear_closed_units.has_value())
         (void)retry_pending_clear_closed_units();
@@ -2600,13 +2609,30 @@ void SessionStore::flush_dirty_state()
         if (tab.dirty)
             dirty_tabs.append(tab_id);
     });
+    // NB: The tabs that changed are written in one transaction, which syncs the database once instead of once per tab.
+    //     Should it fail, each tab is written on its own, so that one that cannot be does not hold up the others.
+    Vector<SessionTabId> batched_tabs;
+    Vector<TabWrite> writes;
     for (auto tab_id : dirty_tabs) {
-        if (auto const* tab = m_transient_storage.find_tab(tab_id))
-            (void)flush_tab(tab_id, *tab);
+        if (auto const* tab = m_transient_storage.find_tab(tab_id)) {
+            batched_tabs.append(tab_id);
+            writes.append(tab_write_for(tab_id, *tab, 0));
+        }
+    }
+    bool all_tabs_written = true;
+    if (writes.size() > 1 && !m_persisted_storage->flush_tabs(writes).is_error()) {
+        for (size_t i = 0; i < batched_tabs.size(); ++i)
+            m_transient_storage.mark_tab_flushed(batched_tabs[i], static_cast<size_t>(writes[i].current_used_step_index));
+    } else {
+        for (auto tab_id : batched_tabs) {
+            if (auto const* tab = m_transient_storage.find_tab(tab_id); tab && flush_tab(tab_id, *tab).is_error())
+                all_tabs_written = false;
+        }
     }
 
     if (any_close_completed && on_closed_units_changed)
         on_closed_units_changed();
+    return all_tabs_written && m_pending_tab_closes.is_empty() && m_pending_window_closes.is_empty();
 }
 
 }

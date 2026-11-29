@@ -215,7 +215,8 @@ public:
     // A tab's history: the store's own copy if it holds a newer one than the tab's rows, and otherwise the rows'.
     Optional<WebView::SessionHistorySnapshot> load_tab_history(SessionTabId);
 
-    void flush_dirty_state();
+    // Writes what changed. Returns whether all of it is on disk now.
+    bool flush_dirty_state();
 
     // Fired when a flush completes a previously failed close.
     Function<void()> on_closed_units_changed;
@@ -445,6 +446,7 @@ private:
         ErrorOr<void> insert_open_window(SessionWindowId);
         ErrorOr<void> open_tab(OpenTabWrite const&);
         ErrorOr<void> flush_tab(TabWrite const&);
+        ErrorOr<void> flush_tabs(Vector<TabWrite> const&);
         ErrorOr<void> write_windows_metadata(Vector<WindowMetadataWrite> const&);
         ErrorOr<void> close_tab(ClosedTabWrite const&);
         ErrorOr<void> close_window(ClosedWindowWrite const&);
