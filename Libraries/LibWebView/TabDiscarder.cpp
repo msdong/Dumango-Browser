@@ -12,7 +12,10 @@
 
 namespace WebView {
 
-static constexpr auto check_interval = AK::Duration::from_seconds(5);
+// NB: While the system has memory to spare, hidden tabs are looked at rarely, so that the browser wakes up seldom; once it
+//     runs short, often enough to free memory before the system ends processes.
+static constexpr auto check_interval = AK::Duration::from_seconds(30);
+static constexpr auto check_interval_under_memory_pressure = AK::Duration::from_seconds(5);
 
 // A tab that the user saw a short while ago is likely to be one they come back to soon.
 static constexpr auto minimum_time_hidden_under_memory_pressure = AK::Duration::from_seconds(10 * 60);
@@ -65,11 +68,13 @@ void TabDiscarder::check_tabs()
     }
 
     auto now = MonotonicTime::now();
+    auto memory_pressure = Core::Platform::system_memory_pressure();
+    m_timer->set_interval(memory_pressure == Core::Platform::MemoryPressure::Normal ? check_interval : check_interval_under_memory_pressure);
 
     // NB: The memory of a discarded tab comes back as its processes exit, so one tab is discarded at a time, and the
     //     next check sees whether the system still needs more. The tab the user saw least recently goes first, but a
     //     tab whose processes all host other tabs too frees little, so one that lets a process exit goes before it.
-    if (Core::Platform::system_memory_pressure() == Core::Platform::MemoryPressure::Critical) {
+    if (memory_pressure == Core::Platform::MemoryPressure::Critical) {
         ViewImplementation* least_recently_seen = nullptr;
         ViewImplementation* least_recently_seen_ending_a_process = nullptr;
         auto seen_less_recently = [](ViewImplementation& view, ViewImplementation* other) {

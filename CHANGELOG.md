@@ -5,6 +5,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Fewer wake-ups for hidden tabs
+- While there are hidden tabs, the browser looks at them every 30 seconds instead of every 5 as long as the system has
+  memory to spare, and every 5 seconds again once it runs short, so an idle browser wakes up less and saves power.
+  Version 2026.48.99.
+
 ### Pages wait less for a busy cache entry
 - A request whose cache entry another request is still writing waits for it only while it makes progress, now for
   3 seconds without progress instead of 10 and at most 10 seconds instead of 30, and then fetches from the network,
