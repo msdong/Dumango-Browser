@@ -68,7 +68,7 @@ enum class ColorTheme : u8 {
 
 struct Appearance {
     bool show_menu_bar { false };
-    ShowBookmarksBar show_bookmarks_bar { ShowBookmarksBar::Never };
+    ShowBookmarksBar show_bookmarks_bar { ShowBookmarksBar::Always };
     ThemePreference interface_theme { ThemePreference::System };
     ThemePreference website_color_scheme { ThemePreference::System };
     ColorTheme color_theme { ColorTheme::Neutral };

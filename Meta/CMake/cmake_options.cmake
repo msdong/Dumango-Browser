@@ -52,7 +52,7 @@ option(LADYBIRD_BASELINE_CPU_TARGET "Use a common CPU baseline for portable bina
 
 # The version of Dumango Browser, the same for the packages of every platform: the year, the week of the year and a
 # number counting the releases of that week.
-set(DUMANGO_VERSION "2026.48.71")
+set(DUMANGO_VERSION "2026.48.72")
 
 set(LADYBIRD_VERSION "" CACHE STRING "Version of a release, such as 2026.48.0, if it is not Dumango's own version")
 

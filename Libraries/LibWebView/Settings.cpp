@@ -136,6 +136,7 @@ static constexpr auto BLOCKED_REQUESTS_TOTAL_KEY = "blockedRequestsTotal"sv;
 static constexpr auto HTTPS_ONLY_BY_DEFAULT_MIGRATION = "httpsOnlyByDefault"sv;
 static constexpr auto SERVICE_WORKERS_BY_DEFAULT_MIGRATION = "serviceWorkersByDefault"sv;
 static constexpr auto GLOBAL_PRIVACY_CONTROL_BY_DEFAULT_MIGRATION = "globalPrivacyControlByDefault"sv;
+static constexpr auto BOOKMARKS_BAR_BY_DEFAULT_MIGRATION = "bookmarksBarByDefault"sv;
 
 static bool is_valid_content_blocker_list_identifier(StringView identifier)
 {
@@ -706,6 +707,12 @@ void Settings::load_from_json(JsonValue const& json_value)
     //     They are on once for everyone; turning them off afterwards sticks.
     // NB: Global Privacy Control was off unless turned on, and every profile saved that, so being off was no choice of
     //     the user's. It is on once for everyone, as in Brave; turning it off afterwards sticks.
+    // NB: The bookmarks bar shows under the address field, as in Brave, also in profiles that had it hidden by default
+    //     once; hiding it afterwards sticks.
+    if (!m_applied_migrations.contains(BOOKMARKS_BAR_BY_DEFAULT_MIGRATION)) {
+        m_appearance.show_bookmarks_bar = ShowBookmarksBar::Always;
+        m_applied_migrations.set(MUST(String::from_utf8(BOOKMARKS_BAR_BY_DEFAULT_MIGRATION)));
+    }
     if (!m_applied_migrations.contains(GLOBAL_PRIVACY_CONTROL_BY_DEFAULT_MIGRATION)) {
         m_global_privacy_control = GlobalPrivacyControl::Yes;
         m_applied_migrations.set(MUST(String::from_utf8(GLOBAL_PRIVACY_CONTROL_BY_DEFAULT_MIGRATION)));

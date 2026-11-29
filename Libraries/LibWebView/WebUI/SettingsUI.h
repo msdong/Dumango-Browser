@@ -6,6 +6,8 @@
 
 #pragma once
 
+#include <LibWebView/CertificateTransparency.h>
+
 #include <AK/JsonObject.h>
 #include <LibWebView/BrowserImport.h>
 #include <LibWebView/CrashReportOutbox.h>
@@ -104,7 +106,7 @@ private:
     void load_passwords();
     void load_import_sources();
     void load_site_settings(JsonValue const&);
-    void send_certificate_transparency_status();
+    void send_certificate_transparency_status(Optional<CertificateTransparency::UpdateResult> = {});
     void set_site_setting(JsonValue const&);
     void reset_site_settings(JsonValue const&);
     void load_banking_sites();

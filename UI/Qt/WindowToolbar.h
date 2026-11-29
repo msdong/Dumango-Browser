@@ -179,6 +179,8 @@ private:
     ActionBinding m_navigate_forward_action { *this, IncludeActionIcon::No };
     ActionBinding m_zoom_level_action { *this, IncludeActionIcon::No };
     QAction* m_reload_action { nullptr };
+    QAction* m_home_action { nullptr };
+    QToolButton* m_home_button { nullptr };
     QAction* m_reload_bypassing_cache_action { nullptr };
     QAction* m_stop_action { nullptr };
     QAction* m_open_downloads_page_action { nullptr };

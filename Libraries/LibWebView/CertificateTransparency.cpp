@@ -200,32 +200,42 @@ static void fetch(StringView url_string, Function<void(Optional<ByteBuffer>)> ca
     });
 }
 
-void update(StringView profile_data_directory, Force force, Function<void()> on_done)
+void update(StringView profile_data_directory, Force force, Function<void(UpdateResult)> on_done)
 {
+    using Kind = UpdateResult::Kind;
     // NB: Google updates the list now and then; once a day is plenty, and a fresh list is not fetched again.
     auto fetched_path = LexicalPath::join(directory_in_profile(profile_data_directory), file_name).string();
     if (auto status = Core::System::stat(fetched_path); force == Force::No && !status.is_error() && UnixDateTime::now() - UnixDateTime::from_seconds_since_epoch(status.value().st_mtime) < fetch_interval) {
-        on_done();
+        on_done({ Kind::Skipped, {} });
         return;
     }
+    auto current = newest_log_list(profile_data_directory);
 
-    fetch(log_list_url, [directory = ByteString { profile_data_directory }, on_done = move(on_done)](Optional<ByteBuffer> json) mutable {
+    fetch(log_list_url, [directory = ByteString { profile_data_directory }, current = move(current), on_done = move(on_done)](Optional<ByteBuffer> json) mutable {
         if (!json.has_value()) {
-            on_done();
+            on_done({ Kind::Failed, "Google war nicht erreichbar"sv });
             return;
         }
-        fetch(signature_url, [directory = move(directory), json = json.release_value(), on_done = move(on_done)](Optional<ByteBuffer> signature) mutable {
-            ScopeGuard done = [&] { on_done(); };
-            if (!signature.has_value())
+        fetch(signature_url, [directory = move(directory), current = move(current), json = json.release_value(), on_done = move(on_done)](Optional<ByteBuffer> signature) mutable {
+            if (!signature.has_value()) {
+                on_done({ Kind::Failed, "Die Signatur der Liste war nicht abrufbar"sv });
                 return;
+            }
             auto converted = verify_and_convert(json, *signature);
             if (converted.is_error()) {
                 dbgln("Certificate Transparency: The fetched log list was refused: {}", converted.error());
+                on_done({ Kind::Failed, "Die Liste trägt keine gültige Signatur von Google"sv });
                 return;
             }
+            auto date = date_of(converted.value());
             // NB: Even a list no newer than the bundled one is kept, so the day passes before the next fetch.
-            if (auto result = store(directory, converted.value()); result.is_error())
+            if (auto result = store(directory, converted.value()); result.is_error()) {
                 dbgln("Certificate Transparency: The log list could not be stored: {}", result.error());
+                on_done({ Kind::Failed, "Die Liste ließ sich nicht im Profil speichern"sv });
+                return;
+            }
+            auto is_newer = !current.has_value() || (date.has_value() && *date > current->date);
+            on_done({ is_newer ? Kind::Updated : Kind::AlreadyCurrent, {} });
         });
     });
 }

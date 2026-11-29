@@ -888,6 +888,60 @@
                 color: var(--error);
             }
 
+            /* The answer to fetching the log list: a soft colored line, green when it worked, red when it failed. */
+            .ct-result {
+                position: relative;
+                z-index: 1;
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                margin-top: 6px;
+                padding: 4px 10px;
+                border-radius: 8px;
+                font-size: 12px;
+                background: var(--control);
+            }
+
+            .ct-result.success {
+                color: #1e9e5a;
+                background: color-mix(in srgb, #1e9e5a 12%, transparent);
+            }
+
+            .ct-result.failure {
+                color: var(--error);
+                background: color-mix(in srgb, var(--error) 12%, transparent);
+            }
+
+            .ct-result button {
+                border: none;
+                background: none;
+                color: inherit;
+                font: inherit;
+                font-weight: 600;
+                text-decoration: underline;
+                cursor: pointer;
+                padding: 0;
+            }
+
+            #certificate-transparency-update.checking::before {
+                content: "";
+                display: inline-block;
+                width: 11px;
+                height: 11px;
+                margin-right: 6px;
+                vertical-align: -1px;
+                border: 2px solid currentColor;
+                border-right-color: transparent;
+                border-radius: 50%;
+                animation: ct-spin 0.8s linear infinite;
+            }
+
+            @keyframes ct-spin {
+                to {
+                    transform: rotate(360deg);
+                }
+            }
+
             #passwords-search {
                 width: 100%;
                 box-sizing: border-box;
@@ -1915,6 +1969,7 @@
                             <label for="certificate-transparency-update">
                                 Certificate Transparency
                                 <p class="description" id="certificate-transparency-status"></p>
+                                <span id="certificate-transparency-result" class="ct-result" role="status" hidden></span>
                             </label>
                             <button id="certificate-transparency-update" class="secondary-button">Jetzt aktualisieren</button>
                         </div>

@@ -437,8 +437,8 @@ void SettingsUI::register_interfaces()
     register_interface("updateCertificateTransparency"sv, [this](auto const&) {
         if (!Application::the().has_profile())
             return;
-        CertificateTransparency::update(Application::profile().paths().data, CertificateTransparency::Force::Yes, [self = NonnullRefPtr { *this }] {
-            self->send_certificate_transparency_status();
+        CertificateTransparency::update(Application::profile().paths().data, CertificateTransparency::Force::Yes, [self = NonnullRefPtr { *this }](CertificateTransparency::UpdateResult result) {
+            self->send_certificate_transparency_status(result);
         });
     });
     register_interface("loadSiteSettings"sv, [this](auto const& data) {
@@ -1837,7 +1837,7 @@ void SettingsUI::set_dns_settings(JsonValue const& dns_settings)
 
 
 // Whether the Certificate Transparency check runs, with the date of its log list.
-void SettingsUI::send_certificate_transparency_status()
+void SettingsUI::send_certificate_transparency_status(Optional<CertificateTransparency::UpdateResult> result)
 {
     auto data_directory = Application::the().has_profile() ? Application::profile().paths().data : ByteString {};
     auto log_list = CertificateTransparency::newest_log_list(data_directory);
@@ -1845,6 +1845,12 @@ void SettingsUI::send_certificate_transparency_status()
     status.set("current"sv, log_list.has_value() && CertificateTransparency::is_current(*log_list));
     if (log_list.has_value())
         status.set("date"sv, log_list->date.seconds_since_epoch() * 1000);
+    if (result.has_value()) {
+        using Kind = CertificateTransparency::UpdateResult::Kind;
+        status.set("result"sv, result->kind == Kind::Updated ? "updated"sv : result->kind == Kind::Failed ? "failed"sv : "current"sv);
+        if (!result->reason.is_empty())
+            status.set("reason"sv, MUST(String::from_utf8(result->reason)));
+    }
     async_send_message("certificateTransparency"sv, move(status));
 }
 

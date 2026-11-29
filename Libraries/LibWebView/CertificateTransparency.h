@@ -37,6 +37,17 @@ enum class Force : bool {
     No,
     Yes,
 };
-WEBVIEW_API void update(StringView profile_data_directory, Force, Function<void()> on_done);
+struct UpdateResult {
+    enum class Kind : u8 {
+        Updated,
+        AlreadyCurrent,
+        Skipped,
+        Failed,
+    };
+    Kind kind { Kind::Skipped };
+    // Why fetching the list failed, in words for the user.
+    StringView reason;
+};
+WEBVIEW_API void update(StringView profile_data_directory, Force, Function<void(UpdateResult)> on_done);
 
 }

@@ -827,10 +827,10 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
     // a new one arrives, and the settings say so.
     if (has_profile() && m_web_content_options.is_test_mode == IsTestMode::No) {
         m_certificate_transparency_update_timer = Core::Timer::create_repeating(AK::Duration::from_seconds(6 * 60 * 60), [] {
-            CertificateTransparency::update(profile().paths().data, CertificateTransparency::Force::No, [] { });
+            CertificateTransparency::update(profile().paths().data, CertificateTransparency::Force::No, [](auto) { });
         });
         m_certificate_transparency_update_timer->start();
-        CertificateTransparency::update(profile().paths().data, CertificateTransparency::Force::No, [] { });
+        CertificateTransparency::update(profile().paths().data, CertificateTransparency::Force::No, [](auto) { });
     }
 
     if (m_browser_options.enable_content_blocker == EnableContentBlocker::Yes) {

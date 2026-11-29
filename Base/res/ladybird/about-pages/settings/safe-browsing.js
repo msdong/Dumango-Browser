@@ -110,24 +110,51 @@ for (const link of document.querySelectorAll("a.external-link")) {
 
 // The Certificate Transparency check: whether it runs, and the date of its log list, which comes from Google daily.
 const certificateTransparencyStatus = document.querySelector("#certificate-transparency-status");
+const certificateTransparencyResult = document.querySelector("#certificate-transparency-result");
 const certificateTransparencyUpdate = document.querySelector("#certificate-transparency-update");
 const certificateTransparencyDate = new Intl.DateTimeFormat("de-DE", { dateStyle: "medium" });
 
-certificateTransparencyUpdate.addEventListener("click", () => {
+function fetchCertificateTransparencyList() {
     certificateTransparencyUpdate.disabled = true;
-    certificateTransparencyStatus.textContent = "Die Log-Liste wird bei Google abgerufen…";
+    certificateTransparencyUpdate.classList.add("checking");
+    certificateTransparencyUpdate.textContent = "Wird geprüft…";
+    certificateTransparencyResult.hidden = true;
     ladybird.sendMessage("updateCertificateTransparency");
-});
+}
+
+function showCertificateTransparencyResult(result, day, reason) {
+    certificateTransparencyResult.className = "ct-result";
+    certificateTransparencyResult.replaceChildren();
+    if (result === "updated") {
+        certificateTransparencyResult.classList.add("success");
+        certificateTransparencyResult.textContent = `Aktualisiert – Liste vom ${day}, Signatur geprüft`;
+    } else if (result === "failed") {
+        certificateTransparencyResult.classList.add("failure");
+        const retry = document.createElement("button");
+        retry.textContent = "Erneut versuchen";
+        retry.addEventListener("click", fetchCertificateTransparencyList);
+        certificateTransparencyResult.append(`Fehlgeschlagen: ${reason ?? "unbekannter Fehler"}. Die letzte gültige Liste bleibt aktiv.`, retry);
+    } else {
+        certificateTransparencyResult.textContent = `Bereits aktuell – Liste vom ${day}, Signatur geprüft`;
+    }
+    certificateTransparencyResult.hidden = false;
+}
+
+certificateTransparencyUpdate.addEventListener("click", fetchCertificateTransparencyList);
 
 document.addEventListener("WebUILoaded", () => ladybird.sendMessage("loadCertificateTransparency"));
 document.addEventListener("WebUIMessage", event => {
     if (event.detail.name !== "certificateTransparency")
         return;
-    const { current, date } = event.detail.data;
+    const { current, date, result, reason } = event.detail.data;
     certificateTransparencyUpdate.disabled = false;
+    certificateTransparencyUpdate.classList.remove("checking");
+    certificateTransparencyUpdate.textContent = "Jetzt aktualisieren";
     const day = date ? certificateTransparencyDate.format(new Date(date)) : null;
     certificateTransparencyStatus.classList.toggle("warning-text", !current);
     certificateTransparencyStatus.textContent = current
         ? `Aktiv: Zertifikate öffentlicher Websites müssen in mindestens zwei bekannten Logs stehen. Log-Liste vom ${day}, sie wird täglich mit Googles Signatur aktualisiert.`
         : `Pausiert: Die Log-Liste${day ? ` vom ${day}` : ""} ist älter als 70 Tage. Der Browser lädt eine neue; bis dahin werden Zertifikate nicht gegen die Logs geprüft.`;
+    if (result)
+        showCertificateTransparencyResult(result, day, reason);
 });

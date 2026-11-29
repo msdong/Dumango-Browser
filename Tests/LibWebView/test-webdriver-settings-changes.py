@@ -92,9 +92,10 @@ def run_test(webdriver_binary):
                 document.querySelector('#dns-server').value = 'unfinished.example';
             """)
 
-            changes = change("setAppearance", {"showBookmarksBar": "always"})
+            # NB: The bookmarks bar shows from the start, so the change hides it.
+            changes = change("setAppearance", {"showBookmarksBar": "never"})
             assert set(changes) == {"appearance"}, changes
-            assert changes["appearance"]["showBookmarksBar"] == "always"
+            assert changes["appearance"]["showBookmarksBar"] == "never"
             assert script("""
                 return draftInput === document.getElementById(draftInput.id)
                     && draftInput === document.activeElement && draftInput.value === '999'

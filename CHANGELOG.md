@@ -5,6 +5,15 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Home button, bookmarks bar and an answer when the log list is fetched
+- As in Brave, a home button beside reload opens the new tab page, and the bookmarks bar with favicons and folders
+  shows under the address field, also in profiles that had it hidden by default, once; hiding it afterwards sticks.
+  Compact tabs that shrink to their icon, the highlighted active tab, the "+" beside them and the "Nicht sicher"
+  badge were there already.
+- Fetching the Certificate Transparency log list in the settings answers: the button turns into a spinner reading
+  "Wird geprüft…", then a soft colored line says "Aktualisiert", "Bereits aktuell" or "Fehlgeschlagen" with the
+  reason in words and "Erneut versuchen"; the date of the list changes at once. Version 2026.48.72.
+
 ### The Certificate Transparency log list updates itself
 - The browser fetches the log list Chrome uses from Google (log_list.json with log_list.sig) in the background, at
   most once a day, checks Google's signature against the key built into the browser, and keeps the newest valid list
@@ -534,7 +543,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.71-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.72-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.
