@@ -10,6 +10,7 @@
 #include <LibGfx/Bitmap.h>
 #include <LibJS/HostClassBuilder.h>
 #include <LibJS/Runtime/VM.h>
+#include <LibWeb/Fingerprinting/Farbling.h>
 #include <LibWeb/Bindings/CanvasRenderingContext2DSettings.h>
 #include <LibWeb/Bindings/PrincipalHostDefined.h>
 #include <LibWeb/Bindings/RustSerialization.h>
@@ -437,12 +438,13 @@ GC::Ref<WebIDL::Promise> convert_to_blob(JS::Realm& realm, HTML::OffscreenCanvas
     auto& global = offscreen_canvas.relevant_global_object();
 
     // 7. Run these steps in parallel:
-    Platform::EventLoopPlugin::the().deferred_invoke(GC::create_function(GC::Heap::the(), GC::captures(GC::Ref(realm), global, result_promise, bitmap, image_encode_options), [](auto& realm, auto& global, auto& result_promise, auto& bitmap, auto& image_encode_options) {
+    auto farbling_seed = Fingerprinting::seed_for(HTML::relevant_settings_object(global));
+    Platform::EventLoopPlugin::the().deferred_invoke(GC::create_function(GC::Heap::the(), GC::captures(GC::Ref(realm), global, result_promise, bitmap, image_encode_options, farbling_seed), [](auto& realm, auto& global, auto& result_promise, auto& bitmap, auto& image_encode_options, auto& farbling_seed) {
         // 1. Let file be a serialization of bitmap as a file, with options's type and quality if present.
         Optional<HTML::SerializeBitmapResult> file_result {};
 
         if (bitmap.has_value()) {
-            if (auto result = HTML::serialize_bitmap(*bitmap, image_encode_options.type, image_encode_options.quality); !result.is_error())
+            if (auto result = HTML::serialize_bitmap(*bitmap, image_encode_options.type, image_encode_options.quality, farbling_seed); !result.is_error())
                 file_result = result.release_value();
         }
 

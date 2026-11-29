@@ -25,6 +25,7 @@
 #include <LibWeb/CSS/StyleValues/StyleValueList.h>
 #include <LibWeb/DOM/Document.h>
 #include <LibWeb/FileAPI/Blob.h>
+#include <LibWeb/Fingerprinting/Farbling.h>
 #include <LibWeb/HTML/Canvas/SerializeBitmap.h>
 #include <LibWeb/HTML/CanvasRenderingContext2D.h>
 #include <LibWeb/HTML/HTMLCanvasElement.h>
@@ -481,7 +482,7 @@ WebIDL::ExceptionOr<Utf16String> HTMLCanvasElement::to_data_url(Utf16View type, 
 
     // 3. Let file be a serialization of this canvas element's bitmap as a file, passing type and quality if given.
     Optional<double> quality = js_quality.has_value() && js_quality->is_number() ? js_quality->as_double() : Optional<double>();
-    auto file = serialize_bitmap(*bitmap, type, quality);
+    auto file = serialize_bitmap(*bitmap, type, quality, Fingerprinting::seed_for(HTML::relevant_settings_object(*this)));
 
     // 4. If file is null, then return "data:,".
     if (file.is_error()) {
@@ -515,11 +516,12 @@ WebIDL::ExceptionOr<void> HTMLCanvasElement::to_blob(GC::Ref<WebIDL::CallbackTyp
     // 4. Run these steps in parallel:
     auto type_string = Utf16String::from_utf16(type);
     Optional<double> quality = js_quality.has_value() && js_quality->is_number() ? js_quality->as_double() : Optional<double>();
-    Platform::EventLoopPlugin::the().deferred_invoke(GC::create_function(heap(), GC::captures(*this, callback, bitmap_result, move(type_string), quality), [](auto& self, auto& callback, auto& bitmap_result, auto& type, auto& quality) {
+    auto farbling_seed = Fingerprinting::seed_for(HTML::relevant_settings_object(*this));
+    Platform::EventLoopPlugin::the().deferred_invoke(GC::create_function(heap(), GC::captures(*this, callback, bitmap_result, move(type_string), quality, farbling_seed), [](auto& self, auto& callback, auto& bitmap_result, auto& type, auto& quality, auto& farbling_seed) {
         // 1. If result is non-null, then set result to a serialization of result as a file with type and quality if given.
         Optional<SerializeBitmapResult> file_result;
         if (bitmap_result.has_value()) {
-            if (auto result = serialize_bitmap(*bitmap_result, type, quality); !result.is_error())
+            if (auto result = serialize_bitmap(*bitmap_result, type, quality, farbling_seed); !result.is_error())
                 file_result = result.release_value();
         }
 

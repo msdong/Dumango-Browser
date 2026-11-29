@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/Random.h>
 #include <LibWebView/BlobURLStore.h>
 #include <LibWebView/BrowsingSession.h>
 #include <LibWebView/CookieJar.h>
@@ -19,6 +20,8 @@ BrowsingSession::BrowsingSession(IsPrivate is_private)
     : m_id(s_next_id++)
     , m_is_private(is_private)
 {
+    while (m_fingerprinting_key == 0)
+        m_fingerprinting_key = get_random<u64>();
 }
 
 BrowsingSession::~BrowsingSession() = default;

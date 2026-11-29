@@ -125,6 +125,7 @@ static constexpr auto CONFIG_VARIABLES_KEY = "configVariables"sv;
 static constexpr auto APPLIED_MIGRATIONS_KEY = "appliedMigrations"sv;
 static constexpr auto BANKING_SITES_KEY = "bankingSites"sv;
 static constexpr auto BANKING_WINDOW_HINT_KEY = "bankingWindowHint"sv;
+static constexpr auto FINGERPRINTING_PROTECTION_KEY = "fingerprintingProtection"sv;
 static constexpr auto SERVICE_WORKERS_KEY = "serviceWorkers"sv;
 static constexpr auto BANKING_WINDOW_HINT_DISMISSED_KEY = "bankingWindowHintDismissed"sv;
 static constexpr auto NEW_TAB_FAVORITES_KEY = "newTabFavorites"sv;
@@ -134,6 +135,7 @@ static constexpr auto BLOCKED_REQUESTS_TOTAL_KEY = "blockedRequestsTotal"sv;
 // turned on once; the user may turn it off again for good.
 static constexpr auto HTTPS_ONLY_BY_DEFAULT_MIGRATION = "httpsOnlyByDefault"sv;
 static constexpr auto SERVICE_WORKERS_BY_DEFAULT_MIGRATION = "serviceWorkersByDefault"sv;
+static constexpr auto GLOBAL_PRIVACY_CONTROL_BY_DEFAULT_MIGRATION = "globalPrivacyControlByDefault"sv;
 
 static bool is_valid_content_blocker_list_identifier(StringView identifier)
 {
@@ -685,6 +687,7 @@ void Settings::load_from_json(JsonValue const& json_value)
         });
     }
     m_banking_window_hint = json.get_bool(BANKING_WINDOW_HINT_KEY).value_or(true);
+    m_fingerprinting_protection = json.get_bool(FINGERPRINTING_PROTECTION_KEY).value_or(true);
     m_service_workers_enabled = json.get_bool(SERVICE_WORKERS_KEY).value_or(true);
     if (auto domains = json.get_array(BANKING_WINDOW_HINT_DISMISSED_KEY); domains.has_value()) {
         domains->for_each([&](JsonValue const& domain) {
@@ -701,6 +704,12 @@ void Settings::load_from_json(JsonValue const& json_value)
     }
     // NB: Service workers were a preview that stayed off unless turned on, so being off was no choice of the user's.
     //     They are on once for everyone; turning them off afterwards sticks.
+    // NB: Global Privacy Control was off unless turned on, and every profile saved that, so being off was no choice of
+    //     the user's. It is on once for everyone, as in Brave; turning it off afterwards sticks.
+    if (!m_applied_migrations.contains(GLOBAL_PRIVACY_CONTROL_BY_DEFAULT_MIGRATION)) {
+        m_global_privacy_control = GlobalPrivacyControl::Yes;
+        m_applied_migrations.set(MUST(String::from_utf8(GLOBAL_PRIVACY_CONTROL_BY_DEFAULT_MIGRATION)));
+    }
     if (!m_applied_migrations.contains(SERVICE_WORKERS_BY_DEFAULT_MIGRATION)) {
         m_service_workers_enabled = true;
         m_applied_migrations.set(MUST(String::from_utf8(SERVICE_WORKERS_BY_DEFAULT_MIGRATION)));
@@ -1169,6 +1178,7 @@ JsonValue Settings::serialize_json() const
         banking_sites.must_append(site);
     settings.set(BANKING_SITES_KEY, move(banking_sites));
     settings.set(BANKING_WINDOW_HINT_KEY, m_banking_window_hint);
+    settings.set(FINGERPRINTING_PROTECTION_KEY, m_fingerprinting_protection);
     settings.set(SERVICE_WORKERS_KEY, m_service_workers_enabled);
     JsonArray banking_window_hint_dismissed;
     for (auto const& domain : m_banking_window_hint_dismissed)
@@ -1315,6 +1325,12 @@ void Settings::add_banking_site(String site)
     if (site.is_empty() || m_banking_sites.contains_slow(site))
         return;
     m_banking_sites.append(move(site));
+    persist_settings();
+}
+
+void Settings::set_fingerprinting_protection(bool enabled)
+{
+    m_fingerprinting_protection = enabled;
     persist_settings();
 }
 

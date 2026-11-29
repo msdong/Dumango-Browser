@@ -206,7 +206,12 @@ impl RenderingContext<WebGL1> {
         };
         self.proxy
             .read_pixels_robust_angle(x, y, width, height, format, r#type, buf_size, |_, pixels| {
-                if write_checked(&view, pixels, 0).is_err() {
+                let pixels = if format == GL_RGBA && r#type == GL_UNSIGNED_BYTE {
+                    crate::fingerprinting::farbled_rgba_readback(pixels, width, height)
+                } else {
+                    std::borrow::Cow::Borrowed(pixels)
+                };
+                if write_checked(&view, &pixels, 0).is_err() {
                     self.set_error(GL_INVALID_OPERATION);
                 }
             });

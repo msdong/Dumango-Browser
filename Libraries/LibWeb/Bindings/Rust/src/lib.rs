@@ -28,6 +28,8 @@ mod rust_panic;
 
 pub(crate) mod ak_format;
 #[cfg(not(test))]
+pub(crate) mod fingerprinting;
+#[cfg(not(test))]
 #[cfg_attr(
     not(web_idl_bindings),
     allow(dead_code, reason = "only the generated bindings use the interfaces")

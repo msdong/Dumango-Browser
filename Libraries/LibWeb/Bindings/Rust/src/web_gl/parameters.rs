@@ -114,6 +114,8 @@ fn unmasked_vendor(context: &ContextState, cx: &CallContext) -> Value {
     let text: Option<&str> = match navigator_compatibility_mode() {
         MODE_WEBKIT if cfg!(target_os = "macos") => Some("Apple Inc."),
         MODE_GECKO => gpu_vendor_name(&vendor, &context.proxy.get_string(GL_RENDERER)),
+        // NB: The fingerprinting protection names the GPU's vendor only, as Gecko does.
+        _ if crate::fingerprinting::is_enabled() => gpu_vendor_name(&vendor, &context.proxy.get_string(GL_RENDERER)),
         _ => None,
     };
     match text {
@@ -128,6 +130,8 @@ fn unmasked_renderer(context: &ContextState, cx: &CallContext) -> Value {
     match navigator_compatibility_mode() {
         MODE_WEBKIT if cfg!(target_os = "macos") => string_value(cx, Utf16String::from_ascii(b"Apple GPU")),
         MODE_GECKO => string_value(cx, sanitized_renderer(context)),
+        // NB: The fingerprinting protection names a representative device of the GPU's family, as Gecko does.
+        _ if crate::fingerprinting::is_enabled() => string_value(cx, sanitized_renderer(context)),
         _ => string_parameter(context, cx, GL_RENDERER),
     }
 }

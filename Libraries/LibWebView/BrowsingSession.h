@@ -40,6 +40,10 @@ public:
     // No two sessions of the application share an ID.
     u64 id() const { return m_id; }
 
+    // The key the fingerprinting protection derives its noise from: random for every session, so a private window
+    // and every new start of the browser look like another device.
+    u64 fingerprinting_key() const { return m_fingerprinting_key; }
+
     // NB: Null for the ordinary session until Application fills these in during startup.
     OwnPtr<CookieJar> cookie_jar;
     OwnPtr<StorageJar> storage_jar;
@@ -72,6 +76,7 @@ private:
     explicit BrowsingSession(IsPrivate);
 
     u64 m_id { 0 };
+    u64 m_fingerprinting_key { 0 };
     IsPrivate m_is_private { IsPrivate::No };
 };
 

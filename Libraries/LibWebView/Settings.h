@@ -262,7 +262,7 @@ struct WEBVIEW_API SettingsData {
     AutoplaySiteSetting m_autoplay;
     HashMap<Web::Permissions::PermissionName, PermissionPolicy> m_permission_policies;
 
-    GlobalPrivacyControl m_global_privacy_control { GlobalPrivacyControl::No };
+    GlobalPrivacyControl m_global_privacy_control { GlobalPrivacyControl::Yes };
     CrashReportSending m_crash_report_sending { CrashReportSending::AskMe };
 
     bool m_background_networking_enabled { true };
@@ -288,6 +288,7 @@ struct WEBVIEW_API SettingsData {
     // Whether a normal window points the user to the banking window on the site of a bank, and the registrable domains
     // the user asked it not to for.
     bool m_banking_window_hint { true };
+    bool m_fingerprinting_protection { true };
     // Whether pages may use service workers, a preview the user turns on.
     bool m_service_workers_enabled { true };
     Vector<String> m_banking_window_hint_dismissed;
@@ -365,6 +366,8 @@ public:
 
     bool service_workers_enabled() const { return m_service_workers_enabled; }
     void set_service_workers_enabled(bool);
+    bool fingerprinting_protection() const { return m_fingerprinting_protection; }
+    void set_fingerprinting_protection(bool);
     bool banking_window_hint() const { return m_banking_window_hint; }
     void set_banking_window_hint(bool);
     Vector<String> const& banking_window_hint_dismissed() const { return m_banking_window_hint_dismissed; }

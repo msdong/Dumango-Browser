@@ -5,6 +5,17 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Fingerprinting protection and Global Privacy Control on by default
+- As in Brave, what a page reads back from a canvas (`toDataURL`, `toBlob`, `getImageData`, `OffscreenCanvas`) and
+  from WebGL (`readPixels`) carries faint noise: the lowest bit of a few opaque pixels flips, the same for every read
+  of a site during a session and different for every other site, every private window and every new start, so the
+  device cannot be followed from site to site. WebGL names the graphics card's vendor and family only, and
+  `navigator.hardwareConcurrency` rounds down to 2, 4 or 8. On by default, switch under Datenschutz und Sicherheit.
+- Global Privacy Control is on by default, as in Brave, also for existing profiles once; turning it off afterwards
+  sticks.
+- The content blocker test that failed once in a full run passes again and again, also under load.
+  Version 2026.48.67.
+
 ### Pages and their service worker talk to each other
 - A page posts a message to its service worker with `postMessage`, also with a `MessageChannel` port for the answer,
   and the worker answers on that port or through `clients`: `matchAll()`, `get()` and `Client.postMessage()` reach
@@ -486,7 +497,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   there are more than eight.
 
 ### Packages
-- The packages are called **dumango-browser** now (`dumango-browser-2026.48.66-1.fc45.x86_64.rpm`, the `.deb` and the
+- The packages are called **dumango-browser** now (`dumango-browser-2026.48.67-1.fc45.x86_64.rpm`, the `.deb` and the
   archives alike) and replace the earlier `ladybird` packages on installation (`Obsoletes`, `Replaces`). Their version
   is Dumango's own, set in one place (`DUMANGO_VERSION`) for every platform: year, week of the year and a running
   number.

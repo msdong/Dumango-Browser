@@ -343,6 +343,10 @@ void SettingsUI::register_interfaces()
         if (data.is_bool())
             Application::settings().set_service_workers_enabled(data.as_bool());
     });
+    register_interface("setFingerprintingProtection"sv, [](auto const& data) {
+        if (data.is_bool())
+            Application::settings().set_fingerprinting_protection(data.as_bool());
+    });
     register_interface("setBankingWindowHint"sv, [](auto const& data) {
         if (data.is_bool())
             Application::settings().set_banking_window_hint(data.as_bool());

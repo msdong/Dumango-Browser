@@ -123,8 +123,8 @@ def run_test(webdriver_binary):
             assert set(changes) == {"configVariables", "configVariableDefinitions"}, changes
             assert script("return draftInput === document.getElementById(draftInput.id) && draftInput.value === '999';")
 
-            # A false boolean must update its own section without clearing any other controls.
-            assert change("setGlobalPrivacyControl", True) == {"globalPrivacyControl": True}
+            # A false boolean must update its own section without clearing any other controls. Global Privacy Control
+            # is on from the start.
             assert change("setGlobalPrivacyControl", False) == {"globalPrivacyControl": False}
             assert script("return !document.querySelector('#global-privacy-control-toggle').checked;")
 

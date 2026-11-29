@@ -34,7 +34,8 @@ bool serialization_of_the_bitmap_supports_color_profiles(Utf16View type);
 // https://html.spec.whatwg.org/multipage/canvas.html#a-serialisation-of-the-bitmap-as-a-file
 // NB: The bitmap of the frame is in the color space of the frame, which has to be sRGB unless the type supports color
 //     profiles.
-ErrorOr<SerializeBitmapResult> serialize_bitmap(Gfx::DecodedImageFrame const&, Utf16View type, Optional<double> quality);
+// With a farbling seed, the file carries the noise of the fingerprinting protection.
+ErrorOr<SerializeBitmapResult> serialize_bitmap(Gfx::DecodedImageFrame const&, Utf16View type, Optional<double> quality, Optional<u64> farbling_seed = {});
 
 }
 

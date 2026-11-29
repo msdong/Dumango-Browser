@@ -6,6 +6,7 @@
  */
 
 #include <LibCore/System.h>
+#include <LibWeb/Fingerprinting/Farbling.h>
 #include <LibWeb/HTML/NavigatorConcurrentHardware.h>
 #include <LibWeb/Loader/ResourceLoader.h>
 
@@ -19,7 +20,7 @@ WebIDL::UnsignedLongLong NavigatorConcurrentHardwareMixin::hardware_concurrency(
     // User agents should err toward exposing the number of logical processors available, using lower values only in
     // cases where there are user-agent specific limits in place (such as a limitation on the number of workers that
     // can be created) or when the user agent desires to limit fingerprinting possibilities.
-    auto logical_processors = Core::System::hardware_concurrency();
+    auto logical_processors = Fingerprinting::hardware_concurrency(Core::System::hardware_concurrency());
 
     // In WebKit mode, the count is capped the way the claimed engine caps it: 8 on a machine with eight or more
     // logical processors, and 4 on the rest. The real count would single the navigator out as not that engine. But

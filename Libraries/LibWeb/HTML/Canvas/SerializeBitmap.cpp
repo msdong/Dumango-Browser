@@ -10,6 +10,7 @@
 #include <LibGfx/DecodedImageFrame.h>
 #include <LibGfx/ImageFormats/JPEGWriter.h>
 #include <LibGfx/ImageFormats/PNGWriter.h>
+#include <LibWeb/Fingerprinting/Farbling.h>
 #include <LibWeb/HTML/Canvas/SerializeBitmap.h>
 
 namespace Web::HTML {
@@ -49,9 +50,14 @@ bool serialization_of_the_bitmap_supports_color_profiles(Utf16View type)
 }
 
 // https://html.spec.whatwg.org/multipage/canvas.html#a-serialisation-of-the-bitmap-as-a-file
-ErrorOr<SerializeBitmapResult> serialize_bitmap(Gfx::DecodedImageFrame const& frame, Utf16View type, Optional<double> quality)
+ErrorOr<SerializeBitmapResult> serialize_bitmap(Gfx::DecodedImageFrame const& frame, Utf16View type, Optional<double> quality, Optional<u64> farbling_seed)
 {
-    auto bitmap = frame.bitmap_sharing_pixels();
+    NonnullRefPtr<Gfx::Bitmap const> bitmap = frame.bitmap_sharing_pixels();
+    if (farbling_seed.has_value()) {
+        auto farbled = TRY(bitmap->clone());
+        Fingerprinting::farble_pixels(reinterpret_cast<u8*>(farbled->scanline(0)), farbled->width(), farbled->height(), farbled->pitch(), *farbling_seed);
+        bitmap = move(farbled);
+    }
     Optional<ReadonlyBytes> icc_data;
     Optional<Media::CodingIndependentCodePoints> cicp;
     frame.color_space().data().visit(

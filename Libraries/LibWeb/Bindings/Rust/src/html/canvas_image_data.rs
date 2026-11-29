@@ -345,6 +345,14 @@ impl<K: CanvasKind> RenderingContext2D<K> {
             }
         }
 
+        // NB: The fingerprinting protection adds its noise to what the page reads.
+        if let Some(seed) = crate::fingerprinting::seed_for_current_realm() {
+            // SAFETY: The pixels of the new ImageData hold height rows of width pixels, destination_pitch bytes apart.
+            unsafe {
+                crate::fingerprinting::farble_pixels(image_data_pixels.as_ptr(), width as usize, height as usize, destination_pitch, seed);
+            }
+        }
+
         // 7. Set the pixels values of imageData for areas of the source rectangle that are outside of the output
         //    bitmap to transparent black.
         // NOTE: No-op, already done during creation.

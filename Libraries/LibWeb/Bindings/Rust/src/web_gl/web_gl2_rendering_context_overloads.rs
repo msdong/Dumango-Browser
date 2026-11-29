@@ -9,7 +9,7 @@
 //! The operations of a WebGL 2 context that it has more overloads of than a WebGL 1 context.
 
 use super::buffer_source::{destination_bytes, list_bytes, source_bytes, write_checked};
-use super::constants::{GL_INVALID_ENUM, GL_INVALID_OPERATION, GL_INVALID_VALUE, GL_OUT_OF_MEMORY};
+use super::constants::{GL_INVALID_ENUM, GL_INVALID_OPERATION, GL_INVALID_VALUE, GL_OUT_OF_MEMORY, GL_RGBA, GL_UNSIGNED_BYTE};
 use super::pixel_unpacking::is_valid_2d_pixel_unpack_state;
 use super::state::{RenderingContext, WebGL2};
 use super::types::Float32List;
@@ -822,7 +822,12 @@ impl RenderingContext<WebGL2> {
                 if pixels.is_empty() {
                     return;
                 }
-                if write_checked(&dst_data, pixels, destination_bytes.start).is_err() {
+                let pixels = if format == GL_RGBA && r#type == GL_UNSIGNED_BYTE {
+                    crate::fingerprinting::farbled_rgba_readback(pixels, width, height)
+                } else {
+                    std::borrow::Cow::Borrowed(pixels)
+                };
+                if write_checked(&dst_data, &pixels, destination_bytes.start).is_err() {
                     self.set_error(GL_INVALID_OPERATION);
                 }
             });

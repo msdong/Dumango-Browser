@@ -23,11 +23,14 @@ const clearBrowsingDataSiteDataSize = document.querySelector("#clear-browsing-da
 const clearBrowsingDataTimeRange = document.querySelector("#clear-browsing-data-time-range");
 
 const globalPrivacyControlToggle = document.querySelector("#global-privacy-control-toggle");
+const fingerprintingProtectionToggle = document.querySelector("#fingerprinting-protection-toggle");
 const httpsOnlyModeToggle = document.querySelector("#https-only-mode-toggle");
 const bankingWindowHintGroup = document.querySelector("#banking-window-hint-group");
 const bankingWindowHintToggle = document.querySelector("#banking-window-hint-toggle");
 
 function loadSettings(settings) {
+    if (Object.hasOwn(settings, "fingerprintingProtection"))
+        fingerprintingProtectionToggle.checked = settings.fingerprintingProtection !== false;
     if (Object.hasOwn(settings, "bankingWindowHint")) bankingWindowHintToggle.checked = settings.bankingWindowHint === true;
     const httpsOnlyMode = settings.configVariableDefinitions?.find(
         candidate => candidate.name === "security.https_only_mode"
@@ -131,6 +134,10 @@ httpsOnlyModeToggle.addEventListener("change", () => {
 
 bankingWindowHintToggle.addEventListener("change", () => {
     ladybird.sendMessage("setBankingWindowHint", bankingWindowHintToggle.checked);
+});
+
+fingerprintingProtectionToggle.addEventListener("change", () => {
+    ladybird.sendMessage("setFingerprintingProtection", fingerprintingProtectionToggle.checked);
 });
 
 globalPrivacyControlToggle.addEventListener("change", () => {
