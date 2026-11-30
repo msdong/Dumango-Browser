@@ -145,6 +145,7 @@ set(TEST_SOURCES
     TestStorageJar.cpp
     TestTabIndicators.cpp
     TestTabPerformanceStats.cpp
+    TestExtensions.cpp
     TestWebApps.cpp
     TestWebPush.cpp
     TestWebDriverBiDiNetwork.cpp

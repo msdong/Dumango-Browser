@@ -5,6 +5,13 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Extensions (groundwork)
+- The browser reads extensions in the formats of Firefox (.xpi) and Chrome (.zip, .crx): it unpacks the archive
+  itself, checks every file's checksum, refuses paths that would leave the extension's folder and archives that unpack
+  to more than 256 MB, and reads the manifest (versions 2 and 3) with its content scripts, background worker, popup,
+  options page, permissions, icon and German texts where the extension has them. Installed extensions are kept in the
+  profile with their state. Installing them from the settings, content scripts and the extension APIs follow.
+
 ### Packaging
 - `Meta/dumango.py package --install` replaces an installed package of the same version, so installing a development
   build asks for the password only once.
