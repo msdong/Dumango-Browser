@@ -109,6 +109,7 @@ public:
     static PasswordStore& password_store() { return *the().m_password_store; }
     static WebAppStore& web_app_store() { return *the().m_web_app_store; }
     static PushService& push_service() { return *the().m_push_service; }
+    static ExtensionStore& extension_store() { return *the().m_extension_store; }
     // Hands a push message to the service worker of the scope, through a page of its origin. False if none is open.
     static bool deliver_push_message(URL::URL const& scope, Optional<ByteBuffer> data);
     static AddressStore& address_store() { return *the().m_address_store; }
@@ -787,6 +788,7 @@ private:
     OwnPtr<PasswordStore> m_password_store;
     OwnPtr<WebAppStore> m_web_app_store;
     OwnPtr<PushService> m_push_service;
+    OwnPtr<ExtensionStore> m_extension_store;
     struct PushHost {
         OwnPtr<HeadlessWebView> view;
         RefPtr<Core::Timer> close_timer;

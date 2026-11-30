@@ -361,6 +361,8 @@ ErrorOr<ExtensionManifest> ExtensionManifest::parse(HashMap<String, ByteBuffer> 
     if (auto background = root.get_object("background"sv); background.has_value()) {
         if (auto worker = background->get_string("service_worker"sv); worker.has_value() && file_exists(*worker))
             manifest.background_service_worker = *worker;
+        if (auto page = background->get_string("page"sv); page.has_value() && file_exists(*page))
+            manifest.background_page = *page;
         manifest.background_scripts = string_array(*background, "scripts"sv);
         manifest.background_scripts.remove_all_matching([&](auto const& path) { return !file_exists(path); });
     }

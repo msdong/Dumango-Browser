@@ -1,0 +1,129 @@
+/*
+ * Copyright (c) 2026-present, the Dumango Browser developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
+const list = document.querySelector("#extensions-list");
+const empty = document.querySelector("#extensions-empty");
+const installButton = document.querySelector("#extension-install-button");
+const installFile = document.querySelector("#extension-install-file");
+const confirmBox = document.querySelector("#extension-install-confirm");
+const summary = document.querySelector("#extension-install-summary");
+const accessList = document.querySelector("#extension-install-access");
+const status = document.querySelector("#extension-install-status");
+
+// The file waiting for the user's yes, as base64.
+let pendingData = null;
+
+function toBase64(buffer) {
+    const bytes = new Uint8Array(buffer);
+    let binary = "";
+    // NB: In chunks, as one call with millions of arguments overflows the stack.
+    for (let offset = 0; offset < bytes.length; offset += 0x8000)
+        binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+    return btoa(binary);
+}
+
+function createRow(extension) {
+    const row = document.createElement("div");
+
+    const tile = document.createElement("span");
+    tile.className = "letter-tile";
+    tile.setAttribute("aria-hidden", "true");
+    if (extension.icon) {
+        const image = document.createElement("img");
+        image.src = extension.icon;
+        image.alt = "";
+        image.width = 20;
+        image.height = 20;
+        tile.append(image);
+    } else {
+        tile.textContent = extension.name.charAt(0).toUpperCase();
+    }
+
+    const name = document.createElement("span");
+    name.className = "item-name";
+    name.textContent = `${extension.name} ${extension.version}`;
+    name.title = [extension.description, ...extension.access].filter(Boolean).join("\n");
+
+    const toggle = document.createElement("input");
+    toggle.type = "checkbox";
+    toggle.setAttribute("switch", "");
+    toggle.checked = extension.enabled;
+    toggle.setAttribute("aria-label", `${extension.name} aktivieren`);
+    toggle.addEventListener("change", () => ladybird.sendMessage("setExtensionEnabled", { id: extension.id, enabled: toggle.checked }));
+
+    const remove = document.createElement("button");
+    remove.className = "link-button";
+    remove.textContent = "Entfernen";
+    remove.setAttribute("aria-label", `${extension.name} entfernen`);
+    remove.addEventListener("click", () => {
+        if (confirm(`„${extension.name}“ mit ihren Daten entfernen?`)) ladybird.sendMessage("uninstallExtension", extension.id);
+    });
+
+    row.append(tile, name, toggle, remove);
+    return row;
+}
+
+function render(extensions) {
+    const sorted = [...extensions].sort((a, b) => a.name.localeCompare(b.name, "de"));
+    list.replaceChildren(...sorted.map(createRow));
+    list.hidden = sorted.length === 0;
+    empty.hidden = sorted.length !== 0;
+}
+
+function resetInstall() {
+    pendingData = null;
+    confirmBox.hidden = true;
+    installFile.value = "";
+}
+
+installButton.addEventListener("click", () => installFile.click());
+
+installFile.addEventListener("change", async () => {
+    const file = installFile.files[0];
+    if (!file) return;
+    if (file.size > 32 * 1024 * 1024) {
+        status.textContent = "Die Datei ist zu groß.";
+        resetInstall();
+        return;
+    }
+    status.textContent = "Erweiterung wird geprüft…";
+    pendingData = toBase64(await file.arrayBuffer());
+    ladybird.sendMessage("inspectExtension", { data: pendingData });
+});
+
+document.querySelector("#extension-install-accept").addEventListener("click", () => {
+    if (!pendingData) return;
+    status.textContent = "Erweiterung wird installiert…";
+    ladybird.sendMessage("installExtension", { data: pendingData });
+    resetInstall();
+});
+
+document.querySelector("#extension-install-cancel").addEventListener("click", () => {
+    status.textContent = "";
+    resetInstall();
+});
+
+document.addEventListener("WebUIMessage", event => {
+    const { name, data } = event.detail;
+    if (name === "extensions") {
+        render(data ?? []);
+    } else if (name === "extensionInspected") {
+        if (data.error) {
+            status.textContent = data.error;
+            resetInstall();
+            return;
+        }
+        status.textContent = "";
+        summary.textContent = `„${data.name}“ ${data.version} installieren? Diese Erweiterung darf:`;
+        const access = data.access.length ? data.access : ["Nichts über ihre eigenen Seiten hinaus"];
+        accessList.replaceChildren(...access.map(text => Object.assign(document.createElement("li"), { textContent: text })));
+        confirmBox.hidden = false;
+    } else if (name === "extensionInstalled") {
+        status.textContent = data.error ?? "Die Erweiterung ist installiert.";
+    }
+});
+
+document.addEventListener("WebUILoaded", () => ladybird.sendMessage("loadExtensions"));

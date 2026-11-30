@@ -54,6 +54,8 @@ struct WEBVIEW_API ExtensionManifest {
     Vector<ContentScript> content_scripts;
     Optional<String> background_service_worker;
     Vector<String> background_scripts;
+    // A page of version 2 that runs the background scripts it loads.
+    Optional<String> background_page;
     Optional<String> action_popup;
     Optional<String> action_title;
     Optional<String> options_page;

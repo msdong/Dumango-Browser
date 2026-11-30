@@ -69,6 +69,7 @@
 #include <LibWebView/CanonicalBrowsingContext.h>
 #include <LibWebView/CanonicalEnvironmentSettingsObject.h>
 #include <LibWebView/CanonicalWindow.h>
+#include <LibWebView/Extensions.h>
 #include <LibWebView/HeadlessWebView.h>
 #include <LibWebView/HelperProcess.h>
 #include <LibWebView/ImageDecoderManager.h>
@@ -774,6 +775,7 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
     }
     m_address_store = make<AddressStore>(profile().paths().data);
     m_web_app_store = WebAppStore::create(profile().paths().config);
+    m_extension_store = ExtensionStore::create(LexicalPath::join(profile().paths().data, "Extensions"sv).string());
     // A browser that crashed left a report that was recovered before the settings were read.
     if (m_settings->crash_report_sending() == CrashReportSending::NeverSend)
         CrashReportOutbox::the().discard_all();

@@ -74,6 +74,7 @@ set(ABOUT_SETTINGS_RESOURCES
     privacy.js
     safe-browsing.js
     site-favicons.js
+    extensions.js
     push-subscriptions.js
     web-apps.js
     passkeys.js

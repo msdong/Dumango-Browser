@@ -10,7 +10,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   itself, checks every file's checksum, refuses paths that would leave the extension's folder and archives that unpack
   to more than 256 MB, and reads the manifest (versions 2 and 3) with its content scripts, background worker, popup,
   options page, permissions, icon and German texts where the extension has them. Installed extensions are kept in the
-  profile with their state. Installing them from the settings, content scripts and the extension APIs follow.
+  profile with their state; Firefox's Dark Reader and Bitwarden are read correctly.
+- Settings → General → Extensions installs an extension from a file after showing in plain words what it may do,
+  such as reading and changing the content of all websites, and turns extensions on and off or removes them. Content
+  scripts and the extension APIs follow.
 
 ### Packaging
 - `Meta/dumango.py package --install` replaces an installed package of the same version, so installing a development

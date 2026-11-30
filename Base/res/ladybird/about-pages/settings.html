@@ -2057,6 +2057,33 @@
                     </div>
                 </div>
 
+                <h3 class="card-title">Erweiterungen</h3>
+                <div class="card">
+                    <div class="card-body">
+                        <p class="description">
+                            Erweiterungen im Format von Firefox (.xpi) oder Chrome (.zip, .crx) ergänzen den Browser.
+                            Vor der Installation siehst du, was eine Erweiterung darf. Installiere nur Erweiterungen aus
+                            Quellen, denen du vertraust.
+                        </p>
+                        <div class="card-group inline-container control-row">
+                            <span>Erweiterung aus einer Datei installieren</span>
+                            <button id="extension-install-button" class="secondary-button" type="button">Datei wählen…</button>
+                            <input id="extension-install-file" type="file" accept=".xpi,.zip,.crx" hidden />
+                        </div>
+                        <div id="extension-install-confirm" class="card-group" hidden>
+                            <p id="extension-install-summary"></p>
+                            <ul id="extension-install-access" class="description"></ul>
+                            <div class="inline-container">
+                                <button id="extension-install-accept" class="secondary-button" type="button">Installieren</button>
+                                <button id="extension-install-cancel" class="secondary-button" type="button">Abbrechen</button>
+                            </div>
+                        </div>
+                        <p id="extension-install-status" class="description" role="status"></p>
+                        <p id="extensions-empty" class="description">Noch keine Erweiterung installiert.</p>
+                        <div id="extensions-list" class="boxed-list" hidden></div>
+                    </div>
+                </div>
+
                 <h3 class="card-title">Push-Nachrichten</h3>
                 <div class="card">
                     <div class="card-body">
@@ -3322,6 +3349,7 @@
         <script src="resource://ladybird/about-pages/settings/credentials-segments.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/web-apps.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/push-subscriptions.js" type="module"></script>
+        <script src="resource://ladybird/about-pages/settings/extensions.js" type="module"></script>
         <script src="resource://ladybird/about-pages/import-browser-data.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/site-settings.js" type="module"></script>
         <script type="module">

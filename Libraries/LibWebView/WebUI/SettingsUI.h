@@ -109,6 +109,12 @@ private:
     void load_passwords();
     void load_web_apps();
     void load_push_subscriptions();
+    void load_extensions();
+    enum class InstallStep : u8 {
+        Inspect,
+        Install,
+    };
+    void install_extension(JsonValue const&, InstallStep);
     void load_import_sources();
     void load_site_settings(JsonValue const&);
     void send_certificate_transparency_status(Optional<CertificateTransparency::UpdateResult> = {});
