@@ -5,6 +5,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Packaging
+- `Meta/dumango.py package --install` replaces an installed package of the same version, so installing a development
+  build asks for the password only once.
+
 ### Call card in the new tab
 - The new tab has a card "Anruf starten" that opens a voice call with chat in Jitsi Meet (meet.jit.si) in a new tab,
   in a room with a random name of 80 bits, so only people who get the link can join; no account is needed. The camera
