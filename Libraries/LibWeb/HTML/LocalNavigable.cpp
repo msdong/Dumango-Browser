@@ -1917,9 +1917,16 @@ LocalNavigable::ChosenNavigable LocalNavigable::choose_a_navigable(Utf16View nam
 
         // --> If currentNavigable's active window does not have transient activation and the user agent has been configured to
         //     not show popups (i.e., the user agent has a "popup blocker" enabled)
-        if (active_window() && !active_window()->has_transient_activation() && page().should_block_pop_ups_for(active_document()->url())) {
-            // FIXME: The user agent may inform the user that a popup has been blocked.
-            dbgln("Pop-up blocked!");
+        // NB: The user allows pop-ups for the site the tab shows, as other browsers do, which a frame in it opens them for
+        //     as well. Where that page is in another process, the UI process decides, which checks the same for every
+        //     pop-up and says so to the user.
+        auto* top_level = as_if<LocalNavigable>(traversable_navigable().ptr());
+        auto top_level_document = top_level ? top_level->active_document() : nullptr;
+        if (top_level_document && active_window() && !active_window()->has_transient_activation() && page().should_block_pop_ups_for(top_level_document->url())) {
+            // The user agent may inform the user that a popup has been blocked.
+            // NB: The tab says so for the page it shows, which is that of the top-level traversable.
+            if (auto entry = top_level->active_session_history_entry(); entry && entry->document_state())
+                page().client().page_did_block_pop_up(entry->document_state()->cross_process_id());
         }
 
         // --> If sandboxingFlagSet has the sandboxed auxiliary navigation browsing context flag set

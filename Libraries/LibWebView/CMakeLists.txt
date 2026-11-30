@@ -81,6 +81,7 @@ set(SOURCES
     PasswordStore.cpp
     Profile.cpp
     ProfileKey.cpp
+    ReaderSanitizer.cpp
     ReadingList.cpp
     ReportSubmission.cpp
     RecordingNotificationBackend.cpp

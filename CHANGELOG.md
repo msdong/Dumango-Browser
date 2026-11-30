@@ -5,6 +5,45 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### A new mark on the menu button
+- The menu button at the top left shows a new Dumango mark: a "D" in the logo's violet with an orange mango leaf, two
+  flat colors that stay clear at the button's size, in lighter shades on a dark tab strip. A private window keeps its
+  mask.
+
+### Pop-up blocker with a hint and a choice per site
+- Pop-ups and redirects that no click opens stay blocked, as before. A switch under Datenschutz und Sicherheit turns
+  this off for all sites and is kept now; before, only a menu entry for developers changed it, until the next start.
+- When the browser blocks a pop-up, an icon in the address bar says so. Its menu tells how many the page wanted to open
+  and allows them for the site from now on, or opens the settings.
+- The choice for a site holds for its frames too, in the website's process and in the UI process alike. Before, the
+  UI process ignored a site the user had allowed pop-ups for.
+
+### Security fixes from the review of 2026.48.118
+- A website can no longer open the browser's own pages, such as the settings, by navigating, by a link, in a new
+  window or in a frame, which let it set them up for a click. The address bar, bookmarks, menus and the browser's own
+  pages still open them.
+- A website can no longer open a whole page held in a `data:` URL in a tab, which fake sign-in pages use. Pictures
+  (but SVG), plain text, JSON and PDF still open, and so does every `data:` URL from the address bar.
+- The UI process writes the reader view's article anew from a short list of elements before it shows or keeps it, so a
+  compromised website process cannot put script or event handlers into it; articles saved by earlier versions are
+  cleaned the same way. The reader view's own script moved into a file, and the page allows no script written into it.
+- What the browser writes into the profile is readable by the user alone: new folders 0700 and files 0600, also with
+  `--profile-path`. Databases and settings files written before get the same permissions; the profile's own folders
+  were 0700 already. Downloads keep the permissions the user's other programs give a new file. Windows keeps its
+  per-user profile folder rights.
+
+### Saved sign-ins on pages that focus their sign-in field
+- On sign-in pages that focus the account field as they load, such as those of Gitea, Forgejo and Codeberg, a click
+  into the field offers the saved sign-ins again. With several sign-ins for the site, or while the passwords were
+  locked, nothing was offered there before.
+
+### Passwords and passkeys at a glance
+- The settings page for passwords and passkeys has a row of segments at the top: Passwörter, Passkeys, Adressen, Schutz
+  and Sichern, each with its count. Every segment fits on the page without long scrolling, and the arrow keys move
+  between them. The warning about the key file leads straight to the master password.
+- While the passwords are locked, the backup segment says that exporting needs them unlocked, with a button that
+  leads there; before, the export was gone without a word.
+
 ### Translating pages on this device on Linux
 - Pages can be translated on Linux now, entirely on the device with Bergamot, the engine Firefox translates with.
   The text of a page never leaves the computer.

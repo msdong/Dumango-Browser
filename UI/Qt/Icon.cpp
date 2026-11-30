@@ -298,6 +298,8 @@ static constexpr auto HUB_ICON_PATH = "M7.5 5.5a2 2 0 1 1 0 4a2 2 0 1 1 0-4zM7.5
 static constexpr auto IMAGE_ICON_PATH = "M2.5 2.5h11a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zM1.5 11.5l3.5-3.5 5.5 5.5M9.5 9.5l2-2 3 3M10.5 5.5v.01"sv;
 // Four corners of a frame around a lens, as the screenshot button shows it.
 static constexpr auto SCREENSHOT_ICON_PATH = "M1.5 5V3a1.5 1.5 0 0 1 1.5-1.5h2M11 1.5h2a1.5 1.5 0 0 1 1.5 1.5v2M14.5 11v2a1.5 1.5 0 0 1-1.5 1.5h-2M5 14.5H3a1.5 1.5 0 0 1-1.5-1.5v-2M8 5.5a2.5 2.5 0 1 1 0 5a2.5 2.5 0 1 1 0-5z"sv;
+// A window with a cross in it, for a pop-up the browser kept from opening.
+static constexpr auto POP_UP_BLOCKED_ICON_PATH = "M2.5 2.5h11a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zM1.5 5.5h13M6.25 7.75l3.5 3.5M9.75 7.75l-3.5 3.5"sv;
 static constexpr auto FOLDER_ICON_PATH = "M2.5 2.5h3l2 2h6a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z"sv;
 static constexpr auto FEEDBACK_ICON_PATH = "M4 1.5h7a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1-2.5 2.5H7l-2.5 2.5v-2.5H4a2.5 2.5 0 0 1-2.5-2.5V4a2.5 2.5 0 0 1 2.5-2.5zM7.5 4.25v1.6M7.5 8.75v.01"sv;
 static constexpr auto HOME_ICON_PATH = "M1.5 7.5l6.5-5.5 6.5 5.5M3.5 6v7.5h3.25v-4h2.5v4h3.25V6"sv;
@@ -358,6 +360,8 @@ static StringView chrome_icon_path(ChromeIcon icon)
         return IMAGE_ICON_PATH;
     case ChromeIcon::Screenshot:
         return SCREENSHOT_ICON_PATH;
+    case ChromeIcon::PopUpBlocked:
+        return POP_UP_BLOCKED_ICON_PATH;
     case ChromeIcon::Download:
         return DOWNLOAD_ICON_PATH;
     case ChromeIcon::Volume:

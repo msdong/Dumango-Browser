@@ -8,6 +8,7 @@
 #include <AK/JsonObject.h>
 #include <LibURL/Parser.h>
 #include <LibWebView/Application.h>
+#include <LibWebView/ReaderSanitizer.h>
 #include <LibWebView/ReadingList.h>
 #include <LibWebView/ViewImplementation.h>
 #include <LibWebView/WebContentClient.h>
@@ -104,6 +105,9 @@ void ReaderUI::load_saved_article(JsonValue const& data)
     object.set("host"sv, url.has_value() ? MUST(String::from_utf8(url->serialized_host())) : String {});
     object.set("savedId"sv, entry->id);
     object.set("canSave"sv, true);
+    // NB: An article saved by an older version was kept as the website's process wrote it.
+    if (auto content = object.get_string("content"sv); content.has_value())
+        object.set("content"sv, sanitize_reader_html(*content));
     // NB: Opening a saved article marks it read, as the list shows which ones are still to read.
     Application::reading_list().set_read(entry->id, true);
     async_send_message("loadReaderArticle"sv, move(article));

@@ -990,6 +990,11 @@ void PageClient::page_did_change_reader_view_availability(Web::HTML::CrossProces
     client().async_did_change_reader_view_availability(m_id, document_state_id, available);
 }
 
+void PageClient::page_did_block_pop_up(Web::HTML::CrossProcessId document_state_id)
+{
+    client().async_did_block_pop_up(m_id, document_state_id);
+}
+
 void PageClient::page_did_request_resize_window(Gfx::IntSize size, u64 completion_id)
 {
     client().async_did_request_resize_window(m_id, size, completion_id);

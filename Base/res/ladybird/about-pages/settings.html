@@ -298,6 +298,66 @@
 
             /* An icon button, filled under the pointer like the toolbar's buttons. */
             dialog .dialog-button,
+            /* The credentials are split into segments, so that each fits on the page without long scrolling. */
+            .credentials-segments {
+                position: sticky;
+                top: 0;
+                z-index: 2;
+                display: flex;
+                flex-wrap: wrap;
+                gap: 4px;
+                padding: 4px;
+                margin-bottom: 16px;
+                border-radius: 10px;
+                background-color: var(--card-background-color);
+                border: 1px solid var(--border-color);
+            }
+
+            .credentials-segment {
+                flex: 1 1 auto;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 6px;
+                min-height: 32px;
+                padding: 4px 12px;
+                border: none;
+                border-radius: 7px;
+                background: transparent;
+                color: inherit;
+                font: inherit;
+                cursor: pointer;
+            }
+
+            .credentials-segment:hover {
+                background-color: rgba(127, 127, 127, 0.12);
+            }
+
+            .credentials-segment[aria-selected="true"] {
+                background-color: var(--primary);
+                color: white;
+                font-weight: 600;
+            }
+
+            .credentials-segment:focus-visible {
+                outline: 2px solid var(--focus-edge);
+                outline-offset: 2px;
+            }
+
+            .credentials-segment-count {
+                font-size: 0.85em;
+                opacity: 0.8;
+                font-variant-numeric: tabular-nums;
+            }
+
+            .credentials-segment-count:empty {
+                display: none;
+            }
+
+            #tab-passwords .credentials-card[data-segment][hidden] {
+                display: none;
+            }
+
             .credentials-card .dialog-button {
                 display: flex;
                 align-items: center;
@@ -591,44 +651,44 @@
             }
 
             #passkeys-dialog .dialog-list-item,
-            #passwords-dialog .dialog-list-item {
+            :is(#passwords-dialog, #passwords-transfer-card) .dialog-list-item {
                 gap: 10px;
             }
 
-            #passwords-dialog .dialog-list-item-label {
+            :is(#passwords-dialog, #passwords-transfer-card) .dialog-list-item-label {
                 flex: 1;
                 min-width: 0;
                 overflow-wrap: anywhere;
             }
 
-            #passwords-dialog .dialog-list-item .description {
+            :is(#passwords-dialog, #passwords-transfer-card) .dialog-list-item .description {
                 margin: 2px 0 0;
             }
 
-            #passwords-dialog .password-value {
+            :is(#passwords-dialog, #passwords-transfer-card) .password-value {
                 font-family: ui-monospace, monospace;
                 letter-spacing: 0.02em;
             }
 
-            #passwords-dialog .dialog-list-item .dialog-button svg {
+            :is(#passwords-dialog, #passwords-transfer-card) .dialog-list-item .dialog-button svg {
                 display: block;
                 width: 16px;
                 height: 16px;
             }
 
-            #passwords-dialog .passwords-section {
+            #tab-passwords .passwords-section {
                 margin: 16px 0 6px;
                 font-weight: 600;
             }
 
-            #passwords-dialog .passwords-form {
+            #tab-passwords .passwords-form {
                 display: flex;
                 gap: 8px;
                 align-items: center;
                 margin: 8px 0;
             }
 
-            #passwords-dialog .passwords-form input {
+            #tab-passwords .passwords-form input {
                 flex: 1;
                 padding: 0 10px;
             }
@@ -659,7 +719,7 @@
                 justify-content: flex-end;
             }
 
-            #passwords-dialog .passwords-import-file-button {
+            #tab-passwords .passwords-import-file-button {
                 max-width: 40%;
                 overflow: hidden;
                 text-overflow: ellipsis;
@@ -667,11 +727,11 @@
                 cursor: pointer;
             }
 
-            #passwords-dialog .passwords-hint {
+            #tab-passwords .passwords-hint {
                 color: var(--accent);
             }
 
-            #passwords-dialog .passwords-warning {
+            #tab-passwords .passwords-warning {
                 display: flex;
                 gap: 8px;
                 align-items: center;
@@ -683,20 +743,20 @@
                 font-size: 12px;
             }
 
-            #passwords-dialog .passwords-warning svg {
+            #tab-passwords .passwords-warning svg {
                 flex-shrink: 0;
                 width: 15px;
                 height: 15px;
                 color: var(--warning-icon);
             }
 
-            #passwords-dialog .passwords-warning p {
+            #tab-passwords .passwords-warning p {
                 flex: 1;
                 min-width: 0;
                 margin: 0;
             }
 
-            #passwords-dialog .passwords-warning button {
+            #tab-passwords .passwords-warning button {
                 flex-shrink: 0;
                 height: 24px;
                 padding: 0 10px;
@@ -708,18 +768,18 @@
                 font-weight: 600;
             }
 
-            #passwords-dialog .passwords-warning button:hover {
+            #tab-passwords .passwords-warning button:hover {
                 background-color: color-mix(in srgb, var(--warning-icon) 85%, black);
             }
 
-            #passwords-dialog .password-strength {
+            #tab-passwords .password-strength {
                 display: flex;
                 gap: 10px;
                 align-items: center;
                 margin: 0 0 8px;
             }
 
-            #passwords-dialog .password-strength-bar {
+            #tab-passwords .password-strength-bar {
                 flex: 1;
                 height: 6px;
                 border-radius: 3px;
@@ -727,7 +787,7 @@
                 background: color-mix(in srgb, currentColor 14%, transparent);
             }
 
-            #passwords-dialog .password-strength-bar > span {
+            #tab-passwords .password-strength-bar > span {
                 display: block;
                 height: 100%;
                 width: var(--strength, 0%);
@@ -735,14 +795,14 @@
                 transition: width 0.15s;
             }
 
-            #passwords-dialog .password-strength-label {
+            #tab-passwords .password-strength-label {
                 min-width: 90px;
                 font-size: 12px;
                 color: var(--strength-color, var(--error));
             }
 
-            #passwords-dialog .passwords-warning[hidden],
-            #passwords-dialog .password-strength[hidden] {
+            #tab-passwords .passwords-warning[hidden],
+            #tab-passwords .password-strength[hidden] {
                 display: none;
             }
 
@@ -905,19 +965,19 @@
                 font-size: 13px;
             }
 
-            #passwords-dialog .dialog-list,
+            :is(#passwords-dialog, #passwords-transfer-card) .dialog-list,
             #passkeys-dialog .dialog-list {
                 padding: 4px;
             }
 
-            #passwords-dialog .dialog-list-item,
+            :is(#passwords-dialog, #passwords-transfer-card) .dialog-list-item,
             #passkeys-dialog .dialog-list-item {
                 gap: 12px;
                 padding: 8px 10px;
                 border-radius: 8px;
             }
 
-            #passwords-dialog .dialog-list-item:hover,
+            :is(#passwords-dialog, #passwords-transfer-card) .dialog-list-item:hover,
             #passkeys-dialog .dialog-list-item:hover {
                 background: var(--hover-faint);
             }
@@ -948,7 +1008,7 @@
                 }
             }
 
-            #passwords-dialog .dialog-list-item-label,
+            :is(#passwords-dialog, #passwords-transfer-card) .dialog-list-item-label,
             #passkeys-dialog .dialog-list-item-label {
                 font-size: 14px;
                 font-weight: 500;
@@ -964,7 +1024,7 @@
                 white-space: nowrap;
             }
 
-            #passwords-dialog .dialog-list-item .password-meta,
+            :is(#passwords-dialog, #passwords-transfer-card) .dialog-list-item .password-meta,
             #passkeys-dialog .dialog-list-item .password-meta {
                 margin: 1px 0 0;
                 font-size: 12px;
@@ -2266,6 +2326,17 @@
                             <input id="global-privacy-control-toggle" type="checkbox" switch />
                         </div>
                         <div class="card-group inline-container control-row">
+                            <label for="block-pop-ups-toggle">
+                                Pop-ups und Weiterleitungen blockieren
+                                <p class="description">
+                                    Neue Fenster öffnen sich nur nach einem Klick. Was eine Seite ohne Klick öffnen will,
+                                    zeigt ein Symbol in der Adressleiste, über das du es für die Seite erlauben kannst.
+                                    Ausnahmen je Website stehen in den Website-Einstellungen.
+                                </p>
+                            </label>
+                            <input id="block-pop-ups-toggle" type="checkbox" switch />
+                        </div>
+                        <div class="card-group inline-container control-row">
                             <label for="fingerprinting-protection-toggle">
                                 Schutz vor Fingerprinting
                                 <p class="description">
@@ -2371,7 +2442,24 @@
             </div>
 
             <div class="tab-panel" id="tab-passwords" data-title="Passwörter und Passkeys">
-                <div class="card credentials-card" id="passwords-dialog">
+                <div class="credentials-segments" role="tablist" aria-label="Passwörter und Passkeys">
+                    <button type="button" role="tab" class="credentials-segment" data-segment="passwords" aria-controls="passwords-dialog">
+                        Passwörter <span class="credentials-segment-count" data-count-of="passwords-count"></span>
+                    </button>
+                    <button type="button" role="tab" class="credentials-segment" data-segment="passkeys" aria-controls="passkeys-dialog">
+                        Passkeys <span class="credentials-segment-count" data-count-of="passkeys-count"></span>
+                    </button>
+                    <button type="button" role="tab" class="credentials-segment" data-segment="addresses" aria-controls="addresses-dialog">
+                        Adressen <span class="credentials-segment-count" data-count-of="addresses-count"></span>
+                    </button>
+                    <button type="button" role="tab" class="credentials-segment" data-segment="security" aria-controls="master-password-card">
+                        Schutz
+                    </button>
+                    <button type="button" role="tab" class="credentials-segment" data-segment="transfer" aria-controls="passwords-transfer-card">
+                        Sichern
+                    </button>
+                </div>
+                <div class="card credentials-card" id="passwords-dialog" data-segment="passwords" role="tabpanel">
                     <div class="card-body">
                         <div class="credentials-header">
                             <span class="credentials-symbol"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.6" /><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" /></svg></span>
@@ -2391,8 +2479,14 @@
                         <input id="passwords-search" type="search" placeholder="Anmeldungen durchsuchen" spellcheck="false" aria-label="Anmeldungen durchsuchen" />
                         <div id="passwords-list" class="dialog-list" role="list" aria-labelledby="passwords-title"></div>
                         <button id="passwords-more" class="secondary-button credentials-more" hidden></button>
-        
-                        <p class="passwords-section">Master-Passwort</p>
+                    </div>
+                </div>
+                <div class="card credentials-card" id="master-password-card" data-segment="security" role="tabpanel">
+                    <div class="card-body">
+                        <div class="credentials-header">
+                            <span class="credentials-symbol"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.8l5.2 2v4c0 3.2-2.2 5.3-5.2 6.4C5 13.1 2.8 11 2.8 7.8v-4z" /></svg></span>
+                            <h3 class="credentials-title">Master-Passwort</h3>
+                        </div>
                         <p id="master-password-description" class="description"></p>
                         <form id="master-password-form" class="passwords-form">
                             <input id="master-password-input" type="password" autocomplete="new-password" aria-label="Neues Master-Passwort" />
@@ -2416,12 +2510,23 @@
                             <input id="system-unlock-toggle" type="checkbox" switch />
                         </div>
                         <p id="master-password-hint" class="description passwords-hint" role="status"></p>
-        
-                        <p class="passwords-section">Sichern und übertragen</p>
+                    </div>
+                </div>
+                <div class="card credentials-card" id="passwords-transfer-card" data-segment="transfer" role="tabpanel">
+                    <div class="card-body">
+                        <div class="credentials-header">
+                            <span class="credentials-symbol"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8M4.8 6.8 8 10l3.2-3.2M2.5 12.5v1h11v-1" /></svg></span>
+                            <h3 class="credentials-title">Sichern und übertragen</h3>
+                        </div>
                         <p class="description">
                             Die Datei ist mit einem eigenen Passwort verschlüsselt, das du beim Exportieren festlegst. Ohne
                             dieses Passwort lässt sie sich nicht öffnen, auch nicht von Dumango Browser.
                         </p>
+                        <div id="passwords-export-locked" class="passwords-warning" role="note" hidden>
+                            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.6" /><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" /></svg>
+                            <p>Zum Exportieren die Passwörter zuerst entsperren.</p>
+                            <button id="passwords-export-unlock" type="button">Entsperren</button>
+                        </div>
                         <form id="passwords-export-form" class="passwords-form">
                             <input id="passwords-export-master" type="password" placeholder="Master-Passwort" autocomplete="off" aria-label="Master-Passwort zur Bestätigung" hidden />
                             <input id="passwords-export-input" type="password" placeholder="Passwort für die Datei" autocomplete="new-password" aria-label="Passwort für die Datei" />
@@ -2441,7 +2546,7 @@
                     
                     </div>
                 </div>
-                <div class="card credentials-card" id="addresses-dialog">
+                <div class="card credentials-card" id="addresses-dialog" data-segment="addresses" role="tabpanel">
                     <div class="card-body">
                         <div class="credentials-header">
                             <span class="credentials-symbol"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 14.5s-4.5-4.2-4.5-7.5a4.5 4.5 0 0 1 9 0c0 3.3-4.5 7.5-4.5 7.5z" /><circle cx="8" cy="7" r="1.6" /></svg></span>
@@ -2475,7 +2580,7 @@
                         <p id="addresses-hint" class="description passwords-hint" role="status"></p>
                     </div>
                 </div>
-                <div class="card credentials-card" id="passkeys-dialog">
+                <div class="card credentials-card" id="passkeys-dialog" data-segment="passkeys" role="tabpanel">
                     <div class="card-body">
                         <div class="credentials-header">
                             <span class="credentials-symbol passkey-symbol"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="8" r="2.8" /><path d="M8.3 8H14.5M12.5 8v2.3M14.5 8v1.6" /></svg></span>
@@ -3122,6 +3227,7 @@
         <script src="resource://ladybird/about-pages/settings/addresses.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/passkeys.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/passwords.js" type="module"></script>
+        <script src="resource://ladybird/about-pages/settings/credentials-segments.js" type="module"></script>
         <script src="resource://ladybird/about-pages/import-browser-data.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/site-settings.js" type="module"></script>
         <script type="module">

@@ -418,6 +418,20 @@ LocationEdit::LocationEdit(QWidget* parent, WebView::Settings& settings, Nonnull
             on_screenshot_requested();
     });
 
+    m_blocked_pop_ups_button = new LocationActionButton(this);
+    m_blocked_pop_ups_button->setObjectName("LadybirdLocationBlockedPopUps");
+    m_blocked_pop_ups_button->setToolButtonStyle(Qt::ToolButtonIconOnly);
+    m_blocked_pop_ups_button->setIconSize({ 16, 16 });
+    m_blocked_pop_ups_button->setFixedSize(LOCATION_TRAILING_ACTION_WIDTH, LOCATION_TRAILING_ACTION_HEIGHT);
+    m_blocked_pop_ups_button->setAutoRaise(true);
+    m_blocked_pop_ups_button->setFocusPolicy(Qt::NoFocus);
+    m_blocked_pop_ups_button->setCursor(Qt::ArrowCursor);
+    m_blocked_pop_ups_button->hide();
+    connect(m_blocked_pop_ups_button, &QToolButton::clicked, this, [this] {
+        if (on_blocked_pop_ups_requested)
+            on_blocked_pop_ups_requested();
+    });
+
     m_reader_view_button = new LocationActionButton(this);
     m_reader_view_button->setObjectName("LadybirdLocationReaderView");
     m_reader_view_button->setToolButtonStyle(Qt::ToolButtonIconOnly);
@@ -483,7 +497,7 @@ LocationEdit::LocationEdit(QWidget* parent, WebView::Settings& settings, Nonnull
     }
     update_in_use_chip_icons();
 
-    for (auto* button : { m_leading_icon_button, m_trailing_action_button, m_translate_button, m_reader_view_button, m_screenshot_button, m_zoom_indicator_button, static_cast<QToolButton*>(m_location_in_use_chip), static_cast<QToolButton*>(m_microphone_in_use_chip) })
+    for (auto* button : { m_leading_icon_button, m_trailing_action_button, m_translate_button, m_reader_view_button, m_screenshot_button, m_blocked_pop_ups_button, m_zoom_indicator_button, static_cast<QToolButton*>(m_location_in_use_chip), static_cast<QToolButton*>(m_microphone_in_use_chip) })
         button->installEventFilter(this);
 
     update_text_margins();
@@ -671,6 +685,7 @@ void LocationEdit::update_trailing_action_visibility()
     update_translate_button();
     update_reader_view_button();
     update_screenshot_button();
+    update_blocked_pop_ups_button();
     update_zoom_indicator();
     update_text_margins();
     update_trailing_item_positions();
@@ -745,6 +760,38 @@ QWidget& LocationEdit::translate_button() const
 QWidget& LocationEdit::screenshot_button() const
 {
     return *m_screenshot_button;
+}
+
+QWidget& LocationEdit::blocked_pop_ups_button() const
+{
+    return *m_blocked_pop_ups_button;
+}
+
+void LocationEdit::set_blocked_pop_ups(u32 count)
+{
+    if (m_blocked_pop_ups == count)
+        return;
+    m_blocked_pop_ups = count;
+    update_blocked_pop_ups_button();
+}
+
+// The pop-up button is about the page as well, and stands aside while the text is edited.
+void LocationEdit::update_blocked_pop_ups_button()
+{
+    if (!m_blocked_pop_ups_button)
+        return;
+
+    auto visible = m_blocked_pop_ups > 0 && !m_is_editing_location && !m_url_is_hidden;
+    m_blocked_pop_ups_button->setIcon(create_chrome_icon(ChromeIcon::PopUpBlocked, Theme::chrome(*this).icon));
+    auto text = m_blocked_pop_ups == 1 ? QStringLiteral("Pop-up blockiert") : QStringLiteral("%1 Pop-ups blockiert").arg(m_blocked_pop_ups);
+    m_blocked_pop_ups_button->setToolTip(text);
+    m_blocked_pop_ups_button->setAccessibleName(text);
+
+    if (m_blocked_pop_ups_button->isHidden() != visible)
+        return;
+    m_blocked_pop_ups_button->setVisible(visible);
+    update_text_margins();
+    update_trailing_item_positions();
 }
 
 // The screenshot button is about the page too, and stands quietly before the others while the page is shown.
@@ -1284,6 +1331,12 @@ void LocationEdit::update_trailing_item_positions()
     if (!m_reader_view_button->isHidden())
         items_x -= reader_view_button_size.width();
 
+    auto blocked_pop_ups_button_size = m_blocked_pop_ups_button->size();
+    m_blocked_pop_ups_button->move(items_x - blocked_pop_ups_button_size.width(), (height() - blocked_pop_ups_button_size.height()) / 2);
+    m_blocked_pop_ups_button->raise();
+    if (!m_blocked_pop_ups_button->isHidden())
+        items_x -= blocked_pop_ups_button_size.width();
+
     auto screenshot_button_size = m_screenshot_button->size();
     m_screenshot_button->move(items_x - screenshot_button_size.width(), (height() - screenshot_button_size.height()) / 2);
     m_screenshot_button->raise();
@@ -1337,6 +1390,8 @@ int LocationEdit::trailing_text_margin() const
         margin += m_reader_view_button->width();
     if (m_screenshot_button && !m_screenshot_button->isHidden())
         margin += m_screenshot_button->width();
+    if (m_blocked_pop_ups_button && !m_blocked_pop_ups_button->isHidden())
+        margin += m_blocked_pop_ups_button->width();
     if (m_zoom_indicator_button && !m_zoom_indicator_button->isHidden())
         margin += m_zoom_indicator_button->width() + LOCATION_ZOOM_CHIP_GAP;
     for (auto* chip : { m_location_in_use_chip, m_microphone_in_use_chip }) {
@@ -1362,6 +1417,7 @@ void LocationEdit::update_chrome_style()
     update_in_use_chip_icons();
     update_reader_view_button();
     update_screenshot_button();
+    update_blocked_pop_ups_button();
 }
 
 void LocationEdit::schedule_chrome_style_update()

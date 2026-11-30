@@ -401,6 +401,7 @@ const passwordsImportFile = document.querySelector("#passwords-import-file");
 const passwordsImportFileName = document.querySelector("#passwords-import-file-name");
 const passwordsImportInput = document.querySelector("#passwords-import-input");
 const passwordsTransferHint = document.querySelector("#passwords-transfer-hint");
+const passwordsExportLocked = document.querySelector("#passwords-export-locked");
 // The same as the browser's: a file password shorter than this is refused.
 const MINIMUM_EXPORT_PASSWORD_LENGTH = 12;
 
@@ -408,7 +409,14 @@ function renderPasswordTransfer() {
     // Exporting needs the master password once more, where there is one, and passwords that are unlocked.
     passwordsExportMaster.hidden = !state.masterPasswordSet;
     passwordsExportForm.hidden = state.locked;
+    // NB: While the passwords are locked, the export says why it is not there, instead of being gone without a word.
+    passwordsExportLocked.hidden = !state.locked;
 }
+
+document.querySelector("#passwords-export-unlock").addEventListener("click", () => {
+    document.dispatchEvent(new CustomEvent("ShowCredentialsSegment", { detail: "passwords" }));
+    document.querySelector("#passwords-unlock-input")?.focus();
+});
 
 passwordsExportForm.addEventListener("submit", event => {
     event.preventDefault();

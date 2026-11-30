@@ -444,6 +444,10 @@ void View::forward_callbacks_to_ui(bool is_tab)
         push_state_to_ui();
     };
 
+    on_pop_up_blocked = [this] {
+        push_state_to_ui();
+    };
+
     on_content_blocking_change = [this](auto const&... arguments) {
         if (auto* ui = ConnectionFromUI::the()) {
             push_state_to_ui();
@@ -733,6 +737,7 @@ ViewState View::current_state() const
         state.can_view_source = can_view_source();
         state.reader_view_available = reader_view_available();
         state.is_showing_reader_view = is_showing_reader_view();
+        state.blocked_pop_ups = blocked_pop_ups();
         if (auto page = traversable().display_page(); page && page->is_open())
             state.web_content_pid = web_content_pid();
     }

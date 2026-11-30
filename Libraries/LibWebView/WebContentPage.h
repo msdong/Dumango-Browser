@@ -236,6 +236,7 @@ private:
     virtual void did_request_certificate_warning(URL::URL url, Web::HTML::CrossProcessId document_state_id) override;
     virtual void did_request_https_only_warning(URL::URL url, Web::HTML::CrossProcessId document_state_id) override;
     virtual void did_change_reader_view_availability(Web::HTML::CrossProcessId document_state_id, bool available) override;
+    virtual void did_block_pop_up(Web::HTML::CrossProcessId document_state_id) override;
     virtual void did_extract_reader_article(Web::HTML::CrossProcessId document_state_id, bool found, String title, Optional<String> byline, Optional<String> site_name, String content_html, u32 word_count) override;
     virtual void did_request_cursor_change(Gfx::Cursor cursor) override;
     virtual void did_update_editing_history_state(bool can_undo, bool can_redo) override;

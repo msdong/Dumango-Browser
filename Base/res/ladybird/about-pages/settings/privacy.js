@@ -23,6 +23,7 @@ const clearBrowsingDataSiteDataSize = document.querySelector("#clear-browsing-da
 const clearBrowsingDataTimeRange = document.querySelector("#clear-browsing-data-time-range");
 
 const globalPrivacyControlToggle = document.querySelector("#global-privacy-control-toggle");
+const blockPopUpsToggle = document.querySelector("#block-pop-ups-toggle");
 const fingerprintingProtectionToggle = document.querySelector("#fingerprinting-protection-toggle");
 const httpsOnlyModeToggle = document.querySelector("#https-only-mode-toggle");
 const bankingWindowHintGroup = document.querySelector("#banking-window-hint-group");
@@ -42,6 +43,7 @@ function loadSettings(settings) {
     if (Object.hasOwn(settings, "globalPrivacyControl")) {
         globalPrivacyControlToggle.checked = settings.globalPrivacyControl;
     }
+    blockPopUpsToggle.checked = settings.content?.blockPopUps !== false;
 }
 
 function updateBrowsingDataSizes(sizes) {
@@ -142,6 +144,10 @@ fingerprintingProtectionToggle.addEventListener("change", () => {
 
 globalPrivacyControlToggle.addEventListener("change", () => {
     ladybird.sendMessage("setGlobalPrivacyControl", globalPrivacyControlToggle.checked);
+});
+
+blockPopUpsToggle.addEventListener("change", () => {
+    ladybird.sendMessage("setBlockPopUps", blockPopUpsToggle.checked);
 });
 
 document.addEventListener("WebUILoaded", estimateBrowsingDataSizes);

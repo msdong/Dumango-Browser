@@ -113,9 +113,14 @@ ErrorOr<JsonObject> read_json_file(ByteString const& path)
 ErrorOr<void> write_json_file(ByteString const& path, JsonValue const& value)
 {
     auto directory = LexicalPath { path }.parent();
-    TRY(Core::Directory::create(directory, Core::Directory::CreateDirectories::Yes));
+    // NB: What the browser keeps as JSON is the user's own, such as bookmarks and passkeys, which no one else on the
+    //     system reads. A file written by an older version gets the same permissions.
+    TRY(Core::Directory::create(directory, Core::Directory::CreateDirectories::Yes, 0700));
 
-    auto file = TRY(Core::File::open(path, Core::File::OpenMode::Write));
+    auto file = TRY(Core::File::open(path, Core::File::OpenMode::Write, 0600));
+#if !defined(AK_OS_WINDOWS)
+    (void)Core::System::fchmod(file->fd(), 0600);
+#endif
     TRY(file->write_until_depleted(value.serialized()));
 
     return {};

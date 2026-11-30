@@ -70,6 +70,10 @@ public:
     // Asks for the screenshot menu, shown when the screenshot button is clicked.
     Function<void()> on_screenshot_requested;
     QWidget& screenshot_button() const;
+    // Shows, while the page has had pop-ups blocked, a button that says so and offers to allow them for the site.
+    void set_blocked_pop_ups(u32);
+    Function<void()> on_blocked_pop_ups_requested;
+    QWidget& blocked_pop_ups_button() const;
     // Shows, while the page uses the user's location or microphone, a chip that says so.
     void set_location_in_use(bool);
     void set_microphone_in_use(bool);
@@ -133,6 +137,7 @@ private:
     void update_blocked_requests_badge();
     void update_reader_view_button();
     void update_screenshot_button();
+    void update_blocked_pop_ups_button();
     void update_editing_icon();
     void update_zoom_indicator();
     void update_translate_button();
@@ -167,6 +172,8 @@ private:
     QToolButton* m_translate_button { nullptr };
     QToolButton* m_reader_view_button { nullptr };
     QToolButton* m_screenshot_button { nullptr };
+    QToolButton* m_blocked_pop_ups_button { nullptr };
+    u32 m_blocked_pop_ups { 0 };
     bool m_reader_view_available { false };
     bool m_reader_view_active { false };
     QAction* m_translate_action { nullptr };

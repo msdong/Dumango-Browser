@@ -97,6 +97,9 @@ def run_test(webdriver_binary):
 
     assert with_session(webdriver_binary, origin, {}, pop_up) == 2
     assert with_session(webdriver_binary, origin, {"popUpsPerHost": {"localhost": False}}, pop_up) == 1
+    # Kept from pop-ups for the site, it opens none even where pop-ups are not blocked for all sites.
+    assert with_session(webdriver_binary, origin, {"blockPopUps": False, "popUpsPerHost": {"localhost": False}}, pop_up) == 1
+    assert with_session(webdriver_binary, origin, {"blockPopUps": True, "popUpsPerHost": {"localhost": True}}, pop_up) == 2
 
     server.shutdown()
     print("PASS: the settings of a site hold for its scripts, cookies and pop-ups")

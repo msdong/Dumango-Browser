@@ -15,6 +15,11 @@
 #include <LibThreading/Thread.h>
 #include <LibWebView/BergamotTranslator.h>
 #include <LibWebView/BrowserProcess.h>
+#include <LibWebView/FileDownloader.h>
+
+#if !defined(AK_OS_WINDOWS)
+#    include <sys/stat.h>
+#endif
 
 #if defined(AK_OS_MACOS) || defined(AK_OS_BSD_GENERIC)
 #    include <sys/event.h>
@@ -140,6 +145,11 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
 {
     AK::set_rich_debug_enabled(true);
     reduce_privileges();
+#if !defined(AK_OS_WINDOWS)
+    // The profile holds the user's history, cookies and passwords, which no one else on the system may read, so what
+    // the browser creates in it is the user's alone. A download still gets the permissions the user gives new files.
+    WebView::FileDownloader::set_user_file_creation_mask(umask(077));
+#endif
 
     end_with_ui_process(arguments);
 

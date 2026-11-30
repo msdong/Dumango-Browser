@@ -3772,7 +3772,12 @@ Optional<Painting::CaretPosition> EventHandler::prepare_mouse_selection(DOM::Doc
     }
 
     if (focus_candidate) {
+        // NB: A sign-in field that had the focus already, as one with autofocus does once the page loads, offers the
+        //     saved sign-ins again when clicked, as focusing it again would not.
+        auto* already_focused_input = document.focused_area() == focus_candidate ? as_if<HTML::HTMLInputElement>(focus_candidate.ptr()) : nullptr;
         HTML::run_focusing_steps(focus_candidate, nullptr, HTML::FocusTrigger::Click);
+        if (already_focused_input && document.focused_area().ptr() == already_focused_input)
+            document.page().did_click_focused_login_field(*already_focused_input);
     } else {
         // INTEROP: For clicks without a focusable target, focus the clicked document's viewport.
         HTML::run_focusing_steps(&document);

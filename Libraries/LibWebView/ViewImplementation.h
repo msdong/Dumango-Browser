@@ -354,6 +354,13 @@ public:
     void did_change_reader_view_availability(Badge<WebContentPage>, Web::HTML::CrossProcessId document_state_id, bool available);
     void did_extract_reader_article(Badge<WebContentPage>, Web::HTML::CrossProcessId document_state_id, Optional<Web::ReaderArticle>);
     Function<void()> on_reader_view_state_change;
+
+    // How many pop-ups the page the tab shows asked for without the user's input, which the browser blocked.
+    u32 blocked_pop_ups() const;
+    void did_block_pop_up(Badge<WebContentPage>, Web::HTML::CrossProcessId document_state_id);
+    // Lets the site the tab shows open pop-ups from now on, as the user chose for it.
+    void allow_pop_ups_for_current_site();
+    Function<void()> on_pop_up_blocked;
     void answer_certificate_warning(Badge<CertificateUI>, URL::URL const& url, StringView fingerprint, bool trust);
     void open_url_in_new_tab(URL::URL const&, Web::HTML::ActivateTab);
     void open_url_in_new_window(URL::URL const&, IsPrivate);
@@ -1230,6 +1237,7 @@ protected:
     Optional<ReaderViewContent> m_reader_view_content;
     // Whether the reader view can show the page of a history entry, as its document told once it loaded.
     HashMap<Web::HTML::CrossProcessId, bool> m_reader_view_availability;
+    HashMap<Web::HTML::CrossProcessId, u32> m_blocked_pop_ups;
     bool m_reader_article_requested { false };
     Optional<BrowsingSession::CertificateException> m_declined_certificate;
 

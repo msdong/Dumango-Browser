@@ -524,6 +524,10 @@ void SettingsUI::register_interfaces()
     register_interface("setGlobalPrivacyControl"sv, [this](auto const& data) {
         set_global_privacy_control(data);
     });
+    register_interface("setBlockPopUps"sv, [](auto const& data) {
+        if (data.is_bool())
+            Application::settings().set_blocks_pop_ups(data.as_bool());
+    });
     register_interface("setCrashReportSending"sv, [this](auto const& data) {
         set_crash_report_sending(data);
     });

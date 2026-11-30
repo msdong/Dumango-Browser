@@ -15,6 +15,7 @@
 #include <LibCore/ElapsedTimer.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/File.h>
+#include <LibCore/System.h>
 #include <LibCore/Timer.h>
 #include <LibFileSystem/FileSystem.h>
 #include <LibHTTP/HeaderList.h>
@@ -36,6 +37,13 @@
 #endif
 
 namespace WebView {
+
+static Optional<u32> s_user_file_creation_mask;
+
+void FileDownloader::set_user_file_creation_mask(u32 mask)
+{
+    s_user_file_creation_mask = mask & 0777;
+}
 
 struct FileDownloader::Segment {
     u64 start_offset { 0 };
@@ -995,6 +1003,10 @@ u64 FileDownloader::start_download(IsPrivate is_private, URL::URL const& url, Le
         return download_id;
     }
     auto file = file_or_error.release_value();
+#if !defined(AK_OS_WINDOWS)
+    if (s_user_file_creation_mask.has_value())
+        (void)Core::System::fchmod(file->fd(), 0666 & ~*s_user_file_creation_mask);
+#endif
     mark_as_downloaded(*file, temporary_destination, is_private);
 
     auto active = make<ActiveDownload>(move(file), temporary_destination);

@@ -37,6 +37,15 @@ SIGN_UP = b"""<!DOCTYPE html><title>Registrieren</title>
     <input id="confirm-password" name="confirm" type="password" autocomplete="new-password">
     <button>Registrieren</button>
 </form>"""
+# A sign-in form like that of Gitea and Forgejo: the account's field is focused as the page loads and names no
+# autocomplete value, and the page's address carries a query.
+AUTOFOCUS_LOGIN = b"""<!DOCTYPE html><title>Anmelden</title>
+<form action="/welcome" method="post">
+    <input id="user_name" type="text" name="user_name" value="" autofocus required autocorrect="off" autocapitalize="none">
+    <input id="password" name="password" type="password" value="" autocomplete="current-password" required>
+    <button>Anmelden</button>
+</form>"""
+
 # A page that signs in with script: it cancels the submission, sends the form with fetch() and shows the result itself.
 SPA_LOGIN = b"""<!DOCTYPE html><title>Anmelden</title>
 <form id="form">
@@ -64,6 +73,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path.startswith("/spa"):
             self.respond(SPA_LOGIN)
+            return
+        if self.path.startswith("/user/login"):
+            self.respond(AUTOFOCUS_LOGIN)
             return
         if self.path.startswith("/signup"):
             self.respond(SIGN_UP)
@@ -155,12 +167,25 @@ def run_test(webdriver_binary):
             filled = "return [document.querySelector('#username').value, document.querySelector('#password').value];"
             wait_for(lambda: script(filled) == ["anna", "Geheimnis 1"], "the filled-in form")
 
+            # So is a form whose account field has the focus as the page loads, at an address with a query.
+            call("POST", "url", {"url": f"{origin}/user/login?redirect_to=%2fanna"})
+            autofocus_filled = "return [document.querySelector('#user_name').value, document.querySelector('#password').value];"
+            wait_for(lambda: script(autofocus_filled) == ["anna", "Geheimnis 1"], "the filled-in autofocus form")
+
             # A page that signs in with script is offered to save the password too.
             answer(0)
             call("POST", "url", {"url": f"{origin}/spa"})
             script(SIGN_IN, "dora", "Geheimnis 4")
             wait_for(lambda: script("return document.title;") == "Willkommen", "the script sign-in")
             wait_for(lambda: answer(0)["passwords"] == 2, "the password of the script sign-in")
+
+            # With two sign-ins for the site, a click into the account field that had the focus already offers them.
+            call("POST", "url", {"url": f"{origin}/user/login?redirect_to=%2fanna"})
+            wait_for(lambda: script("return document.activeElement && document.activeElement.id;") == "user_name", "the focused account field")
+            answer(1)
+            field = call("POST", "element", {"using": "css selector", "value": "#user_name"})
+            call("POST", f"element/{list(field.values())[0]}/click", {})
+            wait_for(lambda: script(autofocus_filled) == ["dora", "Geheimnis 4"], "the chosen sign-in")
 
             # A site the user never wants passwords saved for is left alone.
             answer(1)

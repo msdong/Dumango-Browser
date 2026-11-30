@@ -97,6 +97,8 @@ struct ContentSettings {
     HashMap<String, bool> javascript_per_host;
     HashMap<String, bool> cookies_per_host;
     HashMap<String, bool> pop_ups_per_host;
+    // Whether pop-ups that no click of the user opens are blocked where no choice for the host says otherwise.
+    bool block_pop_ups { true };
 
     // Sites, as host:port, the user marked trusted though their connection is not encrypted. Their warning is gone.
     HashMap<String, bool> trusted_insecure_sites;
@@ -450,6 +452,10 @@ public:
     HTTP::DiskCacheSettings disk_cache_settings() const;
 
     GlobalPrivacyControl global_privacy_control() const { return m_global_privacy_control; }
+    bool blocks_pop_ups() const { return m_content_settings.block_pop_ups; }
+    void set_blocks_pop_ups(bool);
+    // Whether pop-ups are blocked for the host, by the user's choice for it or else the setting for all sites.
+    bool blocks_pop_ups_for_host(String const& host) const;
     void set_global_privacy_control(GlobalPrivacyControl);
 
     CrashReportSending crash_report_sending() const { return m_crash_report_sending; }

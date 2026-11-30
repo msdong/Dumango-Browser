@@ -159,6 +159,7 @@ struct ApplicationSettingsObserver final : public SettingsObserver {
     virtual void content_settings_changed() override
     {
         Application::the().apply_permanently_trusted_certificates();
+        Application::the().apply_pop_up_setting();
     }
 
     virtual void languages_changed() override
@@ -3693,7 +3694,8 @@ void Application::initialize_page_options()
             ? *WebView::user_agents.get(*m_web_content_options.user_agent_preset)
             : Web::default_user_agent));
     m_scripting_enabled = m_browser_options.disable_scripting == DisableScripting::No;
-    m_blocks_pop_ups = m_browser_options.allow_popups == AllowPopups::No;
+    // NB: Allowing pop-ups on the command line, as tests do, holds whatever the settings say.
+    m_blocks_pop_ups = m_browser_options.allow_popups == AllowPopups::No && (!m_settings || m_settings->blocks_pop_ups());
     update_website_color_scheme();
 
     create_platform_actions();
@@ -3783,8 +3785,37 @@ void Application::set_scripting_enabled(bool enabled)
 
 void Application::set_blocks_pop_ups(bool blocks)
 {
+    if (m_settings && m_browser_options.allow_popups == AllowPopups::No && m_settings->blocks_pop_ups() != blocks) {
+        // NB: The settings tell their observers, which apply the change.
+        m_settings->set_blocks_pop_ups(blocks);
+        return;
+    }
     m_blocks_pop_ups = blocks;
     send_debug_switch_to_every_view("block-pop-ups"sv, blocks);
+}
+
+void Application::apply_pop_up_setting()
+{
+    if (m_browser_options.allow_popups == AllowPopups::Yes || !m_settings)
+        return;
+    auto blocks = m_settings->blocks_pop_ups();
+    if (blocks == m_blocks_pop_ups)
+        return;
+    m_blocks_pop_ups = blocks;
+    send_debug_switch_to_every_view("block-pop-ups"sv, blocks);
+}
+
+bool Application::blocks_pop_ups_for(URL::URL const& url) const
+{
+    // NB: The choice for the host wins over the setting for all sites, as it does in the renderer.
+    if (!m_settings)
+        return m_blocks_pop_ups;
+    auto host = host_for_settings(url);
+    if (!host.is_empty()) {
+        if (auto allowed = m_settings->content_settings().pop_ups_per_host.get(host); allowed.has_value())
+            return !*allowed;
+    }
+    return m_blocks_pop_ups;
 }
 
 void Application::set_shows_line_box_borders(bool shows)

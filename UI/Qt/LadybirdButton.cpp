@@ -32,8 +32,7 @@ static constexpr int TILE_VERTICAL_MARGIN = 4;
 static constexpr qreal TILE_LEADING_PADDING = 7;
 static constexpr qreal TILE_TRAILING_PADDING = 6;
 static constexpr qreal MARK_CHEVRON_GAP = 3;
-static constexpr QSizeF LOGOMARK_SIZE { 20, 16.7 };
-static constexpr qreal LOGOMARK_STROKE_WIDTH = 1.55;
+static constexpr QSizeF LOGOMARK_SIZE { 18, 18 };
 static constexpr qreal PRIVATE_GLYPH_SIZE = 20;
 static constexpr qreal CHEVRON_SIZE = 10;
 // How deep the tile's fill is under the pointer, and while pressed or while the menu is open. At rest it has none, only
@@ -102,6 +101,35 @@ static void paint_private_glyph(QPainter& painter, QPointF center, QColor const&
     painter.restore();
 }
 
+// The Dumango mark: a "D" in the logo's violet, with the leaf of its mango in orange inside, two flat colors that stay
+// clear at the size of the button. It is drawn in a 16 px box scaled to its size.
+static void paint_dumango_mark(QPainter& painter, QRectF const& rect, QColor const& letter_color, QColor const& leaf_color)
+{
+    QPainterPath letter;
+    letter.moveTo(3, 2.5);
+    letter.lineTo(7.6, 2.5);
+    letter.arcTo(QRectF(2.1, 2.5, 11, 11), 90, -180);
+    letter.lineTo(3, 13.5);
+    letter.closeSubpath();
+
+    QPainterPath leaf;
+    leaf.moveTo(6.4, 10.6);
+    leaf.cubicTo(6.4, 7.4, 8.6, 5.6, 11.4, 5.6);
+    leaf.cubicTo(11.4, 8.8, 9.2, 10.6, 6.4, 10.6);
+    leaf.closeSubpath();
+
+    painter.save();
+    painter.translate(rect.topLeft());
+    painter.scale(rect.width() / 16, rect.height() / 16);
+    painter.setBrush(Qt::NoBrush);
+    painter.setPen(QPen(letter_color, 2.4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    painter.drawPath(letter);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(leaf_color);
+    painter.drawPath(leaf);
+    painter.restore();
+}
+
 LadybirdButton::LadybirdButton(WebView::IsPrivate is_private, QWidget* parent)
     : QToolButton(parent)
     , m_is_private(is_private)
@@ -163,9 +191,9 @@ void LadybirdButton::paintEvent(QPaintEvent*)
     // The button fades back in an inactive window.
     painter.setOpacity(ChromeStyle::window_activity(*this) == ChromeStyle::WindowActivity::Inactive ? 0.55 : 1.0);
 
-    // The tile is a hairline outline, with a neutral fill only under the pointer or while pressed. The mark is in the
-    // color theme's logomark color, and doesn't change with the tile's state. A private window shows its glyph in place
-    // of the logomark.
+    // The tile is a hairline outline, with a neutral fill only under the pointer or while pressed. The mark is the Dumango
+    // "D" in its own two colors, and doesn't change with the tile's state; the chevron takes the color theme's logomark
+    // color. A private window shows its glyph in place of the mark.
     auto is_private = m_is_private == WebView::IsPrivate::Yes;
     auto dark = is_private || Theme::is_dark(*this);
     auto fill_color = dark ? QColor(255, 255, 255) : QColor(0, 0, 0);
@@ -188,7 +216,10 @@ void LadybirdButton::paintEvent(QPaintEvent*)
     } else {
         QRectF logomark_rect { QPointF(), LOGOMARK_SIZE };
         logomark_rect.moveCenter(mark_center);
-        paint_logomark(painter, logomark_rect, mark_color, LOGOMARK_STROKE_WIDTH);
+        // NB: Lighter shades of the same violet and orange keep their contrast on a dark tab strip.
+        auto letter_color = dark ? QColor(0xb496ff) : QColor(0x7a4ce6);
+        auto leaf_color = dark ? QColor(0xffb04a) : QColor(0xf28a1e);
+        paint_dumango_mark(painter, logomark_rect, letter_color, leaf_color);
     }
     auto chevron_center = QPointF(tile_rect.right() - TILE_TRAILING_PADDING - (CHEVRON_SIZE / 2), tile_rect.center().y());
     paint_chevron(painter, chevron_center, mark_color);

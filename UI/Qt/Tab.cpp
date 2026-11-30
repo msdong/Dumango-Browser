@@ -664,8 +664,13 @@ void Tab::initialize(Optional<u64> hub_view_id)
         if (previous_state.page_mute_state != view().page_mute_state())
             emit audio_state_changed(tab_index());
         m_location_edit->set_reader_view_state(view().reader_view_available(), view().is_showing_reader_view());
+        m_location_edit->set_blocked_pop_ups(view().blocked_pop_ups());
     };
     m_location_edit->set_reader_view_state(view().reader_view_available(), view().is_showing_reader_view());
+    m_location_edit->set_blocked_pop_ups(view().blocked_pop_ups());
+    m_location_edit->on_blocked_pop_ups_requested = [this] {
+        show_blocked_pop_ups_menu();
+    };
     m_location_edit->on_reader_view_requested = [this] {
         view().toggle_reader_view();
     };
@@ -1985,6 +1990,32 @@ void Tab::show_screenshot_menu()
     }
     auto& button = m_location_edit->screenshot_button();
     m_screenshot_menu->popup(button.mapToGlobal(QPoint { 0, button.height() }));
+}
+
+// The pop-ups a page opened without the user's input stay blocked. The menu says so, and lets the user allow them for
+// the site from now on, which the next pop-up the page opens then needs no click for.
+void Tab::show_blocked_pop_ups_menu()
+{
+    auto* menu = new QMenu(this->window());
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    menu->setAccessibleName(QStringLiteral("Blockierte Pop-ups"));
+    auto count = view().blocked_pop_ups();
+    auto* heading = menu->addAction(count == 1 ? QStringLiteral("Diese Seite wollte ein Pop-up öffnen.") : QStringLiteral("Diese Seite wollte %1 Pop-ups öffnen.").arg(count));
+    heading->setEnabled(false);
+    menu->addSeparator();
+    auto host = qstring_from_ak_string(view().current_host_for_settings());
+    if (!host.isEmpty()) {
+        auto* allow = menu->addAction(QStringLiteral("Pop-ups für %1 immer erlauben").arg(host));
+        QObject::connect(allow, &QAction::triggered, this, [this] {
+            view().allow_pop_ups_for_current_site();
+        });
+    }
+    auto* manage = menu->addAction(QStringLiteral("Pop-up-Einstellungen verwalten"));
+    QObject::connect(manage, &QAction::triggered, this, [this] {
+        m_window->new_tab_from_url(URL::Parser::basic_parse("about:settings#privacy"sv).release_value(), Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
+    });
+    auto& button = m_location_edit->blocked_pop_ups_button();
+    menu->popup(button.mapToGlobal(QPoint { 0, button.height() }));
 }
 
 void Tab::show_zoom_popover(QAction& zoom_level)

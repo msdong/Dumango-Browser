@@ -40,6 +40,7 @@
 #include <LibWebView/PermissionManager.h>
 #include <LibWebView/PictureInPictureManager.h>
 #include <LibWebView/RecordingNotificationBackend.h>
+#include <LibWebView/ReaderSanitizer.h>
 #include <LibWebView/RequestServerManager.h>
 #include <LibWebView/StorageAreaRegistry.h>
 #include <LibWebView/StorageJar.h>
@@ -748,6 +749,33 @@ bool WebContentPage::take_owed_reply(OwedReply owed)
 
 static bool may_navigate_to_a_local_file(WebContentClient& requesting_client);
 
+// The browser's own pages, such as the settings, open from its UI and from each other. A website cannot open them, which
+// would let it set them up for the user to click through, as the settings are reachable by their address.
+static bool may_web_content_navigate_to_an_about_url(URL::URL const& url, WebContentClient& requesting_client)
+{
+    if (url.serialize_path().is_one_of("blank"sv, "srcdoc"sv))
+        return true;
+    // NB: The browser's own pages run in processes of their own, which no website shares.
+    return requesting_client.hosted_web_ui().has_value();
+}
+
+// A data: URL holds a whole page that the URL does not tell apart from any other, which fake sign-in pages use. A website
+// cannot open one in a tab, as other browsers keep it from doing, but for kinds that only show something: pictures other
+// than SVG, plain text, JSON and PDF. Frames and the address bar open them all.
+static bool may_web_content_open_a_data_url_in_a_tab(URL::URL const& url)
+{
+    auto path = url.serialize_path();
+    auto media_type = path.substring_view(0, path.find_any_of(",;"sv).value_or(path.length())).trim_whitespace();
+    // NB: A data: URL that names no type is plain text.
+    if (media_type.is_empty())
+        return true;
+    if (media_type.starts_with("image/"sv, CaseSensitivity::CaseInsensitive))
+        return !media_type.equals_ignoring_ascii_case("image/svg+xml"sv);
+    return media_type.equals_ignoring_ascii_case("text/plain"sv)
+        || media_type.equals_ignoring_ascii_case("application/json"sv)
+        || media_type.equals_ignoring_ascii_case("application/pdf"sv);
+}
+
 void WebContentPage::did_request_navigation_of_navigable(Web::HTML::CrossProcessId navigable_id, Web::HTML::CrossProcessId source_navigable_id, Web::HTML::CrossProcessId source_document_id, Web::HTML::PreparedNavigationDescriptor navigation)
 {
     if (navigation.url.scheme() == "file"sv && !may_navigate_to_a_local_file(client()))
@@ -774,6 +802,10 @@ void WebContentPage::did_request_navigation_of_navigable(Web::HTML::CrossProcess
     if (!source.has_value())
         return;
     auto& source_document = source->active_document();
+    if (navigation.url.scheme() == "about"sv && !may_web_content_navigate_to_an_about_url(navigation.url, client()))
+        return;
+    if (navigation.url.scheme() == "data"sv && target->is_top_level_traversable() && !client().hosted_web_ui().has_value() && !may_web_content_open_a_data_url_in_a_tab(navigation.url))
+        return;
     auto const& fetch_client = navigation.source_snapshot_params.fetch_client;
     if (!fetch_client.has_value() || fetch_client->id != source_document.relevant_global_object().relevant_settings_object().id()) {
         client().did_misbehave("did_request_navigation_of_navigable"sv, "fetch client is not the source document's environment"sv);
@@ -1068,13 +1100,19 @@ void WebContentPage::did_change_reader_view_availability(Web::HTML::CrossProcess
         view().did_change_reader_view_availability({}, document_state_id, available);
 }
 
+void WebContentPage::did_block_pop_up(Web::HTML::CrossProcessId document_state_id)
+{
+    if (displays_tab())
+        view().did_block_pop_up({}, document_state_id);
+}
+
 void WebContentPage::did_extract_reader_article(Web::HTML::CrossProcessId document_state_id, bool found, String title, Optional<String> byline, Optional<String> site_name, String content_html, u32 word_count)
 {
     if (!displays_tab())
         return;
     Optional<Web::ReaderArticle> article;
     if (found)
-        article = Web::ReaderArticle { .title = move(title), .byline = move(byline), .site_name = move(site_name), .content_html = move(content_html), .word_count = word_count };
+        article = Web::ReaderArticle { .title = move(title), .byline = move(byline), .site_name = move(site_name), .content_html = sanitize_reader_html(content_html), .word_count = word_count };
     view().did_extract_reader_article({}, document_state_id, move(article));
 }
 
@@ -3409,6 +3447,14 @@ void WebContentPage::did_request_navigation_start(Web::HTML::CrossProcessId navi
         async_cancel_navigation_params_creation(navigable_id, navigation_id);
         return;
     }
+    if (start_request.has_value() && url.scheme() == "about"sv && !may_web_content_navigate_to_an_about_url(url, client())) {
+        async_cancel_navigation_params_creation(navigable_id, navigation_id);
+        return;
+    }
+    if (start_request.has_value() && url.scheme() == "data"sv && target_navigable->is_top_level_traversable() && !client().hosted_web_ui().has_value() && !may_web_content_open_a_data_url_in_a_tab(url)) {
+        async_cancel_navigation_params_creation(navigable_id, navigation_id);
+        return;
+    }
     if (start_request.has_value())
         start_request->initiator_origin = initiator_origin.release_value();
 
@@ -4203,8 +4249,11 @@ Messages::WebContentClient::DidRequestNewWebViewResponse WebContentPage::did_req
         //     configured to not show popups
         // NB: The popup blocker runs in the renderer, which a compromised renderer skips, so the UI process checks the
         //     activation of the input it delivered to the page.
-        if (Application::the().blocks_pop_ups() && !has_transient_user_activation())
+        if (Application::the().blocks_pop_ups_for(view().url()) && !has_transient_user_activation()) {
+            if (displays_tab() && view().has_traversable())
+                view().did_block_pop_up({}, view().traversable().session_history().current_entry().document_state->id);
             return { {}, {}, {}, {}, {}, {}, {}, Web::HTML::VisibilityState::Hidden, {} };
+        }
     }
 
     auto root_navigable_id = Application::the().allocate_ui_process_cross_process_id();

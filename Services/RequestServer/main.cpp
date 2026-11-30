@@ -28,6 +28,10 @@
 #include <RequestServer/ResourceSubstitutionMap.h>
 #include <RequestServer/Sandbox.h>
 
+#if !defined(AK_OS_WINDOWS)
+#    include <sys/stat.h>
+#endif
+
 namespace RequestServer {
 
 OwnPtr<ResourceSubstitutionMap> g_resource_substitution_map;
@@ -45,6 +49,10 @@ static void handle_signal(int signal)
 ErrorOr<int> ladybird_main(Main::Arguments arguments)
 {
     AK::set_rich_debug_enabled(true);
+#if !defined(AK_OS_WINDOWS)
+    // NB: The caches this process keeps in the profile are the user's alone.
+    umask(077);
+#endif
 
     Vector<ByteString> certificates;
     ByteString certificate_transparency_log_list;

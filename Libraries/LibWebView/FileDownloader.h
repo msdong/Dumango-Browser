@@ -91,6 +91,9 @@ public:
 
     // What the banking window refuses to download, if anything: every download of it goes through this.
     static Optional<StringView> reason_the_banking_window_refuses_download(URL::URL const&, ByteString const& suggested_filename);
+    // The browser keeps what it writes into the profile to the user, while a downloaded file gets the permissions the
+    // user's own programs give a new file, by the creation mask the browser started with.
+    static void set_user_file_creation_mask(u32);
 
     // Returns 0 for a download that the banking window refuses.
     u64 download_file(IsPrivate, URL::URL const&, LexicalPath, MayReplaceDestination = MayReplaceDestination::No);

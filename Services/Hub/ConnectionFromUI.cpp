@@ -1655,4 +1655,12 @@ void ConnectionFromUI::view_reset_site_permissions(u64 view_id, URL::Origin orig
     }
 }
 
+void ConnectionFromUI::view_allow_pop_ups_for_current_site(u64 view_id)
+{
+    if (auto* view = find_view(view_id)) {
+        view->allow_pop_ups_for_current_site();
+        view->push_state_to_ui();
+    }
+}
+
 }

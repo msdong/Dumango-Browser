@@ -449,6 +449,7 @@ public:
     // goes on; it counts as submitted then.
     void document_will_unload(DOM::Document&);
     void did_focus_login_field(HTML::HTMLInputElement&);
+    void did_click_focused_login_field(HTML::HTMLInputElement&);
     // A sign-in form in a page that finished loading, which the browser fills in by itself if the user saved exactly
     // one sign-in for the page's origin.
     void did_load_login_document(DOM::Document&);
@@ -950,6 +951,8 @@ public:
     virtual void page_did_request_certificate_warning(URL::URL const&, HTML::CrossProcessId) { }
     virtual void page_did_request_https_only_warning(URL::URL const&, HTML::CrossProcessId) { }
     virtual void page_did_change_reader_view_availability(HTML::CrossProcessId, bool) { }
+    // A pop-up the page asked for without the user's input was blocked, for the document of the given state.
+    virtual void page_did_block_pop_up(HTML::CrossProcessId) { }
     virtual void page_did_request_resize_window(Gfx::IntSize, u64) { }
     virtual void page_did_request_reposition_window(Gfx::IntPoint, u64) { }
     virtual void page_did_request_restore_window() { }

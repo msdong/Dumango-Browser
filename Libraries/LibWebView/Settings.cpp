@@ -65,6 +65,7 @@ static constexpr auto FORCE_DARK_PER_HOST_KEY = "forceDarkPerHost"sv;
 static constexpr auto JAVASCRIPT_PER_HOST_KEY = "javascriptPerHost"sv;
 static constexpr auto COOKIES_PER_HOST_KEY = "cookiesPerHost"sv;
 static constexpr auto POP_UPS_PER_HOST_KEY = "popUpsPerHost"sv;
+static constexpr auto BLOCK_POP_UPS_KEY = "blockPopUps"sv;
 static constexpr auto ZOOM_PER_HOST_KEY = "zoomPerHost"sv;
 static constexpr auto ENABLE_FORCE_DARK_KEY = "enableForceDark"sv;
 static constexpr auto TRUSTED_INSECURE_SITES_KEY = "trustedInsecureSites"sv;
@@ -1009,6 +1010,7 @@ JsonValue Settings::serialize_json() const
     serialize_per_host(JAVASCRIPT_PER_HOST_KEY, m_content_settings.javascript_per_host);
     serialize_per_host(COOKIES_PER_HOST_KEY, m_content_settings.cookies_per_host);
     serialize_per_host(POP_UPS_PER_HOST_KEY, m_content_settings.pop_ups_per_host);
+    content_settings.set(BLOCK_POP_UPS_KEY, m_content_settings.block_pop_ups);
     JsonObject trusted_insecure_sites;
     for (auto const& [site, trusted] : m_content_settings.trusted_insecure_sites)
         trusted_insecure_sites.set(site, trusted);
@@ -1522,6 +1524,8 @@ ContentSettings Settings::parse_content_settings(JsonValue const& settings)
     parse_per_host(JAVASCRIPT_PER_HOST_KEY, content_settings.javascript_per_host);
     parse_per_host(COOKIES_PER_HOST_KEY, content_settings.cookies_per_host);
     parse_per_host(POP_UPS_PER_HOST_KEY, content_settings.pop_ups_per_host);
+    if (auto block_pop_ups = settings.as_object().get_bool(BLOCK_POP_UPS_KEY); block_pop_ups.has_value())
+        content_settings.block_pop_ups = *block_pop_ups;
 
     if (auto sites = settings.as_object().get_object(TRUSTED_INSECURE_SITES_KEY); sites.has_value()) {
         sites->for_each_member([&](auto const& site, JsonValue const& value) {
@@ -1923,6 +1927,25 @@ void Settings::set_permission_policy(Web::Permissions::PermissionName name, Perm
 HTTP::DiskCacheSettings Settings::disk_cache_settings() const
 {
     return { .maximum_size = config_variable_as_integer<u64>(ConfigVariableID::MaximumDiskCacheSize) * MiB };
+}
+
+void Settings::set_blocks_pop_ups(bool blocks)
+{
+    if (m_content_settings.block_pop_ups == blocks)
+        return;
+    m_content_settings.block_pop_ups = blocks;
+    persist_settings();
+    for (auto& observer : m_observers)
+        observer.content_settings_changed();
+}
+
+bool Settings::blocks_pop_ups_for_host(String const& host) const
+{
+    if (!host.is_empty()) {
+        if (auto allowed = m_content_settings.pop_ups_per_host.get(host); allowed.has_value())
+            return !*allowed;
+    }
+    return m_content_settings.block_pop_ups;
 }
 
 void Settings::set_global_privacy_control(GlobalPrivacyControl global_privacy_control)

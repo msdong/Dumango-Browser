@@ -45,6 +45,7 @@ set(ABOUT_PAGES
     newtab.html
     phishing.html
     reader.html
+    reader.js
     readinglist.html
     settings.html
     support.html
@@ -64,6 +65,7 @@ set(ABOUT_SETTINGS_RESOURCES
     blocking.js
     browsing-behavior.js
     content.js
+    credentials-segments.js
     dialog-deep-link.js
     feedback.js
     languages.js

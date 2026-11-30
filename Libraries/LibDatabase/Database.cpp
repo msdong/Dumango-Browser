@@ -10,6 +10,7 @@
 #include <AK/Time.h>
 #include <AK/Utf16String.h>
 #include <LibCore/Directory.h>
+#include <LibCore/System.h>
 #include <LibDatabase/Database.h>
 #include <LibDatabase/ResultRow.h>
 
@@ -71,10 +72,15 @@ ErrorOr<NonnullRefPtr<Database>> Database::create_memory_backed(Options options)
 
 ErrorOr<NonnullRefPtr<Database>> Database::create(ByteString const& directory, StringView name, Options options)
 {
-    TRY(Core::Directory::create(directory, Core::Directory::CreateDirectories::Yes));
+    TRY(Core::Directory::create(directory, Core::Directory::CreateDirectories::Yes, 0700));
     LexicalPath database_path { ByteString::formatted("{}/{}.db", directory, name) };
     sqlite3* sql_database { nullptr };
     SQL_TRY(sqlite3_open(database_path.string().characters(), &sql_database));
+#if !defined(AK_OS_WINDOWS)
+    // NB: A database holds the user's history, cookies or sessions, which no one else on the system reads. SQLite gives
+    //     its journal the permissions of the database.
+    (void)Core::System::chmod(database_path.string(), 0600);
+#endif
     return create(sql_database, options, database_path);
 }
 

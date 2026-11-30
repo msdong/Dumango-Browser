@@ -209,6 +209,9 @@ public:
     static FontServiceHost& font_service_host() { return *the().m_font_service_host; }
     JsonValue const& site_compatibility_data() const { return m_site_compatibility_data; }
     bool blocks_pop_ups() const { return m_blocks_pop_ups; }
+    // Whether a pop-up the page at the URL asks for without the user's input is blocked, by the choice for its host.
+    bool blocks_pop_ups_for(URL::URL const&) const;
+    void apply_pop_up_setting();
     ErrorOr<void> reload_site_compatibility_data();
 
     bool claim_cpu_profiler(ProcessType);

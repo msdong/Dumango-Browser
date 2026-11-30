@@ -26,9 +26,17 @@
 #include <LibMain/Main.h>
 #include <LibPlatformFeatures/ProcessFeatures.h>
 
+#if !defined(AK_OS_WINDOWS)
+#    include <sys/stat.h>
+#endif
+
 ErrorOr<int> ladybird_main(Main::Arguments arguments)
 {
     AK::set_rich_debug_enabled(true);
+#if !defined(AK_OS_WINDOWS)
+    // NB: The caches this process keeps in the profile are the user's alone.
+    umask(077);
+#endif
 
     StringView mach_server_name;
     StringView cache_path;

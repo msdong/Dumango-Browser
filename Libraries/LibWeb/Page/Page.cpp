@@ -1974,6 +1974,12 @@ void Page::did_focus_login_field(HTML::HTMLInputElement& input)
     m_client->page_did_focus_login_field(navigable->local_root()->id(), document.origin().serialize(), position, false, is_new_password);
 }
 
+void Page::did_click_focused_login_field(HTML::HTMLInputElement& input)
+{
+    if (input.type_state() == HTML::HTMLInputElement::TypeAttributeState::Password || HTML::is_text_like_login_field(input))
+        did_focus_login_field(input);
+}
+
 void Page::did_load_login_document(DOM::Document& document)
 {
     if (!is_login_document(document) || !document.navigable())

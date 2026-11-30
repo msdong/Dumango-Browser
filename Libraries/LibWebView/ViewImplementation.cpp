@@ -1087,6 +1087,37 @@ void ViewImplementation::did_change_reader_view_availability(Badge<WebContentPag
         on_reader_view_state_change();
 }
 
+u32 ViewImplementation::blocked_pop_ups() const
+{
+    if (m_crash_state.has_value())
+        return 0;
+    auto const& document_state = traversable().session_history().current_entry().document_state;
+    return m_blocked_pop_ups.get(document_state->id).value_or(0);
+}
+
+void ViewImplementation::did_block_pop_up(Badge<WebContentPage>, Web::HTML::CrossProcessId document_state_id)
+{
+    // NB: Only the entries the tab has been to are remembered, so the list is kept short.
+    if (m_blocked_pop_ups.size() >= 64 && !m_blocked_pop_ups.contains(document_state_id))
+        m_blocked_pop_ups.clear();
+    auto& count = m_blocked_pop_ups.ensure(document_state_id, [] { return 0u; });
+    if (count < NumericLimits<u32>::max())
+        ++count;
+    if (on_pop_up_blocked)
+        on_pop_up_blocked();
+}
+
+void ViewImplementation::allow_pop_ups_for_current_site()
+{
+    auto host = current_host_for_settings();
+    if (host.is_empty())
+        return;
+    Application::settings().set_host_permission(HostSetting::PopUps, host, true);
+    // NB: The pop-ups that were blocked stay so. The hint goes, as the page may open the next ones.
+    if (has_traversable())
+        m_blocked_pop_ups.remove(traversable().session_history().current_entry().document_state->id);
+}
+
 void ViewImplementation::toggle_reader_view()
 {
     // Leaving the reader view goes back to the page it shows, which is the entry before it.

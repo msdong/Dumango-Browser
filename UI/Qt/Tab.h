@@ -230,6 +230,7 @@ private:
     void show_zoom_popover(QAction& zoom_level);
     void show_translation_menu();
     void show_screenshot_menu();
+    void show_blocked_pop_ups_menu();
 
     void recreate_location_edit_icons();
     void update_chrome_style();
