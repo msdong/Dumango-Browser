@@ -346,6 +346,32 @@ void Application::did_read_clipboard_text(u64 request_id, Utf16String text)
         (*on_read)(move(text));
 }
 
+// NB: The UI process keeps the history, and with it the favicons of the sites the user visited.
+void Application::favicons_for_hosts(Vector<String> hosts, Function<void(HashMap<String, ByteBuffer>)> on_complete) const
+{
+    auto* ui = ConnectionFromUI::the();
+    if (!ui || hosts.is_empty()) {
+        on_complete({});
+        return;
+    }
+    auto request_id = m_next_ui_request_id++;
+    m_pending_favicon_lookups.set(request_id, move(on_complete));
+    ui->async_app_find_favicons_for_hosts(request_id, move(hosts));
+}
+
+void Application::did_find_favicons_for_hosts(u64 request_id, Vector<String> hosts, Vector<ByteBuffer> favicons)
+{
+    auto on_complete = m_pending_favicon_lookups.take(request_id);
+    if (!on_complete.has_value())
+        return;
+    HashMap<String, ByteBuffer> found;
+    for (size_t i = 0; i < hosts.size() && i < favicons.size(); ++i) {
+        if (!favicons[i].is_empty())
+            found.set(move(hosts[i]), move(favicons[i]));
+    }
+    (*on_complete)(move(found));
+}
+
 void Application::read_clipboard_item(Function<void(Web::Clipboard::SystemClipboardItem)> on_read) const
 {
     auto* ui = ConnectionFromUI::the();

@@ -82,6 +82,7 @@ The features are grouped by area, each area with its own subtle color.
 > - **Protection from tracking through addresses**: Links lose tracking parameters such as utm_*, fbclid or gclid, click redirects of Google, Facebook, YouTube and others are skipped, other sites see only the origin as the referrer, and BroadcastChannel is partitioned per site. The fingerprinting protection also adds noise to audio readbacks and shows pages only common fonts.
 > - **Bars like in Brave**: A home button next to reload, the bookmarks bar with favicons and folders visible by default, compact tabs with "+" right next to them. The start page of the home button can be set under General → Start (new tab or an address of your own), and the button can be hidden. When the protection and filter lists update, a progress bar and a status line per list show what happens. The settings are sorted into the groups Basics, Protection and System. The search engines show their colored logos, shipped with the browser instead of loaded at runtime.
 > - **Menu button with the Dumango mark**: At the top left, the menu button shows a "D" in violet with an orange mango leaf, clear even at small sizes and in lighter shades in the dark theme.
+> - **Favicons in the settings**: The lists of websites (content blocker, passwords, passkeys, website data) show each site's favicon, from the local history, without asking the site.
 
 > [!NOTE]
 > **Reading and bookmarks**

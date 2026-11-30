@@ -1,3 +1,5 @@
+import { showSiteFavicon } from "./site-favicons.js";
+
 const passkeysList = document.querySelector("#passkeys-list");
 const passkeysCount = document.querySelector("#passkeys-count");
 const passkeysProtection = document.querySelector("#passkeys-protection");
@@ -20,6 +22,7 @@ function siteTile(site) {
     let hash = 0;
     for (const character of host) hash = (hash * 31 + character.codePointAt(0)) >>> 0;
     tile.style.setProperty("--tile-hue", String(hash % 360));
+    showSiteFavicon(tile, site);
     return tile;
 }
 

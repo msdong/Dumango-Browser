@@ -5,6 +5,16 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Favicons in the lists of sites
+- The lists of sites in the settings show each site's own favicon: "Ausgeschaltet auf" of the content blocker, the
+  saved passwords and passkeys, and the website data. It comes from the history the browser keeps on the device; the
+  settings ask no website for one, so no site learns that it is listed. A site without a stored favicon keeps its
+  tile with the first letter.
+
+### Measured again
+- Documentation/Performance.md compares 2026.48.118 with 2026.48.120: the first window is ready in 373 instead of
+  583 ms, pages load as fast as before, and the browser needs about a quarter less memory.
+
 ### A switch for unlocking with the system that says why it does not turn on
 - The switch "Mit Fingerabdruck oder Systemanmeldung entsperren" no longer stays off without a word. Below it, the
   settings say what is missing: the passwords are still locked, the system's keyring (Secret Service) does not

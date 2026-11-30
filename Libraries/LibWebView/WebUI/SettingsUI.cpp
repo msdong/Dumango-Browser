@@ -325,6 +325,25 @@ void SettingsUI::register_interfaces()
     register_interface("importPasswordsCsv"sv, [this](auto const& data) {
         import_passwords_csv(data);
     });
+    // The lists of sites show each site's favicon, which the browser looks up in the history it keeps: the settings ask
+    // no website for one.
+    register_interface("loadSiteFavicons"sv, [this](auto const& data) {
+        if (!data.is_array())
+            return;
+        Vector<String> hosts;
+        data.as_array().for_each([&](JsonValue const& value) {
+            if (value.is_string() && !value.as_string().is_empty() && value.as_string().bytes().size() <= 253 && hosts.size() < 300)
+                hosts.append(value.as_string().to_ascii_lowercase());
+        });
+        Application::the().favicons_for_hosts(move(hosts), [self = NonnullRefPtr { *this }](HashMap<String, ByteBuffer> favicons) {
+            JsonObject result;
+            for (auto const& [host, png] : favicons) {
+                if (auto encoded = encode_base64(png); !encoded.is_error())
+                    result.set(host, MUST(String::formatted("data:image/png;base64,{}", encoded.value())));
+            }
+            self->async_send_message("siteFavicons"sv, move(result));
+        });
+    });
     register_interface("exportPasswords"sv, [this](auto const& data) {
         export_passwords(data);
     });

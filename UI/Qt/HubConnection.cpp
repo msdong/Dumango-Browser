@@ -9,6 +9,7 @@
 #include <LibGamepad/SDLGamepadSource.h>
 #include <LibURL/Parser.h>
 #include <LibWebView/CrashReportOutbox.h>
+#include <LibWebView/FaviconStore.h>
 #include <LibWebView/HistoryStore.h>
 #include <LibWebView/MicrophoneAuthorizer.h>
 #include <UI/Qt/Application.h>
@@ -464,6 +465,21 @@ void HubConnection::app_display_download_confirmation_dialog(String download_nam
 void HubConnection::app_read_clipboard_text(u64 request_id, WebView::Application::ClipboardType type)
 {
     async_answer_clipboard_text(request_id, Application::the().clipboard_text(type));
+}
+
+void HubConnection::app_find_favicons_for_hosts(u64 request_id, Vector<String> hosts)
+{
+    // NB: A page of the settings asks for the sites it lists, so a long list is cut short rather than read whole.
+    static constexpr size_t maximum_hosts = 300;
+    if (hosts.size() > maximum_hosts)
+        hosts.shrink(maximum_hosts);
+    Vector<ByteBuffer> favicons;
+    favicons.ensure_capacity(hosts.size());
+    for (auto const& host : hosts) {
+        auto favicon = Application::history_store().favicon_png_for_host(host);
+        favicons.unchecked_append(favicon.has_value() && favicon->size() <= WebView::FaviconStore::MAXIMUM_FAVICON_BYTE_COUNT ? favicon.release_value() : ByteBuffer {});
+    }
+    async_answer_favicons_for_hosts(request_id, move(hosts), move(favicons));
 }
 
 void HubConnection::app_read_clipboard_item(u64 request_id)

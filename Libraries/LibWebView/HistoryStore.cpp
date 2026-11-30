@@ -347,6 +347,25 @@ ErrorOr<NonnullOwnPtr<HistoryStore>> HistoryStore::create(Database::Database& da
         LEFT JOIN Favicons AS f ON f.hash = h.favicon_hash
         WHERE h.url = ?;
     )#"sv));
+    // NB: The host is matched as the address's host or a subdomain of it, so "example.com" finds "www.example.com" too.
+    // NB: The address may name a port after the host, as "http://localhost:8080/" does.
+    statements.favicon_for_host = TRY(database.prepare_statement(R"#(
+        SELECT png_data FROM (
+            SELECT f.png_data AS png_data, h.visit_count AS visit_count,
+                CASE
+                    WHEN LOWER(h.url) LIKE 'https://' || ?1 || '/%' ESCAPE '\' OR LOWER(h.url) LIKE 'http://' || ?1 || '/%' ESCAPE '\'
+                        OR LOWER(h.url) LIKE 'https://' || ?1 || ':%' ESCAPE '\' OR LOWER(h.url) LIKE 'http://' || ?1 || ':%' ESCAPE '\' THEN 0
+                    WHEN LOWER(h.url) LIKE 'https://%.' || ?1 || '/%' ESCAPE '\' OR LOWER(h.url) LIKE 'http://%.' || ?1 || '/%' ESCAPE '\'
+                        OR LOWER(h.url) LIKE 'https://%.' || ?1 || ':%' ESCAPE '\' OR LOWER(h.url) LIKE 'http://%.' || ?1 || ':%' ESCAPE '\' THEN 1
+                    ELSE 2
+                END AS rank
+            FROM History AS h
+            JOIN Favicons AS f ON f.hash = h.favicon_hash
+        )
+        WHERE rank < 2
+        ORDER BY rank, visit_count DESC
+        LIMIT 1;
+    )#"sv));
     statements.search_entries = TRY(database.prepare_statement(R"#(
         SELECT
             h.url,
@@ -662,6 +681,13 @@ void HistoryStore::update_favicon(URL::URL const& url, String const& favicon_has
     m_storage->update_favicon(*normalized_url, favicon_hash);
 }
 
+Optional<ByteBuffer> HistoryStore::favicon_png_for_host(StringView host)
+{
+    if (host.is_empty())
+        return {};
+    return m_storage->favicon_png_for_host(host);
+}
+
 Optional<HistoryEntry> HistoryStore::entry_for_url(URL::URL const& url)
 {
     if (m_is_disabled)
@@ -863,6 +889,27 @@ Optional<HistoryEntry> HistoryStore::TransientStorage::entry_for_url(String cons
         return {};
 
     return *entry;
+}
+
+Optional<ByteBuffer> HistoryStore::TransientStorage::favicon_png_for_host(StringView host)
+{
+    Optional<ByteBuffer> favicon;
+    i64 best_visit_count = -1;
+    for (auto const& entry : m_entries) {
+        if (!entry.value.favicon_png.has_value())
+            continue;
+        auto url = URL::Parser::basic_parse(entry.key);
+        if (!url.has_value())
+            continue;
+        auto entry_host = url->serialized_host().to_byte_string();
+        if (!entry_host.equals_ignoring_ascii_case(host) && !entry_host.ends_with(ByteString::formatted(".{}", host), CaseSensitivity::CaseInsensitive))
+            continue;
+        if (entry.value.visit_count > best_visit_count) {
+            best_visit_count = entry.value.visit_count;
+            favicon = entry.value.favicon_png;
+        }
+    }
+    return favicon;
 }
 
 Vector<HistoryEntry> HistoryStore::TransientStorage::autocomplete_entries(StringView title_query, StringView url_query, size_t limit)
@@ -1105,6 +1152,29 @@ Optional<HistoryEntry> HistoryStore::PersistedStorage::entry_for_url(String cons
         url);
 
     return entry;
+}
+
+Optional<ByteBuffer> HistoryStore::PersistedStorage::favicon_png_for_host(StringView host)
+{
+    // NB: The wildcards of LIKE in a host are taken as they are.
+    StringBuilder escaped;
+    for (auto c : host) {
+        if (c == '%' || c == '_' || c == '\\')
+            escaped.append('\\');
+        escaped.append(to_ascii_lowercase(c));
+    }
+    auto pattern = escaped.to_string_without_validation();
+    Optional<ByteBuffer> favicon;
+    m_database->execute_statement(
+        m_statements.favicon_for_host,
+        [&](auto statement_id) -> ErrorOr<void> {
+            auto png = m_database->result_column<ByteBuffer>(statement_id, 0);
+            if (!png.is_empty())
+                favicon = move(png);
+            return {};
+        },
+        pattern);
+    return favicon;
 }
 
 Vector<HistoryEntry> HistoryStore::PersistedStorage::autocomplete_entries(StringView title_query, StringView url_query, size_t limit)

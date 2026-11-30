@@ -1,3 +1,5 @@
+import { showSiteFavicon } from "./site-favicons.js";
+
 const contentBlockerLists = document.querySelector("#content-blocker-lists");
 const languageLists = document.querySelector("#language-content-blocker-lists");
 const updateLists = document.querySelector("#update-content-blocker-lists");
@@ -126,6 +128,7 @@ function createDisabledSiteRow(site) {
     tile.className = "letter-tile";
     tile.setAttribute("aria-hidden", "true");
     tile.textContent = site.charAt(0).toUpperCase();
+    showSiteFavicon(tile, site);
 
     const name = document.createElement("span");
     name.className = "item-name";

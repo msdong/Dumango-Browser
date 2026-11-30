@@ -197,6 +197,11 @@ void ConnectionFromUI::answer_clipboard_text(u64 request_id, Utf16String text)
     Application::the().did_read_clipboard_text(request_id, move(text));
 }
 
+void ConnectionFromUI::answer_favicons_for_hosts(u64 request_id, Vector<String> hosts, Vector<ByteBuffer> favicons)
+{
+    Application::the().did_find_favicons_for_hosts(request_id, move(hosts), move(favicons));
+}
+
 void ConnectionFromUI::answer_clipboard_item(u64 request_id, Web::Clipboard::SystemClipboardItem item)
 {
     Application::the().did_read_clipboard_item(request_id, move(item));

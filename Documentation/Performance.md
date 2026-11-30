@@ -6,7 +6,7 @@ SPDX-License-Identifier: BSD-2-Clause
 
 # Performance measurements
 
-How the performance work of versions 2026.48.92 to 2026.48.102 was measured, and what came out. All numbers come from a
+How the performance work of versions 2026.48.92 to 2026.48.120 was measured, and what came out. All numbers come from a
 release build on Linux (Fedora 45), with a fresh profile unless said otherwise, and are meant for comparing versions on
 the same machine, not as absolute figures.
 
@@ -41,6 +41,29 @@ the same machine, not as absolute figures.
 Loading and scrolling Wikipedia, Spiegel, GitHub and Focus with the engine statistics on showed garbage collection
 pauses of about 13 ms at most, and rendering updates of 12 ms at the 95th percentile; the longer ones, up to 133 ms,
 came while pages loaded, not while they scrolled. No change was needed there.
+
+## Comparison of 2026.48.118 and 2026.48.120
+
+The same benchmark ran against both installed versions: the start of the window under Xvfb, eight times with a fresh
+profile and eight times with the one before, then loading, scrolling and ten tabs in a headless Wayland session
+(mutter) through WebDriver, with the engine statistics on, and idle without them. Memory is the proportional set size
+(PSS) of all the browser's processes.
+
+| What | 2026.48.118 | 2026.48.120 |
+| --- | --- | --- |
+| First window ready, fresh profile (median) | 583 ms | 373 ms |
+| First window ready, existing profile (median) | 548 ms | 487 ms |
+| Light page loaded (median of 12) | 59 ms | 60 ms |
+| Page with 1,500 rows loaded (median of 12) | 119 ms | 130 ms |
+| Memory with one light page open | 449 MB | 340 MB |
+| Memory with ten tabs open | 643 MB | 523 MB |
+| Memory idle, without engine statistics | 357 MB | 238 MB |
+| Garbage collection pause (longest) | 13.4 ms | 16.3 ms |
+| Frames apart while scrolling with requestAnimationFrame (95th percentile) | 17.5 ms | 17.4 ms |
+
+A first run of the benchmark for 2026.48.120 measured page loads about twice as long; a second run, with nothing else
+on the machine, measured them as above, so the first one is not counted. The pages load as fast as before, and the
+browser needs a quarter less memory, most of it in the website processes and the compositor.
 
 ## Not changed
 

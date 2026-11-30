@@ -82,6 +82,7 @@ Die Funktionen sind nach Bereichen gruppiert, jeder Bereich hat seine eigene dez
 > - **Schutz vor Tracking über Adressen**: Links verlieren Tracking-Parameter wie utm_*, fbclid oder gclid, Klick-Weiterleitungen von Google, Facebook, YouTube und Co. werden übersprungen, fremde Websites sehen als Referrer nur die Herkunft, und BroadcastChannel ist pro Website getrennt. Der Fingerprinting-Schutz verrauscht zusätzlich Audio-Auswertungen und zeigt Seiten nur verbreitete Schriften.
 > - **Leisten wie bei Brave**: Home-Knopf neben Neu laden, Lesezeichenleiste mit Favicons und Ordnern standardmäßig sichtbar, kompakte Tabs mit „+“ direkt daneben. Die Startseite des Haus-Symbols ist unter Allgemein → Start einstellbar (neuer Tab oder eigene Adresse), das Symbol lässt sich ausblenden. Beim Aktualisieren der Schutz- und Filterlisten zeigen ein Fortschrittsbalken und je Liste eine Statuszeile, was geschieht. Die Einstellungen sind in die Gruppen Grundlagen, Schutz und System sortiert. Die Suchmaschinen zeigen ihre farbigen Logos, mitgeliefert statt zur Laufzeit geladen.
 > - **Menüknopf mit Dumango-Zeichen**: Oben links zeigt der Menüknopf ein „D“ in Violett mit orangem Mangoblatt, klar auch in kleiner Größe und mit helleren Tönen im dunklen Design.
+> - **Favicons in den Einstellungen**: Die Listen von Websites (Inhaltsblocker, Passwörter, Passkeys, Website-Daten) zeigen das Favicon jeder Seite, aus dem lokalen Verlauf, ohne die Seite anzufragen.
 
 > [!NOTE]
 > **Lesen und Lesezeichen**

@@ -1,3 +1,5 @@
+import { showSiteFavicon } from "./site-favicons.js";
+
 const passwordsSettings = document.querySelector("#passwords-settings");
 const passwordsDialog = document.querySelector("#passwords-dialog");
 const passwordsProtection = document.querySelector("#passwords-protection");
@@ -53,8 +55,9 @@ function siteName(origin) {
     }
 }
 
-// A tile with the site's first letter, tinted by its name, stands in for a site icon: fetching the icons would tell
-// every saved site that its sign-in is kept here.
+// A tile with the site's first letter, tinted by its name, stands in for a site icon until the favicon the browser
+// stored while visiting the site is found. No icon is fetched, which would tell every saved site that its sign-in is
+// kept here.
 function siteTile(origin) {
     const tile = document.createElement("span");
     tile.className = "site-tile";
@@ -68,6 +71,7 @@ function siteTile(origin) {
     let hash = 0;
     for (const character of host) hash = (hash * 31 + character.codePointAt(0)) >>> 0;
     tile.style.setProperty("--tile-hue", String(hash % 360));
+    showSiteFavicon(tile, origin);
     return tile;
 }
 

@@ -73,6 +73,7 @@ public:
     void launch_external_url(u64 handler_id, URL::URL const&, Function<void(bool)>) const;
     void did_launch_external_url(u64 request_id, bool launched);
     void did_read_clipboard_text(u64 request_id, Utf16String);
+    void did_find_favicons_for_hosts(u64 request_id, Vector<String> hosts, Vector<ByteBuffer> favicons);
     void did_read_clipboard_item(u64 request_id, Web::Clipboard::SystemClipboardItem);
     void did_get_download_path(u64 request_id, Optional<ByteString>);
 
@@ -107,6 +108,7 @@ private:
     virtual void set_clipboard_text(String, ClipboardType) override;
     virtual void insert_clipboard_item(Web::Clipboard::SystemClipboardItem) override;
     virtual void read_clipboard_text(ClipboardType, Function<void(Utf16String)>) const override;
+    virtual void favicons_for_hosts(Vector<String> hosts, Function<void(HashMap<String, ByteBuffer>)> on_complete) const override;
     virtual void read_clipboard_item(Function<void(Web::Clipboard::SystemClipboardItem)>) const override;
     virtual void update_tabs_display() const override;
     virtual void did_clear_history_since(UnixDateTime) const override;
@@ -156,6 +158,7 @@ private:
 
     // What the Hub waits to hear from the UI.
     mutable HashMap<u64, Function<void(Utf16String)>> m_pending_clipboard_text_reads;
+    mutable HashMap<u64, Function<void(HashMap<String, ByteBuffer>)>> m_pending_favicon_lookups;
     mutable HashMap<u64, Function<void(Web::Clipboard::SystemClipboardItem)>> m_pending_clipboard_item_reads;
     mutable HashMap<u64, NonnullRefPtr<Core::Promise<ByteString>>> m_pending_download_paths;
     mutable HashMap<u64, WebView::ExternalURLHandlerCallback> m_pending_external_url_handlers;

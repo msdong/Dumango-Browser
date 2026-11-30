@@ -470,6 +470,9 @@ public:
     virtual Web::Clipboard::SystemClipboardItem clipboard_item() const { return m_clipboard; }
     // The clipboard can be in another process, so reading it does not have to finish right away.
     virtual void read_clipboard_text(ClipboardType, Function<void(Utf16String)>) const;
+    // The favicons the browser keeps for the given hosts, from the history it stored: no request goes out for them. A
+    // host it has none for is left out.
+    virtual void favicons_for_hosts(Vector<String>, Function<void(HashMap<String, ByteBuffer>)> on_complete) const { on_complete({}); }
     virtual void read_clipboard_item(Function<void(Web::Clipboard::SystemClipboardItem)>) const;
     virtual void insert_clipboard_item(Web::Clipboard::SystemClipboardItem item) { m_clipboard = move(item); }
     void insert_clipboard_entry(Web::Clipboard::SystemClipboardRepresentation);

@@ -298,6 +298,23 @@
 
             /* An icon button, filled under the pointer like the toolbar's buttons. */
             dialog .dialog-button,
+            /* A site's own favicon takes the place of its letter tile, on a quiet background. */
+            .has-favicon {
+                background: var(--card-background-color) !important;
+                box-shadow: inset 0 0 0 1px var(--border-color);
+            }
+
+            .has-favicon .site-favicon {
+                width: 16px;
+                height: 16px;
+                object-fit: contain;
+            }
+
+            .site-tile.has-favicon .site-favicon {
+                width: 20px;
+                height: 20px;
+            }
+
             /* The credentials are split into segments, so that each fits on the page without long scrolling. */
             .credentials-segments {
                 position: sticky;

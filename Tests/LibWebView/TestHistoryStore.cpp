@@ -915,3 +915,41 @@ TEST_CASE(history_ranking_signal_migration_preserves_existing_entries)
     EXPECT_EQ(entry->score_updated_at, UnixDateTime::from_seconds_since_epoch(123));
     EXPECT_APPROXIMATE(entry->decayed_visit_score, 8.0);
 }
+
+static void expect_favicons_are_found_by_host(WebView::HistoryStore& store, WebView::FaviconStore& favicon_store)
+{
+    auto add = [&](StringView bytes) {
+        auto hash = favicon_store.add_favicon(MUST(ByteBuffer::copy(bytes.bytes())));
+        VERIFY(hash.has_value());
+        return hash.release_value();
+    };
+    store.record_visit(parse_url("https://www.example.com/a"sv), {}, UnixDateTime::from_seconds_since_epoch(10));
+    store.update_favicon(parse_url("https://www.example.com/a"sv), add("www"sv));
+    store.record_visit(parse_url("http://localhost:8080/"sv), {}, UnixDateTime::from_seconds_since_epoch(20));
+    store.update_favicon(parse_url("http://localhost:8080/"sv), add("local"sv));
+    store.record_visit(parse_url("https://notexample.com/"sv), {}, UnixDateTime::from_seconds_since_epoch(30));
+    store.update_favicon(parse_url("https://notexample.com/"sv), add("other"sv));
+
+    // A subdomain stands in for its site, a port does not matter, and a host that only ends the same is another site.
+    auto example = store.favicon_png_for_host("example.com"sv);
+    EXPECT(example.has_value() && example->bytes() == "www"sv.bytes());
+    auto local = store.favicon_png_for_host("localhost"sv);
+    EXPECT(local.has_value() && local->bytes() == "local"sv.bytes());
+    EXPECT(!store.favicon_png_for_host("unknown.example"sv).has_value());
+    EXPECT(!store.favicon_png_for_host("%"sv).has_value());
+}
+
+TEST_CASE(history_finds_favicons_by_host)
+{
+    auto favicon_store = WebView::FaviconStore::create();
+    auto store = WebView::HistoryStore::create(*favicon_store);
+    expect_favicons_are_found_by_host(*store, *favicon_store);
+}
+
+TEST_CASE(persisted_history_finds_favicons_by_host)
+{
+    auto database = TRY_OR_FAIL(Database::Database::create_memory_backed());
+    auto store = create_persisted_store(*database);
+    auto favicon_store = TRY_OR_FAIL(WebView::FaviconStore::create(*database));
+    expect_favicons_are_found_by_host(*store, *favicon_store);
+}

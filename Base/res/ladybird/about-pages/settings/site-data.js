@@ -1,3 +1,5 @@
+import { showSiteFavicon } from "./site-favicons.js";
+
 import { getByteFormatter } from "../../utils.js";
 import { registerDialogDeepLink } from "./dialog-deep-link.js";
 
@@ -95,6 +97,7 @@ function renderSiteData() {
         tile.className = "site-data-tile";
         tile.setAttribute("aria-hidden", "true");
         tile.textContent = site.site.replace(/^www\./, "").charAt(0);
+        showSiteFavicon(tile, site.site);
 
         const label = document.createElement("div");
         label.className = "dialog-list-item-label";

@@ -158,6 +158,7 @@ private:
     virtual void cancel_unresumable_downloads() override;
     virtual void active_view_changed(Optional<u64> view_id) override;
     virtual void answer_clipboard_text(u64 request_id, Utf16String text) override;
+    virtual void answer_favicons_for_hosts(u64 request_id, Vector<String> hosts, Vector<ByteBuffer> favicons) override;
     virtual void answer_clipboard_item(u64 request_id, Web::Clipboard::SystemClipboardItem item) override;
     virtual void answer_download_path(u64 request_id, Optional<ByteString> path) override;
     virtual void update_settings(u64 change_id, ByteString changes_json) override;
