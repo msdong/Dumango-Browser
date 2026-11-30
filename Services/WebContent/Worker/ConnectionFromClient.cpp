@@ -40,6 +40,8 @@
 #include <LibWeb/Fetch/Infrastructure/HTTP/Bodies.h>
 #include <LibWeb/Fetch/Request.h>
 #include <LibWeb/Fetch/Response.h>
+#include <LibWeb/Push/PushEvent.h>
+#include <LibWeb/ServiceWorker/ServiceWorkerGlobalScope.h>
 #include <LibWeb/ServiceWorker/EventNames.h>
 #include <LibWeb/ServiceWorker/ExtendableEvent.h>
 #include <LibWeb/ServiceWorker/FetchEvent.h>
@@ -375,16 +377,25 @@ void ConnectionFromClient::start_worker(URL::URL url, Web::HTML::WorkerType type
             connection->run_transform_init(entry.key, move(entry.value));
         auto pending_events = move(connection->m_pending_service_worker_events);
         for (auto& event : pending_events)
-            connection->dispatch_service_worker_event(move(event.type), move(event.on_done));
+            connection->dispatch_service_worker_event(move(event.type), move(event.on_done), move(event.push_message));
         auto pending_fetches = move(connection->m_pending_service_worker_fetches);
         for (auto& fetch : pending_fetches)
             connection->dispatch_service_worker_fetch(move(fetch.request), move(fetch.on_done));
     }));
 
     m_worker_host->run(page(), move(implicit_port), outside_settings, credentials, is_shared, move(origin), move(environment_id), has_process_to_itself);
+
+    // A service worker shows its notifications through the client that runs it.
+    if (m_worker_host->is_service_worker() && m_dedicated_worker_thread_link) {
+        if (auto global_scope = m_worker_host->global_scope()) {
+            static_cast<Web::ServiceWorker::ServiceWorkerGlobalScope&>(*global_scope).set_show_notification_handler([link = m_dedicated_worker_thread_link](Web::ServiceWorker::ServiceWorkerNotificationRequest request) {
+                link->report_notification_to_owner(move(request));
+            });
+        }
+    }
 }
 
-void ConnectionFromClient::dispatch_service_worker_event(Utf16FlyString type, Function<void(bool succeeded)> on_done)
+void ConnectionFromClient::dispatch_service_worker_event(Utf16FlyString type, Function<void(bool succeeded)> on_done, Optional<Web::ServiceWorker::ServiceWorkerPushMessage> push_message)
 {
     // NB: The event can come before the worker is told to start, and is fired once its script has run.
     if (m_worker_host && !m_worker_host->is_service_worker()) {
@@ -392,7 +403,7 @@ void ConnectionFromClient::dispatch_service_worker_event(Utf16FlyString type, Fu
         return;
     }
     if (!m_worker_host || !m_worker_host->script_has_run()) {
-        m_pending_service_worker_events.append({ move(type), move(on_done) });
+        m_pending_service_worker_events.append({ move(type), move(on_done), move(push_message) });
         return;
     }
     auto global_scope = m_worker_host->global_scope();
@@ -404,7 +415,11 @@ void ConnectionFromClient::dispatch_service_worker_event(Utf16FlyString type, Fu
     // https://w3c.github.io/ServiceWorker/#install (step 11) and https://w3c.github.io/ServiceWorker/#activate (step 10)
     auto& realm = Web::HTML::relevant_realm(*global_scope);
     Web::HTML::TemporaryExecutionContext context(realm, Web::HTML::TemporaryExecutionContext::CallbacksEnabled::Yes);
-    auto event = Web::ServiceWorker::ExtendableEvent::create(type, {}, Web::HighResolutionTime::current_high_resolution_time(realm.global_object()));
+    // https://w3c.github.io/push-api/#receiving-a-push-message (step 6): fire a push event with the message's data.
+    auto time_stamp = Web::HighResolutionTime::current_high_resolution_time(realm.global_object());
+    GC::Ref<Web::ServiceWorker::ExtendableEvent> event = push_message.has_value()
+        ? GC::Ref<Web::ServiceWorker::ExtendableEvent> { Web::Push::PushEvent::create_for_message(move(push_message->data), time_stamp) }
+        : Web::ServiceWorker::ExtendableEvent::create(type, {}, time_stamp);
     event->set_is_trusted(true);
     global_scope->dispatch_event(event);
     // NB: The callback goes back to the owner's thread and holds nothing of this heap.

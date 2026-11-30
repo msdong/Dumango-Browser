@@ -5,12 +5,16 @@
  */
 
 #include <LibGC/Heap.h>
+#include <LibURL/Parser.h>
 #include <LibWeb/CookieStore/CookieStore.h>
 #include <LibWeb/Page/Page.h>
 #include <LibWeb/WebIDL/Promise.h>
 #include <LibWeb/HTML/Scripting/Environments.h>
 #include <LibWeb/ServiceWorker/Clients.h>
 #include <LibWeb/ServiceWorker/EventNames.h>
+#include <LibWeb/ServiceWorker/Registration.h>
+#include <LibWeb/ServiceWorker/ServiceWorkerRegistration.h>
+#include <LibWeb/StorageAPI/StorageKey.h>
 #include <LibWeb/ServiceWorker/ServiceWorkerGlobalScope.h>
 
 namespace Web::ServiceWorker {
@@ -29,6 +33,7 @@ void ServiceWorkerGlobalScope::visit_edges(Cell::Visitor& visitor)
     Base::visit_edges(visitor);
 
     visitor.visit(m_cookie_store);
+    visitor.visit(m_registration);
     visitor.visit(m_clients);
 }
 
@@ -54,6 +59,40 @@ void ServiceWorkerGlobalScope::set_onactivate(GC::Ptr<WebIDL::CallbackType> valu
 GC::Ptr<WebIDL::CallbackType> ServiceWorkerGlobalScope::onactivate()
 {
     return event_handler_attribute(EventNames::activate);
+}
+
+// https://w3c.github.io/push-api/#dom-serviceworkerglobalscope-onpush
+void ServiceWorkerGlobalScope::set_onpush(GC::Ptr<WebIDL::CallbackType> value)
+{
+    set_event_handler_attribute(EventNames::push, value);
+}
+
+GC::Ptr<WebIDL::CallbackType> ServiceWorkerGlobalScope::onpush()
+{
+    return event_handler_attribute(EventNames::push);
+}
+
+// https://w3c.github.io/ServiceWorker/#dom-serviceworkerglobalscope-registration
+GC::Ref<ServiceWorkerRegistration> ServiceWorkerGlobalScope::registration()
+{
+    if (!m_registration) {
+        auto& settings = HTML::relevant_settings_object(*this);
+        auto storage_key = StorageAPI::obtain_a_storage_key(settings);
+        // NB: A service worker has no name of its own; it was started with the scope of its registration as one.
+        auto scope = m_registration_scope.has_value() ? *m_registration_scope : URL::Parser::basic_parse(name().to_utf8()).value_or(settings.creation_url);
+        // NB: This agent has no registration of its own; one that holds the scope stands for the worker's.
+        auto& registration = Registration::set(storage_key.value_or(StorageAPI::StorageKey { .origin = settings.origin() }), scope, Bindings::ServiceWorkerUpdateViaCache::Imports);
+        m_registration = ServiceWorkerRegistration::create(registration);
+    }
+    return *m_registration;
+}
+
+bool ServiceWorkerGlobalScope::show_notification(ServiceWorkerNotificationRequest request)
+{
+    if (!m_show_notification_handler)
+        return false;
+    m_show_notification_handler(move(request));
+    return true;
 }
 
 // https://w3c.github.io/ServiceWorker/#dom-serviceworkerglobalscope-onfetch

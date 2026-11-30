@@ -41,7 +41,8 @@ public:
     void report_death_to_owner();
 
     virtual void terminate() override;
-    virtual void dispatch_service_worker_event(Utf16FlyString type, Function<void(bool succeeded)> on_done) override;
+    virtual void dispatch_service_worker_event(Utf16FlyString type, Function<void(bool succeeded)> on_done, Optional<Web::ServiceWorker::ServiceWorkerPushMessage> push_message = {}) override;
+    void report_notification_to_owner(Web::ServiceWorker::ServiceWorkerNotificationRequest);
     virtual void dispatch_service_worker_fetch(Web::ServiceWorker::ServiceWorkerFetchRequest, Function<void(Web::ServiceWorker::ServiceWorkerFetchOutcome)> on_done) override;
 
     virtual void rtc_transform_init(u64 transform_id, Web::HTML::SerializedTransferRecord options_record) override;

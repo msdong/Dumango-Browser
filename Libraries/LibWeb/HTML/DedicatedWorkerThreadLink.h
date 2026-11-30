@@ -21,7 +21,8 @@ public:
 
     virtual void terminate() = 0;
     // Fires a lifecycle event of a service worker; on_done runs on the owner's thread.
-    virtual void dispatch_service_worker_event(Utf16FlyString type, Function<void(bool succeeded)> on_done) = 0;
+    // A push message makes the event a push event, which carries its data.
+    virtual void dispatch_service_worker_event(Utf16FlyString type, Function<void(bool succeeded)> on_done, Optional<ServiceWorker::ServiceWorkerPushMessage> push_message = {}) = 0;
     // Fires a fetch event at a service worker; on_done runs on the owner's thread.
     virtual void dispatch_service_worker_fetch(ServiceWorker::ServiceWorkerFetchRequest, Function<void(ServiceWorker::ServiceWorkerFetchOutcome)> on_done) = 0;
 

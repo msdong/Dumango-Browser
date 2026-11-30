@@ -49,6 +49,21 @@ self.addEventListener("message", async event => {
         client.postMessage({ echo: event.data, url: client.url, type: client.type, found: found && found.id === client.id });
     await self.clients.claim();
 });
+// A push message is told to every client, with whether the worker could show its notification.
+self.addEventListener("push", event => {
+    event.waitUntil((async () => {
+        let shown;
+        try {
+            await self.registration.showNotification("Push", { body: event.data ? event.data.text() : "" });
+            shown = true;
+        } catch (error) {
+            shown = error.name;
+        }
+        const clients = await self.clients.matchAll({ type: "window" });
+        for (const client of clients)
+            client.postMessage({ push: event.data ? event.data.text() : null, json: event.data ? event.data.json() : null, scope: self.registration.scope, shown });
+    })());
+});
 """
 FAILING_WORKER = b"""
 self.addEventListener("install", event => {
@@ -156,7 +171,7 @@ def run_test(webdriver_binary):
         config.mkdir()
         (config / "Settings.json").write_text(json.dumps({"firstRunComplete": True}))
         process, port = helpers["launch_webdriver"](
-            webdriver_binary, "--headless", "--expose-experimental-interfaces", "--profile-path", directory
+            webdriver_binary, "--headless", "--expose-experimental-interfaces", "--expose-internals-object", "--profile-path", directory
         )
         session = None
         try:
@@ -260,6 +275,23 @@ def run_test(webdriver_binary):
             assert call("POST", "execute/async", {"script": NOTIFY, "args": []}) == {"shown": True, "list": 0}
             push = call("POST", "execute/async", {"script": PUSH, "args": []})
             assert push == {**expected, "state": "granted", "subscribed": "AbortError"}, push
+
+            # A push message reaches the worker as a push event with its data, and the worker shows a notification.
+            DELIVER = """
+                const done = arguments[arguments.length - 1];
+                navigator.serviceWorker.addEventListener("message", event => {
+                    if ("push" in event.data)
+                        done(event.data);
+                });
+                internals.deliverPushMessageForTesting(location.origin + "/good/", JSON.stringify({ text: "Hallo Push" }));
+            """
+            delivered = call("POST", "execute/async", {"script": DELIVER, "args": []})
+            assert delivered == {
+                "push": '{"text":"Hallo Push"}',
+                "json": {"text": "Hallo Push"},
+                "scope": f"{origin}/good/",
+                "shown": True,
+            }, delivered
 
             call("POST", "url", {"url": f"{origin}/bad/"})
             failed = register("/bad/worker.js", "/bad/")

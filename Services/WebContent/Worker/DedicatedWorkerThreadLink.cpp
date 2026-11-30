@@ -82,12 +82,20 @@ void DedicatedWorkerThreadLink::terminate()
     });
 }
 
-void DedicatedWorkerThreadLink::dispatch_service_worker_event(Utf16FlyString type, Function<void(bool succeeded)> on_done)
+void DedicatedWorkerThreadLink::dispatch_service_worker_event(Utf16FlyString type, Function<void(bool succeeded)> on_done, Optional<Web::ServiceWorker::ServiceWorkerPushMessage> push_message)
 {
-    post_to_worker([link = NonnullRefPtr { *this }, type = move(type), on_done = move(on_done)](ConnectionFromClient& connection) mutable {
+    post_to_worker([link = NonnullRefPtr { *this }, type = move(type), on_done = move(on_done), push_message = move(push_message)](ConnectionFromClient& connection) mutable {
         connection.dispatch_service_worker_event(move(type), [link, on_done = move(on_done)](bool succeeded) mutable {
             link->post_to_owner([on_done = move(on_done), succeeded] mutable { on_done(succeeded); });
-        });
+        },
+            move(push_message));
+    });
+}
+
+void DedicatedWorkerThreadLink::report_notification_to_owner(Web::ServiceWorker::ServiceWorkerNotificationRequest request)
+{
+    post_to_owner([owner_token = m_owner_token, request = move(request)] mutable {
+        Web::HTML::WorkerAgentParent::did_request_service_worker_notification(owner_token, move(request));
     });
 }
 

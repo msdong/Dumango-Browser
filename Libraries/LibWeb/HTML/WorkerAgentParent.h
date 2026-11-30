@@ -33,12 +33,14 @@ public:
     static WEB_API void did_report_content_security_policy_violation(WorkerAgentOwnerToken, u64 policy_index, String effective_directive, URL::URL resource);
     static WEB_API void did_close_worker(WorkerAgentOwnerToken);
     static WEB_API void did_worker_agent_die(WorkerAgentOwnerToken);
+    // Shows a notification of the service worker this parent runs, as its client shows one of its own.
+    static WEB_API void did_request_service_worker_notification(WorkerAgentOwnerToken, ServiceWorker::ServiceWorkerNotificationRequest);
     static WEB_API void did_write_rtc_transform_encoded_audio_frame(WorkerAgentOwnerToken, u64 transform_id, ByteBuffer payload, u32 ssrc, u8 payload_type, u32 rtp_timestamp, u16 sequence_number);
 
     void terminate();
 
     // A service worker's lifecycle events, and what happens when it fails to start or dies.
-    void dispatch_service_worker_event(Utf16FlyString type, Function<void(bool succeeded)> on_done);
+    void dispatch_service_worker_event(Utf16FlyString type, Function<void(bool succeeded)> on_done, Optional<ServiceWorker::ServiceWorkerPushMessage> push_message = {});
     void set_on_failure(Function<void()> on_failure) { m_on_failure = move(on_failure); }
     bool is_running() const { return m_dedicated_worker_thread_link; }
     void dispatch_service_worker_fetch(ServiceWorker::ServiceWorkerFetchRequest, Function<void(ServiceWorker::ServiceWorkerFetchOutcome)> on_done);

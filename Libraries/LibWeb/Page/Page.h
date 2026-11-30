@@ -501,6 +501,9 @@ public:
     using PushSubscriptionCallback = GC::Ref<GC::Function<void(PushSubscriptionResult)>>;
     void request_push_subscription(HTML::CrossProcessId document_id, PushSubscriptionAction, URL::URL const& scope, ByteBuffer application_server_key, PushSubscriptionCallback);
     void push_subscription_result(u64 request_id, PushSubscriptionResult);
+    // https://w3c.github.io/push-api/#receiving-a-push-message: fires a push event at the active worker of the
+    // registration with the scope, which the document of the page runs as its client.
+    void deliver_push_message(HTML::CrossProcessId document_id, URL::URL const& scope, Optional<ByteBuffer> data);
 
     // https://w3c.github.io/geolocation/#dfn-emulated-position-data
     // NB: The top-level traversable's, which the UI process tells every page representing it.

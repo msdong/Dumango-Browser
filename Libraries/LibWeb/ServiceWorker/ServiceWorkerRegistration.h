@@ -60,6 +60,7 @@ public:
 
 private:
     virtual void visit_edges(JS::Cell::Visitor&) override;
+    GC::Ref<WebIDL::Promise> show_notification_from_service_worker(JS::VM&, ServiceWorkerGlobalScope&, Utf16String const& title, Optional<JS::Value>& options);
 
     NonnullRefPtr<Registration const> m_registration;
     GC::Ptr<ServiceWorker> m_installing;

@@ -8,6 +8,8 @@
 #include <AK/Diagnostics.h>
 #include <AK/HashMap.h>
 #include <LibGC/Heap.h>
+#include <LibJS/Runtime/AbstractOperations.h>
+#include <LibJS/Runtime/PrimitiveString.h>
 #include <LibWeb/Bindings/PrincipalHostDefined.h>
 #include <LibWeb/Bindings/WrapperWorld.h>
 #include <LibWeb/ContentSecurityPolicy/BlockingAlgorithms.h>
@@ -22,6 +24,7 @@
 #include <LibWeb/HTML/PolicyContainers.h>
 #include <LibWeb/HTML/Scripting/Environments.h>
 #include <LibWeb/HTML/Scripting/ExceptionReporter.h>
+#include <LibWeb/HTML/Scripting/TemporaryExecutionContext.h>
 #include <LibWeb/HTML/Window.h>
 #include <LibWeb/HTML/Worker.h>
 #include <LibWeb/HTML/WorkerAgentParent.h>
@@ -198,6 +201,43 @@ void WorkerAgentParent::did_close_worker(WorkerAgentOwnerToken owner_token)
     parent->value->forget_agent();
 }
 
+void WorkerAgentParent::did_request_service_worker_notification(WorkerAgentOwnerToken owner_token, ServiceWorker::ServiceWorkerNotificationRequest request)
+{
+    auto parent = worker_agent_parents().find(owner_token);
+    if (parent == worker_agent_parents().end())
+        return;
+    // NB: The client's window shows the notification as one of its own, which checks the permission of its origin, as
+    //     the browser does again; a worker started by another kind of client has none to show it.
+    auto& global = parent->value->m_outside_settings->global_object();
+    auto* window = window_from_global_object(global);
+    if (!window)
+        return;
+    auto& realm = parent->value->m_outside_settings->realm();
+    auto& vm = realm.vm();
+    TemporaryExecutionContext context { realm, TemporaryExecutionContext::CallbacksEnabled::Yes };
+    auto constructor = global.get(JS::PropertyKey { "Notification"_utf16_fly_string });
+    if (constructor.is_error() || !constructor.value().is_function())
+        return;
+    auto options = JS::Object::create(realm, realm.intrinsics().object_prototype());
+    auto set = [&](StringView name, JS::Value value) {
+        MUST(options->create_data_property_or_throw(JS::PropertyKey { Utf16FlyString::from_utf8_without_validation(name.bytes()) }, value));
+    };
+    set("body"sv, JS::PrimitiveString::create(vm, move(request.body)));
+    if (!request.tag.is_empty())
+        set("tag"sv, JS::PrimitiveString::create(vm, move(request.tag)));
+    if (!request.lang.is_empty())
+        set("lang"sv, JS::PrimitiveString::create(vm, move(request.lang)));
+    if (request.dir == u"ltr"sv || request.dir == u"rtl"sv)
+        set("dir"sv, JS::PrimitiveString::create(vm, move(request.dir)));
+    if (request.icon.has_value())
+        set("icon"sv, JS::PrimitiveString::create(vm, Utf16String::from_utf8(request.icon->serialize())));
+    set("silent"sv, JS::Value(request.silent));
+    set("requireInteraction"sv, JS::Value(request.require_interaction));
+    set("renotify"sv, JS::Value(request.renotify && !request.tag.is_empty()));
+    auto& notification_constructor = const_cast<JS::FunctionObject&>(constructor.value().as_function());
+    (void)JS::construct(vm, notification_constructor, JS::PrimitiveString::create(vm, move(request.title)), options);
+}
+
 void WorkerAgentParent::did_worker_agent_die(WorkerAgentOwnerToken owner_token)
 {
     auto parent = worker_agent_parents().find(owner_token);
@@ -233,7 +273,7 @@ void WorkerAgentParent::forget_agent()
     m_outside_settings->remove_owned_worker_agent(*this);
 }
 
-void WorkerAgentParent::dispatch_service_worker_event(Utf16FlyString type, Function<void(bool succeeded)> on_done)
+void WorkerAgentParent::dispatch_service_worker_event(Utf16FlyString type, Function<void(bool succeeded)> on_done, Optional<ServiceWorker::ServiceWorkerPushMessage> push_message)
 {
     if (!m_dedicated_worker_thread_link) {
         on_done(false);
@@ -247,7 +287,8 @@ void WorkerAgentParent::dispatch_service_worker_event(Utf16FlyString type, Funct
             return;
         if (auto on_done = parent->m_pending_service_worker_events.take(id); on_done.has_value())
             (*on_done)(succeeded);
-    });
+    },
+        move(push_message));
 }
 
 void WorkerAgentParent::dispatch_service_worker_fetch(ServiceWorker::ServiceWorkerFetchRequest request, Function<void(ServiceWorker::ServiceWorkerFetchOutcome)> on_done)

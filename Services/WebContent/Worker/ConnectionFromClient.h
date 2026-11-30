@@ -73,7 +73,7 @@ public:
 
     // Fires a lifecycle event of a service worker, such as install or activate, once its script has run, and reports
     // whether every promise the worker waited for was fulfilled.
-    void dispatch_service_worker_event(Utf16FlyString type, Function<void(bool succeeded)> on_done);
+    void dispatch_service_worker_event(Utf16FlyString type, Function<void(bool succeeded)> on_done, Optional<Web::ServiceWorker::ServiceWorkerPushMessage> push_message = {});
     // Fires a fetch event at the service worker of this thread, once its script has run.
     void dispatch_service_worker_fetch(Web::ServiceWorker::ServiceWorkerFetchRequest, Function<void(Web::ServiceWorker::ServiceWorkerFetchOutcome)> on_done);
 
@@ -116,6 +116,7 @@ private:
     struct PendingServiceWorkerEvent {
         Utf16FlyString type;
         Function<void(bool)> on_done;
+        Optional<Web::ServiceWorker::ServiceWorkerPushMessage> push_message;
     };
     Vector<PendingServiceWorkerEvent> m_pending_service_worker_events;
     struct PendingServiceWorkerFetch {

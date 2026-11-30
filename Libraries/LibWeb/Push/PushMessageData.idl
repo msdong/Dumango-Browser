@@ -1,0 +1,9 @@
+// https://w3c.github.io/push-api/#pushmessagedata-interface
+[Exposed=ServiceWorker, SecureContext]
+interface PushMessageData {
+    ArrayBuffer arrayBuffer();
+    Blob blob();
+    Uint8Array bytes();
+    any json();
+    USVString text();
+};

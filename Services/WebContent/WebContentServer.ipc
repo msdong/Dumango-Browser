@@ -284,6 +284,7 @@ endpoint WebContentServer routed by Web::PageId page_id
     geolocation_position_response(Web::PageId page_id, u64 request_id, WebView::GeolocationPositionData position, Optional<u16> error_code) =|
     permission_request_completed(Web::PageId page_id, u64 request_id, Web::Permissions::EffectiveState state) =|
     notification_shown(Web::PageId page_id, u64 notification_id) =|
+    deliver_push_message(Web::PageId page_id, Web::HTML::CrossProcessId document_id, URL::URL scope, Optional<ByteBuffer> data) =|
     push_subscription_result(Web::PageId page_id, u64 request_id, String error, Optional<URL::URL> endpoint, ByteBuffer public_key, ByteBuffer auth_secret, ByteBuffer application_server_key) =|
     notification_show_failed(Web::PageId page_id, u64 notification_id) =|
     notification_clicked(Web::PageId page_id, u64 notification_id) =|

@@ -2,7 +2,7 @@
 [Global=(Worker,ServiceWorker), Exposed=ServiceWorker, SecureContext]
 interface ServiceWorkerGlobalScope : WorkerGlobalScope {
     [SameObject] readonly attribute Clients clients;
-    [FIXME, SameObject] readonly attribute ServiceWorkerRegistration registration;
+    [SameObject] readonly attribute ServiceWorkerRegistration registration;
     [FIXME, SameObject] readonly attribute ServiceWorker serviceWorker;
 
     [NewObject] Promise<undefined> skipWaiting();
@@ -10,6 +10,9 @@ interface ServiceWorkerGlobalScope : WorkerGlobalScope {
     attribute EventHandler oninstall;
     attribute EventHandler onactivate;
     attribute EventHandler onfetch;
+
+    // https://w3c.github.io/push-api/#extensions-to-the-serviceworkerglobalscope-interface
+    attribute EventHandler onpush;
 
     attribute EventHandler onmessage;
     attribute EventHandler onmessageerror;

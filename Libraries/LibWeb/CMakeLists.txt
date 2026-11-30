@@ -724,6 +724,7 @@ set(SOURCES
     Selection/Selection.cpp
     Selection/CaretNavigation.cpp
     Selection/SelectionModifier.cpp
+    Push/PushEvent.cpp
     Push/PushManager.cpp
     Push/PushSubscription.cpp
     ServiceWorker/Cache.cpp

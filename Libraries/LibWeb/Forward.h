@@ -964,7 +964,9 @@ class PerformanceNavigationTiming;
 
 namespace Web::Push {
 
+class PushEvent;
 class PushManager;
+class PushMessageData;
 class PushSubscription;
 class PushSubscriptionOptions;
 

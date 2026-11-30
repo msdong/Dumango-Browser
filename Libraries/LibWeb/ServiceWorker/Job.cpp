@@ -751,6 +751,16 @@ bool run_service_worker(ServiceWorkerRecord& worker, HTML::EnvironmentSettingsOb
 
     HTML::WorkerOptions options;
     options.type = worker.worker_type;
+    // NB: A service worker has no name; it is started with the scope of its registration as one, which its global's
+    //     registration attribute stands for in the worker's agent.
+    if (auto storage_key = StorageAPI::obtain_a_storage_key(client); storage_key.has_value()) {
+        for (auto* registration : Registration::for_storage_key(*storage_key)) {
+            if (registration->active_worker() == &worker || registration->waiting_worker() == &worker || registration->installing_worker() == &worker) {
+                options.name = Utf16String::from_utf8(registration->scope_url().serialize());
+                break;
+            }
+        }
+    }
     auto outside_port = HTML::MessagePort::create(realm);
     auto worker_object = client.get_service_worker_object(&worker);
     // NB: What the worker posts to its client arrives at the client's ServiceWorkerContainer.

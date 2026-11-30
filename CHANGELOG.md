@@ -17,8 +17,13 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - The UI process answers only for a document it hosts and only about a scope of the document's own origin, so a
   renderer cannot read or change another website's subscription. At most 100 subscriptions. Browsers run by tests or
   WebDriver never contact the push service.
-- Showing the messages through the website's service worker (the `push` event) follows in the next step, together
-  with service workers that run without an open page; until then received messages are acknowledged and dropped.
+- A push message reaches the website's service worker as a `push` event with its data (`PushEvent`,
+  `PushMessageData` with `text()`, `json()`, `arrayBuffer()`, `bytes()` and `blob()`), through a page of the website
+  that is open in a tab or app window. In the service worker, `self.registration` is available and
+  `registration.showNotification()` shows the notification through that page, with the website's notification
+  permission checked again by the page and by the browser.
+- Messages for a website without an open page are dropped for now; a hidden host that runs the service worker for
+  them follows.
 
 ### Notifications from a service worker's registration
 - Pages can show notifications through their service worker's registration, `registration.showNotification()`, as

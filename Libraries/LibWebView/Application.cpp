@@ -781,6 +781,9 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
     }
     // NB: A browser run by tests or automation never reaches the push service, which would subscribe for real.
     m_push_service = PushService::create(profile().paths().data, use_system_keystore, is_automated ? PushService::MayReachService::No : PushService::MayReachService::Yes);
+    m_push_service->on_message = [](PushSubscriptionRecord const& subscription, Optional<ByteBuffer> data) {
+        deliver_push_message(subscription.scope, move(data));
+    };
 
     m_browser_options.urls = sanitize_urls(m_browser_options.raw_urls);
     m_request_server_options.cache_path = profile().paths().cache;
@@ -4051,6 +4054,36 @@ void Application::apply_permanently_trusted_certificates()
 void Application::tab_settings_changed(Badge<ApplicationSettingsObserver>)
 {
     update_tabs_display();
+}
+
+bool Application::deliver_push_message(URL::URL const& scope, Optional<ByteBuffer> data)
+{
+    // https://w3c.github.io/push-api/#receiving-a-push-message
+    // NB: The worker runs in the process of a client of it, so the message goes to a page that shows a document of the
+    //     scope's origin, which runs the worker if it does not run yet. A private page has no registrations.
+    auto origin = scope.origin();
+    bool delivered = false;
+    WebContentClient::for_each_client([&](WebContentClient& client) {
+        client.for_each_page([&](WebContentPage& page) {
+            if (page.view().is_private() == IsPrivate::Yes)
+                return IterationDecision::Continue;
+            Optional<Web::HTML::CrossProcessId> document_id;
+            page.for_each_navigable_with_a_hosted_active_document([&](CanonicalNavigable const& navigable) {
+                auto const& document = navigable.active_document();
+                if (!document.origin().is_same_origin(origin))
+                    return IterationDecision::Continue;
+                document_id = document.id();
+                return IterationDecision::Break;
+            });
+            if (!document_id.has_value())
+                return IterationDecision::Continue;
+            page.async_deliver_push_message(*document_id, scope, move(data));
+            delivered = true;
+            return IterationDecision::Break;
+        });
+        return delivered ? IterationDecision::Break : IterationDecision::Continue;
+    });
+    return delivered;
 }
 
 void Application::background_networking_settings_changed(Badge<ApplicationSettingsObserver>)

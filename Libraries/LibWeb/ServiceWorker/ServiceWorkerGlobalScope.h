@@ -7,6 +7,7 @@
 #pragma once
 
 #include <LibWeb/HTML/WorkerGlobalScope.h>
+#include <LibWeb/ServiceWorker/FetchEventData.h>
 
 namespace Web::ServiceWorker {
 
@@ -26,6 +27,19 @@ public:
 
     void set_onfetch(GC::Ptr<WebIDL::CallbackType>);
     GC::Ptr<WebIDL::CallbackType> onfetch();
+
+    void set_onpush(GC::Ptr<WebIDL::CallbackType>);
+    GC::Ptr<WebIDL::CallbackType> onpush();
+
+    // https://w3c.github.io/ServiceWorker/#dom-serviceworkerglobalscope-registration
+    // NB: The worker knows its registration by the scope it was started with, in an agent of its own.
+    GC::Ref<ServiceWorkerRegistration> registration();
+    void set_registration_scope(URL::URL scope) { m_registration_scope = move(scope); }
+
+    // Shows a notification for the worker through the client that runs it, on that client's thread.
+    using ShowNotificationHandler = Function<void(ServiceWorkerNotificationRequest)>;
+    void set_show_notification_handler(ShowNotificationHandler handler) { m_show_notification_handler = move(handler); }
+    bool show_notification(ServiceWorkerNotificationRequest);
 
     void set_onmessage(GC::Ptr<WebIDL::CallbackType>);
     GC::Ptr<WebIDL::CallbackType> onmessage();
@@ -58,6 +72,9 @@ private:
     virtual void visit_edges(Cell::Visitor&) override;
 
     GC::Ptr<CookieStore::CookieStore> m_cookie_store;
+    GC::Ptr<ServiceWorkerRegistration> m_registration;
+    Optional<URL::URL> m_registration_scope;
+    ShowNotificationHandler m_show_notification_handler;
     GC::Ptr<Clients> m_clients;
     Utf16String m_client_id;
     URL::URL m_client_url;

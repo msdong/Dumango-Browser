@@ -46,4 +46,23 @@ struct ServiceWorkerFetchResponse {
 // No response means that the worker did not call respondWith(), and the request goes to the network.
 using ServiceWorkerFetchOutcome = Optional<ServiceWorkerFetchResponse>;
 
+// A push message for a service worker, with its decrypted data if it has any.
+struct ServiceWorkerPushMessage {
+    Optional<ByteBuffer> data;
+};
+
+// A notification a service worker asks to show, as it goes to the thread of the client that shows it for the worker.
+// https://notifications.spec.whatwg.org/#dictdef-notificationoptions, the members the browser shows.
+struct ServiceWorkerNotificationRequest {
+    Utf16String title;
+    Utf16String body;
+    Utf16String tag;
+    Utf16String lang;
+    Utf16String dir;
+    Optional<URL::URL> icon;
+    bool silent { false };
+    bool require_interaction { false };
+    bool renotify { false };
+};
+
 }

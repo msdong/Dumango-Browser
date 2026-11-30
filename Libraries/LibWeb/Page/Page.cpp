@@ -66,6 +66,13 @@
 #include <LibWeb/Platform/EventLoopPlugin.h>
 #include <LibWeb/Platform/Timer.h>
 #include <LibWeb/Selection/Selection.h>
+#include <LibWeb/ServiceWorker/EventNames.h>
+#include <LibWeb/ServiceWorker/Job.h>
+#include <LibWeb/ServiceWorker/Registration.h>
+#include <LibWeb/ServiceWorker/ServiceWorkerRecord.h>
+#include <LibWeb/StorageAPI/StorageKey.h>
+#include <LibWeb/HTML/WorkerAgentParent.h>
+#include <LibWeb/HTML/Scripting/TemporaryExecutionContext.h>
 #include <LibWeb/Translation/DocumentTranslator.h>
 #include <LibWeb/WebIDL/Promise.h>
 #include <LibWebCommon/Clipboard/SystemClipboard.h>
@@ -1830,6 +1837,32 @@ void Page::push_subscription_result(u64 request_id, PushSubscriptionResult resul
 {
     if (auto callback = m_pending_push_requests.take(request_id); callback.has_value())
         (*callback)->function()(move(result));
+}
+
+void Page::deliver_push_message(HTML::CrossProcessId document_id, URL::URL const& scope, Optional<ByteBuffer> data)
+{
+    for (auto const& navigable : hosted_navigables()) {
+        auto document = navigable->active_document();
+        if (!document || !document->is_fully_active() || document->id() != document_id)
+            continue;
+        auto& settings = document->relevant_settings_object();
+        auto storage_key = StorageAPI::obtain_a_storage_key(settings);
+        if (!storage_key.has_value() || !storage_key->origin.is_same_origin(scope.origin()))
+            return;
+        HTML::TemporaryExecutionContext context { settings.realm(), HTML::TemporaryExecutionContext::CallbacksEnabled::Yes };
+        ServiceWorker::Registration::load_persisted(settings, *storage_key);
+        // 1. Let registration be the service worker registration of the subscription.
+        auto registration = ServiceWorker::Registration::get(*storage_key, scope);
+        // 2. If registration is not found, the message is dropped. 3. Let worker be its active worker.
+        if (!registration.has_value() || !registration->active_worker())
+            return;
+        auto& worker = *registration->active_worker();
+        // 6. Fire a functional event named "push" using PushEvent on worker.
+        if (!ServiceWorker::run_service_worker(worker, settings) || !worker.agent)
+            return;
+        worker.agent->dispatch_service_worker_event(ServiceWorker::EventNames::push, [](bool) { }, ServiceWorker::ServiceWorkerPushMessage { move(data) });
+        return;
+    }
 }
 
 void Page::notification_shown(u64 notification_id)

@@ -7,6 +7,7 @@
 #include <LibGC/Heap.h>
 #include <LibJS/Runtime/AbstractOperations.h>
 #include <LibJS/Runtime/Array.h>
+#include <LibJS/Runtime/ValueInlines.h>
 #include <LibWeb/HTML/Scripting/Environments.h>
 #include <LibWeb/Push/PushManager.h>
 #include <LibWeb/ServiceWorker/Job.h>
@@ -14,6 +15,7 @@
 #include <LibWeb/WebIDL/Promise.h>
 #include <LibWeb/ServiceWorker/ServiceWorker.h>
 #include <LibWeb/ServiceWorker/EventNames.h>
+#include <LibWeb/ServiceWorker/ServiceWorkerGlobalScope.h>
 #include <LibWeb/ServiceWorker/ServiceWorkerRegistration.h>
 
 namespace Web::ServiceWorker {
@@ -55,6 +57,11 @@ GC::Ref<WebIDL::Promise> ServiceWorkerRegistration::show_notification(JS::VM& vm
     auto& realm = HTML::current_settings_object().realm();
     auto& global = realm.global_object();
 
+    // NB: The worker's own registration stands for the one of the client's agent, which holds the active worker, and the
+    //     notification is shown through the client that runs the worker.
+    if (auto* worker_global = Bindings::impl_from<ServiceWorkerGlobalScope>(&global))
+        return show_notification_from_service_worker(vm, *worker_global, title, options);
+
     // 3. If this's active worker is null, then return a promise rejected with a TypeError.
     if (!m_registration->active_worker())
         return WebIDL::create_rejected_promise(realm, JS::TypeError::create(realm, "The registration has no active worker"_utf16));
@@ -75,6 +82,52 @@ GC::Ref<WebIDL::Promise> ServiceWorkerRegistration::show_notification(JS::VM& vm
     auto notification = JS::construct(vm, notification_constructor, JS::PrimitiveString::create(vm, title), options.value_or(JS::js_undefined()));
     if (notification.is_error())
         return WebIDL::create_rejected_promise_from_exception(realm, notification.release_error());
+    return WebIDL::create_resolved_promise(realm, JS::js_undefined());
+}
+
+static JS::ThrowCompletionOr<Utf16String> string_member(JS::VM& vm, JS::Object& options, Utf16FlyString const& name)
+{
+    auto value = TRY(options.get(JS::PropertyKey { name }));
+    if (value.is_undefined())
+        return Utf16String {};
+    return TRY(value.to_utf16_string(vm));
+}
+
+static JS::ThrowCompletionOr<bool> boolean_member(JS::Object& options, Utf16FlyString const& name)
+{
+    return TRY(options.get(JS::PropertyKey { name })).to_boolean();
+}
+
+GC::Ref<WebIDL::Promise> ServiceWorkerRegistration::show_notification_from_service_worker(JS::VM& vm, ServiceWorkerGlobalScope& worker_global, Utf16String const& title, Optional<JS::Value>& options)
+{
+    auto& realm = HTML::current_settings_object().realm();
+    ServiceWorkerNotificationRequest request;
+    request.title = title;
+    auto value = options.value_or(JS::js_undefined());
+    if (!value.is_nullish()) {
+        if (!value.is_object())
+            return WebIDL::create_rejected_promise(realm, JS::TypeError::create(realm, "The options are not an object"_utf16));
+        auto& object = value.as_object();
+        auto read = [&]() -> JS::ThrowCompletionOr<void> {
+            request.body = TRY(string_member(vm, object, "body"_utf16_fly_string));
+            request.tag = TRY(string_member(vm, object, "tag"_utf16_fly_string));
+            request.lang = TRY(string_member(vm, object, "lang"_utf16_fly_string));
+            request.dir = TRY(string_member(vm, object, "dir"_utf16_fly_string));
+            request.silent = TRY(boolean_member(object, "silent"_utf16_fly_string));
+            request.require_interaction = TRY(boolean_member(object, "requireInteraction"_utf16_fly_string));
+            request.renotify = TRY(boolean_member(object, "renotify"_utf16_fly_string));
+            // NB: The icon is resolved here, against the worker's own URL, as the client's base URL differs.
+            auto icon = TRY(string_member(vm, object, "icon"_utf16_fly_string));
+            if (!icon.is_empty())
+                request.icon = HTML::relevant_settings_object(worker_global).parse_url(icon.utf16_view());
+            return {};
+        };
+        if (auto result = read(); result.is_error())
+            return WebIDL::create_rejected_promise_from_exception(realm, result.release_error());
+    }
+    // NB: The client checks the permission again as it shows the notification, and so does the browser.
+    if (!worker_global.show_notification(move(request)))
+        return WebIDL::create_rejected_promise(realm, JS::TypeError::create(realm, "Notifications are not available here"_utf16));
     return WebIDL::create_resolved_promise(realm, JS::js_undefined());
 }
 
