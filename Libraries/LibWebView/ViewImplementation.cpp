@@ -1107,6 +1107,23 @@ void ViewImplementation::did_block_pop_up(Badge<WebContentPage>, Web::HTML::Cros
         on_pop_up_blocked();
 }
 
+void ViewImplementation::did_find_web_app_manifest(Badge<WebContentPage>, Web::HTML::CrossProcessId document_state_id, URL::URL manifest_url)
+{
+    // NB: Only the entries the tab has been to are remembered, so the list is kept short.
+    if (m_web_app_manifest_urls.size() >= 64 && !m_web_app_manifest_urls.contains(document_state_id))
+        m_web_app_manifest_urls.clear();
+    m_web_app_manifest_urls.set(document_state_id, move(manifest_url));
+    if (on_web_app_manifest_change)
+        on_web_app_manifest_change();
+}
+
+Optional<URL::URL> ViewImplementation::web_app_manifest_url() const
+{
+    if (m_crash_state.has_value() || !has_traversable())
+        return {};
+    return m_web_app_manifest_urls.get(traversable().session_history().current_entry().document_state->id).copy();
+}
+
 void ViewImplementation::did_refuse_navigation_from_web_content(Badge<WebContentPage>, URL::URL const& url)
 {
     if (on_navigation_refused)

@@ -237,6 +237,7 @@ private:
     virtual void did_request_https_only_warning(URL::URL url, Web::HTML::CrossProcessId document_state_id) override;
     virtual void did_change_reader_view_availability(Web::HTML::CrossProcessId document_state_id, bool available) override;
     virtual void did_block_pop_up(Web::HTML::CrossProcessId document_state_id) override;
+    virtual void did_find_web_app_manifest(Web::HTML::CrossProcessId document_state_id, URL::URL manifest_url) override;
     void refuse_navigation_from_web_content(CanonicalNavigable&, URL::URL const&, Utf16String const& navigation_id);
     virtual void did_extract_reader_article(Web::HTML::CrossProcessId document_state_id, bool found, String title, Optional<String> byline, Optional<String> site_name, String content_html, u32 word_count) override;
     virtual void did_request_cursor_change(Gfx::Cursor cursor) override;

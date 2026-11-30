@@ -1176,6 +1176,28 @@ void Document::report_reader_view_availability()
         auto is_web_page = document->url().scheme().is_one_of("http"sv, "https"sv, "file"sv);
         auto available = is_web_page && is_probably_readerable(*document);
         document->page().client().page_did_change_reader_view_availability(entry->document_state()->cross_process_id(), available);
+
+        // https://html.spec.whatwg.org/multipage/links.html#link-type-manifest
+        // The first manifest link of a page in a secure context names its web app manifest, which lets the user install
+        // the page as an app. The UI process fetches and reads the manifest itself.
+        if (!HTML::is_secure_context(document->relevant_settings_object()) || !document->url().scheme().is_one_of("http"sv, "https"sv))
+            return;
+        Optional<URL::URL> manifest_url;
+        document->template for_each_in_subtree_of_type<HTML::HTMLLinkElement>([&](auto& link) {
+            auto rel = link.get_attribute(HTML::AttributeNames::rel);
+            if (!rel.has_value())
+                return TraversalDecision::Continue;
+            auto rel_text = rel->to_utf8();
+            if (!any_of(rel_text.bytes_as_string_view().split_view_if(is_ascii_space), [](auto token) { return token.equals_ignoring_ascii_case("manifest"sv); }))
+                return TraversalDecision::Continue;
+            auto href = link.get_attribute(HTML::AttributeNames::href);
+            if (!href.has_value() || href->is_empty())
+                return TraversalDecision::Continue;
+            manifest_url = document->encoding_parse_url(href->utf16_view());
+            return TraversalDecision::Break;
+        });
+        if (manifest_url.has_value() && manifest_url->scheme().is_one_of("http"sv, "https"sv))
+            document->page().client().page_did_find_web_app_manifest(entry->document_state()->cross_process_id(), *manifest_url);
     }));
 }
 

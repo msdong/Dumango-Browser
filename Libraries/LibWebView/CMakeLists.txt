@@ -105,6 +105,7 @@ set(SOURCES
     Utilities.cpp
     VideoDecoderServerControlClient.cpp
     ViewImplementation.cpp
+    WebApps.cpp
     WebCompatReport.cpp
     WebContentClient.cpp
     WebContentPage.cpp

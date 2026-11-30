@@ -5,6 +5,14 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Groundwork for installing websites as apps
+- Pages in a secure context that name a web app manifest tell the browser its address once they have loaded. The
+  browser reads such manifests itself, as the W3C specification describes: name, start URL and scope of the page's
+  origin, display mode, colors and icons. A manifest whose start URL points to another origin falls back to the
+  page, and one without a name or a PNG icon is not offered for installing.
+- Installed apps are kept in the profile (`Apps.json`, readable by the user alone) with their icons, which are taken
+  only as PNG files up to 1024 pixels. Installing, the app window and the launcher follow in the next steps.
+
 ### Refused navigations end at once and say why
 - When the browser refuses a website's navigation to one of its own pages or to a page in a `data:` URL, the
   navigation now ends as canceled in the website's process too. A click on such a link returns at once, also through

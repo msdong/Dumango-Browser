@@ -365,6 +365,11 @@ public:
     // A website asked to open an address it may not, such as a page of the browser, which the browser refused.
     void did_refuse_navigation_from_web_content(Badge<WebContentPage>, URL::URL const&);
     Function<void(URL::URL const&)> on_navigation_refused;
+
+    // The web app manifest the page the tab shows names, which the browser reads when the user wants to install it.
+    void did_find_web_app_manifest(Badge<WebContentPage>, Web::HTML::CrossProcessId document_state_id, URL::URL manifest_url);
+    Optional<URL::URL> web_app_manifest_url() const;
+    Function<void()> on_web_app_manifest_change;
     void answer_certificate_warning(Badge<CertificateUI>, URL::URL const& url, StringView fingerprint, bool trust);
     void open_url_in_new_tab(URL::URL const&, Web::HTML::ActivateTab);
     void open_url_in_new_window(URL::URL const&, IsPrivate);
@@ -1242,6 +1247,7 @@ protected:
     // Whether the reader view can show the page of a history entry, as its document told once it loaded.
     HashMap<Web::HTML::CrossProcessId, bool> m_reader_view_availability;
     HashMap<Web::HTML::CrossProcessId, u32> m_blocked_pop_ups;
+    HashMap<Web::HTML::CrossProcessId, URL::URL> m_web_app_manifest_urls;
     bool m_reader_article_requested { false };
     Optional<BrowsingSession::CertificateException> m_declined_certificate;
 

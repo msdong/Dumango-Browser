@@ -953,6 +953,8 @@ public:
     virtual void page_did_change_reader_view_availability(HTML::CrossProcessId, bool) { }
     // A pop-up the page asked for without the user's input was blocked, for the document of the given state.
     virtual void page_did_block_pop_up(HTML::CrossProcessId) { }
+    // The page, of the document of the given state, names a web app manifest at the URL.
+    virtual void page_did_find_web_app_manifest(HTML::CrossProcessId, URL::URL const&) { }
     virtual void page_did_request_resize_window(Gfx::IntSize, u64) { }
     virtual void page_did_request_reposition_window(Gfx::IntPoint, u64) { }
     virtual void page_did_request_restore_window() { }

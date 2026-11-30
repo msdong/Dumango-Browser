@@ -1111,6 +1111,12 @@ void WebContentPage::did_change_reader_view_availability(Web::HTML::CrossProcess
         view().did_change_reader_view_availability({}, document_state_id, available);
 }
 
+void WebContentPage::did_find_web_app_manifest(Web::HTML::CrossProcessId document_state_id, URL::URL manifest_url)
+{
+    if (displays_tab())
+        view().did_find_web_app_manifest({}, document_state_id, move(manifest_url));
+}
+
 void WebContentPage::did_block_pop_up(Web::HTML::CrossProcessId document_state_id)
 {
     if (displays_tab())

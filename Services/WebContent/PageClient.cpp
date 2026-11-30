@@ -995,6 +995,11 @@ void PageClient::page_did_block_pop_up(Web::HTML::CrossProcessId document_state_
     client().async_did_block_pop_up(m_id, document_state_id);
 }
 
+void PageClient::page_did_find_web_app_manifest(Web::HTML::CrossProcessId document_state_id, URL::URL const& manifest_url)
+{
+    client().async_did_find_web_app_manifest(m_id, document_state_id, manifest_url);
+}
+
 void PageClient::page_did_request_resize_window(Gfx::IntSize size, u64 completion_id)
 {
     client().async_did_request_resize_window(m_id, size, completion_id);

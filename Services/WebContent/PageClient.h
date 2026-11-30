@@ -266,6 +266,7 @@ private:
     virtual void page_did_request_https_only_warning(URL::URL const&, Web::HTML::CrossProcessId document_state_id) override;
     virtual void page_did_change_reader_view_availability(Web::HTML::CrossProcessId document_state_id, bool available) override;
     virtual void page_did_block_pop_up(Web::HTML::CrossProcessId document_state_id) override;
+    virtual void page_did_find_web_app_manifest(Web::HTML::CrossProcessId document_state_id, URL::URL const&) override;
     virtual void page_did_request_resize_window(Gfx::IntSize, u64 completion_id) override;
     virtual void page_did_request_reposition_window(Gfx::IntPoint, u64 completion_id) override;
     virtual void page_did_request_restore_window() override;
