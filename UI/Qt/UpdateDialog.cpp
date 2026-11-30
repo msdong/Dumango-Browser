@@ -7,6 +7,7 @@
 #include <UI/Qt/ModernDialog.h>
 #include <UI/Qt/UpdateDialog.h>
 
+#include <QPointer>
 #include <QPushButton>
 
 namespace Ladybird {
@@ -26,8 +27,35 @@ static ModernDialog::Symbol symbol_for(UpdateDialog::Kind kind)
     VERIFY_NOT_REACHED();
 }
 
+static QPointer<ModernDialog> s_checking_dialog;
+
+void UpdateDialog::show_checking(QWidget* parent)
+{
+    if (s_checking_dialog)
+        return;
+    auto* dialog = new ModernDialog(parent, ModernDialog::Symbol::Download, QStringLiteral("Suche nach Updates…"),
+        QStringLiteral("Dumango Browser fragt die signierte Liste der Versionen ab. Das dauert meist nur wenige Sekunden."));
+    dialog->setWindowTitle(QStringLiteral("Dumango Browser"));
+    dialog->show_browser_header();
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->add_busy_indicator();
+    auto* cancel = dialog->add_button(QStringLiteral("Ausblenden"), ModernDialog::ButtonRole::Secondary);
+    QObject::connect(cancel, &QPushButton::clicked, dialog, [dialog] { dialog->reject(); });
+    s_checking_dialog = dialog;
+    dialog->open();
+}
+
+void UpdateDialog::close_checking()
+{
+    if (auto dialog = s_checking_dialog) {
+        s_checking_dialog = nullptr;
+        dialog->accept();
+    }
+}
+
 void UpdateDialog::show(QWidget* parent, Kind kind, QString const& title, QString const& text, QString const& versions, Vector<Button> buttons)
 {
+    close_checking();
     auto* dialog = new ModernDialog(parent, symbol_for(kind), title, text.toHtmlEscaped());
     dialog->setWindowTitle(QStringLiteral("Dumango Browser"));
     dialog->show_browser_header();

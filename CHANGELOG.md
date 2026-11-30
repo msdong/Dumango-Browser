@@ -5,6 +5,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Update check
+- "Nach Updates suchen" shows at once that it is looking, with a moving bar, and the result takes its place. It gives
+  up after 10 seconds instead of 30 and says that the update server did not answer. The list it asks for is a signed
+  file of a few kilobytes; a slow answer comes from the server, as Codeberg was slow and failing today.
+
 ### Extensions (groundwork)
 - The browser reads extensions in the formats of Firefox (.xpi) and Chrome (.zip, .crx): it unpacks the archive
   itself, checks every file's checksum, refuses paths that would leave the extension's folder and archives that unpack

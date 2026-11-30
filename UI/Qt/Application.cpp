@@ -586,6 +586,7 @@ public:
         // NB: On macOS, this moves the item into the application menu, below About Ladybird.
         check_for_updates_action->setMenuRole(QAction::ApplicationSpecificRole);
         QObject::connect(check_for_updates_action, &QAction::triggered, this, [] {
+            UpdateDialog::show_checking(QApplication::activeWindow());
             HubConnection::the().async_check_for_updates(WebView::UpdateCheckTrigger::UserInitiated);
         });
         m_help_menu->addAction(check_for_updates_action);
@@ -2698,12 +2699,14 @@ void Application::display_update_check_result(WebView::UpdateCheckResult::Kind k
     case WebView::UpdateCheckResult::Kind::Failed: {
         Vector<UpdateDialog::Button> retry;
         retry.append({ QStringLiteral("Schließen"), false, {} });
-        retry.append({ QStringLiteral("Erneut versuchen"), true, [] {
-                          if (auto* hub = HubConnection::the_if_connected())
+        retry.append({ QStringLiteral("Erneut versuchen"), true, [this] {
+                          if (auto* hub = HubConnection::the_if_connected()) {
+                              UpdateDialog::show_checking(active_window_if_any());
                               hub->async_check_for_updates(WebView::UpdateCheckTrigger::UserInitiated);
+                          }
                       } });
         UpdateDialog::show(active_window_if_any(), UpdateDialog::Kind::Failed, QStringLiteral("Suche nach Updates fehlgeschlagen"),
-            QStringLiteral("Dumango Browser konnte den Update-Server nicht erreichen. Prüfe deine Internetverbindung und versuche es erneut."), {},
+            QStringLiteral("Der Update-Server (Codeberg) hat nicht innerhalb von 10 Sekunden geantwortet oder ist nicht erreichbar. Prüfe deine Internetverbindung und versuche es später erneut."), {},
             move(retry));
         return;
     }

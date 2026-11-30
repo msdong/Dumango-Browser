@@ -15,6 +15,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QProgressBar>
 #include <QPushButton>
 #include <QVBoxLayout>
 #include <QWindow>
@@ -322,6 +323,16 @@ void ModernDialog::add_detail(QString const& rich_text)
     label->setWordWrap(true);
     label->setAlignment(Qt::AlignHCenter);
     m_content->addWidget(label);
+}
+
+void ModernDialog::add_busy_indicator()
+{
+    auto* bar = new QProgressBar(this);
+    bar->setRange(0, 0);
+    bar->setTextVisible(false);
+    bar->setFixedHeight(6);
+    bar->setAccessibleName(QStringLiteral("Wird geladen"));
+    m_content->addWidget(bar);
 }
 
 void ModernDialog::add_error(QString const& text)

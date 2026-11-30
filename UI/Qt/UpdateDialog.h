@@ -32,6 +32,9 @@ public:
     };
 
     static void show(QWidget* parent, Kind, QString const& title, QString const& text, QString const& versions, Vector<Button>);
+    // Shows at once that the browser is looking for updates; the result replaces it.
+    static void show_checking(QWidget* parent);
+    static void close_checking();
 };
 
 }

@@ -48,6 +48,8 @@ public:
     void add_chip(QString const&);
     void add_detail(QString const& rich_text);
     void add_error(QString const&);
+    // A bar that moves while the dialog waits for something.
+    void add_busy_indicator();
     QPushButton* add_button(QString const&, ButtonRole);
 
 private:

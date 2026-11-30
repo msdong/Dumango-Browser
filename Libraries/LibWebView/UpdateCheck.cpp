@@ -45,7 +45,8 @@ namespace WebView {
 #if defined(LADYBIRD_HAS_UPDATE_CHECK)
 
 static constexpr size_t maximum_feed_size = 4 * MiB;
-static constexpr auto request_timeout = AK::Duration::from_seconds(30);
+// NB: Someone waits for a check they asked for, so it gives up soon and says so; the list is a few kilobytes.
+static constexpr auto request_timeout = AK::Duration::from_seconds(10);
 
 // A timer waits at most this long, and then works out again how long until the next check is due.
 static constexpr auto longest_timer_wait = AK::Duration::from_seconds(24 * 60 * 60);
