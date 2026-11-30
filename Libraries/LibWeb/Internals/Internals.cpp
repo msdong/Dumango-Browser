@@ -2728,6 +2728,19 @@ void Internals::deliver_push_message_for_testing(Utf16String const& scope, Optio
     page().deliver_push_message(window().associated_document().id(), *url, move(bytes));
 }
 
+void Internals::deliver_push_message_through_browser_for_testing(Utf16String const& scope, Optional<Utf16String> const& data)
+{
+    auto url = URL::Parser::basic_parse(scope.to_utf8());
+    if (!url.has_value())
+        return;
+    Optional<ByteBuffer> bytes;
+    if (data.has_value()) {
+        auto utf8 = data->to_utf8();
+        bytes = MUST(ByteBuffer::copy(utf8.bytes()));
+    }
+    page().client().page_did_request_push_message_for_testing(*url, bytes);
+}
+
 String Internals::notifications_state_for_testing()
 {
     return page().client().page_did_request_notifications_state_for_testing();

@@ -503,7 +503,8 @@ public:
     void push_subscription_result(u64 request_id, PushSubscriptionResult);
     // https://w3c.github.io/push-api/#receiving-a-push-message: fires a push event at the active worker of the
     // registration with the scope, which the document of the page runs as its client.
-    void deliver_push_message(HTML::CrossProcessId document_id, URL::URL const& scope, Optional<ByteBuffer> data);
+    // A hidden host's empty document takes the environment id the UI process knows it by, as a new window's does.
+    void deliver_push_message(HTML::CrossProcessId document_id, URL::URL const& scope, Optional<ByteBuffer> data, Optional<HTML::EnvironmentId> host_environment_id = {});
 
     // https://w3c.github.io/geolocation/#dfn-emulated-position-data
     // NB: The top-level traversable's, which the UI process tells every page representing it.
@@ -1147,6 +1148,7 @@ public:
     virtual Optional<Web::Permissions::PermissionSnapshot> page_did_advance_permission_clock_for_testing([[maybe_unused]] u64 milliseconds) { return {}; }
     virtual void page_did_request_show_notification([[maybe_unused]] u64 notification_id, [[maybe_unused]] HTML::CrossProcessId document_id, [[maybe_unused]] NotificationsAPI::NotificationData const&, [[maybe_unused]] RefPtr<Gfx::Bitmap const> icon) { }
     virtual void page_did_request_close_notification([[maybe_unused]] u64 notification_id) { }
+    virtual void page_did_request_push_message_for_testing([[maybe_unused]] URL::URL const& scope, [[maybe_unused]] Optional<ByteBuffer> const& data) { }
     virtual void page_did_request_push_subscription([[maybe_unused]] u64 request_id, [[maybe_unused]] HTML::CrossProcessId document_id, [[maybe_unused]] u8 action, [[maybe_unused]] URL::URL const& scope, [[maybe_unused]] ByteBuffer const& application_server_key) { }
     virtual void page_did_abandon_notification([[maybe_unused]] u64 notification_id) { }
     virtual void page_did_handle_notification_click([[maybe_unused]] u64 notification_id, [[maybe_unused]] bool into_focus) { }

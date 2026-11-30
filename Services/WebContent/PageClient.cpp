@@ -1411,6 +1411,11 @@ void PageClient::page_did_request_show_notification(u64 notification_id, Web::HT
     client().async_did_request_show_notification(m_id, notification_id, document_id, data, move(shareable_icon));
 }
 
+void PageClient::page_did_request_push_message_for_testing(URL::URL const& scope, Optional<ByteBuffer> const& data)
+{
+    client().async_did_request_push_message_for_testing(m_id, scope, data);
+}
+
 void PageClient::page_did_request_push_subscription(u64 request_id, Web::HTML::CrossProcessId document_id, u8 action, URL::URL const& scope, ByteBuffer const& application_server_key)
 {
     client().async_did_request_push_subscription(m_id, request_id, document_id, action, scope, application_server_key);

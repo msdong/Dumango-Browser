@@ -363,6 +363,11 @@ public:
     TabProcesses tab_processes() const;
     bool tabs_may_share_processes() const;
     ErrorOr<NonnullRefPtr<WebContentPage>> open_page_for_new_tab(IsPrivate);
+    // A hidden page whose only document is an empty one of the origin, which runs the origin's service worker for a push
+    // message while no page of the website is open.
+    ErrorOr<NonnullRefPtr<WebContentPage>> open_page_for_push_host(URL::Origin const&);
+    bool is_push_host_page(WebContentPage const&) const;
+    void deliver_push_message_through_host(URL::URL const& scope, Optional<ByteBuffer> data);
     struct ChildFrameWebContentProcess {
         NonnullRefPtr<WebContentClient> client;
         Web::PageId page_id { 0 };
@@ -782,6 +787,12 @@ private:
     OwnPtr<PasswordStore> m_password_store;
     OwnPtr<WebAppStore> m_web_app_store;
     OwnPtr<PushService> m_push_service;
+    struct PushHost {
+        OwnPtr<HeadlessWebView> view;
+        RefPtr<Core::Timer> close_timer;
+    };
+    HashMap<String, PushHost> m_push_hosts;
+    Optional<Core::AnonymousBuffer> m_push_host_theme;
     OwnPtr<AddressStore> m_address_store;
     Optional<u32> m_passkey_prompt_answer_for_testing;
     PasswordPromptAnswer m_password_prompt_answer_for_testing;

@@ -2207,7 +2207,16 @@ void WebContentPage::did_request_show_notification(u64 notification_id, Web::HTM
     NotificationManager::the().show(*this, notification_id, *document->top_level_origin(), move(data), move(icon_bitmap));
 }
 
-// NB: As PushSubscriptionAction numbers them.
+void WebContentPage::did_request_push_message_for_testing(URL::URL scope, Optional<ByteBuffer> data)
+{
+    // NB: Only a browser that exposes the internals object to its pages takes this, as the push service would.
+    if (Application::web_content_options().expose_internals_object != ExposeInternalsObject::Yes)
+        return;
+    if (!Application::deliver_push_message(scope, data))
+        Application::the().deliver_push_message_through_host(scope, move(data));
+}
+
+// NB: As Web::Page::PushSubscriptionAction numbers them.
 enum class PushSubscriptionAction : u8 {
     Get,
     Subscribe,

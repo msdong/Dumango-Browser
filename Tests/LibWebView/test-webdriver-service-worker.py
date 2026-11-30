@@ -13,6 +13,7 @@ import http.server
 import json
 import runpy
 import subprocess
+import time
 import tempfile
 import threading
 
@@ -59,6 +60,8 @@ self.addEventListener("push", event => {
         } catch (error) {
             shown = error.name;
         }
+        // NB: The server hears of the message too, for a worker that runs without a page of its own.
+        await fetch("/good/pushed?" + encodeURIComponent(event.data ? event.data.text() : "") + "&shown=" + shown);
         const clients = await self.clients.matchAll({ type: "window" });
         for (const client of clients)
             client.postMessage({ push: event.data ? event.data.text() : null, json: event.data ? event.data.json() : null, scope: self.registration.scope, shown });
@@ -73,6 +76,8 @@ self.addEventListener("install", event => {
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
+    pushed = []
+
     def respond(self, body, content_type, status=200):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
@@ -85,6 +90,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.respond(GOOD_WORKER, "text/javascript")
         elif self.path == "/bad/worker.js":
             self.respond(FAILING_WORKER, "text/javascript")
+        elif self.path.startswith("/good/pushed?"):
+            Handler.pushed.append(self.path[len("/good/pushed?"):])
+            self.respond(b"", "text/plain")
         elif self.path.startswith("/good/"):
             self.respond(b"vom Server", "text/plain")
         elif self.path.endswith(".js"):
@@ -292,6 +300,17 @@ def run_test(webdriver_binary):
                 "scope": f"{origin}/good/",
                 "shown": True,
             }, delivered
+            assert Handler.pushed == ["%7B%22text%22%3A%22Hallo%20Push%22%7D&shown=true"], Handler.pushed
+
+            # Without a page of the website, the browser runs its worker in a hidden host for the message.
+            other = origin.replace("localhost", "127.0.0.1")
+            call("POST", "url", {"url": f"{other}/elsewhere"})
+            call("POST", "execute/sync", {"script": f"internals.deliverPushMessageThroughBrowserForTesting('{origin}/good/', 'Hintergrund')", "args": []})
+            deadline = time.monotonic() + 10
+            while len(Handler.pushed) < 2 and time.monotonic() < deadline:
+                time.sleep(0.1)
+            assert Handler.pushed[1:] == ["Hintergrund&shown=true"], Handler.pushed
+            call("POST", "url", {"url": f"{origin}/good/"})
 
             call("POST", "url", {"url": f"{origin}/bad/"})
             failed = register("/bad/worker.js", "/bad/")

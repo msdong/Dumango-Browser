@@ -31,6 +31,17 @@ Web::HTML::SandboxingFlagSet determine_the_creation_sandboxing_flags(CanonicalBr
     return embedder->iframe_sandboxing_flag_set | embedder->document_active_sandboxing_flag_set;
 }
 
+static Optional<URL::Origin>& origin_given_by_the_browser()
+{
+    static Optional<URL::Origin> origin;
+    return origin;
+}
+
+void CanonicalBrowsingContext::set_origin_given_by_the_browser(Badge<Application>, Optional<URL::Origin> origin)
+{
+    origin_given_by_the_browser() = move(origin);
+}
+
 // https://html.spec.whatwg.org/multipage/document-sequences.html#creating-a-new-browsing-context
 CanonicalBrowsingContext::BrowsingContextAndDocument CanonicalBrowsingContext::create_a_new_browsing_context_and_document(CanonicalDocument const* creator, Optional<Web::HTML::ReplicatedContainerState const&> embedder, CanonicalBrowsingContextGroup& group, Web::HTML::CrossProcessId document_id, Optional<Web::HTML::EnvironmentId> environment_id, Optional<URL::Origin> given_origin)
 {
@@ -65,7 +76,10 @@ CanonicalBrowsingContext::BrowsingContextAndDocument CanonicalBrowsingContext::c
         auto could_be_determined = is_a_new_opaque_origin
             ? given_origin->is_opaque() && !CanonicalTraversable::is_origin_held_by_a_document(*given_origin)
             : given_origin->is_same_origin(origin);
-        if (could_be_determined)
+        // NB: The origin the browser gives its own traversable's first document counts, as nothing else creates it.
+        auto is_given_by_the_browser = !creator && !embedder.has_value() && origin_given_by_the_browser().has_value()
+            && !given_origin->is_opaque() && given_origin->is_same_origin(*origin_given_by_the_browser());
+        if (could_be_determined || is_given_by_the_browser)
             origin = given_origin.release_value();
     }
 

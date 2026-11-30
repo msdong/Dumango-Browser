@@ -22,6 +22,8 @@ public:
     AK_ALLOC_WITH_KMALLOC;
 
     static NonnullOwnPtr<HeadlessWebView> create(Core::AnonymousBuffer theme, Web::DevicePixelSize window_size, IsPrivate = IsPrivate::No);
+    // A hidden view of a traversable the browser opened for itself, which no window shows.
+    static NonnullOwnPtr<HeadlessWebView> create_for_traversable(Core::AnonymousBuffer theme, CanonicalTraversable&);
     enum class IsOwnedByParent : bool {
         No,
         Yes,

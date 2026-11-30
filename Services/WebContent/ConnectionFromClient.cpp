@@ -3710,10 +3710,10 @@ void ConnectionFromClient::permission_request_completed(Web::PageId page_id, u64
         page->permission_request_completed(request_id, state);
 }
 
-void ConnectionFromClient::deliver_push_message(Web::PageId page_id, Web::HTML::CrossProcessId document_id, URL::URL scope, Optional<ByteBuffer> data)
+void ConnectionFromClient::deliver_push_message(Web::PageId page_id, Web::HTML::CrossProcessId document_id, Optional<Web::HTML::EnvironmentId> host_environment_id, URL::URL scope, Optional<ByteBuffer> data)
 {
     if (auto page = this->page(page_id); page.has_value())
-        page->page().deliver_push_message(document_id, scope, move(data));
+        page->page().deliver_push_message(document_id, scope, move(data), move(host_environment_id));
 }
 
 void ConnectionFromClient::push_subscription_result(Web::PageId page_id, u64 request_id, String error, Optional<URL::URL> endpoint, ByteBuffer public_key, ByteBuffer auth_secret, ByteBuffer application_server_key)

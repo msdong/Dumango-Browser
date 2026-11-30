@@ -244,7 +244,9 @@ void NotificationManager::backend_did_click(u64 id)
     if (!index.has_value())
         return;
     auto const& record = m_records[*index];
-    if (record.page && record.page->is_open()) {
+    // NB: A hidden page that ran a website's service worker for a push message has nothing to bring into focus, so the
+    //     click opens the website as one whose page is gone does.
+    if (record.page && record.page->is_open() && !Application::the().is_push_host_page(*record.page)) {
         // The click is the user's, so the page may open a window from its handler: The UI process checks the
         // activation it granted, not the one the renderer reports.
         record.page->give_user_activation();
@@ -258,6 +260,8 @@ void NotificationManager::backend_did_click(u64 id)
     auto page_id = record.page_id;
     auto traversable = record.traversable;
     auto is_private = record.is_private;
+    if (record.page && Application::the().is_push_host_page(*record.page))
+        traversable = nullptr;
     m_records.remove(*index);
     Application::the().open_url_in_new_tab_from_notification(origin_url, page_id, traversable.ptr(), is_private);
 }

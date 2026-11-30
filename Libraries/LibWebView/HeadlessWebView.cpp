@@ -63,6 +63,13 @@ NonnullOwnPtr<HeadlessWebView> HeadlessWebView::create(Core::AnonymousBuffer the
     return view;
 }
 
+NonnullOwnPtr<HeadlessWebView> HeadlessWebView::create_for_traversable(Core::AnonymousBuffer theme, CanonicalTraversable& traversable)
+{
+    auto view = adopt_own(*new HeadlessWebView(move(theme), { 1, 1 }));
+    view->initialize_tab(Web::HTML::VisibilityState::Hidden, traversable);
+    return view;
+}
+
 NonnullOwnPtr<HeadlessWebView> HeadlessWebView::create_child(HeadlessWebView& parent, CanonicalTraversable& traversable, IsOwnedByParent is_owned_by_parent)
 {
     auto view = adopt_own(*new HeadlessWebView(parent.m_theme, parent.m_viewport_size, parent.is_private()));

@@ -1839,13 +1839,15 @@ void Page::push_subscription_result(u64 request_id, PushSubscriptionResult resul
         (*callback)->function()(move(result));
 }
 
-void Page::deliver_push_message(HTML::CrossProcessId document_id, URL::URL const& scope, Optional<ByteBuffer> data)
+void Page::deliver_push_message(HTML::CrossProcessId document_id, URL::URL const& scope, Optional<ByteBuffer> data, Optional<HTML::EnvironmentId> host_environment_id)
 {
     for (auto const& navigable : hosted_navigables()) {
         auto document = navigable->active_document();
         if (!document || !document->is_fully_active() || document->id() != document_id)
             continue;
         auto& settings = document->relevant_settings_object();
+        if (host_environment_id.has_value() && document->is_initial_about_blank() && navigable->is_top_level_traversable())
+            settings.id = host_environment_id.release_value();
         auto storage_key = StorageAPI::obtain_a_storage_key(settings);
         if (!storage_key.has_value() || !storage_key->origin.is_same_origin(scope.origin()))
             return;

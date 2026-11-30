@@ -322,6 +322,7 @@ private:
     virtual void did_request_permission(u64 request_id, Web::HTML::CrossProcessId document_id, Utf16String name) override;
     virtual void did_request_show_notification(u64 notification_id, Web::HTML::CrossProcessId document_id, Web::NotificationsAPI::NotificationData data, Optional<Gfx::ShareableBitmap> icon) override;
     virtual void did_request_close_notification(u64 notification_id) override;
+    virtual void did_request_push_message_for_testing(URL::URL scope, Optional<ByteBuffer> data) override;
     virtual void did_request_push_subscription(u64 request_id, Web::HTML::CrossProcessId document_id, u8 action, URL::URL scope, ByteBuffer application_server_key) override;
     virtual void did_abandon_notification(u64 notification_id) override;
     virtual void did_handle_notification_click(u64 notification_id, bool into_focus) override;

@@ -33,6 +33,10 @@ public:
 
     static BrowsingContextAndDocument create_a_new_browsing_context_and_document(CanonicalDocument const* creator, Optional<Web::HTML::ReplicatedContainerState const&> embedder, CanonicalBrowsingContextGroup&, Web::HTML::CrossProcessId document_id, Optional<Web::HTML::EnvironmentId> environment_id, Optional<URL::Origin> given_origin = {});
     static BrowsingContextAndDocument create_a_new_top_level_browsing_context_and_document(Web::HTML::CrossProcessId document_id, Optional<URL::Origin> given_origin = {});
+    // The browser itself gives the first document of a traversable it creates to run a website's service worker the
+    // website's origin, which determining the origin never gives a document without creator. Only the UI process sets
+    // it, for the time it creates that traversable.
+    static void set_origin_given_by_the_browser(Badge<Application>, Optional<URL::Origin>);
     static BrowsingContextAndDocument create_a_new_auxiliary_browsing_context_and_document(CanonicalNavigable& opener, Web::HTML::CrossProcessId document_id);
 
     ~CanonicalBrowsingContext();

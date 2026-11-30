@@ -42,6 +42,7 @@ class ExternalURLHandler;
 class FaviconStore;
 class WebAppStore;
 class PushService;
+class HeadlessWebView;
 class FontService;
 class FontServiceHost;
 class HistoryStore;

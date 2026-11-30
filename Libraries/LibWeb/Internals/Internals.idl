@@ -345,6 +345,8 @@ interface Internals {
     DOMString notificationsStateForTesting();
     // Hands a push message to the service worker of the scope, as one from the push service would arrive.
     undefined deliverPushMessageForTesting(USVString scope, optional USVString data);
+    // The same, as the browser gets it from the push service: to a page of the website, or to a hidden host if none.
+    undefined deliverPushMessageThroughBrowserForTesting(USVString scope, optional USVString data);
     // Acts on a shown notification as the user would: by its Notification object, or by the browser's id, for a
     // notification whose page is gone.
     undefined clickNotificationForTesting(Notification notification);

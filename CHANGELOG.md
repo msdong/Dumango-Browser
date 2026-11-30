@@ -22,8 +22,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   that is open in a tab or app window. In the service worker, `self.registration` is available and
   `registration.showNotification()` shows the notification through that page, with the website's notification
   permission checked again by the page and by the browser.
-- Messages for a website without an open page are dropped for now; a hidden host that runs the service worker for
-  them follows.
+- Without an open page of the website, the browser starts a hidden host for the message: an empty document of the
+  website's origin in a process of its own, which loads nothing from the website and runs no page script, only the
+  service worker. It closes 30 seconds after the last message. A click on a notification it showed opens the website
+  in a new tab.
 
 ### Notifications from a service worker's registration
 - Pages can show notifications through their service worker's registration, `registration.showNotification()`, as

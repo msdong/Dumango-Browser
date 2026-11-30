@@ -65,6 +65,9 @@
 #include <LibWebView/FontService.h>
 #include <LibWebView/FontServiceHost.h>
 #include <LibWebView/HSTSStore.h>
+#include <LibWebView/CanonicalBrowsingContext.h>
+#include <LibWebView/CanonicalEnvironmentSettingsObject.h>
+#include <LibWebView/CanonicalWindow.h>
 #include <LibWebView/HeadlessWebView.h>
 #include <LibWebView/HelperProcess.h>
 #include <LibWebView/ImageDecoderManager.h>
@@ -782,7 +785,8 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
     // NB: A browser run by tests or automation never reaches the push service, which would subscribe for real.
     m_push_service = PushService::create(profile().paths().data, use_system_keystore, is_automated ? PushService::MayReachService::No : PushService::MayReachService::Yes);
     m_push_service->on_message = [](PushSubscriptionRecord const& subscription, Optional<ByteBuffer> data) {
-        deliver_push_message(subscription.scope, move(data));
+        if (!deliver_push_message(subscription.scope, data))
+            the().deliver_push_message_through_host(subscription.scope, move(data));
     };
 
     m_browser_options.urls = sanitize_urls(m_browser_options.raw_urls);
@@ -4077,13 +4081,75 @@ bool Application::deliver_push_message(URL::URL const& scope, Optional<ByteBuffe
             });
             if (!document_id.has_value())
                 return IterationDecision::Continue;
-            page.async_deliver_push_message(*document_id, scope, move(data));
+            page.async_deliver_push_message(*document_id, {}, scope, move(data));
             delivered = true;
             return IterationDecision::Break;
         });
         return delivered ? IterationDecision::Break : IterationDecision::Continue;
     });
     return delivered;
+}
+
+ErrorOr<NonnullRefPtr<WebContentPage>> Application::open_page_for_push_host(URL::Origin const& origin)
+{
+    // NB: The page has a process of its own, which shows nothing but the empty document of the origin.
+    auto entry = Web::HTML::create_initial_session_history_entry_descriptor(allocate_ui_process_cross_process_id(), {}, {});
+    entry.document_state.origin = origin;
+    auto client = TRY(create_web_content_client(default_session(), allocate_page_id(), {}, entry.document_state.id, {}, entry, Web::HTML::VisibilityState::Hidden));
+    CanonicalBrowsingContext::set_origin_given_by_the_browser({}, origin);
+    ScopeGuard forget = [] { CanonicalBrowsingContext::set_origin_given_by_the_browser({}, {}); };
+    return client->open_initial_page_for_new_top_level_traversable();
+}
+
+bool Application::is_push_host_page(WebContentPage const& page) const
+{
+    for (auto const& [origin, host] : m_push_hosts) {
+        if (host.view && &host.view->page() == &page)
+            return true;
+    }
+    return false;
+}
+
+// How long a hidden host stays after the last push message, for the worker to finish and for further messages.
+static constexpr auto push_host_lifetime = AK::Duration::from_seconds(30);
+
+void Application::deliver_push_message_through_host(URL::URL const& scope, Optional<ByteBuffer> data)
+{
+    auto origin = scope.origin();
+    // NB: Only a secure context has service workers; a local host is one without TLS.
+    auto is_local = scope.serialized_host() == "localhost"sv || scope.serialized_host() == "127.0.0.1"sv;
+    if (origin.is_opaque() || !(scope.scheme() == "https"sv || (scope.scheme() == "http"sv && is_local)))
+        return;
+    auto key = origin.serialize();
+    auto host = m_push_hosts.get(key);
+    if (!host.has_value()) {
+        if (!m_push_host_theme.has_value()) {
+            auto theme_path = LexicalPath::join(WebView::s_ladybird_resource_root, "themes"sv, "Default.ini"sv);
+            auto theme = Gfx::load_system_theme(theme_path.string());
+            if (theme.is_error())
+                return;
+            m_push_host_theme = theme.release_value();
+        }
+        auto page = open_page_for_push_host(origin);
+        if (page.is_error()) {
+            warnln("Unable to start the host of a push message: {}", page.error());
+            return;
+        }
+        auto view = HeadlessWebView::create_for_traversable(*m_push_host_theme, page.value()->traversable());
+        auto close_timer = Core::Timer::create_single_shot(push_host_lifetime, [key] {
+            if (auto closing = the().m_push_hosts.take(key); closing.has_value() && closing->view)
+                closing->view->request_close();
+        });
+        m_push_hosts.set(key, { move(view), move(close_timer) });
+        host = m_push_hosts.get(key);
+    }
+    auto& page = host->view->page();
+    auto document_id = page.traversable().active_document().id();
+    if (!page.traversable().active_document().origin().is_same_origin(origin))
+        return;
+    auto const& environment_id = page.traversable().active_document().relevant_global_object().relevant_settings_object().id();
+    page.async_deliver_push_message(document_id, environment_id, scope, move(data));
+    host->close_timer->restart();
 }
 
 void Application::background_networking_settings_changed(Badge<ApplicationSettingsObserver>)
