@@ -104,6 +104,12 @@ public:
         Vector<String> css_sources;
     };
     Vector<ResolvedContentScript> content_scripts_for(URL::URL const&, bool is_top_level) const;
+    bool has_enabled_content_scripts() const;
+    // What the API of an extension knows about it: its id, the manifest's basics and its messages, as JSON.
+    String context_json_for(StringView id) const;
+    // Whether an enabled extension's content scripts may run in a document at the URL, which lets that document's
+    // process speak for the extension.
+    bool runs_content_scripts_on(StringView id, URL::URL const&) const;
 
     Function<void()> on_change;
 

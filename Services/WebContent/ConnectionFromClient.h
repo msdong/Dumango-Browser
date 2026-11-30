@@ -284,6 +284,9 @@ private:
     virtual void geolocation_position_response(Web::PageId page_id, u64 request_id, WebView::GeolocationPositionData, Optional<u16> error_code) override;
     virtual void permission_request_completed(Web::PageId page_id, u64 request_id, Web::Permissions::EffectiveState state) override;
     virtual void notification_shown(Web::PageId page_id, u64 notification_id) override;
+    virtual void set_extension_content_scripts_active(bool active) override;
+    virtual void extension_call_result(Web::PageId page_id, u64 request_id, Optional<String> result, String error) override;
+    virtual void dispatch_extension_event(Web::PageId page_id, String extension_id, String name, String payload) override;
     virtual void deliver_push_message(Web::PageId page_id, Web::HTML::CrossProcessId document_id, Optional<Web::HTML::EnvironmentId> host_environment_id, URL::URL scope, Optional<ByteBuffer> data) override;
     virtual void push_subscription_result(Web::PageId page_id, u64 request_id, String error, Optional<URL::URL> endpoint, ByteBuffer public_key, ByteBuffer auth_secret, ByteBuffer application_server_key) override;
     virtual void notification_show_failed(Web::PageId page_id, u64 notification_id) override;

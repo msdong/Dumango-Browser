@@ -23,6 +23,7 @@
 #include <LibWebCommon/Page/InputEvent.h>
 #include <LibWebCommon/WebDriver/Error.h>
 #include <LibWebView/Application.h>
+#include <LibWebView/Extensions.h>
 #include <LibWebView/AudioServerControlClient.h>
 #include <LibWebView/BlobURLStore.h>
 #include <LibWebView/CanonicalBrowsingContext.h>
@@ -1238,6 +1239,29 @@ void WebContentClient::add_permission_origin(URL::Origin const& origin)
 
 // A process may learn the permissions only of a site it shows; asking about any other is refused, and gets just the
 // defaults.
+Messages::WebContentClient::DidRequestContentScriptsResponse WebContentClient::did_request_content_scripts(Web::PageId, URL::URL url, bool is_top_level)
+{
+    Vector<String> ids;
+    Vector<u8> run_at;
+    Vector<Vector<String>> js;
+    Vector<String> css;
+    Vector<String> contexts;
+    if (is_private() == IsPrivate::Yes)
+        return { move(ids), move(run_at), move(js), move(css), move(contexts) };
+    auto& store = Application::extension_store();
+    for (auto& script : store.content_scripts_for(url, is_top_level)) {
+        ids.append(script.extension_id);
+        run_at.append(to_underlying(script.run_at));
+        js.append(move(script.js_sources));
+        StringBuilder style;
+        for (auto const& source : script.css_sources)
+            style.appendff("{}\n", source);
+        css.append(MUST(style.to_string()));
+        contexts.append(store.context_json_for(script.extension_id));
+    }
+    return { move(ids), move(run_at), move(js), move(css), move(contexts) };
+}
+
 Messages::WebContentClient::DidRequestPermissionSnapshotResponse WebContentClient::did_request_permission_snapshot(Web::PageId, URL::Origin top_level_origin)
 {
     auto& manager = *session().permission_manager;

@@ -47,6 +47,7 @@
 #include <LibWeb/DOM/RequestFullscreenError.h>
 #include <LibWeb/Editing/SpellingMarkers.h>
 #include <LibWeb/Export.h>
+#include <LibWeb/Extensions/ContentScripts.h>
 #include <LibWeb/Forward.h>
 #include <LibWeb/Geolocation/Geolocation.h>
 #include <LibWeb/Geolocation/GeolocationCoordinates.h>
@@ -501,6 +502,11 @@ public:
     using PushSubscriptionCallback = GC::Ref<GC::Function<void(PushSubscriptionResult)>>;
     void request_push_subscription(HTML::CrossProcessId document_id, PushSubscriptionAction, URL::URL const& scope, ByteBuffer application_server_key, PushSubscriptionCallback);
     void push_subscription_result(u64 request_id, PushSubscriptionResult);
+
+    // A call of an extension's script to the browser, answered with JSON or an error.
+    using ExtensionCallCallback = GC::Ref<GC::Function<void(Optional<String>, String)>>;
+    void request_extension_call(String const& extension_id, String const& method, String const& payload, ExtensionCallCallback);
+    void extension_call_result(u64 request_id, Optional<String> result, String error);
     // https://w3c.github.io/push-api/#receiving-a-push-message: fires a push event at the active worker of the
     // registration with the scope, which the document of the page runs as its client.
     // A hidden host's empty document takes the environment id the UI process knows it by, as a new window's does.
@@ -797,6 +803,8 @@ private:
 
     HashMap<u64, GC::Ref<NotificationsAPI::Notification>> m_notifications_list;
     HashMap<u64, PushSubscriptionCallback> m_pending_push_requests;
+    HashMap<u64, ExtensionCallCallback> m_pending_extension_calls;
+    u64 m_next_extension_call_id { 0 };
     u64 m_next_push_request_id { 0 };
     u64 m_next_notification_id { 0 };
 
@@ -1148,6 +1156,8 @@ public:
     virtual Optional<Web::Permissions::PermissionSnapshot> page_did_advance_permission_clock_for_testing([[maybe_unused]] u64 milliseconds) { return {}; }
     virtual void page_did_request_show_notification([[maybe_unused]] u64 notification_id, [[maybe_unused]] HTML::CrossProcessId document_id, [[maybe_unused]] NotificationsAPI::NotificationData const&, [[maybe_unused]] RefPtr<Gfx::Bitmap const> icon) { }
     virtual void page_did_request_close_notification([[maybe_unused]] u64 notification_id) { }
+    virtual Vector<Extensions::ContentScriptBatch> page_did_request_content_scripts([[maybe_unused]] URL::URL const& url, [[maybe_unused]] bool is_top_level) { return {}; }
+    virtual void page_did_request_extension_call([[maybe_unused]] u64 request_id, [[maybe_unused]] String const& extension_id, [[maybe_unused]] String const& method, [[maybe_unused]] String const& payload) { }
     virtual void page_did_request_open_window_from_service_worker([[maybe_unused]] URL::URL const& url) { }
     virtual void page_did_request_notification_click_fallback() { }
     virtual void page_did_request_push_message_for_testing([[maybe_unused]] URL::URL const& scope, [[maybe_unused]] Optional<ByteBuffer> const& data) { }

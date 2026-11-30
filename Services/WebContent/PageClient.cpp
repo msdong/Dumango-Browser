@@ -1411,6 +1411,30 @@ void PageClient::page_did_request_show_notification(u64 notification_id, Web::HT
     client().async_did_request_show_notification(m_id, notification_id, document_id, data, move(shareable_icon));
 }
 
+Vector<Web::Extensions::ContentScriptBatch> PageClient::page_did_request_content_scripts(URL::URL const& url, bool is_top_level)
+{
+    auto response = client().send_sync_but_allow_failure<Messages::WebContentClient::DidRequestContentScripts>(m_id, url, is_top_level);
+    if (!response)
+        return {};
+    auto ids = response->take_extension_ids();
+    auto run_at = response->take_run_at();
+    auto js = response->take_js();
+    auto css = response->take_css();
+    auto contexts = response->take_contexts();
+    Vector<Web::Extensions::ContentScriptBatch> batches;
+    for (size_t index = 0; index < ids.size() && index < run_at.size() && index < js.size() && index < css.size() && index < contexts.size(); ++index) {
+        if (run_at[index] > to_underlying(Web::Extensions::RunAt::DocumentIdle))
+            continue;
+        batches.append({ move(ids[index]), static_cast<Web::Extensions::RunAt>(run_at[index]), move(js[index]), move(css[index]), move(contexts[index]) });
+    }
+    return batches;
+}
+
+void PageClient::page_did_request_extension_call(u64 request_id, String const& extension_id, String const& method, String const& payload)
+{
+    client().async_did_request_extension_call(m_id, request_id, extension_id, method, payload);
+}
+
 void PageClient::page_did_request_open_window_from_service_worker(URL::URL const& url)
 {
     client().async_did_request_open_window_from_service_worker(m_id, url);

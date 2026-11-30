@@ -1014,9 +1014,36 @@ WebIDL::ExceptionOr<void> Document::populate_with_html_head_and_body()
     return {};
 }
 
+void Document::set_extension_content_scripts(Vector<Extensions::ContentScriptBatch> batches)
+{
+    m_extension_content_scripts = move(batches);
+}
+
+GC::Ptr<JS::Realm> Document::extension_realm(String const& extension_id) const
+{
+    if (auto realm = m_extension_realms.get(extension_id); realm.has_value())
+        return realm->ptr();
+    return nullptr;
+}
+
+void Document::set_extension_realm(String const& extension_id, JS::Realm& realm)
+{
+    m_extension_realms.set(extension_id, realm);
+}
+
+void Document::add_extension_style_sheet(String const& css)
+{
+    if (!m_extension_style_sheet.is_empty())
+        m_extension_style_sheet = Utf16String::formatted("{}\n{}", m_extension_style_sheet, css);
+    else
+        m_extension_style_sheet = Utf16String::from_utf8(css);
+    style_scope().invalidate_user_style_sheet();
+}
+
 void Document::visit_edges(Cell::Visitor& visitor)
 {
     Base::visit_edges(visitor);
+    visitor.visit(m_extension_realms);
     m_style_scope.visit_edges(visitor);
     m_paint_timing_state.visit_edges(visitor);
     m_commit_messages->visit_edges(visitor);
@@ -7800,6 +7827,10 @@ void Document::make_active()
 
     // 4. Set window's relevant settings object's execution ready flag.
     HTML::relevant_settings_object(window).execution_ready = true;
+
+    // https://developer.chrome.com/docs/extensions/reference/manifest/content-scripts#run_time: document_start scripts
+    //     run before any of the page's own, as the document becomes the page's.
+    Extensions::run_content_scripts(*this, Extensions::RunAt::DocumentStart);
 
     if (m_needs_to_call_page_did_load) {
         navigable()->page().client().page_did_finish_loading(navigable()->id(), id());

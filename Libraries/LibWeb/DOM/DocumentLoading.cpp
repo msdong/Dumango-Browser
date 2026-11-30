@@ -24,6 +24,7 @@
 #include <LibWeb/DOM/CustomEvent.h>
 #include <LibWeb/DOM/Document.h>
 #include <LibWeb/DOM/DocumentLoading.h>
+#include <LibWeb/Extensions/ContentScripts.h>
 #include <LibWeb/DOM/IDLEventListener.h>
 #include <LibWeb/Fetch/Infrastructure/HTTP/Bodies.h>
 #include <LibWeb/Fetch/Infrastructure/HTTP/MIME.h>
@@ -178,6 +179,9 @@ static WebIDL::ExceptionOr<GC::Ref<DOM::Document>> load_html_document(HTML::Navi
     //    document's relevant global object to have the parser to process the implied EOF character, which eventually
     //    causes a load event to be fired.
     else {
+        // https://developer.chrome.com/docs/extensions/reference/manifest/content-scripts#run_time: document_start
+        //     scripts run after any files from css, but before any other DOM is constructed or any other script is run.
+        Extensions::prepare_content_scripts(document, navigation_params.navigable && navigation_params.navigable->is_top_level_traversable());
         auto container_document = navigation_params.navigable ? navigation_params.navigable->container_document() : nullptr;
         auto parser = HTML::IncrementalDocumentParser::create(document, *navigation_params.response, container_document);
         parser->set_allow_declarative_shadow_roots(HTML::HTMLParser::AllowDeclarativeShadowRoots::Yes);

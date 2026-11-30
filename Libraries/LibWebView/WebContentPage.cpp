@@ -37,6 +37,8 @@
 #include <LibWebView/NavigationLoader.h>
 #include <LibWebView/NotificationManager.h>
 #include <LibWebView/PageTranslation.h>
+#include <LibWebView/ExtensionHost.h>
+#include <LibWebView/Extensions.h>
 #include <LibWebView/PermissionManager.h>
 #include <LibWebView/PushService.h>
 #include <LibWebView/PictureInPictureManager.h>
@@ -2205,6 +2207,35 @@ void WebContentPage::did_request_show_notification(u64 notification_id, Web::HTM
     if (icon.has_value() && icon->is_valid())
         icon_bitmap = icon->bitmap();
     NotificationManager::the().show(*this, notification_id, *document->top_level_origin(), move(data), move(icon_bitmap));
+}
+
+void WebContentPage::did_request_extension_call(u64 request_id, String extension_id, String method, String payload)
+{
+    auto answer = [page = NonnullRefPtr { *this }, request_id](Optional<String> result, String error) {
+        page->async_extension_call_result(request_id, move(result), move(error));
+    };
+    // NB: A process speaks for an extension only while it shows a page the extension's content scripts run in; one
+    //     that asks for another extension's data is misbehaving.
+    bool may_speak_for_extension = false;
+    if (client().is_private() == IsPrivate::No) {
+        for_each_navigable_with_a_hosted_active_document([&](CanonicalNavigable const& navigable) {
+            if (Application::extension_store().runs_content_scripts_on(extension_id, navigable.active_document_url())) {
+                may_speak_for_extension = true;
+                return IterationDecision::Break;
+            }
+            return IterationDecision::Continue;
+        });
+    }
+    if (!may_speak_for_extension) {
+        answer({}, "Die Erweiterung läuft auf dieser Seite nicht"_string);
+        return;
+    }
+    auto argument = JsonValue::from_string(payload);
+    if (argument.is_error() || payload.bytes().size() > 16 * MiB) {
+        answer({}, "Ungültige Daten"_string);
+        return;
+    }
+    Application::extension_host().handle_call(extension_id, method, argument.value(), move(answer));
 }
 
 void WebContentPage::did_request_open_window_from_service_worker(URL::URL url)

@@ -50,6 +50,7 @@
 #include <LibWeb/DOM/Attr.h>
 #include <LibWeb/DOM/CharacterData.h>
 #include <LibWeb/DOM/Document.h>
+#include <LibWeb/Extensions/ContentScripts.h>
 #include <LibWeb/DOM/Element.h>
 #include <LibWeb/DOM/ElementFactory.h>
 #include <LibWeb/DOM/Node.h>
@@ -3708,6 +3709,28 @@ void ConnectionFromClient::permission_request_completed(Web::PageId page_id, u64
 {
     if (auto page = this->page(page_id); page.has_value())
         page->permission_request_completed(request_id, state);
+}
+
+void ConnectionFromClient::set_extension_content_scripts_active(bool active)
+{
+    Web::Extensions::set_content_scripts_active(active);
+}
+
+void ConnectionFromClient::extension_call_result(Web::PageId page_id, u64 request_id, Optional<String> result, String error)
+{
+    if (auto page = this->page(page_id); page.has_value())
+        page->page().extension_call_result(request_id, move(result), move(error));
+}
+
+void ConnectionFromClient::dispatch_extension_event(Web::PageId page_id, String extension_id, String name, String payload)
+{
+    auto page = this->page(page_id);
+    if (!page.has_value())
+        return;
+    for (auto const& navigable : page->page().hosted_navigables()) {
+        if (auto document = navigable->active_document(); document && document->is_fully_active())
+            Web::Extensions::dispatch_extension_event(*document, extension_id, name, payload);
+    }
 }
 
 void ConnectionFromClient::deliver_push_message(Web::PageId page_id, Web::HTML::CrossProcessId document_id, Optional<Web::HTML::EnvironmentId> host_environment_id, URL::URL scope, Optional<ByteBuffer> data)

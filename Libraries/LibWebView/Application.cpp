@@ -69,6 +69,7 @@
 #include <LibWebView/CanonicalBrowsingContext.h>
 #include <LibWebView/CanonicalEnvironmentSettingsObject.h>
 #include <LibWebView/CanonicalWindow.h>
+#include <LibWebView/ExtensionHost.h>
 #include <LibWebView/Extensions.h>
 #include <LibWebView/HeadlessWebView.h>
 #include <LibWebView/HelperProcess.h>
@@ -776,6 +777,21 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
     m_address_store = make<AddressStore>(profile().paths().data);
     m_web_app_store = WebAppStore::create(profile().paths().config);
     m_extension_store = ExtensionStore::create(LexicalPath::join(profile().paths().data, "Extensions"sv).string());
+    m_extension_store->on_change = [] { the().extensions_changed(); };
+    m_extension_host = ExtensionHost::create(LexicalPath::join(profile().paths().data, "ExtensionStorage"sv).string());
+    m_extension_host->on_storage_changed = [](String const& extension_id, String const& area, JsonObject const& changes) {
+        JsonObject payload;
+        payload.set("area"sv, area);
+        payload.set("changes"sv, changes);
+        auto json = payload.serialized();
+        WebContentClient::for_each_client([&](WebContentClient& client) {
+            client.for_each_page([&](WebContentPage& page) {
+                page.async_dispatch_extension_event(extension_id, "storage.changed"_string, json);
+                return IterationDecision::Continue;
+            });
+            return IterationDecision::Continue;
+        });
+    };
     // A browser that crashed left a report that was recovered before the settings were read.
     if (m_settings->crash_report_sending() == CrashReportSending::NeverSend)
         CrashReportOutbox::the().discard_all();
@@ -1441,6 +1457,9 @@ ErrorOr<NonnullRefPtr<WebContentClient>> Application::create_web_content_client(
 
     TRY(client->request_server_site_bindings().connect(session));
     client->async_set_site_compatibility_data(m_site_compatibility_data);
+    // NB: Private windows run no extensions, as in other browsers.
+    if (m_extension_store && session.is_private() == IsPrivate::No)
+        client->async_set_extension_content_scripts_active(m_extension_store->has_enabled_content_scripts());
     // A process learns a site's permissions only when it shows that site and asks; at launch, just the defaults.
     client->async_set_permission_snapshot(client->session().permission_manager->snapshot_for({}));
 
@@ -4073,6 +4092,16 @@ void Application::apply_permanently_trusted_certificates()
 void Application::tab_settings_changed(Badge<ApplicationSettingsObserver>)
 {
     update_tabs_display();
+}
+
+void Application::extensions_changed()
+{
+    auto active = m_extension_store->has_enabled_content_scripts();
+    WebContentClient::for_each_client([&](WebContentClient& client) {
+        if (client.is_private() == IsPrivate::No)
+            client.async_set_extension_content_scripts_active(active);
+        return IterationDecision::Continue;
+    });
 }
 
 bool Application::deliver_push_message(URL::URL const& scope, Optional<ByteBuffer> data)

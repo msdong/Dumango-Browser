@@ -81,6 +81,7 @@ set(SOURCES
     PasswordExport.cpp
     PasswordStore.cpp
     Profile.cpp
+    ExtensionHost.cpp
     Extensions.cpp
     ProfileKey.cpp
     PushService.cpp

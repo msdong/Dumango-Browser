@@ -201,6 +201,7 @@ void Page::visit_edges(JS::Cell::Visitor& visitor)
     visitor.visit(m_pending_permission_requests);
     visitor.visit(m_notifications_list);
     visitor.visit(m_pending_push_requests);
+    visitor.visit(m_pending_extension_calls);
     visitor.visit(m_unloading_canceled_checks);
     m_pending_fullscreen_operations.for_each([&](auto const& operation) {
         operation.visit([&](PendingFullscreenEnter const& enter_operation) {
@@ -1837,6 +1838,19 @@ void Page::push_subscription_result(u64 request_id, PushSubscriptionResult resul
 {
     if (auto callback = m_pending_push_requests.take(request_id); callback.has_value())
         (*callback)->function()(move(result));
+}
+
+void Page::request_extension_call(String const& extension_id, String const& method, String const& payload, ExtensionCallCallback callback)
+{
+    auto request_id = m_next_extension_call_id++;
+    m_pending_extension_calls.set(request_id, callback);
+    client().page_did_request_extension_call(request_id, extension_id, method, payload);
+}
+
+void Page::extension_call_result(u64 request_id, Optional<String> result, String error)
+{
+    if (auto callback = m_pending_extension_calls.take(request_id); callback.has_value())
+        (*callback)->function()(move(result), move(error));
 }
 
 void Page::deliver_push_message(HTML::CrossProcessId document_id, URL::URL const& scope, Optional<ByteBuffer> data, Optional<HTML::EnvironmentId> host_environment_id)

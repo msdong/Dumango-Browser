@@ -43,6 +43,7 @@ class FaviconStore;
 class WebAppStore;
 class PushService;
 class ExtensionStore;
+class ExtensionHost;
 class HeadlessWebView;
 class FontService;
 class FontServiceHost;

@@ -30,6 +30,7 @@
 #include <LibWebView/NewTabServices.h>
 #include <LibWebView/CertificateTransparency.h>
 #include <LibWebView/PasswordExport.h>
+#include <LibWebView/ExtensionHost.h>
 #include <LibWebView/Extensions.h>
 #include <LibWebView/PushService.h>
 #include <LibWebView/WebApps.h>
@@ -360,8 +361,8 @@ void SettingsUI::register_interfaces()
         load_extensions();
     });
     register_interface("uninstallExtension"sv, [this](auto const& data) {
-        if (data.is_string())
-            (void)Application::extension_store().uninstall(data.as_string());
+        if (data.is_string() && !Application::extension_store().uninstall(data.as_string()).is_error())
+            Application::extension_host().forget_extension(data.as_string());
         load_extensions();
     });
     register_interface("loadPushSubscriptions"sv, [this](auto const&) {

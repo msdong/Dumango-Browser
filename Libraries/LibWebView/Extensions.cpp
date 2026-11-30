@@ -610,6 +610,45 @@ ErrorOr<ByteBuffer> ExtensionStore::read_file(StringView id, StringView path) co
     return file->read_until_eof();
 }
 
+bool ExtensionStore::has_enabled_content_scripts() const
+{
+    return any_of(m_extensions, [](auto const& extension) { return extension.enabled && !extension.manifest.content_scripts.is_empty(); });
+}
+
+bool ExtensionStore::runs_content_scripts_on(StringView id, URL::URL const& url) const
+{
+    auto extension = find(id);
+    if (!extension.has_value() || !extension->enabled)
+        return false;
+    return any_of(extension->manifest.content_scripts, [&](auto const& script) { return script.applies_to(url, true) || script.applies_to(url, false); });
+}
+
+String ExtensionStore::context_json_for(StringView id) const
+{
+    JsonObject context;
+    context.set("id"sv, id);
+    auto extension = find(id);
+    if (!extension.has_value())
+        return context.serialized();
+    JsonObject manifest;
+    manifest.set("name"sv, extension->manifest.name);
+    manifest.set("version"sv, extension->manifest.version);
+    manifest.set("manifest_version"sv, extension->manifest.manifest_version);
+    manifest.set("description"sv, extension->manifest.description);
+    context.set("manifest"sv, move(manifest));
+    // NB: German messages where the extension has them, else those of its default locale.
+    for (auto locale : { "de"sv, "en"sv }) {
+        auto bytes = read_file(id, ByteString::formatted("_locales/{}/messages.json", locale));
+        if (bytes.is_error())
+            continue;
+        if (auto messages = JsonValue::from_string(StringView { bytes.value().bytes() }); !messages.is_error() && messages.value().is_object()) {
+            context.set("messages"sv, messages.value());
+            break;
+        }
+    }
+    return context.serialized();
+}
+
 Vector<ExtensionStore::ResolvedContentScript> ExtensionStore::content_scripts_for(URL::URL const& url, bool is_top_level) const
 {
     Vector<ResolvedContentScript> resolved;

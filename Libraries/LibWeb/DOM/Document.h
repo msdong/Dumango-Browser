@@ -48,6 +48,7 @@
 #include <LibWeb/DOM/AnchorNameMap.h>
 #include <LibWeb/DOM/HoverEventData.h>
 #include <LibWeb/DOM/ParentNode.h>
+#include <LibWeb/Extensions/ContentScripts.h>
 #include <LibWeb/DOM/Range.h>
 #include <LibWeb/DOM/ShadowRoot.h>
 #include <LibWeb/DOM/ViewportClient.h>
@@ -1887,6 +1888,16 @@ public:
 
     void report_reader_view_availability();
 
+    // The content scripts of extensions for this document, asked for once as it starts, and the world each extension's
+    // scripts run in.
+    Optional<Vector<Extensions::ContentScriptBatch>> const& extension_content_scripts() const { return m_extension_content_scripts; }
+    void set_extension_content_scripts(Vector<Extensions::ContentScriptBatch>);
+    GC::Ptr<JS::Realm> extension_realm(String const& extension_id) const;
+    void set_extension_realm(String const& extension_id, JS::Realm&);
+    // The styles of extensions' content scripts, which apply as the user's style sheet does.
+    Utf16String const& extension_style_sheet() const { return m_extension_style_sheet; }
+    void add_extension_style_sheet(String const& css);
+
     void exit_pointer_lock();
 
     RefPtr<SelectorQuery const> selector_query_for(Utf16String const&) const;
@@ -2553,6 +2564,9 @@ private:
     Optional<u64> m_animation_keyframes_published_generation;
 
     Optional<Utf16String> m_content_blocker_style_sheet;
+    Optional<Vector<Extensions::ContentScriptBatch>> m_extension_content_scripts;
+    HashMap<String, GC::Ref<JS::Realm>> m_extension_realms;
+    Utf16String m_extension_style_sheet;
     // Class/id tokens already covered by the cached content blocker stylesheet.
     HashTable<Utf16FlyString> m_content_blocker_style_sheet_checked_classes;
     HashTable<Utf16FlyString> m_content_blocker_style_sheet_checked_ids;

@@ -12,8 +12,14 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   options page, permissions, icon and German texts where the extension has them. Installed extensions are kept in the
   profile with their state; Firefox's Dark Reader and Bitwarden are read correctly.
 - Settings → General → Extensions installs an extension from a file after showing in plain words what it may do,
-  such as reading and changing the content of all websites, and turns extensions on and off or removes them. Content
-  scripts and the extension APIs follow.
+  such as reading and changing the content of all websites, and turns extensions on and off or removes them.
+- Content scripts and their styles run in the pages they are meant for, at document_start, document_end or
+  document_idle, each extension in a world of its own that shares the page's DOM but none of its JavaScript: the page
+  cannot see or change what the extension defines. They get `chrome`/`browser` with `runtime.id`, `getURL`,
+  `getManifest`, `i18n` (German messages where there are some) and `storage.local`, `sync` and `session` with
+  `onChanged` (10 MB unless the extension asks for more). A page process may only speak for an extension whose scripts
+  run in one of its documents; private windows run no extensions. Background pages, messages between the parts, tabs
+  and the popup follow.
 
 ### Packaging
 - `Meta/dumango.py package --install` replaces an installed package of the same version, so installing a development

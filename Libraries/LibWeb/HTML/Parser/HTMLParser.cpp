@@ -25,6 +25,7 @@
 #include <LibWeb/DOM/Attr.h>
 #include <LibWeb/DOM/Comment.h>
 #include <LibWeb/DOM/Document.h>
+#include <LibWeb/Extensions/ContentScripts.h>
 #include <LibWeb/DOM/DocumentFragment.h>
 #include <LibWeb/DOM/DocumentLoadEventDelayer.h>
 #include <LibWeb/DOM/DocumentType.h>
@@ -989,6 +990,10 @@ void HTMLParserEndState::advance_to_dom_content_loaded_phase()
         if (Core::StatsLog::the())
             log_document_stats_event(*document, "DOMContentLoaded"sv);
 
+        // https://developer.chrome.com/docs/extensions/reference/manifest/content-scripts#run_time: document_end scripts run
+        //     once the DOM is complete, before subresources such as images have loaded.
+        Extensions::run_content_scripts(*document, Extensions::RunAt::DocumentEnd);
+
         // 2. Fire an event named DOMContentLoaded at the Document object, with its bubbles attribute initialized to true.
         auto content_loaded_event = DOM::Event::create(
             HTML::EventNames::DOMContentLoaded,
@@ -1124,6 +1129,9 @@ void HTMLParserEndState::complete()
         //          parser was detached above. Do not let this completion continue into the replacement document.
         if (document->parser_generation() != parser_generation)
             return;
+
+        // NB: document_idle scripts run once the page has loaded.
+        Extensions::run_content_scripts(*document, Extensions::RunAt::DocumentIdle);
 
         // AD-HOC: Perform the final lifecycle-driven text-fragment search after all
         //         load-event-delaying resources have settled and the load event has run. This also
