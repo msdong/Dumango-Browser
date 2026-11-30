@@ -30,6 +30,7 @@
 #include <LibWebView/NewTabServices.h>
 #include <LibWebView/CertificateTransparency.h>
 #include <LibWebView/PasswordExport.h>
+#include <LibWebView/PushService.h>
 #include <LibWebView/WebApps.h>
 #include <LibWebView/WebUI/SettingsUI.h>
 #include <LibWebView/SystemKeystore.h>
@@ -338,6 +339,16 @@ void SettingsUI::register_interfaces()
         if (!Application::web_app_store().uninstall(id).is_error())
             Application::the().did_uninstall_web_app(id);
         load_web_apps();
+    });
+    register_interface("loadPushSubscriptions"sv, [this](auto const&) {
+        load_push_subscriptions();
+    });
+    register_interface("removePushSubscription"sv, [this](auto const& data) {
+        if (!data.is_string())
+            return;
+        if (auto scope = URL::Parser::basic_parse(data.as_string()); scope.has_value())
+            Application::push_service().unsubscribe(*scope);
+        load_push_subscriptions();
     });
     register_interface("openWebApp"sv, [](auto const& data) {
         if (data.is_string() && Application::web_app_store().find(data.as_string()).has_value())
@@ -1706,6 +1717,18 @@ void SettingsUI::import_password_export(JsonValue const& data)
     result.set("imported"sv, saved.imported);
     result.set("skipped"sv, saved.skipped);
     finish(move(result));
+}
+
+void SettingsUI::load_push_subscriptions()
+{
+    JsonArray subscriptions;
+    for (auto const& subscription : Application::push_service().subscriptions()) {
+        JsonObject object;
+        object.set("scope"sv, subscription.scope.serialize());
+        object.set("createdAt"sv, subscription.created_at.milliseconds_since_epoch());
+        subscriptions.must_append(move(object));
+    }
+    async_send_message("pushSubscriptions"sv, move(subscriptions));
 }
 
 void SettingsUI::load_web_apps()

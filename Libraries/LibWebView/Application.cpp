@@ -3884,6 +3884,18 @@ bool Application::sites_can_ask_for_location() const
 
 void Application::permissions_changed(Badge<ApplicationPermissionManagerObserver>, PermissionManager const& manager)
 {
+    // https://w3c.github.io/push-api/#subscription-expiration: a site that may no longer notify loses its push
+    // subscriptions, as it could not show what it is sent.
+    if (m_push_service && &manager == default_session().permission_manager.ptr()) {
+        Vector<URL::URL> revoked;
+        for (auto const& subscription : m_push_service->subscriptions()) {
+            if (manager.effective_state(Web::Permissions::PermissionName::Notifications, subscription.scope.origin()) != Web::Permissions::EffectiveState::Granted)
+                revoked.append(subscription.scope);
+        }
+        for (auto const& scope : revoked)
+            m_push_service->unsubscribe(scope);
+    }
+
     // A revoked site loses what it was using before its pages hear of the change.
     ViewImplementation::for_each_view([&](ViewImplementation& view) {
         if (view.session().permission_manager.ptr() == &manager)

@@ -26,6 +26,9 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   website's origin in a process of its own, which loads nothing from the website and runs no page script, only the
   service worker. It closes 30 seconds after the last message. A click on a notification it showed opens the website
   in a new tab.
+- Settings → General → Push messages lists the websites with a push subscription and removes one with a click. A
+  website whose notification permission is revoked or reset loses its subscription at once. Each website gets at
+  most 120 messages an hour; more are acknowledged and dropped.
 
 ### Notifications from a service worker's registration
 - Pages can show notifications through their service worker's registration, `registration.showNotification()`, as

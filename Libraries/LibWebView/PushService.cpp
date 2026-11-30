@@ -372,6 +372,12 @@ void PushService::did_receive(StringView text)
         auto subscription = m_subscriptions.find_if([&](auto const& candidate) { return candidate.channel_id == *channel_id; });
         if (subscription == m_subscriptions.end() || !on_message)
             return;
+        auto now = UnixDateTime::now();
+        auto& recent = m_recent_messages.ensure(*channel_id);
+        recent.remove_all_matching([&](auto const& time) { return now - time > AK::Duration::from_seconds(3600); });
+        if (recent.size() >= maximum_messages_per_hour)
+            return;
+        recent.append(now);
         Optional<ByteBuffer> plaintext;
         if (auto data = from_base64url(message.get_string("data"sv)); data.has_value()) {
             auto decrypted = decrypt_web_push_message(*data, subscription->keys);
@@ -428,6 +434,7 @@ void PushService::unsubscribe(URL::URL const& scope)
     request.set("messageType"sv, "unregister"sv);
     request.set("channelID"sv, subscription->channel_id);
     auto json = request.serialized().to_byte_string();
+    m_recent_messages.remove(subscription->channel_id);
     m_subscriptions.remove_all_matching([&](auto const& candidate) { return candidate.scope == scope; });
     (void)save();
     if (m_socket && m_hello_done)

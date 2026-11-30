@@ -45,6 +45,9 @@ public:
     AK_ALLOC_WITH_KMALLOC;
 
     static constexpr size_t maximum_subscriptions = 100;
+    // A website gets at most this many messages an hour; more are acknowledged and dropped, so a site cannot keep the
+    // browser busy running its worker.
+    static constexpr size_t maximum_messages_per_hour = 120;
 
     enum class MayReachService : u8 {
         No,
@@ -98,6 +101,7 @@ private:
         SubscribeCallback callback;
     };
     HashMap<String, PendingSubscription> m_pending;
+    HashMap<String, Vector<UnixDateTime>> m_recent_messages;
     Vector<ByteString> m_queued_messages;
     RefPtr<Core::Timer> m_ping_timer;
     RefPtr<Core::Timer> m_reconnect_timer;
