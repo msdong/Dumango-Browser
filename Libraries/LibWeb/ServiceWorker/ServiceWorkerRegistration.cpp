@@ -8,6 +8,7 @@
 #include <LibJS/Runtime/AbstractOperations.h>
 #include <LibJS/Runtime/Array.h>
 #include <LibWeb/HTML/Scripting/Environments.h>
+#include <LibWeb/Push/PushManager.h>
 #include <LibWeb/ServiceWorker/Job.h>
 #include <LibWeb/WebIDL/DOMException.h>
 #include <LibWeb/WebIDL/Promise.h>
@@ -31,6 +32,15 @@ void ServiceWorkerRegistration::visit_edges(Cell::Visitor& visitor)
     visitor.visit(m_installing);
     visitor.visit(m_waiting);
     visitor.visit(m_active);
+    visitor.visit(m_push_manager);
+}
+
+// https://w3c.github.io/push-api/#dom-serviceworkerregistration-pushmanager
+GC::Ref<Push::PushManager> ServiceWorkerRegistration::push_manager()
+{
+    if (!m_push_manager)
+        m_push_manager = Push::PushManager::create(*m_registration);
+    return *m_push_manager;
 }
 
 GC::Ref<ServiceWorkerRegistration> ServiceWorkerRegistration::create(Registration const& registration)

@@ -5,6 +5,21 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Push subscriptions
+- Websites can subscribe to push messages through `registration.pushManager`: `subscribe()`, `getSubscription()`,
+  `permissionState()` and `PushManager.supportedContentEncodings` (`aes128gcm`), with `PushSubscription` giving the
+  endpoint, the keys and `toJSON()` for the website's server, and `unsubscribe()`. Subscribing needs the notification
+  permission and `userVisibleOnly: true`; the server key is checked to be a P-256 public key.
+- The browser keeps one connection to Mozilla's push service (autopush), only while there are subscriptions and only
+  if automatic connections are allowed under Privacy. It answers pings, reconnects with growing waits up to ten
+  minutes, acknowledges each message and decrypts it with the subscription's keys. The subscriptions and their private
+  keys are stored encrypted in the profile, with a key in the system keystore or a file only the user can read.
+- The UI process answers only for a document it hosts and only about a scope of the document's own origin, so a
+  renderer cannot read or change another website's subscription. At most 100 subscriptions. Browsers run by tests or
+  WebDriver never contact the push service.
+- Showing the messages through the website's service worker (the `push` event) follows in the next step, together
+  with service workers that run without an open page; until then received messages are acknowledged and dropped.
+
 ### Notifications from a service worker's registration
 - Pages can show notifications through their service worker's registration, `registration.showNotification()`, as
   web apps do for reminders and messages. It needs the notification permission, like `new Notification()`, and

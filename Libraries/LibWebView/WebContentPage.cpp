@@ -38,6 +38,7 @@
 #include <LibWebView/NotificationManager.h>
 #include <LibWebView/PageTranslation.h>
 #include <LibWebView/PermissionManager.h>
+#include <LibWebView/PushService.h>
 #include <LibWebView/PictureInPictureManager.h>
 #include <LibWebView/RecordingNotificationBackend.h>
 #include <LibWebView/ReaderSanitizer.h>
@@ -2204,6 +2205,60 @@ void WebContentPage::did_request_show_notification(u64 notification_id, Web::HTM
     if (icon.has_value() && icon->is_valid())
         icon_bitmap = icon->bitmap();
     NotificationManager::the().show(*this, notification_id, *document->top_level_origin(), move(data), move(icon_bitmap));
+}
+
+// NB: As PushSubscriptionAction numbers them.
+enum class PushSubscriptionAction : u8 {
+    Get,
+    Subscribe,
+    Unsubscribe,
+};
+
+void WebContentPage::did_request_push_subscription(u64 request_id, Web::HTML::CrossProcessId document_id, u8 action, URL::URL scope, ByteBuffer application_server_key)
+{
+    auto answer = [page = NonnullRefPtr { *this }, request_id](String error, Optional<PushSubscriptionRecord> record = {}) {
+        if (!record.has_value()) {
+            page->async_push_subscription_result(request_id, move(error), {}, {}, {}, {});
+            return;
+        }
+        page->async_push_subscription_result(request_id, {}, record->endpoint, record->keys.public_key, record->keys.auth_secret, record->application_server_key);
+    };
+
+    // The UI process answers only for a document it hosts, about the scope of its own origin: A renderer cannot read or
+    // change another site's subscription.
+    auto document = hosted_document_with_id(document_id);
+    if (!document || action > to_underlying(PushSubscriptionAction::Unsubscribe) || !scope.origin().is_same_origin(document->origin())) {
+        client().did_misbehave("did_request_push_subscription"sv, "push subscription request about a foreign scope"sv);
+        answer("AbortError"_string);
+        return;
+    }
+    auto& service = Application::push_service();
+    switch (static_cast<PushSubscriptionAction>(action)) {
+    case PushSubscriptionAction::Get:
+        if (auto record = service.subscription_for(scope); record.has_value())
+            answer({}, PushSubscriptionRecord { *record });
+        else
+            answer({});
+        return;
+    case PushSubscriptionAction::Unsubscribe:
+        service.unsubscribe(scope);
+        answer({});
+        return;
+    case PushSubscriptionAction::Subscribe:
+        // https://w3c.github.io/push-api/#dom-pushmanager-subscribe: the user must have let the site notify.
+        if (!document_may_use(document_id, Web::Permissions::PermissionName::Notifications)) {
+            answer("NotAllowedError"_string);
+            return;
+        }
+        service.subscribe(scope, move(application_server_key), [answer = move(answer)](ErrorOr<PushSubscriptionRecord> record) {
+            if (record.is_error()) {
+                answer("AbortError"_string);
+                return;
+            }
+            answer({}, record.release_value());
+        });
+        return;
+    }
 }
 
 void WebContentPage::did_request_close_notification(u64 notification_id)

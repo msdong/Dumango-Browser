@@ -484,6 +484,24 @@ public:
     // process hears that, so a later click opens the site instead.
     void notifications_document_destroyed(DOM::Document const&);
 
+    // https://w3c.github.io/push-api/: what the UI process answers about a push subscription of a document. An empty
+    // error and no endpoint means there is no subscription (any more).
+    struct PushSubscriptionResult {
+        String error;
+        Optional<URL::URL> endpoint;
+        ByteBuffer public_key;
+        ByteBuffer auth_secret;
+        ByteBuffer application_server_key;
+    };
+    enum class PushSubscriptionAction : u8 {
+        Get,
+        Subscribe,
+        Unsubscribe,
+    };
+    using PushSubscriptionCallback = GC::Ref<GC::Function<void(PushSubscriptionResult)>>;
+    void request_push_subscription(HTML::CrossProcessId document_id, PushSubscriptionAction, URL::URL const& scope, ByteBuffer application_server_key, PushSubscriptionCallback);
+    void push_subscription_result(u64 request_id, PushSubscriptionResult);
+
     // https://w3c.github.io/geolocation/#dfn-emulated-position-data
     // NB: The top-level traversable's, which the UI process tells every page representing it.
     Geolocation::EmulatedPositionData const& emulated_position_data() const { return m_emulated_position_data; }
@@ -774,6 +792,8 @@ private:
     u64 m_next_permission_request_id { 0 };
 
     HashMap<u64, GC::Ref<NotificationsAPI::Notification>> m_notifications_list;
+    HashMap<u64, PushSubscriptionCallback> m_pending_push_requests;
+    u64 m_next_push_request_id { 0 };
     u64 m_next_notification_id { 0 };
 
     // AD-HOC: Denied until the UI process sends the browser-wide setting, so a request cannot observe the test
@@ -1124,6 +1144,7 @@ public:
     virtual Optional<Web::Permissions::PermissionSnapshot> page_did_advance_permission_clock_for_testing([[maybe_unused]] u64 milliseconds) { return {}; }
     virtual void page_did_request_show_notification([[maybe_unused]] u64 notification_id, [[maybe_unused]] HTML::CrossProcessId document_id, [[maybe_unused]] NotificationsAPI::NotificationData const&, [[maybe_unused]] RefPtr<Gfx::Bitmap const> icon) { }
     virtual void page_did_request_close_notification([[maybe_unused]] u64 notification_id) { }
+    virtual void page_did_request_push_subscription([[maybe_unused]] u64 request_id, [[maybe_unused]] HTML::CrossProcessId document_id, [[maybe_unused]] u8 action, [[maybe_unused]] URL::URL const& scope, [[maybe_unused]] ByteBuffer const& application_server_key) { }
     virtual void page_did_abandon_notification([[maybe_unused]] u64 notification_id) { }
     virtual void page_did_handle_notification_click([[maybe_unused]] u64 notification_id, [[maybe_unused]] bool into_focus) { }
     virtual String page_did_request_notifications_state_for_testing() { return "{}"_string; }

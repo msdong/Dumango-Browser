@@ -1,0 +1,6 @@
+// https://w3c.github.io/push-api/#pushsubscriptionoptions-interface
+[Exposed=(Window,Worker), SecureContext]
+interface PushSubscriptionOptions {
+    readonly attribute boolean userVisibleOnly;
+    [SameObject] readonly attribute ArrayBuffer? applicationServerKey;
+};

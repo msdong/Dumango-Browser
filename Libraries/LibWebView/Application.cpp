@@ -90,6 +90,7 @@
 #include <LibWebView/UserAgent.h>
 #include <LibWebView/Utilities.h>
 #include <LibWebView/ViewImplementation.h>
+#include <LibWebView/PushService.h>
 #include <LibWebView/WebApps.h>
 #include <LibWebView/WebContentClient.h>
 #include <LibWebView/WebDriverBiDi.h>
@@ -778,6 +779,8 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
         m_settings->set_background_networking_enabled(false);
         m_settings->set_content_blocker_enabled(true);
     }
+    // NB: A browser run by tests or automation never reaches the push service, which would subscribe for real.
+    m_push_service = PushService::create(profile().paths().data, use_system_keystore, is_automated ? PushService::MayReachService::No : PushService::MayReachService::Yes);
 
     m_browser_options.urls = sanitize_urls(m_browser_options.raw_urls);
     m_request_server_options.cache_path = profile().paths().cache;
@@ -4056,6 +4059,9 @@ void Application::background_networking_settings_changed(Badge<ApplicationSettin
     if (m_update_checker)
         m_update_checker->settings_changed();
 #endif
+
+    if (m_push_service)
+        m_push_service->connections_allowed_changed();
 
     if (!m_settings->automatic_filter_list_updates_allowed()) {
         m_pending_content_blocker_list_updates.remove_all_matching([](auto const& update) { return update.trigger == ContentBlockerListUpdateTrigger::Automatic; });

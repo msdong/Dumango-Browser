@@ -3710,6 +3710,12 @@ void ConnectionFromClient::permission_request_completed(Web::PageId page_id, u64
         page->permission_request_completed(request_id, state);
 }
 
+void ConnectionFromClient::push_subscription_result(Web::PageId page_id, u64 request_id, String error, Optional<URL::URL> endpoint, ByteBuffer public_key, ByteBuffer auth_secret, ByteBuffer application_server_key)
+{
+    if (auto page = this->page(page_id); page.has_value())
+        page->page().push_subscription_result(request_id, { move(error), move(endpoint), move(public_key), move(auth_secret), move(application_server_key) });
+}
+
 void ConnectionFromClient::notification_shown(Web::PageId page_id, u64 notification_id)
 {
     if (auto page = this->page(page_id); page.has_value())

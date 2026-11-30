@@ -399,6 +399,7 @@ private:
     virtual String page_did_request_microphone_state_for_testing() override;
     virtual void page_did_release_held_permission_prompt_for_testing(u32 waiters) override;
     virtual Optional<Web::Permissions::PermissionSnapshot> page_did_advance_permission_clock_for_testing(u64 milliseconds) override;
+    virtual void page_did_request_push_subscription(u64 request_id, Web::HTML::CrossProcessId document_id, u8 action, URL::URL const& scope, ByteBuffer const& application_server_key) override;
     virtual void page_did_request_show_notification(u64 notification_id, Web::HTML::CrossProcessId document_id, Web::NotificationsAPI::NotificationData const&, RefPtr<Gfx::Bitmap const> icon) override;
     virtual void page_did_request_close_notification(u64 notification_id) override;
     virtual void page_did_abandon_notification(u64 notification_id) override;

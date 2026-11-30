@@ -50,6 +50,8 @@ public:
     GC::Ref<WebIDL::Promise> show_notification(JS::VM&, Utf16String const& title, Optional<JS::Value>& options);
     GC::Ref<WebIDL::Promise> get_notifications(JS::VM&, Optional<JS::Value>& filter);
 
+    GC::Ref<Push::PushManager> push_manager();
+
     void set_onupdatefound(WebIDL::CallbackType*);
     WebIDL::CallbackType* onupdatefound();
 
@@ -63,6 +65,7 @@ private:
     GC::Ptr<ServiceWorker> m_installing;
     GC::Ptr<ServiceWorker> m_waiting;
     GC::Ptr<ServiceWorker> m_active;
+    GC::Ptr<Push::PushManager> m_push_manager;
 };
 
 }

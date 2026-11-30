@@ -12,6 +12,9 @@ interface ServiceWorkerRegistration : EventTarget {
     [NewObject] Promise<undefined> update();
     [NewObject] Promise<boolean> unregister();
 
+    // https://w3c.github.io/push-api/#extensions-to-the-serviceworkerregistration-interface
+    [SameObject] readonly attribute PushManager pushManager;
+
     // https://notifications.spec.whatwg.org/#service-worker-api
     // NB: The options are those of a Notification, which that interface converts.
     [NewObject] Promise<undefined> showNotification(DOMString title, optional any options);

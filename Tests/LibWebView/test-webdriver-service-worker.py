@@ -217,8 +217,49 @@ def run_test(webdriver_binary):
                 });
             """
             assert call("POST", "execute/async", {"script": NOTIFY, "args": []}) == {"error": "TypeError", "list": 0}
+
+            # Its push manager checks what a site asks for before the browser does, and a browser run by automation
+            # never reaches the push service.
+            PUSH = """
+                const done = arguments[arguments.length - 1];
+                navigator.serviceWorker.ready.then(async registration => {
+                    const manager = registration.pushManager;
+                    const key = new Uint8Array(65);
+                    key[0] = 4;
+                    const attempt = async options => {
+                        try {
+                            return (await manager.subscribe(options)).endpoint;
+                        } catch (error) {
+                            return error.name;
+                        }
+                    };
+                    done({
+                        same: manager === registration.pushManager,
+                        encodings: PushManager.supportedContentEncodings,
+                        state: await manager.permissionState({ userVisibleOnly: true }),
+                        silent: await attempt({ userVisibleOnly: false, applicationServerKey: key }),
+                        text: await attempt({ userVisibleOnly: true, applicationServerKey: "!!!" }),
+                        short: await attempt({ userVisibleOnly: true, applicationServerKey: new Uint8Array(10) }),
+                        subscribed: await attempt({ userVisibleOnly: true, applicationServerKey: key }),
+                        current: await manager.getSubscription(),
+                    });
+                });
+            """
+            expected = {
+                "same": True,
+                "encodings": ["aes128gcm"],
+                "silent": "NotAllowedError",
+                "text": "InvalidCharacterError",
+                "short": "InvalidAccessError",
+                "current": None,
+            }
+            push = call("POST", "execute/async", {"script": PUSH, "args": []})
+            assert push == {**expected, "state": "prompt", "subscribed": "NotAllowedError"}, push
+
             call("POST", "permissions", {"descriptor": {"name": "notifications"}, "state": "granted"})
             assert call("POST", "execute/async", {"script": NOTIFY, "args": []}) == {"shown": True, "list": 0}
+            push = call("POST", "execute/async", {"script": PUSH, "args": []})
+            assert push == {**expected, "state": "granted", "subscribed": "AbortError"}, push
 
             call("POST", "url", {"url": f"{origin}/bad/"})
             failed = register("/bad/worker.js", "/bad/")

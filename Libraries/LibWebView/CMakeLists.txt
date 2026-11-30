@@ -82,6 +82,7 @@ set(SOURCES
     PasswordStore.cpp
     Profile.cpp
     ProfileKey.cpp
+    PushService.cpp
     ReaderSanitizer.cpp
     ReadingList.cpp
     ReportSubmission.cpp

@@ -399,6 +399,9 @@ ProgressEvent
 Promise
 PromiseRejectionEvent
 PublicKeyCredential
+PushManager
+PushSubscription
+PushSubscriptionOptions
 QuotaExceededError
 RTCCertificate
 RTCDTMFSender

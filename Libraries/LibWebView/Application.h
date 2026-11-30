@@ -108,6 +108,7 @@ public:
     static PasskeyStore& passkey_store() { return *the().m_passkey_store; }
     static PasswordStore& password_store() { return *the().m_password_store; }
     static WebAppStore& web_app_store() { return *the().m_web_app_store; }
+    static PushService& push_service() { return *the().m_push_service; }
     static AddressStore& address_store() { return *the().m_address_store; }
 
     // The master password seals the keys of the passkeys and passwords where the user set one. Until it is entered,
@@ -778,6 +779,7 @@ private:
     OwnPtr<PasskeyStore> m_passkey_store;
     OwnPtr<PasswordStore> m_password_store;
     OwnPtr<WebAppStore> m_web_app_store;
+    OwnPtr<PushService> m_push_service;
     OwnPtr<AddressStore> m_address_store;
     Optional<u32> m_passkey_prompt_answer_for_testing;
     PasswordPromptAnswer m_password_prompt_answer_for_testing;

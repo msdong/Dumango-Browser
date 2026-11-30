@@ -2,8 +2,8 @@ Harness status: OK
 
 Found 67 tests
 
-63 Pass
-4 Fail
+65 Pass
+2 Fail
 Pass	idl_test setup
 Pass	idl_test validation
 Pass	Partial interface ServiceWorkerRegistration: original interface defined
@@ -69,5 +69,5 @@ Pass	Notification interface: notification must inherit property "data" with the 
 Pass	Notification interface: notification must inherit property "actions" with the proper type
 Pass	Notification interface: notification must inherit property "close()" with the proper type
 Pass	NotificationEvent interface: existence and properties of interface object
-Fail	ServiceWorkerRegistration interface: operation showNotification(DOMString, optional NotificationOptions)
-Fail	ServiceWorkerRegistration interface: operation getNotifications(optional GetNotificationOptions)
+Pass	ServiceWorkerRegistration interface: operation showNotification(DOMString, optional NotificationOptions)
+Pass	ServiceWorkerRegistration interface: operation getNotifications(optional GetNotificationOptions)

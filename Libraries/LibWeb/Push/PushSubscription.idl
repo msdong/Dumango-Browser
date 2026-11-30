@@ -1,0 +1,18 @@
+// https://w3c.github.io/push-api/#pushsubscription-interface
+[Exposed=(Window,Worker), SecureContext]
+interface PushSubscription {
+    readonly attribute USVString endpoint;
+    readonly attribute EpochTimeStamp? expirationTime;
+    [SameObject] readonly attribute PushSubscriptionOptions options;
+    ArrayBuffer? getKey(PushEncryptionKeyName name);
+    Promise<boolean> unsubscribe();
+
+    // NB: The specification returns a PushSubscriptionJSON dictionary, which this object has the members of.
+    object toJSON();
+};
+
+// https://w3c.github.io/push-api/#pushencryptionkeyname-enumeration
+enum PushEncryptionKeyName {
+    "p256dh",
+    "auth"
+};

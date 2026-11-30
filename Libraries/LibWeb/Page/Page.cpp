@@ -193,6 +193,7 @@ void Page::visit_edges(JS::Cell::Visitor& visitor)
         visitor.visit(ceremony.value);
     visitor.visit(m_pending_permission_requests);
     visitor.visit(m_notifications_list);
+    visitor.visit(m_pending_push_requests);
     visitor.visit(m_unloading_canceled_checks);
     m_pending_fullscreen_operations.for_each([&](auto const& operation) {
         operation.visit([&](PendingFullscreenEnter const& enter_operation) {
@@ -1816,6 +1817,19 @@ void Page::register_showing_notification(u64 notification_id, GC::Ref<Notificati
 void Page::unregister_notification(u64 notification_id)
 {
     m_notifications_list.remove(notification_id);
+}
+
+void Page::request_push_subscription(HTML::CrossProcessId document_id, PushSubscriptionAction action, URL::URL const& scope, ByteBuffer application_server_key, PushSubscriptionCallback callback)
+{
+    auto request_id = m_next_push_request_id++;
+    m_pending_push_requests.set(request_id, callback);
+    client().page_did_request_push_subscription(request_id, document_id, to_underlying(action), scope, application_server_key);
+}
+
+void Page::push_subscription_result(u64 request_id, PushSubscriptionResult result)
+{
+    if (auto callback = m_pending_push_requests.take(request_id); callback.has_value())
+        (*callback)->function()(move(result));
 }
 
 void Page::notification_shown(u64 notification_id)
