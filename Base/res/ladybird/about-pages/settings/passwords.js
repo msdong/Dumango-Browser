@@ -21,6 +21,7 @@ const masterPasswordStrength = document.querySelector("#master-password-strength
 const masterPasswordStrengthLabel = document.querySelector("#master-password-strength-label");
 const systemUnlockGroup = document.querySelector("#system-unlock-group");
 const systemUnlockToggle = document.querySelector("#system-unlock-toggle");
+const systemUnlockHint = document.querySelector("#system-unlock-hint");
 
 const icon = path =>
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
@@ -109,7 +110,12 @@ function renderProtection() {
     masterPasswordRemove.hidden = !state.masterPasswordSet || state.locked;
     systemUnlockGroup.hidden = !state.masterPasswordSet || !state.systemUnlockAvailable;
     systemUnlockToggle.checked = !!state.unlockWithSystem;
-    systemUnlockToggle.disabled = state.locked;
+    // NB: While the passwords are locked, the switch says why it cannot be turned on, instead of not reacting.
+    systemUnlockToggle.disabled = false;
+    if (state.locked && !state.unlockWithSystem)
+        systemUnlockHint.textContent = "Entsperre zuerst die Passwörter mit deinem Master-Passwort, dann lässt sich das einschalten.";
+    else if (systemUnlockHint.textContent.startsWith("Entsperre zuerst"))
+        systemUnlockHint.textContent = "";
 }
 
 function renderLogins() {
@@ -562,7 +568,11 @@ document.addEventListener("WebUIMessage", event => {
         passwordsProtection.textContent = data.ok ? passwordsProtection.textContent : "Das Master-Passwort war nicht richtig.";
     } else if (name === "unlockWithSystem") {
         systemUnlockToggle.checked = data.enabled;
-        if (!data.ok) masterPasswordHint.textContent = "Das Entsperren mit dem System ließ sich nicht einrichten.";
+        systemUnlockHint.textContent = data.ok
+            ? data.enabled
+                ? "Eingerichtet: Beim nächsten Entsperren fragt das System nach dir."
+                : ""
+            : data.reason ?? "Das Entsperren mit dem System ließ sich nicht einrichten.";
     } else if (name === "masterPasswordChanged") {
         masterPasswordInput.value = "";
         masterPasswordRepeat.value = "";

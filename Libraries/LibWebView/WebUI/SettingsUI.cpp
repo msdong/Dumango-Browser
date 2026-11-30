@@ -358,9 +358,25 @@ void SettingsUI::register_interfaces()
     register_interface("setUnlockWithSystem"sv, [this](auto const& data) {
         if (!data.is_bool())
             return;
-        auto result = Application::the().set_unlock_with_system(data.as_bool());
+        // NB: What keeps the system from unlocking the passwords is said next to the switch, so that it does not just
+        //     flip back without a word.
+        Optional<StringView> reason;
+        if (data.as_bool()) {
+            if (Application::the().secrets_are_locked())
+                reason = "Entsperre zuerst die Passwörter mit deinem Master-Passwort, dann lässt sich das einschalten."sv;
+            else if (!SystemKeystore::is_available())
+                reason = "Der Schlüsselbund des Systems antwortet nicht. Unter Linux braucht es einen laufenden Secret Service, etwa den GNOME-Schlüsselbund oder KWallet."sv;
+            else if (!SystemAuthentication::is_available())
+                reason = "Das System kann nicht nach deinem Fingerabdruck oder Kennwort fragen: polkit ist nicht erreichbar."sv;
+        }
+        auto result = reason.has_value() ? ErrorOr<void> { Error::from_string_literal("Unlocking with the system is not available") }
+                                         : Application::the().set_unlock_with_system(data.as_bool());
+        if (result.is_error() && !reason.has_value())
+            reason = "Der Schlüsselbund hat den Schlüssel nicht angenommen. Ist er entsperrt? Sonst entsperre ihn einmal und versuche es erneut."sv;
         JsonObject answer;
         answer.set("ok"sv, !result.is_error());
+        if (reason.has_value())
+            answer.set("reason"sv, *reason);
         answer.set("enabled"sv, Application::settings().unlock_with_system());
         async_send_message("unlockWithSystem"sv, move(answer));
     });

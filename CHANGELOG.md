@@ -5,6 +5,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### A switch for unlocking with the system that says why it does not turn on
+- The switch "Mit Fingerabdruck oder Systemanmeldung entsperren" no longer stays off without a word. Below it, the
+  settings say what is missing: the passwords are still locked, the system's keyring (Secret Service) does not
+  answer, polkit cannot be reached, or the keyring refused the key. Once it is set up, they say so too.
+
 ### Exporting passwords for Bitwarden and other browsers
 - Under Passwörter und Passkeys → Sichern, the export offers three formats: the browser's own file, a
   password-protected JSON file in Bitwarden's format, which Bitwarden and Vaultwarden import and which stays
