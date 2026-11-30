@@ -5,6 +5,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Groundwork for Web Push
+- The browser can make the keys of a push subscription (P-256 and an authentication secret) and decrypt push messages
+  as RFC 8291 and RFC 8188 describe, checked against the example of the RFC. The connection to the push service, the
+  PushManager interface and the push event follow in the next steps.
+
 ### Websites as apps
 - A page that names a web app manifest shows a button in the address bar to install it as an app. The browser reads
   the manifest and the app's icon itself, without cookies, and keeps the app in the profile.

@@ -146,6 +146,7 @@ set(TEST_SOURCES
     TestTabIndicators.cpp
     TestTabPerformanceStats.cpp
     TestWebApps.cpp
+    TestWebPush.cpp
     TestWebDriverBiDiNetwork.cpp
     TestWebViewURL.cpp
     TestWebWorkerClient.cpp

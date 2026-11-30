@@ -10,6 +10,7 @@ set(SOURCES
     Curves/EdwardsCurve.cpp
     Hash/Hash.cpp
     PK/EC.cpp
+    PK/P256.cpp
     PK/RSA.cpp
 )
 
