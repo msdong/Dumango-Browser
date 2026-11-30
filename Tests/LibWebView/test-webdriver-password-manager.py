@@ -108,6 +108,10 @@ def run_test(webdriver_binary):
         config.mkdir()
         (config / "Settings.json").write_text(json.dumps({"firstRunComplete": True}))
         data = Path(directory) / "data"
+        downloads = Path(directory) / "downloads"
+        downloads.mkdir()
+        # NB: A headless browser saves an export to the downloads directory without asking.
+        os.environ["XDG_DOWNLOAD_DIR"] = str(downloads)
         process, port = helpers["launch_webdriver"](webdriver_binary, "--headless", "--profile-path", directory)
         session = None
         try:
@@ -223,6 +227,32 @@ def run_test(webdriver_binary):
             script("document.querySelector('.password-edit input[type=text]').value = 'anna.neu'; document.querySelector('.password-edit').requestSubmit();")
             wait_for(lambda: "anna.neu" in (data / "Passwords.json").read_text(), "the edited sign-in")
             wait_for(lambda: not script("return !!document.querySelector('.password-edit');"), "the edit form to close")
+
+            # The sign-ins export to Bitwarden's password-protected format, which opens again with its password.
+            export = """const [format, password] = arguments;
+                const select = document.querySelector('#passwords-export-format');
+                select.value = format; select.dispatchEvent(new Event('change'));
+                document.querySelector('#passwords-export-input').value = password;
+                document.querySelector('#passwords-export-repeat').value = password;
+                document.querySelector('#passwords-export-form').requestSubmit();"""
+            hint = "return document.querySelector('#passwords-transfer-hint').textContent;"
+            script(export, "bitwarden", "ein langes Datei-Passwort")
+            wait_for(lambda: "gespeichert als" in script(hint), "the Bitwarden export")
+            exported = next(downloads.glob("*-bitwarden.json"))
+            content = json.loads(exported.read_text())
+            assert content["encrypted"] and content["passwordProtected"] and content["kdfType"] == 1, content
+            assert "anna" not in exported.read_text() and "Geheimnis" not in exported.read_text()
+            assert exported.stat().st_mode & 0o077 == 0
+
+            # CSV is not written without the confirmation that it is not encrypted, and then neutralises formulas.
+            script(export, "csv", "")
+            wait_for(lambda: "bestätige zuerst" in script(hint), "the CSV confirmation")
+            assert not list(downloads.glob("*.csv"))
+            assert not script("return document.querySelector('#passwords-export-csv-warning').hidden;")
+            script("document.querySelector('#passwords-export-csv-confirm').checked = true; document.querySelector('#passwords-export-form').requestSubmit();")
+            wait_for(lambda: "UNVERSCHLÜSSELT" in script(hint), "the CSV export")
+            csv = next(downloads.glob("*-UNVERSCHLUESSELT.csv")).read_text()
+            assert csv.startswith("name,url,username,password") and "anna.neu" in csv, csv
 
             # With the key in a file only, the settings warn and offer a master password, whose strength they show.
             assert not script("return document.querySelector('#passwords-protection-warning').hidden;")

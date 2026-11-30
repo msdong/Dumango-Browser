@@ -28,4 +28,16 @@ enum class PasswordExportError {
 };
 WEBVIEW_API ErrorOr<Vector<ImportedLogin>, PasswordExportError> decrypt_password_export(ReadonlyBytes file, StringView password);
 
+// A file in the format of Bitwarden's password-protected export, which Bitwarden and Vaultwarden import: Argon2id derives
+// a key from the file's password, HKDF stretches it, and AES-256-CBC with HMAC-SHA256 seals the logins. Reading one
+// takes the key derivations Bitwarden writes, Argon2id and PBKDF2-SHA256, within bounds that keep a hostile file from
+// taking all memory or time.
+WEBVIEW_API ErrorOr<ByteBuffer> encrypt_bitwarden_export(ReadonlySpan<ImportedLogin>, StringView password);
+WEBVIEW_API bool is_bitwarden_export(ReadonlyBytes file);
+WEBVIEW_API ErrorOr<Vector<ImportedLogin>, PasswordExportError> decrypt_bitwarden_export(ReadonlyBytes file, StringView password);
+
+// The logins as CSV with the columns name, url, username and password, which Chrome, Firefox, KeePassXC and Bitwarden
+// import. It is not encrypted: anyone who gets the file can read every password in it.
+WEBVIEW_API ByteBuffer password_export_csv(ReadonlySpan<ImportedLogin>);
+
 }

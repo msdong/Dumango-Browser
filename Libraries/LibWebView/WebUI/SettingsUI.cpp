@@ -1545,8 +1545,16 @@ void SettingsUI::export_passwords(JsonValue const& data)
     };
     if (!data.is_object())
         return fail("Das hat nicht geklappt. Bitte versuche es noch einmal."sv);
+    // The format: the browser's own, Bitwarden's password-protected one, or CSV, which is not encrypted at all and so
+    // has to be asked for knowingly.
+    auto format = data.as_object().get_string("format"sv).value_or("dumango"_string);
+    if (!format.is_one_of("dumango"sv, "bitwarden"sv, "csv"sv))
+        return fail("Das hat nicht geklappt. Bitte versuche es noch einmal."sv);
+    auto is_csv = format == "csv"sv;
+    if (is_csv && data.as_object().get_bool("unencryptedConfirmed"sv) != true)
+        return fail("Bitte bestätige, dass die CSV-Datei unverschlüsselt ist."sv);
     auto file_password = data.as_object().get_string("password"sv);
-    if (!file_password.has_value() || file_password->bytes().size() < minimum_password_export_password_length)
+    if (!is_csv && (!file_password.has_value() || file_password->bytes().size() < minimum_password_export_password_length))
         return fail(ByteString::formatted("Das Passwort für die Datei braucht mindestens {} Zeichen.", minimum_password_export_password_length));
 
     auto& store = Application::password_store();
@@ -1569,13 +1577,18 @@ void SettingsUI::export_passwords(JsonValue const& data)
     if (logins.is_empty())
         return fail("Es gibt keine gespeicherten Passwörter zum Exportieren."sv);
 
-    auto encrypted = encrypt_password_export(logins, *file_password);
+    auto encrypted = is_csv ? ErrorOr<ByteBuffer> { password_export_csv(logins) }
+        : format == "bitwarden"sv ? encrypt_bitwarden_export(logins, *file_password)
+                                  : encrypt_password_export(logins, *file_password);
     if (encrypted.is_error())
         return fail("Die Datei ließ sich nicht verschlüsseln."sv);
 
-    auto file_name = UnixDateTime::now().to_byte_string("Passwoerter-%Y-%m-%d.dumango-passwords"sv);
+    auto file_name = UnixDateTime::now().to_byte_string(is_csv ? "Passwoerter-%Y-%m-%d-UNVERSCHLUESSELT.csv"sv
+            : format == "bitwarden"sv                         ? "Passwoerter-%Y-%m-%d-bitwarden.json"sv
+                                                              : "Passwoerter-%Y-%m-%d.dumango-passwords"sv);
     auto count = logins.size();
-    Application::the().path_for_downloaded_file(file_name)->when_resolved([self = NonnullRefPtr { *this }, encrypted = encrypted.release_value(), count](LexicalPath const& path) {
+    auto is_encrypted = !is_csv;
+    Application::the().path_for_downloaded_file(file_name)->when_resolved([self = NonnullRefPtr { *this }, encrypted = encrypted.release_value(), count, is_encrypted](LexicalPath const& path) {
         // NB: The file is for its owner alone, though nothing in it is readable without its password.
         auto written = [&]() -> ErrorOr<void> {
             auto file = TRY(Core::File::open(path.string(), Core::File::OpenMode::Write | Core::File::OpenMode::Truncate, 0600));
@@ -1588,6 +1601,7 @@ void SettingsUI::export_passwords(JsonValue const& data)
         } else {
             result.set("count"sv, count);
             result.set("fileName"sv, path.basename());
+            result.set("encrypted"sv, is_encrypted);
         }
         self->async_send_message("passwordsExported"sv, move(result));
     }).when_rejected([self = NonnullRefPtr { *this }](auto const&) {
@@ -1628,11 +1642,13 @@ void SettingsUI::import_password_export(JsonValue const& data)
         return;
     }
 
-    auto logins = decrypt_password_export(contents->bytes(), *file_password);
+    // NB: A password-protected export of Bitwarden opens as well.
+    auto logins = is_bitwarden_export(contents->bytes()) ? decrypt_bitwarden_export(contents->bytes(), *file_password)
+                                                          : decrypt_password_export(contents->bytes(), *file_password);
     if (logins.is_error()) {
         result.set("error"sv, logins.error() == PasswordExportError::WrongPassword
                 ? "Das Passwort der Datei war nicht richtig."sv
-                : "Die Datei ist keine Passwort-Sicherung von Dumango Browser."sv);
+                : "Die Datei ist weder eine Passwort-Sicherung von Dumango Browser noch ein passwortgeschützter Export von Bitwarden."sv);
         return finish(move(result));
     }
     auto saved = save_imported_logins(logins.release_value());

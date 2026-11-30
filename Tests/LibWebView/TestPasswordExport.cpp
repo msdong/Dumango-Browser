@@ -67,3 +67,58 @@ TEST_CASE(a_short_file_password_is_refused)
     auto logins = example_logins();
     EXPECT(WebView::encrypt_password_export(logins, "zu kurz"sv).is_error());
 }
+
+// A password-protected export as Bitwarden writes it, made with another implementation of the same steps.
+static constexpr auto bitwarden_pbkdf2_export = R"({"encrypted": true, "passwordProtected": true, "salt": "c2FsdHNhbHRzYWx0MTIzNA==", "kdfType": 0, "kdfIterations": 5000, "encKeyValidation_DO_NOT_EDIT": "2.AAECAwQFBgcICQoLDA0ODw==|zBIVmqdR1zbI222xOcdMrhWShK4mN5iKKulKpAwVdBRyfXho3xyfdfAcL5hlK9Fu|g+hwVcgDO4ffg8c2plf4hog1gc5EoNlFDp4lIwyTzgU=", "data": "2.EBESExQVFhcYGRobHB0eHw==|TTe1MN3f5xzDE+ilOCsNhUbQ4JBFwn/IUMKAXFUYNRG50sXPulwU4nrXJjD1VMRX8NZ2ZkcIH2JC3dPI+cEQJLLW/1YNi5lLTVHRYY6EW6In/SbA68zFinzhq/0B1Eq9ba5vG0eohlmO0CXx/yfy4ZRvf5z1V3wONYJBkCstaZO/S3zO+EeINi6AX8bWO6FM1rjxb4TsVuST9cNJQKZSNWHassJSk4Syo5eIc7DOD4mlIe8jYNnUCM8oG8np5eF8YHQWz12ZCGL5nvFiraXHBs9MLxM1SlFJYeeEMx9Dv02Ep+N7qlZIuFZKuYUq3e6w1/jsz1s1gpSStGQx4PgjhrzHWuCli+okX75VSajUacmWgmL9jjcHwHtzsPtyfbXwE/F4V4EEo0PXV1y11YfbZVIEwZ4rma0ltY+v8MiDZtVawNn2s7pRdLeGh8xT2a9V|J+Cy4Hl5hucSsnDdyKXE/ctmQuSI1N4jOtu0ganG9xI="})"sv;
+
+TEST_CASE(a_bitwarden_export_opens_with_its_password)
+{
+    auto file = bitwarden_pbkdf2_export.bytes();
+    EXPECT(WebView::is_bitwarden_export(file));
+    EXPECT(WebView::decrypt_password_export(file, "ein langes Passwort"sv).is_error());
+    EXPECT_EQ(WebView::decrypt_bitwarden_export(file, "ein anderes Passwort"sv).error(), WebView::PasswordExportError::WrongPassword);
+
+    auto opened = WebView::decrypt_bitwarden_export(file, "ein langes Passwort"sv);
+    EXPECT(!opened.is_error());
+    // A note and an address of an app are left out; the website's address becomes its origin.
+    EXPECT_EQ(opened.value().size(), 1uz);
+    EXPECT_EQ(opened.value()[0].origin, "https://bank.example"sv);
+    EXPECT_EQ(opened.value()[0].username, "anna"sv);
+    EXPECT_EQ(opened.value()[0].password, "korrekt-Pferd-Batterie-9"sv);
+}
+
+TEST_CASE(a_bitwarden_export_of_ours_opens_again)
+{
+    auto logins = example_logins();
+    auto file = MUST(WebView::encrypt_bitwarden_export(logins, "ein langes Passwort"sv));
+    StringView contents { file.bytes() };
+    EXPECT(!contents.contains("bank.example"sv));
+    EXPECT(!contents.contains("korrekt"sv));
+    EXPECT(contents.contains("\"kdfType\":1"sv));
+    EXPECT(WebView::is_bitwarden_export(file));
+
+    auto opened = WebView::decrypt_bitwarden_export(file, "ein langes Passwort"sv);
+    EXPECT(!opened.is_error());
+    EXPECT_EQ(opened.value().size(), 2uz);
+    EXPECT_EQ(opened.value()[1].origin, "https://mail.example"sv);
+    EXPECT_EQ(opened.value()[1].password, "ä€ß-unicode"sv);
+    EXPECT_EQ(WebView::decrypt_bitwarden_export(file, "falsches Passwort!"sv).error(), WebView::PasswordExportError::WrongPassword);
+}
+
+TEST_CASE(a_hostile_bitwarden_export_is_not_opened)
+{
+    // Too much memory for Argon2id, and a changed MAC.
+    auto greedy = R"({"encrypted":true,"passwordProtected":true,"salt":"x","kdfType":1,"kdfIterations":3,"kdfMemory":100000,"kdfParallelism":4,"encKeyValidation_DO_NOT_EDIT":"2.a|b|c","data":"2.a|b|c"})"sv;
+    EXPECT_EQ(WebView::decrypt_bitwarden_export(greedy.bytes(), "ein langes Passwort"sv).error(), WebView::PasswordExportError::NotAnExport);
+    auto changed = MUST(String::from_utf8(bitwarden_pbkdf2_export)).to_byte_string().replace("J+Cy4Hl5"sv, "K+Cy4Hl5"sv);
+    EXPECT(WebView::decrypt_bitwarden_export(changed.bytes(), "ein langes Passwort"sv).is_error());
+}
+
+TEST_CASE(a_csv_export_cannot_run_formulas)
+{
+    Vector<WebView::ImportedLogin> logins {
+        { "https://bank.example"_string, "anna"_string, "=HYPERLINK(\"x\")"_string },
+    };
+    auto csv = WebView::password_export_csv(logins);
+    EXPECT_EQ(StringView { csv.bytes() }, "name,url,username,password\r\n\"bank.example\",\"https://bank.example\",\"anna\",\"'=HYPERLINK(\"\"x\"\")\"\r\n"sv);
+}

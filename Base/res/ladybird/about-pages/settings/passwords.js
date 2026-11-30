@@ -402,6 +402,25 @@ const passwordsImportFileName = document.querySelector("#passwords-import-file-n
 const passwordsImportInput = document.querySelector("#passwords-import-input");
 const passwordsTransferHint = document.querySelector("#passwords-transfer-hint");
 const passwordsExportLocked = document.querySelector("#passwords-export-locked");
+const passwordsExportFormat = document.querySelector("#passwords-export-format");
+const passwordsExportDescription = document.querySelector("#passwords-export-description");
+const passwordsExportCsvWarning = document.querySelector("#passwords-export-csv-warning");
+const passwordsExportCsvConfirmRow = document.querySelector("#passwords-export-csv-confirm-row");
+const passwordsExportCsvConfirm = document.querySelector("#passwords-export-csv-confirm");
+
+// CSV needs no password for the file, as it is not encrypted; it shows a warning instead and asks to be confirmed.
+function renderExportFormat() {
+    const isCsv = passwordsExportFormat.value === "csv";
+    passwordsExportInput.hidden = isCsv;
+    passwordsExportRepeat.hidden = isCsv;
+    passwordsExportDescription.hidden = isCsv;
+    passwordsExportCsvWarning.hidden = !isCsv;
+    passwordsExportCsvConfirmRow.hidden = !isCsv;
+    if (!isCsv) passwordsExportCsvConfirm.checked = false;
+    passwordsTransferHint.textContent = "";
+}
+
+passwordsExportFormat.addEventListener("change", renderExportFormat);
 // The same as the browser's: a file password shorter than this is refused.
 const MINIMUM_EXPORT_PASSWORD_LENGTH = 12;
 
@@ -420,6 +439,24 @@ document.querySelector("#passwords-export-unlock").addEventListener("click", () 
 
 passwordsExportForm.addEventListener("submit", event => {
     event.preventDefault();
+    const format = passwordsExportFormat.value;
+    if (format === "csv") {
+        if (!passwordsExportCsvConfirm.checked) {
+            passwordsTransferHint.textContent = "Bitte bestätige zuerst, dass die CSV-Datei unverschlüsselt ist.";
+            return;
+        }
+        if (state.masterPasswordSet && !passwordsExportMaster.value) {
+            passwordsTransferHint.textContent = "Bitte bestätige das Exportieren mit deinem Master-Passwort.";
+            return;
+        }
+        passwordsTransferHint.textContent = "Wird gespeichert…";
+        ladybird.sendMessage("exportPasswords", {
+            format,
+            unencryptedConfirmed: true,
+            masterPassword: passwordsExportMaster.value,
+        });
+        return;
+    }
     const password = passwordsExportInput.value;
     if (password.length < MINIMUM_EXPORT_PASSWORD_LENGTH) {
         passwordsTransferHint.textContent = `Das Passwort für die Datei braucht mindestens ${MINIMUM_EXPORT_PASSWORD_LENGTH} Zeichen.`;
@@ -434,7 +471,7 @@ passwordsExportForm.addEventListener("submit", event => {
         return;
     }
     passwordsTransferHint.textContent = "Wird verschlüsselt…";
-    ladybird.sendMessage("exportPasswords", { password, masterPassword: passwordsExportMaster.value });
+    ladybird.sendMessage("exportPasswords", { format, password, masterPassword: passwordsExportMaster.value });
 });
 
 passwordsImportFileName.addEventListener("click", () => passwordsImportFile.click());
@@ -484,7 +521,11 @@ document.addEventListener("WebUIMessage", event => {
         }
         passwordsExportInput.value = "";
         passwordsExportRepeat.value = "";
-        passwordsTransferHint.textContent = `${data.count} ${data.count === 1 ? "Anmeldung" : "Anmeldungen"} verschlüsselt gespeichert als ${data.fileName}.`;
+        passwordsExportCsvConfirm.checked = false;
+        const what = `${data.count} ${data.count === 1 ? "Anmeldung" : "Anmeldungen"}`;
+        passwordsTransferHint.textContent = data.encrypted
+            ? `${what} verschlüsselt gespeichert als ${data.fileName}.`
+            : `${what} UNVERSCHLÜSSELT gespeichert als ${data.fileName}. Lösche die Datei, sobald du sie importiert hast.`;
     } else if (name === "passwordExportImported") {
         if (data.error) {
             passwordsTransferHint.textContent = data.error;

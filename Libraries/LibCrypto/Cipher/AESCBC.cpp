@@ -40,6 +40,27 @@ ErrorOr<ByteBuffer> aes_cbc_decrypt(ReadonlyBytes key, ReadonlyBytes iv, Readonl
     return cbc_decrypt(cipher, 16, key, iv, ciphertext);
 }
 
+ErrorOr<ByteBuffer> aes_cbc_encrypt(ReadonlyBytes key, ReadonlyBytes iv, ReadonlyBytes plaintext)
+{
+    if (iv.size() != 16)
+        return Error::from_string_literal("AES-CBC needs a 16-byte IV");
+    EVP_CIPHER const* cipher = key.size() == 16 ? EVP_aes_128_cbc() : key.size() == 24 ? EVP_aes_192_cbc() : key.size() == 32 ? EVP_aes_256_cbc() : nullptr;
+    if (!cipher)
+        return Error::from_string_literal("AES needs a 16, 24 or 32-byte key");
+
+    // NB: PKCS #7 padding adds a whole block at most.
+    auto ciphertext = TRY(ByteBuffer::create_zeroed(plaintext.size() + 16));
+    auto* ctx = OPENSSL_TRY_PTR(EVP_CIPHER_CTX_new());
+    ScopeGuard const free_ctx = [&] { EVP_CIPHER_CTX_free(ctx); };
+    OPENSSL_TRY(EVP_EncryptInit_ex(ctx, cipher, nullptr, key.data(), iv.data()));
+    int length = 0;
+    OPENSSL_TRY(EVP_EncryptUpdate(ctx, ciphertext.data(), &length, plaintext.data(), static_cast<int>(plaintext.size())));
+    int final_length = 0;
+    OPENSSL_TRY(EVP_EncryptFinal_ex(ctx, ciphertext.data() + length, &final_length));
+    ciphertext.resize(length + final_length);
+    return ciphertext;
+}
+
 ErrorOr<ByteBuffer> des_ede3_cbc_decrypt(ReadonlyBytes key, ReadonlyBytes iv, ReadonlyBytes ciphertext)
 {
     if (key.size() != 24 || iv.size() != 8)

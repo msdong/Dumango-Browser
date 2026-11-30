@@ -5,6 +5,15 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Exporting passwords for Bitwarden and other browsers
+- Under Passwörter und Passkeys → Sichern, the export offers three formats: the browser's own file, a
+  password-protected JSON file in Bitwarden's format, which Bitwarden and Vaultwarden import and which stays
+  encrypted (Argon2id, HKDF, AES-256-CBC with HMAC-SHA256), and CSV for Chrome, Firefox and KeePassXC.
+- CSV is not encrypted. The settings say so in red, ask to confirm it, and name the file "UNVERSCHLUESSELT"; fields
+  that a spreadsheet would take for a formula are quoted so that opening the file runs nothing.
+- Importing takes Bitwarden's password-protected exports too, with Argon2id or PBKDF2, within bounds that keep a
+  hostile file from taking all memory.
+
 ### A new mark on the menu button
 - The menu button at the top left shows a new Dumango mark: a "D" in the logo's violet with an orange mango leaf, two
   flat colors that stay clear at the button's size, in lighter shades on a dark tab strip. A private window keeps its

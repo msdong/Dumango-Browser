@@ -801,6 +801,22 @@
                 color: var(--strength-color, var(--error));
             }
 
+            #tab-passwords .passwords-danger {
+                color: var(--error);
+                border-color: var(--error);
+            }
+
+            #tab-passwords .passwords-confirm {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                margin: 8px 0;
+            }
+
+            #tab-passwords .passwords-confirm[hidden] {
+                display: none;
+            }
+
             #tab-passwords .passwords-warning[hidden],
             #tab-passwords .password-strength[hidden] {
                 display: none;
@@ -2518,10 +2534,33 @@
                             <span class="credentials-symbol"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8M4.8 6.8 8 10l3.2-3.2M2.5 12.5v1h11v-1" /></svg></span>
                             <h3 class="credentials-title">Sichern und übertragen</h3>
                         </div>
-                        <p class="description">
+                        <p id="passwords-export-description" class="description">
                             Die Datei ist mit einem eigenen Passwort verschlüsselt, das du beim Exportieren festlegst. Ohne
                             dieses Passwort lässt sie sich nicht öffnen, auch nicht von Dumango Browser.
                         </p>
+                        <div class="inline-container control-row">
+                            <label for="passwords-export-format">
+                                Format
+                                <p class="description">Für Bitwarden und Vaultwarden bleibt die Datei ebenfalls verschlüsselt.</p>
+                            </label>
+                            <select id="passwords-export-format">
+                                <option value="dumango" selected>Dumango Browser (verschlüsselt)</option>
+                                <option value="bitwarden">Bitwarden-JSON mit Passwort (verschlüsselt)</option>
+                                <option value="csv">CSV für andere Browser (unverschlüsselt)</option>
+                            </select>
+                        </div>
+                        <div id="passwords-export-csv-warning" class="passwords-warning passwords-danger" role="alert" hidden>
+                            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.8 14.6 13.5H1.4z" /><path d="M8 6v3.4M8 11.4h.01" /></svg>
+                            <p>
+                                Eine CSV-Datei ist <strong>nicht verschlüsselt</strong>: Wer sie bekommt, etwa über eine Sicherung,
+                                einen Cloud-Ordner oder einen Mailanhang, kann jedes Passwort darin lesen. Importiere sie sofort
+                                und lösche sie danach endgültig.
+                            </p>
+                        </div>
+                        <label id="passwords-export-csv-confirm-row" class="passwords-confirm" hidden>
+                            <input id="passwords-export-csv-confirm" type="checkbox" />
+                            Ich verstehe, dass alle Passwörter lesbar in der Datei stehen.
+                        </label>
                         <div id="passwords-export-locked" class="passwords-warning" role="note" hidden>
                             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.6" /><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" /></svg>
                             <p>Zum Exportieren die Passwörter zuerst entsperren.</p>
@@ -2535,7 +2574,7 @@
                         </form>
                         <form id="passwords-import-form" class="passwords-form">
                             <button id="passwords-import-file-name" class="secondary-button passwords-import-file-button" type="button">Datei wählen…</button>
-                            <input id="passwords-import-file" type="file" accept=".dumango-passwords" hidden />
+                            <input id="passwords-import-file" type="file" accept=".dumango-passwords,.json" hidden />
                             <input id="passwords-import-input" type="password" placeholder="Passwort der Datei" autocomplete="off" aria-label="Passwort der Datei" />
                             <button class="secondary-button" type="submit">Importieren</button>
                         </form>
