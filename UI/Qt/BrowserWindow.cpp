@@ -356,7 +356,7 @@ BrowserWindow::BrowserWindow(Vector<URL::URL> const& initial_urls, IsPopupWindow
     // A restored window keeps the session row the store re-adopted for it.
     if (restored_session_window_id.has_value())
         m_session_window_id = restored_session_window_id;
-    else
+    else if (!Application::the().is_creating_web_app_window())
         register_window_with_session_store();
 
 #if defined(AK_OS_MACOS)
@@ -962,6 +962,10 @@ void BrowserWindow::initialize_tab(Tab* tab)
 
 void BrowserWindow::initialize_tab_view(Tab* tab)
 {
+    // NB: A tab's view comes once the tab loads, which may be after the window became a web app's.
+    if (m_web_app.has_value())
+        tab->view().set_web_app_scope(m_web_app->scope);
+
     QObject::connect(&tab->view(), &WebContentView::urls_dropped, this, [this](auto& urls) {
         VERIFY(urls.size());
         m_current_tab->view().load_from_user_input(ak_url_from_qurl(urls[0]));
@@ -976,6 +980,17 @@ void BrowserWindow::initialize_tab_view(Tab* tab)
     });
 
     tab->view().on_open_new_view = [this](auto activate_tab, Web::HTML::WebViewHints hints, u64 hub_view_id) {
+        // NB: A web app's window has no tabs, so a page it opens in a new tab goes to a window of the browser.
+        if (is_web_app_window() && !hints.popup) {
+            auto* browser_window = Application::the().non_private_window_if_any();
+            if (!browser_window)
+                browser_window = &Application::the().new_window({}, Application::the().configuration_for_new_window(), IsPopupWindow::No, m_is_private, {}, ShowWindow::No);
+            browser_window->create_new_tab(activate_tab, hub_view_id);
+            browser_window->show();
+            browser_window->activateWindow();
+            browser_window->raise();
+            return;
+        }
         if (hints.popup) {
             auto cascaded_configuration = Application::the().configuration_for_new_window();
             WindowConfiguration configuration {
@@ -1700,6 +1715,10 @@ int BrowserWindow::tab_index(Tab* tab)
 
 void BrowserWindow::update_window_title(QString const& title)
 {
+    if (m_web_app.has_value()) {
+        setWindowTitle(title.isEmpty() || title == m_web_app->name ? m_web_app->name : QStringLiteral("%1 – %2").arg(title, m_web_app->name));
+        return;
+    }
     // The banking window says so in its title, so that it is never taken for another.
     char const* format = Application::is_banking_window()
         ? "%1 - " BROWSER_PRODUCT_NAME " (Banking-Fenster)"
@@ -1853,7 +1872,8 @@ void BrowserWindow::update_window_decoration_state()
 {
     clear_resize_cursor();
 
-    auto should_be_frameless = uses_client_side_decorations();
+    // NB: A web app's window has the system's title bar, as it has no tab strip to draw its own in.
+    auto should_be_frameless = uses_client_side_decorations() && !is_web_app_window();
     auto is_frameless = windowFlags().testFlag(Qt::FramelessWindowHint);
 
     if (is_frameless != should_be_frameless) {
@@ -2083,12 +2103,29 @@ void BrowserWindow::enter_fullscreen()
     m_tabs_container->update_bookmarks_bar_visibility();
 }
 
+void BrowserWindow::make_web_app_window(WebAppWindowInfo info)
+{
+    m_web_app = AK::move(info);
+    m_tabs_container->set_is_web_app_window(true);
+    m_tabs_container->set_tab_bar_visible(false);
+    m_tabs_container->update_bookmarks_bar_visibility();
+    if (!m_web_app->icon_path.isEmpty())
+        setWindowIcon(QIcon(m_web_app->icon_path));
+    update_window_decoration_state();
+    for (int i = 0; i < m_tabs_container->count(); ++i) {
+        if (auto* tab = m_tabs_container->tab(i); tab && tab->is_loaded())
+            tab->view().set_web_app_scope(m_web_app->scope);
+    }
+    update_window_title(m_web_app->name);
+}
+
 void BrowserWindow::exit_fullscreen()
 {
     if (!current_tab())
         return;
 
-    m_tabs_container->set_tab_bar_visible(true);
+    // NB: A web app's window has no tab bar to show again.
+    m_tabs_container->set_tab_bar_visible(!is_web_app_window());
 
     // A full-screen window is no longer maximized, so it has to ask to be maximized again. On macOS, the window is
     // zoomed again as it leaves full screen, and asking for the normal state would then unzoom it.

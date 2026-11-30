@@ -107,6 +107,7 @@ private:
     void save_address(JsonValue const&);
     void delete_address(JsonValue const&);
     void load_passwords();
+    void load_web_apps();
     void load_import_sources();
     void load_site_settings(JsonValue const&);
     void send_certificate_transparency_status(Optional<CertificateTransparency::UpdateResult> = {});

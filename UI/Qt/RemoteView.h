@@ -77,6 +77,7 @@ public:
     Optional<Requests::CertificateSummary> const& page_certificate() const { return m_state.page_certificate; }
     void set_site_permission(URL::Origin const& origin, Web::Permissions::PermissionName name, Optional<WebView::PermissionDecision> decision) { HubConnection::the().async_view_set_site_permission(view_id(), origin, name, decision); }
     void reset_site_permissions(URL::Origin const& origin) { HubConnection::the().async_view_reset_site_permissions(view_id(), origin); }
+    void set_web_app_scope(Optional<URL::URL> scope) { HubConnection::the().async_view_set_web_app_scope(view_id(), move(scope)); }
     void allow_pop_ups_for_current_site() { HubConnection::the().async_view_allow_pop_ups_for_current_site(view_id()); }
     u32 blocked_pop_ups() const { return m_state.blocked_pop_ups; }
     void did_show_permission_prompt(WebView::PermissionPromptRequest const& request) { HubConnection::the().async_view_did_show_permission_prompt(view_id(), request); }
@@ -389,6 +390,9 @@ public:
     Function<void()> on_discard;
     decltype(Hub::View::on_link_hover) on_link_hover;
     Function<void(URL::URL const&)> on_navigation_refused;
+    Function<void(Optional<String> error, String id, String name, ByteString icon_path)> on_web_app_install_finished;
+    void install_web_app() { HubConnection::the().async_view_install_web_app(view_id()); }
+    bool can_install_web_app() const { return m_state.can_install_web_app; }
     decltype(Hub::View::on_link_unhover) on_link_unhover;
     decltype(Hub::View::on_title_change) on_title_change;
     decltype(Hub::View::on_url_change) on_url_change;

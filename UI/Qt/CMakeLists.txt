@@ -77,6 +77,7 @@ add_library(ladybird_impl STATIC
     TabGroup.cpp
     TabGroupEditor.cpp
     TabBar.cpp
+    WebAppLauncher.cpp
     Theme.cpp
     ModernDialog.cpp
     UpdateDialog.cpp

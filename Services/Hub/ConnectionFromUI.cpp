@@ -1660,6 +1660,27 @@ void ConnectionFromUI::view_reset_site_permissions(u64 view_id, URL::Origin orig
     }
 }
 
+void ConnectionFromUI::view_set_web_app_scope(u64 view_id, Optional<URL::URL> scope)
+{
+    if (auto* view = find_view(view_id))
+        view->set_web_app_scope(move(scope));
+}
+
+void ConnectionFromUI::view_install_web_app(u64 view_id)
+{
+    auto* view = find_view(view_id);
+    if (!view)
+        return;
+    view->install_web_app([self = NonnullRefPtr { *this }, view_id](ErrorOr<WebView::InstalledWebApp> installed) {
+        if (installed.is_error()) {
+            self->async_view_web_app_install_finished(view_id, Optional<String> { MUST(String::from_utf8(installed.error().string_literal())) }, String {}, String {}, ByteString {});
+            return;
+        }
+        auto const& app = installed.value();
+        self->async_view_web_app_install_finished(view_id, {}, app.id, app.name, app.icon_path);
+    });
+}
+
 void ConnectionFromUI::view_allow_pop_ups_for_current_site(u64 view_id)
 {
     if (auto* view = find_view(view_id)) {

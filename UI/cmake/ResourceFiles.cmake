@@ -74,6 +74,7 @@ set(ABOUT_SETTINGS_RESOURCES
     privacy.js
     safe-browsing.js
     site-favicons.js
+    web-apps.js
     passkeys.js
     passwords.js
     profiles.js

@@ -83,6 +83,7 @@ The features are grouped by area, each area with its own subtle color.
 > - **Bars like in Brave**: A home button next to reload, the bookmarks bar with favicons and folders visible by default, compact tabs with "+" right next to them. The start page of the home button can be set under General → Start (new tab or an address of your own), and the button can be hidden. When the protection and filter lists update, a progress bar and a status line per list show what happens. The settings are sorted into the groups Basics, Protection and System. The search engines show their colored logos, shipped with the browser instead of loaded at runtime.
 > - **Menu button with the Dumango mark**: At the top left, the menu button shows a "D" in violet with an orange mango leaf, clear even at small sizes and in lighter shades in the dark theme.
 > - **Favicons in the settings**: The lists of websites (content blocker, passwords, passkeys, website data) show each site's favicon, from the local history, without asking the site.
+> - **Websites as apps**: Pages with a web app manifest can be installed as an app through an icon in the address bar. The app opens in a window of its own without tabs or address bar, appears in the Linux application menu, and links leading out open in the browser. Manage and uninstall under Settings → General → Installed apps; the Start menu entry on Windows follows.
 
 > [!NOTE]
 > **Reading and bookmarks**

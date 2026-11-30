@@ -158,6 +158,16 @@ public:
     virtual ~BrowserWindow() override;
 
     WebContentView& view() const { return m_current_tab->view(); }
+
+    // A window of an installed web app shows the app's pages alone: no tabs, no address bar, the system's title bar
+    // with the app's name and icon. Links outside the app open in the browser.
+    struct WebAppWindowInfo {
+        QString name;
+        URL::URL scope;
+        QString icon_path;
+    };
+    void make_web_app_window(WebAppWindowInfo);
+    bool is_web_app_window() const { return m_web_app.has_value(); }
     WebView::IsPrivate is_private() const { return m_is_private; }
     SessionStore& session() const;
     Optional<WebView::HistoryEntry> history_entry_for_url(URL::URL const&) const;
@@ -392,6 +402,7 @@ private:
     QActionGroup* m_tab_layout_actions { nullptr };
 
     IsPopupWindow m_is_popup_window { IsPopupWindow::No };
+    Optional<WebAppWindowInfo> m_web_app;
 
     Optional<SessionWindowId> m_session_window_id;
     size_t m_failed_download_count { 0 };

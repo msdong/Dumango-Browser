@@ -57,6 +57,7 @@ enum class ChromeIcon {
     Image,
     Screenshot,
     PopUpBlocked,
+    InstallApp,
     Warning,
     Lock,
     Pause,

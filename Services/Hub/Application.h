@@ -99,6 +99,9 @@ private:
     virtual void display_download_confirmation_dialog(StringView download_name, LexicalPath const& path) const override;
     virtual void display_error_dialog(StringView error_message) const override;
     virtual void open_url_outside_banking(URL::URL const&) const override;
+    virtual void open_url_outside_web_app(URL::URL const&) const override;
+    virtual void open_web_app(String const&) const override;
+    virtual void did_uninstall_web_app(String const&) const override;
     virtual void open_profile(StringView) const override;
     virtual void move_profile_folders_to_trash(Vector<ByteString> const&) const override;
     virtual void import_browser_data(String folder_title, JsonArray const& bookmarks, JsonArray const& history) const override;

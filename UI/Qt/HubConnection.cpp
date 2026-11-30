@@ -16,6 +16,7 @@
 #include <UI/Qt/ApplicationActions.h>
 #include <UI/Qt/Bookmarks.h>
 #include <UI/Qt/HubConnection.h>
+#include <UI/Qt/WebAppLauncher.h>
 #include <UI/Qt/WindowToolbar.h>
 #include <UI/Qt/RemoteDownloads.h>
 #include <UI/Qt/RemoteView.h>
@@ -403,6 +404,24 @@ void HubConnection::app_open_url_outside_banking(URL::URL url)
     if (!url.scheme().is_one_of("http"sv, "https"sv))
         return;
     QProcess::startDetached(QCoreApplication::applicationFilePath(), { qstring_from_ak_string(url.serialize()) });
+}
+
+void HubConnection::app_open_url_outside_web_app(URL::URL url)
+{
+    if (!url.scheme().is_one_of("http"sv, "https"sv))
+        return;
+    if (auto& application = Application::the(); application.on_new_tab)
+        application.on_new_tab({ move(url) });
+}
+
+void HubConnection::app_open_web_app(String id)
+{
+    Application::the().open_web_app(id);
+}
+
+void HubConnection::app_did_uninstall_web_app(String id)
+{
+    remove_web_app_launcher(id);
 }
 
 void HubConnection::app_open_profile(ByteString id)
@@ -1044,6 +1063,12 @@ void HubConnection::view_close(u64 view_id)
 {
     if (auto* view = RemoteView::find(view_id); view && view->on_close)
         view->on_close();
+}
+
+void HubConnection::view_web_app_install_finished(u64 view_id, Optional<String> error, String id, String name, ByteString icon_path)
+{
+    if (auto* view = RemoteView::find(view_id); view && view->on_web_app_install_finished)
+        view->on_web_app_install_finished(move(error), move(id), move(name), move(icon_path));
 }
 
 void HubConnection::view_navigation_refused(u64 view_id, URL::URL url)

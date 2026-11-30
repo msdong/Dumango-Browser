@@ -40,6 +40,7 @@ class DefaultBrowser;
 class DownloadStore;
 class ExternalURLHandler;
 class FaviconStore;
+class WebAppStore;
 class FontService;
 class FontServiceHost;
 class HistoryStore;

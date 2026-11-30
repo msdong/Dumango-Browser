@@ -181,6 +181,13 @@ public:
     BrowserWindow* active_window_if_any() const { return m_active_window; }
     BrowserWindow* non_private_window_if_any() const;
 
+    // Opens the installed web apps the URLs name, as "about:app?id=..." does that a launcher starts the browser with,
+    // each in a window of its own, and gives the other URLs back.
+    Vector<URL::URL> open_web_apps_among(Vector<URL::URL> const&);
+    bool open_web_app(StringView id);
+    // While a web app's window is made: it keeps out of the session, which restores browser windows only.
+    bool is_creating_web_app_window() const { return m_creating_web_app_window; }
+
 #if defined(LADYBIRD_HAS_SPARKLE)
     SoftwareUpdater* software_updater() { return m_software_updater.ptr(); }
 #endif
@@ -383,6 +390,7 @@ private:
     OwnPtr<WebView::FaviconStore> m_favicon_store;
     OwnPtr<WebView::FaviconStore> m_private_favicon_store;
     OwnPtr<BookmarkStore> m_bookmark_store;
+    bool m_creating_web_app_window { false };
     OwnPtr<WebView::HistoryStore> m_history_store;
     OwnPtr<WebView::AutocompleteService> m_autocomplete_service;
     bool m_should_remove_unreferenced_favicons { false };

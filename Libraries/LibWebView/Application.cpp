@@ -90,6 +90,7 @@
 #include <LibWebView/UserAgent.h>
 #include <LibWebView/Utilities.h>
 #include <LibWebView/ViewImplementation.h>
+#include <LibWebView/WebApps.h>
 #include <LibWebView/WebContentClient.h>
 #include <LibWebView/WebDriverBiDi.h>
 #include <LibWebView/WebDriverBrowserConnection.h>
@@ -767,6 +768,7 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
         m_password_store = make<PasswordStore>(MUST(PasswordStore::create({})));
     }
     m_address_store = make<AddressStore>(profile().paths().data);
+    m_web_app_store = WebAppStore::create(profile().paths().config);
     // A browser that crashed left a report that was recovered before the settings were read.
     if (m_settings->crash_report_sending() == CrashReportSending::NeverSend)
         CrashReportOutbox::the().discard_all();

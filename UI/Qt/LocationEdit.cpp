@@ -418,6 +418,22 @@ LocationEdit::LocationEdit(QWidget* parent, WebView::Settings& settings, Nonnull
             on_screenshot_requested();
     });
 
+    m_install_app_button = new LocationActionButton(this);
+    m_install_app_button->setObjectName("LadybirdLocationInstallApp");
+    m_install_app_button->setToolButtonStyle(Qt::ToolButtonIconOnly);
+    m_install_app_button->setIconSize({ 16, 16 });
+    m_install_app_button->setFixedSize(LOCATION_TRAILING_ACTION_WIDTH, LOCATION_TRAILING_ACTION_HEIGHT);
+    m_install_app_button->setAutoRaise(true);
+    m_install_app_button->setFocusPolicy(Qt::NoFocus);
+    m_install_app_button->setCursor(Qt::ArrowCursor);
+    m_install_app_button->setToolTip(QStringLiteral("Als App installieren"));
+    m_install_app_button->setAccessibleName(QStringLiteral("Als App installieren"));
+    m_install_app_button->hide();
+    connect(m_install_app_button, &QToolButton::clicked, this, [this] {
+        if (on_install_web_app_requested)
+            on_install_web_app_requested();
+    });
+
     m_blocked_pop_ups_button = new LocationActionButton(this);
     m_blocked_pop_ups_button->setObjectName("LadybirdLocationBlockedPopUps");
     m_blocked_pop_ups_button->setToolButtonStyle(Qt::ToolButtonIconOnly);
@@ -497,7 +513,7 @@ LocationEdit::LocationEdit(QWidget* parent, WebView::Settings& settings, Nonnull
     }
     update_in_use_chip_icons();
 
-    for (auto* button : { m_leading_icon_button, m_trailing_action_button, m_translate_button, m_reader_view_button, m_screenshot_button, m_blocked_pop_ups_button, m_zoom_indicator_button, static_cast<QToolButton*>(m_location_in_use_chip), static_cast<QToolButton*>(m_microphone_in_use_chip) })
+    for (auto* button : { m_leading_icon_button, m_trailing_action_button, m_translate_button, m_reader_view_button, m_screenshot_button, m_blocked_pop_ups_button, m_install_app_button, m_zoom_indicator_button, static_cast<QToolButton*>(m_location_in_use_chip), static_cast<QToolButton*>(m_microphone_in_use_chip) })
         button->installEventFilter(this);
 
     update_text_margins();
@@ -686,6 +702,7 @@ void LocationEdit::update_trailing_action_visibility()
     update_reader_view_button();
     update_screenshot_button();
     update_blocked_pop_ups_button();
+    update_install_app_button();
     update_zoom_indicator();
     update_text_margins();
     update_trailing_item_positions();
@@ -765,6 +782,30 @@ QWidget& LocationEdit::screenshot_button() const
 QWidget& LocationEdit::blocked_pop_ups_button() const
 {
     return *m_blocked_pop_ups_button;
+}
+
+void LocationEdit::set_can_install_web_app(bool can_install)
+{
+    if (m_can_install_web_app == can_install)
+        return;
+    m_can_install_web_app = can_install;
+    update_install_app_button();
+}
+
+// The install button is about the page too, and stands aside while the text is edited.
+void LocationEdit::update_install_app_button()
+{
+    if (!m_install_app_button)
+        return;
+
+    auto visible = m_can_install_web_app && !m_is_editing_location && !m_url_is_hidden;
+    m_install_app_button->setIcon(create_chrome_icon(ChromeIcon::InstallApp, Theme::chrome(*this).icon));
+
+    if (m_install_app_button->isHidden() != visible)
+        return;
+    m_install_app_button->setVisible(visible);
+    update_text_margins();
+    update_trailing_item_positions();
 }
 
 void LocationEdit::set_blocked_pop_ups(u32 count)
@@ -1331,6 +1372,12 @@ void LocationEdit::update_trailing_item_positions()
     if (!m_reader_view_button->isHidden())
         items_x -= reader_view_button_size.width();
 
+    auto install_app_button_size = m_install_app_button->size();
+    m_install_app_button->move(items_x - install_app_button_size.width(), (height() - install_app_button_size.height()) / 2);
+    m_install_app_button->raise();
+    if (!m_install_app_button->isHidden())
+        items_x -= install_app_button_size.width();
+
     auto blocked_pop_ups_button_size = m_blocked_pop_ups_button->size();
     m_blocked_pop_ups_button->move(items_x - blocked_pop_ups_button_size.width(), (height() - blocked_pop_ups_button_size.height()) / 2);
     m_blocked_pop_ups_button->raise();
@@ -1392,6 +1439,8 @@ int LocationEdit::trailing_text_margin() const
         margin += m_screenshot_button->width();
     if (m_blocked_pop_ups_button && !m_blocked_pop_ups_button->isHidden())
         margin += m_blocked_pop_ups_button->width();
+    if (m_install_app_button && !m_install_app_button->isHidden())
+        margin += m_install_app_button->width();
     if (m_zoom_indicator_button && !m_zoom_indicator_button->isHidden())
         margin += m_zoom_indicator_button->width() + LOCATION_ZOOM_CHIP_GAP;
     for (auto* chip : { m_location_in_use_chip, m_microphone_in_use_chip }) {
@@ -1418,6 +1467,7 @@ void LocationEdit::update_chrome_style()
     update_reader_view_button();
     update_screenshot_button();
     update_blocked_pop_ups_button();
+    update_install_app_button();
 }
 
 void LocationEdit::schedule_chrome_style_update()

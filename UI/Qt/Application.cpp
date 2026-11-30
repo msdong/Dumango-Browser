@@ -27,6 +27,7 @@
 #include <LibWebCommon/MimeSniff/MimeType.h>
 #include <LibWebCommon/WebView/Utilities.h>
 #include <LibFileSystem/FileSystem.h>
+#include <LibWebView/WebApps.h>
 #include <LibWebView/Profile.h>
 #include <LibWebView/AutocompleteService.h>
 #include <LibWebView/BrowserProcess.h>
@@ -1878,13 +1879,59 @@ void Application::open_startup_tabs(BrowserWindow& window, Vector<URL::URL> cons
     }
 }
 
+static Optional<String> web_app_id_of(URL::URL const& url)
+{
+    if (url.scheme() != "about"sv || url.serialize_path() != "app"sv || !url.query().has_value())
+        return {};
+    for (auto parameter : url.query()->split_view('&')) {
+        if (parameter.starts_with("id="sv)) {
+            auto id = String::from_byte_string(URL::percent_decode(parameter.substring_view(3)));
+            if (id.is_error())
+                return {};
+            return id.release_value();
+        }
+    }
+    return {};
+}
+
+bool Application::open_web_app(StringView id)
+{
+    auto store = WebView::WebAppStore::create(m_profile_config_directory);
+    auto app = store->find(id);
+    if (!app.has_value())
+        return false;
+    m_creating_web_app_window = true;
+    auto& window = new_window({ app->start_url }, configuration_for_new_window(), BrowserWindow::IsPopupWindow::No, WebView::IsPrivate::No, {}, ShowWindow::No);
+    m_creating_web_app_window = false;
+    window.make_web_app_window({ qstring_from_ak_string(app->name), app->scope, QString::fromUtf8(app->icon_path.characters()) });
+    window.show();
+    window.activateWindow();
+    window.raise();
+    return true;
+}
+
+Vector<URL::URL> Application::open_web_apps_among(Vector<URL::URL> const& urls)
+{
+    Vector<URL::URL> others;
+    for (auto const& url : urls) {
+        auto id = web_app_id_of(url);
+        if (!id.has_value()) {
+            others.append(url);
+            continue;
+        }
+        // NB: An app that is no longer installed opens nothing; its launcher went with it.
+        (void)open_web_app(*id);
+    }
+    return others;
+}
+
 BrowserWindow* Application::non_private_window_if_any() const
 {
-    if (m_active_window && m_active_window->is_private() == WebView::IsPrivate::No)
+    if (m_active_window && m_active_window->is_private() == WebView::IsPrivate::No && !m_active_window->is_web_app_window())
         return m_active_window;
 
     for (auto* widget : QApplication::topLevelWidgets()) {
-        if (auto* window = as_if<BrowserWindow>(widget); window && window->is_private() == WebView::IsPrivate::No)
+        if (auto* window = as_if<BrowserWindow>(widget); window && window->is_private() == WebView::IsPrivate::No && !window->is_web_app_window())
             return window;
     }
 

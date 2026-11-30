@@ -5,6 +5,19 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Websites as apps
+- A page that names a web app manifest shows a button in the address bar to install it as an app. The browser reads
+  the manifest and the app's icon itself, without cookies, and keeps the app in the profile.
+- An installed app opens at once in a window of its own: no tabs, no address bar and no bookmarks bar, with the
+  system's title bar showing the app's name and its icon. A link the user follows out of the app's scope opens in a
+  browser window, and the app stays on its page; a page the app opens in a new tab goes to the browser as well. App
+  windows stay out of the restored session.
+- On Linux, the app gets an entry in the application menu, which starts it in its window, also while the browser is
+  not running. "Installierte Apps" under Allgemein in the settings lists the apps, opens them and uninstalls them
+  together with their menu entry. On Windows, the Start menu entry is still to come; there the app opens from the
+  settings.
+- A private or banking window installs no apps.
+
 ### Groundwork for installing websites as apps
 - Pages in a secure context that name a web app manifest tell the browser its address once they have loaded. The
   browser reads such manifests itself, as the W3C specification describes: name, start URL and scope of the page's

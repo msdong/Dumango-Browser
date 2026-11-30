@@ -30,6 +30,7 @@
 #include <LibWebView/NewTabServices.h>
 #include <LibWebView/CertificateTransparency.h>
 #include <LibWebView/PasswordExport.h>
+#include <LibWebView/WebApps.h>
 #include <LibWebView/WebUI/SettingsUI.h>
 #include <LibWebView/SystemKeystore.h>
 #include <LibWebView/SystemAuthentication.h>
@@ -327,6 +328,21 @@ void SettingsUI::register_interfaces()
     });
     // The lists of sites show each site's favicon, which the browser looks up in the history it keeps: the settings ask
     // no website for one.
+    register_interface("loadWebApps"sv, [this](auto const&) {
+        load_web_apps();
+    });
+    register_interface("uninstallWebApp"sv, [this](auto const& data) {
+        if (!data.is_string())
+            return;
+        auto id = data.as_string();
+        if (!Application::web_app_store().uninstall(id).is_error())
+            Application::the().did_uninstall_web_app(id);
+        load_web_apps();
+    });
+    register_interface("openWebApp"sv, [](auto const& data) {
+        if (data.is_string() && Application::web_app_store().find(data.as_string()).has_value())
+            Application::the().open_web_app(data.as_string());
+    });
     register_interface("loadSiteFavicons"sv, [this](auto const& data) {
         if (!data.is_array())
             return;
@@ -1690,6 +1706,19 @@ void SettingsUI::import_password_export(JsonValue const& data)
     result.set("imported"sv, saved.imported);
     result.set("skipped"sv, saved.skipped);
     finish(move(result));
+}
+
+void SettingsUI::load_web_apps()
+{
+    JsonArray apps;
+    for (auto const& app : Application::web_app_store().apps()) {
+        JsonObject object;
+        object.set("id"sv, app.id);
+        object.set("name"sv, app.name);
+        object.set("startUrl"sv, app.start_url.serialize());
+        apps.must_append(move(object));
+    }
+    async_send_message("webApps"sv, move(apps));
 }
 
 void SettingsUI::load_passwords()

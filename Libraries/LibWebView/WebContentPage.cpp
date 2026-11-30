@@ -3471,6 +3471,17 @@ void WebContentPage::did_request_navigation_start(Web::HTML::CrossProcessId navi
         refuse_navigation_from_web_content(*target_navigable, url, navigation_id);
         return;
     }
+    // A link the user follows out of an installed web app's scope opens in the browser, and the app stays on its page.
+    // NB: The renderer itself does not know its app's scope, so the UI process tells the two apart here.
+    if (start_request.has_value() && target_navigable->is_top_level_traversable() && url.scheme().is_one_of("http"sv, "https"sv)
+        && start_request->user_involvement == Web::HTML::UserNavigationInvolvement::Activation && displays_tab()) {
+        if (auto const& scope = view().web_app_scope(); scope.has_value()
+            && (!url.origin().is_same_origin(scope->origin()) || !url.serialize_path().starts_with(scope->serialize_path()))) {
+            async_cancel_navigation_params_creation(navigable_id, navigation_id);
+            Application::the().open_url_outside_web_app(url);
+            return;
+        }
+    }
     if (start_request.has_value())
         start_request->initiator_origin = initiator_origin.release_value();
 

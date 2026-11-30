@@ -275,6 +275,24 @@ void Application::open_url_outside_banking(URL::URL const& url) const
         ui->async_app_open_url_outside_banking(url);
 }
 
+void Application::open_url_outside_web_app(URL::URL const& url) const
+{
+    if (auto* ui = ConnectionFromUI::the())
+        ui->async_app_open_url_outside_web_app(url);
+}
+
+void Application::open_web_app(String const& id) const
+{
+    if (auto* ui = ConnectionFromUI::the())
+        ui->async_app_open_web_app(id);
+}
+
+void Application::did_uninstall_web_app(String const& id) const
+{
+    if (auto* ui = ConnectionFromUI::the())
+        ui->async_app_did_uninstall_web_app(id);
+}
+
 void Application::open_profile(StringView id) const
 {
     if (auto* ui = ConnectionFromUI::the())

@@ -45,6 +45,8 @@
 #include <LibWebView/TabPerformanceMonitor.h>
 #include <LibWebView/URL.h>
 #include <LibWebView/UserAgent.h>
+#include <LibWebView/BrowserFetch.h>
+#include <LibWebView/WebApps.h>
 #include <LibWebView/ViewImplementation.h>
 #include <LibWebView/WebContentClient.h>
 #include <LibWebView/WebDriverBiDi.h>
@@ -1122,6 +1124,55 @@ Optional<URL::URL> ViewImplementation::web_app_manifest_url() const
     if (m_crash_state.has_value() || !has_traversable())
         return {};
     return m_web_app_manifest_urls.get(traversable().session_history().current_entry().document_state->id).copy();
+}
+
+bool ViewImplementation::can_install_web_app() const
+{
+    // NB: A private or banking window installs nothing, as it keeps nothing.
+    if (is_private() == IsPrivate::Yes || Application::the().is_banking_profile() || m_web_app_scope.has_value())
+        return false;
+    if (!web_app_manifest_url().has_value())
+        return false;
+    return !Application::web_app_store().find_for_url(url()).has_value();
+}
+
+void ViewImplementation::install_web_app(Function<void(ErrorOr<InstalledWebApp>)> on_complete)
+{
+    if (!can_install_web_app()) {
+        on_complete(Error::from_string_literal("Diese Seite lässt sich nicht als App installieren."));
+        return;
+    }
+    static constexpr size_t maximum_manifest_size = 512 * KiB;
+    static constexpr size_t maximum_icon_size = 1 * MiB;
+    auto manifest_url = *web_app_manifest_url();
+    auto document_url = url();
+    auto weak_this = make_weak_ptr();
+    fetch_for_browser(manifest_url, maximum_manifest_size, [weak_this, manifest_url, document_url, on_complete = move(on_complete)](Optional<ByteBuffer> body) mutable {
+        if (!weak_this)
+            return;
+        auto manifest = body.has_value() ? process_web_app_manifest(StringView { body->bytes() }, manifest_url, document_url) : Optional<WebAppManifest> {};
+        if (!manifest.has_value()) {
+            on_complete(Error::from_string_literal("Das Manifest der Seite ließ sich nicht lesen."));
+            return;
+        }
+        auto icon_url = manifest->best_icon()->src;
+        fetch_for_browser(icon_url, maximum_icon_size, [weak_this, manifest = manifest.release_value(), on_complete = move(on_complete)](Optional<ByteBuffer> icon) mutable {
+            if (!weak_this)
+                return;
+            if (!icon.has_value() || !is_acceptable_web_app_icon(*icon)) {
+                on_complete(Error::from_string_literal("Das Symbol der App ließ sich nicht laden."));
+                return;
+            }
+            auto installed = Application::web_app_store().install(manifest, *icon);
+            if (installed.is_error()) {
+                on_complete(Error::from_string_literal("Die App ließ sich nicht speichern."));
+                return;
+            }
+            if (weak_this->on_web_app_manifest_change)
+                weak_this->on_web_app_manifest_change();
+            on_complete(installed.release_value());
+        });
+    });
 }
 
 void ViewImplementation::did_refuse_navigation_from_web_content(Badge<WebContentPage>, URL::URL const& url)

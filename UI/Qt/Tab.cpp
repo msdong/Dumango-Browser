@@ -44,6 +44,7 @@
 #include <UI/Qt/NotificationBar.h>
 #include <UI/Qt/SavePasswordPopover.h>
 #include <UI/Qt/Theme.h>
+#include <UI/Qt/WebAppLauncher.h>
 #include <UI/Qt/UserVerification.h>
 
 #include <QAction>
@@ -674,9 +675,26 @@ void Tab::initialize(Optional<u64> hub_view_id)
             emit audio_state_changed(tab_index());
         m_location_edit->set_reader_view_state(view().reader_view_available(), view().is_showing_reader_view());
         m_location_edit->set_blocked_pop_ups(view().blocked_pop_ups());
+        m_location_edit->set_can_install_web_app(view().can_install_web_app());
     };
     m_location_edit->set_reader_view_state(view().reader_view_available(), view().is_showing_reader_view());
     m_location_edit->set_blocked_pop_ups(view().blocked_pop_ups());
+    m_location_edit->set_can_install_web_app(view().can_install_web_app());
+    m_location_edit->on_install_web_app_requested = [this] {
+        view().install_web_app();
+    };
+    // NB: An installed app opens at once in its own window, and starts from the system's application menu later.
+    view().on_web_app_install_finished = [this](Optional<String> error, String id, String name, ByteString icon_path) {
+        if (error.has_value()) {
+            show_notice(qstring_from_ak_string(*error));
+            return;
+        }
+        auto launcher = create_web_app_launcher(id, name, icon_path);
+        Application::the().open_web_app(id);
+        show_notice(launcher.is_error()
+                ? QStringLiteral("„%1“ ist als App installiert.").arg(qstring_from_ak_string(name))
+                : QStringLiteral("„%1“ ist als App installiert und steht im Anwendungsmenü.").arg(qstring_from_ak_string(name)));
+    };
     m_location_edit->on_blocked_pop_ups_requested = [this] {
         show_blocked_pop_ups_menu();
     };

@@ -448,6 +448,10 @@ void View::forward_callbacks_to_ui(bool is_tab)
         push_state_to_ui();
     };
 
+    on_web_app_manifest_change = [this] {
+        push_state_to_ui();
+    };
+
     on_navigation_refused = [this](URL::URL const& url) {
         if (auto* ui = ConnectionFromUI::the())
             ui->async_view_navigation_refused(view_id(), url);
@@ -743,6 +747,7 @@ ViewState View::current_state() const
         state.reader_view_available = reader_view_available();
         state.is_showing_reader_view = is_showing_reader_view();
         state.blocked_pop_ups = blocked_pop_ups();
+        state.can_install_web_app = can_install_web_app();
         if (auto page = traversable().display_page(); page && page->is_open())
             state.web_content_pid = web_content_pid();
     }

@@ -373,6 +373,8 @@ public:
     WindowToolbar& toolbar() const { return *m_toolbar; }
     BookmarksBar& bookmarks_bar() const { return m_bookmarks_bar->bar(); }
     void update_bookmarks_bar_visibility();
+    // A web app's window has no bookmarks bar.
+    void set_is_web_app_window(bool is_web_app_window) { m_is_web_app_window = is_web_app_window; }
 
     int index_of(Tab* widget) const;
 
@@ -558,6 +560,7 @@ private:
     QSpacerItem* m_vertical_tabs_header_spacer { nullptr };
     QSpacerItem* m_vertical_tabs_footer_spacer { nullptr };
     bool m_tab_bar_visible { true };
+    bool m_is_web_app_window { false };
     bool m_window_controls_visible { true };
     bool m_vertical_tabs_enabled { false };
     bool m_everything_in_sidebar { false };

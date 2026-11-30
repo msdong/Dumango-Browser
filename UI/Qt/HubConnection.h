@@ -144,6 +144,9 @@ private:
     virtual void app_open_view_in_new_tab(u64 view_id, Optional<u64> source_view_id, WebView::IsPrivate is_private, Web::HTML::ActivateTab activate_tab) override;
     virtual void app_display_error_dialog(String message) override;
     virtual void app_open_url_outside_banking(URL::URL url) override;
+    virtual void app_open_url_outside_web_app(URL::URL url) override;
+    virtual void app_open_web_app(String id) override;
+    virtual void app_did_uninstall_web_app(String id) override;
     virtual void app_open_profile(ByteString id) override;
     virtual void app_move_profile_folders_to_trash(Vector<ByteString> folders) override;
     virtual void app_import_browser_data(String folder_title, String bookmarks, String history) override;
@@ -201,6 +204,7 @@ private:
     virtual void view_discard(u64 view_id) override;
     virtual void view_link_hover(u64 view_id, URL::URL url) override;
     virtual void view_navigation_refused(u64 view_id, URL::URL url) override;
+    virtual void view_web_app_install_finished(u64 view_id, Optional<String> error, String id, String name, ByteString icon_path) override;
     virtual void view_link_unhover(u64 view_id) override;
     virtual void view_title_change(u64 view_id, Utf16String title) override;
     virtual void view_url_change(u64 view_id, URL::URL url) override;

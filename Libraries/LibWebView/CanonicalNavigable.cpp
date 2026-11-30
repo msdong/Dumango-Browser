@@ -208,6 +208,18 @@ void CanonicalNavigable::begin_navigation(Web::HTML::PreparedNavigationDescripto
         return;
     }
 
+    // A link the user follows out of an installed web app's scope opens in the browser, and the app stays on its page.
+    if (is_top_level_traversable() && navigation.url.scheme().is_one_of("http"sv, "https"sv)
+        && navigation.user_involvement == Web::HTML::UserNavigationInvolvement::Activation) {
+        if (auto view = top_level_traversable().view(); view.has_value() && view->web_app_scope().has_value()) {
+            auto const& scope = *view->web_app_scope();
+            if (!navigation.url.origin().is_same_origin(scope.origin()) || !navigation.url.serialize_path().starts_with(scope.serialize_path())) {
+                Application::the().open_url_outside_web_app(navigation.url);
+                return;
+            }
+        }
+    }
+
     auto& traversable = top_level_traversable();
     auto const& url = navigation.url;
     auto user_involvement = navigation.user_involvement;

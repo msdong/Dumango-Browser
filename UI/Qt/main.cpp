@@ -101,7 +101,10 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
         };
 
         // NB: URLs from outside the browser, such as a link clicked in another app, never open in a private window.
-        app->on_new_tab = [&](auto const& urls) {
+        app->on_new_tab = [&](auto const& requested_urls) {
+            auto urls = app->open_web_apps_among(requested_urls);
+            if (urls.is_empty())
+                return;
             auto* non_private_window = app->non_private_window_if_any();
             if (!non_private_window) {
                 app->new_window(urls);
@@ -117,22 +120,30 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
             window.raise();
         };
 
-        app->on_new_window = [&](auto const& urls) {
-            app->new_window(urls, app->configuration_for_new_window());
+        app->on_new_window = [&](auto const& requested_urls) {
+            auto urls = app->open_web_apps_among(requested_urls);
+            if (!urls.is_empty())
+                app->new_window(urls, app->configuration_for_new_window());
         };
 
+        // NB: A launcher of an installed web app starts the browser with the app alone, without the last session.
+        auto startup_urls = app->open_web_apps_among(browser_options.urls);
+        auto only_web_apps = startup_urls.is_empty() && !browser_options.raw_urls.is_empty();
+
         auto configuration = app->configuration_for_new_window();
-        if (auto* restored_window = app->restore_previous_session(configuration)) {
+        if (only_web_apps) {
+            // Nothing else to open.
+        } else if (auto* restored_window = app->restore_previous_session(configuration)) {
             // A whole restored session replaces the usual startup tab, so only the URLs the user passed open with it.
             // With only pinned tabs restored, the usual startup tabs open after them. A restart passes on the URLs
             // that the browser was started with, which are among the restored tabs already.
             auto follows_restart = Ladybird::Application::session_store(WebView::IsPrivate::No).follows_restart();
             auto restored_everything = app->launch_restore_policy() == Ladybird::SessionLaunchPolicy::Everything;
             if (!follows_restart && (!restored_everything || !browser_options.raw_urls.is_empty()))
-                app->open_startup_tabs(*restored_window, browser_options.urls);
+                app->open_startup_tabs(*restored_window, startup_urls);
             app->offer_to_restore_unexpectedly_closed_tabs(*restored_window);
         } else {
-            auto& window = app->new_window(browser_options.urls, configuration);
+            auto& window = app->new_window(startup_urls, configuration);
             window.setWindowTitle(BROWSER_PRODUCT_NAME);
             app->offer_to_restore_unexpectedly_closed_tabs(window);
         }

@@ -11,6 +11,7 @@ set(SOURCES
     AutocompleteService.cpp
     BergamotTranslator.cpp
     BlobURLStore.cpp
+    BrowserFetch.cpp
     BrowserImport.cpp
     BrowsingSession.cpp
     CanonicalBrowsingContext.cpp

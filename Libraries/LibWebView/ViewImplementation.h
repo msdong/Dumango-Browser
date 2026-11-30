@@ -78,6 +78,7 @@
 #include <LibWebView/DiscardBlockers.h>
 #include <LibWebView/ExternalURLHandler.h>
 #include <LibWebView/Forward.h>
+#include <LibWebView/WebApps.h>
 #include <LibWebView/SafeBrowsing.h>
 #include <LibWebView/HistoryVisitTransition.h>
 #include <LibWebView/MicrophoneAuthorizer.h>
@@ -370,6 +371,16 @@ public:
     void did_find_web_app_manifest(Badge<WebContentPage>, Web::HTML::CrossProcessId document_state_id, URL::URL manifest_url);
     Optional<URL::URL> web_app_manifest_url() const;
     Function<void()> on_web_app_manifest_change;
+    // Whether the page names a manifest that may be installed, and is not of an app the user installed already.
+    bool can_install_web_app() const;
+    // Reads the page's manifest and its icon, and keeps the app. The callback gets the installed app, or an error to
+    // tell the user.
+    void install_web_app(Function<void(ErrorOr<InstalledWebApp>)> on_complete);
+
+    // The scope of the installed web app whose window shows the view: links the user follows out of it open in the
+    // browser.
+    void set_web_app_scope(Optional<URL::URL> scope) { m_web_app_scope = move(scope); }
+    Optional<URL::URL> const& web_app_scope() const { return m_web_app_scope; }
     void answer_certificate_warning(Badge<CertificateUI>, URL::URL const& url, StringView fingerprint, bool trust);
     void open_url_in_new_tab(URL::URL const&, Web::HTML::ActivateTab);
     void open_url_in_new_window(URL::URL const&, IsPrivate);
@@ -1248,6 +1259,7 @@ protected:
     HashMap<Web::HTML::CrossProcessId, bool> m_reader_view_availability;
     HashMap<Web::HTML::CrossProcessId, u32> m_blocked_pop_ups;
     HashMap<Web::HTML::CrossProcessId, URL::URL> m_web_app_manifest_urls;
+    Optional<URL::URL> m_web_app_scope;
     bool m_reader_article_requested { false };
     Optional<BrowsingSession::CertificateException> m_declined_certificate;
 

@@ -107,6 +107,7 @@ public:
     static ReadingList& reading_list() { return *the().m_reading_list; }
     static PasskeyStore& passkey_store() { return *the().m_passkey_store; }
     static PasswordStore& password_store() { return *the().m_password_store; }
+    static WebAppStore& web_app_store() { return *the().m_web_app_store; }
     static AddressStore& address_store() { return *the().m_address_store; }
 
     // The master password seals the keys of the passkeys and passwords where the user set one. Until it is entered,
@@ -305,6 +306,11 @@ public:
     virtual void move_profile_folders_to_trash(Vector<ByteString> const&) const { }
     // A link the user follows in the banking window to a site other than the user's banks opens in a normal window.
     virtual void open_url_outside_banking(URL::URL const&) const { }
+    // Opens the URL in a window of the browser, for a link the user followed out of a web app's window.
+    virtual void open_url_outside_web_app(URL::URL const&) const { }
+    // Opens an installed web app in its window, and lets go of the launcher of one the user uninstalled.
+    virtual void open_web_app(String const&) const { }
+    virtual void did_uninstall_web_app(String const&) const { }
     Vector<String> https_only_exempt_hosts() const { return m_https_only_exempt_hosts.values(); }
     void add_https_only_exemption(String host);
     void apply_https_only_policy(WebContentPage&);
@@ -771,6 +777,7 @@ private:
     bool m_banking_profile_for_testing { false };
     OwnPtr<PasskeyStore> m_passkey_store;
     OwnPtr<PasswordStore> m_password_store;
+    OwnPtr<WebAppStore> m_web_app_store;
     OwnPtr<AddressStore> m_address_store;
     Optional<u32> m_passkey_prompt_answer_for_testing;
     PasswordPromptAnswer m_password_prompt_answer_for_testing;
