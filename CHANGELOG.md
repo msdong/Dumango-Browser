@@ -5,6 +5,19 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Translating pages on this device on Linux
+- Pages can be translated on Linux now, entirely on the device with Bergamot, the engine Firefox translates with.
+  The text of a page never leaves the computer.
+- The language models are downloaded on demand from Mozilla's model server when a language pair is first needed,
+  about 20 to 40 MB per direction, checked against their SHA-256 and kept in the profile. Pairs without English
+  translate through English.
+- The translation helper runs as a process of its own that the kernel lets read nothing but the models (Landlock).
+  A system call filter (seccomp) refuses it every socket, starting programs and looking into other processes, and
+  where the kernel has no Landlock, the helper does not start at all.
+- Words of neighbouring parts of a sentence do not run together, and text that must stay as it is, such as code,
+  stays untouched.
+- On Windows, local translation is still to come.
+
 ### Fixes from testing
 - Restoring a session with tabs in the background no longer crashes when their icons arrive before they load.
 - Closing a window right after it appears is no longer lost while its tabs are still starting.

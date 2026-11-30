@@ -108,7 +108,7 @@ void PageTranslation::download_languages_for(String const& target_language)
     if (!translator || !any_of(m_target_languages, [&](auto const& target) { return is_same_language(target.language, target_language); }))
         return;
     m_translate_after_download = target_language;
-    translator->open_language_download_settings();
+    translator->download_languages(m_page_language.value_or({}), target_language);
 }
 
 void PageTranslation::prefer_higher_quality_models(bool prefers_higher_quality)

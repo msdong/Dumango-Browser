@@ -9,6 +9,7 @@ set(SOURCES
     AutocompleteMuxer.cpp
     AutocompleteRanker.cpp
     AutocompleteService.cpp
+    BergamotTranslator.cpp
     BlobURLStore.cpp
     BrowserImport.cpp
     BrowsingSession.cpp

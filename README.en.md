@@ -123,6 +123,7 @@ The features are grouped by area, each area with its own subtle color.
 > - No more tab crash when a page ends a worker that used IndexedDB; closing right after start and restoring sessions with background tabs work reliably.
 > - On Linux the first window appears about twice as fast, as the graphics drivers already load while the browser starts.
 > - **Spell checking on Linux**: locally with the system's dictionaries (Enchant), German and English mixed, with corrections in the context menu.
+> - **Translating pages on Linux**: locally with Bergamot, the engine Firefox translates with; the browser downloads and checks the language models when needed, and the text of a page never leaves the computer.
 > - **Address autofill**: saved addresses (encrypted like the passwords) fill order and contact forms when picked.
 > - **DNS over HTTPS**: Cloudflare, Quad9, Mullvad or your own server, so the names of the sites you visit are resolved encrypted.
 > - **Password backup**: export and import as a file, encrypted with a password of its own (Argon2id and AES-256-GCM).
@@ -175,7 +176,7 @@ Fedora:
 
 ```bash
 sudo dnf install autoconf-archive automake ccache cmake curl git glslang libdrm-devel liberation-sans-fonts \
-    libglvnd-devel libtool nasm ncurses-devel ninja-build patchelf perl-FindBin perl-IPC-Cmd perl-lib \
+    libglvnd-devel libtool nasm ncurses-devel ninja-build patchelf pcre2-devel perl-FindBin perl-IPC-Cmd perl-lib \
     perl-Time-Piece pulseaudio-libs-devel qt6-qtbase-devel qt6-qtpositioning-devel qt6-qttools-devel \
     qt6-qtwayland-devel rpm-build tar unzip xcb-util-wm-devel zip zlib-ng-compat-static
 ```
@@ -184,7 +185,7 @@ Debian and Ubuntu:
 
 ```bash
 sudo apt install autoconf autoconf-archive automake build-essential ccache cmake curl fonts-liberation2 git \
-    glslang-tools libdrm-dev libgl1-mesa-dev libncurses-dev libpulse-dev libtool libwayland-dev libxcb-icccm4-dev \
+    glslang-tools libdrm-dev libgl1-mesa-dev libncurses-dev libpcre2-dev libpulse-dev libtool libwayland-dev libxcb-icccm4-dev \
     nasm ninja-build pkg-config python3-venv qt6-base-dev qt6-positioning-dev qt6-tools-dev-tools qt6-wayland tar \
     unzip zip
 ```
@@ -217,7 +218,7 @@ To try it without installing, `./Meta/dumango.py run` starts the freshly built b
 
 This builds the right package for your system, an RPM on Fedora or a Debian package on Debian and Ubuntu, and
 installs it; you are asked for your password. The package is called `dumango-browser-<version>`, for example
-`dumango-browser-2026.48.118-1.fc45.x86_64.rpm`, and replaces an older `ladybird` package by itself. Without
+`dumango-browser-2026.48.119-1.fc45.x86_64.rpm`, and replaces an older `ladybird` package by itself. Without
 `--install` it ends up in `Build/packages` and can be installed like this:
 
 ```bash

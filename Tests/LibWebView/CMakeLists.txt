@@ -101,6 +101,7 @@ set(TEST_SOURCES
     TestAutocompleteMuxer.cpp
     TestAutocompleteRanker.cpp
     TestBackgroundNetworking.cpp
+    TestBergamotTranslator.cpp
     TestBrowserImport.cpp
     TestCanonicalBrowsingContextGroup.cpp
     TestCookieJar.cpp

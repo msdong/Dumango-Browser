@@ -210,6 +210,12 @@ else()
 endif()
 
 add_dependencies(ladybird ${ladybird_helper_processes})
+# Translating on this device: the helper with Bergamot, which only builds for x86-64 Linux for now.
+option(DUMANGO_ENABLE_LOCAL_TRANSLATION "Build the helper that translates pages on this device" ON)
+if (DUMANGO_ENABLE_LOCAL_TRANSLATION AND LINUX AND NOT ANDROID AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+    include(bergamot)
+    add_dependencies(ladybird translation-server)
+endif()
 # FIXME: Increase support for building targets on Windows
 if (NOT WIN32)
     add_dependencies(WebDriver ladybird)

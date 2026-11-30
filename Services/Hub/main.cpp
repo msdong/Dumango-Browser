@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/LexicalPath.h>
 #include <Hub/Application.h>
 #include <Hub/ConnectionFromUI.h>
 #include <Hub/Proxies.h>
@@ -12,6 +13,7 @@
 #include <LibIPC/StartupTransport.h>
 #include <LibMain/Main.h>
 #include <LibThreading/Thread.h>
+#include <LibWebView/BergamotTranslator.h>
 #include <LibWebView/BrowserProcess.h>
 
 #if defined(AK_OS_MACOS) || defined(AK_OS_BSD_GENERIC)
@@ -160,6 +162,12 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
         // NB: Translating and finding the location need a run loop on macOS, and the UI is the process that has one.
         if (application->ui_has_translator())
             application->set_translator(make<Hub::TranslatorInUI>());
+#if defined(AK_OS_LINUX)
+        // NB: Linux has no translator of its own, so the browser translates on this device with Bergamot, where it has
+        //     its helper and the profile keeps the models.
+        else if (application->has_profile())
+            application->set_translator(WebView::BergamotTranslator::create(LexicalPath::join(application->profile().paths().data, "TranslationModels"sv).string()));
+#endif
         if (auto const* info = application->ui_info(); info && info->has_spell_checker)
             application->set_spell_checker(make<Hub::SpellCheckerInUI>(info->spell_checker_learns_for_every_tag, info->spell_checker_can_suggest));
         Core::GeolocationProvider::set_provider_functions(

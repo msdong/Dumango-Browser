@@ -66,6 +66,9 @@ public:
 
     // Opens the platform's settings where the user downloads the languages a translation needs.
     virtual void open_language_download_settings() = 0;
+    // Downloads the languages translating from the one language into the other needs, where the translator does that
+    // itself, rather than in the platform's settings.
+    virtual void download_languages(String const&, String const&) { open_language_download_settings(); }
 
     // What the user knows the platform's higher-quality models as, if it has any.
     virtual Optional<StringView> higher_quality_models_name() const { return {}; }
