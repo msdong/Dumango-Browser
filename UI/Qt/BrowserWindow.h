@@ -405,6 +405,8 @@ private:
     WindowCloseCoordinator m_window_close_coordinator;
     Function<void(bool approved)> m_window_close_preflight_on_complete;
     bool m_window_close_approved { false };
+    // Whether the user asked to close the window, which a tab opening meanwhile does not take back.
+    bool m_close_requested_by_user { false };
 
     ExitFullscreenButton* m_exit_button { nullptr };
     FullscreenMode* m_fullscreen_mode { nullptr };

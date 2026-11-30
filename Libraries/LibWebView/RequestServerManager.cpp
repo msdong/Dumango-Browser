@@ -223,12 +223,33 @@ void RequestServerManager::client_disconnected(RequestServerInstance& instance, 
     //     So even an instance that retires without delay is retired from the event loop.
     auto idle_timeout = retires_without_delay ? AK::Duration::zero() : Application::request_server_options().idle_site_request_server_timeout;
     auto weak_instance = instance.make_weak_ptr();
+    instance.m_idle_since = MonotonicTime::now_coarse();
     instance.m_idle_timer = Core::Timer::create_single_shot(idle_timeout, [weak_instance] {
         auto instance = weak_instance.strong_ref();
         if (instance && instance->m_client_ids.is_empty())
             the().retire(*instance);
     });
     instance.m_idle_timer->start();
+    Core::deferred_invoke([] { the().retire_idle_instances_beyond_the_kept_ones(); });
+}
+
+// OPTIMIZATION: An idle site's RequestServer is kept for a while, so that going back to the site finds its connections,
+//               its DNS answers and its TLS sessions. Only the most recently used few are worth the memory, about 6 MiB
+//               each: closing many tabs at once would otherwise keep a server for every one of them for a minute.
+void RequestServerManager::retire_idle_instances_beyond_the_kept_ones()
+{
+    static constexpr size_t kept_idle_instances = 3;
+    // NB: Retiring an instance drops the manager's reference to it, so the list keeps each alive until it is retired.
+    Vector<NonnullRefPtr<RequestServerInstance>> idle_instances;
+    for (auto& instance : m_instances) {
+        if (instance->site().has_value() && instance->m_client_ids.is_empty())
+            idle_instances.append(*instance);
+    }
+    if (idle_instances.size() <= kept_idle_instances)
+        return;
+    quick_sort(idle_instances, [](auto const& a, auto const& b) { return a->m_idle_since > b->m_idle_since; });
+    for (size_t i = kept_idle_instances; i < idle_instances.size(); ++i)
+        retire(idle_instances[i]);
 }
 
 void RequestServerManager::did_lose_process(RequestServerInstance& instance)

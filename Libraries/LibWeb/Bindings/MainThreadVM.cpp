@@ -72,6 +72,7 @@
 #include <LibWeb/HTML/WindowProxy.h>
 #include <LibWeb/HTML/WorkletGlobalScope.h>
 #include <LibWeb/HighResolutionTime/TimeOrigin.h>
+#include <LibWeb/IndexedDB/IDBFactory.h>
 #include <LibWeb/Loader/ResourceLoader.h>
 #include <LibWeb/Page/Page.h>
 #include <LibWeb/Platform/EventLoopPlugin.h>
@@ -875,6 +876,7 @@ void shut_down_agent()
     Fetch::Fetching::clear_http_memory_cache();
     ServiceWorker::forget_job_queues_of_this_agent();
     ServiceWorker::Registration::forget_registrations_of_this_agent();
+    IndexedDB::forget_storing_timer_of_this_agent();
 
     // An event that is still queued can hold roots as well, and a stopped request only lets go of its roots in one. As
     // the task queues discard everything by now, no script runs from these. What a deferred invocation of LibWeb or a

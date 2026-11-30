@@ -5,6 +5,16 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Fixes from testing
+- Restoring a session with tabs in the background no longer crashes when their icons arrive before they load.
+- Closing a window right after it appears is no longer lost while its tabs are still starting.
+- After closing many tabs, at most three idle network helpers stay for later visits instead of one per site.
+- A tab no longer crashes when a page ends a worker that used IndexedDB: the timer that stores changed databases
+  belonged to the worker's thread and outlived the worker's memory.
+- The screen reader script works with Orca 51.2 again, which renamed its structural navigation modes.
+- Tests that run side by side no longer see each other's IndexedDB databases, and two worker tests that timed out on
+  busy machines wait long enough now.
+
 ### A calmer reader view
 - Sentences stay whole: text in `<span>` and other inline elements no longer becomes a paragraph of its own, and words
   next to them no longer run together. Text outside paragraphs is put together into paragraphs.

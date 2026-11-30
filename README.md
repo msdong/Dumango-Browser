@@ -120,6 +120,7 @@ Die Funktionen sind nach Bereichen gruppiert, jeder Bereich hat seine eigene dez
 > - `Cache.matchAll()` lehnt Promises korrekt in einer Task ab.
 > - Lesezeichen-Import und -Export als HTML repariert.
 > - Schnelleres Schließen von Fenstern mit vielen wiederhergestellten Tabs.
+> - Kein Tab-Absturz mehr, wenn eine Seite einen Worker mit IndexedDB beendet; Schließen direkt nach dem Start und das Wiederherstellen von Sitzungen mit Hintergrund-Tabs laufen stabil.
 > - Das erste Fenster erscheint unter Linux etwa doppelt so schnell, weil die Grafiktreiber schon laden, während der Browser startet.
 > - **Rechtschreibprüfung unter Linux**: lokal mit den Wörterbüchern des Systems (Enchant), Deutsch und Englisch gemischt, mit Korrekturvorschlägen im Kontextmenü.
 > - **Adressen ausfüllen**: Gespeicherte Adressen (verschlüsselt wie die Passwörter) setzt der Browser per Auswahl in Bestell- und Kontaktformulare ein.

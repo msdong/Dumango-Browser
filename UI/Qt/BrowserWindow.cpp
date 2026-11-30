@@ -11,6 +11,7 @@
 
 #include <AK/AnyOf.h>
 #include <AK/Platform.h>
+#include <AK/ScopeGuard.h>
 #include <AK/StdLibExtras.h>
 #include <AK/TemporaryChange.h>
 #include <AK/TypeCasts.h>
@@ -2519,6 +2520,7 @@ void BrowserWindow::closeEvent(QCloseEvent* event)
             }
         }
 
+        m_close_requested_by_user = true;
         begin_window_close_preflight();
         event->ignore();
         return;
@@ -2717,6 +2719,7 @@ void BrowserWindow::begin_window_close_preflight(Function<void(bool approved)> o
         [weak_this] {
             if (!weak_this)
                 return;
+            weak_this->m_close_requested_by_user = false;
             if (auto* original_tab = weak_this->m_window_close_original_active_tab.data()) {
                 auto index = weak_this->tab_index(original_tab);
                 if (index >= 0)
@@ -2736,8 +2739,31 @@ void BrowserWindow::begin_window_close_preflight(Function<void(bool approved)> o
 
 void BrowserWindow::cancel_window_close_preflight()
 {
+    // NB: A tab that opens while the window closes, as one does while the window starts, is asked as well: the close the
+    //     user asked for starts over with it rather than being lost.
+    auto restart_close = m_close_requested_by_user && (m_window_close_coordinator.is_running() || m_window_close_approved);
+    ScopeGuard restart_close_after_cancel = [&] {
+        if (!restart_close)
+            return;
+        m_close_requested_by_user = true;
+        QTimer::singleShot(0, this, [weak_this = QPointer { this }] {
+            if (weak_this && weak_this->m_close_requested_by_user && !weak_this->m_window_close_coordinator.is_running())
+                weak_this->close();
+        });
+    };
     if (m_window_close_coordinator.is_running()) {
+        // NB: A caller waiting for the check, such as a quit, gets the answer of the check that starts over.
+        auto pending_completion = AK::move(m_window_close_preflight_on_complete);
         m_window_close_coordinator.cancel();
+        if (pending_completion) {
+            QTimer::singleShot(0, this, [weak_this = QPointer { this }, pending_completion = AK::move(pending_completion)]() mutable {
+                if (!weak_this) {
+                    pending_completion(true);
+                    return;
+                }
+                weak_this->begin_window_close_preflight(AK::move(pending_completion));
+            });
+        }
         return;
     }
 

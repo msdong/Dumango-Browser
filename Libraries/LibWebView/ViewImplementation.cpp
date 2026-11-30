@@ -1543,6 +1543,8 @@ void ViewImplementation::enqueue_input_event(Web::InputEvent event)
 
     auto* key_event = event.get_pointer<Web::KeyEvent>();
     auto* mouse_event = event.get_pointer<Web::MouseEvent>();
+    if (key_event || mouse_event)
+        m_has_received_user_input = true;
     if (m_debugger_paused) {
         if (mouse_event) {
             auto activated_action = handle_ui_overlay_mouse_event(m_debugger_overlay_pointer_state, *mouse_event, [](Gfx::IntSize viewport_size, double device_pixel_ratio) {
@@ -6298,6 +6300,12 @@ void ViewImplementation::force_close()
 
 void ViewImplementation::request_close_preflight(Function<void(bool)> on_complete)
 {
+    // NB: A page only asks before it is left once the user has interacted with it. Without any input to the tab, there
+    //     is nothing to wait for, which would hold up closing a window that has just opened until its renderer runs.
+    if (!m_has_received_user_input) {
+        Core::deferred_invoke([on_complete = move(on_complete)] { on_complete(true); });
+        return;
+    }
     auto request_id = m_next_close_preflight_request_id++;
     auto page_id = page().id();
     m_pending_close_preflight_requests.set(request_id, { page_id, move(on_complete) });

@@ -120,6 +120,7 @@ The features are grouped by area, each area with its own subtle color.
 > - `Cache.matchAll()` rejects promises correctly in a task.
 > - Bookmark import and export as HTML repaired.
 > - Faster closing of windows with many restored tabs.
+> - No more tab crash when a page ends a worker that used IndexedDB; closing right after start and restoring sessions with background tabs work reliably.
 > - On Linux the first window appears about twice as fast, as the graphics drivers already load while the browser starts.
 > - **Spell checking on Linux**: locally with the system's dictionaries (Enchant), German and English mixed, with corrections in the context menu.
 > - **Address autofill**: saved addresses (encrypted like the passwords) fill order and contact forms when picked.

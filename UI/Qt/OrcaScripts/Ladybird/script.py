@@ -7,7 +7,12 @@ from orca import structural_navigator
 from orca.ax_utilities import AXUtilities
 from orca.scripts import default
 from orca.scripts import web
-from orca.structural_navigator import NavigationMode
+
+# Orca 51.2 moved the structural navigation modes into orca.enums under a new name.
+try:
+    from orca.enums import StructuralNavigationMode as NavigationMode
+except ImportError:
+    from orca.structural_navigator import NavigationMode
 
 from .script_utilities import Utilities
 

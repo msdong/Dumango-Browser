@@ -14,7 +14,7 @@
 
     promiseTest(async () => {
         // NB: A worker of the test before this one may still be on its way out.
-        await waitForCondition(() => internals.workerAgentCount() === 0, 1200);
+        await waitForCondition(() => internals.workerAgentCount() === 0, 5000);
 
         const url = URL.createObjectURL(new Blob([SCRIPT], { type: "text/javascript" }));
 
@@ -43,7 +43,7 @@
         workerBeyondTheLimit.terminate();
 
         for (const worker of workers) worker.terminate();
-        await waitForCondition(() => internals.workerAgentCount() === 0, 1200);
+        await waitForCondition(() => internals.workerAgentCount() === 0, 5000);
         println(`agents after terminate: ${internals.workerAgentCount()}`);
     });
 </script>

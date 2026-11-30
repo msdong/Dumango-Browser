@@ -19,6 +19,7 @@
 #include <LibWeb/DOM/Document.h>
 #include <LibWeb/HTML/EventLoop/EventLoop.h>
 #include <LibWeb/HTML/Scripting/Environments.h>
+#include <LibWeb/HTML/Window.h>
 #include <LibWeb/Page/Page.h>
 #include <LibWeb/Platform/EventLoopPlugin.h>
 #include <LibWeb/Platform/Timer.h>
@@ -199,6 +200,10 @@ static HashMap<String, StorageAPI::StorageAreaId>& persisted_database_areas()
 
 void web_indexed_db_load_persisted_databases(void* environment, FlatPtr key, void* ctx, void (*on_database)(void*, FlatPtr name, FlatPtr value))
 {
+    // NB: Tests run side by side in processes of their own that share one origin, and the databases of one would show
+    //     up in another. So in test mode, each process keeps its databases to itself.
+    if (HTML::Window::in_test_mode())
+        return;
     auto key_string = Utf16String::from_raw(key).to_utf8();
     auto* client = ServiceWorker::cache_storage_client_for_this_thread();
     if (persisted_database_areas().contains(key_string) || !client)
@@ -224,11 +229,25 @@ void web_indexed_db_store_persisted_database(FlatPtr key, FlatPtr name, FlatPtr 
     client->store_cache(*area, Utf16String::from_raw(name), Utf16String::from_raw(value));
 }
 
+// NB: The timer belongs to the agent of this thread. A worker's agent lets go of it before its heap goes, which a root
+//     outliving the heap would reach into.
+static thread_local GC::Root<Web::Platform::Timer>* s_storing_timer = nullptr;
+
 namespace Web::IndexedDB {
 
 void store_changed_databases_now()
 {
     web_rust_indexed_db_store_changed_databases(JS::HostABI::vm_to_abi(JS::VM::the()));
+}
+
+void forget_storing_timer_of_this_agent()
+{
+    if (!s_storing_timer)
+        return;
+    if (*s_storing_timer)
+        (*s_storing_timer)->stop();
+    delete s_storing_timer;
+    s_storing_timer = nullptr;
 }
 
 }
@@ -237,11 +256,13 @@ void web_indexed_db_schedule_storing_databases()
 {
     // NB: The databases that changed are stored together, so that a burst of transactions writes each of them once.
     static constexpr auto store_delay = AK::Duration::from_milliseconds(500);
-    static thread_local NeverDestroyed<GC::Root<Platform::Timer>> timer;
-    if (*timer && (*timer)->is_active())
+    if (!s_storing_timer)
+        s_storing_timer = new GC::Root<Platform::Timer>;
+    auto& timer = *s_storing_timer;
+    if (timer && timer->is_active())
         return;
-    *timer = GC::make_root(Platform::Timer::create_single_shot(GC::Heap::the(), store_delay, GC::create_function(GC::Heap::the(), [] {
+    timer = GC::make_root(Platform::Timer::create_single_shot(GC::Heap::the(), store_delay, GC::create_function(GC::Heap::the(), [] {
         web_rust_indexed_db_store_changed_databases(JS::HostABI::vm_to_abi(JS::VM::the()));
     })));
-    (*timer)->start();
+    timer->start();
 }

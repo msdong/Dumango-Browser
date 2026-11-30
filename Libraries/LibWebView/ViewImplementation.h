@@ -1248,6 +1248,8 @@ protected:
     u64 m_next_webdriver_user_prompt_request_id { 0 };
     HashMap<u64, Function<void(Web::WebDriver::Response)>> m_pending_webdriver_user_prompt_requests;
     u64 m_next_close_preflight_request_id { 0 };
+    // Whether the user has pressed a key or used the mouse in the tab, which a page needs to ask before it is left.
+    bool m_has_received_user_input { false };
     struct PendingClosePreflightRequest {
         Web::PageId page_id;
         Function<void(bool)> on_complete;

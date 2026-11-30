@@ -62,6 +62,7 @@ private:
     HashTable<int> m_client_ids;
     HashTable<int> m_client_ids_retiring_without_delay;
     RefPtr<Core::Timer> m_idle_timer;
+    MonotonicTime m_idle_since { MonotonicTime::now_coarse() };
     bool m_retired { false };
 
     // As last reported by the RequestServer.
@@ -120,6 +121,7 @@ private:
     void client_disconnected(RequestServerInstance&, int client_id);
     void retire(RequestServerInstance&);
     void retire_idle_instances();
+    void retire_idle_instances_beyond_the_kept_ones();
 
     ByteString sites_directory() const;
     ByteString cache_path_for_site(Utf16String const& site) const;

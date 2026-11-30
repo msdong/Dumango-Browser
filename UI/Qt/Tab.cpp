@@ -1588,7 +1588,8 @@ QIcon Tab::tab_icon() const
 {
     if (is_loaded() && view().crash_overlay_active())
         return create_chrome_icon(ChromeIcon::Warning, Theme::chrome(*this).warning);
-    if (!m_favicon.isNull() && view().url().scheme() == "about"sv)
+    // NB: A restored tab that has not loaded yet has no view, but knows the address it will load.
+    if (!m_favicon.isNull() && url().scheme() == "about"sv)
         return subdued_icon(m_favicon);
     return m_favicon;
 }
