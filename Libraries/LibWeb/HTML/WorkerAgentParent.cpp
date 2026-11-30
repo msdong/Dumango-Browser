@@ -273,7 +273,7 @@ void WorkerAgentParent::forget_agent()
     m_outside_settings->remove_owned_worker_agent(*this);
 }
 
-void WorkerAgentParent::dispatch_service_worker_event(Utf16FlyString type, Function<void(bool succeeded)> on_done, Optional<ServiceWorker::ServiceWorkerPushMessage> push_message)
+void WorkerAgentParent::dispatch_service_worker_event(Utf16FlyString type, Function<void(bool succeeded)> on_done, Optional<ServiceWorker::ServiceWorkerEventData> event_data)
 {
     if (!m_dedicated_worker_thread_link) {
         on_done(false);
@@ -288,7 +288,7 @@ void WorkerAgentParent::dispatch_service_worker_event(Utf16FlyString type, Funct
         if (auto on_done = parent->m_pending_service_worker_events.take(id); on_done.has_value())
             (*on_done)(succeeded);
     },
-        move(push_message));
+        move(event_data));
 }
 
 void WorkerAgentParent::dispatch_service_worker_fetch(ServiceWorker::ServiceWorkerFetchRequest request, Function<void(ServiceWorker::ServiceWorkerFetchOutcome)> on_done)

@@ -172,7 +172,8 @@ Optional<PushSubscriptionRecord const&> PushService::subscription_for(URL::URL c
 
 bool PushService::may_connect() const
 {
-    return m_may_reach_service == MayReachService::Yes && Application::settings().background_networking_enabled() && !m_key.is_locked();
+    return m_may_reach_service == MayReachService::Yes && Application::settings().push_messages_enabled()
+        && Application::settings().background_networking_enabled() && !m_key.is_locked();
 }
 
 void PushService::connections_allowed_changed()
@@ -403,7 +404,7 @@ void PushService::subscribe(URL::URL const& scope, ByteBuffer application_server
         return;
     }
     if (!may_connect()) {
-        callback(Error::from_string_literal("Automatische Verbindungen sind in den Einstellungen ausgeschaltet."));
+        callback(Error::from_string_literal("Push-Nachrichten oder automatische Verbindungen sind in den Einstellungen ausgeschaltet."));
         return;
     }
     if (m_subscriptions.size() >= maximum_subscriptions) {

@@ -34,6 +34,9 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - Settings → General → Push messages lists the websites with a push subscription and removes one with a click. A
   website whose notification permission is revoked or reset loses its subscription at once. Each website gets at
   most 120 messages an hour; more are acknowledged and dropped.
+- A switch "Push-Nachrichten erlauben" there turns push messages off for all websites: the browser then does not
+  connect to the push service and no website can subscribe; existing subscriptions are kept and resume when it is
+  turned on again.
 
 ### Notifications from a service worker's registration
 - Pages can show notifications through their service worker's registration, `registration.showNotification()`, as

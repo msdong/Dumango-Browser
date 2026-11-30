@@ -377,7 +377,7 @@ void ConnectionFromClient::start_worker(URL::URL url, Web::HTML::WorkerType type
             connection->run_transform_init(entry.key, move(entry.value));
         auto pending_events = move(connection->m_pending_service_worker_events);
         for (auto& event : pending_events)
-            connection->dispatch_service_worker_event(move(event.type), move(event.on_done), move(event.push_message));
+            connection->dispatch_service_worker_event(move(event.type), move(event.on_done), move(event.event_data));
         auto pending_fetches = move(connection->m_pending_service_worker_fetches);
         for (auto& fetch : pending_fetches)
             connection->dispatch_service_worker_fetch(move(fetch.request), move(fetch.on_done));
@@ -395,7 +395,7 @@ void ConnectionFromClient::start_worker(URL::URL url, Web::HTML::WorkerType type
     }
 }
 
-void ConnectionFromClient::dispatch_service_worker_event(Utf16FlyString type, Function<void(bool succeeded)> on_done, Optional<Web::ServiceWorker::ServiceWorkerPushMessage> push_message)
+void ConnectionFromClient::dispatch_service_worker_event(Utf16FlyString type, Function<void(bool succeeded)> on_done, Optional<Web::ServiceWorker::ServiceWorkerEventData> event_data)
 {
     // NB: The event can come before the worker is told to start, and is fired once its script has run.
     if (m_worker_host && !m_worker_host->is_service_worker()) {
@@ -403,7 +403,7 @@ void ConnectionFromClient::dispatch_service_worker_event(Utf16FlyString type, Fu
         return;
     }
     if (!m_worker_host || !m_worker_host->script_has_run()) {
-        m_pending_service_worker_events.append({ move(type), move(on_done), move(push_message) });
+        m_pending_service_worker_events.append({ move(type), move(on_done), move(event_data) });
         return;
     }
     auto global_scope = m_worker_host->global_scope();
@@ -417,8 +417,8 @@ void ConnectionFromClient::dispatch_service_worker_event(Utf16FlyString type, Fu
     Web::HTML::TemporaryExecutionContext context(realm, Web::HTML::TemporaryExecutionContext::CallbacksEnabled::Yes);
     // https://w3c.github.io/push-api/#receiving-a-push-message (step 6): fire a push event with the message's data.
     auto time_stamp = Web::HighResolutionTime::current_high_resolution_time(realm.global_object());
-    GC::Ref<Web::ServiceWorker::ExtendableEvent> event = push_message.has_value()
-        ? GC::Ref<Web::ServiceWorker::ExtendableEvent> { Web::Push::PushEvent::create_for_message(move(push_message->data), time_stamp) }
+    GC::Ref<Web::ServiceWorker::ExtendableEvent> event = event_data.has_value()
+        ? GC::Ref<Web::ServiceWorker::ExtendableEvent> { Web::Push::PushEvent::create_for_message(move(event_data->data), time_stamp) }
         : Web::ServiceWorker::ExtendableEvent::create(type, {}, time_stamp);
     event->set_is_trusted(true);
     global_scope->dispatch_event(event);

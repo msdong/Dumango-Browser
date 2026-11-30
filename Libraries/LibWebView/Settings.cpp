@@ -66,6 +66,7 @@ static constexpr auto JAVASCRIPT_PER_HOST_KEY = "javascriptPerHost"sv;
 static constexpr auto COOKIES_PER_HOST_KEY = "cookiesPerHost"sv;
 static constexpr auto POP_UPS_PER_HOST_KEY = "popUpsPerHost"sv;
 static constexpr auto BLOCK_POP_UPS_KEY = "blockPopUps"sv;
+static constexpr auto PUSH_MESSAGES_KEY = "pushMessages"sv;
 static constexpr auto ZOOM_PER_HOST_KEY = "zoomPerHost"sv;
 static constexpr auto ENABLE_FORCE_DARK_KEY = "enableForceDark"sv;
 static constexpr auto TRUSTED_INSECURE_SITES_KEY = "trustedInsecureSites"sv;
@@ -1011,6 +1012,7 @@ JsonValue Settings::serialize_json() const
     serialize_per_host(COOKIES_PER_HOST_KEY, m_content_settings.cookies_per_host);
     serialize_per_host(POP_UPS_PER_HOST_KEY, m_content_settings.pop_ups_per_host);
     content_settings.set(BLOCK_POP_UPS_KEY, m_content_settings.block_pop_ups);
+    content_settings.set(PUSH_MESSAGES_KEY, m_content_settings.push_messages_enabled);
     JsonObject trusted_insecure_sites;
     for (auto const& [site, trusted] : m_content_settings.trusted_insecure_sites)
         trusted_insecure_sites.set(site, trusted);
@@ -1526,6 +1528,8 @@ ContentSettings Settings::parse_content_settings(JsonValue const& settings)
     parse_per_host(POP_UPS_PER_HOST_KEY, content_settings.pop_ups_per_host);
     if (auto block_pop_ups = settings.as_object().get_bool(BLOCK_POP_UPS_KEY); block_pop_ups.has_value())
         content_settings.block_pop_ups = *block_pop_ups;
+    if (auto push_messages = settings.as_object().get_bool(PUSH_MESSAGES_KEY); push_messages.has_value())
+        content_settings.push_messages_enabled = *push_messages;
 
     if (auto sites = settings.as_object().get_object(TRUSTED_INSECURE_SITES_KEY); sites.has_value()) {
         sites->for_each_member([&](auto const& site, JsonValue const& value) {
@@ -1934,6 +1938,16 @@ void Settings::set_blocks_pop_ups(bool blocks)
     if (m_content_settings.block_pop_ups == blocks)
         return;
     m_content_settings.block_pop_ups = blocks;
+    persist_settings();
+    for (auto& observer : m_observers)
+        observer.content_settings_changed();
+}
+
+void Settings::set_push_messages_enabled(bool enabled)
+{
+    if (m_content_settings.push_messages_enabled == enabled)
+        return;
+    m_content_settings.push_messages_enabled = enabled;
     persist_settings();
     for (auto& observer : m_observers)
         observer.content_settings_changed();

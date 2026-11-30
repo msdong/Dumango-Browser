@@ -40,7 +40,7 @@ public:
     void terminate();
 
     // A service worker's lifecycle events, and what happens when it fails to start or dies.
-    void dispatch_service_worker_event(Utf16FlyString type, Function<void(bool succeeded)> on_done, Optional<ServiceWorker::ServiceWorkerPushMessage> push_message = {});
+    void dispatch_service_worker_event(Utf16FlyString type, Function<void(bool succeeded)> on_done, Optional<ServiceWorker::ServiceWorkerEventData> event_data = {});
     void set_on_failure(Function<void()> on_failure) { m_on_failure = move(on_failure); }
     bool is_running() const { return m_dedicated_worker_thread_link; }
     void dispatch_service_worker_fetch(ServiceWorker::ServiceWorkerFetchRequest, Function<void(ServiceWorker::ServiceWorkerFetchOutcome)> on_done);

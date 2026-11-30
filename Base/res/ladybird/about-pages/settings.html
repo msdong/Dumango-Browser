@@ -2065,6 +2065,16 @@
                             die Erlaubnis für Benachrichtigungen und erlaubte automatische Verbindungen; jede Website
                             bekommt höchstens 120 Nachrichten pro Stunde.
                         </p>
+                        <div class="card-group inline-container control-row">
+                            <label for="push-messages-toggle">
+                                Push-Nachrichten erlauben
+                                <p class="description">
+                                    Ausgeschaltet verbindet sich der Browser nicht mit dem Push-Dienst, und keine Website
+                                    kann neue Abos anlegen. Bestehende Abos bleiben und laufen wieder, wenn du einschaltest.
+                                </p>
+                            </label>
+                            <input id="push-messages-toggle" type="checkbox" switch />
+                        </div>
                         <p id="push-subscriptions-empty" class="description">Keine Website hat Push-Nachrichten abonniert.</p>
                         <div id="push-subscriptions-list" class="boxed-list" hidden></div>
                     </div>

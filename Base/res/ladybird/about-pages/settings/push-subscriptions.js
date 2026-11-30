@@ -8,6 +8,9 @@ import { showSiteFavicon } from "./site-favicons.js";
 
 const list = document.querySelector("#push-subscriptions-list");
 const empty = document.querySelector("#push-subscriptions-empty");
+const toggle = document.querySelector("#push-messages-toggle");
+
+toggle.addEventListener("change", () => ladybird.sendMessage("setPushMessagesEnabled", toggle.checked));
 
 const dateFormat = new Intl.DateTimeFormat("de-DE", { dateStyle: "medium" });
 
@@ -44,7 +47,10 @@ function render(subscriptions) {
 }
 
 document.addEventListener("WebUIMessage", event => {
-    if (event.detail.name === "pushSubscriptions") render(event.detail.data ?? []);
+    if (event.detail.name !== "pushSubscriptions") return;
+    const state = event.detail.data ?? {};
+    toggle.checked = state.enabled !== false;
+    render(state.subscriptions ?? []);
 });
 
 document.addEventListener("WebUILoaded", () => ladybird.sendMessage("loadPushSubscriptions"));

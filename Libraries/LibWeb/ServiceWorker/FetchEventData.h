@@ -47,7 +47,7 @@ struct ServiceWorkerFetchResponse {
 using ServiceWorkerFetchOutcome = Optional<ServiceWorkerFetchResponse>;
 
 // A push message for a service worker, with its decrypted data if it has any.
-struct ServiceWorkerPushMessage {
+struct ServiceWorkerEventData {
     Optional<ByteBuffer> data;
 };
 

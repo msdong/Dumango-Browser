@@ -343,6 +343,13 @@ void SettingsUI::register_interfaces()
     register_interface("loadPushSubscriptions"sv, [this](auto const&) {
         load_push_subscriptions();
     });
+    register_interface("setPushMessagesEnabled"sv, [this](auto const& data) {
+        if (!data.is_bool())
+            return;
+        Application::settings().set_push_messages_enabled(data.as_bool());
+        Application::push_service().connections_allowed_changed();
+        load_push_subscriptions();
+    });
     register_interface("removePushSubscription"sv, [this](auto const& data) {
         if (!data.is_string())
             return;
@@ -1728,7 +1735,10 @@ void SettingsUI::load_push_subscriptions()
         object.set("createdAt"sv, subscription.created_at.milliseconds_since_epoch());
         subscriptions.must_append(move(object));
     }
-    async_send_message("pushSubscriptions"sv, move(subscriptions));
+    JsonObject state;
+    state.set("enabled"sv, Application::settings().push_messages_enabled());
+    state.set("subscriptions"sv, move(subscriptions));
+    async_send_message("pushSubscriptions"sv, move(state));
 }
 
 void SettingsUI::load_web_apps()
