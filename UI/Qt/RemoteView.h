@@ -388,6 +388,7 @@ public:
     // The Hub asks to discard the tab of the view, which the tab may decline.
     Function<void()> on_discard;
     decltype(Hub::View::on_link_hover) on_link_hover;
+    Function<void(URL::URL const&)> on_navigation_refused;
     decltype(Hub::View::on_link_unhover) on_link_unhover;
     decltype(Hub::View::on_title_change) on_title_change;
     decltype(Hub::View::on_url_change) on_url_change;

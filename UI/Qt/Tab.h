@@ -241,13 +241,14 @@ private:
     void update_permission_prompts();
     void hide_hover_label();
     bool hover_text_belongs_on_right(QPoint pointer) const;
-    QImage render_hover_text() const;
+    QImage render_hover_text(QString const& text) const;
     void show_reload_for_settings_bar();
     void update_banking_site_bar(URL::URL const&);
     void update_banking_window_hint_bar(URL::URL const&);
     void remove_banking_window_hint_bar();
     void hide_reload_for_settings_bar();
     void show_hover_text();
+    void show_notice(QString const&);
     void set_loading(bool);
     void update_tab_icon();
     int tab_index();
@@ -280,6 +281,10 @@ private:
     Optional<u64> m_report_review_navigation_listener;
     bool m_has_loaded_report_review_page { false };
     HyperlinkLabel* m_hover_label { nullptr };
+    // A short notice where link addresses show, such as that the page may not open an address. It has a label of its
+    // own, which the pointer moving over links leaves alone.
+    HyperlinkLabel* m_notice_label { nullptr };
+    QTimer* m_notice_timer { nullptr };
     // The address of the hovered link, which shows over the bottom corner of the page that the pointer is not over.
     QString m_hover_text;
     bool m_hover_text_is_on_right { false };

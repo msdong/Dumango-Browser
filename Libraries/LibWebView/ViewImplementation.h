@@ -361,6 +361,10 @@ public:
     // Lets the site the tab shows open pop-ups from now on, as the user chose for it.
     void allow_pop_ups_for_current_site();
     Function<void()> on_pop_up_blocked;
+
+    // A website asked to open an address it may not, such as a page of the browser, which the browser refused.
+    void did_refuse_navigation_from_web_content(Badge<WebContentPage>, URL::URL const&);
+    Function<void(URL::URL const&)> on_navigation_refused;
     void answer_certificate_warning(Badge<CertificateUI>, URL::URL const& url, StringView fingerprint, bool trust);
     void open_url_in_new_tab(URL::URL const&, Web::HTML::ActivateTab);
     void open_url_in_new_window(URL::URL const&, IsPrivate);

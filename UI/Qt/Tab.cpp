@@ -398,6 +398,15 @@ void Tab::initialize(Optional<u64> hub_view_id)
         hide_hover_label();
     };
 
+    // NB: The notice stands where the address of a link does, for a few seconds, as it is about the link just clicked.
+    view().on_navigation_refused = [this](URL::URL const& url) {
+        auto address = url.scheme() == "data"sv ? QStringLiteral("eine data:-Adresse") : qstring_from_ak_string(url.serialize(URL::ExcludeFragment::Yes).to_byte_string());
+        if (address.size() > 60)
+            address = address.left(57) + QStringLiteral("…");
+        auto notice = QStringLiteral("Webseiten dürfen %1 nicht öffnen.").arg(address);
+        show_notice(notice);
+    };
+
     view().on_loading_state_change = [this](bool is_loading) {
         set_loading(is_loading);
     };
@@ -1802,7 +1811,7 @@ void Tab::show_hover_text()
 
     // NB: Where the view can stack the text above the page itself, it stays inside the window and costs the page
     //     nothing. A tooltip is a window of its own instead, which can stick out of the browser window.
-    auto image = render_hover_text();
+    auto image = render_hover_text(m_hover_text);
     auto size = image.deviceIndependentSize().toSize();
     QPoint position {
         m_hover_text_is_on_right ? m_view->width() - size.width() - HOVER_TEXT_MARGIN : HOVER_TEXT_MARGIN,
@@ -1823,6 +1832,29 @@ void Tab::show_hover_text()
     m_hover_label->move(m_view->mapToGlobal(position));
     m_hover_label->raise();
     m_hover_label->show();
+}
+
+// NB: The notice is a window of its own at the bottom of the page, as no pointer movement brings it and the page may draw
+//     no new frame to show it in.
+void Tab::show_notice(QString const& text)
+{
+    if (!m_notice_label) {
+        m_notice_label = new HyperlinkLabel(this);
+        m_notice_label->setAttribute(Qt::WA_TranslucentBackground);
+        m_notice_timer = new QTimer(this);
+        m_notice_timer->setSingleShot(true);
+        m_notice_timer->setInterval(4000);
+        QObject::connect(m_notice_timer, &QTimer::timeout, m_notice_label, &QWidget::hide);
+    }
+    auto image = render_hover_text(text);
+    auto size = image.deviceIndependentSize().toSize();
+    QPoint position { HOVER_TEXT_MARGIN, m_view->height() - size.height() - HOVER_TEXT_MARGIN };
+    m_notice_label->setPixmap(QPixmap::fromImage(image));
+    m_notice_label->resize(size);
+    m_notice_label->move(m_view->mapToGlobal(position));
+    m_notice_label->raise();
+    m_notice_label->show();
+    m_notice_timer->start();
 }
 
 void Tab::hide_hover_label()
@@ -1849,13 +1881,13 @@ bool Tab::hover_text_belongs_on_right(QPoint pointer) const
 
 // Paints the hover text the way the hover label's style sheet does. It sits in a bottom corner of the page, and only
 // its corner toward the page is rounded.
-QImage Tab::render_hover_text() const
+QImage Tab::render_hover_text(QString const& text) const
 {
     // The address as the address bar shows it: without the scheme of a web page, its domain apart from the rest.
     QString leading;
     QString domain;
-    QString trailing = m_hover_text;
-    if (auto url = URL::Parser::basic_parse(ak_string_from_qstring(m_hover_text)); url.has_value() && url->scheme().is_one_of("http"sv, "https"sv)) {
+    QString trailing = text;
+    if (auto url = URL::Parser::basic_parse(ak_string_from_qstring(text)); url.has_value() && url->scheme().is_one_of("http"sv, "https"sv)) {
         auto serialized = url->serialize();
         if (auto parts = WebView::break_url_into_parts(serialized); parts.has_value()) {
             auto subdomain = parts->scheme_and_subdomain.substring_view(min(parts->scheme_and_subdomain.length(), url->scheme().length() + "://"sv.length()));

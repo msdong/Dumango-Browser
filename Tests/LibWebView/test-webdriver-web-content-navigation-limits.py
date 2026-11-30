@@ -87,6 +87,16 @@ def run_test(webdriver_binary):
             stays("document.getElementById('data').click();", "link to a data: page")
             stays("window.open('data:text/html,<title>Falsch</title>');", "new window with a data: page")
 
+            # A click on such a link returns at once, as the refused navigation ends, rather than when the load times out.
+            call("POST", "timeouts", {"pageLoad": 60000})
+            for link in ("settings", "data"):
+                start()
+                element = call("POST", "element", {"using": "css selector", "value": f"#{link}"})
+                began = time.monotonic()
+                call("POST", f"element/{list(element.values())[0]}/click", {})
+                assert time.monotonic() - began < 10, f"the click on the {link} link waited for the load to time out"
+                assert call("GET", "url").startswith(origin), call("GET", "url")
+
             # Plain text in a data: URL opens.
             start()
             script("location.href = 'data:text/plain,Hallo';")

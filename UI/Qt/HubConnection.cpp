@@ -1046,6 +1046,12 @@ void HubConnection::view_close(u64 view_id)
         view->on_close();
 }
 
+void HubConnection::view_navigation_refused(u64 view_id, URL::URL url)
+{
+    if (auto* view = RemoteView::find(view_id); view && view->on_navigation_refused)
+        view->on_navigation_refused(move(url));
+}
+
 void HubConnection::view_link_hover(u64 view_id, URL::URL url)
 {
     if (auto* view = RemoteView::find(view_id); view && view->on_link_hover)

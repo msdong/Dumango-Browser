@@ -802,10 +802,11 @@ void WebContentPage::did_request_navigation_of_navigable(Web::HTML::CrossProcess
     if (!source.has_value())
         return;
     auto& source_document = source->active_document();
-    if (navigation.url.scheme() == "about"sv && !may_web_content_navigate_to_an_about_url(navigation.url, client()))
+    if ((navigation.url.scheme() == "about"sv && !may_web_content_navigate_to_an_about_url(navigation.url, client()))
+        || (navigation.url.scheme() == "data"sv && target->is_top_level_traversable() && !client().hosted_web_ui().has_value() && !may_web_content_open_a_data_url_in_a_tab(navigation.url))) {
+        refuse_navigation_from_web_content(*target, navigation.url, navigation.navigation_id);
         return;
-    if (navigation.url.scheme() == "data"sv && target->is_top_level_traversable() && !client().hosted_web_ui().has_value() && !may_web_content_open_a_data_url_in_a_tab(navigation.url))
-        return;
+    }
     auto const& fetch_client = navigation.source_snapshot_params.fetch_client;
     if (!fetch_client.has_value() || fetch_client->id != source_document.relevant_global_object().relevant_settings_object().id()) {
         client().did_misbehave("did_request_navigation_of_navigable"sv, "fetch client is not the source document's environment"sv);
@@ -827,6 +828,16 @@ void WebContentPage::did_request_navigation_of_navigable(Web::HTML::CrossProcess
     navigation.initiator_origin_snapshot = source_document.origin();
 
     target->begin_navigation(move(navigation), move(source_page), client().local_file_access());
+}
+
+// A navigation the browser refuses ends as canceled, so that whoever waits for it, such as WebDriver, does not wait for a
+// load that never comes, and the tab says quietly why nothing happened.
+void WebContentPage::refuse_navigation_from_web_content(CanonicalNavigable& target, URL::URL const& url, Utf16String const& navigation_id)
+{
+    if (auto* webdriver_bidi = WebDriverBiDi::the())
+        webdriver_bidi->navigation_failed(target, { .id = navigation_id, .status = WebDriverBiDi::NavigationStatusType::Canceled, .url = url });
+    if (displays_tab())
+        view().did_refuse_navigation_from_web_content({}, url);
 }
 
 static bool navigation_can_violate(Web::ContentSecurityPolicy::RemoteViolationDirective directive, CanonicalNavigable const& navigable, Web::HTML::NavigationPopulationRequest const& request)
@@ -3447,12 +3458,11 @@ void WebContentPage::did_request_navigation_start(Web::HTML::CrossProcessId navi
         async_cancel_navigation_params_creation(navigable_id, navigation_id);
         return;
     }
-    if (start_request.has_value() && url.scheme() == "about"sv && !may_web_content_navigate_to_an_about_url(url, client())) {
+    if (start_request.has_value()
+        && ((url.scheme() == "about"sv && !may_web_content_navigate_to_an_about_url(url, client()))
+            || (url.scheme() == "data"sv && target_navigable->is_top_level_traversable() && !client().hosted_web_ui().has_value() && !may_web_content_open_a_data_url_in_a_tab(url)))) {
         async_cancel_navigation_params_creation(navigable_id, navigation_id);
-        return;
-    }
-    if (start_request.has_value() && url.scheme() == "data"sv && target_navigable->is_top_level_traversable() && !client().hosted_web_ui().has_value() && !may_web_content_open_a_data_url_in_a_tab(url)) {
-        async_cancel_navigation_params_creation(navigable_id, navigation_id);
+        refuse_navigation_from_web_content(*target_navigable, url, navigation_id);
         return;
     }
     if (start_request.has_value())

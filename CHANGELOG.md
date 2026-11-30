@@ -5,6 +5,13 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Refused navigations end at once and say why
+- When the browser refuses a website's navigation to one of its own pages or to a page in a `data:` URL, the
+  navigation now ends as canceled in the website's process too. A click on such a link returns at once, also through
+  WebDriver, instead of after the load times out, and the page stays as it was.
+- At the bottom of the window, where link addresses show, a short notice says for four seconds that websites may not
+  open that address.
+
 ### Favicons in the lists of sites
 - The lists of sites in the settings show each site's own favicon: "Ausgeschaltet auf" of the content blocker, the
   saved passwords and passkeys, and the website data. It comes from the history the browser keeps on the device; the

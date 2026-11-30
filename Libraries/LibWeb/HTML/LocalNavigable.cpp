@@ -4172,6 +4172,12 @@ bool LocalNavigable::resume_navigation_params_creation(Utf16String const& naviga
 
     if (!request.has_value()) {
         stop_delaying_load_events_for_navigation(navigation_id);
+        // NB: The UI process refused the navigation. It is over then, which whoever waits for it, such as WebDriver,
+        //     learns at once instead of waiting for a load that never comes.
+        if (ongoing_navigation() == navigation_id) {
+            set_ongoing_navigation({});
+            notify_navigation_observers_navigation_complete();
+        }
         return true;
     }
 

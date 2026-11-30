@@ -448,6 +448,11 @@ void View::forward_callbacks_to_ui(bool is_tab)
         push_state_to_ui();
     };
 
+    on_navigation_refused = [this](URL::URL const& url) {
+        if (auto* ui = ConnectionFromUI::the())
+            ui->async_view_navigation_refused(view_id(), url);
+    };
+
     on_content_blocking_change = [this](auto const&... arguments) {
         if (auto* ui = ConnectionFromUI::the()) {
             push_state_to_ui();

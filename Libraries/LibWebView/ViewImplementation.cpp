@@ -1107,6 +1107,12 @@ void ViewImplementation::did_block_pop_up(Badge<WebContentPage>, Web::HTML::Cros
         on_pop_up_blocked();
 }
 
+void ViewImplementation::did_refuse_navigation_from_web_content(Badge<WebContentPage>, URL::URL const& url)
+{
+    if (on_navigation_refused)
+        on_navigation_refused(url);
+}
+
 void ViewImplementation::allow_pop_ups_for_current_site()
 {
     auto host = current_host_for_settings();
