@@ -25,6 +25,7 @@
 #include <LibCore/StatsLog.h>
 #include <LibCore/System.h>
 #include <LibCore/TimeZoneWatcher.h>
+#include <LibCore/EventLoop.h>
 #include <LibCore/Timer.h>
 #include <LibCrypto/Hash/Hash.h>
 #include <LibThreading/Thread.h>
@@ -4148,9 +4149,9 @@ void Application::deliver_push_message_through_host(URL::URL const& scope, Optio
             return;
         }
         auto view = HeadlessWebView::create_for_traversable(*m_push_host_theme, page.value()->traversable());
+        // NB: The host goes after its timer has fired, as the timer belongs to it; its view closes the page as it goes.
         auto close_timer = Core::Timer::create_single_shot(push_host_lifetime, [key] {
-            if (auto closing = the().m_push_hosts.take(key); closing.has_value() && closing->view)
-                closing->view->request_close();
+            Core::deferred_invoke([key] { the().m_push_hosts.remove(key); });
         });
         m_push_hosts.set(key, { move(view), move(close_timer) });
         host = m_push_hosts.get(key);

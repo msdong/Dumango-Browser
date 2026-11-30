@@ -33,7 +33,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   permission checked again by the page and by the browser.
 - Without an open page of the website, the browser starts a hidden host for the message: an empty document of the
   website's origin in a process of its own, which loads nothing from the website and runs no page script, only the
-  service worker. It closes 30 seconds after the last message. A click on a notification it showed opens the website
+  service worker. It closes 30 seconds after the last message, and its process ends with it. A click on a notification it showed opens the website
   in a new tab.
 - Settings → General → Push messages lists the websites with a push subscription and removes one with a click. A
   website whose notification permission is revoked or reset loses its subscription at once. Each website gets at
