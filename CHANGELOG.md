@@ -5,6 +5,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Call card in the new tab
+- The new tab has a card "Anruf starten" that opens a voice call with chat in Jitsi Meet (meet.jit.si) in a new tab,
+  in a room with a random name of 80 bits, so only people who get the link can join; no account is needed. The camera
+  stays off, as the browser does not support it yet. The card can be hidden in the new tab's settings.
+
 ### Push subscriptions
 - Websites can subscribe to push messages through `registration.pushManager`: `subscribe()`, `getSubscription()`,
   `permissionState()` and `PushManager.supportedContentEncodings` (`aes128gcm`), with `PushSubscription` giving the

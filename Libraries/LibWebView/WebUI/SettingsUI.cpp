@@ -160,7 +160,7 @@ void SettingsUI::register_interfaces()
         if (auto hidden = input.get_array("hidden"sv); hidden.has_value()) {
             JsonArray parts;
             hidden->for_each([&](JsonValue const& part) {
-                if (part.is_string() && part.as_string().bytes_as_string_view().is_one_of("clock-area"sv, "favorites"sv, "search-form"sv, "stats"sv, "weather"sv))
+                if (part.is_string() && part.as_string().bytes_as_string_view().is_one_of("call"sv, "clock-area"sv, "favorites"sv, "search-form"sv, "stats"sv, "weather"sv))
                     parts.must_append(part.as_string());
             });
             preferences.set("hidden"sv, move(parts));
