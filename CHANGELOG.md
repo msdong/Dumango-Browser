@@ -15,6 +15,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   stays off, as the browser does not support it yet. The card can be hidden in the new tab's settings.
 - A room of one's own: the card takes a room name, or an invitation link of meet.jit.si to join that room. After the
   start it shows the invitation link with "Link kopieren" and "Per E-Mail einladen".
+- Statistics, call and weather are three cards of the same size in the new tab; the statistics' labels wrap where a
+  card is narrow, instead of running out of it.
 - The new tab loads the logos of the built-in search engines again; their module was looked for at a wrong address.
 
 ### Push subscriptions

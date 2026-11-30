@@ -323,11 +323,11 @@
                 box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18), 0 0 0 4px rgba(255, 255, 255, 0.45);
             }
 
-            /* NB: Statistics, call and weather are cards side by side at the bottom, one above the other where the window
-                   is too narrow for them. The call card takes only the width its button needs. */
+            /* NB: Statistics, call and weather are cards of one size side by side at the bottom, one above the other where
+                   the window is too narrow for them. */
             footer {
                 display: grid;
-                grid-template-columns: minmax(0, 500px) auto minmax(0, 500px);
+                grid-template-columns: repeat(3, minmax(0, 1fr));
                 justify-content: space-between;
                 align-items: stretch;
                 gap: 16px;
@@ -350,7 +350,6 @@
                 display: flex;
                 flex-direction: column;
                 gap: 8px;
-                max-width: 320px;
             }
 
             #weather {
@@ -366,7 +365,6 @@
                 #call,
                 #weather {
                     grid-column: 1;
-                    max-width: none;
                 }
             }
 
@@ -379,9 +377,15 @@
                 opacity: 0.85;
             }
 
+            /* NB: Each value takes a third of the card, its label wrapping where the card is narrow. */
             #stats .values {
                 display: flex;
-                gap: 20px;
+                gap: 16px;
+            }
+
+            #stats .values > div {
+                flex: 1;
+                min-width: 0;
             }
 
             #stats .value {
@@ -399,7 +403,7 @@
             #stats .label {
                 margin-top: 4px;
                 opacity: 0.85;
-                white-space: nowrap;
+                overflow-wrap: anywhere;
             }
 
             /* NB: The hint takes the width the values give the card, rather than widening it. */
