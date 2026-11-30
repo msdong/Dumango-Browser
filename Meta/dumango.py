@@ -65,7 +65,8 @@ def package_main(build_dir, install):
         signed = subprocess.run(["gpg", "--batch", "--yes", "--armor", "--detach-sign", str(package)], capture_output=True)
         print(f"Signature: {package}.asc" if signed.returncode == 0 else "No signature: no GPG key available")
     if install:
-        command = ["pkexec", "rpm", "-Uvh", "--nosignature", str(packages[-1])] if generator == "RPM" else ["pkexec", "apt-get", "install", "-y", str(packages[-1])]
+        # NB: A build of the version that is installed already replaces it, so a development build needs one prompt.
+        command = ["pkexec", "rpm", "-Uvh", "--nosignature", "--replacepkgs", str(packages[-1])] if generator == "RPM" else ["pkexec", "apt-get", "install", "-y", "--reinstall", str(packages[-1])]
         subprocess.run(command, check=True)
 
 
