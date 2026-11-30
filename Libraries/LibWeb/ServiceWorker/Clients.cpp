@@ -65,11 +65,28 @@ GC::Ref<WebIDL::Promise> Clients::match_all(ClientQueryOptions const& options)
 
 // https://w3c.github.io/ServiceWorker/#clients-openwindow
 // FIXME: Opening a window needs a click on a notification, and this browser shows no notifications to service workers.
-GC::Ref<WebIDL::Promise> Clients::open_window(Utf16String const&)
+// https://w3c.github.io/ServiceWorker/#clients-openwindow
+// NB: The window opens as a new tab of the browser, which gives the worker no client for it, so the promise resolves
+//     with null, as it does for a window of another origin.
+GC::Ref<WebIDL::Promise> Clients::open_window(Utf16String const& url)
 {
     auto& realm = HTML::relevant_realm(*m_global_scope);
     auto promise = WebIDL::create_promise(realm);
-    WebIDL::reject_promise(realm, promise, WebIDL::InvalidAccessError::create(realm, "openWindow() needs a notification click"_utf16));
+
+    // 1. Let urlRecord be the result of parsing url with this's relevant settings object's API base URL.
+    // 2. If urlRecord is failure, reject promise with a TypeError and return promise.
+    auto url_record = HTML::relevant_settings_object(*m_global_scope).parse_url(url.utf16_view());
+    if (!url_record.has_value() || !url_record->scheme().is_one_of("http"sv, "https"sv)) {
+        WebIDL::reject_promise(realm, promise, JS::TypeError::create(realm, "openWindow() needs an http or https URL"_utf16));
+        return promise;
+    }
+
+    // 4. If this algorithm is not triggered by user activation, reject promise with an "InvalidAccessError".
+    if (!m_global_scope->open_window(url_record.release_value())) {
+        WebIDL::reject_promise(realm, promise, WebIDL::InvalidAccessError::create(realm, "openWindow() needs a notification click"_utf16));
+        return promise;
+    }
+    WebIDL::resolve_promise(realm, promise, JS::js_null());
     return promise;
 }
 

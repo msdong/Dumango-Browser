@@ -87,6 +87,24 @@ GC::Ref<ServiceWorkerRegistration> ServiceWorkerGlobalScope::registration()
     return *m_registration;
 }
 
+void ServiceWorkerGlobalScope::set_onnotificationclick(GC::Ptr<WebIDL::CallbackType> value)
+{
+    set_event_handler_attribute(EventNames::notificationclick, value);
+}
+
+GC::Ptr<WebIDL::CallbackType> ServiceWorkerGlobalScope::onnotificationclick()
+{
+    return event_handler_attribute(EventNames::notificationclick);
+}
+
+bool ServiceWorkerGlobalScope::open_window(URL::URL url)
+{
+    if (!m_handling_notification_click || !m_open_window_handler)
+        return false;
+    m_open_window_handler(move(url));
+    return true;
+}
+
 bool ServiceWorkerGlobalScope::show_notification(ServiceWorkerNotificationRequest request)
 {
     if (!m_show_notification_handler)

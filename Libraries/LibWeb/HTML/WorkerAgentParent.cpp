@@ -31,6 +31,8 @@
 #include <LibWeb/HTML/WorkerGlobalScope.h>
 #include <LibWeb/HighResolutionTime/TimeOrigin.h>
 #include <LibWeb/Page/Page.h>
+#include <LibWeb/ServiceWorker/EventNames.h>
+#include <LibJS/Runtime/NativeFunction.h>
 
 namespace Web::HTML {
 
@@ -235,7 +237,66 @@ void WorkerAgentParent::did_request_service_worker_notification(WorkerAgentOwner
     set("requireInteraction"sv, JS::Value(request.require_interaction));
     set("renotify"sv, JS::Value(request.renotify && !request.tag.is_empty()));
     auto& notification_constructor = const_cast<JS::FunctionObject&>(constructor.value().as_function());
-    (void)JS::construct(vm, notification_constructor, JS::PrimitiveString::create(vm, move(request.title)), options);
+    parent->value->m_last_notification_for_testing = request;
+    auto title = request.title;
+    auto notification = JS::construct(vm, notification_constructor, JS::PrimitiveString::create(vm, move(title)), options);
+    if (notification.is_error())
+        return;
+
+    // https://notifications.spec.whatwg.org/#activating-a-notification: a click on a service worker's notification is
+    // the worker's to handle, with a notificationclick event, rather than the window's.
+    auto listener = JS::NativeFunction::create(
+        realm, GC::create_function(GC::Heap::the(), GC::captures(owner_token, move(request)), [](auto& owner_token, auto& request, JS::VM& vm) -> JS::ThrowCompletionOr<JS::Value> {
+            auto event = vm.argument(0);
+            if (event.is_object()) {
+                auto prevent_default = TRY(event.as_object().get(JS::PropertyKey { "preventDefault"_utf16_fly_string }));
+                if (prevent_default.is_function())
+                    TRY(JS::call(vm, prevent_default.as_function(), event));
+            }
+            auto parent = worker_agent_parents().find(owner_token);
+            if (parent != worker_agent_parents().end())
+                parent->value->notification_clicked(request);
+            return JS::js_undefined();
+        }),
+        1, Utf16FlyString {}, &realm);
+    auto add_event_listener = notification.value()->get(JS::PropertyKey { "addEventListener"_utf16_fly_string });
+    if (!add_event_listener.is_error() && add_event_listener.value().is_function())
+        (void)JS::call(vm, const_cast<JS::FunctionObject&>(add_event_listener.value().as_function()), JS::Value { notification.value() }, JS::Value { JS::PrimitiveString::create(vm, "click"_utf16) }, JS::Value { listener });
+}
+
+void WorkerAgentParent::click_last_service_worker_notification_for_testing(Window const& window)
+{
+    for (auto& [token, parent] : worker_agent_parents()) {
+        if (window_from_global_object(parent->m_outside_settings->global_object()) != &window || !parent->m_last_notification_for_testing.has_value())
+            continue;
+        parent->notification_clicked(*parent->m_last_notification_for_testing);
+        return;
+    }
+}
+
+void WorkerAgentParent::notification_clicked(ServiceWorker::ServiceWorkerNotificationRequest request)
+{
+    // NB: A worker that opens no window gets the default of a click: its client is brought into focus, or its website
+    //     opened, by the browser.
+    m_opened_window_for_notification_click = false;
+    auto fall_back = [parent = GC::Weak<WorkerAgentParent> { *this }](bool) {
+        if (!parent || parent->m_opened_window_for_notification_click)
+            return;
+        if (auto* window = window_from_global_object(parent->m_outside_settings->global_object()))
+            window->page().client().page_did_request_notification_click_fallback();
+    };
+    dispatch_service_worker_event(ServiceWorker::EventNames::notificationclick, move(fall_back), ServiceWorker::ServiceWorkerEventData { .push_data = {}, .clicked_notification = move(request) });
+}
+
+void WorkerAgentParent::did_request_service_worker_open_window(WorkerAgentOwnerToken owner_token, URL::URL url)
+{
+    auto parent = worker_agent_parents().find(owner_token);
+    if (parent == worker_agent_parents().end())
+        return;
+    parent->value->m_opened_window_for_notification_click = true;
+    // NB: The browser opens it only for a page whose notification was just clicked.
+    if (auto* window = window_from_global_object(parent->value->m_outside_settings->global_object()))
+        window->page().client().page_did_request_open_window_from_service_worker(url);
 }
 
 void WorkerAgentParent::did_worker_agent_die(WorkerAgentOwnerToken owner_token)

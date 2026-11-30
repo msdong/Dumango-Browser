@@ -35,6 +35,10 @@ public:
     static WEB_API void did_worker_agent_die(WorkerAgentOwnerToken);
     // Shows a notification of the service worker this parent runs, as its client shows one of its own.
     static WEB_API void did_request_service_worker_notification(WorkerAgentOwnerToken, ServiceWorker::ServiceWorkerNotificationRequest);
+    // Opens a window for the service worker while it handles a click on one of its notifications.
+    static WEB_API void did_request_service_worker_open_window(WorkerAgentOwnerToken, URL::URL);
+    // Acts as a click on the notification a service worker run by the window showed last.
+    static WEB_API void click_last_service_worker_notification_for_testing(Window const&);
     static WEB_API void did_write_rtc_transform_encoded_audio_frame(WorkerAgentOwnerToken, u64 transform_id, ByteBuffer payload, u32 ssrc, u8 payload_type, u32 rtp_timestamp, u16 sequence_number);
 
     void terminate();
@@ -88,6 +92,9 @@ private:
     HashMap<u64, TransformFrameWrittenCallback> m_transform_frame_callbacks;
     Function<void()> m_on_failure;
     HashMap<u64, Function<void(bool)>> m_pending_service_worker_events;
+    void notification_clicked(ServiceWorker::ServiceWorkerNotificationRequest);
+    bool m_opened_window_for_notification_click { false };
+    Optional<ServiceWorker::ServiceWorkerNotificationRequest> m_last_notification_for_testing;
     HashMap<u64, Function<void(ServiceWorker::ServiceWorkerFetchOutcome)>> m_pending_service_worker_fetches;
     u64 m_next_service_worker_event_id { 1 };
 };

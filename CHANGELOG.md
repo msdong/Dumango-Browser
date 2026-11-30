@@ -38,6 +38,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - Settings → General → Push messages lists the websites with a push subscription and removes one with a click. A
   website whose notification permission is revoked or reset loses its subscription at once. Each website gets at
   most 120 messages an hour; more are acknowledged and dropped.
+- A click on a notification of a service worker reaches the worker as a `notificationclick` event, with the
+  notification's title, body, tag and `data`, and the worker may open a window with `clients.openWindow()` while it
+  handles the click. The browser opens it only for a click the user just made, and only for a web address. A worker
+  that opens nothing gets the usual click: its page comes into focus, or the website opens.
 - A switch "Push-Nachrichten erlauben" there turns push messages off for all websites: the browser then does not
   connect to the push service and no website can subscribe; existing subscriptions are kept and resume when it is
   turned on again.

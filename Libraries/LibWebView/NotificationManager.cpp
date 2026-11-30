@@ -238,15 +238,21 @@ void NotificationManager::backend_did_fail(u64 id)
         record.page->async_notification_show_failed(record.page_notification_id);
 }
 
+bool NotificationManager::was_clicked_recently(WebContentPage const& page) const
+{
+    // NB: Long enough for a service worker to start and handle the click, short enough to keep it to that click.
+    return m_last_clicked_page_id == page.id() && MonotonicTime::now_coarse() - m_last_click_time < AK::Duration::from_seconds(10);
+}
+
 void NotificationManager::backend_did_click(u64 id)
 {
     auto index = index_of(id);
     if (!index.has_value())
         return;
     auto const& record = m_records[*index];
-    // NB: A hidden page that ran a website's service worker for a push message has nothing to bring into focus, so the
-    //     click opens the website as one whose page is gone does.
-    if (record.page && record.page->is_open() && !Application::the().is_push_host_page(*record.page)) {
+    if (record.page && record.page->is_open()) {
+        m_last_clicked_page_id = record.page_id;
+        m_last_click_time = MonotonicTime::now_coarse();
         // The click is the user's, so the page may open a window from its handler: The UI process checks the
         // activation it granted, not the one the renderer reports.
         record.page->give_user_activation();
@@ -260,8 +266,6 @@ void NotificationManager::backend_did_click(u64 id)
     auto page_id = record.page_id;
     auto traversable = record.traversable;
     auto is_private = record.is_private;
-    if (record.page && Application::the().is_push_host_page(*record.page))
-        traversable = nullptr;
     m_records.remove(*index);
     Application::the().open_url_in_new_tab_from_notification(origin_url, page_id, traversable.ptr(), is_private);
 }

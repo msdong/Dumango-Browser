@@ -2207,6 +2207,28 @@ void WebContentPage::did_request_show_notification(u64 notification_id, Web::HTM
     NotificationManager::the().show(*this, notification_id, *document->top_level_origin(), move(data), move(icon_bitmap));
 }
 
+void WebContentPage::did_request_open_window_from_service_worker(URL::URL url)
+{
+    // https://w3c.github.io/ServiceWorker/#clients-openwindow: only a click the user just made on a notification of this
+    // page lets its service worker open a window, and only one of the web.
+    if (!NotificationManager::the().was_clicked_recently(*this) || !url.scheme().is_one_of("http"sv, "https"sv))
+        return;
+    Application::the().open_url_in_new_tab(url, Web::HTML::ActivateTab::Yes);
+}
+
+void WebContentPage::did_request_notification_click_fallback()
+{
+    if (!NotificationManager::the().was_clicked_recently(*this))
+        return;
+    // NB: A hidden host has nothing to show, so the website opens; any other page comes into focus.
+    if (Application::the().is_push_host_page(*this)) {
+        if (auto origin_url = URL::Parser::basic_parse(traversable().active_document().origin().serialize()); origin_url.has_value())
+            Application::the().open_url_in_new_tab(*origin_url, Web::HTML::ActivateTab::Yes);
+        return;
+    }
+    Application::the().focus_page_from_notification(*this);
+}
+
 void WebContentPage::did_request_push_message_for_testing(URL::URL scope, Optional<ByteBuffer> data)
 {
     // NB: Only a browser that exposes the internals object to its pages takes this, as the push service would.

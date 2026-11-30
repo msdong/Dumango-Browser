@@ -7,6 +7,7 @@
 #include <LibGC/Heap.h>
 #include <LibJS/Runtime/AbstractOperations.h>
 #include <LibJS/Runtime/Array.h>
+#include <LibJS/Runtime/JSONObject.h>
 #include <LibJS/Runtime/ValueInlines.h>
 #include <LibWeb/HTML/Scripting/Environments.h>
 #include <LibWeb/Push/PushManager.h>
@@ -116,6 +117,10 @@ GC::Ref<WebIDL::Promise> ServiceWorkerRegistration::show_notification_from_servi
             request.silent = TRY(boolean_member(object, "silent"_utf16_fly_string));
             request.require_interaction = TRY(boolean_member(object, "requireInteraction"_utf16_fly_string));
             request.renotify = TRY(boolean_member(object, "renotify"_utf16_fly_string));
+            // NB: The data goes to the worker again with a click on the notification, as JSON across the threads.
+            auto data = TRY(object.get(JS::PropertyKey { "data"_utf16_fly_string }));
+            if (!data.is_undefined())
+                request.data_json = TRY(JS::JSONObject::stringify_impl(vm, data, JS::js_undefined(), JS::js_undefined()));
             // NB: The icon is resolved here, against the worker's own URL, as the client's base URL differs.
             auto icon = TRY(string_member(vm, object, "icon"_utf16_fly_string));
             if (!icon.is_empty())

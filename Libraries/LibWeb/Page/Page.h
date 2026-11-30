@@ -1148,6 +1148,8 @@ public:
     virtual Optional<Web::Permissions::PermissionSnapshot> page_did_advance_permission_clock_for_testing([[maybe_unused]] u64 milliseconds) { return {}; }
     virtual void page_did_request_show_notification([[maybe_unused]] u64 notification_id, [[maybe_unused]] HTML::CrossProcessId document_id, [[maybe_unused]] NotificationsAPI::NotificationData const&, [[maybe_unused]] RefPtr<Gfx::Bitmap const> icon) { }
     virtual void page_did_request_close_notification([[maybe_unused]] u64 notification_id) { }
+    virtual void page_did_request_open_window_from_service_worker([[maybe_unused]] URL::URL const& url) { }
+    virtual void page_did_request_notification_click_fallback() { }
     virtual void page_did_request_push_message_for_testing([[maybe_unused]] URL::URL const& scope, [[maybe_unused]] Optional<ByteBuffer> const& data) { }
     virtual void page_did_request_push_subscription([[maybe_unused]] u64 request_id, [[maybe_unused]] HTML::CrossProcessId document_id, [[maybe_unused]] u8 action, [[maybe_unused]] URL::URL const& scope, [[maybe_unused]] ByteBuffer const& application_server_key) { }
     virtual void page_did_abandon_notification([[maybe_unused]] u64 notification_id) { }

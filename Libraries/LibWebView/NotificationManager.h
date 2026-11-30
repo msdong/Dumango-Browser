@@ -44,6 +44,9 @@ public:
     // The page's document is gone: The notification stays up, and a click on it opens the site in a new tab.
     void abandon(WebContentPage&, u64 page_notification_id);
     void click_handled(WebContentPage&, u64 page_notification_id, bool into_focus);
+    // Whether the user clicked a notification of the page in the last seconds, which lets its service worker open a
+    // window or the browser act for the click.
+    bool was_clicked_recently(WebContentPage const&) const;
     void page_did_close(WebContentPage&);
     // Drops everything a page's tests left behind: its live notifications and the clicks it owes an answer for.
     void reset_page_for_testing(WebContentPage&);
@@ -95,6 +98,8 @@ private:
     OwnPtr<NotificationBackend> m_backend;
     Vector<Record> m_records;
     Vector<PendingClickReply> m_clicks_awaiting_reply;
+    Optional<Web::PageId> m_last_clicked_page_id;
+    MonotonicTime m_last_click_time { MonotonicTime::now_coarse() };
     u64 m_next_id { 1 };
 };
 

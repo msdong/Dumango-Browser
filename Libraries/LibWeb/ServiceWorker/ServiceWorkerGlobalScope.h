@@ -28,6 +28,17 @@ public:
     void set_onfetch(GC::Ptr<WebIDL::CallbackType>);
     GC::Ptr<WebIDL::CallbackType> onfetch();
 
+    void set_onnotificationclick(GC::Ptr<WebIDL::CallbackType>);
+    GC::Ptr<WebIDL::CallbackType> onnotificationclick();
+
+    // https://w3c.github.io/ServiceWorker/#dom-clients-openwindow: a window may only open while a notification click is
+    // handled, through the client that runs the worker.
+    using OpenWindowHandler = Function<void(URL::URL)>;
+    void set_open_window_handler(OpenWindowHandler handler) { m_open_window_handler = move(handler); }
+    void set_handling_notification_click(bool handling) { m_handling_notification_click = handling; }
+    bool is_handling_notification_click() const { return m_handling_notification_click; }
+    bool open_window(URL::URL);
+
     void set_onpush(GC::Ptr<WebIDL::CallbackType>);
     GC::Ptr<WebIDL::CallbackType> onpush();
 
@@ -75,6 +86,8 @@ private:
     GC::Ptr<ServiceWorkerRegistration> m_registration;
     Optional<URL::URL> m_registration_scope;
     ShowNotificationHandler m_show_notification_handler;
+    OpenWindowHandler m_open_window_handler;
+    bool m_handling_notification_click { false };
     GC::Ptr<Clients> m_clients;
     Utf16String m_client_id;
     URL::URL m_client_url;

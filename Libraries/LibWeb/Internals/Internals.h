@@ -301,6 +301,7 @@ public:
     Vector<String> permission_cache_origins();
     String notifications_state_for_testing();
     void deliver_push_message_for_testing(Utf16String const& scope, Optional<Utf16String> const& data);
+    void click_service_worker_notification_for_testing();
     void deliver_push_message_through_browser_for_testing(Utf16String const& scope, Optional<Utf16String> const& data);
     void click_notification_for_testing(NotificationsAPI::Notification&);
     void click_notification_by_id_for_testing(WebIDL::UnsignedLongLong browser_notification_id);

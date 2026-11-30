@@ -34,6 +34,7 @@
 #include <LibJS/Runtime/VM.h>
 #include <LibMediaClient/Client.h>
 #include <LibURL/Parser.h>
+#include <LibWeb/HTML/WorkerAgentParent.h>
 #include <LibWeb/ARIA/AriaData.h>
 #include <LibWeb/ARIA/StateAndProperties.h>
 #include <LibWeb/Animations/RecordHandles.h>
@@ -2726,6 +2727,11 @@ void Internals::deliver_push_message_for_testing(Utf16String const& scope, Optio
         bytes = MUST(ByteBuffer::copy(utf8.bytes()));
     }
     page().deliver_push_message(window().associated_document().id(), *url, move(bytes));
+}
+
+void Internals::click_service_worker_notification_for_testing()
+{
+    HTML::WorkerAgentParent::click_last_service_worker_notification_for_testing(window());
 }
 
 void Internals::deliver_push_message_through_browser_for_testing(Utf16String const& scope, Optional<Utf16String> const& data)

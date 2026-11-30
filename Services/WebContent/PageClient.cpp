@@ -1411,6 +1411,16 @@ void PageClient::page_did_request_show_notification(u64 notification_id, Web::HT
     client().async_did_request_show_notification(m_id, notification_id, document_id, data, move(shareable_icon));
 }
 
+void PageClient::page_did_request_open_window_from_service_worker(URL::URL const& url)
+{
+    client().async_did_request_open_window_from_service_worker(m_id, url);
+}
+
+void PageClient::page_did_request_notification_click_fallback()
+{
+    client().async_did_request_notification_click_fallback(m_id);
+}
+
 void PageClient::page_did_request_push_message_for_testing(URL::URL const& scope, Optional<ByteBuffer> const& data)
 {
     client().async_did_request_push_message_for_testing(m_id, scope, data);

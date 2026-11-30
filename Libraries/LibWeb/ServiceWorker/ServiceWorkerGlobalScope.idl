@@ -14,6 +14,9 @@ interface ServiceWorkerGlobalScope : WorkerGlobalScope {
     // https://w3c.github.io/push-api/#extensions-to-the-serviceworkerglobalscope-interface
     attribute EventHandler onpush;
 
+    // https://notifications.spec.whatwg.org/#service-worker-api
+    attribute EventHandler onnotificationclick;
+
     attribute EventHandler onmessage;
     attribute EventHandler onmessageerror;
 };

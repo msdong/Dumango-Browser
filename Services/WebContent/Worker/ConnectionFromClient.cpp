@@ -40,6 +40,8 @@
 #include <LibWeb/Fetch/Infrastructure/HTTP/Bodies.h>
 #include <LibWeb/Fetch/Request.h>
 #include <LibWeb/Fetch/Response.h>
+#include <LibJS/Runtime/JSONObject.h>
+#include <LibJS/Runtime/NativeFunction.h>
 #include <LibWeb/Push/PushEvent.h>
 #include <LibWeb/ServiceWorker/ServiceWorkerGlobalScope.h>
 #include <LibWeb/ServiceWorker/EventNames.h>
@@ -388,8 +390,12 @@ void ConnectionFromClient::start_worker(URL::URL url, Web::HTML::WorkerType type
     // A service worker shows its notifications through the client that runs it.
     if (m_worker_host->is_service_worker() && m_dedicated_worker_thread_link) {
         if (auto global_scope = m_worker_host->global_scope()) {
-            static_cast<Web::ServiceWorker::ServiceWorkerGlobalScope&>(*global_scope).set_show_notification_handler([link = m_dedicated_worker_thread_link](Web::ServiceWorker::ServiceWorkerNotificationRequest request) {
+            auto& service_worker_global = static_cast<Web::ServiceWorker::ServiceWorkerGlobalScope&>(*global_scope);
+            service_worker_global.set_show_notification_handler([link = m_dedicated_worker_thread_link](Web::ServiceWorker::ServiceWorkerNotificationRequest request) {
                 link->report_notification_to_owner(move(request));
+            });
+            service_worker_global.set_open_window_handler([link = m_dedicated_worker_thread_link](URL::URL url) {
+                link->report_open_window_to_owner(move(url));
             });
         }
     }
@@ -417,17 +423,51 @@ void ConnectionFromClient::dispatch_service_worker_event(Utf16FlyString type, Fu
     Web::HTML::TemporaryExecutionContext context(realm, Web::HTML::TemporaryExecutionContext::CallbacksEnabled::Yes);
     // https://w3c.github.io/push-api/#receiving-a-push-message (step 6): fire a push event with the message's data.
     auto time_stamp = Web::HighResolutionTime::current_high_resolution_time(realm.global_object());
-    GC::Ref<Web::ServiceWorker::ExtendableEvent> event = event_data.has_value()
-        ? GC::Ref<Web::ServiceWorker::ExtendableEvent> { Web::Push::PushEvent::create_for_message(move(event_data->data), time_stamp) }
+    auto& service_worker_global = static_cast<Web::ServiceWorker::ServiceWorkerGlobalScope&>(*global_scope);
+    bool is_notification_click = event_data.has_value() && event_data->clicked_notification.has_value();
+    GC::Ref<Web::ServiceWorker::ExtendableEvent> event = is_notification_click
+        ? Web::ServiceWorker::ExtendableEvent::create("notificationclick"_utf16_fly_string, {}, time_stamp)
+        : event_data.has_value()
+        ? GC::Ref<Web::ServiceWorker::ExtendableEvent> { Web::Push::PushEvent::create_for_message(move(event_data->push_data), time_stamp) }
         : Web::ServiceWorker::ExtendableEvent::create(type, {}, time_stamp);
     event->set_is_trusted(true);
+    if (is_notification_click) {
+        // https://notifications.spec.whatwg.org/#activating-a-notification: the event names the notification clicked.
+        // NB: Notifications live in the client's window, so the worker gets one as a plain object with what it showed.
+        auto const& clicked = *event_data->clicked_notification;
+        auto& vm = realm.vm();
+        auto wrapper = Web::Bindings::wrap(Web::Bindings::host_defined_wrapper_world(realm), realm, event);
+        Web::Bindings::preserve_wrapper(*event, *wrapper);
+        auto notification = JS::Object::create(realm, realm.intrinsics().object_prototype());
+        auto set = [&](JS::Object& object, StringView name, JS::Value value) {
+            MUST(object.create_data_property_or_throw(JS::PropertyKey { Utf16FlyString::from_utf8_without_validation(name.bytes()) }, value));
+        };
+        set(notification, "title"sv, JS::PrimitiveString::create(vm, clicked.title));
+        set(notification, "body"sv, JS::PrimitiveString::create(vm, clicked.body));
+        set(notification, "tag"sv, JS::PrimitiveString::create(vm, clicked.tag));
+        set(notification, "icon"sv, JS::PrimitiveString::create(vm, clicked.icon.has_value() ? Utf16String::from_utf8(clicked.icon->serialize()) : Utf16String {}));
+        auto data = JS::js_null();
+        if (clicked.data_json.has_value()) {
+            if (auto parsed = JS::JSONObject::parse_json(vm, clicked.data_json->utf16_view()); !parsed.is_error())
+                data = parsed.release_value();
+        }
+        set(notification, "data"sv, data);
+        // NB: A click closes the notification already, so close() has nothing left to do.
+        set(notification, "close"sv, JS::NativeFunction::create(realm, [](JS::VM&) -> JS::ThrowCompletionOr<JS::Value> { return JS::js_undefined(); }, 0, "close"_utf16_fly_string, &realm));
+        set(*wrapper, "notification"sv, notification);
+        set(*wrapper, "action"sv, JS::PrimitiveString::create(vm, Utf16String {}));
+        service_worker_global.set_handling_notification_click(true);
+    }
     global_scope->dispatch_event(event);
     // NB: The callback goes back to the owner's thread and holds nothing of this heap.
     struct DoneCallback {
         GC_HOLDS_NO_CELL_EDGES;
         Function<void(bool)> function;
     };
-    event->when_lifetime_promises_settle(realm, GC::create_function(realm.heap(), GC::captures(DoneCallback { move(on_done) }), [](auto& on_done, bool rejected) {
+    event->when_lifetime_promises_settle(realm, GC::create_function(realm.heap(), GC::captures(GC::Ref { service_worker_global }, DoneCallback { move(on_done) }, is_notification_click), [](auto& global, auto& on_done, auto& was_notification_click, bool rejected) {
+        // NB: Windows may open only while the click is handled.
+        if (was_notification_click)
+            global->set_handling_notification_click(false);
         on_done.function(!rejected);
     }));
 }

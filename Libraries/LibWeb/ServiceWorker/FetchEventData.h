@@ -11,6 +11,7 @@
 #include <AK/Optional.h>
 #include <AK/Utf16String.h>
 #include <AK/Vector.h>
+#include <LibGC/Forward.h>
 #include <LibHTTP/Header.h>
 #include <LibURL/URL.h>
 #include <LibWeb/Fetch/Infrastructure/HTTP/Requests.h>
@@ -46,14 +47,10 @@ struct ServiceWorkerFetchResponse {
 // No response means that the worker did not call respondWith(), and the request goes to the network.
 using ServiceWorkerFetchOutcome = Optional<ServiceWorkerFetchResponse>;
 
-// A push message for a service worker, with its decrypted data if it has any.
-struct ServiceWorkerEventData {
-    Optional<ByteBuffer> data;
-};
-
 // A notification a service worker asks to show, as it goes to the thread of the client that shows it for the worker.
 // https://notifications.spec.whatwg.org/#dictdef-notificationoptions, the members the browser shows.
 struct ServiceWorkerNotificationRequest {
+    GC_HOLDS_NO_CELL_EDGES;
     Utf16String title;
     Utf16String body;
     Utf16String tag;
@@ -63,6 +60,14 @@ struct ServiceWorkerNotificationRequest {
     bool silent { false };
     bool require_interaction { false };
     bool renotify { false };
+    // https://notifications.spec.whatwg.org/#dom-notificationoptions-data, serialized as JSON.
+    Optional<Utf16String> data_json;
+};
+
+// What a functional event brings a service worker: a push message's decrypted data, or the notification clicked.
+struct ServiceWorkerEventData {
+    Optional<ByteBuffer> push_data;
+    Optional<ServiceWorkerNotificationRequest> clicked_notification;
 };
 
 }

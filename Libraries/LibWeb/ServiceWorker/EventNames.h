@@ -17,6 +17,7 @@ namespace Web::ServiceWorker::EventNames {
     __ENUMERATE_SERVICE_WORKER_EVENT(install)  \
     __ENUMERATE_SERVICE_WORKER_EVENT(message)  \
     __ENUMERATE_SERVICE_WORKER_EVENT(messageerror) \
+    __ENUMERATE_SERVICE_WORKER_EVENT(notificationclick) \
     __ENUMERATE_SERVICE_WORKER_EVENT(updatefound)
 
 #define __ENUMERATE_SERVICE_WORKER_EVENT(name) extern Utf16FlyString const& name;

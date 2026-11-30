@@ -92,6 +92,13 @@ void DedicatedWorkerThreadLink::dispatch_service_worker_event(Utf16FlyString typ
     });
 }
 
+void DedicatedWorkerThreadLink::report_open_window_to_owner(URL::URL url)
+{
+    post_to_owner([owner_token = m_owner_token, url = move(url)] mutable {
+        Web::HTML::WorkerAgentParent::did_request_service_worker_open_window(owner_token, move(url));
+    });
+}
+
 void DedicatedWorkerThreadLink::report_notification_to_owner(Web::ServiceWorker::ServiceWorkerNotificationRequest request)
 {
     post_to_owner([owner_token = m_owner_token, request = move(request)] mutable {

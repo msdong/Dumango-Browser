@@ -16,6 +16,7 @@ import subprocess
 import time
 import tempfile
 import threading
+import urllib.parse
 
 from pathlib import Path
 
@@ -50,12 +51,25 @@ self.addEventListener("message", async event => {
         client.postMessage({ echo: event.data, url: client.url, type: client.type, found: found && found.id === client.id });
     await self.clients.claim();
 });
+// A click on its notification gets the data it was shown with, and may open a window.
+self.addEventListener("notificationclick", event => {
+    event.notification.close();
+    event.waitUntil((async () => {
+        let opened;
+        try {
+            opened = await clients.openWindow("/good/opened");
+        } catch (error) {
+            opened = error.name;
+        }
+        await fetch("/good/clicked?" + encodeURIComponent(JSON.stringify({ title: event.notification.title, data: event.notification.data, opened })));
+    })());
+});
 // A push message is told to every client, with whether the worker could show its notification.
 self.addEventListener("push", event => {
     event.waitUntil((async () => {
         let shown;
         try {
-            await self.registration.showNotification("Push", { body: event.data ? event.data.text() : "" });
+            await self.registration.showNotification("Push", { body: event.data ? event.data.text() : "", data: { chat: 7 } });
             shown = true;
         } catch (error) {
             shown = error.name;
@@ -77,6 +91,7 @@ self.addEventListener("install", event => {
 
 class Handler(http.server.BaseHTTPRequestHandler):
     pushed = []
+    clicked = []
 
     def respond(self, body, content_type, status=200):
         self.send_response(status)
@@ -90,6 +105,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.respond(GOOD_WORKER, "text/javascript")
         elif self.path == "/bad/worker.js":
             self.respond(FAILING_WORKER, "text/javascript")
+        elif self.path.startswith("/good/clicked?"):
+            Handler.clicked.append(urllib.parse.unquote(self.path[len("/good/clicked?"):]))
+            self.respond(b"", "text/plain")
         elif self.path.startswith("/good/pushed?"):
             Handler.pushed.append(self.path[len("/good/pushed?"):])
             self.respond(b"", "text/plain")
@@ -301,6 +319,13 @@ def run_test(webdriver_binary):
                 "shown": True,
             }, delivered
             assert Handler.pushed == ["%7B%22text%22%3A%22Hallo%20Push%22%7D&shown=true"], Handler.pushed
+
+            # A click on that notification reaches the worker with its data, which may open a window while it handles it.
+            call("POST", "execute/sync", {"script": "internals.clickServiceWorkerNotificationForTesting()", "args": []})
+            deadline = time.monotonic() + 10
+            while not Handler.clicked and time.monotonic() < deadline:
+                time.sleep(0.1)
+            assert [json.loads(entry) for entry in Handler.clicked] == [{"title": "Push", "data": {"chat": 7}, "opened": None}], Handler.clicked
 
             # Without a page of the website, the browser runs its worker in a hidden host for the message.
             other = origin.replace("localhost", "127.0.0.1")
