@@ -13,6 +13,9 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - The new tab has a card "Anruf starten" that opens a voice call with chat in Jitsi Meet (meet.jit.si) in a new tab,
   in a room with a random name of 80 bits, so only people who get the link can join; no account is needed. The camera
   stays off, as the browser does not support it yet. The card can be hidden in the new tab's settings.
+- A room of one's own: the card takes a room name, or an invitation link of meet.jit.si to join that room. After the
+  start it shows the invitation link with "Link kopieren" and "Per E-Mail einladen".
+- The new tab loads the logos of the built-in search engines again; their module was looked for at a wrong address.
 
 ### Push subscriptions
 - Websites can subscribe to push messages through `registration.pushManager`: `subscribe()`, `getSubscription()`,
