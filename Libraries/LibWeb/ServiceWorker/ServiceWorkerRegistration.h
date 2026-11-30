@@ -47,6 +47,8 @@ public:
 
     GC::Ref<WebIDL::Promise> update();
     GC::Ref<WebIDL::Promise> unregister();
+    GC::Ref<WebIDL::Promise> show_notification(JS::VM&, Utf16String const& title, Optional<JS::Value>& options);
+    GC::Ref<WebIDL::Promise> get_notifications(JS::VM&, Optional<JS::Value>& filter);
 
     void set_onupdatefound(WebIDL::CallbackType*);
     WebIDL::CallbackType* onupdatefound();

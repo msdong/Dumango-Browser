@@ -5,6 +5,8 @@
  */
 
 #include <LibGC/Heap.h>
+#include <LibJS/Runtime/AbstractOperations.h>
+#include <LibJS/Runtime/Array.h>
 #include <LibWeb/HTML/Scripting/Environments.h>
 #include <LibWeb/ServiceWorker/Job.h>
 #include <LibWeb/WebIDL/DOMException.h>
@@ -37,6 +39,43 @@ GC::Ref<ServiceWorkerRegistration> ServiceWorkerRegistration::create(Registratio
 }
 
 // https://w3c.github.io/ServiceWorker/#dom-serviceworkerregistration-update
+// https://notifications.spec.whatwg.org/#dom-serviceworkerregistration-shownotification
+GC::Ref<WebIDL::Promise> ServiceWorkerRegistration::show_notification(JS::VM& vm, Utf16String const& title, Optional<JS::Value>& options)
+{
+    auto& realm = HTML::current_settings_object().realm();
+    auto& global = realm.global_object();
+
+    // 3. If this's active worker is null, then return a promise rejected with a TypeError.
+    if (!m_registration->active_worker())
+        return WebIDL::create_rejected_promise(realm, JS::TypeError::create(realm, "The registration has no active worker"_utf16));
+
+    // NB: The notification shows as the page's own does, by the Notification interface of this global, which converts
+    //     the options and fetches the icon. A service worker's global has no page to show it in yet.
+    auto constructor = global.get(JS::PropertyKey { "Notification"_utf16_fly_string });
+    if (constructor.is_error() || !constructor.value().is_function())
+        return WebIDL::create_rejected_promise(realm, JS::TypeError::create(realm, "Notifications are not available here"_utf16));
+
+    // 4. If this's relevant settings object's origin's notifications permission state is not "granted", then return a
+    //    promise rejected with a TypeError.
+    auto permission = constructor.value().as_function().get(JS::PropertyKey { "permission"_utf16_fly_string });
+    if (permission.is_error() || !permission.value().is_string() || permission.value().as_string().utf16_string_view() != u"granted"sv)
+        return WebIDL::create_rejected_promise(realm, JS::TypeError::create(realm, "Notifications are not permitted"_utf16));
+
+    auto& notification_constructor = const_cast<JS::FunctionObject&>(constructor.value().as_function());
+    auto notification = JS::construct(vm, notification_constructor, JS::PrimitiveString::create(vm, title), options.value_or(JS::js_undefined()));
+    if (notification.is_error())
+        return WebIDL::create_rejected_promise_from_exception(realm, notification.release_error());
+    return WebIDL::create_resolved_promise(realm, JS::js_undefined());
+}
+
+// https://notifications.spec.whatwg.org/#dom-serviceworkerregistration-getnotifications
+// NB: The browser keeps no list of a registration's shown notifications yet, so there are none to give.
+GC::Ref<WebIDL::Promise> ServiceWorkerRegistration::get_notifications(JS::VM&, Optional<JS::Value>&)
+{
+    auto& realm = HTML::current_settings_object().realm();
+    return WebIDL::create_resolved_promise(realm, JS::Array::create(realm, 0).release_value());
+}
+
 GC::Ref<WebIDL::Promise> ServiceWorkerRegistration::update()
 {
     // NB: The registration object belongs to the settings object of the script that calls it.

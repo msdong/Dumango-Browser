@@ -5,6 +5,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Notifications from a service worker's registration
+- Pages can show notifications through their service worker's registration, `registration.showNotification()`, as
+  web apps do for reminders and messages. It needs the notification permission, like `new Notification()`, and
+  rejects without it; `getNotifications()` answers with an empty list for now. Showing them from inside the service
+  worker follows with Web Push.
+
 ### Groundwork for Web Push
 - The browser can make the keys of a push subscription (P-256 and an authentication secret) and decrypt push messages
   as RFC 8291 and RFC 8188 describe, checked against the example of the RFC. The connection to the push service, the

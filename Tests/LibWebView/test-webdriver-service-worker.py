@@ -201,6 +201,25 @@ def run_test(webdriver_binary):
                 "client": {"echo": "Hallo", "url": f"{origin}/good/page", "type": "window", "found": True},
             }, messages
 
+            # Its registration shows notifications once they are allowed, and rejects without permission.
+            NOTIFY = """
+                const done = arguments[arguments.length - 1];
+                navigator.serviceWorker.ready.then(async registration => {
+                    const result = {};
+                    try {
+                        await registration.showNotification("Erinnerung", { body: "Text" });
+                        result.shown = true;
+                    } catch (error) {
+                        result.error = error.name;
+                    }
+                    result.list = (await registration.getNotifications()).length;
+                    done(result);
+                });
+            """
+            assert call("POST", "execute/async", {"script": NOTIFY, "args": []}) == {"error": "TypeError", "list": 0}
+            call("POST", "permissions", {"descriptor": {"name": "notifications"}, "state": "granted"})
+            assert call("POST", "execute/async", {"script": NOTIFY, "args": []}) == {"shown": True, "list": 0}
+
             call("POST", "url", {"url": f"{origin}/bad/"})
             failed = register("/bad/worker.js", "/bad/")
             assert failed.get("states") == ["redundant"], failed

@@ -12,6 +12,11 @@ interface ServiceWorkerRegistration : EventTarget {
     [NewObject] Promise<undefined> update();
     [NewObject] Promise<boolean> unregister();
 
+    // https://notifications.spec.whatwg.org/#service-worker-api
+    // NB: The options are those of a Notification, which that interface converts.
+    [NewObject] Promise<undefined> showNotification(DOMString title, optional any options);
+    [NewObject] Promise<sequence<any>> getNotifications(optional any filter);
+
     // event
     attribute EventHandler onupdatefound;
 };
