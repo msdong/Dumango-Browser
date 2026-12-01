@@ -7,7 +7,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ### WebAuthn
 - `PublicKeyCredential.getClientCapabilities()` (WebAuthn Level 3) tells a site what the browser's passkeys can do:
-  passkeys the browser keeps and the user unlocks, and the FIDO AppID extension.
+  passkeys the browser keeps and the user unlocks, the FIDO AppID extension and conditional mediation.
+- Passkeys in the autofill (conditional mediation): a site that asks with `mediation: "conditional"` gets no prompt;
+  the user sees the site's passkeys in the dropdown of a field whose autocomplete has the `webauthn` token, beside the
+  saved passwords, and an entry for a passkey on a security key. The passkey picked there is confirmed in the browser's
+  passkey prompt as before. A prompt the page asks for itself ends the waiting request with AbortError.
+  `PublicKeyCredential.isConditionalMediationAvailable()` is true.
 
 ### Address field menu
 - The address field's context menu is the browser's own: Rückgängig, Wiederherstellen, Ausschneiden, Kopieren,

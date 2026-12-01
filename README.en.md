@@ -152,6 +152,7 @@ The features are grouped by area, each area with its own subtle color.
 > - The update dialog and other own dialogs have rounded corners.
 > - The address field's context menu has quiet icons, keyboard shortcuts and "Adresse kopieren".
 > - WebAuthn: `PublicKeyCredential.getClientCapabilities()` from WebAuthn Level 3.
+> - **Passkeys right in the username field** (conditional mediation): sites such as Google or GitHub offer their passkeys in the sign-in field's dropdown, beside saved passwords and a security key.
 > - **Identifies as Chrome** (as Brave does): no more warnings about unknown browsers, a smaller fingerprint; Settings → Advanced → "Als Ladybird zu erkennen geben" turns the Ladybird name back on.
 > - `navigator.userAgentData` (Client Hints) matching the browser identification, only with values that already follow from the frozen User-Agent string.
 > - **Seite funktioniert nicht…** (help menu and context menu): saves a description, screenshot, address, the page's error messages and the browser configuration locally in a folder under Downloads, without sending anything.

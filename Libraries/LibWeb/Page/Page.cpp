@@ -2027,7 +2027,10 @@ void Page::did_focus_login_field(HTML::HTMLInputElement& input)
     auto is_new_password = any_of(input.autocomplete_tokens(), [](auto const& token) { return token.equals_ignoring_ascii_case("new-password"sv); });
     if (is_new_password && (input.type_state() != HTML::HTMLInputElement::TypeAttributeState::Password || input.dirty_value_flag()))
         return;
-    if (HTML::login_fields_around(input).passwords.is_empty())
+    // NB: A field whose autocomplete has the webauthn token offers the site's passkeys, also without a password field.
+    //     https://w3c.github.io/webauthn/#sctn-conditional-mediation
+    auto offers_passkeys = any_of(input.autocomplete_tokens(), [](auto const& token) { return token.equals_ignoring_ascii_case("webauthn"sv); });
+    if (!offers_passkeys && HTML::login_fields_around(input).passwords.is_empty())
         return;
 
     m_focused_login_field = input;

@@ -34,6 +34,7 @@ struct WebAuthnOptionsAbi {
     u8 user_verification;
     ReadonlyBytes appid;
     bool has_appid;
+    bool conditional;
 };
 
 struct WebAuthnResultAbi {
@@ -146,6 +147,7 @@ void web_webauthn_run_ceremony(HTML::Window* window, GC::Cell* request, WebAuthn
         .credential_ids = unpack_credential_ids(options.credential_ids),
         .appid = options.has_appid ? MUST(String::from_utf8(StringView { options.appid })) : Optional<String> {},
         .wants_security_key = options.is_create && options.wants_cross_platform,
+        .conditional = !options.is_create && options.conditional,
     };
 
     document.page().request_webauthn_ceremony(move(ceremony), GC::create_function(GC::Heap::the(), GC::captures(GC::Ref { *request }), [](auto& request, Page::WebAuthnCeremonyResult const& result) {

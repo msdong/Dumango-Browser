@@ -134,19 +134,19 @@ impl PublicKeyCredential {
 
     // https://w3c.github.io/webauthn/#dom-publickeycredential-isconditionalmediationavailable
     pub(crate) fn is_conditional_mediation_available(cx: &mut CallContext) -> WebIdlResult<WebIdlPromise> {
-        // NB: Passkeys are not offered in the autofill of a form field.
-        Ok(create_resolved_promise(cx.vm(), cx.realm(), Value::from_bool(false)))
+        // NB: The browser offers a site's passkeys in the autofill of a field whose autocomplete has the webauthn token.
+        Ok(create_resolved_promise(cx.vm(), cx.realm(), Value::from_bool(true)))
     }
 
     // https://w3c.github.io/webauthn/#sctn-getClientCapabilities
     // What the browser's WebAuthn can do: passkeys kept by the browser itself and unlocked by the user, and the FIDO AppID
-    // extension; not yet passkeys offered in a form field's autofill, phones as authenticators or the signal methods.
+    // extension, and passkeys offered in a form field's autofill; not yet phones as authenticators or the signal methods.
     pub(crate) fn get_client_capabilities(cx: &mut CallContext) -> WebIdlResult<WebIdlPromise> {
         let realm = cx.realm();
         let capabilities = Object::create(cx.vm(), realm, Some(realm.intrinsics().object_prototype(cx.vm())));
         for (name, value) in [
             ("conditionalCreate", false),
-            ("conditionalGet", false),
+            ("conditionalGet", true),
             ("hybridTransport", false),
             ("passkeyPlatformAuthenticator", true),
             ("userVerifyingPlatformAuthenticator", true),
@@ -186,6 +186,9 @@ struct WebAuthnOptionsAbi<'a> {
     user_verification: u8,
     appid: ak::Span<'a, u8>,
     has_appid: bool,
+    // https://w3c.github.io/webauthn/#sctn-conditional-mediation: the passkeys are offered in the autofill of a form
+    // field instead of in a prompt of their own.
+    conditional: bool,
 }
 
 /// The outcome of a WebAuthn ceremony. An error names the DOMException to reject with.
@@ -357,12 +360,13 @@ pub(crate) fn create_a_public_key_credential(cx: &mut CallContext, promise: WebI
             .map_or(1, |selection| user_verification_requirement(&selection.user_verification)),
         appid: ak::Span::default(),
         has_appid: false,
+        conditional: false,
     };
     run_ceremony(cx, promise, &abi);
 }
 
 // https://w3c.github.io/webauthn/#sctn-getAssertion
-pub(crate) fn get_a_public_key_credential(cx: &mut CallContext, promise: WebIdlPromise, options: PublicKeyCredentialRequestOptions) {
+pub(crate) fn get_a_public_key_credential(cx: &mut CallContext, promise: WebIdlPromise, options: PublicKeyCredentialRequestOptions, conditional: bool) {
     let rp_id = options.rp_id.as_ref().map(utf8);
     let challenge = copy_of_bytes(&options.challenge);
     let allowed = match pack_credential_ids(cx.vm(), options.allow_credentials) {
@@ -410,6 +414,7 @@ pub(crate) fn get_a_public_key_credential(cx: &mut CallContext, promise: WebIdlP
         user_verification: user_verification_requirement(&options.user_verification),
         appid: ak::Span::new(appid.as_deref().unwrap_or("").as_bytes()),
         has_appid: appid.is_some(),
+        conditional,
     };
     run_ceremony(cx, promise, &abi);
 }

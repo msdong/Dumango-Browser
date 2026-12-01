@@ -6,7 +6,8 @@
 
 # A site creates a passkey with navigator.credentials.create() and signs in with navigator.credentials.get(). The
 # signature verifies with the public key the site got, the user can decline, and a passkey the site lists as excluded
-# is not created twice.
+# is not created twice. A page waiting with conditional mediation gets the passkey the user picks in the autofill of
+# its field, and a prompt of the page's own ends the waiting request.
 
 import argparse
 import http.server
@@ -24,7 +25,7 @@ helpers = runpy.run_path(str(Path(__file__).with_name("test-webdriver-delete-ses
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        body = b"<!DOCTYPE html><title>Passkeys</title><p>Passkeys</p>"
+        body = b"<!DOCTYPE html><title>Passkeys</title><p>Passkeys</p><input id=user autocomplete=\"username webauthn\">"
         self.send_response(200)
         self.send_header("Content-Type", "text/html")
         self.send_header("Content-Length", str(len(body)))
@@ -107,6 +108,17 @@ GET = """
     }, error => done({ error: error.name }));
 """
 
+# A site waits for a passkey picked in the autofill of its field.
+CONDITIONAL = """
+    const done = arguments[0];
+    window.conditionalResult = null;
+    navigator.credentials.get({ mediation: "conditional", publicKey: { challenge: new Uint8Array([4, 4, 4]) } }).then(
+        credential => { window.conditionalResult = { userHandle: new TextDecoder().decode(credential.response.userHandle) }; },
+        error => { window.conditionalResult = { error: error.name }; });
+    Promise.all([PublicKeyCredential.isConditionalMediationAvailable(), PublicKeyCredential.getClientCapabilities()])
+        .then(([available, capabilities]) => done({ available, conditionalGet: capabilities.conditionalGet }));
+"""
+
 # A site that wants the user verified, or names another site as the relying party.
 GET_WITH = """
     const [options, done] = arguments;
@@ -185,6 +197,32 @@ def run_test(webdriver_binary):
             # The user can decline to sign in.
             answer(None)
             assert run(GET, created["rawId"], created["publicKey"]) == {"error": "NotAllowedError"}
+
+            # Conditional mediation: nothing is asked until the user focuses the field and picks the passkey there.
+            def password_answer(choice):
+                return call("POST", "ladybird/browser-ui-command", {"command": "password-prompt-answer", "choice": choice})
+
+            def conditional_result():
+                for _ in range(100):
+                    result = call("POST", "execute/sync", {"script": "return window.conditionalResult;", "args": []})
+                    if result is not None:
+                        return result
+                    time.sleep(0.1)
+                return None
+
+            assert run(CONDITIONAL) == {"available": True, "conditionalGet": True}
+            time.sleep(0.5)
+            assert call("POST", "execute/sync", {"script": "return window.conditionalResult;", "args": []}) is None
+            password_answer(0)
+            answer(0)
+            call("POST", "execute/sync", {"script": "document.getElementById('user').focus();", "args": []})
+            assert conditional_result() == {"userHandle": "user-1"}
+
+            # A prompt the page asks for itself ends a waiting conditional request.
+            call("POST", "execute/sync", {"script": "document.getElementById('user').blur();", "args": []})
+            run(CONDITIONAL)
+            assert run(GET, None, created["publicKey"])["valid"]
+            assert conditional_result() == {"error": "AbortError"}
 
             # The passkey is kept with the profile, its private key sealed.
             saved = json.loads((Path(directory) / "data" / "Passkeys.json").read_text())

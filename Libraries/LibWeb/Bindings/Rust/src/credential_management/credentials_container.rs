@@ -65,7 +65,8 @@ impl CredentialsContainer {
         options: CredentialRequestOptions,
     ) -> WebIdlResult<()> {
         if let Some(public_key) = options.public_key {
-            get_a_public_key_credential(cx, promise, public_key);
+            let conditional = matches!(options.mediation, CredentialMediationRequirement::Conditional);
+            get_a_public_key_credential(cx, promise, public_key, conditional);
             return Ok(());
         }
         eprintln!("FIXME: Unimplemented CredentialsContainer::get()");

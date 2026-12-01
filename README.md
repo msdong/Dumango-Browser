@@ -152,6 +152,7 @@ Die Funktionen sind nach Bereichen gruppiert, jeder Bereich hat seine eigene dez
 > - Update-Dialog und andere eigene Dialoge mit abgerundeten Ecken.
 > - Rechtsklickmenü der Adressleiste mit dezenten Symbolen, Tastenkürzeln und „Adresse kopieren“.
 > - WebAuthn: `PublicKeyCredential.getClientCapabilities()` nach WebAuthn Level 3.
+> - **Passkeys direkt im Benutzerfeld** (conditional mediation): Seiten wie Google oder GitHub bieten ihre Passkeys in der Auswahlliste des Anmeldefelds an, neben gespeicherten Passwörtern und einem Sicherheitsschlüssel.
 > - **Browserkennung wie Chrome** (wie bei Brave): keine Warnungen vor unbekannten Browsern mehr, kleinerer Fingerabdruck; unter Einstellungen → Erweitert lässt sich „Als Ladybird zu erkennen geben“ einschalten.
 > - `navigator.userAgentData` (Client Hints) passend zur Browserkennung, nur mit Werten, die schon aus der eingefrorenen Kennung folgen.
 > - **Seite funktioniert nicht…** (Hilfe-Menü und Kontextmenü): speichert Beschreibung, Screenshot, Adresse, Fehlermeldungen der Seite und Browserkonfiguration lokal in einem Ordner unter Downloads, ohne etwas zu senden.

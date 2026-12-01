@@ -420,6 +420,9 @@ public:
         Optional<String> appid;
         // A site that asks for a security key, as authenticatorAttachment "cross-platform" does.
         bool wants_security_key { false };
+        // https://w3c.github.io/webauthn/#sctn-conditional-mediation: the passkeys are offered in the autofill of a
+        // form field, and the request waits until the user picks one there.
+        bool conditional { false };
     };
     // How the browser process completed a ceremony, beside its result.
     enum WebAuthnCeremonyFlags : u8 {

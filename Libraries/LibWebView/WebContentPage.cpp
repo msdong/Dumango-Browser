@@ -2729,7 +2729,7 @@ static bool is_allowed_appid(StringView appid, URL::Origin const& origin)
 // NB: The browser's own authenticator, which asks the user through the view before it creates or uses a passkey. The
 //     page only names the relying party and sends the challenge: the origin is the one of the document the browser put
 //     in this page, and the client data that the passkey signs for is written here.
-void WebContentPage::request_webauthn_ceremony(u64 request_id, bool is_create, String rp_id, String rp_name, ByteBuffer user_id, String user_name, String user_display_name, ByteBuffer challenge, u8 user_verification, Vector<ByteBuffer> credential_ids, Optional<String> appid, bool wants_security_key)
+void WebContentPage::request_webauthn_ceremony(u64 request_id, bool is_create, String rp_id, String rp_name, ByteBuffer user_id, String user_name, String user_display_name, ByteBuffer challenge, u8 user_verification, Vector<ByteBuffer> credential_ids, Optional<String> appid, bool wants_security_key, bool conditional)
 {
     auto fail = [this, request_id](StringView error) {
         async_did_complete_webauthn_ceremony(request_id, MUST(String::from_utf8(error)), {}, {}, {}, {}, {}, {}, {}, 0);
@@ -2767,6 +2767,31 @@ void WebContentPage::request_webauthn_ceremony(u64 request_id, bool is_create, S
     client_data.set("crossOrigin"sv, false);
     auto serialized_client_data = client_data.serialized();
     auto client_data_json = MUST(ByteBuffer::copy(serialized_client_data.bytes()));
+
+    // A site aborts its waiting conditional request before it asks in a prompt of its own, and so any other ceremony of
+    // the page ends it.
+    if (m_conditional_passkey_request.has_value() && m_conditional_passkey_request->request_id != request_id)
+        abort_conditional_passkey_request();
+
+    // https://w3c.github.io/webauthn/#sctn-conditional-mediation
+    // The request waits, without a prompt, until the user picks one of the site's passkeys in the autofill of a field.
+    if (conditional && !is_create) {
+        if (appid.has_value() && !is_allowed_appid(*appid, origin)) {
+            fail("SecurityError"sv);
+            return;
+        }
+        m_conditional_passkey_request = ConditionalPasskeyRequest {
+            .request_id = request_id,
+            .rp_id = move(rp_id),
+            .challenge = move(challenge),
+            .client_data_json = move(client_data_json),
+            .user_verification = user_verification,
+            .credential_ids = move(credential_ids),
+            .appid = move(appid),
+            .document_id = document->id(),
+        };
+        return;
+    }
 
     // A site that asks for a security key, or a private window, which keeps no passkey of its own, registers the
     // credential on a key the user plugs in. Nothing of it stays in the profile.
@@ -2836,7 +2861,7 @@ void WebContentPage::request_webauthn_ceremony(u64 request_id, bool is_create, S
                 page->async_did_complete_webauthn_ceremony(request_id, "NotAllowedError"_string, {}, {}, {}, {}, {}, {}, {}, 0);
                 return;
             }
-            page->request_webauthn_ceremony(request_id, is_create, move(rp_id), move(rp_name), move(user_id), move(user_name), move(user_display_name), move(challenge), user_verification, move(credential_ids), move(appid), wants_security_key);
+            page->request_webauthn_ceremony(request_id, is_create, move(rp_id), move(rp_name), move(user_id), move(user_name), move(user_display_name), move(challenge), user_verification, move(credential_ids), move(appid), wants_security_key, false);
         });
         return;
     }
@@ -3235,10 +3260,27 @@ void WebContentPage::did_focus_login_field(Web::HTML::CrossProcessId local_root_
             offer_strong_password(local_root_id, content_position);
         return;
     }
-    auto logins = Application::password_store().logins_for(origin);
-    if (logins.is_empty())
-        return;
     if (Application::the().is_banking_profile() && !Application::master_password().is_set())
+        return;
+    auto logins = Application::password_store().logins_for(origin);
+
+    // https://w3c.github.io/webauthn/#sctn-conditional-mediation
+    // A page waiting for a passkey gets the site's passkeys offered beside the saved passwords, and a passkey on a
+    // security key the user plugs in.
+    Vector<ByteBuffer> passkey_ids;
+    Vector<String> passkey_accounts;
+    bool offers_security_key = false;
+    if (auto const& waiting = m_conditional_passkey_request; waiting.has_value() && !automatic) {
+        auto document = hosted_top_level_document();
+        if (document.has_value() && document->id() == waiting->document_id && document->origin().serialize() == origin) {
+            for (auto const* passkey : Application::passkey_store().passkeys_for(waiting->rp_id, waiting->credential_ids)) {
+                passkey_accounts.append(MUST(String::formatted("{} · Passkey", passkey->user_name.is_empty() ? passkey->user_display_name : passkey->user_name)));
+                passkey_ids.append(passkey->credential_id);
+            }
+            offers_security_key = SecurityKey::is_available();
+        }
+    }
+    if (logins.is_empty() && passkey_ids.is_empty() && !offers_security_key)
         return;
 
     // A page that loaded with a sign-in form gets the one sign-in saved for exactly its origin, without a question. With
@@ -3270,11 +3312,22 @@ void WebContentPage::did_focus_login_field(Web::HTML::CrossProcessId local_root_
         request.accounts.append(login->username);
         ids.append(login->id);
     }
+    request.accounts.extend(move(passkey_accounts));
+    if (offers_security_key)
+        request.accounts.append("Passkey auf einem Sicherheitsschlüssel"_string);
 
     NonnullRefPtr page = *this;
-    view().on_request_password_prompt(request, [page, origin = move(origin), ids = move(ids)](PasswordPromptAnswer answer) mutable {
-        if (!answer.choice.has_value() || *answer.choice >= ids.size())
+    view().on_request_password_prompt(request, [page, origin = move(origin), ids = move(ids), passkey_ids = move(passkey_ids), offers_security_key](PasswordPromptAnswer answer) mutable {
+        if (!answer.choice.has_value())
             return;
+        if (*answer.choice >= ids.size()) {
+            auto index = *answer.choice - ids.size();
+            if (index < passkey_ids.size())
+                page->use_conditional_passkey(passkey_ids[index]);
+            else if (offers_security_key && index == passkey_ids.size())
+                page->use_conditional_passkey({});
+            return;
+        }
         auto id = ids[*answer.choice];
         page->with_unlocked_secrets([page, origin = move(origin), id = move(id)](bool unlocked) {
             // NB: The tab may have moved on to another site in the meantime.
@@ -3289,6 +3342,33 @@ void WebContentPage::did_focus_login_field(Web::HTML::CrossProcessId local_root_
             store.did_use(id);
         });
     });
+}
+
+void WebContentPage::abort_conditional_passkey_request()
+{
+    auto request = m_conditional_passkey_request.release_value();
+    async_did_complete_webauthn_ceremony(request.request_id, "AbortError"_string, {}, {}, {}, {}, {}, {}, {}, 0);
+}
+
+// The user picked a passkey in the autofill of a field: the waiting request goes on as one for this passkey, which the
+// browser's prompt then confirms, or for one on a security key.
+void WebContentPage::use_conditional_passkey(Optional<ByteBuffer> credential_id)
+{
+    if (!m_conditional_passkey_request.has_value() || !is_open())
+        return;
+    auto request = m_conditional_passkey_request.release_value();
+    auto document = hosted_top_level_document();
+    if (!document.has_value() || document->id() != request.document_id) {
+        async_did_complete_webauthn_ceremony(request.request_id, "AbortError"_string, {}, {}, {}, {}, {}, {}, {}, 0);
+        return;
+    }
+    if (!credential_id.has_value()) {
+        ask_security_key(request.request_id, move(request.rp_id), move(request.appid), move(request.client_data_json), request.user_verification, move(request.credential_ids), request.document_id);
+        return;
+    }
+    Vector<ByteBuffer> chosen;
+    chosen.append(credential_id.release_value());
+    request_webauthn_ceremony(request.request_id, false, move(request.rp_id), {}, {}, {}, {}, move(request.challenge), request.user_verification, move(chosen), move(request.appid), false, false);
 }
 
 void WebContentPage::did_keep_document_for_back_forward(Web::HTML::CrossProcessId document_id)
