@@ -281,7 +281,7 @@ TEST_CASE(an_rpm_installs_the_package_of_its_distribution_from_the_repository_re
     EXPECT(!MUST(WebView::newest_release_for_system(RELEASES_WITH_PACKAGE, linux_system(InstallMethod::DEB, Architecture::X86_64, "fedora"sv, "45"sv))).has_value());
 }
 
-TEST_CASE(a_debian_package_installs_on_every_distribution_like_debian)
+TEST_CASE(a_debian_package_installs_on_the_releases_it_was_built_for_and_later_ones)
 {
     static constexpr auto feed = R"~~~({
   "releases": [
@@ -289,7 +289,7 @@ TEST_CASE(a_debian_package_installs_on_every_distribution_like_debian)
       "version": "2026.48.140",
       "published": "2026-12-01T12:00:00Z",
       "downloads": [
-        { "platform": "Linux", "format": "deb", "architecture": "amd64", "systems": [{ "id_like": "debian" }],
+        { "platform": "Linux", "format": "deb", "architecture": "amd64", "systems": [{ "id": "ubuntu", "min_version_id": "26.04" }, { "id": "linuxmint", "min_version_id": "23" }, { "id": "debian", "min_version_id": "14" }],
           "name": "dumango-browser_2026.48.140_amd64.deb",
           "url": "https://codeberg.org/msdong/Dumango_Browser/releases/download/2026.48.140/dumango-browser_2026.48.140_amd64.deb",
           "size": 99, "sha256": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f" }
@@ -298,11 +298,17 @@ TEST_CASE(a_debian_package_installs_on_every_distribution_like_debian)
     }
   ]
 })~~~"sv;
-    auto mint = linux_system(InstallMethod::DEB, Architecture::X86_64, "linuxmint"sv, "22.1"sv);
-    mint.os_release.id_like = { "ubuntu"_string, "debian"_string };
-    EXPECT_EQ(MUST(WebView::newest_release_for_system(feed, mint)), "2026.48.140"sv);
-    EXPECT(MUST(WebView::update_package_for_system(feed, "2026.48.140"sv, mint)).has_value());
-    EXPECT(MUST(WebView::update_package_for_system(feed, "2026.48.140"sv, linux_system(InstallMethod::DEB, Architecture::X86_64, "debian"sv, "13"sv))).has_value());
+    auto package_for = [&](StringView id, StringView version_id) {
+        return MUST(WebView::update_package_for_system(feed, "2026.48.140"sv, linux_system(InstallMethod::DEB, Architecture::X86_64, id, version_id))).has_value();
+    };
+    EXPECT_EQ(MUST(WebView::newest_release_for_system(feed, linux_system(InstallMethod::DEB, Architecture::X86_64, "linuxmint"sv, "23"sv))), "2026.48.140"sv);
+    EXPECT(package_for("ubuntu"sv, "26.04"sv));
+    EXPECT(package_for("ubuntu"sv, "26.10"sv));
+    EXPECT(package_for("linuxmint"sv, "23.1"sv));
+    // Older releases than the one it was built on would lack its libraries.
+    EXPECT(!package_for("ubuntu"sv, "24.04"sv));
+    EXPECT(!package_for("linuxmint"sv, "22.1"sv));
+    EXPECT(!package_for("debian"sv, "13"sv));
     EXPECT(!MUST(WebView::update_package_for_system(feed, "2026.48.140"sv, linux_system(InstallMethod::DEB, Architecture::AArch64, "debian"sv, "13"sv))).has_value());
     EXPECT(!MUST(WebView::update_package_for_system(feed, "2026.48.140"sv, linux_system(InstallMethod::RPM, Architecture::X86_64, "fedora"sv, "45"sv))).has_value());
 }

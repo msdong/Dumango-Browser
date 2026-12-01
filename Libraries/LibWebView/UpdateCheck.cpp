@@ -311,8 +311,16 @@ static Optional<UpdatePackage> package_in_release(JsonObject const& release, Sys
             auto const& entry = value.as_object();
             if (auto like = entry.get_string("id_like"sv); like.has_value())
                 return *like == *system.os_release.id || system.os_release.id_like.contains_slow(*like);
+            if (entry.get_string("id"sv) != *system.os_release.id)
+                return false;
+            // NB: A package built on one release runs on that release and the ones after it.
+            if (auto minimum = entry.get_string("min_version_id"sv); minimum.has_value()) {
+                auto wanted = parse_version(*minimum);
+                auto installed = system.os_release.version_id.has_value() ? parse_version(*system.os_release.version_id) : Optional<Vector<u64>> {};
+                return wanted.has_value() && installed.has_value() && compare_versions(*installed, *wanted) >= 0;
+            }
             auto version_id = entry.get_string("version_id"sv);
-            return entry.get_string("id"sv) == *system.os_release.id && (!version_id.has_value() || version_id == system.os_release.version_id);
+            return !version_id.has_value() || version_id == system.os_release.version_id;
         });
         if (!runs_here)
             continue;

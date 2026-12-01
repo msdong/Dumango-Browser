@@ -28,11 +28,16 @@ REPOSITORY_URL = "https://codeberg.org/msdong/Dumango_Browser"
 # takes it only with the size and SHA-256 written here, in the signed feed.
 def package_download(path, version):
     data = path.read_bytes()
-    # NB: The Debian package brings its own Qt and C++ library, and so runs on Debian and every distribution like it.
+    # NB: The Debian package is built on Ubuntu 26.04, and runs there and on the releases after it, of Ubuntu and of the
+    #     distributions based on it or as new as it.
     deb = re.fullmatch(r"dumango-browser_(.+)_(amd64|arm64)\.deb", path.name)
     rpm = re.fullmatch(r"dumango-browser-(.+)-\d+\.fc(\d+)\.(x86_64|aarch64)\.rpm", path.name)
     if deb and deb.group(1) == version:
-        kind = {"format": "deb", "architecture": deb.group(2), "systems": [{"id_like": "debian"}]}
+        kind = {"format": "deb", "architecture": deb.group(2), "systems": [
+            {"id": "ubuntu", "min_version_id": "26.04"},
+            {"id": "linuxmint", "min_version_id": "23"},
+            {"id": "debian", "min_version_id": "14"},
+        ]}
     elif rpm and rpm.group(1) == version:
         kind = {"format": "rpm", "architecture": rpm.group(3), "systems": [{"id": "fedora", "version_id": rpm.group(2)}]}
     else:
