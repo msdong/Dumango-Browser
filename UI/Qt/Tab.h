@@ -216,6 +216,7 @@ private:
     FindInPageWidget& ensure_find_in_page();
 
     void location_edit_return_pressed(String, Optional<URL::URL>, WebView::OmniboxDestinationKind);
+    void location_edit_return_pressed_after_banking_check(String, Optional<URL::URL>, WebView::OmniboxDestinationKind);
     virtual void resizeEvent(QResizeEvent*) override;
     virtual void hideEvent(QHideEvent*) override;
     virtual void showEvent(QShowEvent*) override;
@@ -245,6 +246,8 @@ private:
     void show_reload_for_settings_bar();
     void update_banking_site_bar(URL::URL const&);
     void update_banking_window_hint_bar(URL::URL const&);
+    bool ask_about_banking_window(URL::URL const&, Function<void()> continue_here);
+    void open_in_banking_window(URL::URL const&);
     void remove_banking_window_hint_bar();
     void hide_reload_for_settings_bar();
     void show_hover_text();

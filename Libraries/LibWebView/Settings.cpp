@@ -1314,9 +1314,33 @@ void Settings::set_restore_previous_session(bool restore_previous_session)
 
 void Settings::add_new_tab_favorite(NewTabFavorite favorite)
 {
-    if (favorite.url.is_empty() || m_new_tab_favorites.size() >= 24 || any_of(m_new_tab_favorites, [&](auto const& existing) { return existing.url == favorite.url; }))
+    if (favorite.url.is_empty() || m_new_tab_favorites.size() >= maximum_new_tab_favorites || any_of(m_new_tab_favorites, [&](auto const& existing) { return existing.url == favorite.url; }))
         return;
     m_new_tab_favorites.append(move(favorite));
+    persist_settings();
+}
+
+void Settings::move_new_tab_favorite(StringView url, size_t index)
+{
+    auto from = m_new_tab_favorites.find_first_index_if([&](auto const& favorite) { return favorite.url == url; });
+    if (!from.has_value())
+        return;
+    index = min(index, m_new_tab_favorites.size() - 1);
+    if (*from == index)
+        return;
+    auto favorite = m_new_tab_favorites.take(*from);
+    m_new_tab_favorites.insert(index, move(favorite));
+    persist_settings();
+}
+
+void Settings::edit_new_tab_favorite(StringView old_url, NewTabFavorite favorite)
+{
+    auto index = m_new_tab_favorites.find_first_index_if([&](auto const& existing) { return existing.url == old_url; });
+    if (!index.has_value() || favorite.url.is_empty())
+        return;
+    if (favorite.url != old_url && any_of(m_new_tab_favorites, [&](auto const& existing) { return existing.url == favorite.url; }))
+        return;
+    m_new_tab_favorites[*index] = move(favorite);
     persist_settings();
 }
 

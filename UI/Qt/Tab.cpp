@@ -73,6 +73,7 @@
 #include <QCoreApplication>
 #include <QMessageBox>
 #include <QProcess>
+#include <memory>
 #include <QMimeData>
 #include <QMimeDatabase>
 #include <QPainter>
@@ -1446,6 +1447,20 @@ void Tab::location_edit_return_pressed(String input, Optional<URL::URL> fallback
     if (input.is_empty())
         return;
 
+    // NB: An address the user types of a bank or payment service is offered for the banking window before anything of it
+    //     loads here; the check uses the local list and the user's own banks only.
+    if (destination_kind == WebView::OmniboxDestinationKind::URL) {
+        auto url = WebView::sanitize_url(input);
+        if (!url.has_value() && fallback_url.has_value())
+            url = fallback_url;
+        if (url.has_value() && ask_about_banking_window(*url, [this, input, fallback_url, destination_kind] { location_edit_return_pressed_after_banking_check(input, fallback_url, destination_kind); }))
+            return;
+    }
+    location_edit_return_pressed_after_banking_check(AK::move(input), AK::move(fallback_url), destination_kind);
+}
+
+void Tab::location_edit_return_pressed_after_banking_check(String input, Optional<URL::URL> fallback_url, WebView::OmniboxDestinationKind destination_kind)
+{
     view().set_next_history_visit_transition(WebView::HistoryVisitTransition::Omnibox);
     if (destination_kind == WebView::OmniboxDestinationKind::Search) {
         m_window->on_tab_navigated_by_user(*this);
@@ -1463,6 +1478,67 @@ void Tab::location_edit_return_pressed(String input, Optional<URL::URL> fallback
         m_location_edit->set_url(view().displayed_url());
 
     view().setFocus();
+}
+
+void Tab::open_in_banking_window(URL::URL const& url)
+{
+    QProcess::startDetached(QCoreApplication::applicationFilePath(), { QStringLiteral("--profile"), qstring_from_ak_string(MUST(String::from_utf8(WebView::BANKING_PROFILE_NAME))), qstring_from_ak_string(url.serialize()) });
+    // NB: A click on a bar or dialog of this tab may lead here, so the tab goes only once the click is over. A tab that
+    //     shows something else than the bank stays.
+    QTimer::singleShot(0, this, [this] {
+        auto shows_bank = view().url().scheme().is_one_of("http"sv, "https"sv) && WebView::suggests_banking_window_for(view().url(), Application::settings(), Application::the().banking_settings_path());
+        auto is_empty = view().url().scheme() == "about"sv;
+        if (!shows_bank && !is_empty)
+            return;
+        if (m_window->tab_count() > 1)
+            m_window->close_tab_without_keeping_it(m_window->tab_index(this));
+        else
+            view().load(Application::settings().new_tab_page_url());
+    });
+}
+
+// Asks, before a bank's site loads in a normal window, whether it should open in the banking window. Returns whether the
+// question was asked; the navigation then waits for the answer, and goes on here only on "Hier fortfahren".
+bool Tab::ask_about_banking_window(URL::URL const& url, Function<void()> continue_here)
+{
+#if defined(Q_OS_WINDOWS)
+    (void)url;
+    (void)continue_here;
+    return false;
+#else
+    if (Application::is_banking_window() || !WebView::suggests_banking_window_for(url, Application::settings(), Application::the().banking_settings_path()))
+        return false;
+    auto site = qstring_from_ak_string(url.host()->registrable_domain().value_or(MUST(String::from_utf8(url.serialized_host()))));
+    if (site == m_banking_window_hint_closed_for)
+        return false;
+
+    auto* dialog = new ModernDialog(this, ModernDialog::Symbol::Lock, QStringLiteral("Bank- oder Finanzseite"),
+        QStringLiteral("%1 ist eine Bank- oder Finanzseite. Im abgeschotteten Banking-Fenster bist du sicherer: nur HTTPS, "
+                       "keine Erweiterungen, keine Cookies fremder Websites, nichts bleibt gespeichert.").arg(site.toHtmlEscaped()));
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->add_chip(site);
+    auto* never = dialog->add_button(QStringLiteral("Nicht mehr fragen für diese Seite"), ModernDialog::ButtonRole::Secondary);
+    auto* here = dialog->add_button(QStringLiteral("Hier fortfahren"), ModernDialog::ButtonRole::Secondary);
+    auto* banking = dialog->add_button(QStringLiteral("Im Banking-Fenster öffnen"), ModernDialog::ButtonRole::Primary);
+    banking->setDefault(true);
+    auto shared_continue = std::make_shared<Function<void()>>(AK::move(continue_here));
+    QObject::connect(banking, &QPushButton::clicked, dialog, [this, dialog, url] {
+        dialog->accept();
+        open_in_banking_window(url);
+    });
+    QObject::connect(here, &QPushButton::clicked, dialog, [this, dialog, site, shared_continue] {
+        dialog->accept();
+        m_banking_window_hint_closed_for = site;
+        (*shared_continue)();
+    });
+    QObject::connect(never, &QPushButton::clicked, dialog, [dialog, site, shared_continue] {
+        dialog->accept();
+        Application::settings().dismiss_banking_window_hint(ak_string_from_qstring(site));
+        (*shared_continue)();
+    });
+    dialog->open();
+    return true;
+#endif
 }
 
 // The banking window marks every page that is not one of the user's banks, whether the user opened it or the bank went
@@ -1533,15 +1609,7 @@ void Tab::update_banking_window_hint_bar(URL::URL const& url)
 
     Vector<NotificationBar::Button> buttons;
     buttons.append({ QStringLiteral("Im Banking-Fenster öffnen"), [this] {
-                        auto url = view().url();
-                        QProcess::startDetached(QCoreApplication::applicationFilePath(), { QStringLiteral("--profile"), qstring_from_ak_string(MUST(String::from_utf8(WebView::BANKING_PROFILE_NAME))), qstring_from_ak_string(url.serialize()) });
-                        // NB: The bar belongs to this tab, so the tab goes only once the click is over.
-                        QTimer::singleShot(0, this, [this] {
-                            if (m_window->tab_count() > 1)
-                                m_window->close_tab_without_keeping_it(m_window->tab_index(this));
-                            else
-                                view().load(Application::settings().new_tab_page_url());
-                        });
+                        open_in_banking_window(view().url());
                     } });
     buttons.append({ QStringLiteral("Nicht mehr für diese Seite fragen"), [this, site] {
                         Application::settings().dismiss_banking_window_hint(ak_string_from_qstring(site));

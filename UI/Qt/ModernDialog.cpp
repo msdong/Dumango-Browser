@@ -6,6 +6,7 @@
 
 #include <UI/Qt/ChromeStyle.h>
 #include <UI/Qt/ModernDialog.h>
+#include <UI/Qt/SystemAppearance.h>
 #include <UI/Qt/Theme.h>
 
 #include <QApplication>
@@ -19,6 +20,7 @@
 #include <QProgressBar>
 #include <QPushButton>
 #include <QVBoxLayout>
+#include <QVariantAnimation>
 #include <QWindow>
 
 namespace Ladybird {
@@ -60,6 +62,69 @@ private:
             window()->windowHandle()->startSystemMove();
         QWidget::mousePressEvent(event);
     }
+};
+
+// A soft ring that turns while the browser waits on something, in the accent color. With reduced motion, three dots stand
+// still in its place.
+class BusySpinner final : public QWidget {
+public:
+    explicit BusySpinner(QWidget* parent)
+        : QWidget(parent)
+    {
+        setFixedSize(30, 30);
+        setAccessibleName(QStringLiteral("Wird geladen"));
+        m_animation = new QVariantAnimation(this);
+        m_animation->setStartValue(0.0);
+        m_animation->setEndValue(360.0);
+        m_animation->setDuration(1100);
+        m_animation->setLoopCount(-1);
+        QObject::connect(m_animation, &QVariantAnimation::valueChanged, this, [this](QVariant const& value) {
+            m_angle = value.toDouble();
+            update();
+        });
+        update_animation();
+        QObject::connect(&SystemAppearance::the(), &SystemAppearance::reduced_motion_changed, this, [this] { update_animation(); });
+    }
+
+private:
+    void update_animation()
+    {
+        if (SystemAppearance::prefers_reduced_motion())
+            m_animation->stop();
+        else if (m_animation->state() != QAbstractAnimation::Running)
+            m_animation->start();
+        update();
+    }
+
+    virtual void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        auto accent = ChromeStyle::chrome_accent();
+        if (SystemAppearance::prefers_reduced_motion()) {
+            painter.setPen(Qt::NoPen);
+            for (int i = 0; i < 3; ++i) {
+                auto dot = accent;
+                dot.setAlphaF(0.45 + 0.2 * i);
+                painter.setBrush(dot);
+                painter.drawEllipse(QPointF(7 + 8 * i, 15), 2.6, 2.6);
+            }
+            return;
+        }
+        auto track = accent;
+        track.setAlphaF(0.16);
+        QRectF ring(4, 4, 22, 22);
+        painter.setPen(QPen(track, 3));
+        painter.drawEllipse(ring);
+        QPen arc(accent, 3);
+        arc.setCapStyle(Qt::RoundCap);
+        painter.setPen(arc);
+        // Qt counts angles in sixteenths of a degree, counterclockwise from three o'clock.
+        painter.drawArc(ring, static_cast<int>(-m_angle * 16), 100 * 16);
+    }
+
+    QVariantAnimation* m_animation { nullptr };
+    double m_angle { 0 };
 };
 
 class DialogSymbol final : public QWidget {
@@ -349,12 +414,8 @@ void ModernDialog::add_detail(QString const& rich_text)
 
 void ModernDialog::add_busy_indicator()
 {
-    auto* bar = new QProgressBar(this);
-    bar->setRange(0, 0);
-    bar->setTextVisible(false);
-    bar->setFixedHeight(6);
-    bar->setAccessibleName(QStringLiteral("Wird geladen"));
-    m_content->addWidget(bar);
+    m_content->addSpacing(4);
+    m_content->addWidget(new BusySpinner(this), 0, Qt::AlignHCenter);
 }
 
 void ModernDialog::add_error(QString const& text)

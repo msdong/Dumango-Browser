@@ -101,6 +101,9 @@ The features are grouped by area, each area with its own subtle color.
 >
 > - **Report bugs on Codeberg**: The feedback menu opens a prefilled issue in this repository.
 > - **Own update check**: New versions are found through the release list of this repository. The list is signed, expires and cannot be rolled back to an older state; packages come with a checksum and signature, RPM packages additionally with a built-in GPG signature that rpm and dnf check themselves.
+> - **Banking sites recognized**: typing the address of a bank or PayPal in a normal window asks in a dialog whether to open it in the banking window ("Im Banking-Fenster öffnen", "Hier fortfahren", "Nicht mehr fragen für diese Seite"); the address field of such sites is a quiet red. Recognized only from the shipped list and your own banks, without any network lookup.
+> - **Favorites like Brave**: up to 12 tiles in two rows of six, reorder by dragging, edit with the pencil, names without "www.".
+> - The "Suche nach Updates" dialog shows a softly turning ring while it searches (still dots with reduced motion).
 > - **Browser update in the settings**: a section of its own with the installed version, "Jetzt nach Updates suchen", when the browser last looked, and how often it looks by itself (hourly, every 4 hours, daily, every 2 days, weekly or off). A new version opens the update dialog. When Codeberg is slow, the check tries three of Codeberg's addresses of the signed list one after another.
 > - **One-click update** (Fedora/RPM, from 2026.48.131): "Nach Updates suchen" offers "Jetzt installieren", downloads the RPM from this repository's [releases](https://codeberg.org/msdong/Dumango_Browser/releases), checks its size and SHA-256 against the signed list and installs it after one password prompt; "Neu starten" then restarts the browser with all windows and tabs. A package that does not match is deleted and nothing is installed. Windows follows with the Windows build.
 

@@ -5,6 +5,25 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Banking sites in a normal window
+- An address the user types of a bank or payment service (the shipped list of banks, savings banks, brokers and
+  payment services, and the user's own banks of the banking window; nothing is looked up on the network) asks before
+  anything of it loads: "Im Banking-Fenster öffnen" (default), "Hier fortfahren" or "Nicht mehr fragen für diese
+  Seite", in the browser's rounded dialog.
+- The address field of a normal window that shows such a site turns a quiet red, as for the browser's settings, with
+  a tooltip pointing to the banking window. Not on Windows yet, where the banking window waits for the renderer sandbox.
+
+### New tab favorites like Brave
+- Up to 12 favorites in two rows of six; with twelve, "Hinzufügen" makes way until one is removed. Favorites saved
+  before stay in the settings.
+- Drag a favorite with the mouse to move it: the others make room as it passes, the new order is kept, and a drag never
+  opens the site.
+- A pencil on each favorite edits its address and name. Names that come from the address leave out "www.".
+
+### Update dialog
+- "Suche nach Updates…" shows a softly turning ring in the accent color while it searches; with reduced motion, three
+  dots stand still instead.
+
 ## 2026.48.133 – 2026-12-01
 
 ### Update check

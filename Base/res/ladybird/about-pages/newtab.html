@@ -124,12 +124,28 @@
                 padding-top: 4vh;
             }
 
+            /* NB: Like Brave, up to 12 favorites in two rows of six. */
             #favorites {
                 display: flex;
                 flex-wrap: wrap;
                 justify-content: center;
                 gap: 14px;
-                max-width: 760px;
+                max-width: 598px;
+            }
+
+            .tile.dragging {
+                z-index: 2;
+                pointer-events: none;
+                transition: none;
+            }
+
+            .tile.dragging .square {
+                transform: scale(1.06);
+                box-shadow: 0 10px 26px rgba(0, 0, 0, 0.3);
+            }
+
+            .tile.drop-gap {
+                opacity: 0.35;
             }
 
             .tile {
@@ -185,8 +201,30 @@
                 padding: 0;
             }
 
+            .tile .edit {
+                position: absolute;
+                top: -6px;
+                left: 6px;
+                width: 22px;
+                height: 22px;
+                border: 0;
+                border-radius: 50%;
+                background: rgba(0, 0, 0, 0.45);
+                color: #ffffff;
+                cursor: pointer;
+                display: none;
+                padding: 0;
+            }
+
+            .tile .edit svg {
+                display: block;
+                margin: auto;
+            }
+
             .tile:hover .remove,
-            .tile .remove:focus-visible {
+            .tile .remove:focus-visible,
+            .tile:hover .edit,
+            .tile .edit:focus-visible {
                 display: block;
             }
 
@@ -1005,8 +1043,64 @@
             }
 
             let shownFavorites = [];
+            let maxFavorites = 12;
+            let editingUrl = null;
+            const displayName = title => title.replace(/^www\./i, "");
+
+            // NB: A favorite is moved by dragging it with the mouse; the tiles make room as it passes them, and the new
+            //     order is saved when it is let go. A short move stays a click.
+            let drag = null;
+            function startDrag(tile, url, event) {
+                if (event.button !== 0 || event.target.closest("button")) return;
+                drag = { tile, url, startX: event.clientX, startY: event.clientY, active: false };
+            }
+            document.addEventListener("pointermove", event => {
+                if (!drag) return;
+                const dx = event.clientX - drag.startX;
+                const dy = event.clientY - drag.startY;
+                if (!drag.active) {
+                    if (Math.hypot(dx, dy) < 6) return;
+                    drag.active = true;
+                    drag.tile.classList.add("dragging");
+                }
+                drag.tile.style.transform = `translate(${dx}px, ${dy}px)`;
+                const tiles = [...favorites.querySelectorAll(".tile[data-url]")];
+                let target = null;
+                let best = Infinity;
+                for (const other of tiles) {
+                    if (other === drag.tile) continue;
+                    const rect = other.getBoundingClientRect();
+                    const distance = Math.hypot(rect.left + rect.width / 2 - event.clientX, rect.top + rect.height / 2 - event.clientY);
+                    if (distance < best) {
+                        best = distance;
+                        target = other;
+                    }
+                }
+                if (!target || best > 70) return;
+                const before = tiles.indexOf(target) < tiles.indexOf(drag.tile);
+                const rectBefore = drag.tile.getBoundingClientRect();
+                favorites.insertBefore(drag.tile, before ? target : target.nextSibling);
+                // Keep the dragged tile under the pointer although its place in the row changed.
+                const rectAfter = drag.tile.getBoundingClientRect();
+                drag.startX += rectAfter.left - rectBefore.left;
+                drag.startY += rectAfter.top - rectBefore.top;
+                drag.tile.style.transform = `translate(${event.clientX - drag.startX}px, ${event.clientY - drag.startY}px)`;
+            });
+            document.addEventListener("pointerup", () => {
+                if (!drag) return;
+                const { tile, url, active } = drag;
+                drag = null;
+                if (!active) return;
+                tile.classList.remove("dragging");
+                tile.style.transform = "";
+                tile.dataset.dragged = "1";
+                const index = [...favorites.querySelectorAll(".tile[data-url]")].indexOf(tile);
+                ladybird.sendMessage("moveNewTabFavorite", { url, index });
+            });
+
             function renderFavorites(list) {
                 shownFavorites = list;
+                list = list.slice(0, maxFavorites);
                 favorites.replaceChildren();
                 const known = new Set([...list.map(favorite => favorite.url), ...engines.map(engine => engine.site + "/")]);
                 for (const url of Object.keys(iconCache)) if (!known.has(url)) delete iconCache[url];
@@ -1018,6 +1112,15 @@
                     tile.className = "tile";
                     tile.href = favorite.url;
                     tile.title = favorite.url;
+                    tile.dataset.url = favorite.url;
+                    tile.draggable = false;
+                    tile.addEventListener("pointerdown", event => startDrag(tile, favorite.url, event));
+                    tile.addEventListener("click", event => {
+                        if (tile.dataset.dragged) {
+                            event.preventDefault();
+                            delete tile.dataset.dragged;
+                        }
+                    });
                     const square = document.createElement("span");
                     square.className = "square glass";
                     square.dataset.url = favorite.url;
@@ -1025,17 +1128,33 @@
                     showIcon(square, favorite, iconCache[favorite.url]);
                     const name = document.createElement("span");
                     name.className = "name";
-                    name.textContent = favorite.title;
+                    name.textContent = displayName(favorite.title);
                     const remove = document.createElement("button");
                     remove.className = "remove";
                     remove.type = "button";
                     remove.textContent = "×";
-                    remove.setAttribute("aria-label", `${favorite.title} entfernen`);
+                    remove.setAttribute("aria-label", `${displayName(favorite.title)} entfernen`);
+                    remove.title = "Entfernen";
                     remove.addEventListener("click", event => {
                         event.preventDefault();
                         ladybird.sendMessage("removeNewTabFavorite", favorite.url);
                     });
-                    tile.append(square, name, remove);
+                    const edit = document.createElement("button");
+                    edit.className = "edit";
+                    edit.type = "button";
+                    edit.title = "Bearbeiten";
+                    edit.setAttribute("aria-label", `${displayName(favorite.title)} bearbeiten`);
+                    edit.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z" /></svg>';
+                    edit.addEventListener("click", event => {
+                        event.preventDefault();
+                        editingUrl = favorite.url;
+                        document.getElementById("add-url").value = favorite.url;
+                        document.getElementById("add-title").value = favorite.title;
+                        addForm.querySelector("button[type=submit]").textContent = "Speichern";
+                        addForm.hidden = false;
+                        document.getElementById("add-title").focus();
+                    });
+                    tile.append(square, name, edit, remove);
                     favorites.appendChild(tile);
                 }
                 const add = document.createElement("button");
@@ -1045,17 +1164,25 @@
                 add.style.border = "0";
                 add.innerHTML = '<span class="square glass">+</span><span class="name">Hinzufügen</span>';
                 add.addEventListener("click", () => {
+                    editingUrl = null;
+                    addForm.reset();
+                    addForm.querySelector("button[type=submit]").textContent = "Hinzufügen";
                     addForm.hidden = !addForm.hidden;
                     if (!addForm.hidden) document.getElementById("add-url").focus();
                 });
-                favorites.appendChild(add);
+                // NB: Twelve favorites fill both rows; one has to go before another can be added.
+                if (list.length < maxFavorites) favorites.appendChild(add);
             }
 
             addForm.addEventListener("submit", event => {
                 event.preventDefault();
                 let url = document.getElementById("add-url").value.trim();
                 if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
-                ladybird.sendMessage("addNewTabFavorite", { url, title: document.getElementById("add-title").value.trim() });
+                const title = document.getElementById("add-title").value.trim();
+                if (editingUrl) ladybird.sendMessage("editNewTabFavorite", { oldUrl: editingUrl, url, title });
+                else ladybird.sendMessage("addNewTabFavorite", { url, title });
+                editingUrl = null;
+                addForm.querySelector("button[type=submit]").textContent = "Hinzufügen";
                 addForm.reset();
                 addForm.hidden = true;
             });
@@ -1177,6 +1304,7 @@
                         if (!document.getElementById("weather").hidden) requestWeather();
                     }
                     preferences.loaded = true;
+                    if (data.maxFavorites) maxFavorites = data.maxFavorites;
                     renderFavorites(data.favorites);
                     renderStats(data.blocked);
                     defaultEngine = data.engine ?? null;

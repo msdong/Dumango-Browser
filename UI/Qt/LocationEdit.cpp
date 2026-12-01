@@ -10,6 +10,7 @@
 #include <AK/kmalloc.h>
 #include <LibURL/InternalURLs.h>
 #include <LibURL/URL.h>
+#include <LibWebView/BankingSites.h>
 #include <LibWebView/URL.h>
 #include <UI/Qt/Application.h>
 #include <UI/Qt/Autocomplete.h>
@@ -1865,10 +1866,21 @@ void LocationEdit::set_url(Optional<URL::URL> url)
 
     // The browser's settings hold passwords, passkeys and what sites may do, so the field around their address turns a
     // quiet red, and a page can never look like them without the user seeing where they are.
-    auto is_sensitive = m_url.has_value() && m_url->scheme() == "about"sv && m_url->serialize_path() == "settings"sv;
-    if (property("sensitive").toBool() != is_sensitive) {
+    auto is_settings = m_url.has_value() && m_url->scheme() == "about"sv && m_url->serialize_path() == "settings"sv;
+    // NB: So does the field of a normal window that shows a bank or payment service, of the local list or of the user's
+    //     own banks, which belongs in the banking window.
+    auto is_bank = false;
+#if !defined(Q_OS_WINDOWS)
+    is_bank = !is_settings && m_url.has_value() && Application::exists() && !Application::is_banking_window() && m_url->scheme().is_one_of("http"sv, "https"sv)
+        && WebView::suggests_banking_window_for(*m_url, Application::settings(), Application::the().banking_settings_path());
+#endif
+    auto is_sensitive = is_settings || is_bank;
+    if (property("sensitive").toBool() != is_sensitive || property("bankSite").toBool() != is_bank) {
         setProperty("sensitive", is_sensitive);
-        setToolTip(is_sensitive ? QStringLiteral("Browser-Einstellungen: Hier verwaltest du Passwörter, Passkeys und Berechtigungen.") : QString {});
+        setProperty("bankSite", is_bank);
+        setToolTip(is_settings ? QStringLiteral("Browser-Einstellungen: Hier verwaltest du Passwörter, Passkeys und Berechtigungen.")
+                : is_bank      ? QStringLiteral("Bank- oder Finanzseite: Sicherer geht es im Banking-Fenster.")
+                               : QString {});
         style()->unpolish(this);
         style()->polish(this);
     }

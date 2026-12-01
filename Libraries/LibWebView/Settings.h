@@ -365,6 +365,10 @@ public:
     Vector<NewTabFavorite> const& new_tab_favorites() const { return m_new_tab_favorites; }
     void add_new_tab_favorite(NewTabFavorite);
     void remove_new_tab_favorite(StringView url);
+    // NB: Like Brave, the new tab shows up to 12 favorites, in two rows of six.
+    static constexpr size_t maximum_new_tab_favorites = 12;
+    void move_new_tab_favorite(StringView url, size_t index);
+    void edit_new_tab_favorite(StringView old_url, NewTabFavorite);
     u64 blocked_requests_total() const { return m_blocked_requests_total; }
     JsonObject const& new_tab_preferences() const { return m_new_tab_preferences; }
     void set_new_tab_preferences(JsonObject);
