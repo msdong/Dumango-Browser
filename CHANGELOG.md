@@ -5,6 +5,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.135 – 2026-12-01
+
 ### New tab: most visited
 - A switch above the tiles chooses, like Brave, between "Favoriten" and "Häufig besucht": the twelve sites visited most,
   counted per site from the latest 1000 entries of the local history (never from private windows, nothing leaves the
