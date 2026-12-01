@@ -1265,8 +1265,8 @@ void Tab::create_tab_context_menu()
     m_context_menu->addAction(Application::the().reopen_recently_closed_tab_action());
 
     QObject::connect(m_context_menu, &QMenu::aboutToShow, this, [this, add_to_group_menu, remove_from_group_action]() {
-        // A pinned tab belongs to no group.
-        add_to_group_menu->menuAction()->setEnabled(!m_is_pinned);
+        // NB: A pinned tab that joins a group is unpinned, so the menu is there for it too.
+        add_to_group_menu->menuAction()->setEnabled(true);
         remove_from_group_action->setVisible(m_group_id.has_value());
 
         add_to_group_menu->clear();

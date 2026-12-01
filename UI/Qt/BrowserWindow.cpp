@@ -1479,8 +1479,9 @@ void BrowserWindow::move_tab_beside_group(Tab& tab, TabGroupId id)
 
 void BrowserWindow::add_tab_to_new_group(Tab& tab, OpenTabGroupEditor open_editor)
 {
+    // NB: A pinned tab belongs to no group, so one that joins a group is unpinned first, as in Chrome and Brave.
     if (tab.is_pinned())
-        return;
+        unpin_tab(tab);
     auto old_group = tab.group_id();
     if (old_group.has_value())
         move_tab_beside_group(tab, *old_group);
@@ -1496,8 +1497,10 @@ void BrowserWindow::add_tab_to_new_group(Tab& tab, OpenTabGroupEditor open_edito
 
 void BrowserWindow::add_tab_to_group(Tab& tab, TabGroupId id)
 {
-    if (tab.is_pinned() || tab.group_id() == id || !m_tabs_container->tab_group(id).has_value())
+    if (tab.group_id() == id || !m_tabs_container->tab_group(id).has_value())
         return;
+    if (tab.is_pinned())
+        unpin_tab(tab);
     auto old_group = tab.group_id();
     move_tab_beside_group(tab, id);
     set_tab_group_of(tab, id);
