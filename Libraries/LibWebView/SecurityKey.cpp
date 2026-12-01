@@ -272,6 +272,9 @@ AssertionResult assert_with(Fido const& f, void* device, AssertionRequest const&
             return Error::Failed;
     }
 
+    if (!request.pin.has_value() && !request.user_verification_required && request.user_verification_preferred && f.dev_has_pin(device))
+        return Error::PinRequired;
+
     ByteString pin_string;
     if (request.pin.has_value())
         pin_string = request.pin->to_byte_string();
@@ -374,6 +377,9 @@ CredentialResult run_make_credential(CredentialRequest const& request)
         if (f.cred_exclude(credential, id.data(), id.size()) != FIDO_OK)
             return Error::Failed;
     }
+
+    if (!request.pin.has_value() && !request.user_verification_required && request.user_verification_preferred && f.dev_has_pin(open.device))
+        return Error::PinRequired;
 
     ByteString pin_string;
     if (request.pin.has_value())

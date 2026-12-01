@@ -51,6 +51,9 @@ struct AssertionRequest {
     ByteBuffer client_data_hash;
     Vector<ByteBuffer> credential_ids;
     bool user_verification_required { false };
+    // https://w3c.github.io/webauthn/#dom-userverificationrequirement-preferred: a key with a PIN is asked with it, as
+    // Chrome does, so that the site sees the user verified.
+    bool user_verification_preferred { false };
     Optional<String> pin;
     // With it, the request waits a while for a key to be plugged in, and the user can stop it.
     RefPtr<Cancellation> cancellation;
@@ -89,6 +92,9 @@ struct CredentialRequest {
     // The credentials the site already has, which a key that holds one of them refuses to register again.
     Vector<ByteBuffer> excluded_credential_ids;
     bool user_verification_required { false };
+    // https://w3c.github.io/webauthn/#dom-userverificationrequirement-preferred: a key with a PIN is asked with it, as
+    // Chrome does, so that the site sees the user verified.
+    bool user_verification_preferred { false };
     Optional<String> pin;
     RefPtr<Cancellation> cancellation;
 };

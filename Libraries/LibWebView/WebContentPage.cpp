@@ -3163,6 +3163,7 @@ void WebContentPage::register_security_key(u64 request_id, String rp_id, String 
         .client_data_hash = MUST(ByteBuffer::copy(::Crypto::Hash::digest(::Crypto::Hash::HashKind::SHA256, client_data_json.bytes()).bytes())),
         .excluded_credential_ids = excluded_credential_ids,
         .user_verification_required = user_verification == 2 || pin.has_value(),
+        .user_verification_preferred = user_verification == 1,
         .pin = pin,
         .cancellation = show_security_key_prompt(rp_id),
     };
@@ -3219,6 +3220,7 @@ void WebContentPage::ask_security_key(u64 request_id, String rp_id, Optional<Str
         .client_data_hash = MUST(ByteBuffer::copy(::Crypto::Hash::digest(::Crypto::Hash::HashKind::SHA256, client_data_json.bytes()).bytes())),
         .credential_ids = credential_ids,
         .user_verification_required = user_verification == 2 || pin.has_value(),
+        .user_verification_preferred = user_verification == 1,
         .pin = pin,
         .cancellation = show_security_key_prompt(rp_id),
     };
