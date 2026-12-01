@@ -5,6 +5,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.134 – 2026-12-01
+
 ### Banking sites in a normal window
 - An address the user types of a bank or payment service (the shipped list of banks, savings banks, brokers and
   payment services, and the user's own banks of the banking window; nothing is looked up on the network) asks before
