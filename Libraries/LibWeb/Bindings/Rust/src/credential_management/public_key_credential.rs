@@ -138,6 +138,29 @@ impl PublicKeyCredential {
         Ok(create_resolved_promise(cx.vm(), cx.realm(), Value::from_bool(false)))
     }
 
+    // https://w3c.github.io/webauthn/#sctn-getClientCapabilities
+    // What the browser's WebAuthn can do: passkeys kept by the browser itself and unlocked by the user, and the FIDO AppID
+    // extension; not yet passkeys offered in a form field's autofill, phones as authenticators or the signal methods.
+    pub(crate) fn get_client_capabilities(cx: &mut CallContext) -> WebIdlResult<WebIdlPromise> {
+        let realm = cx.realm();
+        let capabilities = Object::create(cx.vm(), realm, Some(realm.intrinsics().object_prototype(cx.vm())));
+        for (name, value) in [
+            ("conditionalCreate", false),
+            ("conditionalGet", false),
+            ("hybridTransport", false),
+            ("passkeyPlatformAuthenticator", true),
+            ("userVerifyingPlatformAuthenticator", true),
+            ("relatedOrigins", false),
+            ("signalAllAcceptedCredentials", false),
+            ("signalCurrentUserDetails", false),
+            ("signalUnknownCredential", false),
+            ("extension:appid", true),
+        ] {
+            capabilities.create_data_property(cx.vm(), &PropertyKey::from_utf8(name), Value::from_bool(value), None, None)?;
+        }
+        Ok(create_resolved_promise(cx.vm(), cx.realm(), Value::from_object(capabilities)))
+    }
+
     // https://w3c.github.io/webauthn/#dom-publickeycredential-isuserverifyingplatformauthenticatoravailable
     pub(crate) fn is_user_verifying_platform_authenticator_available(cx: &mut CallContext) -> WebIdlResult<WebIdlPromise> {
         Ok(create_resolved_promise(cx.vm(), cx.realm(), Value::from_bool(true)))

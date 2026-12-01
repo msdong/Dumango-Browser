@@ -1,0 +1,10 @@
+conditionalCreate: false
+conditionalGet: false
+extension:appid: true
+hybridTransport: false
+passkeyPlatformAuthenticator: true
+relatedOrigins: false
+signalAllAcceptedCredentials: false
+signalCurrentUserDetails: false
+signalUnknownCredential: false
+userVerifyingPlatformAuthenticator: true

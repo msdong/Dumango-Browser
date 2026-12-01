@@ -1,0 +1,9 @@
+<!DOCTYPE html>
+<script src="include.js"></script>
+<script>
+    promiseTest(async () => {
+        const capabilities = await PublicKeyCredential.getClientCapabilities();
+        for (const name of Object.keys(capabilities).sort())
+            println(`${name}: ${capabilities[name]}`);
+    });
+</script>

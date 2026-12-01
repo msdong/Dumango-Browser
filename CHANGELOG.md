@@ -5,6 +5,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### WebAuthn
+- `PublicKeyCredential.getClientCapabilities()` (WebAuthn Level 3) tells a site what the browser's passkeys can do:
+  passkeys the browser keeps and the user unlocks, and the FIDO AppID extension.
+
 ### Address field menu
 - The address field's context menu is the browser's own: Rückgängig, Wiederherstellen, Ausschneiden, Kopieren,
   Einfügen, Einfügen und öffnen, Löschen, Alles auswählen and, new, "Adresse kopieren", which copies the whole address
