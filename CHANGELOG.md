@@ -5,6 +5,14 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Web compatibility and tab processes
+- `screen` is an EventTarget, as the Window Management standard and other browsers have it, so a page can listen for
+  its `change` event. Gmail checks this and logged a warning about its environment in every tab without it.
+- "Tabs einen Prozess teilen lassen" → "Nie" is marked experimental: tabs of one web app in separate processes do not
+  yet keep their IndexedDB data in step with each other, so changes can be lost. The default "Gleiche Subdomain" keeps
+  such tabs in one process, and different websites never share a process.
+- `DUMANGO_NETLOG_BODIES=<part of a path>` also logs the bodies of the matching requests, such as a site's error reports.
+
 ### Call card: room password and lobby
 - The call card takes an optional room password. meet.jit.si lets only a room's moderator set a password, and one
   becomes moderator there by signing in as the host with Google or GitHub; once that is done in the call's tab, the

@@ -2325,11 +2325,17 @@
                                 <p class="description">
                                     Tabs, die sich einen Prozess teilen, brauchen weniger Speicher, aber wenn einer von
                                     ihnen abstürzt, stürzen die anderen mit ab. Tabs derselben Subdomain liegen auf
-                                    mail.example.com, Tabs derselben Website irgendwo auf example.com.
+                                    mail.example.com, Tabs derselben Website irgendwo auf example.com. Verschiedene
+                                    Websites teilen nie einen Prozess.
+                                </p>
+                                <p class="description">
+                                    „Nie“ ist experimentell: Öffnest du eine Web-App in mehreren Tabs, gleichen die Tabs
+                                    ihre IndexedDB-Daten noch nicht untereinander ab, und Änderungen können verloren
+                                    gehen.
                                 </p>
                             </label>
                             <select id="tab-processes">
-                                <option value="perTab">Nie</option>
+                                <option value="perTab">Nie (experimentell)</option>
                                 <option value="perOrigin">Gleiche Subdomain</option>
                                 <option value="perSite">Gleiche Website</option>
                             </select>

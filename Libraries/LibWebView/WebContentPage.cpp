@@ -1462,8 +1462,11 @@ void WebContentPage::did_output_js_console_message(ConsoleOutput console_output)
     }
 }
 
+static void write_network_log_for_blocked_request(Web::PageId, URL::URL const&, String const&);
+
 void WebContentPage::did_block_resource(URL::URL url, String kind)
 {
+    write_network_log_for_blocked_request(m_id, url, kind);
     Application::the().note_blocked_request();
     view().did_block_resource({}, url, kind);
 }
@@ -1515,6 +1518,11 @@ static void write_network_log(CheckedFormatString<Parameters...>&& format, Param
     (void)file->write_until_depleted(builder.string_view().bytes());
 }
 
+static void write_network_log_for_blocked_request(Web::PageId page_id, URL::URL const& url, String const& kind)
+{
+    write_network_log("blocked page={} {} ({})", page_id, url_for_network_log(url), kind);
+}
+
 void WebContentPage::did_start_network_request(u64 request_id, URL::URL url, ByteString method, Vector<HTTP::Header> request_headers, ByteBuffer request_body, Optional<String> initiator_type, String referrer_policy, bool is_navigation_request, Web::Fetch::Infrastructure::RequestPriority priority)
 {
     if (network_log()) {
@@ -1524,6 +1532,10 @@ void WebContentPage::did_start_network_request(u64 request_id, URL::URL url, Byt
                 cache_headers.appendff(" {}: {};", header.name, header.value);
         }
         write_network_log("start page={} id={} {} {} navigation={} initiator={} body={}{}", m_id, request_id, method, url_for_network_log(url), is_navigation_request, initiator_type.value_or("-"_string), request_body.size(), cache_headers.string_view());
+        // NB: The bodies of the requests whose path holds DUMANGO_NETLOG_BODIES, such as a site's error reports, go
+        //     to the log too, as the only way to see what a site complains about.
+        if (auto pattern = Core::Environment::get("DUMANGO_NETLOG_BODIES"sv); pattern.has_value() && !pattern->is_empty() && url.serialize_path().contains(*pattern))
+            write_network_log("body page={} id={} {}", m_id, request_id, StringView { request_body.bytes().trim(65536) });
     }
     if (displays_tab()) {
         if (view().on_network_request_started)

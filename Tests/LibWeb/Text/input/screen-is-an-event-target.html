@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<script src="include.js"></script>
+<script>
+    test(() => {
+        println(`Screen is an EventTarget: ${screen instanceof EventTarget}`);
+        let handled = false;
+        const listener = () => (handled = true);
+        screen.addEventListener("change", listener);
+        screen.dispatchEvent(new Event("change"));
+        screen.removeEventListener("change", listener);
+        println(`Listener ran: ${handled}`);
+    });
+</script>
