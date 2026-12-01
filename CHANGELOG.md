@@ -5,6 +5,44 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Extensions: background page, popup and tabs API
+- An extension's pages and files live at `dumango-extension://<id>/`, an origin of their own that counts as secure, as
+  `chrome-extension://` does in Chrome. Only the browser reads the files: the extension's own pages may load all of
+  them, web pages only those the manifest makes web accessible (in version 3 only for the sites it names). The
+  extension's content security policy applies, by default `script-src 'self' 'wasm-unsafe-eval'; object-src 'self'`.
+- The background page of an enabled extension (`background.page`, `background.scripts`, or `background.service_worker`
+  run in a page) starts with the browser in a hidden page with a process of its own, stops when the extension is
+  disabled or removed, and restarts after an update. It gets `runtime.onInstalled` after the installation and
+  `runtime.onStartup` otherwise.
+- Extensions with a toolbar button show it right of the address field, with the extension's icon, title and badge
+  (also per tab). Pressing it opens the extension's popup under the button, a page of the extension in a view of its
+  own, or tells the background page through `action.onClicked`. Private windows show no extension buttons.
+- The extension's pages get the whole API in their own realm before their scripts run: `runtime` with `sendMessage`,
+  `onMessage`, `connect` and ports in both directions, `getURL`, `getManifest`, `openOptionsPage`, `getPlatformInfo`;
+  `storage` (`local`, `sync`, `session`, `onChanged`); `i18n` with German messages and those of the default locale for
+  the rest; `tabs` (`query`, `get`, `getCurrent`, `create`, `update`, `remove`, `reload`, `duplicate`, `sendMessage`,
+  `connect`, `executeScript`, `insertCSS`, `onCreated`, `onUpdated`, `onRemoved`, `onActivated`); `windows`;
+  `scripting.executeScript` and `insertCSS`; `action`/`browserAction` (badge, title, icon, popup); `alarms`;
+  `permissions`; `webNavigation` (`getFrame`, `getAllFrames`, `onCommitted`, `onCompleted`); `management.getSelf`. APIs
+  the browser does not have yet (context menus, commands, notifications, idle, webRequest, privacy and others) answer
+  harmlessly, so extensions that use them keep running.
+- Messages and ports go from content scripts to the extension's pages and back, and from the pages to the content
+  scripts of a tab or one of its frames; a content script that messages while the background page is still starting
+  waits for it. A port closes for the other side when a page goes away, such as a closed popup.
+- Pages of the extension reach the hosts it has permission for without CORS, as in other browsers.
+- Security: the browser checks every call against the frame it comes from: content scripts get only `runtime`,
+  `storage` and `i18n`, and only in frames their extension runs in or injected scripts into; the full API answers only
+  pages of the extension itself, in a process that has only ever hosted that extension. Scripts go into a tab only with
+  permission for its site, or with `activeTab` into the active tab. Tab URLs and titles reach only extensions with the
+  `tabs` permission or permission for the site.
+- A process that has hosted a page of an extension hosts nothing else but that extension's pages, and an extension's
+  pages never go to a process that has hosted another site.
+- Tested with the Firefox packages of Dark Reader (pages turn dark, the popup shows its settings) and Bitwarden (popup,
+  introduction and login up to the master password, which reaches the Bitwarden server). New tests cover the background
+  page, messages and ports, the tabs API, injected scripts, CORS, the content security policy, web accessible files
+  and the toolbar button with badge and popup.
+- Windows: the same code runs there; the extension buttons and the popup are part of the Qt interface.
+
 ### Service workers
 - Navigation preload: `registration.navigationPreload` (`enable()`, `disable()`, `setHeaderValue()`, `getState()`)
   works in pages and in the worker itself. While the worker starts, a page load of its scope goes to the network at the
@@ -88,44 +126,6 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   pattern; `test-webdriver-camera.py` covers permission, frames, ids, revocation and the gesture rule.
 - Not yet: audio of a shared screen, cameras that only libcamera reaches (some new laptop cameras) without a V4L2
   node. Windows is built on the same Qt path but untested.
-
-### Extensions: background page, popup and tabs API
-- An extension's pages and files live at `dumango-extension://<id>/`, an origin of their own that counts as secure, as
-  `chrome-extension://` does in Chrome. Only the browser reads the files: the extension's own pages may load all of
-  them, web pages only those the manifest makes web accessible (in version 3 only for the sites it names). The
-  extension's content security policy applies, by default `script-src 'self' 'wasm-unsafe-eval'; object-src 'self'`.
-- The background page of an enabled extension (`background.page`, `background.scripts`, or `background.service_worker`
-  run in a page) starts with the browser in a hidden page with a process of its own, stops when the extension is
-  disabled or removed, and restarts after an update. It gets `runtime.onInstalled` after the installation and
-  `runtime.onStartup` otherwise.
-- Extensions with a toolbar button show it right of the address field, with the extension's icon, title and badge
-  (also per tab). Pressing it opens the extension's popup under the button, a page of the extension in a view of its
-  own, or tells the background page through `action.onClicked`. Private windows show no extension buttons.
-- The extension's pages get the whole API in their own realm before their scripts run: `runtime` with `sendMessage`,
-  `onMessage`, `connect` and ports in both directions, `getURL`, `getManifest`, `openOptionsPage`, `getPlatformInfo`;
-  `storage` (`local`, `sync`, `session`, `onChanged`); `i18n` with German messages and those of the default locale for
-  the rest; `tabs` (`query`, `get`, `getCurrent`, `create`, `update`, `remove`, `reload`, `duplicate`, `sendMessage`,
-  `connect`, `executeScript`, `insertCSS`, `onCreated`, `onUpdated`, `onRemoved`, `onActivated`); `windows`;
-  `scripting.executeScript` and `insertCSS`; `action`/`browserAction` (badge, title, icon, popup); `alarms`;
-  `permissions`; `webNavigation` (`getFrame`, `getAllFrames`, `onCommitted`, `onCompleted`); `management.getSelf`. APIs
-  the browser does not have yet (context menus, commands, notifications, idle, webRequest, privacy and others) answer
-  harmlessly, so extensions that use them keep running.
-- Messages and ports go from content scripts to the extension's pages and back, and from the pages to the content
-  scripts of a tab or one of its frames; a content script that messages while the background page is still starting
-  waits for it. A port closes for the other side when a page goes away, such as a closed popup.
-- Pages of the extension reach the hosts it has permission for without CORS, as in other browsers.
-- Security: the browser checks every call against the frame it comes from: content scripts get only `runtime`,
-  `storage` and `i18n`, and only in frames their extension runs in or injected scripts into; the full API answers only
-  pages of the extension itself, in a process that has only ever hosted that extension. Scripts go into a tab only with
-  permission for its site, or with `activeTab` into the active tab. Tab URLs and titles reach only extensions with the
-  `tabs` permission or permission for the site.
-- A process that has hosted a page of an extension hosts nothing else but that extension's pages, and an extension's
-  pages never go to a process that has hosted another site.
-- Tested with the Firefox packages of Dark Reader (pages turn dark, the popup shows its settings) and Bitwarden (popup,
-  introduction and login up to the master password, which reaches the Bitwarden server). New tests cover the background
-  page, messages and ports, the tabs API, injected scripts, CORS, the content security policy, web accessible files
-  and the toolbar button with badge and popup.
-- Windows: the same code runs there; the extension buttons and the popup are part of the Qt interface.
 
 ### Update
 - The grey card "Dumango Browser wurde aktualisiert" is gone: also after an update of the system's software management,
