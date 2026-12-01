@@ -42,6 +42,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - When a page asks "Diese Seite verlassen?", the requests it still waits for go to the browser's log.
 
 ### New tab cards
+- Statistics, call and weather are now small, quiet widgets at the bottom left: translucent and compact, with a small
+  title and an icon in the colour of the text, the numbers large and everything else low in contrast and short.
 - Statistics, call and weather have a modern design: each card has a coloured badge with its icon, a clear title and
   its actions in one row, a soft glass look with depth that lifts slightly under the mouse (not with reduced motion),
   and its notes at the foot. The statistics stand in fields of their own, the weather shows its temperature large with

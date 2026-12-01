@@ -323,14 +323,15 @@
                 box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18), 0 0 0 4px rgba(255, 255, 255, 0.45);
             }
 
-            /* NB: Statistics, call and weather are cards of one size side by side at the bottom, one above the other where
-                   the window is too narrow for them. Each has a coloured badge with its icon, its title and its actions
-                   in a row, and what is less important at its foot. */
+            /* NB: Statistics, call and weather are small, quiet widgets of one size side by side at the bottom left, one
+                   above the other where the window is too narrow for them: translucent, with a small title and an icon in
+                   the colour of the text, the numbers large and the rest low in contrast. */
             footer {
                 display: grid;
-                grid-template-columns: repeat(3, minmax(0, 1fr));
+                grid-template-columns: repeat(3, minmax(0, 300px));
+                justify-content: start;
                 align-items: stretch;
-                gap: 18px;
+                gap: 12px;
             }
 
             .card {
@@ -339,55 +340,48 @@
                 min-width: 0;
                 display: flex;
                 flex-direction: column;
-                gap: 12px;
-                padding: 18px 20px;
-                border-radius: 20px;
-                border: 1px solid rgba(255, 255, 255, 0.26);
-                background: linear-gradient(160deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.08));
-                backdrop-filter: blur(18px) saturate(140%);
-                box-shadow:
-                    0 12px 32px rgba(24, 10, 64, 0.2),
-                    inset 0 1px 0 rgba(255, 255, 255, 0.35);
-                transition:
-                    transform 0.2s ease,
-                    box-shadow 0.2s ease;
+                gap: 10px;
+                padding: 14px 16px;
+                border-radius: 14px;
+                border: 1px solid rgba(255, 255, 255, 0.1);
+                background: rgba(12, 10, 28, 0.26);
+                backdrop-filter: blur(16px);
+                transition: background 0.2s ease;
             }
 
             .card:hover {
-                transform: translateY(-2px);
-                box-shadow:
-                    0 18px 40px rgba(24, 10, 64, 0.26),
-                    inset 0 1px 0 rgba(255, 255, 255, 0.4);
+                background: rgba(12, 10, 28, 0.36);
             }
 
             @media (prefers-reduced-motion: reduce) {
-                .card,
-                .card:hover {
+                .card {
                     transition: none;
-                    transform: none;
                 }
             }
 
-            @media (max-width: 1180px) {
+            @media (max-width: 1000px) {
                 footer {
-                    grid-template-columns: minmax(0, 1fr);
+                    grid-template-columns: minmax(0, 360px);
                 }
             }
 
             .card-head {
                 display: flex;
                 align-items: center;
-                gap: 10px;
+                gap: 7px;
                 min-width: 0;
+                height: 20px;
             }
 
             .card-head h2 {
                 flex: 1;
                 min-width: 0;
                 margin: 0;
-                font-size: 15px;
+                font-size: 11px;
                 font-weight: 600;
-                letter-spacing: 0.1px;
+                letter-spacing: 0.9px;
+                text-transform: uppercase;
+                opacity: 0.7;
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
@@ -395,82 +389,67 @@
 
             .badge {
                 flex: none;
-                width: 34px;
-                height: 34px;
                 display: grid;
                 place-items: center;
-                border-radius: 11px;
-                color: #ffffff;
-                box-shadow:
-                    0 4px 12px rgba(0, 0, 0, 0.18),
-                    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+                width: 16px;
+                height: 16px;
+                opacity: 0.7;
             }
 
-            #stats .badge {
-                background: linear-gradient(135deg, #34d399, #0ea5a4);
-            }
-
-            #call .badge {
-                background: linear-gradient(135deg, #fb923c, #ec4899);
-            }
-
-            #weather .badge {
-                background: linear-gradient(135deg, #38bdf8, #6366f1);
+            .badge svg {
+                width: 15px;
+                height: 15px;
             }
 
             .card .foot {
                 margin-top: auto;
-                font-size: 11px;
+                font-size: 10.5px;
                 line-height: 1.4;
-                opacity: 0.72;
+                opacity: 0.55;
             }
 
-            /* NB: Each value takes a third of the card, its label wrapping where the card is narrow. */
             #stats .values {
                 display: grid;
                 grid-template-columns: repeat(3, minmax(0, 1fr));
-                gap: 8px;
+                gap: 10px;
             }
 
             #stats .values > div {
                 min-width: 0;
-                padding: 10px 12px;
-                border-radius: 14px;
-                background: rgba(255, 255, 255, 0.12);
-                border: 1px solid rgba(255, 255, 255, 0.14);
             }
 
             #stats .value {
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
-                font-size: 24px;
-                font-weight: 650;
+                font-size: 21px;
+                font-weight: 600;
                 font-variant-numeric: tabular-nums;
                 line-height: 1.15;
             }
 
             #stats .value.highlight {
-                color: #ffd36e;
+                color: #ffcf6b;
             }
 
             #stats .label {
-                margin-top: 3px;
-                font-size: 11.5px;
+                margin-top: 2px;
+                font-size: 10.5px;
                 line-height: 1.3;
-                opacity: 0.85;
+                opacity: 0.6;
                 overflow-wrap: anywhere;
             }
 
             #call p {
                 margin: 0;
-                line-height: 1.45;
-                opacity: 0.92;
+                font-size: 12px;
+                line-height: 1.4;
+                opacity: 0.7;
             }
 
             .call-row {
                 display: flex;
-                gap: 8px;
+                gap: 6px;
                 min-width: 0;
             }
 
@@ -479,13 +458,14 @@
                 flex: 1;
                 min-width: 0;
                 width: 100%;
-                height: 38px;
-                padding: 0 12px;
-                border: 1px solid rgba(255, 255, 255, 0.32);
-                border-radius: 12px;
-                background: rgba(255, 255, 255, 0.14);
+                height: 30px;
+                padding: 0 10px;
+                border: 1px solid rgba(255, 255, 255, 0.14);
+                border-radius: 8px;
+                background: rgba(255, 255, 255, 0.07);
                 color: inherit;
                 font: inherit;
+                font-size: 12px;
                 outline: none;
                 transition:
                     border-color 0.15s ease,
@@ -493,48 +473,47 @@
             }
 
             #call input:focus {
-                border-color: rgba(255, 255, 255, 0.7);
-                background: rgba(255, 255, 255, 0.2);
+                border-color: rgba(255, 255, 255, 0.45);
+                background: rgba(255, 255, 255, 0.12);
             }
 
             #call input::placeholder {
-                color: rgba(255, 255, 255, 0.72);
+                color: rgba(255, 255, 255, 0.5);
             }
 
             #call-start {
                 flex: none;
                 display: inline-flex;
                 align-items: center;
-                gap: 7px;
+                gap: 6px;
                 box-sizing: border-box;
-                height: 38px;
-                padding: 0 16px;
+                height: 30px;
+                padding: 0 12px;
                 border: 0;
-                border-radius: 12px;
-                background: #ffffff;
+                border-radius: 8px;
+                background: rgba(255, 255, 255, 0.9);
                 color: #1d1d29;
                 font: inherit;
+                font-size: 12px;
                 font-weight: 600;
                 cursor: pointer;
-                box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
-                transition:
-                    background 0.15s ease,
-                    transform 0.15s ease;
+                transition: background 0.15s ease;
+            }
+
+            #call-start svg {
+                width: 13px;
+                height: 13px;
             }
 
             #call-start:hover,
             #call-start:focus-visible {
-                background: #ffd36e;
-            }
-
-            #call-start:active {
-                transform: scale(0.97);
+                background: #ffffff;
             }
 
             #call-invite {
                 display: flex;
                 flex-direction: column;
-                gap: 8px;
+                gap: 6px;
             }
 
             #call > input,
@@ -554,13 +533,13 @@
 
             #call-invite .actions button,
             #call-invite .actions a {
-                padding: 6px 12px;
-                border: 1px solid rgba(255, 255, 255, 0.4);
+                padding: 4px 10px;
+                border: 1px solid rgba(255, 255, 255, 0.18);
                 border-radius: 999px;
-                background: rgba(255, 255, 255, 0.08);
+                background: rgba(255, 255, 255, 0.06);
                 color: inherit;
                 font: inherit;
-                font-size: 12px;
+                font-size: 11px;
                 text-decoration: none;
                 cursor: pointer;
             }
@@ -580,43 +559,39 @@
             #weather .row {
                 display: flex;
                 align-items: center;
-                justify-content: space-between;
-                gap: 12px;
+                gap: 10px;
             }
 
             #weather-icon {
-                width: 60px;
-                height: 60px;
+                width: 38px;
+                height: 38px;
                 flex: none;
-                filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.2));
+                order: -1;
             }
 
             #weather-temperature {
-                font-size: 40px;
-                font-weight: 300;
+                font-size: 24px;
+                font-weight: 400;
                 line-height: 1;
-                letter-spacing: -0.5px;
                 font-variant-numeric: tabular-nums;
             }
 
             #weather-description {
-                margin-top: 4px;
-                opacity: 0.9;
+                margin-top: 2px;
+                font-size: 11.5px;
+                opacity: 0.7;
             }
 
             #weather .details {
                 display: flex;
                 flex-wrap: wrap;
-                gap: 6px;
-                font-size: 12px;
+                gap: 2px 10px;
+                font-size: 11px;
+                opacity: 0.6;
                 font-variant-numeric: tabular-nums;
             }
 
             #weather .details span {
-                padding: 4px 10px;
-                border-radius: 999px;
-                background: rgba(255, 255, 255, 0.14);
-                border: 1px solid rgba(255, 255, 255, 0.16);
                 white-space: nowrap;
             }
 
@@ -626,16 +601,16 @@
             }
 
             .icon-button {
-                width: 30px;
-                height: 30px;
+                width: 24px;
+                height: 24px;
                 display: grid;
                 place-items: center;
                 padding: 0;
                 border: 0;
-                border-radius: 9px;
+                border-radius: 6px;
                 background: none;
                 color: #ffffff;
-                opacity: 0.85;
+                opacity: 0.6;
                 cursor: pointer;
             }
 
@@ -773,7 +748,7 @@
                     <div><div id="stat-bandwidth" class="value">0</div><div class="label">Bandbreite gespart</div></div>
                     <div><div id="stat-time" class="value">0</div><div class="label">Zeit gespart</div></div>
                 </div>
-                <div class="foot">Bandbreite und Zeit sind geschätzt: etwa 25 kB und 50 ms je blockierter Anfrage.</div>
+                <div class="foot">Geschätzt: 25 kB und 50 ms je blockierter Anfrage</div>
             </section>
             <section id="call" class="card" aria-labelledby="call-title">
                 <div class="card-head">
@@ -784,10 +759,10 @@
                     </span>
                     <h2 id="call-title">Anruf</h2>
                 </div>
-                <p>Sprachanruf mit Chat über Jitsi Meet, ohne Konto.</p>
-                <input id="call-room" type="text" maxlength="200" placeholder="Raumname oder Link (optional)" aria-label="Raumname oder Einladungslink" autocomplete="off" spellcheck="false" />
+                <p>Sprachanruf über Jitsi Meet, ohne Konto.</p>
+                <input id="call-room" type="text" maxlength="200" placeholder="Raumname oder Link" aria-label="Raumname oder Einladungslink" autocomplete="off" spellcheck="false" />
                 <div class="call-row">
-                    <input id="call-password" type="password" maxlength="64" placeholder="Raumpasswort (optional)" aria-label="Raumpasswort" autocomplete="off" spellcheck="false" />
+                    <input id="call-password" type="password" maxlength="64" placeholder="Passwort (optional)" aria-label="Raumpasswort" autocomplete="off" spellcheck="false" />
                     <button id="call-start" type="button">
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2" />
@@ -803,7 +778,7 @@
                         <a id="call-mail" href="#">Per E-Mail einladen</a>
                     </div>
                 </div>
-                <div class="foot" id="call-hint">Ohne Namen bekommt der Raum einen zufälligen Namen. Ein Passwort setzt der Browser, sobald du dich im Anruf als Gastgeber anmeldest.</div>
+                <div class="foot" id="call-hint">Ohne Namen gibt es einen zufälligen Raum</div>
             </section>
             <section id="weather" class="card" aria-label="Wetter">
                 <div class="card-head">
