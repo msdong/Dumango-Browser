@@ -235,6 +235,8 @@ public:
     virtual void request_rendering_update_for_video_frame_callbacks() { }
 
     virtual void update_representation() { }
+    // A video element shows the frames of the first video track of the MediaStream it plays, if it has one.
+    virtual void set_media_stream_video_track(GC::Ptr<MediaCapture::MediaStreamTrack>) { }
 
 protected:
     HTMLMediaElement(DOM::Document&, DOM::QualifiedName);

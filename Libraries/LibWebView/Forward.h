@@ -51,6 +51,7 @@ class HistoryStore;
 class HSTSStore;
 class ImageDecoderControlClient;
 class ImageDecoderManager;
+class CameraProvider;
 class MicrophoneAuthorizer;
 class NavigationLoader;
 class OutOfProcessWebView;

@@ -256,6 +256,12 @@ static void queue_video_paint_facts(HTML::HTMLVideoElement const& element)
     switch (representation) {
     case HTML::HTMLVideoElement::Representation::FirstVideoFrame:
     case HTML::HTMLVideoElement::Representation::VideoFrame: {
+        // AD-HOC: A camera or screen frame is a decoded image of its own, painted the way a poster frame is.
+        if (auto const& stream_frame = video_element.media_stream_frame(); stream_frame.has_value()) {
+            facts.representation = Layout::RustFFI::FfiVideoRepresentation::PosterFrame;
+            facts.poster_frame = &stream_frame.value();
+            break;
+        }
         facts.representation = Layout::RustFFI::FfiVideoRepresentation::VideoFrame;
         auto sink_handle = video_element.video_sink_handle();
         if (sink_handle.has_value() && video_element.natural_media_size().has_value()) {

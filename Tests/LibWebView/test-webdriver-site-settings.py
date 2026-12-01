@@ -53,7 +53,7 @@ def run_test(webdriver_binary):
             call("POST", "url", {"url": "about:settings?site=https%3A%2F%2Fwww.example.com#site"})
             wait_for("return document.querySelector('#site-settings-host').textContent === 'www.example.com';", "the site's settings")
             options = script("return [...document.querySelectorAll('#site-settings-permissions select')].map(select => select.value);")
-            assert options == ["default"] * 9, options
+            assert options == ["default"] * 10, options
 
 
             # The microphone is blocked for the site, which the settings keep with the profile.

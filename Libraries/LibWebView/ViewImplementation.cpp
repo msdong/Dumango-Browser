@@ -3891,16 +3891,46 @@ void ViewImplementation::update_microphone_capture()
     m_tab_indicators.set_active(TabIndicator::UsingMicrophone, capturing, MonotonicTime::now());
 }
 
+void ViewImplementation::update_camera_capture()
+{
+    if (m_owner_view_id.has_value()) {
+        if (auto owner = find_view_by_id(*m_owner_view_id); owner.has_value())
+            owner->update_camera_capture();
+        return;
+    }
+
+    auto filming = false;
+    auto sharing_screen = false;
+    auto check_pages_of = [&](ViewImplementation const& view) {
+        view.traversable().for_each_hosting_page([&](WebContentPage& page) {
+            filming |= page.is_filming();
+            sharing_screen |= page.is_sharing_screen();
+        });
+    };
+
+    check_pages_of(*this);
+    for_each_view([&](ViewImplementation& view) {
+        if (view.m_owner_view_id == m_view_id && view.has_traversable())
+            check_pages_of(view);
+        return IterationDecision::Continue;
+    });
+    auto now = MonotonicTime::now();
+    m_tab_indicators.set_active(TabIndicator::UsingCamera, filming, now);
+    m_tab_indicators.set_active(TabIndicator::SharingScreen, sharing_screen, now);
+}
+
 void ViewImplementation::did_release_page(Badge<CanonicalTraversable>)
 {
     update_audibility();
     update_microphone_capture();
+    update_camera_capture();
 }
 
 void ViewImplementation::reset_page_media_state()
 {
     update_audibility();
     update_microphone_capture();
+    update_camera_capture();
 
     if (m_screen_wake_lock_state != Web::ScreenWakeLockState::Released) {
         m_screen_wake_lock_state = Web::ScreenWakeLockState::Released;
@@ -5598,7 +5628,7 @@ Vector<SitePermissionRow> ViewImplementation::site_permission_rows() const
     auto const& manager = *session().permission_manager;
 
     Vector<SitePermissionRow> rows;
-    for (auto name : { Web::Permissions::PermissionName::Geolocation, Web::Permissions::PermissionName::Microphone, Web::Permissions::PermissionName::Notifications }) {
+    for (auto name : Web::Permissions::PERMISSION_NAMES) {
         auto decision = manager.decision(name, origin);
         rows.append({
             .name = name,

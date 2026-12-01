@@ -15,6 +15,7 @@
 #include <LibWebView/ExternalURLHandler.h>
 #include <LibWebView/GamepadSource.h>
 #include <LibWebView/MediaSessionCoordinator.h>
+#include <LibWebView/CameraProvider.h>
 #include <LibWebView/MicrophoneAuthorizer.h>
 #include <LibWebView/NotificationBackend.h>
 #include <LibWebView/PictureInPictureWindow.h>
@@ -124,6 +125,31 @@ private:
 
     WebView::MicrophoneAuthorization m_authorization;
     Vector<Function<void(WebView::MicrophoneAuthorization)>> m_pending_requests;
+};
+
+// The UI opens cameras and screens with its toolkit's media backend, and sends each frame to the Hub in shared memory.
+class CameraProviderInUI final : public WebView::CameraProvider {
+public:
+    CameraProviderInUI();
+    virtual ~CameraProviderInUI() override;
+
+    static CameraProviderInUI* the();
+
+    void did_list_devices(u64 request_id, Vector<WebView::CameraDevice>);
+    void did_start(CaptureId, ErrorOr<WebView::VideoCaptureStarted>);
+    void did_receive_frame(CaptureId, WebView::VideoCaptureFrame);
+    void did_end(CaptureId);
+
+private:
+    virtual bool is_available() const override { return true; }
+    virtual void list_devices(Function<void(Vector<WebView::CameraDevice>)> on_complete) override;
+    virtual CaptureId start_capture(WebView::VideoCaptureSettings, Callbacks) override;
+    virtual void stop_capture(CaptureId) override;
+
+    HashMap<u64, Function<void(Vector<WebView::CameraDevice>)>> m_device_requests;
+    HashMap<CaptureId, Callbacks> m_captures;
+    u64 m_next_request_id { 1 };
+    CaptureId m_next_capture_id { 1 };
 };
 
 class DefaultBrowserInUI final : public WebView::DefaultBrowser {

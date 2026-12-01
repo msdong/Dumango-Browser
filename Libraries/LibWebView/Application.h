@@ -211,6 +211,7 @@ public:
     Translator* translator() { return m_translator.ptr(); }
     void set_translator(OwnPtr<Translator>);
     MicrophoneAuthorizer& microphone_authorizer();
+    CameraProvider& camera_provider();
     DefaultBrowser& default_browser();
     static FontService& font_service() { return *the().m_font_service; }
     static FontServiceHost& font_service_host() { return *the().m_font_service_host; }
@@ -602,6 +603,7 @@ protected:
     virtual void create_platform_actions() { }
     virtual Core::EventLoop& create_platform_event_loop();
     virtual NonnullOwnPtr<MicrophoneAuthorizer> create_microphone_authorizer();
+    virtual NonnullOwnPtr<CameraProvider> create_camera_provider();
     virtual NonnullOwnPtr<DefaultBrowser> create_default_browser();
 
     virtual bool should_coordinate_browser_process() const { return true; }
@@ -963,6 +965,7 @@ private:
     OwnPtr<SpellChecker> m_spell_checker;
     OwnPtr<Translator> m_translator;
     OwnPtr<MicrophoneAuthorizer> m_microphone_authorizer;
+    OwnPtr<CameraProvider> m_camera_provider;
     OwnPtr<DefaultBrowser> m_default_browser;
     OwnPtr<Core::TimeZoneWatcher> m_time_zone_watcher;
 

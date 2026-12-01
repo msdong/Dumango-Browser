@@ -2869,9 +2869,21 @@ void TabBar::update_microphone_indicators()
     if (m_tab_widget && m_tab_widget->tab_updates_deferred())
         return;
 
+    // A tab that films shows the camera in the microphone's place, as the camera says more about what the page takes.
     HashTable<Tab const*> capturing_tabs;
+    HashTable<Tab const*> filming_tabs;
+    HashTable<Tab const*> screen_sharing_tabs;
     for (int index = 0; index < count(); ++index) {
-        if (auto* tab = m_tab_widget ? m_tab_widget->tab(index) : nullptr; tab && tab->is_loaded() && tab->view().tab_indicator_visible(WebView::TabIndicator::UsingMicrophone))
+        auto* tab = m_tab_widget ? m_tab_widget->tab(index) : nullptr;
+        if (!tab || !tab->is_loaded())
+            continue;
+        auto filming = tab->view().tab_indicator_visible(WebView::TabIndicator::UsingCamera);
+        auto sharing_screen = tab->view().tab_indicator_visible(WebView::TabIndicator::SharingScreen);
+        if (filming)
+            filming_tabs.set(tab);
+        if (sharing_screen)
+            screen_sharing_tabs.set(tab);
+        if (filming || sharing_screen || tab->view().tab_indicator_visible(WebView::TabIndicator::UsingMicrophone))
             capturing_tabs.set(tab);
     }
 
@@ -2890,6 +2902,12 @@ void TabBar::update_microphone_indicators()
             m_microphone_indicators.set(tab, new TabMicrophoneIndicator(this));
             indicators_changed = true;
         }
+        auto glyph = TabMicrophoneIndicator::Glyph::Microphone;
+        if (screen_sharing_tabs.contains(tab))
+            glyph = TabMicrophoneIndicator::Glyph::ScreenShare;
+        else if (filming_tabs.contains(tab))
+            glyph = TabMicrophoneIndicator::Glyph::Camera;
+        m_microphone_indicators.get(tab).value()->set_glyph(glyph);
     }
 
     // NB: A horizontal tab with a microphone has a larger minimum width (see tabSizeHint()).
@@ -6379,6 +6397,28 @@ TabMicrophoneIndicator::TabMicrophoneIndicator(QWidget* parent)
     hide();
 }
 
+void TabMicrophoneIndicator::set_glyph(Glyph glyph)
+{
+    if (m_glyph == glyph)
+        return;
+    m_glyph = glyph;
+    QString text;
+    switch (glyph) {
+    case Glyph::Microphone:
+        text = QStringLiteral("Mikrofon wird verwendet");
+        break;
+    case Glyph::Camera:
+        text = QStringLiteral("Kamera wird verwendet");
+        break;
+    case Glyph::ScreenShare:
+        text = QStringLiteral("Bildschirm wird geteilt");
+        break;
+    }
+    setToolTip(text);
+    setAccessibleName(text);
+    update();
+}
+
 // The microphone has no button around it, so it is only as wide as its glyph beside the speaker, except as a badge.
 void TabMicrophoneIndicator::set_placement(TabBarButton::Placement placement)
 {
@@ -6418,7 +6458,12 @@ void TabMicrophoneIndicator::paintEvent(QPaintEvent*)
     auto const& chrome = Theme::chrome(*this);
     auto takes_icon_color = m_placement != TabBarButton::Placement::Tab && ChromeStyle::window_activity(*this) == ChromeStyle::WindowActivity::Active;
     QRect glyph_rect { (width() - glyph_size) / 2, (height() - glyph_size) / 2, glyph_size, glyph_size };
-    create_chrome_icon(ChromeIcon::Microphone, takes_icon_color ? chrome.icon : chrome.muted).paint(&painter, glyph_rect);
+    auto icon = ChromeIcon::Microphone;
+    if (m_glyph == Glyph::Camera)
+        icon = ChromeIcon::Camera;
+    else if (m_glyph == Glyph::ScreenShare)
+        icon = ChromeIcon::ScreenShare;
+    create_chrome_icon(icon, takes_icon_color ? chrome.icon : chrome.muted).paint(&painter, glyph_rect);
 }
 
 }

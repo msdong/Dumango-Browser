@@ -25,6 +25,7 @@
 #include <LibWeb/Bindings/MediaStreamTrack.h>
 #include <LibWeb/DOM/EventTarget.h>
 #include <LibWeb/Forward.h>
+#include <LibWeb/MediaCapture/VideoCaptureSession.h>
 #include <LibWeb/WebIDL/Promise.h>
 #include <LibWebCommon/WebIDL/Types.h>
 
@@ -143,10 +144,29 @@ public:
 
     void deliver_audio_frames(float const* samples, size_t frame_count, u8 channel_count, u32 sample_rate);
 
+    // A camera or screen track shows the frames of the capture it shares with its clones.
+    void set_video_capture_session(Badge<MediaDevices>, NonnullRefPtr<VideoCaptureSession>);
+    RefPtr<VideoCaptureSession> video_capture_session() const { return m_video_capture_session; }
+    // The frame to show now: none for a track that ended, or one that is disabled (which shows black).
+    Optional<Gfx::DecodedImageFrame> current_video_frame() const;
+    Optional<Gfx::IntSize> video_frame_size() const;
+
+    // Whoever shows the track, such as a video element, hears of each new frame.
+    using VideoFrameObserver = GC::Ref<GC::Function<void()>>;
+    void add_video_frame_observer(VideoFrameObserver);
+    void remove_video_frame_observer(VideoFrameObserver);
+
+    void video_frame_arrived(Badge<VideoCaptureSession>);
+    void video_source_ended(Badge<VideoCaptureSession>);
+
 private:
     explicit MediaStreamTrack();
 
     virtual void finalize() override;
+    virtual void visit_edges(Cell::Visitor&) override;
+
+    void notify_video_frame_observers();
+    void stop_video_capture();
 
     void apply_constraints_impl(Optional<MediaTrackConstraints> constraints);
 
@@ -173,6 +193,9 @@ private:
     RefPtr<Audio::RecordStream> m_audio_capture_stream;
     bool m_audio_capture_start_pending { false };
     u64 m_audio_capture_request_id { 0 };
+
+    RefPtr<VideoCaptureSession> m_video_capture_session;
+    Vector<VideoFrameObserver> m_video_frame_observers;
 };
 
 }

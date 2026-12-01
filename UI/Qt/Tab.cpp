@@ -725,6 +725,14 @@ void Tab::initialize(Optional<u64> hub_view_id)
             m_location_edit->set_microphone_in_use(visible);
             emit microphone_in_use_changed();
             break;
+        case WebView::TabIndicator::UsingCamera:
+            m_location_edit->set_camera_in_use(visible);
+            emit microphone_in_use_changed();
+            break;
+        case WebView::TabIndicator::SharingScreen:
+            m_location_edit->set_screen_shared(visible);
+            emit microphone_in_use_changed();
+            break;
         }
     };
 

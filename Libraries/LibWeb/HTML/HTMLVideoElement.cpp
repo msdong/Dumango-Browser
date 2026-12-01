@@ -27,6 +27,7 @@
 #include <LibWeb/HTML/AudioTrackList.h>
 #include <LibWeb/HTML/EventNames.h>
 #include <LibWeb/HTML/HTMLVideoElement.h>
+#include <LibWeb/MediaCapture/MediaStreamTrack.h>
 #include <LibWeb/HTML/Scripting/Environments.h>
 #include <LibWeb/HTML/Scripting/ExceptionReporter.h>
 #include <LibWeb/HTML/Scripting/TemporaryExecutionContext.h>
@@ -70,6 +71,8 @@ void HTMLVideoElement::visit_edges(Cell::Visitor& visitor)
     visitor.visit(m_picture_in_picture_window);
     visitor.visit(m_pending_picture_in_picture_promises);
     visitor.visit(m_visual_source);
+    visitor.visit(m_media_stream_video_track);
+    visitor.visit(m_media_stream_video_frame_observer);
     for (auto const& entry : m_list_of_video_frame_request_callbacks)
         visitor.visit(entry.callback);
     for (auto const& entry : m_running_video_frame_request_callbacks)
@@ -181,6 +184,44 @@ void HTMLVideoElement::set_intrinsic_video_dimensions(Optional<Gfx::Size<u32>> d
 }
 
 // https://html.spec.whatwg.org/multipage/media.html#dom-video-videowidth
+void HTMLVideoElement::set_media_stream_video_track(GC::Ptr<MediaCapture::MediaStreamTrack> track)
+{
+    if (m_media_stream_video_track == track)
+        return;
+    if (m_media_stream_video_track && m_media_stream_video_frame_observer)
+        m_media_stream_video_track->remove_video_frame_observer(*m_media_stream_video_frame_observer);
+    m_media_stream_video_track = track;
+    m_media_stream_video_frame_observer = nullptr;
+    m_media_stream_frame.clear();
+
+    if (track) {
+        m_media_stream_video_frame_observer = GC::create_function(GC::Heap::the(), GC::captures(GC::Weak<HTMLVideoElement>(*this)), [](auto& weak_self) {
+            if (auto self = weak_self.ptr())
+                self->media_stream_video_frame_changed();
+        });
+        track->add_video_frame_observer(*m_media_stream_video_frame_observer);
+        if (auto size = track->video_frame_size(); size.has_value())
+            set_intrinsic_video_dimensions(size->to_type<u32>());
+    } else {
+        set_intrinsic_video_dimensions({});
+    }
+    media_stream_video_frame_changed();
+}
+
+void HTMLVideoElement::media_stream_video_frame_changed()
+{
+    if (!m_media_stream_video_track) {
+        update_representation();
+        Painting::push_video_paint_facts(*this);
+        return;
+    }
+    m_media_stream_frame = m_media_stream_video_track->current_video_frame();
+    if (m_media_stream_frame.has_value())
+        set_intrinsic_video_dimensions(m_media_stream_frame->size().to_type<u32>());
+    update_representation();
+    Painting::push_video_paint_facts(*this);
+}
+
 u32 HTMLVideoElement::video_width() const
 {
     // The videoWidth IDL attribute must return the intrinsic width of the video in CSS pixels. The videoHeight IDL
@@ -391,6 +432,13 @@ HTMLVideoElement::Representation HTMLVideoElement::current_representation() cons
     // -> When no video data is available (the element's readyState attribute is either HAVE_NOTHING, or HAVE_METADATA
     //    but no video data has yet been obtained at all, or the element's readyState attribute is any subsequent value
     //    but the media resource does not have a video channel)
+    // AD-HOC: A MediaStream's video track has no VideoTrack, and its frames come from the capture, not from playback.
+    if (m_media_stream_video_track) {
+        if (m_media_stream_frame.has_value())
+            return Representation::VideoFrame;
+        return poster_frame().has_value() ? Representation::PosterFrame : Representation::TransparentBlack;
+    }
+
     if (ready_state() == ReadyState::HaveNothing || video_tracks()->length() == 0) {
         // The video element represents its poster frame, if any, or else transparent black with no intrinsic dimensions.
         return poster_frame().has_value() ? Representation::PosterFrame : Representation::TransparentBlack;

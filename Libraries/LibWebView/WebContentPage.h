@@ -122,6 +122,13 @@ public:
     void set_audibility(Audio::Audibility);
     // Whether the AudioServer holds a capture stream for the page.
     bool is_capturing_audio() const { return m_capturing_audio; }
+    bool is_capturing_video() const { return !m_video_captures.is_empty(); }
+    bool is_filming() const;
+    bool is_sharing_screen() const;
+    // Ends the captures of documents that lost the permission they were started with, and every capture once the page
+    // closes.
+    void stop_video_captures_without_permission();
+    void stop_all_video_captures();
     void set_capturing_audio(bool);
 
     // The channel to the WebUI this page shows, if it shows one. Each page has its own, so two WebUI pages in one
@@ -333,6 +340,9 @@ private:
     virtual void did_cancel_geolocation_position_request(u64 request_id) override;
     virtual void did_start_geolocation_position_watch(u64 request_id, Web::HTML::CrossProcessId document_id) override;
     virtual void did_stop_geolocation_position_watch(u64 request_id) override;
+    virtual void did_request_video_capture_devices(u64 request_id, Web::HTML::CrossProcessId document_id) override;
+    virtual void did_request_video_capture_start(u64 capture_id, Web::HTML::CrossProcessId document_id, u8 source, ByteString device_id, u32 ideal_width, u32 ideal_height, u32 ideal_frame_rate) override;
+    virtual void did_request_video_capture_stop(u64 capture_id) override;
     virtual void did_request_permission(u64 request_id, Web::HTML::CrossProcessId document_id, Utf16String name) override;
     virtual void did_request_show_notification(u64 notification_id, Web::HTML::CrossProcessId document_id, Web::NotificationsAPI::NotificationData data, Optional<Gfx::ShareableBitmap> icon) override;
     virtual void did_request_close_notification(u64 notification_id) override;
@@ -499,6 +509,18 @@ private:
     RefPtr<WebUI> m_web_ui;
     Audio::Audibility m_audibility { Audio::Audibility::Inaudible };
     bool m_capturing_audio { false };
+
+    struct VideoCapture {
+        u64 provider_capture_id { 0 };
+        Web::HTML::CrossProcessId document_id;
+        u8 source { 0 };
+    };
+    // The renderer's capture ids, which it picks, with the provider's capture behind each.
+    HashMap<u64, VideoCapture> m_video_captures;
+    // The ids the page's sites know cameras by, with the system's id of each.
+    HashMap<ByteString, ByteString> m_camera_ids_for_site;
+    void video_captures_changed();
+    bool document_may_capture_video(Web::HTML::CrossProcessId, u8 source) const;
     Optional<PresentedBackingStores> m_presented_backing_stores;
     bool m_needs_beforeunload_check { true };
     bool m_had_user_edits { false };

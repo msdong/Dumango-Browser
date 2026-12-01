@@ -3760,6 +3760,30 @@ void ConnectionFromClient::geolocation_position_response(Web::PageId page_id, u6
         page->geolocation_position_response(request_id, position, error_code);
 }
 
+void ConnectionFromClient::video_capture_devices_response(Web::PageId page_id, u64 request_id, Vector<ByteString> device_ids, Vector<ByteString> labels)
+{
+    if (auto page = this->page(page_id); page.has_value())
+        page->page().video_capture_devices_response(request_id, device_ids, labels);
+}
+
+void ConnectionFromClient::video_capture_started(Web::PageId page_id, u64 capture_id, bool succeeded, ByteString device_id, ByteString label, u32 width, u32 height)
+{
+    if (auto page = this->page(page_id); page.has_value())
+        page->page().video_capture_started(capture_id, succeeded, move(device_id), move(label), width, height);
+}
+
+void ConnectionFromClient::video_capture_frame(Web::PageId page_id, u64 capture_id, Core::AnonymousBuffer pixels, u32 width, u32 height, u32 pitch)
+{
+    if (auto page = this->page(page_id); page.has_value())
+        page->page().video_capture_frame(capture_id, move(pixels), width, height, pitch);
+}
+
+void ConnectionFromClient::video_capture_ended(Web::PageId page_id, u64 capture_id)
+{
+    if (auto page = this->page(page_id); page.has_value())
+        page->page().video_capture_ended(capture_id);
+}
+
 void ConnectionFromClient::permission_request_completed(Web::PageId page_id, u64 request_id, Web::Permissions::EffectiveState state)
 {
     if (auto page = this->page(page_id); page.has_value())

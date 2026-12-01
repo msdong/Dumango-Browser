@@ -254,6 +254,8 @@ struct Hub::ViewState {
     bool plays_audio_indicator_visible;
     bool uses_location_indicator_visible;
     bool uses_microphone_indicator_visible;
+    bool uses_camera_indicator_visible;
+    bool shares_screen_indicator_visible;
     Gfx::Color page_background_color;
     Optional<URL::Origin> permission_origin;
     Vector<WebView::SitePermissionRow> site_permission_rows;
@@ -291,6 +293,9 @@ endpoint HubClient
     translator_translate(u64 request_id, u64 session_id, Web::TranslationUnit unit) =|
     translator_open_language_download_settings() =|
     microphone_request_authorization() =|
+    video_capture_list_devices(u64 request_id) =|
+    video_capture_start(u64 capture_id, u8 source, ByteString device_id, ByteString site, u32 ideal_width, u32 ideal_height, u32 ideal_frame_rate) =|
+    video_capture_stop(u64 capture_id) =|
     default_browser_make_default() =|
     gamepad_start(bool ignore_system_gamepads) =|
     gamepad_set_polling(bool polling) =|

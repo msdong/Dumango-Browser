@@ -18,6 +18,7 @@ const PERMISSIONS = {
     geolocation: "Standort",
     microphone: "Mikrofon",
     notifications: "Benachrichtigungen",
+    camera: "Kamera",
 };
 const DECISIONS = { ask: "Fragen", allow: "Erlauben", block: "Blockieren" };
 const AUTOPLAY = {

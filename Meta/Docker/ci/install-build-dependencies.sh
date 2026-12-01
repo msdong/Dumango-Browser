@@ -51,7 +51,7 @@ case "${ID}" in
         export DEBIAN_FRONTEND=noninteractive
         apt-get update -o APT::Update::Error-Mode=any
 
-        qt_dependencies=(qt6-base-dev qt6-positioning-dev qt6-tools-dev-tools)
+        qt_dependencies=(qt6-base-dev qt6-multimedia-dev qt6-positioning-dev qt6-tools-dev-tools)
         if dpkg --compare-versions "${VERSION_ID}" lt 26; then
             # Ubuntu 26.04 is the first release with Qt 6.10 or newer.
             qt_dependencies=(
@@ -172,6 +172,7 @@ case "${ID}" in
             pulseaudio-libs-devel \
             python3 \
             qt6-qtbase-devel \
+            qt6-qtmultimedia-devel \
             qt6-qtpositioning-devel \
             qt6-qttools-devel \
             qt6-qtwayland-devel \

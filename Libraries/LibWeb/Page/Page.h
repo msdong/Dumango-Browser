@@ -52,6 +52,7 @@
 #include <LibWeb/Geolocation/Geolocation.h>
 #include <LibWeb/Geolocation/GeolocationCoordinates.h>
 #include <LibWeb/HTML/DedicatedWorkerThreadLink.h>
+#include <LibWeb/MediaCapture/VideoCaptureSession.h>
 #include <LibWeb/HTML/Focus.h>
 #include <LibWeb/HTML/NavigationSourceSnapshot.h>
 #include <LibWeb/HTML/PreparedNavigationDescriptor.h>
@@ -470,6 +471,16 @@ public:
     void start_next_geolocation_position_request();
     void receive_geolocation_position(u64 request_id, GeolocationPositionResult);
 
+    // Cameras and screens are opened by the browser for the page; the page only sees the frames.
+    using VideoCaptureDevicesCallback = GC::Ref<GC::Function<void(Vector<ByteString> const& device_ids, Vector<ByteString> const& labels)>>;
+    void request_video_capture_devices(HTML::CrossProcessId requesting_document_id, VideoCaptureDevicesCallback);
+    void video_capture_devices_response(u64 request_id, Vector<ByteString> const& device_ids, Vector<ByteString> const& labels);
+    u64 start_video_capture(HTML::CrossProcessId requesting_document_id, MediaCapture::VideoCaptureSourceKind, ByteString const& device_id, u32 ideal_width, u32 ideal_height, u32 ideal_frame_rate, MediaCapture::VideoCaptureSession&);
+    void stop_video_capture(u64 capture_id);
+    void video_capture_started(u64 capture_id, bool succeeded, ByteString device_id, ByteString label, u32 width, u32 height);
+    void video_capture_frame(u64 capture_id, Core::AnonymousBuffer pixels, u32 width, u32 height, u32 pitch);
+    void video_capture_ended(u64 capture_id);
+
     // The browser-process bridge for the Permissions spec's "ask the user for express permission" step.
     using PermissionPromptCallback = GC::Ref<GC::Function<void(Web::Permissions::EffectiveState)>>;
     void request_permission(HTML::CrossProcessId requesting_document_id, Utf16String const& name, PermissionPromptCallback);
@@ -791,6 +802,10 @@ private:
         HTML::CrossProcessId requesting_document_id;
     };
     HashMap<u64, PendingGeolocationRequest> m_pending_geolocation_requests;
+    HashMap<u64, VideoCaptureDevicesCallback> m_pending_video_capture_device_requests;
+    u64 m_next_video_capture_device_request_id { 1 };
+    HashMap<u64, NonnullRefPtr<MediaCapture::VideoCaptureSession>> m_video_capture_sessions;
+    u64 m_next_video_capture_id { 1 };
     HashMap<u64, WebAuthnCeremonyCallback> m_pending_webauthn_ceremonies;
     GC::Weak<HTML::HTMLInputElement> m_focused_login_field;
     GC::Weak<HTML::HTMLInputElement> m_focused_address_field;
@@ -1141,6 +1156,9 @@ public:
     virtual void page_did_request_file_picker([[maybe_unused]] HTML::FileFilter const& accepted_file_types, Web::HTML::AllowMultipleFiles) { }
     virtual void page_did_request_select_dropdown([[maybe_unused]] HTML::CrossProcessId local_root_id, [[maybe_unused]] Web::CSSPixelPoint content_position, [[maybe_unused]] Web::CSSPixels minimum_width, [[maybe_unused]] Vector<Web::HTML::SelectItem> items) { }
     virtual void page_did_request_geolocation_position([[maybe_unused]] u64 request_id, [[maybe_unused]] HTML::CrossProcessId requesting_document_id) { }
+    virtual void page_did_request_video_capture_devices([[maybe_unused]] u64 request_id, [[maybe_unused]] HTML::CrossProcessId requesting_document_id) { }
+    virtual bool page_did_request_video_capture_start([[maybe_unused]] u64 capture_id, [[maybe_unused]] HTML::CrossProcessId requesting_document_id, [[maybe_unused]] u8 source, [[maybe_unused]] ByteString const& device_id, [[maybe_unused]] u32 ideal_width, [[maybe_unused]] u32 ideal_height, [[maybe_unused]] u32 ideal_frame_rate) { return false; }
+    virtual void page_did_request_video_capture_stop([[maybe_unused]] u64 capture_id) { }
     virtual void page_did_request_webauthn_ceremony([[maybe_unused]] u64 request_id, [[maybe_unused]] Page::WebAuthnCeremony const& ceremony) { }
     virtual void page_did_submit_login_form([[maybe_unused]] String const& origin, [[maybe_unused]] String const& username, [[maybe_unused]] String const& password) { }
     virtual void page_did_focus_login_field([[maybe_unused]] HTML::CrossProcessId local_root_id, [[maybe_unused]] String const& origin, [[maybe_unused]] Web::CSSPixelPoint content_position, [[maybe_unused]] bool automatic, [[maybe_unused]] bool new_password) { }

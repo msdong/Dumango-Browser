@@ -102,6 +102,7 @@ bool PermissionStore::store_snapshot(Web::Permissions::PermissionSnapshot const&
         m_geolocation_default = snapshot.geolocation_default;
         m_microphone_default = snapshot.microphone_default;
         m_notifications_default = snapshot.notifications_default;
+        m_camera_default = snapshot.camera_default;
         changed = true;
     }
 
@@ -135,7 +136,7 @@ void PermissionStore::apply_snapshot(Web::Permissions::PermissionSnapshot snapsh
     if (!HTML::surrounding_agent().is_similar_origin_window_agent())
         return;
 
-    // A document whose microphone permission went away loses its live microphone tracks.
+    // A document whose microphone or camera permission went away loses its live tracks of that device.
     for (auto navigable : HTML::all_local_navigables()) {
         auto document = navigable->active_document();
         if (!document || !document->window())
@@ -158,6 +159,8 @@ Web::Permissions::EffectiveState PermissionStore::state_for(Web::Permissions::Pe
             return m_microphone_default;
         case Web::Permissions::PermissionName::Notifications:
             return m_notifications_default;
+        case Web::Permissions::PermissionName::Camera:
+            return m_camera_default;
         }
         VERIFY_NOT_REACHED();
     };

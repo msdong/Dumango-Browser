@@ -500,4 +500,88 @@ void ExternalURLHandlerInUI::launch(URL::URL const& url, LaunchCallback callback
     Application::the().launch_external_url(m_handler_id, url, move(callback));
 }
 
+static CameraProviderInUI* s_camera_provider = nullptr;
+
+CameraProviderInUI::CameraProviderInUI()
+{
+    s_camera_provider = this;
+}
+
+CameraProviderInUI::~CameraProviderInUI()
+{
+    s_camera_provider = nullptr;
+}
+
+CameraProviderInUI* CameraProviderInUI::the()
+{
+    return s_camera_provider;
+}
+
+void CameraProviderInUI::list_devices(Function<void(Vector<WebView::CameraDevice>)> on_complete)
+{
+    auto* ui = ConnectionFromUI::the();
+    if (!ui) {
+        on_complete({});
+        return;
+    }
+    auto request_id = m_next_request_id++;
+    m_device_requests.set(request_id, move(on_complete));
+    ui->async_video_capture_list_devices(request_id);
+}
+
+void CameraProviderInUI::did_list_devices(u64 request_id, Vector<WebView::CameraDevice> devices)
+{
+    if (auto callback = m_device_requests.take(request_id); callback.has_value())
+        (*callback)(move(devices));
+}
+
+WebView::CameraProvider::CaptureId CameraProviderInUI::start_capture(WebView::VideoCaptureSettings settings, Callbacks callbacks)
+{
+    auto capture_id = m_next_capture_id++;
+    auto* ui = ConnectionFromUI::the();
+    if (!ui) {
+        if (callbacks.on_started)
+            callbacks.on_started(Error::from_string_literal("No UI to capture video"));
+        return capture_id;
+    }
+    m_captures.set(capture_id, move(callbacks));
+    ui->async_video_capture_start(capture_id, to_underlying(settings.source), settings.device_id, settings.site, settings.ideal_width, settings.ideal_height, settings.ideal_frame_rate);
+    return capture_id;
+}
+
+void CameraProviderInUI::stop_capture(CaptureId capture_id)
+{
+    if (!m_captures.remove(capture_id))
+        return;
+    if (auto* ui = ConnectionFromUI::the())
+        ui->async_video_capture_stop(capture_id);
+}
+
+void CameraProviderInUI::did_start(CaptureId capture_id, ErrorOr<WebView::VideoCaptureStarted> result)
+{
+    auto it = m_captures.find(capture_id);
+    if (it == m_captures.end())
+        return;
+    auto failed = result.is_error();
+    if (it->value.on_started)
+        it->value.on_started(move(result));
+    if (failed)
+        m_captures.remove(capture_id);
+}
+
+void CameraProviderInUI::did_receive_frame(CaptureId capture_id, WebView::VideoCaptureFrame frame)
+{
+    auto it = m_captures.find(capture_id);
+    if (it == m_captures.end() || !it->value.on_frame)
+        return;
+    it->value.on_frame(move(frame));
+}
+
+void CameraProviderInUI::did_end(CaptureId capture_id)
+{
+    auto callbacks = m_captures.take(capture_id);
+    if (callbacks.has_value() && callbacks->on_ended)
+        callbacks->on_ended();
+}
+
 }

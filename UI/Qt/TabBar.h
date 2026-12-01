@@ -647,11 +647,19 @@ public:
 
     explicit TabMicrophoneIndicator(QWidget* parent);
     void set_placement(TabBarButton::Placement);
+    // A tab that films or shares the screen shows that here instead of the microphone.
+    enum class Glyph : u8 {
+        Microphone,
+        Camera,
+        ScreenShare,
+    };
+    void set_glyph(Glyph);
 
 private:
     virtual void paintEvent(QPaintEvent*) override;
 
     TabBarButton::Placement m_placement { TabBarButton::Placement::Tab };
+    Glyph m_glyph { Glyph::Microphone };
 };
 
 }

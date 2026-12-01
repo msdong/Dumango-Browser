@@ -47,6 +47,8 @@ enum class ChromeIcon {
     Moon,
     SiteSettings,
     Microphone,
+    Camera,
+    ScreenShare,
     Location,
     Notifications,
     CheckCircle,

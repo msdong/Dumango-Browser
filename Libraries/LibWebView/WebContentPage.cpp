@@ -26,7 +26,9 @@
 #include <LibWebView/AddressStore.h>
 #include <LibWebView/Application.h>
 #include <LibWebView/BlobURLStore.h>
+#include <LibWebView/CameraProvider.h>
 #include <LibWebView/BrowsingSession.h>
+#include <LibWebView/BankingSites.h>
 #include <LibWebView/CanonicalBrowsingContext.h>
 #include <LibWebView/CanonicalBrowsingContextGroup.h>
 #include <LibWebView/CanonicalDocument.h>
@@ -694,6 +696,8 @@ void WebContentPage::close()
     }
     PictureInPictureManager::the().close_window(*this);
     NotificationManager::the().page_did_close(*this);
+    // A closed tab films nothing more.
+    stop_all_video_captures();
     m_is_open = false;
     // NB: The process can outlive the page, for the shared workers it runs, or for other pages.
     if (m_client) {
@@ -1912,6 +1916,14 @@ void WebContentPage::did_request_date_picker(Utf16String input_type, Utf16String
     view().did_request_date_picker({}, *this, move(input_type), move(value), move(minimum), move(maximum));
 }
 
+static bool camera_grant_must_not_last(URL::Origin const& origin)
+{
+    auto url = URL::Parser::basic_parse(origin.serialize());
+    if (!url.has_value())
+        return false;
+    return url_belongs_to_banking_sites(*url, known_banking_sites()) || url_matches_banking_site_patterns(*url, known_banking_site_patterns());
+}
+
 static Optional<Web::Permissions::PermissionName> permission_name_from(Utf16String const& name)
 {
     if (name == "geolocation"_utf16)
@@ -1920,6 +1932,8 @@ static Optional<Web::Permissions::PermissionName> permission_name_from(Utf16Stri
         return Web::Permissions::PermissionName::Microphone;
     if (name == "notifications"_utf16)
         return Web::Permissions::PermissionName::Notifications;
+    if (name == "camera"_utf16)
+        return Web::Permissions::PermissionName::Camera;
     return {};
 }
 
@@ -1933,6 +1947,8 @@ static Optional<Web::PermissionsPolicy::PolicyControlledFeature> policy_controll
         return Web::PermissionsPolicy::PolicyControlledFeature::Microphone;
     case Web::Permissions::PermissionName::Notifications:
         return {};
+    case Web::Permissions::PermissionName::Camera:
+        return Web::PermissionsPolicy::PolicyControlledFeature::Camera;
     }
     VERIFY_NOT_REACHED();
 }
@@ -1991,6 +2007,175 @@ bool WebContentPage::document_may_use(Web::HTML::CrossProcessId document_id, Web
 bool WebContentPage::hosts_a_local_file_document_that_may_use(Web::Permissions::PermissionName name) const
 {
     return any_of(m_file_permission_grants, [&](auto const& grant) { return grant.name == name && document_may_use(grant.document_id, name); });
+}
+
+// Camera and screen capture. The renderer only says what it wants: the UI process checks the permission for the document
+// itself, opens the device, and passes each frame on.
+// A screen has no lasting permission: the user picks what to share each time, and only right after a click or a key
+// press in the page, which the UI process checks itself.
+bool WebContentPage::document_may_capture_video(Web::HTML::CrossProcessId document_id, u8 source) const
+{
+    if (source == to_underlying(VideoCaptureSource::Screen))
+        return hosted_document_with_id(document_id) != nullptr;
+    return document_may_use(document_id, Web::Permissions::PermissionName::Camera);
+}
+
+// A site sees a camera by an id of its own, so the system's name for the device (a path, say) never reaches it, and two
+// sites can't tell they see the same camera.
+static ByteString camera_id_for_site(ByteString const& device_id, Optional<URL::Origin> const& top_level_origin)
+{
+    StringBuilder basis;
+    basis.append("dumango-camera\n"sv);
+    if (top_level_origin.has_value())
+        basis.append(top_level_origin->serialize());
+    basis.append('\n');
+    basis.append(device_id);
+    auto digest = Crypto::Hash::digest(Crypto::Hash::HashKind::SHA256, basis.string_view().bytes());
+    StringBuilder builder;
+    for (size_t i = 0; i < 16; ++i)
+        builder.appendff("{:02x}", digest.data[i]);
+    return builder.to_byte_string();
+}
+
+void WebContentPage::did_request_video_capture_devices(u64 request_id, Web::HTML::CrossProcessId document_id)
+{
+    auto may_see_labels = document_may_use(document_id, Web::Permissions::PermissionName::Camera);
+    auto document = hosted_document_with_id(document_id);
+    auto top_level_origin = document ? document->top_level_origin() : Optional<URL::Origin> {};
+    Application::the().camera_provider().list_devices([page = NonnullRefPtr(*this), request_id, may_see_labels, top_level_origin = move(top_level_origin)](Vector<CameraDevice> devices) {
+        if (!page->is_open())
+            return;
+        // Until the site may film, it only learns how many cameras there are, not what they are.
+        Vector<ByteString> ids;
+        Vector<ByteString> labels;
+        for (auto const& device : devices) {
+            auto site_id = camera_id_for_site(device.id, top_level_origin);
+            page->m_camera_ids_for_site.set(site_id, device.id);
+            ids.append(may_see_labels ? site_id : ByteString {});
+            labels.append(may_see_labels ? device.label : ByteString {});
+        }
+        page->async_video_capture_devices_response(request_id, move(ids), move(labels));
+    });
+}
+
+void WebContentPage::did_request_video_capture_start(u64 capture_id, Web::HTML::CrossProcessId document_id, u8 source, ByteString device_id, u32 ideal_width, u32 ideal_height, u32 ideal_frame_rate)
+{
+    auto refuse = [&] {
+        async_video_capture_started(capture_id, false, {}, {}, 0, 0);
+    };
+    if (source > to_underlying(VideoCaptureSource::Screen) || m_video_captures.contains(capture_id) || m_video_captures.size() >= 8) {
+        refuse();
+        return;
+    }
+    if (!document_may_capture_video(document_id, source)) {
+        refuse();
+        return;
+    }
+    if (source == to_underlying(VideoCaptureSource::Screen) && !consume_transient_user_activation()) {
+        refuse();
+        return;
+    }
+
+    VideoCaptureSettings settings;
+    settings.source = static_cast<VideoCaptureSource>(source);
+    // A camera the site names by an id it was not given is no camera at all, and the default one is opened instead.
+    settings.device_id = m_camera_ids_for_site.get(device_id).value_or({});
+    if (auto document = hosted_document_with_id(document_id); document) {
+        if (auto origin = document->top_level_origin(); origin.has_value() && !origin->is_opaque())
+            settings.site = origin->host().serialize().to_byte_string();
+    }
+    settings.ideal_width = clamp(ideal_width, 160u, 1920u);
+    settings.ideal_height = clamp(ideal_height, 120u, 1080u);
+    settings.ideal_frame_rate = clamp(ideal_frame_rate, 1u, 60u);
+
+    CameraProvider::Callbacks callbacks;
+    callbacks.on_started = [page = NonnullRefPtr(*this), capture_id](ErrorOr<VideoCaptureStarted> result) {
+        if (!page->is_open() || !page->m_video_captures.contains(capture_id))
+            return;
+        if (result.is_error()) {
+            page->m_video_captures.remove(capture_id);
+            page->video_captures_changed();
+            page->async_video_capture_started(capture_id, false, {}, {}, 0, 0);
+            return;
+        }
+        auto started = result.release_value();
+        auto document = page->m_video_captures.get(capture_id).map([&](auto const& capture) { return page->hosted_document_with_id(capture.document_id); }).value_or(nullptr);
+        auto site_id = camera_id_for_site(started.device_id, document ? document->top_level_origin() : Optional<URL::Origin> {});
+        page->m_camera_ids_for_site.set(site_id, started.device_id);
+        page->async_video_capture_started(capture_id, true, site_id, started.label, started.width, started.height);
+    };
+    callbacks.on_frame = [page = NonnullRefPtr(*this), capture_id](VideoCaptureFrame frame) {
+        if (!page->is_open() || !page->m_video_captures.contains(capture_id))
+            return;
+        page->async_video_capture_frame(capture_id, move(frame.pixels), frame.width, frame.height, frame.pitch);
+    };
+    callbacks.on_ended = [page = NonnullRefPtr(*this), capture_id] {
+        if (!page->m_video_captures.remove(capture_id))
+            return;
+        page->video_captures_changed();
+        if (page->is_open())
+            page->async_video_capture_ended(capture_id);
+    };
+
+    // NB: The provider may answer at once, so the capture is known before it starts.
+    m_video_captures.set(capture_id, { 0, document_id, source });
+    video_captures_changed();
+    auto provider_capture_id = Application::the().camera_provider().start_capture(move(settings), move(callbacks));
+    if (auto it = m_video_captures.find(capture_id); it != m_video_captures.end())
+        it->value.provider_capture_id = provider_capture_id;
+}
+
+void WebContentPage::did_request_video_capture_stop(u64 capture_id)
+{
+    auto capture = m_video_captures.take(capture_id);
+    if (!capture.has_value())
+        return;
+    Application::the().camera_provider().stop_capture(capture->provider_capture_id);
+    video_captures_changed();
+}
+
+void WebContentPage::stop_video_captures_without_permission()
+{
+    Vector<u64> revoked;
+    for (auto const& [capture_id, capture] : m_video_captures) {
+        if (!document_may_capture_video(capture.document_id, capture.source))
+            revoked.append(capture_id);
+    }
+    for (auto capture_id : revoked) {
+        auto capture = m_video_captures.take(capture_id);
+        Application::the().camera_provider().stop_capture(capture->provider_capture_id);
+        if (is_open())
+            async_video_capture_ended(capture_id);
+    }
+    if (!revoked.is_empty())
+        video_captures_changed();
+}
+
+void WebContentPage::stop_all_video_captures()
+{
+    if (m_video_captures.is_empty())
+        return;
+    for (auto const& [capture_id, capture] : exchange(m_video_captures, {}))
+        Application::the().camera_provider().stop_capture(capture.provider_capture_id);
+    video_captures_changed();
+}
+
+bool WebContentPage::is_filming() const
+{
+    return any_of(m_video_captures, [](auto const& entry) { return entry.value.source == to_underlying(VideoCaptureSource::Camera); });
+}
+
+bool WebContentPage::is_sharing_screen() const
+{
+    return any_of(m_video_captures, [](auto const& entry) { return entry.value.source == to_underlying(VideoCaptureSource::Screen); });
+}
+
+void WebContentPage::video_captures_changed()
+{
+    if (m_traversable) {
+        if (auto view = m_traversable->view(); view.has_value())
+            view->update_camera_capture({});
+    }
 }
 
 void WebContentPage::did_request_geolocation_position(u64 request_id, Web::HTML::CrossProcessId document_id)
@@ -2119,6 +2304,8 @@ void WebContentPage::did_request_permission(u64 request_id, Web::HTML::CrossProc
             return NotificationManager::the().backend().os_authorization_is_undetermined();
         case Web::Permissions::PermissionName::Microphone:
             return view().microphone_authorization() == MicrophoneAuthorization::NotDetermined;
+        case Web::Permissions::PermissionName::Camera:
+            return false;
         }
         VERIFY_NOT_REACHED();
     }();
@@ -2147,6 +2334,13 @@ void WebContentPage::did_request_permission(u64 request_id, Web::HTML::CrossProc
             // elsewhere (in the site-info panel, e.g.) wins, and a document that's gone takes its prompt with it. And
             // requests that shared one prompt record its answer once, as the first of them records it.
             auto still_relevant = page->hosted_document_with_id(document_id) && manager.decision_generation(permission_name, top_level_origin) == generation_when_asked;
+
+            // The camera of a private window or of a bank's site is never allowed for good: the site asks again on its
+            // next visit, so a camera that once was right to share does not stay open to the site.
+            if (permission_name == Web::Permissions::PermissionName::Camera && outcome == Web::Permissions::PromptOutcome::AllowAlways
+                && (page->view().session().is_private() == IsPrivate::Yes || camera_grant_must_not_last(top_level_origin)))
+                outcome = Web::Permissions::PromptOutcome::AllowOnce;
+
             if (still_relevant)
                 manager.record_prompt_outcome(permission_name, top_level_origin, outcome);
             state = manager.effective_state(permission_name, top_level_origin);

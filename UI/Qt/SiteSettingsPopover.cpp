@@ -114,6 +114,8 @@ static QString permission_label(Web::Permissions::PermissionName name)
         return QStringLiteral("Mikrofon");
     case Web::Permissions::PermissionName::Notifications:
         return QStringLiteral("Benachrichtigungen");
+    case Web::Permissions::PermissionName::Camera:
+        return QStringLiteral("Kamera");
     }
     VERIFY_NOT_REACHED();
 }
@@ -127,6 +129,8 @@ static ChromeIcon permission_icon(Web::Permissions::PermissionName name)
         return ChromeIcon::Microphone;
     case Web::Permissions::PermissionName::Notifications:
         return ChromeIcon::Notifications;
+    case Web::Permissions::PermissionName::Camera:
+        return ChromeIcon::Camera;
     }
     VERIFY_NOT_REACHED();
 }

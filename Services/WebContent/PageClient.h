@@ -388,6 +388,9 @@ private:
     virtual void page_did_focus_address_field(Web::HTML::CrossProcessId local_root_id, String const& origin, Web::CSSPixelPoint content_position) override;
     virtual void page_did_request_select_dropdown(Web::HTML::CrossProcessId local_root_id, Web::CSSPixelPoint content_position, Web::CSSPixels minimum_width, Vector<Web::HTML::SelectItem> items) override;
     virtual void page_did_request_geolocation_position(u64 request_id, Web::HTML::CrossProcessId requesting_document_id) override;
+    virtual void page_did_request_video_capture_devices(u64 request_id, Web::HTML::CrossProcessId requesting_document_id) override;
+    virtual bool page_did_request_video_capture_start(u64 capture_id, Web::HTML::CrossProcessId requesting_document_id, u8 source, ByteString const& device_id, u32 ideal_width, u32 ideal_height, u32 ideal_frame_rate) override;
+    virtual void page_did_request_video_capture_stop(u64 capture_id) override;
     virtual void page_did_cancel_geolocation_position_request(u64 request_id) override;
     virtual void page_did_start_geolocation_position_watch(u64 request_id, Web::HTML::CrossProcessId requesting_document_id) override;
     virtual void page_did_stop_geolocation_position_watch(u64 request_id) override;

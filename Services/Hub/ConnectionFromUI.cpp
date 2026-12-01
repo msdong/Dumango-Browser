@@ -331,6 +331,46 @@ void ConnectionFromUI::microphone_authorization_changed(WebView::MicrophoneAutho
         authorizer->did_change_authorization(authorization);
 }
 
+void ConnectionFromUI::video_capture_devices_listed(u64 request_id, Vector<ByteString> device_ids, Vector<ByteString> labels)
+{
+    auto* provider = CameraProviderInUI::the();
+    if (!provider)
+        return;
+    Vector<WebView::CameraDevice> devices;
+    for (size_t i = 0; i < min(device_ids.size(), labels.size()); ++i)
+        devices.append({ move(device_ids[i]), move(labels[i]) });
+    provider->did_list_devices(request_id, move(devices));
+}
+
+void ConnectionFromUI::video_capture_started(u64 capture_id, bool succeeded, ByteString device_id, ByteString label, u32 width, u32 height)
+{
+    auto* provider = CameraProviderInUI::the();
+    if (!provider)
+        return;
+    if (!succeeded || width == 0 || height == 0) {
+        provider->did_start(capture_id, Error::from_string_literal("The device could not be opened"));
+        return;
+    }
+    provider->did_start(capture_id, WebView::VideoCaptureStarted { move(device_id), move(label), width, height });
+}
+
+void ConnectionFromUI::video_capture_frame(u64 capture_id, Core::AnonymousBuffer pixels, u32 width, u32 height, u32 pitch)
+{
+    auto* provider = CameraProviderInUI::the();
+    if (!provider)
+        return;
+    // A frame that does not fit its buffer never leaves the Hub.
+    if (width == 0 || height == 0 || width > 8192 || height > 8192 || pitch < width * 4 || !pixels.is_valid() || static_cast<u64>(pitch) * height > pixels.size())
+        return;
+    provider->did_receive_frame(capture_id, WebView::VideoCaptureFrame { move(pixels), width, height, pitch });
+}
+
+void ConnectionFromUI::video_capture_ended(u64 capture_id)
+{
+    if (auto* provider = CameraProviderInUI::the())
+        provider->did_end(capture_id);
+}
+
 void ConnectionFromUI::default_browser_status_changed(WebView::DefaultBrowserStatus status)
 {
     Application::the().default_browser().did_read_status(status);

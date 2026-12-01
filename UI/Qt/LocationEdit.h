@@ -77,9 +77,11 @@ public:
     // Shows, while the page can be installed as an app, a button that installs it.
     void set_can_install_web_app(bool);
     Function<void()> on_install_web_app_requested;
-    // Shows, while the page uses the user's location or microphone, a chip that says so.
+    // Shows, while the page uses the user's location, microphone or camera, a chip that says so.
     void set_location_in_use(bool);
     void set_microphone_in_use(bool);
+    void set_camera_in_use(bool);
+    void set_screen_shared(bool);
 
     Optional<URL::URL const&> url() const { return m_url; }
     void set_url(Optional<URL::URL>);
@@ -190,6 +192,8 @@ private:
     QVariantAnimation* m_zoom_indicator_fade { nullptr };
     InUseChip* m_location_in_use_chip { nullptr };
     InUseChip* m_microphone_in_use_chip { nullptr };
+    InUseChip* m_camera_in_use_chip { nullptr };
+    InUseChip* m_screen_shared_chip { nullptr };
     QLabel* m_completion_title { nullptr };
     // The editing icon on the button, unless it has to be set afresh.
     Optional<WebView::Omnibox::EditingIcon::Kind> m_editing_icon_kind;

@@ -101,6 +101,15 @@ endif()
 target_link_libraries(ladybird_impl PUBLIC Qt::Core Qt::Gui Qt::Widgets)
 target_link_libraries(ladybird_impl PRIVATE LibDatabase LibFileSystem LibUnicode)
 
+# Cameras and screen sharing come from Qt Multimedia, which picks the platform's backend (V4L2 cameras and PipeWire screens on Linux,
+# Media Foundation on Windows). Without it, the browser has no camera.
+if (TARGET Qt6::Multimedia)
+    target_sources(ladybird_impl PRIVATE VideoCaptureQt.cpp)
+    target_link_libraries(ladybird_impl PRIVATE Qt::Multimedia)
+else()
+    target_sources(ladybird_impl PRIVATE VideoCaptureNone.cpp)
+endif()
+
 if (TARGET Qt6::Positioning)
     target_sources(ladybird_impl PRIVATE GeolocationProviderQt.cpp GeolocationProviderQt.h)
     target_link_libraries(ladybird_impl PUBLIC Qt::Positioning)

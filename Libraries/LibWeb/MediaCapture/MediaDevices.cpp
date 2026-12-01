@@ -27,6 +27,7 @@
 #include <LibWeb/MediaCapture/MediaDevices.h>
 #include <LibWeb/MediaCapture/MediaStream.h>
 #include <LibWeb/MediaCapture/MediaStreamTrack.h>
+#include <LibWeb/Page/Page.h>
 #include <LibWeb/PermissionsAPI/Permissions.h>
 #include <LibWeb/Platform/EventLoopPlugin.h>
 #include <LibWeb/WebIDL/CallbackType.h>
@@ -263,7 +264,27 @@ void MediaDevices::enumerate_devices(GC::Ref<WebIDL::Promise> promise)
         return;
     }
 
-    m_stored_device_list = current_audio_device_snapshot();
+    // AD-HOC: The browser knows the cameras, so they are asked for each time; only a document that may use one asks.
+    if (can_use_camera_feature()) {
+        auto& document = m_window->associated_document();
+        document.page().request_video_capture_devices(document.id(), GC::create_function(GC::Heap::the(), GC::captures(GC::Ref(*this), GC::Root(promise)), [](auto& media_devices, auto& promise, Vector<ByteString> const& device_ids, Vector<ByteString> const& labels) {
+            media_devices->m_camera_devices.clear();
+            for (size_t i = 0; i < min(device_ids.size(), labels.size()); ++i) {
+                media_devices->m_camera_devices.append(StoredDevice {
+                    .dom_device_id = Utf16String::from_utf8_with_replacement_character(device_ids[i].view()),
+                    .kind = VIDEO_INPUT_KIND,
+                    .label = Utf16String::from_utf8_with_replacement_character(labels[i].view()),
+                    .group_id = {},
+                    .is_default = i == 0,
+                });
+            }
+            media_devices->m_stored_device_list = media_devices->current_device_snapshot();
+            media_devices->queue_enumerate_devices_task(*promise);
+        }));
+        return;
+    }
+
+    m_stored_device_list = current_device_snapshot();
 
     // 3. Let mediaDevices be this.
     // 4. Run the following steps in parallel.
@@ -293,6 +314,8 @@ GC::RootVector<GC::Ref<MediaDeviceInfo>> MediaDevices::create_list_of_device_inf
             kind = MediaDeviceKind::Audioinput;
         else if (device.kind == "audiooutput"sv)
             kind = MediaDeviceKind::Audiooutput;
+        else if (device.kind == "videoinput"sv)
+            kind = MediaDeviceKind::Videoinput;
         else
             return {};
 
@@ -305,7 +328,11 @@ GC::RootVector<GC::Ref<MediaDeviceInfo>> MediaDevices::create_list_of_device_inf
             label = {};
             group_id = {};
         }
-        // FIXME: Implement videoinput creation when camera enumeration is available.
+        if (device.kind == VIDEO_INPUT_KIND && !camera_information_can_be_exposed()) {
+            device_id = {};
+            label = {};
+            group_id = {};
+        }
 
         return MediaDeviceInfo::create(move(device_id), *kind, move(label), move(group_id));
     };
@@ -416,14 +443,14 @@ static GC::Ref<WebIDL::DOMException> device_access_failure(Error const& error)
 }
 
 // https://w3c.github.io/mediacapture-main/#dom-mediadevices-getusermedia
-void MediaDevices::queue_get_user_media_task(GC::Ref<WebIDL::Promise> promise, Optional<DeviceIdConstraint> device_id_constraint)
+void MediaDevices::queue_get_user_media_task(GC::Ref<WebIDL::Promise> promise, Optional<DeviceIdConstraint> device_id_constraint, GC::Ptr<MediaStream> existing_stream)
 {
     GC::Ref<MediaDevices> media_devices = *this;
 
     // FIXME: Add camera/video
     auto audio_input_devices = Audio::AudioDevices::the().input_devices();
 
-    Platform::EventLoopPlugin::the().deferred_invoke(GC::create_function(GC::Heap::the(), GC::captures(GC::Root(promise), media_devices, move(device_id_constraint), move(audio_input_devices)), [](auto& promise, auto& media_devices, auto& device_id_constraint, auto& audio_input_devices) {
+    Platform::EventLoopPlugin::the().deferred_invoke(GC::create_function(GC::Heap::the(), GC::captures(GC::Root(promise), media_devices, move(device_id_constraint), move(audio_input_devices), existing_stream), [](auto& promise, auto& media_devices, auto& device_id_constraint, auto& audio_input_devices, auto& existing_stream) {
         auto& realm = WebIDL::promise_realm(*promise);
         HTML::TemporaryExecutionContext execution_context { realm, HTML::TemporaryExecutionContext::CallbacksEnabled::Yes };
 
@@ -487,7 +514,8 @@ void MediaDevices::queue_get_user_media_task(GC::Ref<WebIDL::Promise> promise, O
         final_set = move(candidate_set);
 
         // 11.4 Let stream be a new and empty MediaStream object.
-        GC::Ref<MediaStream> stream = MediaStream::create();
+        // AD-HOC: A request for the camera too brings the stream that holds the camera's track.
+        GC::Ref<MediaStream> stream = existing_stream ? GC::Ref<MediaStream> { *existing_stream } : MediaStream::create();
 
         // 11.5 For each media type kind in requestedMediaTypes, run the following sub steps, preferably at the same time.
         // 11.5.1 Request permission to use a PermissionDescriptor with its name member set to the permission name associated with kind.
@@ -632,6 +660,164 @@ void MediaDevices::queue_get_user_media_task(GC::Ref<WebIDL::Promise> promise, O
     }));
 }
 
+// https://w3c.github.io/mediacapture-main/#dom-mediadevices-getusermedia
+// The steps of getUserMedia() for the camera. The browser opens the camera, and this process only shows its frames.
+void MediaDevices::queue_get_user_media_video_task(GC::Ref<WebIDL::Promise> promise, VideoRequest video_request, bool audio_requested, Optional<DeviceIdConstraint> audio_device_id_constraint)
+{
+    GC::Ref<MediaDevices> media_devices = *this;
+
+    Platform::EventLoopPlugin::the().deferred_invoke(GC::create_function(GC::Heap::the(), GC::captures(GC::Root(promise), media_devices, move(video_request), audio_requested, move(audio_device_id_constraint)), [](auto& promise, auto& media_devices, auto& video_request, auto audio_requested, auto& audio_device_id_constraint) {
+        auto& realm = WebIDL::promise_realm(*promise);
+        HTML::TemporaryExecutionContext execution_context { realm, HTML::TemporaryExecutionContext::CallbacksEnabled::Yes };
+
+        auto camera_permission = Web::Permissions::PermissionName::Camera;
+
+        // 11.3.6 Remove any candidate whose device's permission state is "denied".
+        if (PermissionsAPI::permission_state(camera_permission) == PermissionsAPI::PermissionState::Denied) {
+            WebIDL::reject_promise(*promise, WebIDL::NotAllowedError::create("Permission denied"_utf16));
+            return;
+        }
+
+        // 11.5.1 Request permission to use a PermissionDescriptor with its name member set to "camera".
+        auto& settings_object = HTML::relevant_settings_object(*media_devices->m_window);
+        PermissionsAPI::request_permission_with_user_prompt(camera_permission, settings_object, GC::create_function(GC::Heap::the(), GC::captures(promise, media_devices, video_request, audio_requested, audio_device_id_constraint), [](auto& promise, auto& media_devices, auto& video_request, auto audio_requested, auto& audio_device_id_constraint, PermissionsAPI::PermissionState camera_permission_result) {
+            auto& realm = WebIDL::promise_realm(*promise);
+            HTML::TemporaryExecutionContext execution_context { realm, HTML::TemporaryExecutionContext::CallbacksEnabled::Yes };
+
+            auto& document = media_devices->m_window->associated_document();
+            if (!document.is_fully_active()) {
+                WebIDL::reject_promise(*promise, WebIDL::InvalidStateError::create("Document is not fully active"_utf16));
+                return;
+            }
+
+            // 11.5.2 If the result of the request is "denied", jump to the step labeled Permission Failure below.
+            if (camera_permission_result == PermissionsAPI::PermissionState::Denied) {
+                WebIDL::reject_promise(*promise, WebIDL::NotAllowedError::create("Permission denied"_utf16));
+                return;
+            }
+
+            // 11.3.1 Gather the cameras the browser can open.
+            document.page().request_video_capture_devices(document.id(), GC::create_function(GC::Heap::the(), GC::captures(promise, media_devices, video_request, audio_requested, audio_device_id_constraint), [](auto& promise, auto& media_devices, auto& video_request, auto audio_requested, auto& audio_device_id_constraint, Vector<ByteString> const& device_ids, Vector<ByteString> const& labels) {
+                auto& realm = WebIDL::promise_realm(*promise);
+                HTML::TemporaryExecutionContext execution_context { realm, HTML::TemporaryExecutionContext::CallbacksEnabled::Yes };
+
+                auto& document = media_devices->m_window->associated_document();
+                if (!document.is_fully_active() || PermissionsAPI::permission_state(Web::Permissions::PermissionName::Camera, HTML::relevant_settings_object(*media_devices->m_window)) != PermissionsAPI::PermissionState::Granted) {
+                    WebIDL::reject_promise(*promise, WebIDL::NotAllowedError::create("Permission denied"_utf16));
+                    return;
+                }
+
+                media_devices->m_camera_devices.clear();
+                for (size_t i = 0; i < min(device_ids.size(), labels.size()); ++i) {
+                    media_devices->m_camera_devices.append(StoredDevice {
+                        .dom_device_id = Utf16String::from_utf8_with_replacement_character(device_ids[i].view()),
+                        .kind = VIDEO_INPUT_KIND,
+                        .label = Utf16String::from_utf8_with_replacement_character(labels[i].view()),
+                        .group_id = {},
+                        .is_default = i == 0,
+                    });
+                }
+
+                // 11.3.1 If candidateSet is the empty set, jump to the step labeled NotFound Failure below.
+                if (device_ids.is_empty()) {
+                    WebIDL::reject_promise(*promise, WebIDL::NotFoundError::create("No video input devices available"_utf16));
+                    return;
+                }
+
+                // 11.3.5 Run the SelectSettings algorithm: the camera the page asked for, or the first one.
+                ByteString chosen_device_id = device_ids.first();
+                if (video_request.device_id_constraint.has_value()) {
+                    Optional<ByteString> match;
+                    for (auto const& device_id : device_ids) {
+                        if (video_request.device_id_constraint->device_ids.contains_slow(Utf16String::from_utf8_with_replacement_character(device_id.view()))) {
+                            match = device_id;
+                            break;
+                        }
+                    }
+                    if (match.has_value()) {
+                        chosen_device_id = match.release_value();
+                    } else if (video_request.device_id_constraint->is_required) {
+                        // FIXME: Reject with an OverconstrainedError for the deviceId constraint.
+                        WebIDL::reject_promise(*promise, WebIDL::NotFoundError::create("Requested video input device not found"_utf16));
+                        return;
+                    }
+                }
+
+                // 11.9.2 Open the device. The browser does that, and says which camera it opened and at which size.
+                auto session = VideoCaptureSession::create(document.page(), VideoCaptureSourceKind::Camera);
+                session->start(document.id(), chosen_device_id, video_request.ideal_width, video_request.ideal_height, video_request.ideal_frame_rate,
+                    [promise = GC::Root(*promise), media_devices = GC::Root(*media_devices), session, video_request, audio_requested, audio_device_id_constraint](ErrorOr<VideoCaptureStartedInfo> started) mutable {
+                        auto& realm = WebIDL::promise_realm(*promise);
+                        HTML::TemporaryExecutionContext execution_context { realm, HTML::TemporaryExecutionContext::CallbacksEnabled::Yes };
+
+                        if (started.is_error()) {
+                            WebIDL::reject_promise(*promise, WebIDL::NotReadableError::create("The camera could not be opened"_utf16));
+                            return;
+                        }
+
+                        auto& document = media_devices->m_window->associated_document();
+                        if (!document.is_fully_active() || PermissionsAPI::permission_state(Web::Permissions::PermissionName::Camera, HTML::relevant_settings_object(*media_devices->m_window)) != PermissionsAPI::PermissionState::Granted) {
+                            WebIDL::reject_promise(*promise, WebIDL::NotAllowedError::create("Permission denied"_utf16));
+                            return;
+                        }
+
+                        auto info = started.release_value();
+                        auto device_id = Utf16String::from_utf8_with_replacement_character(info.device_id.view());
+
+                        // 11.9.5 Let track be the result of creating a MediaStreamTrack with grantedDevice and mediaDevices.
+                        auto track = MediaStreamTrack::create(MediaStreamTrackKind::Video, Utf16String::from_utf8_with_replacement_character(info.label.view()));
+                        MediaTrackSettings settings;
+                        settings.device_id = device_id;
+                        settings.width = info.width;
+                        settings.height = info.height;
+                        settings.frame_rate = video_request.ideal_frame_rate;
+                        settings.aspect_ratio = info.height ? static_cast<double>(info.width) / info.height : 0.0;
+                        settings.facing_mode = "user"_utf16;
+                        settings.resize_mode = "none"_utf16;
+                        track->set_settings(move(settings));
+                        track->set_media_devices({}, *media_devices);
+                        track->set_video_capture_session({}, session);
+
+                        // 11.9.4 Set mediaDevices.[[devicesLiveMap]][deviceId] and [[devicesAccessibleMap]][deviceId] to true.
+                        media_devices->m_devices_live_map.set(device_id, true);
+                        media_devices->m_devices_accessible_map.set(device_id, true);
+
+                        // 11.8 Set the device information exposure on mediaDevices with requestedMediaTypes and true.
+                        media_devices->set_device_information_exposure(false, true, true);
+
+                        // 11.11 Tie track source to MediaDevices.
+                        media_devices->m_media_stream_track_sources.append(track);
+
+                        // 11.9.6 Add track to stream's track set.
+                        auto stream = MediaStream::create();
+                        stream->add_track(track);
+
+                        if (!audio_requested) {
+                            // 11.12 Resolve p with stream and abort these steps.
+                            resolve_media_stream_promise(*promise, stream);
+                            return;
+                        }
+
+                        // AD-HOC: The microphone is asked for next, with the camera's track already in the stream. If
+                        //         the microphone fails, so does the request, and the camera turns off again.
+                        auto audio_promise = WebIDL::create_promise(realm);
+                        auto on_fulfilled = GC::create_function<WebIDL::ExceptionOr<JS::Value>(JS::Value)>(GC::Heap::the(), GC::captures(GC::Ref(*promise), stream), [](auto& promise, auto& stream, JS::Value) -> WebIDL::ExceptionOr<JS::Value> {
+                            resolve_media_stream_promise(*promise, stream);
+                            return JS::js_undefined();
+                        });
+                        auto on_rejected = GC::create_function<WebIDL::ExceptionOr<JS::Value>(JS::Value)>(GC::Heap::the(), GC::captures(GC::Ref(*promise), track), [](auto& promise, auto& track, JS::Value reason) -> WebIDL::ExceptionOr<JS::Value> {
+                            track->stop();
+                            WebIDL::reject_promise(*promise, reason);
+                            return JS::js_undefined();
+                        });
+                        WebIDL::react_to_promise(audio_promise, on_fulfilled, on_rejected);
+                        media_devices->queue_get_user_media_task(audio_promise, move(audio_device_id_constraint), stream);
+                    });
+            }));
+        }));
+    }));
+}
+
 // https://w3c.github.io/mediacapture-main/#dom-mediadevices-enumeratedevices
 void MediaDevices::queue_enumerate_devices_task(GC::Ref<WebIDL::Promise> promise)
 {
@@ -653,7 +839,7 @@ void MediaDevices::process_pending_enumerate_devices_requests()
     if (!Audio::AudioDevices::the().has_device_list())
         return;
 
-    run_device_change_notification_steps(current_audio_device_snapshot());
+    run_device_change_notification_steps(current_device_snapshot());
 
     GC::RootVector pending_requests { move(m_pending_enumerate_devices_requests) };
     for (auto& request : pending_requests)
@@ -664,12 +850,18 @@ void MediaDevices::process_pending_get_user_media_requests()
 {
     if (!get_user_media_can_proceed())
         return;
-    if (!Audio::AudioDevices::the().has_device_list())
-        return;
+    auto has_audio_device_list = Audio::AudioDevices::the().has_device_list();
 
-    GC::RootVector pending_requests { move(m_pending_get_user_media_requests) };
+    Vector<PendingGetUserMediaRequest> requests_to_start;
+    m_pending_get_user_media_requests.remove_all_matching([&](PendingGetUserMediaRequest& request) {
+        if (request.audio_requested && !has_audio_device_list)
+            return false;
+        requests_to_start.append(move(request));
+        return true;
+    });
+    GC::RootVector pending_requests { move(requests_to_start) };
     for (auto& request : pending_requests)
-        queue_get_user_media_task(request.promise, move(request.device_id_constraint));
+        start_pending_get_user_media_request(request);
 }
 
 // https://w3c.github.io/mediacapture-main/#dfn-device-change-notification-steps
@@ -750,11 +942,53 @@ void MediaDevices::get_user_media(Optional<MediaStreamConstraints> const& constr
         device_id_constraint = extract_device_id_constraint(audio_constraints.device_id);
     }
 
+    Optional<VideoRequest> video_request;
     auto const& video_value = constraints_value.video;
-    if (video_value.has<bool>())
+    if (video_value.has<bool>()) {
         video_requested = video_value.get<bool>();
-    else
+        if (video_requested)
+            video_request = VideoRequest {};
+    } else {
         video_requested = true;
+        VideoRequest request;
+        auto const& video_constraints = video_value.get<MediaTrackConstraints>();
+        request.device_id_constraint = extract_device_id_constraint(video_constraints.device_id);
+        auto ideal_ulong = [](auto const& constraint) -> Optional<u32> {
+            if (!constraint.has_value())
+                return {};
+            return constraint->visit(
+                [](WebIDL::UnsignedLong value) -> Optional<u32> { return value; },
+                [](ConstrainULongRange const& range) -> Optional<u32> {
+                    if (range.exact.has_value())
+                        return *range.exact;
+                    if (range.ideal.has_value())
+                        return *range.ideal;
+                    if (range.max.has_value())
+                        return *range.max;
+                    return range.min;
+                });
+        };
+        if (auto width = ideal_ulong(video_constraints.width); width.has_value() && *width > 0)
+            request.ideal_width = *width;
+        if (auto height = ideal_ulong(video_constraints.height); height.has_value() && *height > 0)
+            request.ideal_height = *height;
+        if (video_constraints.frame_rate.has_value()) {
+            auto rate = video_constraints.frame_rate->visit(
+                [](double value) -> Optional<double> { return value; },
+                [](ConstrainDoubleRange const& range) -> Optional<double> {
+                    if (range.exact.has_value())
+                        return *range.exact;
+                    if (range.ideal.has_value())
+                        return *range.ideal;
+                    if (range.max.has_value())
+                        return *range.max;
+                    return range.min;
+                });
+            if (rate.has_value() && *rate >= 1 && *rate <= 60)
+                request.ideal_frame_rate = static_cast<u32>(*rate);
+        }
+        video_request = move(request);
+    }
 
     // 3. If requestedMediaTypes is the empty set, return a promise rejected with a TypeError.
     if (!audio_requested && !video_requested) {
@@ -788,25 +1022,132 @@ void MediaDevices::get_user_media(Optional<MediaStreamConstraints> const& constr
     // 9. Let isInView be the result of the is in view algorithm.
 
     // 10. Let p be a new promise.
-    if (video_requested) {
-        WebIDL::reject_promise(promise, WebIDL::NotSupportedError::create("Video capture is not supported"_utf16));
-        return;
-    }
+    PendingGetUserMediaRequest request { .promise = promise, .device_id_constraint = move(device_id_constraint), .audio_requested = audio_requested, .video_request = move(video_request) };
 
     // 11. Run the following steps in parallel.
     // AD-HOC: Keep the request queued until isInView and hasSystemFocus allow the deferred task
     // to continue without spinning in the event loop.
     if (!get_user_media_can_proceed()) {
-        m_pending_get_user_media_requests.append({ .promise = promise, .device_id_constraint = move(device_id_constraint) });
+        m_pending_get_user_media_requests.append(move(request));
         return;
     }
 
-    if (!Audio::AudioDevices::the().has_device_list()) {
-        m_pending_get_user_media_requests.append({ .promise = promise, .device_id_constraint = move(device_id_constraint) });
+    if (audio_requested && !Audio::AudioDevices::the().has_device_list()) {
+        m_pending_get_user_media_requests.append(move(request));
         return;
     }
 
-    queue_get_user_media_task(promise, move(device_id_constraint));
+    start_pending_get_user_media_request(request);
+}
+
+void MediaDevices::start_pending_get_user_media_request(PendingGetUserMediaRequest& request)
+{
+    // AD-HOC: A request for the camera opens it first, and then, with the camera's track in the stream, the microphone.
+    if (request.video_request.has_value()) {
+        queue_get_user_media_video_task(request.promise, request.video_request.release_value(), request.audio_requested, move(request.device_id_constraint));
+        return;
+    }
+    queue_get_user_media_task(request.promise, move(request.device_id_constraint));
+}
+
+// https://w3c.github.io/mediacapture-screen-share/#dom-mediadevices-getdisplaymedia
+void MediaDevices::get_display_media(Optional<Bindings::DisplayMediaStreamOptions> const& options, GC::Ref<WebIDL::Promise> promise)
+{
+    auto& realm = WebIDL::promise_realm(promise);
+
+    // 1. If the relevant global object of this does not have transient activation, return a promise rejected with a
+    //    DOMException object whose name attribute has the value InvalidStateError.
+    if (!m_window->has_transient_activation()) {
+        WebIDL::reject_promise(promise, WebIDL::InvalidStateError::create("getDisplayMedia() needs a user gesture"_utf16));
+        return;
+    }
+
+    // 2. Let options be the method's first argument.
+    // 3. Let constraints be [options.audio, options.video].
+    // 4. If constraints.video is false, return a promise rejected with a newly created TypeError.
+    u32 ideal_width = 1920;
+    u32 ideal_height = 1080;
+    u32 ideal_frame_rate = 15;
+    if (options.has_value()) {
+        auto const& video = options->video;
+        if (video.has<bool>() && !video.get<bool>()) {
+            WebIDL::reject_promise(promise, JS::TypeError::create(realm, "getDisplayMedia() needs video"sv));
+            return;
+        }
+        // 5. For each member present in constraints whose value, value, is a dictionary, if value contains a member
+        //    named advanced, or contains a member named min or exact, return a promise rejected with a TypeError.
+        // NB: Only the sizes and the rate are read here, as the largest the page wants.
+        if (video.has<MediaTrackConstraints>()) {
+            auto const& constraints = video.get<MediaTrackConstraints>();
+            auto read_ulong = [](auto const& constraint) -> Optional<u32> {
+                if (!constraint.has_value())
+                    return {};
+                return constraint->visit(
+                    [](WebIDL::UnsignedLong value) -> Optional<u32> { return value; },
+                    [](ConstrainULongRange const& range) -> Optional<u32> { return range.ideal.has_value() ? range.ideal : range.max; });
+            };
+            if (auto width = read_ulong(constraints.width); width.has_value() && *width > 0)
+                ideal_width = *width;
+            if (auto height = read_ulong(constraints.height); height.has_value() && *height > 0)
+                ideal_height = *height;
+            if (constraints.frame_rate.has_value()) {
+                auto rate = constraints.frame_rate->visit(
+                    [](double value) -> Optional<double> { return value; },
+                    [](ConstrainDoubleRange const& range) -> Optional<double> { return range.ideal.has_value() ? range.ideal : range.max; });
+                if (rate.has_value() && *rate >= 1 && *rate <= 60)
+                    ideal_frame_rate = static_cast<u32>(*rate);
+            }
+        }
+    }
+
+    // 6. Let document be the relevant global object's associated Document.
+    auto& document = m_window->associated_document();
+    if (!document.is_fully_active()) {
+        WebIDL::reject_promise(promise, WebIDL::InvalidStateError::create("Document is not fully active"_utf16));
+        return;
+    }
+
+    // 7. If document is not allowed to use the feature identified by "display-capture", return a promise rejected
+    //    with a DOMException object whose name attribute has the value NotAllowedError.
+    if (!document.is_allowed_to_use_feature(DOM::PolicyControlledFeature::DisplayCapture)) {
+        WebIDL::reject_promise(promise, WebIDL::NotAllowedError::create("Permission denied"_utf16));
+        return;
+    }
+
+    // 8.-10. Run the following steps in parallel: prompt the user to choose a display surface. The browser asks, on
+    //    every call: there is no lasting permission to share the screen.
+    // NB: The audio of a screen is not shared; a page that asks for it gets the video alone, as the spec allows.
+    auto session = VideoCaptureSession::create(document.page(), VideoCaptureSourceKind::Screen);
+    session->start(document.id(), {}, ideal_width, ideal_height, ideal_frame_rate,
+        [promise = GC::Root(*promise), media_devices = GC::Root(*this), session](ErrorOr<VideoCaptureStartedInfo> started) {
+            auto& realm = WebIDL::promise_realm(*promise);
+            HTML::TemporaryExecutionContext execution_context { realm, HTML::TemporaryExecutionContext::CallbacksEnabled::Yes };
+
+            // 11. If the user denies, reject p with a NotAllowedError.
+            if (started.is_error()) {
+                WebIDL::reject_promise(*promise, WebIDL::NotAllowedError::create("Permission denied"_utf16));
+                return;
+            }
+            if (!media_devices->m_window->associated_document().is_fully_active()) {
+                WebIDL::reject_promise(*promise, WebIDL::InvalidStateError::create("Document is not fully active"_utf16));
+                return;
+            }
+
+            auto info = started.release_value();
+            auto track = MediaStreamTrack::create(MediaStreamTrackKind::Video, Utf16String::from_utf8_with_replacement_character(info.label.view()));
+            MediaTrackSettings settings;
+            settings.width = info.width;
+            settings.height = info.height;
+            settings.aspect_ratio = info.height ? static_cast<double>(info.width) / info.height : 0.0;
+            settings.resize_mode = "crop-and-scale"_utf16;
+            track->set_settings(move(settings));
+            track->set_media_devices({}, *media_devices);
+            track->set_video_capture_session({}, session);
+
+            auto stream = MediaStream::create();
+            stream->add_track(track);
+            resolve_media_stream_promise(*promise, stream);
+        });
 }
 
 // https://w3c.github.io/mediacapture-main/#dom-mediadevices-ondevicechange
@@ -848,6 +1189,13 @@ Vector<MediaDevices::StoredDevice> MediaDevices::current_audio_device_snapshot()
     }
 
     return stored_devices;
+}
+
+Vector<MediaDevices::StoredDevice> MediaDevices::current_device_snapshot() const
+{
+    auto devices = current_audio_device_snapshot();
+    devices.extend(m_camera_devices);
+    return devices;
 }
 
 void MediaDevices::did_observe_audio_device_cache_update()
@@ -894,10 +1242,12 @@ void MediaDevices::end_tracks_of_removed_devices()
 // https://w3c.github.io/mediacapture-main/#dfn-device-permission-revocation-algorithm
 void MediaDevices::end_tracks_without_permission()
 {
-    // NB: A track's source is the microphone, the one device Ladybird captures from, so every live track ends once the
-    //     document may no longer use it.
+    // NB: A track's source is the microphone or the camera, and each live track ends once the document may no longer
+    //     use its device.
     auto& settings = HTML::relevant_settings_object(*m_window);
-    if (PermissionsAPI::permission_state(Web::Permissions::PermissionName::Microphone, settings) == PermissionsAPI::PermissionState::Granted)
+    auto may_use_microphone = PermissionsAPI::permission_state(Web::Permissions::PermissionName::Microphone, settings) == PermissionsAPI::PermissionState::Granted;
+    auto may_use_camera = PermissionsAPI::permission_state(Web::Permissions::PermissionName::Camera, settings) == PermissionsAPI::PermissionState::Granted;
+    if (may_use_microphone && may_use_camera)
         return;
 
     GC::RootVector<GC::Ref<MediaStreamTrack>> tracks_to_end;
@@ -905,6 +1255,8 @@ void MediaDevices::end_tracks_without_permission()
         auto track = weak_track.ptr();
         if (!track || track->track_ready_state() == MediaStreamTrackState::Ended)
             return true;
+        if (track->is_video() ? may_use_camera : may_use_microphone)
+            return false;
         tracks_to_end.append(*track);
         return true;
     });
@@ -915,8 +1267,12 @@ void MediaDevices::end_tracks_without_permission()
 // clone made once the permission is gone (from an ended listener of another track, e.g.) ends at once.
 void MediaDevices::track_was_cloned(Badge<MediaStreamTrack>, MediaStreamTrack& clone)
 {
+    // A shared screen has no permission to lose: its tracks end when the user stops sharing.
+    if (auto session = clone.video_capture_session(); session && session->source_kind() == VideoCaptureSourceKind::Screen)
+        return;
     auto& settings = HTML::relevant_settings_object(*m_window);
-    if (PermissionsAPI::permission_state(Web::Permissions::PermissionName::Microphone, settings) != PermissionsAPI::PermissionState::Granted) {
+    auto permission = clone.is_video() ? Web::Permissions::PermissionName::Camera : Web::Permissions::PermissionName::Microphone;
+    if (PermissionsAPI::permission_state(permission, settings) != PermissionsAPI::PermissionState::Granted) {
         GC::RootVector<GC::Ref<MediaStreamTrack>> tracks_to_end;
         tracks_to_end.append(clone);
         end_tracks(move(tracks_to_end));

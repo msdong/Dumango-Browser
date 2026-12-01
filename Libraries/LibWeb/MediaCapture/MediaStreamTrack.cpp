@@ -144,6 +144,8 @@ void MediaStreamTrack::set_enabled(bool enabled)
     // silence (for audio) or black frames (for video). The source itself keeps running so
     // that re-enabling the track is cheap.
     update_audio_silence_state();
+    // A disabled video track shows black frames.
+    notify_video_frame_observers();
 }
 
 // https://w3c.github.io/mediacapture-main/#dom-mediastreamtrack-stop
@@ -157,11 +159,13 @@ void MediaStreamTrack::stop()
     // 3. Notify track's source that track is ended.
     // NB: Every track of a device holds a stream of it, and the process keeps the device's capture open while any does.
     stop_audio_capture();
+    stop_video_capture();
 
     // 4. Set track's [[ReadyState]] to "ended".
     m_state = MediaStreamTrackState::Ended;
 
     update_audio_silence_state();
+    notify_video_frame_observers();
 }
 
 void MediaStreamTrack::end()
@@ -201,11 +205,16 @@ GC::Ref<MediaStreamTrack> MediaStreamTrack::clone() const
     // 8. Run source MediaStreamTrack source-specific clone steps with track and trackClone as parameters.
     // NB: The one source Ladybird captures from is the microphone, whose tracks end when the permission is taken away;
     //     the clone of such a track ends with it.
+    if (m_video_capture_session && track_clone->m_state == MediaStreamTrackState::Live && !m_video_capture_session->has_ended()) {
+        // A clone films with the same capture, which stays on until the last of its tracks stops.
+        track_clone->m_video_capture_session = m_video_capture_session;
+        m_video_capture_session->add_track(*track_clone);
+    }
     if (auto media_devices = m_media_devices.ptr()) {
         media_devices->track_was_cloned({}, track_clone);
         track_clone->m_media_devices = m_media_devices;
     }
-    if (track_clone->m_state == MediaStreamTrackState::Live && device_id().has_value())
+    if (!m_video_capture_session && track_clone->m_state == MediaStreamTrackState::Live && device_id().has_value())
         track_clone->start_audio_capture();
 
     // 9. Return trackClone.
@@ -385,9 +394,83 @@ void MediaStreamTrack::stop_audio_capture()
     m_audio_capture_stream = nullptr;
 }
 
+void MediaStreamTrack::set_video_capture_session(Badge<MediaDevices>, NonnullRefPtr<VideoCaptureSession> session)
+{
+    VERIFY(!m_video_capture_session);
+    m_video_capture_session = move(session);
+    m_video_capture_session->add_track(*this);
+}
+
+Optional<Gfx::DecodedImageFrame> MediaStreamTrack::current_video_frame() const
+{
+    if (!m_video_capture_session || m_state == MediaStreamTrackState::Ended || !m_enabled)
+        return {};
+    return m_video_capture_session->latest_frame();
+}
+
+Optional<Gfx::IntSize> MediaStreamTrack::video_frame_size() const
+{
+    if (!m_video_capture_session || m_state == MediaStreamTrackState::Ended)
+        return {};
+    if (auto const& frame = m_video_capture_session->latest_frame(); frame.has_value())
+        return frame->size();
+    if (auto const& info = m_video_capture_session->started_info(); info.has_value())
+        return Gfx::IntSize { static_cast<int>(info->width), static_cast<int>(info->height) };
+    return {};
+}
+
+void MediaStreamTrack::add_video_frame_observer(VideoFrameObserver observer)
+{
+    m_video_frame_observers.append(observer);
+}
+
+void MediaStreamTrack::remove_video_frame_observer(VideoFrameObserver observer)
+{
+    m_video_frame_observers.remove_first_matching([&](auto const& existing) { return existing.ptr() == observer.ptr(); });
+}
+
+void MediaStreamTrack::notify_video_frame_observers()
+{
+    if (!m_video_capture_session && m_video_frame_observers.is_empty())
+        return;
+    auto observers = m_video_frame_observers;
+    for (auto const& observer : observers)
+        observer->function()();
+}
+
+void MediaStreamTrack::video_frame_arrived(Badge<VideoCaptureSession>)
+{
+    if (m_state == MediaStreamTrackState::Ended)
+        return;
+    notify_video_frame_observers();
+}
+
+void MediaStreamTrack::video_source_ended(Badge<VideoCaptureSession>)
+{
+    // The device or its permission is gone for good: the track ends, and says so in a task of its own.
+    m_video_capture_session = nullptr;
+    if (auto media_devices = m_media_devices.ptr())
+        media_devices->track_source_ended({}, *this);
+    else
+        stop();
+}
+
+void MediaStreamTrack::stop_video_capture()
+{
+    if (auto session = move(m_video_capture_session))
+        session->remove_track(*this);
+}
+
+void MediaStreamTrack::visit_edges(Cell::Visitor& visitor)
+{
+    Base::visit_edges(visitor);
+    visitor.visit(m_video_frame_observers);
+}
+
 void MediaStreamTrack::finalize()
 {
     Base::finalize();
+    stop_video_capture();
 
     // Tearing the capture stream down here cannot race a capture callback into freed memory:
     // the callback only references the atomically ref-counted fan-out, never this GC-managed

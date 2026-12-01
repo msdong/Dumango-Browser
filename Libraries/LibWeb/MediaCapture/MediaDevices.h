@@ -16,6 +16,7 @@
 #include <LibGC/Root.h>
 #include <LibGC/Weak.h>
 #include <LibJS/Forward.h>
+#include <LibWeb/Bindings/MediaDevices.h>
 #include <LibWeb/Bindings/MediaStreamConstraints.h>
 #include <LibWeb/DOM/EventTarget.h>
 #include <LibWeb/DOM/IDLEventListener.h>
@@ -37,13 +38,21 @@ struct DeviceIdConstraint final {
     bool is_required { false };
 };
 
+// What a page asked of the camera: a device, if it named one, and the size and rate it would like best.
+struct VideoRequest final {
+    Optional<DeviceIdConstraint> device_id_constraint;
+    u32 ideal_width { 640 };
+    u32 ideal_height { 480 };
+    u32 ideal_frame_rate { 30 };
+};
+
 // https://w3c.github.io/mediacapture-main/#mediadevices
 class MediaDevices final : public DOM::EventTarget {
     WEB_WRAPPABLE(MediaDevices, DOM::EventTarget);
     GC_DECLARE_ALLOCATOR(MediaDevices);
 
 public:
-    // Ends every live track once the document may no longer use the microphone.
+    // Ends every live track of a device once the document may no longer use it.
     void end_tracks_without_permission();
     void track_was_cloned(Badge<MediaStreamTrack>, MediaStreamTrack& clone);
     void track_source_ended(Badge<MediaStreamTrack>, MediaStreamTrack&);
@@ -57,6 +66,7 @@ public:
     MediaTrackSupportedConstraints get_supported_constraints();
     void enumerate_devices(GC::Ref<WebIDL::Promise>);
     void get_user_media(Optional<MediaStreamConstraints> const& constraints, GC::Ref<WebIDL::Promise>);
+    void get_display_media(Optional<Bindings::DisplayMediaStreamOptions> const& options, GC::Ref<WebIDL::Promise>);
 
     void set_ondevicechange(WebIDL::CallbackType* event_handler);
     WebIDL::CallbackType* ondevicechange();
@@ -73,6 +83,8 @@ private:
     struct PendingGetUserMediaRequest final {
         GC::Ref<WebIDL::Promise> promise;
         Optional<DeviceIdConstraint> device_id_constraint;
+        bool audio_requested { true };
+        Optional<VideoRequest> video_request;
 
         void visit_edges(GC::Cell::Visitor&) const;
     };
@@ -97,12 +109,18 @@ private:
     bool has_live_device_of_kind(Utf16FlyString const& kind) const;
     void set_device_information_exposure(bool audio_requested, bool video_requested, bool value);
     void queue_enumerate_devices_task(GC::Ref<WebIDL::Promise>);
-    void queue_get_user_media_task(GC::Ref<WebIDL::Promise>, Optional<DeviceIdConstraint>);
+    void queue_get_user_media_task(GC::Ref<WebIDL::Promise>, Optional<DeviceIdConstraint>, GC::Ptr<MediaStream> stream = {});
+    void queue_get_user_media_video_task(GC::Ref<WebIDL::Promise>, VideoRequest, bool audio_requested, Optional<DeviceIdConstraint> audio_device_id_constraint);
+    void start_pending_get_user_media_request(PendingGetUserMediaRequest&);
     void process_pending_enumerate_devices_requests();
     void process_pending_get_user_media_requests();
     GC::RootVector<GC::Ref<MediaDeviceInfo>> create_list_of_device_info_objects(Vector<StoredDevice> const& device_list);
     void run_device_change_notification_steps(Vector<StoredDevice> const& device_list);
     static Vector<StoredDevice> current_audio_device_snapshot();
+    // The audio devices with the cameras the browser last told of.
+    Vector<StoredDevice> current_device_snapshot() const;
+    // The cameras the browser told of last, by the ids this site knows them by.
+    Vector<StoredDevice> m_camera_devices;
     void did_observe_audio_device_cache_update();
     // Runs the callback once the process has a device list fetched from now on, or at once where no list ever comes.
     void run_with_fresh_audio_device_list(GC::Ref<GC::Function<void()>>);
@@ -137,3 +155,4 @@ private:
 }
 
 GC_UNTRACED_CAPTURE(Web::MediaCapture::DeviceIdConstraint);
+GC_UNTRACED_CAPTURE(Web::MediaCapture::VideoRequest);

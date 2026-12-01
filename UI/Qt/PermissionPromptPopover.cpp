@@ -45,6 +45,8 @@ static QString feature_text(Web::Permissions::PermissionName name)
         return QStringLiteral("dein Mikrofon verwenden");
     case Web::Permissions::PermissionName::Notifications:
         return QStringLiteral("dir Benachrichtigungen senden");
+    case Web::Permissions::PermissionName::Camera:
+        return QStringLiteral("deine Kamera verwenden");
     }
     VERIFY_NOT_REACHED();
 }
@@ -65,6 +67,8 @@ static ChromeIcon feature_icon(Web::Permissions::PermissionName name)
         return ChromeIcon::Microphone;
     case Web::Permissions::PermissionName::Notifications:
         return ChromeIcon::Notifications;
+    case Web::Permissions::PermissionName::Camera:
+        return ChromeIcon::Camera;
     }
     VERIFY_NOT_REACHED();
 }

@@ -25,6 +25,7 @@ const SITE_SETTINGS = {
     geolocation: { title: "Standort", policies: PERMISSION_POLICIES },
     microphone: { title: "Mikrofon", policies: PERMISSION_POLICIES },
     notifications: { title: "Benachrichtigungen", policies: PERMISSION_POLICIES },
+    camera: { title: "Kamera", policies: PERMISSION_POLICIES },
 };
 
 let SETTINGS = {};

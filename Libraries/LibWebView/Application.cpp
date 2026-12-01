@@ -52,6 +52,7 @@
 #include <LibWebCommon/Loader/UserAgent.h>
 #include <LibWebCommon/Page/InputEvent.h>
 #include <LibWebCommon/WebDriver/TimeoutsConfiguration.h>
+#include <LibWebView/CameraProvider.h>
 #include <LibWebView/AddressStore.h>
 #include <LibWebView/Application.h>
 #include <LibWebView/ProfileKey.h>
@@ -2911,6 +2912,13 @@ NonnullOwnPtr<MicrophoneAuthorizer> Application::create_microphone_authorizer()
     return make<NoOpMicrophoneAuthorizer>();
 }
 
+NonnullOwnPtr<CameraProvider> Application::create_camera_provider()
+{
+    if (FakeCameraProvider::is_requested())
+        return make<FakeCameraProvider>();
+    return make<NoCameraProvider>();
+}
+
 NonnullOwnPtr<DefaultBrowser> Application::create_default_browser()
 {
     return make<NoOpDefaultBrowser>();
@@ -3956,8 +3964,13 @@ void Application::permissions_changed(Badge<ApplicationPermissionManagerObserver
         return IterationDecision::Continue;
     });
     WebContentClient::for_each_client([&](WebContentClient& client) {
-        if (client.session().permission_manager.ptr() == &manager)
+        if (client.session().permission_manager.ptr() == &manager) {
             client.update_audio_capture_permission();
+            client.for_each_page([](WebContentPage& page) {
+                page.stop_video_captures_without_permission();
+                return IterationDecision::Continue;
+            });
+        }
         return IterationDecision::Continue;
     });
 
@@ -4373,6 +4386,13 @@ void Application::set_translator(OwnPtr<Translator> translator)
             return IterationDecision::Continue;
         });
     };
+}
+
+CameraProvider& Application::camera_provider()
+{
+    if (!m_camera_provider)
+        m_camera_provider = create_camera_provider();
+    return *m_camera_provider;
 }
 
 MicrophoneAuthorizer& Application::microphone_authorizer()

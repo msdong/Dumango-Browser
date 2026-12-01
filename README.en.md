@@ -50,7 +50,8 @@ The features are grouped by area, each area with its own subtle color.
 > - **Security keys (YubiKey)**: Signing in with a USB security key such as a YubiKey works, for example at Google: the browser asks the key via libfido2 (CTAP2 and U2F), you touch it to confirm, with a PIN if needed. Older U2F registrations are found as well. New security keys can be registered with websites via "Sicherheitsschlüssel verwenden" in the passkey dialog. On Windows the browser asks the key through the system's WebAuthn, with the Windows dialog for touch and PIN (not yet tested).
 > - **Passkeys**: Websites can create passkeys with `navigator.credentials` and sign in with them without a password. The browser asks first and shows the origin it verified itself. If a website asks for confirmation of identity, the system asks for the account password or fingerprint (polkit). Passkeys are stored encrypted in the profile, their key in the system keyring (Secret Service on Linux, DPAPI on Windows). Under Settings → Privacy all passkeys can be viewed and deleted.
 > - **Better content blocker**: Blocked ad embeds no longer leave empty areas, and a counter in the address bar shows blocked requests. The site menu lists per tab what was blocked (host, type, count); single hosts can be allowed and blocked again there for that website. Exceptions for whole websites can be entered by hand. Rule changes only restyle the documents where something really changes.
-> - **Per-site settings**: JavaScript, cookies, and pop-ups and redirects can be allowed or blocked for each website (an icon in the address bar shows blocked pop-ups and can allow them for the site; the pop-up blocker can also be turned off entirely under Privacy), in addition to location, microphone, notifications, autoplay and dark mode. The camera is not yet supported by the engine.
+> - **Per-site settings**: JavaScript, cookies, and pop-ups and redirects can be allowed or blocked for each website (an icon in the address bar shows blocked pop-ups and can allow them for the site; the pop-up blocker can also be turned off entirely under Privacy), in addition to location, microphone, camera, notifications, autoplay and dark mode.
+> - **Camera and screen sharing**: With permission, websites can use the camera (`getUserMedia`) and show its picture in a video element; the browser asks per site, remembers the answer (in private windows and on banking sites it asks every time), and the permission can be taken back in the site menu and in the settings, which turns the camera off at once. While filming, the tab and the address bar show a camera symbol. A site sees the camera only by an id of its own, never by the system's device name. Screen sharing (`getDisplayMedia`) only follows a click in the page and asks every time: on Wayland you pick the screen or window in the desktop's dialog (portal, PipeWire), on X11 and Windows in the browser's dialog. Cameras come through Qt Multimedia (V4L2 on Linux, Media Foundation on Windows); the page itself never gets access to the device. Camera video in calls (WebRTC, e.g. Jitsi) is still to come.
 > - **Manage site data**: Settings → Privacy → "Website-Daten verwalten" shows for every website how many cookies and how much storage it uses, with search. Cookies, local storage and Cache Storage can be deleted per website or for all shown, also directly from the site menu (including subdomains). Cookies are found through an index by domain instead of going through all of them. Session cookies end with the browser, unless it restores the last session.
 > - **Connection security**: The site menu shows how secure the connection is and shows the certificate details compactly right in the menu, with colored status, remaining validity and SHA-256 fingerprint. Unencrypted devices on the home network can be marked as trusted permanently, which removes the "Nicht sicher" warning.
 > - **Certificates on the home network**: Valid certificates issued for another name (such as a NAS reached by its local IP) can be trusted specifically, until quitting or permanently.
@@ -159,7 +160,7 @@ Fedora:
 ```bash
 sudo dnf install autoconf-archive automake ccache cmake curl git glslang libdrm-devel liberation-sans-fonts \
     libglvnd-devel libtool nasm ncurses-devel ninja-build patchelf pcre2-devel perl-FindBin perl-IPC-Cmd perl-lib \
-    perl-Time-Piece pulseaudio-libs-devel qt6-qtbase-devel qt6-qtpositioning-devel qt6-qttools-devel \
+    perl-Time-Piece pulseaudio-libs-devel qt6-qtbase-devel qt6-qtmultimedia-devel qt6-qtpositioning-devel qt6-qttools-devel \
     qt6-qtwayland-devel rpm-build tar unzip xcb-util-wm-devel zip zlib-ng-compat-static
 ```
 
@@ -168,7 +169,7 @@ Debian and Ubuntu:
 ```bash
 sudo apt install autoconf autoconf-archive automake build-essential ccache cmake curl fonts-liberation2 git \
     glslang-tools libdrm-dev libgl1-mesa-dev libncurses-dev libpcre2-dev libpulse-dev libtool libwayland-dev libxcb-icccm4-dev \
-    nasm ninja-build pkg-config python3-venv qt6-base-dev qt6-positioning-dev qt6-tools-dev-tools qt6-wayland tar \
+    nasm ninja-build pkg-config python3-venv qt6-base-dev qt6-multimedia-dev qt6-positioning-dev qt6-tools-dev-tools qt6-wayland tar \
     unzip zip
 ```
 

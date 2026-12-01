@@ -38,6 +38,9 @@ public:
     Optional<CSSPixelSize> natural_element_size() const;
 
     Optional<Gfx::DecodedImageFrame> const& poster_frame() const { return m_poster_frame; }
+    // The camera or screen frame the element shows, while it plays a MediaStream with a video track.
+    Optional<Gfx::DecodedImageFrame> const& media_stream_frame() const { return m_media_stream_frame; }
+    bool shows_media_stream_video() const { return m_media_stream_video_track != nullptr; }
 
     // https://html.spec.whatwg.org/multipage/media.html#the-video-element:the-video-element-7
     // NB: We combine the values of...
@@ -100,12 +103,19 @@ private:
 
     virtual CSS::ElementBoxKind box_kind() const override;
 
+    virtual void set_media_stream_video_track(GC::Ptr<MediaCapture::MediaStreamTrack>) override;
+    void media_stream_video_frame_changed();
+
     WebIDL::ExceptionOr<void> determine_element_poster_frame(Optional<Utf16String> const& poster);
     void run_disable_picture_in_picture_steps();
 
     GC::Ptr<HTML::VideoTrack> m_video_track;
     VideoFrame m_current_frame;
     Optional<Gfx::DecodedImageFrame> m_poster_frame;
+
+    GC::Ptr<MediaCapture::MediaStreamTrack> m_media_stream_video_track;
+    GC::Ptr<GC::Function<void()>> m_media_stream_video_frame_observer;
+    Optional<Gfx::DecodedImageFrame> m_media_stream_frame;
 
     Optional<Gfx::Size<u32>> m_intrinsic_video_dimensions;
     Optional<CSSPixelSize> m_natural_dimensions;

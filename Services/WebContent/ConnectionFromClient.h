@@ -282,6 +282,10 @@ private:
     virtual void set_writing_suggestions_available(Web::PageId page_id, bool available) override;
     virtual void set_geolocation_emulated_position(Web::PageId page_id, WebView::GeolocationPositionData, Optional<u16> error_code) override;
     virtual void geolocation_position_response(Web::PageId page_id, u64 request_id, WebView::GeolocationPositionData, Optional<u16> error_code) override;
+    virtual void video_capture_devices_response(Web::PageId page_id, u64 request_id, Vector<ByteString> device_ids, Vector<ByteString> labels) override;
+    virtual void video_capture_started(Web::PageId page_id, u64 capture_id, bool succeeded, ByteString device_id, ByteString label, u32 width, u32 height) override;
+    virtual void video_capture_frame(Web::PageId page_id, u64 capture_id, Core::AnonymousBuffer pixels, u32 width, u32 height, u32 pitch) override;
+    virtual void video_capture_ended(Web::PageId page_id, u64 capture_id) override;
     virtual void permission_request_completed(Web::PageId page_id, u64 request_id, Web::Permissions::EffectiveState state) override;
     virtual void notification_shown(Web::PageId page_id, u64 notification_id) override;
     virtual void set_extension_content_scripts_active(bool active) override;

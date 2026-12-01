@@ -134,6 +134,10 @@ private:
     virtual void geolocation_error(u64 id, Core::GeolocationError error) override;
     virtual void geolocation_authorization_changed(Core::GeolocationAuthorization authorization) override;
     virtual void microphone_authorization_changed(WebView::MicrophoneAuthorization authorization) override;
+    virtual void video_capture_devices_listed(u64 request_id, Vector<ByteString> device_ids, Vector<ByteString> labels) override;
+    virtual void video_capture_started(u64 capture_id, bool succeeded, ByteString device_id, ByteString label, u32 width, u32 height) override;
+    virtual void video_capture_frame(u64 capture_id, Core::AnonymousBuffer pixels, u32 width, u32 height, u32 pitch) override;
+    virtual void video_capture_ended(u64 capture_id) override;
     virtual void default_browser_status_changed(WebView::DefaultBrowserStatus status) override;
     virtual void default_browser_make_default_finished(bool failed, Optional<String> system_message) override;
     virtual void gamepad_connected(Web::Gamepad::GamepadDescription description, Web::Gamepad::GamepadState state) override;

@@ -502,7 +502,9 @@ LocationEdit::LocationEdit(QWidget* parent, WebView::Settings& settings, Nonnull
 
     m_location_in_use_chip = new InUseChip(this, ChromeIcon::Location, "Standort wird verwendet", "Diese Seite verwendet Ihren Standort");
     m_microphone_in_use_chip = new InUseChip(this, ChromeIcon::Microphone, "Mikrofon wird verwendet", "Diese Seite verwendet Ihr Mikrofon");
-    for (auto* chip : { m_location_in_use_chip, m_microphone_in_use_chip }) {
+    m_camera_in_use_chip = new InUseChip(this, ChromeIcon::Camera, "Kamera wird verwendet", "Diese Seite verwendet Ihre Kamera");
+    m_screen_shared_chip = new InUseChip(this, ChromeIcon::ScreenShare, "Bildschirm wird geteilt", "Diese Seite sieht Ihren Bildschirm");
+    for (auto* chip : { m_location_in_use_chip, m_microphone_in_use_chip, m_camera_in_use_chip, m_screen_shared_chip }) {
         chip->on_size_change = [this] {
             update_text_margins();
             update_trailing_item_positions();
@@ -514,7 +516,7 @@ LocationEdit::LocationEdit(QWidget* parent, WebView::Settings& settings, Nonnull
     }
     update_in_use_chip_icons();
 
-    for (auto* button : { m_leading_icon_button, m_trailing_action_button, m_translate_button, m_reader_view_button, m_screenshot_button, m_blocked_pop_ups_button, m_install_app_button, m_zoom_indicator_button, static_cast<QToolButton*>(m_location_in_use_chip), static_cast<QToolButton*>(m_microphone_in_use_chip) })
+    for (auto* button : { m_leading_icon_button, m_trailing_action_button, m_translate_button, m_reader_view_button, m_screenshot_button, m_blocked_pop_ups_button, m_install_app_button, m_zoom_indicator_button, static_cast<QToolButton*>(m_location_in_use_chip), static_cast<QToolButton*>(m_microphone_in_use_chip), static_cast<QToolButton*>(m_camera_in_use_chip), static_cast<QToolButton*>(m_screen_shared_chip) })
         button->installEventFilter(this);
 
     update_text_margins();
@@ -1329,7 +1331,7 @@ QSize LocationEdit::minimumSizeHint() const
 int LocationEdit::in_use_chips_width_beyond_icons() const
 {
     auto width = 0;
-    for (auto* chip : { m_location_in_use_chip, m_microphone_in_use_chip }) {
+    for (auto* chip : { m_location_in_use_chip, m_microphone_in_use_chip, m_camera_in_use_chip, m_screen_shared_chip }) {
         if (chip)
             width += chip->width_beyond_icon();
     }
@@ -1342,10 +1344,10 @@ void LocationEdit::fit_in_use_chips()
 {
     auto margins = textMargins();
     auto width_for_words = NativeTextEditingLineEdit::minimumSizeHint().width() - margins.left() - margins.right() + m_text_leading_margin + trailing_text_margin();
-    for (auto* chip : { m_location_in_use_chip, m_microphone_in_use_chip })
+    for (auto* chip : { m_location_in_use_chip, m_microphone_in_use_chip, m_camera_in_use_chip, m_screen_shared_chip })
         width_for_words += chip->width_missing_for_words();
 
-    for (auto* chip : { m_location_in_use_chip, m_microphone_in_use_chip })
+    for (auto* chip : { m_location_in_use_chip, m_microphone_in_use_chip, m_camera_in_use_chip, m_screen_shared_chip })
         chip->set_words_fit(width() >= width_for_words);
 }
 
@@ -1414,7 +1416,7 @@ void LocationEdit::update_trailing_item_positions()
     auto chip_x = items_x;
     if (!m_zoom_indicator_button->isHidden())
         chip_x -= LOCATION_ZOOM_CHIP_GAP + zoom_button_size.width();
-    for (auto* chip : { m_location_in_use_chip, m_microphone_in_use_chip }) {
+    for (auto* chip : { m_location_in_use_chip, m_microphone_in_use_chip, m_camera_in_use_chip, m_screen_shared_chip }) {
         auto chip_size = chip->size();
         chip->move(chip_x - LOCATION_ZOOM_CHIP_GAP - chip_size.width(), (height() - chip_size.height()) / 2);
         chip->raise();
@@ -1431,7 +1433,7 @@ void LocationEdit::search_engine_settings_changed()
 
 void LocationEdit::update_text_margins()
 {
-    if (m_location_in_use_chip && m_microphone_in_use_chip)
+    if (m_location_in_use_chip && m_microphone_in_use_chip && m_camera_in_use_chip && m_screen_shared_chip)
         fit_in_use_chips();
     setTextMargins(m_text_leading_margin, 0, trailing_text_margin(), 0);
 }
@@ -1454,7 +1456,7 @@ int LocationEdit::trailing_text_margin() const
         margin += m_install_app_button->width();
     if (m_zoom_indicator_button && !m_zoom_indicator_button->isHidden())
         margin += m_zoom_indicator_button->width() + LOCATION_ZOOM_CHIP_GAP;
-    for (auto* chip : { m_location_in_use_chip, m_microphone_in_use_chip }) {
+    for (auto* chip : { m_location_in_use_chip, m_microphone_in_use_chip, m_camera_in_use_chip, m_screen_shared_chip }) {
         if (chip && !chip->isHidden())
             margin += chip->width() + LOCATION_ZOOM_CHIP_GAP;
     }
@@ -1760,9 +1762,19 @@ void LocationEdit::set_microphone_in_use(bool in_use)
     m_microphone_in_use_chip->set_in_use(in_use);
 }
 
+void LocationEdit::set_camera_in_use(bool in_use)
+{
+    m_camera_in_use_chip->set_in_use(in_use);
+}
+
+void LocationEdit::set_screen_shared(bool shared)
+{
+    m_screen_shared_chip->set_in_use(shared);
+}
+
 void LocationEdit::update_in_use_chip_icons()
 {
-    for (auto* chip : { m_location_in_use_chip, m_microphone_in_use_chip }) {
+    for (auto* chip : { m_location_in_use_chip, m_microphone_in_use_chip, m_camera_in_use_chip, m_screen_shared_chip }) {
         if (chip)
             chip->update_icon(Theme::chrome_palette(*this));
     }

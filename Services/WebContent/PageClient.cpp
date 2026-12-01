@@ -1398,6 +1398,22 @@ void PageClient::page_did_request_geolocation_position(u64 request_id, Web::HTML
     client().async_did_request_geolocation_position(m_id, request_id, requesting_document_id);
 }
 
+void PageClient::page_did_request_video_capture_devices(u64 request_id, Web::HTML::CrossProcessId requesting_document_id)
+{
+    client().async_did_request_video_capture_devices(m_id, request_id, requesting_document_id);
+}
+
+bool PageClient::page_did_request_video_capture_start(u64 capture_id, Web::HTML::CrossProcessId requesting_document_id, u8 source, ByteString const& device_id, u32 ideal_width, u32 ideal_height, u32 ideal_frame_rate)
+{
+    client().async_did_request_video_capture_start(m_id, capture_id, requesting_document_id, source, device_id, ideal_width, ideal_height, ideal_frame_rate);
+    return true;
+}
+
+void PageClient::page_did_request_video_capture_stop(u64 capture_id)
+{
+    client().async_did_request_video_capture_stop(m_id, capture_id);
+}
+
 void PageClient::page_did_request_permission(u64 request_id, Web::HTML::CrossProcessId requesting_document_id, Utf16String const& name)
 {
     client().async_did_request_permission(m_id, request_id, requesting_document_id, name);

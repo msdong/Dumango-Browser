@@ -108,6 +108,9 @@ private:
     virtual void translator_translate(u64 request_id, u64 session_id, Web::TranslationUnit unit) override;
     virtual void translator_open_language_download_settings() override;
     virtual void microphone_request_authorization() override;
+    virtual void video_capture_list_devices(u64 request_id) override;
+    virtual void video_capture_start(u64 capture_id, u8 source, ByteString device_id, ByteString site, u32 ideal_width, u32 ideal_height, u32 ideal_frame_rate) override;
+    virtual void video_capture_stop(u64 capture_id) override;
     virtual void default_browser_make_default() override;
     virtual void gamepad_start(bool ignore_system_gamepads) override;
     virtual void gamepad_set_polling(bool polling) override;

@@ -491,6 +491,13 @@ NonnullOwnPtr<WebView::MicrophoneAuthorizer> Application::create_microphone_auth
     return WebView::Application::create_microphone_authorizer();
 }
 
+NonnullOwnPtr<WebView::CameraProvider> Application::create_camera_provider()
+{
+    if (ui_info())
+        return make<CameraProviderInUI>();
+    return WebView::Application::create_camera_provider();
+}
+
 NonnullOwnPtr<WebView::NotificationBackend> Application::create_notification_backend()
 {
     if (ConnectionFromUI::the())

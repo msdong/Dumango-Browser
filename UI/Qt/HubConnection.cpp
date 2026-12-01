@@ -17,6 +17,7 @@
 #include <UI/Qt/Bookmarks.h>
 #include <AK/QuickSort.h>
 #include <UI/Qt/HubConnection.h>
+#include <UI/Qt/VideoCapture.h>
 #include <UI/Qt/WebAppLauncher.h>
 #include <UI/Qt/WindowToolbar.h>
 #include <UI/Qt/RemoteDownloads.h>
@@ -785,6 +786,21 @@ void HubConnection::microphone_request_authorization()
     authorizer->request_authorization([this](WebView::MicrophoneAuthorization authorization) {
         async_microphone_authorization_changed(authorization);
     });
+}
+
+void HubConnection::video_capture_list_devices(u64 request_id)
+{
+    Ladybird::video_capture_list_devices(request_id);
+}
+
+void HubConnection::video_capture_start(u64 capture_id, u8 source, ByteString device_id, ByteString site, u32 ideal_width, u32 ideal_height, u32 ideal_frame_rate)
+{
+    Ladybird::video_capture_start(capture_id, source, device_id, site, ideal_width, ideal_height, ideal_frame_rate);
+}
+
+void HubConnection::video_capture_stop(u64 capture_id)
+{
+    Ladybird::video_capture_stop(capture_id);
 }
 
 void HubConnection::default_browser_make_default()

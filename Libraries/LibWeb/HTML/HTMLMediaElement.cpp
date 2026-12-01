@@ -2103,6 +2103,10 @@ void HTMLMediaElement::load_local_resource(MediaProvider const& media_provider, 
             m_media_stream_playback = MediaStreamPlayback::create(document().page().client().create_audio_output_factory());
             m_media_stream_playback->set_tracks(stream->get_audio_tracks());
             update_volume();
+            {
+                auto video_tracks = stream->get_video_tracks();
+                set_media_stream_video_track(video_tracks.is_empty() ? GC::Ptr<MediaCapture::MediaStreamTrack> {} : GC::Ptr<MediaCapture::MediaStreamTrack> { video_tracks.first() });
+            }
 
             // A MediaStream is live and unbounded, so its duration is infinite and its data is always as complete as it
             // will get.
@@ -2993,6 +2997,7 @@ void HTMLMediaElement::forget_media_resource_specific_tracks()
     if (m_media_stream_playback) {
         m_media_stream_playback->set_tracks({});
         m_media_stream_playback.clear();
+        set_media_stream_video_track({});
     }
     m_last_known_current_playback_position = {};
     start_or_stop_playback_position_update_timer();

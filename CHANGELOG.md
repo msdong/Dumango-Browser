@@ -5,6 +5,28 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Camera and screen sharing
+- `navigator.mediaDevices.getUserMedia({ video })` opens a camera: the browser process captures through Qt Multimedia
+  (V4L2 on Linux, Media Foundation on Windows) and passes each frame in shared memory to the page, whose
+  renderer never touches a device. A `<video>` with the stream as `srcObject` shows the frames, `videoWidth`/`Height`
+  and `resize` follow the camera, and `deviceId`, size and frame rate constraints pick the camera and its format
+  (at most 1920 × 1080, frames beyond the wanted rate are skipped). `enumerateDevices()` lists the cameras, by name only
+  once the site may film, and by an id derived from the site and the device, so no system path reaches a page.
+- A new "camera" permission works like the microphone's: prompt per site ("deine Kamera verwenden"), Allow / Allow once
+  / Block, site settings, global switch and exceptions in Settings → Permissions, Permissions API and Permissions
+  Policy `camera`. In private windows and on banking sites an "Allow" lasts only for the visit. Taking the permission
+  away, closing the tab or stopping the last track turns the camera off; the browser checks the permission itself on
+  every start. Tab and address bar show a camera symbol while a page films.
+- `getDisplayMedia()` shares a screen: only after a click or key press (checked by the browser process too), every
+  time with a question. On Wayland the desktop portal lets the user pick a screen or window (PipeWire); on X11 and
+  Windows the browser's own dialog names the site and lets the user pick the screen. Permissions Policy
+  `display-capture`, a separate "Bildschirm wird geteilt" symbol in tab and address bar.
+- For automated tests on machines without a camera, `DUMANGO_FAKE_CAMERA=1` adds a test camera that draws a moving
+  pattern; `test-webdriver-camera.py` covers permission, frames, ids, revocation and the gesture rule.
+- Not yet: sending or receiving video in WebRTC calls (Jitsi still starts with the camera off), audio of a shared
+  screen, cameras that only libcamera reaches (some new laptop cameras) without a V4L2 node. Windows is built on the
+  same Qt path but untested.
+
 ### Update
 - The grey card "Dumango Browser wurde aktualisiert" is gone: also after an update of the system's software management,
   the browser asks to restart in the modern "Update installiert" dialog only.

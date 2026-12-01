@@ -219,6 +219,10 @@ public:
             return m_state.uses_location_indicator_visible;
         case WebView::TabIndicator::UsingMicrophone:
             return m_state.uses_microphone_indicator_visible;
+        case WebView::TabIndicator::UsingCamera:
+            return m_state.uses_camera_indicator_visible;
+        case WebView::TabIndicator::SharingScreen:
+            return m_state.shares_screen_indicator_visible;
         }
         VERIFY_NOT_REACHED();
     }

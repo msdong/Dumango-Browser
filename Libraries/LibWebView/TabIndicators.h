@@ -22,6 +22,8 @@ enum class TabIndicator : u8 {
     PlayingAudio,
     UsingLocation,
     UsingMicrophone,
+    UsingCamera,
+    SharingScreen,
 };
 
 // Each indicator lingers on a deadline of its own once what it shows stops, however it stopped.
@@ -55,10 +57,12 @@ private:
     Entry& entry(TabIndicator);
     Entry const& entry(TabIndicator indicator) const { return const_cast<TabIndicators&>(*this).entry(indicator); }
 
-    Array<Entry, 3> m_entries {
+    Array<Entry, 5> m_entries {
         Entry { .indicator = TabIndicator::PlayingAudio },
         Entry { .indicator = TabIndicator::UsingLocation },
         Entry { .indicator = TabIndicator::UsingMicrophone },
+        Entry { .indicator = TabIndicator::UsingCamera },
+        Entry { .indicator = TabIndicator::SharingScreen },
     };
     NonnullRefPtr<Core::Timer> m_timer;
 };

@@ -196,6 +196,8 @@ void Page::visit_edges(JS::Cell::Visitor& visitor)
     visitor.visit(m_offscreen_canvases_pending_placeholder_commit);
     for (auto const& request : m_pending_geolocation_requests)
         visitor.visit(request.value.callback);
+    for (auto const& request : m_pending_video_capture_device_requests)
+        visitor.visit(request.value);
     for (auto const& ceremony : m_pending_webauthn_ceremonies)
         visitor.visit(ceremony.value);
     visitor.visit(m_pending_permission_requests);
@@ -2174,6 +2176,76 @@ void Page::start_next_geolocation_position_request()
             return;
         }
     }
+}
+
+void Page::request_video_capture_devices(HTML::CrossProcessId requesting_document_id, VideoCaptureDevicesCallback callback)
+{
+    auto request_id = m_next_video_capture_device_request_id++;
+    m_pending_video_capture_device_requests.set(request_id, callback);
+    client().page_did_request_video_capture_devices(request_id, requesting_document_id);
+}
+
+void Page::video_capture_devices_response(u64 request_id, Vector<ByteString> const& device_ids, Vector<ByteString> const& labels)
+{
+    if (auto callback = m_pending_video_capture_device_requests.take(request_id); callback.has_value())
+        (*callback)->function()(device_ids, labels);
+}
+
+u64 Page::start_video_capture(HTML::CrossProcessId requesting_document_id, MediaCapture::VideoCaptureSourceKind source, ByteString const& device_id, u32 ideal_width, u32 ideal_height, u32 ideal_frame_rate, MediaCapture::VideoCaptureSession& session)
+{
+    auto capture_id = m_next_video_capture_id++;
+    m_video_capture_sessions.set(capture_id, session);
+    if (!client().page_did_request_video_capture_start(capture_id, requesting_document_id, to_underlying(source), device_id, ideal_width, ideal_height, ideal_frame_rate)) {
+        // A page whose client can't film fails the capture at once, but only once the caller knows its id.
+        Platform::EventLoopPlugin::the().deferred_invoke(GC::create_function(GC::Heap::the(), GC::captures(GC::Ref(*this), capture_id), [](auto& page, auto capture_id) {
+            page->video_capture_started(capture_id, false, {}, {}, 0, 0);
+        }));
+    }
+    return capture_id;
+}
+
+void Page::stop_video_capture(u64 capture_id)
+{
+    if (!m_video_capture_sessions.remove(capture_id))
+        return;
+    client().page_did_request_video_capture_stop(capture_id);
+}
+
+void Page::video_capture_started(u64 capture_id, bool succeeded, ByteString device_id, ByteString label, u32 width, u32 height)
+{
+    auto session = m_video_capture_sessions.get(capture_id);
+    if (!session.has_value())
+        return;
+    NonnullRefPtr<MediaCapture::VideoCaptureSession> protector = *session.value();
+    if (!succeeded) {
+        m_video_capture_sessions.remove(capture_id);
+        protector->did_start(Error::from_string_literal("The device could not be opened"));
+        return;
+    }
+    protector->did_start(MediaCapture::VideoCaptureStartedInfo { move(device_id), move(label), width, height });
+}
+
+void Page::video_capture_frame(u64 capture_id, Core::AnonymousBuffer pixels, u32 width, u32 height, u32 pitch)
+{
+    auto session = m_video_capture_sessions.get(capture_id);
+    if (!session.has_value())
+        return;
+    // Frames are tightly packed BGRx, each in shared memory of its own.
+    if (width == 0 || height == 0 || width > 8192 || height > 8192 || pitch != width * 4 || !pixels.is_valid() || static_cast<u64>(pitch) * height > pixels.size())
+        return;
+    auto frame = Gfx::DecodedImageFrame::create_over_shared_memory(move(pixels), 0, { static_cast<int>(width), static_cast<int>(height) }, Gfx::BitmapFormat::BGRx8888, Gfx::AlphaType::Premultiplied);
+    if (frame.is_error())
+        return;
+    NonnullRefPtr<MediaCapture::VideoCaptureSession> protector = *session.value();
+    protector->did_receive_frame(frame.release_value());
+}
+
+void Page::video_capture_ended(u64 capture_id)
+{
+    auto session = m_video_capture_sessions.take(capture_id);
+    if (!session.has_value())
+        return;
+    (*session)->did_end();
 }
 
 void Page::receive_geolocation_position(u64 request_id, GeolocationPositionResult result)
