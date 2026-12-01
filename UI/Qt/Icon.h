@@ -71,6 +71,14 @@ enum class ChromeIcon {
     WindowMaximize,
     WindowRestore,
     WindowClose,
+    Undo,
+    Redo,
+    Cut,
+    Copy,
+    Paste,
+    Delete,
+    SelectAll,
+    Link,
 };
 
 constexpr inline auto ICON_DEVICE_PIXEL_RATIOS = to_array({ 1, 2, 3 });

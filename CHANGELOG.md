@@ -5,6 +5,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Address field menu
+- The address field's context menu is the browser's own: Rückgängig, Wiederherstellen, Ausschneiden, Kopieren,
+  Einfügen, Einfügen und öffnen, Löschen, Alles auswählen and, new, "Adresse kopieren", which copies the whole address
+  even where the field shows it shortened. Each entry has a quiet outline icon in the style of the toolbar's, with its
+  keyboard shortcut beside it.
+
 ### Dialogs
 - The browser's own dialogs that draw their own title bar, such as the update dialog, have rounded corners (14 px) and
   a fine border, painted with antialiasing.

@@ -150,6 +150,7 @@ The features are grouped by area, each area with its own subtle color.
 > - The new tab page is lighter: the clock updates once a minute and only while seen, the weather is fetched once for all tabs.
 > - Crash when leaving full screen on pages with content from other websites fixed.
 > - The update dialog and other own dialogs have rounded corners.
+> - The address field's context menu has quiet icons, keyboard shortcuts and "Adresse kopieren".
 > - **Identifies as Chrome** (as Brave does): no more warnings about unknown browsers, a smaller fingerprint; Settings → Advanced → "Als Ladybird zu erkennen geben" turns the Ladybird name back on.
 > - `navigator.userAgentData` (Client Hints) matching the browser identification, only with values that already follow from the frozen User-Agent string.
 > - **Seite funktioniert nicht…** (help menu and context menu): saves a description, screenshot, address, the page's error messages and the browser configuration locally in a folder under Downloads, without sending anything.

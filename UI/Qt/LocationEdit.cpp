@@ -997,45 +997,55 @@ void LocationEdit::set_field_hovered(bool hovered)
     update();
 }
 
+// The address field's menu: the editing commands in German, each with a quiet icon in the style of the toolbar's, and
+// beside them "Einfügen und öffnen" and "Adresse kopieren".
 void LocationEdit::contextMenuEvent(QContextMenuEvent* event)
 {
-    QMenu* menu = createStandardContextMenu();
-
-    auto* paste_action = menu->findChild<QAction*>(QStringLiteral("edit-paste"), Qt::FindDirectChildrenOnly);
+    auto palette = Theme::chrome_palette(*this);
+    auto* menu = new QMenu(this);
+    auto add = [&](ChromeIcon icon, QString const& text, QKeySequence shortcut, bool enabled, auto on_trigger) {
+        auto* action = new QAction(create_chrome_icon(icon, palette), text, menu);
+        if (!shortcut.isEmpty())
+            action->setShortcut(shortcut);
+        action->setShortcutVisibleInContextMenu(true);
+        action->setEnabled(enabled);
+        connect(action, &QAction::triggered, this, on_trigger);
+        menu->addAction(action);
+        return action;
+    };
 
     auto qt_clipboard_text = QGuiApplication::clipboard()->text();
     auto clipboard_text = ak_string_from_qstring(qt_clipboard_text);
+    auto editable = !isReadOnly();
+
+    add(ChromeIcon::Undo, QStringLiteral("Rückgängig"), QKeySequence::Undo, editable && isUndoAvailable(), [this] { undo(); });
+    add(ChromeIcon::Redo, QStringLiteral("Wiederherstellen"), QKeySequence::Redo, editable && isRedoAvailable(), [this] { redo(); });
+    menu->addSeparator();
+    add(ChromeIcon::Cut, QStringLiteral("Ausschneiden"), QKeySequence::Cut, editable && hasSelectedText(), [this] { cut(); });
+    add(ChromeIcon::Copy, QStringLiteral("Kopieren"), QKeySequence::Copy, hasSelectedText(), [this] { copy(); });
+    add(ChromeIcon::Paste, QStringLiteral("Einfügen"), QKeySequence::Paste, editable && !qt_clipboard_text.isEmpty(), [this] { paste(); });
 
     bool has_search_engine = m_settings.search_engine_settings().engine.has_value();
     auto paste_and_go_text = WebView::Omnibox::text_for_paste_and_go_action(clipboard_text, has_search_engine);
     // Escape any &s so Qt doesn't treat them as mnemonics.
     paste_and_go_text = MUST(paste_and_go_text.replace("&"sv, "&&"sv, ReplaceMode::All));
-
     bool clipboard_holds_url = !has_search_engine || (!clipboard_text.is_empty() && WebView::location_looks_like_url(clipboard_text));
-    auto paste_and_go_icon = clipboard_holds_url
-        ? create_chrome_icon(ChromeIcon::Forward, Theme::chrome_palette(*this))
-        : QIcon::fromTheme(QIcon::ThemeIcon::SystemSearch);
+    add(clipboard_holds_url ? ChromeIcon::Forward : ChromeIcon::Search, qstring_from_ak_string(paste_and_go_text), {}, editable && !qt_clipboard_text.isEmpty(),
+        [this, clipboard_text, qt_clipboard_text] {
+            setText(qt_clipboard_text);
+            m_omnibox.navigate_directly_to_query(clipboard_text);
+        });
 
-    auto* paste_and_go_action = new QAction(paste_and_go_icon, qstring_from_ak_string(paste_and_go_text), menu);
-    paste_and_go_action->setEnabled(!isReadOnly() && !qt_clipboard_text.isEmpty());
-    connect(paste_and_go_action, &QAction::triggered, this, [this, clipboard_text, qt_clipboard_text] {
-        setText(qt_clipboard_text);
-        m_omnibox.navigate_directly_to_query(clipboard_text);
-    });
+    add(ChromeIcon::Delete, QStringLiteral("Löschen"), {}, editable && hasSelectedText(), [this] { del(); });
+    menu->addSeparator();
+    add(ChromeIcon::SelectAll, QStringLiteral("Alles auswählen"), QKeySequence::SelectAll, !text().isEmpty(), [this] { selectAll(); });
 
-    // Try to insert "Einfügen und öffnen" after the "Paste" action if we can find it.
-    bool added_paste_and_go_action = false;
-    if (paste_action) {
-        auto const& actions = menu->actions();
-        auto paste_index = actions.indexOf(paste_action);
-        if (paste_index >= 0 && paste_index + 1 < actions.size()) {
-            menu->insertAction(actions.at(paste_index + 1), paste_and_go_action);
-            added_paste_and_go_action = true;
-        }
+    // NB: The field may show the address shortened; this copies all of it.
+    if (m_url.has_value() && !m_url_is_hidden) {
+        menu->addSeparator();
+        auto address = qstring_from_ak_string(m_url->serialize());
+        add(ChromeIcon::Link, QStringLiteral("Adresse kopieren"), {}, true, [address] { QGuiApplication::clipboard()->setText(address); });
     }
-    // ...otherwise append it to the end.
-    if (!added_paste_and_go_action)
-        menu->addAction(paste_and_go_action);
 
     execute_context_menu(*menu, event->globalPos());
     delete menu;

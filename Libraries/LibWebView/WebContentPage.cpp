@@ -1545,6 +1545,7 @@ void WebContentPage::did_start_network_request(u64 request_id, URL::URL url, Byt
 
 void WebContentPage::did_receive_network_response_body(u64 request_id, ByteBuffer data)
 {
+    write_network_log("data page={} id={} bytes={}", m_id, request_id, data.size());
     if (displays_tab()) {
         if (view().on_network_response_body_received)
             view().on_network_response_body_received(request_id, move(data));

@@ -307,6 +307,16 @@ static constexpr auto FEEDBACK_ICON_PATH = "M4 1.5h7a2.5 2.5 0 0 1 2.5 2.5v5a2.5
 static constexpr auto HOME_ICON_PATH = "M1.5 7.5l6.5-5.5 6.5 5.5M3.5 6v7.5h3.25v-4h2.5v4h3.25V6"sv;
 static constexpr auto EXTERNAL_LINK_ICON_PATH = "M6.5 2.5h-3a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-3M9.5 1.5h4v4M13.5 1.5l-6 6"sv;
 
+// The icons of the editing commands, drawn like the others: plain outlines that read well at 16 px.
+static constexpr auto UNDO_ICON_PATH = "M5.5 3.5l-3 3l3 3M2.5 6.5h7a3.5 3.5 0 0 1 0 7h-2"sv;
+static constexpr auto REDO_ICON_PATH = "M10.5 3.5l3 3l-3 3M13.5 6.5h-7a3.5 3.5 0 0 0 0 7h2"sv;
+static constexpr auto CUT_ICON_PATH = "M4.5 10.5a2 2 0 1 0 0 4a2 2 0 1 0 0-4M11.5 10.5a2 2 0 1 0 0 4a2 2 0 1 0 0-4M5.7 10.9l6.3-9.4M10.3 10.9L4 1.5"sv;
+static constexpr auto COPY_ICON_PATH = "M5.5 5.5h8v8h-8zM10.5 5.5v-3h-8v8h3"sv;
+static constexpr auto PASTE_ICON_PATH = "M5.5 2.5h-2v12h9v-12h-2M5.5 1.5h5v2h-5z"sv;
+static constexpr auto DELETE_ICON_PATH = "M2.5 4.5h11M6.5 4.5v-2h3v2M4 4.5l0.7 9.5h6.6l0.7-9.5"sv;
+static constexpr auto SELECT_ALL_ICON_PATH = "M2.5 2.5h11v11h-11zM5.5 5.5h5v5h-5z"sv;
+static constexpr auto LINK_ICON_PATH = "M7 9a2.5 2.5 0 0 0 3.5 0l2.5-2.5a2.5 2.5 0 0 0-3.5-3.5l-1 1M9 7a2.5 2.5 0 0 0-3.5 0l-2.5 2.5a2.5 2.5 0 0 0 3.5 3.5l1-1"sv;
+
 // The window controls of Windows and Linux are drawn on a 10 px box in the middle of the icon.
 static constexpr auto WINDOW_MINIMIZE_ICON_PATH = "M3.5 8.5h9"sv;
 static constexpr auto WINDOW_MAXIMIZE_ICON_PATH = "M4.5 3.5h7a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z"sv;
@@ -417,6 +427,22 @@ static StringView chrome_icon_path(ChromeIcon icon)
         return WINDOW_RESTORE_ICON_PATH;
     case ChromeIcon::WindowClose:
         return WINDOW_CLOSE_ICON_PATH;
+    case ChromeIcon::Undo:
+        return UNDO_ICON_PATH;
+    case ChromeIcon::Redo:
+        return REDO_ICON_PATH;
+    case ChromeIcon::Cut:
+        return CUT_ICON_PATH;
+    case ChromeIcon::Copy:
+        return COPY_ICON_PATH;
+    case ChromeIcon::Paste:
+        return PASTE_ICON_PATH;
+    case ChromeIcon::Delete:
+        return DELETE_ICON_PATH;
+    case ChromeIcon::SelectAll:
+        return SELECT_ALL_ICON_PATH;
+    case ChromeIcon::Link:
+        return LINK_ICON_PATH;
     }
     VERIFY_NOT_REACHED();
 }
@@ -884,6 +910,14 @@ static ChromeIconEngine::Colors chrome_icon_colors(ChromeIcon icon, QPalette con
     case ChromeIcon::Globe:
     case ChromeIcon::Volume:
     case ChromeIcon::VolumeMuted:
+    case ChromeIcon::Undo:
+    case ChromeIcon::Redo:
+    case ChromeIcon::Cut:
+    case ChromeIcon::Copy:
+    case ChromeIcon::Paste:
+    case ChromeIcon::Delete:
+    case ChromeIcon::SelectAll:
+    case ChromeIcon::Link:
         normal = chrome.muted;
         break;
     default:

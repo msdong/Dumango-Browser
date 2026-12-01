@@ -26,11 +26,23 @@ static bool has_visible_pixel(QPixmap const& pixmap)
 // Every icon is drawn at each device pixel ratio, which takes the 1x screen's own drawings for the icons that have them.
 TEST_CASE(every_chrome_icon_draws_at_every_device_pixel_ratio)
 {
-    for (auto value = to_underlying(Ladybird::ChromeIcon::Back); value <= to_underlying(Ladybird::ChromeIcon::WindowClose); ++value) {
+    for (auto value = to_underlying(Ladybird::ChromeIcon::Back); value <= to_underlying(Ladybird::ChromeIcon::Link); ++value) {
         auto icon = static_cast<Ladybird::ChromeIcon>(value);
         for (auto device_pixel_ratio : Ladybird::ICON_DEVICE_PIXEL_RATIOS) {
             auto pixmap = Ladybird::create_chrome_icon_pixmap(icon, QColor(0, 0, 0), device_pixel_ratio);
             EXPECT(has_visible_pixel(pixmap));
         }
+    }
+}
+
+// NB: Set DUMANGO_DUMP_ICONS to a folder to look at the icons of the editing commands.
+TEST_CASE(editing_icons_can_be_dumped_for_review)
+{
+    auto folder = qEnvironmentVariable("DUMANGO_DUMP_ICONS");
+    if (folder.isEmpty())
+        return;
+    for (auto value = to_underlying(Ladybird::ChromeIcon::Undo); value <= to_underlying(Ladybird::ChromeIcon::Link); ++value) {
+        auto pixmap = Ladybird::create_chrome_icon_pixmap(static_cast<Ladybird::ChromeIcon>(value), QColor(40, 40, 40), 3);
+        pixmap.save(QStringLiteral("%1/icon-%2.png").arg(folder).arg(value));
     }
 }
