@@ -1879,6 +1879,7 @@ public:
     CSS::StyleScope& style_scope() { return m_style_scope; }
 
     bool content_blocking_enabled() const;
+    void run_content_blocker_page_script();
     Utf16String const& content_blocker_style_sheet();
     void invalidate_content_blocker_style_sheet();
     // Builds the content blocker's style sheet again, for new rules or a new policy, and restyles with it only if it

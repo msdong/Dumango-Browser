@@ -274,6 +274,20 @@ bool ContentBlocker::has_generic_cosmetic_selectors_for_url(URL::URL const& url,
         ids_bytes.bytes());
 }
 
+Utf16String ContentBlocker::page_script_for_url(URL::URL const& url) const
+{
+    if (!has_cosmetic_rules())
+        return {};
+
+    auto url_string = serialized_url(url);
+
+    MutexLocker locker(m_mutex);
+    auto* engine = m_engine.load();
+    if (!engine)
+        return {};
+    return take_rust_utf16_string(ContentBlocking::FFI::rust_content_blocker_page_script(engine, url_string.bytes()));
+}
+
 ContentBlocker::ResourceType ContentBlocker::resource_type_from_fetch_metadata(Optional<Fetch::Infrastructure::Request::Destination> const& destination, Optional<Fetch::Infrastructure::Request::InitiatorType> const& initiator_type, Fetch::Infrastructure::Request::Mode mode)
 {
     using Fetch::Infrastructure::Request;

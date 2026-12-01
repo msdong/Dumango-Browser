@@ -35,6 +35,7 @@
 #include <LibJS/HostClassBuilder.h>
 #include <LibJS/Runtime/Iterator.h>
 #include <LibJS/Runtime/NativeFunction.h>
+#include <LibJS/Script.h>
 #include <LibTextCodec/Decoder.h>
 #include <LibURL/Origin.h>
 #include <LibURL/Parser.h>
@@ -1389,6 +1390,34 @@ Utf16String const& Document::content_blocker_style_sheet()
     }
 
     return m_content_blocker_style_sheet.value();
+}
+
+// Scriptlets must run before any script of the page, which they defuse by replacing what that script uses, so they run
+// in the page's own realm as the document becomes active. Cosmetic rules that CSS cannot express run with them.
+void Document::run_content_blocker_page_script()
+{
+    if (is_decoded_svg() || !browsing_context() || !window())
+        return;
+    if (!url().scheme().is_one_of("http"sv, "https"sv))
+        return;
+    if (!ContentBlocker::the().has_cosmetic_rules() || !content_blocking_enabled())
+        return;
+    if (HTML::is_scripting_disabled(relevant_settings_object()))
+        return;
+
+    auto source = ContentBlocker::the().page_script_for_url(url());
+    if (source.is_empty())
+        return;
+
+    auto& realm = relevant_settings_object().realm();
+    HTML::TemporaryExecutionContext context { realm, HTML::TemporaryExecutionContext::CallbacksEnabled::Yes };
+    auto script = JS::Script::parse(source.utf16_view(), realm, "dumango-content-blocker:page-script.js"sv);
+    if (script.is_error()) {
+        dbgln("Content blocker: the page script for {} does not parse", url());
+        return;
+    }
+    // NB: Each scriptlet catches its own errors; the page is not told about any.
+    (void)realm.vm().run(script.value());
 }
 
 void Document::invalidate_content_blocker_style_sheet()
@@ -7833,6 +7862,7 @@ void Document::make_active()
     //     run before any of the page's own, as the document becomes the page's.
     Extensions::install_extension_page_api(*this);
     Extensions::run_content_scripts(*this, Extensions::RunAt::DocumentStart);
+    run_content_blocker_page_script();
 
     if (m_needs_to_call_page_did_load) {
         navigable()->page().client().page_did_finish_loading(navigable()->id(), id());

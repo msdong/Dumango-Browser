@@ -35,7 +35,7 @@ TEST_CASE(content_blocker_list_registry)
     remove_settings_file();
     auto settings = WebView::Settings::create(settings_path());
     auto const& definitions = settings.content_blocker_lists();
-    EXPECT_EQ(definitions.size(), 27u);
+    EXPECT_EQ(definitions.size(), 34u);
 
     for (size_t i = 0; i < definitions.size(); ++i) {
         auto const& definition = definitions[i];
@@ -143,7 +143,7 @@ TEST_CASE(content_blocker_list_settings_are_persistent)
     auto settings = WebView::Settings::create(settings_path());
     EXPECT(!settings.content_blocker_list("easyList"sv)->enabled);
     EXPECT(settings.content_blocker_list("easyPrivacy"sv)->enabled);
-    EXPECT_EQ(settings.content_blocker_lists().size(), 27u + 2);
+    EXPECT_EQ(settings.content_blocker_lists().size(), 34u + 2);
     auto const& subscription = settings.content_blocker_list(subscription_identifier).value();
     EXPECT_EQ(subscription.url->serialize(), "https://example.com/filters.txt"sv);
     EXPECT(!subscription.enabled);
@@ -157,7 +157,7 @@ TEST_CASE(content_blocker_list_settings_are_persistent)
     EXPECT(!settings.remove_content_blocker_list("unknown"sv));
     EXPECT(settings.remove_content_blocker_list(subscription_identifier));
     EXPECT(settings.remove_content_blocker_list(local_identifier));
-    EXPECT_EQ(settings.content_blocker_lists().size(), 27u);
+    EXPECT_EQ(settings.content_blocker_lists().size(), 34u);
 
     remove_settings_file();
 }
@@ -179,7 +179,7 @@ TEST_CASE(content_blocker_list_settings_reject_built_in_identifiers)
     })"sv);
 
     auto settings = WebView::Settings::create(settings_path());
-    EXPECT_EQ(settings.content_blocker_lists().size(), 27u + 2);
+    EXPECT_EQ(settings.content_blocker_lists().size(), 34u + 2);
     EXPECT(settings.content_blocker_list("custom-list"sv).has_value());
     EXPECT(settings.content_blocker_list("local-list"sv).has_value());
     EXPECT(settings.content_blocker_list("easyList"sv)->built_in);

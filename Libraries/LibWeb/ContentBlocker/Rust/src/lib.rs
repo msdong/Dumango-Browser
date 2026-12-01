@@ -278,6 +278,232 @@ impl GenericSelectorListRules {
     }
 }
 
+/// How a cosmetic selector of a rule is applied. The parser of the lists keeps procedural operators, such as
+/// `:has-text()`, in the selector, so they are split out here.
+enum CosmeticSelector {
+    /// Plain CSS, for the style sheet.
+    Css,
+    /// Operators for the page script, as `(type, argument)`.
+    Procedural(Vec<(&'static str, String)>),
+    /// Operators this browser does not apply; the rule is left out.
+    Unsupported,
+}
+
+/// The procedural operators of uBlock Origin and Adblock Plus, and the operator each one is applied as.
+const PROCEDURAL_OPERATORS: &[(&str, &str)] = &[
+    ("-abp-contains", "has-text"),
+    ("-abp-has", "has"),
+    ("contains", "has-text"),
+    ("has-text", "has-text"),
+    ("if-not", "unsupported"),
+    ("if", "has"),
+    ("matches-attr", "matches-attr"),
+    ("matches-css-after", "matches-css-after"),
+    ("matches-css-before", "matches-css-before"),
+    ("matches-css", "matches-css"),
+    ("matches-media", "unsupported"),
+    ("matches-path", "matches-path"),
+    ("matches-prop", "unsupported"),
+    ("min-text-length", "min-text-length"),
+    ("nth-ancestor", "upward"),
+    ("others", "unsupported"),
+    ("shadow", "unsupported"),
+    ("upward", "upward"),
+    ("watch-attr", "ignore"),
+    ("xpath", "xpath"),
+];
+
+/// The procedural operator whose name follows the colon at `colon`, as `(name length, operator)`.
+fn procedural_operator_at(selector: &str, colon: usize) -> Option<(usize, &'static str)> {
+    let rest = &selector[colon + 1..];
+    PROCEDURAL_OPERATORS
+        .iter()
+        .filter(|(name, _)| rest.starts_with(name) && rest[name.len()..].starts_with('('))
+        .max_by_key(|(name, _)| name.len())
+        .map(|(name, operator)| (name.len(), *operator))
+}
+
+/// The end of the argument that starts at `start`, just after its opening parenthesis: the index of its closing one.
+fn procedural_argument_end(selector: &str, start: usize) -> Option<usize> {
+    let bytes = selector.as_bytes();
+    // A regular expression may hold unbalanced parentheses; it ends with a slash, its flags and the parenthesis.
+    if bytes.get(start) == Some(&b'/') {
+        let mut index = start + 1;
+        while index < bytes.len() {
+            match bytes[index] {
+                b'\\' => index += 2,
+                b'/' => {
+                    let mut end = index + 1;
+                    while end < bytes.len() && bytes[end].is_ascii_alphabetic() {
+                        end += 1;
+                    }
+                    if bytes.get(end) == Some(&b')') {
+                        return Some(end);
+                    }
+                    index += 1;
+                }
+                _ => index += 1,
+            }
+        }
+    }
+
+    let mut depth = 0usize;
+    let mut index = start;
+    let mut quote = None;
+    while index < bytes.len() {
+        let byte = bytes[index];
+        if byte == b'\\' {
+            index += 2;
+            continue;
+        }
+        if let Some(quote_byte) = quote {
+            if byte == quote_byte {
+                quote = None;
+            }
+        } else {
+            match byte {
+                b'"' | b'\'' => quote = Some(byte),
+                b'(' => depth += 1,
+                b')' if depth == 0 => return Some(index),
+                b')' => depth -= 1,
+                _ => {}
+            }
+        }
+        index += 1;
+    }
+    None
+}
+
+fn contains_procedural_operator(selector: &str) -> bool {
+    selector
+        .match_indices(':')
+        .any(|(colon, _)| procedural_operator_at(selector, colon).is_some())
+}
+
+fn classify_cosmetic_selector(selector: &str) -> CosmeticSelector {
+    if !contains_procedural_operator(selector) {
+        return CosmeticSelector::Css;
+    }
+
+    let mut operators: Vec<(&'static str, String)> = Vec::new();
+    let mut css = String::new();
+    let bytes = selector.as_bytes();
+    let mut index = 0;
+    let mut depth = 0usize;
+    let mut quote = None;
+
+    while index < bytes.len() {
+        let byte = bytes[index];
+        if byte == b'\\' {
+            let mut end = (index + 2).min(bytes.len());
+            while end < bytes.len() && !selector.is_char_boundary(end) {
+                end += 1;
+            }
+            css.push_str(&selector[index..end]);
+            index = end;
+            continue;
+        }
+        if let Some(quote_byte) = quote {
+            if byte == quote_byte {
+                quote = None;
+            }
+        } else if byte == b'"' || byte == b'\'' {
+            quote = Some(byte);
+        } else if byte == b'(' || byte == b'[' {
+            depth += 1;
+        } else if byte == b')' || byte == b']' {
+            depth = depth.saturating_sub(1);
+        } else if byte == b',' && depth == 0 {
+            // NB: A list of selectors with procedural operators would need each item applied on its own.
+            return CosmeticSelector::Unsupported;
+        } else if byte == b':'
+            && depth == 0
+            && let Some((name_length, operator)) = procedural_operator_at(selector, index)
+        {
+            let argument_start = index + 1 + name_length + 1;
+            let Some(argument_end) = procedural_argument_end(selector, argument_start) else {
+                return CosmeticSelector::Unsupported;
+            };
+            let argument = &selector[argument_start..argument_end];
+            match operator {
+                "unsupported" => return CosmeticSelector::Unsupported,
+                "ignore" => {}
+                // `:-abp-has()` is CSS `:has()` where its argument is plain CSS.
+                "has" => {
+                    if contains_procedural_operator(argument) {
+                        return CosmeticSelector::Unsupported;
+                    }
+                    css.push_str(":has(");
+                    css.push_str(argument);
+                    css.push(')');
+                }
+                _ => {
+                    if contains_procedural_operator(argument) {
+                        return CosmeticSelector::Unsupported;
+                    }
+                    if !css.trim().is_empty() || operators.is_empty() {
+                        operators.push(("css-selector", std::mem::take(&mut css)));
+                    }
+                    css.clear();
+                    let argument = argument.trim();
+                    // NB: Quotes around a plain argument are not part of it.
+                    let argument = if argument.len() >= 2
+                        && ((argument.starts_with('"') && argument.ends_with('"'))
+                            || (argument.starts_with('\'') && argument.ends_with('\'')))
+                        && operator != "matches-attr"
+                    {
+                        &argument[1..argument.len() - 1]
+                    } else {
+                        argument
+                    };
+                    operators.push((operator, argument.to_string()));
+                }
+            }
+            index = argument_end + 1;
+            continue;
+        }
+        // NB: Characters of several bytes are copied whole.
+        let Some(character) = selector[index..].chars().next() else {
+            break;
+        };
+        css.push(character);
+        index += character.len_utf8();
+    }
+
+    if !css.trim().is_empty() {
+        operators.push(("css-selector", css));
+    }
+    // A first part that selects nothing in particular selects every element.
+    if let Some(first) = operators.first_mut()
+        && first.0 == "css-selector"
+        && first.1.trim().is_empty()
+    {
+        first.1 = "*".to_string();
+    }
+    if operators.iter().all(|(operator, _)| *operator == "css-selector") {
+        return CosmeticSelector::Css;
+    }
+    CosmeticSelector::Procedural(operators)
+}
+
+/// The procedural filter for the page script, as the JSON it reads.
+fn procedural_filter_json(
+    operators: &[(&'static str, String)],
+    action: Option<&adblock::filters::cosmetic::CosmeticFilterAction>,
+) -> String {
+    let selector: Vec<serde_json::Value> = operators
+        .iter()
+        .map(|(operator, argument)| serde_json::json!({ "type": operator, "arg": argument }))
+        .collect();
+    let mut filter = serde_json::json!({ "selector": selector });
+    if let Some(action) = action
+        && let Ok(action) = serde_json::to_value(action)
+    {
+        filter["action"] = action;
+    }
+    filter.to_string()
+}
+
 fn cosmetic_css_for_url(engine: &ContentBlockerEngine, url: &str, classes: &[&str], ids: &[&str]) -> String {
     let resources = engine.engine.url_cosmetic_resources(url);
     let mut selectors = resources.hide_selectors;
@@ -295,8 +521,10 @@ fn cosmetic_css_for_url(engine: &ContentBlockerEngine, url: &str, classes: &[&st
         ));
     }
 
+    // NB: Selectors with procedural operators are applied by the page script.
     let mut selector_styles: Vec<_> = selectors
         .into_iter()
+        .filter(|selector| matches!(classify_cosmetic_selector(selector), CosmeticSelector::Css))
         .map(|selector| (selector, "display: none !important".to_string()))
         .collect();
 
@@ -305,7 +533,9 @@ fn cosmetic_css_for_url(engine: &ContentBlockerEngine, url: &str, classes: &[&st
         else {
             continue;
         };
-        if let Some((selector, style)) = filter.as_css() {
+        if let Some((selector, style)) = filter.as_css()
+            && matches!(classify_cosmetic_selector(&selector), CosmeticSelector::Css)
+        {
             selector_styles.push((selector, style));
         }
     }
@@ -381,10 +611,261 @@ fn line_looks_like_supported_cosmetic_rule(line: &str) -> bool {
     between_sharps.is_empty()
 }
 
+/// The scriptlets that `##+js(...)` rules inject, and the runtime of cosmetic rules that CSS cannot express.
+const SCRIPTLETS_SOURCE: &str = include_str!("scriptlets.js");
+const PROCEDURAL_SOURCE: &str = include_str!("procedural.js");
+
+fn base64_encode(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut output = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let triple = (u32::from(chunk[0]) << 16)
+            | (u32::from(*chunk.get(1).unwrap_or(&0)) << 8)
+            | u32::from(*chunk.get(2).unwrap_or(&0));
+        for index in 0..4 {
+            if index <= chunk.len() {
+                output.push(ALPHABET[((triple >> (18 - 6 * index)) & 0x3f) as usize] as char);
+            } else {
+                output.push('=');
+            }
+        }
+    }
+    output
+}
+
+/// The resources in `scriptlets.js`, each of which starts with a line `//! name [aliases: ...] [deps: ...]`.
+fn scriptlet_resources() -> Vec<adblock::resources::Resource> {
+    use adblock::resources::{MimeType, Resource, ResourceType};
+
+    let mut resources = Vec::new();
+    let mut current: Option<(String, Vec<String>, Vec<String>, String)> = None;
+
+    let mut finish = |current: Option<(String, Vec<String>, Vec<String>, String)>| {
+        let Some((name, aliases, dependencies, content)) = current else {
+            return;
+        };
+        // NB: A scriptlet is called by the name of its function, so its content must start with the function.
+        let content: String = content
+            .lines()
+            .skip_while(|line| line.trim().is_empty() || line.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let mime = if name.ends_with(".fn") {
+            MimeType::FnJavascript
+        } else {
+            MimeType::ApplicationJavascript
+        };
+        resources.push(Resource {
+            name,
+            aliases,
+            kind: ResourceType::Mime(mime),
+            content: base64_encode(content.as_bytes()),
+            dependencies,
+            permission: Default::default(),
+        });
+    };
+
+    for line in SCRIPTLETS_SOURCE.lines() {
+        if let Some(header) = line.strip_prefix("//! ") {
+            finish(current.take());
+            let mut words = header.split_whitespace();
+            let Some(name) = words.next() else {
+                continue;
+            };
+            let mut aliases = Vec::new();
+            let mut dependencies = Vec::new();
+            let mut target = None;
+            for word in words {
+                match word {
+                    "aliases:" => target = Some(&mut aliases),
+                    "deps:" => target = Some(&mut dependencies),
+                    _ => {
+                        if let Some(list) = target.as_mut() {
+                            list.push(word.to_string());
+                        }
+                    }
+                }
+            }
+            current = Some((name.to_string(), aliases, dependencies, String::new()));
+            continue;
+        }
+        if let Some((_, _, _, content)) = current.as_mut() {
+            content.push_str(line);
+            content.push('\n');
+        }
+    }
+    finish(current.take());
+    resources
+}
+
+/// Whether a `!#if` condition of uBlock Origin's preprocessor holds for this browser.
+fn preprocessor_condition_holds(expression: &str) -> bool {
+    // NB: Only the capabilities this content blocker has are true; every platform-specific branch is skipped.
+    fn token_holds(token: &str) -> bool {
+        matches!(token, "cap_user_stylesheet")
+    }
+
+    fn parse_or(tokens: &[&str], position: &mut usize) -> bool {
+        let mut value = parse_and(tokens, position);
+        while tokens.get(*position) == Some(&"||") {
+            *position += 1;
+            let right = parse_and(tokens, position);
+            value = value || right;
+        }
+        value
+    }
+
+    fn parse_and(tokens: &[&str], position: &mut usize) -> bool {
+        let mut value = parse_not(tokens, position);
+        while tokens.get(*position) == Some(&"&&") {
+            *position += 1;
+            let right = parse_not(tokens, position);
+            value = value && right;
+        }
+        value
+    }
+
+    fn parse_not(tokens: &[&str], position: &mut usize) -> bool {
+        match tokens.get(*position) {
+            Some(&"!") => {
+                *position += 1;
+                !parse_not(tokens, position)
+            }
+            Some(&"(") => {
+                *position += 1;
+                let value = parse_or(tokens, position);
+                if tokens.get(*position) == Some(&")") {
+                    *position += 1;
+                }
+                value
+            }
+            Some(token) => {
+                *position += 1;
+                token_holds(token)
+            }
+            None => false,
+        }
+    }
+
+    let spaced = expression
+        .replace("&&", " && ")
+        .replace("||", " || ")
+        .replace('!', " ! ")
+        .replace('(', " ( ")
+        .replace(')', " ) ");
+    let tokens: Vec<&str> = spaced.split_whitespace().collect();
+    let mut position = 0;
+    parse_or(&tokens, &mut position)
+}
+
+/// The rules without the lines that `!#if` blocks leave out for this browser.
+fn preprocess_rules(rules: &str) -> std::borrow::Cow<'_, str> {
+    if !rules.contains("!#if") {
+        return std::borrow::Cow::Borrowed(rules);
+    }
+
+    let mut output = String::with_capacity(rules.len());
+    // Whether each open block is active, and whether the blocks around it are.
+    let mut stack: Vec<(bool, bool)> = Vec::new();
+    let mut active = true;
+    for line in rules.lines() {
+        let trimmed = line.trim();
+        if let Some(condition) = trimmed.strip_prefix("!#if ") {
+            let holds = preprocessor_condition_holds(condition);
+            stack.push((holds, active));
+            active = active && holds;
+            continue;
+        }
+        if trimmed == "!#else" {
+            if let Some((holds, outer)) = stack.last_mut() {
+                *holds = !*holds;
+                active = *outer && *holds;
+            }
+            continue;
+        }
+        if trimmed == "!#endif" {
+            if let Some((_, outer)) = stack.pop() {
+                active = outer;
+            }
+            continue;
+        }
+        if active {
+            output.push_str(line);
+            output.push('\n');
+        }
+    }
+    std::borrow::Cow::Owned(output)
+}
+
 fn engine_for_rules(rules: &str) -> adblock::engine::Engine {
     let mut filter_set = adblock::lists::FilterSet::new(false);
     filter_set.add_filter_list(rules.to_string(), adblock::lists::ParseOptions::default());
-    adblock::engine::Engine::new_with_filter_set(filter_set)
+    let mut engine = adblock::engine::Engine::new_with_filter_set(filter_set);
+    engine.use_resources(scriptlet_resources());
+    engine
+}
+
+/// The script a page runs as its document is created: the scriptlets its rules inject, and its cosmetic rules that CSS
+/// cannot express. Everything runs inside one function, which keeps the page's globals as they were.
+fn page_script_for_url(engine: &ContentBlockerEngine, url: &str) -> String {
+    let resources = engine.engine.url_cosmetic_resources(url);
+
+    let mut procedural_filters: Vec<String> = Vec::new();
+    for selector in &resources.hide_selectors {
+        if let CosmeticSelector::Procedural(operators) = classify_cosmetic_selector(selector) {
+            procedural_filters.push(procedural_filter_json(&operators, None));
+        }
+    }
+    for action in &resources.procedural_actions {
+        let Ok(filter) = serde_json::from_str::<adblock::cosmetic_filter_cache::ProceduralOrActionFilter>(action)
+        else {
+            continue;
+        };
+        // The style sheet holds the rules that are plain CSS; the others are split into operators here.
+        let mut operators: Vec<(&'static str, String)> = Vec::new();
+        let mut supported = true;
+        let mut procedural = false;
+        for part in &filter.selector {
+            match part {
+                adblock::filters::cosmetic::CosmeticFilterOperator::CssSelector(selector) => {
+                    match classify_cosmetic_selector(selector) {
+                        CosmeticSelector::Css => operators.push(("css-selector", selector.clone())),
+                        CosmeticSelector::Procedural(parts) => {
+                            procedural = true;
+                            operators.extend(parts);
+                        }
+                        CosmeticSelector::Unsupported => supported = false,
+                    }
+                }
+                _ => supported = false,
+            }
+        }
+        if !supported {
+            continue;
+        }
+        if !procedural && filter.as_css().is_some() {
+            continue;
+        }
+        procedural_filters.push(procedural_filter_json(&operators, filter.action.as_ref()));
+    }
+
+    if resources.injected_script.trim().is_empty() && procedural_filters.is_empty() {
+        return String::new();
+    }
+
+    let mut script = String::from("(function() {\n");
+    if !resources.injected_script.trim().is_empty() {
+        script.push_str(&resources.injected_script);
+        script.push('\n');
+    }
+    if !procedural_filters.is_empty() {
+        script.push_str(PROCEDURAL_SOURCE);
+        script.push_str("\ntry {\ndumangoProcedural([");
+        script.push_str(&procedural_filters.join(","));
+        script.push_str("]);\n} catch (e) {}\n");
+    }
+    script.push_str("})();\n");
+    script
 }
 
 /// An engine for `rules`, which C++ frees with `rust_content_blocker_free`, or null where the rules are not UTF-8.
@@ -394,6 +875,8 @@ pub extern "C" fn rust_content_blocker_create(rules: ak::Span<'_, u8>) -> *mut C
         let Some(rules) = as_str(rules) else {
             return std::ptr::null_mut();
         };
+        let rules = preprocess_rules(rules);
+        let rules = rules.as_ref();
 
         let selectors = generic_hiding_selectors(rules);
         let engine = ContentBlockerEngine {
@@ -408,7 +891,7 @@ pub extern "C" fn rust_content_blocker_create(rules: ak::Span<'_, u8>) -> *mut C
 // parsing the rules again:
 //   the magic, a byte that says whether there are cosmetic rules, the selector lists as a count and lengths, and the
 //   engine as adblock serializes it, whose own checksum rejects a truncated or damaged index.
-const INDEX_MAGIC: &[u8; 8] = b"DGCBIDX1";
+const INDEX_MAGIC: &[u8; 8] = b"DGCBIDX2";
 
 /// Whether `bytes` are an index rather than rules, which never start with the magic.
 #[unsafe(no_mangle)]
@@ -424,6 +907,8 @@ pub extern "C" fn rust_content_blocker_build_index(rules: ak::Span<'_, u8>) -> C
         let Some(rules) = as_str(rules) else {
             return string_to_ffi(String::new());
         };
+        let rules = preprocess_rules(rules);
+        let rules = rules.as_ref();
 
         let has_cosmetic_rules = rules.lines().any(line_looks_like_supported_cosmetic_rule);
         let selectors: Vec<String> = generic_hiding_selectors(rules)
@@ -492,6 +977,7 @@ fn engine_from_index(index: &[u8]) -> Option<(ContentBlockerEngine, bool)> {
 
     let mut engine = adblock::engine::Engine::default();
     engine.deserialize(reader.bytes).ok()?;
+    engine.use_resources(scriptlet_resources());
     let engine = ContentBlockerEngine {
         engine,
         generic_selector_list_rules: GenericSelectorListRules::from_selectors(selectors),
@@ -581,6 +1067,23 @@ pub extern "C" fn rust_content_blocker_cosmetic_css(
         let classes: Vec<_> = classes.lines().collect();
         let ids: Vec<_> = ids.lines().collect();
         string_to_ffi(cosmetic_css_for_url(engine, url, &classes, &ids))
+    })
+}
+
+/// C++ frees the returned string with `rust_content_blocker_free_string`.
+#[unsafe(no_mangle)]
+pub extern "C" fn rust_content_blocker_page_script(
+    engine: Option<&ContentBlockerEngine>,
+    url: ak::Span<'_, u8>,
+) -> ContentBlockerString {
+    abort_on_panic(|| {
+        let Some(engine) = engine else {
+            return string_to_ffi(String::new());
+        };
+        let Some(url) = as_str(url) else {
+            return string_to_ffi(String::new());
+        };
+        string_to_ffi(page_script_for_url(engine, url))
     })
 }
 

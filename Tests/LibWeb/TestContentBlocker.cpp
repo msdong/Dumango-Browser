@@ -257,6 +257,85 @@ TEST_CASE(cosmetic_style_sheet)
     EXPECT(style_sheet.contains("#generic-sponsor { display: none !important; }"sv));
 }
 
+TEST_CASE(page_script_injects_scriptlets)
+{
+    Vector<String> rules = {
+        { "example.com##+js(set, weltConfig.switches.videoAdBlockBlocker, false)"_string },
+        { "example.com##+js(aopr, adsbygoogle)"_string },
+        { "example.com##+js(nostif, adblock)"_string },
+        { "example.com##+js(trusted-set-cookie, consent, yes)"_string },
+        { "other.example##+js(set, ads, false)"_string },
+        { "allowed.example.com#@#+js()"_string },
+    };
+
+    auto& blocker = make_blocker(move(rules));
+
+    auto script = blocker.page_script_for_url(url("https://www.example.com/article"sv));
+    EXPECT(script.contains("function setConstant("sv));
+    EXPECT(script.contains("setConstant(\"weltConfig.switches.videoAdBlockBlocker\", \"false\")"sv));
+    EXPECT(script.contains("abortOnPropertyRead(\"adsbygoogle\")"sv));
+    EXPECT(script.contains("noSetTimeoutIf(\"adblock\")"sv));
+    // Scriptlets that may change what a site stores are only for lists the user trusts, which no list is here.
+    EXPECT(!script.contains("consent"sv));
+    // The scriptlets run inside a function of their own, so that the page's globals stay as they were.
+    EXPECT(script.starts_with("(function() {"sv));
+
+    EXPECT(blocker.page_script_for_url(url("https://unrelated.example/"sv)).is_empty());
+    EXPECT(blocker.page_script_for_url(url("https://allowed.example.com/"sv)).is_empty());
+}
+
+TEST_CASE(page_script_runs_procedural_filters)
+{
+    Vector<String> rules = {
+        { "example.com##div.teaser:has-text(Anzeige)"_string },
+        { "example.com##.sponsor:remove()"_string },
+        { "example.com##.plain-ad"_string },
+        { "example.com##span:has-text(/Anz(eige)?/i):upward(2)"_string },
+        { "example.com##.box:has-text(Werbung):remove()"_string },
+        { "example.com##div:others()"_string },
+    };
+
+    auto& blocker = make_blocker(move(rules));
+    auto script = blocker.page_script_for_url(url("https://example.com/"sv));
+    EXPECT(script.contains("function dumangoProcedural("sv));
+    EXPECT(script.contains("{\"arg\":\"Anzeige\",\"type\":\"has-text\"}"sv));
+    EXPECT(script.contains("{\"arg\":\"div.teaser\",\"type\":\"css-selector\"}"sv));
+    EXPECT(script.contains("{\"arg\":\"/Anz(eige)?/i\",\"type\":\"has-text\"}"sv));
+    EXPECT(script.contains("{\"arg\":\"2\",\"type\":\"upward\"}"sv));
+    EXPECT(script.contains("{\"arg\":\"Werbung\",\"type\":\"has-text\"}],\"action\":{\"type\":\"remove\"}"sv)
+        || script.contains("\"action\":{\"type\":\"remove\"},\"selector\":[{\"arg\":\".box\",\"type\":\"css-selector\"},{\"arg\":\"Werbung\",\"type\":\"has-text\"}]"sv));
+    EXPECT(script.contains("\".sponsor\""sv));
+    // Plain CSS stays in the style sheet, and operators this browser does not apply leave their rule out.
+    EXPECT(!script.contains("plain-ad"sv));
+    EXPECT(!script.contains("others"sv));
+    auto style_sheet = blocker.cosmetic_style_sheet_for_url(url("https://example.com/"sv));
+    EXPECT(style_sheet.contains(".plain-ad { display: none !important; }"sv));
+    EXPECT(!style_sheet.contains("has-text"sv));
+    EXPECT(!style_sheet.contains("others"sv));
+}
+
+TEST_CASE(preprocessor_directives)
+{
+    Vector<String> rules = {
+        { "!#if env_firefox"_string },
+        { "||firefox-only.example^"_string },
+        { "!#else"_string },
+        { "||other-browsers.example^"_string },
+        { "!#endif"_string },
+        { "!#if cap_user_stylesheet && !env_mobile"_string },
+        { "||stylesheet.example^"_string },
+        { "!#endif"_string },
+        { "||always.example^"_string },
+    };
+
+    auto& blocker = make_blocker(move(rules));
+    auto source_url = url("https://example.com/"sv);
+    EXPECT(!blocker.is_filtered(url("https://firefox-only.example/a.js"sv), source_url, ContentBlocker::ResourceType::Script));
+    EXPECT(blocker.is_filtered(url("https://other-browsers.example/a.js"sv), source_url, ContentBlocker::ResourceType::Script));
+    EXPECT(blocker.is_filtered(url("https://stylesheet.example/a.js"sv), source_url, ContentBlocker::ResourceType::Script));
+    EXPECT(blocker.is_filtered(url("https://always.example/a.js"sv), source_url, ContentBlocker::ResourceType::Script));
+}
+
 TEST_CASE(generic_cosmetic_selector_lists_match_later_selectors)
 {
     Vector<String> rules = {
@@ -339,6 +418,22 @@ TEST_CASE(index_matches_rules)
     EXPECT(style_sheet.contains("#generic-sponsor { display: none !important; }"sv));
     auto style_sheet_without_hints = blocker.cosmetic_style_sheet_for_url(source_url, {}, {});
     EXPECT(style_sheet_without_hints.contains(".class-keyed-arm, [data-ad] { display: none !important; }"sv));
+}
+
+TEST_CASE(index_keeps_scriptlets)
+{
+    Array rules {
+        "example.com##+js(aopr, adsbygoogle)"sv,
+        "example.com##div.box:has-text(Anzeige)"sv,
+    };
+    auto index = index_for(rules);
+
+    auto& blocker = ContentBlocker::the();
+    MUST(blocker.set_rules_from_bytes(index.bytes()));
+    auto script = blocker.page_script_for_url(url("https://example.com/"sv));
+    EXPECT(script.contains("abortOnPropertyRead(\"adsbygoogle\")"sv));
+    EXPECT(script.contains("function dumangoSafe("sv));
+    EXPECT(script.contains("{\"arg\":\"Anzeige\",\"type\":\"has-text\"}"sv));
 }
 
 TEST_CASE(index_detects_cosmetic_rules)

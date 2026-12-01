@@ -633,6 +633,12 @@ void Settings::load_from_json(JsonValue const& json_value)
         if (auto built_in_lists = content_blockers->get_object(CONTENT_BLOCKER_BUILT_IN_LISTS_KEY); built_in_lists.has_value()) {
             for (auto& list : m_content_blocker_lists)
                 list.enabled = built_in_lists->get_bool(list.identifier).value_or(list.enabled);
+
+            auto easy_list_enabled = built_in_lists->get_bool("easyList"sv).value_or(false);
+            for (auto& list : m_content_blocker_lists) {
+                if (list.follows_easy_list && !built_in_lists->has(list.identifier))
+                    list.enabled = easy_list_enabled;
+            }
         }
 
         for (auto key : { CONTENT_BLOCKER_CUSTOM_SUBSCRIPTIONS_KEY, CONTENT_BLOCKER_LOCAL_LISTS_KEY }) {
@@ -918,16 +924,27 @@ void Settings::reset_to_defaults()
     enum class ListCategory {
         General,
         Language,
+        WithEasyList,
     };
     auto add_list = [&](StringView identifier, StringView name, StringView description, StringView url, ListCategory category = ListCategory::General) {
         m_content_blocker_lists.append({ MUST(String::from_utf8(identifier)), MUST(String::from_utf8(name)),
-            URL::Parser::basic_parse(url), false, true, category == ListCategory::Language, MUST(String::from_utf8(description)) });
+            URL::Parser::basic_parse(url), false, true, category == ListCategory::Language, MUST(String::from_utf8(description)),
+            category == ListCategory::WithEasyList });
     };
     add_list("easyList"sv, "EasyList"sv, "Blockiert Werbung auf englischsprachigen Websites."sv, "https://easylist.to/easylist/easylist.txt"sv);
     add_list("easyPrivacy"sv, "EasyPrivacy"sv, "Blockiert Tracking-Skripte, Zählpixel und andere Tracking-Anfragen."sv, "https://easylist.to/easylist/easyprivacy.txt"sv);
     add_list("easyListCookie"sv, "EasyList Cookie List"sv, "Blockiert Cookie-Banner und andere Cookie-Hinweise."sv, "https://secure.fanboy.co.nz/fanboy-cookiemonster.txt"sv);
     add_list("fanboyAnnoyances"sv, "Fanboy's Annoyance List"sv, "Blockiert Pop-ups, Social-Widgets, Newsletter und andere Störungen."sv, "https://secure.fanboy.co.nz/fanboy-annoyance.txt"sv);
     add_list("fanboySocial"sv, "Fanboy's Social Blocking List"sv, "Blockiert Social-Media-Widgets und andere soziale Inhalte."sv, "https://easylist.to/easylist/fanboy-social.txt"sv);
+    // The lists of uBlock Origin complement EasyList: they block what gets past it, such as ads that a site serves again
+    // once it notices that the first ones were blocked, and they carry the scriptlets that defuse such sites.
+    add_list("uBlockFilters"sv, "uBlock Origin – Werbung"sv, "Blockiert Werbung, die an EasyList vorbeikommt, Werbe-Wiedereinblendung und Werbeblocker-Erkennung."sv, "https://ublockorigin.github.io/uAssets/filters/filters.txt"sv, ListCategory::WithEasyList);
+    add_list("uBlockPrivacy"sv, "uBlock Origin – Privatsphäre"sv, "Blockiert weitere Tracker und entfernt Tracking-Parameter aus Links."sv, "https://ublockorigin.github.io/uAssets/filters/privacy.txt"sv, ListCategory::WithEasyList);
+    add_list("uBlockBadware"sv, "uBlock Origin – Badware-Risiken"sv, "Blockiert Seiten, die Schadsoftware, gefälschte Downloads oder Betrug verbreiten."sv, "https://ublockorigin.github.io/uAssets/filters/badware.txt"sv, ListCategory::WithEasyList);
+    add_list("uBlockUnbreak"sv, "uBlock Origin – Reparaturen"sv, "Ausnahmen, die Seiten reparieren, die andere Listen versehentlich stören."sv, "https://ublockorigin.github.io/uAssets/filters/unbreak.txt"sv, ListCategory::WithEasyList);
+    add_list("uBlockQuickFixes"sv, "uBlock Origin – Schnellkorrekturen"sv, "Kurzfristige Korrekturen für Seiten, die Werbeblocker gerade umgehen."sv, "https://ublockorigin.github.io/uAssets/filters/quick-fixes.txt"sv, ListCategory::WithEasyList);
+    add_list("uBlockAnnoyances"sv, "uBlock Origin – Belästigungen"sv, "Blendet Hinweise, Newsletter-Fenster und andere Störungen aus."sv, "https://ublockorigin.github.io/uAssets/filters/annoyances-others.txt"sv);
+    add_list("uBlockCookies"sv, "uBlock Origin – Cookie-Hinweise"sv, "Blendet Cookie-Hinweise aus, ohne Einwilligungen zu erteilen."sv, "https://ublockorigin.github.io/uAssets/filters/annoyances-cookies.txt"sv);
     add_list("adblockWarningRemoval"sv, "Adblock Warning Removal List"sv, "Blockiert Warnungen an Nutzer von Inhaltsblockern."sv, "https://easylist-downloads.adblockplus.org/antiadblockfilters.txt"sv);
     add_list("abpindo"sv, "ABPindo"sv, "Blockiert Werbung auf indonesischen und malaysischen Websites."sv, "https://raw.githubusercontent.com/heradhis/indonesianadblockrules/master/subscriptions/abpindo.txt"sv, ListCategory::Language);
     add_list("abpvn"sv, "ABPVN List"sv, "Blockiert Werbung auf vietnamesischen Websites."sv, "https://abpvn.com/filter/abpvn-IPl6HE.txt"sv, ListCategory::Language);

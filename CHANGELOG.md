@@ -5,6 +5,31 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Content blocker: uBlock Origin lists, scriptlets and procedural filters
+- The lists of uBlock Origin are available as built-in lists: Werbung (ads), Privatsphäre (privacy), Badware-Risiken,
+  Reparaturen (unbreak) and Schnellkorrekturen (quick fixes) are on wherever EasyList is on, including existing
+  profiles; Belästigungen (annoyances) and Cookie-Hinweise (cookie notices) can be turned on in the settings. The
+  welcome page turns them on together with EasyList and EasyPrivacy.
+- Scriptlets: `##+js(...)` rules now run before the page's own scripts, in every frame, inside a function of their own
+  so that the page sees no new globals. The scriptlets are written for Dumango and follow the names and arguments of
+  uBlock Origin's: `set-constant`, `abort-on-property-read`/`-write`, `abort-current-script`, `abort-on-stack-trace`,
+  `prevent-addEventListener`, `no-setTimeout-if`, `no-setInterval-if`, `adjust-setTimeout`/`-setInterval`,
+  `no-fetch-if`, `no-xhr-if`, `json-prune`, `set-local-storage-item`, `set-session-storage-item`, `set-cookie`,
+  `remove-cookie`, `remove-attr`, `remove-class`, `set-attr`, `remove-node-text`, `prevent-window-open`,
+  `href-sanitizer`, `nowebrtc`, `noeval`, `noeval-if` and the FuckAdBlock defuser, with their aliases. This defuses
+  sites that show ads again once they notice blocked ones, such as welt.de. Scriptlets that may write arbitrary values
+  (`trusted-*`) are not run; rule arguments are never run as code. `#@#+js()` exceptions apply.
+- Procedural cosmetic filters: `:has-text()` (also `:-abp-contains()`), `:upward()` (also `:nth-ancestor()`),
+  `:matches-attr()`, `:matches-css()` (also `-before`, `-after`), `:matches-path()`, `:min-text-length()`,
+  `:-abp-has()`/`:if()` and `:xpath()`, and the actions `:remove()`, `:remove-attr()`, `:remove-class()` and
+  `:style()` on such selectors, now apply as the page loads and as it changes, at most every 100 ms. Before, such rules
+  went into the style sheet as invalid CSS and did nothing. Plain CSS rules stay in the style sheet; rules with
+  operators that are not supported (`:others()`, `:if-not()`, `:matches-media()`) are left out.
+- `!#if`/`!#else`/`!#endif` blocks of filter lists are evaluated, so branches for other browsers no longer load. The
+  index of the lists is rebuilt once after the update.
+- Fixed: a browser started headless or by WebDriver with filter lists but without a built index of them crashed at
+  startup.
+
 ## 2026.48.141 – 2026-12-01
 
 ### Security keys (YubiKey)

@@ -850,13 +850,15 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
     if (m_web_content_options.file_scheme_urls_have_tuple_origins == FileSchemeUrlsHaveTupleOrigins::Yes)
         URL::set_file_scheme_urls_have_tuple_origins();
 
+    // NB: The index of the content blocker lists is built on a thread that hands it back through the event loop, so the
+    //     loop must exist before the lists are loaded. Browsers started headless or by WebDriver have none yet here.
+    if (!m_event_loop)
+        m_event_loop = &create_platform_event_loop();
+
     if (auto result = load_content_blocker_lists(); result.is_error()) {
         warnln("\033[31;1mUnable to load all content blocker lists:\033[0m {}", result.error());
         warnln("    Configured lists: {}", m_browser_options.content_blocker_list_paths);
     }
-
-    if (!m_event_loop)
-        m_event_loop = &create_platform_event_loop();
     // NB: The background pages of extensions start as the browser has started, each in a hidden page of its own.
     Core::deferred_invoke([] {
         if (has_extension_host() && !the().m_extension_store->extensions().is_empty())

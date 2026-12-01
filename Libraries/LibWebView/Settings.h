@@ -179,6 +179,8 @@ struct ContentBlockerList {
     bool built_in { false };
     bool language_specific { false };
     String description {};
+    // A list added after a profile was saved is enabled there when EasyList is, which it complements.
+    bool follows_easy_list { false };
 };
 
 enum class ConfigVariableID : u8 {
