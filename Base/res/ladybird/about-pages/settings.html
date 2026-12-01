@@ -1938,6 +1938,7 @@
                 <button id="tab-button-banking" class="tab-button" data-tab="banking" role="tab" hidden>Banking</button>
                 <p class="tab-group-label" aria-hidden="true">System</p>
                 <button id="tab-button-profiles" class="tab-button" data-tab="profiles" role="tab">Profile</button>
+                <button id="tab-button-update" class="tab-button" data-tab="update" role="tab">Browser-Update</button>
                 <button id="tab-button-advanced" class="tab-button" data-tab="advanced" role="tab">Erweitert</button>
                 <button id="tab-button-feedback" class="tab-button" data-tab="feedback" role="tab">Über und Feedback</button>
             </div>
@@ -2939,6 +2940,47 @@
                 </form>
             </dialog>
 
+            <div class="tab-panel" id="tab-update" data-title="Browser-Update">
+                <div class="card">
+                    <div class="card-body">
+                        <div class="card-group inline-container control-row">
+                            <label>
+                                Installierte Version
+                                <p id="update-version" class="description"></p>
+                            </label>
+                            <button id="update-check-now" class="primary-button" type="button">Jetzt nach Updates suchen</button>
+                        </div>
+                        <div class="card-group inline-container control-row">
+                            <label for="update-interval">
+                                Automatisch nach Updates suchen
+                                <p class="description">
+                                    Dumango Browser fragt im Hintergrund nur die signierte Versionsliste auf Codeberg ab und
+                                    zeigt eine neue Version im Update-Dialog an.
+                                </p>
+                            </label>
+                            <select id="update-interval">
+                                <option value="60">Stündlich</option>
+                                <option value="240">Alle 4 Stunden</option>
+                                <option value="1440">Täglich</option>
+                                <option value="2880">Alle 2 Tage</option>
+                                <option value="10080">Wöchentlich</option>
+                                <option value="0">Aus</option>
+                            </select>
+                        </div>
+                        <p id="update-last-check" class="card-group description" role="status"></p>
+                        <p id="update-services-note" class="card-group description hidden">
+                            Automatische Dienstverbindungen sind unter Datenschutz und Sicherheit pausiert. Solange sucht
+                            Dumango Browser nur, wenn du es hier anstößt.
+                        </p>
+                        <p class="card-group description">
+                            Unter Fedora lädt „Jetzt installieren“ die neue Version, prüft Größe und SHA-256 mit der
+                            signierten Versionsliste und installiert sie nach einer Passwortabfrage. Deine Daten bleiben
+                            dabei erhalten.
+                        </p>
+                    </div>
+                </div>
+            </div>
+
             <div class="tab-panel" id="tab-advanced" data-title="Erweitert">
                 <h3 class="card-title">Vorschau</h3>
                 <div class="card">
@@ -3381,6 +3423,7 @@
         <script src="resource://ladybird/about-pages/settings/services.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/startup.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/tabs.js" type="module"></script>
+        <script src="resource://ladybird/about-pages/settings/update.js" type="module"></script>
 
         <script type="module">
             import { tabForDeepLink } from "resource://ladybird/about-pages/settings/dialog-deep-link.js";

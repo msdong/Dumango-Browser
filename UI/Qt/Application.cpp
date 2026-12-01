@@ -2707,7 +2707,7 @@ void Application::display_update_check_result(WebView::UpdateCheckResult::Kind k
                           }
                       } });
         UpdateDialog::show(active_window_if_any(), UpdateDialog::Kind::Failed, QStringLiteral("Suche nach Updates fehlgeschlagen"),
-            QStringLiteral("Der Update-Server (Codeberg) hat nicht innerhalb von 10 Sekunden geantwortet oder ist nicht erreichbar. Prüfe deine Internetverbindung und versuche es später erneut."), {},
+            QStringLiteral("Codeberg hat die signierte Versionsliste unter keiner seiner Adressen rechtzeitig geliefert. Prüfe deine Internetverbindung und versuche es später erneut."), {},
             move(retry));
         return;
     }
@@ -2773,7 +2773,11 @@ void Application::display_update_check_result(WebView::UpdateCheckResult::Kind k
     }
 
     auto versions = QStringLiteral("%1  →  %2").arg(installed, qstring_from_ak_string(*version));
-    if (trigger != WebView::UpdateCheckTrigger::Automatic) {
+    // NB: A version that an automatic check finds for the first time in this run is shown in the dialog, so that it is
+    //     not missed; later reminders of it are a card in the window, which does not interrupt.
+    static HashTable<String> s_versions_shown_in_dialog;
+    auto first_time = s_versions_shown_in_dialog.set(*version) == HashSetResult::InsertedNewEntry;
+    if (trigger != WebView::UpdateCheckTrigger::Automatic || first_time) {
         UpdateDialog::show(window, UpdateDialog::Kind::UpdateAvailable, QStringLiteral("Update verfügbar"), text, versions, move(choices));
         return;
     }

@@ -101,6 +101,7 @@ Die Funktionen sind nach Bereichen gruppiert, jeder Bereich hat seine eigene dez
 >
 > - **Fehler melden auf Codeberg**: Das Feedback-Menü öffnet ein vorausgefülltes Issue in diesem Repository.
 > - **Eigene Update-Prüfung**: Neue Versionen werden über die Release-Liste dieses Repositorys gefunden. Die Liste ist signiert, läuft ab und kann nicht auf einen älteren Stand zurückgesetzt werden; Pakete kommen mit Prüfsumme und Signatur, RPM-Pakete zusätzlich mit eingebauter GPG-Signatur, die rpm und dnf selbst prüfen.
+> - **Browser-Update in den Einstellungen**: eigener Bereich mit installierter Version, „Jetzt nach Updates suchen“, Zeitpunkt der letzten Suche und Intervall der automatischen Suche (stündlich, alle 4 Stunden, täglich, alle 2 Tage, wöchentlich oder aus). Eine neue Version öffnet den Update-Dialog. Ist Codeberg langsam, probiert die Suche nacheinander drei Codeberg-Adressen der signierten Liste.
 > - **Update mit einem Klick** (Fedora/RPM, ab 2026.48.131): „Nach Updates suchen“ bietet „Jetzt installieren“ an, lädt das RPM aus den [Releases](https://codeberg.org/msdong/Dumango_Browser/releases) dieses Repositorys, prüft Größe und SHA-256 gegen die signierte Liste und installiert es nach einer Passwortabfrage; danach startet „Neu starten“ den Browser mit allen Fenstern und Tabs neu. Ein Paket, das nicht passt, wird gelöscht und nichts installiert. Windows folgt mit dem Windows-Build.
 
 ### Sicherheit

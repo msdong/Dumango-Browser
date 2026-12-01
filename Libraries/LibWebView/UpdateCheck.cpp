@@ -16,6 +16,7 @@
 #include <AK/StringBuilder.h>
 #include <LibCore/BrowserVersion.h>
 #include <AK/Hex.h>
+#include <AK/Random.h>
 #include <LibCrypto/Curves/EdwardsCurve.h>
 #include <LibCrypto/Hash/Hash.h>
 #include <LibCore/EventLoop.h>
@@ -50,7 +51,7 @@ namespace WebView {
 
 static constexpr size_t maximum_feed_size = 4 * MiB;
 // NB: Someone waits for a check they asked for, so it gives up soon and says so; the list is a few kilobytes.
-static constexpr auto request_timeout = AK::Duration::from_seconds(10);
+static constexpr auto request_timeout = AK::Duration::from_seconds(12);
 
 // A timer waits at most this long, and then works out again how long until the next check is due.
 static constexpr auto longest_timer_wait = AK::Duration::from_seconds(24 * 60 * 60);
@@ -439,6 +440,7 @@ static AK::Duration update_check_interval()
 
 UpdateChecker::UpdateChecker(ByteString state_path)
     : m_state_path(move(state_path))
+    , m_jitter_fraction(static_cast<double>(get_random_uniform(1001)) / 1000.0)
 {
 }
 
@@ -546,7 +548,11 @@ void UpdateChecker::schedule()
     if (!m_started || !Application::settings().automatic_update_checks_allowed())
         return;
 
-    auto wait = min(time_until_next_update_check(next_check_waits_from(), UnixDateTime::now(), update_check_interval()), longest_timer_wait);
+    // NB: A share of up to a tenth of the interval, at most half an hour, picked once per run, keeps browsers that
+    //     started together from asking at the same moment.
+    auto interval = update_check_interval();
+    auto jitter = AK::Duration::from_milliseconds(static_cast<i64>(m_jitter_fraction * static_cast<double>(min<i64>(interval.to_milliseconds() / 10, 30 * 60 * 1000))));
+    auto wait = min(time_until_next_update_check(next_check_waits_from(), UnixDateTime::now(), interval + jitter), longest_timer_wait);
 
     m_timer = Core::Timer::create_single_shot(wait, [weak_this = make_weak_ptr()] {
         if (weak_this)
@@ -577,10 +583,26 @@ void UpdateChecker::check(UpdateCheckTrigger trigger)
 
     if (!m_waiting_triggers.contains_slow(trigger))
         m_waiting_triggers.append(trigger);
-    if (m_request)
+    if (m_request || m_signature_request)
         return;
 
     m_check_started = UnixDateTime::now();
+    m_source = 0;
+    start_feed_request();
+}
+
+void UpdateChecker::try_next_source(Error error)
+{
+    warnln("Unable to check for updates at {}: {}", RELEASE_FEED_SOURCES[m_source].feed, error);
+    if (++m_source < array_size(RELEASE_FEED_SOURCES)) {
+        start_feed_request();
+        return;
+    }
+    finish(move(error));
+}
+
+void UpdateChecker::start_feed_request()
+{
     auto client = Application::request_server_client(IsPrivate::No);
     if (client.is_error()) {
         finish(client.release_error());
@@ -591,10 +613,10 @@ void UpdateChecker::check(UpdateCheckTrigger trigger)
     //     browser, how it was installed, or how often it checks.
     auto headers = HTTP::HeaderList::create();
     headers->set({ "User-Agent"sv, Web::default_user_agent });
-    m_request = client.value()->start_request("GET"sv, URL::Parser::basic_parse(RELEASES_FEED_URL).release_value(), {}, *headers, {},
+    m_request = client.value()->start_request("GET"sv, URL::Parser::basic_parse(RELEASE_FEED_SOURCES[m_source].feed).release_value(), {}, *headers, {},
         HTTP::CacheMode::NoStore, HTTP::Cookie::IncludeCredentials::No);
     if (!m_request) {
-        finish(Error::from_string_literal("Unable to start the request for releases.json"));
+        try_next_source(Error::from_string_literal("Unable to start the request for releases.json"));
         return;
     }
 
@@ -634,7 +656,7 @@ void UpdateChecker::check(UpdateCheckTrigger trigger)
             auto payload = move(weak_this->m_payload);
             if (network_error.has_value()) {
                 warnln("Unable to check for updates: {}", Requests::network_error_to_string(*network_error));
-                weak_this->finish(Error::from_string_literal("The request for releases.json failed"));
+                weak_this->try_next_source(Error::from_string_literal("The request for releases.json failed"));
             } else {
                 weak_this->verify_and_finish(move(payload));
             }
@@ -666,31 +688,42 @@ ErrorOr<u64> verify_release_feed(ReadonlyBytes feed, StringView signature_base64
 void UpdateChecker::verify_and_finish(ByteBuffer payload)
 {
     auto client = Application::request_server_client(IsPrivate::No);
-    auto url = URL::Parser::basic_parse(MUST(String::formatted("{}.sig", RELEASES_FEED_URL)));
+    auto url = URL::Parser::basic_parse(RELEASE_FEED_SOURCES[m_source].signature);
     if (client.is_error() || !url.has_value()) {
-        finish(Error::from_string_literal("Unable to start the request for the signature of releases.json"));
+        try_next_source(Error::from_string_literal("Unable to start the request for the signature of releases.json"));
         return;
     }
     auto headers = HTTP::HeaderList::create();
     headers->set({ "User-Agent"sv, Web::default_user_agent });
     m_signature_request = client.value()->start_request("GET"sv, *url, {}, *headers, {}, HTTP::CacheMode::NoStore, HTTP::Cookie::IncludeCredentials::No);
     if (!m_signature_request) {
-        finish(Error::from_string_literal("Unable to start the request for the signature of releases.json"));
+        try_next_source(Error::from_string_literal("Unable to start the request for the signature of releases.json"));
         return;
     }
+    m_timeout = Core::Timer::create_single_shot(request_timeout, [weak_this = make_weak_ptr()] {
+        if (!weak_this || !weak_this->m_signature_request)
+            return;
+        auto request = move(weak_this->m_signature_request);
+        request->stop();
+        Core::deferred_invoke([request = move(request)] { });
+        weak_this->try_next_source(Error::from_string_literal("The request for the signature of releases.json timed out"));
+    });
+    m_timeout->start();
     m_signature_request->set_buffered_request_finished_callback(
         [weak_this = make_weak_ptr(), payload = move(payload)](u64, Requests::RequestTimingInfo const&, Optional<Requests::NetworkError> const& network_error, NonnullRefPtr<HTTP::HeaderList>, Optional<u32> response_code, Optional<String>, Requests::CacheState, Core::ImmutableBytes signature) mutable {
-            if (!weak_this)
+            if (!weak_this || !weak_this->m_signature_request)
                 return;
+            if (weak_this->m_timeout)
+                weak_this->m_timeout->stop();
             Core::deferred_invoke([request = move(weak_this->m_signature_request)] { });
             if (network_error.has_value() || response_code != 200u || signature.size() > 1024) {
-                weak_this->finish(Error::from_string_literal("The signature of releases.json could not be fetched"));
+                weak_this->try_next_source(Error::from_string_literal("The signature of releases.json could not be fetched"));
                 return;
             }
             auto state = weak_this->read_state();
             auto serial = verify_release_feed(payload, StringView { signature.bytes() }, UnixDateTime::now(), state.feed_serial);
             if (serial.is_error()) {
-                weak_this->finish(serial.release_error());
+                weak_this->try_next_source(serial.release_error());
                 return;
             }
             state.feed_serial = serial.value();
@@ -720,7 +753,7 @@ void UpdateChecker::stop_request(Error error)
         Core::deferred_invoke([request = move(request)] { });
     }
     m_payload.clear();
-    finish(move(error));
+    try_next_source(move(error));
 }
 
 void UpdateChecker::finish(ErrorOr<StringView> payload)

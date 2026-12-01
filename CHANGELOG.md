@@ -5,6 +5,18 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Update check
+- The check no longer fails when Codeberg is slow: Codeberg's raw address at times answers only after 30 to 40 seconds
+  or with 504, and the check gave up after 10 seconds. It now tries three of Codeberg's addresses for the signed release
+  list one after another (raw, media and the API), 12 seconds each, the signature too; the Ed25519 signature makes each
+  of them as trustworthy as the first.
+- Settings → "Browser-Update" (new): the installed version, "Jetzt nach Updates suchen", when the browser last looked,
+  and how often it looks by itself: stündlich, alle 4 Stunden (default), täglich, alle 2 Tage, wöchentlich or aus. The
+  time of the last check survives restarts; each run adds a random delay of up to a tenth of the interval (at most 30
+  minutes), so that browsers that started together do not ask at the same moment.
+- A new version that an automatic check finds opens the update dialog the first time in a run; later reminders of it
+  are the quiet card in the window.
+
 ### Sandbox
 - Release builds ignore `LADYBIRD_SANDBOX_DEBUG`: no environment variable changes how their helper processes are
   confined (it traded Landlock for the file broker and logged refusals). Like `--disable-sandbox`, which release builds

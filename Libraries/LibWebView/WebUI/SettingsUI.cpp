@@ -9,6 +9,9 @@
 #include <AK/Platform.h>
 #include <AK/Utf16String.h>
 #include <LibCore/BrowserVersion.h>
+#if defined(LADYBIRD_HAS_UPDATE_CHECK)
+#    include <LibWebView/UpdateCheck.h>
+#endif
 #include <LibCore/EventLoop.h>
 #include <LibCore/GeolocationProvider.h>
 #include <LibCore/Promise.h>
@@ -362,6 +365,16 @@ void SettingsUI::register_interfaces()
 #if defined(LADYBIRD_HAS_UPDATE_CHECK)
     register_interface("setUpdateChecksEnabled"sv, [this](auto const& data) {
         set_update_checks_enabled(data);
+    });
+    register_interface("setUpdateCheckInterval"sv, [this](auto const& data) {
+        set_update_check_interval(data);
+    });
+    register_interface("loadUpdateStatus"sv, [this](auto const&) {
+        load_update_status();
+    });
+    register_interface("checkForUpdatesNow"sv, [](auto const&) {
+        if (auto* update_checker = Application::the().update_checker())
+            update_checker->check(UpdateCheckTrigger::UserInitiated);
     });
 #endif
     register_interface("setAppearance"sv, [this](auto const& data) {
@@ -2255,6 +2268,39 @@ void SettingsUI::set_update_checks_enabled(JsonValue const& enabled)
         return;
 
     Application::settings().set_update_checks_enabled(enabled.as_bool());
+}
+
+// The choices of the settings page; 0 turns automatic checks off.
+static constexpr u32 update_check_interval_choices[] = { 60, 4 * 60, 24 * 60, 2 * 24 * 60, 7 * 24 * 60 };
+
+void SettingsUI::set_update_check_interval(JsonValue const& value)
+{
+    auto minutes = value.get_integer<u32>();
+    if (!minutes.has_value())
+        return;
+    if (*minutes == 0) {
+        Application::settings().set_update_checks_enabled(false);
+    } else {
+        if (!any_of(ReadonlySpan<u32> { update_check_interval_choices }, [&](auto choice) { return choice == *minutes; }))
+            return;
+        Application::settings().set_config_variable(ConfigVariableID::UpdateCheckInterval, JsonValue { *minutes });
+        Application::settings().set_update_checks_enabled(true);
+    }
+    load_update_status();
+}
+
+void SettingsUI::load_update_status()
+{
+    auto& settings = Application::settings();
+    JsonObject status;
+    status.set("version"sv, BROWSER_VERSION ""sv);
+    status.set("enabled"sv, settings.update_checks_enabled());
+    status.set("servicesAllowed"sv, settings.automatic_update_checks_allowed() || !settings.update_checks_enabled());
+    status.set("intervalMinutes"sv, settings.config_variable_as_integer<u32>(ConfigVariableID::UpdateCheckInterval));
+    status.set("releaseBuild"sv, BROWSER_IS_RELEASE_BUILD != 0);
+    if (auto* update_checker = Application::the().update_checker(); update_checker && update_checker->last_check_time().has_value())
+        status.set("lastCheck"sv, update_checker->last_check_time()->milliseconds_since_epoch());
+    async_send_message("updateStatus"sv, move(status));
 }
 #endif
 

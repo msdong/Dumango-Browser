@@ -92,6 +92,18 @@ WEBVIEW_API SystemDescription describe_current_system();
 
 constexpr StringView RELEASES_FEED_URL = DUMANGO_REPOSITORY_URL "/raw/branch/master/Meta/releases.json"sv;
 
+// Codeberg serves a file of the repository at several addresses, and one of them at times answers only after half a
+// minute. The check tries them one after another; the signature makes any of them as good as the first.
+struct ReleaseFeedSource {
+    StringView feed;
+    StringView signature;
+};
+constexpr ReleaseFeedSource RELEASE_FEED_SOURCES[] = {
+    { RELEASES_FEED_URL, DUMANGO_REPOSITORY_URL "/raw/branch/master/Meta/releases.json.sig"sv },
+    { DUMANGO_REPOSITORY_URL "/media/branch/master/Meta/releases.json"sv, DUMANGO_REPOSITORY_URL "/media/branch/master/Meta/releases.json.sig"sv },
+    { "https://codeberg.org/api/v1/repos/msdong/Dumango_Browser/raw/Meta/releases.json?ref=master"sv, "https://codeberg.org/api/v1/repos/msdong/Dumango_Browser/raw/Meta/releases.json.sig?ref=master"sv },
+};
+
 WEBVIEW_API Optional<Vector<u64>> parse_version(StringView);
 WEBVIEW_API bool is_newer_version(StringView candidate, StringView current);
 WEBVIEW_API ErrorOr<Optional<String>> newest_release_for_system(StringView releases_json, SystemDescription const&, Optional<UnixDateTime> published_before = {});
@@ -116,6 +128,7 @@ public:
     void settings_changed();
     void check(UpdateCheckTrigger);
     void skip_version(String const&);
+    Optional<UnixDateTime> last_check_time() const { return last_check(); }
 
     // Downloads the package of the update that the last check found into a directory of the browser's own, and checks
     // its size and SHA-256 against the signed feed. The path of the checked package is what the callback gets.
@@ -157,6 +170,10 @@ private:
     ByteBuffer m_payload;
     RefPtr<Requests::Request> m_signature_request;
     void verify_and_finish(ByteBuffer payload);
+    void start_feed_request();
+    void try_next_source(Error);
+    size_t m_source { 0 };
+    double m_jitter_fraction { 0 };
     Vector<UpdateCheckTrigger> m_waiting_triggers;
 
     Optional<UpdatePackage> m_package;

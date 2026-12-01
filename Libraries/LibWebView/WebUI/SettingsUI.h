@@ -153,6 +153,8 @@ private:
     void set_filter_list_updates_enabled(JsonValue const&);
 #if defined(LADYBIRD_HAS_UPDATE_CHECK)
     void set_update_checks_enabled(JsonValue const&);
+    void set_update_check_interval(JsonValue const&);
+    void load_update_status();
 #endif
     void update_content_blocker_lists(JsonValue const&);
     void set_content_blocker_enabled(JsonValue const&);
