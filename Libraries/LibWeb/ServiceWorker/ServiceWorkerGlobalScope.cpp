@@ -11,7 +11,9 @@
 #include <LibWeb/WebIDL/Promise.h>
 #include <LibWeb/HTML/Scripting/Environments.h>
 #include <LibWeb/ServiceWorker/Clients.h>
+#include <LibWeb/HTML/Scripting/TemporaryExecutionContext.h>
 #include <LibWeb/ServiceWorker/EventNames.h>
+#include <LibWeb/ServiceWorker/NavigationPreloadManager.h>
 #include <LibWeb/ServiceWorker/Registration.h>
 #include <LibWeb/ServiceWorker/ServiceWorkerRegistration.h>
 #include <LibWeb/StorageAPI/StorageKey.h>
@@ -35,6 +37,28 @@ void ServiceWorkerGlobalScope::visit_edges(Cell::Visitor& visitor)
     visitor.visit(m_cookie_store);
     visitor.visit(m_registration);
     visitor.visit(m_clients);
+    for (auto& entry : m_pending_navigation_preload_commands)
+        visitor.visit(entry.value.promise);
+}
+
+bool ServiceWorkerGlobalScope::request_navigation_preload(ServiceWorkerNavigationPreloadCommand command, GC::Ref<WebIDL::Promise> promise)
+{
+    if (!m_navigation_preload_handler)
+        return false;
+    auto request_id = m_next_navigation_preload_request_id++;
+    m_pending_navigation_preload_commands.set(request_id, { promise, command.operation });
+    m_navigation_preload_handler(request_id, move(command));
+    return true;
+}
+
+void ServiceWorkerGlobalScope::did_answer_navigation_preload(u64 request_id, ServiceWorkerNavigationPreloadAnswer answer)
+{
+    auto pending = m_pending_navigation_preload_commands.take(request_id);
+    if (!pending.has_value())
+        return;
+    auto& realm = HTML::relevant_realm(*this);
+    HTML::TemporaryExecutionContext context(realm, HTML::TemporaryExecutionContext::CallbacksEnabled::Yes);
+    NavigationPreloadManager::settle(realm, pending->promise, pending->operation, answer);
 }
 
 // https://w3c.github.io/ServiceWorker/#dom-serviceworkerglobalscope-oninstall

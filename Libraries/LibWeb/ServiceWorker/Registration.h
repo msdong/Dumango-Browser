@@ -72,6 +72,16 @@ public:
 
     bool is_stale() const;
 
+    // https://w3c.github.io/ServiceWorker/#service-worker-registration-navigation-preload-enabled-flag
+    bool navigation_preload_enabled() const { return m_navigation_preload_enabled; }
+    void set_navigation_preload_enabled(bool enabled) { m_navigation_preload_enabled = enabled; }
+    // https://w3c.github.io/ServiceWorker/#service-worker-registration-navigation-preload-header-value
+    ByteString const& navigation_preload_header_value() const { return m_navigation_preload_header_value; }
+    void set_navigation_preload_header_value(ByteString value) { m_navigation_preload_header_value = move(value); }
+
+    // The registration of this thread whose installing, waiting or active worker runs in the agent.
+    static Registration* for_agent(HTML::WorkerAgentParent const&);
+
 private:
     Registration(StorageAPI::StorageKey, URL::URL, ServiceWorkerUpdateViaCache);
 
@@ -86,12 +96,9 @@ private:
     Optional<MonotonicTime> m_last_update_check_time;                                           // https://w3c.github.io/ServiceWorker/#dfn-last-update-check-time
     ServiceWorkerUpdateViaCache m_update_via_cache_mode = ServiceWorkerUpdateViaCache::Imports; // https://w3c.github.io/ServiceWorker/#dfn-update-via-cache
     // FIXME: A service worker registration has one or more task queues... https://w3c.github.io/ServiceWorker/#dfn-service-worker-registration-task-queue
-    // FIXME: Spec bug: A service worker registration has an associated NavigationPreloadManager object.
-    //        This can't possibly be true. The association is the other way around.
 
-    // FIXME: Investigate if this is implemented.
-    [[maybe_unused]] bool m_navigation_preload_enabled = { false }; // https://w3c.github.io/ServiceWorker/#service-worker-registration-navigation-preload-enabled-flag
-    ByteString m_navigation_preload_header_value;                   // https://w3c.github.io/ServiceWorker/#service-worker-registration-navigation-preload-header-value
+    bool m_navigation_preload_enabled { false };                // https://w3c.github.io/ServiceWorker/#service-worker-registration-navigation-preload-enabled-flag
+    ByteString m_navigation_preload_header_value { "true"sv }; // https://w3c.github.io/ServiceWorker/#service-worker-registration-navigation-preload-header-value
 };
 
 struct RegistrationKey {

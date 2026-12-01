@@ -115,6 +115,27 @@ void DedicatedWorkerThreadLink::dispatch_service_worker_fetch(Web::ServiceWorker
     });
 }
 
+void DedicatedWorkerThreadLink::deliver_navigation_preload_response(u64 navigation_preload_id, Web::ServiceWorker::ServiceWorkerFetchResponse response)
+{
+    post_to_worker([navigation_preload_id, response = move(response)](ConnectionFromClient& connection) mutable {
+        connection.deliver_navigation_preload_response(navigation_preload_id, move(response));
+    });
+}
+
+void DedicatedWorkerThreadLink::answer_navigation_preload(u64 request_id, Web::ServiceWorker::ServiceWorkerNavigationPreloadAnswer answer)
+{
+    post_to_worker([request_id, answer = move(answer)](ConnectionFromClient& connection) mutable {
+        connection.answer_navigation_preload(request_id, move(answer));
+    });
+}
+
+void DedicatedWorkerThreadLink::report_navigation_preload_command_to_owner(u64 request_id, Web::ServiceWorker::ServiceWorkerNavigationPreloadCommand command)
+{
+    post_to_owner([owner_token = m_owner_token, request_id, command = move(command)] mutable {
+        Web::HTML::WorkerAgentParent::did_request_service_worker_navigation_preload(owner_token, request_id, move(command));
+    });
+}
+
 void DedicatedWorkerThreadLink::report_script_load_failure_to_owner()
 {
     post_to_owner([owner_token = m_owner_token] {

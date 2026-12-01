@@ -352,6 +352,7 @@ NavigationCurrentEntryChangeEvent
 NavigationDestination
 NavigationHistoryEntry
 NavigationPrecommitController
+NavigationPreloadManager
 NavigationTransition
 Navigator
 NavigatorUAData

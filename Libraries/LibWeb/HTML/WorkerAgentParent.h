@@ -37,6 +37,8 @@ public:
     static WEB_API void did_request_service_worker_notification(WorkerAgentOwnerToken, ServiceWorker::ServiceWorkerNotificationRequest);
     // Opens a window for the service worker while it handles a click on one of its notifications.
     static WEB_API void did_request_service_worker_open_window(WorkerAgentOwnerToken, URL::URL);
+    // Runs a command of the service worker's NavigationPreloadManager on the registration the worker runs for.
+    static WEB_API void did_request_service_worker_navigation_preload(WorkerAgentOwnerToken, u64 request_id, ServiceWorker::ServiceWorkerNavigationPreloadCommand);
     // Acts as a click on the notification a service worker run by the window showed last.
     static WEB_API void click_last_service_worker_notification_for_testing(Window const&);
     static WEB_API void did_write_rtc_transform_encoded_audio_frame(WorkerAgentOwnerToken, u64 transform_id, ByteBuffer payload, u32 ssrc, u8 payload_type, u32 rtp_timestamp, u16 sequence_number);
@@ -54,6 +56,7 @@ public:
     void set_on_failure(Function<void()> on_failure) { m_on_failure = move(on_failure); }
     bool is_running() const { return m_dedicated_worker_thread_link; }
     void dispatch_service_worker_fetch(ServiceWorker::ServiceWorkerFetchRequest, Function<void(ServiceWorker::ServiceWorkerFetchOutcome)> on_done);
+    void deliver_navigation_preload_response(u64 navigation_preload_id, ServiceWorker::ServiceWorkerFetchResponse);
 
 protected:
     virtual void visit_edges(Cell::Visitor&) override;

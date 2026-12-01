@@ -10,6 +10,7 @@
 #include <AK/HashMap.h>
 #include <AK/Utf16String.h>
 #include <LibGC/Root.h>
+#include <LibGC/Weak.h>
 #include <LibIPC/ConnectionFromClient.h>
 #include <LibJS/Forward.h>
 #include <LibWeb/Forward.h>
@@ -23,6 +24,7 @@
 #include <WebContent/WebWorkerServerEndpoint.h>
 #include <WebContent/Worker/Forward.h>
 #include <LibWeb/ServiceWorker/CacheStorageClient.h>
+#include <LibWeb/ServiceWorker/FetchEventData.h>
 #include <WebContent/Worker/PageHost.h>
 
 namespace WebWorker {
@@ -76,6 +78,10 @@ public:
     void dispatch_service_worker_event(Utf16FlyString type, Function<void(bool succeeded)> on_done, Optional<Web::ServiceWorker::ServiceWorkerEventData> event_data = {});
     // Fires a fetch event at the service worker of this thread, once its script has run.
     void dispatch_service_worker_fetch(Web::ServiceWorker::ServiceWorkerFetchRequest, Function<void(Web::ServiceWorker::ServiceWorkerFetchOutcome)> on_done);
+    // The response of a navigation preload, for the fetch event of the request it was fetched for.
+    void deliver_navigation_preload_response(u64 navigation_preload_id, Web::ServiceWorker::ServiceWorkerFetchResponse);
+    // The answer of the client to a command of the worker's NavigationPreloadManager.
+    void answer_navigation_preload(u64 request_id, Web::ServiceWorker::ServiceWorkerNavigationPreloadAnswer);
 
 private:
     ConnectionFromClient(NonnullOwnPtr<IPC::Transport>, RefPtr<DedicatedWorkerThreadLink>);
@@ -124,6 +130,9 @@ private:
         Function<void(Web::ServiceWorker::ServiceWorkerFetchOutcome)> on_done;
     };
     Vector<PendingServiceWorkerFetch> m_pending_service_worker_fetches;
+    // A navigation preload is either a fetch event waiting for its response, or a response that came before its event.
+    HashMap<u64, GC::Weak<Web::ServiceWorker::FetchEvent>> m_fetch_events_awaiting_navigation_preload;
+    HashMap<u64, Web::ServiceWorker::ServiceWorkerFetchResponse> m_early_navigation_preload_responses;
 
     void run_transform_init(u64 transform_id, Web::HTML::SerializedTransferRecord options_record);
     void begin_closing();

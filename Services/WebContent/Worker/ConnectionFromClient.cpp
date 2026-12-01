@@ -397,6 +397,9 @@ void ConnectionFromClient::start_worker(URL::URL url, Web::HTML::WorkerType type
             service_worker_global.set_open_window_handler([link = m_dedicated_worker_thread_link](URL::URL url) {
                 link->report_open_window_to_owner(move(url));
             });
+            service_worker_global.set_navigation_preload_handler([link = m_dedicated_worker_thread_link](u64 request_id, Web::ServiceWorker::ServiceWorkerNavigationPreloadCommand command) {
+                link->report_navigation_preload_command_to_owner(request_id, move(command));
+            });
         }
     }
 }
@@ -490,6 +493,7 @@ static Web::ServiceWorker::ServiceWorkerFetchResponse service_worker_network_err
 void ConnectionFromClient::dispatch_service_worker_fetch(Web::ServiceWorker::ServiceWorkerFetchRequest request, Function<void(Web::ServiceWorker::ServiceWorkerFetchOutcome)> on_done)
 {
     if (m_worker_host && !m_worker_host->is_service_worker()) {
+        m_early_navigation_preload_responses.remove(request.navigation_preload_id);
         on_done({});
         return;
     }
@@ -499,6 +503,7 @@ void ConnectionFromClient::dispatch_service_worker_fetch(Web::ServiceWorker::Ser
     }
     auto global_scope = m_worker_host->global_scope();
     if (!global_scope || global_scope->is_closing()) {
+        m_early_navigation_preload_responses.remove(request.navigation_preload_id);
         on_done({});
         return;
     }
@@ -520,7 +525,14 @@ void ConnectionFromClient::dispatch_service_worker_fetch(Web::ServiceWorker::Ser
     infrastructure_request->set_cache_mode(request.cache_mode);
 
     // 2. Let e be the result of creating an event with FetchEvent, and fire it at the worker's global object.
-    auto event = Web::ServiceWorker::FetchEvent::create_for_request(realm, infrastructure_request, move(request.client_id), move(request.resulting_client_id));
+    auto navigation_preload_id = request.navigation_preload_id;
+    auto event = Web::ServiceWorker::FetchEvent::create_for_request(realm, infrastructure_request, move(request.client_id), move(request.resulting_client_id), navigation_preload_id != 0);
+    if (navigation_preload_id != 0) {
+        if (auto response = m_early_navigation_preload_responses.take(navigation_preload_id); response.has_value())
+            event->settle_preload_response(response.release_value());
+        else
+            m_fetch_events_awaiting_navigation_preload.set(navigation_preload_id, GC::Weak { *event });
+    }
     global_scope->dispatch_event(event);
 
     // 3. If e's respond-with entered flag is unset, the request goes to the network.
@@ -569,6 +581,39 @@ void ConnectionFromClient::dispatch_service_worker_fetch(Web::ServiceWorker::Ser
         });
         body->fully_read(realm, process_body, process_body_error, GC::Ref { realm->global_object() });
     }));
+}
+
+// https://w3c.github.io/ServiceWorker/#handle-fetch (step 23.4.2): the response of the navigation preload settles the
+// preloadResponse of the fetch event.
+void ConnectionFromClient::deliver_navigation_preload_response(u64 navigation_preload_id, Web::ServiceWorker::ServiceWorkerFetchResponse response)
+{
+    if (navigation_preload_id == 0)
+        return;
+    if (auto event = m_fetch_events_awaiting_navigation_preload.take(navigation_preload_id); event.has_value()) {
+        if (auto fetch_event = event->ptr())
+            fetch_event->settle_preload_response(move(response));
+        return;
+    }
+    // NB: The response can come before its fetch event, while the worker's script still runs. Only a few are kept, so
+    //     that responses whose event never comes, as the worker closed, take no memory for long.
+    static constexpr size_t max_early_responses = 4;
+    if (m_early_navigation_preload_responses.size() >= max_early_responses) {
+        auto oldest = NumericLimits<u64>::max();
+        for (auto const& entry : m_early_navigation_preload_responses)
+            oldest = min(oldest, entry.key);
+        m_early_navigation_preload_responses.remove(oldest);
+    }
+    m_early_navigation_preload_responses.set(navigation_preload_id, move(response));
+}
+
+void ConnectionFromClient::answer_navigation_preload(u64 request_id, Web::ServiceWorker::ServiceWorkerNavigationPreloadAnswer answer)
+{
+    if (!m_worker_host || !m_worker_host->is_service_worker())
+        return;
+    auto global_scope = m_worker_host->global_scope();
+    if (!global_scope)
+        return;
+    static_cast<Web::ServiceWorker::ServiceWorkerGlobalScope&>(*global_scope).did_answer_navigation_preload(request_id, move(answer));
 }
 
 void ConnectionFromClient::connect_shared_worker(Web::HTML::TransferDataEncoder message_port, Web::HTML::SerializedEnvironmentSettingsObject outside_settings)

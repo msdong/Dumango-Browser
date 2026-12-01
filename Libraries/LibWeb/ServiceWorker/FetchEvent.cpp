@@ -6,7 +6,12 @@
 
 #include <LibGC/Heap.h>
 #include <LibWeb/Bindings/Wrappable.h>
+#include <LibWeb/Bindings/WrapperWorld.h>
 #include <LibWeb/DOM/AbortSignal.h>
+#include <LibWeb/Fetch/Infrastructure/HTTP/FetchBody.h>
+#include <LibWeb/Fetch/Infrastructure/HTTP/ResponseView.h>
+#include <LibWeb/HTML/Scripting/Environments.h>
+#include <LibWeb/HTML/Scripting/TemporaryExecutionContext.h>
 #include <LibWeb/HighResolutionTime/TimeOrigin.h>
 #include <LibWeb/ServiceWorker/EventNames.h>
 #include <LibWeb/ServiceWorker/FetchEvent.h>
@@ -26,11 +31,14 @@ GC::Ref<FetchEvent> FetchEvent::create(Utf16FlyString const& event_name, GC::Ref
     return GC::Heap::the().allocate<FetchEvent>(event_name, ExtendableEventInit {}, request, move(client_id), move(resulting_client_id), Utf16String {}, time_stamp);
 }
 
-GC::Ref<FetchEvent> FetchEvent::create_for_request(JS::Realm& realm, NonnullRefPtr<Fetch::Infrastructure::Request> request, Utf16String client_id, Utf16String resulting_client_id)
+GC::Ref<FetchEvent> FetchEvent::create_for_request(JS::Realm& realm, NonnullRefPtr<Fetch::Infrastructure::Request> request, Utf16String client_id, Utf16String resulting_client_id, bool awaits_navigation_preload)
 {
     auto request_object = Fetch::Request::create(move(request), Fetch::Headers::Guard::Immutable, DOM::AbortSignal::create());
     auto event = create(EventNames::fetch, request_object, move(client_id), move(resulting_client_id), HighResolutionTime::current_high_resolution_time(realm.global_object()));
     event->set_is_trusted(true);
+    // https://w3c.github.io/ServiceWorker/#handle-fetch (step 22): Let preloadResponse be a new promise.
+    if (awaits_navigation_preload)
+        event->m_preload_response = WebIDL::create_promise(realm);
     return event;
 }
 
@@ -51,6 +59,53 @@ void FetchEvent::visit_edges(Cell::Visitor& visitor)
     visitor.visit(m_request);
     visitor.visit(m_response);
     visitor.visit(m_on_response);
+    visitor.visit(m_preload_response);
+}
+
+// https://w3c.github.io/ServiceWorker/#dom-fetchevent-preloadresponse
+GC::Ref<WebIDL::Promise> FetchEvent::preload_response()
+{
+    // NB: An event without a navigation preload has a promise resolved with undefined, as the event's
+    //     preloadResponse is initialized to.
+    if (!m_preload_response) {
+        auto& realm = HTML::current_settings_object().realm();
+        m_preload_response = WebIDL::create_resolved_promise(realm, JS::js_undefined());
+        m_preload_response_settled = true;
+    }
+    return *m_preload_response;
+}
+
+// https://w3c.github.io/ServiceWorker/#handle-fetch (step 23.4.2, processResponse of the navigation preload)
+void FetchEvent::settle_preload_response(ServiceWorkerFetchResponse outcome)
+{
+    if (!m_preload_response || m_preload_response_settled)
+        return;
+    m_preload_response_settled = true;
+    auto& realm = WebIDL::promise_realm(*m_preload_response);
+    HTML::TemporaryExecutionContext context(realm, HTML::TemporaryExecutionContext::CallbacksEnabled::Yes);
+
+    // 1. If navigationPreloadResponse's type is "error", reject preloadResponse with a TypeError and terminate these
+    //    substeps.
+    if (outcome.is_network_error) {
+        WebIDL::reject_promise(realm, *m_preload_response, JS::TypeError::create(realm, "The navigation preload request failed"_utf16));
+        // NB: A worker that does not use the preload is not told of its failure as of a rejection it left unhandled.
+        WebIDL::mark_promise_as_handled(*m_preload_response);
+        return;
+    }
+
+    // 2. Let preloadResponseObject be the result of creating a Response object, given navigationPreloadResponse,
+    //    "immutable", and fetchController's realm.
+    auto response = Fetch::Infrastructure::Response::create();
+    response->set_type(outcome.type);
+    response->set_status(outcome.status);
+    response->set_status_message(move(outcome.status_message));
+    response->set_header_list(HTTP::HeaderList::create(move(outcome.headers)));
+    response->set_url_list(move(outcome.url_list));
+    response->set_body(Fetch::Infrastructure::byte_sequence_as_response_body(outcome.body));
+    auto response_object = Fetch::Response::create(Fetch::Infrastructure::ResponseView::create(realm, response), Fetch::Headers::Guard::Immutable);
+
+    // 3. Resolve preloadResponse with preloadResponseObject.
+    WebIDL::resolve_promise(realm, *m_preload_response, Bindings::wrap(Bindings::host_defined_wrapper_world(realm), realm, response_object));
 }
 
 // https://w3c.github.io/ServiceWorker/#dom-fetchevent-respondwith

@@ -5,10 +5,12 @@
  */
 
 #include <AK/HashMap.h>
+#include <AK/Hex.h>
 #include <AK/NeverDestroyed.h>
 #include <AK/NonnullRefPtr.h>
 #include <LibWeb/Crypto/Crypto.h>
 #include <LibWeb/DOMURL/DOMURL.h>
+#include <LibHTTP/Header.h>
 #include <LibURL/Parser.h>
 #include <LibWeb/ServiceWorker/CacheStorageClient.h>
 #include <LibWeb/ServiceWorker/Registration.h>
@@ -54,10 +56,11 @@ void Registration::load_persisted(HTML::EnvironmentSettingsObject& settings, Sto
     for (size_t i = 0; i < stored->names.size() && i < stored->values.size(); ++i) {
         auto scope = URL::Parser::basic_parse(stored->names[i].to_utf8());
         // The value is the format, the script's URL, the worker's type, the update via cache mode and, since it is stored,
-        // the script's digest, one per line.
+        // the script's digest, one per line. A registration that changed its navigation preload has two more: whether it
+        // is enabled, and the header value in hex.
         auto value = stored->values[i].to_utf8();
         auto lines = value.bytes_as_string_view().split_view('\n', SplitBehavior::KeepEmpty);
-        if (!scope.has_value() || (lines.size() != 4 && lines.size() != 5) || lines[0] != PERSISTED_FORMAT)
+        if (!scope.has_value() || (lines.size() != 4 && lines.size() != 5 && lines.size() != 7) || lines[0] != PERSISTED_FORMAT)
             continue;
         auto script_url = URL::Parser::basic_parse(lines[1]);
         auto worker_type = lines[2].to_number<u8>();
@@ -76,6 +79,13 @@ void Registration::load_persisted(HTML::EnvironmentSettingsObject& settings, Sto
             worker->script_digest = MUST(String::from_utf8(lines[4]));
         worker->state = ServiceWorkerState::Activated;
         registration.set_active_worker(move(worker));
+
+        if (lines.size() == 7) {
+            registration.set_navigation_preload_enabled(lines[5] == "1"sv);
+            auto header_value = decode_hex(lines[6]);
+            if (!header_value.is_error() && HTTP::is_header_value(StringView { header_value.value().bytes() }))
+                registration.set_navigation_preload_header_value(ByteString { header_value.value().bytes() });
+        }
     }
 }
 
@@ -87,6 +97,10 @@ void Registration::persist(Registration const& registration)
     if (!client || !area.has_value() || !worker)
         return;
     auto value = MUST(String::formatted("{}\n{}\n{}\n{}\n{}", PERSISTED_FORMAT, worker->script_url.serialize(), worker->worker_type == WorkerType::Module ? 1 : 0, static_cast<u8>(registration.update_via_cache()), worker->script_digest.value_or({})));
+    // NB: The navigation preload state is only written once it differs from the default, so that a registration that
+    //     never used it stays readable by an older version of the browser.
+    if (registration.navigation_preload_enabled() || registration.navigation_preload_header_value() != "true"sv)
+        value = MUST(String::formatted("{}\n{}\n{}", value, registration.navigation_preload_enabled() ? 1 : 0, encode_hex(registration.navigation_preload_header_value().bytes())));
     client->store_cache(*area, Utf16String::from_utf8(registration.scope_url().serialize(URL::ExcludeFragment::Yes)), Utf16String::from_utf8(value));
 }
 
@@ -193,6 +207,18 @@ Optional<Registration&> Registration::match(StorageAPI::StorageKey const& storag
 
     // 9. Return the result of running Get Registration given storage key and matchingScope.
     return get(storage_key, matching_scope);
+}
+
+Registration* Registration::for_agent(HTML::WorkerAgentParent const& agent)
+{
+    auto runs_in = [&](ServiceWorkerRecord const* worker) {
+        return worker && worker->agent.ptr() == &agent;
+    };
+    for (auto& [registration_key, registration] : registration_map()) {
+        if (runs_in(registration->installing_worker()) || runs_in(registration->waiting_worker()) || runs_in(registration->active_worker()))
+            return registration.ptr();
+    }
+    return nullptr;
 }
 
 Vector<Registration*> Registration::for_storage_key(StorageAPI::StorageKey const& storage_key)

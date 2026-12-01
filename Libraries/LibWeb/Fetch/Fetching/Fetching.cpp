@@ -1806,6 +1806,88 @@ static bool service_worker_answer_needs_network(Infrastructure::Request const& r
     return first_is_one_of(request.cache_mode(), HTTP::CacheMode::NoCache, HTTP::CacheMode::Reload, HTTP::CacheMode::NoStore);
 }
 
+// https://w3c.github.io/ServiceWorker/#handle-fetch (steps 22 and 23): a navigation preload, which the client fetches
+// from the network while the worker handles the fetch event of the navigation.
+struct NavigationPreload : RefCounted<NavigationPreload> {
+    GC_HOLDS_NO_CELL_EDGES;
+    bool done { false };
+    // The response the navigation gets from the network, as HTTP fetch returns it, or null for a network error.
+    RefPtr<Infrastructure::Response> response;
+    // Runs once the preload is done, when the worker left the navigation to the network before that.
+    Function<void(RefPtr<Infrastructure::Response>)> on_done;
+};
+
+static NonnullRefPtr<NavigationPreload> start_navigation_preload(JS::Realm& realm, Infrastructure::Request const& request, ServiceWorker::Registration const& registration, HTML::WorkerAgentParent& agent, u64 navigation_preload_id)
+{
+    auto preload = adopt_ref(*new NavigationPreload);
+
+    // 1. Let preloadRequest be the result of cloning the request request.
+    auto preload_request = request.clone();
+
+    // 2. Let preloadRequestHeaders be preloadRequest's header list.
+    // 3. Let preloadResponseObject be a new Response object associated with a new Headers object whose guard is
+    //    "immutable".
+    // NB: The worker makes the Response object of what the preload answers, in its own realm.
+
+    // 4. Append to preloadRequestHeaders a new header whose name is `Service-Worker-Navigation-Preload` and value is
+    //    registration's navigation preload header value.
+    preload_request->header_list()->append(HTTP::Header { .name = "Service-Worker-Navigation-Preload"sv, .value = registration.navigation_preload_header_value() });
+
+    // 5. Set preloadRequest's service-workers mode to "none".
+    preload_request->set_service_workers_mode(Infrastructure::Request::ServiceWorkersMode::None);
+
+    // 6. Let preloadFetchController be the result of fetching preloadRequest.
+    //    To processResponse for navigationPreloadResponse, run these steps: ...
+    // NB: The worker's thread gets the response with all of its body, so the body is read before it goes there.
+    Infrastructure::FetchAlgorithms::Input input { Engine::BodyIntent::ConsumeForCallback };
+    input.process_response_consume_body = GC::create_function(realm.heap(), GC::captures(preload, GC::Weak<HTML::WorkerAgentParent> { agent }, navigation_preload_id), [](auto& preload, auto& agent, auto& navigation_preload_id, GC::Ref<Infrastructure::ResponseView> view, Infrastructure::FetchAlgorithms::BodyBytes body_bytes) {
+        ServiceWorker::ServiceWorkerFetchResponse for_worker;
+        RefPtr<Infrastructure::Response> for_navigation;
+        auto const* bytes = body_bytes.get_pointer<Core::ImmutableBytes>();
+        if (view->is_network_error() || body_bytes.has<Infrastructure::FetchAlgorithms::ConsumeBodyFailureTag>()) {
+            for_worker.is_network_error = true;
+        } else {
+            // NB: The worker sees the response as fetch() would show it to a page: filtered.
+            for_worker.type = view->type();
+            for_worker.status = view->status();
+            for_worker.status_message = view->status_message();
+            for_worker.headers = view->header_list()->headers();
+            for_worker.url_list = view->url_list();
+            if (bytes)
+                for_worker.body = MUST(ByteBuffer::copy(bytes->bytes()));
+
+            auto unsafe = view->record()->unsafe_response();
+            auto response = Infrastructure::Response::create();
+            response->set_type(unsafe->type());
+            response->set_status(unsafe->status());
+            response->set_status_message(unsafe->status_message());
+            response->set_header_list(HTTP::HeaderList::create(unsafe->header_list()->headers()));
+            response->set_url_list(unsafe->url_list());
+            response->set_cache_state(unsafe->cache_state());
+            response->set_request_includes_credentials(unsafe->request_includes_credentials());
+            response->set_timing_allow_passed(unsafe->timing_allow_passed());
+            response->set_body_info(unsafe->body_info());
+            response->set_redirect_taint(unsafe->redirect_taint());
+            if (bytes)
+                response->set_body(Infrastructure::byte_sequence_as_response_body(bytes->bytes()));
+            for_navigation = move(response);
+        }
+
+        // https://w3c.github.io/ServiceWorker/#handle-fetch (step 23.4.2): resolve preloadResponse with the response.
+        if (agent)
+            agent->deliver_navigation_preload_response(navigation_preload_id, move(for_worker));
+
+        preload->done = true;
+        preload->response = move(for_navigation);
+        if (auto on_done = move(preload->on_done))
+            on_done(preload->response);
+    });
+    // NB: A navigation may have no client to queue the fetch's tasks for, as one the user started; like the navigation
+    //     itself, the preload runs on a parallel queue.
+    (void)fetch(realm, preload_request, Infrastructure::FetchAlgorithms::create(move(input)), UseParallelQueue::Yes);
+    return preload;
+}
+
 // https://w3c.github.io/ServiceWorker/#handle-fetch
 // The fetch event goes to the active service worker of the request's client, if it has one. Without a response from the
 // worker, the request goes to the network, as one whose service-workers mode is "none".
@@ -1818,6 +1900,7 @@ static GC::Ptr<PendingResponse> handle_fetch_with_service_worker(JS::Realm& real
     if (!client)
         return nullptr;
     ServiceWorker::ServiceWorkerRecord* active_worker = nullptr;
+    ServiceWorker::Registration const* navigation_registration = nullptr;
 
     // 4. If request is a non-subresource request, then:
     if (request.is_navigation_request() || !request.is_subresource_request()) {
@@ -1840,6 +1923,7 @@ static GC::Ptr<PendingResponse> handle_fetch_with_service_worker(JS::Realm& real
         if (!registration.has_value() || !registration->active_worker())
             return nullptr;
         active_worker = registration->active_worker();
+        navigation_registration = &registration.value();
     }
     // 5. Else, if request is a subresource request, then:
     //    1. If client's active service worker is non-null, set registration to client's active service worker's
@@ -1876,20 +1960,52 @@ static GC::Ptr<PendingResponse> handle_fetch_with_service_worker(JS::Realm& real
     if (!ServiceWorker::run_service_worker(worker, *client) || !worker.agent)
         return nullptr;
 
+    // https://w3c.github.io/ServiceWorker/#handle-fetch (step 23): If request is a navigation request, registration's
+    // navigation preload enabled flag is set, and request's method is `GET`, fetch it as a navigation preload too.
+    // FIXME: The worker's set of event types to handle and its fetch listeners are not known here.
+    RefPtr<NavigationPreload> navigation_preload;
+    if (navigation_registration && navigation_registration->navigation_preload_enabled() && request.method() == "GET"sv) {
+        static thread_local u64 next_navigation_preload_id = 1;
+        worker_request.navigation_preload_id = next_navigation_preload_id++;
+        navigation_preload = start_navigation_preload(realm, request, *navigation_registration, *worker.agent, worker_request.navigation_preload_id);
+    }
+
     auto pending_response = PendingResponse::create(fetch_params);
     auto protected_fetch_params = NonnullRefPtr<Infrastructure::FetchParams const> { fetch_params };
-    worker.agent->dispatch_service_worker_fetch(move(worker_request), [realm = GC::Root { realm }, pending_response = GC::Root { pending_response }, fetch_params = move(protected_fetch_params), make_cors_preflight](ServiceWorker::ServiceWorkerFetchOutcome outcome) {
+    worker.agent->dispatch_service_worker_fetch(move(worker_request), [realm = GC::Root { realm }, pending_response = GC::Root { pending_response }, fetch_params = move(protected_fetch_params), make_cors_preflight, navigation_preload = move(navigation_preload)](ServiceWorker::ServiceWorkerFetchOutcome outcome) {
         if (pending_response->is_resolved())
             return;
 
         // 4. If response is null, the request goes to the network.
         if (!outcome.has_value()) {
-            fetch_params->request()->set_service_workers_mode(Infrastructure::Request::ServiceWorkersMode::None);
-            auto network_response = http_fetch(*realm, fetch_params, make_cors_preflight);
-            network_response->when_loaded(GC::create_function(realm->heap(), GC::captures(GC::Ref { *pending_response }), [](auto& pending_response, NonnullRefPtr<Infrastructure::Response> response) {
-                if (!pending_response->is_resolved())
-                    pending_response->resolve(move(response));
-            }));
+            auto go_to_network = [realm, pending_response, fetch_params, make_cors_preflight] {
+                fetch_params->request()->set_service_workers_mode(Infrastructure::Request::ServiceWorkersMode::None);
+                auto network_response = http_fetch(*realm, fetch_params, make_cors_preflight);
+                network_response->when_loaded(GC::create_function(realm->heap(), GC::captures(GC::Ref { *pending_response }), [](auto& pending_response, NonnullRefPtr<Infrastructure::Response> response) {
+                    if (!pending_response->is_resolved())
+                        pending_response->resolve(move(response));
+                }));
+            };
+            // AD-HOC: A navigation whose preload already went to the network takes the preload's response, as other
+            //         browsers do, rather than fetching the same document a second time. Should the preload have
+            //         failed, the navigation asks the network itself.
+            if (navigation_preload) {
+                auto take_preload_response = [pending_response, go_to_network = move(go_to_network)](RefPtr<Infrastructure::Response> response) {
+                    if (pending_response->is_resolved())
+                        return;
+                    if (!response) {
+                        go_to_network();
+                        return;
+                    }
+                    pending_response->resolve(response.release_nonnull());
+                };
+                if (navigation_preload->done)
+                    take_preload_response(navigation_preload->response);
+                else
+                    navigation_preload->on_done = move(take_preload_response);
+                return;
+            }
+            go_to_network();
             return;
         }
 

@@ -1062,6 +1062,7 @@ class Client;
 class Clients;
 class ExtendableEvent;
 class FetchEvent;
+class NavigationPreloadManager;
 class ServiceWorker;
 class ServiceWorkerContainer;
 class ServiceWorkerRegistration;

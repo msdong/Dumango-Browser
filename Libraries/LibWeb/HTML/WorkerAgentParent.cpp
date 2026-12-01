@@ -34,6 +34,8 @@
 #include <LibWeb/Platform/EventLoopPlugin.h>
 #include <LibWeb/Platform/Timer.h>
 #include <LibWeb/ServiceWorker/EventNames.h>
+#include <LibWeb/ServiceWorker/NavigationPreloadManager.h>
+#include <LibWeb/ServiceWorker/Registration.h>
 #include <LibJS/Runtime/NativeFunction.h>
 
 namespace Web::HTML {
@@ -427,6 +429,27 @@ void WorkerAgentParent::dispatch_service_worker_fetch(ServiceWorker::ServiceWork
         if (auto on_done = parent->m_pending_service_worker_fetches.take(id); on_done.has_value())
             (*on_done)(move(outcome));
     });
+}
+
+void WorkerAgentParent::deliver_navigation_preload_response(u64 navigation_preload_id, ServiceWorker::ServiceWorkerFetchResponse response)
+{
+    if (m_dedicated_worker_thread_link)
+        m_dedicated_worker_thread_link->deliver_navigation_preload_response(navigation_preload_id, move(response));
+}
+
+void WorkerAgentParent::did_request_service_worker_navigation_preload(WorkerAgentOwnerToken owner_token, u64 request_id, ServiceWorker::ServiceWorkerNavigationPreloadCommand command)
+{
+    auto parent = worker_agent_parents().find(owner_token);
+    if (parent == worker_agent_parents().end())
+        return;
+    auto& agent_parent = *parent->value;
+    if (!agent_parent.m_dedicated_worker_thread_link)
+        return;
+    // NB: The worker reaches only the registration it runs for, which this thread holds.
+    ServiceWorker::ServiceWorkerNavigationPreloadAnswer answer;
+    if (auto* registration = ServiceWorker::Registration::for_agent(agent_parent))
+        answer = ServiceWorker::NavigationPreloadManager::run_command(*registration, command);
+    agent_parent.m_dedicated_worker_thread_link->answer_navigation_preload(request_id, move(answer));
 }
 
 void WorkerAgentParent::dispatch_error_event()

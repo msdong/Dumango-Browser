@@ -5,6 +5,14 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Service workers
+- Navigation preload: `registration.navigationPreload` (`enable()`, `disable()`, `setHeaderValue()`, `getState()`)
+  works in pages and in the worker itself. While the worker starts, a page load of its scope goes to the network at the
+  same time, with the `Service-Worker-Navigation-Preload` header, and the worker gets the response as
+  `event.preloadResponse`. A page load the worker does not answer takes that response, so the server is asked once,
+  not twice. The state is kept with the registration in the profile; a header value with line breaks or other invalid
+  bytes is rejected with a TypeError.
+
 ### Sync between devices (end-to-end encrypted)
 - Settings → Synchronisierung keeps bookmarks, passwords, settings and the reading list in sync between the user's
   devices, without an account and without any Dumango server. The place is either a folder (for Syncthing, a Nextcloud

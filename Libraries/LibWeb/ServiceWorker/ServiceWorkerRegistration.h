@@ -52,6 +52,9 @@ public:
 
     GC::Ref<Push::PushManager> push_manager();
 
+    // https://w3c.github.io/ServiceWorker/#dom-serviceworkerregistration-navigationpreload
+    GC::Ref<NavigationPreloadManager> navigation_preload();
+
     void set_onupdatefound(WebIDL::CallbackType*);
     WebIDL::CallbackType* onupdatefound();
 
@@ -67,6 +70,7 @@ private:
     GC::Ptr<ServiceWorker> m_waiting;
     GC::Ptr<ServiceWorker> m_active;
     GC::Ptr<Push::PushManager> m_push_manager;
+    GC::Ptr<NavigationPreloadManager> m_navigation_preload;
 };
 
 }

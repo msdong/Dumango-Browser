@@ -10,6 +10,7 @@
 #include <LibWeb/Fetch/Request.h>
 #include <LibWeb/Fetch/Response.h>
 #include <LibWeb/ServiceWorker/ExtendableEvent.h>
+#include <LibWeb/ServiceWorker/FetchEventData.h>
 
 namespace Web::ServiceWorker {
 
@@ -25,7 +26,8 @@ public:
     [[nodiscard]] static GC::Ref<FetchEvent> create(Utf16FlyString const& event_name, GC::Ref<Fetch::Request>, Utf16String client_id, Utf16String resulting_client_id, HighResolutionTime::DOMHighResTimeStamp);
 
     // https://w3c.github.io/ServiceWorker/#fire-fetch-event (steps 2 to 4): the fetch event a request goes to a worker in.
-    [[nodiscard]] static GC::Ref<FetchEvent> create_for_request(JS::Realm&, NonnullRefPtr<Fetch::Infrastructure::Request>, Utf16String client_id, Utf16String resulting_client_id);
+    // A request the client also fetches as a navigation preload gets an event whose preloadResponse waits for it.
+    [[nodiscard]] static GC::Ref<FetchEvent> create_for_request(JS::Realm&, NonnullRefPtr<Fetch::Infrastructure::Request>, Utf16String client_id, Utf16String resulting_client_id, bool awaits_navigation_preload = false);
 
     virtual ~FetchEvent() override;
 
@@ -35,6 +37,11 @@ public:
     Utf16String const& replaces_client_id() const { return m_replaces_client_id; }
 
     WebIDL::ExceptionOr<void> respond_with(GC::Ref<WebIDL::Promise>);
+
+    // https://w3c.github.io/ServiceWorker/#dom-fetchevent-preloadresponse
+    GC::Ref<WebIDL::Promise> preload_response();
+    // Settles preloadResponse with the response of the navigation preload, or a TypeError for a network error.
+    void settle_preload_response(ServiceWorkerFetchResponse);
 
     bool respond_with_entered() const { return m_respond_with_entered; }
 
@@ -59,6 +66,10 @@ private:
     bool m_response_settled { false };
     GC::Ptr<Fetch::Response> m_response;
     GC::Ptr<GC::Function<void(GC::Ptr<Fetch::Response>)>> m_on_response;
+
+    // https://w3c.github.io/ServiceWorker/#fetchevent-preloadresponse
+    GC::Ptr<WebIDL::Promise> m_preload_response;
+    bool m_preload_response_settled { false };
 };
 
 }

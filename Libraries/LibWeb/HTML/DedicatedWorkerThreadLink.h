@@ -25,6 +25,10 @@ public:
     virtual void dispatch_service_worker_event(Utf16FlyString type, Function<void(bool succeeded)> on_done, Optional<ServiceWorker::ServiceWorkerEventData> event_data = {}) = 0;
     // Fires a fetch event at a service worker; on_done runs on the owner's thread.
     virtual void dispatch_service_worker_fetch(ServiceWorker::ServiceWorkerFetchRequest, Function<void(ServiceWorker::ServiceWorkerFetchOutcome)> on_done) = 0;
+    // Hands the worker the response of a navigation preload, for the fetch event of the request with that id.
+    virtual void deliver_navigation_preload_response(u64 navigation_preload_id, ServiceWorker::ServiceWorkerFetchResponse) = 0;
+    // Answers a command of the worker's NavigationPreloadManager.
+    virtual void answer_navigation_preload(u64 request_id, ServiceWorker::ServiceWorkerNavigationPreloadAnswer) = 0;
 
     virtual void rtc_transform_init(u64 transform_id, SerializedTransferRecord options_record) = 0;
     virtual void rtc_transform_teardown(u64 transform_id) = 0;

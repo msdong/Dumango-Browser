@@ -12,6 +12,7 @@
 #include <LibWeb/HTML/Scripting/Environments.h>
 #include <LibWeb/Push/PushManager.h>
 #include <LibWeb/ServiceWorker/Job.h>
+#include <LibWeb/ServiceWorker/NavigationPreloadManager.h>
 #include <LibWeb/WebIDL/DOMException.h>
 #include <LibWeb/WebIDL/Promise.h>
 #include <LibWeb/ServiceWorker/ServiceWorker.h>
@@ -36,6 +37,7 @@ void ServiceWorkerRegistration::visit_edges(Cell::Visitor& visitor)
     visitor.visit(m_waiting);
     visitor.visit(m_active);
     visitor.visit(m_push_manager);
+    visitor.visit(m_navigation_preload);
 }
 
 // https://w3c.github.io/push-api/#dom-serviceworkerregistration-pushmanager
@@ -44,6 +46,16 @@ GC::Ref<Push::PushManager> ServiceWorkerRegistration::push_manager()
     if (!m_push_manager)
         m_push_manager = Push::PushManager::create(*m_registration);
     return *m_push_manager;
+}
+
+// https://w3c.github.io/ServiceWorker/#dom-serviceworkerregistration-navigationpreload
+GC::Ref<NavigationPreloadManager> ServiceWorkerRegistration::navigation_preload()
+{
+    // The navigationPreload getter steps are to return the service worker registration's NavigationPreloadManager
+    // object.
+    if (!m_navigation_preload)
+        m_navigation_preload = NavigationPreloadManager::create(*m_registration);
+    return *m_navigation_preload;
 }
 
 GC::Ref<ServiceWorkerRegistration> ServiceWorkerRegistration::create(Registration const& registration)

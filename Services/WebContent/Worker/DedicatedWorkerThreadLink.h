@@ -45,6 +45,9 @@ public:
     void report_notification_to_owner(Web::ServiceWorker::ServiceWorkerNotificationRequest);
     void report_open_window_to_owner(URL::URL);
     virtual void dispatch_service_worker_fetch(Web::ServiceWorker::ServiceWorkerFetchRequest, Function<void(Web::ServiceWorker::ServiceWorkerFetchOutcome)> on_done) override;
+    virtual void deliver_navigation_preload_response(u64 navigation_preload_id, Web::ServiceWorker::ServiceWorkerFetchResponse) override;
+    virtual void answer_navigation_preload(u64 request_id, Web::ServiceWorker::ServiceWorkerNavigationPreloadAnswer) override;
+    void report_navigation_preload_command_to_owner(u64 request_id, Web::ServiceWorker::ServiceWorkerNavigationPreloadCommand);
 
     virtual void rtc_transform_init(u64 transform_id, Web::HTML::SerializedTransferRecord options_record) override;
     virtual void rtc_transform_teardown(u64 transform_id) override;

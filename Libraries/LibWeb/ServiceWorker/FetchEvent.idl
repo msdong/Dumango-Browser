@@ -3,6 +3,7 @@
 interface FetchEvent : ExtendableEvent {
     constructor(DOMString type, FetchEventInit eventInitDict);
     [SameObject] readonly attribute Request request;
+    readonly attribute Promise<any> preloadResponse;
     readonly attribute DOMString clientId;
     readonly attribute DOMString resultingClientId;
     readonly attribute DOMString replacesClientId;

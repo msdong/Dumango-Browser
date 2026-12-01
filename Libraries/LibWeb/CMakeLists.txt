@@ -740,6 +740,7 @@ set(SOURCES
     ServiceWorker/Clients.cpp
     ServiceWorker/ExtendableEvent.cpp
     ServiceWorker/FetchEvent.cpp
+    ServiceWorker/NavigationPreloadManager.cpp
     ServiceWorker/Job.cpp
     ServiceWorker/NameToCacheMap.cpp
     ServiceWorker/Registration.cpp

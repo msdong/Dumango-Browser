@@ -33,6 +33,9 @@ struct ServiceWorkerFetchRequest {
     HTTP::CacheMode cache_mode { HTTP::CacheMode::Default };
     Utf16String client_id;
     Utf16String resulting_client_id;
+    // https://w3c.github.io/ServiceWorker/#dom-fetchevent-preloadresponse: not 0 when the client fetches the request
+    // as a navigation preload, whose response comes to the worker under this id.
+    u64 navigation_preload_id { 0 };
 };
 
 struct ServiceWorkerFetchResponse {
@@ -49,6 +52,26 @@ struct ServiceWorkerFetchResponse {
 
 // No response means that the worker did not call respondWith(), and the request goes to the network.
 using ServiceWorkerFetchOutcome = Optional<ServiceWorkerFetchResponse>;
+
+// https://w3c.github.io/ServiceWorker/#navigationpreloadmanager: what a NavigationPreloadManager in the worker asks of
+// the registration, which lives with the client that runs the worker, and the answer it gets.
+struct ServiceWorkerNavigationPreloadCommand {
+    enum class Operation : u8 {
+        Enable,
+        Disable,
+        SetHeaderValue,
+        GetState,
+    };
+    Operation operation { Operation::GetState };
+    ByteString header_value;
+};
+
+struct ServiceWorkerNavigationPreloadAnswer {
+    // False when the registration has no active worker, which rejects the promise with an InvalidStateError.
+    bool succeeded { false };
+    bool enabled { false };
+    ByteString header_value;
+};
 
 // A notification a service worker asks to show, as it goes to the thread of the client that shows it for the worker.
 // https://notifications.spec.whatwg.org/#dictdef-notificationoptions, the members the browser shows.
