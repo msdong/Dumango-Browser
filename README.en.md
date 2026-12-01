@@ -107,7 +107,7 @@ The features are grouped by area, each area with its own subtle color.
 
 > [!IMPORTANT]
 > - **Sandbox escape fixed:** A document embedded through a sandbox without scripts could still run script via a `javascript:` link in a pop-up. Dumango Browser now respects the sandbox of the initiator.
-> - **`--disable-sandbox` only in developer builds:** Release builds can no longer be started without the process sandbox.
+> - **`--disable-sandbox` only in developer builds:** Release builds can no longer be started without the process sandbox. The environment variable `LADYBIRD_SANDBOX_DEBUG` does not change their sandbox either.
 > - Additional sandbox tests from the Web Platform Test suite.
 > - Automated tests check with every build that a taken-over renderer on Linux can neither read files nor reach the network or other programs, and that random messages from renderers crash no other process; fuzzers for these messages come along.
 

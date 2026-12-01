@@ -805,10 +805,16 @@ static ErrorOr<size_t> count_threads()
 
 static bool s_signals_stay_within_the_process_tree = false;
 
+// NB: A release build ignores LADYBIRD_SANDBOX_DEBUG, so that no environment variable changes how its helper processes
+//     are confined.
 bool sandbox_debugging_is_enabled()
 {
+#    ifdef LADYBIRD_ALLOW_SANDBOX_DEBUGGING
     auto const* value = getenv("LADYBIRD_SANDBOX_DEBUG");
     return value && *value && StringView { value, strlen(value) } != "0"sv;
+#    else
+    return false;
+#    endif
 }
 
 bool signals_stay_within_the_process_tree()

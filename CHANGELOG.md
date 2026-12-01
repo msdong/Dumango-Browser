@@ -5,6 +5,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Sandbox
+- Release builds ignore `LADYBIRD_SANDBOX_DEBUG`: no environment variable changes how their helper processes are
+  confined (it traded Landlock for the file broker and logged refusals). Like `--disable-sandbox`, which release builds
+  do not have at all, it exists only in builds configured with `LADYBIRD_ALLOW_SANDBOX_DISABLE` (Debug and sanitizers).
+
 ## 2026.48.132 – 2026-12-01
 
 - Release to test the one-click update from 2026.48.131; no further changes.

@@ -107,7 +107,7 @@ Die Funktionen sind nach Bereichen gruppiert, jeder Bereich hat seine eigene dez
 
 > [!IMPORTANT]
 > - **Sandbox-Ausbruch behoben:** Ein per Sandbox ohne Skripte eingebettetes Dokument konnte über einen `javascript:`-Link in einem Popup doch Skript ausführen. Dumango Browser beachtet jetzt die Sandbox des Auslösers.
-> - **`--disable-sandbox` nur in Entwickler-Builds:** Release-Builds lassen sich nicht mehr ohne Prozess-Sandbox starten.
+> - **`--disable-sandbox` nur in Entwickler-Builds:** Release-Builds lassen sich nicht mehr ohne Prozess-Sandbox starten, und auch die Umgebungsvariable `LADYBIRD_SANDBOX_DEBUG` ändert an ihrer Sandbox nichts.
 > - Zusätzliche Sandbox-Tests aus der Web Platform Test Suite.
 > - Automatische Tests prüfen mit jedem Build, dass ein übernommener Renderer unter Linux weder Dateien lesen noch Netzwerk oder Programme erreichen kann, und dass zufällige Nachrichten von Renderern keinen anderen Prozess zum Absturz bringen; dazu gibt es Fuzzer für diese Nachrichten.
 
