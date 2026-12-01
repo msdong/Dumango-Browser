@@ -118,6 +118,14 @@ function (generate_css_implementation)
     )
 
     embed_as_string(
+        "ExtensionAPISource.cpp"
+        "${LIBWEB_INPUT_FOLDER}/Extensions/ExtensionAPI.js"
+        "Extensions/ExtensionAPISource.cpp"
+        "extension_api_source"
+        NAMESPACE "Web::Extensions"
+    )
+
+    embed_as_string(
         "SVGStyleSheetSource.cpp"
         "${LIBWEB_INPUT_FOLDER}/SVG/Default.css"
         "SVG/SVGStyleSheetSource.cpp"

@@ -137,6 +137,7 @@ private:
     virtual void app_set_clipboard_text(String text, WebView::Application::ClipboardType type) override;
     virtual void app_insert_clipboard_item(Web::Clipboard::SystemClipboardItem item) override;
     virtual void app_update_tabs_display() override;
+    virtual void extensions_toolbar_changed(String json) override;
     virtual void app_did_clear_history_since(UnixDateTime since) override;
     virtual void app_quit_for_signal() override;
     virtual void app_did_enable_devtools(u16 port) override;

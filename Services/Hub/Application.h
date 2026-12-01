@@ -123,6 +123,7 @@ private:
     virtual void favicons_for_hosts(Vector<String> hosts, Function<void(HashMap<String, ByteBuffer>)> on_complete) const override;
     virtual void read_clipboard_item(Function<void(Web::Clipboard::SystemClipboardItem)>) const override;
     virtual void update_tabs_display() const override;
+    virtual void extension_toolbar_changed() override;
     virtual void did_clear_history_since(UnixDateTime) const override;
     virtual void quit_for_signal() override;
     virtual NonnullOwnPtr<WebView::DefaultBrowser> create_default_browser() override;

@@ -19,6 +19,7 @@
 #include <LibWeb/Bindings/WrapperWorld.h>
 #include <LibWeb/DOM/Document.h>
 #include <LibWeb/Extensions/ContentScripts.h>
+#include <LibWeb/Extensions/ExtensionAPI.h>
 #include <LibWeb/HTML/BrowsingContext.h>
 #include <LibWeb/HTML/LocalNavigable.h>
 #include <LibWeb/HTML/Navigable.h>
@@ -42,107 +43,6 @@ bool content_scripts_active()
 {
     return s_content_scripts_active;
 }
-
-// The API an extension's scripts see as chrome and browser, built on one function that asks the browser and one that
-// it calls with events. It runs first in the extension's world, which the page's scripts cannot reach.
-static constexpr auto api_bootstrap = R"~~~(
-(context => {
-    "use strict";
-    const bridge = globalThis.__dumangoExtensionBridge;
-    delete globalThis.__dumangoExtensionBridge;
-    const id = context.id;
-    const listeners = { message: [], storage: [] };
-    const call = (method, argument) => bridge(method, JSON.stringify(argument ?? null)).then(text => (text ? JSON.parse(text) : undefined));
-    const withCallback = (promise, callback) => {
-        if (typeof callback !== "function") return promise;
-        promise.then(value => callback(value), error => {
-            api.runtime.lastError = { message: String(error && error.message || error) };
-            try { callback(); } finally { api.runtime.lastError = undefined; }
-        });
-        return undefined;
-    };
-    const event = list => ({
-        addListener: listener => { if (!list.includes(listener)) list.push(listener); },
-        removeListener: listener => { const index = list.indexOf(listener); if (index >= 0) list.splice(index, 1); },
-        hasListener: listener => list.includes(listener),
-        hasListeners: () => list.length > 0,
-    });
-    const storageArea = area => ({
-        get: (keys, callback) => withCallback(call("storage.get", { area, keys: typeof keys === "function" ? null : keys ?? null }), typeof keys === "function" ? keys : callback),
-        set: (items, callback) => withCallback(call("storage.set", { area, items }), callback),
-        remove: (keys, callback) => withCallback(call("storage.remove", { area, keys }), callback),
-        clear: callback => withCallback(call("storage.clear", { area }), callback),
-        getBytesInUse: (keys, callback) => withCallback(Promise.resolve(0), typeof keys === "function" ? keys : callback),
-    });
-    const getMessage = (name, substitutions) => {
-        const entry = context.messages && Object.entries(context.messages).find(([key]) => key.toLowerCase() === String(name).toLowerCase());
-        if (!entry) return "";
-        let message = entry[1].message ?? "";
-        const values = Array.isArray(substitutions) ? substitutions : substitutions === undefined ? [] : [substitutions];
-        message = message.replace(/\$([a-z0-9_@]+)\$/gi, (whole, placeholder) => {
-            const content = entry[1].placeholders && entry[1].placeholders[placeholder.toLowerCase()]?.content;
-            return content ?? whole;
-        });
-        return message.replace(/\$(\d)/g, (whole, digit) => values[Number(digit) - 1] ?? "");
-    };
-    const api = {
-        runtime: {
-            id,
-            lastError: undefined,
-            getURL: path => `dumango-extension://${id}/${String(path).replace(/^\//, "")}`,
-            getManifest: () => JSON.parse(JSON.stringify(context.manifest ?? {})),
-            sendMessage: (...args) => {
-                const callback = typeof args[args.length - 1] === "function" ? args.pop() : undefined;
-                const message = args.length >= 2 && typeof args[0] === "string" ? args[1] : args[0];
-                return withCallback(call("runtime.sendMessage", { message }), callback);
-            },
-            onMessage: event(listeners.message),
-            connect: () => { throw new Error("runtime.connect wird noch nicht unterstützt"); },
-        },
-        storage: {
-            local: storageArea("local"),
-            sync: storageArea("sync"),
-            session: storageArea("session"),
-            onChanged: event(listeners.storage),
-        },
-        i18n: {
-            getMessage,
-            getUILanguage: () => "de",
-            detectLanguage: (text, callback) => withCallback(Promise.resolve({ isReliable: false, languages: [] }), callback),
-        },
-    };
-    api.extension = { getURL: api.runtime.getURL, inIncognitoContext: false };
-    Object.defineProperty(globalThis, "__dumangoExtensionEvent", {
-        value: (name, payload) => {
-            const data = JSON.parse(payload);
-            if (name === "storage.changed") {
-                for (const listener of [...listeners.storage]) listener(data.changes, data.area);
-                return;
-            }
-            if (name === "runtime.message") {
-                let answered = false;
-                const sendResponse = response => {
-                    if (answered) return;
-                    answered = true;
-                    call("runtime.reply", { replyId: data.replyId, response });
-                };
-                let keepOpen = false;
-                for (const listener of [...listeners.message]) {
-                    const result = listener(data.message, data.sender ?? { id }, sendResponse);
-                    if (result === true) keepOpen = true;
-                    else if (result && typeof result.then === "function") {
-                        keepOpen = true;
-                        result.then(sendResponse, () => sendResponse(undefined));
-                    }
-                }
-                if (!keepOpen) sendResponse(undefined);
-            }
-        },
-    });
-    globalThis.chrome = api;
-    globalThis.browser = api;
-})
-)~~~"sv;
 
 static GC::Ptr<JS::Realm> realm_for_extension(DOM::Document& document, ContentScriptBatch const& batch)
 {
@@ -174,52 +74,8 @@ static GC::Ptr<JS::Realm> realm_for_extension(DOM::Document& document, ContentSc
         return nullptr;
     document.set_extension_realm(batch.extension_id, realm);
 
-    // The bridge to the browser: a method and its argument as JSON, answered with a promise of JSON.
-    auto& global = Bindings::platform_object_for_window(*window, realm);
-    auto bridge = JS::NativeFunction::create(
-        realm, GC::create_function(GC::Heap::the(), GC::captures(GC::Ref { realm }, GC::Ref { document }, batch.extension_id), [](auto& realm_ref, auto& document, auto& extension_id, JS::VM& vm) -> JS::ThrowCompletionOr<JS::Value> {
-            JS::Realm& realm = *realm_ref;
-            auto method = TRY(vm.argument(0).to_utf16_string(vm)).to_utf8();
-            auto payload = TRY(vm.argument(1).to_utf16_string(vm)).to_utf8();
-            auto promise = WebIDL::create_promise(realm);
-            if (!document->browsing_context()) {
-                WebIDL::reject_promise(realm, promise, JS::Value { JS::PrimitiveString::create(vm, "Die Seite ist nicht mehr da"_utf16) });
-                return promise->promise();
-            }
-            document->page().request_extension_call(extension_id, method, payload, GC::create_function(GC::Heap::the(), GC::captures(realm_ref, promise), [](auto& callback_realm, auto& callback_promise, Optional<String> result, String error) {
-                JS::Realm& realm = *callback_realm;
-                HTML::TemporaryExecutionContext context { realm, HTML::TemporaryExecutionContext::CallbacksEnabled::Yes };
-                auto& vm = realm.vm();
-                if (!error.is_empty()) {
-                    WebIDL::reject_promise(realm, callback_promise, JS::Value { JS::Error::create(realm, Utf16String::from_utf8(error)) });
-                    return;
-                }
-                auto value = result.has_value() ? JS::Value { JS::PrimitiveString::create(vm, Utf16String::from_utf8(*result)) } : JS::js_undefined();
-                WebIDL::resolve_promise(realm, callback_promise, value);
-            }));
-            return promise->promise();
-        }),
-        2, "__dumangoExtensionBridge"_utf16_fly_string, &realm);
-    global.define_direct_property("__dumangoExtensionBridge"_utf16_fly_string, bridge, JS::Attribute::Configurable | JS::Attribute::Writable);
-
-    HTML::TemporaryExecutionContext context { realm, HTML::TemporaryExecutionContext::CallbacksEnabled::Yes };
-    auto script = JS::Script::parse(Utf16String::from_utf8(api_bootstrap), realm, "dumango-extension-api"sv);
-    if (script.is_error()) {
+    if (!install_extension_api(realm, *window, document, batch.extension_id, batch.context_json))
         return nullptr;
-    }
-    auto factory = vm.run(script.value());
-    if (factory.is_error() || !factory.value().is_function()) {
-        return nullptr;
-    }
-    auto context_text = Utf16String::from_utf8(batch.context_json);
-    auto context_object = JS::JSONObject::parse_json(vm, context_text.utf16_view());
-    if (context_object.is_error())
-        return nullptr;
-    auto applied = JS::call(vm, factory.value(), JS::js_undefined(), context_object.value());
-    if (applied.is_error()) {
-        HTML::report_exception(applied.release_error(), realm);
-        return nullptr;
-    }
     return realm;
 }
 
@@ -274,20 +130,52 @@ void run_content_scripts(DOM::Document& document, RunAt run_at)
     }
 }
 
-void dispatch_extension_event(DOM::Document& document, String const& extension_id, String const& name, String const& payload_json)
+u32 dispatch_extension_event(DOM::Document& document, String const& extension_id, String const& name, String const& payload_json)
 {
     auto realm = document.extension_realm(extension_id);
     if (!realm || !document.window())
-        return;
+        return 0;
+    return dispatch_extension_event_to_realm(*realm, *document.window(), name, payload_json);
+}
+
+Optional<String> run_extension_scripts(DOM::Document& document, String const& extension_id, String const& context_json, Vector<String> const& sources)
+{
+    if (!document.browsing_context() || !document.window())
+        return {};
+    auto const& url = document.url();
+    if (!url.scheme().is_one_of("http"sv, "https"sv, "file"sv))
+        return {};
+    ContentScriptBatch batch { .extension_id = extension_id, .run_at = RunAt::DocumentIdle, .js = {}, .css = {}, .context_json = context_json };
+    auto realm = realm_for_extension(document, batch);
+    if (!realm)
+        return {};
     auto& vm = realm->vm();
     HTML::TemporaryExecutionContext context { *realm, HTML::TemporaryExecutionContext::CallbacksEnabled::Yes };
-    auto& global = Bindings::platform_object_for_window(*document.window(), *realm);
-    auto handler = global.get(JS::PropertyKey { "__dumangoExtensionEvent"_utf16_fly_string });
-    if (handler.is_error() || !handler.value().is_function())
+    JS::Value last_value = JS::js_undefined();
+    for (size_t index = 0; index < sources.size(); ++index) {
+        auto script = JS::Script::parse(Utf16String::from_utf8(sources[index]), *realm, MUST(String::formatted("dumango-extension://{}/injected-script-{}.js", extension_id, index)));
+        if (script.is_error())
+            return {};
+        auto result = vm.run(script.value());
+        if (result.is_error()) {
+            HTML::report_exception(result.release_error(), *realm);
+            return {};
+        }
+        last_value = result.value();
+    }
+    // NB: The result goes back as JSON, as Chrome's structured clone of it would; what JSON cannot hold is null.
+    auto json = JS::JSONObject::stringify_impl(vm, last_value, JS::js_undefined(), JS::js_undefined());
+    if (json.is_error() || !json.value().has_value())
+        return "null"_string;
+    return json.value()->to_utf8();
+}
+
+void insert_extension_style_sheet(DOM::Document& document, String const& css)
+{
+    auto const& url = document.url();
+    if (!document.browsing_context() || !url.scheme().is_one_of("http"sv, "https"sv, "file"sv))
         return;
-    auto result = JS::call(vm, handler.value(), JS::js_undefined(), JS::Value { JS::PrimitiveString::create(vm, Utf16String::from_utf8(name)) }, JS::Value { JS::PrimitiveString::create(vm, Utf16String::from_utf8(payload_json)) });
-    if (result.is_error())
-        HTML::report_exception(result.release_error(), *realm);
+    document.add_extension_style_sheet(css);
 }
 
 }

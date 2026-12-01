@@ -792,12 +792,13 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
         auto json = payload.serialized();
         WebContentClient::for_each_client([&](WebContentClient& client) {
             client.for_each_page([&](WebContentPage& page) {
-                page.async_dispatch_extension_event(extension_id, "storage.changed"_string, json);
+                page.async_dispatch_extension_event(extension_id, "storage.changed"_string, json, 0, {});
                 return IterationDecision::Continue;
             });
             return IterationDecision::Continue;
         });
     };
+    m_extension_host->on_toolbar_change = [] { the().extension_toolbar_changed(); };
     // A browser that crashed left a report that was recovered before the settings were read.
     if (m_settings->crash_report_sending() == CrashReportSending::NeverSend)
         CrashReportOutbox::the().discard_all();
@@ -856,6 +857,11 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
 
     if (!m_event_loop)
         m_event_loop = &create_platform_event_loop();
+    // NB: The background pages of extensions start as the browser has started, each in a hidden page of its own.
+    Core::deferred_invoke([] {
+        if (has_extension_host() && !the().m_extension_store->extensions().is_empty())
+            the().m_extension_host->start_background_pages();
+    });
     if (captures_browser_crashes())
         CrashReportOutbox::the().start_removing_expired_reports();
 
@@ -4144,6 +4150,8 @@ void Application::tab_settings_changed(Badge<ApplicationSettingsObserver>)
 
 void Application::extensions_changed()
 {
+    if (m_extension_host)
+        m_extension_host->extensions_did_change();
     auto active = m_extension_store->has_enabled_content_scripts();
     WebContentClient::for_each_client([&](WebContentClient& client) {
         if (client.is_private() == IsPrivate::No)

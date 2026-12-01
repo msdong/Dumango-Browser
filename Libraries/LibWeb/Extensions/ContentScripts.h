@@ -41,7 +41,13 @@ WEB_API void prepare_content_scripts(DOM::Document&, bool is_top_level);
 // NB: document_start runs as the document becomes active, as its window is the page's only then.
 WEB_API void run_content_scripts(DOM::Document&, RunAt);
 
-// Hands an event of the browser, such as a message, to the content scripts of an extension in the document.
-WEB_API void dispatch_extension_event(DOM::Document&, String const& extension_id, String const& name, String const& payload_json);
+// Hands an event of the browser, such as a message, to the content scripts or the page of an extension in the document,
+// and answers how many of them will reply to it.
+WEB_API u32 dispatch_extension_event(DOM::Document&, String const& extension_id, String const& name, String const& payload_json);
+
+// https://developer.chrome.com/docs/extensions/reference/api/scripting#method-executeScript: runs scripts in the
+// extension's world of the document and answers the last one's result as JSON.
+WEB_API Optional<String> run_extension_scripts(DOM::Document&, String const& extension_id, String const& context_json, Vector<String> const& sources);
+WEB_API void insert_extension_style_sheet(DOM::Document&, String const& css);
 
 }

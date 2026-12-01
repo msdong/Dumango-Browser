@@ -211,6 +211,8 @@ public:
     void revoke_geolocation_without_permission();
 
     u64 view_id() const { return m_view_id; }
+    // A hidden view the browser opened for itself, such as the background page of an extension, which is no window.
+    bool is_hidden_host() const { return m_is_hidden_host; }
     pid_t web_content_pid() const;
 
     // A view that shows a page on behalf of another view, such as a Picture-in-Picture window, is part of that view's
@@ -1445,6 +1447,7 @@ protected:
     // FIXME: Reconcile this ID with `page_id`. The latter is only unique per WebContent connection, whereas the view ID
     //        is required to be globally unique for Firefox DevTools.
     u64 m_view_id { 0 };
+    bool m_is_hidden_host { false };
     Optional<u64> m_owner_view_id;
     // NB: Counted so that whether this view owns another is known without looking at every view.
     size_t m_owned_view_count { 0 };

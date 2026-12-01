@@ -727,6 +727,7 @@ set(SOURCES
     Selection/CaretNavigation.cpp
     Selection/SelectionModifier.cpp
     Extensions/ContentScripts.cpp
+    Extensions/ExtensionAPI.cpp
     Push/PushEvent.cpp
     Push/PushManager.cpp
     Push/PushSubscription.cpp
@@ -986,6 +987,7 @@ generate_picture_in_picture_implementation()
 
 set(GENERATED_SOURCES
     CSS/DefaultStyleSheetSource.cpp
+    Extensions/ExtensionAPISource.cpp
     CSS/DescriptorID.cpp
     CSS/Enums.cpp
     CSS/GeneratedCSSNumericFactoryMethods.idl

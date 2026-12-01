@@ -347,7 +347,9 @@ private:
     virtual void did_request_show_notification(u64 notification_id, Web::HTML::CrossProcessId document_id, Web::NotificationsAPI::NotificationData data, Optional<Gfx::ShareableBitmap> icon) override;
     virtual void did_request_close_notification(u64 notification_id) override;
     virtual void did_request_open_window_from_service_worker(URL::URL url) override;
-    virtual void did_request_extension_call(u64 request_id, String extension_id, String method, String payload) override;
+    virtual void did_request_extension_call(u64 request_id, Web::HTML::CrossProcessId navigable_id, String extension_id, String method, String payload) override;
+    virtual void did_dispatch_extension_event(u64 dispatch_id, u32 receivers) override;
+    virtual void did_run_extension_scripts(u64 dispatch_id, Vector<Web::HTML::CrossProcessId> navigable_ids, Vector<Optional<String>> results) override;
     virtual void did_request_notification_click_fallback() override;
     virtual void did_request_push_message_for_testing(URL::URL scope, Optional<ByteBuffer> data) override;
     virtual void did_request_push_subscription(u64 request_id, Web::HTML::CrossProcessId document_id, u8 action, URL::URL scope, ByteBuffer application_server_key) override;

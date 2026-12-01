@@ -11,11 +11,13 @@
 #include <UI/Qt/Application.h>
 #include <UI/Qt/BrowserWindow.h>
 #include <UI/Qt/CertificateDetails.h>
+#include <UI/Qt/ExtensionButtons.h>
 #include <UI/Qt/RemoteView.h>
 #include <UI/Qt/SiteSettingsPopover.h>
 #include <UI/Qt/StringUtils.h>
 #include <UI/Qt/Tab.h>
 #include <UI/Qt/TabBar.h>
+#include <UI/Qt/WindowToolbar.h>
 
 #include <QApplication>
 #include <QBuffer>
@@ -195,6 +197,28 @@ Web::WebDriver::Response Application::run_browser_ui_test_command(String const& 
         tab_settings.vertical_tabs_expanded = layout != "vertical-collapsed"sv;
         Application::settings().set_tab_settings(tab_settings);
         return JsonValue { tab_groups_state(*window) };
+    }
+
+    // The buttons of extensions in the toolbar; with "press", the one of that extension is pressed. "popup-image" is a
+    // picture of the popup a button opened.
+    if (*command == "extension-buttons"sv) {
+        auto* buttons = window->toolbar().extension_buttons();
+        if (!buttons)
+            return command_error("The window has no buttons of extensions"sv);
+        if (auto id = object.get_string("press"sv); id.has_value() && !buttons->press(*id))
+            return command_error("No button of that extension"sv);
+        JsonObject result;
+        result.set("buttons"sv, buttons->state());
+        auto* popover = buttons->popover();
+        result.set("popupOpen"sv, popover && popover->isVisible());
+        if (popover && popover->isVisible() && object.get_bool("popupImage"sv).value_or(false)) {
+            QByteArray png;
+            QBuffer buffer(&png);
+            buffer.open(QIODevice::WriteOnly);
+            popover->grab().save(&buffer, "PNG");
+            result.set("popupImage"sv, MUST(encode_base64({ png.constData(), static_cast<size_t>(png.size()) })));
+        }
+        return JsonValue { move(result) };
     }
 
     // A picture of the whole tab bar.

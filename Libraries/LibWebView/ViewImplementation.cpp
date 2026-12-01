@@ -30,6 +30,7 @@
 #include <LibWebCommon/WebDriver/Input.h>
 #include <LibWebCommon/WebView/Utilities.h>
 #include <LibWebView/Application.h>
+#include <LibWebView/ExtensionHost.h>
 #include <LibWebView/CanonicalSessionHistoryEntry.h>
 #include <LibWebView/CanonicalTraversable.h>
 #include <LibWebView/CrashReportOutbox.h>
@@ -154,6 +155,8 @@ ViewImplementation::ViewImplementation(IsPrivate is_private)
 
 ViewImplementation::~ViewImplementation()
 {
+    if (Application::has_extension_host())
+        Application::extension_host().view_did_close(view_id());
     stop_counting_as_owned_view();
     Application::the().media_session_coordinator().remove_view(view_id());
     // The frontend may be torn down already, so clearing the ongoing navigation must not report a URL change to it, nor
@@ -425,6 +428,8 @@ void ViewImplementation::update_displayed_url()
     m_displayed_url = move(displayed_url);
     if (on_url_change)
         on_url_change(m_displayed_url);
+    if (Application::has_extension_host())
+        Application::extension_host().view_did_change(*this, true, false, false);
 }
 
 void ViewImplementation::set_text_fragment_indication_visibility(Badge<WebContentPage>, bool visible)
@@ -447,6 +452,8 @@ void ViewImplementation::set_title(Utf16String title)
 
     if (on_title_change)
         on_title_change(m_title);
+    if (Application::has_extension_host())
+        Application::extension_host().view_did_change(*this, false, true, false);
 }
 
 // A page sets its title and favicon as it starts up, often from script after it loaded, or once its favicon arrived.
@@ -4092,7 +4099,7 @@ void ViewImplementation::initialize_tab(Web::HTML::VisibilityState system_visibi
 
     if (m_window_handle.is_empty()) {
         m_window_handle = generate_random_uuid();
-        if (!m_owner_view_id.has_value()) {
+        if (!m_owner_view_id.has_value() && !m_is_hidden_host) {
             Application::the().notify_webdriver_window_created(m_window_handle);
 
             // NB: WebDriver BiDi names a top-level traversable by its window handle, so the traversable is reported as
@@ -4327,6 +4334,8 @@ void ViewImplementation::set_loading_state(bool is_loading)
         m_finished_loading_time = MonotonicTime::now();
     if (on_loading_state_change)
         on_loading_state_change(is_loading);
+    if (Application::has_extension_host())
+        Application::extension_host().view_did_change(*this, false, false, true);
 }
 
 void ViewImplementation::run_webdriver_content_command(u64 command_id, Web::WebDriver::SessionBrowsingContext browsing_context, String const& name, JsonValue payload, Vector<String> arguments)

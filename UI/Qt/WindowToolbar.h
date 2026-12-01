@@ -26,6 +26,7 @@ namespace Ladybird {
 
 class BrowserWindow;
 class DownloadsButton;
+class ExtensionButtons;
 class DownloadsPopover;
 class FeedbackButton;
 class FeedbackPopover;
@@ -106,6 +107,7 @@ public:
     static void secrets_lock_changed(bool unlocked, i64 locks_at_unix_seconds);
     void update_secrets_lock_button();
     void update_feedback_button();
+    ExtensionButtons* extension_buttons() const { return m_extension_buttons; }
 
 private:
     virtual bool event(QEvent*) override;
@@ -189,6 +191,7 @@ private:
 
     DownloadsButton* m_downloads_button { nullptr };
     QToolButton* m_secrets_lock_button { nullptr };
+    ExtensionButtons* m_extension_buttons { nullptr };
     QPointer<DownloadsPopover> m_downloads_popover;
     size_t m_completed_download_count { 0 };
 

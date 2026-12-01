@@ -63,6 +63,7 @@
 #include <UI/Qt/BookmarkDialog.h>
 #include <UI/Qt/Bookmarks.h>
 #include <UI/Qt/ChromeLayout.h>
+#include <UI/Qt/ExtensionButtons.h>
 #include <UI/Qt/CompositorLayersWindow.h>
 #include <UI/Qt/DownloadsPage.h>
 #include <UI/Qt/EventLoopImplementationQt.h>
@@ -3300,6 +3301,7 @@ void Application::report_active_view() const
     if (m_application_actions)
         m_application_actions->update_for_active_view();
 
+    ExtensionButtons::send_tab_layout_soon();
     auto* hub = HubConnection::the_if_connected();
     if (!hub)
         return;

@@ -247,6 +247,22 @@ impl<Serialization: AsRef<str>, BlobUrlEntrySlot> Url<Serialization, BlobUrlEntr
             // AD-HOC: resource:// URLs are internal browser resources; give them a shared tuple origin
             // so that same-origin checks pass between any two resource:// documents or worker scripts.
             "resource" => Origin::new_tuple("resource", empty_host(), None),
+            // AD-HOC: An extension's pages and files, at dumango-extension://<id>/, share an origin of their own, as
+            //         Chrome's chrome-extension:// and Firefox's moz-extension:// do. The id is 32 letters from a to p.
+            "dumango-extension" => {
+                let id = self.serialized_host().unwrap_or("");
+                if id.len() != 32 || !id.bytes().all(|byte| (b'a'..=b'p').contains(&byte)) {
+                    return Origin::new_opaque(OpaqueOriginKind::Standard);
+                }
+                Origin::new_tuple(
+                    "dumango-extension",
+                    Host {
+                        kind: HostKind::Domain,
+                        serialization: id.to_owned(),
+                    },
+                    None,
+                )
+            }
             // -> "file"
             "file" => {
                 // Unfortunate as it is, this is left as an exercise to the reader. When in doubt, return a new opaque origin.

@@ -24,8 +24,8 @@
 #include <UI/Qt/BrowserWindow.h>
 #include <UI/Qt/ChromeLayout.h>
 #include <UI/Qt/ChromeStyle.h>
-#include <UI/Qt/ScreenLockWatcher.h>
 #include <UI/Qt/DevToolsBanner.h>
+#include <UI/Qt/ExtensionButtons.h>
 #include <UI/Qt/HubConnection.h>
 #include <UI/Qt/Icon.h>
 #include <UI/Qt/LadybirdButton.h>
@@ -33,6 +33,7 @@
 #include <UI/Qt/Motion.h>
 #include <UI/Qt/Popover.h>
 #include <UI/Qt/RemoteDownloads.h>
+#include <UI/Qt/ScreenLockWatcher.h>
 #include <UI/Qt/SessionStore.h>
 #include <UI/Qt/StringUtils.h>
 #include <UI/Qt/SystemAppearance.h>
@@ -439,6 +440,7 @@ BrowserWindow::BrowserWindow(Vector<URL::URL> const& initial_urls, IsPopupWindow
         fullscreen_mode().exit(FullscreenMode::ExitInitiatedBy::UI);
     });
     QObject::connect(m_tabs_container, &TabWidget::tab_close_requested, this, &BrowserWindow::request_to_close_tab);
+    QObject::connect(m_tabs_container->tab_bar(), &QTabBar::tabMoved, this, [] { ExtensionButtons::send_tab_layout_soon(); });
     QObject::connect(m_tabs_container->tab_bar(), &QTabBar::tabMoved, this, [this](int, int to) {
         sync_session_tab_order();
         if (auto* moved_tab = m_tabs_container->tab(to))
@@ -962,6 +964,7 @@ void BrowserWindow::initialize_tab(Tab* tab)
 
 void BrowserWindow::initialize_tab_view(Tab* tab)
 {
+    ExtensionButtons::send_tab_layout_soon();
     // NB: A tab's view comes once the tab loads, which may be after the window became a web app's.
     if (m_web_app.has_value())
         tab->view().set_web_app_scope(m_web_app->scope);
@@ -1007,6 +1010,7 @@ void BrowserWindow::initialize_tab_view(Tab* tab)
 
 void BrowserWindow::uninitialize_tab(Tab* tab)
 {
+    ExtensionButtons::send_tab_layout_soon();
     QObject::disconnect(tab, nullptr, this, nullptr);
     if (tab->is_loaded())
         QObject::disconnect(&tab->view(), nullptr, this, nullptr);

@@ -48,6 +48,7 @@
 #include <LibWeb/Editing/SpellingMarkers.h>
 #include <LibWeb/Export.h>
 #include <LibWeb/Extensions/ContentScripts.h>
+#include <LibWeb/Extensions/ExtensionAPI.h>
 #include <LibWeb/Forward.h>
 #include <LibWeb/Geolocation/Geolocation.h>
 #include <LibWeb/Geolocation/GeolocationCoordinates.h>
@@ -519,7 +520,7 @@ public:
 
     // A call of an extension's script to the browser, answered with JSON or an error.
     using ExtensionCallCallback = GC::Ref<GC::Function<void(Optional<String>, String)>>;
-    void request_extension_call(String const& extension_id, String const& method, String const& payload, ExtensionCallCallback);
+    void request_extension_call(HTML::CrossProcessId navigable_id, String const& extension_id, String const& method, String const& payload, ExtensionCallCallback);
     void extension_call_result(u64 request_id, Optional<String> result, String error);
     // https://w3c.github.io/push-api/#receiving-a-push-message: fires a push event at the active worker of the
     // registration with the scope, which the document of the page runs as its client.
@@ -1178,7 +1179,9 @@ public:
     virtual void page_did_request_show_notification([[maybe_unused]] u64 notification_id, [[maybe_unused]] HTML::CrossProcessId document_id, [[maybe_unused]] NotificationsAPI::NotificationData const&, [[maybe_unused]] RefPtr<Gfx::Bitmap const> icon) { }
     virtual void page_did_request_close_notification([[maybe_unused]] u64 notification_id) { }
     virtual Vector<Extensions::ContentScriptBatch> page_did_request_content_scripts([[maybe_unused]] URL::URL const& url, [[maybe_unused]] bool is_top_level) { return {}; }
-    virtual void page_did_request_extension_call([[maybe_unused]] u64 request_id, [[maybe_unused]] String const& extension_id, [[maybe_unused]] String const& method, [[maybe_unused]] String const& payload) { }
+    virtual void page_did_request_extension_call([[maybe_unused]] u64 request_id, [[maybe_unused]] HTML::CrossProcessId navigable_id, [[maybe_unused]] String const& extension_id, [[maybe_unused]] String const& method, [[maybe_unused]] String const& payload) { }
+    virtual Optional<Extensions::ExtensionFile> page_did_request_extension_file([[maybe_unused]] URL::URL const& url) { return {}; }
+    virtual Optional<String> page_did_request_extension_page_context([[maybe_unused]] URL::URL const& url) { return {}; }
     virtual void page_did_request_open_window_from_service_worker([[maybe_unused]] URL::URL const& url) { }
     virtual void page_did_request_notification_click_fallback() { }
     virtual void page_did_request_push_message_for_testing([[maybe_unused]] URL::URL const& scope, [[maybe_unused]] Optional<ByteBuffer> const& data) { }

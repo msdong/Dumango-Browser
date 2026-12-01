@@ -290,7 +290,8 @@ endpoint WebContentServer routed by Web::PageId page_id
     notification_shown(Web::PageId page_id, u64 notification_id) =|
     set_extension_content_scripts_active(bool active) =|
     extension_call_result(Web::PageId page_id, u64 request_id, Optional<String> result, String error) =|
-    dispatch_extension_event(Web::PageId page_id, String extension_id, String name, String payload) =|
+    dispatch_extension_event(Web::PageId page_id, String extension_id, String name, String payload, u64 dispatch_id, Optional<Web::HTML::CrossProcessId> navigable_id) =|
+    run_extension_scripts(Web::PageId page_id, u64 dispatch_id, String extension_id, String context, Vector<String> sources, String css, Optional<Web::HTML::CrossProcessId> navigable_id, bool all_frames) =|
     deliver_push_message(Web::PageId page_id, Web::HTML::CrossProcessId document_id, Optional<Web::HTML::EnvironmentId> host_environment_id, URL::URL scope, Optional<ByteBuffer> data) =|
     push_subscription_result(Web::PageId page_id, u64 request_id, String error, Optional<URL::URL> endpoint, ByteBuffer public_key, ByteBuffer auth_secret, ByteBuffer application_server_key) =|
     notification_show_failed(Web::PageId page_id, u64 notification_id) =|

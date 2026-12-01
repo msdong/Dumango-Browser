@@ -16,6 +16,7 @@
 #include <UI/Qt/ApplicationActions.h>
 #include <UI/Qt/Bookmarks.h>
 #include <AK/QuickSort.h>
+#include <UI/Qt/ExtensionButtons.h>
 #include <UI/Qt/HubConnection.h>
 #include <UI/Qt/VideoCapture.h>
 #include <UI/Qt/WebAppLauncher.h>
@@ -360,6 +361,11 @@ void HubConnection::app_insert_clipboard_item(Web::Clipboard::SystemClipboardIte
 void HubConnection::app_update_tabs_display()
 {
     Application::the().update_tabs_display();
+}
+
+void HubConnection::extensions_toolbar_changed(String json)
+{
+    ExtensionButtons::toolbar_changed(move(json));
 }
 
 void HubConnection::app_did_clear_history_since(UnixDateTime since)

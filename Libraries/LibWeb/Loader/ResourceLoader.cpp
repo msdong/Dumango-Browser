@@ -507,6 +507,25 @@ RefPtr<Fetch::Engine::NetworkTransportHandle> ResourceLoader::load(LoadRequest& 
         return nullptr;
     }
 
+    // NB: The browser reads an extension's files for the process, which may read only those it may load.
+    if (url.scheme() == "dumango-extension"sv) {
+        auto page = request.page();
+        Optional<Extensions::ExtensionFile> file;
+        if (page)
+            file = page->client().page_did_request_extension_file(url);
+        if (!file.has_value()) {
+            auto error = "The extension's file cannot be loaded"sv;
+            log_failure(request, error);
+            on_complete->function()(false, {}, error, {});
+            return nullptr;
+        }
+        log_success(request);
+        on_headers_received->function()(nullptr, HTTP::HeaderList::create(move(file->headers)), {}, {}, Requests::CacheState::NotCached);
+        on_data_received->function()(nullptr, Requests::ResponseData::from_bytes(file->body));
+        on_complete->function()(true, {}, {}, {});
+        return nullptr;
+    }
+
     if (url.scheme() == "file"sv) {
         handle_file_load_request(
             request,

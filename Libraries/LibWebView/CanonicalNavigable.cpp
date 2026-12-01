@@ -10,6 +10,7 @@
 #include <AK/Random.h>
 #include <LibCore/StatsLog.h>
 #include <LibHTTP/HeaderList.h>
+#include <LibURL/Site.h>
 #include <LibWebCommon/HTML/BrowsingContext.h>
 #include <LibWebCommon/HTML/HistoryOperation.h>
 #include <LibWebCommon/HTML/SerializationRecords.h>
@@ -1041,6 +1042,17 @@ RefPtr<WebContentClient> CanonicalNavigable::process_to_host(CanonicalDocument c
 
     if (document.web_ui_host().has_value())
         return process && process->hosted_web_ui() == document.web_ui_host() ? process : nullptr;
+
+    // NB: A process that has hosted a page of an extension speaks for the extension, so it hosts nothing but that
+    //     extension's pages and about:blank documents no other process can reach, and an extension's pages go to no
+    //     process that has hosted anything else.
+    auto const& origin = document.origin();
+    if (!origin.is_opaque() && origin.scheme() == "dumango-extension"sv) {
+        auto site = URL::Site::serialize_for_partitioning(origin);
+        return process && site.has_value() && process->has_hosted_documents_of_only_site(*site) ? process : nullptr;
+    }
+    if (process && process->has_hosted_extension_pages())
+        return Web::HTML::url_matches_about_blank(document.creation_url()) ? process : nullptr;
     auto root = local_file_root_to_host(*this, document);
     if (document.is_local_file_content())
         return process && may_read_local_files_under(*process, root) ? process : nullptr;

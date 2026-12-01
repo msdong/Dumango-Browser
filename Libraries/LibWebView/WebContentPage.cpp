@@ -698,6 +698,8 @@ void WebContentPage::close()
     NotificationManager::the().page_did_close(*this);
     // A closed tab films nothing more.
     stop_all_video_captures();
+    if (Application::has_extension_host())
+        Application::extension_host().page_did_close(*this);
     m_is_open = false;
     // NB: The process can outlive the page, for the shared workers it runs, or for other pages.
     if (m_client) {
@@ -2474,33 +2476,51 @@ void WebContentPage::did_request_show_notification(u64 notification_id, Web::HTM
     NotificationManager::the().show(*this, notification_id, *document->top_level_origin(), move(data), move(icon_bitmap));
 }
 
-void WebContentPage::did_request_extension_call(u64 request_id, String extension_id, String method, String payload)
+void WebContentPage::did_request_extension_call(u64 request_id, Web::HTML::CrossProcessId navigable_id, String extension_id, String method, String payload)
 {
     auto answer = [page = NonnullRefPtr { *this }, request_id](Optional<String> result, String error) {
         page->async_extension_call_result(request_id, move(result), move(error));
     };
-    // NB: A process speaks for an extension only while it shows a page the extension's content scripts run in; one
-    //     that asks for another extension's data is misbehaving.
-    bool may_speak_for_extension = false;
-    if (client().is_private() == IsPrivate::No) {
-        for_each_navigable_with_a_hosted_active_document([&](CanonicalNavigable const& navigable) {
-            if (Application::extension_store().runs_content_scripts_on(extension_id, navigable.active_document_url())) {
-                may_speak_for_extension = true;
-                return IterationDecision::Break;
-            }
-            return IterationDecision::Continue;
-        });
+    // NB: A process speaks for an extension only from a page of the extension itself, or from a frame the extension's
+    //     content scripts run in; one that asks for another extension's data is misbehaving. Private windows run none.
+    auto navigable = hosted_navigable(navigable_id);
+    if (client().is_private() == IsPrivate::Yes || Application::the().is_banking_profile() || !navigable.has_value()) {
+        answer({}, "Die Erweiterung läuft auf dieser Seite nicht"_string);
+        return;
     }
-    if (!may_speak_for_extension) {
+    auto& store = Application::extension_store();
+    auto& host = Application::extension_host();
+    auto const& url = navigable->active_document_url();
+    auto extension = store.find(extension_id);
+    bool is_extension_page = extension.has_value() && extension->enabled && ExtensionStore::id_of(url) == extension_id;
+    if (!is_extension_page && !store.runs_content_scripts_on(extension_id, url) && !host.injected_scripts_into(extension_id, *this)) {
         answer({}, "Die Erweiterung läuft auf dieser Seite nicht"_string);
         return;
     }
     auto argument = JsonValue::from_string(payload);
-    if (argument.is_error() || payload.bytes().size() > 16 * MiB) {
+    if (argument.is_error() || payload.bytes().size() > 64 * MiB) {
         answer({}, "Ungültige Daten"_string);
         return;
     }
-    Application::extension_host().handle_call(extension_id, method, argument.value(), move(answer));
+    ExtensionHost::Caller caller {
+        .page = *this,
+        .navigable_id = navigable_id,
+        .document_url = url,
+        .is_extension_page = is_extension_page,
+        .is_top_level = navigable->is_top_level_traversable(),
+        .tab_id = has_traversable() ? host.tab_id_for(traversable().view()) : Optional<u64> {},
+    };
+    host.handle_call(extension_id, caller, method, argument.value(), move(answer));
+}
+
+void WebContentPage::did_dispatch_extension_event(u64 dispatch_id, u32 receivers)
+{
+    Application::extension_host().did_dispatch_event(*this, dispatch_id, receivers);
+}
+
+void WebContentPage::did_run_extension_scripts(u64 dispatch_id, Vector<Web::HTML::CrossProcessId> navigable_ids, Vector<Optional<String>> results)
+{
+    Application::extension_host().did_run_scripts(*this, dispatch_id, navigable_ids, results);
 }
 
 void WebContentPage::did_request_open_window_from_service_worker(URL::URL url)

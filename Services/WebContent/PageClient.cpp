@@ -1446,9 +1446,25 @@ Vector<Web::Extensions::ContentScriptBatch> PageClient::page_did_request_content
     return batches;
 }
 
-void PageClient::page_did_request_extension_call(u64 request_id, String const& extension_id, String const& method, String const& payload)
+void PageClient::page_did_request_extension_call(u64 request_id, Web::HTML::CrossProcessId navigable_id, String const& extension_id, String const& method, String const& payload)
 {
-    client().async_did_request_extension_call(m_id, request_id, extension_id, method, payload);
+    client().async_did_request_extension_call(m_id, request_id, navigable_id, extension_id, method, payload);
+}
+
+Optional<Web::Extensions::ExtensionFile> PageClient::page_did_request_extension_file(URL::URL const& url)
+{
+    auto response = client().send_sync_but_allow_failure<Messages::WebContentClient::DidRequestExtensionFile>(m_id, url);
+    if (!response || !response->found())
+        return {};
+    return Web::Extensions::ExtensionFile { response->take_body(), response->take_headers() };
+}
+
+Optional<String> PageClient::page_did_request_extension_page_context(URL::URL const& url)
+{
+    auto response = client().send_sync_but_allow_failure<Messages::WebContentClient::DidRequestExtensionPageContext>(m_id, url);
+    if (!response)
+        return {};
+    return response->take_context();
 }
 
 void PageClient::page_did_request_open_window_from_service_worker(URL::URL const& url)

@@ -23,7 +23,6 @@
 #include <LibWebCommon/Page/InputEvent.h>
 #include <LibWebCommon/WebDriver/Error.h>
 #include <LibWebView/Application.h>
-#include <LibWebView/Extensions.h>
 #include <LibWebView/AudioServerControlClient.h>
 #include <LibWebView/BlobURLStore.h>
 #include <LibWebView/CanonicalBrowsingContext.h>
@@ -33,6 +32,8 @@
 #include <LibWebView/CanonicalTraversable.h>
 #include <LibWebView/CanonicalWindow.h>
 #include <LibWebView/CookieJar.h>
+#include <LibWebView/ExtensionHost.h>
+#include <LibWebView/Extensions.h>
 #include <LibWebView/GamepadManager.h>
 #include <LibWebView/HSTSStore.h>
 #include <LibWebView/HelperProcess.h>
@@ -1239,6 +1240,55 @@ void WebContentClient::add_permission_origin(URL::Origin const& origin)
 
 // A process may learn the permissions only of a site it shows; asking about any other is refused, and gets just the
 // defaults.
+// NB: A process that has only ever hosted documents of an extension's origin is that extension's: it may load all its
+//     files and speak for it from its pages.
+bool WebContentClient::is_process_of_extension(StringView extension_id) const
+{
+    if (is_private() == IsPrivate::Yes || Application::the().is_banking_profile())
+        return false;
+    auto extension = Application::extension_store().find(extension_id);
+    if (!extension.has_value() || !extension->enabled)
+        return false;
+    auto site = URL::Site::serialize_for_partitioning(ExtensionStore::url_for(extension_id, ""sv).origin());
+    return site.has_value() && has_hosted_documents_of_only_site(*site);
+}
+
+Messages::WebContentClient::DidRequestExtensionFileResponse WebContentClient::did_request_extension_file(Web::PageId page_id, URL::URL url)
+{
+    auto id = ExtensionStore::id_of(url);
+    if (!id.has_value() || is_private() == IsPrivate::Yes || Application::the().is_banking_profile())
+        return { false, {}, {} };
+    auto& store = Application::extension_store();
+    if (is_process_of_extension(*id)) {
+        auto file = store.file_response(url, ExtensionStore::Requester::Extension);
+        if (file.is_error())
+            return { false, {}, {} };
+        return { true, move(file.value().body), move(file.value().headers) };
+    }
+    // NB: Web pages load only the files that the extension makes web accessible for them.
+    Optional<ExtensionStore::FileResponse> response;
+    if (auto* page = this->page(page_id)) {
+        page->for_each_navigable_with_a_hosted_active_document([&](CanonicalNavigable const& navigable) {
+            auto file = store.file_response(url, ExtensionStore::Requester::Other, navigable.active_document_url());
+            if (file.is_error())
+                return IterationDecision::Continue;
+            response = file.release_value();
+            return IterationDecision::Break;
+        });
+    }
+    if (!response.has_value())
+        return { false, {}, {} };
+    return { true, move(response->body), move(response->headers) };
+}
+
+Messages::WebContentClient::DidRequestExtensionPageContextResponse WebContentClient::did_request_extension_page_context(Web::PageId, URL::URL url)
+{
+    auto id = ExtensionStore::id_of(url);
+    if (!id.has_value() || !is_process_of_extension(*id))
+        return Optional<String> {};
+    return Application::extension_host().page_context_json(*id, url);
+}
+
 Messages::WebContentClient::DidRequestContentScriptsResponse WebContentClient::did_request_content_scripts(Web::PageId, URL::URL url, bool is_top_level)
 {
     Vector<String> ids;
@@ -1497,6 +1547,8 @@ Messages::WebContentClient::RequestWebrtcClientConnectionResponse WebContentClie
 
 void WebContentClient::did_host_document_of_site(Utf16String site)
 {
+    if (site.to_utf8().starts_with_bytes("dumango-extension://"sv))
+        m_has_hosted_extension_pages = true;
     if (m_has_hosted_documents_of_several_sites)
         return;
     if (m_site_of_hosted_documents.has_value() && *m_site_of_hosted_documents != site) {

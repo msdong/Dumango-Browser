@@ -44,6 +44,11 @@ Trustworthiness is_origin_potentially_trustworthy(URL::Origin const& origin)
         return Trustworthiness::PotentiallyTrustworthy;
 
     // 7. If origin’s scheme component is one which the user agent considers to be authenticated, return "Potentially Trustworthy".
+    // AD-HOC: An extension's pages come from the browser itself, from the files of the installed extension.
+    if (origin.scheme() == "dumango-extension"sv)
+        return Trustworthiness::PotentiallyTrustworthy;
+
+    // 7. If origin’s scheme component is one which the user agent considers to be authenticated, return "Potentially Trustworthy".
     // Note: See § 7.1 Packaged Applications for detail here.
 
     // 8. If origin has been configured as a trustworthy origin, return "Potentially Trustworthy".

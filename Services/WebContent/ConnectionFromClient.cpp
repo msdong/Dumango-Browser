@@ -3801,15 +3801,45 @@ void ConnectionFromClient::extension_call_result(Web::PageId page_id, u64 reques
         page->page().extension_call_result(request_id, move(result), move(error));
 }
 
-void ConnectionFromClient::dispatch_extension_event(Web::PageId page_id, String extension_id, String name, String payload)
+void ConnectionFromClient::dispatch_extension_event(Web::PageId page_id, String extension_id, String name, String payload, u64 dispatch_id, Optional<Web::HTML::CrossProcessId> navigable_id)
 {
     auto page = this->page(page_id);
-    if (!page.has_value())
+    if (!page.has_value()) {
+        if (dispatch_id != 0)
+            async_did_dispatch_extension_event(page_id, dispatch_id, 0);
         return;
-    for (auto const& navigable : page->page().hosted_navigables()) {
-        if (auto document = navigable->active_document(); document && document->is_fully_active())
-            Web::Extensions::dispatch_extension_event(*document, extension_id, name, payload);
     }
+    u32 receivers = 0;
+    for (auto const& navigable : page->page().hosted_navigables()) {
+        if (navigable_id.has_value() && navigable->id() != *navigable_id)
+            continue;
+        if (auto document = navigable->active_document(); document && document->is_fully_active())
+            receivers += Web::Extensions::dispatch_extension_event(*document, extension_id, name, payload);
+    }
+    if (dispatch_id != 0)
+        async_did_dispatch_extension_event(page_id, dispatch_id, receivers);
+}
+
+void ConnectionFromClient::run_extension_scripts(Web::PageId page_id, u64 dispatch_id, String extension_id, String context, Vector<String> sources, String css, Optional<Web::HTML::CrossProcessId> navigable_id, bool all_frames)
+{
+    Vector<Web::HTML::CrossProcessId> navigable_ids;
+    Vector<Optional<String>> results;
+    if (auto page = this->page(page_id); page.has_value()) {
+        for (auto const& navigable : page->page().hosted_navigables()) {
+            if (navigable_id.has_value() && navigable->id() != *navigable_id)
+                continue;
+            if (!navigable_id.has_value() && !all_frames && !navigable->is_top_level_traversable())
+                continue;
+            auto document = navigable->active_document();
+            if (!document || !document->is_fully_active())
+                continue;
+            if (!css.is_empty())
+                Web::Extensions::insert_extension_style_sheet(*document, css);
+            navigable_ids.append(navigable->id());
+            results.append(sources.is_empty() ? Optional<String> {} : Web::Extensions::run_extension_scripts(*document, extension_id, context, sources));
+        }
+    }
+    async_did_run_extension_scripts(page_id, dispatch_id, move(navigable_ids), move(results));
 }
 
 void ConnectionFromClient::deliver_push_message(Web::PageId page_id, Web::HTML::CrossProcessId document_id, Optional<Web::HTML::EnvironmentId> host_environment_id, URL::URL scope, Optional<ByteBuffer> data)

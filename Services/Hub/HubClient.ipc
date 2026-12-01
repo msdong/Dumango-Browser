@@ -322,6 +322,7 @@ endpoint HubClient
     app_set_clipboard_text(String text, WebView::Application::ClipboardType type) =|
     app_insert_clipboard_item(Web::Clipboard::SystemClipboardItem item) =|
     app_update_tabs_display() =|
+    extensions_toolbar_changed(String json) =|
     app_did_clear_history_since(UnixDateTime since) =|
     app_quit_for_signal() =|
     app_did_enable_devtools(u16 port) =|

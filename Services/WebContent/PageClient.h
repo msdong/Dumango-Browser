@@ -404,7 +404,9 @@ private:
     virtual void page_did_release_held_permission_prompt_for_testing(u32 waiters) override;
     virtual Optional<Web::Permissions::PermissionSnapshot> page_did_advance_permission_clock_for_testing(u64 milliseconds) override;
     virtual Vector<Web::Extensions::ContentScriptBatch> page_did_request_content_scripts(URL::URL const& url, bool is_top_level) override;
-    virtual void page_did_request_extension_call(u64 request_id, String const& extension_id, String const& method, String const& payload) override;
+    virtual void page_did_request_extension_call(u64 request_id, Web::HTML::CrossProcessId navigable_id, String const& extension_id, String const& method, String const& payload) override;
+    virtual Optional<Web::Extensions::ExtensionFile> page_did_request_extension_file(URL::URL const& url) override;
+    virtual Optional<String> page_did_request_extension_page_context(URL::URL const& url) override;
     virtual void page_did_request_open_window_from_service_worker(URL::URL const& url) override;
     virtual void page_did_request_notification_click_fallback() override;
     virtual void page_did_request_push_message_for_testing(URL::URL const& scope, Optional<ByteBuffer> const& data) override;

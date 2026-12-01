@@ -140,6 +140,8 @@ public:
     void did_host_document_of_site(Utf16String site);
     // Whether every document the process ever hosted that has a site is of this one.
     bool has_hosted_documents_of_only_site(Utf16String const& site) const { return !m_has_hosted_documents_of_several_sites && m_site_of_hosted_documents == site; }
+    // Whether the process has hosted a page of an extension, which may speak for the extension.
+    bool has_hosted_extension_pages() const { return m_has_hosted_extension_pages; }
 
     // Connects a client to the ImageDecoder of this process, for its main thread or for a worker on a thread of it.
     Optional<IPC::TransportHandle> connect_new_image_decoder_client(Optional<u64>& client_generation);
@@ -240,6 +242,9 @@ private:
     virtual Messages::WebContentClient::DidRequestAllCookiesCookiestoreResponse did_request_all_cookies_cookiestore(Web::PageId page_id, Web::HTML::EnvironmentId, URL::URL) override;
     virtual Messages::WebContentClient::DidRequestPermissionSnapshotResponse did_request_permission_snapshot(Web::PageId, URL::Origin top_level_origin) override;
     virtual Messages::WebContentClient::DidRequestContentScriptsResponse did_request_content_scripts(Web::PageId, URL::URL url, bool is_top_level) override;
+    virtual Messages::WebContentClient::DidRequestExtensionFileResponse did_request_extension_file(Web::PageId, URL::URL url) override;
+    virtual Messages::WebContentClient::DidRequestExtensionPageContextResponse did_request_extension_page_context(Web::PageId, URL::URL url) override;
+    bool is_process_of_extension(StringView extension_id) const;
     virtual Messages::WebContentClient::DidRequestNamedCookieResponse did_request_named_cookie(URL::URL, String) override;
     virtual Messages::WebContentClient::DidRequestNotificationsStateForTestingResponse did_request_notifications_state_for_testing(Web::PageId) override;
     virtual Messages::WebContentClient::DidRequestCookieResponse did_request_cookie(Web::PageId page_id, Optional<Web::HTML::EnvironmentId>, URL::URL, HTTP::Cookie::Source) override;
@@ -287,6 +292,7 @@ private:
     bool m_exceeded_memory_limit { false };
     // The site of the documents this process hosts, if it has only hosted those of one.
     Optional<Utf16String> m_site_of_hosted_documents;
+    bool m_has_hosted_extension_pages { false };
     Optional<u64> m_image_decoder_client_generation;
     bool m_has_hosted_documents_of_several_sites { false };
     Vector<LocalFileRoot> m_local_file_roots;

@@ -26,6 +26,7 @@
 #include <LibWeb/ContentSecurityPolicy/BlockingAlgorithms.h>
 #include <LibWeb/DOM/Document.h>
 #include <LibWeb/DOMURL/DOMURL.h>
+#include <LibWeb/Extensions/ExtensionAPI.h>
 #include <LibWeb/Fetch/BodyInit.h>
 #include <LibWeb/Fetch/Engine/FetchBodyDeliveryGate.h>
 #include <LibWeb/Fetch/Engine/FetchByteChannel.h>
@@ -772,8 +773,15 @@ GC::Ptr<PendingResponse> main_fetch(JS::Realm& realm, Infrastructure::FetchParam
             && request->current_url().scheme() == "file"sv
             && request->destination() == Infrastructure::Request::Destination::Font;
 
+        // AD-HOC: An extension's pages reach the hosts it has permission for without CORS, as in other browsers, and
+        //         pages load the files an extension makes web accessible, which only the browser decides on.
+        auto is_extension_request = origin
+            && (Extensions::extension_may_fetch_without_cors(*origin, request->current_url())
+                || request->current_url().scheme() == "dumango-extension"sv);
+
         if (
             (origin && request->current_url().origin().is_same_origin(*origin) && request->response_tainting() == Infrastructure::Request::ResponseTainting::Basic)
+            || is_extension_request
             || is_file_to_file_font_load
             || request->current_url().scheme() == "data"sv
             || (request->mode() == Infrastructure::Request::Mode::Navigate || request->mode() == Infrastructure::Request::Mode::WebSocket)) {
@@ -1773,6 +1781,16 @@ GC::Ref<PendingResponse> scheme_fetch(JS::Realm& realm, Infrastructure::FetchPar
         if (!request->destination().has_value())
             return error;
 
+        return nonstandard_resource_loader_file_or_http_network_fetch(realm, fetch_params);
+    }
+    // AD-HOC: "dumango-extension", the files of an extension, which the browser reads and hands to the process.
+    else if (request->current_url().scheme() == "dumango-extension"sv) {
+        // NB: The browser reads the file of a navigation for the process creating the document, as for file: URLs.
+        if (request->mode() == Infrastructure::Request::Mode::Navigate && request->reserved_client_snapshot()) {
+            auto response = Infrastructure::Response::create();
+            response->set_status_message("OK"sv);
+            return PendingResponse::create(fetch_params, response);
+        }
         return nonstandard_resource_loader_file_or_http_network_fetch(realm, fetch_params);
     }
     // -> HTTP(S) scheme

@@ -2006,6 +2006,7 @@ void SettingsUI::install_extension(JsonValue const& data, InstallStep step)
     if (id.is_error())
         return fail("Die Erweiterung konnte nicht installiert werden."sv);
     result.set("id"sv, id.value());
+    Application::extension_host().did_install_extension(id.value());
     async_send_message("extensionInstalled"sv, move(result));
     load_extensions();
 }

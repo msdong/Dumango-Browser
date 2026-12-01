@@ -22,7 +22,8 @@ bool is_local_url(URL::URL const& url)
 bool is_fetch_scheme(StringView scheme)
 {
     // A fetch scheme is "about", "blob", "data", "file", or an HTTP(S) scheme.
-    return any_of(FETCH_SCHEMES, [&](auto fetch_scheme) { return scheme == fetch_scheme; });
+    // AD-HOC: The files of extensions, which the browser reads for the process, are fetched as well.
+    return any_of(FETCH_SCHEMES, [&](auto fetch_scheme) { return scheme == fetch_scheme; }) || scheme == "dumango-extension"sv;
 }
 
 // https://fetch.spec.whatwg.org/#http-scheme

@@ -12,6 +12,7 @@
 #include <AK/LexicalPath.h>
 #include <AK/Random.h>
 #include <AK/StringBuilder.h>
+#include <AK/StringUtils.h>
 #include <LibCompress/Deflate.h>
 #include <LibCore/DirIterator.h>
 #include <LibCore/Directory.h>
@@ -19,6 +20,9 @@
 #include <LibCore/System.h>
 #include <LibCrypto/Hash/Hash.h>
 #include <LibFileSystem/FileSystem.h>
+#include <LibURL/Parser.h>
+#include <LibWebCommon/Extensions/MatchPattern.h>
+#include <LibWebCommon/Loader/FileResponseHeaders.h>
 #include <LibWebView/Extensions.h>
 #include <LibWebView/Utilities.h>
 
@@ -164,90 +168,14 @@ ErrorOr<HashMap<String, ByteBuffer>> read_extension_archive(ReadonlyBytes archiv
     return files;
 }
 
-// https://developer.chrome.com/docs/extensions/develop/concepts/match-patterns: <scheme>://<host><path>, where the
-// scheme is *, http, https, file, ws or wss, the host * or *.example.com or a host, and the path may hold *.
-struct ParsedMatchPattern {
-    StringView scheme;
-    StringView host;
-    StringView path;
-};
-
-static Optional<ParsedMatchPattern> parse_match_pattern(StringView pattern)
-{
-    auto scheme_end = pattern.find("://"sv);
-    if (!scheme_end.has_value())
-        return {};
-    auto scheme = pattern.substring_view(0, *scheme_end);
-    if (!scheme.is_one_of("*"sv, "http"sv, "https"sv, "file"sv, "ws"sv, "wss"sv))
-        return {};
-    auto rest = pattern.substring_view(*scheme_end + 3);
-    auto path_start = rest.find('/');
-    if (!path_start.has_value())
-        return {};
-    auto host = rest.substring_view(0, *path_start);
-    auto path = rest.substring_view(*path_start);
-    if (scheme != "file"sv && host.is_empty())
-        return {};
-    if (host.contains('*') && host != "*"sv && !(host.starts_with("*."sv) && !host.substring_view(2).contains('*')))
-        return {};
-    return ParsedMatchPattern { scheme, host, path };
-}
-
 bool match_pattern_is_valid(StringView pattern)
 {
-    return pattern == "<all_urls>"sv || parse_match_pattern(pattern).has_value();
-}
-
-static bool glob_matches(StringView glob, StringView text)
-{
-    // NB: Only * is special, matching any run of characters.
-    size_t glob_index = 0, text_index = 0;
-    Optional<size_t> star, star_text;
-    while (text_index < text.length()) {
-        if (glob_index < glob.length() && glob[glob_index] == '*') {
-            star = glob_index++;
-            star_text = text_index;
-        } else if (glob_index < glob.length() && glob[glob_index] == text[text_index]) {
-            ++glob_index;
-            ++text_index;
-        } else if (star.has_value()) {
-            glob_index = *star + 1;
-            text_index = ++*star_text;
-        } else {
-            return false;
-        }
-    }
-    while (glob_index < glob.length() && glob[glob_index] == '*')
-        ++glob_index;
-    return glob_index == glob.length();
+    return Web::Extensions::match_pattern_is_valid(pattern);
 }
 
 bool match_pattern_matches(StringView pattern, URL::URL const& url)
 {
-    auto scheme = url.scheme();
-    if (pattern == "<all_urls>"sv)
-        return scheme.is_one_of("http"sv, "https"sv, "file"sv, "ws"sv, "wss"sv);
-    auto parsed = parse_match_pattern(pattern);
-    if (!parsed.has_value())
-        return false;
-    if (parsed->scheme == "*"sv ? !scheme.is_one_of("http"sv, "https"sv, "ws"sv, "wss"sv) : scheme != parsed->scheme)
-        return false;
-    if (scheme != "file"sv) {
-        auto host = url.serialized_host().to_byte_string();
-        if (parsed->host == "*"sv) {
-            // Any host.
-        } else if (parsed->host.starts_with("*."sv)) {
-            auto domain = parsed->host.substring_view(2);
-            if (!host.equals_ignoring_ascii_case(domain) && !host.ends_with(ByteString::formatted(".{}", domain), CaseSensitivity::CaseInsensitive))
-                return false;
-        } else if (!host.equals_ignoring_ascii_case(parsed->host)) {
-            return false;
-        }
-    }
-    auto path = url.serialize_path().to_byte_string();
-    if (auto query = url.query(); query.has_value())
-        path = ByteString::formatted("{}?{}", path, *query);
-    return glob_matches(parsed->path, path);
+    return Web::Extensions::match_pattern_matches(pattern, url);
 }
 
 bool ContentScript::applies_to(URL::URL const& url, bool is_top_level) const
@@ -335,6 +263,39 @@ ErrorOr<ExtensionManifest> ExtensionManifest::parse(HashMap<String, ByteBuffer> 
     }
 
     auto file_exists = [&](String const& path) { return files.contains(path); };
+    // NB: Some manifests name their files from the extension's root, with a leading slash.
+    auto relative_path = [](String const& path) {
+        auto view = path.bytes_as_string_view();
+        while (view.starts_with('/') || view.starts_with("./"sv))
+            view = view.substring_view(view.starts_with('/') ? 1 : 2);
+        return MUST(String::from_utf8(view));
+    };
+    auto relative_paths = [&](Vector<String> paths) {
+        for (auto& path : paths)
+            path = relative_path(path);
+        return paths;
+    };
+    auto largest_icon = [&](JsonValue const& icons) -> Optional<String> {
+        if (icons.is_string()) {
+            auto path = relative_path(icons.as_string());
+            return file_exists(path) ? Optional<String> { path } : Optional<String> {};
+        }
+        if (!icons.is_object())
+            return {};
+        Optional<String> best;
+        i64 best_size = -1;
+        icons.as_object().for_each_member([&](String const& size, JsonValue const& value) {
+            auto number = size.to_number<i64>();
+            if (!number.has_value() || !value.is_string() || *number <= best_size)
+                return;
+            auto path = relative_path(value.as_string());
+            if (!file_exists(path))
+                return;
+            best_size = *number;
+            best = path;
+        });
+        return best;
+    };
     if (auto scripts = root.get_array("content_scripts"sv); scripts.has_value()) {
         scripts->for_each([&](JsonValue const& value) {
             if (!value.is_object())
@@ -344,8 +305,8 @@ ErrorOr<ExtensionManifest> ExtensionManifest::parse(HashMap<String, ByteBuffer> 
             script.matches = string_array(entry, "matches"sv);
             script.matches.remove_all_matching([](auto const& pattern) { return !match_pattern_is_valid(pattern); });
             script.exclude_matches = string_array(entry, "exclude_matches"sv);
-            script.js = string_array(entry, "js"sv);
-            script.css = string_array(entry, "css"sv);
+            script.js = relative_paths(string_array(entry, "js"sv));
+            script.css = relative_paths(string_array(entry, "css"sv));
             script.js.remove_all_matching([&](auto const& path) { return !file_exists(path); });
             script.css.remove_all_matching([&](auto const& path) { return !file_exists(path); });
             auto run_at = entry.get_string("run_at"sv).value_or({});
@@ -359,11 +320,12 @@ ErrorOr<ExtensionManifest> ExtensionManifest::parse(HashMap<String, ByteBuffer> 
     }
 
     if (auto background = root.get_object("background"sv); background.has_value()) {
-        if (auto worker = background->get_string("service_worker"sv); worker.has_value() && file_exists(*worker))
-            manifest.background_service_worker = *worker;
-        if (auto page = background->get_string("page"sv); page.has_value() && file_exists(*page))
-            manifest.background_page = *page;
-        manifest.background_scripts = string_array(*background, "scripts"sv);
+        if (auto worker = background->get_string("service_worker"sv); worker.has_value() && file_exists(relative_path(*worker)))
+            manifest.background_service_worker = relative_path(*worker);
+        if (auto page = background->get_string("page"sv); page.has_value() && file_exists(relative_path(*page)))
+            manifest.background_page = relative_path(*page);
+        manifest.background_scripts = relative_paths(string_array(*background, "scripts"sv));
+        manifest.background_is_module = background->get_string("type"sv) == "module"sv;
         manifest.background_scripts.remove_all_matching([&](auto const& path) { return !file_exists(path); });
     }
 
@@ -371,16 +333,47 @@ ErrorOr<ExtensionManifest> ExtensionManifest::parse(HashMap<String, ByteBuffer> 
     if (!action.has_value())
         action = root.get_object("page_action"sv);
     if (action.has_value()) {
-        if (auto popup = action->get_string("default_popup"sv); popup.has_value() && file_exists(*popup))
-            manifest.action_popup = *popup;
+        manifest.has_action = true;
+        if (auto popup = action->get_string("default_popup"sv); popup.has_value() && file_exists(relative_path(*popup)))
+            manifest.action_popup = relative_path(*popup);
         if (auto title = action->get_string("default_title"sv); title.has_value())
             manifest.action_title = localized(*title, messages_pointer);
+        if (auto icon = action->get("default_icon"sv); icon.has_value())
+            manifest.action_icon = largest_icon(*icon);
     }
     if (auto options = root.get_object("options_ui"sv); options.has_value()) {
-        if (auto page = options->get_string("page"sv); page.has_value() && file_exists(*page))
-            manifest.options_page = *page;
-    } else if (auto page = root.get_string("options_page"sv); page.has_value() && file_exists(*page)) {
-        manifest.options_page = *page;
+        if (auto page = options->get_string("page"sv); page.has_value() && file_exists(relative_path(*page)))
+            manifest.options_page = relative_path(*page);
+    } else if (auto page = root.get_string("options_page"sv); page.has_value() && file_exists(relative_path(*page))) {
+        manifest.options_page = relative_path(*page);
+    }
+
+    if (auto resources = root.get_array("web_accessible_resources"sv); resources.has_value()) {
+        resources->for_each([&](JsonValue const& value) {
+            // NB: Version 2 lists globs, which any page may load; version 3 lists them with the pages that may.
+            if (value.is_string()) {
+                if (manifest.web_accessible_resources.is_empty())
+                    manifest.web_accessible_resources.append({ {}, { "<all_urls>"_string } });
+                manifest.web_accessible_resources.first().resources.append(relative_path(value.as_string()));
+                return;
+            }
+            if (!value.is_object())
+                return;
+            ExtensionManifest::WebAccessibleResources entry;
+            entry.resources = relative_paths(string_array(value.as_object(), "resources"sv));
+            entry.matches = string_array(value.as_object(), "matches"sv);
+            entry.matches.remove_all_matching([](auto const& pattern) { return !match_pattern_is_valid(pattern); });
+            if (!entry.resources.is_empty() && !entry.matches.is_empty())
+                manifest.web_accessible_resources.append(move(entry));
+        });
+    }
+
+    if (auto policy = root.get("content_security_policy"sv); policy.has_value()) {
+        if (policy->is_string())
+            manifest.content_security_policy = policy->as_string();
+        else if (policy->is_object())
+            if (auto pages = policy->as_object().get_string("extension_pages"sv); pages.has_value())
+                manifest.content_security_policy = *pages;
     }
 
     manifest.permissions = string_array(root, "permissions"sv);
@@ -393,17 +386,29 @@ ErrorOr<ExtensionManifest> ExtensionManifest::parse(HashMap<String, ByteBuffer> 
         }
     }
 
-    if (auto icons = root.get_object("icons"sv); icons.has_value()) {
-        i64 best_size = -1;
-        icons->for_each_member([&](String const& size, JsonValue const& path) {
-            auto number = size.to_number<i64>();
-            if (!number.has_value() || !path.is_string() || !file_exists(path.as_string()) || *number <= best_size)
-                return;
-            best_size = *number;
-            manifest.icon = path.as_string();
-        });
-    }
+    if (auto icons = root.get("icons"sv); icons.has_value())
+        manifest.icon = largest_icon(*icons);
+    if (manifest.has_action && !manifest.action_icon.has_value())
+        manifest.action_icon = manifest.icon;
     return manifest;
+}
+
+bool ExtensionManifest::is_web_accessible(StringView path, Optional<URL::URL const&> requesting_document) const
+{
+    for (auto const& entry : web_accessible_resources) {
+        if (!any_of(entry.resources, [&](auto const& glob) { return Web::Extensions::glob_matches(glob, path); }))
+            continue;
+        if (!requesting_document.has_value())
+            return true;
+        if (any_of(entry.matches, [&](auto const& pattern) { return match_pattern_matches(pattern, *requesting_document); }))
+            return true;
+    }
+    return false;
+}
+
+bool ExtensionManifest::has_host_permission(URL::URL const& url) const
+{
+    return any_of(host_permissions, [&](auto const& pattern) { return match_pattern_matches(pattern, url); });
 }
 
 NonnullOwnPtr<ExtensionStore> ExtensionStore::create(ByteString directory)
@@ -508,6 +513,7 @@ ErrorOr<void> ExtensionStore::save() const
         TRY(entries.append(move(entry)));
     }
     TRY(write_json_file(index_path(m_directory), entries));
+    m_content_contexts.clear();
     if (on_change)
         on_change();
     return {};
@@ -610,6 +616,89 @@ ErrorOr<ByteBuffer> ExtensionStore::read_file(StringView id, StringView path) co
     return file->read_until_eof();
 }
 
+URL::URL ExtensionStore::url_for(StringView id, StringView path)
+{
+    while (path.starts_with('/'))
+        path = path.substring_view(1);
+    auto url = URL::Parser::basic_parse(ByteString::formatted("dumango-extension://{}/{}", id, path));
+    VERIFY(url.has_value());
+    return url.release_value();
+}
+
+Optional<String> ExtensionStore::id_of(URL::URL const& url)
+{
+    if (url.scheme() != "dumango-extension"sv || !url.host().has_value())
+        return {};
+    auto id = url.serialized_host();
+    if (!is_valid_id(id))
+        return {};
+    return MUST(String::from_utf8(id));
+}
+
+Optional<URL::URL> ExtensionStore::background_url(StringView id) const
+{
+    auto extension = find(id);
+    if (!extension.has_value() || !extension->enabled)
+        return {};
+    auto const& manifest = extension->manifest;
+    if (manifest.background_page.has_value())
+        return url_for(id, *manifest.background_page);
+    if (!manifest.background_scripts.is_empty() || manifest.background_service_worker.has_value())
+        return url_for(id, generated_background_page);
+    return {};
+}
+
+// NB: The pages of an extension run only its own scripts, as in Chrome, and WebAssembly, which Bitwarden needs.
+static constexpr auto default_extension_page_policy = "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"sv;
+
+ErrorOr<ExtensionStore::FileResponse> ExtensionStore::file_response(URL::URL const& url, Requester requester, Optional<URL::URL const&> requesting_document) const
+{
+    auto id = id_of(url);
+    if (!id.has_value())
+        return Error::from_string_literal("Not the URL of an extension");
+    auto extension = find(*id);
+    if (!extension.has_value() || !extension->enabled)
+        return Error::from_string_literal("No such extension");
+    auto path_bytes = URL::percent_decode(url.serialize_path());
+    auto path = StringView { path_bytes };
+    while (path.starts_with('/'))
+        path = path.substring_view(1);
+
+    bool web_accessible = extension->manifest.is_web_accessible(path, requesting_document);
+    if (requester == Requester::Other && !web_accessible)
+        return Error::from_string_literal("The file is not web accessible");
+
+    FileResponse response;
+    if (path == generated_background_page) {
+        auto const& manifest = extension->manifest;
+        if (manifest.background_page.has_value() || (manifest.background_scripts.is_empty() && !manifest.background_service_worker.has_value()))
+            return Error::from_string_literal("No such file");
+        StringBuilder html;
+        html.append("<!DOCTYPE html>\n<meta charset=\"utf-8\">\n"sv);
+        auto type = manifest.background_is_module ? " type=\"module\""sv : ""sv;
+        auto scripts = manifest.background_scripts;
+        if (manifest.background_service_worker.has_value())
+            scripts.append(*manifest.background_service_worker);
+        for (auto const& script : scripts) {
+            auto escaped = escape_html_entities(script);
+            html.appendff("<script{} src=\"/{}\"></script>\n", type, escaped);
+        }
+        response.body = TRY(ByteBuffer::copy(html.string_view().bytes()));
+        response.headers.append({ "Content-Type"sv, "text/html; charset=utf-8"sv });
+    } else {
+        response.body = TRY(read_file(*id, path));
+        auto headers = Web::response_headers_for_file(path, response.body.size(), {});
+        response.headers = headers->headers();
+    }
+    auto policy = extension->manifest.content_security_policy.value_or(MUST(String::from_utf8(default_extension_page_policy)));
+    response.headers.append({ "Content-Security-Policy"sv, policy.to_byte_string() });
+    response.headers.append({ "Cache-Control"sv, "no-cache"sv });
+    response.headers.append({ "X-Content-Type-Options"sv, "nosniff"sv });
+    if (web_accessible)
+        response.headers.append({ "Access-Control-Allow-Origin"sv, "*"sv });
+    return response;
+}
+
 bool ExtensionStore::has_enabled_content_scripts() const
 {
     return any_of(m_extensions, [](auto const& extension) { return extension.enabled && !extension.manifest.content_scripts.is_empty(); });
@@ -623,30 +712,59 @@ bool ExtensionStore::runs_content_scripts_on(StringView id, URL::URL const& url)
     return any_of(extension->manifest.content_scripts, [&](auto const& script) { return script.applies_to(url, true) || script.applies_to(url, false); });
 }
 
-String ExtensionStore::context_json_for(StringView id) const
+JsonValue ExtensionStore::manifest_json_for(StringView id) const
 {
-    JsonObject context;
-    context.set("id"sv, id);
-    auto extension = find(id);
-    if (!extension.has_value())
-        return context.serialized();
-    JsonObject manifest;
-    manifest.set("name"sv, extension->manifest.name);
-    manifest.set("version"sv, extension->manifest.version);
-    manifest.set("manifest_version"sv, extension->manifest.manifest_version);
-    manifest.set("description"sv, extension->manifest.description);
-    context.set("manifest"sv, move(manifest));
-    // NB: German messages where the extension has them, else those of its default locale.
-    for (auto locale : { "de"sv, "en"sv }) {
+    auto bytes = read_file(id, "manifest.json"sv);
+    if (bytes.is_error())
+        return JsonObject {};
+    auto text = StringView { bytes.value().bytes() };
+    if (text.starts_with("\xEF\xBB\xBF"sv))
+        text = text.substring_view(3);
+    auto json = JsonValue::from_string(text);
+    if (json.is_error() || !json.value().is_object())
+        return JsonObject {};
+    return json.release_value();
+}
+
+// https://developer.chrome.com/docs/extensions/reference/api/i18n: German messages where the extension has them, and
+// those of its default locale for the rest.
+JsonObject ExtensionStore::messages_for(StringView id) const
+{
+    auto manifest = manifest_json_for(id);
+    auto default_locale = manifest.as_object().get_string("default_locale"sv).value_or("en"_string);
+    JsonObject messages;
+    for (auto locale : { default_locale.bytes_as_string_view(), "de"sv }) {
+        if (locale.contains('/') || locale.contains('.'))
+            continue;
         auto bytes = read_file(id, ByteString::formatted("_locales/{}/messages.json", locale));
         if (bytes.is_error())
             continue;
-        if (auto messages = JsonValue::from_string(StringView { bytes.value().bytes() }); !messages.is_error() && messages.value().is_object()) {
-            context.set("messages"sv, messages.value());
-            break;
+        auto text = StringView { bytes.value().bytes() };
+        if (text.starts_with("\xEF\xBB\xBF"sv))
+            text = text.substring_view(3);
+        if (auto parsed = JsonValue::from_string(text); !parsed.is_error() && parsed.value().is_object()) {
+            parsed.value().as_object().for_each_member([&](String const& key, JsonValue const& value) {
+                messages.set(key, value);
+            });
         }
     }
-    return context.serialized();
+    return messages;
+}
+
+String ExtensionStore::context_json_for(StringView id) const
+{
+    if (auto cached = m_content_contexts.get(id); cached.has_value())
+        return *cached;
+    JsonObject context;
+    context.set("id"sv, id);
+    context.set("kind"sv, "content"sv);
+    if (!find(id).has_value())
+        return context.serialized();
+    context.set("manifest"sv, manifest_json_for(id));
+    context.set("messages"sv, messages_for(id));
+    auto json = context.serialized();
+    m_content_contexts.set(MUST(String::from_utf8(id)), json);
+    return json;
 }
 
 Vector<ExtensionStore::ResolvedContentScript> ExtensionStore::content_scripts_for(URL::URL const& url, bool is_top_level) const

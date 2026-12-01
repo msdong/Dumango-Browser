@@ -267,7 +267,11 @@ endpoint WebContentClient routed by Web::PageId page_id
     did_request_show_notification(Web::PageId page_id, u64 notification_id, Web::HTML::CrossProcessId document_id, Web::NotificationsAPI::NotificationData data, Optional<Gfx::ShareableBitmap> icon) =|
     did_request_close_notification(Web::PageId page_id, u64 notification_id) =|
     [NotRouted] did_request_content_scripts(Web::PageId page_id, URL::URL url, bool is_top_level) => (Vector<String> extension_ids, Vector<u8> run_at, Vector<Vector<String>> js, Vector<String> css, Vector<String> contexts)
-    did_request_extension_call(Web::PageId page_id, u64 request_id, String extension_id, String method, String payload) =|
+    did_request_extension_call(Web::PageId page_id, u64 request_id, Web::HTML::CrossProcessId navigable_id, String extension_id, String method, String payload) =|
+    [NotRouted] did_request_extension_file(Web::PageId page_id, URL::URL url) => (bool found, ByteBuffer body, Vector<HTTP::Header> headers)
+    [NotRouted] did_request_extension_page_context(Web::PageId page_id, URL::URL url) => (Optional<String> context)
+    did_dispatch_extension_event(Web::PageId page_id, u64 dispatch_id, u32 receivers) =|
+    did_run_extension_scripts(Web::PageId page_id, u64 dispatch_id, Vector<Web::HTML::CrossProcessId> navigable_ids, Vector<Optional<String>> results) =|
     did_request_open_window_from_service_worker(Web::PageId page_id, URL::URL url) =|
     did_request_notification_click_fallback(Web::PageId page_id) =|
     did_request_push_message_for_testing(Web::PageId page_id, URL::URL scope, Optional<ByteBuffer> data) =|

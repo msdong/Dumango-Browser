@@ -14,6 +14,7 @@
 #include <LibCore/ArgsParser.h>
 #include <LibCore/EventLoop.h>
 #include <LibIPC/Decoder.h>
+#include <LibWebView/ExtensionHost.h>
 #include <LibWebView/SyncService.h>
 #include <LibWebView/UpdateCheck.h>
 #include <LibWebView/WebContentPage.h>
@@ -415,6 +416,12 @@ void Application::update_tabs_display() const
 {
     if (auto* ui = ConnectionFromUI::the())
         ui->async_app_update_tabs_display();
+}
+
+void Application::extension_toolbar_changed()
+{
+    if (auto* ui = ConnectionFromUI::the())
+        ui->async_extensions_toolbar_changed(extension_host().toolbar_json());
 }
 
 void Application::did_clear_history_since(UnixDateTime since) const

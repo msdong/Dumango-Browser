@@ -19,6 +19,7 @@
 #include <UI/Qt/ChromeStyle.h>
 #include <UI/Qt/DownloadPresentation.h>
 #include <UI/Qt/ElidedLabel.h>
+#include <UI/Qt/ExtensionButtons.h>
 #include <UI/Qt/FeedbackPopover.h>
 #include <UI/Qt/Icon.h>
 #include <UI/Qt/LadybirdButton.h>
@@ -1274,6 +1275,16 @@ WindowToolbar::WindowToolbar(WebView::IsPrivate is_private, QWidget* parent)
     s_toolbars.set(this);
     update_secrets_lock_button();
 
+    // NB: Private windows run no extensions, so they show no buttons of extensions.
+    if (m_is_private == WebView::IsPrivate::No) {
+        m_extension_buttons = new ExtensionButtons(m_toolbar);
+        m_extension_buttons->current_tab_view_id = [this]() -> Optional<u64> {
+            if (!m_tab || !m_tab->is_loaded())
+                return {};
+            return m_tab->view().view_id();
+        };
+    }
+
     m_downloads_button = new DownloadsButton(m_toolbar);
     QObject::connect(m_downloads_button, &QToolButton::clicked, this, [this] {
         // NB: The button only stays checked while the list is open, which showing it sees to.
@@ -1499,6 +1510,8 @@ void WindowToolbar::lay_out_as_row()
     toolbar_layout->addWidget(m_navigation_buttons, 0, Qt::AlignVCenter);
     m_navigation_buttons->show();
     toolbar_layout->addWidget(&field_slot(), 1);
+    if (m_extension_buttons)
+        toolbar_layout->addWidget(m_extension_buttons, 0, Qt::AlignVCenter);
     toolbar_layout->addWidget(m_secrets_lock_button, 0, Qt::AlignVCenter);
     toolbar_layout->addWidget(m_downloads_button, 0, Qt::AlignVCenter);
     if (m_feedback_button)
@@ -1538,6 +1551,8 @@ void WindowToolbar::lay_out_in_sidebar()
     m_window_controls_separator->hide();
 
     auto* footer_layout = static_cast<QBoxLayout*>(m_sidebar_footer->layout());
+    if (m_extension_buttons)
+        footer_layout->addWidget(m_extension_buttons, 0, Qt::AlignVCenter);
     footer_layout->addWidget(m_secrets_lock_button, 0, Qt::AlignVCenter);
     footer_layout->addWidget(m_downloads_button, 0, Qt::AlignVCenter);
     if (m_feedback_button)
@@ -1821,6 +1836,11 @@ void WindowToolbar::bind(Tab* tab)
     if (m_tab)
         QObject::disconnect(m_tab, nullptr, this, nullptr);
     m_tab = tab;
+    // The badges of extensions can differ from tab to tab.
+    if (m_extension_buttons) {
+        m_extension_buttons->close_popover();
+        m_extension_buttons->update_buttons();
+    }
 
     // A tab that hasn't loaded has no page yet, so it is shown once it has one.
     if (!tab || !tab->is_loaded()) {

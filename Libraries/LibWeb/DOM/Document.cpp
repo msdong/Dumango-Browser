@@ -132,6 +132,7 @@
 #include <LibWeb/Editing/SpellCheckController.h>
 #include <LibWeb/Editing/SpellingMarkers.h>
 #include <LibWeb/Editing/WritingSuggestionController.h>
+#include <LibWeb/Extensions/ExtensionAPI.h>
 #include <LibWeb/Fetch/Engine/NetworkTransportHandle.h>
 #include <LibWeb/Fetch/Fetching/Checks.h>
 #include <LibWeb/Fetch/Infrastructure/FetchController.h>
@@ -7830,6 +7831,7 @@ void Document::make_active()
 
     // https://developer.chrome.com/docs/extensions/reference/manifest/content-scripts#run_time: document_start scripts
     //     run before any of the page's own, as the document becomes the page's.
+    Extensions::install_extension_page_api(*this);
     Extensions::run_content_scripts(*this, Extensions::RunAt::DocumentStart);
 
     if (m_needs_to_call_page_did_load) {

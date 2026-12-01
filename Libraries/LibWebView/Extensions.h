@@ -9,10 +9,13 @@
 #include <AK/ByteBuffer.h>
 #include <AK/ByteString.h>
 #include <AK/HashMap.h>
+#include <AK/JsonObject.h>
+#include <AK/JsonValue.h>
 #include <AK/Optional.h>
 #include <AK/String.h>
 #include <AK/Time.h>
 #include <AK/Vector.h>
+#include <LibHTTP/Header.h>
 #include <LibURL/URL.h>
 #include <LibWebView/Export.h>
 
@@ -56,13 +59,32 @@ struct WEBVIEW_API ExtensionManifest {
     Vector<String> background_scripts;
     // A page of version 2 that runs the background scripts it loads.
     Optional<String> background_page;
+    // The background scripts or service worker are JavaScript modules.
+    bool background_is_module { false };
+    // Whether the extension has a button in the toolbar, with a popup or without one.
+    bool has_action { false };
     Optional<String> action_popup;
     Optional<String> action_title;
+    // The largest icon of the button, by its path in the extension.
+    Optional<String> action_icon;
     Optional<String> options_page;
     Vector<String> permissions;
     Vector<String> host_permissions;
     // The largest icon, by its path in the extension.
     Optional<String> icon;
+    // https://developer.chrome.com/docs/extensions/reference/manifest/web-accessible-resources: files that web pages
+    // may load, as globs, with the pages they may be loaded by.
+    struct WebAccessibleResources {
+        Vector<String> resources;
+        Vector<String> matches;
+    };
+    Vector<WebAccessibleResources> web_accessible_resources;
+    // https://developer.chrome.com/docs/extensions/reference/manifest/content-security-policy, for the extension's pages.
+    Optional<String> content_security_policy;
+
+    bool is_web_accessible(StringView path, Optional<URL::URL const&> requesting_document) const;
+    bool has_permission(StringView permission) const { return permissions.contains_slow(permission); }
+    bool has_host_permission(URL::URL const&) const;
 
     static ErrorOr<ExtensionManifest> parse(HashMap<String, ByteBuffer> const& files);
 };
@@ -96,6 +118,25 @@ public:
     // A file of an installed extension, read from the disk.
     ErrorOr<ByteBuffer> read_file(StringView id, StringView path) const;
 
+    // https://developer.chrome.com/docs/extensions/reference/api/runtime#method-getURL: a file of an enabled extension
+    // at dumango-extension://<id>/<path>, with its headers. Only the extension's own pages may load all its files; others
+    // only those it makes web accessible, which the requesting document's URL decides in version 3.
+    struct FileResponse {
+        ByteBuffer body;
+        Vector<HTTP::Header> headers;
+    };
+    enum class Requester : u8 {
+        Extension,
+        Other,
+    };
+    ErrorOr<FileResponse> file_response(URL::URL const&, Requester, Optional<URL::URL const&> requesting_document = {}) const;
+    // The page that runs an extension's background scripts or worker, when it has some.
+    static constexpr auto generated_background_page = "_generated_background_page.html"sv;
+    Optional<URL::URL> background_url(StringView id) const;
+    static URL::URL url_for(StringView id, StringView path);
+    // The id of the extension of a dumango-extension:// URL.
+    static Optional<String> id_of(URL::URL const&);
+
     // The content scripts of the enabled extensions that apply to a document, with their sources.
     struct ResolvedContentScript {
         String extension_id;
@@ -107,6 +148,9 @@ public:
     bool has_enabled_content_scripts() const;
     // What the API of an extension knows about it: its id, the manifest's basics and its messages, as JSON.
     String context_json_for(StringView id) const;
+    // The extension's manifest.json as it is, and its messages for the browser's language.
+    JsonValue manifest_json_for(StringView id) const;
+    JsonObject messages_for(StringView id) const;
     // Whether an enabled extension's content scripts may run in a document at the URL, which lets that document's
     // process speak for the extension.
     bool runs_content_scripts_on(StringView id, URL::URL const&) const;
@@ -121,6 +165,7 @@ private:
 
     ByteString m_directory;
     Vector<InstalledExtension> m_extensions;
+    mutable HashMap<String, String> m_content_contexts;
 };
 
 }

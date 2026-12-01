@@ -31,6 +31,7 @@
 #include <LibWebView/CanonicalNavigable.h>
 #include <LibWebView/CanonicalTraversable.h>
 #include <LibWebView/CanonicalWindow.h>
+#include <LibWebView/Extensions.h>
 #include <LibWebView/NavigationLoader.h>
 #include <LibWebView/RequestServerManager.h>
 #include <LibWebView/StorageJar.h>
@@ -411,6 +412,15 @@ void NavigationLoader::acquire_response_body(WebContentClient const& population_
             read_local_file_for_response();
             return;
         }
+        if (response_url.scheme() == "dumango-extension"sv) {
+            // NB: As with local files, only the UI process reads the files of an extension.
+            if (body_handle) {
+                did_acquire(false);
+                return;
+            }
+            read_extension_file_for_response(response_url);
+            return;
+        }
     }
     if (!body_handle) {
         did_acquire(!reports_an_http_response_of_its_own() || may_be_answered_by_service_worker_of(population_worker));
@@ -473,6 +483,35 @@ void NavigationLoader::read_local_file_for_response()
                 loader->did_read_local_file_for_response(move(local_file));
         });
     });
+}
+
+// NB: A navigation to a page of an extension shows the file of the installed extension. The extension's own pages and
+//     the browser may open any of its pages; other pages only those it makes web accessible.
+void NavigationLoader::read_extension_file_for_response(URL::URL const& response_url)
+{
+    auto const& initiator = m_request.history_entry.document_state.initiator_origin;
+    auto id = ExtensionStore::id_of(response_url);
+    auto requester = ExtensionStore::Requester::Other;
+    Optional<URL::URL> requesting_document;
+    // NB: A navigation from the browser's UI has a new opaque origin as its initiator, as does one from a sandboxed
+    //     frame, so the UI's own navigations are told apart by how the user was involved.
+    bool from_browser_ui = m_request.user_involvement == Web::HTML::UserNavigationInvolvement::BrowserUI;
+    if (from_browser_ui || !initiator.has_value() || (id.has_value() && !initiator->is_opaque() && initiator->scheme() == "dumango-extension"sv && initiator->host().serialize() == *id)) {
+        requester = ExtensionStore::Requester::Extension;
+    } else if (!initiator->is_opaque()) {
+        requesting_document = URL::Parser::basic_parse(MUST(String::formatted("{}/", initiator->serialize())));
+    }
+
+    auto file = Application::extension_store().file_response(response_url, requester, requesting_document.has_value() ? Optional<URL::URL const&> { *requesting_document } : Optional<URL::URL const&> {});
+    if (file.is_error()) {
+        m_result->navigation_params = Web::HTML::NavigationParamsNullOrError { Utf16String::formatted("{}", file.error()) };
+        did_acquire(true);
+        return;
+    }
+    auto& response = m_result->navigation_params.get<Web::HTML::NavigationParamsDescriptor>().response;
+    response.headers = move(file.value().headers);
+    response.body = move(file.value().body);
+    did_acquire(true);
 }
 
 Optional<LocalFileRoot> NavigationLoader::root_of_local_file(ByteString const& canonical_path) const

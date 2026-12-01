@@ -1842,11 +1842,11 @@ void Page::push_subscription_result(u64 request_id, PushSubscriptionResult resul
         (*callback)->function()(move(result));
 }
 
-void Page::request_extension_call(String const& extension_id, String const& method, String const& payload, ExtensionCallCallback callback)
+void Page::request_extension_call(HTML::CrossProcessId navigable_id, String const& extension_id, String const& method, String const& payload, ExtensionCallCallback callback)
 {
     auto request_id = m_next_extension_call_id++;
     m_pending_extension_calls.set(request_id, callback);
-    client().page_did_request_extension_call(request_id, extension_id, method, payload);
+    client().page_did_request_extension_call(request_id, navigable_id, extension_id, method, payload);
 }
 
 void Page::extension_call_result(u64 request_id, Optional<String> result, String error)

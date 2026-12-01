@@ -15,15 +15,16 @@
 #include <LibRequests/RequestClient.h>
 #include <LibWebView/BrowsingSession.h>
 #include <LibWebView/CookieJar.h>
-#include <LibWebView/StorageJar.h>
 #include <LibWebView/CrashReportStore.h>
 #include <LibWebView/DefaultBrowser.h>
+#include <LibWebView/ExtensionHost.h>
 #include <LibWebView/GamepadManager.h>
 #include <LibWebView/MicrophoneAuthorizer.h>
 #include <LibWebView/PageTranslation.h>
 #include <LibWebView/ProcessSnapshot.h>
 #include <LibWebView/ReportSubmission.h>
 #include <LibWebView/Settings.h>
+#include <LibWebView/StorageJar.h>
 #include <LibWebView/TabPerformanceMonitor.h>
 #include <LibWebView/UpdateCheck.h>
 #include <LibWebView/WebCompatReport.h>
@@ -763,6 +764,35 @@ void ConnectionFromUI::crash_reports_changed()
 void ConnectionFromUI::ui_did_start()
 {
     Application::the().ui_did_start();
+}
+
+Messages::HubServer::ExtensionToolbarResponse ConnectionFromUI::extension_toolbar()
+{
+    return Application::extension_host().toolbar_json();
+}
+
+void ConnectionFromUI::extension_action_clicked(String extension_id, Optional<u64> tab_view_id)
+{
+    Application::extension_host().action_clicked(extension_id, tab_view_id);
+}
+
+void ConnectionFromUI::extension_show_popup(String extension_id, u64 view_id, Optional<u64> tab_view_id)
+{
+    if (auto* view = find_view(view_id))
+        Application::extension_host().show_popup_in_view(extension_id, *view, tab_view_id);
+}
+
+Messages::HubServer::ExtensionHasPopupResponse ConnectionFromUI::extension_has_popup(String extension_id, Optional<u64> tab_view_id)
+{
+    return Application::extension_host().has_popup(extension_id, tab_view_id);
+}
+
+void ConnectionFromUI::extension_tab_layout(Vector<u64> view_ids, Vector<u64> window_ids, Vector<u32> indices, Vector<bool> active, Vector<bool> pinned, Optional<u64> focused_window_id)
+{
+    Vector<WebView::ExtensionHost::TabLayout> layout;
+    for (size_t index = 0; index < view_ids.size() && index < window_ids.size() && index < indices.size() && index < active.size() && index < pinned.size(); ++index)
+        layout.append({ .view_id = view_ids[index], .window_id = window_ids[index], .index = indices[index], .active = active[index], .pinned = pinned[index] });
+    Application::extension_host().set_tab_layout(move(layout), focused_window_id);
 }
 
 // NB: The UI makes no requests of its own choosing. It names a search engine and a query, and the Hub makes the request

@@ -61,6 +61,11 @@ private:
     virtual Messages::HubServer::CreateViewResponse create_view(Hub::NewViewRequest request) override;
     virtual Messages::HubServer::ViewDescriptionResponse view_description(u64 view_id) override;
     virtual void ui_did_start() override;
+    virtual Messages::HubServer::ExtensionToolbarResponse extension_toolbar() override;
+    virtual void extension_action_clicked(String extension_id, Optional<u64> tab_view_id) override;
+    virtual void extension_show_popup(String extension_id, u64 view_id, Optional<u64> tab_view_id) override;
+    virtual Messages::HubServer::ExtensionHasPopupResponse extension_has_popup(String extension_id, Optional<u64> tab_view_id) override;
+    virtual void extension_tab_layout(Vector<u64> view_ids, Vector<u64> window_ids, Vector<u32> indices, Vector<bool> active, Vector<bool> pinned, Optional<u64> focused_window_id) override;
     virtual void add_web_ui_page(String host, String title) override;
     virtual void send_web_ui_message(u64 web_ui_id, String name, JsonValue data) override;
     virtual Messages::HubServer::WebUiConsumeUserActivationResponse web_ui_consume_user_activation(u64 web_ui_id) override;
