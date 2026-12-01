@@ -30,7 +30,7 @@ def package_download(path, version):
     data = path.read_bytes()
     # NB: The Debian package is built on Ubuntu 26.04, and runs there and on the releases after it, of Ubuntu and of the
     #     distributions based on it or as new as it.
-    deb = re.fullmatch(r"dumango-browser_(.+)_(amd64|arm64)\.deb", path.name)
+    deb = re.fullmatch(r"dumango-browser_(.+?)(?:-\d+(?:~[a-z0-9.]+)?)?_(amd64|arm64)\.deb", path.name)
     rpm = re.fullmatch(r"dumango-browser-(.+)-\d+\.fc(\d+)\.(x86_64|aarch64)\.rpm", path.name)
     if deb and deb.group(1) == version:
         kind = {"format": "deb", "architecture": deb.group(2), "systems": [
