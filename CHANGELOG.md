@@ -5,6 +5,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.138 – 2026-12-01
+
 ### Faster long pages and tables
 - While its parser still adds to a page, the page is laid out again at most four times a second after it first shows,
   instead of after every piece that arrives, which took time growing with the square of the page's length. A table of
