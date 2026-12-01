@@ -22,7 +22,7 @@ SavePasswordPopover::SavePasswordPopover(QWidget* parent, WebView::PasswordPromp
     , m_callback(AK::move(callback))
 {
     card().setObjectName("LadybirdPermissionPrompt");
-    setStyleSheet(ChromeStyle::permission_prompt_style_sheet(Theme::chrome_palette(*parent)) + QStringLiteral(R"(
+    setStyleSheet(ChromeStyle::permission_prompt_style_sheet(Theme::chrome_palette(*parent)) + with_system_font_sizes(QStringLiteral(R"(
 QLineEdit#LadybirdSavePasswordUsername {
     min-height: 28px;
     padding: 0 8px;
@@ -37,7 +37,7 @@ QPushButton#LadybirdPermissionPromptAllowAlways {
     color: palette(highlighted-text);
     background: palette(highlight);
 }
-)"));
+)")));
 
     auto is_update = request.kind == WebView::PasswordPromptKind::Update;
     auto* layout = new QVBoxLayout(&card());

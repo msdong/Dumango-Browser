@@ -5,6 +5,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Font size of the browser's own interface
+- Tabs, address field, bookmarks bar, menus, context menus, pop-ups and dialogs follow the size of the system's UI
+  font, as Brave and Chromium do, instead of a fixed 13 px: with GNOME's default Adwaita Sans 11 that is about 15 px,
+  with Segoe UI 9 pt on Windows 12 px, and the desktop's text scaling counts too. Sizes stay between 85 % and 150 % of
+  the design size, and high-density displays scale as before. The family was the system font already.
+
 ### Bookmarks
 - A bookmark of the bookmarks bar, of its folders or of the bookmarks menu opens in a new tab in front, so that the
   page the user is on stays; an empty tab such as the new tab page takes it itself. Middle click and Ctrl+click still

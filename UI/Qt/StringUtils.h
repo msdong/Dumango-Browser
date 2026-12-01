@@ -30,6 +30,9 @@ Utf16String utf16_string_from_qstring(QString const&);
 QString qstring_from_utf16_string(Utf16View const&);
 
 QString vqformatted(StringView, AK::TypeErasedFormatParams&);
+// Style sheets name their font sizes for a system font of 13 px; this scales them to the size of the system's own UI
+// font, as Brave and Chromium follow it, so that the chrome grows with the desktop's text size.
+QString with_system_font_sizes(QString style_sheet);
 
 template<typename... Parameters>
 QString qformatted(CheckedFormatString<Parameters...>&& format, Parameters const&... parameters)

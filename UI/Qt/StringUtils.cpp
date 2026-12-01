@@ -9,6 +9,10 @@
 #include <LibURL/Parser.h>
 #include <UI/Qt/StringUtils.h>
 
+#include <QApplication>
+#include <QFont>
+#include <QRegularExpression>
+
 AK::ByteString ak_byte_string_from_qstring(QString const& qstring)
 {
     auto utf8_data = qstring.toUtf8();
@@ -51,7 +55,41 @@ QString vqformatted(StringView format, AK::TypeErasedFormatParams& parameters)
 {
     Utf16StringBuilder builder;
     MUST(vformat(builder, format, parameters));
-    return qstring_from_utf16_string(builder.view());
+    return with_system_font_sizes(qstring_from_utf16_string(builder.view()));
+}
+
+static double system_font_scale()
+{
+    static double const scale = [] {
+        auto font = QApplication::font();
+        // NB: A point is 1/72 inch and a logical pixel 1/96 inch; Qt scales both for high-density displays itself.
+        auto pixels = font.pixelSize() > 0 ? static_cast<double>(font.pixelSize()) : font.pointSizeF() * 96.0 / 72.0;
+        if (pixels <= 0)
+            return 1.0;
+        // A system font out of all proportion is taken no further than half again or two thirds of the design size.
+        return clamp(pixels / 13.0, 0.85, 1.5);
+    }();
+    return scale;
+}
+
+QString with_system_font_sizes(QString style_sheet)
+{
+    if (!style_sheet.contains(QStringLiteral("font-size")) || !QApplication::instance())
+        return style_sheet;
+    static QRegularExpression const font_size(QStringLiteral("font-size:\\s*(\\d+(?:\\.\\d+)?)px"));
+    auto scale = system_font_scale();
+    QString result;
+    qsizetype last = 0;
+    auto matches = font_size.globalMatch(style_sheet);
+    while (matches.hasNext()) {
+        auto match = matches.next();
+        result += style_sheet.mid(last, match.capturedStart() - last);
+        auto size = match.captured(1).toDouble() * scale;
+        result += QStringLiteral("font-size: %1px").arg(qRound(size));
+        last = match.capturedEnd();
+    }
+    result += style_sheet.mid(last);
+    return result;
 }
 
 QByteArray qbytearray_from_ak_string(StringView ak_string)

@@ -6,6 +6,7 @@
 
 #include <UI/Qt/ChromeStyle.h>
 #include <UI/Qt/ModernDialog.h>
+#include <UI/Qt/StringUtils.h>
 #include <UI/Qt/SystemAppearance.h>
 #include <UI/Qt/Theme.h>
 
@@ -245,7 +246,7 @@ ModernDialog::ModernDialog(QWidget* parent, Symbol symbol, QString const& title,
     chip.setAlphaF(ChromeStyle::is_dark(palette) ? 0.22 : 0.10);
     auto primary = symbol == Symbol::Information ? ChromeStyle::chrome_accent() : accent;
     auto css = [](QColor const& color) { return ChromeStyle::style_sheet_color(color); };
-    setStyleSheet(QStringLiteral(R"(
+    setStyleSheet(with_system_font_sizes(QStringLiteral(R"(
 QDialog#LadybirdModernDialog { background: %1; }
 QLabel#LadybirdDialogTitle { font-size: 17px; font-weight: 600; color: %2; }
 QLabel#LadybirdDialogBrand { font-size: 13px; font-weight: 600; color: %2; }
@@ -271,7 +272,7 @@ QPushButton#LadybirdDialogDestructive { color: #d93a3a; }
                       .arg(css(ChromeStyle::chrome_surface(palette)), css(ChromeStyle::chrome_text(palette)), css(ChromeStyle::chrome_muted_text(palette)),
                           css(accent), css(chip), css(ChromeStyle::chrome_control_border(palette)), css(ChromeStyle::chrome_surface(palette)),
                           css(ChromeStyle::chrome_surface_hover(palette)), css(primary))
-                      .arg(css(primary.darker(112))));
+                      .arg(css(primary.darker(112)))));
 
     // NB: The outer layout holds the body, and above it the header with the browser's name where a dialog shows one,
     //     which reaches closer to the dialog's edge than the body does.
@@ -345,7 +346,7 @@ void ModernDialog::show_browser_header()
     setWindowFlag(Qt::FramelessWindowHint, true);
     setAttribute(Qt::WA_TranslucentBackground, true);
     m_rounded = true;
-    setStyleSheet(styleSheet() + QStringLiteral("QDialog#LadybirdModernDialog { background: transparent; border: none; } QPushButton#LadybirdDialogClose { min-height: 0; padding: 0; border: none; border-radius: 8px; background: transparent; font-size: 16px; }"));
+    setStyleSheet(styleSheet() + with_system_font_sizes(QStringLiteral("QDialog#LadybirdModernDialog { background: transparent; border: none; } QPushButton#LadybirdDialogClose { min-height: 0; padding: 0; border: none; border-radius: 8px; background: transparent; font-size: 16px; }")));
 
     auto* title_bar = new DialogTitleBar(this);
     auto* header = new QHBoxLayout(title_bar);
