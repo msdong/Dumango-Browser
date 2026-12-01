@@ -193,6 +193,36 @@ BookmarkStore BookmarkStore::create(ByteString bookmarks_path, WebView::FaviconS
     return store;
 }
 
+void BookmarkStore::replace_with_synced_items(JsonArray const& items_array)
+{
+    HashMap<String, String> favicon_of_url;
+    Function<void(Vector<BookmarkItem> const&)> collect = [&](Vector<BookmarkItem> const& items) {
+        for (auto const& item : items) {
+            if (item.is_folder())
+                collect(item.folder().children);
+            else if (item.bookmark().favicon_hash.has_value())
+                favicon_of_url.set(item.bookmark().url.serialize(), *item.bookmark().favicon_hash);
+        }
+    };
+    collect(m_items);
+
+    auto items = parse_bookmark_items(items_array);
+    Function<void(Vector<BookmarkItem>&)> restore = [&](Vector<BookmarkItem>& items) {
+        for (auto& item : items) {
+            if (item.is_folder())
+                restore(item.folder().children);
+            else if (auto hash = favicon_of_url.get(item.bookmark().url.serialize()); hash.has_value())
+                item.bookmark().favicon_hash = *hash;
+        }
+    };
+    restore(items);
+
+    m_items = move(items);
+    read_missing_favicons();
+    persist_bookmarks();
+    notify_observers();
+}
+
 BookmarkStore::BookmarkStore(ByteString bookmarks_path, WebView::FaviconStore& favicon_store)
     : m_bookmarks_path(move(bookmarks_path))
     , m_favicon_store(favicon_store)

@@ -75,6 +75,7 @@ if (BUILD_TESTING AND NOT WIN32)
     endif()
     ladybird_python_test(test-webdriver-rejects-web-page-requests.py ARGS $<TARGET_FILE:WebDriver>)
     ladybird_python_test(test-webdriver-screenshot-with-cross-site-iframe.py ARGS $<TARGET_FILE:WebDriver>)
+    ladybird_python_test(test-webdriver-sync.py ARGS $<TARGET_FILE:WebDriver> TIMEOUT 180)
     ladybird_python_test(test-webdriver-search-engine-settings.py ARGS $<TARGET_FILE:WebDriver>)
     ladybird_python_test(test-webdriver-set-permission.py ARGS $<TARGET_FILE:WebDriver>)
     ladybird_python_test(test-webdriver-settings-changes.py ARGS $<TARGET_FILE:WebDriver>)
@@ -151,6 +152,7 @@ set(TEST_SOURCES
     TestBankingSites.cpp
     TestCertificateTransparency.cpp
     TestStorageJar.cpp
+    TestSync.cpp
     TestTabIndicators.cpp
     TestTabPerformanceStats.cpp
     TestExtensions.cpp

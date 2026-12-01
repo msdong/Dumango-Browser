@@ -6,6 +6,7 @@
 
 #include <AK/JsonArray.h>
 #include <AK/JsonObject.h>
+#include <AK/QuickSort.h>
 #include <LibWebView/ReadingList.h>
 #include <LibWebView/Utilities.h>
 
@@ -80,6 +81,25 @@ bool ReadingList::set_read(u64 id, bool read)
         return true;
     }
     return false;
+}
+
+void ReadingList::apply_sync(Vector<ReadingListEntry> entries, Vector<String> const& removed_urls)
+{
+    for (auto const& url : removed_urls)
+        m_entries.remove_first_matching([&](auto const& entry) { return entry.url == url; });
+    for (auto& entry : entries) {
+        auto existing = m_entries.find_first_index_if([&](auto const& candidate) { return candidate.url == entry.url; });
+        if (existing.has_value()) {
+            entry.id = m_entries[*existing].id;
+            m_entries[*existing] = move(entry);
+        } else {
+            entry.id = m_next_id++;
+            m_entries.append(move(entry));
+        }
+    }
+    // NB: The newest article comes first, as when it is saved here.
+    quick_sort(m_entries, [](auto const& a, auto const& b) { return a.added_at > b.added_at; });
+    persist();
 }
 
 JsonValue ReadingList::serialize_entry(ReadingListEntry const& entry, bool with_content) const

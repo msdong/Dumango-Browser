@@ -14,6 +14,7 @@
 #include <LibCore/ArgsParser.h>
 #include <LibCore/EventLoop.h>
 #include <LibIPC/Decoder.h>
+#include <LibWebView/SyncService.h>
 #include <LibWebView/UpdateCheck.h>
 #include <LibWebView/WebContentPage.h>
 
@@ -653,6 +654,71 @@ void Application::request_most_visited_sites(Function<void(Vector<WebView::NewTa
     auto request_id = m_next_ui_request_id++;
     m_pending_most_visited_sites.set(request_id, move(callback));
     ui->async_app_request_most_visited_sites(request_id);
+}
+
+void Application::request_bookmarks_for_sync(Function<void(Optional<WebView::BookmarksForSync>)> callback) const
+{
+    auto* ui = ConnectionFromUI::the();
+    if (!ui) {
+        callback({});
+        return;
+    }
+    auto request_id = m_next_ui_request_id++;
+    m_pending_bookmarks_for_sync.set(request_id, move(callback));
+    ui->async_app_request_bookmarks_for_sync(request_id);
+}
+
+void Application::did_load_bookmarks_for_sync(u64 request_id, Optional<String> bookmarks, u32 revision)
+{
+    auto callback = m_pending_bookmarks_for_sync.take(request_id);
+    if (!callback.has_value())
+        return;
+    if (!bookmarks.has_value()) {
+        (*callback)({});
+        return;
+    }
+    auto json = JsonValue::from_string(*bookmarks);
+    if (json.is_error() || !json.value().is_array()) {
+        (*callback)({});
+        return;
+    }
+    (*callback)(WebView::BookmarksForSync { json.value().as_array(), revision });
+}
+
+void Application::apply_synced_bookmarks(JsonArray const& bookmarks, u32 revision, Function<void(bool)> callback) const
+{
+    auto* ui = ConnectionFromUI::the();
+    if (!ui) {
+        callback(false);
+        return;
+    }
+    auto request_id = m_next_ui_request_id++;
+    m_pending_synced_bookmarks.set(request_id, move(callback));
+    ui->async_app_apply_synced_bookmarks(request_id, bookmarks.serialized(), revision);
+}
+
+void Application::did_apply_synced_bookmarks(u64 request_id, bool applied)
+{
+    if (auto callback = m_pending_synced_bookmarks.take(request_id); callback.has_value())
+        (*callback)(applied);
+}
+
+void Application::choose_sync_folder(Function<void(Optional<ByteString>)> callback) const
+{
+    auto* ui = ConnectionFromUI::the();
+    if (!ui) {
+        callback({});
+        return;
+    }
+    auto request_id = m_next_ui_request_id++;
+    m_pending_sync_folders.set(request_id, move(callback));
+    ui->async_app_choose_sync_folder(request_id);
+}
+
+void Application::did_choose_sync_folder(u64 request_id, Optional<ByteString> folder)
+{
+    if (auto callback = m_pending_sync_folders.take(request_id); callback.has_value())
+        (*callback)(move(folder));
 }
 
 void Application::did_load_most_visited_sites(u64 request_id, Vector<String> urls, Vector<String> titles)

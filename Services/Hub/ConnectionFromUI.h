@@ -168,6 +168,9 @@ private:
     virtual void answer_favicons_for_hosts(u64 request_id, Vector<String> hosts, Vector<ByteBuffer> favicons) override;
     virtual void answer_clipboard_item(u64 request_id, Web::Clipboard::SystemClipboardItem item) override;
     virtual void answer_download_path(u64 request_id, Optional<ByteString> path) override;
+    virtual void bookmarks_for_sync_loaded(u64 request_id, Optional<String> bookmarks, u32 revision) override;
+    virtual void synced_bookmarks_applied(u64 request_id, bool applied) override;
+    virtual void sync_folder_chosen(u64 request_id, Optional<ByteString> folder) override;
     virtual void update_settings(u64 change_id, ByteString changes_json) override;
     virtual void view_answer(u64 view_id, u64 answer_id, bool answer) override;
     virtual void view_answer_permission_request(u64 view_id, u64 answer_id, Web::Permissions::PromptOutcome outcome) override;

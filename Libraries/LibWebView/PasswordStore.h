@@ -69,6 +69,15 @@ struct PasswordPromptAnswer {
 };
 using PasswordPromptCallback = Function<void(PasswordPromptAnswer)>;
 
+// A sign-in as another device has it, which a sync brings here. Without a password, the sign-in was removed there.
+struct SyncedLoginChange {
+    String origin;
+    String username;
+    Optional<String> password;
+    UnixDateTime created_at;
+    UnixDateTime changed_at;
+};
+
 // The browser's password manager. It keeps the sign-ins of a profile in Passwords.json, each password sealed with
 // AES-256-GCM with the profile's password key (see ProfileKey), and the sites the user never wants it to save for.
 class WEBVIEW_API PasswordStore {
@@ -103,6 +112,9 @@ public:
     bool is_never_saved(StringView origin) const { return m_never_saved_origins.contains(origin); }
     HashTable<String> const& never_saved_origins() const { return m_never_saved_origins; }
     void set_never_saved(String origin, bool never_saved);
+
+    // Takes over what a sync brings from the other devices, and writes the file once.
+    ErrorOr<void> apply_sync(Vector<SyncedLoginChange> const&, Vector<String> const& never_saved_added, Vector<String> const& never_saved_removed);
 
 private:
     PasswordStore(ByteString directory, ProfileKey);

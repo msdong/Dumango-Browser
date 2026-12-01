@@ -71,6 +71,8 @@ class PasskeyStore;
 class PasswordStore;
 class ProfileKey;
 class ReadingList;
+class SyncService;
+struct BookmarksForSync;
 class SafeBrowsing;
 class Settings;
 class CertificateUI;

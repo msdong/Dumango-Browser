@@ -97,6 +97,9 @@ set(SOURCES
     SessionHistory.cpp
     SessionHistoryTraversalQueue.cpp
     Settings.cpp
+    Sync.cpp
+    SyncService.cpp
+    SyncTransport.cpp
     SiteCompatibility.cpp
     StorageAreaRegistry.cpp
     StorageJar.cpp

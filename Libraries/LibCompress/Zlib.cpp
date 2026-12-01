@@ -23,4 +23,15 @@ ErrorOr<ByteBuffer> ZlibDecompressor::decompress_all(ReadonlyBytes bytes)
     return ::Compress::decompress_all<ZlibDecompressor>(bytes);
 }
 
+ErrorOr<ByteBuffer> ZlibCompressor::compress_all(ReadonlyBytes bytes)
+{
+    auto bound = compressBound(static_cast<uLong>(bytes.size()));
+    auto output = TRY(ByteBuffer::create_uninitialized(bound));
+    auto output_size = static_cast<uLongf>(bound);
+    if (compress2(output.data(), &output_size, bytes.data(), static_cast<uLong>(bytes.size()), Z_DEFAULT_COMPRESSION) != Z_OK)
+        return Error::from_string_literal("zlib could not compress the data");
+    output.trim(output_size, false);
+    return output;
+}
+
 }

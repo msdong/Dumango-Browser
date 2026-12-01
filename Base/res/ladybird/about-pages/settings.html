@@ -1938,6 +1938,7 @@
                 <button id="tab-button-banking" class="tab-button" data-tab="banking" role="tab" hidden>Banking</button>
                 <p class="tab-group-label" aria-hidden="true">System</p>
                 <button id="tab-button-profiles" class="tab-button" data-tab="profiles" role="tab">Profile</button>
+                <button id="tab-button-sync" class="tab-button" data-tab="sync" role="tab">Synchronisierung</button>
                 <button id="tab-button-update" class="tab-button" data-tab="update" role="tab">Browser-Update</button>
                 <button id="tab-button-advanced" class="tab-button" data-tab="advanced" role="tab">Erweitert</button>
                 <button id="tab-button-feedback" class="tab-button" data-tab="feedback" role="tab">Über und Feedback</button>
@@ -2952,6 +2953,186 @@
                 </form>
             </dialog>
 
+            <div class="tab-panel" id="tab-sync" data-title="Synchronisierung">
+                <style>
+                    #tab-sync .sync-field + .sync-field {
+                        margin-top: 14px;
+                    }
+                    #tab-sync .sync-field label {
+                        margin-bottom: 6px;
+                    }
+                    #tab-sync .sync-row {
+                        display: flex;
+                        gap: 10px;
+                        align-items: center;
+                    }
+                    #tab-sync .sync-row input[type="text"] {
+                        flex: 1;
+                    }
+                    #tab-sync .sync-choices {
+                        display: flex;
+                        flex-wrap: wrap;
+                        gap: 8px 20px;
+                    }
+                    #tab-sync .sync-choices label {
+                        display: flex;
+                        align-items: center;
+                        gap: 6px;
+                        margin: 0;
+                    }
+                    #tab-sync .sync-message {
+                        margin-top: 12px;
+                    }
+                    #tab-sync .sync-message.error {
+                        color: var(--error);
+                    }
+                    #tab-sync .sync-devices {
+                        margin: 6px 0 0;
+                        padding-left: 20px;
+                    }
+                </style>
+                <p class="description">
+                    Lesezeichen, Passwörter, Einstellungen und Leseliste werden zwischen deinen Geräten abgeglichen.
+                    Alles wird auf dem Gerät mit deinem Sync-Passwort verschlüsselt (Argon2id und AES-256-GCM), bevor es
+                    den Rechner verlässt: Der Ordner oder Server sieht nur verschlüsselte Dateien. Es gibt keinen
+                    Dumango-Server und kein Konto.
+                </p>
+
+                <div id="sync-setup" class="card" hidden>
+                    <div class="card-body">
+                        <div class="card-group">
+                            <div class="sync-field">
+                                <label for="sync-mode">Wohin wird synchronisiert?</label>
+                                <select id="sync-mode">
+                                    <option value="folder">In einen Ordner (z. B. Syncthing, Nextcloud-Programm, Netzlaufwerk, USB-Stick)</option>
+                                    <option value="webdav">Auf einen WebDAV-Server (z. B. Nextcloud, ownCloud, NAS)</option>
+                                </select>
+                            </div>
+                            <div id="sync-folder-fields" class="sync-field">
+                                <label for="sync-folder">Ordner</label>
+                                <div class="sync-row">
+                                    <input id="sync-folder" type="text" spellcheck="false" autocomplete="off" placeholder="Vollständiger Pfad des Ordners" />
+                                    <button id="sync-choose-folder" class="secondary-button" type="button">Ordner wählen …</button>
+                                </div>
+                                <p class="description">Darin legt Dumango Browser den Unterordner „DumangoSync“ an.</p>
+                            </div>
+                            <div id="sync-webdav-fields" class="sync-field" hidden>
+                                <div class="sync-field">
+                                    <label for="sync-webdav-url">WebDAV-Adresse</label>
+                                    <input id="sync-webdav-url" type="url" spellcheck="false" autocomplete="off" placeholder="https://cloud.example.org/remote.php/dav/files/name/" />
+                                    <p class="description">Nur verschlüsselte Verbindungen (https://) sind erlaubt.</p>
+                                </div>
+                                <div class="sync-field">
+                                    <label for="sync-webdav-username">Benutzername</label>
+                                    <input id="sync-webdav-username" type="text" spellcheck="false" autocomplete="off" />
+                                </div>
+                                <div class="sync-field">
+                                    <label for="sync-webdav-password">Passwort des WebDAV-Kontos</label>
+                                    <input id="sync-webdav-password" type="password" autocomplete="new-password" />
+                                    <p class="description">Am besten ein App-Passwort. Es wird verschlüsselt im Profil gespeichert.</p>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="card-group">
+                            <div class="sync-field">
+                                <label>Synchronisierung</label>
+                                <div class="sync-choices">
+                                    <label><input type="radio" name="sync-kind" value="new" checked /> Neue Synchronisierung anlegen</label>
+                                    <label><input type="radio" name="sync-kind" value="join" /> Mit einer bestehenden verbinden</label>
+                                </div>
+                            </div>
+                            <div class="sync-field">
+                                <label for="sync-password">Sync-Passwort</label>
+                                <input id="sync-password" type="password" autocomplete="new-password" />
+                            </div>
+                            <div id="sync-password-repeat-field" class="sync-field">
+                                <label for="sync-password-repeat">Sync-Passwort wiederholen</label>
+                                <input id="sync-password-repeat" type="password" autocomplete="new-password" />
+                            </div>
+                            <p class="description">
+                                Auf jedem Gerät gibst du dasselbe Sync-Passwort ein. Es wird nirgends gespeichert. Wer es
+                                vergisst, kann die synchronisierten Daten nicht mehr öffnen, sie bleiben aber auf jedem Gerät
+                                erhalten.
+                            </p>
+                        </div>
+                        <div class="card-group">
+                            <div class="sync-field">
+                                <label for="sync-device-name">Name dieses Geräts</label>
+                                <input id="sync-device-name" type="text" maxlength="100" autocomplete="off" />
+                            </div>
+                        </div>
+                        <div class="card-group">
+                            <div class="sync-row">
+                                <button id="sync-set-up" class="primary-button" type="button">Synchronisierung einrichten</button>
+                            </div>
+                            <p id="sync-setup-message" class="description sync-message" role="status"></p>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="sync-active" class="card" hidden>
+                    <div class="card-body">
+                        <div class="card-group inline-container control-row">
+                            <label>
+                                Synchronisiert mit
+                                <p id="sync-target" class="description"></p>
+                            </label>
+                            <button id="sync-now" class="primary-button" type="button">Jetzt synchronisieren</button>
+                        </div>
+                        <p id="sync-state" class="card-group description sync-message" role="status"></p>
+                        <div class="card-group">
+                            <label>Geräte</label>
+                            <ul id="sync-devices" class="sync-devices description"></ul>
+                        </div>
+                    </div>
+                </div>
+
+                <h3 class="card-title">Was wird synchronisiert</h3>
+                <div class="card">
+                    <div class="card-body">
+                        <div class="card-group sync-choices" id="sync-collections">
+                            <label><input type="checkbox" value="bookmarks" checked /> Lesezeichen</label>
+                            <label><input type="checkbox" value="passwords" checked /> Passwörter</label>
+                            <label><input type="checkbox" value="settings" checked /> Einstellungen</label>
+                            <label><input type="checkbox" value="readingList" checked /> Leseliste</label>
+                        </div>
+                        <div class="card-group inline-container control-row">
+                            <label for="sync-interval">
+                                Automatisch synchronisieren
+                                <p class="description">Außerdem beim Start und wenn du es hier anstößt.</p>
+                            </label>
+                            <select id="sync-interval">
+                                <option value="5">Alle 5 Minuten</option>
+                                <option value="15">Alle 15 Minuten</option>
+                                <option value="60">Stündlich</option>
+                                <option value="240">Alle 4 Stunden</option>
+                                <option value="0">Nur beim Start und von Hand</option>
+                            </select>
+                        </div>
+                        <p class="card-group description">
+                            Passkeys, Verlauf, Cookies und geöffnete Tabs bleiben auf dem Gerät. Bevor eine Synchronisierung
+                            etwas auf diesem Gerät ändert, legt Dumango Browser eine Sicherungskopie im Profil an
+                            (Ordner „SyncBackups“, die letzten zehn).
+                        </p>
+                    </div>
+                </div>
+
+                <div id="sync-off-card" class="card" hidden>
+                    <div class="card-body">
+                        <div class="card-group inline-container control-row">
+                            <label>
+                                Synchronisierung beenden
+                                <p class="description">
+                                    Dieses Gerät gleicht danach nichts mehr ab. Es wird nichts gelöscht, weder hier noch am
+                                    Sync-Ort.
+                                </p>
+                            </label>
+                            <button id="sync-turn-off" class="secondary-button danger-button" type="button">Beenden</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             <div class="tab-panel" id="tab-update" data-title="Browser-Update">
                 <div class="card">
                     <div class="card-body">
@@ -3436,6 +3617,7 @@
         <script src="resource://ladybird/about-pages/settings/startup.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/tabs.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/update.js" type="module"></script>
+        <script src="resource://ladybird/about-pages/settings/sync.js" type="module"></script>
 
         <script type="module">
             import { tabForDeepLink } from "resource://ladybird/about-pages/settings/dialog-deep-link.js";

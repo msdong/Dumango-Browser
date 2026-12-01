@@ -77,6 +77,9 @@ public:
     Optional<BookmarkItem const&> find_item_by_id(StringView id) const;
 
     void import_items(JsonArray const& items_array, Optional<String> folder_title = {});
+    // Replaces all bookmarks with those a sync with the profile's other devices brought. Each keeps the favicon this
+    // device has for its address.
+    void replace_with_synced_items(JsonArray const& items_array);
 
     void add_bookmark(URL::URL url, Optional<String> title, Optional<String> favicon_hash, Optional<String const&> target_folder_id = {});
     String add_folder(Optional<String> title, Optional<String const&> target_folder_id = {});

@@ -27,8 +27,11 @@
 #include <UI/Qt/WebUIPage.h>
 #include <LibWebView/Profile.h>
 #include <QCoreApplication>
+#include <QDir>
+#include <QFileDialog>
 #include <QFile>
 #include <QProcess>
+#include <memory>
 
 namespace Ladybird {
 
@@ -562,6 +565,55 @@ void HubConnection::app_read_clipboard_item(u64 request_id)
 void HubConnection::app_ask_user_for_download_path(u64 request_id, ByteString file)
 {
     Application::the().ask_user_for_download_path(request_id, file);
+}
+
+// NB: The revision tells whether the bookmarks changed between the sync reading and replacing them.
+static String bookmarks_for_sync(u32& revision)
+{
+    auto serialized = Application::bookmark_store().serialize_items().serialized();
+    revision = serialized.hash();
+    return serialized;
+}
+
+void HubConnection::app_request_bookmarks_for_sync(u64 request_id)
+{
+    u32 revision = 0;
+    auto bookmarks = bookmarks_for_sync(revision);
+    async_bookmarks_for_sync_loaded(request_id, move(bookmarks), revision);
+}
+
+void HubConnection::app_apply_synced_bookmarks(u64 request_id, String bookmarks, u32 revision)
+{
+    u32 current_revision = 0;
+    (void)bookmarks_for_sync(current_revision);
+    auto json = JsonValue::from_string(bookmarks);
+    if (current_revision != revision || json.is_error() || !json.value().is_array()) {
+        async_synced_bookmarks_applied(request_id, false);
+        return;
+    }
+    Application::bookmark_store().replace_with_synced_items(json.value().as_array());
+    async_synced_bookmarks_applied(request_id, true);
+}
+
+void HubConnection::app_choose_sync_folder(u64 request_id)
+{
+    auto* dialog = new QFileDialog(nullptr, QStringLiteral("Ordner für die Synchronisierung wählen"), QDir::homePath());
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setFileMode(QFileDialog::Directory);
+    dialog->setOption(QFileDialog::ShowDirsOnly);
+    auto answered = std::make_shared<bool>(false);
+    QObject::connect(dialog, &QFileDialog::fileSelected, [request_id, answered](QString const& folder) {
+        *answered = true;
+        if (auto* hub = HubConnection::the_if_connected())
+            hub->async_sync_folder_chosen(request_id, ak_byte_string_from_qstring(folder));
+    });
+    QObject::connect(dialog, &QObject::destroyed, [request_id, answered] {
+        if (*answered)
+            return;
+        if (auto* hub = HubConnection::the_if_connected())
+            hub->async_sync_folder_chosen(request_id, {});
+    });
+    dialog->open();
 }
 
 void HubConnection::download_added(Hub::DownloadState download)

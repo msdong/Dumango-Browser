@@ -212,6 +212,21 @@ void ConnectionFromUI::answer_download_path(u64 request_id, Optional<ByteString>
     Application::the().did_get_download_path(request_id, move(path));
 }
 
+void ConnectionFromUI::bookmarks_for_sync_loaded(u64 request_id, Optional<String> bookmarks, u32 revision)
+{
+    Application::the().did_load_bookmarks_for_sync(request_id, move(bookmarks), revision);
+}
+
+void ConnectionFromUI::synced_bookmarks_applied(u64 request_id, bool applied)
+{
+    Application::the().did_apply_synced_bookmarks(request_id, applied);
+}
+
+void ConnectionFromUI::sync_folder_chosen(u64 request_id, Optional<ByteString> folder)
+{
+    Application::the().did_choose_sync_folder(request_id, move(folder));
+}
+
 static DownloadState state_of_download(WebView::FileDownloader::Download const& download)
 {
     DownloadState state;

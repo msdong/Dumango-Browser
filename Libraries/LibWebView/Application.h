@@ -115,6 +115,7 @@ public:
     // Hands a push message to the service worker of the scope, through a page of its origin. False if none is open.
     static bool deliver_push_message(URL::URL const& scope, Optional<ByteBuffer> data);
     static AddressStore& address_store() { return *the().m_address_store; }
+    static SyncService& sync_service() { return *the().m_sync_service; }
 
     // The master password seals the keys of the passkeys and passwords where the user set one. Until it is entered,
     // they are locked.
@@ -475,6 +476,12 @@ public:
     virtual void import_browser_data(String folder_title, JsonArray const& bookmarks, JsonArray const& history) const;
     // The sites the user visits most, from the history the interface keeps, as pairs of address and name.
     virtual void request_most_visited_sites(Function<void(Vector<NewTabFavorite>)> callback) const { callback({}); }
+    // The bookmarks, which the interface keeps, for a sync with the profile's other devices; nothing without one.
+    virtual void request_bookmarks_for_sync(Function<void(Optional<BookmarksForSync>)> callback) const;
+    // Replaces the bookmarks with what a sync brought, unless they changed since the given revision.
+    virtual void apply_synced_bookmarks(JsonArray const&, u32, Function<void(bool applied)> callback) const { callback(false); }
+    // Asks the user for the folder a sync goes into.
+    virtual void choose_sync_folder(Function<void(Optional<ByteString>)> callback) const { callback({}); }
 #if defined(LADYBIRD_HAS_UPDATE_CHECK)
     virtual void display_update_check_result(UpdateCheckResult const&, UpdateCheckTrigger) { }
 
@@ -799,6 +806,7 @@ private:
     OwnPtr<PushService> m_push_service;
     OwnPtr<ExtensionStore> m_extension_store;
     OwnPtr<ExtensionHost> m_extension_host;
+    OwnPtr<SyncService> m_sync_service;
     struct PushHost {
         OwnPtr<HeadlessWebView> view;
         RefPtr<Core::Timer> close_timer;

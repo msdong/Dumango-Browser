@@ -170,6 +170,44 @@ void PasswordStore::set_never_saved(String origin, bool never_saved)
     persist();
 }
 
+ErrorOr<void> PasswordStore::apply_sync(Vector<SyncedLoginChange> const& changes, Vector<String> const& never_saved_added, Vector<String> const& never_saved_removed)
+{
+    if (m_profile_key.is_locked())
+        return Error::from_string_literal("The password store is locked");
+
+    for (auto const& change : changes) {
+        auto* existing = find_mutable(change.origin, change.username);
+        if (!change.password.has_value()) {
+            if (existing)
+                m_logins.remove_first_matching([&](auto const& login) { return &login == existing; });
+            continue;
+        }
+        auto sealed = TRY(Crypto::Cipher::aes_256_gcm_seal(m_profile_key.key(), change.password->bytes()));
+        if (existing) {
+            existing->sealed_password = move(sealed);
+            existing->created_at = change.created_at;
+            existing->changed_at = change.changed_at;
+            continue;
+        }
+        u8 id[16];
+        fill_with_random({ id, sizeof(id) });
+        SavedLogin login;
+        login.id = TRY(encode_base64url({ id, sizeof(id) }, AK::OmitPadding::Yes));
+        login.origin = change.origin;
+        login.username = change.username;
+        login.sealed_password = move(sealed);
+        login.created_at = change.created_at;
+        login.changed_at = change.changed_at;
+        m_logins.append(move(login));
+    }
+    for (auto const& origin : never_saved_added)
+        m_never_saved_origins.set(origin);
+    for (auto const& origin : never_saved_removed)
+        m_never_saved_origins.remove(origin);
+    persist();
+    return {};
+}
+
 void PasswordStore::load()
 {
     auto json = read_json_file(LexicalPath::join(m_directory, "Passwords.json"sv).string());

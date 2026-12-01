@@ -47,6 +47,10 @@ public:
     bool remove(u64 id);
     bool set_read(u64 id, bool read);
 
+    // Takes over what a sync brings from the other devices: articles to add or bring up to date, and the addresses of
+    // articles removed there. The list is written once.
+    void apply_sync(Vector<ReadingListEntry>, Vector<String> const& removed_urls);
+
     JsonValue serialize_entry(ReadingListEntry const&, bool with_content) const;
 
 private:

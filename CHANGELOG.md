@@ -5,6 +5,40 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Sync between devices (end-to-end encrypted)
+- Settings → Synchronisierung keeps bookmarks, passwords, settings and the reading list in sync between the user's
+  devices, without an account and without any Dumango server. The place is either a folder (for Syncthing, a Nextcloud
+  or ownCloud client, a network share or a USB stick) or a WebDAV server (Nextcloud, ownCloud, a NAS); WebDAV only over
+  HTTPS, except for a server on the same computer.
+- Everything is encrypted on the device before it leaves it: a random 256-bit sync key seals every device's file with
+  AES-256-GCM (zlib-compressed first); the sync key itself lies in `DumangoSync/sync.json` sealed with a key that the
+  sync password derives with Argon2id (RFC 9106: 64 MiB, 3 passes, 4 lanes). The sync password is stored nowhere. The
+  folder or server only sees `sync.json` and one opaque `devices/<random id>.dsync` per device; device names, sites,
+  user names and passwords are inside the encrypted files.
+- Every device writes only its own file and reads the others', so files never conflict, also not in a folder that
+  another program syncs (files are written to a temporary name and then moved). Each bookmark, folder, password,
+  setting and article is merged on its own, the newest change winning; removals reach the other devices and are
+  remembered for 180 days. A device that joins does not overrule the others with its defaults: at its first sync its
+  items count with the time they were made. The same bookmark that two devices had before they joined is kept once.
+- On this device the sync key and the WebDAV password are sealed with the key of the saved passwords (system keystore
+  or master password); while the passwords are locked, the sync waits. The local sync state only keeps keyed digests
+  of the items, never passwords. A WebDAV server's unchanged files are not downloaded again (ETag), and a device's file
+  is only uploaded when its content changed.
+- Before a sync changes anything on the device, it copies `Bookmarks.json`, `Settings.json`, `Passwords.json` (still
+  sealed) and `ReadingList.json` to `SyncBackups/` in the profile (the last ten are kept). Turning the sync off deletes
+  nothing, neither on the device nor at the sync's place. Bookmarks are only replaced if they did not change while the
+  sync ran.
+- Synced settings are an allowlist (appearance, search engine, content blockers, languages, tabs, new tab, site
+  permissions defaults, banking list and the like); window, time zone, DNS, update and password-lock settings stay per
+  device. Passkeys, history, cookies and open tabs are not synced. Syncs run at start (after 15 s), every 5, 15, 60 or
+  240 minutes, or only by hand. The banking window never syncs.
+- `TestSync` covers merging, removals, first sync, the key and the sealed files, bookmark trees, the folder transport
+  and taking over passwords and articles. `test-webdriver-sync.py` lets two profiles sync through a folder and,
+  with `--webdav`, through a WebDAV server (tested against a local Apache mod_dav): bookmarks, settings, passwords
+  and a removed password reach the other profile, a wrong sync password is refused, a backup is made, and no file at
+  the sync's place holds a password, site, title or device name in plain text.
+- Windows uses the same code (no Linux-only calls), but was not built or tested on Windows yet.
+
 ## 2026.48.138 – 2026-12-01
 
 ### Faster long pages and tables

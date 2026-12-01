@@ -7,6 +7,7 @@
 #pragma once
 
 #include <Hub/View.h>
+#include <LibWebView/SyncService.h>
 #include <LibCore/Promise.h>
 #include <LibMain/Main.h>
 #include <LibWebView/Application.h>
@@ -78,6 +79,12 @@ public:
     void did_find_favicons_for_hosts(u64 request_id, Vector<String> hosts, Vector<ByteBuffer> favicons);
     void did_read_clipboard_item(u64 request_id, Web::Clipboard::SystemClipboardItem);
     void did_get_download_path(u64 request_id, Optional<ByteString>);
+    void did_load_bookmarks_for_sync(u64 request_id, Optional<String> bookmarks, u32 revision);
+    void did_apply_synced_bookmarks(u64 request_id, bool applied);
+    void did_choose_sync_folder(u64 request_id, Optional<ByteString> folder);
+    virtual void request_bookmarks_for_sync(Function<void(Optional<WebView::BookmarksForSync>)> callback) const override;
+    virtual void apply_synced_bookmarks(JsonArray const&, u32 revision, Function<void(bool)> callback) const override;
+    virtual void choose_sync_folder(Function<void(Optional<ByteString>)> callback) const override;
 
 private:
     explicit Application(ApplicationHost*);
@@ -170,6 +177,9 @@ private:
     mutable HashMap<u64, WebView::ExternalURLHandlerCallback> m_pending_external_url_handlers;
     mutable HashMap<u64, Function<void(bool)>> m_pending_external_url_launches;
     mutable HashMap<u64, Function<void(Vector<WebView::NewTabFavorite>)>> m_pending_most_visited_sites;
+    mutable HashMap<u64, Function<void(Optional<WebView::BookmarksForSync>)>> m_pending_bookmarks_for_sync;
+    mutable HashMap<u64, Function<void(bool)>> m_pending_synced_bookmarks;
+    mutable HashMap<u64, Function<void(Optional<ByteString>)>> m_pending_sync_folders;
     struct NewTabSource {
         Optional<u64> view_id;
         WebView::IsPrivate is_private { WebView::IsPrivate::No };

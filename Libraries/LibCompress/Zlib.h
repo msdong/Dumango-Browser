@@ -26,4 +26,10 @@ private:
     }
 };
 
+class ZlibCompressor final {
+public:
+    // Compresses the data in one go into the zlib format (RFC 1950).
+    static ErrorOr<ByteBuffer> compress_all(ReadonlyBytes);
+};
+
 }

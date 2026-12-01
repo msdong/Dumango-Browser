@@ -37,6 +37,7 @@
 #include <LibWebView/Extensions.h>
 #include <LibWebView/PushService.h>
 #include <LibWebView/WebApps.h>
+#include <LibWebView/SyncService.h>
 #include <LibWebView/WebUI/SettingsUI.h>
 #include <LibWebView/SystemKeystore.h>
 #include <LibWebView/SystemAuthentication.h>
@@ -423,6 +424,42 @@ void SettingsUI::register_interfaces()
             update_checker->check(UpdateCheckTrigger::UserInitiated);
     });
 #endif
+    // The sync with the profile's other devices.
+    register_interface("loadSyncStatus"sv, [this](auto const&) {
+        async_send_message("syncStatus"sv, Application::sync_service().status());
+    });
+    register_interface("setUpSync"sv, [this](auto const& data) {
+        if (!data.is_object())
+            return;
+        Application::sync_service().set_up(data.as_object(), [self = NonnullRefPtr { *this }](Optional<String> error) {
+            JsonObject result;
+            result.set("ok"sv, !error.has_value());
+            if (error.has_value())
+                result.set("error"sv, *error);
+            self->async_send_message("syncSetUpResult"sv, move(result));
+            self->async_send_message("syncStatus"sv, Application::sync_service().status());
+        });
+        async_send_message("syncStatus"sv, Application::sync_service().status());
+    });
+    register_interface("changeSyncOptions"sv, [this](auto const& data) {
+        if (data.is_object())
+            Application::sync_service().change_options(data.as_object());
+        async_send_message("syncStatus"sv, Application::sync_service().status());
+    });
+    register_interface("syncNow"sv, [this](auto const&) {
+        Application::sync_service().sync_now();
+        async_send_message("syncStatus"sv, Application::sync_service().status());
+    });
+    register_interface("turnOffSync"sv, [this](auto const&) {
+        Application::sync_service().turn_off();
+        async_send_message("syncStatus"sv, Application::sync_service().status());
+    });
+    register_interface("chooseSyncFolder"sv, [this](auto const&) {
+        Application::the().choose_sync_folder([self = NonnullRefPtr { *this }](Optional<ByteString> folder) {
+            if (folder.has_value())
+                self->async_send_message("syncFolderChosen"sv, MUST(String::from_byte_string(*folder)));
+        });
+    });
     register_interface("setAppearance"sv, [this](auto const& data) {
         set_appearance(data);
     });

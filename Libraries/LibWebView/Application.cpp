@@ -88,6 +88,7 @@
 #include <LibWebView/SiteCompatibility.h>
 #include <LibWebView/SpellChecker.h>
 #include <LibWebView/StorageAreaRegistry.h>
+#include <LibWebView/SyncService.h>
 #include <LibWebView/SystemKeystore.h>
 #include <LibWebView/SystemProbeClient.h>
 #include <LibWebView/TabDiscarder.h>
@@ -777,6 +778,9 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
         m_password_store = make<PasswordStore>(MUST(PasswordStore::create({})));
     }
     m_address_store = make<AddressStore>(profile().paths().data);
+    m_sync_service = SyncService::create(profile().is_temporary() ? ByteString {} : profile().paths().config, profile().paths().data);
+    if (!is_banking_profile())
+        m_sync_service->start();
     m_web_app_store = WebAppStore::create(profile().paths().config);
     m_extension_store = ExtensionStore::create(LexicalPath::join(profile().paths().data, "Extensions"sv).string());
     m_extension_store->on_change = [] { the().extensions_changed(); };
@@ -5461,6 +5465,11 @@ void Application::did_disconnect_devtools_client(DevTools::TabDescription const&
 void Application::did_close_devtools_connection()
 {
     m_devtools_client.clear();
+}
+
+void Application::request_bookmarks_for_sync(Function<void(Optional<BookmarksForSync>)> callback) const
+{
+    callback({});
 }
 
 ErrorOr<bool> Application::unlock_secrets(StringView master_password)
