@@ -15,6 +15,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPen>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QVBoxLayout>
@@ -250,15 +251,36 @@ QPushButton#LadybirdDialogDestructive { color: #d93a3a; }
     layout->addLayout(m_buttons);
 }
 
+void ModernDialog::paintEvent(QPaintEvent* event)
+{
+    if (!m_rounded) {
+        QDialog::paintEvent(event);
+        return;
+    }
+    static constexpr qreal radius = 14;
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    auto bounds = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+    QPainterPath surface;
+    surface.addRoundedRect(bounds, radius, radius);
+    painter.fillPath(surface, ChromeStyle::chrome_surface(palette()));
+    auto border = ChromeStyle::chrome_control_border(palette());
+    border.setAlphaF(border.alphaF() * 0.9);
+    painter.setPen(QPen(border, 1));
+    painter.drawPath(surface);
+}
+
 void ModernDialog::show_browser_header()
 {
     static constexpr int logo_size = 18;
     static constexpr int close_size = 26;
 
     // NB: The dialog draws its own title bar, so the browser's name shows once, with the logo right before it.
+    // NB: Its corners are rounded, so the window itself is transparent and the dialog paints its rounded surface.
     setWindowFlag(Qt::FramelessWindowHint, true);
-    setStyleSheet(styleSheet() + QStringLiteral("QDialog#LadybirdModernDialog { border: 1px solid %1; } QPushButton#LadybirdDialogClose { min-height: 0; padding: 0; border: none; border-radius: 6px; background: transparent; font-size: 16px; }")
-                                     .arg(ChromeStyle::style_sheet_color(ChromeStyle::chrome_control_border(palette()))));
+    setAttribute(Qt::WA_TranslucentBackground, true);
+    m_rounded = true;
+    setStyleSheet(styleSheet() + QStringLiteral("QDialog#LadybirdModernDialog { background: transparent; border: none; } QPushButton#LadybirdDialogClose { min-height: 0; padding: 0; border: none; border-radius: 8px; background: transparent; font-size: 16px; }"));
 
     auto* title_bar = new DialogTitleBar(this);
     auto* header = new QHBoxLayout(title_bar);

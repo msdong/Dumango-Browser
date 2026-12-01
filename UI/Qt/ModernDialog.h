@@ -52,7 +52,12 @@ public:
     void add_busy_indicator();
     QPushButton* add_button(QString const&, ButtonRole);
 
+protected:
+    virtual void paintEvent(QPaintEvent*) override;
+
 private:
+    // A dialog that draws its own title bar has rounded corners, which it paints itself.
+    bool m_rounded { false };
     QVBoxLayout* m_content { nullptr };
     QVBoxLayout* m_outer { nullptr };
     QVBoxLayout* m_body { nullptr };

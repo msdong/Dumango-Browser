@@ -5,6 +5,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Dialogs
+- The browser's own dialogs that draw their own title bar, such as the update dialog, have rounded corners (14 px) and
+  a fine border, painted with antialiasing.
+
 ### Banking window and private windows hardened
 - The banking window keeps no cookies of a site embedded in another page at all, not even partitioned ones: a bank's
   own pages need none, and a third party gets nothing there to recognize the user by.
