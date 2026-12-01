@@ -323,15 +323,28 @@
                 box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18), 0 0 0 4px rgba(255, 255, 255, 0.45);
             }
 
-            /* NB: Statistics, call and weather are small, quiet widgets of one size side by side at the bottom left, one
-                   above the other where the window is too narrow for them: translucent, with a small title and an icon in
-                   the colour of the text, the numbers large and the rest low in contrast. */
+            /* NB: Statistics, call and weather are small, quiet widgets of one size at the bottom: statistics on the left,
+                   the call in the middle and the weather on the right, one above the other where the window is too narrow
+                   for them. Translucent, with a small title and an icon in the colour of the text, the numbers large and
+                   the rest low in contrast. */
             footer {
                 display: grid;
-                grid-template-columns: repeat(3, minmax(0, 300px));
-                justify-content: start;
+                grid-template-columns: repeat(3, minmax(0, 1fr));
                 align-items: stretch;
                 gap: 12px;
+            }
+
+            footer > .card {
+                width: 100%;
+                max-width: 300px;
+            }
+
+            footer > #call {
+                justify-self: center;
+            }
+
+            footer > #weather {
+                justify-self: end;
             }
 
             .card {
@@ -362,6 +375,13 @@
             @media (max-width: 1000px) {
                 footer {
                     grid-template-columns: minmax(0, 360px);
+                }
+
+                footer > .card,
+                footer > #call,
+                footer > #weather {
+                    max-width: none;
+                    justify-self: stretch;
                 }
             }
 

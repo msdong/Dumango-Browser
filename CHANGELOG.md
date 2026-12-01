@@ -5,6 +5,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### New tab
+- The three widgets at the bottom spread over the width again: Statistiken on the left, Anruf in the middle, Wetter
+  on the right.
+
 ### WebAuthn
 - `PublicKeyCredential.getClientCapabilities()` (WebAuthn Level 3) tells a site what the browser's passkeys can do:
   passkeys the browser keeps and the user unlocks, the FIDO AppID extension and conditional mediation.
