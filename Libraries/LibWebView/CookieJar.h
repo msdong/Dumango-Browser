@@ -63,7 +63,9 @@ public:
         No,
         Yes,
     };
-    static ErrorOr<NonnullOwnPtr<CookieJar>> create(Database::Database&, KeepSessionCookies = KeepSessionCookies::Yes);
+    // With a key, the values of the cookies are sealed with it on the disk (AES-256-GCM); values written before are
+    // sealed once they are read.
+    static ErrorOr<NonnullOwnPtr<CookieJar>> create(Database::Database&, KeepSessionCookies = KeepSessionCookies::Yes, Optional<ByteBuffer> value_key = {});
     static NonnullOwnPtr<CookieJar> create(IsPrivate = IsPrivate::No);
 
     ~CookieJar();
@@ -181,11 +183,15 @@ private:
     struct WEBVIEW_API PersistedStorage {
         void insert_cookie(HTTP::Cookie::Cookie const& cookie);
         TransientStorage::Cookies select_all_cookies();
+        String sealed_value(String const&) const;
+        Optional<String> opened_value(String const&, bool& was_plain) const;
 
         NonnullRefPtr<Database::Database> database;
         Statements statements;
         RefPtr<Core::Timer> synchronization_timer {};
         KeepSessionCookies keep_session_cookies { KeepSessionCookies::Yes };
+        Optional<ByteBuffer> value_key {};
+        Vector<HTTP::Cookie::Cookie> cookies_to_seal {};
     };
 
     CookieJar(Optional<PersistedStorage>, IsPrivate);

@@ -101,6 +101,7 @@ Die Funktionen sind nach Bereichen gruppiert, jeder Bereich hat seine eigene dez
 >
 > - **Fehler melden auf Codeberg**: Das Feedback-Menü öffnet ein vorausgefülltes Issue in diesem Repository.
 > - **Eigene Update-Prüfung**: Neue Versionen werden über die Release-Liste dieses Repositorys gefunden. Die Liste ist signiert, läuft ab und kann nicht auf einen älteren Stand zurückgesetzt werden; Pakete kommen mit Prüfsumme und Signatur, RPM-Pakete zusätzlich mit eingebauter GPG-Signatur, die rpm und dnf selbst prüfen.
+> - **Cookies verschlüsselt**: Die Werte der Cookies, mit denen du bei Websites angemeldet bleibst, liegen mit AES-256-GCM versiegelt im Profil; der Schlüssel liegt im Schlüsselbund des Systems.
 > - **Bankseiten erkennen** (138 Banken, Zahlungsdienste, Krypto-Börsen und ELSTER, dazu Muster für regionale Sparkassen und Volksbanken): Tippst du die Adresse einer Bank oder von PayPal in einem normalen Fenster ein, fragt ein Dialog, ob sie im Banking-Fenster öffnen soll („Im Banking-Fenster öffnen“, „Hier fortfahren“, „Nicht mehr fragen für diese Seite“); das Adressfeld solcher Seiten ist dezent rot. Erkannt wird nur über die mitgelieferte Liste und deine eigenen Banken, ohne Netzabfrage.
 > - **Favoriten wie bei Brave**: bis zu 12 Kacheln in zwei Reihen zu sechs, per Maus umsortieren, mit dem Stift bearbeiten, Namen ohne „www.“; Umschalter „Favoriten“ / „Häufig besucht“ (aus dem lokalen Verlauf).
 > - Der Dialog „Suche nach Updates“ zeigt beim Suchen einen sanft drehenden Ring (bei reduzierter Bewegung ruhende Punkte).

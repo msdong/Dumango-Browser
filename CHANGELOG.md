@@ -5,6 +5,13 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Cookies sealed on the disk
+- The values of cookies, which keep the user signed in to websites, are sealed in the profile's database with
+  AES-256-GCM. The key is the profile's own, kept in the system keystore (a 0600 file without one) and never behind the
+  master password, so that sites stay signed in from the start. Values written by earlier versions are sealed the first
+  time they are read; nothing is lost. A value whose key is missing stays untouched in the database and comes back with
+  the key. Private windows and the banking window keep cookies in memory only, as before.
+
 ### Banking sites
 - The shipped list knows more banks and payment services (among them Stripe Checkout, Google Pay, giropay, Sofort,
   paysafecard, Wero, LBBW/BW-Bank, Naspa, Union Investment, DWS) and, new, patterns of registrable domains such as

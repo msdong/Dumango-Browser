@@ -8,10 +8,12 @@
  */
 
 #include <AK/Array.h>
+#include <AK/Base64.h>
 #include <AK/IPv4Address.h>
 #include <AK/StringBuilder.h>
 #include <AK/Time.h>
 #include <AK/Vector.h>
+#include <LibCrypto/Cipher/AESGCM.h>
 #include <LibDatabase/Database.h>
 #include <LibHTTP/Cookie/ParsedCookie.h>
 #include <LibURL/Parser.h>
@@ -143,7 +145,7 @@ ErrorOr<Database::MigrationOutcome> CookieJar::migrate_schema(Database::Database
     return database.migrate("Cookies"sv, migrations, mode);
 }
 
-ErrorOr<NonnullOwnPtr<CookieJar>> CookieJar::create(Database::Database& database, KeepSessionCookies keep_session_cookies)
+ErrorOr<NonnullOwnPtr<CookieJar>> CookieJar::create(Database::Database& database, KeepSessionCookies keep_session_cookies, Optional<ByteBuffer> value_key)
 {
     Statements statements {};
 
@@ -152,7 +154,7 @@ ErrorOr<NonnullOwnPtr<CookieJar>> CookieJar::create(Database::Database& database
     statements.select_all_cookies = TRY(database.prepare_statement("SELECT name, value, same_site, creation_time, last_access_time, expiry_time, domain, path, secure, http_only, host_only, persistent, partition_key FROM Cookies;"sv));
     statements.delete_session_cookies = TRY(database.prepare_statement("DELETE FROM Cookies WHERE persistent = 0;"sv));
 
-    return adopt_own(*new CookieJar { PersistedStorage { database, statements, {}, keep_session_cookies }, IsPrivate::No });
+    return adopt_own(*new CookieJar { PersistedStorage { database, statements, {}, keep_session_cookies, move(value_key), {} }, IsPrivate::No });
 }
 
 NonnullOwnPtr<CookieJar> CookieJar::create(IsPrivate is_private)
@@ -175,6 +177,10 @@ CookieJar::CookieJar(Optional<PersistedStorage> persisted_storage, IsPrivate is_
     // FIXME: Make cookie retrieval lazy so we don't need to retrieve all cookies up front.
     auto cookies = m_persisted_storage->select_all_cookies();
     m_transient_storage.set_cookies(move(cookies));
+    // Values an earlier version wrote in plain text are sealed now, once.
+    for (auto const& cookie : m_persisted_storage->cookies_to_seal)
+        m_persisted_storage->insert_cookie(cookie);
+    m_persisted_storage->cookies_to_seal.clear();
 
     m_persisted_storage->synchronization_timer = Core::Timer::create_repeating(
         DATABASE_SYNCHRONIZATION_TIMER,
@@ -967,7 +973,7 @@ void CookieJar::PersistedStorage::insert_cookie(HTTP::Cookie::Cookie const& cook
         statements.insert_cookie,
         {},
         cookie.name,
-        cookie.value,
+        sealed_value(cookie.value),
         to_underlying(cookie.same_site),
         cookie.creation_time,
         cookie.last_access_time,
@@ -1019,6 +1025,15 @@ CookieJar::TransientStorage::Cookies CookieJar::PersistedStorage::select_all_coo
         statements.select_all_cookies,
         [&](auto statement_id) -> ErrorOr<void> {
             auto cookie = parse_cookie(database, statement_id);
+            // NB: A value sealed with a key this run does not have stays in the database, untouched, and comes back
+            //     once the key does; the cookie is missing until then.
+            auto was_plain = false;
+            auto value = opened_value(cookie.value, was_plain);
+            if (!value.has_value())
+                return {};
+            cookie.value = value.release_value();
+            if (was_plain && value_key.has_value())
+                cookies_to_seal.append(cookie);
 
             auto key = storage_key_for_cookie(cookie);
             cookies.set(move(key), move(cookie));
@@ -1026,6 +1041,41 @@ CookieJar::TransientStorage::Cookies CookieJar::PersistedStorage::select_all_coo
         });
 
     return cookies;
+}
+
+// A sealed value is the prefix, then the nonce, ciphertext and tag of AES-256-GCM in base64url. A cookie value never
+// starts with the prefix by itself, as it holds a control character, which cookie values may not.
+static constexpr auto sealed_value_prefix = "\x01" "dv1:"sv;
+
+String CookieJar::PersistedStorage::sealed_value(String const& value) const
+{
+    if (!value_key.has_value())
+        return value;
+    auto sealed = Crypto::Cipher::aes_256_gcm_seal(*value_key, value.bytes());
+    if (sealed.is_error())
+        return value;
+    return MUST(String::formatted("{}{}", sealed_value_prefix, MUST(encode_base64url(sealed.value(), AK::OmitPadding::Yes))));
+}
+
+Optional<String> CookieJar::PersistedStorage::opened_value(String const& stored, bool& was_plain) const
+{
+    if (!stored.starts_with_bytes(sealed_value_prefix)) {
+        was_plain = true;
+        return stored;
+    }
+    was_plain = false;
+    if (!value_key.has_value())
+        return {};
+    auto sealed = decode_base64url(stored.bytes_as_string_view().substring_view(sealed_value_prefix.length()));
+    if (sealed.is_error())
+        return {};
+    auto plain = Crypto::Cipher::aes_256_gcm_open(*value_key, sealed.value());
+    if (plain.is_error())
+        return {};
+    auto value = String::from_utf8(StringView { plain.value().bytes() });
+    if (value.is_error())
+        return {};
+    return value.release_value();
 }
 
 }

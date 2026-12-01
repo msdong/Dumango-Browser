@@ -54,6 +54,7 @@
 #include <LibWebCommon/WebDriver/TimeoutsConfiguration.h>
 #include <LibWebView/AddressStore.h>
 #include <LibWebView/Application.h>
+#include <LibWebView/ProfileKey.h>
 #include <LibWebView/SystemAuthentication.h>
 #include <LibWebView/CertificateTransparency.h>
 #include <LibWebView/BlobURLStore.h>
@@ -2210,7 +2211,18 @@ ErrorOr<void> Application::launch_services()
         // an expiry date as well, and it restores no session.
         auto keeps_session = settings().restore_previous_session() && !is_banking_profile();
         if (cookies_outcome == Database::MigrationOutcome::Success && !is_banking_profile()) {
-            m_default_session->cookie_jar = TRY(CookieJar::create(database, keeps_session ? CookieJar::KeepSessionCookies::Yes : CookieJar::KeepSessionCookies::No));
+            // NB: The values of cookies, which sign the user in to websites, are sealed on the disk with a key of their own,
+            //     kept in the system keystore or in a file only the user can read, and never behind the master password, so
+            //     that the sites stay signed in from the start. Without a key, they stay as they are.
+            Optional<ByteBuffer> cookie_key;
+            auto no_master_password = MasterPassword::load({});
+            if (auto key = ProfileKey::open(profile().paths().data, "Cookies"sv, "Dumango Browser: Schlüssel der Cookies"sv,
+                    m_uses_system_keystore ? ProfileKey::UseSystemKeystore::Yes : ProfileKey::UseSystemKeystore::No, no_master_password);
+                !key.is_error() && !key.value().is_locked())
+                cookie_key = MUST(ByteBuffer::copy(key.value().key()));
+            else if (key.is_error())
+                warnln("Cookies are stored without sealing their values: {}", key.error());
+            m_default_session->cookie_jar = TRY(CookieJar::create(database, keeps_session ? CookieJar::KeepSessionCookies::Yes : CookieJar::KeepSessionCookies::No, move(cookie_key)));
         } else {
             // NB: An earlier version kept the banking window's cookies in its own profile's database. They go now; the
             //     database is the banking profile's alone, so no other profile's cookies are touched.
