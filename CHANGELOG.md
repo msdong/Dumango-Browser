@@ -5,6 +5,13 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### IndexedDB across tabs
+- Read/write transactions of two tabs on the same IndexedDB database now wait for each other, as the standard's
+  transaction scheduling requires. Before, they only waited within one tab, so two tabs of a web app could change the
+  same data at the same moment. Web apps such as Gmail coordinate their tabs this way; with Gmail open in several tabs,
+  a deleted message could stay "pending", the page asked "Diese Seite verlassen?", and the message came back after a
+  reload.
+
 ### Web compatibility and tab processes
 - `screen` is an EventTarget, as the Window Management standard and other browsers have it, so a page can listen for
   its `change` event. Gmail checks this and logged a warning about its environment in every tab without it.

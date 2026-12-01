@@ -149,6 +149,7 @@ The features are grouped by area, each area with its own subtle color.
 > - 4K videos keep at most 128 MB of frames decoded ahead instead of up to 400 MB.
 > - The new tab page is lighter: the clock updates once a minute and only while seen, the weather is fetched once for all tabs.
 > - Crash when leaving full screen on pages with content from other websites fixed.
+> - IndexedDB transactions of several tabs of one web app run one after another as the standard requires; Gmail in several tabs no longer loses deleted messages.
 > - "Leave this page?" only appears after real interaction with the page: Ctrl, Shift or Alt on their own and browser shortcuts such as F5 or Ctrl+R do not count.
 > - The Orca 51 screen reader (Fedora 45) is fully supported: structural navigation and reading work again, including link texts in paragraphs.
 > - The ad blocker no longer hides responsive images (`<picture>`) by mistake.

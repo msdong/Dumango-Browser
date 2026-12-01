@@ -957,7 +957,7 @@ pub(crate) fn abort_a_transaction(vm: &Vm, transaction: Ref<IDBTransaction>, err
             // AD-HOC: Now that all abort tasks are queued, notify pending transaction waits.
             //         This is done after step 7 so that the abort cleanup tasks above are queued
             //         before any waiting transactions (e.g. upgrade completion callbacks) proceed.
-            transaction.connection_object().check_pending_transaction_waits(vm);
+            transaction.connection_object().check_pending_transaction_waits_of_database(vm);
         }),
     );
 }
@@ -1207,7 +1207,7 @@ pub(crate) fn commit_a_transaction(vm: &Vm, transaction: Ref<IDBTransaction>) {
                     // AD-HOC: Notify pending transaction waits after the complete event fires, so that
                     //         upgrade completion callbacks are queued after any tasks JS creates during
                     //         the complete event handler.
-                    transaction.connection_object().check_pending_transaction_waits(vm);
+                    transaction.connection_object().check_pending_transaction_waits_of_database(vm);
                 }),
             );
         }),

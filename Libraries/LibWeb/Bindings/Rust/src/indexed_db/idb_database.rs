@@ -472,6 +472,15 @@ impl IDBDatabase {
             });
     }
 
+    /// Checks the transaction waits of every connection to the database of this one, as a transaction of one connection
+    /// may hold up those of another.
+    pub(crate) fn check_pending_transaction_waits_of_database(&self, vm: &Vm) {
+        for connection in self.associated_database().associated_connections(vm).values().iter() {
+            connection.check_pending_transaction_waits(vm);
+        }
+        self.check_pending_transaction_waits(vm);
+    }
+
     pub(crate) fn check_pending_transaction_waits(&self, vm: &Vm) {
         let mut i = 0;
         loop {
@@ -503,12 +512,28 @@ impl IDBDatabase {
 
         let blocking = MarkedVec::new(vm);
         let transaction_scope = transaction.scope(vm);
+        // NB: The transactions of every connection to the database count, as two connections of one database, such as
+        //     those of two tabs of a web app, must not change the same object store at the same time. The transactions
+        //     of the other connections were all created before tx, which is being created now.
+        let candidates = MarkedVec::new(vm);
+        for connection in this.associated_database().associated_connections(vm).values().iter() {
+            if *connection == this {
+                continue;
+            }
+            candidates.extend_from_slice(&connection.transactions(vm).values());
+        }
         for other in this.transactions(vm).values().iter() {
+            if *other == transaction {
+                break;
+            }
+            candidates.push(*other);
+        }
+        for other in candidates.values().iter() {
             let other = *other;
 
             // - Were created before tx; and
             if other == transaction {
-                break;
+                continue;
             }
 
             // NB: According to the above conditions, we only block on transactions if one is read/write.
