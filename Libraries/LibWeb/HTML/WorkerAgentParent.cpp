@@ -31,6 +31,8 @@
 #include <LibWeb/HTML/WorkerGlobalScope.h>
 #include <LibWeb/HighResolutionTime/TimeOrigin.h>
 #include <LibWeb/Page/Page.h>
+#include <LibWeb/Platform/EventLoopPlugin.h>
+#include <LibWeb/Platform/Timer.h>
 #include <LibWeb/ServiceWorker/EventNames.h>
 #include <LibJS/Runtime/NativeFunction.h>
 
@@ -311,6 +313,23 @@ void WorkerAgentParent::did_worker_agent_die(WorkerAgentOwnerToken owner_token)
 
 void WorkerAgentParent::terminate()
 {
+    // NB: What the worker still had to answer is answered now: a fetch goes to the network, and an event fails, so that
+    //     nothing waits for a worker that is gone, as when a new worker of the site takes over from this one.
+    if (!m_pending_service_worker_events.is_empty() || !m_pending_service_worker_fetches.is_empty()) {
+        struct Unanswered {
+            GC_HOLDS_NO_CELL_EDGES;
+            HashMap<u64, Function<void(bool)>> events;
+            HashMap<u64, Function<void(ServiceWorker::ServiceWorkerFetchOutcome)>> fetches;
+        };
+        Unanswered unanswered { exchange(m_pending_service_worker_events, {}), exchange(m_pending_service_worker_fetches, {}) };
+        Platform::EventLoopPlugin::the().deferred_invoke(GC::create_function(GC::Heap::the(), GC::captures(move(unanswered)), [](auto& unanswered) {
+            for (auto& entry : unanswered.events)
+                entry.value(false);
+            for (auto& entry : unanswered.fetches)
+                entry.value({});
+        }));
+    }
+
     if (auto dedicated_worker_thread_link = m_dedicated_worker_thread_link) {
         forget_agent();
         dedicated_worker_thread_link->terminate();
@@ -323,6 +342,47 @@ void WorkerAgentParent::terminate()
     auto agent_id = m_agent_id;
     forget_agent();
     Bindings::principal_host_defined_page(m_outside_settings->realm()).client().close_worker_agent(agent_id, m_owner_token);
+}
+
+// NB: Nothing else holds on to an agent whose client went away, so these do while their grace period runs.
+static Vector<GC::Root<WorkerAgentParent>>& agents_in_grace_period()
+{
+    static Vector<GC::Root<WorkerAgentParent>> agents;
+    return agents;
+}
+
+void WorkerAgentParent::terminate_agents_in_grace_period_of(URL::Origin const& origin)
+{
+    Vector<GC::Root<WorkerAgentParent>> ending;
+    agents_in_grace_period().remove_all_matching([&](auto& agent) {
+        if (!agent->m_outside_settings->origin().is_same_origin(origin))
+            return false;
+        ending.append(agent);
+        return true;
+    });
+    for (auto& agent : ending) {
+        if (auto timer = agent->m_grace_period_timer) {
+            timer->stop();
+            agent->m_grace_period_timer = nullptr;
+        }
+        agent->terminate();
+    }
+}
+
+void WorkerAgentParent::terminate_after_grace_period()
+{
+    // NB: Long enough for a worker to write what it fetched, as Cache Storage keeps changes after half a second.
+    static constexpr auto grace_period = AK::Duration::from_seconds(10);
+    if (!is_running() || m_grace_period_timer)
+        return;
+    m_outside_settings->remove_owned_worker_agent(*this);
+    agents_in_grace_period().append(GC::Root { *this });
+    m_grace_period_timer = Platform::Timer::create_single_shot(GC::Heap::the(), grace_period, GC::create_function(GC::Heap::the(), GC::captures(GC::Ref { *this }), [](auto& self) {
+        self->m_grace_period_timer = nullptr;
+        self->terminate();
+        agents_in_grace_period().remove_all_matching([&](auto& agent) { return agent.ptr() == self.ptr(); });
+    }));
+    m_grace_period_timer->start();
 }
 
 void WorkerAgentParent::forget_agent()
@@ -453,6 +513,7 @@ void WorkerAgentParent::visit_edges(Cell::Visitor& visitor)
     visitor.visit(m_message_port);
     visitor.visit(m_outside_port);
     visitor.visit(m_outside_settings);
+    visitor.visit(m_grace_period_timer);
     visitor.visit(m_worker_event_target);
 }
 

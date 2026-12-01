@@ -42,6 +42,12 @@ public:
     static WEB_API void did_write_rtc_transform_encoded_audio_frame(WorkerAgentOwnerToken, u64 transform_id, ByteBuffer payload, u32 ssrc, u8 payload_type, u32 rtp_timestamp, u16 sequence_number);
 
     void terminate();
+    // A service worker whose client goes away may still be at work for it, such as writing a response it fetched to its
+    // cache. It ends after a while instead of at once.
+    void terminate_after_grace_period();
+    // Ends the agents of the origin whose grace period runs, as the data of their site was deleted.
+    static void terminate_agents_in_grace_period_of(URL::Origin const&);
+    AgentType agent_type() const { return m_agent_type; }
 
     // A service worker's lifecycle events, and what happens when it fails to start or dies.
     void dispatch_service_worker_event(Utf16FlyString type, Function<void(bool succeeded)> on_done, Optional<ServiceWorker::ServiceWorkerEventData> event_data = {});
@@ -97,6 +103,7 @@ private:
     Optional<ServiceWorker::ServiceWorkerNotificationRequest> m_last_notification_for_testing;
     HashMap<u64, Function<void(ServiceWorker::ServiceWorkerFetchOutcome)>> m_pending_service_worker_fetches;
     u64 m_next_service_worker_event_id { 1 };
+    GC::Ptr<Platform::Timer> m_grace_period_timer;
 };
 
 }

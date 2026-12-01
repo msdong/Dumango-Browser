@@ -154,6 +154,36 @@ void CacheStorage::ensure_loaded()
     m_area_id = stored->area_id;
     register_cache_storage(*m_area_id, *this);
     load_stored(stored->names, stored->values);
+    remove_unlisted_entries(stored->names);
+}
+
+// NB: An entry that no cache lists is one a page or worker wrote while another wrote the cache's list. Nothing reads it
+//     anymore, so it goes, as it would take up space in the profile for good.
+void CacheStorage::remove_unlisted_entries(Vector<Utf16String> const& names)
+{
+    auto* client = cache_storage_client_for_this_thread();
+    if (!client || !m_area_id.has_value())
+        return;
+    for (auto const& name : names) {
+        auto stored = parse_stored_name(name);
+        if (stored.kind != StoredName::Kind::Entry)
+            continue;
+        auto ids = m_stored_manifests.get(stored.cache_name);
+        if (ids.has_value() && ids->contains_slow(*stored.entry_id))
+            continue;
+        client->remove_cache(*m_area_id, name);
+        m_stored_entries.remove(*stored.entry_id);
+    }
+}
+
+u64 CacheStorage::usage_in_bytes() const
+{
+    u64 usage = 0;
+    for (auto const& [name, list] : m_relevant_name_to_cache_map) {
+        for (auto const& item : list->elements())
+            usage += item->body_bytes.has_value() ? item->body_bytes->size() : item->response->body_length().value_or(0);
+    }
+    return usage;
 }
 
 void CacheStorage::store(Utf16String const& cache_name, RequestResponseList const&)

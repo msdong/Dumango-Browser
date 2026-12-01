@@ -169,6 +169,15 @@ ErrorOr<Optional<URL::URL>> Response::location_url(Optional<StringView> request_
 }
 
 // https://fetch.spec.whatwg.org/#concept-response-clone
+bool Response::is_from_cache_storage() const
+{
+    if (m_from_cache_storage)
+        return true;
+    if (auto const* filtered = as_if<FilteredResponse>(*this))
+        return filtered->internal_response()->is_from_cache_storage();
+    return false;
+}
+
 NonnullRefPtr<Response> Response::clone() const
 {
     // To clone a response response, run these steps:
@@ -203,6 +212,8 @@ NonnullRefPtr<Response> Response::clone() const
     new_response->set_navigation_timing_allow_values_list(m_navigation_timing_allow_values_list);
     new_response->set_body_info(m_body_info);
     new_response->set_redirect_taint(m_redirect_taint);
+    if (m_from_cache_storage)
+        new_response->mark_as_from_cache_storage();
     if (m_network_transport.has_value())
         new_response->set_network_transport(*m_network_transport);
     // FIXME: service worker timing info

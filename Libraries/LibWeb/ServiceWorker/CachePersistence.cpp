@@ -229,6 +229,7 @@ static ErrorOr<GC::Ptr<RequestResponse>> read_item(JS::Realm& realm, FixedMemory
         internal->set_header_list(response_headers);
         internal->set_body(Fetch::Infrastructure::byte_sequence_as_response_body(body));
 
+        internal->mark_as_from_cache_storage();
         NonnullRefPtr<Fetch::Infrastructure::Response> record = internal;
         if (type == Type::Basic)
             record = Fetch::Infrastructure::BasicFilteredResponse::create(internal);

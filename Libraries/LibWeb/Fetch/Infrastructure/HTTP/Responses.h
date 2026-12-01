@@ -150,6 +150,11 @@ public:
     // rest.
     virtual Vector<Core::ImmutableBytes> release_body_for_transfer() const;
 
+    // A response that a service worker's Cache Storage holds, as its copies are too. The browser tells by it when a
+    // worker answers with a stored response that the server asked never to be reused.
+    [[nodiscard]] bool is_from_cache_storage() const;
+    void mark_as_from_cache_storage() const { m_from_cache_storage = true; }
+
 protected:
     explicit Response(NonnullRefPtr<HTTP::HeaderList>);
 
@@ -157,6 +162,9 @@ private:
     // https://fetch.spec.whatwg.org/#concept-response-type
     // A response has an associated type which is "basic", "cors", "default", "error", "opaque", or "opaqueredirect". Unless stated otherwise, it is "default".
     Type m_type { Type::Default };
+
+    // NB: Mutable, as Cache Storage marks the records it keeps, which are shared and read-only otherwise.
+    mutable bool m_from_cache_storage { false };
 
     // https://fetch.spec.whatwg.org/#concept-response-aborted
     // A response can have an associated aborted flag, which is initially unset.

@@ -89,15 +89,17 @@
 #include <LibWeb/Page/RenderingStats.h>
 #include <LibWeb/Painting/BoxViews.h>
 #include <LibWeb/Painting/PaintingRustBridge.h>
+#include <LibWeb/Platform/EventLoopPlugin.h>
 #include <LibWeb/RequestIdleCallback/IdleDeadline.h>
 #include <LibWeb/Selection/Selection.h>
+#include <LibWeb/ServiceWorker/Job.h>
+#include <LibWeb/ServiceWorker/Registration.h>
 #include <LibWeb/Speech/SpeechSynthesis.h>
+#include <LibWeb/StorageAPI/StorageKey.h>
 #include <LibWeb/ViewTransition/ViewTransition.h>
 #include <LibWeb/WebIDL/AbstractOperations.h>
 #include <LibWeb/WebIDL/ExceptionOrUtils.h>
 #include <LibWeb/WebIDL/Promise.h>
-#include <LibWeb/ServiceWorker/Registration.h>
-#include <LibWeb/StorageAPI/StorageKey.h>
 #include <LibWebCommon/Infra/CharacterTypes.h>
 
 namespace Web::Bindings {
@@ -1099,8 +1101,17 @@ void Window::set_associated_document(DOM::Document& document)
         if (settings_object.creation_url.scheme().is_one_of("http"sv, "https"sv) && HTML::is_secure_context(settings_object)) {
             if (auto storage_key = StorageAPI::obtain_a_storage_key(settings_object); storage_key.has_value()) {
                 ServiceWorker::Registration::load_persisted(settings_object, *storage_key);
-                if (auto registration = ServiceWorker::Registration::match(*storage_key, settings_object.creation_url); registration.has_value())
+                if (auto registration = ServiceWorker::Registration::match(*storage_key, settings_object.creation_url); registration.has_value()) {
                     settings_object.active_service_worker = registration->active_worker();
+                    // https://w3c.github.io/ServiceWorker/#handle-fetch (step 23): A navigation the worker controls
+                    // invokes Soft Update, so that a site's new worker comes without the page asking for it.
+                    if (settings_object.active_service_worker) {
+                        Platform::EventLoopPlugin::the().deferred_invoke(GC::create_function(GC::Heap::the(), GC::captures(GC::Ref { settings_object }, RefPtr<ServiceWorker::Registration> { &registration.value() }), [](auto& settings_object, auto& registration) {
+                            if (settings_object->responsible_document() && settings_object->responsible_document()->is_fully_active())
+                                ServiceWorker::soft_update(*registration, settings_object);
+                        }));
+                    }
+                }
             }
         }
     }

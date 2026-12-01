@@ -5,6 +5,31 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Service workers always fresh
+- A service worker that answers a page or a request from its cache with a response the server marked `no-store`
+  (and, for pages, `no-cache` or a reload by the user) no longer shows content that is out of date, such as a web mail
+  inbox with messages that were deleted: the browser asks the network, and uses the worker's answer only while the
+  network cannot be reached, so offline apps keep working.
+- The worker that serves a reload is no longer stopped the moment its page goes: it gets 10 seconds to finish, so the
+  responses it writes to its cache are kept. Before, a site's cache could stay at an old state for good.
+- New worker scripts come by themselves: a page the worker controls checks for an update as it loads (at most every
+  10 seconds), as the standard asks; before, a site's worker stayed at its first version until it was removed.
+- A request that a worker was still answering when a new worker took over goes to the network instead of waiting
+  forever.
+- The fetch event's request carries the cache mode of the page's request, so a reload revalidates through the worker.
+- Cache Storage has a quota of 1 GB per site (QuotaExceededError beyond), and cache entries that no cache lists
+  anymore, which pages and workers writing at the same moment could leave, are removed from the profile.
+
+### Deleting site data takes effect at once
+- Deleting a site's data, or the data of all sites under "Browserdaten löschen", stops the site's running service
+  workers and forgets their registrations and caches in open tabs at once; before, the worker kept answering from the
+  deleted cache until the browser was restarted.
+
+### "Diese Seite verlassen?" only after real interaction
+- A modifier key on its own (Ctrl, Shift, Alt, AltGr, Meta) and the browser's shortcuts (F5, F6, F11, F12, Ctrl+R,
+  Ctrl+L, Ctrl+T, Ctrl+W, Ctrl+N, Alt+Left/Right) no longer count as interaction with the page, so pressing Ctrl+R
+  does not let a site ask whether to leave it.
+
 ### Update check
 - "Nach Updates suchen" shows at once that it is looking, with a moving bar, and the result takes its place. It gives
   up after 10 seconds instead of 30 and says that the update server did not answer. The list it asks for is a signed

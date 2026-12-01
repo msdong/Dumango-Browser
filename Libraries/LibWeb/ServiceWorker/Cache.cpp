@@ -28,6 +28,7 @@
 #include <LibWeb/ServiceWorker/ServiceWorkerGlobalScope.h>
 #include <LibWeb/Streams/ReadableStream.h>
 #include <LibWeb/Streams/ReadableStreamDefaultReader.h>
+#include <LibWeb/WebIDL/QuotaExceededError.h>
 
 namespace Web::ServiceWorker {
 
@@ -943,10 +944,14 @@ WebIDL::ExceptionOr<bool> Cache::batch_cache_operations(JS::Realm& realm, GC::Re
                 remove_items_from_cache(request_responses);
 
                 // 8. Append operation’s request/operation’s response to cache.
+                operation->response->record()->mark_as_from_cache_storage();
                 cache->elements().append(GC::Heap::the().allocate<RequestResponse>(operation->request, *operation->response));
 
-                // FIXME: 9. If the cache write operation in the previous two steps failed due to exceeding the granted quota
-                //           limit, throw a QuotaExceededError.
+                // 9. If the cache write operation in the previous two steps failed due to exceeding the granted quota
+                //    limit, throw a QuotaExceededError.
+                // NB: A site may keep up to a gigabyte in its caches, so that one site cannot fill the disk.
+                if (m_cache_storage && m_cache_storage->usage_in_bytes() > CacheStorage::quota_in_bytes)
+                    return WebIDL::QuotaExceededError::create("The caches of this site are full"_utf16);
 
                 // 10. Append operation’s request/operation’s response to addedItems.
                 added_items->elements().append(GC::Heap::the().allocate<RequestResponse>(operation->request, *operation->response));

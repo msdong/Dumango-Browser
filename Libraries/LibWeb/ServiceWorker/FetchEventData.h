@@ -30,6 +30,7 @@ struct ServiceWorkerFetchRequest {
     Fetch::Infrastructure::Request::CredentialsMode credentials_mode { Fetch::Infrastructure::Request::CredentialsMode::SameOrigin };
     Fetch::Infrastructure::Request::RedirectMode redirect_mode { Fetch::Infrastructure::Request::RedirectMode::Follow };
     Optional<Fetch::Infrastructure::Request::Destination> destination;
+    HTTP::CacheMode cache_mode { HTTP::CacheMode::Default };
     Utf16String client_id;
     Utf16String resulting_client_id;
 };
@@ -42,6 +43,8 @@ struct ServiceWorkerFetchResponse {
     Vector<HTTP::Header> headers;
     ByteBuffer body;
     Vector<URL::URL> url_list;
+    // Whether the worker answered with a response its Cache Storage holds.
+    bool from_cache_storage { false };
 };
 
 // No response means that the worker did not call respondWith(), and the request goes to the network.

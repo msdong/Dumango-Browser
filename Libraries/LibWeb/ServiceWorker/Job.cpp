@@ -736,6 +736,73 @@ static void terminate_service_worker(ServiceWorkerRecord& worker)
         agent->terminate();
 }
 
+void soft_update(Registration& registration, HTML::EnvironmentSettingsObject& client)
+{
+    // NB: A page that reloads again and again checks once in ten seconds at most; the check revalidates the script, which
+    //     costs the site little more than a 304.
+    static constexpr auto minimum_interval = AK::Duration::from_seconds(10);
+    auto now = MonotonicTime::now();
+    if (registration.m_last_soft_update_time.has_value() && now - *registration.m_last_soft_update_time < minimum_interval)
+        return;
+
+    // 1. Let newestWorker be the result of running Get Newest Worker algorithm passing registration as its argument.
+    // 2. If newestWorker is null, abort these steps.
+    auto* newest_worker = registration.newest_worker();
+    if (!newest_worker || registration.installing_worker())
+        return;
+    registration.m_last_soft_update_time = now;
+
+    // 3. Let job be the result of running Create Job with update, registration's storage key, registration's scope url,
+    //    newestWorker's script url, null, and null.
+    // NB: The job runs for the page that loads, which the jobs of this browser need, with a promise nobody waits for.
+    auto& realm = client.realm();
+    HTML::TemporaryExecutionContext const context(realm, HTML::TemporaryExecutionContext::CallbacksEnabled::Yes);
+    auto promise = WebIDL::create_promise(realm);
+    WebIDL::mark_promise_as_handled(*promise);
+    auto job = Job::create(Job::Type::Update, registration.storage_key(), registration.scope_url(), newest_worker->script_url, promise, client);
+
+    // 4. Set job's worker type to newestWorker's type.
+    job->worker_type = newest_worker->worker_type;
+
+    // 5. Invoke Schedule Job with job.
+    schedule_job(realm.vm(), job);
+}
+
+void forget_service_workers_for_deleted_site_data(HTML::EnvironmentSettingsObject& client)
+{
+    client.active_service_worker = nullptr;
+    auto storage_key = StorageAPI::obtain_a_storage_key(client);
+    if (!storage_key.has_value())
+        return;
+    for (auto* registration : Registration::for_storage_key(*storage_key)) {
+        for (auto* worker : { registration->installing_worker(), registration->waiting_worker(), registration->active_worker() }) {
+            if (worker)
+                terminate_service_worker(*worker);
+        }
+    }
+    Registration::forget_deleted(*storage_key);
+    HTML::WorkerAgentParent::terminate_agents_in_grace_period_of(client.origin());
+}
+
+bool release_active_worker_agent(HTML::WorkerAgentParent& agent, HTML::EnvironmentSettingsObject& client)
+{
+    auto storage_key = StorageAPI::obtain_a_storage_key(client);
+    if (!storage_key.has_value())
+        return false;
+    for (auto* registration : Registration::for_storage_key(*storage_key)) {
+        auto* worker = registration->active_worker();
+        if (!worker || worker->agent.ptr() != &agent)
+            continue;
+        // NB: A registration that is still being set up keeps its worker for the job that does so.
+        if (registration->installing_worker() || registration->waiting_worker())
+            return false;
+        worker->agent = nullptr;
+        worker->outside_port = nullptr;
+        return true;
+    }
+    return false;
+}
+
 // https://w3c.github.io/ServiceWorker/#run-service-worker-algorithm
 bool run_service_worker(ServiceWorkerRecord& worker, HTML::EnvironmentSettingsObject& client)
 {

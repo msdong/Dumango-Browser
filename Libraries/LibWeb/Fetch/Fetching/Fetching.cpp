@@ -1788,6 +1788,24 @@ GC::Ref<PendingResponse> scheme_fetch(JS::Realm& realm, Infrastructure::FetchPar
     return PendingResponse::create(fetch_params, Infrastructure::Response::network_error(move(message)));
 }
 
+// AD-HOC: A service worker may answer from its Cache Storage with a response the server asked never to be stored or
+//         reused, such as the start page of a web mail app with the messages of that moment in it. Other browsers
+//         show such a response as it is, and the site then shows what changed since. The browser asks the network
+//         instead, so that the user never sees content that is out of date, as after deleting a message and reloading.
+//         The worker's answer still serves while the network cannot be reached, so the site works offline as before.
+static bool service_worker_answer_needs_network(Infrastructure::Request const& request, Infrastructure::Response const& response)
+{
+    auto cache_control = response.header_list()->get("Cache-Control"sv);
+    if (cache_control.has_value() && HTTP::contains_cache_control_directive(*cache_control, "no-store"sv))
+        return true;
+    if (!request.is_navigation_request())
+        return false;
+    // NB: A document the server wants checked before every use, or one the user reloads, comes from the network too.
+    if (cache_control.has_value() && HTTP::contains_cache_control_directive(*cache_control, "no-cache"sv))
+        return true;
+    return first_is_one_of(request.cache_mode(), HTTP::CacheMode::NoCache, HTTP::CacheMode::Reload, HTTP::CacheMode::NoStore);
+}
+
 // https://w3c.github.io/ServiceWorker/#handle-fetch
 // The fetch event goes to the active service worker of the request's client, if it has one. Without a response from the
 // worker, the request goes to the network, as one whose service-workers mode is "none".
@@ -1851,6 +1869,7 @@ static GC::Ptr<PendingResponse> handle_fetch_with_service_worker(JS::Realm& real
     worker_request.credentials_mode = request.credentials_mode();
     worker_request.redirect_mode = request.redirect_mode();
     worker_request.destination = request.destination();
+    worker_request.cache_mode = request.cache_mode();
     worker_request.client_id = Utf16String::from_utf8(client->id.to_string());
 
     // https://w3c.github.io/ServiceWorker/#handle-fetch (step 19): If activeWorker is not running, run it.
@@ -1894,6 +1913,22 @@ static GC::Ptr<PendingResponse> handle_fetch_with_service_worker(JS::Realm& real
             || (request.redirect_mode() != Infrastructure::Request::RedirectMode::Manual && response->type() == Infrastructure::Response::Type::OpaqueRedirect)
             || (request.redirect_mode() != Infrastructure::Request::RedirectMode::Follow && response->url_list().size() > 1)) {
             pending_response->resolve(Infrastructure::Response::network_error("Invalid request/response state combination"_string));
+            return;
+        }
+
+        if (outcome->from_cache_storage && service_worker_answer_needs_network(request, *response)) {
+            fetch_params->request()->set_service_workers_mode(Infrastructure::Request::ServiceWorkersMode::None);
+            auto network_response = http_fetch(*realm, fetch_params, make_cors_preflight);
+            network_response->when_loaded(GC::create_function(realm->heap(), GC::captures(GC::Ref { *pending_response }, response), [](auto& pending_response, auto& stored_response, NonnullRefPtr<Infrastructure::Response> network_response) {
+                if (pending_response->is_resolved())
+                    return;
+                // NB: Without a network, the worker's answer serves.
+                if (network_response->is_network_error() && !network_response->is_aborted_network_error()) {
+                    pending_response->resolve(stored_response);
+                    return;
+                }
+                pending_response->resolve(move(network_response));
+            }));
             return;
         }
         pending_response->resolve(response);

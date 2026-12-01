@@ -216,6 +216,14 @@ void Registration::remove(StorageAPI::StorageKey const& key, URL::URL const& sco
     }
 }
 
+void Registration::forget_deleted(StorageAPI::StorageKey const& key)
+{
+    registration_map().remove_all_matching([&](auto const& registration_key, auto const&) {
+        return registration_key.key == key;
+    });
+    persisted_areas().remove(key.to_string());
+}
+
 // https://w3c.github.io/ServiceWorker/#get-newest-worker
 ServiceWorkerRecord* Registration::newest_worker() const
 {

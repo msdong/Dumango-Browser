@@ -1120,8 +1120,25 @@ bool EventTarget::dispatch_event(Event& event)
             return false;
 
         // keydown, provided the key is neither the Esc key nor a shortcut key reserved by the user agent.
-        if (event.type() == UIEvents::EventNames::keydown)
-            return static_cast<UIEvents::KeyboardEvent*>(&event)->key_code() != UIEvents::KeyCode::Key_Escape;
+        if (event.type() == UIEvents::EventNames::keydown) {
+            auto const& keyboard_event = static_cast<UIEvents::KeyboardEvent&>(event);
+            if (keyboard_event.key_code() == UIEvents::KeyCode::Key_Escape)
+                return false;
+            // AD-HOC: A modifier key on its own, such as the Ctrl of Ctrl+R, and the shortcuts of the browser, such as
+            //         reload, are no interaction with the page. Otherwise reloading would let the page ask whether to
+            //         leave it, which the browser allows only after the user did something on it.
+            auto key = keyboard_event.key().utf16_view();
+            if (key.is_one_of(u"Control"sv, u"Shift"sv, u"Alt"sv, u"AltGraph"sv, u"Meta"sv, u"OS"sv, u"Super"sv, u"Hyper"sv, u"Fn"sv, u"CapsLock"sv,
+                    u"NumLock"sv, u"ScrollLock"sv, u"F5"sv, u"F6"sv, u"F11"sv, u"F12"sv, u"BrowserBack"sv, u"BrowserForward"sv, u"BrowserRefresh"sv))
+                return false;
+            if (keyboard_event.ctrl_key() || keyboard_event.meta_key()) {
+                if (key.is_one_of(u"r"sv, u"R"sv, u"l"sv, u"L"sv, u"t"sv, u"T"sv, u"w"sv, u"W"sv, u"n"sv, u"N"sv, u"q"sv, u"Q"sv, u"Tab"sv, u"PageUp"sv, u"PageDown"sv))
+                    return false;
+            }
+            if (keyboard_event.alt_key() && key.is_one_of(u"ArrowLeft"sv, u"ArrowRight"sv, u"Home"sv))
+                return false;
+            return true;
+        }
 
         // mousedown.
         if (event.type() == UIEvents::EventNames::mousedown)

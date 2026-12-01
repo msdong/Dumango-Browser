@@ -84,5 +84,14 @@ void forget_job_queues_of_this_agent();
 // Starts the worker for a client of it, unless it runs already.
 struct ServiceWorkerRecord;
 bool run_service_worker(ServiceWorkerRecord&, HTML::EnvironmentSettingsObject& client);
+// Lets go of the agent that runs the active worker of a registration for a client that goes away, so that the next
+// client runs the worker anew. Returns whether the agent was such a one.
+bool release_active_worker_agent(HTML::WorkerAgentParent&, HTML::EnvironmentSettingsObject& client);
+// Stops the workers of the site of the client and forgets its registrations at once, as the user deleted the data of the
+// site: the client is no longer controlled, and no worker answers from a cache that is gone.
+WEB_API void forget_service_workers_for_deleted_site_data(HTML::EnvironmentSettingsObject& client);
+// https://w3c.github.io/ServiceWorker/#soft-update
+// Checks whether the site has a new script for the worker of the registration, as a page it controls loads.
+void soft_update(Registration&, HTML::EnvironmentSettingsObject& client);
 
 }

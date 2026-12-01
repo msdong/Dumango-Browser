@@ -517,6 +517,7 @@ void ConnectionFromClient::dispatch_service_worker_fetch(Web::ServiceWorker::Ser
     infrastructure_request->set_credentials_mode(request.credentials_mode);
     infrastructure_request->set_redirect_mode(request.redirect_mode);
     infrastructure_request->set_destination(request.destination);
+    infrastructure_request->set_cache_mode(request.cache_mode);
 
     // 2. Let e be the result of creating an event with FetchEvent, and fire it at the worker's global object.
     auto event = Web::ServiceWorker::FetchEvent::create_for_request(realm, infrastructure_request, move(request.client_id), move(request.resulting_client_id));
@@ -546,6 +547,7 @@ void ConnectionFromClient::dispatch_service_worker_fetch(Web::ServiceWorker::Ser
         result.status_message = view->status_message();
         result.headers = view->header_list()->headers();
         result.url_list = view->url_list();
+        result.from_cache_storage = view->record()->is_from_cache_storage();
         auto body = view->body();
         if (!body || result.is_network_error) {
             on_done.function(move(result));

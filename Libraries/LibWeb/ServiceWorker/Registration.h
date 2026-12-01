@@ -48,12 +48,19 @@ public:
 
     static void remove(StorageAPI::StorageKey const&, URL::URL const&);
 
+    // Forgets what this thread knows of the registrations of the storage key, once the browser deleted them with the
+    // other data of their site, so that they are read anew when a page of the site needs them.
+    static void forget_deleted(StorageAPI::StorageKey const&);
+
     StorageAPI::StorageKey const& storage_key() const { return m_storage_key; }
     URL::URL const& scope_url() const { return m_scope_url; }
     ServiceWorkerUpdateViaCache update_via_cache() const { return m_update_via_cache_mode; }
     void set_update_via_cache(ServiceWorkerUpdateViaCache update_via_cache_mode) { m_update_via_cache_mode = update_via_cache_mode; }
 
     void set_last_update_check_time(MonotonicTime time) { m_last_update_check_time = time; }
+    Optional<MonotonicTime> const& last_update_check_time() const { return m_last_update_check_time; }
+    // When this thread last started a soft update of the registration, so that reloads in a row check only once.
+    Optional<MonotonicTime> m_last_soft_update_time;
 
     ServiceWorkerRecord* newest_worker() const;
     ServiceWorkerRecord* installing_worker() const { return m_installing_worker.ptr(); }

@@ -26,7 +26,6 @@
 #include <LibWeb/HTML/PolicyContainers.h>
 #include <LibWeb/HTML/Scripting/Agent.h>
 #include <LibWeb/HTML/Scripting/Environments.h>
-#include <LibWeb/ServiceWorker/ServiceWorkerRecord.h>
 #include <LibWeb/HTML/Scripting/ExceptionReporter.h>
 #include <LibWeb/HTML/Scripting/WindowEnvironmentSettingsObject.h>
 #include <LibWeb/HTML/Window.h>
@@ -37,7 +36,9 @@
 #include <LibWeb/Infra/SerializedURL.h>
 #include <LibWeb/MixedContent/AbstractOperations.h>
 #include <LibWeb/Page/Page.h>
+#include <LibWeb/ServiceWorker/Job.h>
 #include <LibWeb/ServiceWorker/ServiceWorker.h>
+#include <LibWeb/ServiceWorker/ServiceWorkerRecord.h>
 #include <LibWeb/ServiceWorker/ServiceWorkerRegistration.h>
 #include <LibWeb/StorageAPI/StorageManager.h>
 #include <LibWeb/WebLocks/LockManager.h>
@@ -136,8 +137,15 @@ void EnvironmentSettingsObject::remove_owned_worker_agent(WorkerAgentParent& wor
 void EnvironmentSettingsObject::release_owned_worker_agents()
 {
     GC::RootVector owned_worker_agents { move(m_owned_worker_agents) };
-    for (auto& worker_agent : owned_worker_agents)
+    for (auto& worker_agent : owned_worker_agents) {
+        // NB: An active service worker finishes what it does for the client that goes, such as a reload, while the next
+        //     client starts one of its own.
+        if (worker_agent->agent_type() == AgentType::ServiceWorker && ServiceWorker::release_active_worker_agent(*worker_agent, *this)) {
+            worker_agent->terminate_after_grace_period();
+            continue;
+        }
         worker_agent->terminate();
+    }
 }
 
 JS::ExecutionContext& EnvironmentSettingsObject::realm_execution_context()

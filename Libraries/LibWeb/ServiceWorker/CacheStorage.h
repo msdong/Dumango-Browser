@@ -28,6 +28,10 @@ public:
     void delete_(JS::Realm&, Utf16String const& cache_name, GC::Ref<WebIDL::Promise>);
     void keys(JS::Realm&, GC::Ref<WebIDL::Promise>);
     bool contains_cache(Utf16String const& cache_name);
+
+    // The bytes the responses of all caches of the storage key take up, which a quota limits.
+    u64 usage_in_bytes() const;
+    static constexpr u64 quota_in_bytes = 1024ull * 1024 * 1024;
     bool delete_cache(Utf16String const& cache_name);
     // Deletes every cache, as when the user deletes the data of the site. Returns how many there were.
     WEB_API size_t delete_all_caches();
@@ -48,6 +52,7 @@ private:
 
     void ensure_loaded();
     void load_stored(Vector<Utf16String> const& names, Vector<Utf16String> const& values);
+    void remove_unlisted_entries(Vector<Utf16String> const& names);
     void build_cache_from_manifest(Utf16String const& cache_name, Vector<u64> entry_ids);
     void remove_stored_cache(Utf16String const& cache_name);
     void store(Utf16String const& cache_name, RequestResponseList const&);

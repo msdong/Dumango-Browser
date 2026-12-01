@@ -3187,6 +3187,17 @@ NonnullRefPtr<Core::Promise<Empty>> Application::clear_browsing_data(ClearBrowsi
             private_session->storage_jar->remove_items_accessed_since(options.since);
             private_session->hsts_store->remove_policies_observed_since(options.since);
         }
+
+        // NB: Open pages take part at once: deleting everything empties their caches and stops their service workers,
+        //     and a deletion of some time makes them read their service workers anew.
+        auto deletes_everything = options.since == UnixDateTime::earliest();
+        ViewImplementation::for_each_view([&](ViewImplementation& view) {
+            if (deletes_everything)
+                view.clear_cache_storage_for_site("*"sv);
+            else
+                view.forget_service_workers();
+            return IterationDecision::Continue;
+        });
     }
 
     if (did_change_history)

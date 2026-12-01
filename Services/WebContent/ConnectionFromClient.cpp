@@ -85,6 +85,7 @@
 #include <LibWeb/IndexedDB/IDBFactory.h>
 #include <LibWeb/HTML/Window.h>
 #include <LibWeb/ServiceWorker/CacheStorage.h>
+#include <LibWeb/ServiceWorker/Job.h>
 #include <LibWeb/HTML/WorkerAgentParent.h>
 #include <LibWeb/Layout/Node.h>
 #include <LibWeb/Layout/Viewport.h>
@@ -1484,11 +1485,14 @@ void ConnectionFromClient::debug_request(Web::PageId page_id, ByteString request
             if (origin.is_opaque())
                 continue;
             auto host = origin.host().serialize();
-            auto belongs_to_site = host == site
+            // NB: "*" stands for every site, as when the user deletes the data of all sites.
+            auto belongs_to_site = site == "*"sv || host == site
                 || (host.bytes_as_string_view().ends_with(site) && host.bytes().size() > site.length() && host.bytes()[host.bytes().size() - site.length() - 1] == '.');
             if (!belongs_to_site)
                 continue;
             document->window()->caches()->delete_all_caches();
+            // NB: The site's workers stop and its registrations go now, not only once the browser starts anew.
+            Web::ServiceWorker::forget_service_workers_for_deleted_site_data(document->relevant_settings_object());
             // NB: The session storage of an open tab and its IndexedDB databases live in this process, so they go here,
             //     as the browser process takes the cookies and the local storage.
             if (auto session_storage = document->window()->session_storage(); !session_storage.is_error())
@@ -1501,6 +1505,16 @@ void ConnectionFromClient::debug_request(Web::PageId page_id, ByteString request
                 for (auto const& database : storage_host.databases)
                     (void)Web::IndexedDB::delete_indexed_database_for_inspection(*document, matches_document, database.name);
             }
+        }
+        return;
+    }
+
+    // NB: The browser deleted site data of some time, which may include the registrations of service workers. Those of
+    //     open pages stop and are read anew from the profile, so that the ones left keep working and the others go.
+    if (request == "forget-service-workers") {
+        for (auto const& navigable : page->page().hosted_navigables()) {
+            if (auto document = navigable->active_document(); document && document->window() && !document->origin().is_opaque())
+                Web::ServiceWorker::forget_service_workers_for_deleted_site_data(document->relevant_settings_object());
         }
         return;
     }
