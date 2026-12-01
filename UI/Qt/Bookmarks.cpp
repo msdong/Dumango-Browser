@@ -346,12 +346,19 @@ void Bookmarks::set_context_menu_item(Optional<String> item_id, Optional<String>
     };
 }
 
+// A bookmark opens in a new tab in front, so that the page the user is on stays; an empty tab, such as the new tab page,
+// takes it itself.
 void Bookmarks::open_url(URL::URL const& url) const
 {
-    if (auto* tab = Application::the().active_tab())
-        tab->view().load_from_user_input(url);
-    else
-        open_url_in_new_tab(url, Web::HTML::ActivateTab::Yes);
+    if (auto* tab = Application::the().active_tab()) {
+        auto const& current = tab->view().url();
+        auto is_empty = current.scheme() == "about"sv && current.serialize_path().is_one_of("newtab"sv, "blank"sv);
+        if (is_empty) {
+            tab->view().load_from_user_input(url);
+            return;
+        }
+    }
+    open_url_in_new_tab(url, Web::HTML::ActivateTab::Yes);
 }
 
 void Bookmarks::open_url_in_new_tab(URL::URL const& url, Web::HTML::ActivateTab activate_tab) const

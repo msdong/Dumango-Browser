@@ -101,6 +101,7 @@ The features are grouped by area, each area with its own subtle color.
 >
 > - **Report bugs on Codeberg**: The feedback menu opens a prefilled issue in this repository.
 > - **Own update check**: New versions are found through the release list of this repository. The list is signed, expires and cannot be rolled back to an older state; packages come with a checksum and signature, RPM packages additionally with a built-in GPG signature that rpm and dnf check themselves.
+> - Bookmarks open in a new tab (an empty new tab takes them itself).
 > - **Cookies encrypted**: the values of the cookies that keep you signed in to websites are sealed with AES-256-GCM in the profile; the key is in the system keystore.
 > - **Banking sites recognized** (138 banks, payment services, crypto exchanges and ELSTER, plus patterns for regional savings and cooperative banks): typing the address of a bank or PayPal in a normal window asks in a dialog whether to open it in the banking window ("Im Banking-Fenster öffnen", "Hier fortfahren", "Nicht mehr fragen für diese Seite"); the address field of such sites is a quiet red. Recognized only from the shipped list and your own banks, without any network lookup.
 > - **Favorites like Brave**: up to 12 tiles in two rows of six, reorder by dragging, edit with the pencil, names without "www."; a switch between "Favoriten" and "Häufig besucht" (from the local history).

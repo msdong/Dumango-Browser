@@ -5,6 +5,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Bookmarks
+- A bookmark of the bookmarks bar, of its folders or of the bookmarks menu opens in a new tab in front, so that the
+  page the user is on stays; an empty tab such as the new tab page takes it itself. Middle click and Ctrl+click still
+  open it in a tab behind with Shift.
+
 ### Cookies sealed on the disk
 - The values of cookies, which keep the user signed in to websites, are sealed in the profile's database with
   AES-256-GCM. The key is the profile's own, kept in the system keystore (a 0600 file without one) and never behind the
