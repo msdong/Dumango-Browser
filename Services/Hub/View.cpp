@@ -518,6 +518,13 @@ void View::forward_callbacks_to_ui(bool is_tab)
         }
     };
 
+    on_request_element_blocker = [this](String const& candidates_json) {
+        if (auto* ui = ConnectionFromUI::the()) {
+            push_state_to_ui();
+            ui->async_view_request_element_blocker(view_id(), candidates_json);
+        }
+    };
+
     on_request_website_issue_report = [this] {
         if (auto* ui = ConnectionFromUI::the()) {
             push_state_to_ui();

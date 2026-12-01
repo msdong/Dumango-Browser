@@ -1394,6 +1394,24 @@ void ConnectionFromUI::view_inspect_context_menu_element(u64 view_id)
         view->inspect_context_menu_element();
 }
 
+void ConnectionFromUI::view_block_context_menu_element(u64 view_id)
+{
+    if (auto* view = find_view(view_id))
+        view->block_context_menu_element();
+}
+
+void ConnectionFromUI::view_highlight_element(u64 view_id, Web::UniqueNodeID node_id)
+{
+    if (auto* view = find_view(view_id))
+        view->highlight_dom_node(node_id, {});
+}
+
+void ConnectionFromUI::view_clear_element_highlight(u64 view_id)
+{
+    if (auto* view = find_view(view_id))
+        view->clear_highlighted_dom_node();
+}
+
 void ConnectionFromUI::view_replace_context_menu_misspelling(u64 view_id, Utf16String replacement)
 {
     if (auto* view = find_view(view_id))

@@ -2170,6 +2170,32 @@ Vector<String> Settings::content_blocker_hosts_allowed_on_site(StringView site) 
     return hosts;
 }
 
+ErrorOr<void> Settings::add_custom_content_blocker_filter(StringView rule)
+{
+    rule = rule.trim_whitespace();
+    if (rule.is_empty() || rule.contains('\n') || rule.contains('\r') || rule.starts_with('!'))
+        return Error::from_string_literal("Invalid filter");
+
+    // NB: Every other line stays as the user wrote it, blank lines included.
+    Vector<StringView> lines;
+    bool exists = false;
+    m_custom_content_blocker_filters.bytes_as_string_view().for_each_split_view('\n', SplitBehavior::KeepEmpty, [&](StringView line) {
+        if (line.trim_whitespace() == rule)
+            exists = true;
+        lines.append(line);
+    });
+    if (exists)
+        return {};
+
+    // NB: The rule goes before a final empty line, which a filter list ending in a newline has.
+    if (!lines.is_empty() && lines.last().is_empty())
+        lines.insert(lines.size() - 1, rule);
+    else
+        lines.append(rule);
+    set_custom_content_blocker_filters(TRY(String::join('\n', lines)));
+    return {};
+}
+
 ErrorOr<void> Settings::set_content_blocker_host_allowed_on_site(StringView host, StringView site, bool allowed)
 {
     auto canonical_host = Web::canonical_content_blocking_host(host);

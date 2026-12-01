@@ -504,6 +504,8 @@ public:
     bool remove_content_blocker_list(StringView identifier);
     String const& custom_content_blocker_filters() const { return m_custom_content_blocker_filters; }
     void set_custom_content_blocker_filters(String);
+    // Adds a cosmetic rule, such as one Block Element makes, to the user's own filters, unless it is there already.
+    ErrorOr<void> add_custom_content_blocker_filter(StringView rule);
 
     static DNSSettings parse_dns_settings(JsonValue const&);
     DNSSettings const& dns_settings() const { return m_dns_settings; }

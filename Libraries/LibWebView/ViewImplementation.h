@@ -798,6 +798,8 @@ public:
     Function<void(URL::URL const&, URL::Origin const&, ExternalURLHandler const&, Function<void(bool)>)> on_request_external_url_confirmation;
     Function<void()> on_request_accept_dialog;
     Function<void()> on_request_website_issue_report;
+    // The elements the user may hide with a cosmetic rule: the one a context menu was opened on and its ancestors.
+    Function<void(String const&)> on_request_element_blocker;
     Function<void()> on_request_screenshot;
     Function<void()> on_request_dismiss_dialog;
     Function<void(JsonObject)> on_received_dom_tree;
@@ -908,6 +910,8 @@ public:
 
     // What the application offers in a context menu, it asks the view to do.
     void inspect_context_menu_element();
+    void block_context_menu_element();
+    void did_receive_element_blocking_candidates(u64 request_id, String const& candidates_json);
     void replace_context_menu_misspelling(Utf16String const&);
     void ignore_misspelling(Utf16String const&);
     void learn_misspelling(Utf16String const&);
@@ -1146,6 +1150,8 @@ protected:
     void prepare_inspect_element(Gfx::IntPoint content_position);
     Optional<u64> m_inspect_element_hit_test_request_id;
     Optional<Web::UniqueNodeID> m_inspect_element_node_id;
+    bool m_block_element_activated_before_hit_test { false };
+    Optional<u64> m_element_blocking_request_id;
     bool m_inspect_element_activated_before_hit_test { false };
 
     struct PendingInputEvent {

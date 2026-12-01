@@ -201,6 +201,17 @@ static void add_inspect_element_action(Menu& menu, u64 view_id, ContextMenuReque
     }));
 }
 
+// Hides the element under the cursor, or one around it, with a cosmetic rule the user can edit in the settings.
+static void add_block_element_action(Menu& menu, RemoteView& view)
+{
+    if (!Application::settings().content_blocker_enabled() || !view.url().scheme().is_one_of("http"sv, "https"sv))
+        return;
+    menu.add_separator();
+    menu.add_action(Action::create("Element blockieren…"sv, ActionID::BlockElement, [view_id = view.view_id()]() {
+        HubConnection::the().async_view_block_context_menu_element(view_id);
+    }));
+}
+
 static NonnullRefPtr<Menu> create_page_context_menu(RemoteView& view, ContextMenuRequest const& request)
 {
     auto view_id = view.view_id();
@@ -247,6 +258,7 @@ static NonnullRefPtr<Menu> create_page_context_menu(RemoteView& view, ContextMen
                 view.on_request_screenshot();
         })));
     }
+    add_block_element_action(*menu, view);
     add_inspect_element_action(*menu, view_id, request);
     return menu;
 }
@@ -263,6 +275,7 @@ static NonnullRefPtr<Menu> create_selected_text_link_context_menu(RemoteView& vi
     menu->add_separator();
     add_search_action(*menu, view_id, request.selected_text);
     add_copy_link_to_highlight_action(*menu, view, request);
+    add_block_element_action(*menu, view);
     add_inspect_element_action(*menu, view_id, request);
     return menu;
 }
@@ -272,6 +285,7 @@ static NonnullRefPtr<Menu> create_link_context_menu(RemoteView& view, ContextMen
     auto menu = Menu::create("Link-Kontextmenü"sv);
     add_link_actions(*menu, view, *request.link_navigation);
     add_copy_link_to_highlight_action(*menu, view, request);
+    add_block_element_action(*menu, view);
     add_inspect_element_action(*menu, view.view_id(), request);
     return menu;
 }
@@ -309,6 +323,7 @@ static NonnullRefPtr<Menu> create_image_context_menu(RemoteView& view, ContextMe
     menu->add_action(Action::create("Bild speichern unter…"sv, ActionID::SaveImage, on_view(view_id, [url, image_mime_type = request.image_mime_type](RemoteView& view) {
         view.download_url(url, RemoteView::PromptForPath::Yes, image_mime_type);
     })));
+    add_block_element_action(*menu, view);
     add_inspect_element_action(*menu, view_id, request);
     return menu;
 }
@@ -361,6 +376,7 @@ static NonnullRefPtr<Menu> create_media_context_menu(RemoteView& view, ContextMe
         }
         menu->add_action(create_copy_url_action(media.is_video ? "Videoadresse kopieren"sv : "Audioadresse kopieren"sv, url));
     }
+    add_block_element_action(*menu, view);
     add_inspect_element_action(*menu, view_id, request);
     return menu;
 }

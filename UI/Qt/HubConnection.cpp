@@ -1329,6 +1329,12 @@ void HubConnection::view_request_website_issue_report(u64 view_id)
         view->on_request_website_issue_report();
 }
 
+void HubConnection::view_request_element_blocker(u64 view_id, String candidates_json)
+{
+    if (auto* view = RemoteView::find(view_id); view && view->on_request_element_blocker)
+        view->on_request_element_blocker(candidates_json);
+}
+
 void HubConnection::view_request_screenshot(u64 view_id)
 {
     if (auto* view = RemoteView::find(view_id); view && view->on_request_screenshot)

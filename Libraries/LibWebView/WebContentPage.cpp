@@ -1347,6 +1347,12 @@ void WebContentPage::did_get_node_id_at_position(u64 request_id, Web::UniqueNode
     }
 }
 
+void WebContentPage::did_get_element_blocking_candidates(u64 request_id, String candidates_json)
+{
+    if (displays_tab())
+        view().did_receive_element_blocking_candidates(request_id, candidates_json);
+}
+
 void WebContentPage::did_list_style_sheets(Vector<Web::CSS::StyleSheetIdentifier> stylesheets)
 {
     if (displays_tab()) {

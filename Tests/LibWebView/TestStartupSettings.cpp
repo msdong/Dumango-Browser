@@ -94,6 +94,47 @@ TEST_CASE(a_blocked_host_can_be_allowed_on_one_site)
     remove_settings_file();
 }
 
+TEST_CASE(a_blocked_element_rule_is_added_to_the_own_filters)
+{
+    remove_settings_file();
+
+    auto settings = WebView::Settings::create(settings_path());
+    settings.set_custom_content_blocker_filters("||ads.example^\n\n! my notes\n"_string);
+
+    MUST(settings.add_custom_content_blocker_filter("  welt.de##div.ad-slot  "sv));
+    EXPECT_EQ(settings.custom_content_blocker_filters(), "||ads.example^\n\n! my notes\nwelt.de##div.ad-slot\n"sv);
+
+    // The same rule again changes nothing.
+    MUST(settings.add_custom_content_blocker_filter("welt.de##div.ad-slot"sv));
+    EXPECT_EQ(settings.custom_content_blocker_filters(), "||ads.example^\n\n! my notes\nwelt.de##div.ad-slot\n"sv);
+
+    EXPECT(settings.add_custom_content_blocker_filter("a##b\n||evil.example^"sv).is_error());
+    EXPECT(settings.add_custom_content_blocker_filter(""sv).is_error());
+    remove_settings_file();
+}
+
+TEST_CASE(ublock_origin_lists_follow_easylist_in_older_profiles)
+{
+    remove_settings_file();
+    write_settings_file(R"({"contentBlockers":{"enabled":true,"builtInLists":{"easyList":true,"easyPrivacy":true}}})"sv);
+    auto settings = WebView::Settings::create(settings_path());
+    EXPECT(settings.content_blocker_list("uBlockFilters"sv)->enabled);
+    EXPECT(settings.content_blocker_list("uBlockQuickFixes"sv)->enabled);
+    EXPECT(!settings.content_blocker_list("uBlockCookies"sv)->enabled);
+    remove_settings_file();
+
+    write_settings_file(R"({"contentBlockers":{"enabled":true,"builtInLists":{"easyList":true,"uBlockFilters":false}}})"sv);
+    auto chosen = WebView::Settings::create(settings_path());
+    EXPECT(!chosen.content_blocker_list("uBlockFilters"sv)->enabled);
+    EXPECT(chosen.content_blocker_list("uBlockPrivacy"sv)->enabled);
+    remove_settings_file();
+
+    write_settings_file(R"({"contentBlockers":{"enabled":false,"builtInLists":{"easyList":false}}})"sv);
+    auto without = WebView::Settings::create(settings_path());
+    EXPECT(!without.content_blocker_list("uBlockFilters"sv)->enabled);
+    remove_settings_file();
+}
+
 TEST_CASE(https_only_is_turned_on_once_for_an_older_profile)
 {
     remove_settings_file();

@@ -226,6 +226,7 @@ private:
         i32 offset_end, String text) override;
     virtual void get_hovered_node_id(Web::PageId page_id) override;
     virtual void get_node_id_at_position(Web::PageId page_id, u64 request_id, Web::DevicePixelPoint position) override;
+    virtual void get_element_blocking_candidates(Web::PageId page_id, u64 request_id, Web::UniqueNodeID node_id) override;
 
     virtual void list_style_sheets(Web::PageId page_id) override;
     virtual void request_style_sheet_source(Web::PageId page_id, Web::CSS::StyleSheetIdentifier identifier) override;

@@ -227,6 +227,9 @@ private:
     virtual void view_prefer_higher_quality_translation(u64 view_id, bool prefers_higher_quality) override;
     virtual void view_download_url(u64 view_id, URL::URL url, bool prompt_for_path, Optional<String> image_mime_type) override;
     virtual void view_inspect_context_menu_element(u64 view_id) override;
+    virtual void view_block_context_menu_element(u64 view_id) override;
+    virtual void view_highlight_element(u64 view_id, Web::UniqueNodeID node_id) override;
+    virtual void view_clear_element_highlight(u64 view_id) override;
     virtual void view_replace_context_menu_misspelling(u64 view_id, Utf16String replacement) override;
     virtual void view_ignore_misspelling(u64 view_id, Utf16String word) override;
     virtual void view_learn_misspelling(u64 view_id, Utf16String word) override;

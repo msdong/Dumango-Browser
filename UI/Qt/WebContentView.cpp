@@ -38,6 +38,7 @@
 #include <UI/Qt/Application.h>
 #include <UI/Qt/ChromeStyle.h>
 #include <UI/Qt/CrashReportReviewWidget.h>
+#include <UI/Qt/ElementBlockerDialog.h>
 #include <UI/Qt/Icon.h>
 #include <UI/Qt/ReportReview.h>
 #include <UI/Qt/ModernDialog.h>
@@ -339,6 +340,10 @@ WebContentView::WebContentView(QWidget* window, Optional<u64> hub_view_id, WebCo
 
     on_request_website_issue_report = [this] {
         start_web_compat_report();
+    };
+
+    on_request_element_blocker = [this](String const& candidates_json) {
+        show_element_blocker_dialog(this, view_id(), candidates_json);
     };
 
     on_request_screenshot = [this] {

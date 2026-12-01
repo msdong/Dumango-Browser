@@ -2717,6 +2717,8 @@ void ViewImplementation::did_receive_node_hit_test(u64 request_id, Web::UniqueNo
         // The user chose Inspect Element before the hit test came back.
         if (exchange(m_inspect_element_activated_before_hit_test, false) && m_inspect_element_node_id.has_value() && on_inspect_element_request)
             on_inspect_element_request(*m_inspect_element_node_id);
+        if (exchange(m_block_element_activated_before_hit_test, false))
+            block_context_menu_element();
         return;
     }
 
@@ -6070,6 +6072,28 @@ void ViewImplementation::inspect_context_menu_element()
         on_inspect_element_request(*m_inspect_element_node_id);
 }
 
+void ViewImplementation::block_context_menu_element()
+{
+    if (m_inspect_element_hit_test_request_id.has_value()) {
+        m_block_element_activated_before_hit_test = true;
+        return;
+    }
+    if (!m_inspect_element_node_id.has_value())
+        return;
+    auto request_id = m_next_node_hit_test_request_id++;
+    m_element_blocking_request_id = request_id;
+    page().async_get_element_blocking_candidates(request_id, *m_inspect_element_node_id);
+}
+
+void ViewImplementation::did_receive_element_blocking_candidates(u64 request_id, String const& candidates_json)
+{
+    if (m_element_blocking_request_id != request_id)
+        return;
+    m_element_blocking_request_id.clear();
+    if (on_request_element_blocker)
+        on_request_element_blocker(candidates_json);
+}
+
 void ViewImplementation::replace_context_menu_misspelling(Utf16String const& replacement)
 {
     if (m_spelling_context_menu_page && m_spelling_context_menu_page->is_open())
@@ -6302,10 +6326,9 @@ void ViewImplementation::prepare_inspect_element(Gfx::IntPoint content_position)
     m_inspect_element_node_id.clear();
     m_inspect_element_hit_test_request_id.clear();
     m_inspect_element_activated_before_hit_test = false;
+    m_block_element_activated_before_hit_test = false;
 
-    if (!on_inspect_element_request)
-        return;
-
+    // NB: The element is also the one that Block Element hides, which works without developer tools.
     auto request_id = m_next_node_hit_test_request_id++;
     m_inspect_element_hit_test_request_id = request_id;
     page().async_get_node_id_at_position(request_id, { content_position.x(), content_position.y() });

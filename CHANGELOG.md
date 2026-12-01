@@ -30,6 +30,15 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - Fixed: a browser started headless or by WebDriver with filter lists but without a built index of them crashed at
   startup.
 
+### Content blocker: block an element from the context menu
+- "Element blockieren…" in the context menu of web pages (with the content blocker on) offers the element under the
+  cursor and up to seven elements around it, each with a selector, its size and how many elements on the page it
+  matches. The chosen one is marked on the page; the rule (`site##selector`, for the site without `www.`) can be edited
+  before it is saved to the own filters in the settings, where it can be changed or deleted later. It applies at once.
+- Selectors leave out ids and classes that look generated (long runs of digits, very long names); embedded content is
+  matched by its source without the query; elements without a name of their own are found by their place under the
+  nearest ancestor that has one.
+
 ## 2026.48.141 – 2026-12-01
 
 ### Security keys (YubiKey)
