@@ -1,6 +1,46 @@
 {
   "releases": [
     {
+      "version": "2026.48.133",
+      "published": "2026-12-01T08:24:59Z",
+      "downloads": [
+        {
+          "platform": "source",
+          "name": "Dumango_Browser-2026.48.133.tar.gz",
+          "url": "https://codeberg.org/msdong/Dumango_Browser/archive/2026.48.133.tar.gz"
+        },
+        {
+          "platform": "Linux",
+          "format": "rpm",
+          "architecture": "x86_64",
+          "systems": [
+            {
+              "id": "fedora",
+              "version_id": "45"
+            }
+          ],
+          "name": "dumango-browser-2026.48.133-1.fc45.x86_64.rpm",
+          "url": "https://codeberg.org/msdong/Dumango_Browser/releases/download/2026.48.133/dumango-browser-2026.48.133-1.fc45.x86_64.rpm",
+          "size": 77147585,
+          "sha256": "ee074a6cc972e71599dbe2d7645c4f979a257bd0d464123e204b4c32883c6456"
+        }
+      ],
+      "repositories": {
+        "rpm": {
+          "systems": [
+            {
+              "system": "Fedora 45",
+              "id": "fedora",
+              "version_id": "45",
+              "architectures": [
+                "x86_64"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
       "version": "2026.48.132",
       "published": "2026-12-01T08:01:32Z",
       "downloads": [
@@ -717,6 +757,6 @@
       "repositories": {}
     }
   ],
-  "serial": 57,
-  "expires": "2027-03-01T08:01:32Z"
+  "serial": 59,
+  "expires": "2027-03-01T08:24:59Z"
 }

@@ -5,6 +5,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.133 – 2026-12-01
+
 ### Update check
 - The check no longer fails when Codeberg is slow: Codeberg's raw address at times answers only after 30 to 40 seconds
   or with 504, and the check gave up after 10 seconds. It now tries three of Codeberg's addresses for the signed release
