@@ -5,6 +5,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.136 – 2026-12-01
+
 ### Font size of the browser's own interface
 - Tabs, address field, bookmarks bar, menus, context menus, pop-ups and dialogs follow the size of the system's UI
   font, as Brave and Chromium do, instead of a fixed 13 px: with GNOME's default Adwaita Sans 11 that is about 15 px,
