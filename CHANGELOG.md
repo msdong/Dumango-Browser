@@ -5,6 +5,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Banking sites
+- Amazon Pay's own pages in more countries (pay.amazon.co.uk, .fr, .it, .es, .at, payments.amazon.de/.com) count as
+  payment services. Shops themselves, such as Amazon, eBay, Otto or Zalando, deliberately do not: they would ask on every
+  visit, and the banking window would keep their carts and recommendations apart. The test checks that they are left
+  alone.
+
 ## 2026.48.136 – 2026-12-01
 
 ### Font size of the browser's own interface

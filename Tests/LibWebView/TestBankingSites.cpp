@@ -79,12 +79,12 @@ TEST_CASE(the_shipped_list_recognizes_well_known_banks_and_payment_services)
              "https://bunq.com/de"sv, "https://scalable.capital/"sv, "https://www.flatex.de/"sv, "https://george.sparkasse.at/"sv,
              "https://www.raiffeisen.at/"sv, "https://www.ubs.com/de"sv, "https://www.postfinance.ch/"sv, "https://www.sofort.com/"sv,
              "https://www.giropay.de/"sv, "https://www.paydirekt.de/"sv, "https://pay.google.com/"sv, "https://checkoutshopper-live.adyen.com/"sv,
-             "https://www.mollie.com/"sv, "https://pay.amazon.de/"sv, "https://www.skrill.com/"sv, "https://www.paysafecard.com/"sv,
+             "https://www.mollie.com/"sv, "https://pay.amazon.de/"sv, "https://payments.amazon.com/"sv, "https://www.skrill.com/"sv, "https://www.paysafecard.com/"sv,
              "https://www.coinbase.com/"sv, "https://www.kraken.com/"sv, "https://www.bitpanda.com/"sv, "https://www.elster.de/eportal/"sv }) {
         if (!detected(url))
             FAIL(ByteString::formatted("{} is not recognized", url));
     }
-    for (auto url : { "https://www.wikipedia.org/"sv, "https://www.spiegel.de/"sv, "https://stripe.com/de"sv, "https://www.amazon.de/"sv,
+    for (auto url : { "https://www.wikipedia.org/"sv, "https://www.spiegel.de/"sv, "https://stripe.com/de"sv, "https://www.amazon.de/"sv, "https://www.amazon.com/gp/cart"sv, "https://www.ebay.de/"sv, "https://www.otto.de/"sv, "https://www.zalando.de/"sv,
              "https://www.vrbank.example.com/"sv }) {
         if (detected(url))
             FAIL(ByteString::formatted("{} is taken for a bank", url));
