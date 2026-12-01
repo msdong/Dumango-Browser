@@ -242,16 +242,16 @@ TEST_CASE(choices_that_cannot_be_sent_are_explained)
     EXPECT(!CrashReportReview::validate("I clicked a link"sv, "https://example.com/"sv).has_value());
     EXPECT(!CrashReportReview::validate(""sv, "HTTP://example.com/"sv).has_value());
 
-    EXPECT_EQ(CrashReportReview::validate(""sv, ""sv), "Enter a website URL or leave the option unchecked."sv);
-    EXPECT_EQ(CrashReportReview::validate(""sv, "file:///etc/passwd"sv), "Enter an http or https URL."sv);
-    EXPECT_EQ(CrashReportReview::validate(""sv, "example.com"sv), "Enter an http or https URL."sv);
+    EXPECT_EQ(CrashReportReview::validate(""sv, ""sv), "Gib die Adresse einer Website ein oder lass die Option aus."sv);
+    EXPECT_EQ(CrashReportReview::validate(""sv, "file:///etc/passwd"sv), "Gib eine http- oder https-Adresse ein."sv);
+    EXPECT_EQ(CrashReportReview::validate(""sv, "example.com"sv), "Gib eine http- oder https-Adresse ein."sv);
 
     auto long_description = ByteString::repeated('a', CrashReportReview::maximum_description_bytes + 1);
-    EXPECT_EQ(CrashReportReview::validate(long_description, {}), "This description is too long to include in a report."sv);
+    EXPECT_EQ(CrashReportReview::validate(long_description, {}), "Diese Beschreibung ist zu lang für einen Bericht."sv);
     EXPECT(!CrashReportReview::validate(long_description.substring_view(1), {}).has_value());
 
     auto long_url = ByteString::formatted("https://{}", ByteString::repeated('a', CrashReportReview::maximum_url_bytes));
-    EXPECT_EQ(CrashReportReview::validate(""sv, long_url.view()), "This website URL is too long to include in a report."sv);
+    EXPECT_EQ(CrashReportReview::validate(""sv, long_url.view()), "Diese Website-Adresse ist zu lang für einen Bericht."sv);
 }
 
 TEST_CASE(a_report_that_cannot_be_sent_is_not_sent)
@@ -267,7 +267,7 @@ TEST_CASE(a_report_that_cannot_be_sent_is_not_sent)
     auto failed = false;
     review.on_failed = [&](auto, String const&) { failed = true; };
 
-    EXPECT_EQ(review.send(""_string, ""_string), "Enter a website URL or leave the option unchecked."sv);
+    EXPECT_EQ(review.send(""_string, ""_string), "Gib die Adresse einer Website ein oder lass die Option aus."sv);
     EXPECT(!review.is_sending());
     EXPECT(!failed);
 }
@@ -293,6 +293,6 @@ TEST_CASE(a_report_changed_after_it_was_reviewed_is_not_sent)
 
     EXPECT(!review.send(""_string, {}).has_value());
     EXPECT(failure == ReportSubmission::Failure::Preparation);
-    EXPECT_EQ(reason, "This report changed after it was reviewed, so it was not sent."sv);
+    EXPECT_EQ(reason, "Dieser Bericht hat sich nach der Prüfung geändert und wurde deshalb nicht gesendet."sv);
     EXPECT(!review.is_sending());
 }

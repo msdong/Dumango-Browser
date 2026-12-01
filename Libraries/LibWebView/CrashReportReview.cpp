@@ -116,16 +116,16 @@ Optional<String> CrashReportReview::website_from_url(URL::URL const& url)
 Optional<String> CrashReportReview::validate(StringView description, Optional<StringView> url)
 {
     if (description.length() > maximum_description_bytes)
-        return "This description is too long to include in a report."_string;
+        return "Diese Beschreibung ist zu lang für einen Bericht."_string;
     if (!url.has_value())
         return {};
     if (url->is_empty())
-        return "Enter a website URL or leave the option unchecked."_string;
+        return "Gib die Adresse einer Website ein oder lass die Option aus."_string;
     if (url->length() > maximum_url_bytes)
-        return "This website URL is too long to include in a report."_string;
+        return "Diese Website-Adresse ist zu lang für einen Bericht."_string;
     if (!url->starts_with("http://"sv, CaseSensitivity::CaseInsensitive)
         && !url->starts_with("https://"sv, CaseSensitivity::CaseInsensitive))
-        return "Enter an http or https URL."_string;
+        return "Gib eine http- oder https-Adresse ein."_string;
     return {};
 }
 

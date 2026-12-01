@@ -129,6 +129,7 @@ public:
     virtual bool has_active_devtools_client() const override { return has_devtools_client(); }
     void start_sending_console_output(bool messages, bool errors);
     void buffer_console_output(WebView::ConsoleOutput);
+    WebView::ConsoleOutputBuffer const& console_output_buffer() const { return m_console_output_buffer; }
     bool devtools_takes_console_messages() const { return m_devtools_takes_console_messages; }
     bool devtools_takes_console_errors() const { return m_devtools_takes_console_errors; }
 

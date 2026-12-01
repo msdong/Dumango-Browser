@@ -75,11 +75,11 @@ ErrorOr<ReportSubmission::Payload, String> CrashReportSubmission::prepare()
     auto report = m_store.saved_report(m_options.report_name);
     if (report.is_error()) {
         warnln("Could not read the crash report for sending: {}", report.error());
-        return "Could not prepare this report."_string;
+        return "Dieser Bericht ließ sich nicht vorbereiten."_string;
     }
     if (sha256_hex(report.value().text.bytes()) != m_options.reviewed_text_digest) {
         warnln("Crash report {} changed after it was reviewed", m_options.report_name);
-        return "This report changed after it was reviewed, so it was not sent."_string;
+        return "Dieser Bericht hat sich nach der Prüfung geändert und wurde deshalb nicht gesendet."_string;
     }
 
     auto const& text = report.value().text;

@@ -70,15 +70,15 @@ WebCompatReport::Page WebCompatReport::describe_page(ViewImplementation const& v
 // its visual context tree.
 NonnullRefPtr<Core::Promise<String>> WebCompatReport::request_page_dumps(ViewImplementation& view)
 {
-    return view.request_internal_page_info(PageInfoType::LayoutTree | PageInfoType::StackingContextTree | PageInfoType::DisplayList);
+    return view.request_internal_page_info(PageInfoType::LayoutTree | PageInfoType::StackingContextTree | PageInfoType::DisplayList | PageInfoType::ConsoleErrors);
 }
 
 Optional<String> WebCompatReport::validate(StringView description)
 {
     if (description.trim_whitespace().is_empty())
-        return "Describe what is wrong with this website."_string;
+        return "Beschreibe, was mit dieser Website nicht stimmt."_string;
     if (description.length() > maximum_description_bytes)
-        return "This description is too long to include in a report."_string;
+        return "Diese Beschreibung ist zu lang für einen Bericht."_string;
     return {};
 }
 
@@ -147,7 +147,7 @@ Optional<String> WebCompatReport::send(String const& description, Optional<ByteB
     if (auto error = validate(description); error.has_value())
         return error;
     if (screenshot_png.has_value() && screenshot_png->size() > maximum_screenshot_bytes)
-        return "This screenshot is too large to include in a report."_string;
+        return "Dieser Screenshot ist zu groß für einen Bericht."_string;
 
     auto diagnostics_text = diagnostics(include_page_dumps, include_platform_features);
     Vector<ReportSubmission::Attachment> attachments;

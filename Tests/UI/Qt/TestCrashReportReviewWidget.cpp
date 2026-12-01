@@ -177,7 +177,7 @@ TEST_CASE(the_review_offers_to_exit_before_and_after_answering)
     EXPECT_EQ(exits, 2);
 
     // A report that may still be sent offers to try again, or to go back to the review.
-    widget.show_failure(ReportSubmission::Failure::Sending, "Network error while contacting the report server."_string);
+    widget.show_failure(ReportSubmission::Failure::Sending, "Netzwerkfehler beim Kontakt mit dem Berichtsserver."_string);
     EXPECT(child<QPushButton>(widget, "CrashReportRetryButton").isVisible());
     EXPECT(child<QPushButton>(widget, "CrashReportCancelButton").isVisible());
     EXPECT(!exit_button.isVisible());
@@ -231,7 +231,7 @@ TEST_CASE(a_choice_that_cannot_be_sent_is_explained_in_place)
 
     auto& validation = child<QLabel>(widget, "CrashReportValidation");
     EXPECT(validation.isVisible());
-    EXPECT_EQ(validation.text(), "Enter a website URL or leave the option unchecked.");
+    EXPECT_EQ(validation.text(), "Gib die Adresse einer Website ein oder lass die Option aus.");
     EXPECT(child<QPushButton>(widget, "CrashReportSendButton").isVisible());
 }
 
@@ -271,11 +271,11 @@ TEST_CASE(sending_shows_its_progress_and_outcome)
     EXPECT_EQ(message.text(), "Report server returned 503 while sending the report. Neuer Versuch in 3 Sekunden (2 von 5)…");
 
     // Only a report that failed to reach the server can be sent again.
-    widget.show_failure(ReportSubmission::Failure::Sending, "Network error while contacting the report server."_string);
+    widget.show_failure(ReportSubmission::Failure::Sending, "Netzwerkfehler beim Kontakt mit dem Berichtsserver."_string);
     EXPECT_EQ(status_title(widget), "Bericht konnte nicht gesendet werden");
     EXPECT(retry.isVisible());
 
-    widget.show_failure(ReportSubmission::Failure::Preparation, "Could not prepare this report."_string);
+    widget.show_failure(ReportSubmission::Failure::Preparation, "Dieser Bericht ließ sich nicht vorbereiten."_string);
     EXPECT(!retry.isVisible());
     EXPECT(child<QPushButton>(widget, "CrashReportExitButton").isVisible());
 

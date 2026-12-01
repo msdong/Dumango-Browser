@@ -27,6 +27,13 @@
 #include <QProgressBar>
 #include <QPushButton>
 #include <QVBoxLayout>
+#include <QUrl>
+#include <QStandardPaths>
+#include <QRegularExpression>
+#include <QFile>
+#include <QDir>
+#include <QDesktopServices>
+#include <QDateTime>
 
 namespace Ladybird {
 
@@ -153,7 +160,7 @@ WebCompatReportReview::WebCompatReportReview(WebView::WebCompatReport::Page page
 
     auto* heading = new QWidget(m_review_page);
     auto* heading_layout = create_group_layout(heading);
-    heading_layout->addWidget(create_title(tr("Website-Problem melden"), heading));
+    heading_layout->addWidget(create_title(tr("Seite funktioniert nicht"), heading));
     auto* website = create_label(qstring_from_ak_string(WebView::url_for_display(m_report.page().url)), heading);
     website->setObjectName("WebCompatReportWebsite");
     website->setForegroundRole(QPalette::PlaceholderText);
@@ -186,7 +193,7 @@ WebCompatReportReview::WebCompatReportReview(WebView::WebCompatReport::Page page
     screenshot_row->addWidget(m_screenshot_preview, 0, Qt::AlignTop);
     auto* screenshot_side = new QVBoxLayout;
     screenshot_side->setSpacing(8);
-    m_selected_area_label = create_label(tr("Selected area"), screenshot_group);
+    m_selected_area_label = create_label(tr("Ausgewählter Bereich"), screenshot_group);
     m_selected_area_label->setForegroundRole(QPalette::PlaceholderText);
     screenshot_side->addWidget(m_selected_area_label);
     m_no_screenshot_note = create_label(tr("Der Bericht enthält keinen Screenshot."), screenshot_group);
@@ -212,11 +219,11 @@ WebCompatReportReview::WebCompatReportReview(WebView::WebCompatReport::Page page
 
     auto* page_dumps = new QWidget(m_review_page);
     auto* page_dumps_layout = create_group_layout(page_dumps);
-    m_include_page_dumps = new QCheckBox(tr("Layout- und Zeicheninformationen hinzufügen"), page_dumps);
+    m_include_page_dumps = new QCheckBox(tr("Layout-, Zeichen- und Fehlerinformationen hinzufügen"), page_dumps);
     m_include_page_dumps->setObjectName("WebCompatReportIncludePageDumps");
     m_include_page_dumps->setEnabled(false);
     page_dumps_layout->addWidget(m_include_page_dumps);
-    auto* page_dumps_note = create_label(tr("Hilft uns bei Darstellungsfehlern. Kann Text der Seite enthalten."), page_dumps);
+    auto* page_dumps_note = create_label(tr("Hilft bei Darstellungs- und Skriptfehlern. Kann Text der Seite enthalten."), page_dumps);
     page_dumps_note->setForegroundRole(QPalette::PlaceholderText);
     page_dumps_layout->addWidget(page_dumps_note);
     review_layout->addWidget(page_dumps);
@@ -244,10 +251,10 @@ WebCompatReportReview::WebCompatReportReview(WebView::WebCompatReport::Page page
     footer_line->setFrameShape(QFrame::HLine);
     footer_line->setObjectName("WebCompatReportFooterLine");
     review_layout->addWidget(footer_line);
-    auto* contents_summary = create_label(tr("Sendet außerdem die Adresse und deine Browserkonfiguration."), m_review_page);
+    auto* contents_summary = create_label(tr("Gespeichert wird nur auf deinem Computer: Adresse, Fehlermeldungen der Seite und deine Browserkonfiguration."), m_review_page);
     contents_summary->setForegroundRole(QPalette::PlaceholderText);
     contents_summary->setWordWrap(false);
-    m_show_report_button = new QPushButton(tr("See everything"), m_review_page);
+    m_show_report_button = new QPushButton(tr("Alles ansehen"), m_review_page);
     m_show_report_button->setObjectName("WebCompatReportShowReportButton");
     m_show_report_button->setAutoDefault(false);
     m_show_report_button->setFlat(true);
@@ -260,9 +267,13 @@ WebCompatReportReview::WebCompatReportReview(WebView::WebCompatReport::Page page
         widget->setFont(font);
     }
 
-    auto* send_button = new QPushButton(tr("Bericht senden"), m_review_page);
+    // NB: The report is kept on this computer unless the user chooses to report it on Codeberg as well.
+    auto* save_button = new QPushButton(tr("Bericht speichern"), m_review_page);
+    save_button->setObjectName("WebCompatReportSaveButton");
+    save_button->setDefault(true);
+    auto* send_button = new QPushButton(tr("Auf Codeberg melden…"), m_review_page);
     send_button->setObjectName("WebCompatReportSendButton");
-    send_button->setDefault(true);
+    send_button->setAutoDefault(false);
     auto* review_close_button = new QPushButton(tr("Abbrechen"), m_review_page);
     review_close_button->setObjectName("WebCompatReportReviewCloseButton");
     review_close_button->setAutoDefault(false);
@@ -277,6 +288,7 @@ WebCompatReportReview::WebCompatReportReview(WebView::WebCompatReport::Page page
     review_buttons->addLayout(contents, 1);
     review_buttons->addWidget(review_close_button);
     review_buttons->addWidget(send_button);
+    review_buttons->addWidget(save_button);
     review_layout->addLayout(review_buttons);
     layout->addWidget(m_review_page);
 
@@ -316,6 +328,8 @@ WebCompatReportReview::WebCompatReportReview(WebView::WebCompatReport::Page page
     m_back_to_site_button->setObjectName("WebCompatReportBackToSiteButton");
     m_close_button = new QPushButton(tr("Tab schließen"), m_status_page);
     m_close_button->setObjectName("WebCompatReportCloseButton");
+    m_open_folder_button = new QPushButton(tr("Ordner öffnen"), m_status_page);
+    m_open_folder_button->setObjectName("WebCompatReportOpenFolderButton");
     auto* status_buttons = new QHBoxLayout;
     status_buttons->setSpacing(button_spacing);
     status_buttons->addStretch();
@@ -323,6 +337,7 @@ WebCompatReportReview::WebCompatReportReview(WebView::WebCompatReport::Page page
     status_buttons->addWidget(m_cancel_button);
     status_buttons->addWidget(m_back_to_site_button);
     status_buttons->addWidget(m_close_button);
+    status_buttons->addWidget(m_open_folder_button);
     status_buttons->addStretch();
     status_layout->addLayout(status_buttons);
     status_layout->addStretch();
@@ -347,6 +362,11 @@ WebCompatReportReview::WebCompatReportReview(WebView::WebCompatReport::Page page
         m_select_screenshot_button->setFocus(Qt::OtherFocusReason);
     });
     QObject::connect(send_button, &QPushButton::clicked, this, [this] { send(); });
+    QObject::connect(save_button, &QPushButton::clicked, this, [this] { save_locally(); });
+    QObject::connect(m_open_folder_button, &QPushButton::clicked, this, [this] {
+        if (!m_saved_folder.isEmpty())
+            QDesktopServices::openUrl(QUrl::fromLocalFile(m_saved_folder));
+    });
     QObject::connect(review_close_button, &QPushButton::clicked, this, [this] { exit(); });
     QObject::connect(m_retry_button, &QPushButton::clicked, this, [this] {
         show_progress(WebView::ReportSubmission::Stage::Preparing);
@@ -385,7 +405,7 @@ void WebCompatReportReview::set_screenshot(QImage screenshot)
     m_screenshot_preview->set_screenshot(m_screenshot);
     m_screenshot_preview->setVisible(has_screenshot);
     m_remove_screenshot_button->setVisible(has_screenshot);
-    m_select_screenshot_button->setText(has_screenshot ? tr("Retake") : tr("Screenshot aufnehmen"));
+    m_select_screenshot_button->setText(has_screenshot ? tr("Neu aufnehmen") : tr("Screenshot aufnehmen"));
     m_no_screenshot_note->setVisible(!has_screenshot);
     m_selected_area_label->setVisible(has_screenshot);
 }
@@ -443,6 +463,48 @@ void WebCompatReportReview::send()
     }
 }
 
+// The report goes to a folder of its own in the downloads, with the description, the address, the page's recent errors,
+// the layout and painting information and the browser's configuration in one text file, and the screenshot beside it.
+// Nothing leaves the computer.
+void WebCompatReportReview::save_locally()
+{
+    auto base = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+    if (base.isEmpty())
+        base = QDir::homePath();
+    auto host = qstring_from_ak_string(String::from_utf8_with_replacement_character(m_report.page().url.serialized_host()));
+    host.replace(QRegularExpression("[^A-Za-z0-9.-]"), "_");
+    auto folder = QDir(base).filePath(QString("Dumango-Seitenbericht-%1-%2").arg(host.isEmpty() ? QString("Seite") : host, QDateTime::currentDateTime().toString("yyyy-MM-dd-HHmmss")));
+    if (!QDir().mkpath(folder)) {
+        m_validation->setText(tr("Der Ordner für den Bericht ließ sich nicht anlegen."));
+        m_validation->show();
+        return;
+    }
+
+    QFile text_file(QDir(folder).filePath("bericht.txt"));
+    if (!text_file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        m_validation->setText(tr("Der Bericht ließ sich nicht speichern."));
+        m_validation->show();
+        return;
+    }
+    auto description = m_description_edit->toPlainText().trimmed();
+    QByteArray contents;
+    contents.append("Dumango Browser: Seite funktioniert nicht\n\nBeschreibung:\n");
+    contents.append((description.isEmpty() ? tr("(keine)") : description).toUtf8());
+    contents.append("\n\n");
+    auto diagnostics = m_report.diagnostics(WebView::WebCompatReport::IncludePageDumps::Yes, WebView::WebCompatReport::IncludePlatformFeatures::Yes);
+    contents.append(diagnostics.characters(), static_cast<qsizetype>(diagnostics.length()));
+    text_file.write(contents);
+    text_file.close();
+
+    if (!m_screenshot.isNull())
+        m_screenshot.save(QDir(folder).filePath("screenshot.png"), "PNG");
+
+    m_validation->hide();
+    m_saved_folder = folder;
+    show_status(tr("Bericht gespeichert"), tr("Der Bericht liegt in %1. Es wurde nichts gesendet.").arg(QDir::toNativeSeparators(folder)), { m_open_folder_button, m_back_to_site_button }, m_open_folder_button);
+    m_progress->hide();
+}
+
 void WebCompatReportReview::exit()
 {
     if (on_exit)
@@ -473,7 +535,7 @@ void WebCompatReportReview::show_status(QString const& title, QString const& mes
     m_status_message->setText(message);
     m_status_icon->hide();
     show_page(*m_status_page);
-    QPushButton* all_actions[] = { m_retry_button, m_cancel_button, m_back_to_site_button, m_close_button };
+    QPushButton* all_actions[] = { m_retry_button, m_cancel_button, m_back_to_site_button, m_close_button, m_open_folder_button };
     show_actions(all_actions, actions, primary);
 }
 

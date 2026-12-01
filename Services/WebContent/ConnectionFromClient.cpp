@@ -3028,6 +3028,41 @@ static void append_display_list(Web::Page& page, StringBuilder& builder)
     builder.append(document->dump_display_list({}).to_utf8());
 }
 
+// The errors and warnings of the page's console, newest last, with where they came from.
+static void append_console_errors(PageClient& page, StringBuilder& builder)
+{
+    builder.append("Fehler und Warnungen der Seite:\n"sv);
+    size_t count = 0;
+    auto append_frame = [&](WebView::StackFrame const& frame) {
+        builder.appendff("    bei {} ({}:{}:{})\n", frame.function.value_or("?"_string), frame.file.value_or("?"_string), frame.line.value_or(0), frame.column.value_or(0));
+    };
+    page.console_output_buffer().for_each([&](WebView::ConsoleOutput const& console_output) {
+        console_output.output.visit(
+            [&](WebView::ConsoleError const& error) {
+                ++count;
+                builder.appendff("[{}] {}{}: {}\n", console_output.timestamp.seconds_since_epoch(), error.inside_promise ? "(in Promise) "sv : ""sv, error.name, error.message);
+                for (size_t i = 0; i < error.trace.size() && i < 8; ++i)
+                    append_frame(error.trace[i]);
+            },
+            [&](WebView::ConsoleLog const& log) {
+                if (log.level != JS::ConsoleLogLevel::Error && log.level != JS::ConsoleLogLevel::Warn)
+                    return;
+                ++count;
+                StringBuilder arguments;
+                for (auto const& argument : log.arguments) {
+                    if (!arguments.is_empty())
+                        arguments.append(' ');
+                    arguments.append(argument.is_string() ? argument.as_string().to_byte_string() : argument.serialized().to_byte_string());
+                }
+                auto text = arguments.string_view();
+                builder.appendff("[{}] console.{}: {}\n", console_output.timestamp.seconds_since_epoch(), log.level == JS::ConsoleLogLevel::Error ? "error"sv : "warn"sv, text.substring_view(0, min<size_t>(text.length(), 2000)));
+            },
+            [](auto const&) {});
+    });
+    if (count == 0)
+        builder.append("(keine)\n"sv);
+}
+
 static void append_gc_graph(StringBuilder& builder)
 {
     auto gc_graph = Web::Bindings::main_thread_vm().heap().dump_graph();
@@ -3075,6 +3110,12 @@ void ConnectionFromClient::request_internal_page_info(Web::PageId page_id, WebVi
         if (!builder.is_empty())
             builder.append("\n"sv);
         append_display_list(page->page(), builder);
+    }
+
+    if (has_flag(type, WebView::PageInfoType::ConsoleErrors)) {
+        if (!builder.is_empty())
+            builder.append("\n"sv);
+        append_console_errors(*page, builder);
     }
 
     if (has_flag(type, WebView::PageInfoType::AccessibilityTree)) {

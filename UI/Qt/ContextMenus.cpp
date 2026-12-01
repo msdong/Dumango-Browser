@@ -235,7 +235,7 @@ static NonnullRefPtr<Menu> create_page_context_menu(RemoteView& view, ContextMen
         view_source_action->set_enabled(view.can_view_source());
         menu->add_action(move(view_source_action));
     }
-    auto report_website_issue_action = Action::create("Website-Problem melden…"sv, ActionID::ReportWebsiteIssue, on_view(view_id, [](RemoteView& view) {
+    auto report_website_issue_action = Action::create("Seite funktioniert nicht…"sv, ActionID::ReportWebsiteIssue, on_view(view_id, [](RemoteView& view) {
         view.report_website_issue();
     }));
     report_website_issue_action->set_enabled(view.can_report_website_issue());

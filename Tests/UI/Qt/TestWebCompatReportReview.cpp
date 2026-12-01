@@ -17,6 +17,9 @@
 #include <QLabel>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QDir>
+#include <QFile>
+#include <QStandardPaths>
 
 using Ladybird::WebCompatReportReview;
 using WebView::ReportSubmission;
@@ -55,7 +58,7 @@ TEST_CASE(the_review_shows_the_website_and_the_selected_screenshot)
 
     EXPECT_EQ(child<QLabel>(review, "WebCompatReportWebsite").text(), "example.com/broken");
     EXPECT(child<QWidget>(review, "WebCompatReportScreenshot").isVisible());
-    EXPECT_EQ(child<QPushButton>(review, "WebCompatReportSelectScreenshotButton").text(), "Retake");
+    EXPECT_EQ(child<QPushButton>(review, "WebCompatReportSelectScreenshotButton").text(), "Neu aufnehmen");
     EXPECT(child<QPushButton>(review, "WebCompatReportRemoveScreenshotButton").isVisible());
 }
 
@@ -101,7 +104,7 @@ TEST_CASE(a_report_without_a_screenshot_offers_to_take_one)
 
     review.set_screenshot(test_screenshot());
     EXPECT(child<QWidget>(review, "WebCompatReportScreenshot").isVisible());
-    EXPECT_EQ(select_button.text(), "Retake");
+    EXPECT_EQ(select_button.text(), "Neu aufnehmen");
 }
 
 TEST_CASE(page_dumps_can_be_included_once_they_have_arrived)
@@ -152,7 +155,7 @@ TEST_CASE(a_report_needs_a_description)
     child<QPushButton>(review, "WebCompatReportSendButton").click();
     auto& validation = child<QLabel>(review, "WebCompatReportValidation");
     EXPECT(validation.isVisible());
-    EXPECT_EQ(validation.text(), "Describe what is wrong with this website.");
+    EXPECT_EQ(validation.text(), "Beschreibe, was mit dieser Website nicht stimmt.");
     EXPECT(!child<QLabel>(review, "WebCompatReportStatusTitle").isVisible());
 }
 
@@ -203,7 +206,7 @@ TEST_CASE(sending_can_be_canceled_until_the_report_is_sent)
     EXPECT(!cancel.isDefault());
     EXPECT(!close.isVisible());
 
-    review.show_failure(ReportSubmission::Failure::Sending, "Network error while contacting the report server."_string);
+    review.show_failure(ReportSubmission::Failure::Sending, "Netzwerkfehler beim Kontakt mit dem Berichtsserver."_string);
     EXPECT_EQ(title.text(), "Bericht konnte nicht gesendet werden");
     EXPECT(retry.isVisible());
     EXPECT(retry.isDefault());
@@ -276,4 +279,32 @@ TEST_CASE(a_review_inside_a_dark_overlay_keeps_its_labels_light_where_qt_keeps_a
     EXPECT(website.palette().color(website.foregroundRole()).lightness() > 128);
 
     Ladybird::Theme::set_interface_theme(WebView::ThemePreference::System);
+}
+
+TEST_CASE(a_report_is_saved_on_this_computer_without_sending_anything)
+{
+    QStandardPaths::setTestModeEnabled(true);
+    WebCompatReportReview review { test_page(), test_screenshot(), nullptr };
+    review.show();
+    review.set_page_dumps("Fehler und Warnungen der Seite:\n[1] TypeError: kaputt\n"_string);
+    child<QPlainTextEdit>(review, "WebCompatReportDescription").setPlainText("Der Knopf geht nicht.");
+
+    child<QPushButton>(review, "WebCompatReportSaveButton").click();
+    EXPECT_EQ(child<QLabel>(review, "WebCompatReportStatusTitle").text(), "Bericht gespeichert");
+    EXPECT(child<QPushButton>(review, "WebCompatReportOpenFolderButton").isVisible());
+
+    QDir downloads(QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
+    auto folders = downloads.entryList({ "Dumango-Seitenbericht-example.com-*" }, QDir::Dirs);
+    EXPECT(!folders.isEmpty());
+    if (folders.isEmpty())
+        return;
+    QDir folder(downloads.filePath(folders.last()));
+    QFile report(folder.filePath("bericht.txt"));
+    EXPECT(report.open(QIODevice::ReadOnly));
+    auto text = QString::fromUtf8(report.readAll());
+    EXPECT(text.contains("Der Knopf geht nicht."));
+    EXPECT(text.contains("https://example.com/broken"));
+    EXPECT(text.contains("TypeError: kaputt"));
+    EXPECT(folder.exists("screenshot.png"));
+    folder.removeRecursively();
 }

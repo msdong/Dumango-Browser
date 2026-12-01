@@ -17,6 +17,8 @@ enum class PageInfoType {
     StackingContextTree = 1 << 5,
     AccessibilityTree = 1 << 6,
     DisplayList = 1 << 7,
+    // The errors and warnings the page's console output lately, for a report on a site that does not work.
+    ConsoleErrors = 1 << 8,
 };
 
 AK_ENUM_BITWISE_OPERATORS(PageInfoType);

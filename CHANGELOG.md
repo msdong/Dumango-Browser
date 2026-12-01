@@ -5,6 +5,14 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### "Seite funktioniert nicht"
+- The menu item "Seite funktioniert nicht…" (help menu and the page's context menu) takes a description and a screenshot
+  and saves them on this computer with the address, the errors and warnings the page's console output lately, the
+  layout and painting information and the browser's configuration, in a folder of its own in the downloads. Nothing is
+  sent; "Auf Codeberg melden…" remains as a separate choice.
+- The report's remaining English texts ("Selected area", "See everything", "Retake" and the messages of reports and
+  crash reports) are German.
+
 ### IndexedDB across tabs
 - Read/write transactions of two tabs on the same IndexedDB database now wait for each other, as the standard's
   transaction scheduling requires. Before, they only waited within one tab, so two tabs of a web app could change the

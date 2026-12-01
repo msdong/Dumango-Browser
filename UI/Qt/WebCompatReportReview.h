@@ -58,6 +58,7 @@ protected:
 
 private:
     void send();
+    void save_locally();
     void exit();
     void show_report_text();
     void show_page(QWidget&);
@@ -95,6 +96,8 @@ private:
     QPushButton* m_cancel_button { nullptr };
     QPushButton* m_back_to_site_button { nullptr };
     QPushButton* m_close_button { nullptr };
+    QPushButton* m_open_folder_button { nullptr };
+    QString m_saved_folder;
 
     bool m_is_updating_chrome_style { false };
 };

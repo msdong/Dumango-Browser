@@ -245,7 +245,7 @@ ApplicationActions::ApplicationActions(PageOptions const& options)
     m_inspect_menu->add_action(*m_toggle_devtools_action);
     devtools_enabled_changed(options.devtools_enabled);
 
-    m_report_website_issue_action = Action::create("Website-Problem melden…"sv, ActionID::ReportWebsiteIssue, on_active_view([](RemoteView& view) {
+    m_report_website_issue_action = Action::create("Seite funktioniert nicht…"sv, ActionID::ReportWebsiteIssue, on_active_view([](RemoteView& view) {
         view.report_website_issue();
     }));
 

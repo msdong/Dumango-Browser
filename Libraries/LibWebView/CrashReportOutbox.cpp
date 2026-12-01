@@ -67,7 +67,7 @@ Optional<String> CrashReportOutbox::send_from_review(CrashReportReview& review, 
 {
     auto name = review.report_name();
     if (is_sending(name))
-        return "This report is already being sent."_string;
+        return "Dieser Bericht wird schon gesendet."_string;
 
     if (auto reason = review.send(description, url); reason.has_value())
         return reason;

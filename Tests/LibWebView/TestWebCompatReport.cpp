@@ -58,15 +58,15 @@ WebCompatReport::Page test_page()
 
 void verify_validation()
 {
-    VERIFY(WebCompatReport::validate(""sv) == "Describe what is wrong with this website."sv);
-    VERIFY(WebCompatReport::validate(" \n "sv) == "Describe what is wrong with this website."sv);
+    VERIFY(WebCompatReport::validate(""sv) == "Beschreibe, was mit dieser Website nicht stimmt."sv);
+    VERIFY(WebCompatReport::validate(" \n "sv) == "Beschreibe, was mit dieser Website nicht stimmt."sv);
     VERIFY(!WebCompatReport::validate("The menu does not open"sv).has_value());
 
     auto long_description = ByteString::repeated('a', WebCompatReport::maximum_description_bytes + 1);
-    VERIFY(WebCompatReport::validate(long_description) == "This description is too long to include in a report."sv);
+    VERIFY(WebCompatReport::validate(long_description) == "Diese Beschreibung ist zu lang für einen Bericht."sv);
 
     WebCompatReport report { test_page() };
-    VERIFY(report.send(""_string, {}, WebCompatReport::IncludePageDumps::No) == "Describe what is wrong with this website."sv);
+    VERIFY(report.send(""_string, {}, WebCompatReport::IncludePageDumps::No) == "Beschreibe, was mit dieser Website nicht stimmt."sv);
     VERIFY(!report.is_sending());
 }
 

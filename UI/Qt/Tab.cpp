@@ -373,7 +373,7 @@ void Tab::initialize(Optional<u64> hub_view_id)
             tab.view().on_close();
         };
         tab.view().review_web_compat_report(AK::move(capture));
-        tab.enter_report_review(this, tr("Website-Problem melden"));
+        tab.enter_report_review(this, tr("Seite funktioniert nicht"));
     };
 
     // A review takes its screenshot on the page it reports, in the tab it was opened from, and comes back once done.

@@ -372,13 +372,13 @@ void ReportSubmission::request_challenge()
         [this](ByteString response) {
             auto challenge = parse_json_object(response);
             if (!challenge.has_value()) {
-                fail("The report server sent an unreadable challenge."_string, ShouldRetry::No);
+                fail("Der Berichtsserver hat eine unlesbare Prüfaufgabe geschickt."_string, ShouldRetry::No);
                 return;
             }
 
             auto algorithm = challenge->get_string("algorithm"sv);
             if (!algorithm.has_value() || *algorithm != challenge_algorithm) {
-                fail("Unsupported report challenge."_string, ShouldRetry::No);
+                fail("Diese Prüfaufgabe des Berichtsservers wird nicht unterstützt."_string, ShouldRetry::No);
                 return;
             }
 
@@ -386,7 +386,7 @@ void ReportSubmission::request_challenge()
             auto expected_work = challenge->get_integer<u64>("expected_work"sv);
             if (!token.has_value() || token->bytes().size() > maximum_challenge_token_length
                 || !expected_work.has_value() || *expected_work == 0 || *expected_work > maximum_expected_work) {
-                fail("The report server supplied an invalid challenge."_string, ShouldRetry::No);
+                fail("Der Berichtsserver hat eine ungültige Prüfaufgabe geschickt."_string, ShouldRetry::No);
                 return;
             }
 
@@ -420,7 +420,7 @@ void ReportSubmission::solve_proof(ByteString token, u64 expected_work)
                     if (!self || self->m_attempt != attempt || self->m_proof_cancelled.load())
                         return;
                     if (!nonce.has_value()) {
-                        self->fail("Could not compute the report's proof of work."_string, ShouldRetry::No);
+                        self->fail("Die Prüfaufgabe für den Bericht ließ sich nicht lösen."_string, ShouldRetry::No);
                         return;
                     }
                     self->send_report(ProofOfWork { move(token), *nonce });
@@ -444,7 +444,7 @@ void ReportSubmission::send_report(ProofOfWork proof)
         auto body = parse_json_object(response);
         auto receipt = body.has_value() ? body->get_string("receipt"sv) : Optional<String const&> {};
         if (!receipt.has_value() || receipt->is_empty()) {
-            fail("Report server did not provide a receipt."_string, ShouldRetry::No);
+            fail("Der Berichtsserver hat keine Bestätigung geschickt."_string, ShouldRetry::No);
             return;
         }
         finish();
@@ -476,7 +476,7 @@ void ReportSubmission::post(StringView path, StringView activity, StringView con
 {
     auto url = report_server_url(path);
     if (!url.has_value()) {
-        fail("Invalid report server configuration."_string, ShouldRetry::No);
+        fail("Die Einstellungen des Berichtsservers sind ungültig."_string, ShouldRetry::No);
         return;
     }
 
@@ -509,13 +509,13 @@ void ReportSubmission::post(StringView path, StringView activity, StringView con
 
     auto request_client = Application::request_server_client(IsPrivate::No);
     if (request_client.is_error()) {
-        fail("Could not start the report request."_string, ShouldRetry::Yes);
+        fail("Die Anfrage für den Bericht ließ sich nicht starten."_string, ShouldRetry::Yes);
         return;
     }
     m_request = request_client.value()->start_request("POST"sv, *url, {}, *headers, body.bytes(),
         HTTP::CacheMode::NoStore, HTTP::Cookie::IncludeCredentials::No);
     if (!m_request) {
-        fail("Could not connect to the report server."_string, ShouldRetry::Yes);
+        fail("Keine Verbindung zum Berichtsserver."_string, ShouldRetry::Yes);
         return;
     }
 
@@ -555,7 +555,7 @@ void ReportSubmission::arm_request_timeout()
             if (request)
                 request->stop();
             self->cancel_post();
-            self->fail("The report server did not respond in time."_string, ShouldRetry::Yes);
+            self->fail("Der Berichtsserver hat nicht rechtzeitig geantwortet."_string, ShouldRetry::Yes);
         });
     m_request_timeout->start();
 }
@@ -567,7 +567,7 @@ void ReportSubmission::did_receive_response(StringView activity, bool had_networ
     m_request_timeout = nullptr;
 
     if (had_network_error || !response_code.has_value()) {
-        fail("Network error while contacting the report server."_string, ShouldRetry::Yes);
+        fail("Netzwerkfehler beim Kontakt mit dem Berichtsserver."_string, ShouldRetry::Yes);
         return;
     }
     if (*response_code < 200 || *response_code >= 300) {
