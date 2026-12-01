@@ -941,6 +941,7 @@ set(SOURCES
     WebRTC/RTCIceCandidate.cpp
     WebRTC/RTCIceTransport.cpp
     WebRTC/RTCPeerConnection.cpp
+    WebRTC/VPXCodec.cpp
     WebRTC/RTCPeerConnectionIceErrorEvent.cpp
     WebRTC/RTCPeerConnectionIceEvent.cpp
     WebRTC/RTCRtpReceiver.cpp
@@ -1101,3 +1102,12 @@ endif()
 generate_js_bindings(LibWeb)
 # The bindings crate includes the Rust bindings that generating the bindings writes.
 add_dependencies(libweb_bindings_rust-build generate_bindings)
+
+# Video in WebRTC calls is encoded as VP8 and decoded from VP8 or VP9 with libvpx; without it, calls carry no video.
+pkg_check_modules(VPX QUIET IMPORTED_TARGET vpx)
+if (VPX_FOUND)
+    target_link_libraries(LibWeb PRIVATE PkgConfig::VPX)
+    target_compile_definitions(LibWeb PRIVATE LADYBIRD_HAS_VPX=1)
+else()
+    message(STATUS "libvpx not found: WebRTC calls carry no video")
+endif()

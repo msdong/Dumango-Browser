@@ -962,6 +962,94 @@ async fn dispatch(state: &Arc<State>, message: Message) -> Result<()> {
                 }
             }
         }
+        Message::AddVideoTrack(req) => {
+            {
+                let registry = state.registry.lock().await;
+                if registry.audio_senders.contains_key(&req.sender_id) {
+                    return Ok(());
+                }
+                if registry.audio_senders.len() >= MAX_AUDIO_SENDERS {
+                    return Err(anyhow!("Too many video senders"));
+                }
+            }
+            if let Some(pc) = find_pc(state, req.pc_id).await {
+                use webrtc::api::media_engine::MIME_TYPE_VP8;
+                use webrtc::rtp_transceiver::rtp_codec::RTCRtpCodecCapability;
+                // The host encodes the camera's frames as VP8, which every WebRTC peer can decode.
+                let track = Arc::new(TrackLocalStaticSample::new(
+                    RTCRtpCodecCapability {
+                        mime_type: MIME_TYPE_VP8.to_owned(),
+                        clock_rate: 90000,
+                        channels: 0,
+                        sdp_fmtp_line: String::new(),
+                        rtcp_feedback: vec![],
+                    },
+                    format!("video-{}", req.sender_id),
+                    format!("ladybird-stream-{}", req.pc_id),
+                ));
+                let existing = state.registry.lock().await.transceivers.get(&req.sender_id).cloned();
+                let added = if let Some((owner, transceiver)) = existing {
+                    if owner != req.pc_id {
+                        return Err(anyhow!("Sender belongs to another peer"));
+                    }
+                    let sender = transceiver.sender().await;
+                    sender.replace_track(Some(track.clone())).await.map(|()| sender)
+                } else {
+                    pc.add_track(track.clone()).await
+                };
+                match added {
+                    Ok(rtp_sender) => {
+                        for transceiver in pc.get_transceivers().await {
+                            if Arc::ptr_eq(&transceiver.sender().await, &rtp_sender) {
+                                state
+                                    .registry
+                                    .lock()
+                                    .await
+                                    .transceivers
+                                    .insert(req.sender_id, (req.pc_id, transceiver));
+                                break;
+                            }
+                        }
+                        let params = rtp_sender.get_parameters().await;
+                        let ssrc = params.encodings.first().map(|e| e.ssrc).unwrap_or(0);
+                        // Negotiation can miss senders added after the initial offer/answer because their
+                        // negotiated flag is not set in time. Bind now to initialize the packetizer;
+                        // otherwise write_sample silently does nothing. Already-started senders are bound.
+                        match rtp_sender.send(&params).await {
+                            Ok(()) | Err(webrtc::Error::ErrRTPSenderSendAlreadyCalled) => {}
+                            Err(e) => log::warn!("rtp_sender.send (forcing bind): {e}"),
+                        }
+                        // Reading RTCP drives feedback/statistics interceptors and prevents
+                        // feedback from accumulating behind an unread sender stream.
+                        let feedback_sender = rtp_sender.clone();
+                        tokio::spawn(async move { while feedback_sender.read_rtcp().await.is_ok() {} });
+                        state.registry.lock().await.audio_senders.insert(
+                            req.sender_id,
+                            AudioSender {
+                                pc_id: req.pc_id,
+                                sender: rtp_sender,
+                                track,
+                            },
+                        );
+                        log::info!(
+                            "AddVideoTrack pc_id={} sender_id={} ssrc={}",
+                            req.pc_id,
+                            req.sender_id,
+                            ssrc
+                        );
+                        send(
+                            &state.writer,
+                            &Client::OnVideoTrackAdded {
+                                pc_id: req.pc_id,
+                                sender_id: req.sender_id,
+                                ssrc,
+                            },
+                        )?;
+                    }
+                    Err(e) => log::warn!("pc.add_track: {e}"),
+                }
+            }
+        }
         Message::AudioTrackEncodedFrame(req) => {
             let track = state
                 .registry
@@ -990,6 +1078,38 @@ async fn dispatch(state: &Arc<State>, message: Message) -> Result<()> {
             } else {
                 log::debug!(
                     "audio_track_encoded_frame: no AudioSender for sender_id={}",
+                    req.sender_id
+                );
+            }
+        }
+        Message::VideoTrackEncodedFrame(req) => {
+            let track = state
+                .registry
+                .lock()
+                .await
+                .audio_senders
+                .get(&req.sender_id)
+                .map(|sender| sender.track.clone());
+            if let Some(track) = track {
+                use std::time::Duration;
+                use webrtc::media::Sample;
+                let sample = Sample {
+                    data: req.payload.into(),
+                    duration: Duration::from_micros(req.duration_micros as u64),
+                    ..Default::default()
+                };
+                let len = sample.data.len();
+                match track.write_sample(&sample).await {
+                    Ok(()) => log::trace!(
+                        "video_track_encoded_frame sender_id={} duration_us={} len={len}",
+                        req.sender_id,
+                        req.duration_micros
+                    ),
+                    Err(e) => log::debug!("video_track_encoded_frame write_sample failed: {e}"),
+                }
+            } else {
+                log::debug!(
+                    "video_track_encoded_frame: no AudioSender for sender_id={}",
                     req.sender_id
                 );
             }
@@ -1526,6 +1646,66 @@ fn wire_pc_events(state: &Arc<State>, pc_id: u64, pc: &Arc<RTCPeerConnection>) {
                     stream_ids: stream_ids.iter().map(|id| id.as_str().into()).collect(),
                 },
             );
+            if kind == "video" {
+                // Video arrives in many packets per frame: they are put together into whole frames here, and the host
+                // decodes them. Only VP8 and VP9 are understood.
+                let writer = writer.clone();
+                let track = track.clone();
+                tokio::spawn(async move {
+                    use webrtc::media::io::sample_builder::SampleBuilder;
+                    let mime = track.codec().capability.mime_type.to_lowercase();
+                    let codec = if mime.ends_with("/vp8") {
+                        "vp8"
+                    } else if mime.ends_with("/vp9") {
+                        "vp9"
+                    } else {
+                        log::info!("on_track video: codec {mime} is not decoded");
+                        while track.read_rtp().await.is_ok() {}
+                        let _ = send(&writer, &Client::OnTrackEnded { pc_id, receiver_id });
+                        return;
+                    };
+                    let mut vp8_builder = SampleBuilder::new(256, webrtc::rtp::codecs::vp8::Vp8Packet::default(), 90000);
+                    let mut vp9_builder = SampleBuilder::new(256, webrtc::rtp::codecs::vp9::Vp9Packet::default(), 90000);
+                    loop {
+                        match track.read_rtp().await {
+                            Ok((packet, _)) => {
+                                let mut frames = Vec::new();
+                                if codec == "vp8" {
+                                    vp8_builder.push(packet);
+                                    while let Some(sample) = vp8_builder.pop() {
+                                        frames.push(sample.data);
+                                    }
+                                } else {
+                                    vp9_builder.push(packet);
+                                    while let Some(sample) = vp9_builder.pop() {
+                                        frames.push(sample.data);
+                                    }
+                                }
+                                for data in frames {
+                                    // Late video is dropped while the renderer catches up; the next keyframe repairs it.
+                                    if data.is_empty() || writer.pending_message_count() > MAX_PENDING_OUTGOING_MESSAGES {
+                                        continue;
+                                    }
+                                    let _ = send(
+                                        &writer,
+                                        &Client::OnEncodedVideoFrame {
+                                            pc_id,
+                                            receiver_id,
+                                            codec: codec.to_owned().into(),
+                                            payload: data.to_vec(),
+                                        },
+                                    );
+                                }
+                            }
+                            Err(e) => {
+                                log::debug!("read_rtp video ended pc_id={pc_id}: {e}");
+                                let _ = send(&writer, &Client::OnTrackEnded { pc_id, receiver_id });
+                                break;
+                            }
+                        }
+                    }
+                });
+            }
             if kind == "audio" {
                 let writer = writer.clone();
                 tokio::spawn(async move {

@@ -114,6 +114,7 @@ case "${ID}" in
             libgl1-mesa-dev \
             libncurses-dev \
             libpulse-dev \
+            libvpx-dev \
             libstdc++-"${GCC_VERSION}"-dev \
             libtool \
             libwayland-dev \
@@ -173,6 +174,7 @@ case "${ID}" in
             python3 \
             qt6-qtbase-devel \
             qt6-qtmultimedia-devel \
+            libvpx-devel \
             qt6-qtpositioning-devel \
             qt6-qttools-devel \
             qt6-qtwayland-devel \

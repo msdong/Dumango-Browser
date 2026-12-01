@@ -23,6 +23,8 @@ namespace Web::MediaCapture {
 enum class VideoCaptureSourceKind : u8 {
     Camera,
     Screen,
+    // The video a WebRTC peer sends, which the page decodes itself.
+    Remote,
 };
 
 struct VideoCaptureStartedInfo {
@@ -39,6 +41,8 @@ public:
     AK_ALLOC_WITH_KMALLOC;
 
     static NonnullRefPtr<VideoCaptureSession> create(Page&, VideoCaptureSourceKind);
+    // A session that no device feeds: its frames come from whoever made it, such as a WebRTC receiver.
+    static NonnullRefPtr<VideoCaptureSession> create_remote();
     ~VideoCaptureSession();
 
     VideoCaptureSourceKind source_kind() const { return m_source_kind; }
@@ -60,7 +64,7 @@ public:
     void did_end();
 
 private:
-    VideoCaptureSession(Page&, VideoCaptureSourceKind);
+    VideoCaptureSession(Page*, VideoCaptureSourceKind);
 
     void stop();
 

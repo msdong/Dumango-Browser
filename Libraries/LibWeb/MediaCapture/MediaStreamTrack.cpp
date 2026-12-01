@@ -394,7 +394,7 @@ void MediaStreamTrack::stop_audio_capture()
     m_audio_capture_stream = nullptr;
 }
 
-void MediaStreamTrack::set_video_capture_session(Badge<MediaDevices>, NonnullRefPtr<VideoCaptureSession> session)
+void MediaStreamTrack::set_video_capture_session(NonnullRefPtr<VideoCaptureSession> session)
 {
     VERIFY(!m_video_capture_session);
     m_video_capture_session = move(session);

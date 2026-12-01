@@ -776,7 +776,7 @@ void MediaDevices::queue_get_user_media_video_task(GC::Ref<WebIDL::Promise> prom
                         settings.resize_mode = "none"_utf16;
                         track->set_settings(move(settings));
                         track->set_media_devices({}, *media_devices);
-                        track->set_video_capture_session({}, session);
+                        track->set_video_capture_session(session);
 
                         // 11.9.4 Set mediaDevices.[[devicesLiveMap]][deviceId] and [[devicesAccessibleMap]][deviceId] to true.
                         media_devices->m_devices_live_map.set(device_id, true);
@@ -1142,7 +1142,7 @@ void MediaDevices::get_display_media(Optional<Bindings::DisplayMediaStreamOption
             settings.resize_mode = "crop-and-scale"_utf16;
             track->set_settings(move(settings));
             track->set_media_devices({}, *media_devices);
-            track->set_video_capture_session({}, session);
+            track->set_video_capture_session(session);
 
             auto stream = MediaStream::create();
             stream->add_track(track);

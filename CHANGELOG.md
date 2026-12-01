@@ -5,6 +5,16 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Video in calls
+- A camera or screen track added to an `RTCPeerConnection` is sent as VP8 (libvpx, real-time speed, at most 15 frames
+  a second, 700 kbit/s up to 640 × 480, a keyframe at the start and every 3 s), and the video of the other side,
+  VP8 or VP9, is put together from its RTP packets, decoded in the page's sandboxed process and shown by the receiver's
+  track in a `<video>`. Other codecs (H.264, AV1) still show no picture.
+- The new tab's call card starts Jitsi calls with video: the camera is off at the start and can be turned on in the
+  call, which asks for the camera permission. `test-webdriver-camera.py` sends the test camera through two connections
+  in one page and checks the decoded picture.
+- Builds need libvpx (`libvpx-devel`, `libvpx-dev`); without it calls stay audio-only.
+
 ### Camera and screen sharing
 - `navigator.mediaDevices.getUserMedia({ video })` opens a camera: the browser process captures through Qt Multimedia
   (V4L2 on Linux, Media Foundation on Windows) and passes each frame in shared memory to the page, whose
@@ -23,9 +33,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   `display-capture`, a separate "Bildschirm wird geteilt" symbol in tab and address bar.
 - For automated tests on machines without a camera, `DUMANGO_FAKE_CAMERA=1` adds a test camera that draws a moving
   pattern; `test-webdriver-camera.py` covers permission, frames, ids, revocation and the gesture rule.
-- Not yet: sending or receiving video in WebRTC calls (Jitsi still starts with the camera off), audio of a shared
-  screen, cameras that only libcamera reaches (some new laptop cameras) without a V4L2 node. Windows is built on the
-  same Qt path but untested.
+- Not yet: audio of a shared screen, cameras that only libcamera reaches (some new laptop cameras) without a V4L2
+  node. Windows is built on the same Qt path but untested.
 
 ### Update
 - The grey card "Dumango Browser wurde aktualisiert" is gone: also after an update of the system's software management,

@@ -143,6 +143,10 @@ void RTCPeerConnection::visit_edges(JS::Cell::Visitor& visitor)
     visitor.visit(m_remote_receivers_by_id);
     for (auto& [_, pipeline] : m_outgoing_audio_pipelines)
         visitor.visit(pipeline->track);
+    for (auto& [_, pipeline] : m_outgoing_video_pipelines) {
+        visitor.visit(pipeline->track);
+        visitor.visit(pipeline->observer);
+    }
 }
 
 GC::Ref<WebIDL::Promise> RTCPeerConnection::chain_operation(GC::Ref<WebIDL::ReactionSteps> operation)
@@ -218,6 +222,12 @@ void RTCPeerConnection::close_the_connection_algorithm(bool disappear)
             pipeline->track->remove_audio_sink(*pipeline->sink);
     }
     m_outgoing_audio_pipelines.clear();
+    for (auto& [_, pipeline] : m_outgoing_video_pipelines) {
+        if (pipeline->track && pipeline->observer)
+            pipeline->track->remove_video_frame_observer(*pipeline->observer);
+    }
+    m_outgoing_video_pipelines.clear();
+    m_incoming_videos.clear();
     m_last_operation = nullptr;
     m_pending_void_requests.clear();
     m_pending_description_requests.clear();
@@ -1217,6 +1227,17 @@ void RTCPeerConnection::on_remote_track_added(u64 receiver_id, u64 transceiver_i
     auto receiver = transceiver->receiver();
     m_remote_receivers_by_id.set(receiver_id, receiver);
 
+    // A remote video track shows the frames this connection decodes for it.
+    if (kind == Bindings::MediaStreamTrackKind::Video && !m_incoming_videos.contains(receiver_id)) {
+        auto session = MediaCapture::VideoCaptureSession::create_remote();
+        if (!receiver->track()->video_capture_session())
+            receiver->track()->set_video_capture_session(session);
+        else
+            session = *receiver->track()->video_capture_session();
+        auto incoming = make<IncomingVideo>(session, nullptr, String {});
+        m_incoming_videos.set(receiver_id, move(incoming));
+    }
+
     // Drive the spec's "process remote tracks" algorithm. The IPC only signals new
     // tracks today (no removals), so direction is recvonly.
     GC::RootVector<StreamTrackPair> add_list;
@@ -1263,11 +1284,14 @@ void RTCPeerConnection::stop_sender(RTCRtpSender& sender)
     auto pipeline = m_outgoing_audio_pipelines.take(id);
     if (pipeline.has_value() && (*pipeline)->track && (*pipeline)->sink)
         (*pipeline)->track->remove_audio_sink(*(*pipeline)->sink);
-    if (m_requested_audio_senders.contains(id)) {
+    stop_outgoing_video_for_sender(id);
+    if (m_requested_audio_senders.contains(id) || m_requested_video_senders.contains(id)) {
         if (auto* client = WebRTCAgent::the().existing_client())
             client->async_remove_track(m_pc_id, id);
     }
     m_requested_audio_senders.remove(id);
+    m_requested_video_senders.remove(id);
+    m_ready_video_senders.remove(id);
     m_ready_audio_senders.remove(id);
 }
 
@@ -1301,7 +1325,23 @@ void RTCPeerConnection::on_sender_track_changed(RTCRtpSender& sender)
     auto old = m_outgoing_audio_pipelines.take(sender_id);
     if (old.has_value() && (*old)->track && (*old)->sink)
         (*old)->track->remove_audio_sink(*(*old)->sink);
+    stop_outgoing_video_for_sender(sender_id);
     auto track = sender.track();
+    if (track && track->track_kind() == Bindings::MediaStreamTrackKind::Video) {
+        // A call carries video only where libvpx can encode it.
+        if (!vpx_is_available())
+            return;
+        if (m_ready_video_senders.contains(sender_id)) {
+            start_outgoing_video_for_sender(sender);
+            return;
+        }
+        if (m_requested_video_senders.contains(sender_id))
+            return;
+        m_requested_video_senders.set(sender_id);
+        if (auto* client = WebRTCAgent::the().existing_client())
+            client->async_add_video_track(m_pc_id, sender_id);
+        return;
+    }
     if (!track || track->track_kind() != Bindings::MediaStreamTrackKind::Audio)
         return;
     if (m_ready_audio_senders.contains(sender_id)) {
@@ -1337,6 +1377,124 @@ void RTCPeerConnection::on_audio_track_ssrc_assigned(u64 sender_id, u32 ssrc)
     if (m_outgoing_audio_pipelines.contains(sender_id))
         return;
     start_outgoing_audio_for_sender(*sender);
+}
+
+void RTCPeerConnection::on_video_track_ssrc_assigned(u64 sender_id, u32 ssrc)
+{
+    if (m_is_closed || !m_requested_video_senders.contains(sender_id))
+        return;
+    GC::Ptr<RTCRtpSender> sender;
+    for (auto& transceiver : m_transceivers) {
+        if (transceiver->sender()->sender_id() == sender_id) {
+            sender = transceiver->sender();
+            break;
+        }
+    }
+    if (!sender)
+        return;
+    sender->set_ssrc(ssrc);
+    m_ready_video_senders.set(sender_id);
+    if (!m_outgoing_video_pipelines.contains(sender_id))
+        start_outgoing_video_for_sender(*sender);
+}
+
+// The most frames a second a call sends, which keeps the encoder light on the CPU.
+static constexpr u32 OUTGOING_VIDEO_FRAME_RATE = 15;
+
+void RTCPeerConnection::start_outgoing_video_for_sender(GC::Ref<RTCRtpSender> sender)
+{
+    auto sender_id = sender->sender_id();
+    auto track = sender->track();
+    if (!track || !track->is_video())
+        return;
+    stop_outgoing_video_for_sender(sender_id);
+
+    auto pipeline = make<OutgoingVideoPipeline>();
+    pipeline->track = track;
+    pipeline->observer = GC::create_function(GC::Heap::the(), GC::captures(GC::Weak<RTCPeerConnection>(*this), sender_id), [](auto& weak_self, auto sender_id) {
+        if (auto self = weak_self.ptr())
+            self->encode_and_send_video_frame(sender_id);
+    });
+    track->add_video_frame_observer(*pipeline->observer);
+    m_outgoing_video_pipelines.set(sender_id, move(pipeline));
+}
+
+void RTCPeerConnection::stop_outgoing_video_for_sender(u64 sender_id)
+{
+    auto pipeline = m_outgoing_video_pipelines.take(sender_id);
+    if (pipeline.has_value() && (*pipeline)->track && (*pipeline)->observer)
+        (*pipeline)->track->remove_video_frame_observer(*(*pipeline)->observer);
+}
+
+void RTCPeerConnection::encode_and_send_video_frame(u64 sender_id)
+{
+    if (m_is_closed)
+        return;
+    auto it = m_outgoing_video_pipelines.find(sender_id);
+    if (it == m_outgoing_video_pipelines.end())
+        return;
+    auto& pipeline = *it->value;
+    if (!pipeline.track)
+        return;
+
+    auto now = MonotonicTime::now();
+    if (pipeline.last_frame_time.has_value() && (now - *pipeline.last_frame_time).to_milliseconds() < static_cast<i64>(1000 / OUTGOING_VIDEO_FRAME_RATE) - 5)
+        return;
+
+    // A disabled or ended track sends nothing, which the far end shows as a frozen or dark picture.
+    auto frame = pipeline.track->current_video_frame();
+    if (!frame.has_value() || frame->format() != Gfx::BitmapFormat::BGRx8888)
+        return;
+    pipeline.last_frame_time = now;
+
+    auto size = frame->size();
+    if (!pipeline.encoder || pipeline.encoder->size() != size) {
+        auto pixels = static_cast<u32>(size.width()) * static_cast<u32>(size.height());
+        u32 bitrate_kbps = pixels <= 640 * 480 ? 700 : (pixels <= 1280 * 720 ? 1500 : 2500);
+        auto encoder = VP8Encoder::create(size, OUTGOING_VIDEO_FRAME_RATE, bitrate_kbps);
+        if (encoder.is_error()) {
+            dbgln("RTCPeerConnection: VP8 encoder for sender_id={} failed: {}", sender_id, encoder.error());
+            return;
+        }
+        pipeline.encoder = encoder.release_value();
+        pipeline.needs_keyframe = true;
+    }
+
+    auto pitch = Gfx::Bitmap::minimum_pitch(size.width(), frame->format());
+    auto encoded = pipeline.encoder->encode(frame->pixels(), pitch, exchange(pipeline.needs_keyframe, false));
+    if (encoded.is_error())
+        return;
+    auto* client = WebRTCAgent::the().existing_client();
+    if (!client)
+        return;
+    for (auto& payload : encoded.value())
+        client->async_video_track_encoded_frame(sender_id, 1'000'000 / OUTGOING_VIDEO_FRAME_RATE, payload.bytes());
+}
+
+void RTCPeerConnection::on_encoded_video_frame_received(u64 receiver_id, String codec, ByteBuffer payload)
+{
+    if (m_is_closed)
+        return;
+    auto it = m_incoming_videos.find(receiver_id);
+    if (it == m_incoming_videos.end())
+        return;
+    auto& incoming = *it->value;
+    if (!incoming.decoder || incoming.codec != codec) {
+        auto decoder = VPXDecoder::create(codec == "vp9"sv ? VPXDecoder::Codec::VP9 : VPXDecoder::Codec::VP8);
+        if (decoder.is_error())
+            return;
+        incoming.decoder = decoder.release_value();
+        incoming.codec = codec;
+    }
+    auto decoded = incoming.decoder->decode(payload.bytes());
+    if (decoded.is_error() || !decoded.value().has_value())
+        return;
+    auto frame = decoded.release_value().release_value();
+    auto image = Gfx::DecodedImageFrame::create_over_shared_memory(move(frame.pixels), 0, frame.size, Gfx::BitmapFormat::BGRx8888, Gfx::AlphaType::Premultiplied);
+    if (image.is_error())
+        return;
+    NonnullRefPtr session = incoming.session;
+    session->did_receive_frame(image.release_value());
 }
 
 void RTCPeerConnection::on_sender_transform_changed(RTCRtpSender& sender)
@@ -1536,6 +1694,7 @@ void RTCPeerConnection::on_remote_track_ended(u64 receiver_id)
     if (auto receiver = m_remote_receivers_by_id.get(receiver_id); receiver.has_value())
         (*receiver)->track()->end();
     m_receiver_audio_decoders.remove(receiver_id);
+    m_incoming_videos.remove(receiver_id);
 }
 
 void RTCPeerConnection::on_encoded_audio_frame_received(u64 receiver_id, u32 ssrc, u32 rtp_timestamp, u16 sequence_number, u8 payload_type, ByteBuffer payload)

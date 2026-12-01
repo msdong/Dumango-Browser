@@ -21,6 +21,8 @@
 #include <LibWeb/DOM/EventTarget.h>
 #include <LibWeb/Forward.h>
 #include <LibWeb/MediaCapture/MediaStreamTrack.h>
+#include <LibWeb/MediaCapture/VideoCaptureSession.h>
+#include <LibWeb/WebRTC/VPXCodec.h>
 #include <LibWeb/WebIDL/Promise.h>
 
 namespace Web::WebRTC {
@@ -121,6 +123,8 @@ public:
     void on_remote_track_ended(u64 receiver_id);
     void on_encoded_audio_frame_received(u64 receiver_id, u32 ssrc, u32 rtp_timestamp, u16 sequence_number, u8 payload_type, ByteBuffer payload);
     void on_audio_track_ssrc_assigned(u64 sender_id, u32 ssrc);
+    void on_video_track_ssrc_assigned(u64 sender_id, u32 ssrc);
+    void on_encoded_video_frame_received(u64 receiver_id, String codec, ByteBuffer payload);
     void on_create_offer_result_received(u64 request_id, bool ok, String sdp_type, String sdp, String error_kind, String error_message);
     void on_create_answer_result_received(u64 request_id, bool ok, String sdp_type, String sdp, String error_kind, String error_message);
     void on_set_local_description_result_received(u64 request_id, bool ok, String error_kind, String error_message);
@@ -247,6 +251,33 @@ private:
     void start_outgoing_audio_for_sender(GC::Ref<RTCRtpSender>);
     void encode_and_route_outgoing_pcm(u64 sender_id, ByteBuffer pcm_s16le);
     void on_outgoing_encrypted_frame(u64 sender_id, ByteBuffer payload, u32 rtp_timestamp, u16 sequence_number, u8 payload_type);
+
+    // Video: the frames of a camera or screen track are encoded as VP8 here and sent; the frames of a remote peer are
+    // decoded here and shown by the receiver's track.
+    struct OutgoingVideoPipeline {
+        AK_ALLOC_WITH_KMALLOC;
+
+        GC::Ptr<MediaCapture::MediaStreamTrack> track;
+        GC::Ptr<GC::Function<void()>> observer;
+        OwnPtr<VP8Encoder> encoder;
+        Optional<MonotonicTime> last_frame_time;
+        bool needs_keyframe { true };
+    };
+    HashMap<u64, NonnullOwnPtr<OutgoingVideoPipeline>> m_outgoing_video_pipelines;
+    HashTable<u64> m_requested_video_senders;
+    HashTable<u64> m_ready_video_senders;
+    void start_outgoing_video_for_sender(GC::Ref<RTCRtpSender>);
+    void stop_outgoing_video_for_sender(u64 sender_id);
+    void encode_and_send_video_frame(u64 sender_id);
+
+    struct IncomingVideo {
+        AK_ALLOC_WITH_KMALLOC;
+
+        NonnullRefPtr<MediaCapture::VideoCaptureSession> session;
+        OwnPtr<VPXDecoder> decoder;
+        String codec;
+    };
+    HashMap<u64, NonnullOwnPtr<IncomingVideo>> m_incoming_videos;
 };
 
 }

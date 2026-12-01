@@ -12,10 +12,15 @@ namespace Web::MediaCapture {
 
 NonnullRefPtr<VideoCaptureSession> VideoCaptureSession::create(Page& page, VideoCaptureSourceKind source_kind)
 {
-    return adopt_ref(*new VideoCaptureSession(page, source_kind));
+    return adopt_ref(*new VideoCaptureSession(&page, source_kind));
 }
 
-VideoCaptureSession::VideoCaptureSession(Page& page, VideoCaptureSourceKind source_kind)
+NonnullRefPtr<VideoCaptureSession> VideoCaptureSession::create_remote()
+{
+    return adopt_ref(*new VideoCaptureSession(nullptr, VideoCaptureSourceKind::Remote));
+}
+
+VideoCaptureSession::VideoCaptureSession(Page* page, VideoCaptureSourceKind source_kind)
     : m_page(page)
     , m_source_kind(source_kind)
 {

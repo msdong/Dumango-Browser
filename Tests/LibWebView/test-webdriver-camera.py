@@ -53,6 +53,39 @@ navigator.mediaDevices.getUserMedia({ video: true }).then(stream => {
 }, error => done({ error: error.name }));
 """
 
+# Two connections in one page: the camera's frames go out as VP8 through one and come back decoded from the other.
+LOOPBACK_CALL = """
+const done = arguments[arguments.length - 1];
+(async () => {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+    const sender = new RTCPeerConnection();
+    const receiver = new RTCPeerConnection();
+    sender.onicecandidate = event => event.candidate && receiver.addIceCandidate(event.candidate);
+    receiver.onicecandidate = event => event.candidate && sender.addIceCandidate(event.candidate);
+    const remoteTrack = new Promise(resolve => receiver.ontrack = event => resolve(event.track));
+    stream.getTracks().forEach(track => sender.addTrack(track, stream));
+    const offer = await sender.createOffer();
+    await sender.setLocalDescription(offer);
+    await receiver.setRemoteDescription(offer);
+    const answer = await receiver.createAnswer();
+    await receiver.setLocalDescription(answer);
+    await sender.setRemoteDescription(answer);
+    const track = await remoteTrack;
+    const video = document.createElement("video");
+    video.muted = true;
+    video.autoplay = true;
+    document.body.append(video);
+    video.srcObject = new MediaStream([track]);
+    for (let i = 0; i < 300 && video.videoWidth === 0; ++i)
+        await new Promise(resolve => setTimeout(resolve, 50));
+    const result = { kind: track.kind, width: video.videoWidth, height: video.videoHeight, vp8: answer.sdp.includes("VP8") };
+    sender.close();
+    receiver.close();
+    stream.getTracks().forEach(track => track.stop());
+    done(result);
+})().catch(error => done({ error: String(error) }));
+"""
+
 SHARE_SCREEN_WITHOUT_GESTURE = """
 const done = arguments[arguments.length - 1];
 navigator.mediaDevices.getDisplayMedia({ video: true }).then(() => done({ ok: true }), error => done({ error: error.name }));
@@ -122,6 +155,12 @@ def run_test(webdriver_binary):
             assert len(camera_id) == 32 and "dumango-test-camera" not in camera_id, result
             assert result["settings"]["deviceId"] == camera_id, result
             print("PASS: the camera's frames show in a video element, and the site sees the camera by an id of its own")
+
+            result = run_async(LOOPBACK_CALL)
+            assert "error" not in result, result
+            assert result["kind"] == "video" and result["vp8"], result
+            assert result["width"] == 320 and result["height"] == 240, result
+            print("PASS: a call sends the camera as VP8, and the other end shows the decoded frames")
 
             set_camera_permission("prompt")
             ended = False

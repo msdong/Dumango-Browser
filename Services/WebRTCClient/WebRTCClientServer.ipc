@@ -23,11 +23,14 @@ endpoint WebRTCClientServer
     stop_transceiver(u64 pc_id, u64 transceiver_id) =|
 
     add_audio_track(u64 pc_id, u64 sender_id) =|
+    // A camera or screen track, whose frames the host encodes as VP8.
+    add_video_track(u64 pc_id, u64 sender_id) =|
     remove_track(u64 pc_id, u64 sender_id) =|
 
     // Sends encoded (possibly E2E-encrypted via DAVE/SFrame) Opus bytes verbatim, bypassing the Rust encoder.
     // webrtc-rs advances the RTP timestamp by duration_micros, typically 20000 for a 20 ms frame.
     audio_track_encoded_frame(u64 sender_id, u32 duration_micros, ByteBuffer payload) =|
+    video_track_encoded_frame(u64 sender_id, u32 duration_micros, ByteBuffer payload) =|
 
     add_data_channel(u64 pc_id, u64 channel_id, String label, bool ordered, Optional<u16> max_packet_life_time, Optional<u16> max_retransmits, String protocol, bool negotiated, Optional<u16> id) =|
     data_channel_send_text(u64 channel_id, String data) =|

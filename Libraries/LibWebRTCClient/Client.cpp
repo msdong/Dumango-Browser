@@ -86,6 +86,18 @@ void Client::on_encoded_audio_frame(u64 pc_id, u64 receiver_id, u32 ssrc, u32 rt
         on_encoded_audio_frame_event(pc_id, receiver_id, ssrc, rtp_timestamp, sequence_number, payload_type, move(payload));
 }
 
+void Client::on_video_track_added(u64 pc_id, u64 sender_id, u32 ssrc)
+{
+    if (on_video_track_added_event)
+        on_video_track_added_event(pc_id, sender_id, ssrc);
+}
+
+void Client::on_encoded_video_frame(u64 pc_id, u64 receiver_id, String codec, ByteBuffer payload)
+{
+    if (on_encoded_video_frame_event)
+        on_encoded_video_frame_event(pc_id, receiver_id, move(codec), move(payload));
+}
+
 void Client::on_audio_track_added(u64 pc_id, u64 sender_id, u32 ssrc)
 {
     if (on_audio_track_added_event)

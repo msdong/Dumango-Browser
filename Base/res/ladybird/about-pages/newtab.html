@@ -863,7 +863,7 @@
                     </span>
                     <h2 id="call-title">Anruf</h2>
                 </div>
-                <p>Sprachanruf über Jitsi Meet, ohne Konto.</p>
+                <p>Video- und Sprachanruf über Jitsi Meet, ohne Konto.</p>
                 <input id="call-room" type="text" maxlength="200" placeholder="Raumname oder Link" aria-label="Raumname oder Einladungslink" autocomplete="off" spellcheck="false" />
                 <div class="call-row">
                     <input id="call-password" type="password" maxlength="64" placeholder="Passwort (optional)" aria-label="Raumpasswort" autocomplete="off" spellcheck="false" />
@@ -1003,8 +1003,8 @@
                 callInvite.hidden = false;
                 callHint.textContent = password
                     ? "Passwort und Lobby werden gesetzt, sobald du dich im Anruf als Gastgeber mit Google oder GitHub anmeldest. Schick das Passwort getrennt vom Link."
-                    : "Teile den Link mit allen, die dazukommen sollen. Die Kamera wird noch nicht unterstützt.";
-                ladybird.sendMessage("startCall", { url: `${link}#config.startWithVideoMuted=true&config.startAudioOnly=true&config.defaultLanguage=%22de%22`, password });
+                    : "Teile den Link mit allen, die dazukommen sollen. Die Kamera ist zu Beginn aus und lässt sich im Anruf einschalten.";
+                ladybird.sendMessage("startCall", { url: `${link}#config.startWithVideoMuted=true&config.defaultLanguage=%22de%22`, password });
             });
 
             for (const field of [callRoom, document.getElementById("call-password")]) {
