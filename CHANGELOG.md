@@ -5,6 +5,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Tab groups
+- A tab's context menu has "Zu neuer Gruppe hinzufügen" right in it, as in Brave; "Zu Gruppe hinzufügen" lists the
+  existing groups and shows only when there is one to join.
+
 ## 2026.48.137 – 2026-12-01
 
 ### Tab groups

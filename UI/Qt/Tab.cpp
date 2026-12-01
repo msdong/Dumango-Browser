@@ -1237,6 +1237,11 @@ void Tab::create_tab_context_menu()
         }
     });
 
+    // NB: Like Brave, a new group is one entry away; the menu below lists the groups the tab can join.
+    auto* add_to_new_group_action = new QAction("Zu &neuer Gruppe hinzufügen", this);
+    QObject::connect(add_to_new_group_action, &QAction::triggered, this, [this]() {
+        m_window->add_tab_to_new_group(*this);
+    });
     auto* add_to_group_menu = new QMenu("Zu &Gruppe hinzufügen", this);
     auto* remove_from_group_action = new QAction("Aus Gruppe ent&fernen", this);
     QObject::connect(remove_from_group_action, &QAction::triggered, this, [this]() {
@@ -1251,6 +1256,7 @@ void Tab::create_tab_context_menu()
     m_context_menu->addAction(m_pin_tab_action);
     m_context_menu->addAction(mute_tab_action);
     m_context_menu->addSeparator();
+    m_context_menu->addAction(add_to_new_group_action);
     m_context_menu->addMenu(add_to_group_menu);
     m_context_menu->addAction(remove_from_group_action);
     m_context_menu->addSeparator();
@@ -1265,29 +1271,21 @@ void Tab::create_tab_context_menu()
     m_context_menu->addAction(Application::the().reopen_recently_closed_tab_action());
 
     QObject::connect(m_context_menu, &QMenu::aboutToShow, this, [this, add_to_group_menu, remove_from_group_action]() {
-        // NB: A pinned tab that joins a group is unpinned, so the menu is there for it too.
-        add_to_group_menu->menuAction()->setEnabled(true);
+        // NB: A pinned tab that joins a group is unpinned, so the menu is there for it too. Without groups to join, the
+        //     entry above is all there is.
+        add_to_group_menu->menuAction()->setVisible(any_of(m_window->tab_widget().tab_groups_in_order(), [this](auto id) { return id != m_group_id; }));
         remove_from_group_action->setVisible(m_group_id.has_value());
 
         add_to_group_menu->clear();
-        auto* new_group_action = add_to_group_menu->addAction("&Neue Gruppe");
-        QObject::connect(new_group_action, &QAction::triggered, this, [this]() {
-            m_window->add_tab_to_new_group(*this);
-        });
 
         auto& tabs = m_window->tab_widget();
         auto dark = Theme::is_dark(*this);
-        bool added_separator = false;
         for (auto id : tabs.tab_groups_in_order()) {
             if (id == m_group_id)
                 continue;
             auto group = tabs.tab_group(id);
             if (!group.has_value())
                 continue;
-            if (!added_separator) {
-                add_to_group_menu->addSeparator();
-                added_separator = true;
-            }
             QPixmap dot(12 * devicePixelRatioF(), 12 * devicePixelRatioF());
             dot.setDevicePixelRatio(devicePixelRatioF());
             dot.fill(Qt::transparent);
