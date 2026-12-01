@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/LexicalPath.h>
+#include <LibCore/File.h>
 #include <LibTest/TestCase.h>
 #include <LibURL/Parser.h>
 #include <LibWebView/BankingSites.h>
@@ -35,4 +37,48 @@ TEST_CASE(banking_sites_parse_the_bundled_format)
     EXPECT_EQ(sites.size(), 2u);
     EXPECT_EQ(sites[0], "ing.de"sv);
     EXPECT_EQ(sites[1], "dkb.de"sv);
+}
+
+TEST_CASE(banking_site_patterns_catch_regional_banks_by_their_registrable_domain)
+{
+    auto json = JsonValue::from_string(R"({"patterns": ["sparkasse-*.de", "*", "*.de", "vr-*.de"]})"sv).release_value();
+    auto patterns = WebView::parse_banking_site_patterns(json);
+    // A pattern that would match everything, or a whole top-level domain, is left out.
+    EXPECT_EQ(patterns.size(), 2u);
+    auto matches = [&](StringView url) { return WebView::url_matches_banking_site_patterns(URL::Parser::basic_parse(url).release_value(), patterns); };
+    EXPECT(matches("https://www.sparkasse-hannover.de/de/home.html"sv));
+    EXPECT(matches("https://banking.vr-bank-ostalb.de/"sv));
+    EXPECT(!matches("https://sparkasse-hannover.de.example.org/"sv));
+    EXPECT(!matches("https://www.example.de/"sv));
+}
+
+// The shipped list and patterns recognize the sites of well-known German and European banks and payment services, and
+// leave ordinary sites alone.
+TEST_CASE(the_shipped_list_recognizes_well_known_banks_and_payment_services)
+{
+    auto path = LexicalPath::join(LexicalPath(__FILE__).dirname(), "../../Base/res/ladybird/BankingSites.json"sv).string();
+    auto file = MUST(Core::File::open(path, Core::File::OpenMode::Read));
+    auto json = JsonValue::from_string(MUST(file->read_until_eof())).release_value();
+    auto sites = WebView::parse_banking_sites(json);
+    auto patterns = WebView::parse_banking_site_patterns(json);
+    auto detected = [&](StringView url) {
+        auto parsed = URL::Parser::basic_parse(url).release_value();
+        return WebView::url_belongs_to_banking_sites(parsed, sites) || WebView::url_matches_banking_site_patterns(parsed, patterns);
+    };
+    for (auto url : { "https://www.paypal.com/de/home"sv, "https://www.sparkasse.de/"sv, "https://www.sparkasse-koelnbonn.de/"sv,
+             "https://www.ksk-boeblingen.de/"sv, "https://www.kreissparkasse-koeln.de/"sv, "https://www.haspa.de/"sv,
+             "https://www.vr.de/"sv, "https://www.volksbank-mittelhessen.de/"sv, "https://www.vrbank-sw.de/"sv,
+             "https://www.berliner-volksbank.de/"sv, "https://meine.deutsche-bank.de/"sv, "https://www.commerzbank.de/"sv,
+             "https://banking.ing.de/"sv, "https://banking.dkb.de/"sv, "https://www.comdirect.de/"sv, "https://app.n26.com/"sv,
+             "https://www.klarna.com/de/"sv, "https://checkout.stripe.com/c/pay/x"sv, "https://www.postbank.de/"sv,
+             "https://www.sparda-sw.de/"sv, "https://www.psd-nuernberg.de/"sv, "https://www.raiffeisenbank-im-allgaeuer-land.de/"sv,
+             "https://www.consorsbank.de/"sv, "https://traderepublic.com/de-de"sv, "https://wise.com/de/"sv, "https://www.revolut.com/de-DE/"sv }) {
+        if (!detected(url))
+            FAIL(ByteString::formatted("{} is not recognized", url));
+    }
+    for (auto url : { "https://www.wikipedia.org/"sv, "https://www.spiegel.de/"sv, "https://stripe.com/de"sv, "https://www.amazon.de/"sv,
+             "https://www.vrbank.example.com/"sv }) {
+        if (detected(url))
+            FAIL(ByteString::formatted("{} is taken for a bank", url));
+    }
 }

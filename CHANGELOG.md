@@ -5,6 +5,14 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Banking sites
+- The shipped list knows more banks and payment services (among them Stripe Checkout, Google Pay, giropay, Sofort,
+  paysafecard, Wero, LBBW/BW-Bank, Naspa, Union Investment, DWS) and, new, patterns of registrable domains such as
+  `sparkasse-*.de`, `*-volksbank.de`, `vrbank-*.de` or `psd-*.de` that catch the hundreds of regional savings and
+  cooperative banks. A site that only matches a pattern "sieht nach einer Bank aus", and the dialog asks to check the
+  address, as a look-alike can match too. A test checks 26 German and European banks and payment services and five
+  ordinary sites.
+
 ## 2026.48.135 – 2026-12-01
 
 ### New tab: most visited

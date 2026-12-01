@@ -1512,9 +1512,14 @@ bool Tab::ask_about_banking_window(URL::URL const& url, Function<void()> continu
     if (site == m_banking_window_hint_closed_for)
         return false;
 
-    auto* dialog = new ModernDialog(this, ModernDialog::Symbol::Lock, QStringLiteral("Bank- oder Finanzseite"),
-        QStringLiteral("%1 ist eine Bank- oder Finanzseite. Im abgeschotteten Banking-Fenster bist du sicherer: nur HTTPS, "
-                       "keine Erweiterungen, keine Cookies fremder Websites, nichts bleibt gespeichert.").arg(site.toHtmlEscaped()));
+    // NB: A site that only looks like a bank by its name may be a look-alike, so the dialog says so.
+    auto known = WebView::is_known_banking_site(url, Application::the().banking_settings_path());
+    auto text = known
+        ? QStringLiteral("%1 ist eine Bank- oder Finanzseite. Im abgeschotteten Banking-Fenster bist du sicherer: nur HTTPS, "
+                         "keine Erweiterungen, keine Cookies fremder Websites, nichts bleibt gespeichert.")
+        : QStringLiteral("%1 sieht nach einer Bank aus. Prüfe die Adresse genau. Im abgeschotteten Banking-Fenster bist du "
+                         "sicherer: nur HTTPS, keine Erweiterungen, keine Cookies fremder Websites, nichts bleibt gespeichert.");
+    auto* dialog = new ModernDialog(this, ModernDialog::Symbol::Lock, QStringLiteral("Bank- oder Finanzseite"), text.arg(site.toHtmlEscaped()));
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->add_chip(site);
     auto* never = dialog->add_button(QStringLiteral("Nicht mehr fragen für diese Seite"), ModernDialog::ButtonRole::Secondary);
@@ -1615,7 +1620,9 @@ void Tab::update_banking_window_hint_bar(URL::URL const& url)
                         Application::settings().dismiss_banking_window_hint(ak_string_from_qstring(site));
                         remove_banking_window_hint_bar();
                     } });
-    auto message = QStringLiteral("%1 ist eine Bank- oder Finanzseite. Sicherer geht es im abgeschotteten Banking-Fenster.").arg(site);
+    auto message = WebView::is_known_banking_site(url, Application::the().banking_settings_path())
+        ? QStringLiteral("%1 ist eine Bank- oder Finanzseite. Sicherer geht es im abgeschotteten Banking-Fenster.").arg(site)
+        : QStringLiteral("%1 sieht nach einer Bank aus. Prüfe die Adresse genau; sicherer geht es im Banking-Fenster.").arg(site);
     m_banking_window_hint_bar = new NotificationBar(*this, message, AK::move(buttons), [this, site] {
         m_banking_window_hint_closed_for = site;
         remove_banking_window_hint_bar();
