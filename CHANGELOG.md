@@ -21,6 +21,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   reload.
 
 ### Web compatibility and tab processes
+- `navigator.userAgentData` (User-Agent Client Hints), as Chrome has it, while the browser reports itself as Chrome:
+  brands, mobile and platform, and `getHighEntropyValues()` with the values Chrome reports since its User-Agent
+  reduction. Everything follows from the User-Agent string, which is frozen per platform, so a page learns nothing
+  more about the device.
 - `screen` is an EventTarget, as the Window Management standard and other browsers have it, so a page can listen for
   its `change` event. Gmail checks this and logged a warning about its environment in every tab without it.
 - "Tabs einen Prozess teilen lassen" → "Nie" is marked experimental: tabs of one web app in separate processes do not

@@ -1,0 +1,9 @@
+same object: true
+brands frozen: true, same: true
+brand names: Not_A Brand, Chromium
+Chromium version matches the User-Agent: true
+mobile: false
+platform is a string: true
+high entropy: architecture, bitness, brands, mobile, platform, uaFullVersion
+full version: true
+toJSON: brands, mobile, platform

@@ -599,6 +599,7 @@ set(SOURCES
     HTML/TokenizedFeatures.cpp
     HTML/TrackEvent.cpp
     HTML/UserActivation.cpp
+    HTML/NavigatorUAData.cpp
     HTML/UserNavigationInvolvement.cpp
     HTML/UniversalGlobalScope.cpp
     HTML/ValidityState.cpp

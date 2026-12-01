@@ -15,6 +15,9 @@ interface Navigator {
     // https://html.spec.whatwg.org/multipage/interaction.html#useractivation
     [SameObject] readonly attribute UserActivation userActivation;
 
+    // https://wicg.github.io/ua-client-hints/#navigatorua
+    [SecureContext, SameObject, NavigatorCompatibilityMode=Chrome] readonly attribute NavigatorUAData userAgentData;
+
     // https://w3c.github.io/ServiceWorker/#navigator-serviceworker
     [SecureContext, SameObject, Experimental] readonly attribute ServiceWorkerContainer serviceWorker;
 

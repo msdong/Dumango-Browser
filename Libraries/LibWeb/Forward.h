@@ -820,6 +820,7 @@ class TimeRanges;
 class ToggleEvent;
 class TrackEvent;
 class UserActivation;
+class NavigatorUAData;
 class UserScrollGestureHold;
 class ValidityState;
 class VideoPlaybackQuality;

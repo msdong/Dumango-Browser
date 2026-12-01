@@ -18,6 +18,7 @@
 #include <LibWeb/HTML/NavigatorLanguage.h>
 #include <LibWeb/HTML/NavigatorOnLine.h>
 #include <LibWeb/HTML/PluginArray.h>
+#include <LibWeb/HTML/NavigatorUAData.h>
 #include <LibWeb/HTML/UserActivation.h>
 #include <LibWeb/MediaCapabilitiesAPI/MediaCapabilities.h>
 #include <LibWeb/MediaCapture/MediaDevices.h>
@@ -66,6 +67,7 @@ public:
     [[nodiscard]] GC::Ref<Clipboard::Clipboard> clipboard();
     [[nodiscard]] GC::Ref<Geolocation::Geolocation> geolocation();
     [[nodiscard]] GC::Ref<UserActivation> user_activation();
+    [[nodiscard]] GC::Ref<NavigatorUAData> user_agent_data();
     [[nodiscard]] GC::Ref<CredentialManagement::CredentialsContainer> credentials();
     GC::Ref<WebIDL::Promise> get_battery();
     void start_get_battery_steps(GC::Ref<WebIDL::Promise>);
@@ -111,6 +113,7 @@ private:
 
     // https://html.spec.whatwg.org/multipage/interaction.html#dom-navigator-useractivation
     GC::Ptr<UserActivation> m_user_activation;
+    GC::Ptr<NavigatorUAData> m_user_agent_data;
 
     // https://w3c.github.io/ServiceWorker/#navigator-serviceworker
     GC::Ptr<ServiceWorker::ServiceWorkerContainer> m_service_worker_container;

@@ -1,0 +1,11 @@
+// https://wicg.github.io/ua-client-hints/#navigatoruadata
+// AD-HOC: Only a navigator that claims to be Chrome has this, as only Chrome has it. The brands are a frozen array of
+//         plain objects, as FrozenArray<NavigatorUABrandVersion> is.
+[Exposed=Window, SecureContext, NavigatorCompatibilityMode=Chrome]
+interface NavigatorUAData {
+    readonly attribute any brands;
+    readonly attribute boolean mobile;
+    readonly attribute DOMString platform;
+    Promise<any> getHighEntropyValues(sequence<DOMString> hints);
+    any toJSON();
+};
