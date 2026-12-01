@@ -485,6 +485,12 @@ void SettingsUI::register_interfaces()
         if (data.is_bool())
             Application::settings().set_service_workers_enabled(data.as_bool());
     });
+    register_interface("setIdentifyAsLadybird"sv, [](auto const& data) {
+        if (!data.is_bool())
+            return;
+        Application::settings().set_identifies_as_ladybird(data.as_bool());
+        Application::the().set_user_agent_string(MUST(String::from_utf8(Application::the().default_user_agent_for_settings())));
+    });
     register_interface("setUnlockWithSystem"sv, [this](auto const& data) {
         if (!data.is_bool())
             return;

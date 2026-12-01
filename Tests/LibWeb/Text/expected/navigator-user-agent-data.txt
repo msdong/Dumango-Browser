@@ -1,6 +1,7 @@
 same object: true
 brands frozen: true, same: true
-brand names: Not_A Brand, Chromium
+brands include Chromium: true
+brands include a GREASE brand: true
 Chromium version matches the User-Agent: true
 mobile: false
 platform is a string: true

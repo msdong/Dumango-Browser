@@ -133,6 +133,7 @@ static constexpr auto UNLOCK_WITH_SYSTEM_KEY = "unlockWithSystem"sv;
 static constexpr auto MASTER_PASSWORD_OFFERED_KEY = "masterPasswordOffered"sv;
 static constexpr auto FINGERPRINTING_PROTECTION_KEY = "fingerprintingProtection"sv;
 static constexpr auto SERVICE_WORKERS_KEY = "serviceWorkers"sv;
+static constexpr auto IDENTIFY_AS_LADYBIRD_KEY = "identifyAsLadybird"sv;
 static constexpr auto BANKING_WINDOW_HINT_DISMISSED_KEY = "bankingWindowHintDismissed"sv;
 static constexpr auto NEW_TAB_FAVORITES_KEY = "newTabFavorites"sv;
 static constexpr auto NEW_TAB_PREFERENCES_KEY = "newTabPreferences"sv;
@@ -698,6 +699,7 @@ void Settings::load_from_json(JsonValue const& json_value)
     m_master_password_offered = json.get_bool(MASTER_PASSWORD_OFFERED_KEY).value_or(false);
     m_fingerprinting_protection = json.get_bool(FINGERPRINTING_PROTECTION_KEY).value_or(true);
     m_service_workers_enabled = json.get_bool(SERVICE_WORKERS_KEY).value_or(true);
+    m_identifies_as_ladybird = json.get_bool(IDENTIFY_AS_LADYBIRD_KEY).value_or(false);
     if (auto domains = json.get_array(BANKING_WINDOW_HINT_DISMISSED_KEY); domains.has_value()) {
         domains->for_each([&](JsonValue const& domain) {
             if (domain.is_string() && !m_banking_window_hint_dismissed.contains_slow(domain.as_string()))
@@ -1210,6 +1212,7 @@ JsonValue Settings::serialize_json() const
     settings.set(MASTER_PASSWORD_OFFERED_KEY, m_master_password_offered);
     settings.set(FINGERPRINTING_PROTECTION_KEY, m_fingerprinting_protection);
     settings.set(SERVICE_WORKERS_KEY, m_service_workers_enabled);
+    settings.set(IDENTIFY_AS_LADYBIRD_KEY, m_identifies_as_ladybird);
     JsonArray banking_window_hint_dismissed;
     for (auto const& domain : m_banking_window_hint_dismissed)
         banking_window_hint_dismissed.must_append(domain);
@@ -1385,6 +1388,12 @@ void Settings::set_fingerprinting_protection(bool enabled)
 void Settings::set_service_workers_enabled(bool enabled)
 {
     m_service_workers_enabled = enabled;
+    persist_settings();
+}
+
+void Settings::set_identifies_as_ladybird(bool identifies)
+{
+    m_identifies_as_ladybird = identifies;
     persist_settings();
 }
 

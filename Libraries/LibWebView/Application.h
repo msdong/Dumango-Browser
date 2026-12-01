@@ -304,6 +304,7 @@ public:
 
     // HTTPS-Only Mode, and the sites the user chose to load over HTTP until Ladybird quits.
     bool https_only_mode_enabled() const;
+    StringView default_user_agent_for_settings() const;
     // Private windows load pages only over HTTPS too, as they promise to leave as little trace as they can.
     bool https_only_mode_enabled_for(IsPrivate is_private) const { return https_only_mode_enabled() || is_private == IsPrivate::Yes; }
     bool is_banking_profile() const;

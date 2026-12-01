@@ -3737,7 +3737,7 @@ void Application::initialize_page_options()
 {
     m_user_agent_string = MUST(String::from_utf8(m_web_content_options.user_agent_preset.has_value()
             ? *WebView::user_agents.get(*m_web_content_options.user_agent_preset)
-            : Web::default_user_agent));
+            : default_user_agent_for_settings()));
     m_scripting_enabled = m_browser_options.disable_scripting == DisableScripting::No;
     // NB: Allowing pop-ups on the command line, as tests do, holds whatever the settings say.
     m_blocks_pop_ups = m_browser_options.allow_popups == AllowPopups::No && (!m_settings || m_settings->blocks_pop_ups());
@@ -3784,6 +3784,14 @@ void Application::platform_motion_preference_changed()
         view.set_preferred_motion(m_motion);
         return IterationDecision::Continue;
     });
+}
+
+// NB: Tests and automation keep the browser's own name, which they check for.
+StringView Application::default_user_agent_for_settings() const
+{
+    if (m_web_content_options.is_test_mode == IsTestMode::Yes || !m_settings || m_settings->identifies_as_ladybird())
+        return Web::default_user_agent;
+    return Web::chrome_like_user_agent;
 }
 
 void Application::set_user_agent_string(String user_agent)

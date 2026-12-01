@@ -149,6 +149,7 @@ Die Funktionen sind nach Bereichen gruppiert, jeder Bereich hat seine eigene dez
 > - 4K-Videos halten höchstens 128 MB vorab dekodierter Bilder statt bis zu 400 MB.
 > - Die neue Tab-Seite ist sparsamer: Uhr nur einmal pro Minute und nur sichtbar, Wetter für alle Tabs nur einmal abgerufen.
 > - Absturz beim Verlassen des Vollbildmodus auf Seiten mit Inhalten anderer Websites behoben.
+> - **Browserkennung wie Chrome** (wie bei Brave): keine Warnungen vor unbekannten Browsern mehr, kleinerer Fingerabdruck; unter Einstellungen → Erweitert lässt sich „Als Ladybird zu erkennen geben“ einschalten.
 > - `navigator.userAgentData` (Client Hints) passend zur Browserkennung, nur mit Werten, die schon aus der eingefrorenen Kennung folgen.
 > - **Seite funktioniert nicht…** (Hilfe-Menü und Kontextmenü): speichert Beschreibung, Screenshot, Adresse, Fehlermeldungen der Seite und Browserkonfiguration lokal in einem Ordner unter Downloads, ohne etwas zu senden.
 > - IndexedDB-Transaktionen mehrerer Tabs derselben Web-App laufen wie vorgeschrieben nacheinander; Gmail in mehreren Tabs verliert gelöschte Mails nicht mehr.

@@ -4,9 +4,16 @@ serviceWorkersToggle.addEventListener("change", () => {
     ladybird.sendMessage("setServiceWorkers", serviceWorkersToggle.checked);
 });
 
+const identifyAsLadybirdToggle = document.querySelector("#identify-as-ladybird-toggle");
+identifyAsLadybirdToggle.addEventListener("change", () => {
+    ladybird.sendMessage("setIdentifyAsLadybird", identifyAsLadybirdToggle.checked);
+});
+
 document.addEventListener("WebUIMessage", event => {
     if (event.detail.name === "loadSettings" && Object.hasOwn(event.detail.data, "serviceWorkers"))
         serviceWorkersToggle.checked = event.detail.data.serviceWorkers === true;
+    if (event.detail.name === "loadSettings" && Object.hasOwn(event.detail.data, "identifyAsLadybird"))
+        identifyAsLadybirdToggle.checked = event.detail.data.identifyAsLadybird === true;
 });
 
 const configFilter = document.querySelector("#config-filter");

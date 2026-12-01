@@ -8,6 +8,7 @@
 #include <LibJS/Runtime/Array.h>
 #include <LibJS/Runtime/Object.h>
 #include <LibJS/Runtime/PrimitiveString.h>
+#include <LibWeb/Fetch/Fetching/Fetching.h>
 #include <LibWeb/Fetch/Infrastructure/HTTP.h>
 #include <LibWeb/HTML/NavigatorUAData.h>
 #include <LibWeb/HTML/Scripting/Environments.h>
@@ -57,24 +58,20 @@ ByteString NavigatorUAData::major_version() const
 }
 
 // https://wicg.github.io/ua-client-hints/#create-brands
-// Chrome lists Chromium, Google Chrome and a made-up brand, in an order that changes with each version; the browser
-// names Chromium and the made-up brand, which a page that looks for Chromium finds.
+// The same brands, in the same order, that the Sec-CH-UA header of each request carries.
 GC::Ref<JS::Array> NavigatorUAData::create_brand_list(bool full_versions) const
 {
     auto& realm = relevant_settings_object(*m_window).realm();
     auto& vm = realm.vm();
-    auto major = major_version();
-    auto version = full_versions ? ByteString::formatted("{}.0.0.0", major) : major;
     auto list = MUST(JS::Array::create(realm, 0));
-    auto add = [&](StringView brand, StringView brand_version) {
+    for (auto const& brand : Fetch::Fetching::user_agent_brands(user_agent())) {
+        auto version = full_versions ? ByteString::formatted("{}.0.0.0", brand.version) : brand.version;
         auto object = JS::Object::create(realm, realm.intrinsics().object_prototype());
-        MUST(object->create_data_property_or_throw("brand"_utf16_fly_string, JS::PrimitiveString::create(vm, Utf16String::from_utf8(brand))));
-        MUST(object->create_data_property_or_throw("version"_utf16_fly_string, JS::PrimitiveString::create(vm, Utf16String::from_utf8(brand_version))));
+        MUST(object->create_data_property_or_throw("brand"_utf16_fly_string, JS::PrimitiveString::create(vm, Utf16String::from_utf8(brand.brand))));
+        MUST(object->create_data_property_or_throw("version"_utf16_fly_string, JS::PrimitiveString::create(vm, Utf16String::from_utf8(version))));
         MUST(object->set_integrity_level(JS::Object::IntegrityLevel::Frozen));
         MUST(list->create_data_property_or_throw(list->indexed_array_like_size(), object));
-    };
-    add("Not_A Brand"sv, full_versions ? "24.0.0.0"sv : "24"sv);
-    add("Chromium"sv, version);
+    }
     MUST(list->set_integrity_level(JS::Object::IntegrityLevel::Frozen));
     return list;
 }

@@ -3726,15 +3726,15 @@ static Optional<StringView> product_major_version(StringView user_agent, StringV
 // punctuation and the version fall out of the major version alone. Blink GetGreasedUserAgentBrandVersion in
 // components/embedder_support/user_agent_utils.cc.
 // https://wicg.github.io/ua-client-hints/#create-arbitrary-brands-section
-static ByteString greased_brand_version(u32 seed)
+static UserAgentBrand greased_brand_version(u32 seed)
 {
     static constexpr Array greasey_chars { " "sv, "("sv, ":"sv, "-"sv, "."sv, "/"sv, ")"sv, ";"sv, "="sv, "?"sv, "_"sv };
     static constexpr Array greased_versions { "8"sv, "99"sv, "24"sv };
 
-    return ByteString::formatted("\"Not{}A{}Brand\";v=\"{}\"",
-        greasey_chars[seed % greasey_chars.size()],
-        greasey_chars[(seed + 1) % greasey_chars.size()],
-        greased_versions[seed % greased_versions.size()]);
+    return {
+        ByteString::formatted("Not{}A{}Brand", greasey_chars[seed % greasey_chars.size()], greasey_chars[(seed + 1) % greasey_chars.size()]),
+        greased_versions[seed % greased_versions.size()],
+    };
 }
 
 // Where each brand lands once the list is permuted by the major version, so the GREASE entry doesn't sit in a
@@ -3762,6 +3762,30 @@ static Vector<size_t> brand_list_order(u32 seed, size_t size)
     return indices;
 }
 
+// https://wicg.github.io/ua-client-hints/#create-brands
+// A Chromium-based browser at this major version sends exactly this list, in this order, so a server that checks the
+// GREASE entry against the version it claims sees what it expects. navigator.userAgentData reports the same list.
+Vector<UserAgentBrand> user_agent_brands(StringView user_agent)
+{
+    auto chrome_version = product_major_version(user_agent, "Chrome/"sv);
+    if (!chrome_version.has_value())
+        return {};
+    auto seed = chrome_version->to_number<u32>();
+    if (!seed.has_value())
+        return {};
+
+    Vector<UserAgentBrand> brand_list;
+    brand_list.append(greased_brand_version(*seed));
+    brand_list.append({ "Chromium"sv, *chrome_version });
+    if (auto version = product_major_version(user_agent, BROWSER_NAME "/"sv); version.has_value())
+        brand_list.append({ BROWSER_NAME ""sv, *version });
+
+    Vector<UserAgentBrand> ordered;
+    for (auto index : brand_list_order(*seed, brand_list.size()))
+        ordered.append(brand_list[index]);
+    return ordered;
+}
+
 // https://wicg.github.io/ua-client-hints/
 void append_user_agent_client_hints_for_request(Infrastructure::Request& request)
 {
@@ -3772,29 +3796,15 @@ void append_user_agent_client_hints_for_request(Infrastructure::Request& request
     if (!user_agent.has_value())
         return;
 
-    auto chrome_version = product_major_version(*user_agent, "Chrome/"sv);
-    if (!chrome_version.has_value())
+    auto brand_list = user_agent_brands(*user_agent);
+    if (brand_list.is_empty())
         return;
-
-    auto seed = chrome_version->to_number<u32>();
-    if (!seed.has_value())
-        return;
-
-    // A Chromium-based browser at this major version sends exactly this list, in this order, so a server that
-    // checks the GREASE entry against the version it claims sees what it expects.
-    Vector<ByteString> brand_list;
-    brand_list.append(greased_brand_version(*seed));
-    brand_list.append(ByteString::formatted("\"Chromium\";v=\"{}\"", *chrome_version));
-    if (auto version = product_major_version(*user_agent, BROWSER_NAME "/"sv); version.has_value())
-        brand_list.append(ByteString::formatted("\"{}\";v=\"{}\"", BROWSER_NAME, *version));
 
     StringBuilder brands;
-    bool first = true;
-    for (auto index : brand_list_order(*seed, brand_list.size())) {
-        if (!first)
+    for (auto const& brand : brand_list) {
+        if (!brands.is_empty())
             brands.append(", "sv);
-        brands.append(brand_list[index]);
-        first = false;
+        brands.appendff("\"{}\";v=\"{}\"", brand.brand, brand.version);
     }
 
     auto platform = [&]() -> StringView {

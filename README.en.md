@@ -149,6 +149,7 @@ The features are grouped by area, each area with its own subtle color.
 > - 4K videos keep at most 128 MB of frames decoded ahead instead of up to 400 MB.
 > - The new tab page is lighter: the clock updates once a minute and only while seen, the weather is fetched once for all tabs.
 > - Crash when leaving full screen on pages with content from other websites fixed.
+> - **Identifies as Chrome** (as Brave does): no more warnings about unknown browsers, a smaller fingerprint; Settings → Advanced → "Als Ladybird zu erkennen geben" turns the Ladybird name back on.
 > - `navigator.userAgentData` (Client Hints) matching the browser identification, only with values that already follow from the frozen User-Agent string.
 > - **Seite funktioniert nicht…** (help menu and context menu): saves a description, screenshot, address, the page's error messages and the browser configuration locally in a folder under Downloads, without sending anything.
 > - IndexedDB transactions of several tabs of one web app run one after another as the standard requires; Gmail in several tabs no longer loses deleted messages.

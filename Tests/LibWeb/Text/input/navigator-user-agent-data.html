@@ -5,7 +5,8 @@
         const data = navigator.userAgentData;
         println(`same object: ${data === navigator.userAgentData}`);
         println(`brands frozen: ${Object.isFrozen(data.brands)}, same: ${data.brands === data.brands}`);
-        println(`brand names: ${data.brands.map(brand => brand.brand).join(", ")}`);
+        println(`brands include Chromium: ${data.brands.some(brand => brand.brand === "Chromium")}`);
+        println(`brands include a GREASE brand: ${data.brands.some(brand => /^Not.A.Brand$/.test(brand.brand))}`);
         const major = navigator.userAgent.match(/Chrome\/(\d+)/)[1];
         println(`Chromium version matches the User-Agent: ${data.brands.find(brand => brand.brand === "Chromium").version === major}`);
         println(`mobile: ${data.mobile}`);

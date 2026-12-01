@@ -28,6 +28,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   reload.
 
 ### Web compatibility and tab processes
+- The browser identifies itself to websites like Chrome by default, as Brave does: the User-Agent string no longer
+  names Ladybird, so libraries such as bowser no longer report an unknown engine (bahn.de warned of an "untested
+  browser"), and the browser blends in with the many Chromes. Settings → Advanced → "Als Ladybird zu erkennen geben"
+  brings the old string back. The Client Hints headers and `navigator.userAgentData` share one brand list.
 - `navigator.userAgentData` (User-Agent Client Hints), as Chrome has it, while the browser reports itself as Chrome:
   brands, mobile and platform, and `getHighEntropyValues()` with the values Chrome reports since its User-Agent
   reduction. Everything follows from the User-Agent string, which is frozen per platform, so a page learns nothing

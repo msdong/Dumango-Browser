@@ -7,7 +7,9 @@
 
 #pragma once
 
+#include <AK/ByteString.h>
 #include <AK/Forward.h>
+#include <AK/Vector.h>
 #include <AK/RefPtr.h>
 #include <LibCore/ImmutableBytes.h>
 #include <LibGC/Forward.h>
@@ -75,6 +77,13 @@ void set_sec_fetch_site_header(Infrastructure::Request&);
 void set_sec_fetch_user_header(Infrastructure::Request&);
 void append_fetch_metadata_headers_for_request(Infrastructure::Request&);
 void append_user_agent_client_hints_for_request(Infrastructure::Request&);
+
+struct UserAgentBrand {
+    ByteString brand;
+    ByteString version;
+};
+// The brands of the User-Agent Client Hints for a User-Agent string, in the order they are sent.
+WEB_API Vector<UserAgentBrand> user_agent_brands(StringView user_agent);
 
 WEB_API Utf16String network_request_failed_error_message(Optional<StringView> error_message);
 

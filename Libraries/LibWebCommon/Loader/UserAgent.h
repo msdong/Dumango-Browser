@@ -86,6 +86,9 @@ namespace Web {
 #endif
 
 constexpr auto default_user_agent = "Mozilla/5.0 (" UA_PLATFORM_STRING ") " BROWSER_NAME "/" BROWSER_VERSION " " SAD_COMPATIBILITY_HACK ""sv;
+// The User-Agent string Chrome sends on this platform, without the browser's own name: like Brave, the browser is
+// one of the many Chromes to a site, which spares it the warnings for unknown browsers and narrows its fingerprint.
+constexpr auto chrome_like_user_agent = "Mozilla/5.0 (" UA_PLATFORM_STRING ") " SAD_COMPATIBILITY_HACK ""sv;
 // https://html.spec.whatwg.org/multipage/system-state.html#dom-navigator-platform
 // "Must return either the empty string or a string representing the platform on which the browser is executing, e.g.
 // "MacIntel", "Win32", "Linux x86_64", "Linux armv81"."

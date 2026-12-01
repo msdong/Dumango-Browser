@@ -301,6 +301,7 @@ struct WEBVIEW_API SettingsData {
     bool m_fingerprinting_protection { true };
     // Whether pages may use service workers, a preview the user turns on.
     bool m_service_workers_enabled { true };
+    bool m_identifies_as_ladybird { false };
     Vector<String> m_banking_window_hint_dismissed;
 
     // The new tab page: the sites the user pinned to it, and how many requests the content blocker stopped in all.
@@ -376,6 +377,10 @@ public:
 
     bool service_workers_enabled() const { return m_service_workers_enabled; }
     void set_service_workers_enabled(bool);
+
+    // Whether the User-Agent string names the browser as Ladybird, rather than reading as Chrome's.
+    bool identifies_as_ladybird() const { return m_identifies_as_ladybird; }
+    void set_identifies_as_ladybird(bool);
     bool fingerprinting_protection() const { return m_fingerprinting_protection; }
     void set_fingerprinting_protection(bool);
     // Whether the passwords open after the system confirms the user, with the key kept in the system keyring.
