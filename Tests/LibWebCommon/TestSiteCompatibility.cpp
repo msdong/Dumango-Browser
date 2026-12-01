@@ -139,6 +139,23 @@ TEST_CASE(hide_chromium_only_removes_chrome_products)
     EXPECT_EQ(rule.apply_user_agent_transformations("Mozilla/5.0 Chrome Mobile/1.0 MyChrome/1.0"sv), "Mozilla/5.0 Chrome Mobile/1.0 MyChrome/1.0"_string);
 }
 
+TEST_CASE(show_ladybird_names_ladybird_once)
+{
+    auto rule = MUST(Web::SiteCompatibilityRule::from_json(MUST(JsonValue::from_string(R"(
+        {
+            "sites": ["https://example.com"],
+            "user_agent": ["show_Ladybird"]
+        }
+    )"sv))));
+
+    auto chrome_like = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36"sv;
+    auto shown = rule.apply_user_agent_transformations(chrome_like);
+    EXPECT(shown.starts_with_bytes(chrome_like));
+    EXPECT(shown.bytes_as_string_view().substring_view(chrome_like.length()).starts_with(" Ladybird/"sv));
+    EXPECT_EQ(rule.apply_user_agent_transformations(shown), shown);
+    EXPECT_EQ(rule.apply_user_agent_transformations(default_user_agent), MUST(String::from_utf8(default_user_agent)));
+}
+
 TEST_CASE(data_parses_rule_array)
 {
     auto data = MUST(Web::SiteCompatibilityData::from_json(MUST(JsonValue::from_string(R"(

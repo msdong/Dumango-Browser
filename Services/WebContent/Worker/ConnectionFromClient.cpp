@@ -552,15 +552,20 @@ void ConnectionFromClient::dispatch_service_worker_fetch(Web::ServiceWorker::Ser
             return;
         }
         auto view = response->response();
+        // NB: A filtered response goes over as its internal response and its type, and the client filters it again.
+        //     An opaque response hides its status, headers and body from the worker, but the client needs them: a
+        //     cross-origin classic script or image answered by the worker reads the response's unsafe response, as
+        //     it does without a worker.
+        auto internal = view->unsafe_response();
         Web::ServiceWorker::ServiceWorkerFetchResponse result;
         result.is_network_error = view->type() == Web::Fetch::Infrastructure::Response::Type::Error;
         result.type = view->type();
-        result.status = view->status();
-        result.status_message = view->status_message();
-        result.headers = view->header_list()->headers();
-        result.url_list = view->url_list();
+        result.status = internal->status();
+        result.status_message = internal->status_message();
+        result.headers = internal->header_list()->headers();
+        result.url_list = internal->url_list();
         result.from_cache_storage = view->record()->is_from_cache_storage();
-        auto body = view->body();
+        auto body = internal->body();
         if (!body || result.is_network_error) {
             on_done.function(move(result));
             return;

@@ -5,6 +5,24 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Google sign-in and Cloudflare Turnstile
+- Google's sign-in ("Dieser Browser oder diese App ist möglicherweise nicht sicher") and Cloudflare Turnstile turned the
+  browser away: both check whether a browser that names only Chrome in its User-Agent behaves like Chrome, and ours
+  does not. Towards the sites `google.com` and `cloudflare.com` (also in a Turnstile frame on another site) the
+  User-Agent now names Ladybird too, after the Chrome part, and the Client Hints follow it. Every other site still sees
+  the browser as Chrome, so bahn.de and others warn of no untested browser. The site-compatibility list
+  (`WebCompat.json`) knows the new transformation `show_Ladybird` for this.
+- A service worker that answers a request from another origin without CORS with the opaque response of its own
+  `fetch()`, as most offline caches do, broke classic scripts and the like from other origins: the page got the
+  filtered response with status 0 and no body, and the script failed to load. Turnstile's script on sites with such a
+  worker never ran, so the check did not even appear. The worker's answer now reaches the page as the response it is,
+  with its internal response, as without a worker; the page still cannot read an opaque response.
+
+### Saved sign-ins under a field
+- The list of saved sign-ins, addresses or a strong password below a field no longer takes the keyboard: typing goes on
+  into the field and closes the list, the arrow keys and Enter choose from it, and Escape closes it, as in Chrome and
+  Firefox. Before, one could only type after closing the list with the mouse.
+
 ## 2026.48.139 – 2026-12-01
 
 ### Extensions: background page, popup and tabs API

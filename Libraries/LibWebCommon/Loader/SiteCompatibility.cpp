@@ -9,6 +9,7 @@
 #include <AK/StringBuilder.h>
 #include <LibURL/Parser.h>
 #include <LibWebCommon/Loader/SiteCompatibility.h>
+#include <LibWebCommon/Loader/UserAgent.h>
 
 namespace Web {
 
@@ -68,6 +69,8 @@ static ErrorOr<Vector<UserAgentTransformation>> parse_user_agent_transformations
             TRY(result.try_append(UserAgentTransformation::HideLadybird));
         else if (transformation.as_string() == "hide_Chromium"sv)
             TRY(result.try_append(UserAgentTransformation::HideChromium));
+        else if (transformation.as_string() == "show_Ladybird"sv)
+            TRY(result.try_append(UserAgentTransformation::ShowLadybird));
         else
             return Error::from_string_literal("Unknown User-Agent transformation");
     }
@@ -164,6 +167,12 @@ String SiteCompatibilityRule::apply_user_agent_transformations(StringView user_a
             break;
         case UserAgentTransformation::HideChromium:
             transformed_user_agent = remove_product(transformed_user_agent, "Chrome"sv);
+            break;
+        case UserAgentTransformation::ShowLadybird:
+            // NB: Sign-in and bot checks such as Google's and Cloudflare Turnstile's turn away a browser that names
+            //     only Chrome, as its engine does not behave like Chrome's; with its own product named, they let it in.
+            if (!transformed_user_agent.contains(BROWSER_NAME "/"sv))
+                transformed_user_agent = MUST(String::formatted("{} " BROWSER_NAME "/" BROWSER_VERSION, transformed_user_agent));
             break;
         }
     }

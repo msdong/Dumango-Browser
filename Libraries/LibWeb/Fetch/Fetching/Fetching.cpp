@@ -2032,13 +2032,30 @@ static GC::Ptr<PendingResponse> handle_fetch_with_service_worker(JS::Realm& real
             pending_response->resolve(Infrastructure::Response::network_error("The service worker answered with a network error"_string));
             return;
         }
-        auto response = Infrastructure::Response::create();
-        response->set_type(outcome->type);
-        response->set_status(outcome->status);
-        response->set_status_message(move(outcome->status_message));
-        response->set_header_list(HTTP::HeaderList::create(move(outcome->headers)));
-        response->set_url_list(outcome->url_list.is_empty() ? Vector<URL::URL> { fetch_params->request()->current_url() } : move(outcome->url_list));
-        response->set_body(Infrastructure::byte_sequence_as_response_body(outcome->body));
+        // NB: The worker sends a filtered response as its internal response and its type; it is filtered here again,
+        //     so that the response has the same type, and its unsafe response the same status, headers and body, as
+        //     the one the worker answered with.
+        auto internal_response = Infrastructure::Response::create();
+        internal_response->set_status(outcome->status);
+        internal_response->set_status_message(move(outcome->status_message));
+        internal_response->set_header_list(HTTP::HeaderList::create(move(outcome->headers)));
+        internal_response->set_url_list(outcome->url_list.is_empty() ? Vector<URL::URL> { fetch_params->request()->current_url() } : move(outcome->url_list));
+        internal_response->set_body(Infrastructure::byte_sequence_as_response_body(outcome->body));
+        NonnullRefPtr<Infrastructure::Response> response = [&]() -> NonnullRefPtr<Infrastructure::Response> {
+            switch (outcome->type) {
+            case Infrastructure::Response::Type::Basic:
+                return Infrastructure::BasicFilteredResponse::create(internal_response);
+            case Infrastructure::Response::Type::CORS:
+                return Infrastructure::CORSFilteredResponse::create(internal_response);
+            case Infrastructure::Response::Type::Opaque:
+                return Infrastructure::OpaqueFilteredResponse::create(internal_response);
+            case Infrastructure::Response::Type::OpaqueRedirect:
+                return Infrastructure::OpaqueRedirectFilteredResponse::create(internal_response);
+            default:
+                internal_response->set_type(outcome->type);
+                return internal_response;
+            }
+        }();
 
         // HTTP fetch, step 3.5.4: A response that the request could not have had is a network error.
         auto const& request = *fetch_params->request();

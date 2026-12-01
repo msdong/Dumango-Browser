@@ -105,6 +105,149 @@ struct RefCountedFunction : RefCounted<RefCountedFunction> {
     Function<void(bool)> function;
 };
 
+
+// A list of saved sign-ins, addresses or a suggested password below a field of the page. Unlike an ordinary menu, it
+// leaves the keyboard with the page, as Chrome's and Firefox's lists do: typing goes on into the field, which closes
+// the list; the arrow keys and Enter choose from it, and Escape closes it. A click outside it, scrolling, or the page
+// moving away closes it too. On Wayland, a window that does not take the keyboard opens away from the field only as a
+// tooltip window.
+class FieldSuggestionList final : public QObject {
+public:
+    AK_ALLOC_WITH_KMALLOC;
+
+    FieldSuggestionList(QMenu& menu, QWidget& view)
+        : QObject(&menu)
+        , m_menu(menu)
+        , m_view(view)
+    {
+        menu.setWindowFlags(Qt::ToolTip | Qt::FramelessWindowHint);
+        menu.setAttribute(Qt::WA_ShowWithoutActivating);
+        menu.setFocusPolicy(Qt::NoFocus);
+        qApp->installEventFilter(this);
+        QObject::connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
+            if (state != Qt::ApplicationActive)
+                m_menu.close();
+        });
+    }
+
+    virtual ~FieldSuggestionList() override
+    {
+        qApp->removeEventFilter(this);
+    }
+
+private:
+    bool is_view_or_inside_it(QObject* object) const
+    {
+        auto* widget = qobject_cast<QWidget*>(object);
+        return widget && (widget == &m_view || m_view.isAncestorOf(widget));
+    }
+
+    void select_next(int direction)
+    {
+        Vector<QAction*> choices;
+        for (auto* action : m_menu.actions()) {
+            if (action->isEnabled() && !action->isSeparator() && action->isVisible())
+                choices.append(action);
+        }
+        if (choices.is_empty())
+            return;
+        auto current = choices.find_first_index(m_menu.activeAction());
+        size_t next = 0;
+        if (current.has_value())
+            next = (*current + choices.size() + direction) % choices.size();
+        else if (direction < 0)
+            next = choices.size() - 1;
+        m_menu.setActiveAction(choices[next]);
+    }
+
+    static bool is_list_key(int key)
+    {
+        return first_is_one_of(key, Qt::Key_Up, Qt::Key_Down, Qt::Key_Escape, Qt::Key_Return, Qt::Key_Enter);
+    }
+
+    virtual bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        if (!m_menu.isVisible())
+            return false;
+
+        switch (event->type()) {
+        case QEvent::ShortcutOverride: {
+            // NB: The keys the list takes must reach it as key presses, not as shortcuts of the window.
+            auto* key_event = static_cast<QKeyEvent*>(event);
+            if (is_view_or_inside_it(watched) && is_list_key(key_event->key()) && key_event->modifiers() == Qt::NoModifier) {
+                if ((key_event->key() != Qt::Key_Return && key_event->key() != Qt::Key_Enter) || m_menu.activeAction()) {
+                    event->accept();
+                    return true;
+                }
+            }
+            return false;
+        }
+        case QEvent::KeyPress: {
+            if (!is_view_or_inside_it(watched))
+                return false;
+            auto* key_event = static_cast<QKeyEvent*>(event);
+            auto key = key_event->key();
+            if (key_event->modifiers() == Qt::NoModifier) {
+                switch (key) {
+                case Qt::Key_Down:
+                    select_next(1);
+                    return true;
+                case Qt::Key_Up:
+                    select_next(-1);
+                    return true;
+                case Qt::Key_Escape:
+                    m_menu.close();
+                    return true;
+                case Qt::Key_Return:
+                case Qt::Key_Enter:
+                    if (auto* action = m_menu.activeAction()) {
+                        QPointer<QAction> chosen = action;
+                        m_menu.close();
+                        if (chosen)
+                            chosen->trigger();
+                        return true;
+                    }
+                    m_menu.close();
+                    return false;
+                default:
+                    break;
+                }
+            }
+            // NB: Typing goes on into the field; only a key that changes its text closes the list.
+            if (!key_event->text().isEmpty() || first_is_one_of(key, Qt::Key_Backspace, Qt::Key_Delete, Qt::Key_Tab, Qt::Key_Backtab))
+                m_menu.close();
+            return false;
+        }
+        case QEvent::MouseButtonPress:
+        case QEvent::MouseButtonDblClick: {
+            auto* mouse_event = static_cast<QMouseEvent*>(event);
+            if (!m_menu.geometry().contains(mouse_event->globalPosition().toPoint()))
+                m_menu.close();
+            return false;
+        }
+        case QEvent::Wheel:
+            if (is_view_or_inside_it(watched))
+                m_menu.close();
+            return false;
+        case QEvent::Hide:
+        case QEvent::Move:
+        case QEvent::Resize:
+            if (watched == &m_view || watched == m_view.window())
+                m_menu.close();
+            return false;
+        case QEvent::WindowDeactivate:
+            if (watched == m_view.window())
+                m_menu.close();
+            return false;
+        default:
+            return false;
+        }
+    }
+
+    QMenu& m_menu;
+    QWidget& m_view;
+};
+
 }
 
 // The target of a hovered link floats above the bottom corner of the page as a small rounded card, like the preview of a
@@ -2417,6 +2560,15 @@ void Tab::show_passkey_prompt(WebView::PasskeyPromptRequest const& request, WebV
     dialog->open();
 }
 
+void Tab::open_field_suggestions(QMenu& menu, QPoint global_position)
+{
+    if (m_field_suggestions)
+        m_field_suggestions->close();
+    m_field_suggestions = &menu;
+    new FieldSuggestionList(menu, view());
+    menu.popup(global_position);
+}
+
 void Tab::show_password_prompt(WebView::PasswordPromptRequest const& request, WebView::PasswordPromptCallback on_answer)
 {
     // NB: The callback is answered exactly once, whatever the user does.
@@ -2448,7 +2600,7 @@ void Tab::show_password_prompt(WebView::PasswordPromptRequest const& request, We
             // NB: The chosen action is triggered after the menu hides, so a choice is not answered as a dismissal.
             QTimer::singleShot(0, [answer] { answer->send({}); });
         });
-        menu->popup(view().map_point_to_global_position(request.position));
+        open_field_suggestions(*menu, view().map_point_to_global_position(request.position));
         return;
     }
 
@@ -2471,7 +2623,7 @@ void Tab::show_password_prompt(WebView::PasswordPromptRequest const& request, We
             // NB: The chosen action is triggered after the menu hides, so a choice is not answered as a dismissal.
             QTimer::singleShot(0, [answer] { answer->send({}); });
         });
-        menu->popup(view().map_point_to_global_position(request.position));
+        open_field_suggestions(*menu, view().map_point_to_global_position(request.position));
         return;
     }
 
@@ -2495,7 +2647,7 @@ void Tab::show_password_prompt(WebView::PasswordPromptRequest const& request, We
             // NB: The chosen action is triggered after the menu hides, so a choice is not answered as a dismissal.
             QTimer::singleShot(0, [answer] { answer->send({}); });
         });
-        menu->popup(view().map_point_to_global_position(request.position));
+        open_field_suggestions(*menu, view().map_point_to_global_position(request.position));
         return;
     }
 

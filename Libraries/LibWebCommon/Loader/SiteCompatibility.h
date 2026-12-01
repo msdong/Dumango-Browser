@@ -19,6 +19,7 @@ namespace Web {
 enum class UserAgentTransformation : u8 {
     HideLadybird,
     HideChromium,
+    ShowLadybird,
 };
 
 class WEBCOMMON_API SiteCompatibilityRule {

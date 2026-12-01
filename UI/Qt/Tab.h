@@ -212,6 +212,7 @@ private:
     void show_report_phishing_dialog();
     void show_passkey_prompt(WebView::PasskeyPromptRequest const&, WebView::PasskeyPromptCallback);
     void show_password_prompt(WebView::PasswordPromptRequest const&, WebView::PasswordPromptCallback);
+    void open_field_suggestions(QMenu&, QPoint global_position);
     void initialize(Optional<u64> hub_view_id);
     FindInPageWidget& ensure_find_in_page();
 
@@ -272,6 +273,7 @@ private:
     QPointer<QAction> m_translate_action;
     QPointer<QMenu> m_translation_menu;
     QPointer<QMenu> m_screenshot_menu;
+    QPointer<QMenu> m_field_suggestions;
     QPointer<BookmarkPopover> m_bookmark_popover;
     QPointer<Tab> m_tab_to_activate_on_close;
     QPointer<LocationEdit> m_location_edit;

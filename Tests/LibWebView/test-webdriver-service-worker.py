@@ -40,6 +40,9 @@ self.addEventListener("fetch", event => {
             .then(cache => cache.match(event.request)));
     else if (url.pathname === "/good/broken")
         event.respondWith(Promise.reject(new Error("kaputt")));
+    else if (url.origin !== self.location.origin)
+        // NB: A cross-origin request without CORS gets an opaque response, which the worker passes on as it is.
+        event.respondWith(fetch(event.request));
 });
 // A message is answered on the port it brings, and to every client the worker knows.
 self.addEventListener("message", async event => {
@@ -113,6 +116,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.respond(b"", "text/plain")
         elif self.path.startswith("/good/"):
             self.respond(b"vom Server", "text/plain")
+        elif self.path == "/cross/script.js":
+            self.respond(b"window.crossOriginScript = 42;", "text/javascript")
+        elif self.path == "/cross/secret":
+            self.respond(b"geheim", "text/plain")
         elif self.path.endswith(".js"):
             self.respond(b"", "text/plain", 404)
         else:
@@ -187,6 +194,24 @@ FETCHES = """
 """
 
 
+# A classic script from another origin, which the worker answers with the opaque response of its own fetch, runs as it
+# would without a worker. The page still cannot read an opaque response.
+CROSS_ORIGIN = """
+    const [other, done] = arguments;
+    (async () => {
+        const loaded = await new Promise(resolve => {
+            const script = document.createElement("script");
+            script.src = other + "/cross/script.js";
+            script.onload = () => resolve("load");
+            script.onerror = () => resolve("error");
+            document.head.append(script);
+        });
+        const opaque = await fetch(other + "/cross/secret", { mode: "no-cors" });
+        done({ loaded, value: window.crossOriginScript ?? null, type: opaque.type, status: opaque.status, body: await opaque.text() });
+    })().catch(error => done({ error: String(error) }));
+"""
+
+
 def run_test(webdriver_binary):
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -234,6 +259,10 @@ def run_test(webdriver_binary):
                 "network": "vom Server",
                 "broken": "TypeError",
             }, controlled
+
+            other = origin.replace("localhost", "127.0.0.1")
+            cross_origin = call("POST", "execute/async", {"script": CROSS_ORIGIN, "args": [other]})
+            assert cross_origin == {"loaded": "load", "value": 42, "type": "opaque", "status": 0, "body": ""}, cross_origin
 
             # A page and its worker talk through postMessage, on a port of their own and through the Clients API.
             messages = call("POST", "execute/async", {"script": MESSAGES, "args": []})

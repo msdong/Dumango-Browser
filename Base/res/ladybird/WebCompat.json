@@ -26,5 +26,14 @@
         "user_agent": [
             "hide_Chromium"
         ]
+    },
+    {
+        "sites": [
+            "https://google.com",
+            "https://cloudflare.com"
+        ],
+        "user_agent": [
+            "show_Ladybird"
+        ]
     }
 ]
