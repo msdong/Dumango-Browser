@@ -101,13 +101,24 @@ Die Funktionen sind nach Bereichen gruppiert, jeder Bereich hat seine eigene dez
 >
 > - **Fehler melden auf Codeberg**: Das Feedback-Menü öffnet ein vorausgefülltes Issue in diesem Repository.
 > - **Eigene Update-Prüfung**: Neue Versionen werden über die Release-Liste dieses Repositorys gefunden. Die Liste ist signiert, läuft ab und kann nicht auf einen älteren Stand zurückgesetzt werden; Pakete kommen mit Prüfsumme und Signatur, RPM-Pakete zusätzlich mit eingebauter GPG-Signatur, die rpm und dnf selbst prüfen.
-> - Lesezeichen öffnen sich in einem neuen Tab (ein leerer neuer Tab übernimmt sie selbst).
 > - **Cookies verschlüsselt**: Die Werte der Cookies, mit denen du bei Websites angemeldet bleibst, liegen mit AES-256-GCM versiegelt im Profil; der Schlüssel liegt im Schlüsselbund des Systems.
 > - **Bankseiten erkennen** (138 Banken, Zahlungsdienste, Krypto-Börsen und ELSTER, dazu Muster für regionale Sparkassen und Volksbanken): Tippst du die Adresse einer Bank oder von PayPal in einem normalen Fenster ein, fragt ein Dialog, ob sie im Banking-Fenster öffnen soll („Im Banking-Fenster öffnen“, „Hier fortfahren“, „Nicht mehr fragen für diese Seite“); das Adressfeld solcher Seiten ist dezent rot. Erkannt wird nur über die mitgelieferte Liste und deine eigenen Banken, ohne Netzabfrage.
 > - **Favoriten wie bei Brave**: bis zu 12 Kacheln in zwei Reihen zu sechs, per Maus umsortieren, mit dem Stift bearbeiten, Namen ohne „www.“; Umschalter „Favoriten“ / „Häufig besucht“ (aus dem lokalen Verlauf).
-> - Der Dialog „Suche nach Updates“ zeigt beim Suchen einen sanft drehenden Ring (bei reduzierter Bewegung ruhende Punkte).
 > - **Browser-Update in den Einstellungen**: eigener Bereich mit installierter Version, „Jetzt nach Updates suchen“, Zeitpunkt der letzten Suche und Intervall der automatischen Suche (stündlich, alle 4 Stunden, täglich, alle 2 Tage, wöchentlich oder aus). Eine neue Version öffnet den Update-Dialog. Ist Codeberg langsam, probiert die Suche nacheinander drei Codeberg-Adressen der signierten Liste.
 > - **Update mit einem Klick** (Fedora/RPM, ab 2026.48.131): „Nach Updates suchen“ bietet „Jetzt installieren“ an, lädt das RPM aus den [Releases](https://codeberg.org/msdong/Dumango_Browser/releases) dieses Repositorys, prüft Größe und SHA-256 gegen die signierte Liste und installiert es nach einer Passwortabfrage; danach startet „Neu starten“ den Browser mit allen Fenstern und Tabs neu. Ein Paket, das nicht passt, wird gelöscht und nichts installiert. Windows folgt mit dem Windows-Build.
+
+> [!NOTE]
+> **Weitere neue Funktionen**
+>
+> - **Rechtschreibprüfung unter Linux**: lokal mit den Wörterbüchern des Systems (Enchant), Deutsch und Englisch gemischt, mit Korrekturvorschlägen im Kontextmenü.
+> - **Seiten übersetzen unter Linux**: lokal mit Bergamot, der Übersetzung von Firefox; die Sprachmodelle lädt der Browser bei Bedarf und prüft sie, der Text der Seite verlässt den Rechner nicht.
+> - **Adressen ausfüllen**: Gespeicherte Adressen (verschlüsselt wie die Passwörter) setzt der Browser per Auswahl in Bestell- und Kontaktformulare ein.
+> - **DNS über HTTPS**: Cloudflare, Quad9, Mullvad oder ein eigener Server, damit die Namen der besuchten Seiten verschlüsselt aufgelöst werden.
+> - **Passwörter sichern**: Export und Import als Datei, verschlüsselt mit einem eigenen Passwort (Argon2id und AES-256-GCM), außerdem als passwortgeschützte Bitwarden-Datei und, nach Warnung, als unverschlüsselte CSV.
+> - **Screenshots**: Das Symbol rechts in der Adressleiste nimmt den sichtbaren Bereich, die ganze Seite samt Scrollbereich oder einen per Ziehen gewählten Bereich auf. Gefragt wird immer, wohin die Datei gespeichert wird; im privaten und im Banking-Fenster bleibt dabei keine Spur des Speicherorts zurück.
+> - **Passkeys direkt im Benutzerfeld** (conditional mediation): Seiten wie Google oder GitHub bieten ihre Passkeys in der Auswahlliste des Anmeldefelds an, neben gespeicherten Passwörtern und einem Sicherheitsschlüssel.
+> - **Browserkennung wie Chrome** (wie bei Brave): keine Warnungen vor unbekannten Browsern mehr, kleinerer Fingerabdruck; unter Einstellungen → Erweitert lässt sich „Als Ladybird zu erkennen geben“ einschalten.
+> - **Seite funktioniert nicht…** (Hilfe-Menü und Kontextmenü): speichert Beschreibung, Screenshot, Adresse, Fehlermeldungen der Seite und Browserkonfiguration lokal in einem Ordner unter Downloads, ohne etwas zu senden.
 
 ### Sicherheit
 
@@ -116,60 +127,6 @@ Die Funktionen sind nach Bereichen gruppiert, jeder Bereich hat seine eigene dez
 > - **`--disable-sandbox` nur in Entwickler-Builds:** Release-Builds lassen sich nicht mehr ohne Prozess-Sandbox starten, und auch die Umgebungsvariable `LADYBIRD_SANDBOX_DEBUG` ändert an ihrer Sandbox nichts.
 > - Zusätzliche Sandbox-Tests aus der Web Platform Test Suite.
 > - Automatische Tests prüfen mit jedem Build, dass ein übernommener Renderer unter Linux weder Dateien lesen noch Netzwerk oder Programme erreichen kann, und dass zufällige Nachrichten von Renderern keinen anderen Prozess zum Absturz bringen; dazu gibt es Fuzzer für diese Nachrichten.
-
-### Fehlerbehebungen
-
-> [!NOTE]
-> - Die Statistiken auf der neuen Tab-Seite stehen einheitlich in einer Reihe und brechen nicht mehr um.
-> - Statistik- und Wetterkachel auf der neuen Tab-Seite sind gleich groß und stehen auf einer Linie.
-> - Die drei Karten unten im neuen Tab (Statistiken, Anruf, Wetter) sind kleine, dezente Widgets unten links: durchscheinend und kompakt, kleine Überschrift, große Zahlen, alles andere zurückhaltend; alle drei sind gleich groß.
-> - Der Passwort-Import fragt bei gesperrtem Passwortspeicher nach dem Master-Passwort, statt abzubrechen.
-> - „Öffnen“ bei Passwörter und Passkeys in den Datenschutz-Einstellungen öffnet die Passwörter wieder.
-> - Die Passwortliste zeigt farbige Kacheln je Website, eine Suche mit Trefferzahl und lädt 25 Einträge auf einmal nach; das Entsperrfeld erscheint nur noch, wenn die Passwörter gesperrt sind.
-> - Der Dialog „Als Phishing melden“ hat das moderne Dialogdesign mit Schild-Symbol und Adress-Chip.
-> - Der Verbindungsstatus oben im Website-Menü bricht nicht mehr unnötig um.
-> - Absturz beim Wiederherstellen mehrerer Tabs nach einem Absturz und beim Update-Hinweis behoben (deutsche Umlaute im Text).
-> - Statische Position fest positionierter Elemente nach dem Verschieben eines Vorfahren korrigiert.
-> - `Accept-Encoding` in der üblichen Browser-Reihenfolge, damit keine fehlerhaften Server-Caches greifen.
-> - `Cache.matchAll()` lehnt Promises korrekt in einer Task ab.
-> - Lesezeichen-Import und -Export als HTML repariert.
-> - Schnelleres Schließen von Fenstern mit vielen wiederhergestellten Tabs.
-> - Kein Tab-Absturz mehr, wenn eine Seite einen Worker mit IndexedDB beendet; Schließen direkt nach dem Start und das Wiederherstellen von Sitzungen mit Hintergrund-Tabs laufen stabil.
-> - Das erste Fenster erscheint unter Linux etwa doppelt so schnell, weil die Grafiktreiber schon laden, während der Browser startet.
-> - **Rechtschreibprüfung unter Linux**: lokal mit den Wörterbüchern des Systems (Enchant), Deutsch und Englisch gemischt, mit Korrekturvorschlägen im Kontextmenü.
-> - **Seiten übersetzen unter Linux**: lokal mit Bergamot, der Übersetzung von Firefox; die Sprachmodelle lädt der Browser bei Bedarf und prüft sie, der Text der Seite verlässt den Rechner nicht.
-> - **Adressen ausfüllen**: Gespeicherte Adressen (verschlüsselt wie die Passwörter) setzt der Browser per Auswahl in Bestell- und Kontaktformulare ein.
-> - **DNS über HTTPS**: Cloudflare, Quad9, Mullvad oder ein eigener Server, damit die Namen der besuchten Seiten verschlüsselt aufgelöst werden.
-> - **Passwörter sichern**: Export und Import als Datei, verschlüsselt mit einem eigenen Passwort (Argon2id und AES-256-GCM), außerdem als passwortgeschützte Bitwarden-Datei und, nach Warnung, als unverschlüsselte CSV.
-> - Die Phishing-Listen laden beim Start in der halben Zeit.
-> - Die Phishing-Listen laden beim Start aus einem geprüften Index, statt jedes Mal neu eingelesen zu werden.
-> - Neue Tabs starten schneller: Der Inhaltsblocker lädt einen fertigen Index seiner Filterlisten, statt sie in jedem Tab-Prozess neu einzulesen.
-> - **Screenshots**: Das Symbol rechts in der Adressleiste nimmt den sichtbaren Bereich, die ganze Seite samt Scrollbereich oder einen per Ziehen gewählten Bereich auf. Gefragt wird immer, wohin die Datei gespeichert wird; im privaten und im Banking-Fenster bleibt dabei keine Spur des Speicherorts zurück.
-> - Die ersten Seiten nach dem Start zeichnen schneller, weil der Browser die kompilierten Grafik-Shader im Profil-Cache behält.
-> - Große Sitzungen starten ihre Seiten nacheinander, die sichtbare zuerst, statt alle auf einmal.
-> - Die Sitzung wird gesammelt in einem Schritt gespeichert, und ein Beenden gilt erst als sauber, wenn wirklich alles gespeichert ist.
-> - Eine hängende Seite hält das Schließen eines Fensters nicht mehr auf; nach fünf Sekunden ohne Antwort schließt es trotzdem.
-> - Die Adressleiste durchsucht den Verlauf etwa viermal so schnell.
-> - Seiten warten höchstens 10 statt 30 Sekunden auf einen Cache-Eintrag, den gerade eine andere Anfrage schreibt.
-> - Mit versteckten Tabs wacht der Browser seltener auf, solange genug Speicher frei ist, und spart so Strom.
-> - Service-Worker-Caches werden pro Antwort gespeichert statt jedes Mal komplett neu; große Offline-Apps behalten ihre Caches auch nach dem Neustart.
-> - 4K-Videos halten höchstens 128 MB vorab dekodierter Bilder statt bis zu 400 MB.
-> - Die neue Tab-Seite ist sparsamer: Uhr nur einmal pro Minute und nur sichtbar, Wetter für alle Tabs nur einmal abgerufen.
-> - Absturz beim Verlassen des Vollbildmodus auf Seiten mit Inhalten anderer Websites behoben.
-> - Update-Dialog und andere eigene Dialoge mit abgerundeten Ecken.
-> - Rechtsklickmenü der Adressleiste mit dezenten Symbolen, Tastenkürzeln und „Adresse kopieren“.
-> - WebAuthn: `PublicKeyCredential.getClientCapabilities()` nach WebAuthn Level 3.
-> - **Update mit einem Klick** (Fedora/RPM): „Nach Updates suchen“ lädt die neue Version, prüft sie mit der signierten Versionsliste (Größe und SHA-256) und installiert sie nach einer Passwortabfrage; danach „Neu starten“.
-> - Neuer Tab: Statistiken links, Anruf mittig, Wetter rechts.
-> - **Passkeys direkt im Benutzerfeld** (conditional mediation): Seiten wie Google oder GitHub bieten ihre Passkeys in der Auswahlliste des Anmeldefelds an, neben gespeicherten Passwörtern und einem Sicherheitsschlüssel.
-> - **Browserkennung wie Chrome** (wie bei Brave): keine Warnungen vor unbekannten Browsern mehr, kleinerer Fingerabdruck; unter Einstellungen → Erweitert lässt sich „Als Ladybird zu erkennen geben“ einschalten.
-> - `navigator.userAgentData` (Client Hints) passend zur Browserkennung, nur mit Werten, die schon aus der eingefrorenen Kennung folgen.
-> - **Seite funktioniert nicht…** (Hilfe-Menü und Kontextmenü): speichert Beschreibung, Screenshot, Adresse, Fehlermeldungen der Seite und Browserkonfiguration lokal in einem Ordner unter Downloads, ohne etwas zu senden.
-> - IndexedDB-Transaktionen mehrerer Tabs derselben Web-App laufen wie vorgeschrieben nacheinander; Gmail in mehreren Tabs verliert gelöschte Mails nicht mehr.
-> - Die Frage "Diese Seite verlassen?" erscheint nur nach echter Interaktion mit der Seite: Strg, Umschalt oder Alt allein und Browser-Kürzel wie F5 oder Strg+R zählen nicht.
-> - Screenreader Orca 51 (Fedora 45) wird vollständig unterstützt: Strukturnavigation und Vorlesen funktionieren wieder, auch Linktexte in Absätzen.
-> - Der Werbeblocker blendet responsive Bilder (`<picture>`) nicht mehr fälschlich aus.
-> - Strg+Klick im Lesezeichenmenü öffnet im Hintergrund-Tab; das Lesezeichenmenü öffnet auch bei großen Sammlungen schnell.
 
 Alle Änderungen im Detail stehen im [CHANGELOG](CHANGELOG.md), die Messungen zur Geschwindigkeit in [Documentation/Performance.md](Documentation/Performance.md).
 

@@ -101,13 +101,24 @@ The features are grouped by area, each area with its own subtle color.
 >
 > - **Report bugs on Codeberg**: The feedback menu opens a prefilled issue in this repository.
 > - **Own update check**: New versions are found through the release list of this repository. The list is signed, expires and cannot be rolled back to an older state; packages come with a checksum and signature, RPM packages additionally with a built-in GPG signature that rpm and dnf check themselves.
-> - Bookmarks open in a new tab (an empty new tab takes them itself).
 > - **Cookies encrypted**: the values of the cookies that keep you signed in to websites are sealed with AES-256-GCM in the profile; the key is in the system keystore.
 > - **Banking sites recognized** (138 banks, payment services, crypto exchanges and ELSTER, plus patterns for regional savings and cooperative banks): typing the address of a bank or PayPal in a normal window asks in a dialog whether to open it in the banking window ("Im Banking-Fenster öffnen", "Hier fortfahren", "Nicht mehr fragen für diese Seite"); the address field of such sites is a quiet red. Recognized only from the shipped list and your own banks, without any network lookup.
 > - **Favorites like Brave**: up to 12 tiles in two rows of six, reorder by dragging, edit with the pencil, names without "www."; a switch between "Favoriten" and "Häufig besucht" (from the local history).
-> - The "Suche nach Updates" dialog shows a softly turning ring while it searches (still dots with reduced motion).
 > - **Browser update in the settings**: a section of its own with the installed version, "Jetzt nach Updates suchen", when the browser last looked, and how often it looks by itself (hourly, every 4 hours, daily, every 2 days, weekly or off). A new version opens the update dialog. When Codeberg is slow, the check tries three of Codeberg's addresses of the signed list one after another.
 > - **One-click update** (Fedora/RPM, from 2026.48.131): "Nach Updates suchen" offers "Jetzt installieren", downloads the RPM from this repository's [releases](https://codeberg.org/msdong/Dumango_Browser/releases), checks its size and SHA-256 against the signed list and installs it after one password prompt; "Neu starten" then restarts the browser with all windows and tabs. A package that does not match is deleted and nothing is installed. Windows follows with the Windows build.
+
+> [!NOTE]
+> **More new features**
+>
+> - **Spell checking on Linux**: locally with the system's dictionaries (Enchant), German and English mixed, with corrections in the context menu.
+> - **Translating pages on Linux**: locally with Bergamot, the engine Firefox translates with; the browser downloads and checks the language models when needed, and the text of a page never leaves the computer.
+> - **Address autofill**: saved addresses (encrypted like the passwords) fill order and contact forms when picked.
+> - **DNS over HTTPS**: Cloudflare, Quad9, Mullvad or your own server, so the names of the sites you visit are resolved encrypted.
+> - **Password backup**: export and import as a file, encrypted with a password of its own (Argon2id and AES-256-GCM), also as a password-protected Bitwarden file and, after a warning, as unencrypted CSV.
+> - **Screenshots**: The icon on the right of the address bar captures the visible part, the whole page including what lies further down, or an area dragged out on the page. It always asks where to save the file, and in a private or banking window it leaves no trace of where it went.
+> - **Passkeys right in the username field** (conditional mediation): sites such as Google or GitHub offer their passkeys in the sign-in field's dropdown, beside saved passwords and a security key.
+> - **Identifies as Chrome** (as Brave does): no more warnings about unknown browsers, a smaller fingerprint; Settings → Advanced → "Als Ladybird zu erkennen geben" turns the Ladybird name back on.
+> - **Seite funktioniert nicht…** (help menu and context menu): saves a description, screenshot, address, the page's error messages and the browser configuration locally in a folder under Downloads, without sending anything.
 
 ### Security
 
@@ -116,60 +127,6 @@ The features are grouped by area, each area with its own subtle color.
 > - **`--disable-sandbox` only in developer builds:** Release builds can no longer be started without the process sandbox. The environment variable `LADYBIRD_SANDBOX_DEBUG` does not change their sandbox either.
 > - Additional sandbox tests from the Web Platform Test suite.
 > - Automated tests check with every build that a taken-over renderer on Linux can neither read files nor reach the network or other programs, and that random messages from renderers crash no other process; fuzzers for these messages come along.
-
-### Bug fixes
-
-> [!NOTE]
-> - The statistics on the new tab page stand uniformly in one row and no longer wrap.
-> - The statistics and weather tiles on the new tab page are the same size and aligned.
-> - The three cards at the bottom of the new tab (statistics, call, weather) are small, quiet widgets at the bottom left: translucent and compact, small heading, large numbers, everything else subdued; all three are the same size.
-> - The password import asks for the master password when the password store is locked instead of giving up.
-> - "Öffnen" for passwords and passkeys in the privacy settings opens the passwords again.
-> - The password list shows colored tiles per website, a search with the number of matches, and loads 25 entries at a time; the unlock field only appears when the passwords are locked.
-> - The "Als Phishing melden" dialog has the modern dialog design with a shield symbol and address chip.
-> - The connection status at the top of the site menu no longer wraps needlessly.
-> - Crash when restoring several tabs after a crash and with the update notice fixed (German umlauts in the text).
-> - Static position of fixed-position elements after moving an ancestor corrected.
-> - `Accept-Encoding` in the usual browser order, so no faulty server caches apply.
-> - `Cache.matchAll()` rejects promises correctly in a task.
-> - Bookmark import and export as HTML repaired.
-> - Faster closing of windows with many restored tabs.
-> - No more tab crash when a page ends a worker that used IndexedDB; closing right after start and restoring sessions with background tabs work reliably.
-> - On Linux the first window appears about twice as fast, as the graphics drivers already load while the browser starts.
-> - **Spell checking on Linux**: locally with the system's dictionaries (Enchant), German and English mixed, with corrections in the context menu.
-> - **Translating pages on Linux**: locally with Bergamot, the engine Firefox translates with; the browser downloads and checks the language models when needed, and the text of a page never leaves the computer.
-> - **Address autofill**: saved addresses (encrypted like the passwords) fill order and contact forms when picked.
-> - **DNS over HTTPS**: Cloudflare, Quad9, Mullvad or your own server, so the names of the sites you visit are resolved encrypted.
-> - **Password backup**: export and import as a file, encrypted with a password of its own (Argon2id and AES-256-GCM), also as a password-protected Bitwarden file and, after a warning, as unencrypted CSV.
-> - The phishing lists load in half the time at startup.
-> - The phishing lists load at the start from a checked index instead of being parsed every time.
-> - New tabs start sooner: the content blocker loads a ready index of its filter lists instead of parsing them again in every tab process.
-> - **Screenshots**: The icon on the right of the address bar captures the visible part, the whole page including what lies further down, or an area dragged out on the page. It always asks where to save the file, and in a private or banking window it leaves no trace of where it went.
-> - The first pages after a start draw sooner, as the browser keeps the compiled graphics shaders in the profile cache.
-> - Large sessions start their pages one after another, the visible one first, instead of all at once.
-> - The session is saved in one step, and an exit only counts as clean once everything is really saved.
-> - A hung page no longer holds up closing a window; after five seconds without an answer it closes anyway.
-> - The address field searches the history about four times as fast.
-> - Pages wait at most 10 instead of 30 seconds for a cache entry that another request is writing.
-> - With hidden tabs the browser wakes up less often while enough memory is free, which saves power.
-> - Service worker caches are saved one response at a time instead of whole each time; large offline apps keep their caches across restarts.
-> - 4K videos keep at most 128 MB of frames decoded ahead instead of up to 400 MB.
-> - The new tab page is lighter: the clock updates once a minute and only while seen, the weather is fetched once for all tabs.
-> - Crash when leaving full screen on pages with content from other websites fixed.
-> - The update dialog and other own dialogs have rounded corners.
-> - The address field's context menu has quiet icons, keyboard shortcuts and "Adresse kopieren".
-> - WebAuthn: `PublicKeyCredential.getClientCapabilities()` from WebAuthn Level 3.
-> - **One-click update** (Fedora/RPM): "Nach Updates suchen" downloads the new version, checks it against the signed release list (size and SHA-256) and installs it after one password prompt; then "Neu starten".
-> - New tab: Statistiken on the left, Anruf in the middle, Wetter on the right.
-> - **Passkeys right in the username field** (conditional mediation): sites such as Google or GitHub offer their passkeys in the sign-in field's dropdown, beside saved passwords and a security key.
-> - **Identifies as Chrome** (as Brave does): no more warnings about unknown browsers, a smaller fingerprint; Settings → Advanced → "Als Ladybird zu erkennen geben" turns the Ladybird name back on.
-> - `navigator.userAgentData` (Client Hints) matching the browser identification, only with values that already follow from the frozen User-Agent string.
-> - **Seite funktioniert nicht…** (help menu and context menu): saves a description, screenshot, address, the page's error messages and the browser configuration locally in a folder under Downloads, without sending anything.
-> - IndexedDB transactions of several tabs of one web app run one after another as the standard requires; Gmail in several tabs no longer loses deleted messages.
-> - "Leave this page?" only appears after real interaction with the page: Ctrl, Shift or Alt on their own and browser shortcuts such as F5 or Ctrl+R do not count.
-> - The Orca 51 screen reader (Fedora 45) is fully supported: structural navigation and reading work again, including link texts in paragraphs.
-> - The ad blocker no longer hides responsive images (`<picture>`) by mistake.
-> - Ctrl+click in the bookmarks menu opens in a background tab; the bookmarks menu opens quickly even with large collections.
 
 All changes in detail are in the [CHANGELOG](CHANGELOG.md), the speed measurements in [Documentation/Performance.md](Documentation/Performance.md).
 
