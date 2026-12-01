@@ -151,6 +151,7 @@ Die Funktionen sind nach Bereichen gruppiert, jeder Bereich hat seine eigene dez
 > - Absturz beim Verlassen des Vollbildmodus auf Seiten mit Inhalten anderer Websites behoben.
 > - Update-Dialog und andere eigene Dialoge mit abgerundeten Ecken.
 > - Rechtsklickmenü der Adressleiste mit dezenten Symbolen, Tastenkürzeln und „Adresse kopieren“.
+> - WebAuthn: `PublicKeyCredential.getClientCapabilities()` nach WebAuthn Level 3.
 > - **Browserkennung wie Chrome** (wie bei Brave): keine Warnungen vor unbekannten Browsern mehr, kleinerer Fingerabdruck; unter Einstellungen → Erweitert lässt sich „Als Ladybird zu erkennen geben“ einschalten.
 > - `navigator.userAgentData` (Client Hints) passend zur Browserkennung, nur mit Werten, die schon aus der eingefrorenen Kennung folgen.
 > - **Seite funktioniert nicht…** (Hilfe-Menü und Kontextmenü): speichert Beschreibung, Screenshot, Adresse, Fehlermeldungen der Seite und Browserkonfiguration lokal in einem Ordner unter Downloads, ohne etwas zu senden.
