@@ -5,6 +5,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.132 – 2026-12-01
+
+- Release to test the one-click update from 2026.48.131; no further changes.
+
 ## 2026.48.131 – 2026-12-01 (all changes since Dumango 1.0)
 
 ### Update with one click (Linux, RPM)
