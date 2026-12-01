@@ -5,6 +5,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.139 – 2026-12-01
+
 ### Extensions: background page, popup and tabs API
 - An extension's pages and files live at `dumango-extension://<id>/`, an origin of their own that counts as secure, as
   `chrome-extension://` does in Chrome. Only the browser reads the files: the extension's own pages may load all of
