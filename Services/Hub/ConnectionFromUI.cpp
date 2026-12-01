@@ -454,6 +454,11 @@ void ConnectionFromUI::external_url_launched(u64 request_id, bool launched)
     Application::the().did_launch_external_url(request_id, launched);
 }
 
+void ConnectionFromUI::most_visited_sites_loaded(u64 request_id, Vector<String> urls, Vector<String> titles)
+{
+    Application::the().did_load_most_visited_sites(request_id, move(urls), move(titles));
+}
+
 void ConnectionFromUI::view_set_site_permission(u64 view_id, URL::Origin origin, Web::Permissions::PermissionName name, Optional<WebView::PermissionDecision> decision)
 {
     if (auto* view = find_view(view_id)) {

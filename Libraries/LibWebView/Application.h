@@ -472,6 +472,8 @@ public:
     // Bookmarks and history taken over from another browser, which the interface keeps; the bookmarks go into a folder
     // of their own.
     virtual void import_browser_data(String folder_title, JsonArray const& bookmarks, JsonArray const& history) const;
+    // The sites the user visits most, from the history the interface keeps, as pairs of address and name.
+    virtual void request_most_visited_sites(Function<void(Vector<NewTabFavorite>)> callback) const { callback({}); }
 #if defined(LADYBIRD_HAS_UPDATE_CHECK)
     virtual void display_update_check_result(UpdateCheckResult const&, UpdateCheckTrigger) { }
 

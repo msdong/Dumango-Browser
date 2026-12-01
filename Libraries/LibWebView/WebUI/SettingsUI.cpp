@@ -249,6 +249,8 @@ void SettingsUI::register_interfaces()
                 preferences.set("weatherPlace"sv, move(stored));
             }
         }
+        if (auto tiles = input.get_string("tiles"sv); tiles.has_value() && tiles->bytes_as_string_view().is_one_of("favorites"sv, "frequent"sv))
+            preferences.set("tiles"sv, *tiles);
         Application::settings().set_new_tab_preferences(move(preferences));
     });
     register_interface("searchWeatherPlaces"sv, [this](auto const& data) {
@@ -274,6 +276,18 @@ void SettingsUI::register_interfaces()
                 failure.set("error"sv, true);
                 self->async_send_message("weather"sv, move(failure));
             }
+        });
+    });
+    register_interface("loadMostVisited"sv, [this](auto const&) {
+        Application::the().request_most_visited_sites([self = NonnullRefPtr { *this }](Vector<NewTabFavorite> sites) {
+            JsonArray list;
+            for (auto const& site : sites) {
+                JsonObject object;
+                object.set("url"sv, site.url);
+                object.set("title"sv, site.title);
+                list.must_append(move(object));
+            }
+            self->async_send_message("mostVisited"sv, move(list));
         });
     });
     register_interface("moveNewTabFavorite"sv, [this](auto const& data) {

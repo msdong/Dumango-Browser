@@ -235,6 +235,7 @@ endpoint HubServer
     spell_checker_suggested(u64 request_id, Optional<Web::WritingSuggestion> suggestion) =|
     external_url_handler_resolved(u64 request_id, Optional<u64> handler_id, String application_name, bool is_ladybird) =|
     external_url_launched(u64 request_id, bool launched) =|
+    most_visited_sites_loaded(u64 request_id, Vector<String> urls, Vector<String> titles) =|
     cancel_download(u64 id) =|
     pause_download(u64 id) =|
     resume_download(u64 id) =|

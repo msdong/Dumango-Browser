@@ -5,6 +5,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### New tab: most visited
+- A switch above the tiles chooses, like Brave, between "Favoriten" and "Häufig besucht": the twelve sites visited most,
+  counted per site from the latest 1000 entries of the local history (never from private windows, nothing leaves the
+  computer). A "+" pins one as a favorite. The choice is kept, and hiding the favorites hides the switch too.
+
 ## 2026.48.134 – 2026-12-01
 
 ### Banking sites in a normal window

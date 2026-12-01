@@ -150,6 +150,7 @@ private:
     virtual void app_open_profile(ByteString id) override;
     virtual void app_move_profile_folders_to_trash(Vector<ByteString> folders) override;
     virtual void app_import_browser_data(String folder_title, String bookmarks, String history) override;
+    virtual void app_request_most_visited_sites(u64 request_id) override;
     virtual void app_display_update_check_result(WebView::UpdateCheckResult::Kind, Optional<String> version, WebView::InstallMethod, bool can_install, WebView::UpdateCheckTrigger) override;
     virtual void app_update_download_progress(u64 received, u64 total) override;
     virtual void app_update_download_finished(Optional<ByteString> path, Optional<String> error) override;

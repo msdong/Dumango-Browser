@@ -636,6 +636,29 @@ void Application::launch_external_url(u64 handler_id, URL::URL const& url, Funct
     ui->async_external_url_launch(handler_id, request_id, url);
 }
 
+void Application::request_most_visited_sites(Function<void(Vector<WebView::NewTabFavorite>)> callback) const
+{
+    auto* ui = ConnectionFromUI::the();
+    if (!ui) {
+        callback({});
+        return;
+    }
+    auto request_id = m_next_ui_request_id++;
+    m_pending_most_visited_sites.set(request_id, move(callback));
+    ui->async_app_request_most_visited_sites(request_id);
+}
+
+void Application::did_load_most_visited_sites(u64 request_id, Vector<String> urls, Vector<String> titles)
+{
+    auto callback = m_pending_most_visited_sites.take(request_id);
+    if (!callback.has_value())
+        return;
+    Vector<WebView::NewTabFavorite> sites;
+    for (size_t i = 0; i < min(urls.size(), titles.size()) && sites.size() < WebView::Settings::maximum_new_tab_favorites; ++i)
+        sites.append({ move(urls[i]), move(titles[i]) });
+    (*callback)(move(sites));
+}
+
 void Application::did_launch_external_url(u64 request_id, bool launched)
 {
     if (auto callback = m_pending_external_url_launches.take(request_id); callback.has_value())

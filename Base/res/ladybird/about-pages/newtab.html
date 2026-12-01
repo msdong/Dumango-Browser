@@ -133,6 +133,42 @@
                 max-width: 598px;
             }
 
+            #sites-switch {
+                display: flex;
+                gap: 2px;
+                padding: 3px;
+                margin-bottom: -16px;
+                border-radius: 999px;
+                background: rgba(12, 10, 28, 0.22);
+                backdrop-filter: blur(12px);
+            }
+
+            #sites-switch button {
+                border: 0;
+                border-radius: 999px;
+                padding: 4px 12px;
+                font: inherit;
+                font-size: 12px;
+                color: rgba(255, 255, 255, 0.75);
+                background: transparent;
+                cursor: pointer;
+            }
+
+            #sites-switch button[aria-selected="true"] {
+                color: #ffffff;
+                background: rgba(255, 255, 255, 0.2);
+            }
+
+            #sites-switch[hidden] {
+                display: none;
+            }
+
+            .frequent-empty {
+                margin: 0;
+                font-size: 13px;
+                opacity: 0.75;
+            }
+
             .tile.dragging {
                 z-index: 2;
                 pointer-events: none;
@@ -781,6 +817,10 @@
             </div>
         </header>
         <main>
+            <div id="sites-switch" role="tablist" aria-label="Kacheln">
+                <button type="button" role="tab" data-mode="favorites">Favoriten</button>
+                <button type="button" role="tab" data-mode="frequent">Häufig besucht</button>
+            </div>
             <nav id="favorites" aria-label="Favoriten"></nav>
             <form id="add-form" class="glass" hidden>
                 <input id="add-url" type="url" placeholder="https://beispiel.de" aria-label="Adresse" required />
@@ -999,6 +1039,7 @@
                     box.checked = !hidden.includes(box.dataset.part);
                     document.getElementById(box.dataset.part).hidden = !box.checked;
                 }
+                document.getElementById("sites-switch").hidden = hidden.includes("favorites");
             }
             for (const box of document.querySelectorAll("#panel input[data-part]")) {
                 box.addEventListener("change", () => {
@@ -1098,8 +1139,73 @@
                 ladybird.sendMessage("moveNewTabFavorite", { url, index });
             });
 
+            // NB: Like Brave, the tiles show either the user's favorites or the sites the user visits most, counted from
+            //     the local history; the latter can be pinned as a favorite but not moved or edited.
+            const sitesSwitch = document.getElementById("sites-switch");
+            let frequentSites = null;
+            const tileMode = () => (preferences.tiles === "frequent" ? "frequent" : "favorites");
+            function updateSitesSwitch() {
+                for (const button of sitesSwitch.querySelectorAll("button"))
+                    button.setAttribute("aria-selected", String(button.dataset.mode === tileMode()));
+            }
+            sitesSwitch.addEventListener("click", event => {
+                const mode = event.target.closest("button")?.dataset.mode;
+                if (!mode || mode === tileMode()) return;
+                savePreferences({ tiles: mode });
+                updateSitesSwitch();
+                addForm.hidden = true;
+                if (mode === "frequent") ladybird.sendMessage("loadMostVisited");
+                renderFavorites(shownFavorites);
+            });
+
+            function renderFrequent(list) {
+                favorites.replaceChildren();
+                if (list.length && !(preferences.hidden ?? []).includes("favorites")) ladybird.sendMessage("loadNewTabIcons", list.map(site => site.url));
+                for (const site of list) {
+                    const tile = document.createElement("a");
+                    tile.className = "tile";
+                    tile.href = site.url;
+                    tile.title = site.url;
+                    const square = document.createElement("span");
+                    square.className = "square glass";
+                    square.dataset.url = site.url;
+                    square.dataset.title = site.title;
+                    showIcon(square, site, iconCache[site.url]);
+                    const name = document.createElement("span");
+                    name.className = "name";
+                    name.textContent = displayName(site.title);
+                    tile.append(square, name);
+                    if (!shownFavorites.some(favorite => favorite.url === site.url) && shownFavorites.length < maxFavorites) {
+                        const pin = document.createElement("button");
+                        pin.className = "edit";
+                        pin.type = "button";
+                        pin.title = "Zu den Favoriten";
+                        pin.setAttribute("aria-label", `${displayName(site.title)} zu den Favoriten`);
+                        pin.textContent = "+";
+                        pin.addEventListener("click", event => {
+                            event.preventDefault();
+                            ladybird.sendMessage("addNewTabFavorite", { url: site.url, title: site.title });
+                        });
+                        tile.append(pin);
+                    }
+                    favorites.appendChild(tile);
+                }
+                if (!list.length) {
+                    const empty = document.createElement("p");
+                    empty.className = "frequent-empty";
+                    empty.textContent = "Noch keine häufig besuchten Seiten.";
+                    favorites.appendChild(empty);
+                }
+            }
+
             function renderFavorites(list) {
                 shownFavorites = list;
+                updateSitesSwitch();
+                if (tileMode() === "frequent") {
+                    if (frequentSites) renderFrequent(frequentSites);
+                    else favorites.replaceChildren();
+                    return;
+                }
                 list = list.slice(0, maxFavorites);
                 favorites.replaceChildren();
                 const known = new Set([...list.map(favorite => favorite.url), ...engines.map(engine => engine.site + "/")]);
@@ -1292,6 +1398,11 @@
 
             document.addEventListener("WebUIMessage", event => {
                 const { name, data } = event.detail;
+                if (name === "mostVisited") {
+                    frequentSites = data;
+                    if (tileMode() === "frequent") renderFrequent(frequentSites);
+                    return;
+                }
                 if (name === "newTab") {
                     engines = data.engines ?? [];
                     const firstLoad = !preferences.loaded;
@@ -1305,6 +1416,7 @@
                     }
                     preferences.loaded = true;
                     if (data.maxFavorites) maxFavorites = data.maxFavorites;
+                    if (tileMode() === "frequent") ladybird.sendMessage("loadMostVisited");
                     renderFavorites(data.favorites);
                     renderStats(data.blocked);
                     defaultEngine = data.engine ?? null;

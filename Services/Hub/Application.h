@@ -72,6 +72,8 @@ public:
     void did_resolve_external_url_handler(u64 request_id, Optional<u64> handler_id, String application_name, bool is_ladybird);
     void launch_external_url(u64 handler_id, URL::URL const&, Function<void(bool)>) const;
     void did_launch_external_url(u64 request_id, bool launched);
+    void did_load_most_visited_sites(u64 request_id, Vector<String> urls, Vector<String> titles);
+    virtual void request_most_visited_sites(Function<void(Vector<WebView::NewTabFavorite>)> callback) const override;
     void did_read_clipboard_text(u64 request_id, Utf16String);
     void did_find_favicons_for_hosts(u64 request_id, Vector<String> hosts, Vector<ByteBuffer> favicons);
     void did_read_clipboard_item(u64 request_id, Web::Clipboard::SystemClipboardItem);
@@ -166,6 +168,7 @@ private:
     mutable HashMap<u64, NonnullRefPtr<Core::Promise<ByteString>>> m_pending_download_paths;
     mutable HashMap<u64, WebView::ExternalURLHandlerCallback> m_pending_external_url_handlers;
     mutable HashMap<u64, Function<void(bool)>> m_pending_external_url_launches;
+    mutable HashMap<u64, Function<void(Vector<WebView::NewTabFavorite>)>> m_pending_most_visited_sites;
     struct NewTabSource {
         Optional<u64> view_id;
         WebView::IsPrivate is_private { WebView::IsPrivate::No };

@@ -15,6 +15,7 @@
 #include <UI/Qt/Application.h>
 #include <UI/Qt/ApplicationActions.h>
 #include <UI/Qt/Bookmarks.h>
+#include <AK/QuickSort.h>
 #include <UI/Qt/HubConnection.h>
 #include <UI/Qt/WebAppLauncher.h>
 #include <UI/Qt/WindowToolbar.h>
@@ -443,6 +444,43 @@ void HubConnection::app_move_profile_folders_to_trash(Vector<ByteString> folders
 void HubConnection::app_display_error_dialog(String message)
 {
     Application::the().display_error_dialog(message);
+}
+
+// NB: The most visited sites come from the recent history, counted per site; a site the user only passed through on the
+//     way elsewhere counts its visits all the same, as in Brave.
+void HubConnection::app_request_most_visited_sites(u64 request_id)
+{
+    struct Site {
+        String url;
+        String title;
+        i64 visits { 0 };
+    };
+    Vector<Site> sites;
+    HashMap<String, size_t> index_of_site;
+    for (auto const& entry : Application::history_store().list_entries({}, 0, 1000)) {
+        auto url = URL::Parser::basic_parse(entry.url);
+        if (!url.has_value() || !url->scheme().is_one_of("http"sv, "https"sv) || !url->host().has_value())
+            continue;
+        auto site_url = MUST(String::formatted("{}/", url->origin().serialize()));
+        Optional<size_t> index = index_of_site.get(site_url).copy();
+        if (!index.has_value()) {
+            StringView host = url->serialized_host();
+            if (host.starts_with("www."sv))
+                host = host.substring_view(4);
+            index_of_site.set(site_url, sites.size());
+            sites.append({ site_url, MUST(String::from_utf8(host)), 0 });
+            index = sites.size() - 1;
+        }
+        sites[*index].visits += entry.visit_count;
+    }
+    quick_sort(sites, [](auto const& a, auto const& b) { return a.visits > b.visits; });
+    Vector<String> urls;
+    Vector<String> titles;
+    for (size_t i = 0; i < min<size_t>(sites.size(), 12); ++i) {
+        urls.append(sites[i].url);
+        titles.append(sites[i].title);
+    }
+    async_most_visited_sites_loaded(request_id, move(urls), move(titles));
 }
 
 void HubConnection::app_import_browser_data(String folder_title, String bookmarks, String history)

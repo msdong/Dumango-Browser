@@ -5,7 +5,8 @@
 # SPDX-License-Identifier: BSD-2-Clause
 
 # The new tab page keeps up to 12 favorites, like Brave in two rows of six, names them without "www.", lets the user
-# edit one and move one by dragging it with the mouse, and keeps the new order.
+# edit one and move one by dragging it with the mouse, and keeps the new order. A switch shows the most visited sites
+# instead.
 
 import argparse
 import json
@@ -81,6 +82,13 @@ def run_test(webdriver_binary):
             run("document.getElementById('add-title').value = 'Eins'; document.getElementById('add-form').requestSubmit()")
             wait_for(lambda: names()[0] == "Eins", "edited name shown")
             assert saved_urls()[0] == "https://www.site1.example/"
+
+            # Like Brave, the tiles can show the most visited sites instead, and the choice is kept.
+            run("document.querySelector('#sites-switch [data-mode=frequent]').click()")
+            wait_for(lambda: not names() and run("return !!document.querySelector('#favorites .frequent-empty, #favorites .tile')"), "most visited shown")
+            wait_for(lambda: json.loads((config / "Settings.json").read_text()).get("newTabPreferences", {}).get("tiles") == "frequent", "choice kept")
+            run("document.querySelector('#sites-switch [data-mode=favorites]').click()")
+            wait_for(lambda: names()[:1] == ["Eins"], "favorites shown again")
 
             print("PASS: favorites are limited to twelve, named without www., edited and reordered by dragging")
         finally:
