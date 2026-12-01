@@ -537,6 +537,7 @@
                 gap: 8px;
             }
 
+            #call > input,
             #call-invite input {
                 flex: none;
             }
@@ -784,8 +785,9 @@
                     <h2 id="call-title">Anruf</h2>
                 </div>
                 <p>Sprachanruf mit Chat über Jitsi Meet, ohne Konto.</p>
+                <input id="call-room" type="text" maxlength="200" placeholder="Raumname oder Link (optional)" aria-label="Raumname oder Einladungslink" autocomplete="off" spellcheck="false" />
                 <div class="call-row">
-                    <input id="call-room" type="text" maxlength="200" placeholder="Raumname oder Link (optional)" aria-label="Raumname oder Einladungslink" autocomplete="off" spellcheck="false" />
+                    <input id="call-password" type="password" maxlength="64" placeholder="Raumpasswort (optional)" aria-label="Raumpasswort" autocomplete="off" spellcheck="false" />
                     <button id="call-start" type="button">
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2" />
@@ -797,10 +799,11 @@
                     <input id="call-link" type="text" readonly aria-label="Einladungslink" />
                     <div class="actions">
                         <button id="call-copy" type="button">Link kopieren</button>
+                        <button id="call-copy-password" type="button" hidden>Passwort kopieren</button>
                         <a id="call-mail" href="#">Per E-Mail einladen</a>
                     </div>
                 </div>
-                <div class="foot" id="call-hint">Ohne Namen bekommt der Raum einen zufälligen, nicht erratbaren Namen. Die Kamera wird noch nicht unterstützt.</div>
+                <div class="foot" id="call-hint">Ohne Namen bekommt der Raum einen zufälligen Namen. Ein Passwort setzt der Browser, sobald du dich im Anruf als Gastgeber anmeldest.</div>
             </section>
             <section id="weather" class="card" aria-label="Wetter">
                 <div class="card-head">
@@ -911,16 +914,34 @@
                     return;
                 }
                 const link = `https://meet.jit.si/${room}`;
+                const password = document.getElementById("call-password").value;
                 callLink.value = link;
                 const mail = document.getElementById("call-mail");
-                mail.href = `mailto:?subject=${encodeURIComponent("Einladung zum Anruf")}&body=${encodeURIComponent(`Komm in meinen Anruf: ${link}`)}`;
+                // NB: The password never goes into the invitation, so that a forwarded mail does not open the room.
+                const body = password ? `Komm in meinen Anruf: ${link}\n\nDas Passwort zum Raum bekommst du getrennt von mir.` : `Komm in meinen Anruf: ${link}`;
+                mail.href = `mailto:?subject=${encodeURIComponent("Einladung zum Anruf")}&body=${encodeURIComponent(body)}`;
+                document.getElementById("call-copy-password").hidden = !password;
                 callInvite.hidden = false;
-                callHint.textContent = "Teile den Link mit allen, die dazukommen sollen. Die Kamera wird noch nicht unterstützt.";
-                ladybird.sendMessage("openLinkInNewTab", `${link}#config.startWithVideoMuted=true&config.startAudioOnly=true&config.defaultLanguage=%22de%22`);
+                callHint.textContent = password
+                    ? "Passwort und Lobby werden gesetzt, sobald du dich im Anruf als Gastgeber mit Google oder GitHub anmeldest. Schick das Passwort getrennt vom Link."
+                    : "Teile den Link mit allen, die dazukommen sollen. Die Kamera wird noch nicht unterstützt.";
+                ladybird.sendMessage("startCall", { url: `${link}#config.startWithVideoMuted=true&config.startAudioOnly=true&config.defaultLanguage=%22de%22`, password });
             });
 
-            callRoom.addEventListener("keydown", event => {
-                if (event.key === "Enter") document.getElementById("call-start").click();
+            for (const field of [callRoom, document.getElementById("call-password")]) {
+                field.addEventListener("keydown", event => {
+                    if (event.key === "Enter") document.getElementById("call-start").click();
+                });
+            }
+
+            document.getElementById("call-copy-password").addEventListener("click", async event => {
+                try {
+                    await navigator.clipboard.writeText(document.getElementById("call-password").value);
+                    event.target.textContent = "Kopiert";
+                } catch {
+                    event.target.textContent = "Kopieren ging nicht";
+                }
+                setTimeout(() => (event.target.textContent = "Passwort kopieren"), 2000);
             });
 
             document.getElementById("call-copy").addEventListener("click", async event => {

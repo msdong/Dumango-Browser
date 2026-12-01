@@ -5,6 +5,19 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Call card: room password and lobby
+- The call card takes an optional room password. meet.jit.si lets only a room's moderator set a password, and one
+  becomes moderator there by signing in as the host with Google or GitHub; once that is done in the call's tab, the
+  browser sets the password and turns the lobby on (lib-jitsi-meet's `lock()` and `enableLobby()`), again after the
+  reload that signing in causes. The invitation mail never contains the password, which "Passwort kopieren" copies for
+  sending it separately.
+
+### Diagnostics
+- With the environment variable `DUMANGO_NETLOG` set to a file, the browser logs every request of its tabs: method,
+  address with the names of the query's parameters but not their values, whether it was a navigation, the cache
+  headers, and whether the answer came from the network, the disk cache or a revalidation. Nothing leaves the computer.
+- When a page asks "Diese Seite verlassen?", the requests it still waits for go to the browser's log.
+
 ### New tab cards
 - Statistics, call and weather have a modern design: each card has a coloured badge with its icon, a clear title and
   its actions in one row, a soft glass look with depth that lifts slightly under the mouse (not with reduced motion),

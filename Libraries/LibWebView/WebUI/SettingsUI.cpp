@@ -37,6 +37,7 @@
 #include <LibWebView/WebUI/SettingsUI.h>
 #include <LibWebView/SystemKeystore.h>
 #include <LibWebView/SystemAuthentication.h>
+#include <LibWebView/ViewImplementation.h>
 
 namespace WebView {
 
@@ -152,6 +153,57 @@ void SettingsUI::register_interfaces()
             return;
         if (auto url = URL::Parser::basic_parse(data.as_string()); url.has_value() && url->scheme() == "https"sv)
             Application::the().open_url_in_new_tab(*url, Web::HTML::ActivateTab::Yes);
+    });
+    // https://jitsi.github.io/handbook/docs/user-guide/user-guide-advanced: a room's password and lobby can only be set
+    // by its moderator, which on meet.jit.si one becomes by signing in as the host. The call opens in a tab of its own;
+    // once its user is the moderator, the browser sets the password and turns the lobby on, through lib-jitsi-meet's
+    // JitsiConference.lock() and enableLobby(), which the page of meet.jit.si has as APP.conference._room. The password
+    // goes nowhere else; the page checks again after every load of the tab, as signing in reloads it.
+    register_interface("startCall"sv, [](auto const& data) {
+        if (!data.is_object())
+            return;
+        auto url_string = data.as_object().get_string("url"sv);
+        auto password = data.as_object().get_string("password"sv).value_or({});
+        if (!url_string.has_value())
+            return;
+        auto url = URL::Parser::basic_parse(*url_string);
+        if (!url.has_value() || url->scheme() != "https"sv || url->serialized_host() != "meet.jit.si"sv)
+            return;
+        if (password.bytes().size() > 128)
+            return;
+        auto view = Application::the().open_blank_new_tab(Web::HTML::ActivateTab::Yes);
+        if (!view.has_value())
+            return;
+        if (!password.is_empty()) {
+            auto room_path = url->serialize_path();
+            StringBuilder script;
+            script.append("(() => {\n"sv);
+            script.append("    if (window.__dumangoCallPassword) return;\n"sv);
+            script.append("    window.__dumangoCallPassword = true;\n"sv);
+            script.appendff("    const password = {};\n", JsonValue { password }.serialized());
+            script.append(R"~~~(    let busy = false;
+    const timer = setInterval(() => {
+        const room = window.APP && APP.conference && APP.conference._room;
+        if (busy || !room || typeof room.isModerator !== "function" || !room.isModerator()) return;
+        busy = true;
+        Promise.resolve(room.lock(password))
+            .then(() => (typeof room.enableLobby === "function" ? room.enableLobby() : undefined))
+            .then(() => clearInterval(timer), () => (busy = false));
+    }, 1000);
+    setTimeout(() => clearInterval(timer), 4 * 60 * 60 * 1000);
+})();
+)~~~"sv);
+            auto source = MUST(script.to_string());
+            ViewImplementation::NavigationListener listener;
+            listener.on_load_finish = [view_id = view->view_id(), source = move(source), room_path = move(room_path)](URL::URL const& loaded) {
+                if (loaded.scheme() != "https"sv || loaded.serialized_host() != "meet.jit.si"sv || loaded.serialize_path() != room_path)
+                    return;
+                if (auto view = ViewImplementation::find_view_by_id(view_id); view.has_value())
+                    view->run_javascript(source);
+            };
+            view->add_navigation_listener(move(listener));
+        }
+        view->load_from_browser_ui(*url);
     });
     // NB: Only what the page knows is kept, checked, as the page is web content of a kind.
     register_interface("setNewTabPreferences"sv, [](auto const& data) {

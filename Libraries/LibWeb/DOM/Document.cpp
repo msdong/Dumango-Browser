@@ -11896,6 +11896,19 @@ Document::StepsToFireBeforeunloadResult Document::steps_to_fire_beforeunload(boo
         // 1. Set unloadPromptShown to true.
         unload_prompt_shown = true;
 
+        // AD-HOC: A site asks this while it thinks something is not saved yet, often a request still on its way. The
+        //         requests the page still waits for go to the log, without their query, to find one that never ends.
+        for (auto& fetch_record : relevant_settings_object().fetch_group()) {
+            auto const& request = fetch_record.request();
+            auto controller = fetch_record.fetch_controller();
+            if (request.done() || !controller || controller->state() != Fetch::Infrastructure::FetchControlBlock::State::Ongoing)
+                continue;
+            auto url = request.current_url();
+            dbgln("beforeunload: the page still waits for {} {}://{}{} ({}{})", request.method(), url.scheme(), url.serialized_host(), url.serialize_path(),
+                request.destination().has_value() ? Fetch::Infrastructure::request_destination_to_string(*request.destination()) : "fetch/xhr"sv,
+                request.keepalive() ? ", keepalive"sv : ""sv);
+        }
+
         // FIXME: 2. Invoke WebDriver BiDi user prompt opened with document's relevant global object, "beforeunload", and "".
         // 3. Ask the user to confirm that they wish to unload the document, and pause while waiting for the user's response.
         auto top_level_traversable = page().top_level_traversable();

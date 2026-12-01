@@ -10,6 +10,8 @@
 #include <AK/JsonArray.h>
 #include <AK/JsonObject.h>
 #include <LibCore/ElapsedTimer.h>
+#include <LibCore/Environment.h>
+#include <LibCore/File.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/StatsLog.h>
 #include <LibCrypto/Hash/Hash.h>
@@ -1466,8 +1468,63 @@ void WebContentPage::did_block_resource(URL::URL url, String kind)
     view().did_block_resource({}, url, kind);
 }
 
+// A log of the requests of all tabs, for finding which layer answers a request, when the environment variable
+// DUMANGO_NETLOG names a file. Queries keep the names of their parameters only, as their values may be tokens.
+static Core::File* network_log()
+{
+    static OwnPtr<Core::File> file;
+    static bool opened = false;
+    if (!opened) {
+        opened = true;
+        if (auto path = Core::Environment::get("DUMANGO_NETLOG"sv); path.has_value() && !path->is_empty()) {
+            if (auto result = Core::File::open(*path, Core::File::OpenMode::Write | Core::File::OpenMode::Append, 0600); !result.is_error())
+                file = result.release_value();
+        }
+    }
+    return file.ptr();
+}
+
+static ByteString url_for_network_log(URL::URL const& url)
+{
+    StringBuilder builder;
+    builder.appendff("{}://{}{}", url.scheme(), url.serialized_host(), url.serialize_path());
+    if (auto query = url.query(); query.has_value() && !query->is_empty()) {
+        builder.append('?');
+        bool first = true;
+        for (auto part : query->split_view('&')) {
+            if (!first)
+                builder.append('&');
+            first = false;
+            auto name = part.find('=').has_value() ? part.substring_view(0, *part.find('=')) : part;
+            builder.appendff("{}=<{}>", name, part.length() - name.length());
+        }
+    }
+    return builder.to_byte_string();
+}
+
+template<typename... Parameters>
+static void write_network_log(CheckedFormatString<Parameters...>&& format, Parameters const&... parameters)
+{
+    auto* file = network_log();
+    if (!file)
+        return;
+    StringBuilder builder;
+    builder.appendff("{} ", UnixDateTime::now().milliseconds_since_epoch());
+    builder.appendff(move(format), parameters...);
+    builder.append('\n');
+    (void)file->write_until_depleted(builder.string_view().bytes());
+}
+
 void WebContentPage::did_start_network_request(u64 request_id, URL::URL url, ByteString method, Vector<HTTP::Header> request_headers, ByteBuffer request_body, Optional<String> initiator_type, String referrer_policy, bool is_navigation_request, Web::Fetch::Infrastructure::RequestPriority priority)
 {
+    if (network_log()) {
+        StringBuilder cache_headers;
+        for (auto const& header : request_headers) {
+            if (header.name.is_one_of_ignoring_ascii_case("cache-control"sv, "pragma"sv, "if-none-match"sv, "if-modified-since"sv, "service-worker"sv))
+                cache_headers.appendff(" {}: {};", header.name, header.value);
+        }
+        write_network_log("start page={} id={} {} {} navigation={} initiator={} body={}{}", m_id, request_id, method, url_for_network_log(url), is_navigation_request, initiator_type.value_or("-"_string), request_body.size(), cache_headers.string_view());
+    }
     if (displays_tab()) {
         if (view().on_network_request_started)
             view().on_network_request_started(request_id, url, method, request_headers, move(request_body), move(initiator_type), move(referrer_policy), is_navigation_request, priority);
@@ -1484,6 +1541,7 @@ void WebContentPage::did_receive_network_response_body(u64 request_id, ByteBuffe
 
 void WebContentPage::did_finish_network_request(u64 request_id, u64 body_size, Requests::RequestTimingInfo timing_info, Optional<Requests::NetworkError> network_error)
 {
+    write_network_log("finish page={} id={} size={} error={}", m_id, request_id, body_size, network_error.has_value() ? Requests::network_error_to_string(*network_error) : "-"sv);
     if (displays_tab()) {
         if (view().on_network_request_finished)
             view().on_network_request_finished(request_id, body_size, timing_info, network_error);
@@ -3433,6 +3491,15 @@ void WebContentPage::did_complete_js_console_input(u64 request_id, Optional<Vect
 
 void WebContentPage::did_receive_network_response_headers(u64 request_id, u32 status_code, Optional<String> reason_phrase, Vector<HTTP::Header> response_headers, Requests::CacheState cache_state)
 {
+    if (network_log()) {
+        StringBuilder cache_headers;
+        for (auto const& header : response_headers) {
+            if (header.name.is_one_of_ignoring_ascii_case("cache-control"sv, "age"sv, "expires"sv, "etag"sv, "date"sv))
+                cache_headers.appendff(" {}: {};", header.name, header.value);
+        }
+        auto cache = cache_state == Requests::CacheState::Local ? "disk-cache"sv : cache_state == Requests::CacheState::Validated ? "revalidated"sv : "network"sv;
+        write_network_log("headers page={} id={} status={} from={}{}", m_id, request_id, status_code, cache, cache_headers.string_view());
+    }
     if (displays_tab()) {
         if (view().on_network_response_headers_received)
             view().on_network_response_headers_received(request_id, status_code, reason_phrase, response_headers, cache_state);
