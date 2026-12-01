@@ -10,6 +10,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   its actions in one row, a soft glass look with depth that lifts slightly under the mouse (not with reduced motion),
   and its notes at the foot. The statistics stand in fields of their own, the weather shows its temperature large with
   the details as chips, and the call card has the room name and "Starten" in one row. All three stay the same size.
+- The weather shows "Gefühlt 0°" instead of "-0°" for a value just below zero.
 
 ### Service workers always fresh
 - A service worker that answers a page or a request from its cache with a response the server marked `no-store`

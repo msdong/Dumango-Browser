@@ -1263,6 +1263,8 @@
             const weatherSearch = document.getElementById("weather-search");
             const weatherPlaces = document.getElementById("weather-places");
             const temperatureFormatter = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 0 });
+            // NB: A value just below zero rounds to 0, not to "-0".
+            const formatTemperature = value => temperatureFormatter.format(Math.round(value) || 0);
 
             let weatherLocation = null;
 
@@ -1283,13 +1285,13 @@
                 }
                 const [description, kind] = WEATHER[data.weather_code] ?? ["Wetter", "cloudy"];
                 document.getElementById("weather-icon").innerHTML = weatherIcon(kind, data.is_day !== 0);
-                document.getElementById("weather-temperature").textContent = `${temperatureFormatter.format(data.temperature_2m)} °C`;
+                document.getElementById("weather-temperature").textContent = `${formatTemperature(data.temperature_2m)} °C`;
                 document.getElementById("weather-description").textContent = description;
                 const details = [];
                 if (data.temperature_2m_max !== undefined)
-                    details.push(`↑ ${temperatureFormatter.format(data.temperature_2m_max)}°  ↓ ${temperatureFormatter.format(data.temperature_2m_min)}°`);
-                if (data.apparent_temperature !== undefined) details.push(`Gefühlt ${temperatureFormatter.format(data.apparent_temperature)}°`);
-                if (data.wind_speed_10m !== undefined) details.push(`Wind ${temperatureFormatter.format(data.wind_speed_10m)} km/h`);
+                    details.push(`↑ ${formatTemperature(data.temperature_2m_max)}°  ↓ ${formatTemperature(data.temperature_2m_min)}°`);
+                if (data.apparent_temperature !== undefined) details.push(`Gefühlt ${formatTemperature(data.apparent_temperature)}°`);
+                if (data.wind_speed_10m !== undefined) details.push(`Wind ${formatTemperature(data.wind_speed_10m)} km/h`);
                 weatherDetails.replaceChildren(...details.map(text => {
                     const chip = document.createElement("span");
                     chip.textContent = text;
