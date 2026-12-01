@@ -237,3 +237,46 @@ TEST_CASE(only_a_signed_current_feed_that_does_not_go_back_counts)
     EXPECT(WebView::verify_release_feed(expired.bytes(), "f/4KJcIcpsed2ayamYiKeOGceyJDT3BcfP7QYnp58tIP0XpZHw+683Rq/6dxdECNUQcwuTELdoXJPHkQjbuHCg=="sv, now, {}).is_error());
     EXPECT(WebView::verify_release_feed(valid.bytes(), "bm90IGEgc2lnbmF0dXJl"sv, now, {}).is_error());
 }
+
+static constexpr auto RELEASES_WITH_PACKAGE = R"~~~({
+  "releases": [
+    {
+      "version": "2026.48.131",
+      "published": "2026-12-01T12:00:00Z",
+      "downloads": [
+        { "platform": "Linux", "format": "rpm", "architecture": "x86_64", "systems": [{ "id": "fedora", "version_id": "45" }],
+          "name": "dumango-browser-2026.48.131-1.fc45.x86_64.rpm",
+          "url": "https://codeberg.org/msdong/Dumango_Browser/releases/download/2026.48.131/dumango-browser-2026.48.131-1.fc45.x86_64.rpm",
+          "size": 1234, "sha256": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f" }
+      ],
+      "repositories": {}
+    },
+    {
+      "version": "2026.48.132",
+      "published": "2026-12-02T12:00:00Z",
+      "downloads": [
+        { "platform": "Linux", "format": "rpm", "architecture": "x86_64", "systems": [{ "id": "fedora", "version_id": "45" }],
+          "name": "dumango-browser-2026.48.132-1.fc45.x86_64.rpm",
+          "url": "https://example.com/dumango-browser-2026.48.132-1.fc45.x86_64.rpm",
+          "size": 1234, "sha256": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f" }
+      ],
+      "repositories": {}
+    }
+  ]
+})~~~"sv;
+
+TEST_CASE(an_rpm_installs_the_package_of_its_distribution_from_the_repository_releases)
+{
+    auto fedora_45 = linux_system(InstallMethod::RPM, Architecture::X86_64, "fedora"sv, "45"sv);
+    // A package from anywhere but the repository's own releases does not count, even in a signed feed.
+    EXPECT_EQ(MUST(WebView::newest_release_for_system(RELEASES_WITH_PACKAGE, fedora_45)), "2026.48.131"sv);
+    auto package = MUST(WebView::update_package_for_system(RELEASES_WITH_PACKAGE, "2026.48.131"sv, fedora_45));
+    EXPECT(package.has_value());
+    EXPECT_EQ(package->size, 1234u);
+    EXPECT_EQ(package->sha256.size(), 32u);
+    EXPECT_EQ(package->file_name, "dumango-browser-2026.48.131-1.fc45.x86_64.rpm"sv);
+    EXPECT(!MUST(WebView::update_package_for_system(RELEASES_WITH_PACKAGE, "2026.48.132"sv, fedora_45)).has_value());
+
+    EXPECT(!MUST(WebView::newest_release_for_system(RELEASES_WITH_PACKAGE, linux_system(InstallMethod::RPM, Architecture::X86_64, "fedora"sv, "44"sv))).has_value());
+    EXPECT(!MUST(WebView::newest_release_for_system(RELEASES_WITH_PACKAGE, linux_system(InstallMethod::DEB, Architecture::X86_64, "fedora"sv, "45"sv))).has_value());
+}

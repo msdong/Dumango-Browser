@@ -35,6 +35,12 @@ public:
     // Shows at once that the browser is looking for updates; the result replaces it.
     static void show_checking(QWidget* parent);
     static void close_checking();
+
+    // Shows how far the download and installation of an update has come; cancelling stops the download.
+    static void show_installing(QWidget* parent, QString const& versions, Function<void()> on_cancel);
+    static void set_install_progress(u64 received, u64 total);
+    static void set_install_step(QString const& text);
+    static void close_installing();
 };
 
 }

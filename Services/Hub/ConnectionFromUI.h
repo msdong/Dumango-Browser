@@ -71,6 +71,8 @@ private:
     virtual void toggle_devtools_enabled() override;
     virtual void check_for_updates(WebView::UpdateCheckTrigger) override;
     virtual void skip_update_version(String) override;
+    virtual void download_update(String) override;
+    virtual void cancel_update_download() override;
     virtual void set_preferred_contrast(Web::CSS::PreferredContrast) override;
     virtual void set_preferred_motion(Web::CSS::PreferredMotion) override;
     virtual void set_user_agent_string(String user_agent) override;

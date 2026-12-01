@@ -15,9 +15,13 @@
 #include <AK/LexicalPath.h>
 #include <AK/StringBuilder.h>
 #include <LibCore/BrowserVersion.h>
+#include <AK/Hex.h>
 #include <LibCrypto/Curves/EdwardsCurve.h>
+#include <LibCrypto/Hash/Hash.h>
 #include <LibCore/EventLoop.h>
+#include <LibCore/DirIterator.h>
 #include <LibCore/File.h>
+#include <LibCore/System.h>
 #include <LibCore/Timer.h>
 #include <LibFileSystem/FileSystem.h>
 #include <LibHTTP/HeaderList.h>
@@ -270,6 +274,57 @@ static bool runs_on_macos_version(JsonObject const& download, Optional<String> c
     return compare_versions(*current_version, *minimum_version) >= 0;
 }
 
+// The largest package the browser downloads to update itself.
+static constexpr u64 maximum_package_size = 1024 * MiB;
+
+// A package that the browser installs itself: one for the system's kind of package, distribution, version and
+// architecture, from the repository's own releases, with the size and SHA-256 it must have.
+static Optional<UpdatePackage> package_in_release(JsonObject const& release, SystemDescription const& system)
+{
+    if (system.install_method != InstallMethod::RPM || !system.os_release.id.has_value() || !system.os_release.version_id.has_value())
+        return {};
+    auto architecture = architecture_name(system.install_method, system.architecture);
+    auto version = release.get_string("version"sv);
+    auto downloads = release.get_array("downloads"sv);
+    if (!architecture.has_value() || !version.has_value() || !downloads.has_value())
+        return {};
+
+    for (auto const& value : downloads->values()) {
+        if (!value.is_object())
+            continue;
+        auto const& download = value.as_object();
+        if (download.get_string("platform"sv) != "Linux"sv || download.get_string("format"sv) != "rpm"sv || download.get_string("architecture"sv) != *architecture)
+            continue;
+        auto systems = download.get_array("systems"sv);
+        auto runs_here = systems.has_value() && any_of(systems->values(), [&](JsonValue const& entry) {
+            return entry.is_object() && entry.as_object().get_string("id"sv) == *system.os_release.id
+                && entry.as_object().get_string("version_id"sv) == *system.os_release.version_id;
+        });
+        if (!runs_here)
+            continue;
+
+        auto name = download.get_string("name"sv);
+        auto url = download.get_string("url"sv);
+        auto size = download.get_integer<u64>("size"sv);
+        auto sha256 = download.get_string("sha256"sv);
+        if (!name.has_value() || !url.has_value() || !size.has_value() || !sha256.has_value())
+            continue;
+        // NB: The feed is signed, and yet a package comes only from the repository's own releases, over HTTPS, under a
+        //     plain file name of its kind.
+        auto name_view = name->bytes_as_string_view();
+        auto expected_url = MUST(String::formatted(DUMANGO_REPOSITORY_URL "/releases/download/{}/{}", *version, *name));
+        if (name_view.contains('/') || name_view.contains('\\') || name_view.starts_with('.') || !name_view.ends_with(".rpm"sv) || *url != expected_url)
+            continue;
+        if (*size == 0 || *size > maximum_package_size)
+            continue;
+        auto digest = decode_hex(sha256->bytes_as_string_view());
+        if (digest.is_error() || digest.value().size() != 32)
+            continue;
+        return UpdatePackage { .version = *version, .url = *url, .file_name = *name, .size = *size, .sha256 = digest.release_value() };
+    }
+    return {};
+}
+
 static bool release_installs_on(JsonObject const& release, SystemDescription const& system)
 {
     auto architecture = architecture_name(system.install_method, system.architecture);
@@ -292,6 +347,8 @@ static bool release_installs_on(JsonObject const& release, SystemDescription con
         return architecture.has_value() && repositories.has_value()
             && repository_installs_on(repositories->get_object("apt"sv), system, *architecture);
     case InstallMethod::RPM:
+        if (package_in_release(release, system).has_value())
+            return true;
         return architecture.has_value() && repositories.has_value()
             && repository_installs_on(repositories->get_object("rpm"sv), system, *architecture);
     case InstallMethod::Flatpak: {
@@ -346,6 +403,21 @@ ErrorOr<Optional<String>> newest_release_for_system(StringView releases_json, Sy
     return newest;
 }
 
+ErrorOr<Optional<UpdatePackage>> update_package_for_system(StringView releases_json, StringView version, SystemDescription const& system)
+{
+    auto json = TRY(JsonValue::from_string(releases_json));
+    if (!json.is_object())
+        return Error::from_string_literal("releases.json is not a JSON object");
+    auto releases = json.as_object().get_array("releases"sv);
+    if (!releases.has_value())
+        return Error::from_string_literal("releases.json lists no releases");
+    for (auto const& value : releases->values()) {
+        if (value.is_object() && value.as_object().get_string("version"sv) == version)
+            return package_in_release(value.as_object(), system);
+    }
+    return Optional<UpdatePackage> {};
+}
+
 AK::Duration time_until_next_update_check(UnixDateTime last_check, UnixDateTime now, AK::Duration interval)
 {
     auto elapsed = now - last_check;
@@ -370,10 +442,24 @@ UpdateChecker::UpdateChecker(ByteString state_path)
 {
 }
 
+struct UpdateChecker::Download {
+    AK_ALLOC_WITH_KMALLOC;
+
+    UpdatePackage package;
+    ByteString path;
+    OwnPtr<Core::File> file;
+    Crypto::Hash::Hasher hasher { Crypto::Hash::HashKind::SHA256 };
+    u64 received { 0 };
+    RefPtr<Requests::Request> request;
+    Function<void(u64, u64)> on_progress;
+    Function<void(ErrorOr<ByteString>)> on_done;
+};
+
 UpdateChecker::~UpdateChecker()
 {
     if (auto request = move(m_request))
         request->stop();
+    cancel_download();
 }
 
 UpdateChecker::State UpdateChecker::read_state() const
@@ -655,7 +741,11 @@ void UpdateChecker::finish(ErrorOr<StringView> payload)
         warnln("Unable to check for updates: {}", release.error());
     } else {
         newest = release.release_value();
-        overdue = is_package ? MUST(newest_release_for_system(payload.value(), system, UnixDateTime::now() - package_update_grace_period)) : newest;
+        m_package = {};
+        if (newest.has_value())
+            m_package = update_package_for_system(payload.value(), *newest, system).value_or({});
+        // NB: A package that the browser installs itself is not one that the system's updater brings.
+        overdue = is_package && !m_package.has_value() ? MUST(newest_release_for_system(payload.value(), system, UnixDateTime::now() - package_update_grace_period)) : newest;
         succeeded = true;
     }
 
@@ -677,7 +767,7 @@ void UpdateChecker::finish(ErrorOr<StringView> payload)
         if (!succeeded)
             result.kind = UpdateCheckResult::Kind::Failed;
         else if (outdated_by.has_value() && (trigger == UpdateCheckTrigger::Debug || is_newer_version(*outdated_by, BROWSER_VERSION ""sv)))
-            result = { .kind = UpdateCheckResult::Kind::UpdateAvailable, .update = AvailableUpdate { *newest, system.install_method } };
+            result = { .kind = UpdateCheckResult::Kind::UpdateAvailable, .update = AvailableUpdate { *newest, system.install_method, m_package.has_value() } };
         else
             result.kind = UpdateCheckResult::Kind::UpToDate;
         report(result, trigger);
@@ -702,6 +792,142 @@ void UpdateChecker::skip_version(String const& version)
     auto state = read_state();
     state.skipped_version = version;
     write_state(state);
+}
+
+// NB: The package goes into a directory that only the user can read and write, under a name of the browser's own, and
+//     counts only once its size and SHA-256 match what the signed feed says.
+void UpdateChecker::download_update(String const& version, Function<void(u64, u64)> on_progress, Function<void(ErrorOr<ByteString>)> on_done)
+{
+    if (m_download) {
+        on_done(Error::from_string_literal("An update is already being downloaded"));
+        return;
+    }
+    if (!m_package.has_value() || m_package->version != version) {
+        on_done(Error::from_string_literal("The update is not known from a signed release list"));
+        return;
+    }
+
+    auto directory = LexicalPath::join(LexicalPath { m_state_path }.dirname(), "Updates"sv).string();
+    if (auto result = Core::System::mkdir(directory, 0700); result.is_error() && result.error().code() != EEXIST) {
+        on_done(result.release_error());
+        return;
+    }
+    if (auto result = Core::System::chmod(directory, 0700); result.is_error()) {
+        on_done(result.release_error());
+        return;
+    }
+    // Packages of earlier updates are of no further use.
+    Core::DirIterator iterator { directory, Core::DirIterator::SkipParentAndBaseDir };
+    while (iterator.has_next()) {
+        auto name = iterator.next_path();
+        if (name.ends_with(".rpm"sv) || name.ends_with(".part"sv))
+            (void)Core::System::unlink(LexicalPath::join(directory, name).string());
+    }
+
+    auto download = make<Download>();
+    download->package = *m_package;
+    download->path = LexicalPath::join(directory, ByteString::formatted("{}.part", m_package->file_name)).string();
+    auto file = Core::File::open(download->path, Core::File::OpenMode::Write | Core::File::OpenMode::Truncate | Core::File::OpenMode::NoFollow, 0600);
+    if (file.is_error()) {
+        on_done(file.release_error());
+        return;
+    }
+    download->file = file.release_value();
+    download->on_progress = move(on_progress);
+    download->on_done = move(on_done);
+
+    auto client = Application::request_server_client(IsPrivate::No);
+    auto url = URL::Parser::basic_parse(download->package.url);
+    if (client.is_error() || !url.has_value()) {
+        m_download = move(download);
+        finish_download(Error::from_string_literal("Unable to start the download of the update"));
+        return;
+    }
+    auto headers = HTTP::HeaderList::create();
+    headers->set({ "User-Agent"sv, Web::default_user_agent });
+    download->request = client.value()->start_request("GET"sv, *url, {}, *headers, {}, HTTP::CacheMode::NoStore, HTTP::Cookie::IncludeCredentials::No);
+    m_download = move(download);
+    if (!m_download->request) {
+        finish_download(Error::from_string_literal("Unable to start the download of the update"));
+        return;
+    }
+
+    auto receive = [weak_this = make_weak_ptr()](ReadonlyBytes data) {
+        if (!weak_this || !weak_this->m_download)
+            return;
+        auto& download = *weak_this->m_download;
+        if (data.size() > download.package.size - download.received) {
+            weak_this->finish_download(Error::from_string_literal("The update is larger than the release list says"));
+            return;
+        }
+        if (auto result = download.file->write_until_depleted(data); result.is_error()) {
+            weak_this->finish_download(result.release_error());
+            return;
+        }
+        download.hasher.update(data);
+        download.received += data.size();
+        if (download.on_progress)
+            download.on_progress(download.received, download.package.size);
+    };
+    m_download->request->set_unbuffered_request_callbacks(
+        [weak_this = make_weak_ptr()](NonnullRefPtr<HTTP::HeaderList>, Optional<u32> response_code, Optional<String> const&, Requests::CacheState) {
+            if (weak_this && weak_this->m_download && response_code != 200u)
+                weak_this->finish_download(Error::from_string_literal("The server did not send the update"));
+        },
+        [receive](Requests::ResponseData data) { receive(data.bytes()); },
+        [receive](Core::ImmutableBytes data) { receive(data.bytes()); },
+        [weak_this = make_weak_ptr()](u64, Requests::RequestTimingInfo const&, Optional<Requests::NetworkError> network_error) {
+            if (!weak_this || !weak_this->m_download)
+                return;
+            if (network_error.has_value()) {
+                weak_this->finish_download(Error::from_string_literal("The download of the update failed"));
+                return;
+            }
+            weak_this->finish_download({});
+        });
+}
+
+void UpdateChecker::cancel_download()
+{
+    if (!m_download)
+        return;
+    auto download = move(m_download);
+    if (auto request = move(download->request)) {
+        request->stop();
+        Core::deferred_invoke([request = move(request)] { });
+    }
+    download->file = nullptr;
+    (void)Core::System::unlink(download->path);
+}
+
+void UpdateChecker::finish_download(ErrorOr<void> result)
+{
+    auto download = move(m_download);
+    if (!download)
+        return;
+    if (auto request = move(download->request)) {
+        request->stop();
+        // A request cannot be destroyed from inside its own callback.
+        Core::deferred_invoke([request = move(request)] { });
+    }
+    download->file = nullptr;
+
+    auto fail = [&](Error error) {
+        (void)Core::System::unlink(download->path);
+        download->on_done(move(error));
+    };
+    if (result.is_error())
+        return fail(result.release_error());
+    if (download->received != download->package.size)
+        return fail(Error::from_string_literal("The update does not have the size that the release list says"));
+    auto digest = download->hasher.finish();
+    if (digest.bytes() != download->package.sha256.bytes())
+        return fail(Error::from_string_literal("The update does not have the SHA-256 that the release list says"));
+
+    auto path = LexicalPath::join(LexicalPath { download->path }.dirname(), download->package.file_name).string();
+    if (auto renamed = Core::System::rename(download->path, path); renamed.is_error())
+        return fail(renamed.release_error());
+    download->on_done(path);
 }
 
 #endif

@@ -7,7 +7,10 @@
 #include <UI/Qt/ModernDialog.h>
 #include <UI/Qt/UpdateDialog.h>
 
+#include <QLabel>
 #include <QPointer>
+#include <QProgressBar>
+#include <QVBoxLayout>
 #include <QPushButton>
 
 namespace Ladybird {
@@ -53,9 +56,82 @@ void UpdateDialog::close_checking()
     }
 }
 
+static QPointer<ModernDialog> s_install_dialog;
+static QPointer<QProgressBar> s_install_progress;
+static QPointer<QLabel> s_install_step;
+static QPointer<QPushButton> s_install_cancel;
+
+void UpdateDialog::show_installing(QWidget* parent, QString const& versions, Function<void()> on_cancel)
+{
+    close_checking();
+    close_installing();
+    auto* dialog = new ModernDialog(parent, ModernDialog::Symbol::Download, QStringLiteral("Update wird installiert"),
+        QStringLiteral("Dumango Browser lädt die neue Version und prüft sie mit der signierten Versionsliste, bevor sie installiert wird."));
+    dialog->setWindowTitle(QStringLiteral("Dumango Browser"));
+    dialog->show_browser_header();
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    if (!versions.isEmpty())
+        dialog->add_chip(versions);
+
+    auto* bar = new QProgressBar(dialog);
+    bar->setRange(0, 0);
+    bar->setTextVisible(false);
+    bar->setFixedHeight(6);
+    bar->setAccessibleName(QStringLiteral("Fortschritt des Updates"));
+    dialog->content().addWidget(bar);
+
+    auto* step = new QLabel(QStringLiteral("Wird geladen…"), dialog);
+    step->setTextFormat(Qt::PlainText);
+    step->setAlignment(Qt::AlignHCenter);
+    dialog->content().addWidget(step);
+
+    auto* cancel = dialog->add_button(QStringLiteral("Abbrechen"), ModernDialog::ButtonRole::Secondary);
+    QObject::connect(cancel, &QPushButton::clicked, dialog, [dialog, on_cancel = AK::move(on_cancel)] {
+        dialog->reject();
+        if (on_cancel)
+            on_cancel();
+    });
+
+    s_install_dialog = dialog;
+    s_install_progress = bar;
+    s_install_step = step;
+    s_install_cancel = cancel;
+    dialog->open();
+}
+
+void UpdateDialog::set_install_progress(u64 received, u64 total)
+{
+    if (!s_install_progress || total == 0)
+        return;
+    s_install_progress->setRange(0, 1000);
+    s_install_progress->setValue(static_cast<int>(min<u64>(received, total) * 1000 / total));
+    if (s_install_step)
+        s_install_step->setText(QStringLiteral("Wird geladen… %1 von %2 MB").arg(received / (1024 * 1024)).arg((total + 1024 * 1024 - 1) / (1024 * 1024)));
+}
+
+void UpdateDialog::set_install_step(QString const& text)
+{
+    if (s_install_progress)
+        s_install_progress->setRange(0, 0);
+    if (s_install_step)
+        s_install_step->setText(text);
+    // NB: The system installs the package now, which cannot be stopped halfway.
+    if (s_install_cancel)
+        s_install_cancel->setEnabled(false);
+}
+
+void UpdateDialog::close_installing()
+{
+    if (auto dialog = s_install_dialog) {
+        s_install_dialog = nullptr;
+        dialog->accept();
+    }
+}
+
 void UpdateDialog::show(QWidget* parent, Kind kind, QString const& title, QString const& text, QString const& versions, Vector<Button> buttons)
 {
     close_checking();
+    close_installing();
     auto* dialog = new ModernDialog(parent, symbol_for(kind), title, text.toHtmlEscaped());
     dialog->setWindowTitle(QStringLiteral("Dumango Browser"));
     dialog->show_browser_header();

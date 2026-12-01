@@ -11,14 +11,37 @@
 import argparse
 import base64
 import datetime
+import hashlib
 import json
 import os
+import re
 import subprocess
 import tempfile
 
 from pathlib import Path
 
 FEED = Path(__file__).resolve().parent / "releases.json"
+REPOSITORY_URL = "https://codeberg.org/msdong/Dumango_Browser"
+
+
+# A package that the browser downloads and installs itself, from the repository's release of its version. The browser
+# takes it only with the size and SHA-256 written here, in the signed feed.
+def package_download(path, version):
+    match = re.fullmatch(r"dumango-browser-(.+)-\d+\.fc(\d+)\.(x86_64|aarch64)\.rpm", path.name)
+    if not match or match.group(1) != version:
+        raise SystemExit(f"{path.name} is not an RPM of Dumango Browser {version}")
+    data = path.read_bytes()
+    return {
+        "platform": "Linux",
+        "format": "rpm",
+        "architecture": match.group(3),
+        "systems": [{"id": "fedora", "version_id": match.group(2)}],
+        "name": path.name,
+        "url": f"{REPOSITORY_URL}/releases/download/{version}/{path.name}",
+        "size": len(data),
+        "sha256": hashlib.sha256(data).hexdigest(),
+    }
+
 
 
 def main():
@@ -27,6 +50,7 @@ def main():
     parser.add_argument("--key", default=os.environ.get("DUMANGO_RELEASE_KEY"), help="Path to the Ed25519 private key in PEM format (or DUMANGO_RELEASE_KEY)")
     parser.add_argument("--days", type=int, default=90, help="How many days the signed feed stays valid")
     parser.add_argument("--release", help="A version to add at the top of the feed, with the source archive of its tag")
+    parser.add_argument("--package", action="append", default=[], help="A package of the release that the browser installs itself, uploaded to the release of that version")
     arguments = parser.parse_args()
     if not arguments.key:
         parser.error("the signing key is needed: --key or DUMANGO_RELEASE_KEY")
@@ -40,10 +64,17 @@ def main():
             "downloads": [{
                 "platform": "source",
                 "name": f"Dumango_Browser-{arguments.release}.tar.gz",
-                "url": f"https://codeberg.org/msdong/Dumango_Browser/archive/{arguments.release}.tar.gz",
+                "url": f"{REPOSITORY_URL}/archive/{arguments.release}.tar.gz",
             }],
             "repositories": {},
         })
+    if arguments.package:
+        if not arguments.release:
+            parser.error("--package needs --release")
+        release = next(release for release in feed["releases"] if release.get("version") == arguments.release)
+        for package in arguments.package:
+            download = package_download(Path(package), arguments.release)
+            release["downloads"] = [existing for existing in release["downloads"] if existing.get("name") != download["name"]] + [download]
     feed["serial"] = int(feed.get("serial", 0)) + 1
     expires = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=arguments.days)
     feed["expires"] = expires.strftime("%Y-%m-%dT%H:%M:%SZ")

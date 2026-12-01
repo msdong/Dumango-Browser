@@ -5,6 +5,15 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Update with one click (Linux, RPM)
+- When the signed release list names an RPM of a new version for the installed Fedora version and architecture, "Nach
+  Updates suchen" offers "Jetzt installieren": the browser downloads the package from the repository's own release
+  into a directory only the user can read, checks its size and SHA-256 against the signed list (Ed25519), installs it
+  with `pkexec rpm -U` behind one password prompt and then offers "Neu starten", which reopens windows and tabs. A
+  package that does not match is deleted and nothing is installed. Cancelling stops the download.
+- `Meta/sign_releases.py --release <version> --package <rpm>` adds such a package with its size and SHA-256 to the list.
+- Windows follows with the Windows build.
+
 ### New tab
 - The three widgets at the bottom spread over the width again: Statistiken on the left, Anruf in the middle, Wetter
   on the right. The statistics widget is as wide as its labels need, each on one line.

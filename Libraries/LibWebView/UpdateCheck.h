@@ -11,6 +11,7 @@
 #include <AK/ByteString.h>
 #include <AK/Function.h>
 #include <AK/Optional.h>
+#include <AK/OwnPtr.h>
 #include <AK/RefPtr.h>
 #include <AK/String.h>
 #include <AK/Time.h>
@@ -52,6 +53,17 @@ struct SystemDescription {
 struct AvailableUpdate {
     String version;
     InstallMethod install_method { InstallMethod::Source };
+    // The browser can download and install the update itself: the signed feed names a package for this system.
+    bool can_install { false };
+};
+
+// A package of a release that the browser installs itself, as the signed feed describes it.
+struct UpdatePackage {
+    String version;
+    String url;
+    String file_name;
+    u64 size { 0 };
+    ByteBuffer sha256;
 };
 
 enum class UpdateCheckTrigger : u8 {
@@ -85,6 +97,7 @@ WEBVIEW_API bool is_newer_version(StringView candidate, StringView current);
 WEBVIEW_API ErrorOr<Optional<String>> newest_release_for_system(StringView releases_json, SystemDescription const&, Optional<UnixDateTime> published_before = {});
 WEBVIEW_API AK::Duration time_until_next_update_check(UnixDateTime last_check, UnixDateTime now, AK::Duration interval);
 WEBVIEW_API String release_page_url(StringView version);
+WEBVIEW_API ErrorOr<Optional<UpdatePackage>> update_package_for_system(StringView releases_json, StringView version, SystemDescription const&);
 // https://theupdateframework.io/ in its essentials: the feed must carry a valid Ed25519 signature of the release key, may
 // not have expired, and may not have a lower serial than the last one seen. Returns the feed's serial.
 WEBVIEW_API ErrorOr<u64> verify_release_feed(ReadonlyBytes feed, StringView signature_base64, UnixDateTime now, Optional<u64> last_serial);
@@ -103,6 +116,11 @@ public:
     void settings_changed();
     void check(UpdateCheckTrigger);
     void skip_version(String const&);
+
+    // Downloads the package of the update that the last check found into a directory of the browser's own, and checks
+    // its size and SHA-256 against the signed feed. The path of the checked package is what the callback gets.
+    void download_update(String const& version, Function<void(u64 received, u64 total)> on_progress, Function<void(ErrorOr<ByteString>)> on_done);
+    void cancel_download();
 
     Function<void(UpdateCheckResult const&, UpdateCheckTrigger)> on_result;
 
@@ -140,6 +158,11 @@ private:
     RefPtr<Requests::Request> m_signature_request;
     void verify_and_finish(ByteBuffer payload);
     Vector<UpdateCheckTrigger> m_waiting_triggers;
+
+    Optional<UpdatePackage> m_package;
+    struct Download;
+    OwnPtr<Download> m_download;
+    void finish_download(ErrorOr<void>);
 };
 
 #endif

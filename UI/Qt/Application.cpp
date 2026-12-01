@@ -117,6 +117,7 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
+#include <QProcess>
 #include <QFileDialog>
 #include <QSettings>
 #include <QFileOpenEvent>
@@ -2675,7 +2676,7 @@ void Application::display_error_dialog(StringView error_message) const
 }
 
 #if defined(LADYBIRD_HAS_UPDATE_CHECK)
-void Application::display_update_check_result(WebView::UpdateCheckResult::Kind kind, Optional<String> const& version, WebView::InstallMethod install_method, WebView::UpdateCheckTrigger trigger)
+void Application::display_update_check_result(WebView::UpdateCheckResult::Kind kind, Optional<String> const& version, WebView::InstallMethod install_method, bool can_install, WebView::UpdateCheckTrigger trigger)
 {
     static constexpr auto current_version = BROWSER_VERSION ""sv;
     auto installed = qstring_from_ak_string(MUST(String::from_utf8(current_version)));
@@ -2738,6 +2739,15 @@ void Application::display_update_check_result(WebView::UpdateCheckResult::Kind k
                     } });
 
     auto text = QStringLiteral("Eine neue Version von Dumango Browser steht bereit.");
+#    if defined(AK_OS_LINUX)
+    if (install_method == WebView::InstallMethod::RPM && can_install) {
+        text = QStringLiteral("Eine neue Version steht bereit. Dumango Browser lädt sie, prüft sie mit der signierten Versionsliste und installiert sie nach Eingabe deines Passworts.");
+        choices.append({ QStringLiteral("Später erinnern"), false, {} });
+        choices.append({ QStringLiteral("Jetzt installieren"), true, [version = *version] {
+                            Application::the().install_update(version);
+                        } });
+    } else
+#    endif
     if (first_is_one_of(install_method, WebView::InstallMethod::DEB, WebView::InstallMethod::RPM, WebView::InstallMethod::Flatpak)) {
         text = QStringLiteral("Eine neue Version steht bereit. Aktualisiere Dumango Browser mit der Softwareverwaltung deines Systems.");
         choices.append({ QStringLiteral("Später erinnern"), true, {} });
@@ -2810,6 +2820,71 @@ void Application::watch_for_replaced_installation()
 }
 
 #endif
+
+// Downloads the update in the Hub, which checks it against the signed release list, and installs the checked package
+// with the system's package manager, behind one password prompt.
+void Application::install_update(String const& version)
+{
+    auto versions = QStringLiteral("%1  →  %2").arg(QStringLiteral(BROWSER_VERSION), qstring_from_ak_string(version));
+    UpdateDialog::show_installing(active_window_if_any(), versions, [] {
+        if (auto* hub = HubConnection::the_if_connected())
+            hub->async_cancel_update_download();
+    });
+    HubConnection::the().async_download_update(version);
+}
+
+void Application::update_download_progress(u64 received, u64 total)
+{
+    UpdateDialog::set_install_progress(received, total);
+}
+
+void Application::update_download_finished(Optional<ByteString> const& path, Optional<String> const& error)
+{
+    auto failed = [this](QString text) {
+        Vector<UpdateDialog::Button> buttons;
+        buttons.append({ QStringLiteral("Schließen"), true, {} });
+        UpdateDialog::show(active_window_if_any(), UpdateDialog::Kind::Failed, QStringLiteral("Update fehlgeschlagen"), text, {}, move(buttons));
+    };
+    if (!path.has_value()) {
+        if (error.has_value())
+            warnln("The update could not be downloaded: {}", *error);
+        failed(QStringLiteral("Die neue Version konnte nicht geladen oder nicht mit der signierten Versionsliste bestätigt werden. Es wurde nichts installiert. Versuche es später erneut."));
+        return;
+    }
+
+#if defined(AK_OS_LINUX)
+    UpdateDialog::set_install_step(QStringLiteral("Wird installiert… Bestätige mit deinem Passwort."));
+    auto package = qstring_from_ak_string(MUST(String::from_byte_string(*path)));
+    // NB: The package's integrity was checked against the SHA-256 of the signed release list, which the system's own
+    //     key store does not know; rpm still checks the package's digests.
+    auto* process = new QProcess;
+    process->setProgram(QStringLiteral("/usr/bin/pkexec"));
+    process->setArguments({ QStringLiteral("/usr/bin/rpm"), QStringLiteral("-U"), QStringLiteral("--nosignature"), package });
+    QObject::connect(process, &QProcess::finished, process, [this, process, package, failed](int exit_code, QProcess::ExitStatus status) {
+        process->deleteLater();
+        QFile::remove(package);
+        // pkexec ends with 126 when the user dismissed the password prompt, and 127 when not allowed.
+        if (status != QProcess::NormalExit || exit_code != 0) {
+            warnln("Installing the update failed with exit code {}: {}", exit_code, ak_byte_string_from_qstring(QString::fromLocal8Bit(process->readAllStandardError())));
+            if (exit_code == 126 || exit_code == 127)
+                failed(QStringLiteral("Die Installation wurde abgebrochen. Die bisherige Version bleibt installiert."));
+            else
+                failed(QStringLiteral("Die Softwareverwaltung konnte die neue Version nicht installieren. Die bisherige Version bleibt installiert."));
+            return;
+        }
+        m_installation_replaced = true;
+        Vector<UpdateDialog::Button> buttons;
+        buttons.append({ QStringLiteral("Später"), false, {} });
+        buttons.append({ QStringLiteral("Neu starten"), true, [] { Application::the().restart(); } });
+        UpdateDialog::show(active_window_if_any(), UpdateDialog::Kind::UpToDate, QStringLiteral("Update installiert"),
+            QStringLiteral("Starte Dumango Browser neu, um die neue Version zu verwenden. Deine Fenster und Tabs werden wieder geöffnet, private ausgenommen."), {}, move(buttons));
+    });
+    process->start();
+#else
+    (void)path;
+    failed(QStringLiteral("Auf diesem System installiert Dumango Browser Updates noch nicht selbst."));
+#endif
+}
 
 void Application::offer_restart_after_update()
 {

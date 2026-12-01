@@ -322,11 +322,13 @@ void Application::display_update_check_result(WebView::UpdateCheckResult const& 
 
     Optional<String> version;
     auto install_method = WebView::InstallMethod::Source;
+    auto can_install = false;
     if (result.update.has_value()) {
         version = result.update->version;
         install_method = result.update->install_method;
+        can_install = result.update->can_install;
     }
-    ui->async_app_display_update_check_result(result.kind, move(version), install_method, trigger);
+    ui->async_app_display_update_check_result(result.kind, move(version), install_method, can_install, trigger);
 }
 #endif
 

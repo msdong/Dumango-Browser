@@ -789,6 +789,44 @@ void ConnectionFromUI::skip_update_version([[maybe_unused]] String version)
 #endif
 }
 
+void ConnectionFromUI::download_update([[maybe_unused]] String version)
+{
+#if defined(LADYBIRD_HAS_UPDATE_CHECK)
+    auto* update_checker = Application::the().update_checker();
+    if (!update_checker) {
+        async_app_update_download_finished({}, "Updates sind in dieser Version abgeschaltet."_string);
+        return;
+    }
+    update_checker->download_update(
+        version,
+        [](u64 received, u64 total) {
+            if (auto* ui = ConnectionFromUI::the())
+                ui->async_app_update_download_progress(received, total);
+        },
+        [](ErrorOr<ByteString> path) {
+            auto* ui = ConnectionFromUI::the();
+            if (!ui)
+                return;
+            if (path.is_error()) {
+                warnln("Unable to download the update: {}", path.error());
+                ui->async_app_update_download_finished({}, MUST(String::formatted("{}", path.error())));
+                return;
+            }
+            ui->async_app_update_download_finished(path.release_value(), {});
+        });
+#else
+    async_app_update_download_finished({}, "Updates sind in dieser Version abgeschaltet."_string);
+#endif
+}
+
+void ConnectionFromUI::cancel_update_download()
+{
+#if defined(LADYBIRD_HAS_UPDATE_CHECK)
+    if (auto* update_checker = Application::the().update_checker())
+        update_checker->cancel_download();
+#endif
+}
+
 void ConnectionFromUI::toggle_devtools_enabled()
 {
     if (auto result = Application::the().toggle_devtools_enabled(); result.is_error())

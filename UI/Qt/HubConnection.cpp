@@ -469,10 +469,24 @@ void HubConnection::app_import_browser_data(String folder_title, String bookmark
     }
 }
 
-void HubConnection::app_display_update_check_result([[maybe_unused]] WebView::UpdateCheckResult::Kind kind, [[maybe_unused]] Optional<String> version, [[maybe_unused]] WebView::InstallMethod install_method, [[maybe_unused]] WebView::UpdateCheckTrigger trigger)
+void HubConnection::app_display_update_check_result([[maybe_unused]] WebView::UpdateCheckResult::Kind kind, [[maybe_unused]] Optional<String> version, [[maybe_unused]] WebView::InstallMethod install_method, [[maybe_unused]] bool can_install, [[maybe_unused]] WebView::UpdateCheckTrigger trigger)
 {
 #if defined(LADYBIRD_HAS_UPDATE_CHECK)
-    Application::the().display_update_check_result(kind, version, install_method, trigger);
+    Application::the().display_update_check_result(kind, version, install_method, can_install, trigger);
+#endif
+}
+
+void HubConnection::app_update_download_progress([[maybe_unused]] u64 received, [[maybe_unused]] u64 total)
+{
+#if defined(LADYBIRD_HAS_UPDATE_CHECK)
+    Application::the().update_download_progress(received, total);
+#endif
+}
+
+void HubConnection::app_update_download_finished([[maybe_unused]] Optional<ByteString> path, [[maybe_unused]] Optional<String> error)
+{
+#if defined(LADYBIRD_HAS_UPDATE_CHECK)
+    Application::the().update_download_finished(path, error);
 #endif
 }
 

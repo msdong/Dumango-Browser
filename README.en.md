@@ -152,6 +152,7 @@ The features are grouped by area, each area with its own subtle color.
 > - The update dialog and other own dialogs have rounded corners.
 > - The address field's context menu has quiet icons, keyboard shortcuts and "Adresse kopieren".
 > - WebAuthn: `PublicKeyCredential.getClientCapabilities()` from WebAuthn Level 3.
+> - **One-click update** (Fedora/RPM): "Nach Updates suchen" downloads the new version, checks it against the signed release list (size and SHA-256) and installs it after one password prompt; then "Neu starten".
 > - New tab: Statistiken on the left, Anruf in the middle, Wetter on the right.
 > - **Passkeys right in the username field** (conditional mediation): sites such as Google or GitHub offer their passkeys in the sign-in field's dropdown, beside saved passwords and a security key.
 > - **Identifies as Chrome** (as Brave does): no more warnings about unknown browsers, a smaller fingerprint; Settings → Advanced → "Als Ladybird zu erkennen geben" turns the Ladybird name back on.

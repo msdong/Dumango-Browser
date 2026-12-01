@@ -297,7 +297,10 @@ private:
     void display_download_confirmation_dialog(StringView download_name, ByteString const& path) const;
     void display_error_dialog(StringView error_message) const;
 #if defined(LADYBIRD_HAS_UPDATE_CHECK)
-    void display_update_check_result(WebView::UpdateCheckResult::Kind, Optional<String> const& version, WebView::InstallMethod, WebView::UpdateCheckTrigger);
+    void display_update_check_result(WebView::UpdateCheckResult::Kind, Optional<String> const& version, WebView::InstallMethod, bool can_install, WebView::UpdateCheckTrigger);
+    void install_update(String const& version);
+    void update_download_progress(u64 received, u64 total);
+    void update_download_finished(Optional<ByteString> const& path, Optional<String> const& error);
 #endif
     void open_file(String const& path) const;
 
