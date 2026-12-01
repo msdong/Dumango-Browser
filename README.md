@@ -152,6 +152,7 @@ Die Funktionen sind nach Bereichen gruppiert, jeder Bereich hat seine eigene dez
 > - Update-Dialog und andere eigene Dialoge mit abgerundeten Ecken.
 > - Rechtsklickmenü der Adressleiste mit dezenten Symbolen, Tastenkürzeln und „Adresse kopieren“.
 > - WebAuthn: `PublicKeyCredential.getClientCapabilities()` nach WebAuthn Level 3.
+> - Neuer Tab: Statistiken links, Anruf mittig, Wetter rechts.
 > - **Passkeys direkt im Benutzerfeld** (conditional mediation): Seiten wie Google oder GitHub bieten ihre Passkeys in der Auswahlliste des Anmeldefelds an, neben gespeicherten Passwörtern und einem Sicherheitsschlüssel.
 > - **Browserkennung wie Chrome** (wie bei Brave): keine Warnungen vor unbekannten Browsern mehr, kleinerer Fingerabdruck; unter Einstellungen → Erweitert lässt sich „Als Ladybird zu erkennen geben“ einschalten.
 > - `navigator.userAgentData` (Client Hints) passend zur Browserkennung, nur mit Werten, die schon aus der eingefrorenen Kennung folgen.
@@ -234,7 +235,7 @@ Zum Ausprobieren ohne Installation startet `./Meta/dumango.py run` den frisch ge
 
 Das baut das passende Paket für dein System, ein RPM unter Fedora oder ein Debian-Paket unter Debian und Ubuntu, und
 installiert es; dabei wirst du nach deinem Passwort gefragt. Das Paket heißt `dumango-browser-<Version>`, zum
-Beispiel `dumango-browser-2026.48.129-1.fc45.x86_64.rpm`, und ersetzt ein älteres `ladybird`-Paket von selbst. Ohne
+Beispiel `dumango-browser-2026.48.130-1.fc45.x86_64.rpm`, und ersetzt ein älteres `ladybird`-Paket von selbst. Ohne
 `--install` liegt es in `Build/packages` und lässt sich so installieren:
 
 ```bash
