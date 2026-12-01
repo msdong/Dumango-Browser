@@ -41,6 +41,8 @@ enum class Architecture : u8 {
 struct OSRelease {
     Optional<String> id;
     Optional<String> version_id;
+    // https://www.freedesktop.org/software/systemd/man/latest/os-release.html#ID_LIKE=
+    Vector<String> id_like;
 };
 
 struct SystemDescription {

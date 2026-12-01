@@ -134,6 +134,10 @@ OSRelease parse_os_release(StringView contents)
             result.id = string.release_value();
         else if (key == "VERSION_ID"sv)
             result.version_id = string.release_value();
+        else if (key == "ID_LIKE"sv) {
+            for (auto like : string.value().bytes_as_string_view().split_view(' '))
+                result.id_like.append(MUST(String::from_utf8(like)));
+        }
     }
     return result;
 }
@@ -282,8 +286,10 @@ static constexpr u64 maximum_package_size = 1024 * MiB;
 // architecture, from the repository's own releases, with the size and SHA-256 it must have.
 static Optional<UpdatePackage> package_in_release(JsonObject const& release, SystemDescription const& system)
 {
-    if (system.install_method != InstallMethod::RPM || !system.os_release.id.has_value() || !system.os_release.version_id.has_value())
+    auto is_deb = system.install_method == InstallMethod::DEB;
+    if (!first_is_one_of(system.install_method, InstallMethod::RPM, InstallMethod::DEB) || !system.os_release.id.has_value())
         return {};
+    auto format = is_deb ? "deb"sv : "rpm"sv;
     auto architecture = architecture_name(system.install_method, system.architecture);
     auto version = release.get_string("version"sv);
     auto downloads = release.get_array("downloads"sv);
@@ -294,12 +300,19 @@ static Optional<UpdatePackage> package_in_release(JsonObject const& release, Sys
         if (!value.is_object())
             continue;
         auto const& download = value.as_object();
-        if (download.get_string("platform"sv) != "Linux"sv || download.get_string("format"sv) != "rpm"sv || download.get_string("architecture"sv) != *architecture)
+        if (download.get_string("platform"sv) != "Linux"sv || download.get_string("format"sv) != format || download.get_string("architecture"sv) != *architecture)
             continue;
+        // NB: An RPM is built for one version of its distribution. A Debian package that brings its own libraries runs
+        //     on Debian and every distribution like it, such as Ubuntu and Linux Mint, which their os-release says.
         auto systems = download.get_array("systems"sv);
-        auto runs_here = systems.has_value() && any_of(systems->values(), [&](JsonValue const& entry) {
-            return entry.is_object() && entry.as_object().get_string("id"sv) == *system.os_release.id
-                && entry.as_object().get_string("version_id"sv) == *system.os_release.version_id;
+        auto runs_here = systems.has_value() && any_of(systems->values(), [&](JsonValue const& value) {
+            if (!value.is_object())
+                return false;
+            auto const& entry = value.as_object();
+            if (auto like = entry.get_string("id_like"sv); like.has_value())
+                return *like == *system.os_release.id || system.os_release.id_like.contains_slow(*like);
+            auto version_id = entry.get_string("version_id"sv);
+            return entry.get_string("id"sv) == *system.os_release.id && (!version_id.has_value() || version_id == system.os_release.version_id);
         });
         if (!runs_here)
             continue;
@@ -314,7 +327,7 @@ static Optional<UpdatePackage> package_in_release(JsonObject const& release, Sys
         //     plain file name of its kind.
         auto name_view = name->bytes_as_string_view();
         auto expected_url = MUST(String::formatted(DUMANGO_REPOSITORY_URL "/releases/download/{}/{}", *version, *name));
-        if (name_view.contains('/') || name_view.contains('\\') || name_view.starts_with('.') || !name_view.ends_with(".rpm"sv) || *url != expected_url)
+        if (name_view.contains('/') || name_view.contains('\\') || name_view.starts_with('.') || !name_view.ends_with(is_deb ? ".deb"sv : ".rpm"sv) || *url != expected_url)
             continue;
         if (*size == 0 || *size > maximum_package_size)
             continue;
@@ -345,6 +358,8 @@ static bool release_installs_on(JsonObject const& release, SystemDescription con
                 && runs_on_macos_version(download, system.macos_version);
         });
     case InstallMethod::DEB:
+        if (package_in_release(release, system).has_value())
+            return true;
         return architecture.has_value() && repositories.has_value()
             && repository_installs_on(repositories->get_object("apt"sv), system, *architecture);
     case InstallMethod::RPM:
@@ -853,7 +868,7 @@ void UpdateChecker::download_update(String const& version, Function<void(u64, u6
     Core::DirIterator iterator { directory, Core::DirIterator::SkipParentAndBaseDir };
     while (iterator.has_next()) {
         auto name = iterator.next_path();
-        if (name.ends_with(".rpm"sv) || name.ends_with(".part"sv))
+        if (name.ends_with(".rpm"sv) || name.ends_with(".deb"sv) || name.ends_with(".part"sv))
             (void)Core::System::unlink(LexicalPath::join(directory, name).string());
     }
 

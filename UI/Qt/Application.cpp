@@ -2740,7 +2740,7 @@ void Application::display_update_check_result(WebView::UpdateCheckResult::Kind k
 
     auto text = QStringLiteral("Eine neue Version von Dumango Browser steht bereit.");
 #    if defined(AK_OS_LINUX)
-    if (install_method == WebView::InstallMethod::RPM && can_install) {
+    if (first_is_one_of(install_method, WebView::InstallMethod::RPM, WebView::InstallMethod::DEB) && can_install) {
         text = QStringLiteral("Eine neue Version steht bereit. Dumango Browser lädt sie, prüft sie mit der signierten Versionsliste und installiert sie nach Eingabe deines Passworts.");
         choices.append({ QStringLiteral("Später erinnern"), false, {} });
         choices.append({ QStringLiteral("Jetzt installieren"), true, [version = *version] {
@@ -2863,7 +2863,11 @@ void Application::update_download_finished(Optional<ByteString> const& path, Opt
     //     key store does not know; rpm still checks the package's digests.
     auto* process = new QProcess;
     process->setProgram(QStringLiteral("/usr/bin/pkexec"));
-    process->setArguments({ QStringLiteral("/usr/bin/rpm"), QStringLiteral("-U"), QStringLiteral("--nosignature"), package });
+    // NB: apt takes a package by its path, which is absolute here, and installs what it needs beside it.
+    if (package.endsWith(QStringLiteral(".deb")))
+        process->setArguments({ QStringLiteral("/usr/bin/apt-get"), QStringLiteral("install"), QStringLiteral("-y"), QStringLiteral("--no-install-recommends"), package });
+    else
+        process->setArguments({ QStringLiteral("/usr/bin/rpm"), QStringLiteral("-U"), QStringLiteral("--nosignature"), package });
     QObject::connect(process, &QProcess::finished, process, [this, process, package, failed](int exit_code, QProcess::ExitStatus status) {
         process->deleteLater();
         QFile::remove(package);

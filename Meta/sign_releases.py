@@ -27,15 +27,19 @@ REPOSITORY_URL = "https://codeberg.org/msdong/Dumango_Browser"
 # A package that the browser downloads and installs itself, from the repository's release of its version. The browser
 # takes it only with the size and SHA-256 written here, in the signed feed.
 def package_download(path, version):
-    match = re.fullmatch(r"dumango-browser-(.+)-\d+\.fc(\d+)\.(x86_64|aarch64)\.rpm", path.name)
-    if not match or match.group(1) != version:
-        raise SystemExit(f"{path.name} is not an RPM of Dumango Browser {version}")
     data = path.read_bytes()
+    # NB: The Debian package brings its own Qt and C++ library, and so runs on Debian and every distribution like it.
+    deb = re.fullmatch(r"dumango-browser_(.+)_(amd64|arm64)\.deb", path.name)
+    rpm = re.fullmatch(r"dumango-browser-(.+)-\d+\.fc(\d+)\.(x86_64|aarch64)\.rpm", path.name)
+    if deb and deb.group(1) == version:
+        kind = {"format": "deb", "architecture": deb.group(2), "systems": [{"id_like": "debian"}]}
+    elif rpm and rpm.group(1) == version:
+        kind = {"format": "rpm", "architecture": rpm.group(3), "systems": [{"id": "fedora", "version_id": rpm.group(2)}]}
+    else:
+        raise SystemExit(f"{path.name} is no package of Dumango Browser {version}")
     return {
         "platform": "Linux",
-        "format": "rpm",
-        "architecture": match.group(3),
-        "systems": [{"id": "fedora", "version_id": match.group(2)}],
+        **kind,
         "name": path.name,
         "url": f"{REPOSITORY_URL}/releases/download/{version}/{path.name}",
         "size": len(data),
