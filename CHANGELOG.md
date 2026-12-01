@@ -7,7 +7,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ### New tab
 - The three widgets at the bottom spread over the width again: Statistiken on the left, Anruf in the middle, Wetter
-  on the right.
+  on the right. The statistics widget is as wide as its labels need, each on one line.
 
 ### WebAuthn
 - `PublicKeyCredential.getClientCapabilities()` (WebAuthn Level 3) tells a site what the browser's passkeys can do:

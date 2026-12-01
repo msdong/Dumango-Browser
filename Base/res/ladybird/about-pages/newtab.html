@@ -339,6 +339,12 @@
                 max-width: 300px;
             }
 
+            /* NB: The statistics keep each label on one line, and so are as wide as they need. */
+            footer > #stats {
+                width: max-content;
+                max-width: none;
+            }
+
             footer > #call {
                 justify-self: center;
             }
@@ -430,8 +436,8 @@
 
             #stats .values {
                 display: grid;
-                grid-template-columns: repeat(3, minmax(0, 1fr));
-                gap: 10px;
+                grid-template-columns: repeat(3, max-content);
+                gap: 18px;
             }
 
             #stats .values > div {
@@ -457,7 +463,7 @@
                 font-size: 10.5px;
                 line-height: 1.3;
                 opacity: 0.6;
-                overflow-wrap: anywhere;
+                white-space: nowrap;
             }
 
             #call p {
