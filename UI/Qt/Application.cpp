@@ -2807,7 +2807,9 @@ void Application::watch_for_replaced_installation()
         if (m_installation_replaced || executable.is_error() || (executable.value().st_dev == device && executable.value().st_ino == inode))
             return;
         m_installation_replaced = true;
-        offer_restart_after_update();
+        // NB: An update the browser installs itself asks in its own dialog once the installation is done.
+        if (!m_installing_update)
+            offer_restart_after_update();
     };
 
     // A package manager writes the new executable under another name, and renames it over the old one. That takes a
@@ -2871,6 +2873,7 @@ void Application::update_download_finished(Optional<ByteString> const& path, Opt
     QObject::connect(process, &QProcess::finished, process, [this, process, package, failed](int exit_code, QProcess::ExitStatus status) {
         process->deleteLater();
         QFile::remove(package);
+        m_installing_update = false;
         // pkexec ends with 126 when the user dismissed the password prompt, and 127 when not allowed.
         if (status != QProcess::NormalExit || exit_code != 0) {
             warnln("Installing the update failed with exit code {}: {}", exit_code, ak_byte_string_from_qstring(QString::fromLocal8Bit(process->readAllStandardError())));
@@ -2887,6 +2890,7 @@ void Application::update_download_finished(Optional<ByteString> const& path, Opt
         UpdateDialog::show(active_window_if_any(), UpdateDialog::Kind::UpToDate, QStringLiteral("Update installiert"),
             QStringLiteral("Starte Dumango Browser neu, um die neue Version zu verwenden. Deine Fenster und Tabs werden wieder geöffnet, private ausgenommen."), {}, move(buttons));
     });
+    m_installing_update = true;
     process->start();
 #else
     (void)path;

@@ -5,6 +5,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Update with one click
+- After an update the browser installed itself, only its "Update installiert" dialog asks to restart; the card in the
+  window that a system update shows no longer appears beside it.
+
 ### Banking sites
 - Amazon Pay's own pages in more countries (pay.amazon.co.uk, .fr, .it, .es, .at, payments.amazon.de/.com) count as
   payment services. Shops themselves, such as Amazon, eBay, Otto or Zalando, deliberately do not: they would ask on every

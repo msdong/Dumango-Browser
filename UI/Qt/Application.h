@@ -432,6 +432,8 @@ private:
     };
     Restart m_restart { Restart::None };
     bool m_installation_replaced { false };
+    // The browser installs an update itself and asks to restart in its own dialog once the installation is done.
+    bool m_installing_update { false };
     bool m_profile_is_temporary { false };
     RestartCommand m_restart_command;
 };
