@@ -52,7 +52,8 @@ TEST_CASE(banking_site_patterns_catch_regional_banks_by_their_registrable_domain
     EXPECT(!matches("https://www.example.de/"sv));
 }
 
-// The shipped list and patterns recognize the sites of well-known German and European banks and payment services, and
+// The shipped list and patterns recognize the sites of well-known German, Austrian and Swiss banks, payment services,
+// crypto exchanges and the tax portal ELSTER, and
 // leave ordinary sites alone.
 TEST_CASE(the_shipped_list_recognizes_well_known_banks_and_payment_services)
 {
@@ -72,7 +73,14 @@ TEST_CASE(the_shipped_list_recognizes_well_known_banks_and_payment_services)
              "https://banking.ing.de/"sv, "https://banking.dkb.de/"sv, "https://www.comdirect.de/"sv, "https://app.n26.com/"sv,
              "https://www.klarna.com/de/"sv, "https://checkout.stripe.com/c/pay/x"sv, "https://www.postbank.de/"sv,
              "https://www.sparda-sw.de/"sv, "https://www.psd-nuernberg.de/"sv, "https://www.raiffeisenbank-im-allgaeuer-land.de/"sv,
-             "https://www.consorsbank.de/"sv, "https://traderepublic.com/de-de"sv, "https://wise.com/de/"sv, "https://www.revolut.com/de-DE/"sv }) {
+             "https://www.consorsbank.de/"sv, "https://traderepublic.com/de-de"sv, "https://wise.com/de/"sv, "https://www.revolut.com/de-DE/"sv,
+             "https://my.hypovereinsbank.de/"sv, "https://www.targobank.de/"sv, "https://www.santander.de/"sv, "https://www.1822direkt.de/"sv,
+             "https://www.norisbank.de/"sv, "https://www.gls.de/"sv, "https://www.triodos.de/"sv, "https://www.c24.de/"sv, "https://tomorrow.one/"sv,
+             "https://bunq.com/de"sv, "https://scalable.capital/"sv, "https://www.flatex.de/"sv, "https://george.sparkasse.at/"sv,
+             "https://www.raiffeisen.at/"sv, "https://www.ubs.com/de"sv, "https://www.postfinance.ch/"sv, "https://www.sofort.com/"sv,
+             "https://www.giropay.de/"sv, "https://www.paydirekt.de/"sv, "https://pay.google.com/"sv, "https://checkoutshopper-live.adyen.com/"sv,
+             "https://www.mollie.com/"sv, "https://pay.amazon.de/"sv, "https://www.skrill.com/"sv, "https://www.paysafecard.com/"sv,
+             "https://www.coinbase.com/"sv, "https://www.kraken.com/"sv, "https://www.bitpanda.com/"sv, "https://www.elster.de/eportal/"sv }) {
         if (!detected(url))
             FAIL(ByteString::formatted("{} is not recognized", url));
     }

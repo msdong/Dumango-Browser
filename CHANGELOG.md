@@ -10,8 +10,9 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   paysafecard, Wero, LBBW/BW-Bank, Naspa, Union Investment, DWS) and, new, patterns of registrable domains such as
   `sparkasse-*.de`, `*-volksbank.de`, `vrbank-*.de` or `psd-*.de` that catch the hundreds of regional savings and
   cooperative banks. A site that only matches a pattern "sieht nach einer Bank aus", and the dialog asks to check the
-  address, as a look-alike can match too. A test checks 26 German and European banks and payment services and five
-  ordinary sites.
+  address, as a look-alike can match too. The list now has 138 sites and 19 patterns, also crypto exchanges (Coinbase,
+  Kraken, Bitpanda, Binance, Bitvavo), Adyen, Mollie, paydirekt, Amazon Pay, Erste/George, UniCredit and the tax portal
+  ELSTER. A test checks 60 German, Austrian and Swiss banks, payment services and portals, and five ordinary sites.
 
 ## 2026.48.135 – 2026-12-01
 
