@@ -3130,6 +3130,27 @@ void WebContentPage::request_webauthn_ceremony(u64 request_id, bool is_create, S
     });
 }
 
+// While the key waits for the user, a notice says to plug it in and touch it, and lets the user stop the request.
+RefPtr<SecurityKey::Cancellation> WebContentPage::show_security_key_prompt(String const& site)
+{
+    if (!SecurityKey::needs_browser_prompt() || !displays_tab() || !view().on_request_password_prompt)
+        return {};
+    auto cancellation = SecurityKey::Cancellation::create();
+    PasswordPromptRequest prompt;
+    prompt.kind = PasswordPromptKind::TouchSecurityKey;
+    prompt.site = site;
+    view().on_request_password_prompt(prompt, [cancellation](PasswordPromptAnswer) {
+        cancellation->cancel();
+    });
+    return cancellation;
+}
+
+void WebContentPage::dismiss_security_key_prompt()
+{
+    if (is_open() && view().on_dismiss_security_key_prompt)
+        view().on_dismiss_security_key_prompt();
+}
+
 void WebContentPage::register_security_key(u64 request_id, String rp_id, String rp_name, ByteBuffer user_id, String user_name, String user_display_name, ByteBuffer client_data_json, u8 user_verification, Vector<ByteBuffer> excluded_credential_ids, Web::HTML::CrossProcessId document_id, Optional<String> pin)
 {
     SecurityKey::CredentialRequest request {
@@ -3143,10 +3164,12 @@ void WebContentPage::register_security_key(u64 request_id, String rp_id, String 
         .excluded_credential_ids = excluded_credential_ids,
         .user_verification_required = user_verification == 2 || pin.has_value(),
         .pin = pin,
+        .cancellation = show_security_key_prompt(rp_id),
     };
 
     NonnullRefPtr page = *this;
     SecurityKey::make_credential(move(request), [page, request_id, rp_id = move(rp_id), rp_name = move(rp_name), user_id = move(user_id), user_name = move(user_name), user_display_name = move(user_display_name), client_data_json = move(client_data_json), user_verification, excluded_credential_ids = move(excluded_credential_ids), document_id](SecurityKey::CredentialResult result) mutable {
+        page->dismiss_security_key_prompt();
         auto complete_with_error = [&](StringView error) {
             page->async_did_complete_webauthn_ceremony(request_id, MUST(String::from_utf8(error)), {}, {}, {}, {}, {}, {}, {}, 0);
         };
@@ -3197,11 +3220,13 @@ void WebContentPage::ask_security_key(u64 request_id, String rp_id, Optional<Str
         .credential_ids = credential_ids,
         .user_verification_required = user_verification == 2 || pin.has_value(),
         .pin = pin,
+        .cancellation = show_security_key_prompt(rp_id),
     };
     (void)pin_retry;
 
     NonnullRefPtr page = *this;
     SecurityKey::get_assertion(move(request), [page, request_id, rp_id = move(rp_id), appid = move(appid), client_data_json = move(client_data_json), user_verification, credential_ids = move(credential_ids), document_id](SecurityKey::AssertionResult result) mutable {
+        page->dismiss_security_key_prompt();
         auto refuse = [&] {
             page->async_did_complete_webauthn_ceremony(request_id, "NotAllowedError"_string, {}, {}, {}, {}, {}, {}, {}, 0);
         };

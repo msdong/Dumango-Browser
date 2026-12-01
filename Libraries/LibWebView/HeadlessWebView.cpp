@@ -100,7 +100,10 @@ HeadlessWebView::HeadlessWebView(Core::AnonymousBuffer theme, Web::DevicePixelSi
     on_request_passkey_prompt = [](PasskeyPromptRequest const&, PasskeyPromptCallback on_choice) {
         on_choice(Application::the().passkey_prompt_answer_for_testing(), false);
     };
-    on_request_password_prompt = [](PasswordPromptRequest const&, PasswordPromptCallback on_answer) {
+    on_request_password_prompt = [](PasswordPromptRequest const& request, PasswordPromptCallback on_answer) {
+        // NB: The notice to touch a security key waits for the key, not for an answer.
+        if (request.kind == PasswordPromptKind::TouchSecurityKey)
+            return;
         on_answer(Application::the().password_prompt_answer_for_testing());
     };
 

@@ -5,6 +5,16 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Security keys (YubiKey)
+- While a site asks a security key, a window "Sicherheitsschlüssel verwenden" now says to plug in and touch the key,
+  as in Chrome and Firefox, with "Abbrechen" to stop the request. Before, nothing showed: the key waited for a touch
+  while the site only showed its spinner, so signing in with a YubiKey looked as if it did not start. The window
+  closes by itself once the key has answered.
+- Without a key plugged in, the browser now waits up to a minute for one instead of failing at once. "Abbrechen"
+  stops a key that waits for a touch right away (libfido2 `fido_dev_cancel`), so the next attempt finds the key free.
+- A key that times out waiting for a touch now ends the request as timed out; unknown libfido2 answers are logged.
+  On Windows the system's own WebAuthn dialog keeps doing this.
+
 ## 2026.48.140 – 2026-12-01
 
 ### Google sign-in and Cloudflare Turnstile

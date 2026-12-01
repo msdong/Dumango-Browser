@@ -810,6 +810,13 @@ void Tab::initialize(Optional<u64> hub_view_id)
         show_password_prompt(request, AK::move(on_answer));
     };
 
+    view().on_dismiss_security_key_prompt = [this] {
+        if (m_security_key_dialog) {
+            m_security_key_dialog->setProperty("dismissedByBrowser", true);
+            m_security_key_dialog->close();
+        }
+    };
+
     view().on_cancel_permission_prompt = [this](WebView::PermissionPromptRequest const& request) {
         m_permission_prompts.cancel(request);
     };
@@ -2661,6 +2668,27 @@ void Tab::show_password_prompt(WebView::PasswordPromptRequest const& request, We
         popover->show();
         move_popover_below(*popover, site_settings_anchor(), PopoverAlignment::Leading);
         popover->raise();
+        return;
+    }
+
+    // While a site asks a security key, the browser says what to do with it, as Chrome and Firefox do, and the user can
+    // stop the request. The browser closes the notice itself once the key has answered.
+    if (request.kind == WebView::PasswordPromptKind::TouchSecurityKey) {
+        if (m_security_key_dialog) {
+            m_security_key_dialog->setProperty("dismissedByBrowser", true);
+            m_security_key_dialog->close();
+        }
+        auto* dialog = new ModernDialog(this, ModernDialog::Symbol::SecurityKey, QStringLiteral("Sicherheitsschlüssel verwenden"),
+            QStringLiteral("<b>%1</b> möchte deinen Sicherheitsschlüssel verwenden. Stecke ihn ein, falls noch nicht geschehen, und berühre ihn, sobald er blinkt.").arg(site));
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        auto* cancel = dialog->add_button(QStringLiteral("Abbrechen"), ModernDialog::ButtonRole::Secondary);
+        QObject::connect(cancel, &QPushButton::clicked, dialog, &QDialog::reject);
+        QObject::connect(dialog, &QDialog::finished, dialog, [dialog, answer] {
+            if (!dialog->property("dismissedByBrowser").toBool())
+                answer->send({});
+        });
+        m_security_key_dialog = dialog;
+        dialog->open();
         return;
     }
 

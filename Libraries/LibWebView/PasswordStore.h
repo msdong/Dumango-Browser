@@ -48,6 +48,9 @@ enum class PasswordPromptKind : u8 {
     SuggestPassword,
     // A saved address for the focused field's form, whose labels the request carries as its accounts.
     ChooseAddress,
+    // A notice to plug in and touch the security key the site asks, with a button to stop; the browser closes it when
+    // the key answers.
+    TouchSecurityKey,
 };
 
 struct PasswordPromptRequest {

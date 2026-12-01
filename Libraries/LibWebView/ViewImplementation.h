@@ -848,6 +848,8 @@ public:
     Function<void(PermissionPromptRequest const&)> on_cancel_permission_prompt;
     Function<void(PasskeyPromptRequest const&, PasskeyPromptCallback)> on_request_passkey_prompt;
     Function<void(PasswordPromptRequest const&, PasswordPromptCallback)> on_request_password_prompt;
+    // Closes the notice to touch the security key, whose request has ended.
+    Function<void()> on_dismiss_security_key_prompt;
     Function<void(TabIndicator, bool visible)> on_tab_indicator_change;
     Function<void(Web::HTML::FileFilter const& accepted_file_types, Web::HTML::AllowMultipleFiles)> on_request_file_picker;
     Function<void(Gfx::IntPoint content_position, i32 minimum_width, Vector<Web::HTML::SelectItem> items)> on_request_select_dropdown;

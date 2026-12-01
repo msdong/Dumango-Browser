@@ -24,6 +24,7 @@
 #include <LibWebCommon/Page/PageId.h>
 #include <LibWebCommon/PermissionsPolicy/PermissionsPolicy.h>
 #include <LibWebCommon/StorageAPI/StorageEndpoint.h>
+#include <LibWebView/SecurityKey.h>
 #include <LibWebView/Export.h>
 #include <LibWebView/Forward.h>
 #include <WebContent/WebContentClientEndpoint.h>
@@ -222,6 +223,8 @@ private:
 
     // Whether the origin a page reported is the one of the site the tab shows, which the password manager serves.
     bool is_origin_of_displayed_site(StringView origin) const;
+    RefPtr<SecurityKey::Cancellation> show_security_key_prompt(String const& site);
+    void dismiss_security_key_prompt();
     void register_security_key(u64 request_id, String rp_id, String rp_name, ByteBuffer user_id, String user_name, String user_display_name, ByteBuffer client_data_json, u8 user_verification, Vector<ByteBuffer> excluded_credential_ids, Web::HTML::CrossProcessId document_id, Optional<String> pin = {});
     // https://w3c.github.io/webauthn/#sctn-conditional-mediation
     struct ConditionalPasskeyRequest {

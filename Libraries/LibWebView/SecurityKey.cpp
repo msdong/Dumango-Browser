@@ -4,8 +4,10 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/Time.h>
 #include <AK/Variant.h>
 #include <LibCore/EventLoop.h>
+#include <LibCore/System.h>
 #include <LibThreading/ThreadPool.h>
 #include <LibWebView/SecurityKey.h>
 
@@ -20,6 +22,31 @@
 
 namespace WebView::SecurityKey {
 
+void Cancellation::cancel()
+{
+    m_cancelled.store(true);
+    MutexLocker locker(m_lock);
+    if (m_device && m_cancel_device)
+        m_cancel_device(m_device);
+}
+
+void Cancellation::attach_device(void* device, int (*cancel_device)(void*))
+{
+    MutexLocker locker(m_lock);
+    m_device = device;
+    m_cancel_device = cancel_device;
+    // NB: A cancel that came while the device opened stops it at once.
+    if (m_cancelled.load() && cancel_device)
+        cancel_device(device);
+}
+
+void Cancellation::detach_device()
+{
+    MutexLocker locker(m_lock);
+    m_device = nullptr;
+    m_cancel_device = nullptr;
+}
+
 #if defined(HAS_LIBFIDO2)
 
 // NB: libfido2 is loaded when it is first needed, so that the browser neither needs its headers to build nor the
@@ -30,6 +57,8 @@ constexpr int FIDO_OK = 0;
 constexpr int FIDO_ERR_RX = -2;
 constexpr int FIDO_ERR_USER_PRESENCE_REQUIRED = -8;
 constexpr int FIDO_ERR_ACTION_TIMEOUT = 0x2f;
+constexpr int FIDO_ERR_KEEPALIVE_CANCEL = 0x2d;
+constexpr int FIDO_ERR_USER_ACTION_TIMEOUT = 0x3a;
 constexpr int FIDO_ERR_NO_CREDENTIALS = 0x2e;
 constexpr int FIDO_ERR_PIN_INVALID = 0x31;
 constexpr int FIDO_ERR_PIN_REQUIRED = 0x36;
@@ -55,6 +84,7 @@ struct Fido {
     int (*dev_close)(void*);
     void (*dev_free)(void**);
     int (*dev_set_timeout)(void*, int);
+    int (*dev_cancel)(void*);
     bool (*dev_has_pin)(void const*);
     void* (*assert_new)();
     void (*assert_free)(void**);
@@ -119,6 +149,7 @@ Fido const* fido()
     load(functions.dev_close, "fido_dev_close");
     load(functions.dev_free, "fido_dev_free");
     load(functions.dev_set_timeout, "fido_dev_set_timeout");
+    load(functions.dev_cancel, "fido_dev_cancel");
     load(functions.dev_has_pin, "fido_dev_has_pin");
     load(functions.assert_new, "fido_assert_new");
     load(functions.assert_free, "fido_assert_free");
@@ -175,13 +206,18 @@ Error error_for(int status)
         return Error::PinInvalid;
     case FIDO_ERR_USER_PRESENCE_REQUIRED:
     case FIDO_ERR_ACTION_TIMEOUT:
+    case FIDO_ERR_USER_ACTION_TIMEOUT:
     case FIDO_ERR_RX:
         return Error::TimedOut;
+    case FIDO_ERR_KEEPALIVE_CANCEL:
+        return Error::Cancelled;
     case FIDO_ERR_PIN_BLOCKED:
     case FIDO_ERR_PIN_AUTH_BLOCKED:
     case FIDO_ERR_UV_BLOCKED:
     case FIDO_ERR_OPERATION_DENIED:
+        return Error::Failed;
     default:
+        dbgln("SecurityKey: libfido2 answered {}", status);
         return Error::Failed;
     }
 }
@@ -201,6 +237,21 @@ Optional<ByteString> first_device(Fido const& f)
     }
     f.dev_info_free(&list, max_devices);
     return path;
+}
+
+// With a prompt that tells the user to plug in the key, the request waits up to a minute for one to appear.
+Variant<ByteString, Error> wait_for_device(Fido const& f, Cancellation* cancellation)
+{
+    auto deadline = MonotonicTime::now() + AK::Duration::from_seconds(60);
+    while (true) {
+        if (cancellation && cancellation->is_cancelled())
+            return Error::Cancelled;
+        if (auto path = first_device(f); path.has_value())
+            return path.release_value();
+        if (!cancellation || MonotonicTime::now() >= deadline)
+            return Error::NoDevice;
+        (void)Core::System::sleep_ms(250);
+    }
 }
 
 AssertionResult assert_with(Fido const& f, void* device, AssertionRequest const& request, StringView rp)
@@ -257,8 +308,11 @@ struct OpenDevice {
 
     Fido const* f { nullptr };
     void* device { nullptr };
+    RefPtr<Cancellation> cancellation;
     ~OpenDevice()
     {
+        if (cancellation)
+            cancellation->detach_device();
         if (device) {
             f->dev_close(device);
             f->dev_free(&device);
@@ -266,18 +320,18 @@ struct OpenDevice {
     }
 };
 
-static Variant<OwnPtr<OpenDevice>, Error> open_first_device()
+static Variant<OwnPtr<OpenDevice>, Error> open_first_device(Cancellation* cancellation)
 {
     auto const* f = fido();
     if (!f)
         return Error::Unavailable;
-    auto path = first_device(*f);
-    if (!path.has_value())
-        return Error::NoDevice;
+    auto path = wait_for_device(*f, cancellation);
+    if (path.has<Error>())
+        return path.get<Error>();
     auto* device = f->dev_new();
     if (!device)
         return Error::Failed;
-    if (f->dev_open(device, path->characters()) != FIDO_OK) {
+    if (f->dev_open(device, path.get<ByteString>().characters()) != FIDO_OK) {
         f->dev_free(&device);
         return Error::NoDevice;
     }
@@ -286,12 +340,16 @@ static Variant<OwnPtr<OpenDevice>, Error> open_first_device()
     OwnPtr<OpenDevice> open = make<OpenDevice>();
     open->f = f;
     open->device = device;
+    if (cancellation) {
+        open->cancellation = cancellation;
+        cancellation->attach_device(device, f->dev_cancel);
+    }
     return open;
 }
 
 CredentialResult run_make_credential(CredentialRequest const& request)
 {
-    auto opened = open_first_device();
+    auto opened = open_first_device(request.cancellation.ptr());
     if (opened.has<Error>())
         return opened.get<Error>();
     auto& open = *opened.get<OwnPtr<OpenDevice>>();
@@ -345,22 +403,12 @@ CredentialResult run_make_credential(CredentialRequest const& request)
 
 AssertionResult run(AssertionRequest const& request)
 {
-    auto const* f = fido();
-    if (!f)
-        return Error::Unavailable;
-    auto path = first_device(*f);
-    if (!path.has_value())
-        return Error::NoDevice;
-
-    auto* device = f->dev_new();
-    if (!device)
-        return Error::Failed;
-    ScopeGuard free_device = [&] { f->dev_free(&device); };
-    if (f->dev_open(device, path->characters()) != FIDO_OK)
-        return Error::NoDevice;
-    ScopeGuard close_device = [&] { f->dev_close(device); };
-    // The user has a minute to touch the key.
-    f->dev_set_timeout(device, 60'000);
+    auto opened = open_first_device(request.cancellation.ptr());
+    if (opened.has<Error>())
+        return opened.get<Error>();
+    auto& open = *opened.get<OwnPtr<OpenDevice>>();
+    auto const* f = open.f;
+    auto* device = open.device;
 
     auto result = assert_with(*f, device, request, request.rp_id);
     // A key registered with U2F knows the site by its AppID instead.
@@ -379,10 +427,17 @@ bool is_available()
     return fido() != nullptr;
 }
 
+bool needs_browser_prompt()
+{
+    return true;
+}
+
 void make_credential(CredentialRequest request, Function<void(CredentialResult)> callback)
 {
     Threading::ThreadPool::the().submit([request = move(request), callback = move(callback), event_loop = Core::EventLoop::current_weak()] mutable {
-        auto result = run_make_credential(request);
+        CredentialResult result = run_make_credential(request);
+        if (request.cancellation && request.cancellation->is_cancelled())
+            result = Error::Cancelled;
         auto origin_event_loop = event_loop->take();
         if (!origin_event_loop.is_alive())
             return;
@@ -395,7 +450,9 @@ void make_credential(CredentialRequest request, Function<void(CredentialResult)>
 void get_assertion(AssertionRequest request, Function<void(AssertionResult)> callback)
 {
     Threading::ThreadPool::the().submit([request = move(request), callback = move(callback), event_loop = Core::EventLoop::current_weak()] mutable {
-        auto result = run(request);
+        AssertionResult result = run(request);
+        if (request.cancellation && request.cancellation->is_cancelled())
+            result = Error::Cancelled;
         auto origin_event_loop = event_loop->take();
         if (!origin_event_loop.is_alive())
             return;
@@ -604,6 +661,11 @@ bool is_available()
     return WebAuthNGetApiVersionNumber() >= 1;
 }
 
+bool needs_browser_prompt()
+{
+    return false;
+}
+
 void get_assertion(AssertionRequest request, Function<void(AssertionResult)> callback)
 {
     run_on_worker<AssertionResult, AssertionRequest>(move(request), run, move(callback));
@@ -617,6 +679,11 @@ void make_credential(CredentialRequest request, Function<void(CredentialResult)>
 #else
 
 bool is_available()
+{
+    return false;
+}
+
+bool needs_browser_prompt()
 {
     return false;
 }

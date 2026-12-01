@@ -273,6 +273,11 @@ void View::forward_callbacks_to_ui(bool is_tab)
             ui->async_view_request_password_prompt(view_id(), answer_id, to_underlying(request.kind), request.site, request.username, request.accounts, request.position, request.retry);
         };
 
+        on_dismiss_security_key_prompt = [this] {
+            if (auto* ui = ConnectionFromUI::the())
+                ui->async_view_dismiss_security_key_prompt(view_id());
+        };
+
         on_request_permission = [this](WebView::PermissionPromptRequest const& request, WebView::PermissionPromptCallback on_outcome) {
             auto* ui = ConnectionFromUI::the();
             if (!ui) {
