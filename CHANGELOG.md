@@ -5,6 +5,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Update
+- The grey card "Dumango Browser wurde aktualisiert" is gone: also after an update of the system's software management,
+  the browser asks to restart in the modern "Update installiert" dialog only.
+
 ### Tab groups
 - A tab's context menu has "Zu neuer Gruppe hinzufügen" right in it, as in Brave; "Zu Gruppe hinzufügen" lists the
   existing groups and shows only when there is one to join.

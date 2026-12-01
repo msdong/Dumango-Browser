@@ -2905,14 +2905,16 @@ void Application::offer_restart_after_update()
     if (!window || m_restart_command.executable.is_empty())
         return;
 
-    Vector<PageCard::Button> buttons;
-    buttons.append({ "Jetzt nicht", PageCard::ButtonRole::Secondary, {} });
-    buttons.append({ "Neu starten", PageCard::ButtonRole::Primary, [] { Application::the().restart(); } });
+    // NB: The restart is asked for in the same modern dialog as after an update the browser installed itself, never in a
+    //     card in the window, so that the user sees one question about it.
+    Vector<UpdateDialog::Button> buttons;
+    buttons.append({ QStringLiteral("Später"), false, {} });
+    buttons.append({ QStringLiteral("Neu starten"), true, [] { Application::the().restart(); } });
     // A temporary profile is gone once Ladybird quits, and its windows and tabs with it. A session that could not be
     // saved, as when its database would not open, is gone as well.
     auto reopens = !m_profile_is_temporary && m_session_store && m_session_store->is_persistent();
     auto text = reopens ? "Starte Dumango Browser neu, um die neue Version zu verwenden. Deine Fenster und Tabs werden wieder geöffnet, private ausgenommen."_string : "Starte Dumango Browser neu, um die neue Version zu verwenden."_string;
-    window->show_page_card(BrowserWindow::PageCardSlot::Update, "Dumango Browser wurde aktualisiert", qstring_from_ak_string(text), move(buttons));
+    UpdateDialog::show(window, UpdateDialog::Kind::UpToDate, QStringLiteral("Update installiert"), qstring_from_ak_string(text), {}, move(buttons));
 }
 
 void Application::restart()
