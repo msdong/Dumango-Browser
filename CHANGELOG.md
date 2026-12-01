@@ -5,6 +5,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.140 – 2026-12-01
+
 ### Google sign-in and Cloudflare Turnstile
 - Google's sign-in ("Dieser Browser oder diese App ist möglicherweise nicht sicher") and Cloudflare Turnstile turned the
   browser away: both check whether a browser that names only Chrome in its User-Agent behaves like Chrome, and ours
