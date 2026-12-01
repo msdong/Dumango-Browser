@@ -101,6 +101,7 @@ The features are grouped by area, each area with its own subtle color.
 >
 > - **Report bugs on Codeberg**: The feedback menu opens a prefilled issue in this repository.
 > - **Own update check**: New versions are found through the release list of this repository. The list is signed, expires and cannot be rolled back to an older state; packages come with a checksum and signature, RPM packages additionally with a built-in GPG signature that rpm and dnf check themselves.
+> - **One-click update** (Fedora/RPM, from 2026.48.131): "Nach Updates suchen" offers "Jetzt installieren", downloads the RPM from this repository's [releases](https://codeberg.org/msdong/Dumango_Browser/releases), checks its size and SHA-256 against the signed list and installs it after one password prompt; "Neu starten" then restarts the browser with all windows and tabs. A package that does not match is deleted and nothing is installed. Windows follows with the Windows build.
 
 ### Security
 
@@ -250,6 +251,10 @@ Dumango Browser then lives in `/opt/dumango-browser` and shows up as **Dumango B
 terminal it starts with `dumango-browser`.
 
 **Update**
+
+From version 2026.48.131 on, the browser does it itself: menu → "Nach Updates suchen…" → "Jetzt installieren". Signed
+RPM packages for Fedora are also on the [releases](https://codeberg.org/msdong/Dumango_Browser/releases) page, each
+with a `.sha256` checksum and an `.asc` signature. From source:
 
 ```bash
 cd Dumango_Browser
