@@ -115,6 +115,7 @@ Die Funktionen sind nach Bereichen gruppiert, jeder Bereich hat seine eigene dez
 > [!NOTE]
 > - Die Statistiken auf der neuen Tab-Seite stehen einheitlich in einer Reihe und brechen nicht mehr um.
 > - Statistik- und Wetterkachel auf der neuen Tab-Seite sind gleich groß und stehen auf einer Linie.
+> - Die drei Karten unten im neuen Tab (Statistiken, Anruf, Wetter) haben ein modernes Design: farbiges Symbol, klare Überschrift, Werte in eigenen Feldern, Wetterdetails als Chips, Raumname und Startknopf in einer Zeile; alle drei bleiben gleich groß.
 > - Der Passwort-Import fragt bei gesperrtem Passwortspeicher nach dem Master-Passwort, statt abzubrechen.
 > - „Öffnen“ bei Passwörter und Passkeys in den Datenschutz-Einstellungen öffnet die Passwörter wieder.
 > - Die Passwortliste zeigt farbige Kacheln je Website, eine Suche mit Trefferzahl und lädt 25 Einträge auf einmal nach; das Entsperrfeld erscheint nur noch, wenn die Passwörter gesperrt sind.

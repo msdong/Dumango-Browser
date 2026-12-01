@@ -115,6 +115,7 @@ The features are grouped by area, each area with its own subtle color.
 > [!NOTE]
 > - The statistics on the new tab page stand uniformly in one row and no longer wrap.
 > - The statistics and weather tiles on the new tab page are the same size and aligned.
+> - The three cards at the bottom of the new tab (statistics, call, weather) have a modern design: coloured icon, clear heading, values in their own fields, weather details as chips, room name and start button in one row; all three stay the same size.
 > - The password import asks for the master password when the password store is locked instead of giving up.
 > - "Öffnen" for passwords and passkeys in the privacy settings opens the passwords again.
 > - The password list shows colored tiles per website, a search with the number of matches, and loads 25 entries at a time; the unlock field only appears when the passwords are locked.

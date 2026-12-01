@@ -119,7 +119,7 @@ def run_test(webdriver_binary):
             script("document.querySelector('#weather-places button').click();")
             wait_for(lambda: script("return document.querySelector('#weather-temperature').textContent;") == "7 °C", "the weather")
             assert script("return document.querySelector('#weather-description').textContent;") == "Teilweise bewölkt"
-            assert script("return document.querySelector('#weather-place').textContent;") == "BERLIN"
+            assert script("return document.querySelector('#weather-place').textContent;") == "Berlin"
 
             # The refresh button asks again.
             script("document.querySelector('#weather-refresh').click();")
@@ -128,7 +128,7 @@ def run_test(webdriver_binary):
             # The engine and the place are kept by the browser, so the next new tab has them again.
             call("POST", "url", {"url": "about:newtab"})
             wait_for(lambda: script("return document.querySelector('#search').placeholder;") == "Mit DuckDuckGo suchen", "the kept engine")
-            wait_for(lambda: script("return document.querySelector('#weather-place').textContent;") == "BERLIN", "the kept place")
+            wait_for(lambda: script("return document.querySelector('#weather-place').textContent;") == "Berlin", "the kept place")
             wait_for(lambda: script("return document.querySelector('#weather-temperature').textContent;") == "7 °C", "the weather of the kept place")
 
             if os.environ.get("DUMANGO_SCREENSHOT_DIRECTORY"):

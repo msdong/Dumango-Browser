@@ -5,6 +5,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### New tab cards
+- Statistics, call and weather have a modern design: each card has a coloured badge with its icon, a clear title and
+  its actions in one row, a soft glass look with depth that lifts slightly under the mouse (not with reduced motion),
+  and its notes at the foot. The statistics stand in fields of their own, the weather shows its temperature large with
+  the details as chips, and the call card has the room name and "Starten" in one row. All three stay the same size.
+
 ### Service workers always fresh
 - A service worker that answers a page or a request from its cache with a response the server marked `no-store`
   (and, for pages, `no-cache` or a reload by the user) no longer shows content that is out of date, such as a web mail

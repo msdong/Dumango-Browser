@@ -324,76 +324,130 @@
             }
 
             /* NB: Statistics, call and weather are cards of one size side by side at the bottom, one above the other where
-                   the window is too narrow for them. */
+                   the window is too narrow for them. Each has a coloured badge with its icon, its title and its actions
+                   in a row, and what is less important at its foot. */
             footer {
                 display: grid;
                 grid-template-columns: repeat(3, minmax(0, 1fr));
-                justify-content: space-between;
                 align-items: stretch;
-                gap: 16px;
+                gap: 18px;
             }
 
-            #stats,
-            #call,
-            #weather {
+            .card {
+                position: relative;
                 box-sizing: border-box;
-                padding: 16px 18px;
                 min-width: 0;
-            }
-
-            #stats {
-                grid-column: 1;
-            }
-
-            #call {
-                grid-column: 2;
                 display: flex;
                 flex-direction: column;
-                gap: 8px;
+                gap: 12px;
+                padding: 18px 20px;
+                border-radius: 20px;
+                border: 1px solid rgba(255, 255, 255, 0.26);
+                background: linear-gradient(160deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.08));
+                backdrop-filter: blur(18px) saturate(140%);
+                box-shadow:
+                    0 12px 32px rgba(24, 10, 64, 0.2),
+                    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+                transition:
+                    transform 0.2s ease,
+                    box-shadow 0.2s ease;
             }
 
-            #weather {
-                grid-column: 3;
+            .card:hover {
+                transform: translateY(-2px);
+                box-shadow:
+                    0 18px 40px rgba(24, 10, 64, 0.26),
+                    inset 0 1px 0 rgba(255, 255, 255, 0.4);
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+                .card,
+                .card:hover {
+                    transition: none;
+                    transform: none;
+                }
             }
 
             @media (max-width: 1180px) {
                 footer {
                     grid-template-columns: minmax(0, 1fr);
                 }
-
-                #stats,
-                #call,
-                #weather {
-                    grid-column: 1;
-                }
             }
 
-            #call h2,
-            #stats h2 {
-                margin: 0 0 10px;
-                font-size: 11px;
+            .card-head {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                min-width: 0;
+            }
+
+            .card-head h2 {
+                flex: 1;
+                min-width: 0;
+                margin: 0;
+                font-size: 15px;
                 font-weight: 600;
-                letter-spacing: 1.2px;
-                opacity: 0.85;
+                letter-spacing: 0.1px;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .badge {
+                flex: none;
+                width: 34px;
+                height: 34px;
+                display: grid;
+                place-items: center;
+                border-radius: 11px;
+                color: #ffffff;
+                box-shadow:
+                    0 4px 12px rgba(0, 0, 0, 0.18),
+                    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+            }
+
+            #stats .badge {
+                background: linear-gradient(135deg, #34d399, #0ea5a4);
+            }
+
+            #call .badge {
+                background: linear-gradient(135deg, #fb923c, #ec4899);
+            }
+
+            #weather .badge {
+                background: linear-gradient(135deg, #38bdf8, #6366f1);
+            }
+
+            .card .foot {
+                margin-top: auto;
+                font-size: 11px;
+                line-height: 1.4;
+                opacity: 0.72;
             }
 
             /* NB: Each value takes a third of the card, its label wrapping where the card is narrow. */
             #stats .values {
-                display: flex;
-                gap: 16px;
+                display: grid;
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                gap: 8px;
             }
 
             #stats .values > div {
-                flex: 1;
                 min-width: 0;
+                padding: 10px 12px;
+                border-radius: 14px;
+                background: rgba(255, 255, 255, 0.12);
+                border: 1px solid rgba(255, 255, 255, 0.14);
             }
 
             #stats .value {
                 white-space: nowrap;
-                font-size: 26px;
-                font-weight: 600;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                font-size: 24px;
+                font-weight: 650;
                 font-variant-numeric: tabular-nums;
-                line-height: 1.1;
+                line-height: 1.15;
             }
 
             #stats .value.highlight {
@@ -401,43 +455,71 @@
             }
 
             #stats .label {
-                margin-top: 4px;
+                margin-top: 3px;
+                font-size: 11.5px;
+                line-height: 1.3;
                 opacity: 0.85;
                 overflow-wrap: anywhere;
             }
 
-            /* NB: The hint takes the width the values give the card, rather than widening it. */
-            #stats .hint {
-                width: 0;
-                min-width: 100%;
-                margin-top: 10px;
-                font-size: 11px;
-                opacity: 0.7;
-            }
-
-            #call h2 {
-                margin: 0;
-            }
-
             #call p {
                 margin: 0;
-                opacity: 0.9;
-                line-height: 1.4;
+                line-height: 1.45;
+                opacity: 0.92;
+            }
+
+            .call-row {
+                display: flex;
+                gap: 8px;
+                min-width: 0;
+            }
+
+            #call input {
+                box-sizing: border-box;
+                flex: 1;
+                min-width: 0;
+                width: 100%;
+                height: 38px;
+                padding: 0 12px;
+                border: 1px solid rgba(255, 255, 255, 0.32);
+                border-radius: 12px;
+                background: rgba(255, 255, 255, 0.14);
+                color: inherit;
+                font: inherit;
+                outline: none;
+                transition:
+                    border-color 0.15s ease,
+                    background 0.15s ease;
+            }
+
+            #call input:focus {
+                border-color: rgba(255, 255, 255, 0.7);
+                background: rgba(255, 255, 255, 0.2);
+            }
+
+            #call input::placeholder {
+                color: rgba(255, 255, 255, 0.72);
             }
 
             #call-start {
-                align-self: flex-start;
+                flex: none;
                 display: inline-flex;
                 align-items: center;
-                gap: 8px;
-                padding: 8px 14px;
+                gap: 7px;
+                box-sizing: border-box;
+                height: 38px;
+                padding: 0 16px;
                 border: 0;
-                border-radius: 999px;
+                border-radius: 12px;
                 background: #ffffff;
                 color: #1d1d29;
                 font: inherit;
                 font-weight: 600;
                 cursor: pointer;
+                box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
+                transition:
+                    background 0.15s ease,
+                    transform 0.15s ease;
             }
 
             #call-start:hover,
@@ -445,25 +527,18 @@
                 background: #ffd36e;
             }
 
-            #call input {
-                box-sizing: border-box;
-                width: 100%;
-                padding: 7px 10px;
-                border: 1px solid rgba(255, 255, 255, 0.35);
-                border-radius: 8px;
-                background: rgba(255, 255, 255, 0.14);
-                color: inherit;
-                font: inherit;
-            }
-
-            #call input::placeholder {
-                color: rgba(255, 255, 255, 0.75);
+            #call-start:active {
+                transform: scale(0.97);
             }
 
             #call-invite {
                 display: flex;
                 flex-direction: column;
-                gap: 6px;
+                gap: 8px;
+            }
+
+            #call-invite input {
+                flex: none;
             }
 
             #call-invite[hidden] {
@@ -478,10 +553,10 @@
 
             #call-invite .actions button,
             #call-invite .actions a {
-                padding: 5px 10px;
-                border: 1px solid rgba(255, 255, 255, 0.45);
+                padding: 6px 12px;
+                border: 1px solid rgba(255, 255, 255, 0.4);
                 border-radius: 999px;
-                background: none;
+                background: rgba(255, 255, 255, 0.08);
                 color: inherit;
                 font: inherit;
                 font-size: 12px;
@@ -489,9 +564,9 @@
                 cursor: pointer;
             }
 
-            #call .hint {
-                font-size: 11px;
-                opacity: 0.7;
+            #call-invite .actions button:hover,
+            #call-invite .actions a:hover {
+                background: rgba(255, 255, 255, 0.2);
             }
 
             .tile .square img {
@@ -501,58 +576,47 @@
                 border-radius: 8px;
             }
 
-            #weather {
-                position: relative;
-            }
-
             #weather .row {
                 display: flex;
                 align-items: center;
+                justify-content: space-between;
                 gap: 12px;
             }
 
             #weather-icon {
-                width: 52px;
-                height: 52px;
+                width: 60px;
+                height: 60px;
                 flex: none;
-                filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.18));
+                filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.2));
             }
 
             #weather-temperature {
-                font-size: 34px;
+                font-size: 40px;
                 font-weight: 300;
                 line-height: 1;
+                letter-spacing: -0.5px;
                 font-variant-numeric: tabular-nums;
             }
 
             #weather-description {
-                margin-top: 3px;
+                margin-top: 4px;
                 opacity: 0.9;
             }
 
             #weather .details {
-                margin-top: 10px;
                 display: flex;
-                gap: 12px;
+                flex-wrap: wrap;
+                gap: 6px;
                 font-size: 12px;
-                opacity: 0.8;
                 font-variant-numeric: tabular-nums;
             }
 
-            /* The heading of the weather reads as the one of the statistics. */
-            #weather .place {
-                display: flex;
-                align-items: center;
-                justify-content: space-between;
-                gap: 8px;
-                margin: -5px 0 5px;
-                font-size: 11px;
-                font-weight: 600;
-                letter-spacing: 1.2px;
-            }
-
-            #weather .place > span:first-child {
-                opacity: 0.85;
+            #weather .details span {
+                padding: 4px 10px;
+                border-radius: 999px;
+                background: rgba(255, 255, 255, 0.14);
+                border: 1px solid rgba(255, 255, 255, 0.16);
+                white-space: nowrap;
             }
 
             #weather .actions {
@@ -560,22 +624,22 @@
                 gap: 2px;
             }
 
-            #weather .icon-button {
-                width: 26px;
-                height: 26px;
+            .icon-button {
+                width: 30px;
+                height: 30px;
                 display: grid;
                 place-items: center;
                 padding: 0;
                 border: 0;
-                border-radius: 7px;
+                border-radius: 9px;
                 background: none;
                 color: #ffffff;
                 opacity: 0.85;
                 cursor: pointer;
             }
 
-            #weather .icon-button:hover,
-            #weather .icon-button:focus-visible {
+            .icon-button:hover,
+            .icon-button:focus-visible {
                 opacity: 1;
                 background: rgba(255, 255, 255, 0.2);
             }
@@ -590,10 +654,6 @@
                 }
             }
 
-            #weather-status {
-                font-size: 12px;
-                opacity: 0.85;
-            }
 
             #weather-picker {
                 position: absolute;
@@ -697,25 +757,42 @@
             </form>
         </main>
         <footer>
-            <section id="stats" class="glass" aria-labelledby="stats-title">
-                <h2 id="stats-title">STATISTIKEN</h2>
+            <section id="stats" class="card" aria-labelledby="stats-title">
+                <div class="card-head">
+                    <span class="badge" aria-hidden="true">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 3l7 3v6c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V6z" />
+                            <path d="M9 12l2 2 4-4" />
+                        </svg>
+                    </span>
+                    <h2 id="stats-title">Statistiken</h2>
+                </div>
                 <div class="values">
                     <div><div id="stat-blocked" class="value highlight">0</div><div class="label">Tracker &amp; Werbung blockiert</div></div>
                     <div><div id="stat-bandwidth" class="value">0</div><div class="label">Bandbreite gespart</div></div>
                     <div><div id="stat-time" class="value">0</div><div class="label">Zeit gespart</div></div>
                 </div>
-                <div class="hint">Bandbreite und Zeit sind geschätzt: etwa 25 kB und 50 ms je blockierter Anfrage.</div>
+                <div class="foot">Bandbreite und Zeit sind geschätzt: etwa 25 kB und 50 ms je blockierter Anfrage.</div>
             </section>
-            <section id="call" class="glass" aria-labelledby="call-title">
-                <h2 id="call-title">ANRUF</h2>
-                <p>Sprachanruf mit Chat über Jitsi Meet, ohne Konto. Lade andere mit dem Link zum Raum ein.</p>
-                <input id="call-room" type="text" maxlength="200" placeholder="Raumname oder Einladungslink (optional)" aria-label="Raumname oder Einladungslink" autocomplete="off" spellcheck="false" />
-                <button id="call-start" type="button">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2" />
-                    </svg>
-                    Anruf starten
-                </button>
+            <section id="call" class="card" aria-labelledby="call-title">
+                <div class="card-head">
+                    <span class="badge" aria-hidden="true">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2" />
+                        </svg>
+                    </span>
+                    <h2 id="call-title">Anruf</h2>
+                </div>
+                <p>Sprachanruf mit Chat über Jitsi Meet, ohne Konto.</p>
+                <div class="call-row">
+                    <input id="call-room" type="text" maxlength="200" placeholder="Raumname oder Link (optional)" aria-label="Raumname oder Einladungslink" autocomplete="off" spellcheck="false" />
+                    <button id="call-start" type="button">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2" />
+                        </svg>
+                        Starten
+                    </button>
+                </div>
                 <div id="call-invite" hidden>
                     <input id="call-link" type="text" readonly aria-label="Einladungslink" />
                     <div class="actions">
@@ -723,11 +800,18 @@
                         <a id="call-mail" href="#">Per E-Mail einladen</a>
                     </div>
                 </div>
-                <div class="hint" id="call-hint">Ohne Namen bekommt der Raum einen zufälligen, nicht erratbaren Namen. Die Kamera wird noch nicht unterstützt.</div>
+                <div class="foot" id="call-hint">Ohne Namen bekommt der Raum einen zufälligen, nicht erratbaren Namen. Die Kamera wird noch nicht unterstützt.</div>
             </section>
-            <section id="weather" class="glass" aria-label="Wetter">
-                <div class="place">
-                    <span id="weather-place">WETTER</span>
+            <section id="weather" class="card" aria-label="Wetter">
+                <div class="card-head">
+                    <span class="badge" aria-hidden="true">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="9" cy="9" r="3.2" />
+                            <path d="M9 2.5v1.5M9 14v1.5M2.5 9H4M14 9h1.5M4.4 4.4l1 1M12.6 12.6l1 1M4.4 13.6l1-1M12.6 5.4l1-1" />
+                            <path d="M10.5 20.5h7a3.5 3.5 0 0 0 0-7 4.5 4.5 0 0 0-8.4 1.6A2.7 2.7 0 0 0 10.5 20.5z" />
+                        </svg>
+                    </span>
+                    <h2 id="weather-place">Wetter</h2>
                     <span class="actions">
                         <button id="weather-refresh" class="icon-button" type="button" title="Wetter aktualisieren" aria-label="Wetter aktualisieren">
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -744,14 +828,14 @@
                     </span>
                 </div>
                 <div id="weather-body" class="row" hidden>
-                    <svg id="weather-icon" viewBox="0 0 64 64" aria-hidden="true"></svg>
                     <div>
                         <div id="weather-temperature"></div>
                         <div id="weather-description"></div>
                     </div>
+                    <svg id="weather-icon" viewBox="0 0 64 64" aria-hidden="true"></svg>
                 </div>
                 <div id="weather-details" class="details" hidden></div>
-                <div id="weather-status">Wähle eine Stadt, um das Wetter zu sehen.</div>
+                <div id="weather-status" class="foot">Wähle eine Stadt, um das Wetter zu sehen.</div>
                 <div id="weather-picker" hidden>
                     <input id="weather-search" type="search" placeholder="Stadt suchen" aria-label="Stadt suchen" autocomplete="off" spellcheck="false" />
                     <ul id="weather-places"></ul>
@@ -1206,7 +1290,11 @@
                     details.push(`↑ ${temperatureFormatter.format(data.temperature_2m_max)}°  ↓ ${temperatureFormatter.format(data.temperature_2m_min)}°`);
                 if (data.apparent_temperature !== undefined) details.push(`Gefühlt ${temperatureFormatter.format(data.apparent_temperature)}°`);
                 if (data.wind_speed_10m !== undefined) details.push(`Wind ${temperatureFormatter.format(data.wind_speed_10m)} km/h`);
-                weatherDetails.textContent = details.join(" · ");
+                weatherDetails.replaceChildren(...details.map(text => {
+                    const chip = document.createElement("span");
+                    chip.textContent = text;
+                    return chip;
+                }));
                 weatherBody.hidden = false;
                 weatherDetails.hidden = false;
                 weatherStatus.hidden = false;
@@ -1214,7 +1302,7 @@
             }
 
             function showPlace() {
-                weatherPlace.textContent = weatherLocation ? weatherLocation.name.toUpperCase() : "WETTER";
+                weatherPlace.textContent = weatherLocation ? weatherLocation.name : "Wetter";
                 weatherRefresh.hidden = !weatherLocation;
                 if (!weatherLocation) {
                     weatherBody.hidden = true;
