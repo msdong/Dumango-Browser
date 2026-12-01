@@ -5,6 +5,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.137 – 2026-12-01
+
+### Tab groups
+- "Zu Gruppe hinzufügen" in a tab's context menu works for pinned tabs too: as in Chrome and Brave, the tab is unpinned
+  and joins the group, instead of the entry being greyed out.
+
 ### Update with one click
 - After an update the browser installed itself, only its "Update installiert" dialog asks to restart; the card in the
   window that a system update shows no longer appears beside it.
