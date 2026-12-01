@@ -1879,6 +1879,8 @@ void SettingsUI::install_extension(JsonValue const& data, InstallStep step)
     };
     if (!data.is_object())
         return;
+    if (Application::the().is_banking_profile())
+        return fail("Im Banking-Fenster laufen keine Erweiterungen."sv);
     auto encoded = data.as_object().get_string("data"sv);
     // NB: The page sends the file as base64; an extension of more than 32 MB is not one the browser takes.
     if (!encoded.has_value() || encoded->bytes().size() > 44 * MiB)

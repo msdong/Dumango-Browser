@@ -5,6 +5,13 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Banking window and private windows hardened
+- The banking window keeps no cookies of a site embedded in another page at all, not even partitioned ones: a bank's
+  own pages need none, and a third party gets nothing there to recognize the user by.
+- The banking window runs no extensions, and refuses to install one.
+- Private windows load pages only over HTTPS, as the banking window does; a site without HTTPS gets the HTTPS-Only page
+  that offers to load it unencrypted once.
+
 ### "Seite funktioniert nicht"
 - The menu item "Seite funktioniert nicht…" (help menu and the page's context menu) takes a description and a screenshot
   and saves them on this computer with the address, the errors and warnings the page's console output lately, the

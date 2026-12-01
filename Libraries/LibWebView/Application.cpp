@@ -4263,7 +4263,7 @@ bool Application::is_banking_profile() const
 
 void Application::apply_https_only_policy(WebContentPage& page)
 {
-    page.async_set_https_only_policy(https_only_mode_enabled(), https_only_exempt_hosts());
+    page.async_set_https_only_policy(https_only_mode_enabled_for(page.client().is_private()), https_only_exempt_hosts());
 }
 
 void Application::add_https_only_exemption(String host)
@@ -4275,9 +4275,9 @@ void Application::add_https_only_exemption(String host)
         return;
 
     // NB: Every page learns of it, as the site may next be loaded in any of them.
-    auto enabled = https_only_mode_enabled();
     auto exempt_hosts = https_only_exempt_hosts();
     WebContentClient::for_each_client([&](WebContentClient& client) {
+        auto enabled = https_only_mode_enabled_for(client.is_private());
         client.for_each_page([&](WebContentPage& page) {
             page.async_set_https_only_policy(enabled, exempt_hosts);
             return IterationDecision::Continue;

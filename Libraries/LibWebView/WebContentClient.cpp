@@ -1246,7 +1246,8 @@ Messages::WebContentClient::DidRequestContentScriptsResponse WebContentClient::d
     Vector<Vector<String>> js;
     Vector<String> css;
     Vector<String> contexts;
-    if (is_private() == IsPrivate::Yes)
+    // NB: Private windows and the banking window run no extensions: nothing but the bank's own pages runs in its window.
+    if (is_private() == IsPrivate::Yes || Application::the().is_banking_profile())
         return { move(ids), move(run_at), move(js), move(css), move(contexts) };
     auto& store = Application::extension_store();
     for (auto& script : store.content_scripts_for(url, is_top_level)) {

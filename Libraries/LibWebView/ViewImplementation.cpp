@@ -1021,7 +1021,7 @@ void ViewImplementation::did_request_certificate_warning(Badge<WebContentPage>, 
 
 void ViewImplementation::did_request_https_only_warning(Badge<WebContentPage>, URL::URL const& url, Web::HTML::CrossProcessId document_state_id)
 {
-    if (!Application::the().https_only_mode_enabled() || url.scheme() != "https"sv)
+    if (!Application::the().https_only_mode_enabled_for(is_private()) || url.scheme() != "https"sv)
         return;
 
     // Only the error page the view still displays may ask, and not once another navigation has started.
@@ -1231,7 +1231,7 @@ void ViewImplementation::did_extract_reader_article(Badge<WebContentPage>, Web::
 
 static void send_https_only_policy(WebContentPage const& page)
 {
-    page.async_set_https_only_policy(Application::the().https_only_mode_enabled(), Application::the().https_only_exempt_hosts());
+    page.async_set_https_only_policy(Application::the().https_only_mode_enabled_for(page.client().is_private()), Application::the().https_only_exempt_hosts());
 }
 
 void ViewImplementation::https_only_policy_changed()

@@ -210,9 +210,16 @@ static bool cookies_allowed_for(URL::URL const& url)
     return Application::settings().cookies_allowed_for_host(url.serialized_host());
 }
 
+// The banking window keeps no cookies of a site embedded in another, not even partitioned ones: a bank's pages need
+// none, and a third party gets nothing to recognize the user by there.
+static bool is_third_party_in_banking_window(URL::URL const& url, Optional<HTTP::Cookie::PartitionContext> const& context)
+{
+    return Application::is_initialized() && Application::the().is_banking_profile() && !partition_key_for(url, context).is_empty();
+}
+
 String CookieJar::get_cookie(URL::URL const& url, HTTP::Cookie::Source source, Optional<HTTP::Cookie::PartitionContext> const& context, HTTP::Cookie::SameSiteContext same_site_context)
 {
-    if (!cookies_allowed_for(url))
+    if (!cookies_allowed_for(url) || is_third_party_in_banking_window(url, context))
         return {};
     m_transient_storage.purge_expired_cookies();
 
@@ -242,7 +249,7 @@ String CookieJar::get_cookie(URL::URL const& url, HTTP::Cookie::Source source, O
 // https://datatracker.ietf.org/doc/html/draft-ietf-httpbis-rfc6265bis-22#section-5.7
 void CookieJar::set_cookie(URL::URL const& url, HTTP::Cookie::ParsedCookie const& parsed_cookie, HTTP::Cookie::Source source, Optional<HTTP::Cookie::PartitionContext> const& context, HTTP::Cookie::SameSiteContext same_site_context)
 {
-    if (!cookies_allowed_for(url))
+    if (!cookies_allowed_for(url) || is_third_party_in_banking_window(url, context))
         return;
     // 1. A user agent MAY ignore a received cookie in its entirety. See Section 5.3.
 
@@ -639,6 +646,8 @@ Vector<HTTP::Cookie::Cookie> CookieJar::get_all_cookies_webdriver(URL::URL const
 
 Vector<HTTP::Cookie::Cookie> CookieJar::get_all_cookies_cookiestore(URL::URL const& url, Optional<HTTP::Cookie::PartitionContext> const& context, HTTP::Cookie::SameSiteContext same_site_context)
 {
+    if (is_third_party_in_banking_window(url, context))
+        return {};
     return get_matching_cookies(url, HTTP::Cookie::Source::NonHttp, partition_key_for(url, context), same_site_context);
 }
 
