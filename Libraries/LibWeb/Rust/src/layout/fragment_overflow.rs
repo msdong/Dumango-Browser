@@ -5,6 +5,7 @@
  */
 
 use crate::cow_map::CowMap;
+use std::sync::{Arc, Mutex};
 use crate::css::css_enums::{overflow, positioning, writing_mode};
 use crate::css::css_pixels::{CssPixelPoint, CssPixelRect, CssPixels};
 use crate::css::display::FfiDisplay;
@@ -752,6 +753,28 @@ impl LayoutNodeArena {
         );
     }
 
+    /// The boxes that `holder`'s committed fragment holds beside it, by the containing block they belong to.
+    fn links_held_beside_by_containing_block(&self, holder: NodeSlotId) -> Option<Arc<HeldBesideIndex>> {
+        let key = self.paintable_rows.with_committed_fragment_link(holder.slot_index(), holder.generation(), |link| {
+            link.filter(|link| link.fragment.outer_links != OuterLinks::None)
+                .map(|link| (link.fragment.identity, link.fragment.children.len()))
+        })?;
+        if let Some(index) = self.held_beside_cache.lookup(holder, key) {
+            return Some(index);
+        }
+        let index = self.paintable_rows.with_committed_fragment_link(holder.slot_index(), holder.generation(), |link| {
+            let mut index = HeldBesideIndex::default();
+            if let Some(link) = link {
+                for held in link.fragment.children.iter() {
+                    index.entry(held.placement.containing_block).or_default().push(held.fragment.node);
+                }
+            }
+            Arc::new(index)
+        });
+        self.held_beside_cache.store(holder, key, index.clone());
+        Some(index)
+    }
+
     pub(crate) fn links_in_containing_block_fragment(
         &self,
         node: NodeSlotId,
@@ -760,21 +783,20 @@ impl LayoutNodeArena {
     ) -> Vec<FragmentLink> {
         let mut met = crate::fast_hash::FastSet::default();
         let mut contained = Vec::new();
-        let holder_fragment = self
+        // NB: A holder such as a table's row group holds many boxes, and each of them would otherwise look through all
+        //     of the holder's children, which made the overflow of a long table take time growing with the square of its
+        //     rows. The holder's children are grouped by containing block once per fragment instead.
+        let held_beside_index = self
             .committed_link_holder(node)
             .map(|(holder, _)| holder)
             .filter(|&holder| self.slot_is_live(holder))
-            .and_then(|holder| {
-                self.paintable_rows
-                    .committed_fragment_link_cloned(holder.slot_index(), holder.generation())
-            })
-            .map(|holder_link| holder_link.fragment)
-            .filter(|holder_fragment| holder_fragment.outer_links != OuterLinks::None);
-        let links_held_beside = holder_fragment
-            .iter()
-            .flat_map(|holder_fragment| holder_fragment.children.iter())
-            .filter(|held| held.placement.containing_block == node)
-            .map(|held| held.fragment.node);
+            .and_then(|holder| self.links_held_beside_by_containing_block(holder));
+        let links_held_beside = held_beside_index
+            .as_ref()
+            .and_then(|index| index.get(&node))
+            .into_iter()
+            .flatten()
+            .copied();
         let candidates = contained_links(&link.fragment)
             .map(|contained_link| contained_link.fragment.node)
             .chain(links_held_beside)
@@ -988,6 +1010,36 @@ mod tests {
             arena
                 .free_subtree(container)
                 .destroy_shells_and_invoke_callbacks(&crate::stage::MainThread::for_test());
+        }
+    }
+}
+
+pub(crate) type HeldBesideIndex = crate::fast_hash::FastMap<NodeSlotId, Vec<NodeSlotId>>;
+
+/// The children of holders' committed fragments by containing block, for each holder as its fragment last was. A fork
+/// of the arena starts without, as its fragments may change apart from the arena it was forked from.
+#[derive(Default)]
+pub(crate) struct HeldBesideCache(Mutex<crate::fast_hash::FastMap<NodeSlotId, ((u64, usize), Arc<HeldBesideIndex>)>>);
+
+impl Clone for HeldBesideCache {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
+}
+
+impl HeldBesideCache {
+    fn lookup(&self, holder: NodeSlotId, key: (u64, usize)) -> Option<Arc<HeldBesideIndex>> {
+        let map = self.0.lock().ok()?;
+        map.get(&holder).filter(|(stored, _)| *stored == key).map(|(_, index)| index.clone())
+    }
+
+    fn store(&self, holder: NodeSlotId, key: (u64, usize), index: Arc<HeldBesideIndex>) {
+        if let Ok(mut map) = self.0.lock() {
+            // NB: The cache only speeds up lookups, so it starts over rather than grow without end.
+            if map.len() > 65536 {
+                map.clear();
+            }
+            map.insert(holder, (key, index));
         }
     }
 }

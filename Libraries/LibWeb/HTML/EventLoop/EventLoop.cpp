@@ -1042,7 +1042,26 @@ void EventLoop::update_the_rendering()
             && !document->needs_media_query_list_evaluation();
     });
 
-    // FIXME: 5. Remove from docs all Document objects for which the user agent believes that it's preferable to skip updating the rendering for other reasons.
+    // 5. Remove from docs all Document objects for which the user agent believes that it's preferable to skip updating the rendering for other reasons.
+    // NB: While its parser still adds to a document, each update lays out all of it again, so a long document would be
+    //     laid out once for every piece of it that arrives, and take time growing with the square of its length. After
+    //     the first update, a loading document is updated at most four times a second; one that animates is not held
+    //     back. Once it has loaded, every rendering opportunity counts again.
+    static constexpr auto minimum_time_between_updates_while_loading = AK::Duration::from_milliseconds(250);
+    auto now = MonotonicTime::now();
+    docs.remove_all_matching([&](auto const& document) {
+        if (document->readiness() != HTML::DocumentReadyState::Loading) {
+            document->set_last_rendering_update_while_loading({});
+            return false;
+        }
+        auto last = document->last_rendering_update_while_loading();
+        if (last.has_value() && now - *last < minimum_time_between_updates_while_loading
+            && !document->window()->animation_frame_callback_driver().has_callbacks()) {
+            return true;
+        }
+        document->set_last_rendering_update_while_loading(now);
+        return false;
+    });
 
     // FIXME: 6. For each doc of docs, reveal doc.
 

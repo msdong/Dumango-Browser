@@ -1240,6 +1240,7 @@ pub(crate) struct LayoutNodeArena {
     pass_level_committed_links: Vec<NodeSlotId>,
     pub(crate) links_held_apart_from_their_containing_blocks:
         super::fragment_overflow::LinksHeldApartFromTheirContainingBlocks,
+    pub(crate) held_beside_cache: super::fragment_overflow::HeldBesideCache,
     /// Whether a node left the document since a layout round last left layout up to date. Its boxes leave the rows at
     /// once, while the committed layout of the boxes around them names them until that round lays those out again.
     boxes_removed_ahead_of_layout: bool,
@@ -1392,6 +1393,7 @@ impl LayoutNodeArena {
             committed_link_holders: ForkVec::default(),
             pass_level_committed_links: Vec::new(),
             links_held_apart_from_their_containing_blocks: Default::default(),
+            held_beside_cache: Default::default(),
             boxes_removed_ahead_of_layout: false,
             pre_order_labels: ForkVec::default(),
             free_list: ForkVec::default(),

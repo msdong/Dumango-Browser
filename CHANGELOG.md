@@ -5,6 +5,15 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Faster long pages and tables
+- While its parser still adds to a page, the page is laid out again at most four times a second after it first shows,
+  instead of after every piece that arrives, which took time growing with the square of the page's length. A table of
+  20 000 rows reaches DOMContentLoaded after 1.4 s instead of 11.4 s.
+- The overflow of boxes no longer makes each box look through all children of its holder, such as every row of a
+  table: the children are grouped by containing block once per fragment. The same table is fully laid out after 3.7 s
+  instead of 11.2 s, now in time linear in its rows. Measured locally with a test profile; nothing about security,
+  sandboxing or site isolation changes. All 20 479 LibWeb tests pass.
+
 ### Video in calls
 - A camera or screen track added to an `RTCPeerConnection` is sent as VP8 (libvpx, real-time speed, at most 15 frames
   a second, 700 kbit/s up to 640 × 480, a keyframe at the start and every 3 s), and the video of the other side,
