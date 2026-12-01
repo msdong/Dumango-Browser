@@ -5,6 +5,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.141 – 2026-12-01
+
 ### Security keys (YubiKey)
 - While a site asks a security key, a window "Sicherheitsschlüssel verwenden" now says to plug in and touch the key,
   as in Chrome and Firefox, with "Abbrechen" to stop the request. Before, nothing showed: the key waited for a touch
@@ -12,6 +14,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   closes by itself once the key has answered.
 - Without a key plugged in, the browser now waits up to a minute for one instead of failing at once. "Abbrechen"
   stops a key that waits for a touch right away (libfido2 `fido_dev_cancel`), so the next attempt finds the key free.
+- A key with a PIN is now asked with it when the site prefers the user verified (`userVerification: "preferred"`,
+  the default), as Chrome and Brave do. Before, the browser left the PIN out, the key signed without user
+  verification, and servers that insist on it, such as those built with SimpleWebAuthn, turned the sign-in and the
+  registration of a YubiKey away, while both worked in Brave.
 - A key that times out waiting for a touch now ends the request as timed out; unknown libfido2 answers are logged.
   On Windows the system's own WebAuthn dialog keeps doing this.
 

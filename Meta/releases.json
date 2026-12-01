@@ -1,6 +1,69 @@
 {
   "releases": [
     {
+      "version": "2026.48.141",
+      "published": "2026-12-01T18:21:52Z",
+      "downloads": [
+        {
+          "platform": "source",
+          "name": "Dumango_Browser-2026.48.141.tar.gz",
+          "url": "https://codeberg.org/msdong/Dumango_Browser/archive/2026.48.141.tar.gz"
+        },
+        {
+          "platform": "Linux",
+          "format": "rpm",
+          "architecture": "x86_64",
+          "systems": [
+            {
+              "id": "fedora",
+              "version_id": "45"
+            }
+          ],
+          "name": "dumango-browser-2026.48.141-1.fc45.x86_64.rpm",
+          "url": "https://codeberg.org/msdong/Dumango_Browser/releases/download/2026.48.141/dumango-browser-2026.48.141-1.fc45.x86_64.rpm",
+          "size": 77512885,
+          "sha256": "2c72c6502b27590b1d668fdb16f3f01a11688af56c83890091a56fa652c39e06"
+        },
+        {
+          "platform": "Linux",
+          "format": "deb",
+          "architecture": "amd64",
+          "systems": [
+            {
+              "id": "ubuntu",
+              "min_version_id": "26.04"
+            },
+            {
+              "id": "linuxmint",
+              "min_version_id": "23"
+            },
+            {
+              "id": "debian",
+              "min_version_id": "14"
+            }
+          ],
+          "name": "dumango-browser_2026.48.141-1~ubuntu26.04_amd64.deb",
+          "url": "https://codeberg.org/msdong/Dumango_Browser/releases/download/2026.48.141/dumango-browser_2026.48.141-1~ubuntu26.04_amd64.deb",
+          "size": 77893924,
+          "sha256": "622b7e267b2ab99c3a213bc05b1f2bd640b0e6f8b76131878b66cb1a9a78b610"
+        }
+      ],
+      "repositories": {
+        "rpm": {
+          "systems": [
+            {
+              "system": "Fedora 45",
+              "id": "fedora",
+              "version_id": "45",
+              "architectures": [
+                "x86_64"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
       "version": "2026.48.140",
       "published": "2026-12-01T17:43:35Z",
       "downloads": [
@@ -1152,6 +1215,6 @@
       "repositories": {}
     }
   ],
-  "serial": 73,
-  "expires": "2027-03-01T17:43:40Z"
+  "serial": 75,
+  "expires": "2027-03-01T18:21:52Z"
 }
