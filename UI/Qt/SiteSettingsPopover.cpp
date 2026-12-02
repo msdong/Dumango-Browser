@@ -634,7 +634,8 @@ void SiteSettingsPopover::set_page_without_site(QString const& title, QString co
     fit_to_page();
 }
 
-// A permission the user never decided and the page never asked for has no row.
+// A permission the user never decided and the page never asked for has no row, except notifications on a secure site:
+// a site may ask for them at any time, e.g. once the user subscribes to something, so they can be decided beforehand.
 void SiteSettingsPopover::set_permissions(Vector<WebView::SitePermissionRow> const& permissions)
 {
     // The rows go once the event loop is back: a change made from a row's menu arrives from a button in that row.
@@ -650,7 +651,8 @@ void SiteSettingsPopover::set_permissions(Vector<WebView::SitePermissionRow> con
     m_has_decided_permissions = false;
 
     for (auto const& permission : permissions) {
-        if (!permission.decision.has_value() && !permission.requested_by_page)
+        auto may_decide_beforehand = permission.name == Web::Permissions::PermissionName::Notifications && m_is_secure;
+        if (!permission.decision.has_value() && !permission.requested_by_page && !may_decide_beforehand)
             continue;
         m_has_decided_permissions |= permission.decision.has_value();
 
@@ -666,6 +668,13 @@ void SiteSettingsPopover::set_permissions(Vector<WebView::SitePermissionRow> con
         auto* button = create_value_button(*row);
         button->setObjectName(QStringLiteral("LadybirdSiteSettingsPermission-%1").arg(qstring_from_ak_string(Web::Permissions::to_string(permission.name))));
         button->setText(permission_decision_name(permission.decision));
+        // NB: While the permission is off for every site, a decision for this site would not change anything, so the row
+        //     says so instead of offering one. The decision made before is kept for when it is back on.
+        if (permission.blocked_for_all_sites) {
+            button->setText(QStringLiteral("Für alle Websites aus"));
+            button->setEnabled(false);
+            row->setToolTip(QStringLiteral("In den Einstellungen unter „Berechtigungen“ wieder einschalten"));
+        }
         QObject::connect(button, &QPushButton::clicked, this, [this, button, name = permission.name, decision = permission.decision, one_time_grant_is_live = permission.one_time_grant_is_live] {
             QMenu menu(this);
             Vector<QAction*> actions;
@@ -874,6 +883,14 @@ SiteSettingsPopover::SecurityState SiteSettingsPopover::security_state() const
         state.trusted = m_trust_switch->isChecked();
     }
     return state;
+}
+
+Vector<SiteSettingsPopover::PermissionRowState> SiteSettingsPopover::permission_rows_for_testing() const
+{
+    Vector<PermissionRowState> rows;
+    for (auto const& permission : m_permissions)
+        rows.append({ .name = permission.name, .value = permission.button->text(), .enabled = permission.button->isEnabled() });
+    return rows;
 }
 
 void SiteSettingsPopover::set_site_trusted_for_testing(bool trusted)

@@ -153,6 +153,8 @@ struct SitePermissionRow {
     Optional<PermissionDecision> decision;
     bool one_time_grant_is_live { false };
     bool requested_by_page { false };
+    // Whether the user turned the permission off for every site, which a decision for the site does not override.
+    bool blocked_for_all_sites { false };
 };
 
 class WEBVIEW_API ViewImplementation

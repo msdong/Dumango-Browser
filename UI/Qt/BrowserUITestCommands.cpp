@@ -254,8 +254,18 @@ Web::WebDriver::Response Application::run_browser_ui_test_command(String const& 
         }
         popover.close();
 
+        JsonArray permissions;
+        for (auto const& row : popover.permission_rows_for_testing()) {
+            JsonObject permission;
+            permission.set("name"sv, Web::Permissions::to_string(row.name));
+            permission.set("value"sv, ak_string_from_qstring(row.value));
+            permission.set("enabled"sv, row.enabled);
+            MUST(permissions.append(move(permission)));
+        }
+
         JsonObject result;
         result.set("notSecureWarning"sv, tab->shows_not_secure_warning());
+        result.set("permissions"sv, move(permissions));
         result.set("heading"sv, ak_string_from_qstring(security.heading));
         if (security.certificate_row.has_value())
             result.set("certificateRow"sv, ak_string_from_qstring(*security.certificate_row));

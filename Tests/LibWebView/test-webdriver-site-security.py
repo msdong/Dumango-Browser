@@ -169,6 +169,10 @@ def run_test(webdriver_binary):
             now = time.time()
             assert certificate_summary["notBefore"] <= now + 60 < certificate_summary["notAfter"], certificate_summary
 
+            # Notifications can be decided for a secure site before the page asks for them. The other permissions show
+            # only once the page asked, or the user decided.
+            assert state["permissions"] == [{"name": "notifications", "value": "Fragen", "enabled": True}], state
+
             # The certificate is no longer trusted for good, and then it is again.
             state = security(trust=False)
             assert not state["trusted"], state
@@ -188,6 +192,8 @@ def run_test(webdriver_binary):
             assert state["heading"] == "Verbindung ist nicht sicher", state
             assert "certificateRow" not in state and "certificate" not in state, state
             assert state["trustRow"] == "Als vertrauenswürdig markieren" and not state["trusted"], state
+            # A site without encryption cannot show notifications, so it has no row for them.
+            assert state["permissions"] == [], state
 
             state = security("insecure-trusted", trust=True)
             assert not state["notSecureWarning"], state

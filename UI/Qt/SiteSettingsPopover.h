@@ -65,6 +65,14 @@ public:
     SecurityState security_state() const;
     // Works the switch that trusts the site, as a click on it does.
     void set_site_trusted_for_testing(bool);
+    // The permission rows the popover shows, for tests: the permission, the value its button shows, and whether the
+    // button can be used.
+    struct PermissionRowState {
+        Web::Permissions::PermissionName name;
+        QString value;
+        bool enabled { false };
+    };
+    Vector<PermissionRowState> permission_rows_for_testing() const;
 
     Function<void(bool)> on_content_blocking_toggle;
     // Changes one of the site's permissions, to the decision given, or back to asking when there is none.

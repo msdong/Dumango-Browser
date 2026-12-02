@@ -5693,6 +5693,7 @@ Vector<SitePermissionRow> ViewImplementation::site_permission_rows() const
             .decision = decision,
             .one_time_grant_is_live = decision == PermissionDecision::AllowOnce,
             .requested_by_page = m_permissions_requested_by_page.contains_slow(name),
+            .blocked_for_all_sites = manager.global_default(name) == Web::Permissions::EffectiveState::Denied,
         });
     }
     return rows;

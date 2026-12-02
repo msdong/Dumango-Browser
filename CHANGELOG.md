@@ -5,6 +5,14 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Site settings: notifications can be decided for every secure site
+- The site settings popover showed the notifications permission only once the page had asked for it, so a site could
+  not be allowed or blocked beforehand. Every site with an encrypted connection now has the row (Erlauben, Fragen,
+  Blockieren); sites without encryption cannot show notifications and have none. Other permissions still show once
+  the page asked for them or the user decided.
+- While notifications are turned off for all sites in the settings, the row says "Für alle Websites aus" instead of
+  offering a choice that would change nothing; the site's decision is kept for when they are on again.
+
 ### Memory of background tabs: honest numbers, repeated release, shown in the tab preview
 - On Linux, the memory a renderer already freed stayed counted for it: the allocator and the garbage collector mark
   freed pages with `MADV_FREE`, and the kernel takes them back only once memory runs short. In a test, 673 of the
