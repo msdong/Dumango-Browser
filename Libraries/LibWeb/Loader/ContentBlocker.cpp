@@ -191,26 +191,62 @@ bool ContentBlocker::is_filtered(URL::URL const& url, URL::URL const& source_url
 
 bool ContentBlocker::is_filtered(URL::URL const& url, URL::URL const& source_url, ResourceType resource_type) const
 {
+    return check(url, source_url, resource_type, false).blocked;
+}
+
+ContentBlocker::Verdict ContentBlocker::check(URL::URL const& url, URL::URL const& source_url, Optional<Fetch::Infrastructure::Request::Destination> const& destination, Optional<Fetch::Infrastructure::Request::InitiatorType> const& initiator_type, Fetch::Infrastructure::Request::Mode mode) const
+{
+    // NB: A response in place of the real one passes no CORS check, so requests that need one are only blocked.
+    bool want_redirect = mode != Fetch::Infrastructure::Request::Mode::CORS;
+    return check(url, source_url_for_matching(source_url), resource_type_from_fetch_metadata(destination, initiator_type, mode), want_redirect);
+}
+
+ContentBlocker::Verdict ContentBlocker::check(URL::URL const& url, URL::URL const& source_url, ResourceType resource_type, bool want_redirect) const
+{
     if (!has_rules())
-        return false;
+        return {};
 
     if (url.scheme() == "data"sv)
-        return false;
+        return {};
 
     auto url_string = serialized_url_for_matching(url);
     auto normalized_source_url = source_url_for_matching(source_url);
     auto source_url_string = serialized_url_for_matching(normalized_source_url);
     auto request_type = resource_type_to_adblock_request_type(resource_type);
 
-    MutexLocker locker(m_mutex);
-    auto* engine = m_engine.load();
-    if (!engine)
-        return false;
-    return ContentBlocking::FFI::rust_content_blocker_matches(
-        engine,
-        url_string.bytes(),
-        source_url_string.bytes(),
-        request_type.bytes());
+    ContentBlocking::FFI::ContentBlockerString redirect_type {};
+    ContentBlocking::FFI::ContentBlockerString redirect_body {};
+    bool blocked = false;
+    {
+        MutexLocker locker(m_mutex);
+        auto* engine = m_engine.load();
+        if (!engine)
+            return {};
+        blocked = ContentBlocking::FFI::rust_content_blocker_check(
+            engine,
+            url_string.bytes(),
+            source_url_string.bytes(),
+            request_type.bytes(),
+            &redirect_type,
+            &redirect_body);
+    }
+    ScopeGuard free_strings = [&] {
+        ContentBlocking::FFI::rust_content_blocker_free_string(redirect_type.data, redirect_type.length);
+        ContentBlocking::FFI::rust_content_blocker_free_string(redirect_body.data, redirect_body.length);
+    };
+
+    Verdict verdict { .blocked = blocked, .redirect = {} };
+    if (!blocked || !want_redirect || redirect_type.length == 0)
+        return verdict;
+
+    auto body = ByteBuffer::copy(ReadonlyBytes { redirect_body.data, redirect_body.length });
+    if (body.is_error())
+        return verdict;
+    verdict.redirect = Redirect {
+        .mime_type = ByteString { StringView { redirect_type.data, redirect_type.length } },
+        .body = body.release_value(),
+    };
+    return verdict;
 }
 
 Utf16String ContentBlocker::cosmetic_style_sheet_for_url(URL::URL const& url) const

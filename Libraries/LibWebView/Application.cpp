@@ -1023,10 +1023,40 @@ void Application::rebuild_content_blocker_list_paths()
 {
     m_browser_options.content_blocker_list_paths = m_explicit_content_blocker_list_paths;
 
+    m_trusted_content_blocker_list_paths.clear();
+
     for (auto const& list : m_settings->content_blocker_lists()) {
         auto path = content_blocker_list_path(list.identifier);
-        if (list.enabled && FileSystem::is_regular_file(path))
-            m_browser_options.content_blocker_list_paths.append(move(path));
+        if (!list.enabled || !FileSystem::is_regular_file(path))
+            continue;
+        if (is_trusted_content_blocker_list(list))
+            m_trusted_content_blocker_list_paths.set(path);
+        m_browser_options.content_blocker_list_paths.append(move(path));
+    }
+}
+
+// Only the built-in lists of uBlock Origin, from its own site, are trusted, as they are in uBlock Origin itself.
+bool Application::is_trusted_content_blocker_list(ContentBlockerList const& list)
+{
+    if (!list.built_in || !list.identifier.starts_with_bytes("uBlock"sv) || !list.url.has_value())
+        return false;
+    auto const& url = *list.url;
+    return url.scheme() == "https"sv && url.serialized_host() == "ublockorigin.github.io"sv && url.path_segment_count() >= 1
+        && url.path_segment_at_index(0) == "uAssets"sv;
+}
+
+static constexpr auto trusted_content_blocker_rules_begin = "!#dumango-trusted-begin\n"sv;
+static constexpr auto trusted_content_blocker_rules_end = "!#dumango-trusted-end\n"sv;
+
+// Lines that would mark rules as trusted are made into plain comments, wherever a list has them from.
+static void neutralize_trusted_content_blocker_markers(Bytes bytes)
+{
+    static constexpr auto marker = "!#dumango"sv;
+    for (size_t offset = 0; offset + marker.length() <= bytes.size(); ++offset) {
+        if (offset != 0 && bytes[offset - 1] != '\n' && bytes[offset - 1] != '\r')
+            continue;
+        if (StringView { bytes.slice(offset, marker.length()) } == marker)
+            bytes[offset + 1] = '-';
     }
 }
 
@@ -1047,6 +1077,10 @@ ErrorOr<bool> Application::load_content_blocker_lists()
         auto file = TRY(Core::File::open(path, Core::File::OpenMode::Read));
         total_size += TRY(file->size());
         total_size += 1;
+        if (m_trusted_content_blocker_list_paths.contains(path)) {
+            total_size += trusted_content_blocker_rules_begin.length();
+            total_size += trusted_content_blocker_rules_end.length();
+        }
     }
     total_size += custom_filters.bytes().size();
     total_size += 1;
@@ -1058,14 +1092,26 @@ ErrorOr<bool> Application::load_content_blocker_lists()
     auto bytes = Bytes { blocker_list_buffer.data<u8>(), blocker_list_buffer.size() };
     size_t offset = 0;
 
+    auto append = [&](StringView text) {
+        text.bytes().copy_to(bytes.slice(offset));
+        offset += text.length();
+    };
     for (auto const& path : m_browser_options.content_blocker_list_paths) {
         auto file = TRY(Core::File::open(path, Core::File::OpenMode::Read));
         auto file_size = TRY(file->size());
-        TRY(file->read_until_filled(bytes.slice(offset, file_size)));
+        bool trusted = m_trusted_content_blocker_list_paths.contains(path);
+        if (trusted)
+            append(trusted_content_blocker_rules_begin);
+        auto contents = bytes.slice(offset, file_size);
+        TRY(file->read_until_filled(contents));
+        neutralize_trusted_content_blocker_markers(contents);
         offset += file_size;
         bytes[offset++] = '\n';
+        if (trusted)
+            append(trusted_content_blocker_rules_end);
     }
     custom_filters.bytes().copy_to(bytes.slice(offset));
+    neutralize_trusted_content_blocker_markers(bytes.slice(offset, custom_filters.bytes().size()));
     offset += custom_filters.bytes().size();
     bytes[offset++] = '\n';
     VERIFY(offset == bytes.size());

@@ -5,7 +5,8 @@
 # SPDX-License-Identifier: BSD-2-Clause
 
 # Scriptlets of `##+js(...)` rules run before the page's own scripts, without adding globals, and cosmetic rules that
-# CSS cannot express hide and remove what they match. A browser started by WebDriver loads its rules at once.
+# CSS cannot express hide and remove what they match. `$redirect` rules load a stand-in, and scriptlets that only trusted
+# lists may use do nothing from the user's own rules. A browser started by WebDriver loads its rules at once.
 
 import argparse
 import http.server
@@ -33,8 +34,13 @@ PAGE = b"""<!DOCTYPE html>
     }
     results.noGlobals = typeof setConstant === "undefined" && typeof dumangoSafe === "undefined"
         && typeof dumangoProcedural === "undefined";
+    window.trustedTarget = "original";
+    results.trusted = window.trustedTarget;
     window.results = results;
-</script></head>
+    fetch("/data.json").then(response => response.json()).then(data => { results.json = data; });
+</script>
+<script src="/ad.js" onload="results.adScript = window.adLoaded === true ? 'real' : 'stand-in'" onerror="results.adScript = 'blocked'"></script>
+</head>
 <body>
     <div class="box" id="ad">Anzeige: Jetzt kaufen</div>
     <div class="box" id="news">Nachrichten</div>
@@ -48,17 +54,25 @@ FILTERS = "\n".join(
         "127.0.0.1##+js(aopr, blockMe)",
         "127.0.0.1##div.box:has-text(Anzeige)",
         "127.0.0.1##.sponsor:remove()",
+        "||127.0.0.1^*/ad.js$script,redirect=noopjs",
+        "127.0.0.1##+js(json-prune-fetch-response, ads)",
+        "127.0.0.1##+js(trusted-set, trustedTarget, changed)",
     ]
 )
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
+        body, content_type = PAGE, "text/html; charset=utf-8"
+        if self.path == "/ad.js":
+            body, content_type = b"window.adLoaded = true;", "text/javascript"
+        elif self.path == "/data.json":
+            body, content_type = b'{"ads": [1, 2], "news": "ok"}', "application/json"
         self.send_response(200)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
-        self.send_header("Content-Length", str(len(PAGE)))
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(PAGE)
+        self.wfile.write(body)
 
     def log_message(self, *args):
         pass
@@ -101,11 +115,17 @@ def run_test(webdriver_binary):
             assert results["set"] is False, results
             assert results["aopr"] == "aborted", results
             assert results["noGlobals"] is True, results
+            assert results["trusted"] == "original", results
+
+            wait_for("return window.results.adScript !== undefined && window.results.json !== undefined;", "the stand-in and the data")
+            results = script("return window.results;")
+            assert results["adScript"] == "stand-in", results
+            assert results["json"] == {"news": "ok"}, results
 
             wait_for("return !document.getElementById('sponsor');", "the removed element")
             wait_for("return getComputedStyle(document.getElementById('ad')).display === 'none';", "the hidden element")
             assert script("return getComputedStyle(document.getElementById('news')).display !== 'none';")
-            print("PASS: scriptlets and procedural cosmetic rules apply to the page")
+            print("PASS: scriptlets, redirects and procedural cosmetic rules apply to the page")
         finally:
             if session is not None:
                 helpers["request"](port, "DELETE", f"/session/{session}")

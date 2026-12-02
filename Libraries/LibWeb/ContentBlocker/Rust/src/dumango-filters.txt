@@ -1,0 +1,4 @@
+! Rules that the browser adds to the lists it is given: they hide what the lists leave behind on sites they otherwise
+! handle well, such as the frames of ads that are blocked but leave an empty box with an "Anzeige" label.
+welt.de##.c-ad-teaser
+welt.de##.c-ad-slot

@@ -289,7 +289,7 @@ static StringView blocked_resource_kind(LoadRequest const& request)
     VERIFY_NOT_REACHED();
 }
 
-static bool should_block_request(LoadRequest const& request)
+static ContentBlocker::Verdict should_block_request(LoadRequest const& request)
 {
     auto const& url = request.url().value();
 
@@ -304,19 +304,20 @@ static bool should_block_request(LoadRequest const& request)
 
     if (is_port_blocked(url.port_or_default())) {
         log_failure(request, ByteString::formatted("Port #{} is blocked", url.port_or_default()));
-        return true;
+        return { .blocked = true, .redirect = {} };
     }
 
     if (auto page = request.page(); !page || page->content_blocking_enabled_for_url(request.top_level_creation_url())) {
         auto source_url = request.source_url().value_or(url);
-        if (ContentBlocker::the().is_filtered(url, source_url, request.destination(), request.initiator_type(), request.request_mode())) {
+        auto verdict = ContentBlocker::the().check(url, source_url, request.destination(), request.initiator_type(), request.request_mode());
+        if (verdict.blocked) {
             if (page)
                 page->client().page_did_block_resource(url, blocked_resource_kind(request));
-            return true;
+            return verdict;
         }
     }
 
-    return false;
+    return {};
 }
 
 template<typename FileHandler, typename ErrorHandler>
@@ -470,7 +471,18 @@ RefPtr<Fetch::Engine::NetworkTransportHandle> ResourceLoader::load(LoadRequest& 
     log_request_start(request);
     request.start_timer();
 
-    if (should_block_request(request)) {
+    if (auto verdict = should_block_request(request); verdict.blocked) {
+        // A `$redirect` rule puts a harmless stand-in where the page expects the resource, so that its scripts carry on.
+        if (verdict.redirect.has_value()) {
+            auto headers = HTTP::HeaderList::create({
+                { "Content-Type"sv, verdict.redirect->mime_type },
+                { "Content-Length"sv, ByteString::number(verdict.redirect->body.size()) },
+            });
+            on_headers_received->function()(nullptr, *headers, 200, {}, Requests::CacheState::NotCached);
+            on_data_received->function()(nullptr, Requests::ResponseData::from_bytes(verdict.redirect->body.bytes()));
+            on_complete->function()(true, {}, {}, {});
+            return nullptr;
+        }
         on_complete->function()(false, {}, "Request was blocked"sv, {});
         return nullptr;
     }

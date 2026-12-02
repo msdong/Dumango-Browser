@@ -679,6 +679,7 @@ private:
     void did_build_content_blocker_index(u64 generation, Core::AnonymousBuffer index);
     ByteString content_blocker_index_path() const;
     void rebuild_content_blocker_list_paths();
+    static bool is_trusted_content_blocker_list(ContentBlockerList const&);
     ByteString content_blocker_list_path(StringView identifier) const;
     ErrorOr<void> save_content_blocker_list(ByteString const& path, ReadonlyBytes);
     enum class ContentBlockerListUpdateTrigger {
@@ -903,6 +904,8 @@ private:
         u8 redirect_count { 0 };
     };
     Vector<ByteString> m_explicit_content_blocker_list_paths;
+    // The lists of uBlock Origin, whose rules may use the scriptlets that uBlock Origin allows only for its own lists.
+    HashTable<ByteString> m_trusted_content_blocker_list_paths;
     ByteString m_content_blocker_lists_directory;
     Vector<PendingContentBlockerListUpdate> m_pending_content_blocker_list_updates;
     Optional<PendingContentBlockerListUpdate> m_active_content_blocker_list_update;

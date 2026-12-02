@@ -133,10 +133,10 @@ fn selector_key_from_start(selector: &str) -> Option<SelectorKey> {
 }
 
 /// The selector lists of the generic hiding rules, which the index keeps so that a renderer need not parse every rule.
-fn generic_hiding_selectors(rules: &str) -> Vec<String> {
+fn generic_hiding_selectors<'a>(lines: impl Iterator<Item = &'a str>) -> Vec<String> {
     let mut selectors = Vec::new();
 
-    for line in rules.lines() {
+    for line in lines {
         let trimmed_line = line.trim();
         if trimmed_line.is_empty() || trimmed_line.starts_with('!') || trimmed_line.starts_with('[') {
             continue;
@@ -633,68 +633,148 @@ fn base64_encode(bytes: &[u8]) -> String {
     output
 }
 
-/// The resources in `scriptlets.js`, each of which starts with a line `//! name [aliases: ...] [deps: ...]`.
+/// The resources in `scriptlets.js`, each of which starts with a line `//! name [trusted] [aliases: ...] [deps: ...]`,
+/// and the resources that `$redirect` rules put in place of what they block.
 fn scriptlet_resources() -> Vec<adblock::resources::Resource> {
-    use adblock::resources::{MimeType, Resource, ResourceType};
+    use adblock::resources::{MimeType, PermissionMask, Resource, ResourceType};
+
+    struct Header {
+        name: String,
+        trusted: bool,
+        aliases: Vec<String>,
+        dependencies: Vec<String>,
+        content: String,
+    }
 
     let mut resources = Vec::new();
-    let mut current: Option<(String, Vec<String>, Vec<String>, String)> = None;
+    let mut current: Option<Header> = None;
 
-    let mut finish = |current: Option<(String, Vec<String>, Vec<String>, String)>| {
-        let Some((name, aliases, dependencies, content)) = current else {
+    let mut finish = |current: Option<Header>| {
+        let Some(header) = current else {
             return;
         };
         // NB: A scriptlet is called by the name of its function, so its content must start with the function.
-        let content: String = content
+        let content: String = header
+            .content
             .lines()
             .skip_while(|line| line.trim().is_empty() || line.trim_start().starts_with("//"))
             .collect::<Vec<_>>()
             .join("\n");
-        let mime = if name.ends_with(".fn") {
+        let mime = if header.name.ends_with(".fn") {
             MimeType::FnJavascript
         } else {
             MimeType::ApplicationJavascript
         };
         resources.push(Resource {
-            name,
-            aliases,
+            name: header.name,
+            aliases: header.aliases,
             kind: ResourceType::Mime(mime),
             content: base64_encode(content.as_bytes()),
-            dependencies,
-            permission: Default::default(),
+            dependencies: header.dependencies,
+            permission: if header.trusted {
+                TRUSTED_PERMISSION
+            } else {
+                PermissionMask::default()
+            },
         });
     };
 
     for line in SCRIPTLETS_SOURCE.lines() {
-        if let Some(header) = line.strip_prefix("//! ") {
+        if let Some(text) = line.strip_prefix("//! ") {
             finish(current.take());
-            let mut words = header.split_whitespace();
+            let mut words = text.split_whitespace();
             let Some(name) = words.next() else {
                 continue;
             };
-            let mut aliases = Vec::new();
-            let mut dependencies = Vec::new();
-            let mut target = None;
+            let mut header = Header {
+                name: name.to_string(),
+                trusted: false,
+                aliases: Vec::new(),
+                dependencies: Vec::new(),
+                content: String::new(),
+            };
+            let mut in_aliases = None;
             for word in words {
                 match word {
-                    "aliases:" => target = Some(&mut aliases),
-                    "deps:" => target = Some(&mut dependencies),
-                    _ => {
-                        if let Some(list) = target.as_mut() {
-                            list.push(word.to_string());
-                        }
-                    }
+                    "trusted" if in_aliases.is_none() => header.trusted = true,
+                    "aliases:" => in_aliases = Some(true),
+                    "deps:" => in_aliases = Some(false),
+                    _ => match in_aliases {
+                        Some(true) => header.aliases.push(word.to_string()),
+                        Some(false) => header.dependencies.push(word.to_string()),
+                        None => {}
+                    },
                 }
             }
-            current = Some((name.to_string(), aliases, dependencies, String::new()));
+            current = Some(header);
             continue;
         }
-        if let Some((_, _, _, content)) = current.as_mut() {
+        if let Some(header) = current.as_mut() {
+            header.content.push_str(line);
+            header.content.push('\n');
+        }
+    }
+    finish(current.take());
+    resources.extend(redirect_resources());
+    resources
+}
+
+const REDIRECTS_SOURCE: &str = include_str!("redirects.js");
+
+/// The resources that `$redirect` rules load in place of what they block.
+fn redirect_resources() -> Vec<adblock::resources::Resource> {
+    use adblock::resources::{MimeType, PermissionMask, Resource, ResourceType};
+
+    let resource = |name: &str, aliases: &[&str], content: &[u8]| Resource {
+        name: name.to_string(),
+        aliases: aliases.iter().map(|alias| alias.to_string()).collect(),
+        kind: ResourceType::Mime(MimeType::from_extension(name)),
+        content: base64_encode(content),
+        dependencies: Vec::new(),
+        permission: PermissionMask::default(),
+    };
+
+    let mut resources = vec![
+        resource("1x1.gif", &["1x1-transparent.gif", "abp-resource:1x1-transparent-gif"], include_bytes!("redirects/1x1.gif")),
+        resource("2x2.png", &["2x2-transparent.png", "abp-resource:2x2-transparent-png"], include_bytes!("redirects/2x2.png")),
+        resource("3x2.png", &["3x2-transparent.png", "abp-resource:3x2-transparent-png"], include_bytes!("redirects/3x2.png")),
+        resource("32x32.png", &["32x32-transparent.png", "abp-resource:32x32-transparent-png"], include_bytes!("redirects/32x32.png")),
+        resource("noop-0.1s.mp3", &["noopmp3-0.1s", "abp-resource:blank-mp3"], include_bytes!("redirects/noop-0.1s.mp3")),
+        resource("noop-0.5s.mp3", &[], include_bytes!("redirects/noop-0.5s.mp3")),
+        resource("noop-1s.mp4", &["noopmp4-1s", "abp-resource:blank-mp4"], include_bytes!("redirects/noop-1s.mp4")),
+    ];
+
+    let mut current: Option<(String, Vec<String>, String)> = None;
+    let finish = |current: Option<(String, Vec<String>, String)>, resources: &mut Vec<Resource>| {
+        let Some((name, aliases, content)) = current else {
+            return;
+        };
+        let content: String = content
+            .lines()
+            .skip_while(|line| line.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let content = content.trim();
+        let aliases: Vec<&str> = aliases.iter().map(String::as_str).collect();
+        resources.push(resource(&name, &aliases, content.as_bytes()));
+    };
+    for line in REDIRECTS_SOURCE.lines() {
+        if let Some(text) = line.strip_prefix("//! ") {
+            finish(current.take(), &mut resources);
+            let mut words = text.split_whitespace();
+            let Some(name) = words.next() else {
+                continue;
+            };
+            let aliases = words.filter(|word| *word != "aliases:").map(str::to_string).collect();
+            current = Some((name.to_string(), aliases, String::new()));
+            continue;
+        }
+        if let Some((_, _, content)) = current.as_mut() {
             content.push_str(line);
             content.push('\n');
         }
     }
-    finish(current.take());
+    finish(current.take(), &mut resources);
     resources
 }
 
@@ -797,9 +877,77 @@ fn preprocess_rules(rules: &str) -> std::borrow::Cow<'_, str> {
     std::borrow::Cow::Owned(output)
 }
 
-fn engine_for_rules(rules: &str) -> adblock::engine::Engine {
+// The browser puts the lists it trusts as much as itself, those of uBlock Origin, between these lines, and turns lines
+// like them in every other list into comments. Only rules between them may inject the scriptlets marked `trusted`,
+// which can write any value, as uBlock Origin allows only for its own lists.
+const TRUSTED_BEGIN: &str = "!#dumango-trusted-begin";
+const TRUSTED_END: &str = "!#dumango-trusted-end";
+const TRUSTED_PERMISSION: adblock::resources::PermissionMask = adblock::resources::PermissionMask::from_bits(0b0000_0001);
+
+/// The rules that the browser adds to any lists it is given.
+const BROWSER_RULES: &str = include_str!("dumango-filters.txt");
+
+/// The rules of all lists, apart by whether their lists are trusted, each without what `!#if` blocks leave out.
+struct PreparedRules {
+    untrusted: String,
+    trusted: String,
+}
+
+impl PreparedRules {
+    fn new(rules: &str) -> Self {
+        let mut untrusted = String::new();
+        let mut trusted = String::new();
+        let mut in_trusted = false;
+        let mut segment_start = 0;
+        let mut flush = |segment: &str, is_trusted: bool| {
+            let target = if is_trusted { &mut trusted } else { &mut untrusted };
+            target.push_str(&preprocess_rules(segment));
+            if !target.is_empty() && !target.ends_with('\n') {
+                target.push('\n');
+            }
+        };
+        // NB: Each list is preprocessed on its own, so that a `!#if` that one leaves open cannot hide the next.
+        let mut offset = 0;
+        for line in rules.split_inclusive('\n') {
+            // NB: Only whole lines count, as the browser turns only lines that start with a marker into comments.
+            let trimmed = line.trim_end_matches(['\n', '\r']);
+            let marker = if trimmed == TRUSTED_BEGIN {
+                Some(true)
+            } else if trimmed == TRUSTED_END {
+                Some(false)
+            } else {
+                None
+            };
+            if let Some(begins) = marker {
+                flush(&rules[segment_start..offset], in_trusted);
+                in_trusted = begins;
+                segment_start = offset + line.len();
+            }
+            offset += line.len();
+        }
+        flush(&rules[segment_start..], in_trusted);
+        Self { untrusted, trusted }
+    }
+
+    fn lines(&self) -> impl Iterator<Item = &str> {
+        self.untrusted.lines().chain(self.trusted.lines())
+    }
+}
+
+fn engine_for_rules(rules: &PreparedRules) -> adblock::engine::Engine {
     let mut filter_set = adblock::lists::FilterSet::new(false);
-    filter_set.add_filter_list(rules.to_string(), adblock::lists::ParseOptions::default());
+    filter_set.add_filter_list(rules.untrusted.clone(), adblock::lists::ParseOptions::default());
+    // NB: These count as rules only beside those of the lists, which decide whether a page needs cosmetic rules at all.
+    filter_set.add_filter_list(BROWSER_RULES.to_string(), adblock::lists::ParseOptions::default());
+    if !rules.trusted.is_empty() {
+        filter_set.add_filter_list(
+            rules.trusted.clone(),
+            adblock::lists::ParseOptions {
+                permissions: TRUSTED_PERMISSION,
+                ..Default::default()
+            },
+        );
+    }
     let mut engine = adblock::engine::Engine::new_with_filter_set(filter_set);
     engine.use_resources(scriptlet_resources());
     engine
@@ -875,12 +1023,11 @@ pub extern "C" fn rust_content_blocker_create(rules: ak::Span<'_, u8>) -> *mut C
         let Some(rules) = as_str(rules) else {
             return std::ptr::null_mut();
         };
-        let rules = preprocess_rules(rules);
-        let rules = rules.as_ref();
+        let rules = PreparedRules::new(rules);
 
-        let selectors = generic_hiding_selectors(rules);
+        let selectors = generic_hiding_selectors(rules.lines());
         let engine = ContentBlockerEngine {
-            engine: engine_for_rules(rules),
+            engine: engine_for_rules(&rules),
             generic_selector_list_rules: GenericSelectorListRules::from_selectors(selectors.iter().map(String::as_str)),
         };
         Box::into_raw(Box::new(engine))
@@ -907,15 +1054,14 @@ pub extern "C" fn rust_content_blocker_build_index(rules: ak::Span<'_, u8>) -> C
         let Some(rules) = as_str(rules) else {
             return string_to_ffi(String::new());
         };
-        let rules = preprocess_rules(rules);
-        let rules = rules.as_ref();
+        let rules = PreparedRules::new(rules);
 
         let has_cosmetic_rules = rules.lines().any(line_looks_like_supported_cosmetic_rule);
-        let selectors: Vec<String> = generic_hiding_selectors(rules)
+        let selectors: Vec<String> = generic_hiding_selectors(rules.lines())
             .into_iter()
             .filter(|selector| is_selector_list(selector))
             .collect();
-        let engine = engine_for_rules(rules).serialize();
+        let engine = engine_for_rules(&rules).serialize();
 
         let mut index = Vec::with_capacity(
             INDEX_MAGIC.len() + 1 + 4 + engine.len() + selectors.iter().map(|s| s.len() + 4).sum::<usize>(),
@@ -1012,33 +1158,81 @@ pub unsafe extern "C" fn rust_content_blocker_free(engine: *mut ContentBlockerEn
     });
 }
 
+fn base64_decode(text: &str) -> Option<Vec<u8>> {
+    let value = |byte: u8| -> Option<u32> {
+        Some(match byte {
+            b'A'..=b'Z' => byte - b'A',
+            b'a'..=b'z' => byte - b'a' + 26,
+            b'0'..=b'9' => byte - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return None,
+        } as u32)
+    };
+    let bytes = text.trim_end_matches('=').as_bytes();
+    let mut output = Vec::with_capacity(bytes.len() * 3 / 4);
+    for chunk in bytes.chunks(4) {
+        if chunk.len() == 1 {
+            return None;
+        }
+        let mut triple = 0u32;
+        for (index, byte) in chunk.iter().enumerate() {
+            triple |= value(*byte)? << (18 - 6 * index);
+        }
+        output.push((triple >> 16) as u8);
+        if chunk.len() > 2 {
+            output.push((triple >> 8) as u8);
+        }
+        if chunk.len() > 3 {
+            output.push(triple as u8);
+        }
+    }
+    Some(output)
+}
+
+/// Whether to block a request. Where a `$redirect` rule names what to load instead, its type and body are returned too,
+/// which C++ frees with `rust_content_blocker_free_string`.
 #[unsafe(no_mangle)]
-pub extern "C" fn rust_content_blocker_matches(
+pub extern "C" fn rust_content_blocker_check(
     engine: Option<&ContentBlockerEngine>,
     url: ak::Span<'_, u8>,
     source_url: ak::Span<'_, u8>,
     request_type: ak::Span<'_, u8>,
+    redirect_type: &mut ContentBlockerString,
+    redirect_body: &mut ContentBlockerString,
 ) -> bool {
     abort_on_panic(|| {
+        *redirect_type = string_to_ffi(String::new());
+        *redirect_body = string_to_ffi(String::new());
         let Some(engine) = engine else {
             return false;
         };
-        let Some(url) = as_str(url) else {
+        let (Some(url), Some(source_url), Some(request_type)) = (as_str(url), as_str(source_url), as_str(request_type))
+        else {
             return false;
         };
-        let Some(source_url) = as_str(source_url) else {
-            return false;
-        };
-        let Some(request_type) = as_str(request_type) else {
-            return false;
-        };
-
-        // The content blocker interface does not currently provide the request method.
         let Ok(request) = adblock::request::Request::new(url, source_url, request_type, "") else {
             return false;
         };
 
-        engine.engine.check_network_request(&request).should_block()
+        let result = engine.engine.check_network_request(&request);
+        if !result.should_block() {
+            return false;
+        }
+        // NB: The engine gives the resource as `data:<type>;base64,<body>`.
+        if let Some(redirect) = result.redirect.as_deref()
+            && let Some(rest) = redirect.strip_prefix("data:")
+            && let Some((mime, body)) = rest.split_once(";base64,")
+            && let Some(body) = base64_decode(body)
+        {
+            *redirect_type = string_to_ffi(mime.to_string());
+            let body = Box::leak(body.into_boxed_slice());
+            *redirect_body = ContentBlockerString {
+                data: if body.is_empty() { std::ptr::null_mut() } else { body.as_mut_ptr() },
+                length: body.len(),
+            };
+        }
+        true
     })
 }
 
@@ -1123,4 +1317,75 @@ pub unsafe extern "C" fn rust_content_blocker_free_string(data: *mut u8, length:
             drop(unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(data, length)) });
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn engine(rules: &str) -> ContentBlockerEngine {
+        let rules = PreparedRules::new(rules);
+        ContentBlockerEngine {
+            engine: engine_for_rules(&rules),
+            generic_selector_list_rules: GenericSelectorListRules::default(),
+        }
+    }
+
+    #[test]
+    fn trusted_scriptlets_only_run_from_trusted_lists() {
+        let rule = "example.com##+js(trusted-set-constant, foo, bar)\n";
+        let untrusted = engine(rule);
+        assert!(!page_script_for_url(&untrusted, "https://example.com/").contains("trustedSetConstant"));
+
+        let trusted = engine(&format!("{TRUSTED_BEGIN}\n{rule}{TRUSTED_END}\n"));
+        assert!(page_script_for_url(&trusted, "https://example.com/").contains("trustedSetConstant"));
+
+        // A marker that is not a whole line does not count.
+        let indented = engine(&format!(" {TRUSTED_BEGIN}\n{rule}"));
+        assert!(!page_script_for_url(&indented, "https://example.com/").contains("trustedSetConstant"));
+    }
+
+    #[test]
+    fn untrusted_scriptlets_run_from_any_list() {
+        let plain = engine("example.com##+js(set, foo, false)\n");
+        assert!(page_script_for_url(&plain, "https://example.com/").contains("setConstant"));
+    }
+
+    #[test]
+    fn if_blocks_do_not_reach_past_a_list() {
+        let rules = format!("!#if false\n{TRUSTED_BEGIN}\nexample.com##+js(trusted-set, a, b)\n{TRUSTED_END}\n");
+        let engine = engine(&rules);
+        assert!(page_script_for_url(&engine, "https://example.com/").contains("trustedSetConstant"));
+    }
+
+    #[test]
+    fn redirects_load_a_resource() {
+        let engine = engine("||ads.example^$script,redirect=noopjs\n||img.example^$image,redirect=1x1.gif\n");
+        let request = adblock::request::Request::new("https://ads.example/a.js", "https://site.example/", "script", "").unwrap();
+        let result = engine.engine.check_network_request(&request);
+        assert!(result.should_block());
+        let redirect = result.redirect.unwrap();
+        assert!(redirect.starts_with("data:application/javascript;base64,"));
+        let body = base64_decode(redirect.split_once(";base64,").unwrap().1).unwrap();
+        assert_eq!(body, b"(function() {})();");
+
+        let request = adblock::request::Request::new("https://img.example/p.gif", "https://site.example/", "image", "").unwrap();
+        let result = engine.engine.check_network_request(&request);
+        let body = base64_decode(result.redirect.unwrap().split_once(";base64,").unwrap().1).unwrap();
+        assert!(body.starts_with(b"GIF89a"));
+    }
+
+    #[test]
+    fn browser_rules_are_always_there() {
+        let engine = engine("! nothing\n");
+        let resources = engine.engine.url_cosmetic_resources("https://www.welt.de/");
+        assert!(resources.hide_selectors.contains(".c-ad-teaser"));
+    }
+
+    #[test]
+    fn base64_round_trip() {
+        for text in [&b""[..], b"a", b"ab", b"abc", b"abcd", b"\x00\xff\x10"] {
+            assert_eq!(base64_decode(&base64_encode(text)).unwrap(), text);
+        }
+    }
 }

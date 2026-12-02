@@ -5,6 +5,28 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Content blocker: redirects, trusted scriptlets of uBlock Origin, empty ad boxes on welt.de
+- `$redirect` and `$redirect-rule` rules now load a harmless stand-in instead of only blocking: an empty script
+  (`noopjs`), empty text, HTML, CSS and JSON, transparent images (`1x1.gif`, `2x2.png`, `3x2.png`, `32x32.png`), short
+  silent audio and video, empty VAST/VMAP answers, and stand-ins for Google Publisher Tag, Google Tag Manager, Google
+  Analytics, AdSense, Amazon apstag, Outbrain, comScore, Chartbeat, FingerprintJS and Optimizely. Pages whose scripts
+  wait for a blocked ad or tracking script keep working, and their checks for blocked scripts no longer fire. Requests
+  that need a CORS check are only blocked, as before. The stand-ins are written for Dumango Browser.
+- The lists of uBlock Origin, and only these (built in and loaded from its own site), may now use the scriptlets that
+  uBlock Origin allows only for its own lists: `trusted-set-constant`, `trusted-prevent-fetch`, `trusted-prevent-xhr`,
+  `trusted-set-cookie`, `trusted-set-local-storage-item`, `trusted-set-attr`, `trusted-replace-node-text`,
+  `trusted-replace-fetch-response`, `trusted-replace-xhr-response`, `trusted-replace-argument` and
+  `trusted-prevent-dom-bypass`. On welt.de this answers the video player's ad request with an empty VAST answer. Rules
+  from other lists, subscriptions and the own filters cannot use them: the browser marks the trusted lists when it
+  loads them and turns any such mark inside a list into a comment. Even trusted rules never set event handlers or
+  `javascript:` addresses.
+- New scriptlets for all lists: `json-prune-fetch-response`, `json-prune-xhr-response`, `no-requestAnimationFrame-if`,
+  `bab-defuser` (BlockAdBlock) and `popads-dummy`.
+- welt.de: the empty ad boxes with the label "Anzeige" that stayed behind blocked ads are hidden. The browser adds such
+  rules for sites that the lists otherwise handle well.
+- `!#if` blocks of one list no longer reach into the next one.
+- New tests: Rust unit tests of the content blocker (trusted lists, redirects, `!#if`), and the WebDriver test of
+  scriptlets also checks a redirect, `json-prune-fetch-response` and that the own filters cannot use trusted scriptlets.
 ## 2026.48.146 – 2026-12-02
 
 ### Security keys: sign-in with a PIN-only key on sites that require user verification

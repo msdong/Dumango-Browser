@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include <AK/ByteBuffer.h>
+#include <AK/ByteString.h>
 #include <AK/Error.h>
 #include <AK/Noncopyable.h>
 #include <AK/String.h>
@@ -46,6 +48,17 @@ public:
     bool has_rules() const { return m_engine.load(AK::MemoryOrder::memory_order_relaxed) != nullptr; }
     bool has_cosmetic_rules() const { return m_has_cosmetic_rules.load(AK::MemoryOrder::memory_order_relaxed); }
 
+    // What a `$redirect` rule loads in place of a request it blocks.
+    struct Redirect {
+        ByteString mime_type;
+        ByteBuffer body;
+    };
+    struct Verdict {
+        bool blocked { false };
+        Optional<Redirect> redirect;
+    };
+    Verdict check(URL::URL const&, URL::URL const& source_url, Optional<Fetch::Infrastructure::Request::Destination> const&, Optional<Fetch::Infrastructure::Request::InitiatorType> const&, Fetch::Infrastructure::Request::Mode) const;
+
     bool is_filtered(URL::URL const&) const;
     bool is_filtered(URL::URL const&, URL::URL const& source_url, ResourceType) const;
     bool is_filtered(URL::URL const&, URL::URL const& source_url, Optional<Fetch::Infrastructure::Request::Destination> const&, Optional<Fetch::Infrastructure::Request::InitiatorType> const&, Fetch::Infrastructure::Request::Mode) const;
@@ -63,6 +76,8 @@ public:
     static URL::URL source_url_for_matching(URL::URL const&);
 
 private:
+    Verdict check(URL::URL const&, URL::URL const& source_url, ResourceType, bool want_redirect) const;
+
     ContentBlocker();
     ~ContentBlocker();
 
