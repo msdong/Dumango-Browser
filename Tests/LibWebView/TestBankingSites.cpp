@@ -6,9 +6,13 @@
 
 #include <AK/LexicalPath.h>
 #include <LibCore/File.h>
+#include <LibCore/StandardPaths.h>
+#include <LibCore/System.h>
+#include <LibFileSystem/FileSystem.h>
 #include <LibTest/TestCase.h>
 #include <LibURL/Parser.h>
 #include <LibWebView/BankingSites.h>
+#include <LibWebView/Settings.h>
 
 static bool belongs(StringView url, ReadonlySpan<String> sites)
 {
@@ -88,5 +92,79 @@ TEST_CASE(the_shipped_list_recognizes_well_known_banks_and_payment_services)
              "https://www.vrbank.example.com/"sv }) {
         if (detected(url))
             FAIL(ByteString::formatted("{} is taken for a bank", url));
+    }
+}
+
+// A search engine's results are never taken for a bank, whatever the search was for, even when an earlier version saved
+// the engine's domain among the user's banks. A bank's own site on the same domain, such as Google Pay, still counts.
+TEST_CASE(search_engines_are_never_taken_for_a_bank)
+{
+    auto path = LexicalPath::join(LexicalPath(__FILE__).dirname(), "../../Base/res/ladybird/BankingSites.json"sv).string();
+    auto file = MUST(Core::File::open(path, Core::File::OpenMode::Read));
+    auto json = JsonValue::from_string(MUST(file->read_until_eof())).release_value();
+    auto sites = WebView::parse_banking_sites(json);
+    auto patterns = WebView::parse_banking_site_patterns(json);
+    // NB: The domains as the banking window of earlier versions saved them.
+    for (auto site : { "startpage.com"sv, "google.com"sv, "duckduckgo.com"sv, "https://www.startpage.com"sv })
+        sites.append(MUST(String::from_utf8(site)));
+
+    auto detected = [&](StringView url) {
+        auto parsed = URL::Parser::basic_parse(url).release_value();
+        return WebView::url_belongs_to_banking_sites(parsed, sites) || WebView::url_matches_banking_site_patterns(parsed, patterns);
+    };
+    for (auto url : { "https://www.startpage.com/sp/search?query=sparkasse+kraichgau+online+banking"sv,
+             "https://startpage.com/search?q=paypal.com"sv, "https://www.startpage.com/do/dsearch?query=sparkasse-hannover.de"sv,
+             "https://www.google.com/search?q=sparkasse-koelnbonn.de+login"sv, "https://duckduckgo.com/?q=volksbank-mittelhessen.de"sv,
+             "https://www.bing.com/search?q=amazon+pay"sv, "https://search.brave.com/search?q=n26+banking"sv,
+             "https://ecosia.org/search?q=deutsche+bank"sv, "https://www.ecosia.org/search?q=ing.de"sv,
+             "https://search.yahoo.com/search?p=commerzbank"sv, "https://www.mojeek.com/search?q=dkb"sv,
+             "https://kagi.com/search?q=comdirect"sv, "https://yandex.com/search/?text=paypal"sv }) {
+        if (detected(url))
+            FAIL(ByteString::formatted("{} is taken for a bank", url));
+    }
+    for (auto url : { "https://pay.google.com/"sv, "https://www.sparkasse-kraichgau.de/"sv, "https://www.paypal.com/"sv }) {
+        if (!detected(url))
+            FAIL(ByteString::formatted("{} is not recognized", url));
+    }
+
+    EXPECT(WebView::is_search_engine_site_entry("startpage.com"sv));
+    EXPECT(WebView::is_search_engine_site_entry("https://www.startpage.com"sv));
+    EXPECT(WebView::is_search_engine_site_entry("duckduckgo.com"sv));
+    EXPECT(!WebView::is_search_engine_site_entry("sparkasse-kraichgau.de"sv));
+    EXPECT(!WebView::is_search_engine_site_entry("https://pay.google.com"sv));
+}
+
+// The banking window of earlier versions saved a search engine among the user's banks once the user searched from its
+// address bar. A normal window then marked every search there as a bank's page; now neither window does, and the entry
+// goes while the user's real banks stay.
+TEST_CASE(a_search_engine_saved_among_the_users_banks_is_no_bank)
+{
+    auto temp = Core::StandardPaths::tempfile_directory();
+    auto pid = Core::System::getpid();
+    auto banking_path = LexicalPath::join(temp, ByteString::formatted("test-banking-search-banking-{}.json", pid)).string();
+    auto normal_path = LexicalPath::join(temp, ByteString::formatted("test-banking-search-normal-{}.json", pid)).string();
+    {
+        auto file = MUST(Core::File::open(banking_path, Core::File::OpenMode::Write));
+        MUST(file->write_until_depleted(R"({"bankingSites": ["sparkasse-kraichgau.de", "startpage.com", "https://www.google.com"]})"sv.bytes()));
+    }
+
+    auto normal = WebView::Settings::create(normal_path);
+    auto url = [](StringView string) { return URL::Parser::basic_parse(string).release_value(); };
+    EXPECT(!WebView::suggests_banking_window_for(url("https://www.startpage.com/sp/search?query=sparkasse+online+banking"sv), normal, banking_path));
+    EXPECT(!WebView::suggests_banking_window_for(url("https://www.google.com/search?q=sparkasse-kraichgau.de"sv), normal, banking_path));
+    EXPECT(WebView::suggests_banking_window_for(url("https://www.sparkasse-kraichgau.de/"sv), normal, banking_path));
+
+    auto banking = WebView::Settings::create(banking_path);
+    EXPECT_EQ(banking.banking_sites().size(), 1u);
+    EXPECT_EQ(banking.banking_sites()[0], "sparkasse-kraichgau.de"sv);
+    EXPECT(!banking.is_banking_url(url("https://www.startpage.com/sp/search?query=bank"sv)));
+    EXPECT(banking.is_banking_url(url("https://www.sparkasse-kraichgau.de/"sv)));
+    banking.add_banking_site("https://www.startpage.com"_string);
+    banking.add_banking_site("duckduckgo.com"_string);
+    EXPECT_EQ(banking.banking_sites().size(), 1u);
+
+    for (auto const& path : { banking_path, normal_path }) {
+        if (FileSystem::exists(path))
+            MUST(FileSystem::remove(path, FileSystem::RecursionMode::Disallowed));
     }
 }

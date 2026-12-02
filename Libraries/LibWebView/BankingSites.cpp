@@ -10,13 +10,44 @@
 #include <LibCore/System.h>
 #include <LibURL/Parser.h>
 #include <LibWebView/BankingSites.h>
+#include <LibWebView/SearchEngine.h>
 #include <LibWebView/Settings.h>
 
 namespace WebView {
 
+static StringView without_www(StringView host)
+{
+    return host.starts_with("www."sv, CaseSensitivity::CaseInsensitive) ? host.substring_view(4) : host;
+}
+
+bool is_search_engine_page(URL::URL const& url, ReadonlySpan<SearchEngine> more_engines)
+{
+    if (!url.scheme().is_one_of("http"sv, "https"sv) || !url.host().has_value())
+        return false;
+    auto host = url.serialized_host();
+    auto is_engine = [&](SearchEngine const& engine) {
+        auto engine_url = URL::Parser::basic_parse(engine.query_url);
+        if (!engine_url.has_value() || !engine_url->host().has_value())
+            return false;
+        return without_www(engine_url->serialized_host()).equals_ignoring_ascii_case(without_www(host));
+    };
+    return any_of(builtin_search_engines(), is_engine) || any_of(more_engines, is_engine);
+}
+
+bool is_search_engine_site_entry(StringView site)
+{
+    auto url = site.starts_with("https://"sv) || site.starts_with("http://"sv)
+        ? URL::Parser::basic_parse(site)
+        : URL::Parser::basic_parse(ByteString::formatted("https://{}/", site));
+    return url.has_value() && is_search_engine_page(*url);
+}
+
 bool url_belongs_to_banking_sites(URL::URL const& url, ReadonlySpan<String> sites)
 {
     if (!url.scheme().is_one_of("http"sv, "https"sv) || !url.host().has_value())
+        return false;
+    // NB: A search engine's pages are never a bank's, whatever the search was for or which list names their domain.
+    if (is_search_engine_page(url))
         return false;
     auto host = url.serialized_host();
     auto domain = url.host()->registrable_domain();
@@ -63,6 +94,8 @@ Vector<String> parse_banking_site_patterns(JsonValue const& json)
 bool url_matches_banking_site_patterns(URL::URL const& url, ReadonlySpan<String> patterns)
 {
     if (!url.scheme().is_one_of("http"sv, "https"sv) || !url.host().has_value())
+        return false;
+    if (is_search_engine_page(url))
         return false;
     auto domain = url.host()->registrable_domain();
     if (!domain.has_value())
@@ -122,7 +155,9 @@ static Vector<String> const& banking_profile_sites(ByteString const& path)
         return sites;
     if (auto list = json.value().as_object().get_array("bankingSites"sv); list.has_value()) {
         list->for_each([&](JsonValue const& site) {
-            if (site.is_string())
+            // NB: Earlier versions saved every site the user opened from the banking window's address bar, a search
+            //     engine too, which is no bank.
+            if (site.is_string() && !is_search_engine_site_entry(site.as_string()))
                 sites.append(site.as_string());
         });
     }
@@ -136,6 +171,8 @@ bool suggests_banking_window_for(URL::URL const& url, Settings const& settings, 
     if (!url.scheme().is_one_of("http"sv, "https"sv) || !url.host().has_value())
         return false;
     if (auto domain = url.host()->registrable_domain(); domain.has_value() && settings.banking_window_hint_dismissed().contains_slow(*domain))
+        return false;
+    if (is_search_engine_page(url, settings.custom_search_engines()))
         return false;
     return is_known_banking_site(url, banking_settings_path) || url_matches_banking_site_patterns(url, known_banking_site_patterns());
 }

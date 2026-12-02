@@ -18,6 +18,19 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   former larger limit, instead of waiting for the next response to be stored.
 - Same code on Linux and Windows; the free space is read through the platform's own call on each.
 
+### Bank detection: search engines are never taken for a bank
+- After a search with Startpage, the address field turned red and a bar called the results page a bank's site. The
+  banking window of versions 2026.48.15 to 2026.48.23 saved every site opened from its address bar among the user's
+  banks, a search engine too, and since normal windows also know the banks saved there, every search with that engine
+  looked like a bank's page. The query of a search played no part; the detection only ever looks at the host.
+- The pages of a search engine (Bing, Brave, DuckDuckGo, Ecosia, Google, Kagi, Mojeek, Startpage, Yahoo, Yandex and the
+  user's own engines, with or without "www.") are now never a bank's, in normal windows and in the banking window,
+  whatever list names their domain. Such old entries leave the list of saved banks when the settings load, the
+  banking window no longer offers "Als Bank speichern" on a search engine, and the real banks stay: Google Pay,
+  Amazon Pay, PayPal, savings banks and the user's own banks are recognized as before.
+- Works the same on Linux and Windows (the banking window itself still waits for the checked renderer sandbox on
+  Windows). New regression tests search for banks with every built-in engine.
+
 ## 2026.48.148 – 2026-12-02
 
 ### Site settings: notifications can be decided for every secure site

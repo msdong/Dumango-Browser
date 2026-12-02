@@ -1731,7 +1731,8 @@ void Tab::update_banking_site_bar(URL::URL const& url)
 
     auto origin = url.origin().serialize();
     Vector<NotificationBar::Button> buttons;
-    if (url.scheme() == "https"sv) {
+    // NB: A search engine is never a bank, even when the search was for one.
+    if (url.scheme() == "https"sv && !WebView::is_search_engine_page(url, Application::settings().custom_search_engines())) {
         buttons.append({ QStringLiteral("Als Bank speichern"), [this, origin] {
                             Application::settings().add_banking_site(origin);
                             update_banking_site_bar(view().url());

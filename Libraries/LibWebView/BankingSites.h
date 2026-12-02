@@ -18,6 +18,13 @@
 namespace WebView {
 
 class Settings;
+struct SearchEngine;
+
+// Whether the URL is a page of a search engine, built in or one of the given ones: its host is the engine's, with or
+// without "www.". Such a page is never taken for a bank, even when the search was for one.
+WEBVIEW_API bool is_search_engine_page(URL::URL const&, ReadonlySpan<SearchEngine> more_engines = {});
+// Whether a saved banking site, a registrable domain or an origin, names a search engine.
+WEBVIEW_API bool is_search_engine_site_entry(StringView site);
 
 // Whether the URL, HTTP or HTTPS, belongs to one of the sites: an entry that is an origin matches its host exactly, and
 // any other entry is a registrable domain the URL's own registrable domain must equal, so that a look-alike such as

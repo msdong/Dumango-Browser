@@ -22,6 +22,7 @@
 #include <LibWebCommon/Loader/UserAgent.h>
 #include <LibUnicode/TimeZone.h>
 #include <LibWebView/Application.h>
+#include <LibWebView/BankingSites.h>
 #include <LibWebView/Settings.h>
 #include <LibWebView/Utilities.h>
 
@@ -741,7 +742,9 @@ void Settings::load_from_json(JsonValue const& json_value)
 
     if (auto sites = json.get_array(BANKING_SITES_KEY); sites.has_value()) {
         sites->for_each([&](JsonValue const& site) {
-            if (site.is_string() && !m_banking_sites.contains_slow(site.as_string()))
+            // NB: Earlier versions saved every site the user opened from the banking window's address bar, a search
+            //     engine too, which is no bank. Such an entry goes.
+            if (site.is_string() && !m_banking_sites.contains_slow(site.as_string()) && !is_search_engine_site_entry(site.as_string()))
                 m_banking_sites.append(site.as_string());
         });
     }
@@ -1441,7 +1444,7 @@ void Settings::add_blocked_requests(u64 count)
 
 bool Settings::is_banking_url(URL::URL const& url) const
 {
-    if (url.scheme() != "https"sv || !url.host().has_value())
+    if (url.scheme() != "https"sv || !url.host().has_value() || is_search_engine_page(url, m_custom_search_engines))
         return false;
     auto origin = url.origin().serialize();
     auto domain = url.host()->registrable_domain();
@@ -1454,7 +1457,7 @@ bool Settings::is_banking_url(URL::URL const& url) const
 
 void Settings::add_banking_site(String site)
 {
-    if (site.is_empty() || m_banking_sites.contains_slow(site))
+    if (site.is_empty() || m_banking_sites.contains_slow(site) || is_search_engine_site_entry(site))
         return;
     m_banking_sites.append(move(site));
     persist_settings();
