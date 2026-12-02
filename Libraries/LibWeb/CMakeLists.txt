@@ -646,6 +646,7 @@ set(SOURCES
     Layout/Viewport.cpp
     Loader/ContentBlocker.cpp
     Loader/TrackingParameters.cpp
+    Loader/ElementBlocking.cpp
     Loader/FileRequest.cpp
     Loader/GeneratedPagesLoader.cpp
     Loader/LoaderConfig.cpp

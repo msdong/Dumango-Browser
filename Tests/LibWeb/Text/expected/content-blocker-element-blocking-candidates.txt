@@ -1,0 +1,14 @@
+in frame:
+  example.com##div#slot > iframe:nth-of-type(1) background=false matches=1 300x250
+  example.com##div#slot background=false matches=1 784x253
+background:
+  example.com##div.skin > span:nth-of-type(1) background=false matches=1 256x16
+  example.com##div.skin:style(background-image: none !important) background=true matches=1 300x40
+  example.com##div.skin background=false matches=1 300x40
+unnamed:
+  example.com##body > main:nth-of-type(1) > div:nth-of-type(1) > b:nth-of-type(1) background=false matches=1 96x16
+  example.com##body > main:nth-of-type(1) > div:nth-of-type(1) background=false matches=1 784x16
+  example.com##body > main:nth-of-type(1) background=false matches=1 784x16
+body:
+frame: none
+skin: none block

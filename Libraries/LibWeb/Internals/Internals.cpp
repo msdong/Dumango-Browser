@@ -111,6 +111,7 @@
 #include <LibWeb/Layout/TreeBuilderRustFFI.h>
 #include <LibWeb/Layout/Viewport.h>
 #include <LibWeb/Loader/ContentBlocker.h>
+#include <LibWeb/Loader/ElementBlocking.h>
 #include <LibWeb/Loader/LoaderConfig.h>
 #include <LibWeb/Loader/ResourceLoader.h>
 #include <LibWeb/MediaSession/ActiveMediaSessionTracker.h>
@@ -1572,6 +1573,14 @@ WebIDL::ExceptionOr<void> Internals::set_content_blockers(Utf16String const& pat
         page().update_content_blocker_style_sheets();
 
     return {};
+}
+
+String Internals::element_blocking_candidates(DOM::Node& node)
+{
+    auto document = page().local_traversable()->active_document();
+    if (!document)
+        return "[]"_string;
+    return Web::element_blocking_candidates(node, *document);
 }
 
 WebIDL::ExceptionOr<void> Internals::set_site_compatibility_data(Utf16String const& source)

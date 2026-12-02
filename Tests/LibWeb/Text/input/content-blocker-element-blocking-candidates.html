@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<script src="./include.js"></script>
+<style>
+    .skin { width: 300px; height: 40px; background-image: url("data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"); }
+    iframe { width: 300px; height: 250px; border: 0; }
+</style>
+<body>
+    <div class="ad-slot" id="slot"></div>
+    <div class="skin"><span>Text auf dem Werbehintergrund</span></div>
+    <main><div><b>ohne Namen</b></div></main>
+</body>
+<script>
+    asyncTest(async done => {
+        // NB: The rules are for the site, so the page needs an address on the web; the frame comes after, so that it
+        //     shares the page's origin.
+        spoofCurrentURL("https://www.example.com/content-blocker-element-blocking-candidates.html");
+        const frame = document.createElement("iframe");
+        frame.srcdoc = "<!DOCTYPE html><body><p id=inner>Anzeige</p></body>";
+        const loaded = new Promise(resolve => frame.addEventListener("load", resolve, { once: true }));
+        document.getElementById("slot").append(frame);
+        await loaded;
+        const inner = frame.contentDocument.getElementById("inner");
+
+        const show = (title, node) => {
+            println(title);
+            for (const candidate of JSON.parse(internals.elementBlockingCandidates(node)))
+                println(`  ${candidate.host}##${candidate.selector} background=${candidate.background} matches=${candidate.matches} ${candidate.width}x${candidate.height}`);
+        };
+
+        // A click into an ad frame offers the frame in the page and what is around it.
+        show("in frame:", inner);
+        // An ad that is a background picture can lose the picture and keep the element.
+        show("background:", document.querySelector(".skin span"));
+        // Elements without a name of their own are found by their place.
+        show("unnamed:", document.querySelector("main b"));
+        // The page itself is never offered for hiding.
+        show("body:", document.body);
+
+        // The offered rules do what they say.
+        const rules = [frame, document.querySelector(".skin")].map(element => {
+            const candidates = JSON.parse(internals.elementBlockingCandidates(element));
+            const wanted = element === frame ? candidates[0] : candidates.find(candidate => candidate.background);
+            return `${wanted.host}##${wanted.selector}`;
+        });
+        internals.setContentBlockers(rules.join("\n"));
+        await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 100)));
+        println(`frame: ${getComputedStyle(frame).display}`);
+        println(`skin: ${getComputedStyle(document.querySelector(".skin")).backgroundImage} ${getComputedStyle(document.querySelector(".skin")).display}`);
+        internals.setContentBlockers("");
+        done();
+    });
+</script>

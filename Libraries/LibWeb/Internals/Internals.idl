@@ -200,6 +200,7 @@ interface Internals {
     undefined simulateWorkerRequestServerConnectionLoss();
     undefined sendBadIpcMessageForTesting(DOMString kind);
     undefined setContentBlockers(DOMString patterns);
+    DOMString elementBlockingCandidates(Node node);
     undefined setSiteCompatibilityData(DOMString source);
     undefined setContentBlockingEnabled(boolean enabled);
     // The reader view's article of the document, as JSON, or null where it finds none.

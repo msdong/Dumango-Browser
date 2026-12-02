@@ -5,6 +5,18 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Content blocker: tested end to end, also across restarts
+- New WebDriver test `test-webdriver-content-blocker-lifecycle.py`: a subscription is loaded and applies, an update
+  replaces its rules, the list and the whole blocker are switched off and on again, and an own rule of the kind
+  "Element blockieren" adds hides its element. After a restart, with the list's server gone, the stored list, the own
+  rule and the stored index apply on the first load at once; the index is not built again.
+- "Element blockieren" works out its offers in LibWeb now, where `internals.elementBlockingCandidates()` reaches it. The
+  new test `content-blocker-element-blocking-candidates` checks a click into an ad frame, a background picture and
+  elements without names of their own, and that the offered rules hide the frame and take away the picture.
+- Checked by hand in the test profile with the built-in lists: EasyList, EasyList Germany, EasyPrivacy and the lists of
+  uBlock Origin load fresh from the net and switch off and on; 18 important sites load as before, and welt.de shows no
+  AdShield request.
+
 ## 2026.48.149 – 2026-12-02
 
 ### Content blocker: AdShield on welt.de, "Element blockieren" for ads in frames and backgrounds
