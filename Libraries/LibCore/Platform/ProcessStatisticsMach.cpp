@@ -144,4 +144,9 @@ Optional<ProcessResourceUsage> process_resource_usage(ProcessInfo const& process
     };
 }
 
+Optional<u64> lazily_freed_memory_bytes(pid_t)
+{
+    return {};
+}
+
 }

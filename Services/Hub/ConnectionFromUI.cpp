@@ -1651,10 +1651,11 @@ void ConnectionFromUI::view_date_picker_closed(u64 view_id, Optional<Utf16String
 }
 
 // The memory of the processes that render the tab, for its preview. A process that several tabs share counts in full
-// for each of them.
+// for each of them. So does the memory that the processes gave back while the tab was in the background.
 void ConnectionFromUI::view_request_memory_usage(u64 view_id)
 {
     Optional<u64> bytes;
+    Optional<u64> released_in_background_bytes;
     WebView::Application::process_manager().for_each_process([&](WebView::Process& process) {
         if (process.type() != WebView::ProcessType::WebContent)
             return;
@@ -1663,8 +1664,10 @@ void ConnectionFromUI::view_request_memory_usage(u64 view_id)
             return;
         if (auto usage = WebView::Application::process_manager().resource_usage(process.pid()); usage.has_value())
             bytes = bytes.value_or(0) + usage->attributed_memory_bytes;
+        if (auto released = client->memory_released_while_hidden(); released.has_value())
+            released_in_background_bytes = released_in_background_bytes.value_or(0) + *released;
     });
-    async_view_memory_usage(view_id, bytes);
+    async_view_memory_usage(view_id, bytes, released_in_background_bytes);
 }
 
 void ConnectionFromUI::view_select_dropdown_closed(u64 view_id, Optional<u32> selected_item_id)

@@ -457,8 +457,9 @@ void Tab::initialize(Optional<u64> hub_view_id)
         m_performance_stats = stats;
         emit performance_stats_changed();
     };
-    view().on_memory_usage = [this](Optional<u64> bytes) {
+    view().on_memory_usage = [this](Optional<u64> bytes, Optional<u64> released_in_background_bytes) {
         m_memory_usage = bytes;
+        m_memory_released_in_background = released_in_background_bytes;
         emit memory_usage_changed();
     };
     view().on_compositor_layers_change = [this](Compositing::CompositorLayersDescription const& layers) {

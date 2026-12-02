@@ -446,6 +446,6 @@ endpoint HubClient
     view_crash_overlay_state_change(u64 view_id, bool active) =|
     view_crash_report_saved(u64 view_id) =|
     view_performance_stats(u64 view_id, WebView::TabPerformanceStats stats) =|
-    view_memory_usage(u64 view_id, Optional<u64> bytes) =|
+    view_memory_usage(u64 view_id, Optional<u64> bytes, Optional<u64> released_in_background_bytes) =|
     view_compositor_layers_change(u64 view_id, Compositing::CompositorLayersDescription layers) =|
 }

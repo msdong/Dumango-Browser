@@ -11,6 +11,7 @@
 #include <LibCore/Process.h>
 #include <LibCore/System.h>
 #include <LibIPC/Connection.h>
+#include <LibThreading/ThreadPool.h>
 #include <LibWebView/ProcessManager.h>
 
 namespace WebView {
@@ -254,6 +255,77 @@ void ProcessManager::update_all_process_statistics()
 {
     verify_event_loop();
     (void)update_process_statistics(m_statistics);
+    refresh_lazily_freed_memory_if_due();
+    for (auto& process : m_statistics.processes)
+        process->memory_usage_bytes -= min(process->memory_usage_bytes, lazily_freed_memory_bytes(process->pid));
+}
+
+// NB: A page that runs reuses the memory it freed within seconds, after which the memory counts again, so what a search
+//     found grows stale. Between searches, the memory of a process is underestimated by at most what it had freed.
+static constexpr auto lazily_freed_memory_refresh_interval = AK::Duration::from_seconds(30);
+
+u64 ProcessManager::lazily_freed_memory_bytes(pid_t pid) const
+{
+    return m_lazily_freed_memory->bytes_by_pid.get(pid).value_or(0);
+}
+
+void ProcessManager::refresh_lazily_freed_memory_if_due()
+{
+    verify_event_loop();
+    auto const& memory = *m_lazily_freed_memory;
+    if (memory.refresh_in_progress || (memory.last_refresh.has_value() && MonotonicTime::now_coarse() - *memory.last_refresh < lazily_freed_memory_refresh_interval))
+        return;
+    start_refresh_of_lazily_freed_memory();
+}
+
+void ProcessManager::refresh_lazily_freed_memory(Function<void()> on_refreshed)
+{
+    verify_event_loop();
+    auto& memory = *m_lazily_freed_memory;
+    memory.on_refreshed.append(move(on_refreshed));
+    // NB: A search that already runs started a moment ago at most, which is recent enough.
+    if (!memory.refresh_in_progress)
+        start_refresh_of_lazily_freed_memory();
+}
+
+void ProcessManager::start_refresh_of_lazily_freed_memory()
+{
+    auto& memory = *m_lazily_freed_memory;
+    VERIFY(!memory.refresh_in_progress);
+    memory.last_refresh = MonotonicTime::now_coarse();
+    auto take_callbacks = [](LazilyFreedMemory& memory) {
+        auto callbacks = move(memory.on_refreshed);
+        for (auto& callback : callbacks)
+            callback();
+    };
+    Vector<pid_t> pids;
+#if defined(AK_OS_LINUX)
+    for (auto const& process : m_statistics.processes)
+        pids.append(process->pid);
+#endif
+    if (pids.is_empty()) {
+        // NB: The callers expect to be called back later, as after a search.
+        Core::deferred_invoke([memory = m_lazily_freed_memory, take_callbacks] {
+            take_callbacks(*memory);
+        });
+        return;
+    }
+    memory.refresh_in_progress = true;
+    Threading::ThreadPool::the().submit([memory = m_lazily_freed_memory, pids = move(pids), event_loop = Core::EventLoop::current_weak(), take_callbacks] mutable {
+        HashMap<pid_t, u64> bytes_by_pid;
+        for (auto pid : pids) {
+            if (auto bytes = Core::Platform::lazily_freed_memory_bytes(pid); bytes.has_value() && *bytes > 0)
+                bytes_by_pid.set(pid, *bytes);
+        }
+        auto origin_event_loop = event_loop->take();
+        if (!origin_event_loop.is_alive())
+            return;
+        origin_event_loop->deferred_invoke([memory = move(memory), bytes_by_pid = move(bytes_by_pid), take_callbacks] mutable {
+            memory->bytes_by_pid = move(bytes_by_pid);
+            memory->refresh_in_progress = false;
+            take_callbacks(*memory);
+        });
+    });
 }
 
 u64 ProcessManager::default_web_content_memory_limit()
@@ -294,6 +366,7 @@ void ProcessManager::set_web_content_memory_limit(u64 limit_in_bytes)
 void ProcessManager::check_web_content_memory_use()
 {
     verify_event_loop();
+    refresh_lazily_freed_memory_if_due();
 
     // A helper this near the limit is asked to release memory, so that a page that only holds much garbage or many
     // caches does not have to be ended. The limit itself is not relaxed for it: a runaway helper does not shrink,
@@ -324,6 +397,15 @@ void ProcessManager::check_web_content_memory_use()
         auto usage = Core::Platform::process_resource_usage(*info);
         if (!usage.has_value())
             continue;
+        usage->attributed_memory_bytes -= min(usage->attributed_memory_bytes, lazily_freed_memory_bytes(info->pid));
+        if (usage->attributed_memory_bytes > m_web_content_memory_limit) {
+            // NB: Ending a helper loses all of its tabs, so memory it freed since the last search is not held against
+            //     it. This search is slow, but a helper comes this far only rarely.
+            if (auto lazily_freed = Core::Platform::lazily_freed_memory_bytes(info->pid); lazily_freed.has_value()) {
+                if (auto fresh_usage = Core::Platform::process_resource_usage(*info); fresh_usage.has_value())
+                    usage->attributed_memory_bytes = fresh_usage->attributed_memory_bytes - min(fresh_usage->attributed_memory_bytes, *lazily_freed);
+            }
+        }
         if (usage->attributed_memory_bytes > m_web_content_memory_limit) {
             helpers_over_limit.append({ *child_id, usage->attributed_memory_bytes });
             continue;
@@ -379,8 +461,12 @@ Optional<Core::Platform::ProcessResourceUsage> ProcessManager::resource_usage(pi
 {
     verify_event_loop();
     for (auto const& process : m_statistics.processes) {
-        if (process->pid == pid)
-            return Core::Platform::process_resource_usage(*process);
+        if (process->pid != pid)
+            continue;
+        auto usage = Core::Platform::process_resource_usage(*process);
+        if (usage.has_value())
+            usage->attributed_memory_bytes -= min(usage->attributed_memory_bytes, lazily_freed_memory_bytes(pid));
+        return usage;
     }
     return {};
 }

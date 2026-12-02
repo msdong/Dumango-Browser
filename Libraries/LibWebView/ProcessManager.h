@@ -6,9 +6,11 @@
 
 #pragma once
 
+#include <AK/AtomicRefCounted.h>
 #include <AK/Function.h>
 #include <AK/HashMap.h>
 #include <AK/HashTable.h>
+#include <AK/NonnullRefPtr.h>
 #include <AK/RefPtr.h>
 #include <AK/Types.h>
 #include <LibCore/EventLoop.h>
@@ -61,6 +63,8 @@ public:
     // of zero turns the check off.
     void set_web_content_memory_limit(u64 limit_in_bytes);
     Optional<Core::Platform::ProcessResourceUsage> resource_usage(pid_t) const;
+    // Looks for the memory that the processes already freed again now, and calls back once resource_usage() knows it.
+    void refresh_lazily_freed_memory(Function<void()> on_refreshed);
 
     Function<void(Process&)> on_process_added; // test-web
     Function<void(Process&&, Optional<int> exit_status)> on_process_exited;
@@ -72,6 +76,21 @@ public:
 private:
     void verify_event_loop() const;
     void check_web_content_memory_use();
+
+    // Memory that a process already freed is left out of what it uses, see Core::Platform::lazily_freed_memory_bytes().
+    // NB: Finding it is too slow for this thread, so it is found on another one, at most this often, and what the
+    //     last search found is left out until the next one.
+    u64 lazily_freed_memory_bytes(pid_t) const;
+    void refresh_lazily_freed_memory_if_due();
+    void start_refresh_of_lazily_freed_memory();
+    struct LazilyFreedMemory : public AtomicRefCounted<LazilyFreedMemory> {
+        HashMap<pid_t, u64> bytes_by_pid;
+        Optional<MonotonicTime> last_refresh;
+        bool refresh_in_progress { false };
+        // NB: Only the thread of the ProcessManager touches these.
+        Vector<Function<void()>> on_refreshed;
+    };
+    NonnullRefPtr<LazilyFreedMemory> m_lazily_freed_memory { adopt_ref(*new LazilyFreedMemory) };
 
     Core::Platform::ProcessStatistics m_statistics;
     HashMap<u64, Process> m_processes;

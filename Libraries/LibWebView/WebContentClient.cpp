@@ -42,6 +42,7 @@
 #include <LibWebView/NotificationManager.h>
 #include <LibWebView/PermissionManager.h>
 #include <LibWebView/PictureInPictureManager.h>
+#include <LibWebView/ProcessManager.h>
 #include <LibWebView/RecordingNotificationBackend.h>
 #include <LibWebView/RequestServerManager.h>
 #include <LibWebView/ViewImplementation.h>
@@ -270,6 +271,12 @@ void WebContentClient::die()
 // faster: compiled code, decoded images, caches. Once every tab of a process was hidden for this long, the process is
 // asked to let go of all that. The wait keeps a user who switches back and forth between tabs from paying for it.
 static constexpr auto time_hidden_before_releasing_memory = AK::Duration::from_seconds(10);
+// A page in a tab that stays in the background, such as a pinned mail or chat tab, keeps running and leaves garbage
+// and caches behind again. So the process is asked again after this long while its tabs stay hidden, but only if it
+// spent this much processor time since it was last asked: a page that did next to nothing has nothing new to release,
+// and releasing costs a garbage collection.
+static constexpr auto time_between_releases_while_hidden = AK::Duration::from_seconds(15 * 60);
+static constexpr u64 processor_time_before_releasing_again_in_microseconds = 2'000'000;
 
 bool WebContentClient::all_tabs_are_hidden() const
 {
@@ -290,6 +297,10 @@ void WebContentClient::did_change_visibility_of_a_tab()
     if (!all_tabs_are_hidden()) {
         if (m_release_memory_of_hidden_tabs_timer)
             m_release_memory_of_hidden_tabs_timer->stop();
+        m_cpu_time_at_last_release_of_hidden_tabs.clear();
+        m_memory_released_while_hidden.clear();
+        if (m_measure_released_memory_timer)
+            m_measure_released_memory_timer->stop();
         return;
     }
     if (!m_release_memory_of_hidden_tabs_timer) {
@@ -300,7 +311,7 @@ void WebContentClient::did_change_visibility_of_a_tab()
     // NB: A timer that already runs keeps its time, so that more of these calls while the tabs stay hidden do not
     //     put the release off.
     if (!m_release_memory_of_hidden_tabs_timer->is_active())
-        m_release_memory_of_hidden_tabs_timer->start();
+        m_release_memory_of_hidden_tabs_timer->start(time_hidden_before_releasing_memory);
 }
 
 void WebContentClient::release_memory_of_hidden_tabs()
@@ -323,11 +334,53 @@ void WebContentClient::release_memory_of_hidden_tabs()
                 plays_or_records_sound |= owner->is_playing_audio() || owner->is_capturing_audio();
         }
         if (plays_or_records_sound) {
-            m_release_memory_of_hidden_tabs_timer->restart();
+            m_release_memory_of_hidden_tabs_timer->restart(time_hidden_before_releasing_memory);
             return;
         }
     }
-    async_release_memory();
+
+    // NB: Without the processor time, e.g. while the process is starting or ending, the process is asked anyway.
+    Optional<u64> cpu_time;
+    if (auto usage = Application::process_manager().resource_usage(pid()); usage.has_value())
+        cpu_time = usage->cpu_time_microseconds;
+    auto did_work_since_last_release = !m_cpu_time_at_last_release_of_hidden_tabs.has_value() || !cpu_time.has_value()
+        || *cpu_time < *m_cpu_time_at_last_release_of_hidden_tabs
+        || *cpu_time - *m_cpu_time_at_last_release_of_hidden_tabs >= processor_time_before_releasing_again_in_microseconds;
+    if (did_work_since_last_release) {
+        m_cpu_time_at_last_release_of_hidden_tabs = cpu_time;
+        // NB: What the process uses before is measured with the memory it had already freed left out, as after.
+        Application::process_manager().refresh_lazily_freed_memory([weak_self = make_weak_ptr<WebContentClient>()] {
+            auto self = weak_self.strong_ref();
+            if (!self || !self->is_open() || !self->all_tabs_are_hidden())
+                return;
+            auto usage = Application::process_manager().resource_usage(self->pid());
+            self->async_release_memory();
+            if (usage.has_value())
+                self->measure_memory_released_by_hidden_tabs(usage->attributed_memory_bytes);
+        });
+    }
+    m_release_memory_of_hidden_tabs_timer->start(time_between_releases_while_hidden);
+}
+
+// A release is done within a few seconds, as it ends with a garbage collection.
+static constexpr auto time_before_measuring_released_memory = AK::Duration::from_seconds(5);
+
+void WebContentClient::measure_memory_released_by_hidden_tabs(u64 memory_before_release)
+{
+    if (!m_measure_released_memory_timer)
+        m_measure_released_memory_timer = Core::Timer::create_single_shot(time_before_measuring_released_memory, [] { });
+    m_measure_released_memory_timer->on_timeout = [this, memory_before_release] {
+        Application::process_manager().refresh_lazily_freed_memory([weak_self = make_weak_ptr<WebContentClient>(), memory_before_release] {
+            auto self = weak_self.strong_ref();
+            if (!self || !self->is_open() || !self->all_tabs_are_hidden())
+                return;
+            auto usage = Application::process_manager().resource_usage(self->pid());
+            if (!usage.has_value() || usage->attributed_memory_bytes >= memory_before_release)
+                return;
+            self->m_memory_released_while_hidden = self->m_memory_released_while_hidden.value_or(0) + (memory_before_release - usage->attributed_memory_bytes);
+        });
+    };
+    m_measure_released_memory_timer->restart(time_before_measuring_released_memory);
 }
 
 void WebContentClient::did_misbehave(StringView message_name, StringView reason)

@@ -22,7 +22,8 @@ static auto ncpu_online = sysconf(_SC_NPROCESSORS_ONLN);
 // NB: Shared memory counts in every process that maps it. Decoded images and backing stores live there, so leaving it
 //     out would hide most of the memory a renderer spends on pixels.
 // NB: Pages freed with MADV_FREE stay counted until the kernel reclaims them. Only /proc/pid/smaps_rollup tells them
-//     apart, and reading it walks every page of the process, which takes tens of milliseconds for a large one.
+//     apart, and reading it walks every page of the process, which takes tens of milliseconds for a large one. See
+//     lazily_freed_memory_bytes().
 static Optional<u64> own_memory_bytes(pid_t pid)
 {
     auto file = Core::File::open(ByteString::formatted("/proc/{}/status", pid), Core::File::OpenMode::Read);
@@ -152,6 +153,31 @@ Optional<ProcessResourceUsage> process_resource_usage(ProcessInfo const& process
     if (cpu_time.has_overflow())
         return {};
     return ProcessResourceUsage { cpu_time.value() / user_hz, *memory };
+}
+
+Optional<u64> lazily_freed_memory_bytes(pid_t pid)
+{
+    auto file = Core::File::open(ByteString::formatted("/proc/{}/smaps_rollup", pid), Core::File::OpenMode::Read);
+    if (file.is_error())
+        return {};
+    auto contents = file.value()->read_until_eof();
+    if (contents.is_error())
+        return {};
+    Optional<u64> lazily_freed_kib;
+    StringView { contents.value() }.for_each_split_view('\n', SplitBehavior::Nothing, [&](StringView line) {
+        if (!line.starts_with("LazyFree:"sv))
+            return;
+        auto value = line.substring_view("LazyFree:"sv.length()).trim_whitespace();
+        if (value.ends_with(" kB"sv))
+            lazily_freed_kib = value.substring_view(0, value.length() - 3).trim_whitespace().to_number<u64>();
+    });
+    if (!lazily_freed_kib.has_value())
+        return {};
+    Checked<u64> bytes = *lazily_freed_kib;
+    bytes *= 1024;
+    if (bytes.has_overflow())
+        return {};
+    return bytes.value();
 }
 
 }

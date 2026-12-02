@@ -5,6 +5,22 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Memory of background tabs: honest numbers, repeated release, shown in the tab preview
+- On Linux, the memory a renderer already freed stayed counted for it: the allocator and the garbage collector mark
+  freed pages with `MADV_FREE`, and the kernel takes them back only once memory runs short. In a test, 673 of the
+  748 MB of a renderer were such memory. The task manager, the tab previews, the choice of the tab to unload and the
+  memory limit of a renderer now leave it out. Finding it walks every page of a process (about 75 ms for 800 MB), so
+  it is found on a background thread at most every 30 seconds; before a renderer is ended for its memory use, it is
+  checked again.
+- Tabs that stay in the background, such as pinned mail or chat tabs, which are never unloaded, are asked to release
+  their caches and garbage again every 15 minutes, not only once 10 seconds after they were hidden, but only if their
+  page used at least 2 seconds of processor time since, so idle pages cost no garbage collection. Pinned tabs stay
+  loaded, logins, form input, media and downloads are kept, and process isolation is unchanged.
+- The preview of such a tab tells how much memory it gave back in the background ("Im Hintergrund 120 MB freigegeben,
+  bleibt geladen"), apart from the line of a tab that the memory saver unloaded.
+- Windows counts only committed memory, which freed memory is no longer part of; the repeated release and the line in
+  the preview apply there as well.
+
 ## 2026.48.147 – 2026-12-02
 
 ### Content blocker: redirects, trusted scriptlets of uBlock Origin, empty ad boxes on welt.de

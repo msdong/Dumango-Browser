@@ -1162,6 +1162,9 @@ Optional<ToolTipContent> TabBar::tooltip_at_without_request(QPoint position) con
     return content;
 }
 
+// NB: A tab whose page freed next to nothing in the background is not worth a line in its preview.
+static constexpr u64 minimum_memory_released_to_mention = 1'000'000;
+
 Optional<ToolTipContent> TabBar::tooltip_at(QPoint position) const
 {
     // A tab group's chip tells the group's name, how many tabs it holds, and what a click does.
@@ -1205,6 +1208,10 @@ Optional<ToolTipContent> TabBar::tooltip_at(QPoint position) const
         }
         if (auto memory = tab->memory_usage(); memory.has_value())
             text = QStringLiteral("%1\n%2Arbeitsspeichernutzung: %3").arg(text, QChar(TOOLTIP_ACCENT_LINE_MARKER), memory_text(*memory));
+        // NB: A tab in the background gives back memory without being unloaded, which the preview tells apart from
+        //     unloading: the page stays as it is and does not load again.
+        if (auto released = tab->memory_released_in_background(); released.has_value() && *released >= minimum_memory_released_to_mention)
+            text = QStringLiteral("%1\n%2Im Hintergrund %3 freigegeben, bleibt geladen").arg(text, QChar(TOOLTIP_ACCENT_LINE_MARKER), memory_text(*released));
         if (m_requests_memory_usage)
             request_memory_usage_for_tooltip(*tab, hovered_tab);
         return ToolTipContent { .text = AK::move(text), .rect = visual_tab_rect(hovered_tab) };

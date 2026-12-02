@@ -88,3 +88,29 @@ TEST_CASE(file_backed_memory_does_not_count)
 
     VERIFY(munmap(memory, mapping_size) == 0);
 }
+
+#if defined(AK_OS_LINUX)
+// NB: Memory freed with MADV_FREE stays counted until the kernel takes it back. The browser leaves it out of what a
+//     process uses, so it has to be found.
+TEST_CASE(lazily_freed_memory_is_found)
+{
+    auto* memory = static_cast<u8*>(mmap(nullptr, mapping_size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0));
+    VERIFY(memory != MAP_FAILED);
+    __builtin_memset(memory, 1, mapping_size);
+    auto before = Core::Platform::lazily_freed_memory_bytes(Core::System::getpid());
+    VERIFY(before.has_value());
+
+    VERIFY(madvise(memory, mapping_size, MADV_FREE) == 0);
+    auto after = Core::Platform::lazily_freed_memory_bytes(Core::System::getpid());
+    VERIFY(after.has_value());
+    EXPECT(*after >= *before + mapping_size / 2);
+
+    VERIFY(munmap(memory, mapping_size) == 0);
+}
+#endif
+
+TEST_CASE(lazily_freed_memory_of_a_missing_process_is_unknown)
+{
+    // NB: PIDs are below 2^22 on Linux, and no other platform finds such memory.
+    EXPECT(!Core::Platform::lazily_freed_memory_bytes(0x7fffffff).has_value());
+}

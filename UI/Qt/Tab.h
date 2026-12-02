@@ -156,6 +156,8 @@ public:
     WebView::TabPerformanceStats const& performance_stats() const { return m_performance_stats; }
     // The memory of the processes that render the tab, as last asked for.
     Optional<u64> memory_usage() const { return m_memory_usage; }
+    // The memory the tab's processes gave back while the tab was in the background, without unloading it.
+    Optional<u64> memory_released_in_background() const { return m_memory_released_in_background; }
     static QString memory_text(u64 bytes);
     // When the tab was last the selected one, for the list of open tabs.
     UnixDateTime last_activated() const { return m_last_activated; }
@@ -320,6 +322,7 @@ private:
     QAction* m_pin_tab_action { nullptr };
     WebView::TabPerformanceStats m_performance_stats;
     Optional<u64> m_memory_usage;
+    Optional<u64> m_memory_released_in_background;
     UnixDateTime m_last_activated { UnixDateTime::now() };
     Optional<Compositing::CompositorLayersDescription> m_compositor_layers;
 

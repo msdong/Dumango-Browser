@@ -69,4 +69,11 @@ Optional<ProcessResourceUsage> process_resource_usage(ProcessInfo const& process
     return usage_of(process.pid);
 }
 
+// NB: Windows counts the memory a process committed, and the allocator decommits the memory it frees there, so freed
+//     memory does not stay counted.
+Optional<u64> lazily_freed_memory_bytes(pid_t)
+{
+    return {};
+}
+
 }

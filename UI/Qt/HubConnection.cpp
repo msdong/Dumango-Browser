@@ -1473,10 +1473,10 @@ void HubConnection::view_crash_report_saved(u64 view_id)
         view->on_crash_report_saved();
 }
 
-void HubConnection::view_memory_usage(u64 view_id, Optional<u64> bytes)
+void HubConnection::view_memory_usage(u64 view_id, Optional<u64> bytes, Optional<u64> released_in_background_bytes)
 {
     if (auto* view = RemoteView::find(view_id); view && view->on_memory_usage)
-        view->on_memory_usage(bytes);
+        view->on_memory_usage(bytes, released_in_background_bytes);
 }
 
 void HubConnection::view_performance_stats(u64 view_id, WebView::TabPerformanceStats stats)
