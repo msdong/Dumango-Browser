@@ -163,7 +163,15 @@ struct TabSettings {
     u32 discard_hidden_tabs_after_minutes { memory_saver_minutes_until_discarded(MemorySaverMode::Balanced) };
     MemorySaverMode memory_saver_mode { MemorySaverMode::Balanced };
     TabProcesses tab_processes { TabProcesses::PerOrigin };
+    // The sites whose tabs stay loaded however long they are hidden, such as web apps the user keeps open. Each is a
+    // host name that also covers its subdomains. Only when the system is about to run out of memory, and no other tab
+    // can go, is one of their tabs unloaded.
+    Vector<String> keep_active_sites;
 };
+
+// NB: The list is the user's own, but a settings file can be edited by hand, so it is held to a size the checks of each
+//     tab can go through quickly.
+static constexpr size_t max_keep_active_sites = 500;
 
 struct NewTabFavorite {
     String url;
@@ -469,6 +477,9 @@ public:
     static TabSettings parse_tab_settings(JsonValue const&);
     TabSettings const& tab_settings() const { return m_tab_settings; }
     void set_tab_settings(TabSettings);
+    // Whether the user asked for the tabs of the URL's site to stay loaded while hidden.
+    bool is_kept_active(URL::URL const&) const;
+    ErrorOr<void> set_site_kept_active(StringView site, bool keep_active);
 
     static BrowsingBehavior parse_browsing_behavior(JsonValue const&);
     BrowsingBehavior browsing_behavior() const;

@@ -10,6 +10,7 @@
 #include <AK/JsonObject.h>
 #include <AK/JsonValue.h>
 #include <AK/NumericLimits.h>
+#include <AK/QuickSort.h>
 #include <AK/Random.h>
 #include <AK/Utf16String.h>
 #include <LibCore/GeolocationProvider.h>
@@ -82,6 +83,7 @@ static constexpr auto EVERYTHING_IN_SIDEBAR_KEY = "everythingInSidebar"sv;
 static constexpr auto DISCARD_HIDDEN_TABS_AFTER_MINUTES_KEY = "discardHiddenTabsAfterMinutes"sv;
 static constexpr auto MEMORY_SAVER_MODE_KEY = "memorySaverMode"sv;
 static constexpr auto TAB_PROCESSES_KEY = "tabProcesses"sv;
+static constexpr auto KEEP_ACTIVE_SITES_KEY = "keepActiveSites"sv;
 
 static constexpr auto BROWSING_BEHAVIOR_KEY = "browsingBehavior"sv;
 static constexpr auto ENABLE_AUTOSCROLL_KEY = "enableAutoscroll"sv;
@@ -1094,6 +1096,10 @@ JsonValue Settings::serialize_json() const
     tab_settings.set(DISCARD_HIDDEN_TABS_AFTER_MINUTES_KEY, memory_saver_minutes_until_discarded(m_tab_settings.memory_saver_mode));
     tab_settings.set(MEMORY_SAVER_MODE_KEY, memory_saver_mode_to_string(m_tab_settings.memory_saver_mode));
     tab_settings.set(TAB_PROCESSES_KEY, tab_processes_to_string(m_tab_settings.tab_processes));
+    JsonArray keep_active_sites;
+    for (auto const& site : m_tab_settings.keep_active_sites)
+        keep_active_sites.must_append(site);
+    tab_settings.set(KEEP_ACTIVE_SITES_KEY, move(keep_active_sites));
     settings.set(TAB_SETTINGS_KEY, move(tab_settings));
 
     JsonObject browsing_behavior;
@@ -1798,6 +1804,11 @@ void Settings::set_zoom_for_host(String const& host, double zoom_level)
         observer.content_settings_changed();
 }
 
+static void sort_keep_active_sites(Vector<String>& sites)
+{
+    quick_sort(sites, [](auto const& a, auto const& b) { return a.bytes_as_string_view() < b.bytes_as_string_view(); });
+}
+
 TabSettings Settings::parse_tab_settings(JsonValue const& settings)
 {
     if (!settings.is_object())
@@ -1830,8 +1841,61 @@ TabSettings Settings::parse_tab_settings(JsonValue const& settings)
         if (auto parsed_tab_processes = tab_processes_from_string(*tab_processes); parsed_tab_processes.has_value())
             tab_settings.tab_processes = *parsed_tab_processes;
     }
+    if (auto sites = settings.as_object().get_array(KEEP_ACTIVE_SITES_KEY); sites.has_value()) {
+        for (auto const& site : sites->values()) {
+            if (tab_settings.keep_active_sites.size() >= max_keep_active_sites)
+                break;
+            if (!site.is_string())
+                continue;
+            auto host = Web::canonical_content_blocking_host(site.as_string());
+            if (host.has_value() && !tab_settings.keep_active_sites.contains_slow(*host))
+                tab_settings.keep_active_sites.append(host.release_value());
+        }
+        sort_keep_active_sites(tab_settings.keep_active_sites);
+    }
 
     return tab_settings;
+}
+
+bool Settings::is_kept_active(URL::URL const& url) const
+{
+    if (m_tab_settings.keep_active_sites.is_empty())
+        return false;
+    auto host = Web::content_blocking_site(url);
+    if (!host.has_value())
+        return false;
+    // NB: A site covers its subdomains, so mail.example.com stays loaded for example.com, but notexample.com does not.
+    auto host_view = host->bytes_as_string_view();
+    return any_of(m_tab_settings.keep_active_sites, [&](auto const& site) {
+        auto site_view = site.bytes_as_string_view();
+        if (host_view == site_view)
+            return true;
+        return host_view.length() > site_view.length() && host_view.ends_with(site_view) && host_view[host_view.length() - site_view.length() - 1] == '.';
+    });
+}
+
+ErrorOr<void> Settings::set_site_kept_active(StringView site, bool keep_active)
+{
+    auto host = Web::canonical_content_blocking_host(site);
+    if (!host.has_value())
+        return Error::from_string_literal("Invalid site hostname");
+
+    auto& sites = m_tab_settings.keep_active_sites;
+    if (keep_active) {
+        if (sites.contains_slow(*host))
+            return {};
+        if (sites.size() >= max_keep_active_sites)
+            return Error::from_string_literal("Too many sites");
+        sites.append(host.release_value());
+        sort_keep_active_sites(sites);
+    } else if (!sites.remove_first_matching([&](auto const& existing) { return existing == *host; })) {
+        return {};
+    }
+
+    persist_settings();
+    for (auto& observer : m_observers)
+        observer.tab_settings_changed();
+    return {};
 }
 
 void Settings::set_tab_settings(TabSettings tab_settings)

@@ -212,6 +212,8 @@ public:
     // once the transaction is taken in.
     void did_commit_frame(LocalNavigable&, CommittedFrameRecords);
     void did_take_frame_in(LocalNavigable&);
+    // A destroyed navigable has no clock lane left, and must not be kept alive by the list of those that have one.
+    void forget_clock_lane_of(LocalNavigable&);
     // Waits for every frame the navigables committed to be presented, and takes it in.
     void take_committed_frames_in();
     // A test that injects its rendering opportunities injects its render clock's ticks as well.

@@ -83,6 +83,7 @@ private:
     void set_content_settings(JsonValue const&);
     void reset_host_setting(JsonValue const&);
     void set_tab_settings(JsonValue const&);
+    void set_site_kept_active(JsonValue const&);
     void set_browsing_behavior(JsonValue const&);
     void set_config_variable(JsonValue const&);
 

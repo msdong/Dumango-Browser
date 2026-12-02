@@ -25,6 +25,7 @@
 #include <LibURL/Parser.h>
 #include <LibWebView/AddressStore.h>
 #include <LibWebView/Application.h>
+#include <LibWebView/TabDiscarder.h>
 #include <LibWebView/BlobURLStore.h>
 #include <LibWebView/CameraProvider.h>
 #include <LibWebView/BrowsingSession.h>
@@ -3628,6 +3629,8 @@ void WebContentPage::did_keep_document_for_back_forward(Web::HTML::CrossProcessI
         return;
     }
     document->set_kept_for_back_forward(true);
+    // NB: The browser lets go of such documents once memory runs short, which it checks only while it has a reason to.
+    TabDiscarder::did_keep_a_page_for_back_forward();
 }
 
 void WebContentPage::did_evict_document_from_back_forward_cache(Web::HTML::CrossProcessId document_id)
@@ -3644,6 +3647,19 @@ void WebContentPage::did_evict_document_from_back_forward_cache(Web::HTML::Cross
             document = nullptr;
         }
     }
+}
+
+bool WebContentPage::keeps_documents_for_back_forward() const
+{
+    if (!m_is_open || !has_traversable())
+        return false;
+    auto entries = traversable().session_history().get_session_history_entries(traversable());
+    if (!entries.has_value())
+        return false;
+    return any_of(*entries, [&](auto const& entry) {
+        auto const& document = entry->document_state->document;
+        return document && document->is_kept_for_back_forward() && document != &traversable().active_document();
+    });
 }
 
 size_t WebContentPage::drop_back_forward_cache()

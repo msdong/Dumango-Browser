@@ -2166,8 +2166,10 @@ ErrorOr<void> Application::launch_services()
     m_process_manager->on_process_near_memory_limit = [](Process& process, u64) {
         if (process.type() != ProcessType::WebContent)
             return;
-        if (auto client = process.client<WebContentClient>())
+        if (auto client = process.client<WebContentClient>()) {
             client->async_release_memory();
+            TabDiscarder::process_is_near_memory_limit(*client);
+        }
     };
     m_process_manager->on_process_exceeded_memory_limit = [](Process& process, u64) {
         if (process.type() != ProcessType::WebContent)

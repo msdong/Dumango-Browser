@@ -13,6 +13,7 @@
 #include <AK/kmalloc.h>
 #include <LibCore/Forward.h>
 #include <LibWebView/Export.h>
+#include <LibWebView/Forward.h>
 
 namespace WebView {
 
@@ -30,6 +31,12 @@ public:
 
     // NB: Only a hidden tab may be discarded, so the tabs are checked only while there is one.
     static void did_hide_a_tab();
+    // NB: The pages kept for going back and forward go once memory runs short, also in a window with only one tab.
+    static void did_keep_a_page_for_back_forward();
+
+    // A WebContent process near its memory limit would end every tab it hosts once it passes the limit. Unloading one
+    // of its hidden tabs gives it room, whether or not the process hosts other tabs too.
+    static void process_is_near_memory_limit(WebContentClient&);
 
     // How long a tab must stay hidden before it is discarded, if hidden tabs are discarded at all.
     static Optional<AK::Duration> minimum_time_hidden_after_inactivity();
@@ -39,6 +46,7 @@ public:
 
 private:
     void check_tabs();
+    void wake();
 
     NonnullRefPtr<Core::Timer> m_timer;
 };

@@ -334,8 +334,9 @@ static CanUnloadState can_unload_state(WebView::ProcessTabSnapshot const& tab)
         Description { DiscardBlockers::ChangedTitleWhileHidden, QT_TRANSLATE_NOOP("QObject", "Er hat im Hintergrund seinen Titel geändert") },
         Description { DiscardBlockers::ChangedFaviconWhileHidden, QT_TRANSLATE_NOOP("QObject", "Er hat im Hintergrund sein Symbol geändert") },
         Description { DiscardBlockers::MayShowNotifications, QT_TRANSLATE_NOOP("QObject", "Die Website darf Benachrichtigungen anzeigen") },
+        Description { DiscardBlockers::KeptActiveByUser, QT_TRANSLATE_NOOP("QObject", "Die Website soll immer aktiv bleiben") },
     };
-    QStringList lines { QObject::tr("Stays loaded:") };
+    QStringList lines { QObject::tr("Bleibt geladen:") };
     for (auto const& description : descriptions) {
         if (has_flag(blockers, description.blocker))
             lines.append(QStringLiteral("• ") + QObject::tr(description.text));

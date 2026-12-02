@@ -1309,6 +1309,8 @@ void BrowserWindow::discard_tab(Tab& tab, Optional<u64> freed_memory_bytes)
     };
     auto* discarded_tab = new Tab(this, AK::move(deferred_tab));
     discarded_tab->set_needs_attention(tab.needs_attention());
+    // NB: The tab stays in its group, which the session store already records for its session tab.
+    discarded_tab->set_group_id(tab.group_id());
     // NB: The tab that stands in for the discarded one takes its place among the tabs that the window and other tabs
     //     refer to, such as the background tabs opened from the current tab, which new ones open after.
     for (auto& background_tab : m_background_tabs_from_current_tab) {

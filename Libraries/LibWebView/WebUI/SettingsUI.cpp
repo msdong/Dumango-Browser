@@ -394,6 +394,9 @@ void SettingsUI::register_interfaces()
     register_interface("setTabSettings"sv, [this](auto const& data) {
         set_tab_settings(data);
     });
+    register_interface("setSiteKeptActive"sv, [this](auto const& data) {
+        set_site_kept_active(data);
+    });
     register_interface("setSearchEngineSettings"sv, [this](auto const& data) {
         set_search_engine_settings(data);
     });
@@ -1071,12 +1074,27 @@ void SettingsUI::set_tab_settings(JsonValue const& tab_settings)
     // Collapsed/expanded vertical tabs and their width are not controlled by the settings UI. Don't overwrite them.
     parsed_tab_settings.vertical_tabs_expanded = current_tab_settings.vertical_tabs_expanded;
     parsed_tab_settings.vertical_tabs_expanded_width = current_tab_settings.vertical_tabs_expanded_width;
+    // NB: The sites kept active are added and removed one at a time, so a page that sends the other tab settings, such
+    //     as the welcome page, never changes them.
+    parsed_tab_settings.keep_active_sites = current_tab_settings.keep_active_sites;
 
     // NB: A sidebar layout picked on the welcome page opens expanded, so the choice shows in the window at once.
     if (host() == "welcome"sv && parsed_tab_settings.vertical_tabs_enabled)
         parsed_tab_settings.vertical_tabs_expanded = true;
 
     settings.set_tab_settings(parsed_tab_settings);
+}
+
+void SettingsUI::set_site_kept_active(JsonValue const& value)
+{
+    if (!value.is_object())
+        return;
+    auto site = value.as_object().get_string("site"sv);
+    auto keep_active = value.as_object().get_bool("keepActive"sv);
+    if (!site.has_value() || !keep_active.has_value())
+        return;
+    if (auto result = Application::settings().set_site_kept_active(*site, *keep_active); result.is_error())
+        dbgln("Unable to change whether {} is kept active: {}", *site, result.error());
 }
 
 void SettingsUI::set_browsing_behavior(JsonValue const& browsing_behavior)

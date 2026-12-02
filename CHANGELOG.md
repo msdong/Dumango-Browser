@@ -5,6 +5,34 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Memory saver: keep sites active, smarter choice, memory leak fixed
+- New list "Immer aktiv lassen" under Settings → Tabs und Speicher: the tabs of the sites on it (and of their
+  subdomains) stay loaded however long they are hidden, as in Brave, for example for web apps. Only when the system
+  is about to run out of memory and no other tab can go is one of them unloaded, so that not all tabs are lost. The
+  task manager names the list as the reason a tab stays loaded. The list is stored in `Settings.json` (`tabs` →
+  `keepActiveSites`), checked and limited to 500 entries; other settings pages that write the tab settings, such as
+  the welcome page, leave it untouched.
+- Memory leak fixed: a tab that was unloaded or closed while its renderer process still showed another tab of the same
+  site stayed completely in memory. The event loop's list of navigables with an animation clock lane kept the destroyed
+  page alive, as it was only cleaned up while tasks ran, and an idle page runs none. A destroyed navigable now leaves
+  the list at once. Measured with two tabs of one site (one with about 200 MiB of page data): before, the renderer
+  kept every byte after unloading; now the memory is released about two seconds later.
+- After such a page goes away, the garbage collector also gives the blocks it emptied back to the system instead of
+  keeping them for later allocations.
+- When memory runs short, the tab that is expected to free the most memory, weighted by how long it was not looked at,
+  goes first (before: only the one hidden longest). Tabs that let a process exit still go before tabs that share their
+  process.
+- A renderer process near its memory limit no longer risks losing all its tabs: besides releasing memory, the browser
+  unloads its hidden tab that was looked at least recently (after 30 seconds in the background).
+- Emergency unloading no longer waits too long: when the system is about to run out of memory, a tab only needs to be
+  hidden for 30 seconds (before 2 or 10 minutes depending on the mode).
+- With a single open tab, the pages kept for going back and forward were never released under memory pressure, as the
+  check stopped when no background tab existed. The check now also runs while any tab keeps such pages.
+- An unloaded tab now stays in its tab group.
+- The task manager tooltip "Stays loaded:" is German now ("Bleibt geladen:").
+- New test `test-webdriver-keep-sites-active.py`; `test-webdriver-back-forward-cache-memory-pressure.py` also checks a
+  window with a single tab.
+
 ## 2026.48.143 – 2026-12-02
 
 ### Settings: clearer layout and shorter texts

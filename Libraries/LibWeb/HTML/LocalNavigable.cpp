@@ -780,6 +780,7 @@ void LocalNavigable::set_has_been_destroyed()
     cancel_hover_update_after_async_scroll();
     destroy_compositor_context();
     m_has_been_destroyed = true;
+    main_thread_event_loop().forget_clock_lane_of(*this);
     DOM::Document::invalidate_full_activity();
     resolve_all_pending_async_scroll_operations();
     cancel_scroll_sequences();

@@ -34,6 +34,8 @@ enum class DiscardBlockers : u32 {
     ChangedTitleWhileHidden = 1 << 16,
     ChangedFaviconWhileHidden = 1 << 17,
     MayShowNotifications = 1 << 18,
+    // The user asked for the tabs of the site to stay loaded. Only a system about to run out of memory unloads one.
+    KeptActiveByUser = 1 << 19,
 };
 
 AK_ENUM_BITWISE_OPERATORS(DiscardBlockers);

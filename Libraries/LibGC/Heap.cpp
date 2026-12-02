@@ -2512,6 +2512,14 @@ void Heap::on_abandoned_object_graph_timer()
 {
     if (m_abandoned_object_graph_state == AbandonedObjectGraphState::WaitingToReleaseMemory) {
         m_abandoned_object_graph_state = AbandonedObjectGraphState::None;
+        // NB: A page that went away, such as an unloaded tab in a process that hosts other tabs too, leaves whole blocks
+        //     empty. The pool would keep them for the next allocations, which a process that lives on for its other
+        //     pages may not make for long, so they go back to the system with the rest. A sweep that started meanwhile
+        //     still owns the blocks it goes through, and returns what it frees later.
+        if (!m_incremental_sweep_active) {
+            for (auto& allocator : m_all_cell_allocators)
+                allocator.block_allocator().return_freed_blocks_to_system();
+        }
         ak_kmalloc_collect();
         return;
     }

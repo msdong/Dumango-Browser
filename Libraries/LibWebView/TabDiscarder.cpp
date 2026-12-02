@@ -25,6 +25,12 @@ static constexpr auto check_interval_under_memory_pressure = AK::Duration::from_
 // that up sooner, as its user asked for memory over keeping tabs loaded.
 static constexpr auto minimum_time_hidden_under_memory_pressure = AK::Duration::from_seconds(10 * 60);
 static constexpr auto minimum_time_hidden_under_memory_pressure_with_maximum_saver = AK::Duration::from_seconds(2 * 60);
+// Once the system is about to run out of memory, it would soon end processes, perhaps the browser's, which costs the
+// user every tab. A tab they left half a minute ago is then better unloaded, as it comes back with one click.
+static constexpr auto minimum_time_hidden_under_critical_memory_pressure = AK::Duration::from_seconds(30);
+// NB: A process near its memory limit is ended once it passes it. Its hidden tabs go after the same short wait, so that
+//     a tab the user only just left is not unloaded while the process may still shrink on its own.
+static constexpr auto minimum_time_hidden_near_memory_limit = AK::Duration::from_seconds(30);
 
 static TabDiscarder* s_the;
 
@@ -97,23 +103,69 @@ TabDiscarder::~TabDiscarder()
     s_the = nullptr;
 }
 
+void TabDiscarder::wake()
+{
+    if (!m_timer->is_active())
+        m_timer->start();
+}
+
 void TabDiscarder::did_hide_a_tab()
 {
-    if (s_the && !s_the->m_timer->is_active())
-        s_the->m_timer->start();
+    if (s_the)
+        s_the->wake();
+}
+
+void TabDiscarder::did_keep_a_page_for_back_forward()
+{
+    if (s_the)
+        s_the->wake();
+}
+
+// The more memory unloading a tab is expected to free, and the longer the user has not seen it, the sooner it goes. A
+// tab whose memory isn't known yet counts as a small one, so that among those the one seen least recently goes first.
+static double discard_priority(ViewImplementation const& view, MonotonicTime now)
+{
+    static constexpr double assumed_bytes_of_unmeasured_tab = 64.0 * MiB;
+    static constexpr double minutes_hidden_doubling_priority = 30.0;
+    auto bytes = static_cast<double>(view.memory_freed_by_discarding().value_or(0)) + assumed_bytes_of_unmeasured_tab;
+    auto minutes_hidden = static_cast<double>((now - *view.hidden_since()).to_milliseconds()) / 60'000.0;
+    return bytes * (1.0 + minutes_hidden / minutes_hidden_doubling_priority);
+}
+
+void TabDiscarder::process_is_near_memory_limit(WebContentClient& client)
+{
+    if (!s_the)
+        return;
+    auto now = MonotonicTime::now();
+    ViewImplementation* least_recently_seen = nullptr;
+    ViewImplementation::for_each_view([&](ViewImplementation& view) {
+        if (!view.is_hosted_by(client) || !view.may_be_discarded(ViewImplementation::DiscardReason::MemoryPressure, minimum_time_hidden_near_memory_limit, now))
+            return IterationDecision::Continue;
+        if (!least_recently_seen || *view.hidden_since() < *least_recently_seen->hidden_since())
+            least_recently_seen = &view;
+        return IterationDecision::Continue;
+    });
+    if (least_recently_seen) {
+        dbgln("Discarding tab {}, as its process is near its memory limit", least_recently_seen->url());
+        least_recently_seen->request_discard(ViewImplementation::DiscardReason::MemoryPressure);
+    }
 }
 
 void TabDiscarder::check_tabs()
 {
     auto has_hidden_tab = false;
+    auto keeps_pages_for_back_forward = false;
     ViewImplementation::for_each_view([&](ViewImplementation& view) {
+        if (!keeps_pages_for_back_forward && view.keeps_pages_for_back_forward())
+            keeps_pages_for_back_forward = true;
         // NB: A tab that the UI was asked to discard isn't asked about again until the user has seen it.
-        if (!view.supports_discarding() || !view.hidden_since().has_value() || view.discard_requested())
-            return IterationDecision::Continue;
-        has_hidden_tab = true;
-        return IterationDecision::Break;
+        if (view.supports_discarding() && view.hidden_since().has_value() && !view.discard_requested())
+            has_hidden_tab = true;
+        return has_hidden_tab && keeps_pages_for_back_forward ? IterationDecision::Break : IterationDecision::Continue;
     });
-    if (!has_hidden_tab) {
+    // NB: The pages kept for going back and forward are dropped under memory pressure even while no tab is hidden, such
+    //     as in a window with a single tab.
+    if (!has_hidden_tab && !keeps_pages_for_back_forward) {
         m_timer->stop();
         return;
     }
@@ -130,6 +182,10 @@ void TabDiscarder::check_tabs()
     auto under_memory_pressure = memory_pressure == Core::Platform::MemoryPressure::Critical
         || (memory_pressure == Core::Platform::MemoryPressure::Warning && discards_under_warning);
     auto minimum_time_hidden_for_pressure = mode == MemorySaverMode::Maximum ? minimum_time_hidden_under_memory_pressure_with_maximum_saver : minimum_time_hidden_under_memory_pressure;
+    if (memory_pressure == Core::Platform::MemoryPressure::Critical)
+        minimum_time_hidden_for_pressure = min(minimum_time_hidden_for_pressure, minimum_time_hidden_under_critical_memory_pressure);
+    if (auto test_duration = test_time_hidden_until_discarded(); test_duration.has_value())
+        minimum_time_hidden_for_pressure = min(minimum_time_hidden_for_pressure, *test_duration);
 
     // NB: The pages a tab keeps for going back and forward cost as much as the page it shows, but only save the user a
     //     reload, so they go first once memory runs short, in every tab.
@@ -144,27 +200,44 @@ void TabDiscarder::check_tabs()
     }
 
     // NB: The memory of a discarded tab comes back as its processes exit, so one tab is discarded at a time, and the
-    //     next check sees whether the system still needs more. The tab the user saw least recently goes first, but a
-    //     tab whose processes all host other tabs too frees little, so one that lets a process exit goes before it.
-    if (under_memory_pressure) {
-        ViewImplementation* least_recently_seen = nullptr;
-        ViewImplementation* least_recently_seen_ending_a_process = nullptr;
-        auto seen_less_recently = [](ViewImplementation& view, ViewImplementation* other) {
-            return !other || *view.hidden_since() < *other->hidden_since();
+    //     next check sees whether the system still needs more. The tab expected to free the most memory for the time
+    //     the user has not seen it goes first, but a tab whose processes all host other tabs too frees little, so one
+    //     that lets a process exit goes before it. The tabs of the sites the user keeps active go only when the system
+    //     is about to run out of memory and no other tab can go.
+    if (under_memory_pressure && has_hidden_tab) {
+        struct Candidate {
+            ViewImplementation* view { nullptr };
+            double priority { 0 };
+            void consider(ViewImplementation& other, double other_priority)
+            {
+                if (!view || other_priority > priority) {
+                    view = &other;
+                    priority = other_priority;
+                }
+            }
         };
+        Candidate best;
+        Candidate best_ending_a_process;
+        Candidate best_kept_active;
+        auto& settings = Application::settings();
         ViewImplementation::for_each_view([&](ViewImplementation& view) {
             if (!view.may_be_discarded(ViewImplementation::DiscardReason::MemoryPressure, minimum_time_hidden_for_pressure, now))
                 return IterationDecision::Continue;
-            if (seen_less_recently(view, least_recently_seen))
-                least_recently_seen = &view;
-            if (seen_less_recently(view, least_recently_seen_ending_a_process) && view.discarding_ends_a_process())
-                least_recently_seen_ending_a_process = &view;
+            auto priority = discard_priority(view, now);
+            if (settings.is_kept_active(view.url())) {
+                best_kept_active.consider(view, priority);
+                return IterationDecision::Continue;
+            }
+            best.consider(view, priority);
+            if (view.discarding_ends_a_process())
+                best_ending_a_process.consider(view, priority);
             return IterationDecision::Continue;
         });
+        auto* view = best_ending_a_process.view;
         // NB: While memory only runs short, a tab that lets no process exit is kept, as unloading it would free little.
-        if (memory_pressure != Core::Platform::MemoryPressure::Critical)
-            least_recently_seen = nullptr;
-        if (auto* view = least_recently_seen_ending_a_process ? least_recently_seen_ending_a_process : least_recently_seen) {
+        if (!view && memory_pressure == Core::Platform::MemoryPressure::Critical)
+            view = best.view ? best.view : best_kept_active.view;
+        if (view) {
             dbgln("Discarding tab {}, as the system is short of memory", view->url());
             view->request_discard(ViewImplementation::DiscardReason::MemoryPressure);
         }

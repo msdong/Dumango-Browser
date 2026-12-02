@@ -2662,6 +2662,33 @@
                                 </p>
                             </details>
                         </div>
+                        <div id="keep-active-sites-section" class="card-group list-section">
+                            <div class="list-heading"><span>Immer aktiv lassen</span></div>
+                            <p class="description">
+                                Tabs dieser Websites und ihrer Subdomains bleiben geladen, etwa für Web-Apps.
+                            </p>
+                            <div id="keep-active-sites" class="boxed-list" hidden></div>
+                            <div class="input-field-container form-row">
+                                <input
+                                    id="keep-active-site-input"
+                                    type="text"
+                                    placeholder="Website, z. B. example.com"
+                                    spellcheck="false"
+                                    autocomplete="off"
+                                    aria-label="Website, deren Tabs immer aktiv bleiben"
+                                />
+                                <button id="add-keep-active-site" class="secondary-button">Hinzufügen</button>
+                            </div>
+                            <p id="keep-active-site-status" class="description" role="status"></p>
+                            <details class="more-info">
+                                <summary>Mehr erfahren</summary>
+                                <p>
+                                    Nur wenn dem System gleich der Speicher ausgeht und kein anderer Tab mehr entladen
+                                    werden kann, entlädt der Browser auch einen dieser Tabs, damit nicht alle Tabs verloren
+                                    gehen.
+                                </p>
+                            </details>
+                        </div>
                         <div class="card-group inline-container control-row">
                             <label for="tab-processes">
                                 Tabs einen Prozess teilen lassen

@@ -7,8 +7,8 @@
 # A tab keeps the pages it left for going back and forward, but lets go of them once memory runs short, so that going
 # back loads the page again. DUMANGO_TEST_MEMORY_PRESSURE pretends that memory runs short; it takes effect together
 # with DUMANGO_TEST_DISCARD_HIDDEN_TABS_AFTER_SECONDS, which is set high here so that no tab is unloaded. A page back
-# from the cache must be where the user left it. The browser runs with its UI offscreen, as the memory saver only runs
-# with one.
+# from the cache must be where the user left it. A window with a single tab lets go of them too, although it has no
+# hidden tab to unload. The browser runs with its UI offscreen, as the memory saver only runs with one.
 
 import argparse
 import http.server
@@ -37,7 +37,7 @@ class Pages(http.server.BaseHTTPRequestHandler):
         pass
 
 
-def page_survives_going_back(webdriver_binary, port, memory_pressure):
+def page_survives_going_back(webdriver_binary, port, memory_pressure, open_other_tab=True):
     environment = dict(os.environ, DUMANGO_TEST_DISCARD_HIDDEN_TABS_AFTER_SECONDS="3600")
     if memory_pressure:
         environment["DUMANGO_TEST_MEMORY_PRESSURE"] = memory_pressure
@@ -70,10 +70,12 @@ def page_survives_going_back(webdriver_binary, port, memory_pressure):
             command("POST", "url", {"url": f"http://127.0.0.1:{port}/zwei"})
 
             # Another tab hides the first one, which the memory saver then looks at every second.
-            other = command("POST", "window/new", {"type": "tab"})["handle"]
-            command("POST", "window", {"handle": other})
+            if open_other_tab:
+                other = command("POST", "window/new", {"type": "tab"})["handle"]
+                command("POST", "window", {"handle": other})
             time.sleep(4)
-            command("POST", "window", {"handle": first})
+            if open_other_tab:
+                command("POST", "window", {"handle": first})
 
             command("POST", "back", {})
             deadline = time.monotonic() + 10
@@ -103,6 +105,7 @@ def main():
     try:
         assert page_survives_going_back(arguments.webdriver_binary, port, None), "the page left was not kept for going back"
         assert not page_survives_going_back(arguments.webdriver_binary, port, "warning"), "the page left was kept although memory ran short"
+        assert not page_survives_going_back(arguments.webdriver_binary, port, "critical", open_other_tab=False), "a single tab kept the page left although memory ran out"
         print("PASS")
     finally:
         server.shutdown()

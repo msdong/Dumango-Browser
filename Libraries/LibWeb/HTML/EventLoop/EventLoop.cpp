@@ -1774,6 +1774,14 @@ void EventLoop::note_clock_lanes(ClockAnimations animations)
     });
 }
 
+// NB: The list is otherwise only pruned as tasks run, and an event loop whose remaining pages are idle may run none for
+//     a long time. Meanwhile the navigable would keep the whole page it showed alive, such as that of a tab unloaded in
+//     a process that also hosts other tabs.
+void EventLoop::forget_clock_lane_of(LocalNavigable& navigable)
+{
+    m_navigables_with_clock_lanes.remove_all_matching([&](auto const& entry) { return entry.ptr() == &navigable; });
+}
+
 void EventLoop::release_held_frames_for_testing()
 {
     m_holds_next_frame_for_testing = false;

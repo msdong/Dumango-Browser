@@ -739,6 +739,8 @@ DiscardBlockers ViewImplementation::discard_blockers(DiscardReason reason, Monot
         blockers |= DiscardBlockers::AwaitingPermissionPrompt;
 
     if (reason == DiscardReason::Inactivity) {
+        if (Application::settings().is_kept_active(url()))
+            blockers |= DiscardBlockers::KeptActiveByUser;
         // A tab that changes what it shows in the tab strip, such as the count of unread messages in its title, does
         // work for the user in the background. So does one that may show them notifications.
         if (m_changed_title_while_hidden)
@@ -816,6 +818,28 @@ size_t ViewImplementation::drop_back_forward_cache()
             dropped += page.drop_back_forward_cache();
     });
     return dropped;
+}
+
+bool ViewImplementation::keeps_pages_for_back_forward() const
+{
+    if (!m_top_level_traversable)
+        return false;
+    auto keeps = false;
+    traversable().for_each_hosting_page([&](WebContentPage& page) {
+        keeps |= page.keeps_documents_for_back_forward();
+    });
+    return keeps;
+}
+
+bool ViewImplementation::is_hosted_by(WebContentClient const& client) const
+{
+    if (!m_top_level_traversable)
+        return false;
+    auto hosted = false;
+    traversable().for_each_hosting_page([&](WebContentPage& page) {
+        hosted |= page.is_open() && &page.client() == &client;
+    });
+    return hosted;
 }
 
 void ViewImplementation::request_discard(DiscardReason reason)
