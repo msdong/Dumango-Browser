@@ -69,6 +69,8 @@ enum class Error : u8 {
     TimedOut,
     Failed,
     Cancelled,
+    // The site requires the user verified, which the key cannot do, as it has neither a PIN nor a built-in check.
+    VerificationUnavailable,
 };
 
 struct Assertion {

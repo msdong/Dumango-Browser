@@ -56,9 +56,9 @@ namespace {
 constexpr int FIDO_OK = 0;
 constexpr int FIDO_ERR_RX = -2;
 constexpr int FIDO_ERR_USER_PRESENCE_REQUIRED = -8;
-constexpr int FIDO_ERR_ACTION_TIMEOUT = 0x2f;
+constexpr int FIDO_ERR_USER_ACTION_TIMEOUT = 0x2f;
 constexpr int FIDO_ERR_KEEPALIVE_CANCEL = 0x2d;
-constexpr int FIDO_ERR_USER_ACTION_TIMEOUT = 0x3a;
+constexpr int FIDO_ERR_ACTION_TIMEOUT = 0x3a;
 constexpr int FIDO_ERR_NO_CREDENTIALS = 0x2e;
 constexpr int FIDO_ERR_PIN_INVALID = 0x31;
 constexpr int FIDO_ERR_PIN_REQUIRED = 0x36;
@@ -86,6 +86,8 @@ struct Fido {
     int (*dev_set_timeout)(void*, int);
     int (*dev_cancel)(void*);
     bool (*dev_has_pin)(void const*);
+    // NB: Optional, as libfido2 before 1.7 lacks it. Without it, a key counts as one without a built-in verification.
+    bool (*dev_has_uv)(void const*);
     void* (*assert_new)();
     void (*assert_free)(void**);
     int (*assert_set_rp)(void*, char const*);
@@ -183,6 +185,7 @@ Fido const* fido()
     load(functions.cred_id_len, "fido_cred_id_len");
     load(functions.cred_pubkey_ptr, "fido_cred_pubkey_ptr");
     load(functions.cred_pubkey_len, "fido_cred_pubkey_len");
+    functions.dev_has_uv = reinterpret_cast<bool (*)(void const*)>(dlsym(library, "fido_dev_has_uv"));
     if (!complete) {
         dlclose(library);
         return nullptr;
@@ -254,6 +257,45 @@ Variant<ByteString, Error> wait_for_device(Fido const& f, Cancellation* cancella
     }
 }
 
+// https://w3c.github.io/webauthn/#sctn-authenticator-data
+constexpr u8 FLAG_USER_PRESENT = 0x01;
+constexpr u8 FLAG_USER_VERIFIED = 0x04;
+
+u8 authenticator_data_flags(ReadonlyBytes authenticator_data)
+{
+    // NB: The flags follow the 32 bytes of the SHA-256 hash of the RP ID.
+    return authenticator_data.size() > 32 ? authenticator_data[32] : 0;
+}
+
+// How the key is to verify the user, by CTAP 2.1 (https://fidoalliance.org/specs/fido-v2.1-ps-20210615/fido-client-to-authenticator-protocol-v2.1-ps-20210615.html#sctn-makeCred-platform-actions):
+// a key with a built-in verification, such as a fingerprint, is asked with the "uv" option; a key that verifies only
+// with its PIN gets the PIN, with which libfido2 asks for a pinUvAuthToken. A key without a built-in verification must
+// never be sent the "uv" option alone: some keys refuse it, others answer without verifying the user, which a site that
+// requires the verification then rejects.
+// NB: With the PIN, the "uv" option is set as well, as libfido2's own tools do: libfido2 then verifies with the PIN
+//     through a pinUvAuthToken, as Dumango did before.
+enum class Verification {
+    None,
+    BuiltIn,
+    Pin,
+};
+
+// NB: A key that can verify the user always does, whatever the site asks: one with a PIN always asks for it, so that
+//     nobody who merely holds the key can sign in with it.
+Variant<Verification, Error> verification_for(Fido const& f, void* device, bool required, bool has_pin_answer)
+{
+    if (has_pin_answer)
+        return Verification::Pin;
+    if (f.dev_has_uv && f.dev_has_uv(device))
+        return Verification::BuiltIn;
+    if (f.dev_has_pin(device))
+        return Error::PinRequired;
+    // A key that can verify no user cannot give what the site requires.
+    if (required)
+        return Error::VerificationUnavailable;
+    return Verification::None;
+}
+
 AssertionResult assert_with(Fido const& f, void* device, AssertionRequest const& request, StringView rp)
 {
     auto* assertion = f.assert_new();
@@ -264,24 +306,27 @@ AssertionResult assert_with(Fido const& f, void* device, AssertionRequest const&
     auto rp_string = ByteString { rp };
     if (f.assert_set_rp(assertion, rp_string.characters()) != FIDO_OK
         || f.assert_set_clientdata_hash(assertion, request.client_data_hash.data(), request.client_data_hash.size()) != FIDO_OK
-        || f.assert_set_up(assertion, FIDO_OPT_TRUE) != FIDO_OK
-        || f.assert_set_uv(assertion, request.user_verification_required ? FIDO_OPT_TRUE : FIDO_OPT_OMIT) != FIDO_OK)
+        || f.assert_set_up(assertion, FIDO_OPT_TRUE) != FIDO_OK)
         return Error::Failed;
     for (auto const& id : request.credential_ids) {
         if (f.assert_allow_cred(assertion, id.data(), id.size()) != FIDO_OK)
             return Error::Failed;
     }
 
-    if (!request.pin.has_value() && !request.user_verification_required && request.user_verification_preferred && f.dev_has_pin(device))
-        return Error::PinRequired;
+    auto verification = verification_for(f, device, request.user_verification_required, request.pin.has_value());
+    if (verification.has<Error>())
+        return verification.get<Error>();
+    if (f.assert_set_uv(assertion, verification.get<Verification>() != Verification::None ? FIDO_OPT_TRUE : FIDO_OPT_OMIT) != FIDO_OK)
+        return Error::Failed;
 
     ByteString pin_string;
     if (request.pin.has_value())
         pin_string = request.pin->to_byte_string();
-    // A key with a PIN needs it only when the site asks for the user to be verified.
     auto status = f.dev_get_assert(device, assertion, request.pin.has_value() ? pin_string.characters() : nullptr);
     if (status != FIDO_OK) {
-        if (request.user_verification_required && !request.pin.has_value() && f.dev_has_pin(device) && status != FIDO_ERR_NO_CREDENTIALS)
+        dbgln("SecurityKey: the key gave no assertion for {} (libfido2 {})", rp, status);
+        // A key with a built-in verification that failed, or was refused, can still verify with its PIN.
+        if (verification.get<Verification>() == Verification::BuiltIn && f.dev_has_pin(device) && status != FIDO_ERR_NO_CREDENTIALS && status != FIDO_ERR_KEEPALIVE_CANCEL)
             return Error::PinRequired;
         return error_for(status);
     }
@@ -302,6 +347,17 @@ AssertionResult assert_with(Fido const& f, void* device, AssertionRequest const&
         result.user_handle = copy(f.assert_user_id_ptr(assertion, 0), length);
     if (result.authenticator_data.is_empty() || result.signature.is_empty() || result.credential_id.is_empty())
         return Error::Failed;
+    // https://w3c.github.io/webauthn/#sctn-getAssertion: the key must have checked the user's presence, and verified the
+    // user when the site requires it. An answer without these would only fail at the site.
+    auto flags = authenticator_data_flags(result.authenticator_data);
+    if (!(flags & FLAG_USER_PRESENT))
+        return Error::Failed;
+    if (request.user_verification_required && !(flags & FLAG_USER_VERIFIED)) {
+        dbgln("SecurityKey: the key answered for {} without verifying the user", rp);
+        if (!request.pin.has_value() && f.dev_has_pin(device))
+            return Error::PinRequired;
+        return Error::VerificationUnavailable;
+    }
     return result;
 }
 
@@ -370,22 +426,25 @@ CredentialResult run_make_credential(CredentialRequest const& request)
     if (f.cred_set_type(credential, COSE_ES256) != FIDO_OK
         || f.cred_set_clientdata_hash(credential, request.client_data_hash.data(), request.client_data_hash.size()) != FIDO_OK
         || f.cred_set_rp(credential, rp_id.characters(), rp_name.is_empty() ? nullptr : rp_name.characters()) != FIDO_OK
-        || f.cred_set_user(credential, request.user_id.data(), request.user_id.size(), user_name.characters(), user_display_name.is_empty() ? nullptr : user_display_name.characters(), nullptr) != FIDO_OK
-        || f.cred_set_uv(credential, request.user_verification_required ? FIDO_OPT_TRUE : FIDO_OPT_OMIT) != FIDO_OK)
+        || f.cred_set_user(credential, request.user_id.data(), request.user_id.size(), user_name.characters(), user_display_name.is_empty() ? nullptr : user_display_name.characters(), nullptr) != FIDO_OK)
         return Error::Failed;
     for (auto const& id : request.excluded_credential_ids) {
         if (f.cred_exclude(credential, id.data(), id.size()) != FIDO_OK)
             return Error::Failed;
     }
 
-    if (!request.pin.has_value() && !request.user_verification_required && request.user_verification_preferred && f.dev_has_pin(open.device))
-        return Error::PinRequired;
+    auto verification = verification_for(f, open.device, request.user_verification_required, request.pin.has_value());
+    if (verification.has<Error>())
+        return verification.get<Error>();
+    if (f.cred_set_uv(credential, verification.get<Verification>() != Verification::None ? FIDO_OPT_TRUE : FIDO_OPT_OMIT) != FIDO_OK)
+        return Error::Failed;
 
     ByteString pin_string;
     if (request.pin.has_value())
         pin_string = request.pin->to_byte_string();
     auto status = f.dev_make_cred(open.device, credential, request.pin.has_value() ? pin_string.characters() : nullptr);
     if (status != FIDO_OK) {
+        dbgln("SecurityKey: the key registered no credential for {} (libfido2 {})", request.rp_id, status);
         // NB: A key with a PIN often wants it to register a credential at all.
         if (!request.pin.has_value() && f.dev_has_pin(open.device) && status != FIDO_ERR_CREDENTIAL_EXCLUDED && status != FIDO_ERR_USER_PRESENCE_REQUIRED && status != FIDO_ERR_ACTION_TIMEOUT && status != FIDO_ERR_RX)
             return Error::PinRequired;
@@ -404,6 +463,13 @@ CredentialResult run_make_credential(CredentialRequest const& request)
         return Error::Failed;
     result.public_key_x = copy(public_key.data(), 32);
     result.public_key_y = copy(public_key.data() + 32, 32);
+    auto flags = authenticator_data_flags(result.authenticator_data);
+    if (!(flags & FLAG_USER_PRESENT))
+        return Error::Failed;
+    if (request.user_verification_required && !(flags & FLAG_USER_VERIFIED)) {
+        dbgln("SecurityKey: the key registered a credential for {} without verifying the user", request.rp_id);
+        return Error::VerificationUnavailable;
+    }
     return result;
 }
 
@@ -484,6 +550,16 @@ Vector<wchar_t> wide(StringView text)
         MultiByteToWideChar(CP_UTF8, 0, text.characters_without_null_termination(), static_cast<int>(text.length()), result.data(), length);
     result[length] = 0;
     return result;
+}
+
+// https://w3c.github.io/webauthn/#enumdef-userverificationrequirement
+DWORD user_verification_requirement(bool required, bool preferred)
+{
+    // NB: Never "discouraged": a key with a PIN is always asked for it, as on Linux.
+    (void)preferred;
+    if (required)
+        return WEBAUTHN_USER_VERIFICATION_REQUIREMENT_REQUIRED;
+    return WEBAUTHN_USER_VERIFICATION_REQUIREMENT_PREFERRED;
 }
 
 Error error_for(HRESULT result)
@@ -567,7 +643,7 @@ AssertionResult run(AssertionRequest const& request)
     options.CredentialList.cCredentials = static_cast<DWORD>(credentials.size());
     options.CredentialList.pCredentials = credentials.data();
     options.dwAuthenticatorAttachment = WEBAUTHN_AUTHENTICATOR_ATTACHMENT_CROSS_PLATFORM;
-    options.dwUserVerificationRequirement = request.user_verification_required ? WEBAUTHN_USER_VERIFICATION_REQUIREMENT_REQUIRED : WEBAUTHN_USER_VERIFICATION_REQUIREMENT_DISCOURAGED;
+    options.dwUserVerificationRequirement = user_verification_requirement(request.user_verification_required, request.user_verification_preferred);
     Vector<wchar_t> appid;
     BOOL appid_used = FALSE;
     if (request.appid.has_value()) {
@@ -591,6 +667,9 @@ AssertionResult run(AssertionRequest const& request)
     answer.appid_used = appid_used == TRUE;
     if (answer.authenticator_data.is_empty() || answer.signature.is_empty() || answer.credential_id.is_empty())
         return Error::Failed;
+    // NB: The authenticator data holds its flags after the 32 bytes of the RP ID hash: 0x04 is the user verified.
+    if (request.user_verification_required && (answer.authenticator_data.size() <= 32 || !(answer.authenticator_data[32] & 0x04)))
+        return Error::VerificationUnavailable;
     return answer;
 }
 
@@ -629,7 +708,7 @@ CredentialResult run_make_credential(CredentialRequest const& request)
     options.CredentialList.cCredentials = static_cast<DWORD>(excluded.size());
     options.CredentialList.pCredentials = excluded.data();
     options.dwAuthenticatorAttachment = WEBAUTHN_AUTHENTICATOR_ATTACHMENT_CROSS_PLATFORM;
-    options.dwUserVerificationRequirement = request.user_verification_required ? WEBAUTHN_USER_VERIFICATION_REQUIREMENT_REQUIRED : WEBAUTHN_USER_VERIFICATION_REQUIREMENT_DISCOURAGED;
+    options.dwUserVerificationRequirement = user_verification_requirement(request.user_verification_required, request.user_verification_preferred);
     options.dwAttestationConveyancePreference = WEBAUTHN_ATTESTATION_CONVEYANCE_PREFERENCE_NONE;
 
     PWEBAUTHN_CREDENTIAL_ATTESTATION attestation = nullptr;

@@ -5,6 +5,22 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Security keys: sign-in with a PIN-only key on sites that require user verification
+- Sites that require the user to be verified (`userVerification: "required"`), such as admin logins, rejected the
+  sign-in with a YubiKey ("user was not verified"). The browser sent such a key, which verifies the user only with its
+  PIN, just the CTAP "uv" option instead of asking for the PIN first, and the key then answered without verifying the
+  user. Following CTAP 2.1, the browser no longer sends "uv" alone to a key without a built-in check (fingerprint): a
+  key that verifies with its PIN gets the PIN (via a pinUvAuthToken), for registration as well as for sign-in.
+- A security key with a PIN is now always asked for it, on every site, also when the site does not ask for user
+  verification. Whoever only holds the key cannot sign in with it. Keys with a fingerprint check it instead.
+- The browser checks the answer of the key before the site gets it: the user must have been present, and verified when
+  the site requires it. An answer without verification asks for the PIN, or ends with an error, instead of being
+  rejected by the site.
+- Windows: "preferred" user verification was handed to Windows' WebAuthn as "discouraged", so keys were not asked for
+  their PIN; the browser now never passes "discouraged", so Windows asks a key with a PIN for it as well. A sign-in
+  without verification on a site that requires it ends with an error there as well.
+- libfido2 errors of a security key are written to the log, which helps with keys that behave differently.
+
 ## 2026.48.145 – 2026-12-02
 
 ### Cookie fields stay in the network process
