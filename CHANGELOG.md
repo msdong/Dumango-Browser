@@ -5,6 +5,32 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Content blocker: AdShield on welt.de, "Element blockieren" for ads in frames and backgrounds
+- welt.de kept showing a large banner at the top and a skyscraper on the right. They came from AdShield, which shows
+  blocked ads again and loads itself from a domain that changes every few days, before filter lists and DNS blockers
+  such as Pi-hole or Ferrous DNS know it (today `fabulouskoala.com`, which made more than 200 requests per page view).
+  The browser now blocks AdShield's loader and what it fetches by the shape of their addresses, whatever the domain,
+  on welt.de, bild.de and the other sites of the same publisher.
+- "Element blockieren" said "Für dieses Element lässt sich keine Regel erstellen" for ads, as these sit in frames,
+  mostly of about:blank, whose rules would not apply to the page. A click into a frame now offers the frame in the page
+  itself and the areas around it. An element whose ad is its background picture, such as a "skin" around the page,
+  also offers "Hintergrundbild entfernen", which keeps the element and takes away the picture
+  (`:style(background-image: none !important)`); this works for the page body too.
+- The stored index of the filter lists is rebuilt when the browser's own rules, scriptlets or stand-ins change, not
+  only when the lists do. Before, an update kept the old index while the lists stayed the same, so the rules for welt.de
+  of 2026.48.147 only took effect once a list had been updated.
+- New Rust tests for the AdShield rules and the index.
+
+### DNS: own DNS servers are easier to set up, and a failing one is named on the error pages
+- When no site can be found, the error page now points to the DNS server in the settings, which may not be reachable.
+  The HTTPS-Only warning "… bietet keine sichere Verbindung an", which appears for every site when the DNS server does
+  not answer, now says that this then lies with the connection or the DNS server rather than with HTTPS.
+- The server field accepts whole addresses such as `192.0.2.10:53`, `udp://…`, `tls://…`, `https://…/dns-query` and
+  `[::1]:53` and fills type, port and path from them. Wrong input, such as `http://` or a path, is explained below the
+  field instead of being saved, and a UDP server on port 80, 443 or 8080, which is usually the server's web interface,
+  gets a hint that DNS is on port 53. The settings explain how to set up a DNS server in the home network.
+- A DNS server in the home network, such as Ferrous DNS, worked as set before as well: every lookup went to it. It did not
+  block the ads on welt.de because it did not know AdShield's new domain either.
 ### HTTP disk cache: automatic size, at most 1 GiB
 - The disk cache could take up to 5 GiB by default, more than other browsers use (Firefox caps its automatic size at
   1 GiB, Chrome and Brave size theirs from the free disk space). The default is now an automatic size: 2 % of the free

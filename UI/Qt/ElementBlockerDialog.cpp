@@ -48,7 +48,10 @@ static Vector<ElementBlockingCandidate> parse_candidates(String const& candidate
         auto height = object.get_i64("height"sv).value_or(0);
 
         auto selector_text = qstring_from_ak_string(*selector);
-        auto description = QStringLiteral("%1   ·   %2 × %3 px").arg(selector_text).arg(width).arg(height);
+        auto background = object.get_bool("background"sv).value_or(false);
+        auto description = background
+            ? QStringLiteral("Hintergrundbild entfernen   ·   %1 × %2 px").arg(width).arg(height)
+            : QStringLiteral("%1   ·   %2 × %3 px").arg(selector_text).arg(width).arg(height);
         if (matches > 1)
             description += QStringLiteral("   ·   %1 Treffer auf der Seite").arg(matches);
         candidates.append({

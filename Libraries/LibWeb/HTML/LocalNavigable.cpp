@@ -3291,7 +3291,7 @@ static String error_message_for_display(String const& error_message)
 {
     static constexpr Array translations {
         Array { "Unable to resolve proxy"sv, "Der Proxy-Server wurde nicht gefunden."sv },
-        Array { "Unable to resolve host"sv, "Die Adresse wurde nicht gefunden. Prüfe die Schreibweise oder die Internetverbindung."sv },
+        Array { "Unable to resolve host"sv, "Die Adresse wurde nicht gefunden. Prüfe die Schreibweise, die Internetverbindung und, falls du einen eigenen DNS-Server eingestellt hast, ob er erreichbar ist (Einstellungen → Netzwerk → DNS)."sv },
         Array { "Unable to connect"sv, "Der Server antwortet nicht."sv },
         Array { "Timeout reached"sv, "Der Server hat zu lange nicht geantwortet."sv },
         Array { "Too many redirects"sv, "Die Seite leitet zu oft weiter."sv },

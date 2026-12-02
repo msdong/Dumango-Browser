@@ -1105,6 +1105,9 @@
             #home-page-hint.error {
                 color: var(--error);
             }
+            #dns-server-hint.error {
+                color: var(--error);
+            }
 
             #certificate-transparency-status.warning-text {
                 color: var(--error);
@@ -3609,6 +3612,10 @@
                                 <label for="dns-port">Port</label>
                                 <input id="dns-port" type="text" placeholder="53" spellcheck="false" />
                             </div>
+                            <p id="dns-server-hint" class="description" role="status">
+                                Für einen DNS-Server im Heimnetz, etwa Pi-hole, AdGuard Home oder Ferrous DNS: Typ UDP,
+                                seine IP-Adresse und Port 53, nicht der Port seiner Weboberfläche.
+                            </p>
                         </div>
                     </div>
                 </div>

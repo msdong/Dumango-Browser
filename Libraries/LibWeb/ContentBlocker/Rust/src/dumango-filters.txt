@@ -2,3 +2,8 @@
 ! handle well, such as the frames of ads that are blocked but leave an empty box with an "Anzeige" label.
 welt.de##.c-ad-teaser
 welt.de##.c-ad-slot
+! The loader of AdShield, which shows blocked ads again from a domain that changes every few days, before the lists
+! know it: a three-part path of short random names and a script named with an eight-digit hash, from a word domain.
+/^https:\/\/[a-z]{2,12}\.[a-z]{6,24}\.(?:biz|com|info|net|org|xyz)\/[0-9a-z]{3,5}\/[0-9a-z]{3,5}\/[0-9a-z]{3,5}\/[-_0-9A-Za-z]{2,24}-[0-9a-f]{8}\.js$/$script,3p,match-case,domain=autobild.de|bild.de|businessinsider.de|bz-berlin.de|computerbild.de|fitbook.de|metal-hammer.de|musikexpress.de|myhomebook.de|noizz.de|petbook.de|rollingstone.de|sportbild.de|stylebook.de|techbook.de|travelbook.de|welt.de
+! What that loader fetches next, from numbered hosts below "stg." of the same kind of domain.
+/^https:\/\/(?:\d{1,2}\.)?stg\.[a-z]{2,12}\.[a-z]{6,24}\.(?:biz|com|info|net|org|xyz)\//$3p,match-case,domain=autobild.de|bild.de|businessinsider.de|bz-berlin.de|computerbild.de|fitbook.de|metal-hammer.de|musikexpress.de|myhomebook.de|noizz.de|petbook.de|rollingstone.de|sportbild.de|stylebook.de|techbook.de|travelbook.de|welt.de

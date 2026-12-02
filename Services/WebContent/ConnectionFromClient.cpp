@@ -2567,8 +2567,23 @@ void ConnectionFromClient::get_element_blocking_candidates(Web::PageId page_id, 
         return;
     }
 
-    auto& document = element->document();
-    auto const& url = document.url();
+    // Ads mostly sit in frames, often of about:blank, whose rules would not apply to the page. A hit inside a frame is
+    // taken to the frame element in the page itself, which the rule then hides.
+    auto top_level_document = this->page(page_id)->page().local_traversable()->active_document();
+    if (!top_level_document) {
+        send();
+        return;
+    }
+    while (element && &element->document() != top_level_document.ptr()) {
+        auto navigable = element->document().navigable();
+        element = navigable ? static_cast<Web::DOM::Element*>(navigable->container().ptr()) : nullptr;
+    }
+    if (!element) {
+        send();
+        return;
+    }
+
+    auto& document = *top_level_document;    auto const& url = document.url();
     if (!url.scheme().is_one_of("http"sv, "https"sv) || !url.host().has_value()) {
         send();
         return;
@@ -2578,26 +2593,42 @@ void ConnectionFromClient::get_element_blocking_candidates(Web::PageId page_id, 
     if (host.starts_with("www."sv))
         host = host.substring(4);
 
-    HashTable<String> seen;
-    for (; element && candidates.size() < 8; element = element->parent_element()) {
-        if (element->lowercased_local_name().is_one_of("html"_utf16_fly_string, "body"_utf16_fly_string))
-            break;
-        auto selector = blocking_selector(*element);
-        if (selector.is_empty() || seen.set(selector) != HashSetResult::InsertedNewEntry)
-            continue;
+    auto add_candidate = [&](Web::DOM::Element& candidate_element, String const& selector, bool background) {
         auto matches = document.query_selector_all(Utf16String::from_utf8(selector));
         if (matches.is_error())
-            continue;
-        auto rect = element->get_bounding_client_rect();
+            return;
+        auto rect = candidate_element.get_bounding_client_rect();
 
         JsonObject candidate;
-        candidate.set("node"sv, element->unique_id().value());
+        candidate.set("node"sv, candidate_element.unique_id().value());
         candidate.set("host"sv, MUST(String::from_byte_string(host)));
-        candidate.set("selector"sv, selector);
+        // NB: A background ad, such as a "skin" around the page, goes with its image only, not with the element.
+        candidate.set("selector"sv, background ? MUST(String::formatted("{}:style(background-image: none !important)", selector)) : selector);
+        candidate.set("background"sv, background);
         candidate.set("matches"sv, matches.value()->length());
         candidate.set("width"sv, rect.width().to_int());
         candidate.set("height"sv, rect.height().to_int());
         candidates.must_append(move(candidate));
+    };
+    auto has_background_image = [&](Web::DOM::Element& candidate_element) {
+        auto window = document.window();
+        if (!window)
+            return false;
+        auto value = window->get_computed_style(candidate_element, {})->get_property_value("background-image"_utf16_fly_string);
+        return value.contains("url("sv);
+    };
+
+    HashTable<String> seen;
+    for (; element && candidates.size() < 8; element = element->parent_element()) {
+        bool is_root = element->lowercased_local_name().is_one_of("html"_utf16_fly_string, "body"_utf16_fly_string);
+        auto selector = is_root ? MUST(element->lowercased_local_name().view().to_utf8()) : blocking_selector(*element);
+        if (selector.is_empty() || seen.set(selector) != HashSetResult::InsertedNewEntry)
+            continue;
+        // The page itself is never hidden, but an ad picture behind it can be taken away.
+        if (has_background_image(*element))
+            add_candidate(*element, selector, true);
+        if (!is_root)
+            add_candidate(*element, selector, false);
     }
     send();
 }

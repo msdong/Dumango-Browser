@@ -1036,9 +1036,23 @@ pub extern "C" fn rust_content_blocker_create(rules: ak::Span<'_, u8>) -> *mut C
 
 // The index of a list state holds what building an engine works out, so that each renderer loads it instead of
 // parsing the rules again:
-//   the magic, a byte that says whether there are cosmetic rules, the selector lists as a count and lengths, and the
-//   engine as adblock serializes it, whose own checksum rejects a truncated or damaged index.
-const INDEX_MAGIC: &[u8; 8] = b"DGCBIDX2";
+//   the magic, the fingerprint of what the browser adds itself, a byte that says whether there are cosmetic rules,
+//   the selector lists as a count and lengths, and the engine as adblock serializes it, whose own checksum rejects a
+//   truncated or damaged index.
+const INDEX_MAGIC: &[u8; 8] = b"DGCBIDX3";
+
+/// What the browser itself puts into every engine, so that an index from a browser that came with other rules of its
+/// own, or other scriptlets, is not taken for the current one: the rules are the same, but what they lead to is not.
+fn browser_fingerprint() -> [u8; 8] {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for part in [BROWSER_RULES, SCRIPTLETS_SOURCE, REDIRECTS_SOURCE, PROCEDURAL_SOURCE, env!("CARGO_PKG_VERSION")] {
+        for byte in part.bytes().chain(std::iter::once(0)) {
+            hash ^= u64::from(byte);
+            hash = hash.wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+    hash.to_le_bytes()
+}
 
 /// Whether `bytes` are an index rather than rules, which never start with the magic.
 #[unsafe(no_mangle)]
@@ -1064,9 +1078,10 @@ pub extern "C" fn rust_content_blocker_build_index(rules: ak::Span<'_, u8>) -> C
         let engine = engine_for_rules(&rules).serialize();
 
         let mut index = Vec::with_capacity(
-            INDEX_MAGIC.len() + 1 + 4 + engine.len() + selectors.iter().map(|s| s.len() + 4).sum::<usize>(),
+            INDEX_MAGIC.len() + 8 + 1 + 4 + engine.len() + selectors.iter().map(|s| s.len() + 4).sum::<usize>(),
         );
         index.extend_from_slice(INDEX_MAGIC);
+        index.extend_from_slice(&browser_fingerprint());
         index.push(u8::from(has_cosmetic_rules));
         index.extend_from_slice(&(selectors.len() as u32).to_le_bytes());
         for selector in &selectors {
@@ -1105,7 +1120,7 @@ impl<'a> IndexReader<'a> {
 
 fn engine_from_index(index: &[u8]) -> Option<(ContentBlockerEngine, bool)> {
     let mut reader = IndexReader { bytes: index };
-    if reader.take(INDEX_MAGIC.len())? != INDEX_MAGIC {
+    if reader.take(INDEX_MAGIC.len())? != INDEX_MAGIC || reader.take(8)? != browser_fingerprint() {
         return None;
     }
     let has_cosmetic_rules = match reader.take(1)?[0] {
@@ -1376,10 +1391,36 @@ mod tests {
     }
 
     #[test]
+    fn adshield_loaders_are_blocked_where_they_show_ads_again() {
+        let engine = engine("! nothing\n");
+        let blocked = |url: &str, source: &str| {
+            let request = adblock::request::Request::new(url, source, "script", "").unwrap();
+            engine.engine.check_network_request(&request).should_block()
+        };
+        assert!(blocked("https://cash.fabulouskoala.com/mz2qg/kk7pw/wr7/E7-0X-b024fb56.js", "https://www.welt.de/"));
+        assert!(blocked("https://seal.snowflakemoss.org/hn5/tx3/zr49/u_MPIi-c1f78843.js", "https://www.bild.de/"));
+        assert!(blocked("https://0.stg.cash.fabulouskoala.com/x/y.js", "https://www.welt.de/"));
+        assert!(!blocked("https://cash.fabulouskoala.com/mz2qg/kk7pw/wr7/E7-0X-b024fb56.js", "https://www.example.com/"));
+        assert!(!blocked("https://www.welt.de/assets/bff-section/scripts/chunks/react.BA5QM5Sm.js", "https://www.welt.de/"));
+    }
+
+    #[test]
     fn browser_rules_are_always_there() {
         let engine = engine("! nothing\n");
         let resources = engine.engine.url_cosmetic_resources("https://www.welt.de/");
         assert!(resources.hide_selectors.contains(".c-ad-teaser"));
+    }
+
+    #[test]
+    fn an_index_only_loads_in_the_browser_that_built_it() {
+        let rules = ak::Span::new(&b"||ads.example^\n"[..]);
+        let index = rust_content_blocker_build_index(rules);
+        let bytes = unsafe { std::slice::from_raw_parts(index.data, index.length) }.to_vec();
+        unsafe { rust_content_blocker_free_string(index.data, index.length) };
+        assert!(engine_from_index(&bytes).is_some());
+        let mut other = bytes.clone();
+        other[INDEX_MAGIC.len()] ^= 1;
+        assert!(engine_from_index(&other).is_none());
     }
 
     #[test]
