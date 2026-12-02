@@ -5,6 +5,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.143 – 2026-12-02
+
 ### Settings: clearer layout and shorter texts
 - Every category of the settings has a colored symbol, in the sidebar and beside its title; section headings take a
   touch of the same color. The settings of a section sit in rounded boxes, in light and dark mode.
@@ -14,6 +16,24 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   texts are shorter ("Ausgewogen (nach 1 Std.)" instead of a whole sentence). In narrow windows the control moves under
   its text instead of squeezing it into a narrow column.
 - The narrow layout no longer leaves a large gap between the category bar and the settings.
+
+### Back/forward cache and memory
+- The back/forward cache now works in normal windows. Before, a page was only kept when no request of it was left,
+  but a request that had delivered its whole response still counted as running, and so did the browser's own
+  `/favicon.ico` request when the site answered with an error page (its body was never read). Practically every page
+  thus loaded again on going back. Requests that are done no longer count, and the error page of a missing favicon
+  is read to its end.
+- A page back from the back/forward cache now shows where it was left. Before, it came back scrolled to the top, as
+  the scroll position stayed with the pages shown since; it is now restored from its history entry.
+- When memory runs short (see the memory saver), the browser lets go of the pages that all tabs keep for going back
+  and forward before it unloads tabs, as they only save a reload.
+- A page that removed many boxes at once, such as one that replaced a large part of itself, no longer keeps the room
+  for the list of removed boxes for the rest of its life.
+- New test `test-webdriver-back-forward-cache-memory-pressure.py`.
+- Analysis of the memory of very large pages (heaptrack, 99 000 elements): the layout and paint data of the engine
+  take about 2 to 5 KB per box, spread over many structures (layout cache per block, fragments, paint columns, text
+  shaping); there is no single leak or cache to blame. About a seventh of what the process shows is memory that is
+  already free and that the system takes back as soon as it needs it (MADV_FREE).
 
 ## 2026.48.142 – 2026-12-02
 
@@ -62,24 +82,6 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   reached by scrolling the row sideways, with the mouse wheel, the touchpad, the arrow keys or the round arrow buttons
   left and right of the row, which show only while there is more in their direction. Dragging a favorite near the
   end of the row scrolls it on.
-
-### Back/forward cache and memory
-- The back/forward cache now works in normal windows. Before, a page was only kept when no request of it was left,
-  but a request that had delivered its whole response still counted as running, and so did the browser's own
-  `/favicon.ico` request when the site answered with an error page (its body was never read). Practically every page
-  thus loaded again on going back. Requests that are done no longer count, and the error page of a missing favicon
-  is read to its end.
-- A page back from the back/forward cache now shows where it was left. Before, it came back scrolled to the top, as
-  the scroll position stayed with the pages shown since; it is now restored from its history entry.
-- When memory runs short (see the memory saver), the browser lets go of the pages that all tabs keep for going back
-  and forward before it unloads tabs, as they only save a reload.
-- A page that removed many boxes at once, such as one that replaced a large part of itself, no longer keeps the room
-  for the list of removed boxes for the rest of its life.
-- New test `test-webdriver-back-forward-cache-memory-pressure.py`.
-- Analysis of the memory of very large pages (heaptrack, 99 000 elements): the layout and paint data of the engine
-  take about 2 to 5 KB per box, spread over many structures (layout cache per block, fragments, paint columns, text
-  shaping); there is no single leak or cache to blame. About a seventh of what the process shows is memory that is
-  already free and that the system takes back as soon as it needs it (MADV_FREE).
 
 ### Memory saver
 - Hidden tabs are now unloaded in four levels as in Chrome and Brave (Einstellungen → Tabs und Speicher →
