@@ -2406,6 +2406,16 @@ void Request::send_headers_to_client()
     auto cache_state = Requests::CacheState::NotCached;
     if (m_cache_status == CacheStatus::ReadFromCache)
         cache_state = m_cache_entry_was_revalidated ? Requests::CacheState::Validated : Requests::CacheState::Local;
+    // Set-Cookie fields are acted on here, before the response reaches its client, so HttpOnly cookies and the cookies
+    // of other sites never reach a renderer that might be compromised. JavaScript never sees these fields anyway.
+    if (!clients_may_handle_cookie_fields()) {
+        auto headers = m_response_headers->headers();
+        headers.remove_all_matching([](auto const& header) {
+            return is_cookie_field_name(header.name);
+        });
+        m_client->async_headers_became_available(m_request_id, m_url, move(headers), m_status_code, m_reason_phrase, cache_state, m_http_version);
+        return;
+    }
     m_client->async_headers_became_available(m_request_id, m_url, m_response_headers->headers(), m_status_code, m_reason_phrase, cache_state, m_http_version);
 }
 

@@ -352,6 +352,14 @@ void ConnectionFromClient::start_request(u64 request_id, ByteString method, URL:
         return;
     }
 
+    // The Cookie field is ours to set from the cookie jar. A client could only know the cookies it may read, so one it
+    // sends itself is dropped rather than mixed with the user's.
+    if (!clients_may_handle_cookie_fields()) {
+        request_headers.remove_all_matching([](auto const& header) {
+            return is_cookie_field_name(header.name);
+        });
+    }
+
     // Validate again at the boundary that grants network access.
     if (!is_fetchable_url(url)) {
         async_request_finished(request_id, 0, {}, Requests::NetworkError::MalformedUrl);

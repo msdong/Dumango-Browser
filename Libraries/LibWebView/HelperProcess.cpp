@@ -12,6 +12,7 @@
 #include <LibCore/ElapsedTimer.h>
 #include <LibCore/File.h>
 #include <LibCore/Process.h>
+#include <LibCore/StatsLog.h>
 #include <LibCore/System.h>
 #include <LibSandbox/ConnectBroker.h>
 #include <LibURL/Parser.h>
@@ -217,6 +218,13 @@ static ErrorOr<ChildIdentity> launch_helper_process(StringView server_name, Vect
         } else {
             options.executable = path;
         }
+
+#if defined(AK_OS_WINDOWS)
+        // Windows has no way for a process to confine itself fully once it runs, so a renderer starts confined. A
+        // renderer writes process statistics into a folder of its own, which a confined one could not, so it starts
+        // unconfined only when a developer asks for them.
+        options.confine_as_renderer = process_type == ProcessType::WebContent && browser_options.disable_sandbox == DisableSandbox::No && !Core::StatsLog::the();
+#endif
 
         OwnPtr<CrashReport> crash_report;
         OwnPtr<Core::File> crash_report_child_file;
@@ -653,6 +661,10 @@ ErrorOr<NonnullRefPtr<Requests::RequestControlClient>> launch_request_server_pro
     // The banking profile's network service refuses every unencrypted connection itself, whatever a page asks for.
     if (Application::the().is_banking_profile())
         arguments.append("--require-encryption"sv);
+
+    // A WebDriver session inspects and overrides cookie header fields. Otherwise they never cross to a renderer.
+    if (browser_options.webdriver_browser_endpoint.has_value())
+        arguments.append("--clients-may-handle-cookie-fields"sv);
 
     if (browser_options.disable_sandbox == DisableSandbox::Yes)
         arguments.append("--disable-sandbox"sv);

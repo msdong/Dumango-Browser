@@ -40,7 +40,7 @@ The features are grouped by area, each area with its own subtle color.
 > [!IMPORTANT]
 > **Security and privacy**
 >
-> - **Banking window**: Menu → "Banking-Fenster öffnen" starts a separate, isolated profile for online banking, recognizable by the green window frame and the green "Banking" badge in the address bar: HTTPS only, no cookies of embedded third parties, no extensions, no certificate exceptions, no permissions, no external apps, only documents such as bank statements as downloads, no history and no cache, cookies and session data in memory only and deleted on close, no WebSockets into the local network, no remote control, credentials only with a master password, and every website in its own isolated process. On Windows the banking window is only available once the renderers there have a sandbox. You confirm your banks by their exact address ("Als Bank speichern"); any other page is clearly marked there, and links to other websites open in a normal window.
+> - **Banking window**: Menu → "Banking-Fenster öffnen" starts a separate, isolated profile for online banking, recognizable by the green window frame and the green "Banking" badge in the address bar: HTTPS only, no cookies of embedded third parties, no extensions, no certificate exceptions, no permissions, no external apps, only documents such as bank statements as downloads, no history and no cache, cookies and session data in memory only and deleted on close, no WebSockets into the local network, no remote control, credentials only with a master password, and every website in its own isolated process. On Windows the banking window is only available once the renderer sandbox has been checked on a real Windows. You confirm your banks by their exact address ("Als Bank speichern"); any other page is clearly marked there, and links to other websites open in a normal window.
 > - **Phishing protection on redirects**: If a page redirects to a listed phishing page, the warning appears before its content loads.
 > - **Hint to use the banking window**: Opening the page of a well-known bank, savings bank, broker or payment service, or one of the banks saved in the banking window, in a normal tab shows a bar offering to open it in the banking window. The list ships with the browser, detection runs only on the device, and look-alike addresses do not count. Can be turned off under Settings → Privacy and Security.
 > - **HTTPS only**: On by default. Websites always load encrypted. Without HTTPS, Dumango Browser asks before loading a page unencrypted. A mismatching certificate can only be trusted for devices on the local network and development servers, never for public websites.
@@ -130,6 +130,8 @@ The features are grouped by area, each area with its own subtle color.
 > - **Sandbox escape fixed:** A document embedded through a sandbox without scripts could still run script via a `javascript:` link in a pop-up. Dumango Browser now respects the sandbox of the initiator.
 > - **`--disable-sandbox` only in developer builds:** Release builds can no longer be started without the process sandbox. The environment variable `LADYBIRD_SANDBOX_DEBUG` does not change their sandbox either.
 > - Additional sandbox tests from the Web Platform Test suite.
+> - **Cookies stay in the network process:** The network process sets the Cookie header itself and stores what `Set-Cookie` says through the browser process before the response moves on. Page processes never see `Set-Cookie` fields and cannot send a Cookie header of their own, so HttpOnly cookies reach a renderer by no path, as in Chrome. `document.cookie` and sign-ins work as before. Only tests and WebDriver sessions still see the fields.
+> - **Renderer sandbox on Windows:** On Windows, page processes start with a restricted token (no privileges, administrator groups only to deny access) at low integrity, in a job object without processes of their own, the clipboard or other programs' windows, and with exploit mitigations (forced ASLR, no injected DLLs, no DLLs written by renderers). They can neither change the user's files and registry nor open the browser or other programs. No renderer starts without this confinement. Not yet tested on a real Windows.
 > - Automated tests check with every build that a taken-over renderer on Linux can neither read files nor reach the network or other programs, and that random messages from renderers crash no other process; fuzzers for these messages come along.
 
 All changes in detail are in the [CHANGELOG](CHANGELOG.md), the speed measurements in [Documentation/Performance.md](Documentation/Performance.md).
@@ -252,7 +254,7 @@ On Windows, Dumango Browser runs in WSL2, the Linux subsystem of Windows; there 
 2. In Ubuntu, follow the steps above for **Debian and Ubuntu**, from the prerequisites to the installation.
 3. Start the browser in Ubuntu with `dumango-browser`. On Windows 11 its window appears right on the desktop.
 
-The banking window becomes available on Windows only once the renderers there have a sandbox of their own.
+The banking window becomes available on Windows only once the new renderer sandbox has been checked on a real Windows.
 
 ## Contributing
 

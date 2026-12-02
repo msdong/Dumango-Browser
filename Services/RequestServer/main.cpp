@@ -84,6 +84,8 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
     args_parser.add_option(enable_test_mode, "Enable test mode", "test-mode");
     bool require_encryption = false;
     args_parser.add_option(require_encryption, "Refuse every unencrypted connection", "require-encryption");
+    bool clients_may_handle_cookie_fields = false;
+    args_parser.add_option(clients_may_handle_cookie_fields, "Let clients see and send cookie header fields (tests and WebDriver)", "clients-may-handle-cookie-fields");
     args_parser.parse(arguments);
 
     auto stats_log = TRY(Core::StatsLog::create(stats_log_directory, "RequestServer"sv));
@@ -154,6 +156,7 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
     if (!top_level_site.is_empty())
         RequestServer::set_process_top_level_site(Utf16String::from_utf8(top_level_site));
     RequestServer::set_process_requires_encryption(require_encryption);
+    RequestServer::set_clients_may_handle_cookie_fields(clients_may_handle_cookie_fields || enable_test_mode);
 
     TRY(RequestServer::initialize_libcurl());
 

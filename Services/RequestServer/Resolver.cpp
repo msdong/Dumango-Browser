@@ -67,6 +67,23 @@ void set_process_requires_encryption(bool requires_encryption)
     g_process_requires_encryption = requires_encryption;
 }
 
+static bool g_clients_may_handle_cookie_fields { false };
+
+bool clients_may_handle_cookie_fields()
+{
+    return g_clients_may_handle_cookie_fields;
+}
+
+void set_clients_may_handle_cookie_fields(bool may_handle)
+{
+    g_clients_may_handle_cookie_fields = may_handle;
+}
+
+bool is_cookie_field_name(StringView name)
+{
+    return name.is_one_of_ignoring_ascii_case("Cookie"sv, "Cookie2"sv, "Set-Cookie"sv, "Set-Cookie2"sv);
+}
+
 Optional<Utf16String> const& process_top_level_site()
 {
     return g_process_top_level_site;

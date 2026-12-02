@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/ScopeGuard.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/Socket.h>
 #include <LibCore/System.h>
@@ -15,6 +16,7 @@
 #include <RequestServer/CURL.h>
 #include <RequestServer/ConnectionFromClient.h>
 #include <RequestServer/ResourceSubstitutionMap.h>
+#include <RequestServer/Resolver.h>
 
 namespace {
 
@@ -89,9 +91,12 @@ private:
 
 // When RequestServer fetches a response again because libcurl cannot decode its content coding, it looks up the
 // cookies for the retry again. A Cookie header that the client supplied itself is not part of that lookup, so the
-// retried request must still carry it.
+// retried request must still carry it. Only a WebDriver session supplies one, so clients may do so here.
 TEST_CASE(content_coding_retry_keeps_client_supplied_cookie_header)
 {
+    RequestServer::set_clients_may_handle_cookie_fields(true);
+    ScopeGuard reset = [] { RequestServer::set_clients_may_handle_cookie_fields(false); };
+
     Core::EventLoop event_loop;
     MUST(RequestServer::initialize_libcurl());
 

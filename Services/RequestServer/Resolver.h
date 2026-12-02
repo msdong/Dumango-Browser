@@ -81,6 +81,15 @@ bool is_local_network_address(IPv4Address const&);
 bool is_local_network_address(IPv6Address const&);
 void set_process_requires_encryption(bool);
 
+// Whether the processes this RequestServer serves may see the cookie fields of responses and send cookie fields of their
+// own. Only tests and WebDriver sessions, which inspect and override cookies, need that. Otherwise this process sets the
+// Cookie field itself and stores what Set-Cookie fields say, and no renderer ever holds an HttpOnly cookie, as in the
+// network service of other browsers.
+bool clients_may_handle_cookie_fields();
+void set_clients_may_handle_cookie_fields(bool);
+// Fields that only this process acts on: a client neither sends nor receives them unless the above allows it.
+bool is_cookie_field_name(StringView);
+
 // The top-level site this RequestServer serves, when there is one per site.
 Optional<Utf16String> const& process_top_level_site();
 void set_process_top_level_site(Optional<Utf16String>);

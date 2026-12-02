@@ -5,6 +5,44 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.145 – 2026-12-02
+
+### Cookie fields stay in the network process
+- RequestServer no longer passes `Set-Cookie` and `Set-Cookie2` fields of responses on to the processes it serves.
+  It already stored the cookies itself, through the browser process, before the response moved on, so nothing used
+  them there; but a compromised renderer could read the values of HttpOnly cookies and of every cookie the response set
+  from them. Now no renderer holds an HttpOnly cookie by any path, as with the network service of Chromium.
+- A `Cookie` or `Cookie2` field that a client sends with its request is dropped. RequestServer sets the Cookie field
+  from the cookie jar itself; before, a renderer's own field went out beside it.
+- Tests and WebDriver sessions, which inspect and override cookie fields (`network.continueRequest` with cookies),
+  still see and send them: the browser starts RequestServer with `--clients-may-handle-cookie-fields` then, and test
+  mode implies it. `document.cookie`, the Cookie Store API and sign-ins are unchanged; they already went through the
+  browser process, which never hands HttpOnly cookies to a page.
+- The developer tools no longer list `Set-Cookie` among a response's fields.
+- New tests `cookie_fields_stay_in_the_network_process` and `cookie_fields_reach_clients_of_tests_and_webdriver`.
+
+### Renderer sandbox on Windows
+- WebContent processes on Windows now start confined, before their first instruction: with a restricted token (all
+  privileges but folder traversal removed, the Administrators, local administrator and Power Users groups kept only to
+  deny access) at low integrity, in a job object that allows no further process and denies the clipboard, global atoms,
+  the desktop, display and system settings, logging off and the USER objects of processes outside the job, and with
+  the exploit mitigations heap termination, forced and high-entropy bottom-up ASLR, forced relocation, no extension
+  point DLLs and no DLLs labelled low integrity, plus the policy that forbids child processes. JavaScript and
+  WebAssembly keep compiling to machine code, so dynamic code stays allowed.
+- Low integrity keeps a compromised renderer from writing the user's files and registry, from opening the browser or
+  other processes of the user and from sending messages to their windows. Handles reach it through the browser's handle
+  broker, which already copied them in, so it needs no access to other processes.
+- A Windows release that refuses the mitigations still gets the token and the job. If the token or the job cannot be
+  set up, the renderer does not start at all. Inside, the renderer removes any privileges left, lowers itself to low
+  integrity if it was started above it (and exits if that fails), and turns on the extension point and image load
+  mitigations again.
+- `--disable-sandbox` (developer builds only) and process statistics (`--stats-log-dir`, which the renderer writes
+  itself) start renderers unconfined.
+- Not yet tested on a real Windows: the code was only checked to compile against the Windows API headers. Reading
+  files of the user is still possible at low integrity (an AppContainer would close that, but it also blocks the
+  loopback sockets that the IPC uses today). The banking window stays unavailable on Windows until the sandbox has been
+  checked there.
+
 ## 2026.48.144 – 2026-12-02
 
 ### Memory saver: keep sites active, smarter choice, memory leak fixed

@@ -56,6 +56,12 @@ struct ProcessSpawnOptions {
 
     using FileActionType = Variant<FileAction::OpenFile, FileAction::CloseFile, FileAction::DupFd>;
     Vector<FileActionType> file_actions {};
+
+    // On Windows, start the process confined like a renderer: with a restricted token at low integrity, in a job that
+    // keeps it from starting processes and from the windows of other processes and the clipboard, and with exploit
+    // mitigations on. The spawn fails rather than start the process unconfined. Other platforms confine their helpers
+    // from inside them.
+    bool confine_as_renderer { false };
 };
 
 class CORE_API Process {

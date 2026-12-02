@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/ScopeGuard.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/Socket.h>
 #include <LibCore/StandardPaths.h>
@@ -20,6 +21,7 @@
 #include <RequestServer/ConnectionFromClient.h>
 #include <RequestServer/ControlConnectionFromClient.h>
 #include <RequestServer/ResourceSubstitutionMap.h>
+#include <RequestServer/Resolver.h>
 
 #ifdef AK_OS_WINDOWS
 #    include <AK/Windows.h>
@@ -1093,6 +1095,60 @@ TEST_CASE(response_header_names_use_the_first_casing)
             names.append(header.name);
     }
     EXPECT_EQ(names, (Vector<ByteString> { "X-Field"sv, "X-Field"sv }));
+}
+
+static bool has_cookie_field(ReadonlySpan<HTTP::Header> headers)
+{
+    return any_of(headers, [](auto const& header) { return RequestServer::is_cookie_field_name(header.name); });
+}
+
+TEST_CASE(cookie_fields_stay_in_the_network_process)
+{
+    TestServer server;
+    TestControlConnection control { server };
+    TestConnection connection { server };
+    SetCookieServer http_server { "HTTP/1.1 200 OK\r\nSet-Cookie: session=secret; HttpOnly\r\nset-cookie2: old=1\r\nX-Kept: yes\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"sv };
+
+    // A Cookie field of the client's own never reaches the server.
+    connection.start_request(0, http_server.url(), "GET"sv, { { "Cookie"sv, "forged=1"sv }, { "X-Sent"sv, "yes"sv } });
+    auto cookie_request = control.take_cookie_request();
+    control.retrieve_http_cookie(connection.client_id(), 0, RequestServer::RequestType::Fetch, cookie_request->cookie_request_id());
+
+    // The cookie is still stored, by the UI process.
+    auto storage_request = control.wait_for_storage_request(server.event_loop);
+    EXPECT_EQ(storage_request->cookies().size(), 1u);
+    EXPECT_EQ(storage_request->cookies().first().name, "session"sv);
+    EXPECT(storage_request->cookies().first().http_only_attribute_present);
+    control.stored_response_cookies_and_hsts_policy(connection.client_id(), 0, storage_request->store_request_id());
+
+    // But the client never sees the fields that set it.
+    auto headers = connection.take_client_message<Messages::RequestClient::HeadersBecameAvailable>(server.event_loop);
+    EXPECT(!has_cookie_field(headers->response_headers()));
+    EXPECT(any_of(headers->response_headers(), [](auto const& header) { return header.name.equals_ignoring_ascii_case("X-Kept"sv); }));
+
+    EXPECT(http_server.received_request().contains("X-Sent: yes"sv));
+    EXPECT(!http_server.received_request().contains("forged"sv));
+}
+
+TEST_CASE(cookie_fields_reach_clients_of_tests_and_webdriver)
+{
+    RequestServer::set_clients_may_handle_cookie_fields(true);
+    ScopeGuard reset = [] { RequestServer::set_clients_may_handle_cookie_fields(false); };
+
+    TestServer server;
+    TestControlConnection control { server };
+    TestConnection connection { server };
+    SetCookieServer http_server;
+
+    connection.start_request(0, http_server.url(), "GET"sv, { { "Cookie"sv, "override=1"sv } });
+    auto cookie_request = control.take_cookie_request();
+    control.retrieve_http_cookie(connection.client_id(), 0, RequestServer::RequestType::Fetch, cookie_request->cookie_request_id());
+    auto storage_request = control.wait_for_storage_request(server.event_loop);
+    control.stored_response_cookies_and_hsts_policy(connection.client_id(), 0, storage_request->store_request_id());
+
+    auto headers = connection.take_client_message<Messages::RequestClient::HeadersBecameAvailable>(server.event_loop);
+    EXPECT(has_cookie_field(headers->response_headers()));
+    EXPECT(http_server.received_request().contains("override=1"sv));
 }
 
 TEST_CASE(responses_with_too_many_header_fields_fail)
