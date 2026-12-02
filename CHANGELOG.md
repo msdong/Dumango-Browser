@@ -5,6 +5,16 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Settings: clearer layout and shorter texts
+- Every category of the settings has a colored symbol, in the sidebar and beside its title; section headings take a
+  touch of the same color. The settings of a section sit in rounded boxes, in light and dark mode.
+- Descriptions are cut to one short line. Background details, such as which tabs the memory saver keeps loaded or what
+  Google Safe Browsing sends, wait behind "Mehr erfahren"; the settings search opens them when it finds a match there.
+- All dropdowns and text fields in the settings rows have the same width and line up at the right edge; long option
+  texts are shorter ("Ausgewogen (nach 1 Std.)" instead of a whole sentence). In narrow windows the control moves under
+  its text instead of squeezing it into a narrow column.
+- The narrow layout no longer leaves a large gap between the category bar and the settings.
+
 ## 2026.48.142 – 2026-12-02
 
 ### Content blocker: uBlock Origin lists, scriptlets and procedural filters

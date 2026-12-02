@@ -106,8 +106,8 @@ function renderProtection() {
     passwordsProtectionWarning.hidden = state.protection !== "file";
 
     masterPasswordDescription.textContent = state.masterPasswordSet
-        ? "Ein Master-Passwort schützt deine Passwörter und Passkeys. Du kannst es hier ändern."
-        : `Ein Master-Passwort schützt deine Passwörter und Passkeys, auch wo es keinen Schlüsselbund gibt. Es wird nirgends gespeichert und lässt sich nicht wiederherstellen. Mindestens ${state.minimumLength} Zeichen.`;
+        ? "Schützt deine Passwörter und Passkeys. Du kannst es hier ändern."
+        : `Schützt Passwörter und Passkeys. Es wird nirgends gespeichert und lässt sich nicht wiederherstellen. Mindestens ${state.minimumLength} Zeichen.`;
     masterPasswordInput.placeholder = state.masterPasswordSet ? "Neues Master-Passwort" : "Master-Passwort";
     masterPasswordSubmit.textContent = state.masterPasswordSet ? "Ändern" : "Festlegen";
     masterPasswordForm.hidden = state.locked;

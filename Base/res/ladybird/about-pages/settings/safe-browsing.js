@@ -229,8 +229,8 @@ document.addEventListener("WebUIMessage", event => {
     const day = date ? certificateTransparencyDate.format(new Date(date)) : null;
     certificateTransparencyStatus.classList.toggle("warning-text", !current);
     certificateTransparencyStatus.textContent = current
-        ? `Aktiv: Zertifikate öffentlicher Websites müssen in mindestens zwei bekannten Logs stehen. Log-Liste vom ${day}, sie wird täglich mit Googles Signatur aktualisiert.`
-        : `Pausiert: Die Log-Liste${day ? ` vom ${day}` : ""} ist älter als 70 Tage. Der Browser lädt eine neue; bis dahin werden Zertifikate nicht gegen die Logs geprüft.`;
+        ? `Aktiv: Zertifikate müssen in zwei bekannten Logs stehen. Log-Liste vom ${day}, täglich aktualisiert.`
+        : `Pausiert: Die Log-Liste${day ? ` vom ${day}` : ""} ist älter als 70 Tage. Bis eine neue geladen ist, wird nicht gegen die Logs geprüft.`;
     if (result)
         showCertificateTransparencyResult(result, day, reason);
 });

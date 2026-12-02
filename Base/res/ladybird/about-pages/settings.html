@@ -1480,7 +1480,7 @@
             /* The Quiet design: a sidebar of sections, and each section's settings as rows divided by soft lines. */
             body {
                 display: grid;
-                grid-template-columns: 232px minmax(0, 1fr);
+                grid-template-columns: 256px minmax(0, 1fr);
                 align-items: start;
                 max-width: none;
                 min-height: 100vh;
@@ -1819,6 +1819,7 @@
             }
 
             body.searching .tab-panel > .description,
+            body.searching .tab-panel > .more-info,
             body.searching .search-miss {
                 display: none !important;
             }
@@ -1872,6 +1873,7 @@
             @media (max-width: 720px) {
                 body {
                     grid-template-columns: minmax(0, 1fr);
+                    align-content: start;
                 }
 
                 .settings-sidebar {
@@ -1894,6 +1896,347 @@
                 .settings-content {
                     padding: 20px;
                 }
+            }
+
+            /* Each section has a colored symbol, in the sidebar and beside its title; its headings take a touch of the
+               same color. The symbols keep their colors in light and dark mode. */
+            .tab-button {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+            }
+
+            .tab-button[hidden] {
+                display: none;
+            }
+
+            .tab-button::before {
+                content: "";
+                flex: none;
+                width: 20px;
+                height: 20px;
+                background: var(--section-icon) center / 20px 20px no-repeat;
+            }
+
+            .tab-panel {
+                --section-heading: color-mix(in srgb, var(--section-color, var(--accent)) 72%, var(--text));
+            }
+
+            .tab-panel::before {
+                min-height: 32px;
+                margin-bottom: 12px;
+                padding-left: 44px;
+                line-height: 32px;
+                background: var(--section-icon) left center / 32px 32px no-repeat;
+            }
+
+            .tab-panel > .card-title,
+            .tab-panel > section > .card-title {
+                display: flex;
+                align-items: center;
+                justify-content: flex-start;
+                gap: 8px;
+                margin: 28px 0 8px 2px;
+                font-size: 12px;
+                font-weight: 600;
+                letter-spacing: 0.03em;
+                text-transform: uppercase;
+                color: var(--section-heading);
+            }
+
+            .tab-panel > .card-title::before,
+            .tab-panel > section > .card-title::before {
+                content: "";
+                width: 3px;
+                height: 12px;
+                border-radius: 2px;
+                background-color: var(--section-color, var(--accent));
+            }
+
+            .tab-panel > .card-title:not(:first-child) {
+                margin-top: 32px;
+            }
+
+            /* The settings of a section sit in rounded boxes, rows divided by soft lines. */
+            @media (prefers-color-scheme: light) {
+                :root {
+                    --settings-box: #f7f7f9;
+                    --settings-box-edge: #e8e8ec;
+                }
+            }
+
+            @media (prefers-color-scheme: dark) {
+                :root {
+                    --settings-box: #242427;
+                    --settings-box-edge: #333337;
+                }
+            }
+
+            .tab-panel .card:not(.credentials-card),
+            .tab-panel .card.card-body:not(.credentials-card) {
+                margin-top: 6px;
+                padding: 0 16px;
+                background-color: var(--settings-box);
+                border: 1px solid var(--settings-box-edge);
+                border-radius: 12px;
+            }
+
+            .tab-panel .card:not(.credentials-card) + .card {
+                margin-top: 16px;
+            }
+
+            .tab-panel .card .card-group,
+            .tab-panel .card.card-body.inline-container {
+                --row-fill-inset: 0 -16px;
+                --row-fill-radius: 0;
+                border-bottom: 1px solid var(--settings-box-edge);
+            }
+
+            .tab-panel .card .card-body > .card-group:last-child,
+            .tab-panel .card.card-body > .card-group:last-child {
+                border-bottom: none;
+            }
+
+            .tab-panel .card .card-body > .description:first-child,
+            .tab-panel .card.card-body > .description:first-child {
+                margin: 0;
+                padding: 14px 0 0;
+            }
+
+            .tab-panel .card .boxed-list {
+                background-color: var(--page);
+            }
+
+            /* Texts and lists that stand in a box between the rows keep the rows' spacing. */
+            .tab-panel .card .card-body > :not(.card-group, [hidden], .hidden):first-child,
+            .tab-panel .card.card-body > :not(.card-group, [hidden], .hidden, template):first-child {
+                margin-top: 14px;
+            }
+
+            .tab-panel .card .card-body > :not(.card-group, [hidden], .hidden):last-child,
+            .tab-panel .card.card-body > :not(.card-group, [hidden], .hidden):last-child {
+                margin-bottom: 14px;
+            }
+
+            .tab-panel .card .card-group + :not(.card-group, details, [hidden], .hidden) {
+                margin-top: 12px;
+            }
+
+            .tab-panel > .description {
+                margin: 0 2px 4px;
+            }
+
+            /* A setting's name and short description on the left, its control at the right edge. Every dropdown and field
+               has the same width, so the controls line up from row to row; in a narrow window the control moves under
+               the text. */
+            .settings-content {
+                --control-width: 248px;
+            }
+
+            .settings-content .inline-container.control-row {
+                flex-wrap: wrap;
+                row-gap: 8px;
+            }
+
+            .settings-content .inline-container.control-row > label,
+            .settings-content .inline-container.control-row > span:first-child {
+                flex: 1 1 260px;
+                min-width: 0;
+                max-width: 64ch;
+            }
+
+            .settings-content .inline-container > select,
+            .settings-content .setting-controls > select,
+            .settings-content .inline-container > .input-with-reset,
+            .settings-content .inline-container.control-row > input:is([type="text"], [type="url"], [type="number"], [type="password"]) {
+                flex: none;
+                width: var(--control-width);
+                max-width: 100%;
+                margin-left: auto;
+            }
+
+            .settings-content .inline-container > select,
+            .settings-content .setting-controls > select {
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            .settings-content .setting-controls {
+                flex: none;
+                justify-content: flex-end;
+                margin-left: auto;
+            }
+
+            .settings-content .inline-container.control-row > input[type="checkbox"],
+            .settings-content .inline-container.control-row > button {
+                margin-left: auto;
+            }
+
+            /* Details that most people never need wait behind "Mehr erfahren". */
+            .more-info {
+                flex: 1 0 100%;
+                order: 3;
+                margin: -2px 0 0;
+                color: var(--secondary-text-color);
+            }
+
+            .more-info > summary,
+            .expandable-list > summary {
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+                width: fit-content;
+                margin-left: -6px;
+                padding: 1px 6px;
+                border-radius: 5px;
+                font-size: 12px;
+                font-weight: 500;
+                color: var(--section-heading, var(--link));
+                list-style: none;
+                cursor: pointer;
+            }
+
+            .more-info > summary::marker,
+            .expandable-list > summary::marker {
+                content: "";
+                display: none;
+            }
+
+            .more-info > summary::after,
+            .expandable-list > summary::after {
+                content: "";
+                width: 6px;
+                height: 6px;
+                margin-left: 2px;
+                border-right: 1.5px solid currentColor;
+                border-bottom: 1.5px solid currentColor;
+                transform: translateY(-2px) rotate(45deg);
+            }
+
+            .more-info[open] > summary::after,
+            .expandable-list[open] > summary::after {
+                transform: translateY(1px) rotate(-135deg);
+            }
+
+            .more-info > summary:hover,
+            .expandable-list > summary:hover {
+                background-color: var(--control);
+            }
+
+            .more-info > summary:focus,
+            .expandable-list > summary:focus {
+                outline: none;
+            }
+
+            .more-info > summary:focus-visible,
+            .expandable-list > summary:focus-visible {
+                box-shadow:
+                    0 0 0 1px var(--focus-edge),
+                    0 0 0 3px var(--focus-ring);
+            }
+
+            .expandable-list > summary {
+                font-size: 13px;
+                color: var(--text);
+            }
+
+            .more-info > :not(summary) {
+                max-width: 68ch;
+                margin: 6px 0 0;
+            }
+
+            .more-info > p + p {
+                margin-top: 6px;
+            }
+
+            .card-body > .more-info,
+            .tab-panel > .more-info {
+                margin: 4px 2px 12px;
+            }
+
+            #tab-button-browsing,
+            #tab-browsing {
+                --section-color: #6b7a90;
+                --section-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='5' fill='%236b7a90'/%3E%3Cg transform='translate(2 2)' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8' cy='8' r='2'/%3E%3Cpath d='M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2M3.6 3.6 5 5M11 11l1.4 1.4M3.6 12.4 5 11M11 5l1.4-1.4'/%3E%3Ccircle cx='8' cy='8' r='4.2'/%3E%3C/g%3E%3C/svg%3E");
+            }
+
+            #tab-button-appearance,
+            #tab-appearance {
+                --section-color: #8b5cf6;
+                --section-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='5' fill='%238b5cf6'/%3E%3Cg transform='translate(2 2)' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8' cy='8' r='5.6'/%3E%3Cpath d='M8 2.4a5.6 5.6 0 0 1 0 11.2z' fill='white'/%3E%3C/g%3E%3C/svg%3E");
+            }
+
+            #tab-button-search,
+            #tab-search {
+                --section-color: #2f7cf6;
+                --section-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='5' fill='%232f7cf6'/%3E%3Cg transform='translate(2 2)' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='7' cy='7' r='4.3'/%3E%3Cpath d='M10.2 10.2 14 14'/%3E%3C/g%3E%3C/svg%3E");
+            }
+
+            #tab-button-memory,
+            #tab-memory {
+                --section-color: #0e9f9a;
+                --section-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='5' fill='%230e9f9a'/%3E%3Cg transform='translate(2 2)' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2' y='5' width='12' height='8.5' rx='1.6'/%3E%3Cpath d='M3.5 5V3.4h5V5M8.5 3.4h4V5'/%3E%3C/g%3E%3C/svg%3E");
+            }
+
+            #tab-button-privacy,
+            #tab-privacy {
+                --section-color: #21a050;
+                --section-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='5' fill='%2321a050'/%3E%3Cg transform='translate(2 2)' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 1.8l5.2 2v4c0 3.2-2.2 5.3-5.2 6.4C5 13.1 2.8 11 2.8 7.8v-4z'/%3E%3Cpath d='M5.8 8.1 7.4 9.7 10.4 6.5'/%3E%3C/g%3E%3C/svg%3E");
+            }
+
+            #tab-button-blocking,
+            #tab-blocking {
+                --section-color: #e5484d;
+                --section-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='5' fill='%23e5484d'/%3E%3Cg transform='translate(2 2)' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8' cy='8' r='5.6'/%3E%3Cpath d='M4 4l8 8'/%3E%3C/g%3E%3C/svg%3E");
+            }
+
+            #tab-button-permissions,
+            #tab-permissions {
+                --section-color: #ee8420;
+                --section-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='5' fill='%23ee8420'/%3E%3Cg transform='translate(2 2)' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 5h11M2.5 11h11'/%3E%3Ccircle cx='5.8' cy='5' r='1.7' fill='%23ee8420'/%3E%3Ccircle cx='10.2' cy='11' r='1.7' fill='%23ee8420'/%3E%3C/g%3E%3C/svg%3E");
+            }
+
+            #tab-button-passwords,
+            #tab-passwords {
+                --section-color: #d39a00;
+                --section-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='5' fill='%23d39a00'/%3E%3Cg transform='translate(2 2)' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='5.3' cy='8' r='2.8'/%3E%3Cpath d='M8.1 8H14M12.2 8v2.3M14 8v1.6'/%3E%3C/g%3E%3C/svg%3E");
+            }
+
+            #tab-button-banking,
+            #tab-banking {
+                --section-color: #0f8b6c;
+                --section-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='5' fill='%230f8b6c'/%3E%3Cg transform='translate(2 2)' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.2 8 3l5.5 3.2z'/%3E%3Cpath d='M4.2 7.5v4.5M8 7.5v4.5M11.8 7.5v4.5M2.5 13.5h11'/%3E%3C/g%3E%3C/svg%3E");
+            }
+
+            #tab-button-profiles,
+            #tab-profiles {
+                --section-color: #d6409f;
+                --section-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='5' fill='%23d6409f'/%3E%3Cg transform='translate(2 2)' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8' cy='5.6' r='2.6'/%3E%3Cpath d='M3.2 13.6c.7-2.5 2.5-3.8 4.8-3.8s4.1 1.3 4.8 3.8'/%3E%3C/g%3E%3C/svg%3E");
+            }
+
+            #tab-button-sync,
+            #tab-sync {
+                --section-color: #1a9fd8;
+                --section-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='5' fill='%231a9fd8'/%3E%3Cg transform='translate(2 2)' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13.2 6.6A5.3 5.3 0 0 0 3.4 5.2M3 2.6v2.8h2.8M2.8 9.4a5.3 5.3 0 0 0 9.8 1.4M13 13.4v-2.8h-2.8'/%3E%3C/g%3E%3C/svg%3E");
+            }
+
+            #tab-button-update,
+            #tab-update {
+                --section-color: #5b5bd6;
+                --section-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='5' fill='%235b5bd6'/%3E%3Cg transform='translate(2 2)' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 2.4v7.6M4.8 6.8 8 10l3.2-3.2M3 13.4h10'/%3E%3C/g%3E%3C/svg%3E");
+            }
+
+            #tab-button-advanced,
+            #tab-advanced {
+                --section-color: #64748b;
+                --section-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='5' fill='%2364748b'/%3E%3Cg transform='translate(2 2)' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.6 4.4 2 8l3.6 3.6M10.4 4.4 14 8l-3.6 3.6'/%3E%3C/g%3E%3C/svg%3E");
+            }
+
+            #tab-button-feedback,
+            #tab-feedback {
+                --section-color: #3b82f6;
+                --section-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='5' fill='%233b82f6'/%3E%3Cg transform='translate(2 2)' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 3h10a1 1 0 0 1 1 1v6.2a1 1 0 0 1-1 1H7.2L4.4 13.6v-2.4H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z'/%3E%3Cpath d='M5.3 6.2h5.4M5.3 8.4h3.4'/%3E%3C/g%3E%3C/svg%3E");
             }
         </style>
     </head>
@@ -1978,7 +2321,7 @@
                         <div class="card-group inline-container control-row">
                             <label for="show-home-button">
                                 Haus-Symbol in der Leiste
-                                <p class="description">Neben „Neu laden“; ein Klick darauf öffnet die Startseite.</p>
+                                <p class="description">Öffnet die Startseite mit einem Klick.</p>
                             </label>
                             <input id="show-home-button" type="checkbox" switch />
                         </div>
@@ -2004,10 +2347,7 @@
                         <div class="card-group inline-container control-row">
                             <label for="time-zone">
                                 Zeitzone
-                                <p class="description">
-                                    In dieser Zeitzone zeigen Websites und die Seiten des Browsers Uhrzeiten an. Gilt für
-                                    neu geöffnete Tabs.
-                                </p>
+                                <p class="description">Für Uhrzeiten auf Websites, gilt für neue Tabs.</p>
                             </label>
                             <select id="time-zone"></select>
                         </div>
@@ -2020,27 +2360,21 @@
                         <div class="card-group inline-container control-row">
                             <label for="languages-settings">
                                 Sprachen für Websites
-                                <p class="description">
-                                    Sprachen, in denen Websites angefragt werden, in der Reihenfolge der Präferenz.
-                                </p>
+                                <p class="description">In welcher Sprache Websites erscheinen sollen.</p>
                             </label>
                             <button id="languages-settings" class="secondary-button">Bearbeiten…</button>
                         </div>
                         <div class="card-group inline-container control-row">
                             <label for="enable-autoscroll">
                                 Automatisches Scrollen verwenden
-                                <p class="description">
-                                    Seiten scrollen, indem die mittlere Maustaste gedrückt und die Maus bewegt wird.
-                                </p>
+                                <p class="description">Mittlere Maustaste gedrückt halten und Maus bewegen.</p>
                             </label>
                             <input id="enable-autoscroll" type="checkbox" switch />
                         </div>
                         <div class="card-group inline-container control-row" id="enable-primary-paste-group">
                             <label for="enable-primary-paste">
                                 Mit der mittleren Maustaste einfügen
-                                <p class="description">
-                                    Text aus der Zwischenablage einfügen, wenn die mittlere Maustaste geklickt wird.
-                                </p>
+                                <p class="description">Fügt markierten Text per Mittelklick ein.</p>
                             </label>
                             <input id="enable-primary-paste" type="checkbox" switch />
                         </div>
@@ -2051,8 +2385,7 @@
                 <div class="card">
                     <div class="card-body">
                         <p class="description">
-                            Websites, die du über das Symbol in der Adressleiste als App installiert hast. Sie öffnen sich
-                            in einem eigenen Fenster und stehen im Anwendungsmenü.
+                            Über die Adressleiste installierte Websites, mit eigenem Fenster und Eintrag im Anwendungsmenü.
                         </p>
                         <p id="web-apps-empty" class="description">Noch keine App installiert.</p>
                         <div id="web-apps-list" class="boxed-list" hidden></div>
@@ -2062,11 +2395,11 @@
                 <h3 class="card-title">Erweiterungen</h3>
                 <div class="card">
                     <div class="card-body">
-                        <p class="description">
-                            Erweiterungen im Format von Firefox (.xpi) oder Chrome (.zip, .crx) ergänzen den Browser.
-                            Vor der Installation siehst du, was eine Erweiterung darf. Installiere nur Erweiterungen aus
-                            Quellen, denen du vertraust.
-                        </p>
+                        <p class="description">Erweiterungen für Firefox (.xpi) oder Chrome (.zip, .crx).</p>
+                        <details class="more-info">
+                            <summary>Mehr erfahren</summary>
+                            <p>Vor der Installation siehst du, was eine Erweiterung darf. Installiere nur Erweiterungen aus Quellen, denen du vertraust.</p>
+                        </details>
                         <div class="card-group inline-container control-row">
                             <span>Erweiterung aus einer Datei installieren</span>
                             <button id="extension-install-button" class="secondary-button" type="button">Datei wählen…</button>
@@ -2089,20 +2422,21 @@
                 <h3 class="card-title">Push-Nachrichten</h3>
                 <div class="card">
                     <div class="card-body">
-                        <p class="description">
-                            Websites, die dir auch bei geschlossener Seite Nachrichten schicken dürfen. Dafür braucht es
-                            die Erlaubnis für Benachrichtigungen und erlaubte automatische Verbindungen; jede Website
-                            bekommt höchstens 120 Nachrichten pro Stunde.
-                        </p>
+                        <p class="description">Websites, die dir auch bei geschlossener Seite Nachrichten schicken dürfen.</p>
+                        <details class="more-info">
+                            <summary>Mehr erfahren</summary>
+                            <p>Dafür braucht es die Erlaubnis für Benachrichtigungen und erlaubte automatische Verbindungen. Jede Website bekommt höchstens 120 Nachrichten pro Stunde.</p>
+                        </details>
                         <div class="card-group inline-container control-row">
                             <label for="push-messages-toggle">
                                 Push-Nachrichten erlauben
-                                <p class="description">
-                                    Ausgeschaltet verbindet sich der Browser nicht mit dem Push-Dienst, und keine Website
-                                    kann neue Abos anlegen. Bestehende Abos bleiben und laufen wieder, wenn du einschaltest.
-                                </p>
+                                <p class="description">Aus: keine Verbindung zum Push-Dienst, keine neuen Abos.</p>
                             </label>
                             <input id="push-messages-toggle" type="checkbox" switch />
+                            <details class="more-info">
+                                <summary>Mehr erfahren</summary>
+                                <p>Bestehende Abos bleiben erhalten und laufen wieder, sobald du einschaltest.</p>
+                            </details>
                         </div>
                         <p id="push-subscriptions-empty" class="description">Keine Website hat Push-Nachrichten abonniert.</p>
                         <div id="push-subscriptions-list" class="boxed-list" hidden></div>
@@ -2124,7 +2458,7 @@
                         <div class="card-group inline-container">
                             <span id="color-theme-title">
                                 Akzentfarbe
-                                <p class="description">Die Farben von Tabs, Symbolleisten, Menüs und Hervorhebungen.</p>
+                                <p class="description">Für Tabs, Symbolleisten, Menüs und Hervorhebungen.</p>
                             </span>
                             <div
                                 id="color-theme"
@@ -2167,9 +2501,7 @@
                         <div class="card-group inline-container">
                             <span>
                                 Websites
-                                <p id="website-color-scheme-description" class="description">
-                                    Ob Websites aufgefordert werden, ihr helles oder dunkles Design anzuzeigen.
-                                </p>
+                                <p id="website-color-scheme-description" class="description">Welches Design Websites zeigen sollen.</p>
                             </span>
                             <div
                                 id="website-color-scheme"
@@ -2186,9 +2518,7 @@
                         <div class="card-group inline-container control-row">
                             <label for="enable-force-dark">
                                 Dunkelmodus erzwingen
-                                <p class="description">
-                                    Webseiten abdunkeln, die kein eigenes dunkles Design bieten.
-                                </p>
+                                <p class="description">Dunkelt Seiten ohne eigenes dunkles Design ab.</p>
                             </label>
                             <div class="setting-controls">
                                 <input id="enable-force-dark" type="checkbox" switch />
@@ -2246,11 +2576,14 @@
                             <input id="show-menu-bar" type="checkbox" switch />
                         </div>
                         <div class="card-group inline-container control-row">
-                            <label for="show-bookmarks-bar">Lesezeichenleiste anzeigen</label>
+                            <label for="show-bookmarks-bar">
+                                Lesezeichenleiste anzeigen
+                                <p class="description">„Beim Darüberfahren“ zeigt sie, wenn die Maus über der Navigationsleiste ist.</p>
+                            </label>
                             <select id="show-bookmarks-bar">
                                 <option value="always">Immer</option>
                                 <option value="never">Nie</option>
-                                <option value="onHover">Nur beim Darüberfahren mit der Maus über die Navigationsleiste</option>
+                                <option value="onHover">Beim Darüberfahren</option>
                             </select>
                         </div>
                         <div class="card-group inline-container control-row">
@@ -2307,40 +2640,49 @@
                             <label for="memory-saver-mode">
                                 Speichersparmodus
                                 <p class="description" id="memory-saver-description">
-                                    Gibt den Speicher von Tabs frei, die du länger nicht angesehen hast. Ein entladener
-                                    Tab lädt neu, sobald du ihn anklickst. Tabs, die Ton abspielen, Mikrofon oder Standort
-                                    nutzen, etwas herunterladen, ungespeicherte Eingaben haben oder angeheftet sind,
-                                    bleiben geladen. Wird der Speicher knapp, entlädt der Browser in jedem Modus Tabs,
-                                    bevor das System Programme beendet.
+                                    Entlädt Tabs, die du länger nicht angesehen hast.
                                 </p>
                             </label>
                             <select id="memory-saver-mode" aria-describedby="memory-saver-description">
                                 <option value="off">Aus</option>
-                                <option value="moderate">Moderat: nach 4 Stunden</option>
-                                <option value="balanced">Ausgewogen: nach 1 Stunde und bei knappem Speicher</option>
-                                <option value="maximum">Maximal: nach 15 Minuten und bei knappem Speicher</option>
+                                <option value="moderate">Moderat (nach 4 Std.)</option>
+                                <option value="balanced">Ausgewogen (nach 1 Std.)</option>
+                                <option value="maximum">Maximal (nach 15 Min.)</option>
                             </select>
+                            <details class="more-info">
+                                <summary>Mehr erfahren</summary>
+                                <p>
+                                    Ein entladener Tab lädt neu, sobald du ihn anklickst. „Ausgewogen“ und „Maximal“
+                                    entladen zusätzlich, wenn der Speicher knapp wird.
+                                </p>
+                                <p>
+                                    Geladen bleiben Tabs, die Ton abspielen, Mikrofon oder Standort nutzen, etwas
+                                    herunterladen, ungespeicherte Eingaben haben oder angeheftet sind. Wird der Speicher
+                                    sehr knapp, entlädt der Browser in jedem Modus Tabs, bevor das System Programme beendet.
+                                </p>
+                            </details>
                         </div>
                         <div class="card-group inline-container control-row">
                             <label for="tab-processes">
                                 Tabs einen Prozess teilen lassen
-                                <p class="description">
-                                    Tabs, die sich einen Prozess teilen, brauchen weniger Speicher, aber wenn einer von
-                                    ihnen abstürzt, stürzen die anderen mit ab. Tabs derselben Subdomain liegen auf
-                                    mail.example.com, Tabs derselben Website irgendwo auf example.com. Verschiedene
-                                    Websites teilen nie einen Prozess.
-                                </p>
-                                <p class="description">
-                                    „Nie“ ist experimentell: Öffnest du eine Web-App in mehreren Tabs, gleichen die Tabs
-                                    ihre IndexedDB-Daten noch nicht untereinander ab, und Änderungen können verloren
-                                    gehen.
-                                </p>
+                                <p class="description">Spart Speicher, aber ein Absturz trifft alle Tabs im Prozess.</p>
                             </label>
                             <select id="tab-processes">
                                 <option value="perTab">Nie (experimentell)</option>
                                 <option value="perOrigin">Gleiche Subdomain</option>
                                 <option value="perSite">Gleiche Website</option>
                             </select>
+                            <details class="more-info">
+                                <summary>Mehr erfahren</summary>
+                                <p>
+                                    „Gleiche Subdomain“ fasst Tabs auf mail.example.com zusammen, „Gleiche Website“ alle
+                                    Tabs irgendwo auf example.com. Verschiedene Websites teilen nie einen Prozess.
+                                </p>
+                                <p>
+                                    „Nie“ ist experimentell: Öffnest du eine Web-App in mehreren Tabs, gleichen die Tabs
+                                    ihre IndexedDB-Daten noch nicht untereinander ab, und Änderungen können verloren gehen.
+                                </p>
+                            </details>
                         </div>
                     </div>
                 </div>
@@ -2353,13 +2695,13 @@
                         <div class="card-group inline-container control-row">
                             <label for="safe-browsing-toggle">
                                 Gefährliche Websites blockieren
-                                <p class="description">
-                                    Seiten aus Listen bekannter Phishing- und Schadsoftware-Adressen (Phishing.Database,
-                                    OpenPhish, URLhaus) werden nicht geladen. Die Listen liegen auf deinem Gerät; nichts über die
-                                    besuchten Seiten wird gesendet.
-                                </p>
+                                <p class="description">Lädt bekannte Phishing- und Schadsoftware-Seiten nicht.</p>
                             </label>
                             <input id="safe-browsing-toggle" type="checkbox" switch />
+                            <details class="more-info">
+                                <summary>Mehr erfahren</summary>
+                                <p>Die Listen (Phishing.Database, OpenPhish, URLhaus) liegen auf deinem Gerät. Über die besuchten Seiten wird nichts gesendet.</p>
+                            </details>
                         </div>
                         <div class="card-group inline-container control-row">
                             <label for="safe-browsing-update">
@@ -2388,9 +2730,7 @@
                             <label for="google-safe-browsing-key">
                                 Zusätzlich Google Safe Browsing
                                 <p class="description" id="google-safe-browsing-status">
-                                    Prüft jede Seite auch bei Google. Gesendet werden nur die ersten 4 Byte von Prüfsummen der
-                                    Adresse, nie die Adresse selbst. Nötig ist ein eigener, kostenloser API-Schlüssel aus der
-                                    Google Cloud Console.
+                                    Prüft Seiten zusätzlich bei Google, mit eigenem API-Schlüssel.
                                     <a
                                         id="google-safe-browsing-get-key"
                                         class="external-link"
@@ -2399,14 +2739,17 @@
                                         rel="noopener noreferrer"
                                         >API-Schlüssel besorgen</a
                                     >
-                                    <span class="external-link-hint">(Safe Browsing API aktivieren, dann unter „Anmeldedaten“ einen
-                                    API-Schlüssel erstellen)</span>
-                                </p>
+                                    </p>
                             </label>
                             <div class="inline-container">
                                 <input id="google-safe-browsing-key" type="password" placeholder="API-Schlüssel" spellcheck="false" autocomplete="off" />
                                 <button id="google-safe-browsing-save" class="secondary-button">Speichern</button>
                             </div>
+                            <details class="more-info">
+                                <summary>Mehr erfahren</summary>
+                                <p>Gesendet werden nur die ersten 4 Byte von Prüfsummen der Adresse, nie die Adresse selbst.</p>
+                                <p>Den kostenlosen Schlüssel bekommst du in der Google Cloud Console: Safe Browsing API aktivieren, dann unter „Anmeldedaten“ einen API-Schlüssel erstellen.</p>
+                            </details>
                         </div>
                         <div class="card-group inline-container control-row">
                             <label for="reported-phishing-settings">
@@ -2424,51 +2767,53 @@
                         <div class="card-group inline-container control-row">
                             <label for="global-privacy-control-toggle">
                                 Global Privacy Control
-                                <p class="description">Websites mitteilen, dass sie deine Daten nicht verkaufen oder weitergeben sollen.</p>
+                                <p class="description">Bittet Websites, deine Daten nicht zu verkaufen.</p>
                             </label>
                             <input id="global-privacy-control-toggle" type="checkbox" switch />
                         </div>
                         <div class="card-group inline-container control-row">
                             <label for="block-pop-ups-toggle">
                                 Pop-ups und Weiterleitungen blockieren
-                                <p class="description">
-                                    Neue Fenster öffnen sich nur nach einem Klick. Was eine Seite ohne Klick öffnen will,
-                                    zeigt ein Symbol in der Adressleiste, über das du es für die Seite erlauben kannst.
-                                    Ausnahmen je Website stehen in den Website-Einstellungen.
-                                </p>
+                                <p class="description">Neue Fenster öffnen sich nur nach einem Klick.</p>
                             </label>
                             <input id="block-pop-ups-toggle" type="checkbox" switch />
+                            <details class="more-info">
+                                <summary>Mehr erfahren</summary>
+                                <p>Was eine Seite ohne Klick öffnen will, zeigt ein Symbol in der Adressleiste; darüber erlaubst du es für die Seite. Ausnahmen je Website stehen in den Website-Einstellungen.</p>
+                            </details>
                         </div>
                         <div class="card-group inline-container control-row">
                             <label for="fingerprinting-protection-toggle">
                                 Schutz vor Fingerprinting
-                                <p class="description">
-                                    Was Websites aus Canvas und WebGL auslesen, bekommt ein unmerkliches Rauschen, je Website
-                                    und Sitzung verschieden; Grafikkarte und Prozessorzahl werden nur grob genannt. So lässt
-                                    sich dein Gerät nicht von Website zu Website wiedererkennen. Gilt für neu geöffnete Tabs.
-                                </p>
+                                <p class="description">Erschwert das Wiedererkennen deines Geräts.</p>
                             </label>
                             <input id="fingerprinting-protection-toggle" type="checkbox" switch />
+                            <details class="more-info">
+                                <summary>Mehr erfahren</summary>
+                                <p>Canvas und WebGL bekommen ein unmerkliches Rauschen, je Website und Sitzung verschieden; Grafikkarte und Prozessorzahl werden nur grob genannt. Gilt für neu geöffnete Tabs.</p>
+                            </details>
                         </div>
                         <div class="card-group inline-container control-row">
                             <label for="https-only-mode-toggle">
                                 Nur HTTPS verwenden
-                                <p class="description">
-                                    Websites immer verschlüsselt laden. Ohne HTTPS fragt Dumango Browser nach, bevor es eine
-                                    Website unverschlüsselt lädt. Adressen im lokalen Netz bleiben unverändert.
-                                </p>
+                                <p class="description">Lädt Websites immer verschlüsselt.</p>
                             </label>
                             <input id="https-only-mode-toggle" type="checkbox" switch />
+                            <details class="more-info">
+                                <summary>Mehr erfahren</summary>
+                                <p>Ohne HTTPS fragt Dumango Browser nach, bevor es eine Website unverschlüsselt lädt. Adressen im lokalen Netz bleiben unverändert.</p>
+                            </details>
                         </div>
                         <div class="card-group inline-container control-row hidden" id="banking-window-hint-group">
                             <label for="banking-window-hint-toggle">
                                 Auf das Banking-Fenster hinweisen
-                                <p class="description">
-                                    Auf den Seiten bekannter Banken und deiner gespeicherten Banken anbieten, sie im
-                                    abgeschotteten Banking-Fenster zu öffnen. Die Erkennung läuft nur auf diesem Gerät.
-                                </p>
+                                <p class="description">Bietet bei Banken das abgeschottete Banking-Fenster an.</p>
                             </label>
                             <input id="banking-window-hint-toggle" type="checkbox" switch />
+                            <details class="more-info">
+                                <summary>Mehr erfahren</summary>
+                                <p>Gilt für bekannte und deine gespeicherten Banken. Die Erkennung läuft nur auf diesem Gerät.</p>
+                            </details>
                         </div>
                     </div>
                 </div>
@@ -2484,21 +2829,21 @@
                         <div class="card-group inline-container control-row">
                             <label for="site-data-settings">
                                 Website-Daten verwalten
-                                <p class="description">Cookies und gespeicherte Daten einzelner Websites ansehen und löschen</p>
+                                <p class="description">Cookies und Daten einzelner Websites.</p>
                             </label>
                             <button id="site-data-settings" class="secondary-button">Verwalten…</button>
                         </div>
                         <div class="card-group inline-container control-row">
                             <label for="import-settings">
                                 Daten übernehmen
-                                <p class="description">Lesezeichen, Verlauf und Passwörter aus Firefox, Chrome, Brave oder Opera</p>
+                                <p class="description">Aus Firefox, Chrome, Brave oder Opera.</p>
                             </label>
                             <button id="import-settings" class="secondary-button">Übernehmen…</button>
                         </div>
                         <div class="card-group inline-container control-row">
                             <label for="passwords-settings">
                                 Passwörter und Passkeys
-                                <p class="description">Gespeicherte Anmeldungen und Passkeys ansehen, bearbeiten und löschen</p>
+                                <p class="description">Anmeldungen und Passkeys verwalten.</p>
                             </label>
                             <button id="passwords-settings" class="secondary-button">Öffnen</button>
                         </div>
@@ -2506,35 +2851,31 @@
                 </div>
 
                 <h3 class="card-title">Automatische Verbindungen</h3>
-                <p class="description">
-                    Dienste sind automatische Verbindungen, die Dumango Browser für Browserfunktionen im Hintergrund
-                    aufbaut. Diese Einstellungen betreffen weder das normale Surfen noch Aktionen, die du
-                    ausdrücklich anforderst, etwa das Aktualisieren von Filterlisten.
-                </p>
+                <p class="description">Verbindungen, die der Browser selbst im Hintergrund aufbaut.</p>
+                <details class="more-info">
+                    <summary>Mehr erfahren</summary>
+                    <p>Das normale Surfen und Aktionen, die du ausdrücklich anstößt, etwa das Aktualisieren von Filterlisten, sind davon nicht betroffen.</p>
+                </details>
 
                 <div class="card card-body">
                     <div class="card-group inline-container control-row">
                         <label for="allow-services-network-access">
                             Automatische Dienstverbindungen erlauben
-                            <p class="description">Einzeln aktivierten Diensten erlauben, sich im Hintergrund zu verbinden.</p>
+                            <p class="description">Hauptschalter für die Dienste darunter.</p>
                         </label>
                         <input id="allow-services-network-access" type="checkbox" switch />
                     </div>
                     <div class="card-group inline-container control-row">
                         <label for="filter-list-updates">
                             Filterlisten-Updates
-                            <p class="description">
-                                Regelmäßig Updates für aktivierte Filterlisten-Abonnements herunterladen.
-                            </p>
+                            <p class="description">Hält aktivierte Filterlisten aktuell.</p>
                         </label>
                         <input id="filter-list-updates" type="checkbox" switch />
                     </div>
                     <div class="card-group inline-container control-row">
                         <label for="update-checks">
                             Update-Prüfung
-                            <p id="update-checks-description" class="description">
-                                Regelmäßig prüfen, ob eine neuere Version von Dumango Browser verfügbar ist.
-                            </p>
+                            <p id="update-checks-description" class="description">Sucht regelmäßig nach einer neuen Version.</p>
                         </label>
                         <input id="update-checks" type="checkbox" switch />
                     </div>
@@ -2604,13 +2945,13 @@
                         <div id="system-unlock-group" class="inline-container control-row system-unlock" hidden>
                             <label for="system-unlock-toggle">
                                 Mit Fingerabdruck oder Systemanmeldung entsperren
-                                <p class="description">
-                                    Das System bestätigt, dass du es bist, je nach Einrichtung mit Fingerabdruck oder deinem
-                                    Kennwort; dann öffnet der Schlüssel im Schlüsselbund deine Passwörter. Das Master-Passwort
-                                    geht weiterhin, im Banking-Fenster immer.
-                                </p>
+                                <p class="description">Entsperrt mit Fingerabdruck oder Systemkennwort.</p>
                             </label>
                             <input id="system-unlock-toggle" type="checkbox" switch />
+                            <details class="more-info">
+                                <summary>Mehr erfahren</summary>
+                                <p>Nach der Bestätigung öffnet der Schlüssel im Schlüsselbund deine Passwörter. Das Master-Passwort funktioniert weiterhin, im Banking-Fenster immer.</p>
+                            </details>
                         </div>
                         <p id="system-unlock-hint" class="description passwords-hint" role="status" aria-live="polite"></p>
                         <p id="master-password-hint" class="description passwords-hint" role="status"></p>
@@ -2623,18 +2964,17 @@
                             <h3 class="credentials-title">Sichern und übertragen</h3>
                         </div>
                         <p id="passwords-export-description" class="description">
-                            Die Datei ist mit einem eigenen Passwort verschlüsselt, das du beim Exportieren festlegst. Ohne
-                            dieses Passwort lässt sie sich nicht öffnen, auch nicht von Dumango Browser.
+                            Die Datei wird mit einem eigenen Passwort verschlüsselt, ohne das sie sich nicht öffnen lässt.
                         </p>
                         <div class="inline-container control-row">
                             <label for="passwords-export-format">
                                 Format
-                                <p class="description">Für Bitwarden und Vaultwarden bleibt die Datei ebenfalls verschlüsselt.</p>
+                                <p class="description">Bitwarden-JSON passt auch für Vaultwarden.</p>
                             </label>
                             <select id="passwords-export-format">
                                 <option value="dumango" selected>Dumango Browser (verschlüsselt)</option>
-                                <option value="bitwarden">Bitwarden-JSON mit Passwort (verschlüsselt)</option>
-                                <option value="csv">CSV für andere Browser (unverschlüsselt)</option>
+                                <option value="bitwarden">Bitwarden (verschlüsselt)</option>
+                                <option value="csv">CSV (unverschlüsselt)</option>
                             </select>
                         </div>
                         <div id="passwords-export-csv-warning" class="passwords-warning passwords-danger" role="alert" hidden>
@@ -2681,8 +3021,7 @@
                             <span id="addresses-count" class="credentials-count"></span>
                         </div>
                         <p id="addresses-description" class="description">
-                            Gespeicherte Adressen setzt der Browser in Formulare ein, wenn du ins Feld klickst und eine
-                            auswählst. Sie sind verschlüsselt wie die Passwörter.
+                            Zum Ausfüllen von Formularen, verschlüsselt wie die Passwörter.
                         </p>
                         <div id="addresses-list" class="dialog-list" role="list" aria-labelledby="addresses-title"></div>
                         <form id="address-form" class="address-form" hidden>
@@ -2727,8 +3066,7 @@
                     <div class="card credentials-card">
                         <div class="card-body">
                             <p class="card-group description">
-                                Deine Banken, jeweils genau mit ihrer Adresse. Links zu anderen Websites öffnen sich im
-                                normalen Fenster.
+                                Deine Banken mit genauer Adresse. Links zu anderen Websites öffnen im normalen Fenster.
                             </p>
                             <div id="banking-sites" class="card-group"></div>
                         </div>
@@ -2742,10 +3080,10 @@
                         <div class="card-group inline-container control-row">
                             <label for="autoplay-policy">
                                 Automatische Wiedergabe
-                                <p class="description">Websites dürfen Audio und Video selbstständig abspielen.</p>
+                                <p class="description">Was Websites von selbst abspielen dürfen.</p>
                             </label>
                             <span id="autoplay-forcibly-enabled" class="forcibly-enabled hidden">
-                                Diese Einstellung wird über die Kommandozeile gesteuert
+                                Über die Kommandozeile festgelegt
                             </span>
                             <div id="autoplay-controls" class="setting-controls">
                                 <select id="autoplay-policy">
@@ -2759,7 +3097,7 @@
                         <div class="card-group inline-container control-row">
                             <label for="geolocation-policy">
                                 Standort
-                                <p class="description">Websites dürfen nach deinem Standort fragen.</p>
+                                <p class="description">Websites dürfen danach fragen.</p>
                             </label>
                             <div class="setting-controls">
                                 <input id="geolocation-policy" type="checkbox" switch />
@@ -2771,7 +3109,7 @@
                         <div class="card-group inline-container control-row">
                             <label for="microphone-policy">
                                 Mikrofon
-                                <p class="description">Websites dürfen anfragen, dein Mikrofon zu verwenden.</p>
+                                <p class="description">Websites dürfen danach fragen.</p>
                             </label>
                             <div class="setting-controls">
                                 <input id="microphone-policy" type="checkbox" switch />
@@ -2783,7 +3121,7 @@
                         <div class="card-group inline-container control-row">
                             <label for="camera-policy">
                                 Kamera
-                                <p class="description">Websites dürfen anfragen, deine Kamera zu verwenden. In privaten Fenstern und auf Bankseiten fragt Dumango jedes Mal neu.</p>
+                                <p class="description">Websites dürfen danach fragen.</p>
                             </label>
                             <div class="setting-controls">
                                 <input id="camera-policy" type="checkbox" switch />
@@ -2791,11 +3129,15 @@
                                     Ausnahmen…
                                 </button>
                             </div>
+                            <details class="more-info">
+                                <summary>Mehr erfahren</summary>
+                                <p>In privaten Fenstern und auf Bankseiten fragt Dumango jedes Mal neu.</p>
+                            </details>
                         </div>
                         <div class="card-group inline-container control-row">
                             <label for="notifications-policy">
                                 Benachrichtigungen
-                                <p class="description">Websites dürfen anfragen, dir Benachrichtigungen zu senden.</p>
+                                <p class="description">Websites dürfen danach fragen.</p>
                             </label>
                             <div class="setting-controls">
                                 <input id="notifications-policy" type="checkbox" switch />
@@ -2851,8 +3193,7 @@
                         <div id="content-blocker-lists" class="boxed-list"></div>
                         <div id="add-filter-list-form" class="add-filter-list" hidden>
                             <p class="description">
-                                Füge eine Filterliste hinzu, die von einer Quelle gepflegt wird, der du vertraust.
-                                Automatische Updates verraten dieser Quelle deine IP-Adresse.
+                                Nur Listen aus vertrauenswürdiger Quelle; Updates verraten ihr deine IP-Adresse.
                             </p>
                             <div class="input-field-container form-row">
                                 <input
@@ -2887,8 +3228,7 @@
                     <div id="content-blocker-disabled-sites-section" class="card-group list-section">
                         <div class="list-heading"><span>Ausgeschaltet auf</span></div>
                         <p class="description">
-                            Auf diesen Websites blockiert Dumango Browser nichts. Du kannst eine Website auch hier hinzufügen,
-                            statt den Schalter in ihren Website-Einstellungen zu benutzen.
+                            Auf diesen Websites wird nichts blockiert. Auch über die Website-Einstellungen möglich.
                         </p>
                         <div id="content-blocker-disabled-sites" class="boxed-list" hidden></div>
                         <div class="input-field-container form-row">
@@ -2991,12 +3331,11 @@
                         padding-left: 20px;
                     }
                 </style>
-                <p class="description">
-                    Lesezeichen, Passwörter, Einstellungen und Leseliste werden zwischen deinen Geräten abgeglichen.
-                    Alles wird auf dem Gerät mit deinem Sync-Passwort verschlüsselt (Argon2id und AES-256-GCM), bevor es
-                    den Rechner verlässt: Der Ordner oder Server sieht nur verschlüsselte Dateien. Es gibt keinen
-                    Dumango-Server und kein Konto.
-                </p>
+                <p class="description">Gleicht Lesezeichen, Passwörter, Einstellungen und Leseliste Ende-zu-Ende-verschlüsselt ab.</p>
+                <details class="more-info">
+                    <summary>Mehr erfahren</summary>
+                    <p>Alles wird auf dem Gerät mit deinem Sync-Passwort verschlüsselt (Argon2id und AES-256-GCM), bevor es den Rechner verlässt. Der Ordner oder Server sieht nur verschlüsselte Dateien. Es gibt keinen Dumango-Server und kein Konto.</p>
+                </details>
 
                 <div id="sync-setup" class="card" hidden>
                     <div class="card-body">
@@ -3004,8 +3343,8 @@
                             <div class="sync-field">
                                 <label for="sync-mode">Wohin wird synchronisiert?</label>
                                 <select id="sync-mode">
-                                    <option value="folder">In einen Ordner (z. B. Syncthing, Nextcloud-Programm, Netzlaufwerk, USB-Stick)</option>
-                                    <option value="webdav">Auf einen WebDAV-Server (z. B. Nextcloud, ownCloud, NAS)</option>
+                                    <option value="folder">Ordner (Syncthing, Nextcloud-Programm, Netzlaufwerk, USB-Stick)</option>
+                                    <option value="webdav">WebDAV-Server (Nextcloud, ownCloud, NAS)</option>
                                 </select>
                             </div>
                             <div id="sync-folder-fields" class="sync-field">
@@ -3049,11 +3388,11 @@
                                 <label for="sync-password-repeat">Sync-Passwort wiederholen</label>
                                 <input id="sync-password-repeat" type="password" autocomplete="new-password" />
                             </div>
-                            <p class="description">
-                                Auf jedem Gerät gibst du dasselbe Sync-Passwort ein. Es wird nirgends gespeichert. Wer es
-                                vergisst, kann die synchronisierten Daten nicht mehr öffnen, sie bleiben aber auf jedem Gerät
-                                erhalten.
-                            </p>
+                            <p class="description">Auf jedem Gerät dasselbe Passwort. Es wird nirgends gespeichert.</p>
+                            <details class="more-info">
+                                <summary>Mehr erfahren</summary>
+                                <p>Wer es vergisst, kann die synchronisierten Daten nicht mehr öffnen. Auf jedem Gerät bleiben sie aber erhalten.</p>
+                            </details>
                         </div>
                         <div class="card-group">
                             <div class="sync-field">
@@ -3099,7 +3438,7 @@
                         <div class="card-group inline-container control-row">
                             <label for="sync-interval">
                                 Automatisch synchronisieren
-                                <p class="description">Außerdem beim Start und wenn du es hier anstößt.</p>
+                                <p class="description">Zusätzlich beim Start und von Hand.</p>
                             </label>
                             <select id="sync-interval">
                                 <option value="5">Alle 5 Minuten</option>
@@ -3109,11 +3448,13 @@
                                 <option value="0">Nur beim Start und von Hand</option>
                             </select>
                         </div>
-                        <p class="card-group description">
-                            Passkeys, Verlauf, Cookies und geöffnete Tabs bleiben auf dem Gerät. Bevor eine Synchronisierung
-                            etwas auf diesem Gerät ändert, legt Dumango Browser eine Sicherungskopie im Profil an
-                            (Ordner „SyncBackups“, die letzten zehn).
-                        </p>
+                        <div class="card-group">
+                            <p class="description">Passkeys, Verlauf, Cookies und geöffnete Tabs bleiben auf dem Gerät.</p>
+                            <details class="more-info">
+                                <summary>Mehr erfahren</summary>
+                                <p>Bevor eine Synchronisierung etwas auf diesem Gerät ändert, legt Dumango Browser eine Sicherungskopie im Profil an (Ordner „SyncBackups“, die letzten zehn).</p>
+                            </details>
+                        </div>
                     </div>
                 </div>
 
@@ -3122,10 +3463,7 @@
                         <div class="card-group inline-container control-row">
                             <label>
                                 Synchronisierung beenden
-                                <p class="description">
-                                    Dieses Gerät gleicht danach nichts mehr ab. Es wird nichts gelöscht, weder hier noch am
-                                    Sync-Ort.
-                                </p>
+                                <p class="description">Es wird nichts gelöscht, weder hier noch am Sync-Ort.</p>
                             </label>
                             <button id="sync-turn-off" class="secondary-button danger-button" type="button">Beenden</button>
                         </div>
@@ -3146,10 +3484,7 @@
                         <div class="card-group inline-container control-row">
                             <label for="update-interval">
                                 Automatisch nach Updates suchen
-                                <p class="description">
-                                    Dumango Browser fragt im Hintergrund nur die signierte Versionsliste auf Codeberg ab und
-                                    zeigt eine neue Version im Update-Dialog an.
-                                </p>
+                                <p class="description">Fragt nur die signierte Versionsliste auf Codeberg ab.</p>
                             </label>
                             <select id="update-interval">
                                 <option value="60">Stündlich</option>
@@ -3162,14 +3497,15 @@
                         </div>
                         <p id="update-last-check" class="card-group description" role="status"></p>
                         <p id="update-services-note" class="card-group description hidden">
-                            Automatische Dienstverbindungen sind unter Datenschutz und Sicherheit pausiert. Solange sucht
-                            Dumango Browser nur, wenn du es hier anstößt.
+                            Automatische Verbindungen sind pausiert (Datenschutz und Sicherheit). Gesucht wird nur von Hand.
                         </p>
-                        <p class="card-group description">
-                            Unter Fedora, Debian, Ubuntu und Linux Mint lädt „Jetzt installieren“ die neue Version, prüft Größe und SHA-256 mit der
-                            signierten Versionsliste und installiert sie nach einer Passwortabfrage. Deine Daten bleiben
-                            dabei erhalten.
-                        </p>
+                        <div class="card-group">
+                            <p class="description">Updates installieren sich mit einem Klick, deine Daten bleiben erhalten.</p>
+                            <details class="more-info">
+                                <summary>Mehr erfahren</summary>
+                                <p>Unter Fedora, Debian, Ubuntu und Linux Mint lädt „Jetzt installieren“ die neue Version, prüft Größe und SHA-256 mit der signierten Versionsliste und installiert sie nach einer Passwortabfrage.</p>
+                            </details>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -3181,24 +3517,24 @@
                         <div class="card-group inline-container control-row">
                             <label for="service-workers-toggle">
                                 Service Worker
-                                <p class="description">
-                                    Websites dürfen Service Worker verwenden, etwa damit Web-Apps offline funktionieren. Nicht
-                                    in privaten Fenstern, im Banking-Fenster, in fremden eingebetteten Frames und bei Websites
-                                    mit blockierten Cookies. Gilt für neu geöffnete Tabs.
-                                </p>
+                                <p class="description">Damit Web-Apps auch offline funktionieren.</p>
                             </label>
                             <input id="service-workers-toggle" type="checkbox" switch />
+                            <details class="more-info">
+                                <summary>Mehr erfahren</summary>
+                                <p>Nicht in privaten Fenstern, im Banking-Fenster, in fremden eingebetteten Frames und bei Websites mit blockierten Cookies. Gilt für neu geöffnete Tabs.</p>
+                            </details>
                         </div>
                         <div class="card-group inline-container control-row">
                             <label for="identify-as-ladybird-toggle">
                                 Als Ladybird zu erkennen geben
-                                <p class="description">
-                                    Normalerweise meldet sich der Browser bei Websites wie Chrome, wie es auch Brave tut. So
-                                    zeigen Websites keine Warnungen vor einem unbekannten Browser, und du gehst in der Masse
-                                    unter. Eingeschaltet nennt die Browserkennung Ladybird.
-                                </p>
+                                <p class="description">Die Browserkennung nennt Ladybird statt Chrome.</p>
                             </label>
                             <input id="identify-as-ladybird-toggle" type="checkbox" switch />
+                            <details class="more-info">
+                                <summary>Mehr erfahren</summary>
+                                <p>Normalerweise meldet sich der Browser wie Chrome, wie es auch Brave tut. So zeigen Websites keine Warnungen vor einem unbekannten Browser, und du gehst in der Masse unter.</p>
+                            </details>
                         </div>
                     </div>
                 </div>
@@ -3207,7 +3543,7 @@
                 <div class="card">
                     <div class="card-body">
                         <span id="dns-forcibly-enabled" class="forcibly-enabled hidden">
-                            Diese Einstellung wird über die Kommandozeile gesteuert
+                            Über die Kommandozeile festgelegt
                         </span>
                         <p id="dns-proxy-note" class="description hidden"></p>
 
@@ -3215,9 +3551,9 @@
                             <label for="dns-upstream">DNS-Anbieter</label>
                             <select id="dns-upstream">
                                 <option value="system">System-DNS</option>
-                                <option value="cloudflare">Cloudflare (verschlüsselt über HTTPS)</option>
-                                <option value="quad9">Quad9 (verschlüsselt über HTTPS)</option>
-                                <option value="mullvad">Mullvad (verschlüsselt über HTTPS)</option>
+                                <option value="cloudflare">Cloudflare (verschlüsselt)</option>
+                                <option value="quad9">Quad9 (verschlüsselt)</option>
+                                <option value="mullvad">Mullvad (verschlüsselt)</option>
                                 <option value="custom">Eigener DNS-Server</option>
                             </select>
                         </div>
@@ -3312,7 +3648,7 @@
                             <button id="review-crash-reports" class="secondary-button">Berichte prüfen</button>
                         </div>
                         <div class="card-group inline-container control-row">
-                            <label for="open-crash-reports">Den Ordner mit den gespeicherten Absturzberichten öffnen.</label>
+                            <label for="open-crash-reports">Gespeicherte Absturzberichte</label>
                             <button id="open-crash-reports" class="secondary-button">Ordner öffnen</button>
                         </div>
                         <p id="crash-reports-status" class="description" role="status" hidden></p>
@@ -3658,6 +3994,10 @@
                         searchableItems(card).forEach(item => {
                             const itemMatches = !searching || cardMatches || matches(item, query);
                             item.classList.toggle("search-miss", !itemMatches);
+                            // A match that is only in the details behind "Mehr erfahren" opens them.
+                            if (searching)
+                                for (const details of item.querySelectorAll("details.more-info"))
+                                    if (matches(details, query)) details.open = true;
                             cardHasMatch ||= itemMatches && !item.classList.contains("hidden");
                         });
                         card.classList.toggle("search-miss", searching && !cardHasMatch);
