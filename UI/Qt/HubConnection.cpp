@@ -1185,10 +1185,10 @@ void HubConnection::view_activate_tab(u64 view_id)
         view->on_activate_tab();
 }
 
-void HubConnection::view_discard(u64 view_id)
+void HubConnection::view_discard(u64 view_id, Optional<u64> freed_memory_bytes)
 {
     if (auto* view = RemoteView::find(view_id); view && view->on_discard)
-        view->on_discard();
+        view->on_discard(freed_memory_bytes);
 }
 
 void HubConnection::view_close(u64 view_id)

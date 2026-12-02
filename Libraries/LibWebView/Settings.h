@@ -115,6 +115,34 @@ enum class TabProcesses : u8 {
     PerTabWithoutSiteIsolation,
 };
 
+// How eagerly hidden tabs are unloaded to free memory, as the memory saver of other browsers offers it. Whatever the
+// mode, a tab is unloaded when the system is about to run out of memory, as the system would otherwise end processes.
+enum class MemorySaverMode : u8 {
+    Off,
+    // Tabs hidden for long are unloaded, and others only when memory is about to run out.
+    Moderate,
+    // Tabs hidden for a while are unloaded, and others once memory runs short.
+    Balanced,
+    // Tabs are unloaded soon after they are hidden, and at once when memory runs short.
+    Maximum,
+};
+
+// The minutes a tab must stay hidden before a mode unloads it, zero when the mode keeps such tabs.
+constexpr u32 memory_saver_minutes_until_discarded(MemorySaverMode mode)
+{
+    switch (mode) {
+    case MemorySaverMode::Off:
+        return 0;
+    case MemorySaverMode::Moderate:
+        return 240;
+    case MemorySaverMode::Balanced:
+        return 60;
+    case MemorySaverMode::Maximum:
+        return 15;
+    }
+    return 0;
+}
+
 enum class VerticalTabsPosition : u8 {
     Left,
     Right,
@@ -131,7 +159,9 @@ struct TabSettings {
     Optional<u16> vertical_tabs_expanded_width;
     // A tab that was hidden for this many minutes is discarded, unless it does something the user would notice. Zero
     // means that tabs are kept however long they are hidden.
-    u32 discard_hidden_tabs_after_minutes { 120 };
+    // NB: It follows the memory saver mode, and is still written for versions that only know the minutes.
+    u32 discard_hidden_tabs_after_minutes { memory_saver_minutes_until_discarded(MemorySaverMode::Balanced) };
+    MemorySaverMode memory_saver_mode { MemorySaverMode::Balanced };
     TabProcesses tab_processes { TabProcesses::PerOrigin };
 };
 

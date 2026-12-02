@@ -1137,13 +1137,9 @@ bool TabBar::event(QEvent* event)
     return QTabBar::event(event);
 }
 
-// Megabytes as German writes them, such as 142 MB or 1,2 GB.
 static QString memory_text(u64 bytes)
 {
-    QLocale locale(QLocale::German);
-    if (bytes >= 1'000'000'000)
-        return QStringLiteral("%1 GB").arg(locale.toString(bytes / 1'000'000'000.0, 'f', 1));
-    return QStringLiteral("%1 MB").arg(locale.toString(bytes / 1'000'000.0, 'f', bytes >= 100'000'000 ? 0 : 1));
+    return Tab::memory_text(bytes);
 }
 
 void TabBar::request_memory_usage_for_tooltip(Tab& tab, int index) const
@@ -1195,6 +1191,18 @@ Optional<ToolTipContent> TabBar::tooltip_at(QPoint position) const
         // A URL without a host (about:blank, e.g.) has no site to show.
         if (auto url = tab->url(); url.host().has_value() && !url.serialized_host().is_empty())
             text = qformatted("{}\n{}", ak_string_from_qstring(text), url.serialized_host());
+        // NB: A tab that hasn't loaded has no processes to ask. One that the memory saver unloaded tells what it freed.
+        if (!tab->is_loaded()) {
+            if (tab->is_discarded()) {
+                auto freed = tab->freed_memory_bytes();
+                auto line = freed.has_value() && *freed > 0
+                    ? QStringLiteral("Entladen, %1 Arbeitsspeicher freigegeben").arg(memory_text(*freed))
+                    : QStringLiteral("Entladen, um Arbeitsspeicher freizugeben");
+                text = QStringLiteral("%1\n%2%3").arg(text, QChar(TOOLTIP_ACCENT_LINE_MARKER), line);
+            }
+            text = QStringLiteral("%1\nLädt beim Anklicken").arg(text);
+            return ToolTipContent { .text = AK::move(text), .rect = visual_tab_rect(hovered_tab) };
+        }
         if (auto memory = tab->memory_usage(); memory.has_value())
             text = QStringLiteral("%1\n%2Arbeitsspeichernutzung: %3").arg(text, QChar(TOOLTIP_ACCENT_LINE_MARKER), memory_text(*memory));
         if (m_requests_memory_usage)

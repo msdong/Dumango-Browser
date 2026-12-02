@@ -34,6 +34,9 @@ public:
     // How long a tab must stay hidden before it is discarded, if hidden tabs are discarded at all.
     static Optional<AK::Duration> minimum_time_hidden_after_inactivity();
 
+    // Whether a test asked for tabs to be unloaded within seconds, which also applies to a browser that WebDriver drives.
+    static bool is_enabled_by_tests();
+
 private:
     void check_tabs();
 

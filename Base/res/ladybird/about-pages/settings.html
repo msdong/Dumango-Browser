@@ -2304,21 +2304,21 @@
                 <div class="card">
                     <div class="card-body">
                         <div class="card-group inline-container control-row">
-                            <label for="discard-hidden-tabs-after">
-                                Tabs entladen, die du dir nicht angesehen hast
-                                <p class="description">
-                                    Speicher von Tabs im Hintergrund freigeben. Ein Tab wird neu geladen, wenn du zu ihm
-                                    zurückkehrst. Tabs, die Ton abspielen, etwas herunterladen oder ungespeicherte
-                                    Änderungen haben, bleiben geladen.
+                            <label for="memory-saver-mode">
+                                Speichersparmodus
+                                <p class="description" id="memory-saver-description">
+                                    Gibt den Speicher von Tabs frei, die du länger nicht angesehen hast. Ein entladener
+                                    Tab lädt neu, sobald du ihn anklickst. Tabs, die Ton abspielen, Mikrofon oder Standort
+                                    nutzen, etwas herunterladen, ungespeicherte Eingaben haben oder angeheftet sind,
+                                    bleiben geladen. Wird der Speicher knapp, entlädt der Browser in jedem Modus Tabs,
+                                    bevor das System Programme beendet.
                                 </p>
                             </label>
-                            <select id="discard-hidden-tabs-after">
-                                <option value="0">Nie</option>
-                                <option value="30">Nach 30 Minuten</option>
-                                <option value="60">Nach 1 Stunde</option>
-                                <option value="120">Nach 2 Stunden</option>
-                                <option value="240">Nach 4 Stunden</option>
-                                <option value="480">Nach 8 Stunden</option>
+                            <select id="memory-saver-mode" aria-describedby="memory-saver-description">
+                                <option value="off">Aus</option>
+                                <option value="moderate">Moderat: nach 4 Stunden</option>
+                                <option value="balanced">Ausgewogen: nach 1 Stunde und bei knappem Speicher</option>
+                                <option value="maximum">Maximal: nach 15 Minuten und bei knappem Speicher</option>
                             </select>
                         </div>
                         <div class="card-group inline-container control-row">

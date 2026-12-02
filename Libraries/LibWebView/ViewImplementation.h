@@ -271,6 +271,9 @@ public:
     DiscardBlockers discard_blockers(DiscardReason, MonotonicTime now) const;
     // Whether discarding the view would let a process exit, which is how its memory comes back.
     bool discarding_ends_a_process() const;
+    // The memory of the processes that discarding the view would let exit, as last measured, which the UI tells the
+    // user it freed. Empty if none would exit.
+    Optional<u64> memory_freed_by_discarding() const;
     void set_pinned(bool pinned);
     void set_current_tab_of_window(bool current_tab_of_window);
     // When the user last stopped seeing the view, if they don't see it now.

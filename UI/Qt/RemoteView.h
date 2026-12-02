@@ -391,7 +391,8 @@ public:
     decltype(Hub::View::on_activate_tab) on_activate_tab;
     decltype(Hub::View::on_close) on_close;
     // The Hub asks to discard the tab of the view, which the tab may decline.
-    Function<void()> on_discard;
+    // It comes with the memory that unloading the tab frees, as far as the Hub could tell.
+    Function<void(Optional<u64> freed_memory_bytes)> on_discard;
     decltype(Hub::View::on_link_hover) on_link_hover;
     Function<void(URL::URL const&)> on_navigation_refused;
     Function<void(Optional<String> error, String id, String name, ByteString icon_path)> on_web_app_install_finished;

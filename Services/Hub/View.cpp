@@ -191,7 +191,7 @@ void View::did_get_passkey_answer(u64 answer_id, Optional<u32> choice, bool user
 void View::did_request_discard()
 {
     if (auto* ui = ConnectionFromUI::the())
-        ui->async_view_discard(view_id());
+        ui->async_view_discard(view_id(), memory_freed_by_discarding());
 }
 
 void View::forward_callbacks_to_ui(bool is_tab)

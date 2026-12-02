@@ -42,6 +42,7 @@
 #include <LibWebView/RequestServerManager.h>
 #include <LibWebView/RequestServerSiteBindings.h>
 #include <LibWebView/SessionHistory.h>
+#include <LibWebView/ProcessManager.h>
 #include <LibWebView/TabDiscarder.h>
 #include <LibWebView/TabPerformanceMonitor.h>
 #include <LibWebView/URL.h>
@@ -793,6 +794,16 @@ bool ViewImplementation::discarding_ends_a_process() const
         ends_a_process = true;
     });
     return ends_a_process;
+}
+
+Optional<u64> ViewImplementation::memory_freed_by_discarding() const
+{
+    Optional<u64> bytes;
+    for_each_process_that_discarding_ends([&](WebContentClient& client) {
+        if (auto usage = Application::process_manager().resource_usage(client.pid()); usage.has_value())
+            bytes = bytes.value_or(0) + usage->attributed_memory_bytes;
+    });
+    return bytes;
 }
 
 void ViewImplementation::request_discard(DiscardReason reason)

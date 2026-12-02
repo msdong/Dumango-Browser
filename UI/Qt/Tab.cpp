@@ -492,8 +492,8 @@ void Tab::initialize(Optional<u64> hub_view_id)
             m_window->activate_tab(index);
     };
 
-    view().on_discard = [this] {
-        m_window->discard_tab(*this);
+    view().on_discard = [this](Optional<u64> freed_memory_bytes) {
+        m_window->discard_tab(*this, freed_memory_bytes);
     };
     view().set_pinned(m_is_pinned);
     view().set_current_tab_of_window(m_window->current_tab() == this);
@@ -1502,11 +1502,14 @@ void Tab::ensure_loaded()
     auto deferred_url = m_deferred_tab->url;
     auto history = AK::move(m_deferred_tab->history);
     auto discarded_tab_state_id = m_deferred_tab->discarded_tab_state_id;
+    auto freed_memory_bytes = m_deferred_tab->freed_memory_bytes;
     initialize({});
     m_deferred_tab.clear();
 
-    if (discarded_tab_state_id.has_value())
+    if (discarded_tab_state_id.has_value()) {
         view().restore_state_of_discarded_tab(*discarded_tab_state_id);
+        show_discarded_tab_bar(freed_memory_bytes);
+    }
 
     if (m_session_tab_id.has_value())
         view().set_session_tab_id(*m_session_tab_id);
@@ -1815,6 +1818,50 @@ void Tab::show_reload_for_settings_bar()
     });
     auto* tab_layout = static_cast<QBoxLayout*>(layout());
     tab_layout->insertWidget(tab_layout->indexOf(m_view), m_reload_for_settings_bar);
+}
+
+// Megabytes as German writes them, such as 142 MB or 1,2 GB.
+QString Tab::memory_text(u64 bytes)
+{
+    QLocale locale(QLocale::German);
+    if (bytes >= 1'000'000'000)
+        return QStringLiteral("%1 GB").arg(locale.toString(bytes / 1'000'000'000.0, 'f', 1));
+    return QStringLiteral("%1 MB").arg(locale.toString(bytes / 1'000'000.0, 'f', bytes >= 100'000'000 ? 0 : 1));
+}
+
+// A tab that the memory saver unloaded tells the user once it is back why it loaded again, and how much memory it gave
+// the system meanwhile, as other browsers do. The bar goes by itself after a while.
+static constexpr int DISCARDED_TAB_BAR_TIMEOUT_MS = 12'000;
+
+void Tab::show_discarded_tab_bar(Optional<u64> freed_memory_bytes)
+{
+    hide_discarded_tab_bar();
+    auto message = freed_memory_bytes.has_value() && *freed_memory_bytes > 0
+        ? QStringLiteral("Der Speichersparmodus hatte diesen Tab entladen und dabei %1 Arbeitsspeicher freigegeben. Die Seite wurde neu geladen.").arg(memory_text(*freed_memory_bytes))
+        : QStringLiteral("Der Speichersparmodus hatte diesen Tab entladen, um Arbeitsspeicher freizugeben. Die Seite wurde neu geladen.");
+    Vector<NotificationBar::Button> buttons;
+    buttons.append({ QStringLiteral("Einstellungen"), [this] {
+                        hide_discarded_tab_bar();
+                        m_window->new_tab_from_url(URL::Parser::basic_parse("about:settings#memory"sv).release_value(), Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
+                    } });
+    m_discarded_tab_bar = new NotificationBar(*this, message, AK::move(buttons), [this] {
+        hide_discarded_tab_bar();
+    });
+    auto* tab_layout = static_cast<QBoxLayout*>(layout());
+    tab_layout->insertWidget(tab_layout->indexOf(m_view), m_discarded_tab_bar);
+    QTimer::singleShot(DISCARDED_TAB_BAR_TIMEOUT_MS, m_discarded_tab_bar, [this] {
+        hide_discarded_tab_bar();
+    });
+}
+
+void Tab::hide_discarded_tab_bar()
+{
+    if (!m_discarded_tab_bar)
+        return;
+    layout()->removeWidget(m_discarded_tab_bar);
+    m_discarded_tab_bar->hide();
+    m_discarded_tab_bar->deleteLater();
+    m_discarded_tab_bar = nullptr;
 }
 
 void Tab::hide_reload_for_settings_bar()

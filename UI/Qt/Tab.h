@@ -72,6 +72,8 @@ struct DeferredTab {
     // The history of a discarded tab, which it restores once it is selected, and the state the Hub keeps for it.
     Optional<WebView::SessionHistorySnapshot> history;
     Optional<u64> discarded_tab_state_id;
+    // The memory that unloading the tab freed, which its preview and the bar it shows once it is back tell the user.
+    Optional<u64> freed_memory_bytes;
 };
 
 class NotificationBar;
@@ -101,6 +103,9 @@ public:
     }
 
     bool is_loaded() const { return m_view != nullptr; }
+    // A tab that the browser unloaded to free memory, which loads again once it is selected.
+    bool is_discarded() const { return !is_loaded() && m_deferred_tab->discarded_tab_state_id.has_value(); }
+    Optional<u64> freed_memory_bytes() const { return is_loaded() ? Optional<u64> {} : m_deferred_tab->freed_memory_bytes; }
     // Builds the tab's view and toolbar, and restores its history, if it hasn't loaded yet.
     void ensure_loaded();
 
@@ -151,6 +156,7 @@ public:
     WebView::TabPerformanceStats const& performance_stats() const { return m_performance_stats; }
     // The memory of the processes that render the tab, as last asked for.
     Optional<u64> memory_usage() const { return m_memory_usage; }
+    static QString memory_text(u64 bytes);
     // When the tab was last the selected one, for the list of open tabs.
     UnixDateTime last_activated() const { return m_last_activated; }
     void set_last_activated(UnixDateTime time) { m_last_activated = time; }
@@ -265,6 +271,9 @@ private:
     QTimer* m_content_blocking_update_timer { nullptr };
     QTimer* m_hover_text_delay { nullptr };
     NotificationBar* m_reload_for_settings_bar { nullptr };
+    NotificationBar* m_discarded_tab_bar { nullptr };
+    void show_discarded_tab_bar(Optional<u64> freed_memory_bytes);
+    void hide_discarded_tab_bar();
     NotificationBar* m_banking_site_bar { nullptr };
     NotificationBar* m_banking_window_hint_bar { nullptr };
     // The site the user closed the banking window hint on in this tab, which it is not shown again for.

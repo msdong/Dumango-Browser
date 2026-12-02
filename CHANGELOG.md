@@ -46,6 +46,23 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   screens. In narrower windows the clock stays above the tiles, and the cards at the bottom keep a gap to the search
   box.
 
+### Memory saver
+- Hidden tabs are now unloaded in four levels as in Chrome and Brave (Einstellungen → Tabs und Speicher →
+  "Speichersparmodus"): off, moderate (after 4 hours hidden), balanced (after 1 hour and as soon as memory runs short,
+  the default) and maximum (after 15 minutes and when memory runs short). Before, there was only a time (2 hours by
+  default), and the browser only unloaded tabs for lack of memory once almost nothing was left (below 1 GB). The old
+  time setting is taken over into the closest level, and is still written for older versions.
+- While memory only runs short, the browser unloads only tabs whose process then exits, as only that gives memory
+  back. When memory is about to run out, it unloads tabs at every level, as before.
+- Linux now reports memory as short once less than 15 % (600 MB to 4 GB) is available. On Windows the browser now
+  detects low memory at all (GlobalMemoryStatusEx); before, it only unloaded tabs after a time there.
+- The preview of an unloaded tab shows how much memory unloading freed, and after reloading a bar with a button to the
+  settings says that the memory saver had unloaded the tab.
+- The preview of a tab that has not loaded yet (unloaded, or restored from the last session) no longer asks for the
+  memory of processes it does not have, which could end the browser when the mouse went over such a tab.
+- New tests `test-webdriver-tab-discard.py` (a hidden tab is unloaded, its process exits, a tab with unsaved input
+  stays loaded) and `TestMemorySaverSettings`.
+
 ## 2026.48.141 – 2026-12-01
 
 ### Security keys (YubiKey)

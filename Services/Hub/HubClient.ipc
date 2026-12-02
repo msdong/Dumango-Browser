@@ -398,7 +398,7 @@ endpoint HubClient
     view_load_finish(u64 view_id, URL::URL url) =|
     view_activate_tab(u64 view_id) =|
     view_close(u64 view_id) =|
-    view_discard(u64 view_id) =|
+    view_discard(u64 view_id, Optional<u64> freed_memory_bytes) =|
     view_link_hover(u64 view_id, URL::URL url) =|
     view_navigation_refused(u64 view_id, URL::URL url) =|
     view_web_app_install_finished(u64 view_id, Optional<String> error, String id, String name, ByteString icon_path) =|

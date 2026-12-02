@@ -212,7 +212,7 @@ private:
     virtual void view_load_finish(u64 view_id, URL::URL url) override;
     virtual void view_activate_tab(u64 view_id) override;
     virtual void view_close(u64 view_id) override;
-    virtual void view_discard(u64 view_id) override;
+    virtual void view_discard(u64 view_id, Optional<u64> freed_memory_bytes) override;
     virtual void view_link_hover(u64 view_id, URL::URL url) override;
     virtual void view_navigation_refused(u64 view_id, URL::URL url) override;
     virtual void view_web_app_install_finished(u64 view_id, Optional<String> error, String id, String name, ByteString icon_path) override;

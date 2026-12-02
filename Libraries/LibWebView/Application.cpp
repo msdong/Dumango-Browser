@@ -2178,7 +2178,7 @@ ErrorOr<void> Application::launch_services()
     m_process_manager->set_web_content_memory_limit(m_browser_options.web_content_memory_limit_in_bytes.value_or(ProcessManager::default_web_content_memory_limit()));
 
     // NB: A tab that WebDriver drives, or that runs without a UI, must stay as it is.
-    if (!m_browser_options.headless_mode.has_value() && !m_browser_options.webdriver_browser_endpoint.has_value())
+    if (!m_browser_options.headless_mode.has_value() && (!m_browser_options.webdriver_browser_endpoint.has_value() || TabDiscarder::is_enabled_by_tests()))
         m_tab_discarder = make<TabDiscarder>();
 
     if (m_browser_options.disable_sql_database == DisableSQLDatabase::No) {

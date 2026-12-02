@@ -798,6 +798,7 @@ Tab& BrowserWindow::create_restored_tab(RestoredSessionTab const& restored, int 
             .favicon = entry.has_value() && entry->favicon_png.has_value() ? favicon_from_png(entry->favicon_png->bytes(), TAB_ICON_SIZE) : QIcon {},
             .history = {},
             .discarded_tab_state_id = {},
+            .freed_memory_bytes = {},
         };
         auto* tab = new Tab(this, AK::move(deferred_tab));
         tab->set_pinned(restored.pinned);
@@ -1274,7 +1275,7 @@ bool BrowserWindow::close_tab(int index, SessionStore::KeepForReopening keep_for
 
 // A discarded tab stands in the tab strip as one that a restored session hasn't loaded yet, which it is replaced with.
 // Closing the tab's view closes its pages, and so lets the processes that hosted them exit if they host nothing else.
-void BrowserWindow::discard_tab(Tab& tab)
+void BrowserWindow::discard_tab(Tab& tab, Optional<u64> freed_memory_bytes)
 {
     // NB: The Hub decides which tabs to discard. The user may have selected or pinned the tab while the request was on
     //     its way, or its window may have stopped keeping its history, which the Hub learns of soon after. A tab that
@@ -1304,6 +1305,7 @@ void BrowserWindow::discard_tab(Tab& tab)
         .favicon = tab.favicon(),
         .history = tab.view().session_history_snapshot(),
         .discarded_tab_state_id = discarded_tab_state_id,
+        .freed_memory_bytes = freed_memory_bytes,
     };
     auto* discarded_tab = new Tab(this, AK::move(deferred_tab));
     discarded_tab->set_needs_attention(tab.needs_attention());

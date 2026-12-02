@@ -78,9 +78,11 @@ else()
     list(APPEND SOURCES FileWatcherUnimplemented.cpp)
 endif()
 
-# FIXME: Implement MemoryPressure for Windows and *BSD
+# FIXME: Implement MemoryPressure for *BSD
 if (LINUX)
     list(APPEND SOURCES Platform/MemoryPressureLinux.cpp)
+elseif (WIN32)
+    list(APPEND SOURCES Platform/MemoryPressureWindows.cpp)
 elseif (APPLE AND NOT IOS)
     list(APPEND SOURCES Platform/MemoryPressureMacOS.cpp)
 else ()

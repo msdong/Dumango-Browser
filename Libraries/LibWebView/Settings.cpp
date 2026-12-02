@@ -80,6 +80,7 @@ static constexpr auto VERTICAL_TABS_POSITION_KEY = "verticalTabsPosition"sv;
 static constexpr auto VERTICAL_TABS_EXPANDED_WIDTH_KEY = "verticalTabsExpandedWidth"sv;
 static constexpr auto EVERYTHING_IN_SIDEBAR_KEY = "everythingInSidebar"sv;
 static constexpr auto DISCARD_HIDDEN_TABS_AFTER_MINUTES_KEY = "discardHiddenTabsAfterMinutes"sv;
+static constexpr auto MEMORY_SAVER_MODE_KEY = "memorySaverMode"sv;
 static constexpr auto TAB_PROCESSES_KEY = "tabProcesses"sv;
 
 static constexpr auto BROWSING_BEHAVIOR_KEY = "browsingBehavior"sv;
@@ -425,6 +426,46 @@ static constexpr StringView tab_processes_to_string(TabProcesses tab_processes)
         break;
     }
     VERIFY_NOT_REACHED();
+}
+
+static constexpr StringView memory_saver_mode_to_string(MemorySaverMode mode)
+{
+    switch (mode) {
+    case MemorySaverMode::Off:
+        return "off"sv;
+    case MemorySaverMode::Moderate:
+        return "moderate"sv;
+    case MemorySaverMode::Balanced:
+        return "balanced"sv;
+    case MemorySaverMode::Maximum:
+        return "maximum"sv;
+    }
+    VERIFY_NOT_REACHED();
+}
+
+static constexpr Optional<MemorySaverMode> memory_saver_mode_from_string(StringView mode)
+{
+    if (mode == "off"sv)
+        return MemorySaverMode::Off;
+    if (mode == "moderate"sv)
+        return MemorySaverMode::Moderate;
+    if (mode == "balanced"sv)
+        return MemorySaverMode::Balanced;
+    if (mode == "maximum"sv)
+        return MemorySaverMode::Maximum;
+    return {};
+}
+
+// NB: Settings from before the memory saver modes only hold the minutes, which the closest mode takes over.
+static constexpr MemorySaverMode memory_saver_mode_from_minutes(u32 minutes)
+{
+    if (minutes == 0)
+        return MemorySaverMode::Off;
+    if (minutes <= 30)
+        return MemorySaverMode::Maximum;
+    if (minutes <= 120)
+        return MemorySaverMode::Balanced;
+    return MemorySaverMode::Moderate;
 }
 
 static constexpr Optional<TabProcesses> tab_processes_from_string(StringView tab_processes)
@@ -1050,7 +1091,8 @@ JsonValue Settings::serialize_json() const
     if (m_tab_settings.vertical_tabs_expanded_width.has_value())
         tab_settings.set(VERTICAL_TABS_EXPANDED_WIDTH_KEY, *m_tab_settings.vertical_tabs_expanded_width);
     tab_settings.set(EVERYTHING_IN_SIDEBAR_KEY, m_tab_settings.everything_in_sidebar);
-    tab_settings.set(DISCARD_HIDDEN_TABS_AFTER_MINUTES_KEY, m_tab_settings.discard_hidden_tabs_after_minutes);
+    tab_settings.set(DISCARD_HIDDEN_TABS_AFTER_MINUTES_KEY, memory_saver_minutes_until_discarded(m_tab_settings.memory_saver_mode));
+    tab_settings.set(MEMORY_SAVER_MODE_KEY, memory_saver_mode_to_string(m_tab_settings.memory_saver_mode));
     tab_settings.set(TAB_PROCESSES_KEY, tab_processes_to_string(m_tab_settings.tab_processes));
     settings.set(TAB_SETTINGS_KEY, move(tab_settings));
 
@@ -1778,7 +1820,12 @@ TabSettings Settings::parse_tab_settings(JsonValue const& settings)
     if (auto everything_in_sidebar = settings.as_object().get_bool(EVERYTHING_IN_SIDEBAR_KEY); everything_in_sidebar.has_value())
         tab_settings.everything_in_sidebar = *everything_in_sidebar;
     if (auto minutes = settings.as_object().get_integer<u32>(DISCARD_HIDDEN_TABS_AFTER_MINUTES_KEY); minutes.has_value())
-        tab_settings.discard_hidden_tabs_after_minutes = *minutes;
+        tab_settings.memory_saver_mode = memory_saver_mode_from_minutes(*minutes);
+    if (auto mode = settings.as_object().get_string(MEMORY_SAVER_MODE_KEY); mode.has_value()) {
+        if (auto parsed_mode = memory_saver_mode_from_string(*mode); parsed_mode.has_value())
+            tab_settings.memory_saver_mode = *parsed_mode;
+    }
+    tab_settings.discard_hidden_tabs_after_minutes = memory_saver_minutes_until_discarded(tab_settings.memory_saver_mode);
     if (auto tab_processes = settings.as_object().get_string(TAB_PROCESSES_KEY); tab_processes.has_value()) {
         if (auto parsed_tab_processes = tab_processes_from_string(*tab_processes); parsed_tab_processes.has_value())
             tab_settings.tab_processes = *parsed_tab_processes;
