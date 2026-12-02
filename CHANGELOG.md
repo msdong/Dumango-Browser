@@ -5,6 +5,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.150 – 2026-12-02
+
 ### Content blocker: tested end to end, also across restarts
 - New WebDriver test `test-webdriver-content-blocker-lifecycle.py`: a subscription is loaded and applies, an update
   replaces its rules, the list and the whole blocker are switched off and on again, and an own rule of the kind
