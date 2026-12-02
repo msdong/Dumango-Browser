@@ -5,6 +5,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.149 – 2026-12-02
+
 ### Content blocker: AdShield on welt.de, "Element blockieren" for ads in frames and backgrounds
 - welt.de kept showing a large banner at the top and a skyscraper on the right. They came from AdShield, which shows
   blocked ads again and loads itself from a domain that changes every few days, before filter lists and DNS blockers
