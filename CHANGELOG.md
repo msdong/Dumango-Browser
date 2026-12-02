@@ -44,8 +44,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   the clock beside them, the tiles start on the line of the clock and the gear, whatever the height of the window.
   Before, they began below the clock and some way further down, which left a large empty space above them on big
   screens. In narrower windows the clock stays above the tiles, and the cards at the bottom keep a gap to the search
-  box. With the clock hidden, the tiles start at the top from a window width of 760 px, and the gear stays in the
+  box. With the clock hidden, the tiles start at the top from a window width of 840 px, and the gear stays in the
   right corner (before, it moved to the left).
+- The favorites stay in one row instead of wrapping into a second one: up to six tiles are visible, the others are
+  reached by scrolling the row sideways, with the mouse wheel, the touchpad, the arrow keys or the round arrow buttons
+  left and right of the row, which show only while there is more in their direction. Dragging a favorite near the
+  end of the row scrolls it on.
 
 ### Memory saver
 - Hidden tabs are now unloaded in four levels as in Chrome and Brave (Einstellungen → Tabs und Speicher →

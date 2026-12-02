@@ -63,7 +63,15 @@ def run_test(webdriver_binary):
             assert shown[0] == "site0.example", shown
             assert not run("return !!document.querySelector('#favorites .tile.add')"), "twelve favorites leave no room to add"
             rows = run("return new Set([...document.querySelectorAll('#favorites .tile[data-url]')].map(t => Math.round(t.getBoundingClientRect().top))).size")
-            assert rows == 2, rows
+            assert rows == 1, rows
+            # Six tiles are visible; the arrows scroll the row to the others and back.
+            arrows = lambda: run("return [document.getElementById('favorites-back').disabled, document.getElementById('favorites-forward').disabled]")
+            assert arrows() == [True, False], arrows()
+            run("document.getElementById('favorites').style.scrollBehavior = 'auto'; document.getElementById('favorites-forward').click()")
+            wait_for(lambda: run("return document.getElementById('favorites').scrollLeft") > 0 or None, "row scrolled forward")
+            wait_for(lambda: arrows()[0] is False or None, "back arrow shown")
+            run("document.getElementById('favorites-back').click()")
+            wait_for(lambda: arrows() == [True, False] or None, "row back at the start")
 
             # Drag the first favorite onto the third.
             first = run("const r = document.querySelectorAll('#favorites .tile[data-url]')[0].getBoundingClientRect(); return [r.left + r.width / 2, r.top + 30]")

@@ -64,7 +64,7 @@ Die Funktionen sind nach Bereichen gruppiert, jeder Bereich hat seine eigene dez
 > [!TIP]
 > **Oberfläche und Bedienung**
 >
-> - **Neuer Tab**: Farbverlauf, große Uhr, Statistiken des Inhaltsblockers sowie eigene Favoriten-Kacheln und das Suchfeld der gewählten Suchmaschine, die wie bei Brave oben auf der Seite stehen. Über das Zahnrad lassen sich die Bereiche ein- und ausblenden.
+> - **Neuer Tab**: Farbverlauf, große Uhr, Statistiken des Inhaltsblockers sowie eigene Favoriten-Kacheln und das Suchfeld der gewählten Suchmaschine, die wie bei Brave oben auf der Seite stehen; die Favoriten bleiben in einer Reihe und lassen sich mit Pfeilen links und rechts, Mausrad oder Touchpad seitlich durchblättern. Über das Zahnrad lassen sich die Bereiche ein- und ausblenden.
 > - **Linkziel als Karte**: Fährt die Maus über einen Link, zeigt eine kleine, abgerundete Karte unten am Rand der Seite, wohin er führt, mit hervorgehobener Domain.
 > - **Profile**: Einstellungen → Profile legt eigene Profile mit Name und Farbe an, öffnet, bearbeitet und löscht sie. Gelöschte Profile landen im Papierkorb und lassen sich wiederherstellen.
 > - **Einheitliche Schrift**: Menüs, Auswahllisten, Dialoge, Popups und die Seiten des Browsers schreiben alle in derselben Größe.
