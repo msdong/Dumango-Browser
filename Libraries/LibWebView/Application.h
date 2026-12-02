@@ -184,6 +184,9 @@ public:
     // The optional check with Google Safe Browsing, which only learns 4-byte prefixes of hashes of the page's addresses.
     // It needs the user's own API key, which is kept in the system keystore where there is one.
     bool google_safe_browsing_enabled() const { return m_safe_browsing_enabled && m_google_safe_browsing_key.has_value(); }
+    // Whether a key is kept, and whether it outlives this run in the system keystore. The key itself never leaves.
+    bool has_google_safe_browsing_key() const { return m_google_safe_browsing_key.has_value(); }
+    bool google_safe_browsing_key_kept() const { return m_google_safe_browsing_key_kept; }
     void set_google_safe_browsing_key(Optional<String>);
     // The finished callback says whether Google answered, after any match was reported.
     void check_url_with_google_safe_browsing(URL::URL const&, Function<void(SafeBrowsingMatch)> on_match, Function<void(bool answered)> on_finished = {});
@@ -856,6 +859,7 @@ private:
     void load_google_safe_browsing_key();
     Optional<SafeBrowsingMatch> match_cached_google_safe_browsing_hashes(Vector<ByteBuffer> const& full_hashes) const;
     Optional<String> m_google_safe_browsing_key;
+    bool m_google_safe_browsing_key_kept { false };
     bool m_uses_system_keystore { false };
     HashMap<u32, GoogleSafeBrowsingCacheEntry> m_google_safe_browsing_cache;
     HashMap<u64, NonnullRefPtr<Requests::Request>> m_google_safe_browsing_requests;

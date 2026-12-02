@@ -14,10 +14,23 @@ let pollTimer = null;
 const reportedCount = document.querySelector("#reported-phishing-count");
 const googleKey = document.querySelector("#google-safe-browsing-key");
 const googleSave = document.querySelector("#google-safe-browsing-save");
+const googleCancel = document.querySelector("#google-safe-browsing-cancel");
+const googleState = document.querySelector("#google-safe-browsing-key-state");
+const googleStored = document.querySelector("#google-safe-browsing-stored");
+const googleEditor = document.querySelector("#google-safe-browsing-editor");
+const googleChange = document.querySelector("#google-safe-browsing-change");
+const googleRemove = document.querySelector("#google-safe-browsing-remove");
+// Whether a key is stored, and whether the user is typing a new one in its place. The key itself never comes back.
+let googleKeyStored = false;
+let googleEditing = false;
+let googleRejected = false;
 const reportedSettings = document.querySelector("#reported-phishing-settings");
 const reportedDialog = document.querySelector("#reported-phishing-dialog");
 const reportedClose = document.querySelector("#reported-phishing-close");
 const reportedList = document.querySelector("#reported-phishing-list");
+
+const CHECK_ICON =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8" /></svg>';
 
 const REMOVE_ICON =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" /></svg>';
@@ -83,6 +96,52 @@ function renderProgress(data) {
     }
 }
 
+// A stored key shows as a green mark with "Ändern" and "Entfernen"; the field to type one appears only when needed.
+function renderGoogleKey(data) {
+    if (data) {
+        googleKeyStored = !!data.googleKeyStored;
+        if (!googleKeyStored) googleEditing = false;
+        googleState.dataset.kept = data.googleKeyKept ? "yes" : "no";
+        googleState.dataset.enabled = data.enabled ? "yes" : "no";
+    }
+    const showEditor = !googleKeyStored || googleEditing;
+    googleStored.hidden = showEditor;
+    googleEditor.hidden = !showEditor;
+    googleCancel.hidden = !(googleKeyStored && googleEditing);
+    googleKey.placeholder = googleKeyStored ? "Neuer API-Schlüssel" : "API-Schlüssel";
+    googleSave.disabled = !googleKey.value.trim();
+
+    googleState.className = "ct-result";
+    googleState.replaceChildren();
+    if (googleRejected) {
+        googleState.classList.add("failure");
+        googleState.textContent = "Das ist kein gültiger API-Schlüssel. Erlaubt sind Buchstaben, Ziffern, „-“ und „_“.";
+    } else if (googleKeyStored) {
+        const kept = googleState.dataset.kept === "yes";
+        const active = googleState.dataset.enabled === "yes";
+        googleState.classList.add(kept ? "success" : "warning");
+        googleState.innerHTML = CHECK_ICON;
+        googleState.append(
+            kept
+                ? active
+                    ? "Schlüssel gespeichert, verschlüsselt im Schlüsselbund des Systems"
+                    : "Schlüssel gespeichert; wirkt, sobald der Schutz eingeschaltet ist"
+                : "Schlüssel aktiv, aber nur bis zum Beenden: kein Schlüsselbund des Systems verfügbar"
+        );
+    }
+    googleState.hidden = !googleRejected && !googleKeyStored;
+}
+
+function saveGoogleKey() {
+    const key = googleKey.value.trim();
+    if (!key) return;
+    googleRejected = false;
+    googleEditing = false;
+    ladybird.sendMessage("setGoogleSafeBrowsingKey", key);
+    googleKey.value = "";
+    renderGoogleKey();
+}
+
 function requestUpdate() {
     updateRequested = true;
     updateButton.disabled = true;
@@ -108,10 +167,7 @@ function render(data) {
         status.textContent = "Noch keine Listen geladen. Sie kommen automatisch, solange automatische Dienstverbindungen erlaubt sind, oder mit „Jetzt aktualisieren“.";
     }
 
-    googleKey.placeholder = data.google ? "Schlüssel gespeichert" : "API-Schlüssel";
-    googleSave.textContent = data.google && !googleKey.value ? "Entfernen" : "Speichern";
-    googleKey.disabled = !data.enabled;
-    googleSave.disabled = !data.enabled;
+    renderGoogleKey(data);
 
     const count = data.reportedHosts.length;
     reportedCount.textContent = count === 0 ? "Keine" : count === 1 ? "1 Website" : `${count} Websites`;
@@ -156,13 +212,30 @@ registerDialogDeepLink({
 
 toggle.addEventListener("change", () => ladybird.sendMessage("setSafeBrowsingEnabled", toggle.checked));
 updateButton.addEventListener("click", requestUpdate);
-// An empty field takes the key away; the key itself is never shown again.
-googleSave.addEventListener("click", () => {
-    ladybird.sendMessage("setGoogleSafeBrowsingKey", googleKey.value.trim());
-    googleKey.value = "";
+// The key is sent once and never shown again; the field empties right away.
+googleSave.addEventListener("click", saveGoogleKey);
+googleKey.addEventListener("keydown", event => {
+    if (event.key === "Enter") saveGoogleKey();
+    else if (event.key === "Escape" && googleKeyStored) googleCancel.click();
 });
 googleKey.addEventListener("input", () => {
-    googleSave.textContent = googleKey.value ? "Speichern" : googleKey.placeholder === "Schlüssel gespeichert" ? "Entfernen" : "Speichern";
+    googleRejected = false;
+    renderGoogleKey();
+});
+googleChange.addEventListener("click", () => {
+    googleEditing = true;
+    renderGoogleKey();
+    googleKey.focus();
+});
+googleCancel.addEventListener("click", () => {
+    googleEditing = false;
+    googleRejected = false;
+    googleKey.value = "";
+    renderGoogleKey();
+});
+googleRemove.addEventListener("click", () => {
+    if (!confirm("API-Schlüssel für Google Safe Browsing entfernen? Seiten werden dann nur noch mit den Listen auf deinem Gerät geprüft.")) return;
+    ladybird.sendMessage("setGoogleSafeBrowsingKey", "");
 });
 reportedSettings.addEventListener("click", () => {
     location.hash = "reportedPhishing";
@@ -173,6 +246,11 @@ document.addEventListener("WebUILoaded", () => ladybird.sendMessage("loadSafeBro
 
 document.addEventListener("WebUIMessage", event => {
     if (event.detail.name === "safeBrowsing") render(event.detail.data);
+    if (event.detail.name === "googleSafeBrowsingKeyRejected") {
+        googleRejected = true;
+        googleEditing = googleKeyStored;
+        renderGoogleKey();
+    }
 });
 
 // Links to pages on the web open in a new tab, which the browser opens for the settings.

@@ -30,6 +30,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         # A stand-in for the hashes.search method of Google Safe Browsing, which knows /evil/ of localhost.
         if self.path.startswith("/v5/hashes:search"):
             query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            # The key comes in a header, never in the URL.
+            Handler.api_keys.append(self.headers.get("X-Goog-Api-Key"))
+            assert "key" not in query, self.path
             evil = hashlib.sha256(b"localhost/evil/").digest()
             Handler.asked_prefixes.extend(query.get("hashPrefixes", []))
             full_hashes = []
@@ -63,6 +66,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         pass
 
     asked_prefixes = []
+    api_keys = []
     requested_paths = []
 
 
@@ -159,12 +163,19 @@ def run_test(webdriver_binary):
             # With a key, Google Safe Browsing is asked about 4-byte prefixes only, and its answer blocks the page.
             call("POST", "url", {"url": "about:settings#privacy"})
             wait_for(lambda: script("return !!document.getElementById('google-safe-browsing-key');"), "the settings")
-            script("ladybird.sendMessage('setGoogleSafeBrowsingKey', 'test-key');")
-            wait_for(lambda: script("return document.getElementById('google-safe-browsing-key').placeholder;") == "Schlüssel gespeichert", "the key")
+            # A key with characters no API key has is turned away.
+            script("ladybird.sendMessage('setGoogleSafeBrowsingKey', 'bad key\\r\\nX: y');")
+            wait_for(lambda: script("return document.getElementById('google-safe-browsing-key-state').classList.contains('failure');"), "the rejected key")
+            script("const field = document.getElementById('google-safe-browsing-key'); field.value = 'test-key'; field.dispatchEvent(new Event('input')); document.getElementById('google-safe-browsing-save').click();")
+            wait_for(lambda: script("return document.getElementById('google-safe-browsing-key-state').textContent;").startswith("Schlüssel aktiv"), "the stored key")
+            # The page knows only that a key is there: the field is empty and hidden, and the key is nowhere in the page.
+            assert script("return document.getElementById('google-safe-browsing-editor').hidden && document.getElementById('google-safe-browsing-key').value === '';")
+            assert "test-key" not in script("return document.documentElement.outerHTML;")
             call("POST", "url", {"url": f"{origin}/evil/page.html"})
             wait_for(lambda: call("GET", "url") == "about:phishing", "the warning from Google Safe Browsing")
             wait_for(lambda: "Google Safe Browsing" in script("return document.getElementById('source')?.textContent ?? '';"), "the source")
             assert Handler.asked_prefixes and all(len(base64.b64decode(prefix)) == 4 for prefix in Handler.asked_prefixes), Handler.asked_prefixes
+            assert Handler.api_keys and all(key == "test-key" for key in Handler.api_keys), Handler.api_keys
 
             print("PASS: listed pages are blocked with a warning, and can be opened anyway")
         finally:

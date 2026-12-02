@@ -4,9 +4,11 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/AllOf.h>
 #include <AK/Base64.h>
 #include <AK/JsonArray.h>
 #include <AK/Platform.h>
+#include <AK/CharacterTypes.h>
 #include <AK/Utf16String.h>
 #include <LibCore/BrowserVersion.h>
 #if defined(LADYBIRD_HAS_UPDATE_CHECK)
@@ -692,9 +694,16 @@ void SettingsUI::register_interfaces()
         load_safe_browsing();
     });
     register_interface("setGoogleSafeBrowsingKey"sv, [this](auto const& data) {
-        if (data.is_string())
-            Application::the().set_google_safe_browsing_key(data.as_string().is_empty() ? Optional<String> {} : Optional<String> { MUST(data.as_string().trim_whitespace()) });
-        else if (data.is_null())
+        if (data.is_string()) {
+            auto key = MUST(data.as_string().trim_whitespace());
+            // Google's API keys are letters, digits, '-' and '_'; anything else is a typo and must not reach a header.
+            auto valid = key.bytes_as_string_view().length() <= 256 && all_of(key.bytes_as_string_view(), [](char c) { return is_ascii_alphanumeric(c) || c == '-' || c == '_'; });
+            if (!valid) {
+                async_send_message("googleSafeBrowsingKeyRejected"sv, JsonValue {});
+                return;
+            }
+            Application::the().set_google_safe_browsing_key(key.is_empty() ? Optional<String> {} : Optional<String> { move(key) });
+        } else if (data.is_null())
             Application::the().set_google_safe_browsing_key({});
         load_safe_browsing();
     });
@@ -1373,6 +1382,9 @@ void SettingsUI::load_safe_browsing()
     result.set("listed"sv, Application::safe_browsing().listed_count());
     result.set("updating"sv, application.safe_browsing_update_in_progress());
     result.set("google"sv, application.google_safe_browsing_enabled());
+    // Only whether a key is there: the key itself never reaches the page.
+    result.set("googleKeyStored"sv, application.has_google_safe_browsing_key());
+    result.set("googleKeyKept"sv, application.google_safe_browsing_key_kept());
     if (auto last_update = application.safe_browsing_last_update(); last_update.has_value())
         result.set("lastUpdate"sv, last_update->milliseconds_since_epoch());
     JsonArray reported;

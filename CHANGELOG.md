@@ -57,6 +57,17 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - Works the same on Linux and Windows (the banking window itself still waits for the checked renderer sandbox on
   Windows). New regression tests search for banks with every built-in engine.
 
+### Google Safe Browsing: a stored key is shown clearly and travels more safely
+- The settings show a stored API key with a green mark ("Schlüssel gespeichert") and the buttons "Ändern" and
+  "Entfernen"; the field to type a key appears only when there is none or it is being changed, and it empties right
+  after saving. The page learns only whether a key is there, never the key itself. A key also stays stored while the
+  protection is turned off, and the line says so.
+- If no system keystore is available, the line warns in orange that the key lasts only until the browser quits,
+  instead of claiming it was saved. The key is never written to a plain file.
+- The key is sent to Google in the `X-Goog-Api-Key` header instead of the address, so it no longer shows in request
+  URLs, logs or error messages. Keys with characters an API key does not have are turned away before they reach a
+  header.
+
 ## 2026.48.148 – 2026-12-02
 
 ### Site settings: notifications can be decided for every secure site

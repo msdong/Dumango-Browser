@@ -3346,8 +3346,10 @@ void Application::load_google_safe_browsing_key()
 {
     auto key = SystemKeystore::load_secret(google_safe_browsing_key_name, profile().paths().data);
     if (!key.is_error() && key.value().has_value()) {
-        if (auto string = String::from_utf8(StringView { key.value()->bytes() }); !string.is_error() && !string.value().is_empty())
+        if (auto string = String::from_utf8(StringView { key.value()->bytes() }); !string.is_error() && !string.value().is_empty()) {
             m_google_safe_browsing_key = string.release_value();
+            m_google_safe_browsing_key_kept = true;
+        }
     }
 }
 
@@ -3356,13 +3358,17 @@ void Application::set_google_safe_browsing_key(Optional<String> key)
     if (key.has_value() && key->is_empty())
         key.clear();
     m_google_safe_browsing_key = key;
+    m_google_safe_browsing_key_kept = false;
     m_google_safe_browsing_cache.clear();
     // NB: A browser of tests or automation keeps the key only while it runs.
     if (!m_uses_system_keystore)
         return;
     if (key.has_value()) {
+        // The key is kept only in the system keystore, never in a plain file; without one it lasts until the browser quits.
         if (auto result = SystemKeystore::store_secret(google_safe_browsing_key_name, profile().paths().data, "Dumango Browser: API-Schlüssel für Google Safe Browsing"sv, key->bytes()); result.is_error())
             warnln("Unable to keep the Google Safe Browsing key: {}", result.error());
+        else
+            m_google_safe_browsing_key_kept = true;
     } else {
         (void)SystemKeystore::remove_secret(google_safe_browsing_key_name, profile().paths().data);
     }
@@ -3419,11 +3425,12 @@ void Application::check_url_with_google_safe_browsing(URL::URL const& url, Funct
     // NB: Tests point the check at a server of their own.
     auto endpoint = Core::Environment::get("LADYBIRD_GOOGLE_SAFE_BROWSING_ENDPOINT"sv).value_or("https://safebrowsing.googleapis.com/v5/hashes:search"sv);
     StringBuilder request_url;
-    request_url.appendff("{}?key={}", endpoint, URL::percent_encode(m_google_safe_browsing_key->bytes_as_string_view(), URL::PercentEncodeSet::Component));
+    // NB: The key travels in a header, so it shows up in no URL, log or error message.
+    request_url.append(endpoint);
     for (auto prefix : prefixes_to_ask) {
         u8 bytes[4] = { static_cast<u8>(prefix >> 24), static_cast<u8>(prefix >> 16), static_cast<u8>(prefix >> 8), static_cast<u8>(prefix) };
         auto encoded = MUST(encode_base64({ bytes, 4 }));
-        request_url.appendff("&hashPrefixes={}", URL::percent_encode(encoded.bytes_as_string_view(), URL::PercentEncodeSet::Component));
+        request_url.appendff("{}hashPrefixes={}", request_url.string_view().contains('?') ? '&' : '?', URL::percent_encode(encoded.bytes_as_string_view(), URL::PercentEncodeSet::Component));
     }
     auto parsed = URL::Parser::basic_parse(request_url.string_view());
     auto client = request_server_client();
@@ -3434,6 +3441,7 @@ void Application::check_url_with_google_safe_browsing(URL::URL const& url, Funct
 
     auto request_headers = HTTP::HeaderList::create();
     request_headers->set({ "User-Agent"sv, Web::default_user_agent });
+    request_headers->set({ "X-Goog-Api-Key"sv, m_google_safe_browsing_key->bytes_as_string_view() });
     auto request = client.value()->start_request("GET"sv, *parsed, {}, *request_headers, {}, HTTP::CacheMode::NoStore, HTTP::Cookie::IncludeCredentials::No);
     if (!request) {
         finish(false);

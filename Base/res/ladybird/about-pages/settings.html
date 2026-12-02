@@ -660,11 +660,19 @@
                 opacity: 0.8;
             }
 
+            :is(#google-safe-browsing-stored, #google-safe-browsing-editor, #google-safe-browsing-cancel)[hidden] {
+                display: none;
+            }
+
+            #google-safe-browsing-stored,
+            #google-safe-browsing-editor {
+                gap: 8px;
+            }
+
             #google-safe-browsing-key {
                 flex: none;
                 width: 200px;
                 padding: 0 10px;
-                margin-right: 8px;
             }
 
             #passkeys-dialog .dialog-list-item,
@@ -1213,6 +1221,17 @@
             .ct-result.success {
                 color: #1e9e5a;
                 background: color-mix(in srgb, #1e9e5a 12%, transparent);
+            }
+
+            .ct-result.warning {
+                color: #b26b00;
+                background: color-mix(in srgb, #e69500 14%, transparent);
+            }
+
+            .ct-result svg {
+                flex: none;
+                width: 12px;
+                height: 12px;
             }
 
             .ct-result.failure {
@@ -2770,10 +2789,24 @@
                                         >API-Schlüssel besorgen</a
                                     >
                                     </p>
+                                <span id="google-safe-browsing-key-state" class="ct-result" role="status" hidden></span>
                             </label>
-                            <div class="inline-container">
-                                <input id="google-safe-browsing-key" type="password" placeholder="API-Schlüssel" spellcheck="false" autocomplete="off" />
-                                <button id="google-safe-browsing-save" class="secondary-button">Speichern</button>
+                            <div id="google-safe-browsing-stored" class="inline-container" hidden>
+                                <button id="google-safe-browsing-change" class="secondary-button">Ändern</button>
+                                <button id="google-safe-browsing-remove" class="secondary-button">Entfernen</button>
+                            </div>
+                            <div id="google-safe-browsing-editor" class="inline-container">
+                                <input
+                                    id="google-safe-browsing-key"
+                                    type="password"
+                                    placeholder="API-Schlüssel"
+                                    spellcheck="false"
+                                    autocomplete="off"
+                                    autocapitalize="off"
+                                    aria-label="API-Schlüssel für Google Safe Browsing"
+                                />
+                                <button id="google-safe-browsing-save" class="secondary-button row-action">Speichern</button>
+                                <button id="google-safe-browsing-cancel" class="secondary-button" hidden>Abbrechen</button>
                             </div>
                             <details class="more-info">
                                 <summary>Mehr erfahren</summary>
