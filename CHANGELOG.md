@@ -5,6 +5,19 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### HTTP disk cache: automatic size, at most 1 GiB
+- The disk cache could take up to 5 GiB by default, more than other browsers use (Firefox caps its automatic size at
+  1 GiB, Chrome and Brave size theirs from the free disk space). The default is now an automatic size: 2 % of the free
+  space of the profile's drive, at least 80 MiB but never more than a tenth of the free space, and at most 1 GiB. The
+  limit applies to all caches of the profile together, including the caches of single sites.
+- The setting "Maximale Größe des Festplatten-Caches" under Settings → Advanced takes 0 for the automatic size (the
+  new default) or a fixed size in MiB, and tells which size currently applies. A fixed size still shrinks when the
+  drive runs low on space, as before.
+- Profiles that still had the former default of 5120 MiB switch to the automatic size once; a size the user chose
+  stays. Lowering the limit now removes the least recently used entries right away, also when a cache grew under the
+  former larger limit, instead of waiting for the next response to be stored.
+- Same code on Linux and Windows; the free space is read through the platform's own call on each.
+
 ## 2026.48.148 – 2026-12-02
 
 ### Site settings: notifications can be decided for every secure site

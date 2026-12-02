@@ -105,6 +105,9 @@ public:
     void disk_cache_settings_changed();
     void dns_settings_changed();
 
+    // The combined limit of all disk caches, with the automatic size and the free-space limit applied.
+    u64 maximum_disk_cache_size() const;
+
     NonnullRefPtr<Core::Promise<Requests::CacheSizes>> estimate_cache_size_accessed_since(UnixDateTime since);
     NonnullRefPtr<Core::Promise<Empty>> clear_cache(UnixDateTime since);
 
@@ -133,7 +136,6 @@ private:
     // Caches of sites without a RequestServer are evicted whole.
     void disk_cache_size_changed(RequestServerInstance&, u64 size);
     void evict_least_recently_used_cache_entries_if_needed();
-    u64 maximum_disk_cache_size() const;
 
     struct DormantSiteCache {
         UnixDateTime last_use;

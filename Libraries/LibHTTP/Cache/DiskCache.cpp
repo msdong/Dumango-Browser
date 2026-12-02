@@ -291,6 +291,10 @@ void DiskCache::remove_variants_exceeding_limit(Badge<CacheEntryWriter>, CacheDi
 void DiskCache::set_maximum_disk_cache_size(u64 maximum_disk_cache_size)
 {
     m_index.set_maximum_disk_cache_size(maximum_disk_cache_size);
+
+    // A smaller limit, or a cache that grew under an older and larger one, shrinks right away instead of on the next
+    // response that gets stored.
+    remove_entries_exceeding_cache_limit();
 }
 
 Requests::CacheSizes DiskCache::estimate_cache_size_accessed_since(UnixDateTime since)

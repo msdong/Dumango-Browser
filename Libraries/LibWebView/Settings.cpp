@@ -147,6 +147,8 @@ static constexpr auto HTTPS_ONLY_BY_DEFAULT_MIGRATION = "httpsOnlyByDefault"sv;
 static constexpr auto SERVICE_WORKERS_BY_DEFAULT_MIGRATION = "serviceWorkersByDefault"sv;
 static constexpr auto GLOBAL_PRIVACY_CONTROL_BY_DEFAULT_MIGRATION = "globalPrivacyControlByDefault"sv;
 static constexpr auto BOOKMARKS_BAR_BY_DEFAULT_MIGRATION = "bookmarksBarByDefault"sv;
+static constexpr auto AUTOMATIC_DISK_CACHE_SIZE_MIGRATION = "automaticDiskCacheSize"sv;
+static constexpr u64 PREVIOUS_DEFAULT_MAXIMUM_DISK_CACHE_SIZE_MIB = 5 * GiB / MiB;
 
 static bool is_valid_content_blocker_list_identifier(StringView identifier)
 {
@@ -215,7 +217,7 @@ static auto const& CONFIG_VARIABLE_DEFINITIONS = *new Array<ConfigVariableDefini
         .id = ConfigVariableID::MaximumDiskCacheSize,
         .name = "network.http_cache.maximum_size_mb"sv,
         .title = "Maximale Größe des Festplatten-Caches"sv,
-        .description = "Begrenzt den Speicherplatz für den HTTP-Festplatten-Cache in MiB."sv,
+        .description = "Begrenzt den Speicherplatz für den HTTP-Festplatten-Cache in MiB. Bei 0 (Standard) wählt Dumango Browser die Größe selbst: 2 % des freien Speicherplatzes, höchstens 1024 MiB. Wird der Platz auf dem Laufwerk knapp, bleibt der Cache auch bei einem festen Wert kleiner."sv,
         .default_value = HTTP::DEFAULT_MAXIMUM_DISK_CACHE_SIZE / MiB,
         .array_element_type = {},
     },
@@ -537,7 +539,7 @@ static bool config_variable_value_is_valid(ConfigVariableDefinition const& varia
 
     if (variable.id == ConfigVariableID::MaximumDiskCacheSize) {
         auto size = value.get_integer<u64>();
-        return size.has_value() && *size > 0 && *size <= NumericLimits<i64>::max() / MiB
+        return size.has_value() && *size <= NumericLimits<i64>::max() / MiB
             && value.get_double_with_precision_loss() == size;
     }
 
@@ -779,6 +781,14 @@ void Settings::load_from_json(JsonValue const& json_value)
     if (!m_applied_migrations.contains(SERVICE_WORKERS_BY_DEFAULT_MIGRATION)) {
         m_service_workers_enabled = true;
         m_applied_migrations.set(MUST(String::from_utf8(SERVICE_WORKERS_BY_DEFAULT_MIGRATION)));
+    }
+    // NB: Every profile saved the former default of 5 GiB for the HTTP disk cache, so that value was no choice of the
+    //     user's. Such profiles switch to the automatic size once; any other size the user set stays.
+    if (!m_applied_migrations.contains(AUTOMATIC_DISK_CACHE_SIZE_MIGRATION)) {
+        auto& maximum_disk_cache_size = m_config_variables[static_cast<size_t>(ConfigVariableID::MaximumDiskCacheSize)];
+        if (maximum_disk_cache_size.get_integer<u64>() == PREVIOUS_DEFAULT_MAXIMUM_DISK_CACHE_SIZE_MIB)
+            maximum_disk_cache_size = HTTP::AUTOMATIC_MAXIMUM_DISK_CACHE_SIZE / MiB;
+        m_applied_migrations.set(MUST(String::from_utf8(AUTOMATIC_DISK_CACHE_SIZE_MIGRATION)));
     }
     if (!m_applied_migrations.contains(HTTPS_ONLY_BY_DEFAULT_MIGRATION)) {
         m_config_variables[static_cast<size_t>(ConfigVariableID::HttpsOnlyMode)] = true;

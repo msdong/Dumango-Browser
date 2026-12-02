@@ -36,6 +36,7 @@
 #include <LibWebView/ExtensionHost.h>
 #include <LibWebView/Extensions.h>
 #include <LibWebView/PushService.h>
+#include <LibWebView/RequestServerManager.h>
 #include <LibWebView/WebApps.h>
 #include <LibWebView/SyncService.h>
 #include <LibWebView/WebUI/SettingsUI.h>
@@ -892,6 +893,8 @@ JsonObject SettingsUI::serialize_settings() const
             variable_object.set("elementType"sv, config_variable_type_to_string(*variable.array_element_type));
         variable_object.set("defaultValue"sv, variable.default_value);
         variable_object.set("value"sv, Application::settings().config_variable(variable.id));
+        if (variable.id == ConfigVariableID::MaximumDiskCacheSize)
+            variable_object.set("hint"sv, MUST(String::formatted("Derzeit gilt: {} MiB.", Application::request_server_manager().maximum_disk_cache_size() / MiB)));
 
         config_variables.must_append(move(variable_object));
     }

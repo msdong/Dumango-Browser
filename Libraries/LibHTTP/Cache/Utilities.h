@@ -23,7 +23,11 @@ constexpr inline auto TEST_CACHE_STATUS_HEADER = "X-Ladybird-Disk-Cache-Status"s
 constexpr inline auto TEST_CACHE_REVALIDATION_STATUS_HEADER = "X-Ladybird-Revalidation-Status"sv;
 constexpr inline auto TEST_CACHE_REQUEST_TIME_OFFSET = "X-Ladybird-Request-Time-Offset"sv;
 
-constexpr inline u64 DEFAULT_MAXIMUM_DISK_CACHE_SIZE = 5 * GiB;
+// A limit of 0 lets the browser size the cache from the free disk space, like the smart cache size of other browsers.
+constexpr inline u64 AUTOMATIC_MAXIMUM_DISK_CACHE_SIZE = 0;
+constexpr inline u64 AUTOMATIC_DISK_CACHE_SIZE_CAP = 1 * GiB;
+constexpr inline u64 AUTOMATIC_DISK_CACHE_SIZE_FLOOR = 80 * MiB;
+constexpr inline u64 DEFAULT_MAXIMUM_DISK_CACHE_SIZE = AUTOMATIC_MAXIMUM_DISK_CACHE_SIZE;
 
 constexpr inline size_t MAXIMUM_VARY_FIELD_COUNT = 32;
 constexpr inline size_t MAXIMUM_CACHE_ENTRY_VARIANT_COUNT = 16;

@@ -66,6 +66,11 @@ function createControl(variable) {
     if (variable.type === "number") {
         input.type = "number";
         input.step = "any";
+        if (variable.name === "network.http_cache.maximum_size_mb") {
+            // 0 stands for the automatic size.
+            input.min = "0";
+            input.step = "1";
+        }
         input.addEventListener("change", () => {
             const value = Number.parseFloat(input.value);
             if (!Number.isNaN(value)) {
@@ -95,7 +100,7 @@ function createRow(variable) {
 
     const description = document.createElement("p");
     description.classList.add("description");
-    description.textContent = variable.description;
+    description.textContent = variable.hint ? `${variable.description} ${variable.hint}` : variable.description;
 
     const label = document.createElement("label");
     label.htmlFor = variable.name;

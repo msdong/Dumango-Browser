@@ -50,6 +50,13 @@ static Optional<UnixDateTime> parse_http_date(Optional<ByteString const&> date)
 
 i64 compute_maximum_disk_cache_size(u64 free_bytes, u64 limit_maximum_disk_cache_size)
 {
+    // Automatic size: 2 % of the free space, at most 1 GiB. With little free space it still keeps 80 MiB, but never
+    // more than a tenth of what is free, so the cache never fills a nearly full disk.
+    if (limit_maximum_disk_cache_size == AUTOMATIC_MAXIMUM_DISK_CACHE_SIZE) {
+        auto cache_size = max(free_bytes / 50, min(AUTOMATIC_DISK_CACHE_SIZE_FLOOR, free_bytes / 10));
+        return static_cast<i64>(min(cache_size, AUTOMATIC_DISK_CACHE_SIZE_CAP));
+    }
+
     auto cache_size = [&]() {
         if (free_bytes <= 100 * MiB)
             return free_bytes * 8 / 10; // Up to 80 MiB

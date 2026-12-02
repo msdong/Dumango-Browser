@@ -281,3 +281,27 @@ TEST_CASE(overflowing_max_age_saturates)
     EXPECT(HTTP::is_cacheable(302, *headers));
     EXPECT_EQ(HTTP::calculate_freshness_lifetime(302, *headers).to_seconds(), 2'147'483'648);
 }
+
+TEST_CASE(automatic_disk_cache_size_follows_free_space)
+{
+    auto automatic_size = [](u64 free_bytes) {
+        return HTTP::compute_maximum_disk_cache_size(free_bytes, HTTP::AUTOMATIC_MAXIMUM_DISK_CACHE_SIZE);
+    };
+
+    // A nearly full disk keeps at most a tenth of its free space for the cache.
+    EXPECT_EQ(automatic_size(200 * MiB), static_cast<i64>(20 * MiB));
+    // Little free space still allows 80 MiB.
+    EXPECT_EQ(automatic_size(2 * GiB), static_cast<i64>(80 * MiB));
+    // Otherwise 2 % of the free space ...
+    EXPECT_EQ(automatic_size(20 * GiB), static_cast<i64>(20 * GiB / 50));
+    // ... and never more than 1 GiB.
+    EXPECT_EQ(automatic_size(500 * GiB), static_cast<i64>(1 * GiB));
+    EXPECT_EQ(HTTP::DEFAULT_MAXIMUM_DISK_CACHE_SIZE, HTTP::AUTOMATIC_MAXIMUM_DISK_CACHE_SIZE);
+}
+
+TEST_CASE(fixed_disk_cache_size_is_kept_when_there_is_room)
+{
+    EXPECT_EQ(HTTP::compute_maximum_disk_cache_size(500 * GiB, 3 * GiB), static_cast<i64>(3 * GiB));
+    // A fixed size still shrinks on a nearly full disk.
+    EXPECT_EQ(HTTP::compute_maximum_disk_cache_size(1 * GiB, 3 * GiB), static_cast<i64>(1 * GiB * 4 / 10));
+}

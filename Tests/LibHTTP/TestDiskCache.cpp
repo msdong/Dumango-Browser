@@ -567,3 +567,17 @@ TEST_CASE(cache_file_for_another_key_is_not_served)
     EXPECT(!open_cache_entry(disk_cache, request, url, *headers).has_value());
     EXPECT(!FileSystem::exists(path.string()));
 }
+
+TEST_CASE(lowering_the_size_limit_evicts_right_away)
+{
+    auto disk_cache = MUST(HTTP::DiskCache::create(HTTP::DiskCache::Mode::Testing, test_cache_root())).release_value();
+    TestCacheRequest request;
+
+    auto url = parse_url("https://example.com/resource"sv);
+    auto request_headers = create_cacheable_request_headers();
+    store_cache_entry(disk_cache, request, url, *request_headers, create_cacheable_response_headers(), "hello"sv);
+
+    // Nothing is stored after this, so only the new limit itself can have removed the entry.
+    disk_cache.set_maximum_disk_cache_size(1);
+    EXPECT(!open_cache_entry(disk_cache, request, url, *request_headers).has_value());
+}

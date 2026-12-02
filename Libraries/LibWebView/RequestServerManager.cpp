@@ -542,7 +542,7 @@ u64 RequestServerManager::maximum_disk_cache_size() const
     auto maximum_size = Application::settings().disk_cache_settings().maximum_size;
     auto disk_space = FileSystem::compute_disk_space(LexicalPath { Application::request_server_options().cache_path });
     if (disk_space.is_error())
-        return maximum_size;
+        return maximum_size == HTTP::AUTOMATIC_MAXIMUM_DISK_CACHE_SIZE ? HTTP::AUTOMATIC_DISK_CACHE_SIZE_CAP : maximum_size;
     return static_cast<u64>(HTTP::compute_maximum_disk_cache_size(disk_space.value().free_bytes, maximum_size));
 }
 
