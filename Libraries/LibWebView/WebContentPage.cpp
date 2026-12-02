@@ -3646,6 +3646,26 @@ void WebContentPage::did_evict_document_from_back_forward_cache(Web::HTML::Cross
     }
 }
 
+size_t WebContentPage::drop_back_forward_cache()
+{
+    if (!has_traversable())
+        return 0;
+    auto entries = traversable().session_history().get_session_history_entries(traversable());
+    if (!entries.has_value())
+        return 0;
+    size_t dropped = 0;
+    for (auto const& entry : *entries) {
+        auto& document = entry->document_state->document;
+        if (!document || !document->is_kept_for_back_forward() || document == &traversable().active_document())
+            continue;
+        async_drop_document_from_back_forward_cache(document->id());
+        document->set_kept_for_back_forward(false);
+        document = nullptr;
+        ++dropped;
+    }
+    return dropped;
+}
+
 void WebContentPage::request_navigable_document_unfullscreen(Web::HTML::CrossProcessId navigable_id)
 {
     auto endpoint = endpoint_hosting_navigable_represented_by(navigable_id);

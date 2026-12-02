@@ -44,6 +44,23 @@ static Optional<AK::Duration> test_time_hidden_until_discarded()
     return s_duration;
 }
 
+// NB: Tests set DUMANGO_TEST_MEMORY_PRESSURE to "warning" or "critical" to see what the browser does when memory runs
+//     short, together with DUMANGO_TEST_DISCARD_HIDDEN_TABS_AFTER_SECONDS.
+static Optional<Core::Platform::MemoryPressure> test_memory_pressure()
+{
+    if (!test_time_hidden_until_discarded().has_value())
+        return {};
+    auto const* value = getenv("DUMANGO_TEST_MEMORY_PRESSURE");
+    if (!value)
+        return {};
+    auto pressure = StringView { value, strlen(value) };
+    if (pressure == "warning"sv)
+        return Core::Platform::MemoryPressure::Warning;
+    if (pressure == "critical"sv)
+        return Core::Platform::MemoryPressure::Critical;
+    return {};
+}
+
 bool TabDiscarder::is_enabled_by_tests()
 {
     return test_time_hidden_until_discarded().has_value();
@@ -102,7 +119,7 @@ void TabDiscarder::check_tabs()
     }
 
     auto now = MonotonicTime::now();
-    auto memory_pressure = Core::Platform::system_memory_pressure();
+    auto memory_pressure = test_memory_pressure().value_or(Core::Platform::system_memory_pressure());
     if (!is_enabled_by_tests())
         m_timer->set_interval(memory_pressure == Core::Platform::MemoryPressure::Normal ? check_interval : check_interval_under_memory_pressure);
 
@@ -113,6 +130,18 @@ void TabDiscarder::check_tabs()
     auto under_memory_pressure = memory_pressure == Core::Platform::MemoryPressure::Critical
         || (memory_pressure == Core::Platform::MemoryPressure::Warning && discards_under_warning);
     auto minimum_time_hidden_for_pressure = mode == MemorySaverMode::Maximum ? minimum_time_hidden_under_memory_pressure_with_maximum_saver : minimum_time_hidden_under_memory_pressure;
+
+    // NB: The pages a tab keeps for going back and forward cost as much as the page it shows, but only save the user a
+    //     reload, so they go first once memory runs short, in every tab.
+    if (memory_pressure != Core::Platform::MemoryPressure::Normal) {
+        size_t dropped = 0;
+        ViewImplementation::for_each_view([&](ViewImplementation& view) {
+            dropped += view.drop_back_forward_cache();
+            return IterationDecision::Continue;
+        });
+        if (dropped > 0)
+            dbgln("Dropped {} pages kept for going back and forward, as the system is short of memory", dropped);
+    }
 
     // NB: The memory of a discarded tab comes back as its processes exit, so one tab is discarded at a time, and the
     //     next check sees whether the system still needs more. The tab the user saw least recently goes first, but a

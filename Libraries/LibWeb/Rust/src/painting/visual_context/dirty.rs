@@ -85,6 +85,9 @@ pub struct VisualContextDirtySet {
 
 pub const MINIMUM_PENDING_DIRTY_BOX_LIMIT: usize = 1024;
 
+/// The removed boxes whose room the set keeps between updates, as many as an ordinary update of a page removes.
+const MAXIMUM_KEPT_REMOVED_BOX_CAPACITY: usize = 4096;
+
 impl VisualContextDirtySet {
     pub fn note_box(&mut self, slot: NodeSlotId, kind: VisualContextBoxDirtyKind, pending_box_limit: usize) {
         if slot.is_invalid() || self.scope.rebuilds_every_box() {
@@ -132,7 +135,13 @@ impl VisualContextDirtySet {
 
     pub fn clear(&mut self) {
         self.forget_boxes();
-        self.removed.clear();
+        // NB: Removing a large subtree, as replacing the contents of a big page does, notes every box of it. The room
+        //     that took is let go rather than kept for the rest of the document's life.
+        if self.removed.capacity() > MAXIMUM_KEPT_REMOVED_BOX_CAPACITY {
+            self.removed = Vec::new();
+        } else {
+            self.removed.clear();
+        }
         self.scope = VisualContextUpdateScope::DirtyPath;
     }
 }

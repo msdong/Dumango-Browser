@@ -100,6 +100,7 @@
 #include <LibWeb/DOM/CustomEvent.h>
 #include <LibWeb/DOM/DOMImplementation.h>
 #include <LibWeb/DOM/Document.h>
+#include <LibWeb/Fetch/Infrastructure/FetchParams.h>
 #include <LibWeb/IndexedDB/IDBFactory.h>
 #include <LibWeb/ServiceWorker/CacheStorageClient.h>
 #include <LibWeb/DOM/DocumentFragment.h>
@@ -6983,6 +6984,10 @@ void Document::abort()
     auto cancel_fetch = [&](GC::Ptr<Fetch::Infrastructure::FetchController> controller) {
         if (!controller || controller->state() != Fetch::Infrastructure::FetchController::State::Ongoing)
             return;
+        // NB: A controller stays ongoing after its fetch has delivered the whole response, whose request is then done.
+        //     Stopping it cancels nothing, so it does not keep the document from the back/forward cache.
+        if (auto params = controller->original_fetch_params(); params && params->request()->done())
+            return;
         controller->stop_fetch();
         canceled_fetch = true;
     };
@@ -8758,6 +8763,11 @@ void Document::update_for_history_step_application(NonnullRefPtr<HTML::SessionHi
     // NOTE: This is for bfcache restoration
     if (!documents_entry_changed && !do_not_reactivate && m_restored_from_back_forward_cache) {
         m_restored_from_back_forward_cache = false;
+
+        // AD-HOC: The scroll position belongs to the navigable here, which the documents shown since have moved. A document
+        //         back from the cache is shown where the user left it, from the state its entry saved then.
+        if (auto navigable = this->navigable())
+            navigable->restore_persisted_state_from_session_history_entry(*entry, false);
 
         // FIXME: 1. Assert: entriesForNavigationAPI is given.
         // 2. Reactivate document given entry and entriesForNavigationAPI.

@@ -806,6 +806,18 @@ Optional<u64> ViewImplementation::memory_freed_by_discarding() const
     return bytes;
 }
 
+size_t ViewImplementation::drop_back_forward_cache()
+{
+    if (!m_top_level_traversable)
+        return 0;
+    size_t dropped = 0;
+    traversable().for_each_hosting_page([&](WebContentPage& page) {
+        if (page.is_open())
+            dropped += page.drop_back_forward_cache();
+    });
+    return dropped;
+}
+
 void ViewImplementation::request_discard(DiscardReason reason)
 {
     m_discard_requested = true;

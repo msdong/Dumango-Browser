@@ -1769,6 +1769,12 @@ void HTMLLinkElement::load_fallback_favicon_if_needed(GC::Ref<DOM::Document> doc
 
         // Check for failed favicon response
         if (!Fetch::Infrastructure::is_ok_status(response->status()) || !response->body()) {
+            // NB: The body of an error page is read all the same, so that the fetch completes. A fetch left waiting
+            //     for its body counts as ongoing, which keeps the document out of the back/forward cache.
+            if (auto body = response->unsafe_response()->body()) {
+                auto ignore_body = GC::create_function(GC::Heap::the(), [](ByteBuffer) { });
+                body->fully_read(realm, ignore_body, process_body_error, global);
+            }
             return;
         }
 

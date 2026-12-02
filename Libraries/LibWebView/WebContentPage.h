@@ -117,6 +117,9 @@ public:
 
     // False once the page can no longer host work: the page is unregistered or the process is gone. A page
     // awaiting a detached close remains open; it still coordinates its own close.
+    // Lets go of the documents that the page keeps for going back and forward, which then load again, so that the
+    // process gets their memory back. Returns how many it let go.
+    size_t drop_back_forward_cache();
     bool is_open() const { return m_is_open; }
     // Whether the AudioServer has recently heard the page, muted or not.
     Audio::Audibility audibility() const { return m_audibility; }
