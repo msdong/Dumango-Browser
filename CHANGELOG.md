@@ -5,6 +5,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.146 – 2026-12-02
+
 ### Security keys: sign-in with a PIN-only key on sites that require user verification
 - Sites that require the user to be verified (`userVerification: "required"`), such as admin logins, rejected the
   sign-in with a YubiKey ("user was not verified"). The browser sent such a key, which verifies the user only with its
