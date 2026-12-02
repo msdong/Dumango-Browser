@@ -44,7 +44,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   the clock beside them, the tiles start on the line of the clock and the gear, whatever the height of the window.
   Before, they began below the clock and some way further down, which left a large empty space above them on big
   screens. In narrower windows the clock stays above the tiles, and the cards at the bottom keep a gap to the search
-  box.
+  box. With the clock hidden, the tiles start at the top from a window width of 760 px, and the gear stays in the
+  right corner (before, it moved to the left).
 
 ### Memory saver
 - Hidden tabs are now unloaded in four levels as in Chrome and Brave (Einstellungen → Tabs und Speicher →
