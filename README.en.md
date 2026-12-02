@@ -64,7 +64,7 @@ The features are grouped by area, each area with its own subtle color.
 > [!TIP]
 > **Interface and usability**
 >
-> - **New tab**: Gradient, large clock, your own favorite tiles, search box of the chosen search engine and content blocker statistics. The gear icon shows and hides the areas.
+> - **New tab**: Gradient, large clock, content blocker statistics, and your own favorite tiles with the search box of the chosen search engine, placed at the top of the page as in Brave. The gear icon shows and hides the areas.
 > - **Link target as a card**: When the mouse is over a link, a small rounded card at the bottom edge of the page shows where it leads, with the domain highlighted.
 > - **Profiles**: Settings → Profiles creates profiles with a name and color, opens, edits and deletes them. Deleted profiles go to the trash and can be restored.
 > - **Consistent font**: Menus, drop-down lists, dialogs, pop-ups and the browser's own pages all use the same size.

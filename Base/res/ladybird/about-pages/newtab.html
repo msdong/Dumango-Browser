@@ -29,6 +29,7 @@
                     linear-gradient(135deg, var(--accent, #2f6fd6) 0%, #6b4fd8 50%, #b2449a 100%);
                 display: grid;
                 grid-template-rows: auto 1fr auto;
+                row-gap: 16px;
                 overflow-x: hidden;
             }
 
@@ -121,7 +122,29 @@
                 flex-direction: column;
                 align-items: center;
                 gap: 28px;
-                padding-top: 4vh;
+            }
+
+            /* NB: Like Brave, the tiles and the search sit at the top of the page, whatever the height of the window: the
+                   clock and the gear float above them in the corners. Where the window is too narrow for the clock beside
+                   the tiles (six tiles are 598px wide, the clock and the longest date about 210px), the clock stays above
+                   them. */
+            @media (min-width: 1140px) {
+                body {
+                    grid-template-rows: 1fr auto;
+                }
+
+                header {
+                    position: absolute;
+                    top: 28px;
+                    left: 32px;
+                    right: 32px;
+                    z-index: 3;
+                    pointer-events: none;
+                }
+
+                header > * {
+                    pointer-events: auto;
+                }
             }
 
             /* NB: Like Brave, up to 12 favorites in two rows of six. */

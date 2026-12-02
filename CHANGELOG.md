@@ -39,6 +39,13 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   matched by its source without the query; elements without a name of their own are found by their place under the
   nearest ancestor that has one.
 
+### New tab
+- The favorite tiles and the search box now sit at the top of the new tab, as in Brave: in a window wide enough for
+  the clock beside them, the tiles start on the line of the clock and the gear, whatever the height of the window.
+  Before, they began below the clock and some way further down, which left a large empty space above them on big
+  screens. In narrower windows the clock stays above the tiles, and the cards at the bottom keep a gap to the search
+  box.
+
 ## 2026.48.141 – 2026-12-01
 
 ### Security keys (YubiKey)
