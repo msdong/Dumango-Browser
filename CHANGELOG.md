@@ -5,6 +5,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.147 – 2026-12-02
+
 ### Content blocker: redirects, trusted scriptlets of uBlock Origin, empty ad boxes on welt.de
 - `$redirect` and `$redirect-rule` rules now load a harmless stand-in instead of only blocking: an empty script
   (`noopjs`), empty text, HTML, CSS and JSON, transparent images (`1x1.gif`, `2x2.png`, `3x2.png`, `32x32.png`), short
