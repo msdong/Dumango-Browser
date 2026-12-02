@@ -5,6 +5,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.142 – 2026-12-02
+
 ### Content blocker: uBlock Origin lists, scriptlets and procedural filters
 - The lists of uBlock Origin are available as built-in lists: Werbung (ads), Privatsphäre (privacy), Badware-Risiken,
   Reparaturen (unbreak) and Schnellkorrekturen (quick fixes) are on wherever EasyList is on, including existing
