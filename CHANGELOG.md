@@ -5,6 +5,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.148 – 2026-12-02
+
 ### Site settings: notifications can be decided for every secure site
 - The site settings popover showed the notifications permission only once the page had asked for it, so a site could
   not be allowed or blocked beforehand. Every site with an encrypted connection now has the row (Erlauben, Fragen,
