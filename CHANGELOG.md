@@ -5,6 +5,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.144 – 2026-12-02
+
 ### Memory saver: keep sites active, smarter choice, memory leak fixed
 - New list "Immer aktiv lassen" under Settings → Tabs und Speicher: the tabs of the sites on it (and of their
   subdomains) stay loaded however long they are hidden, as in Brave, for example for web apps. Only when the system
