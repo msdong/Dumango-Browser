@@ -17,6 +17,8 @@ pub(super) struct TextRenderingOptions {
     pub is_password_input: bool,
     pub dom_start_offset: usize,
     pub dom_length_in_code_units: usize,
+    /// The patterns that hyphenate the text for `hyphens: auto` (a `HyphenationLanguage`), or 0 for none.
+    pub hyphenation_language: u8,
 }
 
 #[derive(Default)]
@@ -279,6 +281,7 @@ pub(super) fn render_text(
     mut source: Vec<u16>,
     locale: Option<&[u16]>,
     options: TextRenderingOptions,
+    hyphenation_context: Option<(&[u16], &[u16])>,
 ) -> TransformedText {
     let source_length = source.len();
     assert!(options.dom_start_offset <= source_length);
@@ -337,7 +340,93 @@ pub(super) fn render_text(
         result.slice(options.dom_start_offset, options.dom_length_in_code_units);
     }
     normalize_whitespace(&mut result.text, options.white_space_collapse);
+    if let Some(language) = super::hyphenation::HyphenationLanguage::from_u8(options.hyphenation_language)
+        && !options.is_password_input
+        && options.text_security == text_security::NONE
+    {
+        result = insert_hyphenation_opportunities(result, language, options.dom_start_offset, hyphenation_context.unwrap_or((&[], &[])));
+    }
     result
+}
+
+/// Marks where `hyphens: auto` may break the words of `text` with a soft hyphen, which the rendered text has and the
+/// DOM does not: an edit that renders one code unit for none of the DOM. Line breaking, the hyphen at the end of a
+/// line and the invisibility of a soft hyphen that no line breaks at then work as for soft hyphens of the DOM, and
+/// what reads the rendered text back for the DOM leaves these out (`RenderedText::is_auto_hyphen`).
+// https://drafts.csswg.org/css-text-3/#valdef-hyphens-auto
+fn insert_hyphenation_opportunities(
+    transformed: TransformedText,
+    language: super::hyphenation::HyphenationLanguage,
+    dom_base_offset: usize,
+    (before, after): (&[u16], &[u16]),
+) -> TransformedText {
+    // NB: The word that runs on into the text around is hyphenated whole, and keeps only the opportunities within.
+    let opportunities = if before.is_empty() && after.is_empty() {
+        super::hyphenation::hyphenation_opportunities(&transformed.text, language)
+    } else {
+        let mut joined = Vec::with_capacity(before.len() + transformed.text.len() + after.len());
+        joined.extend_from_slice(before);
+        joined.extend_from_slice(&transformed.text);
+        joined.extend_from_slice(after);
+        super::hyphenation::hyphenation_opportunities(&joined, language)
+            .into_iter()
+            // NB: A break between this text and the text before belongs to the end of that text, which has the hyphen.
+            .filter(|offset| *offset > before.len() && *offset <= before.len() + transformed.text.len())
+            .map(|offset| offset - before.len())
+            .collect()
+    };
+    if opportunities.is_empty() {
+        return transformed;
+    }
+    // NB: Only text the earlier steps left as it is gets hyphenated, where a rendered offset maps to one DOM offset.
+    let edits = &transformed.edits;
+    let edit_index_at_or_after = |offset: usize| edits.partition_point(|edit| edit.rendered_start_offset + edit.rendered_length_in_code_units <= offset);
+    let mut text = Vec::with_capacity(transformed.text.len() + opportunities.len());
+    let mut new_edits: Vec<RenderedTextEdit> = Vec::with_capacity(edits.len() + opportunities.len());
+    let mut inserted = 0usize;
+    let mut next_edit = 0usize;
+    let mut copied = 0usize;
+    for opportunity in opportunities {
+        let index = edit_index_at_or_after(opportunity);
+        if index < edits.len() && edits[index].rendered_start_offset <= opportunity {
+            continue;
+        }
+        // The DOM offset of the opportunity, past every edit before it.
+        let (previous_dom_end, previous_rendered_end) = if index == 0 {
+            (dom_base_offset, 0)
+        } else {
+            let previous = &edits[index - 1];
+            (
+                previous.dom_start_offset + previous.dom_length_in_code_units,
+                previous.rendered_start_offset + previous.rendered_length_in_code_units,
+            )
+        };
+        let dom_offset = previous_dom_end + (opportunity - previous_rendered_end);
+        while next_edit < index {
+            let mut edit = edits[next_edit];
+            edit.rendered_start_offset += inserted;
+            new_edits.push(edit);
+            next_edit += 1;
+        }
+        text.extend_from_slice(&transformed.text[copied..opportunity]);
+        copied = opportunity;
+        new_edits.push(RenderedTextEdit {
+            dom_start_offset: dom_offset,
+            dom_length_in_code_units: 0,
+            rendered_start_offset: opportunity + inserted,
+            rendered_length_in_code_units: 1,
+        });
+        text.push(super::text_chunker::SOFT_HYPHEN);
+        inserted += 1;
+    }
+    text.extend_from_slice(&transformed.text[copied..]);
+    while next_edit < edits.len() {
+        let mut edit = edits[next_edit];
+        edit.rendered_start_offset += inserted;
+        new_edits.push(edit);
+        next_edit += 1;
+    }
+    TransformedText { text, edits: new_edits }
 }
 
 // https://w3c.github.io/mathml-core/#italic-mappings

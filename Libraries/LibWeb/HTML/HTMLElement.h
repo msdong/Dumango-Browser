@@ -224,6 +224,8 @@ protected:
 
     // Gives the slider track of a progress or meter element the style of the element's appearance.
     void update_slider_track_style(DOM::Element& slider_track) const;
+    Optional<Utf16String> native_control_accent_color() const;
+    void apply_native_control_accent_color(DOM::Element& part) const;
 
 private:
     struct RareData;

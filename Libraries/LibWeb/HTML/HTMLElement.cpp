@@ -3180,6 +3180,29 @@ static GC::Ref<CSS::CSSStyleProperties> slider_track_style_without_native_appear
     return *style;
 }
 
+// https://drafts.csswg.org/css-ui/#widget-accent
+// The color an author gave a native control with accent-color, for the parts the UA style sheet paints in AccentColor
+// (the filled part and the thumb of a slider, the bar of a progress element), as other browsers paint them. None where
+// accent-color is auto or the control does not look native.
+Optional<Utf16String> HTMLElement::native_control_accent_color() const
+{
+    auto style = computed_style();
+    if (!style || style->appearance() == CSS::Appearance::None || style->native_appearance_disabled())
+        return {};
+    auto value = style->computed_style_value(CSS::PropertyID::AccentColor);
+    if (!value || (value->is_keyword() && value->to_keyword() == CSS::Keyword::Auto))
+        return {};
+    return Utf16String::from_utf8(value->to_string(CSS::SerializationMode::Normal));
+}
+
+void HTMLElement::apply_native_control_accent_color(DOM::Element& part) const
+{
+    if (auto color = native_control_accent_color(); color.has_value())
+        MUST(part.style()->set_property(CSS::PropertyID::BackgroundColor, color->utf16_view()));
+    else
+        (void)MUST(part.style()->remove_property(CSS::PropertyID::BackgroundColor));
+}
+
 void HTMLElement::update_slider_track_style(DOM::Element& slider_track) const
 {
     auto style = computed_style();

@@ -145,7 +145,7 @@ pub(crate) fn rendered_text(arena: &mut LayoutNodeArena, primary: NodeSlotId) ->
     let mut text = Vec::new();
     for &node in arena.text_fragments(primary).as_slice() {
         let content = arena.text_content(node).expect("fragment was refreshed");
-        text.extend_from_slice(&content.text);
+        text.extend_from_slice(&content.text_for_dom());
     }
     text
 }
@@ -157,8 +157,12 @@ pub(crate) fn rendered_text_with_dom_offsets(
 ) -> (Vec<u16>, Vec<(usize, usize)>) {
     ensure_text_fragments(arena, primary);
     let mut text = MappedText::default();
+    // NB: The soft hyphens of hyphens: auto stand for no DOM text, and are left out.
+    let mut auto_hyphens = Vec::new();
     for &node in arena.text_fragments(primary).as_slice() {
         let content = arena.text_content(node).expect("fragment was refreshed");
+        let base = text.text.len();
+        auto_hyphens.extend((0..content.text.len()).filter(|offset| content.is_auto_hyphen(*offset)).map(|offset| base + offset));
         text.append(
             &content.text,
             TextPosition { node, offset: 0 },
@@ -170,7 +174,11 @@ pub(crate) fn rendered_text_with_dom_offsets(
     }
 
     let mut offsets = Vec::with_capacity(text.text.len());
+    let mut dom_text = Vec::with_capacity(text.text.len());
     for offset in 0..text.text.len() {
+        if auto_hyphens.binary_search(&offset).is_ok() {
+            continue;
+        }
         let start = text
             .dom_position(arena, offset, Start)
             .expect("rendered code unit has a start");
@@ -178,8 +186,9 @@ pub(crate) fn rendered_text_with_dom_offsets(
             .dom_position(arena, offset + 1, End)
             .expect("rendered code unit has an end");
         offsets.push((start.offset, end.offset));
+        dom_text.push(text.text[offset]);
     }
-    (text.text, offsets)
+    (dom_text, offsets)
 }
 
 /// [`rendered_text`] as `rows` carry it, where they carry the rendered text of each of the text node's rows: a text row
@@ -198,7 +207,7 @@ pub(crate) fn rendered_text_of_rows(
         {
             return None;
         }
-        text.extend_from_slice(&rows.rendered_text(node)?.text);
+        text.extend_from_slice(&rows.rendered_text(node)?.text_for_dom());
     }
     Some(text)
 }
@@ -509,30 +518,44 @@ pub struct FfiDomTextRange {
     pub end_offset: usize,
 }
 
-fn find_text(text: &[u16], query: &[u16], offset: usize, case_sensitive: bool) -> Option<usize> {
-    if case_sensitive {
-        return text
-            .get(offset..)?
-            .windows(query.len())
-            .position(|window| window == query)
-            .map(|index| offset + index);
-    }
+/// Where `query` next occurs in `text` from `offset` on, as a range of `text`. Soft hyphens in the text are skipped
+/// where the query has none, as the soft hyphens of hyphens: auto and those of a page only mark where a word may
+/// break, and other browsers find a word whichever of them it has.
+fn find_text(text: &[u16], query: &[u16], offset: usize, case_sensitive: bool) -> Option<std::ops::Range<usize>> {
     // Match AK::Utf16View's ASCII-only folding and code-point stepping.
-    let end = text.len().checked_sub(query.len())?;
-    let mut index = offset;
-    while index <= end {
-        let candidate = &text[index..index + query.len()];
-        let lowercase = |unit: u16| {
-            if (0x41..=0x5a).contains(&unit) {
-                unit + 0x20
-            } else {
-                unit
-            }
-        };
-        if candidate.iter().zip(query).all(|(&a, &b)| lowercase(a) == lowercase(b)) {
-            return Some(index);
+    let fold = |unit: u16| {
+        if !case_sensitive && (0x41..=0x5a).contains(&unit) {
+            unit + 0x20
+        } else {
+            unit
         }
-        index += super::text_chunker::code_unit_length_for_code_point(super::text_chunker::code_point_at(candidate, 0));
+    };
+    let soft_hyphen = super::text_chunker::SOFT_HYPHEN;
+    let mut index = offset;
+    while index + query.len() <= text.len() {
+        if text[index] != soft_hyphen || query.first() == Some(&soft_hyphen) {
+            let mut position = index;
+            let mut matched = 0;
+            while matched < query.len() && position < text.len() {
+                if text[position] == soft_hyphen && query[matched] != soft_hyphen && matched > 0 {
+                    position += 1;
+                    continue;
+                }
+                if fold(text[position]) != fold(query[matched]) {
+                    break;
+                }
+                position += 1;
+                matched += 1;
+            }
+            if matched == query.len() {
+                return Some(index..position);
+            }
+        }
+        index += if case_sensitive {
+            1
+        } else {
+            super::text_chunker::code_unit_length_for_code_point(super::text_chunker::code_point_at(&text[index..], 0))
+        };
     }
     None
 }
@@ -553,13 +576,13 @@ pub(crate) fn find_matching_text(
     let mut matches = Vec::new();
     for block in arena.searchable_text.as_ref().expect("search cache was prepared") {
         let mut offset = 0;
-        while let Some(index) = find_text(&block.text, query, offset, case_sensitive) {
-            if let Some(range) = block.dom_range(arena, index..index + query.len())
+        while let Some(found) = find_text(&block.text, query, offset, case_sensitive) {
+            if let Some(range) = block.dom_range(arena, found.clone())
                 && matches.last() != Some(&range)
             {
                 matches.push(range);
             }
-            offset = index + query.len();
+            offset = found.end;
             if offset >= block.text.len() {
                 break;
             }
@@ -739,7 +762,7 @@ mod tests {
     fn search_retains_case_sensitivity_and_utf16_offsets() {
         let text: Vec<u16> = "a😀Bc".encode_utf16().collect();
         let query: Vec<u16> = "😀b".encode_utf16().collect();
-        assert_eq!(find_text(&text, &query, 0, false), Some(1));
+        assert_eq!(find_text(&text, &query, 0, false), Some(1..1 + query.len()));
         assert_eq!(find_text(&text, &query, 0, true), None);
         assert_eq!(find_text(&text, &query, 2, false), None);
     }

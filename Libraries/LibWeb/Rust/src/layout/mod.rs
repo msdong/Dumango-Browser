@@ -67,6 +67,7 @@ pub mod svg_formatting_context;
 pub mod table_formatting_context;
 pub(crate) mod text_chunker;
 pub(crate) mod text_queries;
+mod hyphenation;
 mod text_transform;
 mod trace;
 mod tree_builder;

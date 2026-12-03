@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<style>
+    div { width: 6ch; hyphens: auto; }
+</style>
+<div id="german" lang="de">Silbentrennung Donaudampfschifffahrt</div>
+<div id="english" lang="en">hyphenation</div>
+<div id="unknown">Silbentrennung</div>
+<script>
+    test(() => {
+        const softHyphen = String.fromCharCode(0xad);
+        for (const element of [german, english, unknown]) {
+            const text = element.innerText;
+            const brokenIntoLines = element.getBoundingClientRect().height > unknown.getBoundingClientRect().height;
+            println(`${element.id}: ${text} (soft hyphens: ${text.includes(softHyphen)}, broken into lines: ${brokenIntoLines})`);
+        }
+        const range = document.createRange();
+        range.selectNodeContents(german);
+        println(`range: ${range.toString()}`);
+    });
+</script>

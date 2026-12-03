@@ -127,6 +127,8 @@ void HTMLProgressElement::computed_properties_changed()
 {
     if (m_progress_bar_element)
         update_slider_track_style(*m_progress_bar_element);
+    if (m_progress_value_element)
+        apply_native_control_accent_color(*m_progress_value_element);
 }
 
 }

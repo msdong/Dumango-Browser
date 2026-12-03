@@ -101,6 +101,8 @@ pub(super) struct TextRenderingKey {
     options: TextRenderingOptions,
     source_length: usize,
     locale: Option<Vec<u16>>,
+    /// The letters of the word that runs on into the text before and after this one, for `hyphens: auto`.
+    hyphenation_context: Option<(Vec<u16>, Vec<u16>)>,
 }
 
 pub(super) fn transform_uses_locale(transform: u8) -> bool {
@@ -187,6 +189,41 @@ impl std::ops::Deref for CachedTextChunks {
 
     fn deref(&self) -> &Self::Target {
         &self.chunks
+    }
+}
+
+impl RenderedText {
+    /// Whether the rendered code unit at `offset` is a soft hyphen that `hyphens: auto` put there, which the DOM text
+    /// does not have.
+    pub(crate) fn is_auto_hyphen(&self, offset: usize) -> bool {
+        self.text.get(offset) == Some(&super::text_chunker::SOFT_HYPHEN)
+            && self
+                .edits
+                .binary_search_by(|edit| edit.rendered_start_offset.cmp(&offset))
+                .is_ok_and(|index| {
+                    let edit = &self.edits[index];
+                    edit.dom_length_in_code_units == 0 && edit.rendered_length_in_code_units == 1
+                })
+    }
+
+    /// The rendered text without the soft hyphens of `hyphens: auto`, as script, the clipboard and find in page read
+    /// it: other browsers keep automatic hyphenation out of what they read back for the DOM as well.
+    pub(crate) fn text_for_dom(&self) -> std::borrow::Cow<'_, [u16]> {
+        if !self
+            .edits
+            .iter()
+            .any(|edit| edit.dom_length_in_code_units == 0 && edit.rendered_length_in_code_units == 1)
+        {
+            return std::borrow::Cow::Borrowed(&self.text);
+        }
+        std::borrow::Cow::Owned(
+            self.text
+                .iter()
+                .enumerate()
+                .filter(|(offset, _)| !self.is_auto_hyphen(*offset))
+                .map(|(_, unit)| *unit)
+                .collect(),
+        )
     }
 }
 
@@ -519,12 +556,121 @@ pub(super) fn ensure_text_content(arena: &mut LayoutNodeArena, id: NodeSlotId) {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Direction {
+    Backward,
+    Forward,
+}
+
+/// How many letters of a neighboring word hyphenation reads at most: more than any pattern spans.
+const HYPHENATION_CONTEXT_LIMIT: usize = 48;
+
+/// The letters next to `id` in the same line of inline content, nearest first reversed into reading order, where its
+/// first or last word runs on into them across inline elements and out-of-flow boxes. Empty where the text before or
+/// after ends a word, or a block, an atomic inline or a line break comes first.
+fn adjacent_word_letters(arena: &LayoutNodeArena, id: NodeSlotId, direction: Direction) -> Vec<u16> {
+    let mut letters = Vec::new();
+    let mut current = id;
+    'outer: loop {
+        let data = arena.data(current);
+        let sibling = match direction {
+            Direction::Backward => data.previous_sibling.get(),
+            Direction::Forward => data.next_sibling.get(),
+        };
+        if sibling.is_invalid() {
+            let parent = data.parent.get();
+            if parent.is_invalid() || arena.data(parent).kind.get() != super::node_data::NodeKind::InlineNode {
+                break;
+            }
+            current = parent;
+            continue;
+        }
+        match collect_word_letters(arena, sibling, direction, &mut letters) {
+            Collected::Continues => current = sibling,
+            Collected::Ends => break 'outer,
+        }
+        if letters.len() >= HYPHENATION_CONTEXT_LIMIT {
+            break;
+        }
+    }
+    if direction == Direction::Backward {
+        letters.reverse();
+    }
+    letters
+}
+
+enum Collected {
+    Continues,
+    Ends,
+}
+
+/// Appends the letters of `node`, from the end that faces the text hyphenation reads, nearest first.
+fn collect_word_letters(arena: &LayoutNodeArena, node: NodeSlotId, direction: Direction, letters: &mut Vec<u16>) -> Collected {
+    let kind = arena.data(node).kind.get();
+    if super::node_facts::kind_is_text(kind) {
+        let text = arena.published_text_source(node, false).data.to_utf16().into_owned();
+        let mut units: Box<dyn Iterator<Item = &u16>> = match direction {
+            Direction::Backward => Box::new(text.iter().rev()),
+            Direction::Forward => Box::new(text.iter()),
+        };
+        for unit in &mut units {
+            let is_letter = !(0xd800..=0xdfff).contains(unit) && char::from_u32(u32::from(*unit)).is_some_and(char::is_alphabetic);
+            if !is_letter {
+                return Collected::Ends;
+            }
+            letters.push(*unit);
+            if letters.len() >= HYPHENATION_CONTEXT_LIMIT {
+                return Collected::Ends;
+            }
+        }
+        return Collected::Continues;
+    }
+    // An out-of-flow box is not in the line, and the word goes on past it.
+    if arena
+        .style_view(node)
+        .is_some_and(|style| style.is_absolutely_positioned() || style.is_floating())
+    {
+        return Collected::Continues;
+    }
+    if kind != super::node_data::NodeKind::InlineNode {
+        return Collected::Ends;
+    }
+    let mut child = match direction {
+        Direction::Backward => arena.data(node).last_child.get(),
+        Direction::Forward => arena.data(node).first_child.get(),
+    };
+    while !child.is_invalid() {
+        if let Collected::Ends = collect_word_letters(arena, child, direction, letters) {
+            return Collected::Ends;
+        }
+        child = match direction {
+            Direction::Backward => arena.data(child).previous_sibling.get(),
+            Direction::Forward => arena.data(child).next_sibling.get(),
+        };
+    }
+    Collected::Continues
+}
+
 fn sync_text_content(arena: &mut LayoutNodeArena, id: NodeSlotId) {
     let parent = arena.data(id).parent.get();
     let parent_style = arena.style_view(parent).expect("text parent must have style");
     let inherited = parent_style.inherited_text();
-    let uses_locale = transform_uses_locale(inherited.text_transform);
+    let is_svg = super::node_facts::kind_is_svg_box(arena.data(parent).kind.get());
+    // https://drafts.csswg.org/css-text-3/#valdef-hyphens-auto
+    // "Automatic hyphenation requires the language of the text to be known", so it reads the text's language as a
+    // locale-dependent text-transform does. SVG text positions every character itself, and is not hyphenated.
+    let hyphenates = !is_svg && parent_style.hyphens() == crate::css::css_enums::hyphens::AUTO;
+    let uses_locale = transform_uses_locale(inherited.text_transform) || hyphenates;
     let input = arena.published_text_source(id, uses_locale);
+    let hyphenation_language = if hyphenates {
+        input
+            .locale
+            .as_deref()
+            .and_then(super::hyphenation::HyphenationLanguage::for_language_tag)
+            .map_or(0, |language| language as u8)
+    } else {
+        0
+    };
     let source_length = length_in_code_units(&input.data);
     let source_range = arena.text_source_range(id, source_length);
     let options = TextRenderingOptions {
@@ -534,11 +680,21 @@ fn sync_text_content(arena: &mut LayoutNodeArena, id: NodeSlotId) {
         is_password_input: input.is_password_input,
         dom_start_offset: source_range.start,
         dom_length_in_code_units: source_range.length,
+        hyphenation_language,
     };
+    // https://drafts.csswg.org/css-text-3/#hyphenation
+    // A word that an inline element or an out-of-flow box splits is hyphenated as the whole word it is.
+    let hyphenation_context = (hyphenation_language != 0).then(|| {
+        (
+            adjacent_word_letters(arena, id, Direction::Backward),
+            adjacent_word_letters(arena, id, Direction::Forward),
+        )
+    });
     let key = TextRenderingKey {
         options,
         source_length,
         locale: input.locale,
+        hyphenation_context,
     };
     if !arena
         .text_content(id)
@@ -549,9 +705,13 @@ fn sync_text_content(arena: &mut LayoutNodeArena, id: NodeSlotId) {
             options.text_security != crate::css::css_enums::text_security::NONE || options.is_password_input;
         let untransformed_text_is_ascii_whitespace =
             !masks_text && source.iter().all(|unit| matches!(unit, 0x09..=0x0d | 0x20));
-        let is_svg = super::node_facts::kind_is_svg_box(arena.data(parent).kind.get());
         let svg_source_text = (is_svg && !masks_text).then(|| Box::from(&source[..]));
-        let rendered = render_text(source, key.locale.as_deref(), key.options);
+        let rendered = render_text(
+            source,
+            key.locale.as_deref(),
+            key.options,
+            key.hyphenation_context.as_ref().map(|(before, after)| (&before[..], &after[..])),
+        );
         let svg_source_text = svg_source_text.or_else(|| is_svg.then(|| Box::from(&rendered.text[..])));
         let content = TextContent {
             rendered: Arc::new(RenderedText {
@@ -884,9 +1044,11 @@ mod tests {
                 is_password_input: false,
                 dom_start_offset: 0,
                 dom_length_in_code_units: 3,
+                hyphenation_language: 0,
             },
             source_length: 3,
             locale: None,
+            hyphenation_context: None,
         };
         let mut original = content("123", 0, 3, Vec::new());
         original.rendering_key = Some(key.clone());
@@ -945,9 +1107,11 @@ mod tests {
                 is_password_input: false,
                 dom_start_offset: 0,
                 dom_length_in_code_units: 5,
+                hyphenation_language: 0,
             },
             source_length: 5,
             locale: None,
+            hyphenation_context: None,
         });
         arena.set_text_content(node, text);
         assert!(!arena.text_content_needs_sync(node));

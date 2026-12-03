@@ -14,6 +14,7 @@ set(licenses_dependencies
     "${LADYBIRD_SOURCE_DIR}/LICENSE"
     "${LADYBIRD_SOURCE_DIR}/Cargo.lock"
     "${LADYBIRD_SOURCE_DIR}/Meta/CMake/lgpl-libraries.txt"
+    "${LADYBIRD_SOURCE_DIR}/Libraries/LibWeb/Rust/src/layout/hyphenation/LICENSE.txt"
 )
 
 if (NOT "${VCPKG_INSTALLED_DIR}" STREQUAL "" AND NOT "${VCPKG_TARGET_TRIPLET}" STREQUAL "")

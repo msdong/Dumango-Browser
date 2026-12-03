@@ -1742,7 +1742,8 @@ void HTMLInputElement::update_slider_shadow_tree_elements()
     if (m_slider_progress_element) {
         auto width = Utf16String::formatted("calc({}% + {}px)", position, thumb_width / 2 - thumb_offset);
         MUST(m_slider_progress_element->style()->set_property(CSS::PropertyID::Width, width.utf16_view()));
-        auto fill_color = is_native ? (enabled() ? u"AccentColor"sv : u"GrayText"sv) : u"transparent"sv;
+        auto accent_color = enabled() ? native_control_accent_color() : Optional<Utf16String> {};
+        auto fill_color = is_native ? (enabled() ? (accent_color.has_value() ? accent_color->utf16_view() : u"AccentColor"sv) : u"GrayText"sv) : u"transparent"sv;
         MUST(m_slider_progress_element->style()->set_property(CSS::PropertyID::BackgroundColor, fill_color));
     }
 
@@ -1756,6 +1757,10 @@ void HTMLInputElement::update_slider_shadow_tree_elements()
         auto translate = Utf16String::formatted("{}% {}", -position, is_native ? "-50%"sv : "0"sv);
         MUST(m_slider_thumb->style()->set_property(CSS::PropertyID::Translate, translate.utf16_view()));
         MUST(m_slider_thumb->style()->set_property(CSS::PropertyID::Top, is_native ? u"50%"sv : u"0"sv));
+        if (enabled())
+            apply_native_control_accent_color(*m_slider_thumb);
+        else
+            (void)MUST(m_slider_thumb->style()->remove_property(CSS::PropertyID::BackgroundColor));
     }
 }
 

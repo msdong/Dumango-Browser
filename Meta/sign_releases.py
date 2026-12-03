@@ -53,6 +53,10 @@ def package_download(path, version):
 
 
 
+def version_key(version):
+    return tuple(int(part) if part.isdigit() else 0 for part in version.split("."))
+
+
 def main():
     parser = argparse.ArgumentParser()
     # NB: The key's place is the maintainer's own, so it is given by option or environment, never written down here.
@@ -60,6 +64,7 @@ def main():
     parser.add_argument("--days", type=int, default=90, help="How many days the signed feed stays valid")
     parser.add_argument("--release", help="A version to add at the top of the feed, with the source archive of its tag")
     parser.add_argument("--package", action="append", default=[], help="A package of the release that the browser installs itself, uploaded to the release of that version")
+    parser.add_argument("--keep-packages", type=int, default=4, help="How many of the newest releases keep their packages in the feed; Codeberg keeps only theirs (see prune_codeberg_releases.py)")
     arguments = parser.parse_args()
     if not arguments.key:
         parser.error("the signing key is needed: --key or DUMANGO_RELEASE_KEY")
@@ -84,6 +89,10 @@ def main():
         for package in arguments.package:
             download = package_download(Path(package), arguments.release)
             release["downloads"] = [existing for existing in release["downloads"] if existing.get("name") != download["name"]] + [download]
+    # NB: Only the newest releases keep their packages on Codeberg, so the feed names no package of an older one. Their
+    #     entries stay, with the source archive of their tag, which the repository keeps.
+    for release in sorted(feed.get("releases", []), key=lambda release: version_key(release["version"]), reverse=True)[arguments.keep_packages:]:
+        release["downloads"] = [download for download in release["downloads"] if "/releases/download/" not in download.get("url", "")]
     feed["serial"] = int(feed.get("serial", 0)) + 1
     expires = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=arguments.days)
     feed["expires"] = expires.strftime("%Y-%m-%dT%H:%M:%SZ")

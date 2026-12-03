@@ -114,6 +114,9 @@ class CrateLicense:
     crates: list[str] = field(default_factory=list)
 
 
+HYPHENATION_LICENSE_PATH = pathlib.Path("Libraries/LibWeb/Rust/src/layout/hyphenation/LICENSE.txt")
+
+
 def read_text(path: pathlib.Path) -> str:
     return path.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n").strip("\n")
 
@@ -771,6 +774,8 @@ def generate(args: argparse.Namespace) -> str:
 
     output = ["\n".join(introduction) + "\n"]
     output.append(section("Ladybird", read_text(args.source_dir / "LICENSE")))
+    # NB: The hyphenation patterns are built into the browser as data.
+    output.append(section("hyph-utf8 hyphenation patterns", read_text(args.source_dir / HYPHENATION_LICENSE_PATH)))
 
     for port in ports:
         output.append(section(f"{port.name} {port.version}", port.copyright))

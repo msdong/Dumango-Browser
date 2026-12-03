@@ -5,6 +5,27 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Automatic hyphenation and accent-color for sliders and progress bars
+- `hyphens: auto` hyphenates German and English text, as Firefox does: words of five letters or more may break at
+  their syllables, with a hyphen at the end of the line, and at least two letters stay on each side (three at the end
+  of English words). The language comes from the `lang` attribute; text in other languages or without a language stays
+  as it was, as the standard asks. Before, long words such as "Donaudampfschifffahrtsgesellschaftskapitän" ran out of
+  their box.
+- The patterns are those of the hyph-utf8 package: German in reformed spelling (MIT license) and American English
+  (free to copy and change); their notices are in `Libraries/LibWeb/Rust/src/layout/hyphenation/LICENSE.txt` and on about:licenses. They are
+  built into the browser, so they work the same on Linux and Windows and need no file access from the sandboxed
+  renderer. A renderer parses a language's patterns only when a page first hyphenates text in it, into a sorted table of
+  about a megabyte for German.
+- Words with digits, hyphens, apostrophes or soft hyphens of their own and the parts of web and e-mail addresses stay
+  whole. The hyphenation points are soft hyphens of the rendered text only: `innerText`, copying, find in page and the
+  caret see the text as the page wrote it, and find in page now also finds words across soft hyphens, as other
+  browsers do. A word that an inline element or an out-of-flow box splits is hyphenated as the whole word.
+- Not yet: line breaking does not go back past an out-of-flow box inside a word to an earlier hyphenation point, with
+  the page's own soft hyphens as well; that test (hyphens-out-of-flow-002) is skipped.
+- `accent-color` now also colors the filled part and the thumb of a slider (`input type=range`) and the bar of
+  `progress`, as in Chrome and Firefox; checkboxes and radio buttons had it already. `meter` keeps its green, yellow and
+  red, as in the other browsers.
+
 ### Autoplay blocked by default
 - Autoplay is blocked by default now: websites start neither video nor audio by themselves, also muted ones, until the
   user clicks in the page. Before, 2026.48.160 asked about media with sound, and earlier versions blocked only sound.

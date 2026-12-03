@@ -1729,7 +1729,9 @@ impl<'pass> SvgFormattingContext<'pass> {
                 is_password_input: false,
                 dom_start_offset: 0,
                 dom_length_in_code_units: length,
+                hyphenation_language: 0,
             },
+            None,
         );
         if !transformed.edits.is_empty() {
             self.svg_text_transform_edits

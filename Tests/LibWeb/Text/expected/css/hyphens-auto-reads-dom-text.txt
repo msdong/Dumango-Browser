@@ -1,0 +1,4 @@
+german: Silbentrennung Donaudampfschifffahrt (soft hyphens: false, broken into lines: true)
+english: hyphenation (soft hyphens: false, broken into lines: true)
+unknown: Silbentrennung (soft hyphens: false, broken into lines: false)
+range: Silbentrennung Donaudampfschifffahrt
