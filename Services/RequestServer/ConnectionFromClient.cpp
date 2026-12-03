@@ -233,11 +233,70 @@ void ConnectionFromClient::die()
         Core::EventLoop::current().quit(0);
 }
 
+static bool is_supported_protocol_name(StringView protocol);
+
 void ConnectionFromClient::bind_to_site(Badge<ControlConnectionFromClient>, Utf16String const& top_level_site, Optional<Utf16String> const& frame_site)
 {
     m_bound_top_level_sites.set(top_level_site);
     if (frame_site.has_value())
         m_bound_sites.set({ top_level_site, *frame_site });
+
+    // A response that was held from this client may now be its own.
+    for (auto& it : m_active_requests)
+        it.value->response_protection_may_have_changed({});
+}
+
+bool ConnectionFromClient::hosts_documents_of_site(Utf16String const& site) const
+{
+    // NB: Only frame sites count: a client that hosts a cross-site frame is bound to its top-level site as well, but does
+    //     not host documents of that site.
+    return any_of(m_bound_sites, [&](BoundSite const& bound_site) { return bound_site.frame_site == site; });
+}
+
+ResponseProtection ConnectionFromClient::response_protection_for(URL::URL const& url, bool has_transfer_lease) const
+{
+    if (m_site_binding == SiteBinding::Unrestricted)
+        return ResponseProtection::None;
+    if (!is_supported_protocol_name(url.scheme()))
+        return ResponseProtection::None;
+    // NB: An extension's pages reach the hosts it has permission for without CORS, as in other browsers, which their
+    //     process checks; the UI process binds only that process to the extension's site.
+    if (any_of(m_bound_sites, [](BoundSite const& bound_site) { return bound_site.frame_site.starts_with("dumango-extension://"sv); }))
+        return ResponseProtection::None;
+    auto site = URL::Site::serialize_for_partitioning(url.origin());
+    if (site.has_value() && hosts_documents_of_site(*site))
+        return ResponseProtection::None;
+    return has_transfer_lease ? ResponseProtection::HoldBodyUntilAdopted : ResponseProtection::OpaqueResponseBlocking;
+}
+
+Optional<URL::Origin> ConnectionFromClient::request_origin_of(HTTP::HeaderList const& headers) const
+{
+    auto value = headers.get("Origin"sv);
+    if (!value.has_value())
+        return {};
+    if (*value == "null"sv)
+        return URL::Origin::create_opaque();
+    auto url = URL::Parser::basic_parse(*value);
+    if (!url.has_value())
+        return {};
+    auto origin = url->origin();
+    auto site = URL::Site::serialize_for_partitioning(origin);
+    if (!site.has_value() || !hosts_documents_of_site(*site))
+        return {};
+    return origin;
+}
+
+void ConnectionFromClient::remember_media_url(URL::URL const& url)
+{
+    // NB: A bounded set: a client that forgets a URL only sniffs its next range again.
+    if (m_media_urls.size() >= 4096)
+        m_media_urls.clear();
+    m_media_urls.set(url.serialize(URL::ExcludeFragment::Yes).to_byte_string());
+}
+
+bool ConnectionFromClient::is_known_media_url(URL::URL const& url) const
+{
+    return m_media_urls.contains(url.serialize(URL::ExcludeFragment::Yes).to_byte_string());
 }
 
 // A bound client may use only the network isolation keys of the documents that the UI process has its process host, so a
@@ -491,6 +550,7 @@ void ConnectionFromClient::release_request_transfer_lease(int source_client_id, 
         return;
 
     (*request)->release_transfer_lease();
+    (*request)->response_protection_may_have_changed({});
     if ((*request)->is_complete()) {
         Core::deferred_invoke([weak_owner = owner->make_weak_ptr<ConnectionFromClient>(), request_id] {
             if (auto owner = weak_owner.strong_ref())

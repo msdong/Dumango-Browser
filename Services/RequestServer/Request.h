@@ -38,6 +38,7 @@
 #include <RequestServer/Forward.h>
 #include <RequestServer/RequestPipe.h>
 #include <RequestServer/RequestType.h>
+#include <RequestServer/ResponseProtection.h>
 
 struct curl_slist;
 
@@ -118,6 +119,8 @@ public:
 
     ErrorOr<void> transfer_to_client(ConnectionFromClient&, u64 request_id, Optional<Requests::RequestTransferLeaseKey>);
     void release_transfer_lease() { m_transfer_lease.clear(); }
+    // The client was bound to another site, or the request's transfer lease ended.
+    void response_protection_may_have_changed(Badge<ConnectionFromClient>);
 
     // Bound cache-holder inactivity, background-revalidation inactivity and total cache wait. Tests shorten these
     // limits.
@@ -382,6 +385,26 @@ private:
     // Cache the first spelling of each header name to avoid repeated HeaderList searches.
     HashTable<ByteString, CaseInsensitiveASCIIStringTraits> m_received_response_header_names;
     bool m_sent_response_headers_to_client { false };
+
+    // Opaque-response blocking, see OpaqueResponseBlocking.h.
+    enum class OpaqueResponseState : u8 {
+        Undecided,
+        WaitingForBody,
+        Allowed,
+        Blocked,
+    };
+    OpaqueResponseState m_opaque_response_state { OpaqueResponseState::Undecided };
+    bool m_delivered_response_headers { false };
+    // MIME sniffing of a navigation reads at most this many bytes. https://mimesniff.spec.whatwg.org/#reading-the-resource-header
+    static constexpr size_t navigation_sniff_length = 1445;
+    ResponseProtection response_protection() const;
+    void decide_opaque_response_from_headers();
+    void decide_opaque_response_from_body(ReadonlyBytes);
+    void deliver_response_headers();
+    bool response_body_is_blocked() const { return m_opaque_response_state == OpaqueResponseState::Blocked; }
+    bool response_body_is_held() const;
+    Optional<size_t> response_body_bytes_the_client_may_take() const;
+    bool deliver_cached_body_under_protection();
 
     AllocatingMemoryStream m_response_buffer;
     RefPtr<Core::Notifier> m_client_writer_notifier;

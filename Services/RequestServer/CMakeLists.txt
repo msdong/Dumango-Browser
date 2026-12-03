@@ -6,6 +6,7 @@ set(SOURCES
     ControlConnectionFromClient.cpp
     CURL.cpp
     DNSOverHTTPSSocket.cpp
+    OpaqueResponseBlocking.cpp
     Request.cpp
     RequestPipe.cpp
     Resolver.cpp

@@ -9,6 +9,7 @@
 #include <AK/Checked.h>
 #include <AK/GenericShorthands.h>
 #include <AK/HashMap.h>
+#include <AK/ScopeGuard.h>
 #include <LibCore/File.h>
 #include <LibCore/MimeData.h>
 #include <LibCore/Notifier.h>
@@ -24,6 +25,7 @@
 #include <RequestServer/CertificateExceptions.h>
 #include <RequestServer/ConnectionFromClient.h>
 #include <RequestServer/ControlConnectionFromClient.h>
+#include <RequestServer/OpaqueResponseBlocking.h>
 #include <RequestServer/Request.h>
 #include <RequestServer/Resolver.h>
 #include <RequestServer/ResourceSubstitutionMap.h>
@@ -881,6 +883,17 @@ void Request::handle_fetch_complete(int result_code)
 
     m_curl_result_code = result_code;
 
+    // A response that waits for its first bytes before it may reach the client is decided now, with what came.
+    if (m_opaque_response_state == OpaqueResponseState::WaitingForBody && !m_response_buffer.is_eof() && m_client_request_pipe.has_value()) {
+        if (write_queued_bytes_without_blocking().is_error()) {
+            m_network_error = Requests::NetworkError::Unknown;
+            transition_to_state(State::Error);
+            return;
+        }
+        if (m_state == State::Complete || m_state == State::Error)
+            return;
+    }
+
     if (m_response_buffer.is_eof()) {
         transition_to_state(State::Complete);
         return;
@@ -1198,6 +1211,11 @@ void Request::handle_read_cache_state()
     m_cache_status = CacheStatus::ReadFromCache;
 
     transfer_headers_to_client_if_needed();
+
+    if (m_opaque_response_state == OpaqueResponseState::WaitingForBody || response_body_is_blocked() || response_body_is_held()) {
+        (void)deliver_cached_body_under_protection();
+        return;
+    }
 
     if (m_cache_entry_reader->body_size() < static_cast<u64>(PAGE_SIZE)) {
         if (inform_client_request_started().is_error())
@@ -1791,6 +1809,14 @@ void Request::handle_complete_state()
     if (delivers_response_to_client()) {
         VERIFY(m_curl_result_code.has_value());
 
+        if (m_opaque_response_state == OpaqueResponseState::WaitingForBody)
+            decide_opaque_response_from_body({});
+        // NB: The transfer of a blocked body may have been cut short on purpose; the empty response is complete.
+        if (response_body_is_blocked() && m_delivered_response_headers) {
+            m_curl_result_code = CURLE_OK;
+            m_network_error.clear();
+        }
+
         if (should_retry_after_fetching_aia_intermediate(*m_curl_result_code)) {
             start_aia_fetch_and_retry();
             return;
@@ -1823,6 +1849,8 @@ void Request::handle_complete_state()
 
         auto timing_info = acquire_timing_info();
         transfer_headers_to_client_if_needed();
+        if (m_opaque_response_state == OpaqueResponseState::WaitingForBody)
+            decide_opaque_response_from_body({});
 
         // Finalize the disk cache entry before notifying WebContent that the request is complete, so that a large body
         // can be handed over as a file from the cache.
@@ -2207,6 +2235,10 @@ size_t Request::on_data_received(void* buffer, size_t size, size_t nmemb, void* 
     auto total_size = size * nmemb;
     ReadonlyBytes bytes { static_cast<u8 const*>(buffer), total_size };
 
+    // NB: A blocked response needs no more of its body; the transfer ends here.
+    if (request.response_body_is_blocked())
+        return CURL_WRITEFUNC_ERROR;
+
     request.write_to_disk_cache(bytes);
 
     if (request.m_type == RequestType::BackgroundRevalidation)
@@ -2286,10 +2318,14 @@ ErrorOr<void> Request::transfer_to_client(ConnectionFromClient& client, u64 requ
         TRY(send_request_pipe_to_client());
 
     if (m_sent_response_headers_to_client)
-        send_headers_to_client();
+        deliver_response_headers();
 
-    if (m_transferred_body_file.has_value())
+    if (m_transferred_body_file.has_value() && !response_body_is_blocked())
         TRY(send_transferred_body_file_to_client());
+
+    // A body held from the previous client may be this one's to read.
+    if (!was_complete && m_client_request_pipe.has_value() && !m_response_buffer.is_eof())
+        TRY(write_queued_bytes_without_blocking());
 
     if (was_complete) {
         if (m_state == State::Complete)
@@ -2419,7 +2455,8 @@ void Request::transfer_headers_to_client_if_needed()
         }
     }
 
-    send_headers_to_client();
+    decide_opaque_response_from_headers();
+    deliver_response_headers();
 }
 
 void Request::did_send_request_body_bytes(u64 bytes_sent)
@@ -2452,6 +2489,18 @@ void Request::send_headers_to_client()
     auto cache_state = Requests::CacheState::NotCached;
     if (m_cache_status == CacheStatus::ReadFromCache)
         cache_state = m_cache_entry_was_revalidated ? Requests::CacheState::Validated : Requests::CacheState::Local;
+    m_delivered_response_headers = true;
+    // A blocked response reaches the client as an empty one, as with CORB and ORB in Chrome: its body never leaves
+    // this process, and of its header fields only those that decide how the client treats an empty response stay,
+    // so that a page that embedded it sees the same failed image, script or style sheet as without the block.
+    if (response_body_is_blocked()) {
+        auto headers = m_response_headers->headers();
+        headers.remove_all_matching([](auto const& header) {
+            return !header.name.is_one_of_ignoring_ascii_case("Content-Type"sv, "X-Content-Type-Options"sv, "Cross-Origin-Resource-Policy"sv);
+        });
+        m_client->async_headers_became_available(m_request_id, m_url, move(headers), m_status_code, m_reason_phrase, cache_state, m_http_version);
+        return;
+    }
     // Set-Cookie fields are acted on here, before the response reaches its client, so HttpOnly cookies and the cookies
     // of other sites never reach a renderer that might be compromised. JavaScript never sees these fields anyway.
     if (!clients_may_handle_cookie_fields()) {
@@ -2481,7 +2530,8 @@ void Request::close_disk_cache_entry(DiskCacheEntryOutcome outcome)
 
     if (outcome == DiskCacheEntryOutcome::Incomplete) {
         m_cache_entry_writer->remove_incomplete_entry();
-    } else if (delivers_response_to_client() && !m_export.has_value() && m_cache_entry_writer->body_size() >= static_cast<u64>(PAGE_SIZE)) {
+    } else if (delivers_response_to_client() && !m_export.has_value() && m_cache_entry_writer->body_size() >= static_cast<u64>(PAGE_SIZE)
+        && m_opaque_response_state != OpaqueResponseState::WaitingForBody && !response_body_is_blocked() && !response_body_is_held()) {
         // The client may still be reading the response through its pipe, which this file doesn't replace.
         if (auto body_file = m_cache_entry_writer->flush_and_take_body_file(m_request_headers); !body_file.is_error())
             m_client->async_request_cached_body_file_available(m_request_id, IPC::File::adopt_fd(body_file.value().fd), body_file.value().offset, body_file.value().size);
@@ -2490,6 +2540,202 @@ void Request::close_disk_cache_entry(DiskCacheEntryOutcome outcome)
     }
 
     m_cache_entry_writer.clear();
+}
+
+ResponseProtection Request::response_protection() const
+{
+    if (!delivers_response_to_client())
+        return ResponseProtection::None;
+    return m_client->response_protection_for(m_url, has_transfer_lease());
+}
+
+bool Request::response_body_is_held() const
+{
+    return response_protection() == ResponseProtection::HoldBodyUntilAdopted;
+}
+
+Optional<size_t> Request::response_body_bytes_the_client_may_take() const
+{
+    if (response_body_is_held())
+        return navigation_sniff_length;
+    return {};
+}
+
+// The steps of opaque-response blocking that need only the status and the header fields, for a response from a site
+// the client does not host.
+void Request::decide_opaque_response_from_headers()
+{
+    if (m_opaque_response_state != OpaqueResponseState::Undecided)
+        return;
+    if (response_protection() != ResponseProtection::OpaqueResponseBlocking)
+        return;
+
+    auto headers = m_response_headers->headers();
+    auto request_origin = m_client->request_origin_of(*m_request_headers);
+    if (OpaqueResponseBlocking::is_readable_through_cors(headers, request_origin, m_include_credentials == HTTP::Cookie::IncludeCredentials::Yes)) {
+        m_opaque_response_state = OpaqueResponseState::Allowed;
+        return;
+    }
+    if (OpaqueResponseBlocking::is_blocked_by_cross_origin_resource_policy(headers)) {
+        dbgln_if(REQUESTSERVER_DEBUG, "RequestServer: Cross-Origin-Resource-Policy blocks {} for client {}", m_url, m_client->client_id());
+        m_opaque_response_state = OpaqueResponseState::Blocked;
+        return;
+    }
+
+    OpaqueResponseBlocking::ResponseInfo response {
+        .status = m_status_code.value_or(0),
+        .headers = headers,
+        .is_subsequent_media_request = m_request_headers->contains("Range"sv) && m_client->is_known_media_url(m_url),
+    };
+    switch (OpaqueResponseBlocking::decide_from_headers(response)) {
+    case OpaqueResponseBlocking::Verdict::Allow:
+        m_opaque_response_state = OpaqueResponseState::Allowed;
+        break;
+    case OpaqueResponseBlocking::Verdict::Block:
+        dbgln_if(REQUESTSERVER_DEBUG, "RequestServer: Opaque-response blocking blocks {} for client {}", m_url, m_client->client_id());
+        m_opaque_response_state = OpaqueResponseState::Blocked;
+        break;
+    case OpaqueResponseBlocking::Verdict::NeedsBody:
+        m_opaque_response_state = OpaqueResponseState::WaitingForBody;
+        break;
+    }
+}
+
+void Request::decide_opaque_response_from_body(ReadonlyBytes first_bytes)
+{
+    VERIFY(m_opaque_response_state == OpaqueResponseState::WaitingForBody);
+
+    OpaqueResponseBlocking::ResponseInfo response {
+        .status = m_status_code.value_or(0),
+        .headers = m_response_headers->headers(),
+    };
+    switch (OpaqueResponseBlocking::decide_from_body(response, first_bytes)) {
+    case OpaqueResponseBlocking::SniffResult::AllowAsMedia:
+        m_client->remember_media_url(m_url);
+        m_opaque_response_state = OpaqueResponseState::Allowed;
+        break;
+    case OpaqueResponseBlocking::SniffResult::Allow:
+        m_opaque_response_state = OpaqueResponseState::Allowed;
+        break;
+    case OpaqueResponseBlocking::SniffResult::Block:
+        dbgln_if(REQUESTSERVER_DEBUG, "RequestServer: Opaque-response blocking blocks {} for client {} by its body", m_url, m_client->client_id());
+        m_opaque_response_state = OpaqueResponseState::Blocked;
+        break;
+    }
+
+    if (m_sent_response_headers_to_client && !m_delivered_response_headers)
+        send_headers_to_client();
+}
+
+void Request::deliver_response_headers()
+{
+    // NB: A response whose first bytes decide whether it reaches the client sends its header fields once they did.
+    if (m_opaque_response_state == OpaqueResponseState::WaitingForBody)
+        return;
+    send_headers_to_client();
+}
+
+void Request::response_protection_may_have_changed(Badge<ConnectionFromClient>)
+{
+    if (!delivers_response_to_client())
+        return;
+
+    // NB: The client's table of requests may be iterated right now, and a request that completes leaves it.
+    Core::deferred_invoke(weak_callback(*this, [](auto& self) {
+        // A navigation that the client kept for itself, which does not host its site, is protected like any other
+        // response from that site from now on.
+        if (self.m_sent_response_headers_to_client)
+            self.decide_opaque_response_from_headers();
+        if (!self.m_client_request_pipe.has_value() || self.m_state == State::Complete || self.m_state == State::Error)
+            return;
+        if (auto result = self.write_queued_bytes_without_blocking(); result.is_error())
+            dbgln_if(REQUESTSERVER_DEBUG, "Request: Failed to write a response that is no longer held: {}", result.error());
+    }));
+}
+
+// A response from the disk cache that may not reach the client as it is: one whose first bytes decide that, one that is
+// blocked, or a navigation's that is held. Its body is read from the cache file, rather than handed over as a file.
+bool Request::deliver_cached_body_under_protection()
+{
+    auto body_file = m_cache_entry_reader->take_body_file();
+    m_cache_entry_reader.clear();
+    if (body_file.is_error()) {
+        m_network_error = Requests::NetworkError::CacheReadFailed;
+        transition_to_state(State::Error);
+        return false;
+    }
+    auto file = body_file.release_value();
+    ArmedScopeGuard close_file { [fd = file.fd] { (void)Core::System::close(fd); } };
+
+    auto read_body = [&](u64 offset, size_t length) -> ErrorOr<ByteBuffer> {
+        auto reader = TRY(Core::File::adopt_fd(file.fd, Core::File::OpenMode::Read, Core::File::ShouldCloseFileDescriptor::No));
+        TRY(reader->seek(static_cast<i64>(file.offset + offset), SeekMode::SetPosition));
+        auto buffer = TRY(ByteBuffer::create_uninitialized(length));
+        size_t total = 0;
+        while (total < length) {
+            auto bytes = TRY(reader->read_some(buffer.bytes().slice(total)));
+            if (bytes.is_empty())
+                break;
+            total += bytes.size();
+        }
+        buffer.resize(total);
+        return buffer;
+    };
+
+    if (m_opaque_response_state == OpaqueResponseState::WaitingForBody) {
+        auto first_bytes = read_body(0, min<u64>(file.size, OpaqueResponseBlocking::sniff_length));
+        if (first_bytes.is_error()) {
+            m_network_error = Requests::NetworkError::CacheReadFailed;
+            transition_to_state(State::Error);
+            return false;
+        }
+        decide_opaque_response_from_body(first_bytes.value());
+    }
+
+    if (inform_client_request_started().is_error())
+        return false;
+
+    if (!response_body_is_blocked()) {
+        // A large body that the client may read is handed over as a file, as without protection.
+        if (!response_body_is_held() && file.size >= static_cast<u64>(PAGE_SIZE)) {
+            close_file.disarm();
+            m_transferred_body_file.emplace();
+            m_transferred_body_file->fd = file.fd;
+            m_transferred_body_file->offset = file.offset;
+            m_transferred_body_file->size = file.size;
+            m_bytes_transferred_to_client = file.size;
+            m_curl_result_code = CURLE_OK;
+            if (send_transferred_body_file_to_client().is_error()) {
+                m_network_error = Requests::NetworkError::CacheReadFailed;
+                transition_to_state(State::Error);
+                return false;
+            }
+            transition_to_state(State::Complete);
+            return true;
+        }
+
+        for (u64 offset = 0; offset < file.size;) {
+            auto chunk = read_body(offset, min<u64>(file.size - offset, 256 * KiB));
+            if (chunk.is_error() || chunk.value().is_empty() || m_response_buffer.write_until_depleted(chunk.value()).is_error()) {
+                m_network_error = Requests::NetworkError::CacheReadFailed;
+                transition_to_state(State::Error);
+                return false;
+            }
+            offset += chunk.value().size();
+        }
+    }
+
+    m_curl_result_code = CURLE_OK;
+    if (m_response_buffer.is_eof()) {
+        transition_to_state(State::Complete);
+        return true;
+    }
+    if (write_queued_bytes_without_blocking().is_error()) {
+        m_network_error = Requests::NetworkError::Unknown;
+        transition_to_state(State::Error);
+        return false;
+    }
+    return true;
 }
 
 ErrorOr<void> Request::write_queued_bytes_without_blocking()
@@ -2519,8 +2765,32 @@ ErrorOr<void> Request::write_queued_bytes_without_blocking()
         }
     }
 
+    if (m_opaque_response_state == OpaqueResponseState::WaitingForBody) {
+        if (m_response_buffer.used_buffer_size() < OpaqueResponseBlocking::sniff_length && !m_curl_result_code.has_value())
+            return {};
+        auto first_bytes = m_response_buffer.peek_some_contiguous();
+        decide_opaque_response_from_body(first_bytes.trim(OpaqueResponseBlocking::sniff_length));
+    }
+
+    if (response_body_is_blocked()) {
+        MUST(m_response_buffer.discard(m_response_buffer.used_buffer_size()));
+        m_client_writer_notifier->set_enabled(false);
+        if (m_curl_result_code.has_value() && m_state != State::Complete && m_state != State::Error)
+            transition_to_state(State::Complete);
+        return {};
+    }
+
+    auto limit = response_body_bytes_the_client_may_take();
     while (!m_response_buffer.is_eof()) {
         auto bytes = m_response_buffer.peek_some_contiguous();
+        if (limit.has_value()) {
+            // NB: The rest waits for a client that may read it; nothing wakes the notifier until then.
+            if (m_bytes_transferred_to_client >= *limit) {
+                m_client_writer_notifier->set_enabled(false);
+                return {};
+            }
+            bytes = bytes.trim(*limit - m_bytes_transferred_to_client);
+        }
 
         auto result = m_client_request_pipe->write(bytes);
         if (result.is_error()) {

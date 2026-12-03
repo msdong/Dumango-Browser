@@ -5,6 +5,9 @@
  */
 
 #include <LibCore/EventLoop.h>
+#include <LibCore/Socket.h>
+#include <LibCore/System.h>
+#include <LibCore/TCPServer.h>
 #include <LibCore/Timer.h>
 #include <LibHTTP/Cache/DiskCache.h>
 #include <LibHTTP/NetworkIsolationKey.h>
@@ -76,13 +79,69 @@ struct TestServer {
         VERIFY(response);
     }
 
-    void start_request(u64 request_id, StringView url, HTTP::NetworkIsolationKey const& network_isolation_key)
+    void start_request(u64 request_id, StringView url, HTTP::NetworkIsolationKey const& network_isolation_key, Vector<HTTP::Header> headers = {}, bool create_transfer_lease = false)
     {
         auto message = make<Messages::RequestServer::StartRequest>(
-            request_id, ByteString { "GET" }, URL::Parser::basic_parse(url).release_value(), Vector<HTTP::Header> {}, ByteBuffer {},
-            HTTP::CacheMode::NoStore, network_isolation_key, HTTP::Cookie::IncludeCredentials::No, false, Optional<u32> {}, false, 0, HTTP::Cookie::SameSiteContext {});
+            request_id, ByteString { "GET" }, URL::Parser::basic_parse(url).release_value(), move(headers), ByteBuffer {},
+            HTTP::CacheMode::NoStore, network_isolation_key, HTTP::Cookie::IncludeCredentials::No, create_transfer_lease, Optional<u32> {}, false, 0, HTTP::Cookie::SameSiteContext {});
         VERIFY(!MUST(static_cast<RequestServerEndpoint::Stub&>(*connection).handle(move(message))));
     }
+
+#if !defined(AK_OS_WINDOWS)
+    // What the client of a request received: its header fields, the bytes of its body and how it ended.
+    struct Received {
+        Optional<Vector<HTTP::Header>> headers;
+        ByteBuffer body;
+        Optional<u64> total_size;
+        Optional<Requests::NetworkError> network_error;
+        int body_fd { -1 };
+    };
+
+    void read_body(Received& received)
+    {
+        if (received.body_fd < 0)
+            return;
+        u8 buffer[4096];
+        while (true) {
+            auto result = Core::System::read(received.body_fd, { buffer, sizeof(buffer) });
+            if (result.is_error() || result.value() == 0)
+                return;
+            received.body.append(buffer, result.value());
+        }
+    }
+
+    // Runs the event loop until the condition holds for what the client of the request received.
+    void receive(u64 request_id, Received& received, Function<bool(Received const&)> until)
+    {
+        auto wake_timer = Core::Timer::create_repeating(AK::Duration::from_milliseconds(10), [] { });
+        wake_timer->start();
+
+        event_loop.spin_until([&] {
+            (void)remote_transport->read_as_many_messages_as_possible_without_blocking([&](auto&& raw_message) {
+                auto message = MUST(RequestClientEndpoint::decode_message(raw_message.bytes.bytes(), raw_message.attachments));
+                if (message->message_id() == Messages::RequestClient::RequestStarted::static_message_id()) {
+                    auto& started = static_cast<Messages::RequestClient::RequestStarted&>(*message);
+                    if (started.request_id() == request_id) {
+                        received.body_fd = started.fd().take_fd();
+                        MUST(Core::System::set_socket_blocking(received.body_fd, false));
+                    }
+                } else if (message->message_id() == Messages::RequestClient::HeadersBecameAvailable::static_message_id()) {
+                    auto& headers = static_cast<Messages::RequestClient::HeadersBecameAvailable&>(*message);
+                    if (headers.request_id() == request_id && !received.headers.has_value())
+                        received.headers = headers.response_headers();
+                } else if (message->message_id() == Messages::RequestClient::RequestFinished::static_message_id()) {
+                    auto& finished = static_cast<Messages::RequestClient::RequestFinished&>(*message);
+                    if (finished.request_id() == request_id) {
+                        received.total_size = finished.total_size();
+                        received.network_error = finished.network_error();
+                    }
+                }
+            });
+            read_body(received);
+            return until(received);
+        });
+    }
+#endif
 
     // Runs the event loop until RequestServer reports the request as finished, and returns its network error.
     Optional<Requests::NetworkError> wait_for_request_finished(u64 request_id)
@@ -174,3 +233,147 @@ TEST_CASE(bound_client_requests_only_for_its_sites)
     server.start_request(5, "http://127.0.0.1:2/"sv, key("https://b.example"sv, "http://127.0.0.1"sv, Navigation::Subframe));
     EXPECT(server.wait_for_request_finished(5) == Requests::NetworkError::Unknown);
 }
+
+// NB: The client end of a response body is read as a pipe here, as on Linux and macOS.
+#if !defined(AK_OS_WINDOWS)
+
+namespace {
+
+// Answers every request with the same response.
+class ResponseServer {
+public:
+    explicit ResponseServer(ByteString response)
+        : m_response(move(response))
+    {
+        m_server = MUST(Core::TCPServer::try_create());
+        MUST(m_server->listen(IPv4Address { 127, 0, 0, 1 }, 0));
+        m_server->on_ready_to_accept = [this] {
+            auto socket = MUST(m_server->accept());
+            MUST(socket->set_blocking(false));
+            m_sockets.append(move(socket));
+            auto& connection = *m_sockets.last();
+            connection.on_ready_to_read = [this, &connection] {
+                auto buffer = MUST(ByteBuffer::create_uninitialized(4096));
+                if (MUST(connection.read_some(buffer)).is_empty())
+                    return;
+                connection.on_ready_to_read = nullptr;
+                MUST(connection.set_blocking(true));
+                MUST(connection.write_until_depleted(m_response.bytes()));
+            };
+        };
+    }
+
+    ByteString url() const { return ByteString::formatted("http://127.0.0.1:{}/resource", *m_server->local_port()); }
+
+private:
+    ByteString m_response;
+    RefPtr<Core::TCPServer> m_server;
+    Vector<NonnullOwnPtr<Core::TCPSocket>> m_sockets;
+};
+
+ByteString response(StringView content_type, StringView body, StringView extra_fields = {})
+{
+    return ByteString::formatted("HTTP/1.1 200 OK\r\nContent-Type: {}\r\n{}Content-Length: {}\r\nConnection: close\r\n\r\n{}", content_type, extra_fields, body.length(), body);
+}
+
+}
+
+TEST_CASE(responses_from_other_sites_are_protected_from_bound_clients)
+{
+    TestServer server;
+    server.bind_to_site("http://localhost"sv, "http://localhost"sv);
+    auto const localhost = key("http://localhost"sv, "http://localhost"sv);
+
+    // JSON from another site reaches the client as an empty response that keeps only its type.
+    {
+        ResponseServer http_server { response("application/json"sv, "{\"token\": \"secret\"}"sv, "X-Secret: 1\r\n"sv) };
+        TestServer::Received received;
+        server.start_request(1, http_server.url(), localhost);
+        server.receive(1, received, [](auto const& received) { return received.total_size.has_value(); });
+        EXPECT(received.headers.has_value());
+        EXPECT_EQ(received.headers->size(), 1u);
+        EXPECT(received.headers->first().name.equals_ignoring_ascii_case("Content-Type"sv));
+        EXPECT(received.body.is_empty());
+        EXPECT_EQ(*received.total_size, 0u);
+        EXPECT(!received.network_error.has_value());
+    }
+
+    // An image does, as it may be embedded.
+    {
+        ResponseServer http_server { response("image/gif"sv, "GIF89a\x01\x00\x01\x00"sv) };
+        TestServer::Received received;
+        server.start_request(2, http_server.url(), localhost);
+        server.receive(2, received, [](auto const& received) { return received.total_size.has_value() && received.body.size() == 10; });
+        EXPECT(received.headers.has_value() && !received.headers->is_empty());
+        EXPECT_EQ(StringView { received.body.bytes() }, "GIF89a\x01\x00\x01\x00"sv);
+    }
+
+    // So does JSON that CORS lets the requesting origin read.
+    {
+        ResponseServer http_server { response("application/json"sv, "{\"a\": 1}"sv, "Access-Control-Allow-Origin: http://localhost\r\n"sv) };
+        TestServer::Received received;
+        server.start_request(3, http_server.url(), localhost, { { "Origin"sv, "http://localhost"sv } });
+        server.receive(3, received, [](auto const& received) { return received.total_size.has_value() && received.body.size() == 8; });
+        EXPECT_EQ(StringView { received.body.bytes() }, "{\"a\": 1}"sv);
+    }
+
+    // But not for an origin the client claims without hosting it.
+    {
+        ResponseServer http_server { response("application/json"sv, "{\"a\": 1}"sv, "Access-Control-Allow-Origin: http://evil.example\r\n"sv) };
+        TestServer::Received received;
+        server.start_request(4, http_server.url(), localhost, { { "Origin"sv, "http://evil.example"sv } });
+        server.receive(4, received, [](auto const& received) { return received.total_size.has_value(); });
+        EXPECT(received.body.is_empty());
+        EXPECT(!received.network_error.has_value());
+    }
+
+    // A response whose Cross-Origin-Resource-Policy forbids it is blocked, image or not.
+    {
+        ResponseServer http_server { response("image/gif"sv, "GIF89a\x01\x00\x01\x00"sv, "Cross-Origin-Resource-Policy: same-site\r\n"sv) };
+        TestServer::Received received;
+        server.start_request(5, http_server.url(), localhost);
+        server.receive(5, received, [](auto const& received) { return received.total_size.has_value(); });
+        EXPECT(received.body.is_empty());
+        EXPECT(!received.network_error.has_value());
+    }
+
+    // A response from a site the client hosts is not touched.
+    {
+        server.bind_to_site("http://localhost"sv, "http://127.0.0.1"sv);
+        ResponseServer http_server { response("application/json"sv, "{\"a\": 1}"sv) };
+        TestServer::Received received;
+        server.start_request(6, http_server.url(), localhost);
+        server.receive(6, received, [](auto const& received) { return received.total_size.has_value() && received.body.size() == 8; });
+        EXPECT_EQ(StringView { received.body.bytes() }, "{\"a\": 1}"sv);
+    }
+}
+
+TEST_CASE(navigations_to_other_sites_are_held_until_a_client_of_that_site_takes_them)
+{
+    TestServer server;
+    server.bind_to_site("http://localhost"sv, "http://localhost"sv);
+
+    StringBuilder document;
+    document.append("<!DOCTYPE html><html><body>"sv);
+    for (size_t i = 0; i < 5000; ++i)
+        document.append('x');
+    auto body = document.to_byte_string();
+    ResponseServer http_server { response("text/html"sv, body) };
+
+    TestServer::Received received;
+    server.start_request(1, http_server.url(), key("http://localhost"sv, "http://127.0.0.1"sv, Navigation::Subframe), {}, true);
+
+    // The navigating client gets the header fields and the bytes a navigation sniffs.
+    server.receive(1, received, [](auto const& received) { return received.headers.has_value() && received.body.size() >= 1445; });
+    auto deadline = MonotonicTime::now() + AK::Duration::from_milliseconds(300);
+    server.receive(1, received, [&](auto const&) { return MonotonicTime::now() >= deadline; });
+    EXPECT_EQ(received.body.size(), 1445u);
+    EXPECT(!received.total_size.has_value());
+
+    // Once it hosts the site, the rest follows.
+    server.bind_to_site("http://localhost"sv, "http://127.0.0.1"sv);
+    server.receive(1, received, [&](auto const& received) { return received.total_size.has_value() && received.body.size() == body.length(); });
+    EXPECT_EQ(StringView { received.body.bytes() }, body.view());
+}
+
+#endif

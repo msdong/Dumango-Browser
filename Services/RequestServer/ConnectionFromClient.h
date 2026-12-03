@@ -28,6 +28,7 @@
 #include <RequestServer/IsPrivate.h>
 #include <RequestServer/RequestClientEndpoint.h>
 #include <RequestServer/RequestServerEndpoint.h>
+#include <RequestServer/ResponseProtection.h>
 #include <RequestServer/SiteBinding.h>
 
 namespace RequestServer {
@@ -76,6 +77,13 @@ public:
     // Lets a bound client make requests for documents of frame_site under a top-level document of top_level_site. A
     // frame site of nothing stands for documents with opaque origins.
     void bind_to_site(Badge<ControlConnectionFromClient>, Utf16String const& top_level_site, Optional<Utf16String> const& frame_site);
+
+    ResponseProtection response_protection_for(URL::URL const&, bool has_transfer_lease) const;
+    // The origin of a request's `Origin` field, if the client hosts documents of its site or it is opaque.
+    Optional<URL::Origin> request_origin_of(HTTP::HeaderList const&) const;
+    // Later ranges of a URL whose response sniffed as audio or video count as media requests of their own.
+    void remember_media_url(URL::URL const&);
+    bool is_known_media_url(URL::URL const&) const;
 
     void start_revalidation_request(Badge<Request>, HTTP::NetworkIsolationKey, ByteString method, URL::URL, NonnullRefPtr<HTTP::HeaderList> request_headers, ByteBuffer request_body, HTTP::Cookie::IncludeCredentials, HTTP::Cookie::SameSiteContext);
     void request_complete(Badge<Request>, Request const&);
@@ -131,6 +139,8 @@ private:
     // NB: Bindings are only ever added, for the life of the client. See WebView::RequestServerSiteBindings.
     HashTable<Utf16String> m_bound_top_level_sites;
     HashTable<BoundSite, BoundSiteTraits> m_bound_sites;
+    bool hosts_documents_of_site(Utf16String const& site) const;
+    HashTable<ByteString> m_media_urls;
 
     ConnectionMap& m_connections;
     RequestTransferLeaseMap& m_request_transfer_leases;
