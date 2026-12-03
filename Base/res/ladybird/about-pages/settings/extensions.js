@@ -12,6 +12,8 @@ const confirmBox = document.querySelector("#extension-install-confirm");
 const summary = document.querySelector("#extension-install-summary");
 const accessList = document.querySelector("#extension-install-access");
 const status = document.querySelector("#extension-install-status");
+const acceptButton = document.querySelector("#extension-install-accept");
+const replaceWarning = document.querySelector("#extension-install-replace-warning");
 
 // The file waiting for the user's yes, as base64.
 let pendingData = null;
@@ -73,8 +75,13 @@ function render(extensions) {
     empty.hidden = sorted.length !== 0;
 }
 
+let pendingReplaces = false;
+
 function resetInstall() {
     pendingData = null;
+    pendingReplaces = false;
+    acceptButton.textContent = "Installieren";
+    replaceWarning.hidden = true;
     confirmBox.hidden = true;
     installFile.value = "";
 }
@@ -94,10 +101,10 @@ installFile.addEventListener("change", async () => {
     ladybird.sendMessage("inspectExtension", { data: pendingData });
 });
 
-document.querySelector("#extension-install-accept").addEventListener("click", () => {
+acceptButton.addEventListener("click", () => {
     if (!pendingData) return;
-    status.textContent = "Erweiterung wird installiert…";
-    ladybird.sendMessage("installExtension", { data: pendingData });
+    status.textContent = pendingReplaces ? "Erweiterung wird ersetzt…" : "Erweiterung wird installiert…";
+    ladybird.sendMessage("installExtension", { data: pendingData, replace: pendingReplaces });
     resetInstall();
 });
 
@@ -117,7 +124,19 @@ document.addEventListener("WebUIMessage", event => {
             return;
         }
         status.textContent = "";
-        summary.textContent = `„${data.name}“ ${data.version} installieren? Diese Erweiterung darf:`;
+        pendingReplaces = !!data.replaces;
+        if (pendingReplaces) {
+            // An archive with the same name takes the installed extension's place and its data, so the user sees which.
+            summary.textContent = `„${data.name}“ ${data.version} ersetzt die installierte Erweiterung „${data.replaces.name}“ ${data.replaces.version} und übernimmt ihre Daten. Ersetze sie nur, wenn die Datei vom selben Anbieter stammt. Die neue Version darf:`;
+            const added = data.access.filter(text => !data.replaces.access.includes(text));
+            replaceWarning.textContent = added.length
+                ? `Neu gegenüber der installierten Version: ${added.join(", ")}.`
+                : "Die neue Version verlangt keine weiteren Rechte.";
+            replaceWarning.hidden = false;
+            acceptButton.textContent = "Ersetzen";
+        } else {
+            summary.textContent = `„${data.name}“ ${data.version} installieren? Diese Erweiterung darf:`;
+        }
         const access = data.access.length ? data.access : ["Nichts über ihre eigenen Seiten hinaus"];
         accessList.replaceChildren(...access.map(text => Object.assign(document.createElement("li"), { textContent: text })));
         confirmBox.hidden = false;

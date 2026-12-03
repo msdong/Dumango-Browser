@@ -343,18 +343,12 @@ Vector<URL::URL> sanitize_urls(ReadonlySpan<ByteString> raw_urls)
     return sanitized_urls;
 }
 
+// NB: A user name and password in the URL are left out, as https://bank.example@evil.example would otherwise show a
+//     host that the page is not from, and a long one could push the real host out of view. A password in it is not
+//     shown to anyone looking at the screen either.
 String authority_for_display(URL::URL const& url)
 {
     StringBuilder builder;
-
-    if (!url.username().is_empty() || !url.password().is_empty()) {
-        builder.append(url.username());
-        if (!url.password().is_empty()) {
-            builder.append(':');
-            builder.append(url.password());
-        }
-        builder.append('@');
-    }
 
     auto host_view = url.serialized_host();
     if (host_view.starts_with("www."sv, CaseSensitivity::CaseInsensitive))

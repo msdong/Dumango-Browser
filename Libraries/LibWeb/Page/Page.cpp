@@ -22,6 +22,7 @@
 #include <LibWeb/Compositor/CompositorHost.h>
 #include <LibWeb/DOM/Document.h>
 #include <LibWeb/DOM/Element.h>
+#include <LibWebCommon/SecureContexts/AbstractOperations.h>
 #include <LibWeb/DOM/Range.h>
 #include <LibWeb/DOM/Text.h>
 #include <LibWeb/Editing/SpellCheckController.h>
@@ -2036,6 +2037,7 @@ void Page::did_focus_login_field(HTML::HTMLInputElement& input)
         return;
 
     m_focused_login_field = input;
+    m_login_field_awaits_automatic_fill = false;
     auto rect = input.get_bounding_client_rect();
     auto navigable = document.navigable();
     auto position = navigable->to_page_position(CSSPixelPoint { rect.x(), rect.bottom() });
@@ -2048,9 +2050,31 @@ void Page::did_click_focused_login_field(HTML::HTMLInputElement& input)
         did_focus_login_field(input);
 }
 
+// A password field the browser may fill in without the user asking: one of a secure page, which the user can see.
+// NB: A field that is hidden, transparent or too small to see would hand a saved password to the page's scripts without
+//     the user noticing; a page sent without encryption would hand it to anyone on the way as well.
+static bool may_fill_login_field_automatically(HTML::HTMLInputElement& input)
+{
+    auto& document = input.document();
+    if (!input.is_connected() || !document.navigable())
+        return false;
+    if (SecureContexts::is_origin_potentially_trustworthy(document.origin()) != SecureContexts::Trustworthiness::PotentiallyTrustworthy)
+        return false;
+    DOM::Element::CheckVisibilityOptions options;
+    options.opacity_property = true;
+    options.visibility_property = true;
+    if (!input.check_visibility(options))
+        return false;
+    static constexpr CSSPixels smallest_visible_size = 4;
+    auto rect = input.get_bounding_client_rect();
+    return rect.width() >= smallest_visible_size && rect.height() >= smallest_visible_size;
+}
+
 void Page::did_load_login_document(DOM::Document& document)
 {
     if (!is_login_document(document) || !document.navigable())
+        return;
+    if (SecureContexts::is_origin_potentially_trustworthy(document.origin()) != SecureContexts::Trustworthiness::PotentiallyTrustworthy)
         return;
     GC::Ptr<HTML::HTMLInputElement> password;
     document.for_each_in_inclusive_subtree_of_type<HTML::HTMLInputElement>([&](auto& input) {
@@ -2060,12 +2084,15 @@ void Page::did_load_login_document(DOM::Document& document)
             if (token.equals_ignoring_ascii_case("new-password"sv))
                 return TraversalDecision::Continue;
         }
+        if (!may_fill_login_field_automatically(input))
+            return TraversalDecision::Continue;
         password = input;
         return TraversalDecision::Break;
     });
     if (!password)
         return;
     m_focused_login_field = *password;
+    m_login_field_awaits_automatic_fill = true;
     m_client->page_did_focus_login_field(document.navigable()->local_root()->id(), document.origin().serialize(), {}, true, false);
 }
 
@@ -2073,6 +2100,9 @@ void Page::fill_login(String const& username, String const& password)
 {
     auto input = m_focused_login_field.ptr();
     if (!input || !input->is_connected() || !is_login_document(input->document()))
+        return;
+    // NB: The page may have hidden the field it loaded with while the browser looked up the password.
+    if (exchange(m_login_field_awaits_automatic_fill, false) && !may_fill_login_field_automatically(*input))
         return;
 
     // NB: What the user typed already stays.

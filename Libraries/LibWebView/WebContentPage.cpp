@@ -3536,7 +3536,11 @@ void WebContentPage::did_focus_login_field(Web::HTML::CrossProcessId local_root_
     // in only behind a master password.
     if (automatic) {
         auto& application = Application::the();
-        if (logins.size() != 1 || application.secrets_are_locked() || view().is_private() == IsPrivate::Yes
+        // NB: A page sent without encryption gets a password only when the user picks one, as anyone on the way could
+        //     have changed the page to read it out of the field.
+        auto document = hosted_top_level_document();
+        auto is_secure = document.has_value() && Web::SecureContexts::is_origin_potentially_trustworthy(document->origin()) == Web::SecureContexts::Trustworthiness::PotentiallyTrustworthy;
+        if (!is_secure || logins.size() != 1 || application.secrets_are_locked() || view().is_private() == IsPrivate::Yes
             || (application.is_banking_profile() && !Application::master_password().is_set()))
             return;
         auto const& login = *logins.first();

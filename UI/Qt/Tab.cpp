@@ -1683,15 +1683,16 @@ bool Tab::ask_about_banking_window(URL::URL const& url, Function<void()> continu
     auto text = known
         ? QStringLiteral("%1 ist eine Bank- oder Finanzseite. Im abgeschotteten Banking-Fenster bist du sicherer: nur HTTPS, "
                          "keine Erweiterungen, keine Cookies fremder Websites, nichts bleibt gespeichert.")
-        : QStringLiteral("%1 sieht nach einer Bank aus. Prüfe die Adresse genau. Im abgeschotteten Banking-Fenster bist du "
-                         "sicherer: nur HTTPS, keine Erweiterungen, keine Cookies fremder Websites, nichts bleibt gespeichert.");
-    auto* dialog = new ModernDialog(this, ModernDialog::Symbol::Lock, QStringLiteral("Bank- oder Finanzseite"), text.arg(site.toHtmlEscaped()));
+        : QStringLiteral("%1 ist keine bekannte Bank, der Name ähnelt aber einer. Das kann eine gefälschte Seite sein: Prüfe die "
+                         "Adresse genau, bevor du dort Daten eingibst. Das Banking-Fenster kennzeichnet die Seite als unbekannt.");
+    auto* dialog = new ModernDialog(this, ModernDialog::Symbol::Lock, known ? QStringLiteral("Bank- oder Finanzseite") : QStringLiteral("Unbekannte Seite mit Banknamen"), text.arg(site.toHtmlEscaped()));
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->add_chip(site);
     auto* never = dialog->add_button(QStringLiteral("Nicht mehr fragen für diese Seite"), ModernDialog::ButtonRole::Secondary);
     auto* here = dialog->add_button(QStringLiteral("Hier fortfahren"), ModernDialog::ButtonRole::Secondary);
-    auto* banking = dialog->add_button(QStringLiteral("Im Banking-Fenster öffnen"), ModernDialog::ButtonRole::Primary);
-    banking->setDefault(true);
+    // NB: Only a known bank gets the banking window as the suggested way; for a look-alike no answer is the obvious one.
+    auto* banking = dialog->add_button(QStringLiteral("Im Banking-Fenster öffnen"), known ? ModernDialog::ButtonRole::Primary : ModernDialog::ButtonRole::Secondary);
+    banking->setDefault(known);
     auto shared_continue = std::make_shared<Function<void()>>(AK::move(continue_here));
     QObject::connect(banking, &QPushButton::clicked, dialog, [this, dialog, url] {
         dialog->accept();
@@ -1789,7 +1790,7 @@ void Tab::update_banking_window_hint_bar(URL::URL const& url)
                     } });
     auto message = WebView::is_known_banking_site(url, Application::the().banking_settings_path())
         ? QStringLiteral("%1 ist eine Bank- oder Finanzseite. Sicherer geht es im abgeschotteten Banking-Fenster.").arg(site)
-        : QStringLiteral("%1 sieht nach einer Bank aus. Prüfe die Adresse genau; sicherer geht es im Banking-Fenster.").arg(site);
+        : QStringLiteral("%1 ist keine bekannte Bank, der Name ähnelt aber einer. Das kann eine gefälschte Seite sein: Prüfe die Adresse genau.").arg(site);
     m_banking_window_hint_bar = new NotificationBar(*this, message, AK::move(buttons), [this, site] {
         m_banking_window_hint_closed_for = site;
         remove_banking_window_hint_bar();

@@ -756,6 +756,14 @@
                 color: var(--accent);
             }
 
+            .extension-replace-warning {
+                margin: 6px 0 10px;
+                padding: 6px 10px;
+                border-radius: 8px;
+                color: var(--warning);
+                background: color-mix(in srgb, var(--warning-icon) 10%, transparent);
+            }
+
             #tab-passwords .passwords-warning {
                 display: flex;
                 gap: 8px;
@@ -2444,6 +2452,7 @@
                         <div id="extension-install-confirm" class="card-group" hidden>
                             <p id="extension-install-summary"></p>
                             <ul id="extension-install-access" class="description"></ul>
+                            <p id="extension-install-replace-warning" class="extension-replace-warning" role="note" hidden></p>
                             <div class="inline-container">
                                 <button id="extension-install-accept" class="secondary-button" type="button">Installieren</button>
                                 <button id="extension-install-cancel" class="secondary-button" type="button">Abbrechen</button>

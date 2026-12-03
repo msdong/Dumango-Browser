@@ -1823,7 +1823,11 @@ void LocationEdit::highlight_location()
     };
 
     if (m_url.has_value() && text() == display_url() && m_url->scheme().is_one_of("http"sv, "https"sv)) {
-        auto serialized_url = m_url->serialize();
+        // NB: The field shows the URL without a user name or password, so its parts are those of the URL without them.
+        auto shown_url = *m_url;
+        shown_url.set_username(""sv);
+        shown_url.set_password(""sv);
+        auto serialized_url = shown_url.serialize();
         if (auto url_parts = WebView::break_url_into_parts(serialized_url); url_parts.has_value()) {
             auto scheme_and_subdomain = url_parts->scheme_and_subdomain;
             auto remainder = url_parts->remainder;
@@ -1884,7 +1888,9 @@ void LocationEdit::set_url(Optional<URL::URL> url)
     auto is_bank = false;
 #if !defined(Q_OS_WINDOWS)
     is_bank = !is_settings && m_url.has_value() && Application::exists() && !Application::is_banking_window() && m_url->scheme().is_one_of("http"sv, "https"sv)
-        && WebView::suggests_banking_window_for(*m_url, Application::settings(), Application::the().banking_settings_path());
+        && WebView::suggests_banking_window_for(*m_url, Application::settings(), Application::the().banking_settings_path())
+        // NB: A site that only has a bank's name in its domain may be a look-alike, which must not look like a bank here.
+        && WebView::is_known_banking_site(*m_url, Application::the().banking_settings_path());
 #endif
     auto is_sensitive = is_settings || is_bank;
     if (property("sensitive").toBool() != is_sensitive || property("bankSite").toBool() != is_bank) {

@@ -89,6 +89,10 @@ struct WEBVIEW_API ExtensionManifest {
     static ErrorOr<ExtensionManifest> parse(HashMap<String, ByteBuffer> const& files);
 };
 
+// An extension's id, from its gecko id or else its name: an archive that has the same one replaces the installed
+// extension and keeps its data.
+WEBVIEW_API String extension_id_of(ExtensionManifest const&);
+
 struct WEBVIEW_API InstalledExtension {
     String id;
     ExtensionManifest manifest;

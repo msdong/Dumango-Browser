@@ -36,6 +36,10 @@
 #    include <sys/xattr.h>
 #endif
 
+#if defined(AK_OS_WINDOWS)
+#    include <AK/Windows.h>
+#endif
+
 namespace WebView {
 
 static Optional<u32> s_user_file_creation_mask;
@@ -177,7 +181,29 @@ FileDownloader::~FileDownloader() = default;
 
 // The operating system checks a downloaded file before it is first opened, as long as the file carries the mark that
 // browsers give their downloads.
-static void mark_as_downloaded([[maybe_unused]] Core::File& file, [[maybe_unused]] LexicalPath const& path, [[maybe_unused]] IsPrivate is_private)
+#if defined(AK_OS_WINDOWS)
+// https://learn.microsoft.com/en-us/windows/win32/secauthz/zone-identifier-stream-name
+// The Mark of the Web: SmartScreen, Office's Protected View and the system's warning before a program runs check a file
+// that carries it. Zone 3 is the internet. A private download names no address, as the mark stays with the file.
+static ByteString zone_identifier_for(URL::URL const& url, IsPrivate is_private)
+{
+    StringBuilder builder;
+    builder.append("[ZoneTransfer]\r\nZoneId=3\r\n"sv);
+    if (is_private == IsPrivate::No && url.scheme().is_one_of("http"sv, "https"sv)) {
+        // NB: A user name and password in the address stay out of the mark.
+        auto address = url;
+        address.set_username(""sv);
+        address.set_password(""sv);
+        address.set_fragment({});
+        auto serialized = address.serialize().to_byte_string();
+        if (!serialized.contains('\r') && !serialized.contains('\n'))
+            builder.appendff("HostUrl={}\r\n", serialized);
+    }
+    return builder.to_byte_string();
+}
+#endif
+
+static void mark_as_downloaded([[maybe_unused]] Core::File& file, [[maybe_unused]] LexicalPath const& path, [[maybe_unused]] IsPrivate is_private, [[maybe_unused]] URL::URL const& url)
 {
 #if defined(AK_OS_MACOS)
     // The quarantine event of a web download stays in a system log after the file is gone, which a private download must
@@ -190,6 +216,23 @@ static void mark_as_downloaded([[maybe_unused]] Core::File& file, [[maybe_unused
     auto quarantine = ByteString::formatted("0083;{:08x};Dumango Browser;", UnixDateTime::now().seconds_since_epoch());
     if (::fsetxattr(file.fd(), "com.apple.quarantine", quarantine.characters(), quarantine.length(), 0, 0) < 0)
         dbgln("Unable to quarantine a download: {}", Error::from_errno(errno));
+#elif defined(AK_OS_WINDOWS)
+    // NB: The mark is a stream of the file, which stays with it when the finished download is renamed.
+    auto stream_path = to_wide_string(ByteString::formatted("{}:Zone.Identifier", path.string()));
+    if (stream_path.is_error()) {
+        dbgln("Unable to mark a download as one from the internet: {}", stream_path.error());
+        return;
+    }
+    auto stream = CreateFileW(stream_path.value().data(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (stream == INVALID_HANDLE_VALUE) {
+        dbgln("Unable to mark a download as one from the internet: {}", Error::from_windows_error());
+        return;
+    }
+    auto contents = zone_identifier_for(url, is_private);
+    DWORD written = 0;
+    if (!WriteFile(stream, contents.characters(), static_cast<DWORD>(contents.length()), &written, nullptr) || written != contents.length())
+        dbgln("Unable to mark a download as one from the internet: {}", Error::from_windows_error());
+    CloseHandle(stream);
 #endif
 }
 
@@ -1007,7 +1050,7 @@ u64 FileDownloader::start_download(IsPrivate is_private, URL::URL const& url, Le
     if (s_user_file_creation_mask.has_value())
         (void)Core::System::fchmod(file->fd(), 0666 & ~*s_user_file_creation_mask);
 #endif
-    mark_as_downloaded(*file, temporary_destination, is_private);
+    mark_as_downloaded(*file, temporary_destination, is_private, url);
 
     auto active = make<ActiveDownload>(move(file), temporary_destination);
     active->may_replace_destination = may_replace_destination == MayReplaceDestination::Yes;
@@ -1289,7 +1332,7 @@ void FileDownloader::resume_download(u64 id)
 
         active->file = file_or_error.release_value();
         // NB: The file may come from a build that did not mark downloads, or have been created anew by opening it.
-        mark_as_downloaded(*active->file, active->temporary_destination, download->is_private);
+        mark_as_downloaded(*active->file, active->temporary_destination, download->is_private, download->url);
         active->file_offset = {};
     }
 

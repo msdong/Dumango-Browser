@@ -2035,8 +2035,29 @@ void SettingsUI::install_extension(JsonValue const& data, InstallStep step)
         if (manifest.is_error())
             return fail("Das Manifest der Erweiterung ist ungültig oder wird nicht unterstützt."sv);
         result = describe_extension({}, manifest.value());
+        // NB: An extension with the same name replaces the installed one and keeps its data, so the user is told which
+        //     one, and must say so once more when installing.
+        if (auto installed = Application::extension_store().find(extension_id_of(manifest.value())); installed.has_value()) {
+            JsonObject replaces;
+            replaces.set("name"sv, installed->manifest.name);
+            replaces.set("version"sv, installed->manifest.version);
+            replaces.set("access"sv, describe_extension_access(installed->manifest));
+            result.set("replaces"sv, move(replaces));
+        }
         async_send_message("extensionInspected"sv, move(result));
         return;
+    }
+    // NB: A page that skipped the question does not replace an installed extension.
+    {
+        auto files = read_extension_archive(archive.value());
+        if (files.is_error())
+            return fail("Die Datei ist keine gültige Erweiterung."sv);
+        auto manifest = ExtensionManifest::parse(files.value());
+        if (manifest.is_error())
+            return fail("Die Datei ist keine gültige Erweiterung."sv);
+        auto replaces = Application::extension_store().find(extension_id_of(manifest.value())).has_value();
+        if (replaces && !data.as_object().get_bool("replace"sv).value_or(false))
+            return fail("Die Erweiterung wurde nicht ersetzt."sv);
     }
     auto id = Application::extension_store().install(archive.value());
     if (id.is_error())

@@ -809,6 +809,8 @@ private:
     u64 m_next_video_capture_id { 1 };
     HashMap<u64, WebAuthnCeremonyCallback> m_pending_webauthn_ceremonies;
     GC::Weak<HTML::HTMLInputElement> m_focused_login_field;
+    // NB: The browser fills in a sign-in form the page loaded with only while nothing else asked for the field since.
+    bool m_login_field_awaits_automatic_fill { false };
     GC::Weak<HTML::HTMLInputElement> m_focused_address_field;
     // NB: A sign-in is offered once, however many ways the page reports it.
     String m_last_reported_login;

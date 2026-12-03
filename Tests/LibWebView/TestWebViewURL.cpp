@@ -233,7 +233,9 @@ TEST_CASE(url_for_display)
     expect_url_for_display("example.com/path?query#fragment"sv, "http://www.example.com/path?query#fragment"sv);
     expect_url_for_display("example.com/path/"sv, "https://www.example.com/path/"sv);
     expect_url_for_display("example.com/?query#fragment"sv, "http://www.example.com/?query#fragment"sv);
-    expect_url_for_display("user:password@example.com/path"sv, "https://user:password@www.example.com/path"sv);
+    expect_url_for_display("example.com/path"sv, "https://user:password@www.example.com/path"sv);
+    expect_url_for_display("evil.example/login"sv, "https://www.bank.example@evil.example/login"sv);
+    expect_url_for_display("evil.example"sv, "https://bank.example:secret@evil.example/"sv);
 
     expect_url_for_display("about:version"sv, "about:version"sv);
     expect_url_for_display("data:text/html,Hello"sv, "data:text/html,Hello"sv);

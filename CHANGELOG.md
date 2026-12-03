@@ -5,6 +5,34 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Security: password autofill, look-alike banks, address bar, downloads, extensions
+- Passwords: a page that loads with a sign-in form gets its saved password filled in by itself only over HTTPS (or
+  another secure origin) and only into a password field the user can see: not hidden, not transparent, not
+  `visibility: hidden`, at least 4 by 4 pixels. The page is checked again right before the password goes in, as it
+  may have hidden the field meanwhile. Before, a page sent unencrypted, or a script on the page with an invisible form,
+  got the password without the user doing anything. On such pages the user still picks the sign-in with a click into
+  the field. The browser process checks the secure origin as well, so a compromised renderer does not get around it.
+- Banking: a domain that only matches one of the name patterns (such as `sparkasse-*.de`, `vr-*.de`, `rb-*.de`) but is
+  not in the shipped list or the user's own banks no longer looks like a bank: the address field stays plain instead
+  of the quiet red of bank sites, the dialog is titled "Unbekannte Seite mit Banknamen" and says that it may be a fake,
+  and no answer is preselected. Known banks behave as before.
+- Address bar: a user name and password in the URL (`https://bank.example@evil.example/`) are no longer shown, so the
+  real host is always in view and a long user name cannot push it out of the field. A password in the URL is not shown
+  on screen any more either. The suggestions of the address bar leave them out as well.
+- Downloads, file names: bidirectional controls (U+202A–U+202E, U+2066–U+2069, U+200E/U+200F, U+061C) and other
+  invisible characters are removed, so `rechnung<RLO>fdp.exe` can no longer pose as `rechnungexe.pdf`; control
+  characters too. `\ / : * ? " < > |` become `_` on every system (on Windows `:` wrote into a hidden stream of
+  another file), trailing dots and spaces and leading spaces go, a leading dot becomes `_` (no hidden files), Windows
+  device names such as `CON`, `NUL`, `COM1` or `LPT9` get a `_` in front, and bytes that are not UTF-8 become `_`.
+  New unit tests in TestLibWebCommon.
+- Downloads, Windows: every download carries the Mark of the Web (`Zone.Identifier` stream, ZoneId=3, with the
+  address it came from unless it is a private download), so SmartScreen, Office's Protected View and the warning
+  before running a program check it. macOS keeps its quarantine flag. Not yet tested on a real Windows system.
+- Extensions: a file whose extension has the same id as an installed one (same name or Firefox id) replaces it and its
+  data. The settings now say so before installing ("ersetzt die installierte Erweiterung … und übernimmt ihre
+  Daten"), list the permissions the new version asks for beyond the old one, and the button reads "Ersetzen". The
+  browser replaces an installed extension only when the page confirmed it, so nothing is replaced silently.
+
 ## 2026.48.157 – 2026-12-03
 
 ### Permission prompts in the style of the browser's dialogs, wider call card

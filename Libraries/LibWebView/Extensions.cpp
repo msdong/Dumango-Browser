@@ -530,7 +530,7 @@ Optional<InstalledExtension const&> ExtensionStore::find(StringView id) const
 
 // An extension's id, as Chrome makes it: 32 letters from a to p, from a hash. Here the hash is of the gecko id or the
 // name, so an update of the same extension keeps its id and its data.
-static String extension_id_for(ExtensionManifest const& manifest)
+String extension_id_of(ExtensionManifest const& manifest)
 {
     auto basis = manifest.gecko_id.has_value() ? *manifest.gecko_id : manifest.name;
     auto digest = Crypto::Hash::digest(Crypto::Hash::HashKind::SHA256, basis.bytes());
@@ -548,7 +548,7 @@ ErrorOr<String> ExtensionStore::install(ReadonlyBytes archive)
         return Error::from_string_literal("This profile keeps no extensions");
     auto files = TRY(read_extension_archive(archive));
     auto manifest = TRY(ExtensionManifest::parse(files));
-    auto id = extension_id_for(manifest);
+    auto id = extension_id_of(manifest);
     if (!find(id).has_value() && m_extensions.size() >= maximum_extensions)
         return Error::from_string_literal("There are too many extensions");
 
