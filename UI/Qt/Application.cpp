@@ -121,7 +121,11 @@
 #    pragma push_macro("signals")
 #    undef signals
 #    include <gio/gio.h>
+#    include <gio/gunixfdlist.h>
 #    pragma pop_macro("signals")
+#    include <errno.h>
+#    include <fcntl.h>
+#    include <sys/mman.h>
 #endif
 #include <QCryptographicHash>
 #include <QDesktopServices>
@@ -2966,9 +2970,12 @@ void Application::install_update_package(PendingUpdatePackage pending)
     UpdateDialog::set_install_step(QStringLiteral("Wird installiert… Bestätige mit deinem Passwort."));
 
     m_installing_update = true;
-    // NB: On Debian and Ubuntu, PackageKit installs the package, as GNOME and KDE do, and the system asks for the
-    //     password itself; pkexec is only the fallback where PackageKit does not run. Fedora keeps rpm behind pkexec.
-    if (pending.path.endsWith(QStringLiteral(".deb")))
+    // NB: The package must never reach root by a path in the user's directory: anything running as the user could swap
+    //     it while the user types the password. The helper behind pkexec copies it where only root can change it and
+    //     checks that copy. PackageKit takes a path up to 1.4 and reads it only after the password prompt, so it
+    //     installs only where pkexec is missing and its InstallFiles takes a file descriptor instead, which gets a
+    //     sealed copy that no one can change any more.
+    if (pending.path.endsWith(QStringLiteral(".deb")) && !QFile::exists(QStringLiteral("/usr/bin/pkexec")))
         install_update_package_with_packagekit(move(pending));
     else
         install_update_package_with_pkexec(move(pending));
@@ -3007,7 +3014,7 @@ void Application::finish_update_installation(PendingUpdatePackage pending, Updat
     case UpdateInstallOutcome::CouldNotStart: {
         QFile::remove(pending.path);
         auto hint = pending.path.endsWith(QStringLiteral(".deb"))
-            ? QStringLiteral("Installiere das Paket „pkexec“ oder „packagekit“ (sudo apt install packagekit) und versuche es erneut, oder installiere das Update mit der Softwareverwaltung deines Systems.")
+            ? QStringLiteral("Installiere das Paket „pkexec“ (sudo apt install pkexec) und versuche es erneut, oder installiere das Update mit der Softwareverwaltung deines Systems.")
             : QStringLiteral("Installiere das Paket „polkit“ und versuche es erneut, oder installiere das Update mit der Softwareverwaltung deines Systems.");
         failed(QStringLiteral("Update nicht möglich"), QStringLiteral("Die Passwortabfrage für die Installation ließ sich nicht starten. Es wurde nichts installiert; die bisherige Version bleibt erhalten. ") + hint);
         return;
@@ -3075,6 +3082,77 @@ void Application::install_update_package_with_pkexec(PendingUpdatePackage pendin
     process->start();
 }
 
+// A copy of the package that no one can change any more, not even root: a memory file sealed against writes, checked
+// against the SHA-256 of the signed release list only after it was sealed.
+static Optional<int> sealed_copy_of_package(QString const& path, QByteArray const& expected_sha256)
+{
+    int fd = memfd_create("dumango-browser.deb", MFD_CLOEXEC | MFD_ALLOW_SEALING);
+    if (fd < 0)
+        return {};
+    auto fail = [fd]() -> Optional<int> {
+        ::close(fd);
+        return {};
+    };
+
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return fail();
+    static constexpr qint64 maximum_size = 1024ll * 1024 * 1024;
+    qint64 total = 0;
+    QByteArray chunk;
+    while (!(chunk = file.read(1024 * 1024)).isEmpty()) {
+        total += chunk.size();
+        if (total > maximum_size)
+            return fail();
+        for (qsizetype written = 0; written < chunk.size();) {
+            auto count = ::write(fd, chunk.constData() + written, static_cast<size_t>(chunk.size() - written));
+            if (count < 0 && errno == EINTR)
+                continue;
+            if (count <= 0)
+                return fail();
+            written += count;
+        }
+    }
+    if (file.error() != QFileDevice::NoError)
+        return fail();
+
+    if (fcntl(fd, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_WRITE | F_SEAL_SEAL) < 0)
+        return fail();
+
+    // NB: Only what is sealed counts, so the hash is taken from the memory file, not from the file on disk.
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    char buffer[64 * 1024];
+    for (off_t offset = 0;;) {
+        auto count = ::pread(fd, buffer, sizeof(buffer), offset);
+        if (count < 0 && errno == EINTR)
+            continue;
+        if (count < 0)
+            return fail();
+        if (count == 0)
+            break;
+        hash.addData(QByteArrayView(buffer, count));
+        offset += count;
+    }
+    if (expected_sha256.size() != 32 || hash.result() != expected_sha256)
+        return fail();
+    return fd;
+}
+
+// Whether PackageKit's InstallFiles takes the packages as file descriptors ("ah"), which it copies itself, or only as
+// paths ("as"), which it reads after the password prompt, when anything running as the user could have swapped them.
+static bool packagekit_install_files_takes_file_descriptors(StringView introspection)
+{
+    auto method = introspection.find("name=\"InstallFiles\""sv);
+    if (!method.has_value())
+        return false;
+    auto rest = introspection.substring_view(*method);
+    auto end = rest.find("</method>"sv);
+    if (!end.has_value())
+        return false;
+    auto body = rest.substring_view(0, *end);
+    return body.contains("type=\"ah\""sv) && !body.contains("type=\"as\""sv);
+}
+
 // https://www.freedesktop.org/software/PackageKit/gtk-doc/Transaction.html
 // The transaction of one installation through PackageKit, which ends with its Finished signal.
 struct PackageKitInstallation {
@@ -3084,6 +3162,7 @@ struct PackageKitInstallation {
     guint error_subscription { 0 };
     guint finished_subscription { 0 };
     u32 last_error { 0 };
+    int sealed_package { -1 };
     bool ended { false };
 
     ~PackageKitInstallation()
@@ -3094,6 +3173,8 @@ struct PackageKitInstallation {
             g_dbus_connection_signal_unsubscribe(bus, finished_subscription);
         if (bus)
             g_object_unref(bus);
+        if (sealed_package >= 0)
+            ::close(sealed_package);
     }
 };
 
@@ -3106,21 +3187,33 @@ static constexpr u32 packagekit_error_transaction_cancelled = 17;
 static constexpr u32 packagekit_error_cannot_get_lock = 26;
 static constexpr u32 packagekit_error_not_authorized = 48;
 
+// Installs the package through PackageKit where pkexec is missing, but only when PackageKit takes it as a file
+// descriptor; it then gets the sealed copy. A PackageKit that takes only paths is not used.
 void Application::install_update_package_with_packagekit(PendingUpdatePackage pending)
 {
+    auto sealed_package = sealed_copy_of_package(pending.path, pending.sha256);
+    if (!sealed_package.has_value()) {
+        warnln("The update package could not be sealed, or it is not the checked one");
+        finish_update_installation(move(pending), UpdateInstallOutcome::Failed);
+        return;
+    }
+
     GError* error = nullptr;
     auto* bus = g_bus_get_sync(G_BUS_TYPE_SYSTEM, nullptr, &error);
     if (!bus) {
         warnln("PackageKit cannot be reached, the system bus is missing: {}", error ? error->message : "");
         g_clear_error(&error);
-        install_update_package_with_pkexec(move(pending));
+        ::close(*sealed_package);
+        finish_update_installation(move(pending), UpdateInstallOutcome::CouldNotStart);
         return;
     }
     auto* installation = new PackageKitInstallation;
     installation->pending = move(pending);
     installation->bus = bus;
+    installation->sealed_package = *sealed_package;
 
-    // Ends the installation once, with what PackageKit reported, or falls back to pkexec when it could not begin.
+    // Ends the installation once, with what PackageKit reported. Without an outcome, PackageKit could not begin, and
+    // neither could pkexec, which is missing.
     static auto end = [](PackageKitInstallation* installation, Optional<UpdateInstallOutcome> outcome) {
         if (installation->ended)
             return;
@@ -3128,13 +3221,10 @@ void Application::install_update_package_with_packagekit(PendingUpdatePackage pe
         auto pending = installation->pending;
         // NB: The signal handlers may still be on the stack, so the subscriptions go once the event loop is back.
         QTimer::singleShot(0, [installation] { delete installation; });
-        if (!outcome.has_value())
-            Application::the().install_update_package_with_pkexec(move(pending));
-        else
-            Application::the().finish_update_installation(move(pending), *outcome);
+        Application::the().finish_update_installation(move(pending), outcome.value_or(UpdateInstallOutcome::CouldNotStart));
     };
 
-    // 1. A transaction for the installation. Where PackageKit does not run, there is none, and pkexec installs.
+    // 1. A transaction for the installation.
     g_dbus_connection_call(bus, packagekit_service, "/org/freedesktop/PackageKit", packagekit_service, "CreateTransaction",
         nullptr, G_VARIANT_TYPE("(o)"), G_DBUS_CALL_FLAGS_NONE, 10'000, nullptr,
         [](GObject* source, GAsyncResult* result, gpointer data) {
@@ -3142,7 +3232,7 @@ void Application::install_update_package_with_packagekit(PendingUpdatePackage pe
             GError* error = nullptr;
             auto* reply = g_dbus_connection_call_finish(G_DBUS_CONNECTION(source), result, &error);
             if (!reply) {
-                warnln("PackageKit is not available, installing with pkexec: {}", error ? error->message : "");
+                warnln("PackageKit is not available: {}", error ? error->message : "");
                 g_clear_error(&error);
                 end(installation, {});
                 return;
@@ -3152,67 +3242,104 @@ void Application::install_update_package_with_packagekit(PendingUpdatePackage pe
             installation->transaction = path;
             g_variant_unref(reply);
 
-            // 2. Its errors and its end.
-            installation->error_subscription = g_dbus_connection_signal_subscribe(installation->bus, packagekit_service,
-                packagekit_transaction_interface, "ErrorCode", installation->transaction.characters(), nullptr, G_DBUS_SIGNAL_FLAGS_NONE,
-                [](GDBusConnection*, char const*, char const*, char const*, char const*, GVariant* parameters, gpointer data) {
-                    auto* installation = static_cast<PackageKitInstallation*>(data);
-                    u32 code = 0;
-                    char const* details = nullptr;
-                    g_variant_get(parameters, "(u&s)", &code, &details);
-                    installation->last_error = code;
-                    warnln("PackageKit reported error {} while installing the update: {}", code, details ? details : "");
-                },
-                installation, nullptr);
-            installation->finished_subscription = g_dbus_connection_signal_subscribe(installation->bus, packagekit_service,
-                packagekit_transaction_interface, "Finished", installation->transaction.characters(), nullptr, G_DBUS_SIGNAL_FLAGS_NONE,
-                [](GDBusConnection*, char const*, char const*, char const*, char const*, GVariant* parameters, gpointer data) {
-                    auto* installation = static_cast<PackageKitInstallation*>(data);
-                    u32 exit = 0;
-                    u32 runtime = 0;
-                    g_variant_get(parameters, "(uu)", &exit, &runtime);
-                    if (exit == packagekit_exit_success)
-                        return end(installation, UpdateInstallOutcome::Installed);
-                    switch (installation->last_error) {
-                    case packagekit_error_not_authorized:
-                        // NB: A dismissed password prompt ends as not authorized, as does a refusal; both may try again.
-                        return end(installation, UpdateInstallOutcome::Cancelled);
-                    case packagekit_error_cannot_get_lock:
-                        return end(installation, UpdateInstallOutcome::SystemBusy);
-                    case packagekit_error_transaction_cancelled:
-                        return end(installation, UpdateInstallOutcome::Cancelled);
-                    default:
-                        return end(installation, exit == packagekit_exit_cancelled ? UpdateInstallOutcome::Cancelled : UpdateInstallOutcome::Failed);
-                    }
-                },
-                installation, nullptr);
-
-            // 3. Interactive, so that the system may ask for the password, and in the user's language.
-            auto locale = QLocale::system().name().toUtf8();
-            auto locale_hint = ByteString::formatted("locale={}", StringView { locale.constData(), static_cast<size_t>(locale.size()) });
-            char const* hints[] = { "interactive=true", "background=false", locale_hint.characters(), nullptr };
-            g_dbus_connection_call(installation->bus, packagekit_service, installation->transaction.characters(), packagekit_transaction_interface,
-                "SetHints", g_variant_new("(^as)", hints), nullptr, G_DBUS_CALL_FLAGS_NONE, 10'000, nullptr, nullptr, nullptr);
-
-            // 4. The checked package. It is signed by no key the system knows, so it is installed as untrusted, which
-            //    PackageKit lets only an administrator do, after the system asked for the password.
-            auto path_bytes = installation->pending.path.toUtf8();
-            char const* files[] = { path_bytes.constData(), nullptr };
-            g_dbus_connection_call(installation->bus, packagekit_service, installation->transaction.characters(), packagekit_transaction_interface,
-                "InstallFiles", g_variant_new("(t^as)", static_cast<guint64>(0), files), nullptr, G_DBUS_CALL_FLAGS_NONE, -1, nullptr,
+            // 2. Whether this PackageKit takes file descriptors.
+            g_dbus_connection_call(installation->bus, packagekit_service, installation->transaction.characters(),
+                "org.freedesktop.DBus.Introspectable", "Introspect", nullptr, G_VARIANT_TYPE("(s)"), G_DBUS_CALL_FLAGS_NONE, 10'000, nullptr,
                 [](GObject* source, GAsyncResult* result, gpointer data) {
                     auto* installation = static_cast<PackageKitInstallation*>(data);
                     GError* error = nullptr;
                     auto* reply = g_dbus_connection_call_finish(G_DBUS_CONNECTION(source), result, &error);
-                    if (reply) {
-                        g_variant_unref(reply);
+                    if (!reply) {
+                        warnln("PackageKit could not be asked what it supports: {}", error ? error->message : "");
+                        g_clear_error(&error);
+                        end(installation, {});
                         return;
                     }
-                    // NB: A transaction that refused the call reports no end.
-                    warnln("PackageKit refused to install the update: {}", error ? error->message : "");
-                    auto refused = error && g_dbus_error_is_remote_error(error) && strstr(error->message, "NotAuthorized");
-                    g_clear_error(&error);
-                    end(installation, refused ? UpdateInstallOutcome::NotAllowed : UpdateInstallOutcome::Failed);
+                    char const* xml = nullptr;
+                    g_variant_get(reply, "(&s)", &xml);
+                    auto takes_file_descriptors = xml && packagekit_install_files_takes_file_descriptors(StringView { xml, strlen(xml) });
+                    g_variant_unref(reply);
+                    if (!takes_file_descriptors) {
+                        warnln("PackageKit takes only paths, which could be swapped during the password prompt; not installing through it");
+                        end(installation, {});
+                        return;
+                    }
+
+                    // 3. Its errors and its end.
+                    installation->error_subscription = g_dbus_connection_signal_subscribe(installation->bus, packagekit_service,
+                        packagekit_transaction_interface, "ErrorCode", installation->transaction.characters(), nullptr, G_DBUS_SIGNAL_FLAGS_NONE,
+                        [](GDBusConnection*, char const*, char const*, char const*, char const*, GVariant* parameters, gpointer data) {
+                            auto* installation = static_cast<PackageKitInstallation*>(data);
+                            u32 code = 0;
+                            char const* details = nullptr;
+                            g_variant_get(parameters, "(u&s)", &code, &details);
+                            installation->last_error = code;
+                            warnln("PackageKit reported error {} while installing the update: {}", code, details ? details : "");
+                        },
+                        installation, nullptr);
+                    installation->finished_subscription = g_dbus_connection_signal_subscribe(installation->bus, packagekit_service,
+                        packagekit_transaction_interface, "Finished", installation->transaction.characters(), nullptr, G_DBUS_SIGNAL_FLAGS_NONE,
+                        [](GDBusConnection*, char const*, char const*, char const*, char const*, GVariant* parameters, gpointer data) {
+                            auto* installation = static_cast<PackageKitInstallation*>(data);
+                            u32 exit = 0;
+                            u32 runtime = 0;
+                            g_variant_get(parameters, "(uu)", &exit, &runtime);
+                            if (exit == packagekit_exit_success)
+                                return end(installation, UpdateInstallOutcome::Installed);
+                            switch (installation->last_error) {
+                            case packagekit_error_not_authorized:
+                                // NB: A dismissed password prompt ends as not authorized, as does a refusal; both may try again.
+                                return end(installation, UpdateInstallOutcome::Cancelled);
+                            case packagekit_error_cannot_get_lock:
+                                return end(installation, UpdateInstallOutcome::SystemBusy);
+                            case packagekit_error_transaction_cancelled:
+                                return end(installation, UpdateInstallOutcome::Cancelled);
+                            default:
+                                return end(installation, exit == packagekit_exit_cancelled ? UpdateInstallOutcome::Cancelled : UpdateInstallOutcome::Failed);
+                            }
+                        },
+                        installation, nullptr);
+
+                    // 4. Interactive, so that the system may ask for the password, and in the user's language.
+                    auto locale = QLocale::system().name().toUtf8();
+                    auto locale_hint = ByteString::formatted("locale={}", StringView { locale.constData(), static_cast<size_t>(locale.size()) });
+                    char const* hints[] = { "interactive=true", "background=false", locale_hint.characters(), nullptr };
+                    g_dbus_connection_call(installation->bus, packagekit_service, installation->transaction.characters(), packagekit_transaction_interface,
+                        "SetHints", g_variant_new("(^as)", hints), nullptr, G_DBUS_CALL_FLAGS_NONE, 10'000, nullptr, nullptr, nullptr);
+
+                    // 5. The sealed package. It is signed by no key the system knows, so it is installed as untrusted,
+                    //    which PackageKit lets only an administrator do, after the system asked for the password.
+                    auto* files = g_unix_fd_list_new();
+                    GError* append_error = nullptr;
+                    auto handle = g_unix_fd_list_append(files, installation->sealed_package, &append_error);
+                    if (handle < 0) {
+                        warnln("The sealed update package could not be handed over: {}", append_error ? append_error->message : "");
+                        g_clear_error(&append_error);
+                        g_object_unref(files);
+                        end(installation, UpdateInstallOutcome::Failed);
+                        return;
+                    }
+                    gint32 handles[] = { handle };
+                    auto* parameters = g_variant_new("(t@ah)", static_cast<guint64>(0),
+                        g_variant_new_fixed_array(G_VARIANT_TYPE_HANDLE, handles, 1, sizeof(gint32)));
+                    g_dbus_connection_call_with_unix_fd_list(installation->bus, packagekit_service, installation->transaction.characters(),
+                        packagekit_transaction_interface, "InstallFiles", parameters, nullptr, G_DBUS_CALL_FLAGS_NONE, -1, files, nullptr,
+                        [](GObject* source, GAsyncResult* result, gpointer data) {
+                            auto* installation = static_cast<PackageKitInstallation*>(data);
+                            GError* error = nullptr;
+                            auto* reply = g_dbus_connection_call_with_unix_fd_list_finish(G_DBUS_CONNECTION(source), nullptr, result, &error);
+                            if (reply) {
+                                g_variant_unref(reply);
+                                return;
+                            }
+                            // NB: A transaction that refused the call reports no end.
+                            warnln("PackageKit refused to install the update: {}", error ? error->message : "");
+                            auto refused = error && g_dbus_error_is_remote_error(error) && strstr(error->message, "NotAuthorized");
+                            g_clear_error(&error);
+                            end(installation, refused ? UpdateInstallOutcome::NotAllowed : UpdateInstallOutcome::Failed);
+                        },
+                        installation);
+                    g_object_unref(files);
                 },
                 installation);
         },
