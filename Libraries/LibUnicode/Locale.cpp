@@ -5,6 +5,7 @@
  */
 
 #include <AK/AllOf.h>
+#include <AK/Atomic.h>
 #include <AK/GenericLexer.h>
 #include <AK/HashTable.h>
 #include <AK/NeverDestroyed.h>
@@ -591,9 +592,34 @@ Utf16String canonicalize_unicode_extension_values(StringView key, Utf16View valu
     return Utf16String::from_ascii_without_validation(result.string_view().bytes());
 }
 
+// NB: A view of the default locale may be held while another thread changes it, so every locale that was the default
+//     stays alive. A browser changes it only when the user picks other languages.
+static Atomic<Utf16String const*> s_default_locale { nullptr };
+
 Utf16View default_locale()
 {
+    if (auto const* locale = s_default_locale.load(AK::MemoryOrder::memory_order_acquire))
+        return *locale;
     return Utf16View { "en"sv };
+}
+
+bool set_default_locale(StringView language_tag)
+{
+    auto canonical = canonicalize_unicode_locale_id(language_tag);
+    if (!canonical.has_value())
+        return false;
+    auto canonical_utf8 = canonical->to_utf8();
+    if (!is_locale_available(canonical_utf8)) {
+        // A region the data does not know still has its language, as de-XY is German.
+        auto language_id = parse_unicode_language_id(canonical_utf8);
+        if (!language_id.has_value() || !language_id->language.has_value() || !is_locale_available(language_id->language->to_utf8()))
+            return false;
+        canonical = *language_id->language;
+    }
+    if (auto const* current = s_default_locale.load(AK::MemoryOrder::memory_order_acquire); current && *current == *canonical)
+        return true;
+    s_default_locale.store(new Utf16String(canonical.release_value()), AK::MemoryOrder::memory_order_release);
+    return true;
 }
 
 static void define_locales_without_scripts(HashTable<String>& locales)

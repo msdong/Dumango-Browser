@@ -553,8 +553,27 @@ Utf16String FormAssociatedElement::validation_message() const
         return rare_data->custom_validity_error_message;
     }
 
-    // FIXME: Return more specific localized messages
-    return "Invalid form"_utf16;
+    // NB: The messages are in the browser's language, as the rest of its interface, and say what other browsers say
+    //     for the same problem, as pages show them in their own hints.
+    if (suffering_from_being_missing())
+        return u"Bitte füllen Sie dieses Feld aus."_utf16;
+    if (suffering_from_a_type_mismatch())
+        return u"Bitte geben Sie einen gültigen Wert ein."_utf16;
+    if (suffering_from_a_pattern_mismatch())
+        return u"Bitte halten Sie sich an das vorgegebene Format."_utf16;
+    if (suffering_from_being_too_long())
+        return u"Bitte kürzen Sie diesen Text."_utf16;
+    if (suffering_from_being_too_short())
+        return u"Bitte verlängern Sie diesen Text."_utf16;
+    if (suffering_from_an_underflow())
+        return u"Der Wert ist zu klein."_utf16;
+    if (suffering_from_an_overflow())
+        return u"Der Wert ist zu groß."_utf16;
+    if (suffering_from_a_step_mismatch())
+        return u"Bitte geben Sie einen passenden Wert ein."_utf16;
+    if (suffering_from_bad_input())
+        return u"Bitte geben Sie einen gültigen Wert ein."_utf16;
+    return u"Bitte überprüfen Sie Ihre Eingabe."_utf16;
 }
 
 // https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#check-validity-steps

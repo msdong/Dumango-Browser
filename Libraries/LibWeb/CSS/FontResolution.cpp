@@ -6,6 +6,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/Array.h>
 #include <AK/Platform.h>
 #include <LibGfx/Font/Font.h>
 #include <LibGfx/Font/FontDatabase.h>
@@ -226,6 +227,41 @@ static bool system_font_family_is_exposed(FlyString const& family)
     return false;
 }
 
+static bool system_has_font_family(FlyString const& family)
+{
+    bool has_family = false;
+    Gfx::FontDatabase::the().for_each_typeface_with_family_name(family, [&](Gfx::Typeface const&) {
+        has_family = true;
+    });
+    return has_family;
+}
+
+// A family the system does not have by its name can stand for one it has: the system's font configuration maps names
+// such as Arial, Helvetica, Times New Roman or Courier New to fonts with the same metrics, such as Liberation Sans,
+// Nimbus Sans, Liberation Serif or Liberation Mono, as other browsers use them. Text set in such a family then takes as
+// much room as the page's authors planned for, instead of falling back to a font of other widths or another style.
+static FlyString system_family_name_or_substitute(FlyString const& family)
+{
+    // https://drafts.csswg.org/css-fonts-4/#generic-font-families
+    // A quoted name of a generic family names a font of that name, not the generic family.
+    static constexpr Array generic_family_names {
+        "serif"sv, "sans-serif"sv, "monospace"sv, "cursive"sv, "fantasy"sv, "system-ui"sv, "emoji"sv, "math"sv,
+        "fangsong"sv, "ui-serif"sv, "ui-sans-serif"sv, "ui-monospace"sv, "ui-rounded"sv,
+    };
+    if (Platform::FontPlugin::the().is_layout_test_mode())
+        return family;
+    for (auto generic_family_name : generic_family_names) {
+        if (family.equals_ignoring_ascii_case(generic_family_name))
+            return family;
+    }
+    if (system_has_font_family(family))
+        return family;
+    auto substitute = Gfx::FontDatabase::the().resolve_generic_family(family, 400, 0);
+    if (!substitute.has_value() || substitute->equals_ignoring_ascii_case(family) || !system_font_family_is_exposed(*substitute))
+        return family;
+    return substitute.release_value();
+}
+
 // Partial implementation of the font-matching algorithm: https://www.w3.org/TR/css-fonts-4/#font-matching-algorithm
 // FIXME: This should be replaced by the full CSS font selection algorithm.
 static RefPtr<Gfx::FontCascadeList const> font_matching_algorithm(FontFaceSnapshot const& snapshot, Utf16FlyString const& family_name, int weight, Percentage const& font_width, int slope, FontFaceSize size, Gfx::FontVariationSettings const& variations, WeightAxisFollowsFontWeight weight_axis_follows_font_weight, Gfx::ShapeFeatures const& shape_features, Gfx::FontSynthesisRequest const& synthesis_request)
@@ -240,7 +276,8 @@ static RefPtr<Gfx::FontCascadeList const> font_matching_algorithm(FontFaceSnapsh
         }
     }
     if (matching_family_fonts.is_empty() && system_font_family_is_exposed(font_family_name_for_platform(family_name))) {
-        Gfx::FontDatabase::the().for_each_typeface_with_family_name(font_family_name_for_platform(family_name), [&](Gfx::Typeface const& typeface) {
+        auto system_family_name = system_family_name_or_substitute(font_family_name_for_platform(family_name));
+        Gfx::FontDatabase::the().for_each_typeface_with_family_name(system_family_name, [&](Gfx::Typeface const& typeface) {
             matching_family_fonts.append({
                 .key = {
                     .family_name = Utf16FlyString::from_fly_string(typeface.family()),
@@ -558,8 +595,10 @@ NonnullRefPtr<Gfx::FontCascadeList const> resolve_font_cascade(FontFaceSnapshot 
         default_font = Platform::FontPlugin::the().default_font(face_size.points, variation, shape_features_for(key, nullptr));
         select_fonts_at(font_size);
     }
+    // NB: Without a family the system has, text is set in the initial family, serif, as other browsers set it in their
+    //     standard font, rather than in the interface's sans-serif font.
     if (font_list->is_empty()) {
-        if (auto fallback_font_list = with_font_size_adjust([&] { return find_font(Utf16FlyString::from_fly_string(Platform::FontPlugin::the().generic_font_name(Platform::GenericFont::UiSansSerif))); }))
+        if (auto fallback_font_list = with_font_size_adjust([&] { return find_font(Utf16FlyString::from_fly_string(Platform::FontPlugin::the().generic_font_name(Platform::FontPlugin::the().is_layout_test_mode() ? Platform::GenericFont::UiSansSerif : Platform::GenericFont::Serif))); }))
             font_list->extend(*fallback_font_list);
     }
     if (font_list->is_empty()) {

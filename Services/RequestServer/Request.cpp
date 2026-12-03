@@ -789,6 +789,19 @@ void Request::handle_fetch_complete(int result_code)
         return;
     }
 
+    // A server can end an HTTP/2 connection while the requests on it wait for their responses, as one that limits the
+    // streams of a connection does with GOAWAY when the first requests exceed a limit they could not know yet. Browsers
+    // send such a request again on a new connection, which is safe as long as it has no side effects and none of its
+    // response has reached the page.
+    if (should_retry_after_http2_connection_error(result_code)) {
+        ++m_http2_connection_error_retries;
+        dbgln_if(REQUESTSERVER_DEBUG, "Request: retrying {} after HTTP/2 error {} (attempt {})", m_url, result_code, m_http2_connection_error_retries);
+        MUST(free_curl_structs());
+        reset_for_retry();
+        transition_to_state(State::RetrieveCookie);
+        return;
+    }
+
     // Fetch requires unsupported content codings to be treated as identity:
     // https://fetch.spec.whatwg.org/#handle-content-codings
     //
@@ -939,6 +952,19 @@ bool Request::should_retry_without_alternative_service(int curl_result_code) con
     }
 
     return true;
+}
+
+bool Request::should_retry_after_http2_connection_error(int curl_result_code) const
+{
+    static constexpr u8 max_http2_connection_error_retries = 2;
+    if (curl_result_code != CURLE_HTTP2_STREAM && curl_result_code != CURLE_HTTP2)
+        return false;
+    if (m_http2_connection_error_retries >= max_http2_connection_error_retries)
+        return false;
+    if (!m_method.is_one_of("GET"sv, "HEAD"sv, "OPTIONS"sv))
+        return false;
+    // NB: Response headers that arrived before the reset have reached neither the client nor the cache yet.
+    return !m_sent_response_headers_to_client && m_bytes_transferred_to_client == 0;
 }
 
 bool Request::should_retry_after_fetching_aia_intermediate(int curl_result_code) const
