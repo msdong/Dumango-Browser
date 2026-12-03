@@ -5,6 +5,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.161 – 2026-12-03
+
 ### Automatic hyphenation and accent-color for sliders and progress bars
 - `hyphens: auto` hyphenates German and English text, as Firefox does: words of five letters or more may break at
   their syllables, with a hyphen at the end of the line, and at least two letters stay on each side (three at the end
