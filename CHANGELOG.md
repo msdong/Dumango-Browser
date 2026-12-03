@@ -5,6 +5,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Tests: camera permission
+- The unit test of the permission store still expected that "camera" is no permission, which has been wrong since
+  camera support came; it now checks that "camera" round-trips and that the camera default survives the snapshot.
+  Only the test changed, the browser behaves as before.
+
 ## 2026.48.160 – 2026-12-03
 
 ### Pages look and load as in other browsers
