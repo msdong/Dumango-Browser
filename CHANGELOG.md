@@ -5,6 +5,20 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.152 – 2026-12-03
+
+### Browser update: cancelled password prompt handled cleanly
+- Cancelling the password prompt of the installation no longer reports a failed update: a neutral dialog "Update
+  abgebrochen" says that nothing was installed and the current version stays unchanged, and offers "Erneut versuchen".
+  The package that was already checked against the signed release list is kept for that, so another try needs no new
+  download; before the try its SHA-256 is checked again, and a changed package is refused. "Später" or quitting the
+  browser deletes it.
+- When the system does not allow the installation or no polkit agent can ask for the password (pkexec exit code 127),
+  the dialog says so ("Update nicht erlaubt") instead of claiming the prompt was cancelled, and also offers another try.
+- When pkexec cannot be started at all, the browser now says so and points to the system's software manager. Before,
+  the install dialog stayed at "Wird installiert…" forever with its cancel button disabled, and the browser kept
+  thinking an update was running, so it no longer offered a restart after an update installed from outside.
+
 ## 2026.48.151 – 2026-12-03
 
 ### Web compatibility: fixes from a test run against popular sites, WPT and Test262

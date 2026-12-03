@@ -115,6 +115,7 @@
 
 #include <QAction>
 #include <QClipboard>
+#include <QCryptographicHash>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
@@ -1169,6 +1170,10 @@ Application::Application()
 
 Application::~Application()
 {
+#if defined(AK_OS_LINUX)
+    // A package left from a cancelled installation is not kept beyond this run.
+    discard_pending_update_package();
+#endif
     // NB: The application tears down its processes as it goes, which must happen after the QApplication is gone, and
     //     with nothing left here to call back into.
     ScopeGuard tear_down_hub = [this] {
@@ -2828,11 +2833,28 @@ void Application::watch_for_replaced_installation()
 
 #endif
 
+#if defined(AK_OS_LINUX)
+static QByteArray sha256_of_file(QString const& path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    if (!hash.addData(&file))
+        return {};
+    return hash.result();
+}
+#endif
+
 // Downloads the update in the Hub, which checks it against the signed release list, and installs the checked package
 // with the system's package manager, behind one password prompt.
 void Application::install_update(String const& version)
 {
     auto versions = QStringLiteral("%1  →  %2").arg(QStringLiteral(BROWSER_VERSION), qstring_from_ak_string(version));
+#if defined(AK_OS_LINUX)
+    discard_pending_update_package();
+    m_update_versions = versions;
+#endif
     UpdateDialog::show_installing(active_window_if_any(), versions, [] {
         if (auto* hub = HubConnection::the_if_connected())
             hub->async_cancel_update_download();
@@ -2860,28 +2882,85 @@ void Application::update_download_finished(Optional<ByteString> const& path, Opt
     }
 
 #if defined(AK_OS_LINUX)
-    UpdateDialog::set_install_step(QStringLiteral("Wird installiert… Bestätige mit deinem Passwort."));
     auto package = qstring_from_ak_string(MUST(String::from_byte_string(*path)));
+    install_update_package({ package, m_update_versions, sha256_of_file(package) });
+#else
+    (void)path;
+    failed(QStringLiteral("Auf diesem System installiert Dumango Browser Updates noch nicht selbst."));
+#endif
+}
+
+#if defined(AK_OS_LINUX)
+// Installs a package that the Hub checked against the signed release list, behind one password prompt. A cancelled
+// prompt keeps the package, so that another try needs no new download; it is checked again before that try.
+void Application::install_update_package(PendingUpdatePackage pending)
+{
+    m_pending_update_package.clear();
+    auto failed = [this](QString title, QString text) {
+        Vector<UpdateDialog::Button> buttons;
+        buttons.append({ QStringLiteral("Schließen"), true, {} });
+        UpdateDialog::show(active_window_if_any(), UpdateDialog::Kind::Failed, move(title), move(text), {}, move(buttons));
+    };
+
+    // NB: The package lies in the Hub's private directory of this user; it must still be the checked one.
+    if (pending.sha256.isEmpty() || sha256_of_file(pending.path) != pending.sha256) {
+        QFile::remove(pending.path);
+        failed(QStringLiteral("Update fehlgeschlagen"), QStringLiteral("Das geladene Paket hat sich verändert und wird nicht installiert. Es wurde nichts installiert. Suche erneut nach Updates, um es neu zu laden."));
+        return;
+    }
+
+    UpdateDialog::show_installing(active_window_if_any(), pending.versions, {});
+    UpdateDialog::set_install_step(QStringLiteral("Wird installiert… Bestätige mit deinem Passwort."));
+
     // NB: The package's integrity was checked against the SHA-256 of the signed release list, which the system's own
     //     key store does not know; rpm still checks the package's digests.
     auto* process = new QProcess;
     process->setProgram(QStringLiteral("/usr/bin/pkexec"));
     // NB: apt takes a package by its path, which is absolute here, and installs what it needs beside it.
-    if (package.endsWith(QStringLiteral(".deb")))
-        process->setArguments({ QStringLiteral("/usr/bin/apt-get"), QStringLiteral("install"), QStringLiteral("-y"), QStringLiteral("--no-install-recommends"), package });
+    if (pending.path.endsWith(QStringLiteral(".deb")))
+        process->setArguments({ QStringLiteral("/usr/bin/apt-get"), QStringLiteral("install"), QStringLiteral("-y"), QStringLiteral("--no-install-recommends"), pending.path });
     else
-        process->setArguments({ QStringLiteral("/usr/bin/rpm"), QStringLiteral("-U"), QStringLiteral("--nosignature"), package });
-    QObject::connect(process, &QProcess::finished, process, [this, process, package, failed](int exit_code, QProcess::ExitStatus status) {
+        process->setArguments({ QStringLiteral("/usr/bin/rpm"), QStringLiteral("-U"), QStringLiteral("--nosignature"), pending.path });
+
+    // Offers another try with the same, still checked package; "Später" throws it away.
+    auto offer_retry = [this, pending](QString title, QString text, UpdateDialog::Kind kind) {
+        m_pending_update_package = pending;
+        Vector<UpdateDialog::Button> buttons;
+        buttons.append({ QStringLiteral("Später"), false, [this] { discard_pending_update_package(); } });
+        buttons.append({ QStringLiteral("Erneut versuchen"), true, [this] {
+                            if (auto pending = m_pending_update_package; pending.has_value())
+                                install_update_package(pending.release_value());
+                        } });
+        UpdateDialog::show(active_window_if_any(), kind, move(title), move(text), {}, move(buttons));
+    };
+
+    // NB: A program that does not start reports no end, only this error.
+    QObject::connect(process, &QProcess::errorOccurred, process, [this, process, pending, failed](QProcess::ProcessError error) {
+        if (error != QProcess::FailedToStart)
+            return;
         process->deleteLater();
-        QFile::remove(package);
+        QFile::remove(pending.path);
         m_installing_update = false;
-        // pkexec ends with 126 when the user dismissed the password prompt, and 127 when not allowed.
+        warnln("The installer could not be started: {}", ak_byte_string_from_qstring(process->errorString()));
+        failed(QStringLiteral("Update nicht möglich"), QStringLiteral("Die Passwortabfrage für die Installation (pkexec) ließ sich nicht starten. Es wurde nichts installiert; die bisherige Version bleibt erhalten. Installiere das Update mit der Softwareverwaltung deines Systems."));
+    });
+    QObject::connect(process, &QProcess::finished, process, [this, process, pending, failed, offer_retry](int exit_code, QProcess::ExitStatus status) {
+        process->deleteLater();
+        m_installing_update = false;
+        if (status == QProcess::NormalExit && exit_code == 126) {
+            // pkexec ends with 126 when the user dismissed the password prompt.
+            offer_retry(QStringLiteral("Update abgebrochen"), QStringLiteral("Die Passwortabfrage wurde abgebrochen, daher wurde nichts installiert. Die bisherige Version bleibt unverändert. Du kannst es jederzeit erneut versuchen, ohne das Update neu zu laden."), UpdateDialog::Kind::Information);
+            return;
+        }
+        if (status == QProcess::NormalExit && exit_code == 127) {
+            // pkexec ends with 127 when the user is not allowed, or when no authentication agent could ask for the password.
+            offer_retry(QStringLiteral("Update nicht erlaubt"), QStringLiteral("Das System hat die Installation nicht erlaubt, oder es läuft kein Dienst, der nach dem Passwort fragt (polkit). Es wurde nichts installiert; die bisherige Version bleibt erhalten."), UpdateDialog::Kind::Failed);
+            return;
+        }
+        QFile::remove(pending.path);
         if (status != QProcess::NormalExit || exit_code != 0) {
             warnln("Installing the update failed with exit code {}: {}", exit_code, ak_byte_string_from_qstring(QString::fromLocal8Bit(process->readAllStandardError())));
-            if (exit_code == 126 || exit_code == 127)
-                failed(QStringLiteral("Die Installation wurde abgebrochen. Die bisherige Version bleibt installiert."));
-            else
-                failed(QStringLiteral("Die Softwareverwaltung konnte die neue Version nicht installieren. Die bisherige Version bleibt installiert."));
+            failed(QStringLiteral("Update fehlgeschlagen"), QStringLiteral("Die Softwareverwaltung konnte die neue Version nicht installieren. Die bisherige Version bleibt installiert."));
             return;
         }
         m_installation_replaced = true;
@@ -2893,11 +2972,15 @@ void Application::update_download_finished(Optional<ByteString> const& path, Opt
     });
     m_installing_update = true;
     process->start();
-#else
-    (void)path;
-    failed(QStringLiteral("Auf diesem System installiert Dumango Browser Updates noch nicht selbst."));
-#endif
 }
+
+void Application::discard_pending_update_package()
+{
+    if (auto pending = m_pending_update_package; pending.has_value())
+        QFile::remove(pending->path);
+    m_pending_update_package.clear();
+}
+#endif
 
 void Application::offer_restart_after_update()
 {
