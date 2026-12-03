@@ -38,8 +38,6 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   and radio buttons but not sliders and progress bars, and the bundled fontconfig 2.17 does not understand some rules of
   newer systems (Fedora 45 ships 2.18) and warns about them; the fonts it picks are not affected.
 
-## 2026.48.159 – 2026-12-03
-
 ### Autoplay asks by default
 - Autoplay has a new level "Fragen", now the default: when a page wants to play video or audio with sound by itself,
   the browser asks once per site in the style of the other permission prompts ("Automatisch abspielen?", with
@@ -69,6 +67,9 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   2.2 to 2.7 s on the main thread, and 3 s after the start 4 page processes were running instead of 27. All pinned
   tabs were loaded after about 10 s as before; memory at the end is unchanged.
 - Works the same on Linux and Windows; sandbox and site isolation are unchanged.
+
+## 2026.48.159 – 2026-12-03
+
 ### Cameras: plugging in and out, preferred camera, current Media Capture standard
 - A USB camera plugged in while a page is open is found at once: pages that already listed the cameras (Jitsi Meet and
   other call sites) get a `devicechange` event and see the new camera in `enumerateDevices()`, so it can be picked in
