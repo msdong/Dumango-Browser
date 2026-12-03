@@ -5,6 +5,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.157 – 2026-12-03
+
 ### Permission prompts in the style of the browser's dialogs, wider call card
 - The prompts for notifications, location, microphone and camera look like the browser's other dialogs: a symbol in a
   softly tinted circle with a color per permission (notifications violet, location green, microphone orange, camera
