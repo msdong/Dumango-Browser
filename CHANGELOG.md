@@ -5,6 +5,75 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Security: responses of other sites stay in the network process (opaque response blocking)
+- CORS and Cross-Origin-Resource-Policy were checked only in the page process, after RequestServer had handed it the
+  whole response. A compromised renderer could read protected responses of other sites that way, such as JSON with
+  account data or the HTML of a signed-in page. RequestServer now applies opaque response blocking (ORB, the Fetch
+  standard's successor of CORB, as in Chrome and Firefox) to every response from a site the page process does not host:
+  it reaches the process only if CORS lets that origin read it (`Access-Control-Allow-Origin` with the requesting
+  origin, which must be one the process hosts, or `*` without credentials), or if ORB allows it to be embedded. Scripts,
+  style sheets and SVG pass by their type, images, audio and video by their first bytes. HTML, JSON, XML, PDF, Office
+  files, archives, CSV, data behind a JSON security prefix, and responses with `Cross-Origin-Resource-Policy:
+  same-site` or `same-origin`, reach the process as an empty response, as in Chrome: the body never leaves the network
+  process, and of the header fields only `Content-Type`, `X-Content-Type-Options` and `Cross-Origin-Resource-Policy`
+  stay, so a page sees the same failed image, script or style sheet, and `fetch()` with `mode: "no-cors"` the same
+  opaque response, as before. As in Chrome, scripts are not parsed in the network process; a script served with a wrong
+  type keeps working. Later ranges of a video or audio file pass once its first range sniffed as media.
+- A response whose type does not settle it is decided on its first 1024 bytes, as the standard has it, or on its first
+  16 when these settle it already (an image or media signature, `nosniff`, a status that is not ok), so a server that
+  sends the rest of a body later does not hold up an image or a blocked script. A CORS preflight (OPTIONS) gets its
+  header fields at once, which the page process checks, but not its body.
+- Navigations to another site, which the navigating page process requests and the process of the target page adopts,
+  give the navigating process the header fields and the first 1445 bytes it sniffs, no more; the rest goes only to a
+  process that hosts the target site (or once the navigating process is bound to it).
+- Responses from the disk cache are protected in the same way: a cached response that may not reach the process is
+  read from the cache file instead of being handed over as a file.
+- Extension pages, which reach the hosts they have permission for without CORS, and the browser's own process are not
+  affected. Works the same on Linux, macOS and Windows; the new tests of the network process run on Linux and macOS.
+- Tested: 9 unit tests of the ORB rules and 2 tests of the network process with a bound client (JSON blocked, image
+  allowed, CORS for a hosted and a claimed foreign origin, CORP, navigation held until adopted), and the whole test-web
+  suite (20480 tests, every one passing), whose test pages are file: documents, so every HTTP response there goes
+  through ORB, including the Web Platform Tests for CORP, link style errors, prefetch and Cache Storage. 24 large sites
+  (Wikipedia, heise, tagesschau, Spiegel, GitHub, MDN, BBC, YouTube, Amazon, eBay, Reddit, NYT, OTTO, OpenStreetMap
+  and others) load with the same images and styles as with 2026.48.160; heise.de now and then misses its styles in
+  both versions, from HTTP/2 stream resets (see below).
+
+### Security: browser update through PackageKit no longer reads the package from the user's directory
+- Since 2026.48.155 pkexec installs only a copy that root owns and that is checked against the SHA-256 of the signed
+  release list, but on Ubuntu, Linux Mint and Debian the .deb went to PackageKit as a path in the user's directory.
+  PackageKit up to 1.4 reads such a path only after the password prompt, so other software running as the user could
+  swap the package in between and have it installed as root. The .deb is now installed by the same root-owned helper
+  behind pkexec as the RPM, which the .deb recommends. PackageKit serves only where pkexec is missing, and only if its
+  `InstallFiles` takes file descriptors (as PackageKit after 1.4 does): it then gets a sealed in-memory copy of the
+  package (memfd with `F_SEAL_WRITE`), whose SHA-256 is checked after sealing, so no one can change it any more. A
+  PackageKit that takes only paths is not used; the message names `sudo apt install pkexec` instead.
+- Checked in Ubuntu 26.04 with PackageKit 1.3.4 and polkit: its `InstallFiles` takes paths only and rejects a sealed
+  memory file by path, so the browser now uses pkexec there. Windows does not install updates itself yet.
+
+### Service workers: replies through the Clients API arrive, navigations request the page once
+- `client.postMessage()` from a service worker could reach a document nobody sees: the worker kept running for the
+  page that started it, also after that page went into the back/forward cache, so its replies went there and the page
+  in front waited forever (test-webdriver-service-worker timed out). The next live page of the site now takes the
+  worker over, and the old one finishes its work within its grace period.
+- A worker that answers a navigation from its cache and refreshes the cache from the network at the same time (cache
+  first, as many sites do) made the browser request the page twice when the cached answer was marked `no-store`: once
+  through the worker's refresh and once by the browser for a fresh copy. The browser now takes the response of the
+  worker's own fetch of the page, and the server sees one request; without a network the worker's cached answer serves
+  as before.
+- `fetch()` of a service worker sets the request's service-workers mode to "none", as the Fetch standard has it.
+
+### Fixes
+- heise.de still came up without styling now and then (with 2026.48.160 as well): after an HTTP/2 GOAWAY, the
+  requests sent again all waited for one new connection and could exceed the server's limit of streams once more, so
+  the style sheets failed after two tries. A request sent again no longer waits to share a connection, and the last of
+  now three tries goes over HTTP/1.1. A stream the server resets in the middle of its body still fails, as in other
+  browsers, since part of the response has reached the page already; under many reloads in a row heise.de did that
+  now and then.
+- `StringUtils::count()` with a needle longer than the text computed a negative length that wrapped around and read past
+  the end of the string; it crashed the sandbox diagnostics test, which counted lines in an empty log. It now returns 0.
+- The sandbox diagnostics tests expected log lines that release builds never write, since `LADYBIRD_SANDBOX_DEBUG` only
+  works in developer builds; in release builds they now check that nothing is logged.
+
 ## 2026.48.161 – 2026-12-03
 
 ### Automatic hyphenation and accent-color for sliders and progress bars
