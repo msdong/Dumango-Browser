@@ -110,7 +110,7 @@ The features are grouped by area, each area with its own subtle color.
 > - **Banking sites recognized** (145 banks, payment services, crypto exchanges and ELSTER, plus patterns for regional savings and cooperative banks): typing the address of a bank or PayPal in a normal window asks in a dialog whether to open it in the banking window ("Im Banking-Fenster öffnen", "Hier fortfahren", "Nicht mehr fragen für diese Seite"); the address field of such sites is a quiet red. Recognized only from the shipped list and your own banks, without any network lookup; search engine pages never count as a bank, even when you search for one.
 > - **Favorites like Brave**: up to 12 tiles in two rows of six, reorder by dragging, edit with the pencil, names without "www."; a switch between "Favoriten" and "Häufig besucht" (from the local history).
 > - **Browser update in the settings**: a section of its own with the installed version, "Jetzt nach Updates suchen", when the browser last looked, and how often it looks by itself (hourly, every 4 hours, daily, every 2 days, weekly or off). A new version opens the update dialog. When Codeberg is slow, the check tries three of Codeberg's addresses of the signed list one after another.
-> - **One-click update** (Fedora/RPM, from 2026.48.131): "Nach Updates suchen" offers "Jetzt installieren", downloads the RPM from this repository's [releases](https://codeberg.org/msdong/Dumango_Browser/releases), checks its size and SHA-256 against the signed list and installs it after one password prompt; "Neu starten" then restarts the browser with all windows and tabs. A package that does not match is deleted and nothing is installed. If the password prompt is cancelled, the current version stays unchanged, and "Erneut versuchen" installs the already checked package without a new download. Windows follows with the Windows build.
+> - **One-click update** (Fedora/RPM, from 2026.48.131): "Nach Updates suchen" offers "Jetzt installieren", downloads the RPM from this repository's [releases](https://codeberg.org/msdong/Dumango_Browser/releases), checks its size and SHA-256 against the signed list and installs it after one password prompt; "Neu starten" then restarts the browser with all windows and tabs. A package that does not match is deleted and nothing is installed. If the password prompt is cancelled, the current version stays unchanged, and "Erneut versuchen" installs the already checked package without a new download, as it does when another installation is running (such as the automatic updates of Ubuntu). On Ubuntu, Linux Mint and Debian the .deb package brings pkexec for the password prompt along. Windows follows with the Windows build.
 
 > [!NOTE]
 > **More new features**
@@ -207,7 +207,7 @@ To try it without installing, `./Meta/dumango.py run` starts the freshly built b
 
 This builds the right package for your system, an RPM on Fedora or a Debian package on Debian and Ubuntu, and
 installs it; you are asked for your password. The package is called `dumango-browser-<version>`, for example
-`dumango-browser-2026.48.152-1.fc45.x86_64.rpm`, and replaces an older `ladybird` package by itself. Without
+`dumango-browser-2026.48.153-1.fc45.x86_64.rpm`, and replaces an older `ladybird` package by itself. Without
 `--install` it ends up in `Build/packages` and can be installed like this:
 
 ```bash

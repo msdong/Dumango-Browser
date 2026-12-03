@@ -2942,7 +2942,10 @@ void Application::install_update_package(PendingUpdatePackage pending)
         QFile::remove(pending.path);
         m_installing_update = false;
         warnln("The installer could not be started: {}", ak_byte_string_from_qstring(process->errorString()));
-        failed(QStringLiteral("Update nicht möglich"), QStringLiteral("Die Passwortabfrage für die Installation (pkexec) ließ sich nicht starten. Es wurde nichts installiert; die bisherige Version bleibt erhalten. Installiere das Update mit der Softwareverwaltung deines Systems."));
+        auto hint = pending.path.endsWith(QStringLiteral(".deb"))
+            ? QStringLiteral("Installiere das Paket „pkexec“ (sudo apt install pkexec) und versuche es erneut, oder installiere das Update mit der Softwareverwaltung deines Systems.")
+            : QStringLiteral("Installiere das Paket „polkit“ und versuche es erneut, oder installiere das Update mit der Softwareverwaltung deines Systems.");
+        failed(QStringLiteral("Update nicht möglich"), QStringLiteral("Die Passwortabfrage für die Installation (pkexec) ließ sich nicht starten. Es wurde nichts installiert; die bisherige Version bleibt erhalten. ") + hint);
     });
     QObject::connect(process, &QProcess::finished, process, [this, process, pending, failed, offer_retry](int exit_code, QProcess::ExitStatus status) {
         process->deleteLater();
@@ -2957,9 +2960,19 @@ void Application::install_update_package(PendingUpdatePackage pending)
             offer_retry(QStringLiteral("Update nicht erlaubt"), QStringLiteral("Das System hat die Installation nicht erlaubt, oder es läuft kein Dienst, der nach dem Passwort fragt (polkit). Es wurde nichts installiert; die bisherige Version bleibt erhalten."), UpdateDialog::Kind::Failed);
             return;
         }
+        auto error_output = QString::fromLocal8Bit(process->readAllStandardError());
+        // NB: apt and rpm wait for no one: While another installation runs, such as the automatic updates of the system,
+        //     they end at once. Another try a little later then succeeds with the same package.
+        auto system_is_busy = error_output.contains(QStringLiteral("Could not get lock")) || error_output.contains(QStringLiteral("dpkg frontend lock"))
+            || error_output.contains(QStringLiteral("/var/lib/dpkg/lock")) || error_output.contains(QStringLiteral("transaction lock"));
+        if (status == QProcess::NormalExit && exit_code != 0 && system_is_busy) {
+            warnln("Installing the update waits for another installation: {}", ak_byte_string_from_qstring(error_output));
+            offer_retry(QStringLiteral("Andere Installation läuft"), QStringLiteral("Gerade installiert das System schon andere Software, etwa automatische Updates. Es wurde nichts installiert; die bisherige Version bleibt erhalten. Versuche es in ein paar Minuten erneut, ohne das Update neu zu laden."), UpdateDialog::Kind::Information);
+            return;
+        }
         QFile::remove(pending.path);
         if (status != QProcess::NormalExit || exit_code != 0) {
-            warnln("Installing the update failed with exit code {}: {}", exit_code, ak_byte_string_from_qstring(QString::fromLocal8Bit(process->readAllStandardError())));
+            warnln("Installing the update failed with exit code {}: {}", exit_code, ak_byte_string_from_qstring(error_output));
             failed(QStringLiteral("Update fehlgeschlagen"), QStringLiteral("Die Softwareverwaltung konnte die neue Version nicht installieren. Die bisherige Version bleibt installiert."));
             return;
         }

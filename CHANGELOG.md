@@ -5,6 +5,18 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.153 – 2026-12-03
+
+### Browser update on Ubuntu, Linux Mint and Debian
+- The .deb package now recommends `pkexec`, which asks for the password when the browser installs an update itself.
+  Ubuntu no longer installs it by default, so the one-click update could not start there; apt installs recommended
+  packages by default.
+- When pkexec is missing all the same, the message names the package to install (`sudo apt install pkexec` on .deb
+  systems, polkit on Fedora) instead of only pointing to the software manager.
+- While the system is installing other software, such as the automatic updates of Ubuntu, apt ends at once ("Could not
+  get lock"). The browser now says that another installation is running, keeps the checked package and offers
+  "Erneut versuchen" a few minutes later without a new download, instead of reporting a failed update.
+
 ## 2026.48.152 – 2026-12-03
 
 ### Browser update: cancelled password prompt handled cleanly
