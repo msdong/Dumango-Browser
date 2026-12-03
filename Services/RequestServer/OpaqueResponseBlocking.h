@@ -56,6 +56,11 @@ enum class SniffResult {
 static constexpr size_t sniff_length = 1024;
 SniffResult decide_from_body(ResponseInfo const&, ReadonlyBytes first_bytes);
 
+// The same decision from fewer bytes, if they settle it already: every image and media signature fits in the first
+// early_sniff_length bytes, so only the sniffing for data (JSON, HTML, XML) needs more. Returns nothing otherwise.
+static constexpr size_t early_sniff_length = 16;
+Optional<SniffResult> decide_from_first_bytes(ResponseInfo const&, ReadonlyBytes first_bytes);
+
 // Exposed for tests.
 Optional<ByteString> mime_type_essence(ReadonlySpan<HTTP::Header>);
 bool is_image(ReadonlyBytes);

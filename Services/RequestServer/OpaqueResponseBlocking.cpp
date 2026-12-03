@@ -345,6 +345,20 @@ static bool looks_like_xml(ReadonlyBytes bytes)
     return starts_with(skip_whitespace(bytes), "<?xml"sv);
 }
 
+Optional<SniffResult> decide_from_first_bytes(ResponseInfo const& response, ReadonlyBytes bytes)
+{
+    if (bytes.size() < early_sniff_length)
+        return {};
+    if (is_audio_or_video(bytes) || is_image(bytes))
+        return decide_from_body(response, bytes);
+    // Steps 10 to 13 need no more of the body.
+    auto essence = mime_type_essence(response.headers);
+    if (has_nosniff(response.headers) || response.status < 200 || response.status > 299 || !essence.has_value()
+        || essence->starts_with("audio/"sv) || essence->starts_with("image/"sv) || essence->starts_with("video/"sv))
+        return decide_from_body(response, bytes);
+    return {};
+}
+
 SniffResult decide_from_body(ResponseInfo const& response, ReadonlyBytes bytes)
 {
     auto essence = mime_type_essence(response.headers);

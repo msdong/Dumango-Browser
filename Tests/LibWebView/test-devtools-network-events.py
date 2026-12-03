@@ -267,7 +267,8 @@ def check_misdirected_preflight(client, cross_origin, server):
     server.release_misdirected_body.set()
     client.wait_for_resource_update(misdirected_id, "responseContentAvailable")
     completion = client.network_event_updates[misdirected_id][1]
-    assert completion["contentSize"] == len(BODY) * 2, completion
+    # NB: The network process keeps the body of a preflight of another site from the page's process.
+    assert completion["contentSize"] == 0, completion
     assert client.evaluate("window.preflightedText") == BODY.decode(), "The page lost the fetch's result"
     print("PASS: A preflight's request that got a 421 reports its completion after its fetch ends and a collection")
 

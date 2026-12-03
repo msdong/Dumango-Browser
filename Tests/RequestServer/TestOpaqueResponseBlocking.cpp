@@ -121,3 +121,20 @@ TEST_CASE(cross_origin_resource_policy)
     EXPECT(!is_blocked_by_cross_origin_resource_policy(Vector<HTTP::Header> { { "Cross-Origin-Resource-Policy"sv, "cross-origin"sv } }));
     EXPECT(!is_blocked_by_cross_origin_resource_policy(Vector<HTTP::Header> {}));
 }
+
+TEST_CASE(first_bytes_decide_when_nothing_later_could_change_the_decision)
+{
+    auto early = [](u32 status, Vector<HTTP::Header> const& headers, StringView bytes) {
+        return decide_from_first_bytes({ .status = status, .headers = headers }, bytes.bytes());
+    };
+    // Too few bytes for any signature.
+    EXPECT(!early(200, { content_type("application/octet-stream"sv) }, "abcdefghij"sv).has_value());
+    // nosniff, a status that is not ok, or an image type without image bytes settle it.
+    EXPECT(early(200, { content_type("application/octet-stream"sv), { "X-Content-Type-Options"sv, "nosniff"sv } }, "abcdefghijklmnop"sv) == SniffResult::Block);
+    EXPECT(early(404, { content_type("text/html"sv) }, "<!DOCTYPE html><html>"sv) == SniffResult::Block);
+    EXPECT(early(200, { content_type("image/png"sv) }, "not an image at all"sv) == SniffResult::Block);
+    EXPECT(early(200, { content_type("text/html"sv) }, "GIF89a\x01\x00\x01\x00\x00\x00\x00\x00\x00\x00"sv) == SniffResult::Allow);
+    // Data needs more bytes to be told from a script.
+    EXPECT(!early(200, { content_type("text/html"sv) }, "<!DOCTYPE html><html>"sv).has_value());
+    EXPECT(!early(200, { content_type("application/json"sv) }, "{\"token\": \"abcdef\"}"sv).has_value());
+}

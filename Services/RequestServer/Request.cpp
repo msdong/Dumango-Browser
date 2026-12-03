@@ -2241,8 +2241,9 @@ size_t Request::on_data_received(void* buffer, size_t size, size_t nmemb, void* 
     auto total_size = size * nmemb;
     ReadonlyBytes bytes { static_cast<u8 const*>(buffer), total_size };
 
-    // NB: A blocked response needs no more of its body; the transfer ends here.
-    if (request.response_body_is_blocked())
+    // NB: A blocked response needs no more of its body; the transfer ends here. A preflight's runs to its end, as its
+    //     connection may serve the request it was for.
+    if (request.response_body_is_blocked() && request.m_method != "OPTIONS"sv)
         return CURL_WRITEFUNC_ERROR;
 
     request.write_to_disk_cache(bytes);
@@ -2501,9 +2502,13 @@ void Request::send_headers_to_client()
     // so that a page that embedded it sees the same failed image, script or style sheet as without the block.
     if (response_body_is_blocked()) {
         auto headers = m_response_headers->headers();
-        headers.remove_all_matching([](auto const& header) {
-            return !header.name.is_one_of_ignoring_ascii_case("Content-Type"sv, "X-Content-Type-Options"sv, "Cross-Origin-Resource-Policy"sv);
-        });
+        if (m_method != "OPTIONS"sv) {
+            headers.remove_all_matching([](auto const& header) {
+                return !header.name.is_one_of_ignoring_ascii_case("Content-Type"sv, "X-Content-Type-Options"sv, "Cross-Origin-Resource-Policy"sv);
+            });
+        } else {
+            headers.remove_all_matching([](auto const& header) { return header.name.equals_ignoring_ascii_case("Content-Length"sv); });
+        }
         m_client->async_headers_became_available(m_request_id, m_url, move(headers), m_status_code, m_reason_phrase, cache_state, m_http_version);
         return;
     }
@@ -2580,6 +2585,12 @@ void Request::decide_opaque_response_from_headers()
     auto request_origin = m_client->request_origin_of(*m_request_headers);
     if (OpaqueResponseBlocking::is_readable_through_cors(headers, request_origin, m_include_credentials == HTTP::Cookie::IncludeCredentials::Yes)) {
         m_opaque_response_state = OpaqueResponseState::Allowed;
+        return;
+    }
+    // NB: A CORS preflight's response matters for its header fields, which the client checks; it gets them at once,
+    //     but no body, which no page may read.
+    if (m_method == "OPTIONS"sv) {
+        m_opaque_response_state = OpaqueResponseState::Blocked;
         return;
     }
     if (OpaqueResponseBlocking::is_blocked_by_cross_origin_resource_policy(headers)) {
@@ -2772,10 +2783,14 @@ ErrorOr<void> Request::write_queued_bytes_without_blocking()
     }
 
     if (m_opaque_response_state == OpaqueResponseState::WaitingForBody) {
-        if (m_response_buffer.used_buffer_size() < OpaqueResponseBlocking::sniff_length && !m_curl_result_code.has_value())
-            return {};
-        auto first_bytes = m_response_buffer.peek_some_contiguous();
-        decide_opaque_response_from_body(first_bytes.trim(OpaqueResponseBlocking::sniff_length));
+        auto first_bytes = m_response_buffer.peek_some_contiguous().trim(OpaqueResponseBlocking::sniff_length);
+        if (m_response_buffer.used_buffer_size() < OpaqueResponseBlocking::sniff_length && !m_curl_result_code.has_value()) {
+            // NB: A response that holds back the rest of its body is decided as soon as its first bytes settle it.
+            OpaqueResponseBlocking::ResponseInfo response { .status = m_status_code.value_or(0), .headers = m_response_headers->headers() };
+            if (!OpaqueResponseBlocking::decide_from_first_bytes(response, first_bytes).has_value())
+                return {};
+        }
+        decide_opaque_response_from_body(first_bytes);
     }
 
     if (response_body_is_blocked()) {

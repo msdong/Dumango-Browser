@@ -26,6 +26,7 @@ def main(request, response):
     release = request.server.stash.get_queue()
     request.server.stash.put(token, release)
     response.write_status_headers()
-    response.writer.write_content(b"abcdefghij")
+    # NB: Enough bytes for the network process to decide on the response before the rest of its body comes.
+    response.writer.write_content(b"abcdefghijklmnop")
     release.get(timeout=120)
-    response.writer.write_content(b"K" * 54)
+    response.writer.write_content(b"K" * 48)
