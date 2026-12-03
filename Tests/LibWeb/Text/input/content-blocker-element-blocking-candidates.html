@@ -24,7 +24,7 @@
         const show = (title, node) => {
             println(title);
             for (const candidate of JSON.parse(internals.elementBlockingCandidates(node)))
-                println(`  ${candidate.host}##${candidate.selector} background=${candidate.background} matches=${candidate.matches} ${candidate.width}x${candidate.height}`);
+                println(`  ${candidate.host}##${candidate.selector} kind=${candidate.kind} background=${candidate.background} matches=${candidate.matches} ${candidate.width}x${candidate.height}${candidate.source ? " source=" + candidate.source : ""}${candidate.unlockScroll ? " unlock=" + candidate.unlockScroll.join("|") : ""}`);
         };
 
         // A click into an ad frame offers the frame in the page and what is around it.
@@ -35,6 +35,29 @@
         show("unnamed:", document.querySelector("main b"));
         // The page itself is never offered for hiding.
         show("body:", document.body);
+
+        // A layer over the page, such as a cookie notice, comes first, with its numbered id cut to the part that stays,
+        // and with a rule that lets the page scroll again, which it stopped while the layer showed.
+        document.documentElement.style.overflow = "hidden";
+        document.body.style.position = "fixed";
+        const layer = document.createElement("div");
+        layer.id = "sp_message_container_1173394";
+        layer.style = "position: fixed; inset: 0;";
+        layer.innerHTML = `<img src="https://consent.invalid/banner.png" width="200" height="100">`;
+        document.body.append(layer);
+        show("layer:", layer.querySelector("img"));
+        layer.remove();
+        document.documentElement.style.overflow = "";
+        document.body.style.position = "";
+
+        // An area many times as tall as the window is most likely the page itself, and not offered.
+        const tall = document.createElement("div");
+        tall.className = "page-wrapper";
+        tall.style.height = "20000px";
+        tall.innerHTML = `<div class="teaser" style="height: 50px"></div>`;
+        document.body.append(tall);
+        show("tall:", tall.querySelector(".teaser"));
+        tall.remove();
 
         // The offered rules do what they say.
         const rules = [frame, document.querySelector(".skin")].map(element => {

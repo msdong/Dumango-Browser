@@ -201,7 +201,8 @@ static void add_inspect_element_action(Menu& menu, u64 view_id, ContextMenuReque
     }));
 }
 
-// Hides the element under the cursor, or one around it, with a cosmetic rule the user can edit in the settings.
+// Hides the element under the cursor, or one around it, with a cosmetic rule the user can edit in the settings. What the
+// user hid on the site can be shown again from here as well, as with the element pickers of other blockers.
 static void add_block_element_action(Menu& menu, RemoteView& view)
 {
     if (!Application::settings().content_blocker_enabled() || !view.url().scheme().is_one_of("http"sv, "https"sv))
@@ -209,6 +210,24 @@ static void add_block_element_action(Menu& menu, RemoteView& view)
     menu.add_separator();
     menu.add_action(Action::create("Element blockieren…"sv, ActionID::BlockElement, [view_id = view.view_id()]() {
         HubConnection::the().async_view_block_context_menu_element(view_id);
+    }));
+
+    auto host = MUST(String::from_utf8(view.url().serialized_host()));
+    auto rules = Application::settings().element_hiding_rules_for_host(host);
+    if (rules.is_empty())
+        return;
+    // NB: The rules that let a page scroll again go along with a hidden layer, but are no element of their own.
+    size_t elements = 0;
+    for (auto const& rule : rules) {
+        if (!WebView::Settings::is_scroll_unlock_rule(rule))
+            ++elements;
+    }
+    auto title = elements <= 1 ? "Ausgeblendetes Element wieder anzeigen"_string : MUST(String::formatted("{} ausgeblendete Elemente wieder anzeigen", elements));
+    menu.add_action(Action::create(title, ActionID::ShowHiddenElements, [view_id = view.view_id(), rules = move(rules)]() {
+        if (Application::settings().remove_custom_content_blocker_filters(rules).is_error())
+            return;
+        if (auto* view = RemoteView::find(view_id); view && view->on_element_hiding_rules_changed)
+            view->on_element_hiding_rules_changed(rules, false);
     }));
 }
 

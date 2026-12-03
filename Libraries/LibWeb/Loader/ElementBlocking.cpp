@@ -55,6 +55,22 @@ static String css_string_escaped(StringView text)
     return builder.to_string_without_validation();
 }
 
+// An id such as "sp_message_container_1173394" changes its number from one visit to the next, but keeps its start.
+static Optional<StringView> stable_id_prefix(StringView id)
+{
+    size_t digits = 0;
+    for (size_t index = 0; index < id.length(); ++index) {
+        digits = is_ascii_digit(id[index]) ? digits + 1 : 0;
+        if (digits < 4)
+            continue;
+        auto prefix = id.substring_view(0, index + 1 - digits);
+        if (prefix.length() < 5 || !(prefix.ends_with('_') || prefix.ends_with('-')) || !is_plain_css_identifier(prefix) || looks_generated(prefix))
+            return {};
+        return prefix;
+    }
+    return {};
+}
+
 static String simple_blocking_selector(DOM::Element const& element)
 {
     auto tag = MUST(element.lowercased_local_name().view().to_utf8());
@@ -63,6 +79,8 @@ static String simple_blocking_selector(DOM::Element const& element)
         auto id_string = MUST(id->view().to_utf8());
         if (is_plain_css_identifier(id_string) && !looks_generated(id_string))
             return MUST(String::formatted("{}#{}", tag, id_string));
+        if (auto prefix = stable_id_prefix(id_string); prefix.has_value())
+            return MUST(String::formatted("{}[id^=\"{}\"]", tag, *prefix));
     }
 
     Vector<String> classes;
@@ -151,32 +169,115 @@ static String blocking_selector(DOM::Element const& element)
     if (host.starts_with("www."sv))
         host = host.substring(4);
 
-    auto add_candidate = [&](DOM::Element& candidate_element, String const& selector, bool background) {
+    auto window = document.window();
+    auto computed_value = [&](DOM::Element& candidate_element, StringView property) -> String {
+        if (!window)
+            return {};
+        return window->get_computed_style(candidate_element, {})->get_property_value(Utf16FlyString::from_utf8(property)).to_utf8();
+    };
+    auto viewport = document.viewport_rect();
+    auto viewport_area = viewport.width().to_double() * viewport.height().to_double();
+
+    // NB: A source is named for frames and pictures, so that the user can tell what they hide.
+    auto source_host = [&](DOM::Element& candidate_element) -> Optional<String> {
+        auto tag = candidate_element.lowercased_local_name();
+        if (!tag.is_one_of("iframe"_utf16_fly_string, "img"_utf16_fly_string, "embed"_utf16_fly_string, "object"_utf16_fly_string, "video"_utf16_fly_string))
+            return {};
+        auto value = candidate_element.get_attribute(tag == "object"_utf16_fly_string ? "data"_utf16_fly_string : "src"_utf16_fly_string);
+        if (!value.has_value())
+            return {};
+        auto source = candidate_element.document().encoding_parse_url(value->utf16_view());
+        if (!source.has_value() || !source->scheme().is_one_of("http"sv, "https"sv) || !source->host().has_value())
+            return {};
+        return MUST(String::from_utf8(source->serialized_host()));
+    };
+
+    enum class Kind {
+        Element,
+        Background,
+        Overlay,
+    };
+    auto add_candidate = [&](DOM::Element& candidate_element, String const& selector, Kind kind) {
         auto matches = document.query_selector_all(Utf16String::from_utf8(selector));
         if (matches.is_error())
             return;
         auto rect = candidate_element.get_bounding_client_rect();
 
+        // NB: An area much taller than the window, or a rule that hides a great many elements, is most likely the page
+        //     itself or a large part of it, which the user does not mean to hide.
+        if (kind == Kind::Element && (rect.height().to_double() > 3 * viewport.height().to_double() || matches.value()->length() > 50))
+            return;
+
         JsonObject candidate;
         candidate.set("node"sv, candidate_element.unique_id().value());
         candidate.set("host"sv, MUST(String::from_byte_string(host)));
         // NB: A background ad, such as a "skin" around the page, goes with its image only, not with the element.
-        candidate.set("selector"sv, background ? MUST(String::formatted("{}:style(background-image: none !important)", selector)) : selector);
-        candidate.set("background"sv, background);
+        candidate.set("selector"sv, kind == Kind::Background ? MUST(String::formatted("{}:style(background-image: none !important)", selector)) : selector);
+        candidate.set("background"sv, kind == Kind::Background);
+        auto tag = candidate_element.lowercased_local_name();
+        StringView kind_name = "element"sv;
+        if (kind == Kind::Background)
+            kind_name = "background"sv;
+        else if (kind == Kind::Overlay)
+            kind_name = "overlay"sv;
+        else if (tag.is_one_of("iframe"_utf16_fly_string, "embed"_utf16_fly_string, "object"_utf16_fly_string))
+            kind_name = "frame"sv;
+        else if (tag == "img"_utf16_fly_string)
+            kind_name = "image"sv;
+        else if (tag == "video"_utf16_fly_string)
+            kind_name = "video"sv;
+        candidate.set("kind"sv, kind_name);
+        if (auto source = source_host(candidate_element); source.has_value())
+            candidate.set("source"sv, source.release_value());
         candidate.set("matches"sv, matches.value()->length());
         candidate.set("width"sv, rect.width().to_int());
         candidate.set("height"sv, rect.height().to_int());
+
+        // A page that shows a layer over itself, such as a cookie notice, mostly stops scrolling meanwhile. Once the
+        // layer is hidden, the page would stay stuck, so rules that let it scroll again go with the layer's.
+        if (kind == Kind::Overlay) {
+            JsonArray unlock;
+            for (auto* root : { static_cast<DOM::Element*>(document.document_element()), static_cast<DOM::Element*>(document.body()) }) {
+                if (!root)
+                    continue;
+                // NB: Pages stop scrolling with overflow, and some also fix the body in place.
+                Vector<StringView> declarations;
+                if (computed_value(*root, "overflow-y"sv).is_one_of("hidden"sv, "clip"sv))
+                    declarations.append("overflow: auto !important"sv);
+                if (computed_value(*root, "position"sv) == "fixed"sv)
+                    declarations.append("position: static !important"sv);
+                if (!declarations.is_empty())
+                    unlock.must_append(MUST(String::formatted("{}:style({})", MUST(root->lowercased_local_name().view().to_utf8()), MUST(String::join("; "sv, declarations)))));
+            }
+            if (!unlock.is_empty())
+                candidate.set("unlockScroll"sv, move(unlock));
+        }
         candidates.must_append(move(candidate));
     };
     auto has_background_image = [&](DOM::Element& candidate_element) {
-        auto window = document.window();
-        if (!window)
-            return false;
-        auto value = window->get_computed_style(candidate_element, {})->get_property_value("background-image"_utf16_fly_string);
-        return value.contains("url("sv);
+        return computed_value(candidate_element, "background-image"sv).contains("url("sv);
     };
 
     HashTable<String> seen;
+
+    // The outermost layer fixed over a large part of the window, such as a cookie notice or a newsletter box, comes
+    // first: hiding only a frame or a box inside it would leave an invisible layer over the page that takes its clicks.
+    GC::Ptr<DOM::Element> overlay;
+    for (auto ancestor = element; ancestor; ancestor = ancestor->parent_element()) {
+        if (ancestor->lowercased_local_name().is_one_of("html"_utf16_fly_string, "body"_utf16_fly_string))
+            break;
+        if (computed_value(*ancestor, "position"sv) != "fixed"sv)
+            continue;
+        auto rect = ancestor->get_bounding_client_rect();
+        if (viewport_area > 0 && rect.width().to_double() * rect.height().to_double() >= 0.4 * viewport_area)
+            overlay = ancestor;
+    }
+    if (overlay) {
+        auto selector = blocking_selector(*overlay);
+        if (!selector.is_empty() && seen.set(selector) == HashSetResult::InsertedNewEntry)
+            add_candidate(*overlay, selector, Kind::Overlay);
+    }
+
     for (; element && candidates.size() < 8; element = element->parent_element()) {
         bool is_root = element->lowercased_local_name().is_one_of("html"_utf16_fly_string, "body"_utf16_fly_string);
         auto selector = is_root ? MUST(element->lowercased_local_name().view().to_utf8()) : blocking_selector(*element);
@@ -184,9 +285,9 @@ static String blocking_selector(DOM::Element const& element)
             continue;
         // The page itself is never hidden, but an ad picture behind it can be taken away.
         if (has_background_image(*element))
-            add_candidate(*element, selector, true);
+            add_candidate(*element, selector, Kind::Background);
         if (!is_root)
-            add_candidate(*element, selector, false);
+            add_candidate(*element, selector, Kind::Element);
     }
     return candidates.serialized();
 }

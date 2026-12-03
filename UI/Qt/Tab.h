@@ -189,6 +189,9 @@ public:
     void close_popovers();
     // The site settings popover, opened for the page shown, for tests to read and work.
     SiteSettingsPopover& open_site_settings_popover_for_testing();
+    // What the bar after "Element blockieren" says, if it shows, and a press of one of its buttons.
+    Optional<QString> element_hiding_bar_message_for_testing() const;
+    bool press_element_hiding_bar_button_for_testing(QString const& label);
     // Whether the address field warns that the connection is not secure.
     bool shows_not_secure_warning() const;
 
@@ -274,8 +277,11 @@ private:
     QTimer* m_hover_text_delay { nullptr };
     NotificationBar* m_reload_for_settings_bar { nullptr };
     NotificationBar* m_discarded_tab_bar { nullptr };
+    NotificationBar* m_element_hiding_bar { nullptr };
     void show_discarded_tab_bar(Optional<u64> freed_memory_bytes);
     void hide_discarded_tab_bar();
+    void show_element_hiding_bar(Vector<String> rules, bool hidden);
+    void hide_element_hiding_bar();
     NotificationBar* m_banking_site_bar { nullptr };
     NotificationBar* m_banking_window_hint_bar { nullptr };
     // The site the user closed the banking window hint on in this tab, which it is not shown again for.

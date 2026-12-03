@@ -5,6 +5,31 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Element blockieren: hidden elements can be shown again, cookie layers as a whole
+- Right after "Element blockieren…", a bar above the page says what was hidden and offers "Rückgängig" and
+  "Verwalten". Before, the only way back was to find the rule in the raw text of the own filters.
+- The site menu in the address bar has a row "Von dir ausgeblendet" with the number of hidden elements; its list shows
+  each one with "Anzeigen", and "Alle anzeigen" for all of them. The context menu offers "… ausgeblendete Elemente
+  wieder anzeigen" on sites with hidden elements. Settings → Inhaltsblockierung has a new list "Ausgeblendete Elemente",
+  sorted by website, with "Anzeigen" per element and "Alle anzeigen" per site. Every way back takes out only the
+  rules of those elements; the own filters stay as the user wrote them otherwise. Showing an element again can be taken
+  back from the bar as well.
+- Cookie notices and similar layers over the page (welt.de, spiegel.de, other sites with Sourcepoint): the dialog
+  offered the frame inside the layer first, which left an invisible layer over the page that took every click, and the
+  page could not scroll, because such pages stop scrolling while the layer shows. The outermost layer fixed over the
+  page now comes first ("Ebene über der Seite, z. B. Cookie-Hinweis"), and with "Bildlauf der Seite wieder erlauben"
+  (on by default) a rule for the site lets the page scroll again. That rule goes when its layer is shown again.
+- Ids with a changing number, such as `sp_message_container_1173394`, become a rule on the part that stays
+  (`div[id^="sp_message_container_"]`), so the rule still holds on the next visit.
+- Areas many times as tall as the window and rules that would hide more than 50 elements are no longer offered, as
+  they would hide most of the page.
+- The dialog names what each choice is (layer, embedded content from a host, picture from a host, background picture,
+  the clicked element, the area around it) instead of only a CSS selector, and points to where hidden elements can be
+  shown again. With nothing to offer, it says to right-click the ad or the element itself.
+- The close button of the bars above pages is labelled "Schließen" instead of "Dismiss".
+- Tested on welt.de and spiegel.de in a separate test profile: hidden elements stay hidden after a reload, after a
+  browser restart and when the page inserts them later with JavaScript.
+
 ## 2026.48.155 – 2026-12-03
 
 ### Security: local files on Windows, renderer sandbox, update installation

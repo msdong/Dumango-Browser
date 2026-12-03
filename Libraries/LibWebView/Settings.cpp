@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/AnyOf.h>
 #include <AK/ByteString.h>
 #include <AK/CharacterTypes.h>
 #include <AK/JsonArray.h>
@@ -2294,30 +2295,114 @@ Vector<String> Settings::content_blocker_hosts_allowed_on_site(StringView site) 
     return hosts;
 }
 
+static bool is_valid_custom_content_blocker_filter(StringView rule)
+{
+    return !rule.is_empty() && !rule.contains('\n') && !rule.contains('\r') && !rule.starts_with('!');
+}
+
 ErrorOr<void> Settings::add_custom_content_blocker_filter(StringView rule)
 {
-    rule = rule.trim_whitespace();
-    if (rule.is_empty() || rule.contains('\n') || rule.contains('\r') || rule.starts_with('!'))
-        return Error::from_string_literal("Invalid filter");
+    auto trimmed = TRY(String::from_utf8(rule.trim_whitespace()));
+    return add_custom_content_blocker_filters({ &trimmed, 1 });
+}
+
+ErrorOr<void> Settings::add_custom_content_blocker_filters(ReadonlySpan<String> rules)
+{
+    Vector<StringView> new_rules;
+    for (auto const& rule : rules) {
+        auto trimmed = rule.bytes_as_string_view().trim_whitespace();
+        if (!is_valid_custom_content_blocker_filter(trimmed))
+            return Error::from_string_literal("Invalid filter");
+        if (!new_rules.contains_slow(trimmed))
+            new_rules.append(trimmed);
+    }
 
     // NB: Every other line stays as the user wrote it, blank lines included.
     Vector<StringView> lines;
-    bool exists = false;
     m_custom_content_blocker_filters.bytes_as_string_view().for_each_split_view('\n', SplitBehavior::KeepEmpty, [&](StringView line) {
-        if (line.trim_whitespace() == rule)
-            exists = true;
+        new_rules.remove_all_matching([&](StringView rule) { return line.trim_whitespace() == rule; });
         lines.append(line);
     });
-    if (exists)
+    if (new_rules.is_empty())
         return {};
 
-    // NB: The rule goes before a final empty line, which a filter list ending in a newline has.
-    if (!lines.is_empty() && lines.last().is_empty())
-        lines.insert(lines.size() - 1, rule);
-    else
-        lines.append(rule);
+    // NB: The rules go before a final empty line, which a filter list ending in a newline has.
+    auto insert_at = !lines.is_empty() && lines.last().is_empty() ? lines.size() - 1 : lines.size();
+    for (auto rule : new_rules)
+        lines.insert(insert_at++, rule);
     set_custom_content_blocker_filters(TRY(String::join('\n', lines)));
     return {};
+}
+
+ErrorOr<void> Settings::remove_custom_content_blocker_filters(ReadonlySpan<String> rules)
+{
+    Vector<StringView> lines;
+    bool removed = false;
+    m_custom_content_blocker_filters.bytes_as_string_view().for_each_split_view('\n', SplitBehavior::KeepEmpty, [&](StringView line) {
+        auto trimmed = line.trim_whitespace();
+        if (!trimmed.is_empty() && any_of(rules, [&](auto const& rule) { return rule.bytes_as_string_view().trim_whitespace() == trimmed; })) {
+            removed = true;
+            return;
+        }
+        lines.append(line);
+    });
+    if (!removed)
+        return {};
+    set_custom_content_blocker_filters(TRY(String::join('\n', lines)));
+    return {};
+}
+
+// A rule "a.example,b.example##selector" hides on the pages of those sites and their subdomains. Rules for every site,
+// exceptions, scriptlets and HTML filters are not what "Element blockieren" writes, so they are left out.
+static bool element_hiding_rule_applies_to_host(StringView line, StringView host)
+{
+    if (line.starts_with('!') || line.starts_with('['))
+        return false;
+    auto separator = line.find("##"sv);
+    if (!separator.has_value() || *separator == 0)
+        return false;
+    auto domains = line.substring_view(0, *separator);
+    auto selector = line.substring_view(*separator + 2);
+    if (selector.is_empty() || selector.starts_with('+') || selector.starts_with('^'))
+        return false;
+    // NB: "#@#", "#?#" and "#$#" have other characters before the second "#", so they are not found as "##".
+    if (domains.contains('#') || domains.contains('/') || domains.contains(' '))
+        return false;
+
+    bool applies = false;
+    domains.for_each_split_view(',', SplitBehavior::Nothing, [&](StringView domain) {
+        if (domain.starts_with('~'))
+            return;
+        if (host.equals_ignoring_ascii_case(domain)
+            || (host.length() > domain.length() && host[host.length() - domain.length() - 1] == '.' && host.ends_with(domain, CaseSensitivity::CaseInsensitive)))
+            applies = true;
+    });
+    return applies;
+}
+
+bool Settings::is_scroll_unlock_rule(StringView rule)
+{
+    auto separator = rule.find("##"sv);
+    if (!separator.has_value())
+        return false;
+    auto selector = rule.substring_view(*separator + 2);
+    return selector.starts_with("html:style("sv) || selector.starts_with("body:style("sv);
+}
+
+Vector<String> Settings::element_hiding_rules_for_host(StringView host) const
+{
+    Vector<String> rules;
+    if (host.is_empty())
+        return rules;
+    m_custom_content_blocker_filters.bytes_as_string_view().for_each_split_view('\n', SplitBehavior::Nothing, [&](StringView line) {
+        auto trimmed = line.trim_whitespace();
+        if (!element_hiding_rule_applies_to_host(trimmed, host))
+            return;
+        auto rule = MUST(String::from_utf8(trimmed));
+        if (!rules.contains_slow(rule))
+            rules.append(move(rule));
+    });
+    return rules;
 }
 
 ErrorOr<void> Settings::set_content_blocker_host_allowed_on_site(StringView host, StringView site, bool allowed)

@@ -6,6 +6,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/AllOf.h>
 #include <AK/kmalloc.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/Promise.h>
@@ -439,6 +440,11 @@ void Tab::initialize(Optional<u64> hub_view_id)
             m_content_blocking_update_timer->start();
     };
     m_location_edit->set_blocked_request_count(view().content_blocking_snapshot().blocked_request_count);
+    view().on_element_hiding_rules_changed = [this](Vector<String> const& rules, bool hidden) {
+        show_element_hiding_bar(rules, hidden);
+        if (m_site_settings_popover && m_site_settings_popover->isVisible() && m_site_settings_popover_origin.has_value())
+            m_site_settings_popover->set_content_blocking(view().content_blocking_snapshot());
+    };
 
     // The star bookmarks the page, then shows the bookmark to name it or file it, rather than toggling it.
     auto* bookmark_action = create_application_action(*m_location_edit, view().toggle_bookmark_action());
@@ -1866,6 +1872,69 @@ void Tab::hide_discarded_tab_bar()
     m_discarded_tab_bar = nullptr;
 }
 
+// What "Element blockieren" hid, or what the user showed again, can be taken back at once from a bar above the page, as
+// other blockers offer it. The bar goes by itself after a while; the site settings keep the way back after that.
+static constexpr int ELEMENT_HIDING_BAR_TIMEOUT_MS = 20'000;
+
+void Tab::show_element_hiding_bar(Vector<String> rules, bool hidden)
+{
+    hide_element_hiding_bar();
+    if (rules.is_empty())
+        return;
+
+    auto site = MUST(String::from_utf8(view().url().serialized_host()));
+    if (site.starts_with_bytes("www."sv))
+        site = MUST(site.substring_from_byte_offset(4));
+    // NB: The rules that let a page scroll again go along with a hidden layer, but are no element of their own.
+    size_t elements = 0;
+    for (auto const& rule : rules) {
+        if (!WebView::Settings::is_scroll_unlock_rule(rule))
+            ++elements;
+    }
+    elements = max<size_t>(elements, 1);
+    QString message;
+    if (hidden)
+        message = elements == 1 ? qformatted("Element auf {} ausgeblendet.", site) : qformatted("{} Elemente auf {} ausgeblendet.", elements, site);
+    else
+        message = elements == 1 ? qformatted("Ausgeblendetes Element auf {} wird wieder angezeigt.", site) : qformatted("{} ausgeblendete Elemente auf {} werden wieder angezeigt.", elements, site);
+
+    Vector<NotificationBar::Button> buttons;
+    buttons.append({ QStringLiteral("Rückgängig"), [this, rules, hidden] {
+                        hide_element_hiding_bar();
+                        auto result = hidden
+                            ? Application::settings().remove_custom_content_blocker_filters(rules)
+                            : Application::settings().add_custom_content_blocker_filters(rules);
+                        if (result.is_error())
+                            return;
+                        if (m_site_settings_popover && m_site_settings_popover->isVisible() && m_site_settings_popover_origin.has_value())
+                            m_site_settings_popover->set_content_blocking(view().content_blocking_snapshot());
+                    } });
+    if (hidden) {
+        buttons.append({ QStringLiteral("Verwalten"), [this] {
+                            hide_element_hiding_bar();
+                            m_window->new_tab_from_url(URL::Parser::basic_parse("about:settings#blocking"sv).release_value(), Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
+                        } });
+    }
+    m_element_hiding_bar = new NotificationBar(*this, message, AK::move(buttons), [this] {
+        hide_element_hiding_bar();
+    });
+    auto* tab_layout = static_cast<QBoxLayout*>(layout());
+    tab_layout->insertWidget(tab_layout->indexOf(m_view), m_element_hiding_bar);
+    QTimer::singleShot(ELEMENT_HIDING_BAR_TIMEOUT_MS, m_element_hiding_bar, [this] {
+        hide_element_hiding_bar();
+    });
+}
+
+void Tab::hide_element_hiding_bar()
+{
+    if (!m_element_hiding_bar)
+        return;
+    layout()->removeWidget(m_element_hiding_bar);
+    m_element_hiding_bar->hide();
+    m_element_hiding_bar->deleteLater();
+    m_element_hiding_bar = nullptr;
+}
+
 void Tab::hide_reload_for_settings_bar()
 {
     if (!m_reload_for_settings_bar)
@@ -2459,6 +2528,18 @@ void Tab::show_site_settings_popover()
                 return;
             view().reload();
         };
+        m_site_settings_popover->on_show_hidden_elements = [this](Vector<String> const& shown_rules) {
+            // NB: A rule that lets the page scroll again goes once no hidden layer is left for it.
+            auto rules = shown_rules;
+            auto remaining = Application::settings().element_hiding_rules_for_host(view().url().serialized_host());
+            remaining.remove_all_matching([&](auto const& rule) { return rules.contains_slow(rule); });
+            if (all_of(remaining, [](auto const& rule) { return WebView::Settings::is_scroll_unlock_rule(rule); }))
+                rules.extend(AK::move(remaining));
+            if (Application::settings().remove_custom_content_blocker_filters(rules).is_error())
+                return;
+            show_element_hiding_bar(rules, false);
+            m_site_settings_popover->set_content_blocking(view().content_blocking_snapshot());
+        };
         m_site_settings_popover->on_open_filter_lists = [this] {
             m_window->new_tab_from_url(URL::Parser::basic_parse("about:settings#blocking"sv).release_value(), Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
         };
@@ -2509,6 +2590,26 @@ SiteSettingsPopover& Tab::open_site_settings_popover_for_testing()
 {
     show_site_settings_popover();
     return *m_site_settings_popover;
+}
+
+Optional<QString> Tab::element_hiding_bar_message_for_testing() const
+{
+    if (!m_element_hiding_bar)
+        return {};
+    return m_element_hiding_bar->accessibleName();
+}
+
+bool Tab::press_element_hiding_bar_button_for_testing(QString const& label)
+{
+    if (!m_element_hiding_bar)
+        return false;
+    for (auto* button : m_element_hiding_bar->findChildren<QPushButton*>()) {
+        if (button->text() == label) {
+            button->click();
+            return true;
+        }
+    }
+    return false;
 }
 
 bool Tab::shows_not_secure_warning() const

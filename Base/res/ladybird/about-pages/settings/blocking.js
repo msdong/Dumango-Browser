@@ -19,6 +19,8 @@ const customFilters = document.querySelector("#custom-content-blocker-filters");
 const saveCustomFilters = document.querySelector("#save-custom-content-blocker-filters");
 const customFiltersStatus = document.querySelector("#custom-content-blocker-filters-status");
 const enableContentBlocking = document.querySelector("#enable-content-blocking");
+const hiddenElements = document.querySelector("#hidden-elements");
+const hiddenElementsEmpty = document.querySelector("#hidden-elements-empty");
 
 const maximumCustomFilterSize = 4 * 1024 * 1024;
 
@@ -146,6 +148,89 @@ function createDisabledSiteRow(site) {
     return row;
 }
 
+// The rules "Element blockieren" writes, such as "example.com##div.ad", by the sites they are for. Rules for every site,
+// exceptions, scriptlets and HTML filters are left to the own filters below.
+const isScrollUnlockRule = rule => /##(html|body):style\(/.test(rule);
+
+function elementHidingRulesBySite(filters) {
+    const sites = new Map();
+    for (const line of filters.split("\n")) {
+        const rule = line.trim();
+        if (rule.startsWith("!") || rule.startsWith("[")) continue;
+        const separator = rule.indexOf("##");
+        if (separator <= 0) continue;
+        const domains = rule.slice(0, separator);
+        const selector = rule.slice(separator + 2);
+        if (!selector || selector.startsWith("+") || selector.startsWith("^") || /[#/ ]/.test(domains)) continue;
+        const site = domains.split(",").find(domain => domain && !domain.startsWith("~"));
+        if (!site) continue;
+        if (!sites.has(site)) sites.set(site, []);
+        if (!sites.get(site).includes(rule)) sites.get(site).push(rule);
+    }
+    return sites;
+}
+
+function createHiddenElementRuleRow(rule, siteRules) {
+    const row = document.createElement("div");
+    row.className = "hidden-element-rule";
+    const selector = rule.slice(rule.indexOf("##") + 2);
+    const unlocksScroll = isScrollUnlockRule(rule);
+
+    const text = document.createElement(unlocksScroll ? "span" : "code");
+    text.className = unlocksScroll ? "item-name description" : "";
+    text.textContent = unlocksScroll ? "Bildlauf wieder erlaubt" : selector;
+    text.title = rule;
+
+    const show = document.createElement("button");
+    show.className = "link-button";
+    show.textContent = unlocksScroll ? "Entfernen" : "Anzeigen";
+    show.setAttribute("aria-label", unlocksScroll ? "Regel für den Bildlauf entfernen" : `Element ${selector} wieder anzeigen`);
+    show.addEventListener("click", () => {
+        // A rule that lets the page scroll again goes once no hidden layer is left for it.
+        const remaining = siteRules.filter(other => other !== rule);
+        const rules = remaining.every(isScrollUnlockRule) ? [rule, ...remaining] : [rule];
+        ladybird.sendMessage("removeCustomContentBlockerFilters", rules);
+    });
+
+    row.append(text, show);
+    return row;
+}
+
+function renderHiddenElements(filters) {
+    const sites = [...elementHidingRulesBySite(filters)].sort(([a], [b]) => a.localeCompare(b));
+    const rows = [];
+    for (const [site, rules] of sites) {
+        const row = document.createElement("div");
+
+        const tile = document.createElement("span");
+        tile.className = "letter-tile";
+        tile.setAttribute("aria-hidden", "true");
+        tile.textContent = site.charAt(0).toUpperCase();
+        showSiteFavicon(tile, site);
+
+        const name = document.createElement("span");
+        name.className = "item-name";
+        name.textContent = site;
+        const elements = rules.filter(rule => !isScrollUnlockRule(rule)).length || 1;
+        const count = document.createElement("span");
+        count.className = "description";
+        count.textContent = elements === 1 ? "1 Element" : `${elements} Elemente`;
+        name.append(count);
+
+        const showAll = document.createElement("button");
+        showAll.className = "link-button";
+        showAll.textContent = "Alle anzeigen";
+        showAll.setAttribute("aria-label", `Alle ausgeblendeten Elemente auf ${site} wieder anzeigen`);
+        showAll.addEventListener("click", () => ladybird.sendMessage("removeCustomContentBlockerFilters", rules));
+
+        row.append(tile, name, showAll);
+        rows.push(row, ...rules.map(rule => createHiddenElementRuleRow(rule, rules)));
+    }
+    hiddenElements.replaceChildren(...rows);
+    hiddenElements.hidden = rows.length === 0;
+    hiddenElementsEmpty.hidden = rows.length !== 0;
+}
+
 function loadSettings(settings) {
     if (Object.hasOwn(settings, "contentBlockers")) {
         const contentBlockers = settings.contentBlockers;
@@ -156,6 +241,7 @@ function loadSettings(settings) {
         }
 
         savedCustomFilters = contentBlockers.customFilters;
+        renderHiddenElements(contentBlockers.customFilters);
 
         const sites = [...(contentBlockers.disabledSites ?? [])].sort();
         disabledSites.replaceChildren(...sites.map(createDisabledSiteRow));

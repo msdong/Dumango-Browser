@@ -305,6 +305,55 @@ Web::WebDriver::Response Application::run_browser_ui_test_command(String const& 
         return JsonValue { move(result) };
     }
 
+    // What "Element blockieren" hid on the current page's site. "hide" adds rules as the dialog does, "showAgain" takes the
+    // site's rules out as the context menu does, "showRule" presses the row of one rule in the site settings, and "undo"
+    // presses the button of the bar that follows each of them.
+    if (*command == "element-hiding"sv) {
+        auto* tab = window->current_tab();
+        if (!tab)
+            return command_error("No current tab"sv);
+        auto& view = tab->view();
+        auto host = MUST(String::from_utf8(view.url().serialized_host()));
+        if (auto hide = object.get_array("hide"sv); hide.has_value()) {
+            Vector<String> rules;
+            hide->for_each([&](JsonValue const& value) {
+                if (value.is_string())
+                    rules.append(value.as_string());
+            });
+            if (Application::settings().add_custom_content_blocker_filters(rules).is_error())
+                return command_error("The rules are not valid"sv);
+            if (view.on_element_hiding_rules_changed)
+                view.on_element_hiding_rules_changed(rules, true);
+        }
+        if (object.get_bool("showAgain"sv).value_or(false)) {
+            auto rules = Application::settings().element_hiding_rules_for_host(host);
+            MUST(Application::settings().remove_custom_content_blocker_filters(rules));
+            if (view.on_element_hiding_rules_changed)
+                view.on_element_hiding_rules_changed(rules, false);
+        }
+        auto& popover = tab->open_site_settings_popover_for_testing();
+        if (auto rule = object.get_string("showRule"sv); rule.has_value())
+            popover.show_hidden_element_for_testing(qstring_from_ak_string(*rule));
+        if (object.get_bool("undo"sv).value_or(false) && !tab->press_element_hiding_bar_button_for_testing(QStringLiteral("Rückgängig")))
+            return command_error("No bar to take back"sv);
+
+        JsonObject result;
+        JsonArray rules;
+        for (auto const& rule : Application::settings().element_hiding_rules_for_host(host))
+            rules.must_append(rule);
+        result.set("rules"sv, move(rules));
+        if (auto message = tab->element_hiding_bar_message_for_testing(); message.has_value())
+            result.set("bar"sv, ak_string_from_qstring(*message));
+        if (auto count = popover.hidden_elements_count_for_testing(); count.has_value())
+            result.set("popoverCount"sv, ak_string_from_qstring(*count));
+        JsonArray popover_rules;
+        for (auto const& rule : popover.hidden_element_rules_for_testing())
+            popover_rules.must_append(ak_string_from_qstring(rule));
+        result.set("popoverRules"sv, move(popover_rules));
+        popover.close();
+        return JsonValue { move(result) };
+    }
+
     if (*command == "activate-tab"sv) {
         auto index = object.get_integer<i32>("index"sv);
         if (!index.has_value() || *index < 0 || *index >= window->tab_count())

@@ -73,6 +73,10 @@ public:
         bool enabled { false };
     };
     Vector<PermissionRowState> permission_rows_for_testing() const;
+    // The count on the row of what the user hid on the site, if the row shows, and the rules listed with what was blocked.
+    Optional<QString> hidden_elements_count_for_testing() const;
+    Vector<QString> hidden_element_rules_for_testing() const;
+    void show_hidden_element_for_testing(QString const& rule);
 
     Function<void(bool)> on_content_blocking_toggle;
     // Changes one of the site's permissions, to the decision given, or back to asking when there is none.
@@ -85,6 +89,8 @@ public:
     Function<void()> on_open_filter_lists;
     // The user lets a blocked host through on the site, or blocks it there again.
     Function<void(String const& host, bool allowed)> on_blocked_host_allowance_change;
+    // Rules of "Element blockieren" for the site that the user wants to take out, so that the elements show again.
+    Function<void(Vector<String> const& rules)> on_show_hidden_elements;
 
 private:
     virtual void content_settings_changed() override;
@@ -146,6 +152,11 @@ private:
     PopoverSwitch* m_content_blocking_switch { nullptr };
     QPushButton* m_blocked_row { nullptr };
     QLabel* m_blocked_row_chevron { nullptr };
+    QPushButton* m_hidden_row { nullptr };
+    QLabel* m_hidden_count { nullptr };
+    QLabel* m_hidden_row_chevron { nullptr };
+    // The page's host as it is, which the rules of "Element blockieren" are matched against.
+    String m_page_host;
     QToolButton* m_back_button { nullptr };
     QLabel* m_blocked_count { nullptr };
     QLabel* m_blocked_page_count { nullptr };

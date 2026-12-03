@@ -548,6 +548,14 @@ public:
     void set_custom_content_blocker_filters(String);
     // Adds a cosmetic rule, such as one Block Element makes, to the user's own filters, unless it is there already.
     ErrorOr<void> add_custom_content_blocker_filter(StringView rule);
+    ErrorOr<void> add_custom_content_blocker_filters(ReadonlySpan<String> rules);
+    // Removes every line of the own filters that is one of the rules, whitespace around it aside.
+    ErrorOr<void> remove_custom_content_blocker_filters(ReadonlySpan<String> rules);
+    // The own rules that hide elements on pages of the host, as "Element blockieren" writes them, such as
+    // "example.com##div.ad". A rule for a site also holds on its subdomains.
+    Vector<String> element_hiding_rules_for_host(StringView host) const;
+    // Whether such a rule only lets the page scroll again after a layer over it was hidden, rather than hide an element.
+    static bool is_scroll_unlock_rule(StringView rule);
 
     static DNSSettings parse_dns_settings(JsonValue const&);
     DNSSettings const& dns_settings() const { return m_dns_settings; }

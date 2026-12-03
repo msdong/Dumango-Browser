@@ -1709,6 +1709,20 @@
                 font-size: 13px;
             }
 
+            .hidden-elements .hidden-element-rule {
+                min-height: 34px;
+                padding-left: 54px;
+            }
+
+            .hidden-elements .hidden-element-rule code {
+                flex: 1;
+                min-width: 0;
+                overflow: hidden;
+                font-size: 12px;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
             .list-heading {
                 display: flex;
                 align-items: baseline;
@@ -3306,6 +3320,18 @@
                             <button id="add-content-blocker-disabled-site" class="secondary-button">Hinzufügen</button>
                         </div>
                         <p id="content-blocker-disabled-site-status" class="description" role="status"></p>
+                    </div>
+
+                    <div id="hidden-elements-section" class="card-group list-section">
+                        <div class="list-heading"><span>Ausgeblendete Elemente</span></div>
+                        <p class="description">
+                            Was du mit „Element blockieren…“ im Kontextmenü ausgeblendet hast, nach Website.
+                        </p>
+                        <div id="hidden-elements" class="boxed-list hidden-elements" hidden></div>
+                        <p id="hidden-elements-empty" class="description">
+                            Noch nichts ausgeblendet. Klicke auf einer Website mit der rechten Maustaste auf Werbung oder
+                            ein störendes Element und wähle „Element blockieren…“.
+                        </p>
                     </div>
 
                     <div class="card-group">

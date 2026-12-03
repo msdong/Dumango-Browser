@@ -811,6 +811,9 @@ void SettingsUI::register_interfaces()
     register_interface("setCustomContentBlockerFilters"sv, [this](auto const& data) {
         set_custom_content_blocker_filters(data);
     });
+    register_interface("removeCustomContentBlockerFilters"sv, [this](auto const& data) {
+        remove_custom_content_blocker_filters(data);
+    });
 
     register_interface("setDNSSettings"sv, [this](auto const& data) {
         set_dns_settings(data);
@@ -2525,6 +2528,22 @@ void SettingsUI::set_custom_content_blocker_filters(JsonValue const& value)
         return;
 
     Application::settings().set_custom_content_blocker_filters(value.as_string());
+}
+
+// Own rules taken out one by one, such as the elements hidden with "Element blockieren", without touching the rest.
+void SettingsUI::remove_custom_content_blocker_filters(JsonValue const& value)
+{
+    if (!value.is_array() || value.as_array().size() > 10'000)
+        return;
+
+    Vector<String> rules;
+    for (size_t index = 0; index < value.as_array().size(); ++index) {
+        auto const& rule = value.as_array().at(index);
+        if (!rule.is_string() || rule.as_string().bytes().size() > 64 * KiB)
+            return;
+        rules.append(rule.as_string());
+    }
+    (void)Application::settings().remove_custom_content_blocker_filters(rules);
 }
 
 void SettingsUI::report_content_blocker_result(String operation, String message)

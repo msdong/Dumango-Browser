@@ -422,6 +422,8 @@ public:
     decltype(Hub::View::on_request_accept_dialog) on_request_accept_dialog;
     decltype(Hub::View::on_request_website_issue_report) on_request_website_issue_report;
     decltype(Hub::View::on_request_element_blocker) on_request_element_blocker;
+    // Rules of "Element blockieren" that the user just added (hidden is true) or took out again for the page's site.
+    Function<void(Vector<String> const& rules, bool hidden)> on_element_hiding_rules_changed;
     decltype(Hub::View::on_request_screenshot) on_request_screenshot;
     decltype(Hub::View::on_request_dismiss_dialog) on_request_dismiss_dialog;
     decltype(Hub::View::on_accessibility_tree_received) on_accessibility_tree_received;

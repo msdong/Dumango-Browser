@@ -383,6 +383,33 @@ SiteSettingsPopover::SiteSettingsPopover(QWidget* parent, WebView::Settings& set
     QObject::connect(m_blocked_row, &QPushButton::clicked, this, [this] { show_blocked_resources(true); });
     protection_layout->addWidget(m_blocked_row);
 
+    // What the user hid on the site with "Element blockieren", listed with what was blocked, where it can be shown again.
+    m_hidden_row = new QPushButton(m_site_page);
+    m_hidden_row->setObjectName("LadybirdPopoverRow");
+    m_hidden_row->setAccessibleName("Von dir ausgeblendete Elemente");
+    m_hidden_row->setFixedHeight(ROW_HEIGHT);
+    m_hidden_row->setAttribute(Qt::WA_LayoutUsesWidgetRect);
+    auto* hidden_row_layout = new QHBoxLayout(m_hidden_row);
+    hidden_row_layout->setContentsMargins(10, 0, 10, 0);
+    hidden_row_layout->setSpacing(10);
+    hidden_row_layout->addSpacing(26);
+    auto* hidden_label = new QLabel("Von dir ausgeblendet", m_hidden_row);
+    hidden_label->setAttribute(Qt::WA_TransparentForMouseEvents);
+    hidden_row_layout->addWidget(hidden_label, 1);
+    m_hidden_count = new QLabel(m_hidden_row);
+    m_hidden_count->setObjectName("LadybirdPopoverBadge");
+    m_hidden_count->setFixedHeight(18);
+    m_hidden_count->setAlignment(Qt::AlignCenter);
+    m_hidden_count->setAttribute(Qt::WA_TransparentForMouseEvents);
+    hidden_row_layout->addWidget(m_hidden_count);
+    m_hidden_row_chevron = new QLabel(m_hidden_row);
+    m_hidden_row_chevron->setFixedSize(12, 12);
+    m_hidden_row_chevron->setAttribute(Qt::WA_TransparentForMouseEvents);
+    hidden_row_layout->addWidget(m_hidden_row_chevron);
+    QObject::connect(m_hidden_row, &QPushButton::clicked, this, [this] { show_blocked_resources(true); });
+    protection_layout->addWidget(m_hidden_row);
+    m_hidden_row->hide();
+
     // The actions for the site, as soft tiles two by two.
     auto* links = new QGridLayout;
     links->setContentsMargins(0, 0, 0, 0);
@@ -599,6 +626,7 @@ void SiteSettingsPopover::set_site(Site site)
 {
     m_origin = site.origin.serialize();
     m_host = AK::move(site.host_for_settings);
+    m_page_host = site.origin.host().serialize();
     m_is_private = site.is_private;
     content_settings_changed();
     m_host_label->setText(qstring_from_ak_string(site.origin.host().serialize()));
@@ -745,7 +773,70 @@ void SiteSettingsPopover::set_content_blocking(WebView::ContentBlockingSnapshot 
         delete item->widget();
         delete item;
     }
-    if (blocking.blocked_resources.is_empty()) {
+
+    // NB: The rules that let a page scroll again go along with a hidden layer; they are listed, but not counted.
+    auto hidden_rules = m_settings.element_hiding_rules_for_host(m_page_host);
+    size_t hidden_elements = 0;
+    for (auto const& rule : hidden_rules) {
+        if (!WebView::Settings::is_scroll_unlock_rule(rule))
+            ++hidden_elements;
+    }
+    m_hidden_count->setText(qformatted("{}", max<size_t>(hidden_elements, 1)));
+    m_hidden_row->setVisible(blocking.enabled() && !hidden_rules.is_empty());
+
+    auto add_hidden_row = [&](QString const& text, QString const& tooltip, QString const& detail, QString const& action, QString const& accessible_name, Vector<String> rules) {
+        auto* row = new QWidget(m_blocked_page);
+        row->setFixedHeight(BLOCKED_RESOURCE_ROW_HEIGHT);
+        auto* row_layout = new QHBoxLayout(row);
+        row_layout->setContentsMargins(0, 0, 0, 0);
+        row_layout->setSpacing(10);
+        auto* button = create_link(*row, action);
+        button->setObjectName("LadybirdBlockedHostAction");
+        button->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+        button->setAccessibleName(accessible_name);
+        button->setVisible(!action.isEmpty());
+        auto* kind = new QLabel(detail, row);
+        kind->setObjectName("LadybirdSiteSettingsDetail");
+        kind->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
+        kind->setVisible(!detail.isEmpty());
+        auto* label = new QLabel(row);
+        // NB: The heading row has no rule of its own to show in a tooltip.
+        label->setObjectName(tooltip.isEmpty() ? "LadybirdSiteSettingsDetail" : "LadybirdBlockedHost");
+        label->setTextFormat(Qt::PlainText);
+        label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        auto width = POPOVER_WIDTH - 2 * 16 - (detail.isEmpty() ? 0 : kind->sizeHint().width() + row_layout->spacing())
+            - (action.isEmpty() ? 0 : button->sizeHint().width() + row_layout->spacing()) - 8;
+        label->setText(label->fontMetrics().elidedText(text, Qt::ElideMiddle, max(60, width)));
+        label->setToolTip(tooltip);
+        row_layout->addWidget(label, 1);
+        row_layout->addWidget(kind);
+        if (!tooltip.isEmpty() && rules.size() == 1)
+            row->setProperty("hiddenElementRule", qstring_from_ak_string(rules.first()));
+        QObject::connect(button, &QPushButton::clicked, this, [this, rules = AK::move(rules)] {
+            if (on_show_hidden_elements)
+                on_show_hidden_elements(rules);
+        });
+        row_layout->addWidget(button);
+        m_blocked_list->addWidget(row);
+    };
+    if (blocking.enabled() && !hidden_rules.is_empty()) {
+        // NB: A heading row groups what the user hid, with a way to show all of it again at once.
+        add_hidden_row(QStringLiteral("Von dir ausgeblendet"), {}, {}, hidden_rules.size() > 1 ? QStringLiteral("Alle anzeigen") : QString {},
+            QStringLiteral("Alle ausgeblendeten Elemente dieser Website wieder anzeigen"), hidden_rules);
+        for (auto const& rule : hidden_rules) {
+            auto rule_text = qstring_from_ak_string(rule);
+            auto selector = rule_text.mid(rule_text.indexOf(QStringLiteral("##")) + 2);
+            if (WebView::Settings::is_scroll_unlock_rule(rule)) {
+                add_hidden_row(QStringLiteral("Bildlauf wieder erlaubt"), rule_text, {}, QStringLiteral("Entfernen"),
+                    QStringLiteral("Regel für den Bildlauf entfernen"), { rule });
+                continue;
+            }
+            add_hidden_row(selector, rule_text, {}, QStringLiteral("Anzeigen"),
+                qformatted("Ausgeblendetes Element {} wieder anzeigen", selector), { rule });
+        }
+    }
+
+    if (blocking.blocked_resources.is_empty() && (!blocking.enabled() || hidden_rules.is_empty())) {
         auto* empty = new QLabel("Auf dieser Seite wurde nichts blockiert.", m_blocked_page);
         empty->setObjectName("LadybirdSiteSettingsDetail");
         empty->setFixedHeight(BLOCKED_RESOURCE_ROW_HEIGHT);
@@ -784,7 +875,7 @@ void SiteSettingsPopover::set_content_blocking(WebView::ContentBlockingSnapshot 
         m_blocked_list->addWidget(row);
     };
 
-    auto row_count = blocking.blocked_resources.size();
+    auto row_count = blocking.blocked_resources.size() + (blocking.enabled() ? hidden_rules.size() : 0);
     for (auto const& resource : blocking.blocked_resources) {
         auto detail = blocked_resource_kind_name(resource.kind);
         if (resource.count > 1)
@@ -893,6 +984,37 @@ Vector<SiteSettingsPopover::PermissionRowState> SiteSettingsPopover::permission_
     return rows;
 }
 
+Optional<QString> SiteSettingsPopover::hidden_elements_count_for_testing() const
+{
+    if (!m_hidden_row->isVisibleTo(m_site_page))
+        return {};
+    return m_hidden_count->text();
+}
+
+Vector<QString> SiteSettingsPopover::hidden_element_rules_for_testing() const
+{
+    Vector<QString> rules;
+    for (int i = 0; i < m_blocked_list->count(); ++i) {
+        auto* row = m_blocked_list->itemAt(i)->widget();
+        if (!row || !row->property("hiddenElementRule").isValid())
+            continue;
+        rules.append(row->property("hiddenElementRule").toString());
+    }
+    return rules;
+}
+
+void SiteSettingsPopover::show_hidden_element_for_testing(QString const& rule)
+{
+    for (int i = 0; i < m_blocked_list->count(); ++i) {
+        auto* row = m_blocked_list->itemAt(i)->widget();
+        if (!row || row->property("hiddenElementRule").toString() != rule)
+            continue;
+        if (auto* button = row->findChild<QPushButton*>("LadybirdBlockedHostAction"))
+            button->click();
+        return;
+    }
+}
+
 void SiteSettingsPopover::set_site_trusted_for_testing(bool trusted)
 {
     if (m_trust_switch->isChecked() != trusted)
@@ -996,6 +1118,7 @@ void SiteSettingsPopover::update_icons()
     m_force_dark_icon->setPixmap(create_chrome_icon(ChromeIcon::Moon, panel.body).pixmap(QSize(16, 16), devicePixelRatioF()));
     m_content_blocking_icon->setPixmap(create_chrome_icon(ChromeIcon::ContentBlocking, panel.body).pixmap(QSize(16, 16), devicePixelRatioF()));
     m_blocked_row_chevron->setPixmap(create_chrome_icon(ChromeIcon::Forward, panel.muted).pixmap(QSize(12, 12), devicePixelRatioF()));
+    m_hidden_row_chevron->setPixmap(create_chrome_icon(ChromeIcon::Forward, panel.muted).pixmap(QSize(12, 12), devicePixelRatioF()));
     m_back_button->setIcon(create_chrome_icon(ChromeIcon::Back, panel.body));
     m_certificate_back_button->setIcon(create_chrome_icon(ChromeIcon::Back, panel.body));
     if (m_certificate_icon) {

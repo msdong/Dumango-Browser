@@ -113,6 +113,35 @@ TEST_CASE(a_blocked_element_rule_is_added_to_the_own_filters)
     remove_settings_file();
 }
 
+TEST_CASE(hidden_elements_are_listed_per_site_and_can_be_shown_again)
+{
+    remove_settings_file();
+
+    auto settings = WebView::Settings::create(settings_path());
+    settings.set_custom_content_blocker_filters("||ads.example^\nwelt.de##div.ad-slot\n##.everywhere\nexample.org,welt.de##iframe[src^=\"https://ads.example/\"]\nwelt.de#@#div.kept\nwelt.de##+js(noop)\n~welt.de##.not-here\n! welt.de##div.comment\n"_string);
+
+    // Rules for the site hold on its subdomains, but neither on other sites nor on hosts that only end alike.
+    Vector<String> expected { "welt.de##div.ad-slot"_string, "example.org,welt.de##iframe[src^=\"https://ads.example/\"]"_string };
+    EXPECT_EQ(settings.element_hiding_rules_for_host("www.welt.de"sv), expected);
+    EXPECT_EQ(settings.element_hiding_rules_for_host("welt.de"sv), expected);
+    EXPECT(settings.element_hiding_rules_for_host("notwelt.de"sv).is_empty());
+    EXPECT_EQ(settings.element_hiding_rules_for_host("example.org"sv).size(), 1uz);
+
+    // A hidden layer goes with the rule that lets the page scroll again, added at once.
+    Vector<String> layer { "spiegel.de##div[id^=\"sp_message_container_\"]"_string, "spiegel.de##html:style(overflow: auto !important)"_string };
+    MUST(settings.add_custom_content_blocker_filters(layer));
+    EXPECT_EQ(settings.element_hiding_rules_for_host("www.spiegel.de"sv), layer);
+    EXPECT(!WebView::Settings::is_scroll_unlock_rule(layer[0]));
+    EXPECT(WebView::Settings::is_scroll_unlock_rule(layer[1]));
+    EXPECT(WebView::Settings::is_scroll_unlock_rule("spiegel.de##body:style(overflow: auto !important; position: static !important)"sv));
+
+    // Showing the elements again takes out just their rules and keeps every other line.
+    MUST(settings.remove_custom_content_blocker_filters(layer));
+    MUST(settings.remove_custom_content_blocker_filters(expected));
+    EXPECT_EQ(settings.custom_content_blocker_filters(), "||ads.example^\n##.everywhere\nwelt.de#@#div.kept\nwelt.de##+js(noop)\n~welt.de##.not-here\n! welt.de##div.comment\n"sv);
+    remove_settings_file();
+}
+
 TEST_CASE(ublock_origin_lists_follow_easylist_in_older_profiles)
 {
     remove_settings_file();
