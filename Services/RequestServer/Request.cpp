@@ -969,7 +969,7 @@ bool Request::should_retry_without_alternative_service(int curl_result_code) con
 
 bool Request::should_retry_after_http2_connection_error(int curl_result_code) const
 {
-    static constexpr u8 max_http2_connection_error_retries = 2;
+    static constexpr u8 max_http2_connection_error_retries = 3;
     if (curl_result_code != CURLE_HTTP2_STREAM && curl_result_code != CURLE_HTTP2)
         return false;
     if (m_http2_connection_error_retries >= max_http2_connection_error_retries)
@@ -1657,9 +1657,15 @@ void Request::handle_fetch_state()
     // one. The TLS handshake tells curl if a connection can multiplex. A plain HTTP connection only tells curl through
     // the response, and that response may be waiting for this very request. An unpatched curl leaves the requests
     // waiting in the same way over TLS, so builds with a system curl go without this.
-    if (m_url.scheme() == "https"sv)
+    // NB: A request sent again after an HTTP/2 connection error does not wait to share a new connection with the others
+    //     that failed with it, which could exceed the server's limit of streams once more.
+    if (m_url.scheme() == "https"sv && m_http2_connection_error_retries == 0)
         set_option(CURLOPT_PIPEWAIT, 1L);
 #endif
+
+    // A server that keeps ending its HTTP/2 connections gets the last try over HTTP/1.1, one connection per request.
+    if (m_http2_connection_error_retries >= 2 && !m_alternative_service.has_value())
+        set_option(CURLOPT_HTTP_VERSION, CURL_HTTP_VERSION_1_1);
 
     if (m_alternative_service.has_value()) {
         // https://www.rfc-editor.org/rfc/rfc7838#section-2.4
