@@ -12,6 +12,7 @@
 #include <LibWeb/Bindings/WrapperWorld.h>
 #include <LibWeb/DOM/AbortSignal.h>
 #include <LibWeb/Fetch/FetchMethod.h>
+#include <LibWeb/ServiceWorker/ServiceWorkerGlobalScope.h>
 #include <LibWeb/Fetch/Fetching/ClientContextSnapshots.h>
 #include <LibWeb/Fetch/Fetching/Fetching.h>
 #include <LibWeb/Fetch/Fetching/RefCountedFlag.h>
@@ -101,8 +102,13 @@ GC::Ref<WebIDL::Promise> fetch(JS::Realm& realm, RequestInfo const& input, Bindi
     // 5. Let globalObject be request’s client’s global object.
     auto& global_object = Fetching::resolve_client(request)->global_object();
 
-    // FIXME: 6. If globalObject is a ServiceWorkerGlobalScope object, then set request’s service-workers mode to "none".
-    (void)global_object;
+    // 6. If globalObject is a ServiceWorkerGlobalScope object, then set request’s service-workers mode to "none".
+    if (auto* service_worker_global = Bindings::impl_from<ServiceWorker::ServiceWorkerGlobalScope>(&global_object)) {
+        request->set_service_workers_mode(Infrastructure::Request::ServiceWorkersMode::None);
+        // AD-HOC: The worker's own fetches of a page may answer that page's navigation, see ServiceWorkerGlobalScope.
+        if (request->method() == "GET"sv)
+            service_worker_global->note_network_fetch(request->current_url(), promise_capability);
+    }
 
     // 7. Let responseObject be null.
     auto response_object_holder = GC::Heap::the().allocate<ResponseObjectHolder>();

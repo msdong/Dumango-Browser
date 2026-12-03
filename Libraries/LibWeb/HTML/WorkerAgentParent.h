@@ -50,6 +50,7 @@ public:
     // Ends the agents of the origin whose grace period runs, as the data of their site was deleted.
     static void terminate_agents_in_grace_period_of(URL::Origin const&);
     AgentType agent_type() const { return m_agent_type; }
+    EnvironmentSettingsObject& outside_settings() const { return m_outside_settings; }
 
     // A service worker's lifecycle events, and what happens when it fails to start or dies.
     void dispatch_service_worker_event(Utf16FlyString type, Function<void(bool succeeded)> on_done, Optional<ServiceWorker::ServiceWorkerEventData> event_data = {});

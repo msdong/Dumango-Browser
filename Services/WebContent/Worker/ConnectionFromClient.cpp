@@ -36,6 +36,7 @@
 #include <LibWeb/Platform/ImageCodecPlugin.h>
 #include <LibWeb/Platform/RemoteImageCodecPlugin.h>
 #include <LibWeb/DOM/AbortSignal.h>
+#include <LibWeb/Fetch/Fetching/Fetching.h>
 #include <LibWeb/Fetch/Headers.h>
 #include <LibWeb/Fetch/Infrastructure/HTTP/Bodies.h>
 #include <LibWeb/Fetch/Request.h>
@@ -489,6 +490,51 @@ static Web::ServiceWorker::ServiceWorkerFetchResponse service_worker_network_err
     return response;
 }
 
+// The answer to a fetch event that waits for the worker's own fetch of the same page.
+struct WaitingForOwnFetch : RefCounted<WaitingForOwnFetch> {
+    GC_HOLDS_NO_CELL_EDGES;
+    Function<void(Web::ServiceWorker::ServiceWorkerFetchOutcome)> on_done;
+};
+
+// The response a worker answered a fetch event with, which goes to the client's thread.
+static void send_service_worker_response(JS::Realm& realm, Function<void(Web::ServiceWorker::ServiceWorkerFetchOutcome)> on_done, GC::Ref<Web::Fetch::Response> response, bool may_be_from_cache_storage)
+{
+    auto view = response->response();
+    // NB: A filtered response goes over as its internal response and its type, and the client filters it again.
+    //     An opaque response hides its status, headers and body from the worker, but the client needs them: a
+    //     cross-origin classic script or image answered by the worker reads the response's unsafe response, as
+    //     it does without a worker.
+    auto internal = view->unsafe_response();
+    Web::ServiceWorker::ServiceWorkerFetchResponse result;
+    result.is_network_error = view->type() == Web::Fetch::Infrastructure::Response::Type::Error;
+    result.type = view->type();
+    result.status = internal->status();
+    result.status_message = internal->status_message();
+    result.headers = internal->header_list()->headers();
+    result.url_list = internal->url_list();
+    result.from_cache_storage = may_be_from_cache_storage && view->record()->is_from_cache_storage();
+    auto body = internal->body();
+    if (!body || result.is_network_error) {
+        on_done(move(result));
+        return;
+    }
+
+    // NB: The body is read in full, as it goes to the other thread in one piece.
+    auto pending = adopt_ref(*new PendingServiceWorkerResponse);
+    pending->response = move(result);
+    pending->on_done = move(on_done);
+    auto process_body = GC::create_function(realm.heap(), GC::captures(pending), [](auto& pending, ByteBuffer bytes) {
+        pending->response.body = move(bytes);
+        if (auto on_done = move(pending->on_done))
+            on_done(move(pending->response));
+    });
+    auto process_body_error = GC::create_function(realm.heap(), GC::captures(pending), [](auto& pending, JS::Value) {
+        if (auto on_done = move(pending->on_done))
+            on_done(service_worker_network_error());
+    });
+    body->fully_read(realm, process_body, process_body_error, GC::Ref { realm.global_object() });
+}
+
 // https://w3c.github.io/ServiceWorker/#fire-fetch-event
 void ConnectionFromClient::dispatch_service_worker_fetch(Web::ServiceWorker::ServiceWorkerFetchRequest request, Function<void(Web::ServiceWorker::ServiceWorkerFetchOutcome)> on_done)
 {
@@ -533,6 +579,7 @@ void ConnectionFromClient::dispatch_service_worker_fetch(Web::ServiceWorker::Ser
         else
             m_fetch_events_awaiting_navigation_preload.set(navigation_preload_id, GC::Weak { *event });
     }
+    auto dispatched_at = MonotonicTime::now();
     global_scope->dispatch_event(event);
 
     // 3. If e's respond-with entered flag is unset, the request goes to the network.
@@ -546,45 +593,56 @@ void ConnectionFromClient::dispatch_service_worker_fetch(Web::ServiceWorker::Ser
         GC_HOLDS_NO_CELL_EDGES;
         Function<void(Web::ServiceWorker::ServiceWorkerFetchOutcome)> function;
     };
-    event->when_response_settles(GC::create_function(realm.heap(), GC::captures(GC::Ref { realm }, FetchCallback { move(on_done) }), [](auto& realm, auto& on_done, GC::Ptr<Web::Fetch::Response> response) {
+    struct DispatchTime {
+        GC_HOLDS_NO_CELL_EDGES;
+        MonotonicTime time;
+    };
+    event->when_response_settles(GC::create_function(realm.heap(), GC::captures(GC::Ref { realm }, GC::Ref { *global_scope }, infrastructure_request, FetchCallback { move(on_done) }, DispatchTime { dispatched_at }), [](auto& realm, auto& global_scope, auto& request, auto& on_done, auto& dispatched_at, GC::Ptr<Web::Fetch::Response> response) {
         if (!response) {
             on_done.function(service_worker_network_error());
             return;
         }
+
+        // AD-HOC: An answer from the worker's cache that the server asked never to reuse makes the browser fetch the
+        //         page from the network. A worker that refreshed its cache from the network for this event fetched the
+        //         page already; that response serves instead, so that the server sees one request. Should the worker's
+        //         fetch fail, as offline, its cached answer serves.
+        auto& service_worker_global = static_cast<Web::ServiceWorker::ServiceWorkerGlobalScope&>(*global_scope);
         auto view = response->response();
-        // NB: A filtered response goes over as its internal response and its type, and the client filters it again.
-        //     An opaque response hides its status, headers and body from the worker, but the client needs them: a
-        //     cross-origin classic script or image answered by the worker reads the response's unsafe response, as
-        //     it does without a worker.
-        auto internal = view->unsafe_response();
-        Web::ServiceWorker::ServiceWorkerFetchResponse result;
-        result.is_network_error = view->type() == Web::Fetch::Infrastructure::Response::Type::Error;
-        result.type = view->type();
-        result.status = internal->status();
-        result.status_message = internal->status_message();
-        result.headers = internal->header_list()->headers();
-        result.url_list = internal->url_list();
-        result.from_cache_storage = view->record()->is_from_cache_storage();
-        auto body = internal->body();
-        if (!body || result.is_network_error) {
-            on_done.function(move(result));
+        GC::Ptr<Web::WebIDL::Promise> own_fetch;
+        if (view->record()->is_from_cache_storage() && Web::Fetch::Fetching::service_worker_answer_needs_network(*request, *view->record()))
+            own_fetch = service_worker_global.network_fetch_started_since(request->current_url(), dispatched_at.time);
+        if (!own_fetch) {
+            send_service_worker_response(*realm, move(on_done.function), *response, true);
             return;
         }
 
-        // NB: The body is read in full, as it goes to the other thread in one piece.
-        auto pending = adopt_ref(*new PendingServiceWorkerResponse);
-        pending->response = move(result);
-        pending->on_done = move(on_done.function);
-        auto process_body = GC::create_function(realm->heap(), GC::captures(pending), [](auto& pending, ByteBuffer bytes) {
-            pending->response.body = move(bytes);
-            if (auto on_done = move(pending->on_done))
-                on_done(move(pending->response));
+        auto waiting = adopt_ref(*new WaitingForOwnFetch);
+        waiting->on_done = move(on_done.function);
+        auto cached = GC::Ref { *response };
+        auto on_fulfilled = GC::create_function(realm->heap(), GC::captures(realm, cached, waiting), [](auto& realm, auto& cached, auto& waiting, JS::Value value) -> Web::WebIDL::ExceptionOr<JS::Value> {
+            auto on_done = move(waiting->on_done);
+            if (!on_done)
+                return JS::js_undefined();
+            auto* fetched = value.is_object() ? Web::Bindings::impl_from<Web::Fetch::Response>(&value.as_object()) : nullptr;
+            if (fetched) {
+                // NB: The worker keeps its response; a clone of it is what the page gets.
+                if (auto clone = fetched->clone(*realm); !clone.is_error() && !clone.value()->response()->is_network_error()) {
+                    send_service_worker_response(*realm, move(on_done), clone.release_value(), false);
+                    return JS::js_undefined();
+                }
+            }
+            // NB: Without a usable response of the worker's own, the cached answer goes, and the browser asks the network.
+            send_service_worker_response(*realm, move(on_done), *cached, true);
+            return JS::js_undefined();
         });
-        auto process_body_error = GC::create_function(realm->heap(), GC::captures(pending), [](auto& pending, JS::Value) {
-            if (auto on_done = move(pending->on_done))
-                on_done(service_worker_network_error());
+        auto on_rejected = GC::create_function(realm->heap(), GC::captures(realm, cached, waiting), [](auto& realm, auto& cached, auto& waiting, JS::Value) -> Web::WebIDL::ExceptionOr<JS::Value> {
+            // NB: The network cannot be reached, so the worker's cached answer serves as it is.
+            if (auto on_done = move(waiting->on_done))
+                send_service_worker_response(*realm, move(on_done), *cached, false);
+            return JS::js_undefined();
         });
-        body->fully_read(realm, process_body, process_body_error, GC::Ref { realm->global_object() });
+        Web::WebIDL::react_to_promise(*own_fetch, on_fulfilled, on_rejected);
     }));
 }
 

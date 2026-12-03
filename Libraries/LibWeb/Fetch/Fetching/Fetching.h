@@ -86,6 +86,9 @@ struct UserAgentBrand {
 WEB_API Vector<UserAgentBrand> user_agent_brands(StringView user_agent);
 
 WEB_API Utf16String network_request_failed_error_message(Optional<StringView> error_message);
+// AD-HOC: Whether an answer of a service worker from its Cache Storage is one the server asked never to reuse, so that the
+//         page comes from the network instead.
+WEB_API bool service_worker_answer_needs_network(Infrastructure::Request const&, Infrastructure::Response const&);
 
 WEB_API void set_http_memory_cache_enabled(bool enabled);
 WEB_API bool http_memory_cache_enabled();

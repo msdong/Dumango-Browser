@@ -6,6 +6,8 @@
 
 #pragma once
 
+#include <AK/Time.h>
+
 #include <LibWeb/HTML/WorkerGlobalScope.h>
 #include <LibWeb/ServiceWorker/FetchEventData.h>
 
@@ -78,6 +80,12 @@ public:
         m_client_url = move(url);
     }
     bool has_client() const { return !m_client_id.is_empty(); }
+
+    // AD-HOC: The worker's own GET fetches of the last moments. A worker that answers a navigation from its cache and
+    //         refreshes the cache from the network at the same time has fetched the page already; the browser takes
+    //         that response, rather than fetching the page a second time, when the cached one may not be reused.
+    void note_network_fetch(URL::URL, GC::Ref<WebIDL::Promise>);
+    GC::Ptr<WebIDL::Promise> network_fetch_started_since(URL::URL const&, MonotonicTime) const;
     Utf16String const& client_id() const { return m_client_id; }
     URL::URL const& client_url() const { return m_client_url; }
 
@@ -105,6 +113,12 @@ private:
     GC::Ptr<Clients> m_clients;
     Utf16String m_client_id;
     URL::URL m_client_url;
+    struct NetworkFetch {
+        URL::URL url;
+        GC::Ref<WebIDL::Promise> promise;
+        MonotonicTime started;
+    };
+    Vector<NetworkFetch> m_network_fetches;
 };
 
 }

@@ -39,6 +39,31 @@ void ServiceWorkerGlobalScope::visit_edges(Cell::Visitor& visitor)
     visitor.visit(m_clients);
     for (auto& entry : m_pending_navigation_preload_commands)
         visitor.visit(entry.value.promise);
+    for (auto& fetch : m_network_fetches)
+        visitor.visit(fetch.promise);
+}
+
+void ServiceWorkerGlobalScope::note_network_fetch(URL::URL url, GC::Ref<WebIDL::Promise> promise)
+{
+    // NB: Only what a fetch event that is still being answered could use is kept.
+    static constexpr auto kept_for = AK::Duration::from_seconds(30);
+    static constexpr size_t max_kept = 32;
+    auto now = MonotonicTime::now();
+    m_network_fetches.remove_all_matching([&](auto const& fetch) { return now - fetch.started > kept_for; });
+    if (m_network_fetches.size() >= max_kept)
+        m_network_fetches.remove(0);
+    url.set_fragment({});
+    m_network_fetches.append({ move(url), promise, now });
+}
+
+GC::Ptr<WebIDL::Promise> ServiceWorkerGlobalScope::network_fetch_started_since(URL::URL const& url, MonotonicTime since) const
+{
+    for (size_t i = m_network_fetches.size(); i > 0; --i) {
+        auto const& fetch = m_network_fetches[i - 1];
+        if (fetch.started >= since && fetch.url.equals(url, URL::ExcludeFragment::Yes))
+            return fetch.promise;
+    }
+    return {};
 }
 
 bool ServiceWorkerGlobalScope::request_navigation_preload(ServiceWorkerNavigationPreloadCommand command, GC::Ref<WebIDL::Promise> promise)

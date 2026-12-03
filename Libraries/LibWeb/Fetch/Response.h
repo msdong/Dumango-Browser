@@ -62,7 +62,7 @@ public:
     [[nodiscard]] bool ok() const;
     [[nodiscard]] String status_text() const;
     [[nodiscard]] GC::Ref<Headers> headers() const;
-    [[nodiscard]] WebIDL::ExceptionOr<GC::Ref<Response>> clone(JS::Realm&) const;
+    [[nodiscard]] WEB_API WebIDL::ExceptionOr<GC::Ref<Response>> clone(JS::Realm&) const;
 
 private:
     explicit Response(GC::Ref<Infrastructure::ResponseView>);

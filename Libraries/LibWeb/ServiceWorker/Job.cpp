@@ -807,8 +807,19 @@ bool release_active_worker_agent(HTML::WorkerAgentParent& agent, HTML::Environme
 bool run_service_worker(ServiceWorkerRecord& worker, HTML::EnvironmentSettingsObject& client)
 {
     // 1. If serviceWorker is running, then return serviceWorker's start status.
-    if (worker.agent && worker.agent->is_running())
-        return true;
+    if (worker.agent && worker.agent->is_running()) {
+        // NB: The agent runs for the client that started it. Once that client is no longer a live document, as it went
+        //     into the back/forward cache or was discarded, the next client takes the worker over; otherwise what the
+        //     worker posts to its clients would reach a document that no one sees.
+        auto& owner = worker.agent->outside_settings();
+        auto owner_document = owner.responsible_document();
+        auto owner_is_live = !owner.discarded() && (!owner_document || owner_document->is_fully_active());
+        if (&owner == &client || owner_is_live)
+            return true;
+        worker.agent->terminate_after_grace_period();
+        worker.agent = nullptr;
+        worker.outside_port = nullptr;
+    }
 
     // NB: The worker runs like a dedicated worker of a client of it, in that client's process, and lives as long as
     //     that client. Another client starts it again when it needs it.

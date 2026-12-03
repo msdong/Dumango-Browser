@@ -1811,7 +1811,7 @@ GC::Ref<PendingResponse> scheme_fetch(JS::Realm& realm, Infrastructure::FetchPar
 //         show such a response as it is, and the site then shows what changed since. The browser asks the network
 //         instead, so that the user never sees content that is out of date, as after deleting a message and reloading.
 //         The worker's answer still serves while the network cannot be reached, so the site works offline as before.
-static bool service_worker_answer_needs_network(Infrastructure::Request const& request, Infrastructure::Response const& response)
+bool service_worker_answer_needs_network(Infrastructure::Request const& request, Infrastructure::Response const& response)
 {
     auto cache_control = response.header_list()->get("Cache-Control"sv);
     if (cache_control.has_value() && HTTP::contains_cache_control_directive(*cache_control, "no-store"sv))
