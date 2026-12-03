@@ -507,7 +507,8 @@
                    the rest low in contrast. */
             footer {
                 display: grid;
-                grid-template-columns: repeat(3, minmax(0, 1fr));
+                /* NB: The statistics keep their width, and the call in the middle gets the room its line of text needs, so it doesn't wrap. */
+                grid-template-columns: minmax(max-content, 1fr) minmax(0, 340px) minmax(0, 1fr);
                 align-items: stretch;
                 gap: 12px;
             }
@@ -525,6 +526,7 @@
 
             footer > #call {
                 justify-self: center;
+                max-width: 340px;
             }
 
             footer > #weather {

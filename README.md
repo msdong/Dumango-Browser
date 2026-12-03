@@ -65,6 +65,7 @@ Die Funktionen sind nach Bereichen gruppiert, jeder Bereich hat seine eigene dez
 > **Oberfläche und Bedienung**
 >
 > - **Neuer Tab**: Farbverlauf, große Uhr, Statistiken des Inhaltsblockers sowie eigene Favoriten-Kacheln und das Suchfeld der gewählten Suchmaschine, die wie bei Brave oben auf der Seite stehen; die Favoriten bleiben in einer Reihe und lassen sich mit Pfeilen links und rechts, Mausrad oder Touchpad seitlich durchblättern. Über das Zahnrad lassen sich die Bereiche ein- und ausblenden.
+> - **Berechtigungsanfragen**: Fragt eine Website nach Benachrichtigungen, Standort, Mikrofon oder Kamera, erscheint unter dem Symbol links in der Adressleiste eine schlichte Karte im Stil der übrigen Dialoge: ein farbiges Symbol je Berechtigung, eine kurze Frage, wer was möchte, und darunter die Antworten, „Erlauben“ in der Akzentfarbe des gewählten Designs (hell und dunkel). Mikrofon, Kamera und Standort bieten „Immer erlauben“, „Nur dieses Mal“ und „Nie erlauben“, Benachrichtigungen „Erlauben“ und „Nie erlauben“. Die Abfrage zum Speichern eines Passworts sieht genauso aus.
 > - **Linkziel als Karte**: Fährt die Maus über einen Link, zeigt eine kleine, abgerundete Karte unten am Rand der Seite, wohin er führt, mit hervorgehobener Domain.
 > - **Profile**: Einstellungen → Profile legt eigene Profile mit Name und Farbe an, öffnet, bearbeitet und löscht sie. Gelöschte Profile landen im Papierkorb und lassen sich wiederherstellen.
 > - **Einheitliche Schrift**: Menüs, Auswahllisten, Dialoge, Popups und die Seiten des Browsers schreiben alle in derselben Größe.

@@ -138,8 +138,14 @@ TEST_CASE(question_and_answers)
     PermissionPromptPopover file(nullptr, request_for("file:///Users/someone/map.html"sv));
     EXPECT_EQ(child<QLabel>(file, "LadybirdPermissionPromptTitle").text(), QStringLiteral("Diese Datei möchte deinen Standort abrufen"));
 
-    EXPECT_EQ(child<QPushButton>(site, "LadybirdPermissionPromptAllowAlways").text(), QStringLiteral("Während des Besuchs der Website erlauben"));
-    EXPECT_EQ(child<QPushButton>(site, "LadybirdPermissionPromptAllowOnce").text(), QStringLiteral("Dieses Mal erlauben"));
+    EXPECT_EQ(child<QLabel>(site, "LadybirdPermissionPromptQuestion").text(), QStringLiteral("Standort freigeben?"));
+    EXPECT_EQ(child<QLabel>(port, "LadybirdPermissionPromptQuestion").text(), QStringLiteral("Mikrofon verwenden?"));
+    EXPECT_EQ(child<QLabel>(mail, "LadybirdPermissionPromptQuestion").text(), QStringLiteral("Benachrichtigungen erlauben?"));
+    EXPECT(child<QPushButton>(site, "LadybirdPermissionPromptAllowAlways").property("primary").toBool());
+    EXPECT(!child<QPushButton>(site, "LadybirdPermissionPromptBlock").property("primary").toBool());
+
+    EXPECT_EQ(child<QPushButton>(site, "LadybirdPermissionPromptAllowAlways").text(), QStringLiteral("Immer erlauben"));
+    EXPECT_EQ(child<QPushButton>(site, "LadybirdPermissionPromptAllowOnce").text(), QStringLiteral("Nur dieses Mal"));
     EXPECT_EQ(child<QPushButton>(site, "LadybirdPermissionPromptBlock").text(), QStringLiteral("Nie erlauben"));
 }
 

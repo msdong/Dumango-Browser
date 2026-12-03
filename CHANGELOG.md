@@ -5,6 +5,23 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Permission prompts in the style of the browser's dialogs, wider call card
+- The prompts for notifications, location, microphone and camera look like the browser's other dialogs: a symbol in a
+  softly tinted circle with a color per permission (notifications violet, location green, microphone orange, camera
+  teal), a short question ("Benachrichtigungen erlauben?"), the site and what it asks for, and the answers as buttons
+  side by side. Allowing is the one button in the accent color of the chosen theme, the others are plain; a line below
+  says the answer can be changed in the site settings. The buttons read "Immer erlauben", "Nur dieses Mal" and "Nie
+  erlauben" (notifications: "Erlauben", "Nie erlauben"); before, all answers were the same grey bars, the first one
+  "Während des Besuchs der Website erlauben". The notice that the system denies the microphone is drawn the same way,
+  with "Einstellungen öffnen" as the main button.
+- The prompt to save or update a password follows the same design, with a lock symbol and a field for the username.
+- Wrapped text in these prompts was measured before the style sheet's font sizes applied and could be cut off; the
+  prompts now polish their labels before sizing themselves.
+- New tab: the call card is wider (up to 340 pixels), so "Video- und Sprachanruf über Jitsi Meet, ohne Konto." stays on
+  one line; the statistics keep their width, so they no longer reach under the call card in windows about 1000 to 1100
+  pixels wide.
+- Checked in a separate test profile in light and dark themes and at window widths from 900 to 1440 pixels.
+
 ## 2026.48.156 – 2026-12-03
 
 ### Element blockieren: hidden elements can be shown again, cookie layers as a whole

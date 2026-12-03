@@ -1616,62 +1616,86 @@ QPushButton#LadybirdBookmarkPopoverDone:pressed {{
 
 // A permission prompt looks like a message popover, its three answers stacked as equal secondary buttons, since the
 // browser recommends none of them.
-QString permission_prompt_style_sheet(QPalette const&)
+QString permission_prompt_style_sheet(QPalette const& palette)
 {
     auto const& panel = Theme::panel();
+    auto accent = chrome_accent();
+    auto hint = panel.information;
+    hint.setAlphaF(is_dark(palette) ? 0.22 : 0.10);
     return qformatted(R"(
 QFrame#LadybirdPermissionPrompt {{
     color: {0};
     background: {1};
     border: 1px solid {2};
-    border-radius: 12px;
+    border-radius: 14px;
 }}
 
-QLabel#LadybirdPermissionPromptTitle {{
+QLabel#LadybirdPermissionPromptQuestion {{
     color: {0};
+    font-size: 15px;
     font-weight: 600;
 }}
 
-QLabel#LadybirdPermissionPromptIcon {{
-    background: {3};
-    border-radius: 8px;
-}}
-
-QLabel#LadybirdPermissionPromptHint {{
-    color: {4};
+QLabel#LadybirdPermissionPromptTitle,
+QLabel#LadybirdPermissionPromptBody {{
+    color: {3};
     font-size: 13px;
 }}
 
-QPushButton#LadybirdPermissionPromptAllowAlways,
-QPushButton#LadybirdPermissionPromptAllowOnce,
-QPushButton#LadybirdPermissionPromptBlock {{
+QLabel#LadybirdPermissionPromptHint {{
     color: {0};
-    background: {5};
-    border: 0;
-    border-radius: 7px;
-    min-height: 28px;
+    background: {4};
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 12px;
+}}
+
+QLabel#LadybirdPermissionPromptFooter {{
+    color: {3};
+    font-size: 12px;
+}}
+
+QFrame#LadybirdPermissionPrompt QPushButton {{
+    color: {0};
+    background: {1};
+    border: 1px solid {5};
+    border-radius: 8px;
+    min-height: 32px;
     padding: 0 14px;
     font-size: 13px;
 }}
 
-QPushButton#LadybirdPermissionPromptAllowAlways:hover,
-QPushButton#LadybirdPermissionPromptAllowOnce:hover,
-QPushButton#LadybirdPermissionPromptBlock:hover,
-QPushButton#LadybirdPermissionPromptAllowAlways:pressed,
-QPushButton#LadybirdPermissionPromptAllowOnce:pressed,
-QPushButton#LadybirdPermissionPromptBlock:pressed {{
+QFrame#LadybirdPermissionPrompt QPushButton:hover {{
     background: {6};
 }}
 
-QPushButton#LadybirdPermissionPromptAllowAlways:focus,
-QPushButton#LadybirdPermissionPromptAllowOnce:focus,
-QPushButton#LadybirdPermissionPromptBlock:focus {{
-    border: 2px solid {7};
-    padding: 0 12px;
+QFrame#LadybirdPermissionPrompt QPushButton:pressed {{
+    background: {7};
+}}
+
+QFrame#LadybirdPermissionPrompt QPushButton[primary="true"] {{
+    color: white;
+    background: {8};
+    border: none;
+    font-weight: 600;
+}}
+
+QFrame#LadybirdPermissionPrompt QPushButton[primary="true"]:hover {{
+    background: {9};
+}}
+
+QFrame#LadybirdPermissionPrompt QPushButton[primary="true"]:pressed {{
+    background: {10};
+}}
+
+QFrame#LadybirdPermissionPrompt QPushButton:focus {{
+    border: 2px solid {11};
+    padding: 0 13px;
 }}
 )",
-        style_sheet_color(panel.text), style_sheet_color(panel.surface), style_sheet_color(over(panel.edge, panel.surface)), style_sheet_color(panel.information),
-        style_sheet_color(panel.muted), style_sheet_color(panel.control), style_sheet_color(panel.pressed), style_sheet_color(Theme::focus_ring()));
+        style_sheet_color(panel.text), style_sheet_color(panel.surface), style_sheet_color(over(panel.edge, panel.surface)), style_sheet_color(chrome_muted_text(palette)),
+        style_sheet_color(hint), style_sheet_color(chrome_control_border(palette)), style_sheet_color(chrome_surface_hover(palette)), style_sheet_color(chrome_surface_pressed(palette)),
+        style_sheet_color(accent), style_sheet_color(accent.darker(110)), style_sheet_color(accent.darker(122)), style_sheet_color(Theme::focus_ring()));
 }
 
 // The instructions over a screenshot selection look like a message popover, with every action a secondary one.

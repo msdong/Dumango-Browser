@@ -21,7 +21,15 @@
 
 namespace Ladybird {
 
-static constexpr int PERMISSION_PROMPT_WIDTH = 352;
+static constexpr int PERMISSION_PROMPT_WIDTH = 368;
+static constexpr int SYMBOL_SIZE = 40;
+static constexpr int SYMBOL_ICON_SIZE = 20;
+static constexpr int CARD_MARGIN = 18;
+static constexpr int HEADER_SPACING = 14;
+// NB: A label that wraps its words learns its height from its width only once it is laid out, which a popover sized
+//     before it shows never is. So the labels get the width they will have up front.
+static constexpr int TEXT_WIDTH = PERMISSION_PROMPT_WIDTH - 2 * CARD_MARGIN;
+static constexpr int HEADING_WIDTH = TEXT_WIDTH - SYMBOL_SIZE - HEADER_SPACING;
 
 static QString requester_text(WebView::PermissionPromptRequest const& request)
 {
@@ -51,6 +59,37 @@ static QString feature_text(Web::Permissions::PermissionName name)
     VERIFY_NOT_REACHED();
 }
 
+// The short question the prompt leads with, so the feature can be read at a glance.
+static QString feature_question(Web::Permissions::PermissionName name)
+{
+    switch (name) {
+    case Web::Permissions::PermissionName::Geolocation:
+        return QStringLiteral("Standort freigeben?");
+    case Web::Permissions::PermissionName::Microphone:
+        return QStringLiteral("Mikrofon verwenden?");
+    case Web::Permissions::PermissionName::Notifications:
+        return QStringLiteral("Benachrichtigungen erlauben?");
+    case Web::Permissions::PermissionName::Camera:
+        return QStringLiteral("Kamera verwenden?");
+    }
+    VERIFY_NOT_REACHED();
+}
+
+static QString feature_name(Web::Permissions::PermissionName name)
+{
+    switch (name) {
+    case Web::Permissions::PermissionName::Geolocation:
+        return QStringLiteral("Standort");
+    case Web::Permissions::PermissionName::Microphone:
+        return QStringLiteral("Mikrofon");
+    case Web::Permissions::PermissionName::Notifications:
+        return QStringLiteral("Benachrichtigungen");
+    case Web::Permissions::PermissionName::Camera:
+        return QStringLiteral("Kamera");
+    }
+    VERIFY_NOT_REACHED();
+}
+
 // A notification grant has no one-time form: One that lapsed once the site had no visible tab for a while would end
 // right when a notification is wanted. So that prompt offers a lasting Allow and Never allow only.
 static bool offers_one_time_grant(Web::Permissions::PermissionName name)
@@ -73,8 +112,28 @@ static ChromeIcon feature_icon(Web::Permissions::PermissionName name)
     VERIFY_NOT_REACHED();
 }
 
-// The prompt is laid out like a message popover: the permission's icon in a tile before the question, and the answers
-// below. Every answer is a secondary button, since the browser recommends none of them.
+// Each feature has a color of its own, from the colors of the browser's dialogs, so a prompt can be told apart at a
+// glance. A notice that the system denies the feature is drawn in the dialogs' warning color instead.
+static QColor feature_color(WebView::PermissionPromptRequest const& request)
+{
+    if (request.kind == WebView::PermissionPromptKind::SystemDeniedNotice)
+        return QColor(0xd9, 0x8a, 0x10);
+    switch (request.name) {
+    case Web::Permissions::PermissionName::Geolocation:
+        return QColor(0x1e, 0x9e, 0x5a);
+    case Web::Permissions::PermissionName::Microphone:
+        return QColor(0xe0, 0x5a, 0x2b);
+    case Web::Permissions::PermissionName::Notifications:
+        return QColor(0x7c, 0x4d, 0xdb);
+    case Web::Permissions::PermissionName::Camera:
+        return QColor(0x0f, 0x92, 0x8c);
+    }
+    VERIFY_NOT_REACHED();
+}
+
+// The prompt is laid out like the browser's dialogs, only smaller and hanging from the site settings button: the
+// feature's symbol in a softly tinted circle beside a short question, the site and what it asks for below it, and the
+// answers at the bottom. Allowing is the one button in the accent color; the others are plain.
 PermissionPromptPopover::PermissionPromptPopover(QWidget* parent, WebView::PermissionPromptRequest const& request)
     : Popover(parent)
     , m_request(request)
@@ -84,17 +143,29 @@ PermissionPromptPopover::PermissionPromptPopover(QWidget* parent, WebView::Permi
     card().setFixedWidth(PERMISSION_PROMPT_WIDTH);
 
     auto* layout = new QVBoxLayout(&card());
-    layout->setContentsMargins(16, 16, 16, 16);
-    layout->setSpacing(6);
+    layout->setContentsMargins(CARD_MARGIN, CARD_MARGIN, CARD_MARGIN, 16);
+    layout->setSpacing(0);
+
+    auto is_notice = request.kind == WebView::PermissionPromptKind::SystemDeniedNotice;
 
     auto* header = new QHBoxLayout;
-    header->setSpacing(12);
+    header->setSpacing(HEADER_SPACING);
     m_icon_tile = new QLabel(&card());
     m_icon_tile->setObjectName("LadybirdPermissionPromptIcon");
-    m_icon_tile->setFixedSize(32, 32);
+    m_icon_tile->setFixedSize(SYMBOL_SIZE, SYMBOL_SIZE);
     m_icon_tile->setAlignment(Qt::AlignCenter);
+    m_icon_tile->setAccessibleName(feature_name(request.name));
     header->addWidget(m_icon_tile, 0, Qt::AlignTop);
-    auto is_notice = request.kind == WebView::PermissionPromptKind::SystemDeniedNotice;
+
+    auto* heading = new QVBoxLayout;
+    heading->setSpacing(3);
+    auto* question = new QLabel(is_notice ? QStringLiteral("%1 nicht verfügbar").arg(feature_name(request.name)) : feature_question(request.name), &card());
+    question->setObjectName("LadybirdPermissionPromptQuestion");
+    question->setTextFormat(Qt::PlainText);
+    question->setWordWrap(true);
+    question->setFixedWidth(HEADING_WIDTH);
+    heading->addWidget(question);
+
     auto title_text = is_notice
         ? QStringLiteral("Dumango Browser darf nicht %1").arg(feature_text(request.name))
         : QStringLiteral("%1 möchte %2").arg(requester_text(request), feature_text(request.name));
@@ -102,48 +173,79 @@ PermissionPromptPopover::PermissionPromptPopover(QWidget* parent, WebView::Permi
     title->setObjectName("LadybirdPermissionPromptTitle");
     title->setTextFormat(Qt::PlainText);
     title->setWordWrap(true);
-    header->addWidget(title, 1);
+    title->setFixedWidth(HEADING_WIDTH);
+    heading->addWidget(title);
+    header->addLayout(heading, 1);
     layout->addLayout(header);
 
     // Shown while the system hasn't yet been asked whether Ladybird may use the feature: it asks right after this prompt.
     auto* hint = new QLabel(QStringLiteral("Dein System fragt dich danach, ob Dumango Browser %1 darf.").arg(feature_text(request.name)), &card());
     hint->setObjectName("LadybirdPermissionPromptHint");
     hint->setWordWrap(true);
+    hint->setFixedWidth(TEXT_WIDTH);
     hint->setVisible(request.show_os_hint);
+    layout->addSpacing(request.show_os_hint ? 12 : 0);
     layout->addWidget(hint);
 
     if (is_notice) {
         auto* body = new QLabel(QStringLiteral("Die Datenschutzeinstellungen deines Systems verbieten es: Dumango Browser darf nicht %1.").arg(feature_text(request.name)), &card());
         body->setObjectName("LadybirdPermissionPromptBody");
         body->setWordWrap(true);
+        body->setFixedWidth(TEXT_WIDTH);
+        layout->addSpacing(12);
         layout->addWidget(body);
     }
 
-    layout->addSpacing(8);
-    auto add_button = [&](char const* name, QString const& text, Web::Permissions::PromptOutcome outcome) {
+    layout->addSpacing(16);
+    auto make_button = [&](char const* name, QString const& text, Web::Permissions::PromptOutcome outcome, bool primary) {
         auto* button = new QPushButton(text, &card());
         button->setObjectName(name);
+        button->setProperty("primary", primary);
+        button->setCursor(Qt::PointingHandCursor);
+        button->setAutoDefault(false);
         // NB: The platform style lays out a push button by a frame of its own rather than by the button, which would
         //     make it overlap its neighbors.
         button->setAttribute(Qt::WA_LayoutUsesWidgetRect);
+        button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         QObject::connect(button, &QPushButton::clicked, this, [this, outcome] { finish(outcome); });
-        layout->addWidget(button);
         return button;
+    };
+    auto add_row = [&](std::initializer_list<QPushButton*> buttons) {
+        auto* row = new QHBoxLayout;
+        row->setSpacing(8);
+        for (auto* button : buttons)
+            row->addWidget(button, 1);
+        layout->addLayout(row);
     };
     if (is_notice) {
         // The notice decides nothing for the site, so either button only closes it.
-        auto* open_settings = add_button("LadybirdPermissionPromptOpenSettings", QStringLiteral("Einstellungen öffnen"), Web::Permissions::PromptOutcome::Dismissed);
+        auto* not_now = make_button("LadybirdPermissionPromptNotNow", QStringLiteral("Jetzt nicht"), Web::Permissions::PromptOutcome::Dismissed, false);
+        auto* open_settings = make_button("LadybirdPermissionPromptOpenSettings", QStringLiteral("Einstellungen öffnen"), Web::Permissions::PromptOutcome::Dismissed, true);
         QObject::connect(open_settings, &QPushButton::clicked, this, [this] {
             if (on_open_settings)
                 on_open_settings();
         });
-        add_button("LadybirdPermissionPromptNotNow", QStringLiteral("Jetzt nicht"), Web::Permissions::PromptOutcome::Dismissed);
+        add_row({ not_now, open_settings });
+    } else if (offers_one_time_grant(request.name)) {
+        auto* always = make_button("LadybirdPermissionPromptAllowAlways", QStringLiteral("Immer erlauben"), Web::Permissions::PromptOutcome::AllowAlways, true);
+        add_row({ always });
+        layout->addSpacing(8);
+        auto* once = make_button("LadybirdPermissionPromptAllowOnce", QStringLiteral("Nur dieses Mal"), Web::Permissions::PromptOutcome::AllowOnce, false);
+        auto* block = make_button("LadybirdPermissionPromptBlock", QStringLiteral("Nie erlauben"), Web::Permissions::PromptOutcome::Block, false);
+        add_row({ once, block });
     } else {
-        auto one_time_grant = offers_one_time_grant(request.name);
-        add_button("LadybirdPermissionPromptAllowAlways", one_time_grant ? QStringLiteral("Während des Besuchs der Website erlauben") : QStringLiteral("Erlauben"), Web::Permissions::PromptOutcome::AllowAlways);
-        if (one_time_grant)
-            add_button("LadybirdPermissionPromptAllowOnce", QStringLiteral("Dieses Mal erlauben"), Web::Permissions::PromptOutcome::AllowOnce);
-        add_button("LadybirdPermissionPromptBlock", QStringLiteral("Nie erlauben"), Web::Permissions::PromptOutcome::Block);
+        auto* block = make_button("LadybirdPermissionPromptBlock", QStringLiteral("Nie erlauben"), Web::Permissions::PromptOutcome::Block, false);
+        auto* allow = make_button("LadybirdPermissionPromptAllowAlways", QStringLiteral("Erlauben"), Web::Permissions::PromptOutcome::AllowAlways, true);
+        add_row({ block, allow });
+    }
+
+    if (!is_notice) {
+        auto* footer = new QLabel(QStringLiteral("Du kannst das jederzeit in den Website-Einstellungen links in der Adressleiste ändern."), &card());
+        footer->setObjectName("LadybirdPermissionPromptFooter");
+        footer->setWordWrap(true);
+        footer->setFixedWidth(TEXT_WIDTH);
+        layout->addSpacing(12);
+        layout->addWidget(footer);
     }
 
     update_icon();
@@ -155,11 +257,30 @@ void PermissionPromptPopover::update_chrome_style(QPalette const& palette)
     setPalette(palette);
     setStyleSheet(ChromeStyle::permission_prompt_style_sheet(palette));
     update_icon();
+    fit_to_text();
+}
+
+// NB: A widget takes the font sizes of a style sheet only once it is polished, which otherwise happens as it shows. Its
+//     wrapped labels would be measured in the old font before that and cut off, so the prompt polishes them first.
+void PermissionPromptPopover::fit_to_text()
+{
+    for (auto* child : findChildren<QWidget*>())
+        child->ensurePolished();
+    if (auto* layout = card().layout())
+        layout->activate();
+    card().adjustSize();
+    adjustSize();
 }
 
 void PermissionPromptPopover::update_icon()
 {
-    m_icon_tile->setPixmap(create_chrome_icon(feature_icon(m_request.name), Theme::panel().link).pixmap(QSize(18, 18), devicePixelRatioF()));
+    auto color = feature_color(m_request);
+    auto tint = color;
+    tint.setAlphaF(ChromeStyle::is_dark(palette()) ? 0.24 : 0.13);
+    m_icon_tile->setStyleSheet(QStringLiteral("QLabel#LadybirdPermissionPromptIcon { background: %1; border-radius: %2px; }")
+            .arg(ChromeStyle::style_sheet_color(tint))
+            .arg(SYMBOL_SIZE / 2));
+    m_icon_tile->setPixmap(create_chrome_icon(feature_icon(m_request.name), color).pixmap(QSize(SYMBOL_ICON_SIZE, SYMBOL_ICON_SIZE), devicePixelRatioF()));
 }
 
 void PermissionPromptPopover::suspend()
@@ -197,6 +318,7 @@ void PermissionPromptPopover::keyPressEvent(QKeyEvent* event)
 
 void PermissionPromptPopover::showEvent(QShowEvent* event)
 {
+    fit_to_text();
     Popover::showEvent(event);
     if (on_shown)
         on_shown();

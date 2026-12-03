@@ -53,6 +53,7 @@ private:
 
     void finish(Web::Permissions::PromptOutcome);
     void update_icon();
+    void fit_to_text();
 
     WebView::PermissionPromptRequest m_request;
     QLabel* m_icon_tile { nullptr };

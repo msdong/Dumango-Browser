@@ -65,6 +65,7 @@ The features are grouped by area, each area with its own subtle color.
 > **Interface and usability**
 >
 > - **New tab**: Gradient, large clock, content blocker statistics, and your own favorite tiles with the search box of the chosen search engine, placed at the top of the page as in Brave; the favorites stay in one row that scrolls sideways with arrows on the left and right, the mouse wheel or the touchpad. The gear icon shows and hides the areas.
+> - **Permission prompts**: When a website asks for notifications, location, microphone or camera, a plain card in the style of the other dialogs appears below the icon at the left of the address bar: a colored symbol per permission, a short question, who wants what, and the answers below, "Erlauben" in the accent color of the chosen theme (light and dark). Microphone, camera and location offer "Immer erlauben", "Nur dieses Mal" and "Nie erlauben", notifications "Erlauben" and "Nie erlauben". The prompt to save a password looks the same.
 > - **Link target as a card**: When the mouse is over a link, a small rounded card at the bottom edge of the page shows where it leads, with the domain highlighted.
 > - **Profiles**: Settings → Profiles creates profiles with a name and color, opens, edits and deletes them. Deleted profiles go to the trash and can be restored.
 > - **Consistent font**: Menus, drop-down lists, dialogs, pop-ups and the browser's own pages all use the same size.
