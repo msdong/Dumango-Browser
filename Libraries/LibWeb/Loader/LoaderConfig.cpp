@@ -7,6 +7,7 @@
 #include <AK/MutexProtected.h>
 #include <AK/NeverDestroyed.h>
 #include <AK/RefPtr.h>
+#include <LibUnicode/Locale.h>
 #include <LibWeb/Loader/LoaderConfig.h>
 #include <LibWebCommon/Loader/UserAgent.h>
 
@@ -39,6 +40,11 @@ void update_loader_config(Function<void(LoaderConfig&)> const& change)
         auto config = snapshot->config;
         change(config);
         VERIFY(!config.preferred_languages.is_empty());
+        // The formats of dates, numbers and form fields follow the user's first language, as navigator.language
+        // reports it, so a page that formats without naming a locale writes 3.12.2026 for a German user, as other
+        // browsers do. Renderers of tests keep the default languages, and with them the default locale.
+        if (config.preferred_languages != default_preferred_languages())
+            (void)Unicode::set_default_locale(config.preferred_languages.first());
         snapshot = make_ref_counted<LoaderConfigSnapshot>(move(config));
     });
 }

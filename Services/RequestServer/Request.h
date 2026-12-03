@@ -240,6 +240,7 @@ private:
     void reset_for_retry();
     void update_alternative_services();
     bool should_retry_without_alternative_service(int curl_result_code) const;
+    bool should_retry_after_http2_connection_error(int curl_result_code) const;
     u16 connect_port() const;
     void handle_retrieve_cookie_state();
     bool configure_certificate_verification();
@@ -392,6 +393,7 @@ private:
 
     Optional<Requests::NetworkError> m_network_error;
     bool m_content_decoding_disabled { false };
+    u8 m_http2_connection_error_retries { 0 };
 
     Optional<u32> m_address_selection_hint;
 

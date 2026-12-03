@@ -990,12 +990,12 @@ Utf16String HTMLInputElement::button_label() const
             // https://html.spec.whatwg.org/multipage/input.html#reset-button-state-(type=reset)
             // If the element has a value attribute, the button's label must be the value of that attribute;
             // otherwise, it must be an implementation-defined string that means "Reset" or some such.
-            label = "Reset"_utf16;
+            label = Window::in_test_mode() ? "Reset"_utf16 : u"Zurücksetzen"_utf16;
         } else if (type_state() == TypeAttributeState::SubmitButton) {
             // https://html.spec.whatwg.org/multipage/input.html#submit-button-state-(type=submit)
             // If the element has a value attribute, the button's label must be the value of that attribute;
             // otherwise, it must be an implementation-defined string that means "Submit" or some such.
-            label = "Submit"_utf16;
+            label = Window::in_test_mode() ? "Submit"_utf16 : "Senden"_utf16;
         } else {
             // https://html.spec.whatwg.org/multipage/input.html#button-state-(type=button)
             // If the element has a value attribute, the button's label must be the value of that attribute;
@@ -1517,16 +1517,32 @@ void HTMLInputElement::update_file_input_shadow_tree()
     if (!m_file_button || !m_file_label)
         return;
 
-    auto files_label = has_attribute(HTML::AttributeNames::multiple) ? "files"sv : "file"sv;
-    m_file_button->string_replace_all(Utf16String::formatted("Select {}...", files_label));
+    // NB: The labels are in the browser's language, as the rest of its interface. Tests keep the English labels that
+    //     their expectations hold.
+    auto multiple = has_attribute(HTML::AttributeNames::multiple);
+    if (Window::in_test_mode()) {
+        auto files_label = multiple ? "files"sv : "file"sv;
+        m_file_button->string_replace_all(Utf16String::formatted("Select {}...", files_label));
 
+        if (m_selected_files && m_selected_files->length() > 0) {
+            if (m_selected_files->length() == 1)
+                m_file_label->string_replace_all(m_selected_files->item(0)->name());
+            else
+                m_file_label->string_replace_all(Utf16String::formatted("{} files selected.", m_selected_files->length()));
+        } else {
+            m_file_label->string_replace_all(Utf16String::formatted("No {} selected.", files_label));
+        }
+        return;
+    }
+
+    m_file_button->string_replace_all(multiple ? u"Dateien auswählen"_utf16 : u"Datei auswählen"_utf16);
     if (m_selected_files && m_selected_files->length() > 0) {
         if (m_selected_files->length() == 1)
             m_file_label->string_replace_all(m_selected_files->item(0)->name());
         else
-            m_file_label->string_replace_all(Utf16String::formatted("{} files selected.", m_selected_files->length()));
+            m_file_label->string_replace_all(Utf16String::formatted("{} Dateien ausgewählt", m_selected_files->length()));
     } else {
-        m_file_label->string_replace_all(Utf16String::formatted("No {} selected.", files_label));
+        m_file_label->string_replace_all(multiple ? u"Keine Dateien ausgewählt"_utf16 : u"Keine Datei ausgewählt"_utf16);
     }
 }
 

@@ -187,6 +187,8 @@ Optional<Utf16String> canonicalize_unicode_locale_id(Utf16View);
 Utf16String canonicalize_unicode_extension_values(StringView key, Utf16View value);
 
 Utf16View default_locale();
+// Makes the given language tag the default locale, if the system has data for it. Returns whether it did.
+bool set_default_locale(StringView language_tag);
 bool is_locale_available(StringView locale);
 
 Style style_from_string(StringView style);

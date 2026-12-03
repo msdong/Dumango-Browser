@@ -99,6 +99,8 @@ private:
     HashMap<u64, NonnullRefPtr<Typeface>> m_typeface_cache;
     HashTable<u64> m_failed_face_ids;
     HashMap<CodePointCacheKey, RefPtr<Typeface>, CodePointCacheKeyTraits> m_code_point_cache;
+    // A page can name many families the system does not have, and each would otherwise ask the font service again.
+    HashMap<String, Optional<FlyString>> m_resolved_family_cache;
 };
 
 }

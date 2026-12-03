@@ -5,6 +5,32 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Pages look and load as in other browsers
+- Compared with Brave and Firefox on test pages (text, fonts, forms, colors, dark mode, emoji) and on Wikipedia, heise,
+  tagesschau, Spiegel, golem, GitHub, MDN, BBC, YouTube, Amazon, eBay and wetteronline, in a separate test profile.
+- heise.de and other servers that end an HTTP/2 connection with GOAWAY when the first requests of a page exceed their
+  limit of streams: the browser sent none of those requests again, so the style sheets of heise.de failed with "Stream
+  error in the HTTP/2 framing layer" and the page appeared without any styling. A request without side effects (GET,
+  HEAD, OPTIONS) whose response has not started yet is now sent again on a new connection, at most twice, as other
+  browsers do.
+- Fonts a page names that the system has under another name: Arial, Helvetica, Times New Roman, Courier New and other
+  families came out in the default sans-serif font, with other widths and line breaks. The browser now takes the font
+  the system's font configuration puts in for them with the same metrics (Liberation Sans, Nimbus Sans, Liberation
+  Serif, Liberation Mono), as Firefox and Chrome do. Only substitutes the configuration names for that family count,
+  quoted generic names stay names, and with the fingerprinting protection a page still finds only common families.
+  Answers of the font service are kept per renderer, so pages that list many families ask only once.
+- Text in a family the system does not have and without a generic family is set in the serif font, the initial family,
+  as in other browsers, instead of in the interface's sans-serif font.
+- Dates, times and numbers follow the user's first language: `toLocaleString()`, `Intl` without a locale and date and
+  time fields show 3.12.2026 and 12:30 for German instead of 12/3/2026 and 12:30 PM. A language the data does not know
+  with its region falls back to the language. Renderers of tests keep English.
+- Form controls speak German: file fields say "Datei auswählen" and "Keine Datei ausgewählt", submit and reset buttons
+  without a label "Senden" and "Zurücksetzen", and `validationMessage` says what is wrong ("Bitte füllen Sie dieses
+  Feld aus.", "Bitte geben Sie einen gültigen Wert ein.", "Der Wert ist zu klein." ...) instead of "Invalid form".
+- Still different from Chrome and Firefox: `hyphens: auto` does not break words yet, `accent-color` colors checkboxes
+  and radio buttons but not sliders and progress bars, and the bundled fontconfig 2.17 does not understand some rules of
+  newer systems (Fedora 45 ships 2.18) and warns about them; the fonts it picks are not affected.
+
 ### Autoplay asks by default
 - Autoplay has a new level "Fragen", now the default: when a page wants to play video or audio with sound by itself,
   the browser asks once per site in the style of the other permission prompts ("Automatisch abspielen?", with
