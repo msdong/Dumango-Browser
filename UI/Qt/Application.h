@@ -435,16 +435,34 @@ private:
     // The browser installs an update itself and asks to restart in its own dialog once the installation is done.
     bool m_installing_update { false };
 #if defined(AK_OS_LINUX)
+public:
     // A checked package whose installation was cancelled, kept for another try without a new download.
     struct PendingUpdatePackage {
         QString path;
         QString versions;
         QByteArray sha256;
     };
+
+private:
     Optional<PendingUpdatePackage> m_pending_update_package;
     QString m_update_versions;
     void install_update_package(PendingUpdatePackage);
     void discard_pending_update_package();
+
+public:
+    enum class UpdateInstallOutcome {
+        Installed,
+        Cancelled,
+        NotAllowed,
+        SystemBusy,
+        CouldNotStart,
+        Failed,
+    };
+    void install_update_package_with_pkexec(PendingUpdatePackage);
+    void install_update_package_with_packagekit(PendingUpdatePackage);
+    void finish_update_installation(PendingUpdatePackage, UpdateInstallOutcome);
+
+private:
 #endif
     bool m_profile_is_temporary { false };
     RestartCommand m_restart_command;

@@ -1369,6 +1369,26 @@ void Request::handle_dns_lookup_state()
                 self.transition_to_state(State::Error);
                 return;
             }
+            // NB: DNS filters (in the router, Pi-hole, AdGuard) and hosts files block a name by answering 0.0.0.0 or ::.
+            //     Connecting there would reach this device instead, and fail as if the site did not answer. The request
+            //     ends with its own error, so that the page can say why. A host written as an address is not looked up.
+            // NB: An alternative service names its own host, which is a domain as well.
+            auto host_is_domain = self.m_alternative_service.has_value() || (self.m_url.host().has_value() && self.m_url.host()->is_domain());
+            auto all_unspecified = host_is_domain;
+            for (auto const& address : dns_result->cached_addresses()) {
+                if (!all_unspecified)
+                    break;
+                if (!address.visit([](auto const& value) { return is_unspecified_address(value); })) {
+                    all_unspecified = false;
+                    break;
+                }
+            }
+            if (all_unspecified) {
+                dbgln("Request::handle_dns_lookup_state: '{}' resolves to an unspecified address, blocked by a DNS filter", host);
+                self.m_network_error = Requests::NetworkError::BlockedByDNSFilter;
+                self.transition_to_state(State::Error);
+                return;
+            }
             // NB: The banking profile's network refuses a name that leads to this device or the local network, as a
             //     site could otherwise reach them by pointing its own name there.
             if (process_requires_encryption()) {

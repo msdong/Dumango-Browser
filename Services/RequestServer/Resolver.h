@@ -79,6 +79,9 @@ bool process_requires_encryption();
 // A loopback, private, link-local or shared address, of this device or the local network.
 bool is_local_network_address(IPv4Address const&);
 bool is_local_network_address(IPv6Address const&);
+// 0.0.0.0 or ::, which DNS filters answer for a name they block, and which would otherwise reach this device.
+bool is_unspecified_address(IPv4Address const&);
+bool is_unspecified_address(IPv6Address const&);
 void set_process_requires_encryption(bool);
 
 // Whether the processes this RequestServer serves may see the cookie fields of responses and send cookie fields of their

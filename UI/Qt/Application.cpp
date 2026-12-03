@@ -115,6 +115,13 @@
 
 #include <QAction>
 #include <QClipboard>
+#if defined(AK_OS_LINUX)
+// NB: GIO names a field "signals", which Qt defines as a keyword of its own.
+#    pragma push_macro("signals")
+#    undef signals
+#    include <gio/gio.h>
+#    pragma pop_macro("signals")
+#endif
 #include <QCryptographicHash>
 #include <QDesktopServices>
 #include <QDir>
@@ -2912,18 +2919,25 @@ void Application::install_update_package(PendingUpdatePackage pending)
     UpdateDialog::show_installing(active_window_if_any(), pending.versions, {});
     UpdateDialog::set_install_step(QStringLiteral("Wird installiert… Bestätige mit deinem Passwort."));
 
-    // NB: The package's integrity was checked against the SHA-256 of the signed release list, which the system's own
-    //     key store does not know; rpm still checks the package's digests.
-    auto* process = new QProcess;
-    process->setProgram(QStringLiteral("/usr/bin/pkexec"));
-    // NB: apt takes a package by its path, which is absolute here, and installs what it needs beside it.
+    m_installing_update = true;
+    // NB: On Debian and Ubuntu, PackageKit installs the package, as GNOME and KDE do, and the system asks for the
+    //     password itself; pkexec is only the fallback where PackageKit does not run. Fedora keeps rpm behind pkexec.
     if (pending.path.endsWith(QStringLiteral(".deb")))
-        process->setArguments({ QStringLiteral("/usr/bin/apt-get"), QStringLiteral("install"), QStringLiteral("-y"), QStringLiteral("--no-install-recommends"), pending.path });
+        install_update_package_with_packagekit(move(pending));
     else
-        process->setArguments({ QStringLiteral("/usr/bin/rpm"), QStringLiteral("-U"), QStringLiteral("--nosignature"), pending.path });
+        install_update_package_with_pkexec(move(pending));
+}
 
+void Application::finish_update_installation(PendingUpdatePackage pending, UpdateInstallOutcome outcome)
+{
+    m_installing_update = false;
+    auto failed = [this](QString title, QString text) {
+        Vector<UpdateDialog::Button> buttons;
+        buttons.append({ QStringLiteral("Schließen"), true, {} });
+        UpdateDialog::show(active_window_if_any(), UpdateDialog::Kind::Failed, move(title), move(text), {}, move(buttons));
+    };
     // Offers another try with the same, still checked package; "Später" throws it away.
-    auto offer_retry = [this, pending](QString title, QString text, UpdateDialog::Kind kind) {
+    auto offer_retry = [this, &pending](QString title, QString text, UpdateDialog::Kind kind) {
         m_pending_update_package = pending;
         Vector<UpdateDialog::Button> buttons;
         buttons.append({ QStringLiteral("Später"), false, [this] { discard_pending_update_package(); } });
@@ -2934,57 +2948,226 @@ void Application::install_update_package(PendingUpdatePackage pending)
         UpdateDialog::show(active_window_if_any(), kind, move(title), move(text), {}, move(buttons));
     };
 
+    switch (outcome) {
+    case UpdateInstallOutcome::Cancelled:
+        offer_retry(QStringLiteral("Update abgebrochen"), QStringLiteral("Die Passwortabfrage wurde abgebrochen, daher wurde nichts installiert. Die bisherige Version bleibt unverändert. Du kannst es jederzeit erneut versuchen, ohne das Update neu zu laden."), UpdateDialog::Kind::Information);
+        return;
+    case UpdateInstallOutcome::NotAllowed:
+        offer_retry(QStringLiteral("Update nicht erlaubt"), QStringLiteral("Das System hat die Installation nicht erlaubt, oder es läuft kein Dienst, der nach dem Passwort fragt (polkit). Es wurde nichts installiert; die bisherige Version bleibt erhalten."), UpdateDialog::Kind::Failed);
+        return;
+    case UpdateInstallOutcome::SystemBusy:
+        offer_retry(QStringLiteral("Andere Installation läuft"), QStringLiteral("Gerade installiert das System schon andere Software, etwa automatische Updates. Es wurde nichts installiert; die bisherige Version bleibt erhalten. Versuche es in ein paar Minuten erneut, ohne das Update neu zu laden."), UpdateDialog::Kind::Information);
+        return;
+    case UpdateInstallOutcome::CouldNotStart: {
+        QFile::remove(pending.path);
+        auto hint = pending.path.endsWith(QStringLiteral(".deb"))
+            ? QStringLiteral("Installiere das Paket „pkexec“ oder „packagekit“ (sudo apt install packagekit) und versuche es erneut, oder installiere das Update mit der Softwareverwaltung deines Systems.")
+            : QStringLiteral("Installiere das Paket „polkit“ und versuche es erneut, oder installiere das Update mit der Softwareverwaltung deines Systems.");
+        failed(QStringLiteral("Update nicht möglich"), QStringLiteral("Die Passwortabfrage für die Installation ließ sich nicht starten. Es wurde nichts installiert; die bisherige Version bleibt erhalten. ") + hint);
+        return;
+    }
+    case UpdateInstallOutcome::Failed:
+        QFile::remove(pending.path);
+        failed(QStringLiteral("Update fehlgeschlagen"), QStringLiteral("Die Softwareverwaltung konnte die neue Version nicht installieren. Die bisherige Version bleibt installiert."));
+        return;
+    case UpdateInstallOutcome::Installed:
+        break;
+    }
+
+    QFile::remove(pending.path);
+    m_installation_replaced = true;
+    Vector<UpdateDialog::Button> buttons;
+    buttons.append({ QStringLiteral("Später"), false, {} });
+    buttons.append({ QStringLiteral("Neu starten"), true, [] { Application::the().restart(); } });
+    UpdateDialog::show(active_window_if_any(), UpdateDialog::Kind::UpToDate, QStringLiteral("Update installiert"),
+        QStringLiteral("Starte Dumango Browser neu, um die neue Version zu verwenden. Deine Fenster und Tabs werden wieder geöffnet, private ausgenommen."), {}, move(buttons));
+}
+
+void Application::install_update_package_with_pkexec(PendingUpdatePackage pending)
+{
+    // NB: The package's integrity was checked against the SHA-256 of the signed release list, which the system's own
+    //     key store does not know; rpm still checks the package's digests.
+    auto* process = new QProcess;
+    process->setProgram(QStringLiteral("/usr/bin/pkexec"));
+    // NB: apt takes a package by its path, which is absolute here, and installs what it needs beside it.
+    if (pending.path.endsWith(QStringLiteral(".deb")))
+        process->setArguments({ QStringLiteral("/usr/bin/apt-get"), QStringLiteral("install"), QStringLiteral("-y"), QStringLiteral("--no-install-recommends"), pending.path });
+    else
+        process->setArguments({ QStringLiteral("/usr/bin/rpm"), QStringLiteral("-U"), QStringLiteral("--nosignature"), pending.path });
+
     // NB: A program that does not start reports no end, only this error.
-    QObject::connect(process, &QProcess::errorOccurred, process, [this, process, pending, failed](QProcess::ProcessError error) {
+    QObject::connect(process, &QProcess::errorOccurred, process, [this, process, pending](QProcess::ProcessError error) {
         if (error != QProcess::FailedToStart)
             return;
         process->deleteLater();
-        QFile::remove(pending.path);
-        m_installing_update = false;
         warnln("The installer could not be started: {}", ak_byte_string_from_qstring(process->errorString()));
-        auto hint = pending.path.endsWith(QStringLiteral(".deb"))
-            ? QStringLiteral("Installiere das Paket „pkexec“ (sudo apt install pkexec) und versuche es erneut, oder installiere das Update mit der Softwareverwaltung deines Systems.")
-            : QStringLiteral("Installiere das Paket „polkit“ und versuche es erneut, oder installiere das Update mit der Softwareverwaltung deines Systems.");
-        failed(QStringLiteral("Update nicht möglich"), QStringLiteral("Die Passwortabfrage für die Installation (pkexec) ließ sich nicht starten. Es wurde nichts installiert; die bisherige Version bleibt erhalten. ") + hint);
+        finish_update_installation(pending, UpdateInstallOutcome::CouldNotStart);
     });
-    QObject::connect(process, &QProcess::finished, process, [this, process, pending, failed, offer_retry](int exit_code, QProcess::ExitStatus status) {
+    QObject::connect(process, &QProcess::finished, process, [this, process, pending](int exit_code, QProcess::ExitStatus status) {
         process->deleteLater();
-        m_installing_update = false;
-        if (status == QProcess::NormalExit && exit_code == 126) {
-            // pkexec ends with 126 when the user dismissed the password prompt.
-            offer_retry(QStringLiteral("Update abgebrochen"), QStringLiteral("Die Passwortabfrage wurde abgebrochen, daher wurde nichts installiert. Die bisherige Version bleibt unverändert. Du kannst es jederzeit erneut versuchen, ohne das Update neu zu laden."), UpdateDialog::Kind::Information);
-            return;
-        }
-        if (status == QProcess::NormalExit && exit_code == 127) {
-            // pkexec ends with 127 when the user is not allowed, or when no authentication agent could ask for the password.
-            offer_retry(QStringLiteral("Update nicht erlaubt"), QStringLiteral("Das System hat die Installation nicht erlaubt, oder es läuft kein Dienst, der nach dem Passwort fragt (polkit). Es wurde nichts installiert; die bisherige Version bleibt erhalten."), UpdateDialog::Kind::Failed);
-            return;
-        }
         auto error_output = QString::fromLocal8Bit(process->readAllStandardError());
         // NB: apt and rpm wait for no one: While another installation runs, such as the automatic updates of the system,
         //     they end at once. Another try a little later then succeeds with the same package.
         auto system_is_busy = error_output.contains(QStringLiteral("Could not get lock")) || error_output.contains(QStringLiteral("dpkg frontend lock"))
             || error_output.contains(QStringLiteral("/var/lib/dpkg/lock")) || error_output.contains(QStringLiteral("transaction lock"));
-        if (status == QProcess::NormalExit && exit_code != 0 && system_is_busy) {
-            warnln("Installing the update waits for another installation: {}", ak_byte_string_from_qstring(error_output));
-            offer_retry(QStringLiteral("Andere Installation läuft"), QStringLiteral("Gerade installiert das System schon andere Software, etwa automatische Updates. Es wurde nichts installiert; die bisherige Version bleibt erhalten. Versuche es in ein paar Minuten erneut, ohne das Update neu zu laden."), UpdateDialog::Kind::Information);
-            return;
-        }
-        QFile::remove(pending.path);
-        if (status != QProcess::NormalExit || exit_code != 0) {
+        auto outcome = UpdateInstallOutcome::Installed;
+        if (status != QProcess::NormalExit)
+            outcome = UpdateInstallOutcome::Failed;
+        else if (exit_code == 126) // pkexec ends with 126 when the user dismissed the password prompt,
+            outcome = UpdateInstallOutcome::Cancelled;
+        else if (exit_code == 127) // and with 127 when not allowed, or when no authentication agent could ask.
+            outcome = UpdateInstallOutcome::NotAllowed;
+        else if (exit_code != 0)
+            outcome = system_is_busy ? UpdateInstallOutcome::SystemBusy : UpdateInstallOutcome::Failed;
+        if (outcome != UpdateInstallOutcome::Installed)
             warnln("Installing the update failed with exit code {}: {}", exit_code, ak_byte_string_from_qstring(error_output));
-            failed(QStringLiteral("Update fehlgeschlagen"), QStringLiteral("Die Softwareverwaltung konnte die neue Version nicht installieren. Die bisherige Version bleibt installiert."));
-            return;
-        }
-        m_installation_replaced = true;
-        Vector<UpdateDialog::Button> buttons;
-        buttons.append({ QStringLiteral("Später"), false, {} });
-        buttons.append({ QStringLiteral("Neu starten"), true, [] { Application::the().restart(); } });
-        UpdateDialog::show(active_window_if_any(), UpdateDialog::Kind::UpToDate, QStringLiteral("Update installiert"),
-            QStringLiteral("Starte Dumango Browser neu, um die neue Version zu verwenden. Deine Fenster und Tabs werden wieder geöffnet, private ausgenommen."), {}, move(buttons));
+        finish_update_installation(pending, outcome);
     });
-    m_installing_update = true;
     process->start();
+}
+
+// https://www.freedesktop.org/software/PackageKit/gtk-doc/Transaction.html
+// The transaction of one installation through PackageKit, which ends with its Finished signal.
+struct PackageKitInstallation {
+    Application::PendingUpdatePackage pending;
+    GDBusConnection* bus { nullptr };
+    ByteString transaction;
+    guint error_subscription { 0 };
+    guint finished_subscription { 0 };
+    u32 last_error { 0 };
+    bool ended { false };
+
+    ~PackageKitInstallation()
+    {
+        if (error_subscription)
+            g_dbus_connection_signal_unsubscribe(bus, error_subscription);
+        if (finished_subscription)
+            g_dbus_connection_signal_unsubscribe(bus, finished_subscription);
+        if (bus)
+            g_object_unref(bus);
+    }
+};
+
+static constexpr auto packagekit_service = "org.freedesktop.PackageKit";
+static constexpr auto packagekit_transaction_interface = "org.freedesktop.PackageKit.Transaction";
+// https://github.com/PackageKit/PackageKit/blob/main/lib/packagekit-glib2/pk-enum.h
+static constexpr u32 packagekit_exit_success = 1;
+static constexpr u32 packagekit_exit_cancelled = 3;
+static constexpr u32 packagekit_error_transaction_cancelled = 17;
+static constexpr u32 packagekit_error_cannot_get_lock = 26;
+static constexpr u32 packagekit_error_not_authorized = 48;
+
+void Application::install_update_package_with_packagekit(PendingUpdatePackage pending)
+{
+    GError* error = nullptr;
+    auto* bus = g_bus_get_sync(G_BUS_TYPE_SYSTEM, nullptr, &error);
+    if (!bus) {
+        warnln("PackageKit cannot be reached, the system bus is missing: {}", error ? error->message : "");
+        g_clear_error(&error);
+        install_update_package_with_pkexec(move(pending));
+        return;
+    }
+    auto* installation = new PackageKitInstallation;
+    installation->pending = move(pending);
+    installation->bus = bus;
+
+    // Ends the installation once, with what PackageKit reported, or falls back to pkexec when it could not begin.
+    static auto end = [](PackageKitInstallation* installation, Optional<UpdateInstallOutcome> outcome) {
+        if (installation->ended)
+            return;
+        installation->ended = true;
+        auto pending = installation->pending;
+        // NB: The signal handlers may still be on the stack, so the subscriptions go once the event loop is back.
+        QTimer::singleShot(0, [installation] { delete installation; });
+        if (!outcome.has_value())
+            Application::the().install_update_package_with_pkexec(move(pending));
+        else
+            Application::the().finish_update_installation(move(pending), *outcome);
+    };
+
+    // 1. A transaction for the installation. Where PackageKit does not run, there is none, and pkexec installs.
+    g_dbus_connection_call(bus, packagekit_service, "/org/freedesktop/PackageKit", packagekit_service, "CreateTransaction",
+        nullptr, G_VARIANT_TYPE("(o)"), G_DBUS_CALL_FLAGS_NONE, 10'000, nullptr,
+        [](GObject* source, GAsyncResult* result, gpointer data) {
+            auto* installation = static_cast<PackageKitInstallation*>(data);
+            GError* error = nullptr;
+            auto* reply = g_dbus_connection_call_finish(G_DBUS_CONNECTION(source), result, &error);
+            if (!reply) {
+                warnln("PackageKit is not available, installing with pkexec: {}", error ? error->message : "");
+                g_clear_error(&error);
+                end(installation, {});
+                return;
+            }
+            char const* path = nullptr;
+            g_variant_get(reply, "(&o)", &path);
+            installation->transaction = path;
+            g_variant_unref(reply);
+
+            // 2. Its errors and its end.
+            installation->error_subscription = g_dbus_connection_signal_subscribe(installation->bus, packagekit_service,
+                packagekit_transaction_interface, "ErrorCode", installation->transaction.characters(), nullptr, G_DBUS_SIGNAL_FLAGS_NONE,
+                [](GDBusConnection*, char const*, char const*, char const*, char const*, GVariant* parameters, gpointer data) {
+                    auto* installation = static_cast<PackageKitInstallation*>(data);
+                    u32 code = 0;
+                    char const* details = nullptr;
+                    g_variant_get(parameters, "(u&s)", &code, &details);
+                    installation->last_error = code;
+                    warnln("PackageKit reported error {} while installing the update: {}", code, details ? details : "");
+                },
+                installation, nullptr);
+            installation->finished_subscription = g_dbus_connection_signal_subscribe(installation->bus, packagekit_service,
+                packagekit_transaction_interface, "Finished", installation->transaction.characters(), nullptr, G_DBUS_SIGNAL_FLAGS_NONE,
+                [](GDBusConnection*, char const*, char const*, char const*, char const*, GVariant* parameters, gpointer data) {
+                    auto* installation = static_cast<PackageKitInstallation*>(data);
+                    u32 exit = 0;
+                    u32 runtime = 0;
+                    g_variant_get(parameters, "(uu)", &exit, &runtime);
+                    if (exit == packagekit_exit_success)
+                        return end(installation, UpdateInstallOutcome::Installed);
+                    switch (installation->last_error) {
+                    case packagekit_error_not_authorized:
+                        // NB: A dismissed password prompt ends as not authorized, as does a refusal; both may try again.
+                        return end(installation, UpdateInstallOutcome::Cancelled);
+                    case packagekit_error_cannot_get_lock:
+                        return end(installation, UpdateInstallOutcome::SystemBusy);
+                    case packagekit_error_transaction_cancelled:
+                        return end(installation, UpdateInstallOutcome::Cancelled);
+                    default:
+                        return end(installation, exit == packagekit_exit_cancelled ? UpdateInstallOutcome::Cancelled : UpdateInstallOutcome::Failed);
+                    }
+                },
+                installation, nullptr);
+
+            // 3. Interactive, so that the system may ask for the password, and in the user's language.
+            auto locale = QLocale::system().name().toUtf8();
+            auto locale_hint = ByteString::formatted("locale={}", StringView { locale.constData(), static_cast<size_t>(locale.size()) });
+            char const* hints[] = { "interactive=true", "background=false", locale_hint.characters(), nullptr };
+            g_dbus_connection_call(installation->bus, packagekit_service, installation->transaction.characters(), packagekit_transaction_interface,
+                "SetHints", g_variant_new("(^as)", hints), nullptr, G_DBUS_CALL_FLAGS_NONE, 10'000, nullptr, nullptr, nullptr);
+
+            // 4. The checked package. It is signed by no key the system knows, so it is installed as untrusted, which
+            //    PackageKit lets only an administrator do, after the system asked for the password.
+            auto path_bytes = installation->pending.path.toUtf8();
+            char const* files[] = { path_bytes.constData(), nullptr };
+            g_dbus_connection_call(installation->bus, packagekit_service, installation->transaction.characters(), packagekit_transaction_interface,
+                "InstallFiles", g_variant_new("(t^as)", static_cast<guint64>(0), files), nullptr, G_DBUS_CALL_FLAGS_NONE, -1, nullptr,
+                [](GObject* source, GAsyncResult* result, gpointer data) {
+                    auto* installation = static_cast<PackageKitInstallation*>(data);
+                    GError* error = nullptr;
+                    auto* reply = g_dbus_connection_call_finish(G_DBUS_CONNECTION(source), result, &error);
+                    if (reply) {
+                        g_variant_unref(reply);
+                        return;
+                    }
+                    // NB: A transaction that refused the call reports no end.
+                    warnln("PackageKit refused to install the update: {}", error ? error->message : "");
+                    auto refused = error && g_dbus_error_is_remote_error(error) && strstr(error->message, "NotAuthorized");
+                    g_clear_error(&error);
+                    end(installation, refused ? UpdateInstallOutcome::NotAllowed : UpdateInstallOutcome::Failed);
+                },
+                installation);
+        },
+        installation);
 }
 
 void Application::discard_pending_update_package()

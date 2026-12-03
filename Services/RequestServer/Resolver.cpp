@@ -57,6 +57,18 @@ bool is_local_network_address(IPv6Address const& address)
     return address == IPv6Address::loopback() || address.is_zero() || (bytes[0] & 0xfe) == 0xfc || (bytes[0] == 0xfe && (bytes[1] & 0xc0) == 0x80);
 }
 
+bool is_unspecified_address(IPv4Address const& address)
+{
+    return address.to_u32() == 0;
+}
+
+bool is_unspecified_address(IPv6Address const& address)
+{
+    if (auto mapped = address.ipv4_mapped_address(); mapped.has_value())
+        return is_unspecified_address(*mapped);
+    return address.is_zero();
+}
+
 bool process_requires_encryption()
 {
     return g_process_requires_encryption;

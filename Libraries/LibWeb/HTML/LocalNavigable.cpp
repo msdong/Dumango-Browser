@@ -3274,9 +3274,13 @@ static bool should_offer_to_trust_self_signed_certificate(LocalNavigable& naviga
 }
 
 // HTTPS-Only Mode sent the navigation over HTTPS, and that failed. The user may load the site over HTTP instead.
-static bool should_offer_to_load_over_http(LocalNavigable& navigable, URL::URL const& url)
+static bool should_offer_to_load_over_http(LocalNavigable& navigable, URL::URL const& url, Utf16String const& error_message)
 {
     if (!navigable.is_top_level_traversable() || url.scheme() != "https"sv || !navigable.page().https_only_mode_enabled())
+        return false;
+    // NB: A name that a DNS filter blocks leads nowhere over HTTP either, so loading it unencrypted is not offered.
+    auto description = network_error_description(Requests::NetworkError::BlockedByDNSFilter);
+    if (error_message.to_utf8().contains(description.bytes_as_string_view()))
         return false;
     // NB: The page cannot tell whether the URL was upgraded or written with https:, so it asks whether its http: URL
     //     would have been. Either way, the site did not answer over HTTPS.
@@ -3292,7 +3296,9 @@ static String error_message_for_display(String const& error_message)
     static constexpr Array translations {
         Array { "Unable to resolve proxy"sv, "Der Proxy-Server wurde nicht gefunden."sv },
         Array { "Unable to resolve host"sv, "Die Adresse wurde nicht gefunden. Prüfe die Schreibweise, die Internetverbindung und, falls du einen eigenen DNS-Server eingestellt hast, ob er erreichbar ist (Einstellungen → Netzwerk → DNS)."sv },
+        Array { "as a DNS filter blocks it"sv, "Ein DNS-Filter blockiert diese Adresse: Der DNS-Server deines Netzwerks (etwa im Router, Pi-hole oder AdGuard) oder die Hosts-Datei antwortet mit 0.0.0.0. Browser mit sicherem DNS umgehen solche Filter. Unter Einstellungen → Netzwerk → DNS kannst du einen sicheren DNS-Anbieter (DNS über HTTPS) wählen, oder du gibst die Adresse im Filter frei."sv },
         Array { "Unable to connect"sv, "Der Server antwortet nicht."sv },
+        Array { "Request was blocked"sv, "Die Anfrage wurde blockiert, etwa wegen eines unsicheren Ports, unverschlüsselter Inhalte auf einer sicheren Seite, der Sicherheitsrichtlinie der Seite oder des Inhaltsblockers."sv },
         Array { "Timeout reached"sv, "Der Server hat zu lange nicht geantwortet."sv },
         Array { "Too many redirects"sv, "Die Seite leitet zu oft weiter."sv },
         Array { "SSL handshake failed"sv, "Es konnte keine sichere Verbindung aufgebaut werden."sv },
@@ -3318,7 +3324,7 @@ static GC::Ref<DOM::Document> create_navigation_error_document(NavigationParams 
     // The UI process replaces this page with a warning only if certificate trust prompts are enabled.
     auto offer_to_trust_certificate = is_self_signed_certificate_error && navigation_params.navigable->page().offers_to_trust_self_signed_certificates();
     // NB: A certificate the user may trust is asked about first, as trusting it loads the site over HTTPS after all.
-    auto offer_to_load_over_http = !offer_to_trust_certificate && should_offer_to_load_over_http(*navigation_params.navigable, url);
+    auto offer_to_load_over_http = !offer_to_trust_certificate && should_offer_to_load_over_http(*navigation_params.navigable, url, error_message);
     auto mention_certificate_setting = is_self_signed_certificate_error && !offer_to_trust_certificate ? MentionCertificateSetting::Yes : MentionCertificateSetting::No;
     auto error_html = load_error_page(url, error_message_for_display(error_message.to_utf8()), mention_certificate_setting).release_value_but_fixme_should_propagate_errors();
     auto document = create_document_for_inline_content(navigation_params, [&error_html, offer_to_trust_certificate, offer_to_load_over_http, &url](auto& document) {

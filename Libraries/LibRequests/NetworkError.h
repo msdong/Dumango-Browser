@@ -25,6 +25,8 @@ enum class NetworkError {
     RequestServerDied,
     CacheReadFailed,
     Unknown,
+    // The name leads to an unspecified address (0.0.0.0 or ::), the answer of DNS filters and hosts files that block it.
+    BlockedByDNSFilter,
 };
 
 constexpr StringView network_error_to_string(NetworkError network_error)
@@ -58,6 +60,8 @@ constexpr StringView network_error_to_string(NetworkError network_error)
         return "RequestServer encountered an error reading a cached HTTP response"sv;
     case NetworkError::Unknown:
         return "An unexpected network error occurred"sv;
+    case NetworkError::BlockedByDNSFilter:
+        return "The name resolves to an unspecified address, as a DNS filter blocks it"sv;
     }
 
     VERIFY_NOT_REACHED();

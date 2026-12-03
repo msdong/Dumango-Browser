@@ -5,6 +5,32 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.154 – 2026-12-03
+
+### Error page: names blocked by a DNS filter
+- When the DNS server of the network (a router, Pi-hole or AdGuard) or the hosts file blocks a name, it answers with
+  0.0.0.0 or `::`. The browser then tried to connect there, which reaches this device instead of the site, and showed
+  "Der Server antwortet nicht" (for example for chat.z.ai), even though other browsers with secure DNS load the site.
+  Such a name now ends with its own error, and the error page says that a DNS filter blocks the address and how to get
+  past it (choose a secure DNS provider under Settings → Network → DNS, or allow the address in the filter). Nothing
+  connects to the unspecified address any more. Hosts written as an address, such as `http://0.0.0.0:8000/`, are not
+  affected.
+- With "Nur HTTPS verwenden" on, such a name no longer leads to the warning that the site offers no secure connection
+  with the offer to load it over HTTP, which would not help.
+- The error page of a blocked request (a port that browsers do not allow, mixed content, the page's security policy or
+  the content blocker) is now in German too, instead of "Request was blocked".
+
+### Browser update on Ubuntu, Linux Mint and Debian through PackageKit
+- The one-click update now installs the .deb through PackageKit, as GNOME and KDE do, which every Ubuntu and Mint
+  desktop has. The system asks for the password in its own dialog; pkexec is no longer needed for it and is only used
+  where PackageKit does not run. The browser still never sees the password. Fedora keeps installing the RPM with rpm
+  behind pkexec.
+- The PackageKit transaction is interactive and in the user's language; a cancelled or refused password prompt, an
+  installation that waits for another one ("cannot get lock") and other failures end in the same dialogs as with pkexec,
+  with "Erneut versuchen" and the kept, re-checked package where another try can help.
+- Tested in Ubuntu 26.04 with PackageKit and polkit: the package installs from the private download directory, and a
+  request without authorization ends as not authorized without installing anything.
+
 ## 2026.48.153 – 2026-12-03
 
 ### Browser update on Ubuntu, Linux Mint and Debian
