@@ -150,6 +150,7 @@ static constexpr auto SERVICE_WORKERS_BY_DEFAULT_MIGRATION = "serviceWorkersByDe
 static constexpr auto GLOBAL_PRIVACY_CONTROL_BY_DEFAULT_MIGRATION = "globalPrivacyControlByDefault"sv;
 static constexpr auto BOOKMARKS_BAR_BY_DEFAULT_MIGRATION = "bookmarksBarByDefault"sv;
 static constexpr auto AUTOMATIC_DISK_CACHE_SIZE_MIGRATION = "automaticDiskCacheSize"sv;
+static constexpr auto AUTOPLAY_ASK_BY_DEFAULT_MIGRATION = "autoplayAskByDefault"sv;
 static constexpr u64 PREVIOUS_DEFAULT_MAXIMUM_DISK_CACHE_SIZE_MIB = 5 * GiB / MiB;
 
 static bool is_valid_content_blocker_list_identifier(StringView identifier)
@@ -804,6 +805,13 @@ void Settings::load_from_json(JsonValue const& json_value)
         if (maximum_disk_cache_size.get_integer<u64>() == PREVIOUS_DEFAULT_MAXIMUM_DISK_CACHE_SIZE_MIB)
             maximum_disk_cache_size = HTTP::AUTOMATIC_MAXIMUM_DISK_CACHE_SIZE / MiB;
         m_applied_migrations.set(MUST(String::from_utf8(AUTOMATIC_DISK_CACHE_SIZE_MIGRATION)));
+    }
+    // NB: Every profile saved the former autoplay default, blocking media with sound, so that value was no choice of the
+    //     user's. Such profiles ask once instead; allowing or blocking everything, and every site's own setting, stay.
+    if (!m_applied_migrations.contains(AUTOPLAY_ASK_BY_DEFAULT_MIGRATION)) {
+        if (m_autoplay.policy == Web::HTML::AutoplayPolicy::BlockAudio)
+            m_autoplay.policy = Web::HTML::AutoplayPolicy::Ask;
+        m_applied_migrations.set(MUST(String::from_utf8(AUTOPLAY_ASK_BY_DEFAULT_MIGRATION)));
     }
     if (!m_applied_migrations.contains(HTTPS_ONLY_BY_DEFAULT_MIGRATION)) {
         m_config_variables[static_cast<size_t>(ConfigVariableID::HttpsOnlyMode)] = true;

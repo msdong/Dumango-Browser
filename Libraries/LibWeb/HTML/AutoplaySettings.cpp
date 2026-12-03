@@ -46,6 +46,8 @@ AutoplayDecision AutoplaySettings::decision_for_origin(DOM::Document const& docu
         return AutoplayDecision::AllowedIfInaudible;
     case AutoplayPolicy::BlockAudioAndVideo:
         return AutoplayDecision::Blocked;
+    case AutoplayPolicy::Ask:
+        return AutoplayDecision::Ask;
     }
 
     VERIFY_NOT_REACHED();

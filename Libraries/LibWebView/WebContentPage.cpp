@@ -2231,6 +2231,51 @@ RefPtr<CanonicalDocument> WebContentPage::hosted_document_with_id(Web::HTML::Cro
     return found;
 }
 
+// Autoplay set to "Fragen": a page whose media with sound could not start has the user asked once per site. The answer
+// becomes the site's own autoplay setting, and allowing reloads the page so its media starts as the page meant to.
+void WebContentPage::did_block_autoplay(Web::HTML::CrossProcessId document_id)
+{
+    // The banking window plays nothing by itself, and tests have no user to ask.
+    if (Application::the().is_banking_profile() || Application::web_content_options().is_test_mode == IsTestMode::Yes)
+        return;
+
+    // The UI process names the site from what it knows of the document, never from what the renderer says of it.
+    auto document = hosted_document_with_id(document_id);
+    if (!document)
+        return;
+    auto origin = document->origin();
+    if (origin.is_opaque())
+        return;
+    auto site = origin.serialize();
+
+    auto const& autoplay = Application::settings().autoplay_settings();
+    if (autoplay.policy != Web::HTML::AutoplayPolicy::Ask || autoplay.site_filters.contains(site))
+        return;
+
+    PermissionPromptRequest request {
+        .name = Web::Permissions::PermissionName::Notifications,
+        .top_level_origin = origin,
+        .kind = PermissionPromptKind::Autoplay,
+    };
+    view().request_permission_prompt(request, [view = view().make_weak_ptr(), site = move(site)](Web::Permissions::PromptOutcome outcome) {
+        switch (outcome) {
+        case Web::Permissions::PromptOutcome::AllowAlways:
+        case Web::Permissions::PromptOutcome::AllowOnce:
+            Application::settings().add_autoplay_site_filter(site, Web::HTML::AutoplayPolicy::AllowAudioAndVideo);
+            if (auto* strong_view = view.ptr())
+                strong_view->reload();
+            break;
+        case Web::Permissions::PromptOutcome::Block:
+            // NB: Media without sound still plays, as it did while the question was open.
+            Application::settings().add_autoplay_site_filter(site, Web::HTML::AutoplayPolicy::BlockAudio);
+            break;
+        default:
+            // Leaving the prompt decides nothing; the site's next page asks again.
+            break;
+        }
+    });
+}
+
 void WebContentPage::did_request_permission(u64 request_id, Web::HTML::CrossProcessId document_id, Utf16String name)
 {
     auto permission_name = permission_name_from(name);

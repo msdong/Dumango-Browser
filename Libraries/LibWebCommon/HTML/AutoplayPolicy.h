@@ -17,6 +17,8 @@ enum class AutoplayPolicy : u8 {
     AllowAudioAndVideo,
     BlockAudio,
     BlockAudioAndVideo,
+    // Media with sound waits for the user's answer to a prompt; inaudible media plays.
+    Ask,
 };
 
 WEBCOMMON_API Optional<AutoplayPolicy> autoplay_policy_from_string(Utf16View);

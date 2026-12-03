@@ -109,6 +109,8 @@ enum class PermissionPromptKind : u8 {
     Question,
     // Tells the user the system keeps the feature from the browser, so no site can have it. Its answer decides nothing.
     SystemDeniedNotice,
+    // Asks whether a site may play media with sound by itself. Its name is unused.
+    Autoplay,
 };
 
 // What the UI shows the user when a site asks for a permission. The origin is the top-level one the decision is kept

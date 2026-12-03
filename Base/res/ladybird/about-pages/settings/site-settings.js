@@ -22,6 +22,7 @@ const PERMISSIONS = {
 };
 const DECISIONS = { ask: "Fragen", allow: "Erlauben", block: "Blockieren" };
 const AUTOPLAY = {
+    ask: "Fragen",
     "allow-audio-and-video": "Erlauben",
     "block-audio": "Ton blockieren",
     "block-audio-and-video": "Blockieren",

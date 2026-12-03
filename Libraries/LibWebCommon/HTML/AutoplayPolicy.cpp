@@ -16,6 +16,8 @@ Optional<AutoplayPolicy> autoplay_policy_from_string(Utf16View string)
         return AutoplayPolicy::BlockAudio;
     if (string == u"block-audio-and-video"sv)
         return AutoplayPolicy::BlockAudioAndVideo;
+    if (string == u"ask"sv)
+        return AutoplayPolicy::Ask;
     return {};
 }
 
@@ -28,6 +30,8 @@ Utf16View autoplay_policy_to_string(AutoplayPolicy policy)
         return u"block-audio"sv;
     case AutoplayPolicy::BlockAudioAndVideo:
         return u"block-audio-and-video"sv;
+    case AutoplayPolicy::Ask:
+        return u"ask"sv;
     }
 
     VERIFY_NOT_REACHED();

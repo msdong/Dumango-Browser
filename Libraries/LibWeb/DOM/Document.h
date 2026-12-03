@@ -1182,7 +1182,12 @@ public:
     void set_mute_iframe_load(bool value) { m_mute_iframe_load = value; }
 
     HTML::CrossProcessId id() const { return m_id.value(); }
+    bool has_cross_process_id() const { return m_id.has_value(); }
     void set_id(HTML::CrossProcessId);
+
+    // Whether the browser has been told that this document's media with sound waited on the user's autoplay answer.
+    bool has_reported_blocked_autoplay() const { return m_has_reported_blocked_autoplay; }
+    void set_has_reported_blocked_autoplay() { m_has_reported_blocked_autoplay = true; }
 
     // https://html.spec.whatwg.org/multipage/dom.html#concept-document-about-base-url
     Optional<URL::URL> about_base_url() const { return m_about_base_url; }
@@ -2311,6 +2316,8 @@ private:
     bool m_mute_iframe_load { false };
 
     Optional<HTML::CrossProcessId> m_id;
+
+    bool m_has_reported_blocked_autoplay { false };
 
     // https://html.spec.whatwg.org/multipage/dom.html#concept-document-about-base-url
     Optional<URL::URL> m_about_base_url;
