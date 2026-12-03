@@ -5,6 +5,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.159 – 2026-12-03
+
 ### Cameras: plugging in and out, preferred camera, current Media Capture standard
 - A USB camera plugged in while a page is open is found at once: pages that already listed the cameras (Jitsi Meet and
   other call sites) get a `devicechange` event and see the new camera in `enumerateDevices()`, so it can be picked in
