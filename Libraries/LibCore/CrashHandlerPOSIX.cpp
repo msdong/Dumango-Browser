@@ -338,13 +338,22 @@ NO_SANITIZE_ADDRESS void CrashHandler::handle_sandbox_violation(siginfo_t* info,
     handle_fatal_signal_with_reason(SIGSYS, info, context, description);
 }
 
+void CrashHandler::open_own_memory_before_hardening()
+{
+#if defined(AK_OS_LINUX)
+    if (s_memory_fd < 0)
+        s_memory_fd = open("/proc/self/mem", O_RDONLY | O_CLOEXEC);
+#endif
+}
+
 ErrorOr<void> CrashHandler::initialize(int fd)
 {
     TRY(Core::System::set_close_on_exec(fd, true));
     s_report_fd = fd;
 #if defined(AK_OS_LINUX)
     // Open before sandboxing so stack reads remain available in helper processes.
-    s_memory_fd = open("/proc/self/mem", O_RDONLY | O_CLOEXEC);
+    if (s_memory_fd < 0)
+        s_memory_fd = open("/proc/self/mem", O_RDONLY | O_CLOEXEC);
     if (s_memory_fd < 0)
         return Error::from_errno(errno);
 #endif

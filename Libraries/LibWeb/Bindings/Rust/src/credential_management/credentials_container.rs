@@ -9,7 +9,8 @@
 
 use core::ffi::c_void;
 
-use libjs_rust::api::{ErrorKind, ErrorType, Trace, Vm};
+use ak::Utf16String;
+use libjs_rust::api::{Throw, Trace, Value, Vm};
 
 use super::credential::{AnyCredential, CredentialMediationRequirement};
 use super::federated_credential::{FederatedCredentialInit, FederatedCredentialRequestOptions};
@@ -18,13 +19,13 @@ use super::public_key_credential::{
     PublicKeyCredentialCreationOptions, PublicKeyCredentialRequestOptions, create_a_public_key_credential,
     get_a_public_key_credential,
 };
+use crate::bindings::global_object::window_from_global_object;
 use crate::bindings::interface::{Ref, Wrappable, allocate, cell_into_abi};
-use crate::bindings::promise::{WebIdlPromise, reject_promise_with_exception};
+use crate::bindings::promise::{WebIdlPromise, reject_promise_with_exception, resolve_promise};
 use crate::bindings::{CallContext, Exception, WebIdlResult};
 use crate::dom::abort_signal::AbortSignal;
 
 /// https://w3c.github.io/webappsec-credential-management/#dictdef-credentialrequestoptions
-#[expect(dead_code, reason = "get() only reads the public key options yet")]
 pub(crate) struct CredentialRequestOptions {
     pub(crate) federated: Option<FederatedCredentialRequestOptions>,
     pub(crate) mediation: CredentialMediationRequirement,
@@ -49,11 +50,10 @@ pub(crate) struct CredentialsContainer;
 
 impl Wrappable for CredentialsContainer {}
 
-fn reject_not_implemented_promise(vm: &Vm, promise: WebIdlPromise, operation: &str) {
-    let throw = vm
-        .throw_completion::<()>(ErrorKind::InternalError, ErrorType::NotImplemented, &[&operation])
-        .expect_err("throwing a completion throws");
-    reject_promise_with_exception(vm, promise, Exception::from(throw));
+/// Password and federated credentials are not offered to sites; they are kept in the browser's own password manager.
+fn reject_not_supported_promise(vm: &Vm, promise: WebIdlPromise, operation: &str) {
+    let message = format!("{operation} is only supported for public key credentials");
+    reject_promise_with_exception(vm, promise, Exception::Dom("NotSupportedError", Utf16String::from_utf8(&message)));
 }
 
 impl CredentialsContainer {
@@ -64,20 +64,47 @@ impl CredentialsContainer {
         promise: WebIdlPromise,
         options: CredentialRequestOptions,
     ) -> WebIdlResult<()> {
-        if let Some(public_key) = options.public_key {
-            let conditional = matches!(options.mediation, CredentialMediationRequirement::Conditional);
-            get_a_public_key_credential(cx, promise, public_key, conditional);
+        // 1-2. If the signal is already aborted, reject with its abort reason.
+        if let Some(signal) = &options.signal
+            && signal.aborted()
+        {
+            reject_promise_with_exception(cx.vm(), promise, Exception::from(Throw::new(signal.reason())));
             return Ok(());
         }
-        eprintln!("FIXME: Unimplemented CredentialsContainer::get()");
-        reject_not_implemented_promise(cx.vm(), promise, "get");
+
+        // 3-5. The credential types asked for must be known, and public key credentials cannot be combined with others.
+        let asks_for_stored_login = options.password || options.federated.is_some();
+        match (asks_for_stored_login, options.public_key) {
+            (false, None) | (true, Some(_)) => {
+                reject_not_supported_promise(cx.vm(), promise, "get() without a known credential type");
+            },
+            (false, Some(public_key)) => {
+                let conditional = matches!(options.mediation, CredentialMediationRequirement::Conditional);
+                get_a_public_key_credential(cx, promise, public_key, conditional);
+            },
+            (true, None) => {
+                // NB: Saved logins stay in the browser's own password manager and are never handed to a site, so no
+                //     credential matches: A silent request ends with null, and any other one needs a user activation
+                //     first, as the spec's credential chooser would.
+                let has_activation = window_from_global_object(cx.realm().global_object())
+                    .is_some_and(|window| window.has_transient_activation());
+                if matches!(options.mediation, CredentialMediationRequirement::Silent) || has_activation {
+                    resolve_promise(cx.vm(), promise, Value::NULL);
+                } else {
+                    reject_promise_with_exception(
+                        cx.vm(),
+                        promise,
+                        Exception::Dom("NotAllowedError", Utf16String::from_utf8("get() needs a user activation")),
+                    );
+                }
+            },
+        }
         Ok(())
     }
 
     // https://w3c.github.io/webappsec-credential-management/#dom-credentialscontainer-store
     pub(crate) fn store(&self, cx: &mut CallContext, promise: WebIdlPromise, _: AnyCredential) -> WebIdlResult<()> {
-        eprintln!("FIXME: Unimplemented CredentialsContainer::store()");
-        reject_not_implemented_promise(cx.vm(), promise, "store");
+        reject_not_supported_promise(cx.vm(), promise, "store()");
         Ok(())
     }
 
@@ -92,15 +119,14 @@ impl CredentialsContainer {
             create_a_public_key_credential(cx, promise, public_key);
             return Ok(());
         }
-        eprintln!("FIXME: Unimplemented CredentialsContainer::create()");
-        reject_not_implemented_promise(cx.vm(), promise, "create");
+        reject_not_supported_promise(cx.vm(), promise, "create()");
         Ok(())
     }
 
     // https://w3c.github.io/webappsec-credential-management/#dom-credentialscontainer-preventsilentaccess
     pub(crate) fn prevent_silent_access(&self, cx: &mut CallContext, promise: WebIdlPromise) -> WebIdlResult<()> {
-        eprintln!("FIXME: Unimplemented CredentialsContainer::prevent_silent_access()");
-        reject_not_implemented_promise(cx.vm(), promise, "prevent silent access");
+        // NB: No credential is ever handed out silently, so there is nothing to turn off.
+        resolve_promise(cx.vm(), promise, Value::UNDEFINED);
         Ok(())
     }
 }

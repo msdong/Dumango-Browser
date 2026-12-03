@@ -12,8 +12,8 @@ use std::sync::LazyLock;
 
 use ak::Utf16String;
 use libjs_rust::api::{
-    ArrayBuffer, ArrayBufferShared, EmbedderCell, EmbedderClass, EmbedderValue, ErrorKind, ErrorType, Gc, Object,
-    PropertyKey, Realm, ThrowCompletionOr, Trace, Value, Vm,
+    Array, ArrayBuffer, ArrayBufferShared, EmbedderCell, EmbedderClass, EmbedderValue, ErrorKind, ErrorType, Gc, Object,
+    PrimitiveString, PropertyKey, Realm, ThrowCompletionOr, Trace, Value, Vm,
 };
 
 use super::authenticator_assertion_response::AuthenticatorAssertionResponse;
@@ -161,6 +161,87 @@ impl PublicKeyCredential {
         Ok(create_resolved_promise(cx.vm(), cx.realm(), Value::from_object(capabilities)))
     }
 
+    // https://w3c.github.io/webauthn/#sctn-parseCreationOptionsFromJSON
+    pub(crate) fn parse_creation_options_from_json(cx: &mut CallContext, options: Value) -> WebIdlResult<Value> {
+        parse_options_from_json(cx, options, "PublicKeyCredentialCreationOptionsJSON", &[
+            ("rp", JsonMember::Copy),
+            ("user", JsonMember::User),
+            ("challenge", JsonMember::Bytes),
+            ("pubKeyCredParams", JsonMember::Copy),
+            ("timeout", JsonMember::Copy),
+            ("excludeCredentials", JsonMember::Descriptors),
+            ("authenticatorSelection", JsonMember::Copy),
+            ("hints", JsonMember::Copy),
+            ("attestation", JsonMember::Copy),
+            ("attestationFormats", JsonMember::Copy),
+            ("extensions", JsonMember::Copy),
+        ])
+    }
+
+    // https://w3c.github.io/webauthn/#sctn-parseRequestOptionsFromJSON
+    pub(crate) fn parse_request_options_from_json(cx: &mut CallContext, options: Value) -> WebIdlResult<Value> {
+        parse_options_from_json(cx, options, "PublicKeyCredentialRequestOptionsJSON", &[
+            ("challenge", JsonMember::Bytes),
+            ("timeout", JsonMember::Copy),
+            ("rpId", JsonMember::Copy),
+            ("allowCredentials", JsonMember::Descriptors),
+            ("userVerification", JsonMember::Copy),
+            ("hints", JsonMember::Copy),
+            ("extensions", JsonMember::Copy),
+        ])
+    }
+
+    // https://w3c.github.io/webauthn/#dom-publickeycredential-tojson
+    pub(crate) fn to_json(&self, cx: &mut CallContext) -> WebIdlResult<Gc<Object>> {
+        let vm = cx.vm();
+        let realm = cx.realm();
+        let new_object = || Object::create(vm, realm, Some(realm.intrinsics().object_prototype(vm)));
+        let set = |object: Gc<Object>, name: &str, value: Value| {
+            object.create_data_property(vm, &PropertyKey::from_utf8(name), value, None, None).map(|_| ())
+        };
+        let encoded = |buffer: Gc<ArrayBuffer>| -> ThrowCompletionOr<Value> {
+            let bytes = bytes_of_buffer(vm, buffer)?;
+            Ok(Value::from_string(PrimitiveString::create(vm, Utf16String::from_utf8(&base64url(&bytes)))))
+        };
+
+        let response = new_object();
+        match self.response {
+            AnyAuthenticatorResponse::AuthenticatorAssertionResponse(assertion) => {
+                set(response, "clientDataJSON", encoded(assertion.parent().client_data_json(cx)?)?)?;
+                set(response, "authenticatorData", encoded(assertion.authenticator_data(cx)?)?)?;
+                set(response, "signature", encoded(assertion.signature(cx)?)?)?;
+                if let Some(user_handle) = assertion.user_handle(cx)? {
+                    set(response, "userHandle", encoded(user_handle)?)?;
+                }
+            },
+            AnyAuthenticatorResponse::AuthenticatorAttestationResponse(attestation) => {
+                set(response, "clientDataJSON", encoded(attestation.parent().client_data_json(cx)?)?)?;
+                set(response, "authenticatorData", encoded(attestation.get_authenticator_data(cx)?)?)?;
+                let transports: Vec<Value> = attestation.get_transports(cx)?.iter().map(|transport| Value::from_string(PrimitiveString::create(vm, transport.clone()))).collect();
+                set(response, "transports", Value::from_object(Array::create_from(vm, realm, &transports).upcast::<Object>()))?;
+                if let Some(public_key) = attestation.get_public_key(cx)? {
+                    set(response, "publicKey", encoded(public_key)?)?;
+                }
+                set(response, "publicKeyAlgorithm", Value::from_f64(attestation.get_public_key_algorithm(cx)? as f64))?;
+                set(response, "attestationObject", encoded(attestation.attestation_object(cx)?)?)?;
+            },
+            AnyAuthenticatorResponse::AuthenticatorResponse(base) => {
+                set(response, "clientDataJSON", encoded(base.client_data_json(cx)?)?)?;
+            },
+        }
+
+        let json = new_object();
+        set(json, "id", encoded(self.raw_id)?)?;
+        set(json, "rawId", encoded(self.raw_id)?)?;
+        set(json, "response", Value::from_object(response))?;
+        if let Some(attachment) = self.authenticator_attachment(cx)? {
+            set(json, "authenticatorAttachment", Value::from_string(PrimitiveString::create(vm, attachment)))?;
+        }
+        set(json, "clientExtensionResults", Value::from_object(self.get_client_extension_results(cx)?))?;
+        set(json, "type", Value::from_string(PrimitiveString::create(vm, Utf16String::from_utf8("public-key"))))?;
+        Ok(json)
+    }
+
     // https://w3c.github.io/webauthn/#dom-publickeycredential-isuserverifyingplatformauthenticatoravailable
     pub(crate) fn is_user_verifying_platform_authenticator_available(cx: &mut CallContext) -> WebIdlResult<WebIdlPromise> {
         Ok(create_resolved_promise(cx.vm(), cx.realm(), Value::from_bool(true)))
@@ -270,6 +351,120 @@ fn pack_credential_ids(vm: &Vm, descriptors: Option<Value>) -> ThrowCompletionOr
         packed.extend_from_slice(&id);
     }
     Ok(packed)
+}
+
+/// How a member of the JSON form of WebAuthn options becomes a member of the options.
+#[derive(Clone, Copy)]
+enum JsonMember {
+    /// Kept as it is.
+    Copy,
+    /// A base64url string that becomes a buffer.
+    Bytes,
+    /// A PublicKeyCredentialUserEntityJSON, whose id is base64url.
+    User,
+    /// A sequence of PublicKeyCredentialDescriptorJSON, whose ids are base64url.
+    Descriptors,
+}
+
+fn bytes_of_buffer(vm: &Vm, buffer: Gc<ArrayBuffer>) -> ThrowCompletionOr<Vec<u8>> {
+    let rules = BufferSourceRules {
+        allow_shared: false,
+        allow_resizable: true,
+    };
+    Ok(copy_of_bytes(&to_buffer_source(vm, Value::from_object(buffer.upcast::<Object>()), &rules)?))
+}
+
+// https://w3c.github.io/webauthn/#base64url-encoding, without padding; padding is accepted when decoding.
+fn decode_base64url(text: &str) -> Option<Vec<u8>> {
+    let text = text.trim_end_matches('=');
+    let mut bytes = Vec::with_capacity(text.len() * 3 / 4);
+    let (mut accumulator, mut bits) = (0u32, 0u32);
+    for character in text.bytes() {
+        let value = match character {
+            b'A'..=b'Z' => character - b'A',
+            b'a'..=b'z' => character - b'a' + 26,
+            b'0'..=b'9' => character - b'0' + 52,
+            b'-' => 62,
+            b'_' => 63,
+            _ => return None,
+        };
+        accumulator = (accumulator << 6) | u32::from(value);
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            bytes.push((accumulator >> bits) as u8);
+        }
+    }
+    // A single leftover character cannot hold a whole byte.
+    (bits < 6).then_some(bytes)
+}
+
+fn parse_options_from_json(
+    cx: &mut CallContext,
+    options: Value,
+    dictionary_name: &str,
+    members: &[(&str, JsonMember)],
+) -> WebIdlResult<Value> {
+    let vm = cx.vm();
+    let realm = cx.realm();
+    let Some(source) = dictionary_object(vm, options, dictionary_name)? else {
+        return Err(Exception::type_error(&format!("{dictionary_name} must be an object")));
+    };
+    let new_object = || Object::create(vm, realm, Some(realm.intrinsics().object_prototype(vm)));
+    let bytes = |value: Value| -> WebIdlResult<Value> {
+        let text = utf8(&to_dom_string(vm, value)?);
+        let Some(decoded) = decode_base64url(&text) else {
+            return Err(dom_exception("EncodingError", "A member is not valid base64url"));
+        };
+        Ok(Value::from_object(ArrayBuffer::create_from_bytes(vm, realm, &decoded, ArrayBufferShared::No).upcast::<Object>()))
+    };
+    // Copies an object, turning its "id" member from base64url into a buffer.
+    let with_bytes_id = |value: Value, required: &[&str]| -> WebIdlResult<Value> {
+        let Some(entry) = dictionary_object(vm, value, dictionary_name)? else {
+            return Err(Exception::type_error("A member must be an object"));
+        };
+        let copy = new_object();
+        for name in ["id", "type", "name", "displayName", "transports"] {
+            let key = PropertyKey::from_utf8(name);
+            match dictionary_member(vm, Some(entry), &key)? {
+                Some(member) => {
+                    let member = if name == "id" { bytes(member)? } else { member };
+                    copy.create_data_property(vm, &key, member, None, None)?;
+                },
+                None if required.contains(&name) => {
+                    return Err(Exception::type_error(&format!("The member {name} is required")));
+                },
+                None => {},
+            }
+        }
+        Ok(Value::from_object(copy))
+    };
+
+    let result = new_object();
+    for (name, kind) in members {
+        let key = PropertyKey::from_utf8(name);
+        let Some(member) = dictionary_member(vm, Some(source), &key)? else {
+            if matches!(kind, JsonMember::Bytes | JsonMember::User) || (*name == "rp" || *name == "pubKeyCredParams") {
+                return Err(Exception::type_error(&format!("The member {name} is required")));
+            }
+            continue;
+        };
+        let converted = match kind {
+            JsonMember::Copy => member,
+            JsonMember::Bytes => bytes(member)?,
+            JsonMember::User => with_bytes_id(member, &["id", "name", "displayName"])?,
+            JsonMember::Descriptors => {
+                let entries = sequence_from_js(vm, member, Vec::new(), Ok)?;
+                let mut converted = Vec::with_capacity(entries.len());
+                for entry in entries {
+                    converted.push(with_bytes_id(entry, &["id", "type"])?);
+                }
+                Value::from_object(Array::create_from(vm, realm, &converted).upcast::<Object>())
+            },
+        };
+        result.create_data_property(vm, &key, converted, None, None)?;
+    }
+    Ok(Value::from_object(result))
 }
 
 fn dom_exception(name: &'static str, message: &str) -> Exception {

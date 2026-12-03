@@ -20,6 +20,10 @@ namespace Core::CrashHandler {
 // open for the process lifetime. Only bounded native diagnostics and assertion text are written.
 CORE_API ErrorOr<void> initialize(int fd);
 
+// For a process that makes itself non-dumpable before initialize(): Its own memory can then no longer be opened for
+// reading stacks, so this opens it beforehand. Does nothing where the platform does not read memory that way.
+CORE_API void open_own_memory_before_hardening();
+
 #if !defined(AK_OS_WINDOWS)
 [[noreturn]] CORE_API void handle_fatal_signal(int signal, siginfo_t*, void* context);
 // For a SIGSYS from the sandbox: The report carries the sandbox's description of the refused call, as the reason.

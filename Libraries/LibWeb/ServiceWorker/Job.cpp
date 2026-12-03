@@ -685,8 +685,8 @@ static void update_registration_state(Registration& registration, Optional<Servi
 
     // Let registrationObjects be every ServiceWorkerRegistration object that represents registration. For each, queue a
     // task on its relevant settings object's responsible event loop to set its attributes.
-    // NB: Only the environments of this process are known here.
-    HTML::main_thread_event_loop().for_each_environment_settings_object([&](HTML::EnvironmentSettingsObject& environment) {
+    // NB: Only the environments of the agent running the job are reachable here; a job can run on a worker thread.
+    HTML::current_event_loop().for_each_environment_settings_object([&](HTML::EnvironmentSettingsObject& environment) {
         auto registration_object = environment.existing_service_worker_registration_object(registration);
         if (!registration_object)
             return;
@@ -713,7 +713,7 @@ static void update_worker_state(ServiceWorkerRecord& worker, ServiceWorkerState 
     // 3. Let settingsObjects be all environment settings objects whose origin is worker's script url's origin.
     // 4. For each settingsObject of settingsObjects, queue a task on settingsObject's responsible event loop in the DOM
     //    manipulation task source to run the following steps:
-    HTML::main_thread_event_loop().for_each_environment_settings_object([&](HTML::EnvironmentSettingsObject& environment) {
+    HTML::current_event_loop().for_each_environment_settings_object([&](HTML::EnvironmentSettingsObject& environment) {
         // 1. Let objectMap be settingsObject's service worker object map.
         // 2. If objectMap[worker] does not exist, then abort these steps.
         auto worker_object = environment.existing_service_worker_object(&worker);
@@ -939,7 +939,7 @@ static void install(JS::VM& vm, GC::Ref<Job> job, NonnullRefPtr<ServiceWorkerRec
     // 8. Let settingsObjects be all environment settings objects whose origin is registration's scope url's origin.
     // 9. For each settingsObject of settingsObjects, queue a task on settingsObject's responsible event loop in the DOM
     //    manipulation task source to run the following steps:
-    HTML::main_thread_event_loop().for_each_environment_settings_object([&](HTML::EnvironmentSettingsObject& environment) {
+    HTML::current_event_loop().for_each_environment_settings_object([&](HTML::EnvironmentSettingsObject& environment) {
         // 1. Let registrationObjects be every ServiceWorkerRegistration object in settingsObject's realm, whose service
         //    worker registration is registration.
         auto registration_object = environment.existing_service_worker_registration_object(registration);

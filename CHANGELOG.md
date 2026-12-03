@@ -5,6 +5,25 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.151 – 2026-12-03
+
+### Web compatibility: fixes from a test run against popular sites, WPT and Test262
+- YouTube no longer crashes: the renderer stopped in a loop on the start page and on every video. When a service worker
+  registration was removed while the job ran on a worker thread, the browser looked for the pages of the main thread
+  from that thread, which is not allowed. The service worker jobs now only reach the pages of the agent they run in.
+- Crash reports of the main browser process work again. The Hub makes itself non-dumpable so that other programs cannot
+  read the unlocked keys from its memory; after that its own memory could no longer be opened for reading the stack of
+  a crash ("Could not prepare Browser crash reporting: Permission denied"). It is now opened just before.
+- `navigator.credentials.get()` follows the Credential Management spec for password and federated credentials: a silent
+  request ends with `null` (saved logins stay in the browser's own password manager and are never handed to a site),
+  other requests need a user activation, unknown or mixed credential types are rejected with `NotSupportedError`, an
+  aborted signal rejects with its reason. Before, every such request failed with an internal "not implemented" error,
+  which broke scripts of Facebook, for example. `store()` and `create()` without a public key are rejected with
+  `NotSupportedError`, `preventSilentAccess()` resolves. Nine more WPT subtests pass.
+- WebAuthn JSON API: `PublicKeyCredential.parseCreationOptionsFromJSON()`, `parseRequestOptionsFromJSON()` and
+  `PublicKeyCredential.prototype.toJSON()`. Sites such as the Discord login use them for passkeys; the login now offers
+  "sign in with a passkey" instead of failing with a script error. Invalid base64url is rejected with `EncodingError`.
+
 ## 2026.48.150 – 2026-12-02
 
 ### Content blocker: tested end to end, also across restarts

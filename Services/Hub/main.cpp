@@ -8,6 +8,7 @@
 #include <Hub/Application.h>
 #include <Hub/ConnectionFromUI.h>
 #include <Hub/Proxies.h>
+#include <LibCore/CrashHandler.h>
 #include <LibCore/GeolocationProvider.h>
 #include <LibCore/Process.h>
 #include <LibIPC/StartupTransport.h>
@@ -125,6 +126,8 @@ static void reduce_privileges()
     if (setrlimit(RLIMIT_CORE, &no_core_file) < 0)
         warnln("Unable to keep the Hub from writing core files: {}", strerror(errno));
     // NB: Other programs of the user cannot attach to the Hub and read the unlocked keys out of its memory either.
+    //     Crash reports still need to read the Hub's own stack, which can no longer be opened once it is not dumpable.
+    Core::CrashHandler::open_own_memory_before_hardening();
     if (prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) < 0)
         warnln("Unable to keep other programs out of the Hub's memory: {}", strerror(errno));
 #elif defined(AK_OS_WINDOWS)
