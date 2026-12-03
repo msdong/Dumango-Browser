@@ -305,3 +305,20 @@ TEST_CASE(cancelling_a_queued_request_drops_it_silently)
     EXPECT(outcomes.is_empty());
     EXPECT(!shown[0]->isVisible());
 }
+
+TEST_CASE(autoplay_prompt_allows_or_blocks)
+{
+    auto request = request_for("https://video.example.com/"sv);
+    request.kind = WebView::PermissionPromptKind::Autoplay;
+    PermissionPromptPopover popover(nullptr, request);
+    EXPECT_EQ(child<QLabel>(popover, "LadybirdPermissionPromptQuestion").text(), QStringLiteral("Automatisch abspielen?"));
+    EXPECT_EQ(child<QLabel>(popover, "LadybirdPermissionPromptTitle").text(), QStringLiteral("video.example.com möchte Videos und Audio mit Ton automatisch abspielen"));
+    EXPECT_EQ(child<QPushButton>(popover, "LadybirdPermissionPromptAllowAlways").text(), QStringLiteral("Erlauben"));
+    EXPECT_EQ(child<QPushButton>(popover, "LadybirdPermissionPromptBlock").text(), QStringLiteral("Nie erlauben"));
+    EXPECT(popover.findChild<QPushButton*>(QStringLiteral("LadybirdPermissionPromptAllowOnce")) == nullptr);
+
+    Recorder recorder;
+    recorder.attach(popover);
+    child<QPushButton>(popover, "LadybirdPermissionPromptBlock").click();
+    EXPECT(recorder.outcomes == Vector { PromptOutcome::Block });
+}

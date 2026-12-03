@@ -220,7 +220,7 @@ public:
     // Opens a window's restored tabs, keeping the session rows the store re-adopted for them.
     // Restores the tabs of a session window. The tabs that load right away, the active one and the pinned ones, load
     // when the caller runs what this returns, the active tab's first.
-    [[nodiscard]] Vector<Function<void()>> restore_tabs(Vector<RestoredSessionTab> const&, i64 active_tab_index);
+    [[nodiscard]] Vector<Function<void()>> restore_tabs(Vector<RestoredSessionTab> const&, i64 active_tab_index, Vector<QPointer<Tab>>& tabs_to_load_in_background);
     Tab* current_tab() const { return m_current_tab; }
 
     enum class PageCardSlot : u8 {

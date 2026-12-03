@@ -5,6 +5,35 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Autoplay asks by default
+- Autoplay has a new level "Fragen", now the default: when a page wants to play video or audio with sound by itself,
+  the browser asks once per site in the style of the other permission prompts ("Automatisch abspielen?", with
+  "Erlauben" and "Nie erlauben"). Muted videos keep playing without a question. "Erlauben" saves the site as allowed and
+  reloads the page so its media starts; "Nie erlauben" saves it as "Ton blockieren". Closing the prompt decides nothing,
+  and the next page of the site asks again. The question comes from the frame that wanted to play, so an embedded
+  player is asked about by its own host.
+- Profiles that still had the former default "Ton blockieren" switch to "Fragen" once, as every profile saved that
+  value without a choice of the user's. Allowing or blocking everything stays as set, and so does every site's own
+  setting. Older versions that read "Fragen" fall back to their own default.
+- Settings → Berechtigungen offers "Bei Ton fragen" for autoplay; a site of its own is still allowed or blocked. The
+  site menu shows "Fragen" for the default and reads "Standard (…)" instead of "Default (…)".
+- The banking window never asks and plays nothing with sound by itself.
+- Tested in a separate test profile on YouTube and on a local page with an audible video: the prompt comes up,
+  "Erlauben" starts playback after the reload, "Nie erlauben" keeps it paused and the site is not asked again.
+
+### Faster start with many pinned tabs
+- On start, only the tab in front loads right away. Pinned tabs first show the icon and title that the history knows
+  for their page, and load in the background once the tab in front has loaded: at most two to four at the same time
+  (a quarter of the processor threads), each next one as soon as one has finished, or after 10 seconds at the
+  latest. Before, every pinned tab got its own page and process at once, 120 ms apart, and the window built all of
+  them before showing anything. Unpinned tabs still load only when they are selected. A pinned tab that is clicked
+  before its turn loads right away.
+- Measured in a separate test profile with 36 pinned tabs, each a different local website with about 1 MB of
+  script, one process per tab, on a machine busy with other builds (median of four alternating runs each): the tab
+  in front finished loading after 2.8 s instead of 5.0 s, building the restored window took 0.1 to 0.3 s instead of
+  2.2 to 2.7 s on the main thread, and 3 s after the start 4 page processes were running instead of 27. All pinned
+  tabs were loaded after about 10 s as before; memory at the end is unchanged.
+- Works the same on Linux and Windows; sandbox and site isolation are unchanged.
 ## 2026.48.159 – 2026-12-03
 
 ### Cameras: plugging in and out, preferred camera, current Media Capture standard

@@ -90,6 +90,33 @@ static QString feature_name(Web::Permissions::PermissionName name)
     VERIFY_NOT_REACHED();
 }
 
+// Autoplay is not one of the site permissions the web platform knows; the browser asks about it on its own.
+static bool is_autoplay(WebView::PermissionPromptRequest const& request)
+{
+    return request.kind == WebView::PermissionPromptKind::Autoplay;
+}
+
+static QString prompt_feature_text(WebView::PermissionPromptRequest const& request)
+{
+    if (is_autoplay(request))
+        return QStringLiteral("Videos und Audio mit Ton automatisch abspielen");
+    return feature_text(request.name);
+}
+
+static QString prompt_question(WebView::PermissionPromptRequest const& request)
+{
+    if (is_autoplay(request))
+        return QStringLiteral("Automatisch abspielen?");
+    return feature_question(request.name);
+}
+
+static QString prompt_feature_name(WebView::PermissionPromptRequest const& request)
+{
+    if (is_autoplay(request))
+        return QStringLiteral("Automatische Wiedergabe");
+    return feature_name(request.name);
+}
+
 // A notification grant has no one-time form: One that lapsed once the site had no visible tab for a while would end
 // right when a notification is wanted. So that prompt offers a lasting Allow and Never allow only.
 static bool offers_one_time_grant(Web::Permissions::PermissionName name)
@@ -118,6 +145,8 @@ static QColor feature_color(WebView::PermissionPromptRequest const& request)
 {
     if (request.kind == WebView::PermissionPromptKind::SystemDeniedNotice)
         return QColor(0xd9, 0x8a, 0x10);
+    if (is_autoplay(request))
+        return QColor(0x25, 0x6e, 0xf4);
     switch (request.name) {
     case Web::Permissions::PermissionName::Geolocation:
         return QColor(0x1e, 0x9e, 0x5a);
@@ -154,12 +183,12 @@ PermissionPromptPopover::PermissionPromptPopover(QWidget* parent, WebView::Permi
     m_icon_tile->setObjectName("LadybirdPermissionPromptIcon");
     m_icon_tile->setFixedSize(SYMBOL_SIZE, SYMBOL_SIZE);
     m_icon_tile->setAlignment(Qt::AlignCenter);
-    m_icon_tile->setAccessibleName(feature_name(request.name));
+    m_icon_tile->setAccessibleName(prompt_feature_name(request));
     header->addWidget(m_icon_tile, 0, Qt::AlignTop);
 
     auto* heading = new QVBoxLayout;
     heading->setSpacing(3);
-    auto* question = new QLabel(is_notice ? QStringLiteral("%1 nicht verfügbar").arg(feature_name(request.name)) : feature_question(request.name), &card());
+    auto* question = new QLabel(is_notice ? QStringLiteral("%1 nicht verfügbar").arg(feature_name(request.name)) : prompt_question(request), &card());
     question->setObjectName("LadybirdPermissionPromptQuestion");
     question->setTextFormat(Qt::PlainText);
     question->setWordWrap(true);
@@ -168,7 +197,7 @@ PermissionPromptPopover::PermissionPromptPopover(QWidget* parent, WebView::Permi
 
     auto title_text = is_notice
         ? QStringLiteral("Dumango Browser darf nicht %1").arg(feature_text(request.name))
-        : QStringLiteral("%1 möchte %2").arg(requester_text(request), feature_text(request.name));
+        : QStringLiteral("%1 möchte %2").arg(requester_text(request), prompt_feature_text(request));
     auto* title = new QLabel(title_text, &card());
     title->setObjectName("LadybirdPermissionPromptTitle");
     title->setTextFormat(Qt::PlainText);
@@ -226,7 +255,7 @@ PermissionPromptPopover::PermissionPromptPopover(QWidget* parent, WebView::Permi
                 on_open_settings();
         });
         add_row({ not_now, open_settings });
-    } else if (offers_one_time_grant(request.name)) {
+    } else if (!is_autoplay(request) && offers_one_time_grant(request.name)) {
         auto* always = make_button("LadybirdPermissionPromptAllowAlways", QStringLiteral("Immer erlauben"), Web::Permissions::PromptOutcome::AllowAlways, true);
         add_row({ always });
         layout->addSpacing(8);
@@ -280,7 +309,8 @@ void PermissionPromptPopover::update_icon()
     m_icon_tile->setStyleSheet(QStringLiteral("QLabel#LadybirdPermissionPromptIcon { background: %1; border-radius: %2px; }")
             .arg(ChromeStyle::style_sheet_color(tint))
             .arg(SYMBOL_SIZE / 2));
-    m_icon_tile->setPixmap(create_chrome_icon(feature_icon(m_request.name), color).pixmap(QSize(SYMBOL_ICON_SIZE, SYMBOL_ICON_SIZE), devicePixelRatioF()));
+    auto icon = is_autoplay(m_request) ? ChromeIcon::Volume : feature_icon(m_request.name);
+    m_icon_tile->setPixmap(create_chrome_icon(icon, color).pixmap(QSize(SYMBOL_ICON_SIZE, SYMBOL_ICON_SIZE), devicePixelRatioF()));
 }
 
 void PermissionPromptPopover::suspend()

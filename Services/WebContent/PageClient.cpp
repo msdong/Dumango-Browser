@@ -1419,6 +1419,11 @@ void PageClient::page_did_request_permission(u64 request_id, Web::HTML::CrossPro
     client().async_did_request_permission(m_id, request_id, requesting_document_id, name);
 }
 
+void PageClient::page_did_block_autoplay(Web::HTML::CrossProcessId document_id)
+{
+    client().async_did_block_autoplay(m_id, document_id);
+}
+
 void PageClient::page_did_request_show_notification(u64 notification_id, Web::HTML::CrossProcessId document_id, Web::NotificationsAPI::NotificationData const& data, RefPtr<Gfx::Bitmap const> icon)
 {
     Optional<Gfx::ShareableBitmap> shareable_icon;

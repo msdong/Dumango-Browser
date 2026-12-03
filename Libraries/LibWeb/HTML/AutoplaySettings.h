@@ -21,6 +21,8 @@ enum class AutoplayDecision : u8 {
     Allowed,
     AllowedIfInaudible,
     Blocked,
+    // Inaudible media plays; media with sound waits until the user allows it.
+    Ask,
 };
 
 // Holds the user agent's autoplay configuration for this process: a global policy and per-origin

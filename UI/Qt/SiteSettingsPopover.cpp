@@ -101,6 +101,8 @@ static QString autoplay_policy_name(Web::HTML::AutoplayPolicy policy)
         return QStringLiteral("Ton blockieren");
     case Web::HTML::AutoplayPolicy::BlockAudioAndVideo:
         return QStringLiteral("Blockieren");
+    case Web::HTML::AutoplayPolicy::Ask:
+        return QStringLiteral("Fragen");
     }
     VERIFY_NOT_REACHED();
 }
@@ -306,7 +308,7 @@ SiteSettingsPopover::SiteSettingsPopover(QWidget* parent, WebView::Settings& set
             action->setChecked(site_policy == policy);
         }
 
-        auto* use_default = menu.addAction(qformatted("Default ({})", autoplay_policy_name(autoplay.policy)));
+        auto* use_default = menu.addAction(qformatted("Standard ({})", autoplay_policy_name(autoplay.policy)));
         use_default->setCheckable(true);
         use_default->setChecked(!site_policy.has_value());
 

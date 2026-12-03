@@ -189,7 +189,7 @@ struct SiteSetting {
     OrderedHashMap<String, Policy> site_filters;
 };
 
-using AutoplaySiteSetting = SiteSetting<Web::HTML::AutoplayPolicy, Web::HTML::AutoplayPolicy::BlockAudio>;
+using AutoplaySiteSetting = SiteSetting<Web::HTML::AutoplayPolicy, Web::HTML::AutoplayPolicy::Ask>;
 
 enum class PermissionPolicy : u8 {
     Ask,

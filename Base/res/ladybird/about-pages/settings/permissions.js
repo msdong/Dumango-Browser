@@ -17,10 +17,10 @@ const PERMISSION_POLICIES = [
 const SITE_SETTINGS = {
     autoplay: {
         title: "Automatische Wiedergabe",
-        policies: Array.from(document.querySelector("#autoplay-policy").options, option => ({
-            value: option.value,
-            label: option.textContent,
-        })),
+        // A site of its own is allowed or blocked; asking is only the default.
+        policies: Array.from(document.querySelector("#autoplay-policy").options)
+            .filter(option => option.value !== "ask")
+            .map(option => ({ value: option.value, label: option.textContent })),
     },
     geolocation: { title: "Standort", policies: PERMISSION_POLICIES },
     microphone: { title: "Mikrofon", policies: PERMISSION_POLICIES },

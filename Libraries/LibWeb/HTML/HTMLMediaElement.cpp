@@ -3842,6 +3842,17 @@ bool HTMLMediaElement::is_allowed_to_play() const
         return effective_media_volume() == 0.0;
     case AutoplayDecision::Blocked:
         return false;
+    case AutoplayDecision::Ask: {
+        if (effective_media_volume() == 0.0)
+            return true;
+        // NB: The browser asks the user once per document; their answer reaches the page as new autoplay settings.
+        auto& document = const_cast<DOM::Document&>(this->document());
+        if (!document.has_reported_blocked_autoplay() && document.has_cross_process_id() && document.navigable()) {
+            document.set_has_reported_blocked_autoplay();
+            document.page().client().page_did_block_autoplay(document.id());
+        }
+        return false;
+    }
     }
 
     VERIFY_NOT_REACHED();
