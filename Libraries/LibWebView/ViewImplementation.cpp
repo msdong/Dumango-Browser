@@ -2309,7 +2309,12 @@ static void send_autoplay_settings(WebContentPage const& page)
         page.async_set_autoplay_settings(Web::HTML::AutoplayPolicy::AllowAudioAndVideo, {});
     } else {
         auto const& autoplay_settings = Application::settings().autoplay_settings();
-        page.async_set_autoplay_settings(autoplay_settings.policy, autoplay_settings.site_filters);
+        auto policy = autoplay_settings.policy;
+        // NB: The browser blocks all autoplay by default, but tests check the web platform's own behavior, which lets
+        //     inaudible media play.
+        if (web_content_options.is_test_mode == IsTestMode::Yes && policy == Web::HTML::AutoplayPolicy::BlockAudioAndVideo)
+            policy = Web::HTML::AutoplayPolicy::BlockAudio;
+        page.async_set_autoplay_settings(policy, autoplay_settings.site_filters);
     }
 }
 

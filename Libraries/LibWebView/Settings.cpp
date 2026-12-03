@@ -151,6 +151,7 @@ static constexpr auto GLOBAL_PRIVACY_CONTROL_BY_DEFAULT_MIGRATION = "globalPriva
 static constexpr auto BOOKMARKS_BAR_BY_DEFAULT_MIGRATION = "bookmarksBarByDefault"sv;
 static constexpr auto AUTOMATIC_DISK_CACHE_SIZE_MIGRATION = "automaticDiskCacheSize"sv;
 static constexpr auto AUTOPLAY_ASK_BY_DEFAULT_MIGRATION = "autoplayAskByDefault"sv;
+static constexpr auto AUTOPLAY_BLOCKED_BY_DEFAULT_MIGRATION = "autoplayBlockedByDefault"sv;
 static constexpr u64 PREVIOUS_DEFAULT_MAXIMUM_DISK_CACHE_SIZE_MIB = 5 * GiB / MiB;
 
 static bool is_valid_content_blocker_list_identifier(StringView identifier)
@@ -806,12 +807,15 @@ void Settings::load_from_json(JsonValue const& json_value)
             maximum_disk_cache_size = HTTP::AUTOMATIC_MAXIMUM_DISK_CACHE_SIZE / MiB;
         m_applied_migrations.set(MUST(String::from_utf8(AUTOMATIC_DISK_CACHE_SIZE_MIGRATION)));
     }
-    // NB: Every profile saved the former autoplay default, blocking media with sound, so that value was no choice of the
-    //     user's. Such profiles ask once instead; allowing or blocking everything, and every site's own setting, stay.
-    if (!m_applied_migrations.contains(AUTOPLAY_ASK_BY_DEFAULT_MIGRATION)) {
-        if (m_autoplay.policy == Web::HTML::AutoplayPolicy::BlockAudio)
-            m_autoplay.policy = Web::HTML::AutoplayPolicy::Ask;
+    // NB: Every profile saved the autoplay default of its version, so that value was no choice of the user's: blocking
+    //     media with sound up to 2026.48.159, asking in 2026.48.160 (whose profiles carry its migration). Such profiles
+    //     block autoplay once; any other default the user set, and every site's own setting, stay.
+    if (!m_applied_migrations.contains(AUTOPLAY_BLOCKED_BY_DEFAULT_MIGRATION)) {
+        auto former_default = m_applied_migrations.contains(AUTOPLAY_ASK_BY_DEFAULT_MIGRATION) ? Web::HTML::AutoplayPolicy::Ask : Web::HTML::AutoplayPolicy::BlockAudio;
+        if (m_autoplay.policy == former_default)
+            m_autoplay.policy = Web::HTML::AutoplayPolicy::BlockAudioAndVideo;
         m_applied_migrations.set(MUST(String::from_utf8(AUTOPLAY_ASK_BY_DEFAULT_MIGRATION)));
+        m_applied_migrations.set(MUST(String::from_utf8(AUTOPLAY_BLOCKED_BY_DEFAULT_MIGRATION)));
     }
     if (!m_applied_migrations.contains(HTTPS_ONLY_BY_DEFAULT_MIGRATION)) {
         m_config_variables[static_cast<size_t>(ConfigVariableID::HttpsOnlyMode)] = true;

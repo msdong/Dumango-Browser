@@ -5,6 +5,19 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Autoplay blocked by default
+- Autoplay is blocked by default now: websites start neither video nor audio by themselves, also muted ones, until the
+  user clicks in the page. Before, 2026.48.160 asked about media with sound, and earlier versions blocked only sound.
+- Profiles that still had the former default switch to blocking once: "Ton blockieren" from 2026.48.159 and earlier,
+  "Fragen" from 2026.48.160. Any other default the user chose stays, and so does every site's own setting.
+- "Bei Ton fragen" stays available as a default under Settings → Berechtigungen, and sites can still be allowed or
+  blocked one by one there and in the site menu.
+- Tests keep the web platform's own autoplay behavior (inaudible media plays), so test results do not depend on the
+  browser's default.
+- Tested in a separate test profile: a profile made with the published 2026.48.160 package (asking, one site allowed)
+  blocks a muted video on another site after the update and still plays the allowed site; a new profile blocks without
+  a prompt. Cold start with 36 pinned tabs: the tab in front loaded after about 2 s, all 36 after 8 s, no crash.
+
 ### New tab: favorites move only within their row
 - A favorite being dragged could be pulled out of its row: it followed the pointer up and down, was cut off by the row
   and vanished from view, and wherever it was let go the new order was saved. It now moves only sideways and never
