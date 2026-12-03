@@ -5,6 +5,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.156 – 2026-12-03
+
 ### Element blockieren: hidden elements can be shown again, cookie layers as a whole
 - Right after "Element blockieren…", a bar above the page says what was hidden and offers "Rückgängig" and
   "Verwalten". Before, the only way back was to find the rule in the raw text of the own filters.
