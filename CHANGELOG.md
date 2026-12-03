@@ -5,6 +5,17 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### New tab: favorites move only within their row
+- A favorite being dragged could be pulled out of its row: it followed the pointer up and down, was cut off by the row
+  and vanished from view, and wherever it was let go the new order was saved. It now moves only sideways and never
+  past the ends of the visible row, the other favorites glide aside, and when let go it snaps into its new place, as
+  in Brave and Chrome. Let go away from the row, or with Escape during the drag, it goes back to where it was and
+  nothing is saved. A drag that leaves the window no longer gets stuck, and a drag that ended outside a tile no longer
+  swallows the next click on it.
+- Favorites can now also be moved with the keyboard: Space picks up the focused favorite, the arrow keys or Home and
+  End move it, Space or Enter puts it down and Escape puts it back. Screen readers announce the position. With reduced
+  motion in the system the tiles move without gliding.
+
 ### Tests: camera permission
 - The unit test of the permission store still expected that "camera" is no permission, which has been wrong since
   camera support came; it now checks that "camera" round-trips and that the camera default survives the snapshot.

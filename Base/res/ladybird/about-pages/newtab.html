@@ -190,6 +190,8 @@
                 scroll-behavior: smooth;
                 scroll-snap-type: x mandatory;
                 scrollbar-width: none;
+                /* NB: Dragging a favorite selects no names or logos. */
+                user-select: none;
             }
 
             /* NB: While a favorite is dragged, the row neither snaps nor glides, so that the tiles stay under the pointer. */
@@ -273,15 +275,47 @@
                 opacity: 0.75;
             }
 
+            #favorites.reordering,
+            #favorites.reordering * {
+                cursor: grabbing;
+            }
+
             .tile.dragging {
                 z-index: 2;
                 pointer-events: none;
                 transition: none;
             }
 
-            .tile.dragging .square {
+            .tile.dragging .square,
+            .tile.lifted .square {
                 transform: scale(1.06);
                 box-shadow: 0 10px 26px rgba(0, 0, 0, 0.3);
+            }
+
+            .tile.lifted .square {
+                outline: 2px solid rgba(255, 255, 255, 0.9);
+                outline-offset: 2px;
+            }
+
+            /* NB: Away from the row, the dragged favorite waits faded in its old place, where it stays when let go. */
+            .tile.dragging.will-return {
+                opacity: 0.55;
+                transition: transform 160ms ease, opacity 120ms ease;
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+                .tile.dragging.will-return {
+                    transition: none;
+                }
+            }
+
+            .visually-hidden {
+                position: absolute;
+                width: 1px;
+                height: 1px;
+                overflow: hidden;
+                clip-path: inset(50%);
+                white-space: nowrap;
             }
 
             .tile.drop-gap {
@@ -932,6 +966,8 @@
                     <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
                 </button>
                 <nav id="favorites" aria-label="Favoriten"></nav>
+                <p id="favorites-move-hint" class="visually-hidden">Zum Verschieben Leertaste drücken, dann Pfeiltasten.</p>
+                <div id="favorites-status" class="visually-hidden" role="status" aria-live="polite"></div>
                 <button class="scroll-arrow glass" id="favorites-forward" type="button" aria-label="Weitere Favoriten rechts" title="Weiter" disabled>
                     <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
                 </button>
@@ -1207,6 +1243,7 @@
                 favorites.scrollLeft += event.deltaY;
             });
             favorites.addEventListener("keydown", event => {
+                if (handleFavoriteMoveKey(event)) return;
                 if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
                 const tiles = [...favorites.children].filter(child => child.matches("a, .tile"));
                 const index = tiles.findIndex(tile => tile.contains(document.activeElement));
@@ -1228,6 +1265,7 @@
                 if (icon) {
                     const image = document.createElement("img");
                     image.alt = "";
+                    image.draggable = false;
                     image.src = icon;
                     image.addEventListener("error", () => showIcon(square, favorite, null));
                     square.appendChild(image);
@@ -1241,61 +1279,211 @@
             let editingUrl = null;
             const displayName = title => title.replace(/^www\./i, "");
 
-            // NB: A favorite is moved by dragging it with the mouse; the tiles make room as it passes them, and the new
-            //     order is saved when it is let go. A short move stays a click.
+            // NB: Like in Brave and Chrome, a favorite moves only along its row: dragged with the mouse it follows the
+            //     pointer sideways without leaving the row, the others glide aside, and when let go it snaps into its
+            //     new place, which is then saved. Let go away from the row, or with Escape, it goes back to where it
+            //     was. A short move stays a click. With the keyboard, Space picks up the focused favorite, the arrow
+            //     keys (or Home and End) move it, Space or Enter puts it down and Escape puts it back.
+            const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+            const favoriteTiles = () => [...favorites.querySelectorAll(".tile[data-url]")];
+            const favoritesStatus = document.getElementById("favorites-status");
+            const tileName = tile => tile.querySelector(".name")?.textContent ?? "";
+            const tilePosition = tile => `Position ${favoriteTiles().indexOf(tile) + 1} von ${favoriteTiles().length}`;
+            let focusAfterRender = null;
+
+            // Moves the other favorites to their new places with a short glide from where they were.
+            function glide(change, except) {
+                const tiles = favoriteTiles().filter(tile => tile !== except);
+                const before = new Map(tiles.map(tile => [tile, tile.getBoundingClientRect().left]));
+                for (const tile of tiles) for (const animation of tile.getAnimations?.() ?? []) animation.cancel();
+                change();
+                if (reducedMotion.matches) return;
+                for (const tile of tiles) {
+                    const shift = before.get(tile) - tile.getBoundingClientRect().left;
+                    if (Math.abs(shift) >= 1) tile.animate?.([{ transform: `translateX(${shift}px)` }, { transform: "none" }], { duration: 160, easing: "ease-out" });
+                }
+            }
+
+            // Puts a favorite at the given place among the favorites; the "Hinzufügen" tile always stays last.
+            function placeFavorite(tile, index) {
+                const others = favoriteTiles().filter(other => other !== tile);
+                index = Math.max(0, Math.min(others.length, index));
+                if (favoriteTiles().indexOf(tile) === index) return false;
+                glide(() => favorites.insertBefore(tile, others[index] ?? others.at(-1).nextSibling), tile);
+                return true;
+            }
+
+            function saveFavoriteOrder(tile, url, origin) {
+                const index = favoriteTiles().indexOf(tile);
+                if (index === origin || index < 0) return;
+                ladybird.sendMessage("moveNewTabFavorite", { url, index });
+            }
+
             let drag = null;
+            // How far the pointer may stray from the row before the favorite is put back when let go.
+            const dropMargin = 56;
             function startDrag(tile, url, event) {
-                if (event.button !== 0 || event.target.closest("button")) return;
-                drag = { tile, url, startX: event.clientX, startY: event.clientY, active: false };
+                if (event.button !== 0 || event.target.closest("button") || drag || keyboardMove) return;
+                drag = { tile, url, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, origin: favoriteTiles().indexOf(tile), offset: 0, active: false, outside: false };
+            }
+            function setDragOffset(offset) {
+                drag.offset = offset;
+                drag.tile.style.transform = offset ? `translateX(${offset}px)` : "";
+            }
+            // The offset that keeps the tile under the pointer, but sideways only and within the visible row.
+            function dragOffsetFor(event) {
+                const row = favorites.getBoundingClientRect();
+                const rect = drag.tile.getBoundingClientRect();
+                const left = rect.left - drag.offset;
+                return Math.min(row.right - rect.width - left, Math.max(row.left - left, event.clientX - drag.startX));
+            }
+            function moveDragged(index) {
+                const before = drag.tile.getBoundingClientRect().left;
+                if (!placeFavorite(drag.tile, index)) return;
+                // Keep the dragged tile where it was on screen although its place in the row changed.
+                drag.startX += drag.tile.getBoundingClientRect().left - before;
             }
             document.addEventListener("pointermove", event => {
-                if (!drag) return;
-                const dx = event.clientX - drag.startX;
-                const dy = event.clientY - drag.startY;
+                if (!drag || event.pointerId !== drag.pointerId) return;
                 if (!drag.active) {
-                    if (Math.hypot(dx, dy) < 6) return;
+                    if (Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < 6) return;
                     drag.active = true;
                     drag.tile.classList.add("dragging");
                     favorites.classList.add("reordering");
+                    // NB: The row keeps getting the pointer while it is outside the page, so a drag never gets stuck.
+                    try {
+                        favorites.setPointerCapture(event.pointerId);
+                    } catch {}
                 }
-                drag.tile.style.transform = `translate(${dx}px, ${dy}px)`;
-                // Near the ends of the row it scrolls on, so that a favorite can be moved to a place out of view.
                 const row = favorites.getBoundingClientRect();
+                const outside =
+                    event.clientY < row.top - dropMargin || event.clientY > row.bottom + dropMargin || event.clientX < row.left - dropMargin || event.clientX > row.right + dropMargin;
+                if (outside !== drag.outside) {
+                    drag.outside = outside;
+                    drag.tile.classList.toggle("will-return", outside);
+                }
+                if (outside) {
+                    moveDragged(drag.origin);
+                    setDragOffset(0);
+                    return;
+                }
+                // Near the ends of the row it scrolls on, so that a favorite can be moved to a place out of view.
                 if (event.clientX < row.left + 30) favorites.scrollLeft -= 14;
                 else if (event.clientX > row.right - 30) favorites.scrollLeft += 14;
-                const tiles = [...favorites.querySelectorAll(".tile[data-url]")];
-                let target = null;
-                let best = Infinity;
-                for (const other of tiles) {
-                    if (other === drag.tile) continue;
-                    const rect = other.getBoundingClientRect();
-                    const distance = Math.hypot(rect.left + rect.width / 2 - event.clientX, rect.top + rect.height / 2 - event.clientY);
-                    if (distance < best) {
-                        best = distance;
-                        target = other;
-                    }
-                }
-                if (!target || best > 70) return;
-                const before = tiles.indexOf(target) < tiles.indexOf(drag.tile);
-                const rectBefore = drag.tile.getBoundingClientRect();
-                favorites.insertBefore(drag.tile, before ? target : target.nextSibling);
-                // Keep the dragged tile under the pointer although its place in the row changed.
-                const rectAfter = drag.tile.getBoundingClientRect();
-                drag.startX += rectAfter.left - rectBefore.left;
-                drag.startY += rectAfter.top - rectBefore.top;
-                drag.tile.style.transform = `translate(${event.clientX - drag.startX}px, ${event.clientY - drag.startY}px)`;
+                setDragOffset(dragOffsetFor(event));
+                // The new place is where the middle of the dragged tile is, measured without the others' glide.
+                const middle = drag.tile.offsetLeft + drag.offset + drag.tile.offsetWidth / 2;
+                const index = favoriteTiles().filter(other => other !== drag.tile && other.offsetLeft + other.offsetWidth / 2 < middle).length;
+                moveDragged(index);
+                setDragOffset(dragOffsetFor(event));
             });
-            document.addEventListener("pointerup", () => {
+            function endDrag(keep) {
                 if (!drag) return;
-                const { tile, url, active } = drag;
+                const { tile, url, origin, active, outside, pointerId } = drag;
                 drag = null;
                 if (!active) return;
-                tile.classList.remove("dragging");
+                try {
+                    if (favorites.hasPointerCapture(pointerId)) favorites.releasePointerCapture(pointerId);
+                } catch {}
                 favorites.classList.remove("reordering");
-                tile.style.transform = "";
+                // NB: The click that follows letting go does not open the site.
                 tile.dataset.dragged = "1";
-                const index = [...favorites.querySelectorAll(".tile[data-url]")].indexOf(tile);
-                ladybird.sendMessage("moveNewTabFavorite", { url, index });
+                setTimeout(() => delete tile.dataset.dragged, 0);
+                const from = tile.getBoundingClientRect().left;
+                tile.classList.remove("dragging", "will-return");
+                tile.style.transform = "";
+                if (!keep || outside) glide(() => placeFavorite(tile, origin), tile);
+                // Snap into the slot from where it was let go, then save, so that redrawing the row does not cut the glide.
+                const shift = from - tile.getBoundingClientRect().left;
+                const snap = !reducedMotion.matches && Math.abs(shift) >= 1 ? tile.animate?.([{ transform: `translateX(${shift}px)` }, { transform: "none" }], { duration: 180, easing: "ease-out" }) : null;
+                if (!keep || outside) return;
+                let saved = false;
+                const save = () => {
+                    if (!saved) saveFavoriteOrder(tile, url, origin);
+                    saved = true;
+                };
+                snap?.finished.then(save, save);
+                setTimeout(save, snap ? 250 : 0);
+            }
+            document.addEventListener("pointerup", event => {
+                if (drag && event.pointerId === drag.pointerId) endDrag(true);
+            });
+            document.addEventListener("pointercancel", event => {
+                if (drag && event.pointerId === drag.pointerId) endDrag(false);
+            });
+            // NB: The capture also ends with letting go, and that may be reported before the pointerup, so only a drag
+            //     still going on a moment later has lost its pointer.
+            favorites.addEventListener("lostpointercapture", event => {
+                const lost = drag;
+                if (lost?.active && event.pointerId === lost.pointerId)
+                    setTimeout(() => {
+                        if (drag === lost) endDrag(false);
+                    }, 0);
+            });
+            window.addEventListener("blur", () => endDrag(false));
+            // NB: The browser's own dragging of links and logos would take the pointer away from the row.
+            favorites.addEventListener("dragstart", event => event.preventDefault());
+            document.addEventListener("keydown", event => {
+                if (event.key === "Escape" && drag?.active) {
+                    event.preventDefault();
+                    endDrag(false);
+                }
+            });
+
+            let keyboardMove = null;
+            function endKeyboardMove(keep) {
+                const { tile, url, origin } = keyboardMove;
+                keyboardMove = null;
+                tile.classList.remove("lifted");
+                if (!keep) {
+                    placeFavorite(tile, origin);
+                    tile.focus({ preventScroll: true });
+                    favoritesStatus.textContent = `${tileName(tile)} zurückgelegt.`;
+                    return;
+                }
+                favoritesStatus.textContent = `${tileName(tile)} abgelegt, ${tilePosition(tile)}.`;
+                if (favoriteTiles().indexOf(tile) !== origin) focusAfterRender = url;
+                saveFavoriteOrder(tile, url, origin);
+            }
+            // Returns true when the key belonged to picking up, moving or putting down a favorite.
+            function handleFavoriteMoveKey(event) {
+                if (event.altKey || event.ctrlKey || event.metaKey) return false;
+                if (!keyboardMove) {
+                    const tile = event.target;
+                    if (event.key !== " " || drag || !tile.matches?.(".tile[data-url]")) return false;
+                    event.preventDefault();
+                    keyboardMove = { tile, url: tile.dataset.url, origin: favoriteTiles().indexOf(tile) };
+                    tile.classList.add("lifted");
+                    favoritesStatus.textContent = `${tileName(tile)} aufgenommen, ${tilePosition(tile)}. Pfeiltasten verschieben, Leertaste legt ab, Escape bricht ab.`;
+                    return true;
+                }
+                const { tile } = keyboardMove;
+                const index = favoriteTiles().indexOf(tile);
+                const target = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: favoriteTiles().length - 1 }[event.key];
+                if (target !== undefined) {
+                    event.preventDefault();
+                    if (placeFavorite(tile, target)) {
+                        // NB: Moving the focused tile in the page takes the focus away, so it is given back.
+                        tile.focus({ preventScroll: true });
+                        tile.scrollIntoView({ block: "nearest", inline: "nearest" });
+                        favoritesStatus.textContent = `${tileName(tile)}, ${tilePosition(tile)}.`;
+                    }
+                    return true;
+                }
+                if (event.key === " " || event.key === "Enter" || event.key === "Escape") {
+                    event.preventDefault();
+                    endKeyboardMove(event.key !== "Escape");
+                    return true;
+                }
+                // Any other key, such as Tab, puts the favorite back first.
+                endKeyboardMove(false);
+                return false;
+            }
+            favorites.addEventListener("focusout", event => {
+                if (keyboardMove && !favorites.contains(event.relatedTarget) && document.activeElement !== keyboardMove.tile)
+                    queueMicrotask(() => {
+                        if (keyboardMove && document.activeElement !== keyboardMove.tile) endKeyboardMove(false);
+                    });
             });
 
             // NB: Like Brave, the tiles show either the user's favorites or the sites the user visits most, counted from
@@ -1379,6 +1567,7 @@
                     tile.title = favorite.url;
                     tile.dataset.url = favorite.url;
                     tile.draggable = false;
+                    tile.setAttribute("aria-describedby", "favorites-move-hint");
                     tile.addEventListener("pointerdown", event => startDrag(tile, favorite.url, event));
                     tile.addEventListener("click", event => {
                         if (tile.dataset.dragged) {
@@ -1437,6 +1626,15 @@
                 });
                 // NB: Twelve favorites fill both rows; one has to go before another can be added.
                 if (list.length < maxFavorites) favorites.appendChild(add);
+                // A favorite moved with the keyboard keeps the focus after the page shows the saved order.
+                if (focusAfterRender) {
+                    const moved = favoriteTiles().find(tile => tile.dataset.url === focusAfterRender);
+                    focusAfterRender = null;
+                    if (moved) {
+                        moved.focus({ preventScroll: true });
+                        moved.scrollIntoView({ block: "nearest", inline: "nearest" });
+                    }
+                }
             }
 
             addForm.addEventListener("submit", event => {
@@ -1486,6 +1684,7 @@
                 if (icon) {
                     const image = document.createElement("img");
                     image.alt = "";
+                    image.draggable = false;
                     image.src = icon;
                     element.replaceChildren(image);
                 }
