@@ -5,6 +5,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.158 – 2026-12-03
+
 ### Security: password autofill, look-alike banks, address bar, downloads, extensions
 - Passwords: a page that loads with a sign-in form gets its saved password filled in by itself only over HTTPS (or
   another secure origin) and only into a password field the user can see: not hidden, not transparent, not
