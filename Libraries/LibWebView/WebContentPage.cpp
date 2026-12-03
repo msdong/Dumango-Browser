@@ -2051,9 +2051,12 @@ void WebContentPage::did_request_video_capture_devices(u64 request_id, Web::HTML
     auto may_see_labels = document_may_use(document_id, Web::Permissions::PermissionName::Camera);
     auto document = hosted_document_with_id(document_id);
     auto top_level_origin = document ? document->top_level_origin() : Optional<URL::Origin> {};
+    m_has_listed_cameras = true;
     Application::the().camera_provider().list_devices([page = NonnullRefPtr(*this), request_id, may_see_labels, top_level_origin = move(top_level_origin)](Vector<CameraDevice> devices) {
         if (!page->is_open())
             return;
+        // The camera the user chose in the settings comes first, which makes it the one a site opens by default.
+        put_preferred_camera_first(devices);
         // Until the site may film, it only learns how many cameras there are, not what they are.
         Vector<ByteString> ids;
         Vector<ByteString> labels;
@@ -2132,6 +2135,12 @@ void WebContentPage::did_request_video_capture_start(u64 capture_id, Web::HTML::
     auto provider_capture_id = Application::the().camera_provider().start_capture(move(settings), move(callbacks));
     if (auto it = m_video_captures.find(capture_id); it != m_video_captures.end())
         it->value.provider_capture_id = provider_capture_id;
+}
+
+void WebContentPage::camera_devices_changed()
+{
+    if (m_has_listed_cameras && is_open())
+        async_video_capture_devices_changed();
 }
 
 void WebContentPage::did_request_video_capture_stop(u64 capture_id)

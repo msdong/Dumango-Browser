@@ -279,6 +279,14 @@ static auto const& CONFIG_VARIABLE_DEFINITIONS = *new Array<ConfigVariableDefini
         .default_value = 15,
         .array_element_type = {},
     },
+    {
+        .id = ConfigVariableID::PreferredCamera,
+        .name = "media.preferred_camera"sv,
+        .title = "Bevorzugte Kamera"sv,
+        .description = "Die Kamera, die Websites zuerst angeboten wird. Leer heißt: die Standardkamera des Systems."sv,
+        .default_value = ""sv,
+        .array_element_type = {},
+    },
 #if defined(LADYBIRD_HAS_UPDATE_CHECK)
     {
         .id = ConfigVariableID::UpdateCheckInterval,
@@ -531,6 +539,9 @@ static bool config_variable_value_is_valid(ConfigVariableDefinition const& varia
         auto minutes = value.get_integer<u32>();
         return minutes.has_value() && *minutes <= 24 * 60 && value.get_double_with_precision_loss() == minutes;
     }
+
+    if (variable.id == ConfigVariableID::PreferredCamera)
+        return value.as_string().bytes().size() <= 2048;
 
 #if defined(LADYBIRD_HAS_UPDATE_CHECK)
     if (variable.id == ConfigVariableID::UpdateCheckInterval) {

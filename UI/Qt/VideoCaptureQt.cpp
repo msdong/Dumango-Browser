@@ -16,7 +16,9 @@
 #include <UI/Qt/StringUtils.h>
 #include <UI/Qt/VideoCapture.h>
 
+#include <AK/AnyOf.h>
 #include <QApplication>
+#include <QCoreApplication>
 #include <QCamera>
 #include <QComboBox>
 #include <QPushButton>
@@ -248,7 +250,20 @@ private:
         hub.async_video_capture_frame(m_capture_id, buffer.release_value(), width, height, pitch);
     }
 
+public:
     void fail();
+
+    // Whether this capture films a camera that is no longer plugged in. Not every backend reports that as an error, and
+    // the page would otherwise keep showing the last frame.
+    bool films_camera_missing_from(QList<QCameraDevice> const& cameras) const
+    {
+        if (!m_camera)
+            return false;
+        auto id = m_camera->cameraDevice().id();
+        return !any_of(cameras, [&](QCameraDevice const& camera) { return camera.id() == id; });
+    }
+
+private:
 
     u64 m_capture_id { 0 };
     u32 m_ideal_width { 640 };
@@ -290,8 +305,34 @@ void VideoCapture::fail()
     });
 }
 
+// Cameras come and go while the browser runs. The system tells the backend (a watch on /dev for V4L2, device
+// notifications on Windows), and the Hub hears of it once a burst of changes has settled. The watch only begins once a
+// page asked for the cameras, so a browser that never films never watches.
+static void watch_camera_devices()
+{
+    static QMediaDevices* s_media_devices = nullptr;
+    static QTimer* s_settle_timer = nullptr;
+    if (s_media_devices)
+        return;
+    s_media_devices = new QMediaDevices(QCoreApplication::instance());
+    s_settle_timer = new QTimer(s_media_devices);
+    s_settle_timer->setSingleShot(true);
+    s_settle_timer->setInterval(300);
+    QObject::connect(s_settle_timer, &QTimer::timeout, [] {
+        auto cameras = QMediaDevices::videoInputs();
+        for (auto const& [capture_id, capture] : captures()) {
+            if (capture->films_camera_missing_from(cameras))
+                capture->fail();
+        }
+        if (auto* hub = HubConnection::the_if_connected())
+            hub->async_video_capture_devices_changed();
+    });
+    QObject::connect(s_media_devices, &QMediaDevices::videoInputsChanged, s_settle_timer, [] { s_settle_timer->start(); });
+}
+
 void video_capture_list_devices(u64 request_id)
 {
+    watch_camera_devices();
     Vector<ByteString> ids;
     Vector<ByteString> labels;
     for (auto const& camera : QMediaDevices::videoInputs()) {
@@ -377,6 +418,8 @@ void video_capture_start(u64 capture_id, u8 source, ByteString const& device_id,
         return;
     }
 
+    if (source == SOURCE_CAMERA)
+        watch_camera_devices();
     captures().set(capture_id, make<VideoCapture>(capture_id, source, device_id, nullptr, ideal_width, ideal_height, ideal_frame_rate));
 }
 

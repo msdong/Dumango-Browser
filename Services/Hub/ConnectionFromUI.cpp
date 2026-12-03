@@ -387,6 +387,12 @@ void ConnectionFromUI::video_capture_ended(u64 capture_id)
         provider->did_end(capture_id);
 }
 
+void ConnectionFromUI::video_capture_devices_changed()
+{
+    if (auto* provider = CameraProviderInUI::the(); provider && provider->on_devices_changed)
+        provider->on_devices_changed();
+}
+
 void ConnectionFromUI::default_browser_status_changed(WebView::DefaultBrowserStatus status)
 {
     Application::the().default_browser().did_read_status(status);

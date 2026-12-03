@@ -9,9 +9,12 @@
 #include <AK/ByteString.h>
 #include <AK/Function.h>
 #include <AK/HashMap.h>
+#include <AK/Optional.h>
 #include <AK/Vector.h>
 #include <AK/kmalloc.h>
+#include <AK/RefPtr.h>
 #include <LibCore/AnonymousBuffer.h>
+#include <LibCore/Forward.h>
 #include <LibWebView/Export.h>
 
 namespace WebView {
@@ -73,7 +76,22 @@ public:
     virtual void list_devices(Function<void(Vector<CameraDevice>)> on_complete) = 0;
     virtual CaptureId start_capture(VideoCaptureSettings, Callbacks) = 0;
     virtual void stop_capture(CaptureId) = 0;
+
+    // Called when a camera was plugged in or out, once the cameras were listed at least once.
+    Function<void()> on_devices_changed;
 };
+
+// The camera the user prefers, from the settings: its system id and its name. Sites get it first, as the default camera.
+struct PreferredCamera {
+    ByteString id;
+    ByteString label;
+};
+
+WEBVIEW_API Optional<PreferredCamera> preferred_camera_from_settings();
+// The camera that best fits the preferred one: the same id and name, else the same name (Linux numbers its cameras in the
+// order they were plugged in), else the same id.
+WEBVIEW_API Optional<size_t> index_of_preferred_camera(PreferredCamera const&, Vector<CameraDevice> const&);
+WEBVIEW_API void put_preferred_camera_first(Vector<CameraDevice>&);
 
 // The provider of a browser built without video capture: there is no camera, and nothing can be filmed.
 class WEBVIEW_API NoCameraProvider final : public CameraProvider {
@@ -115,6 +133,8 @@ private:
     struct Capture;
     HashMap<CaptureId, NonnullOwnPtr<Capture>> m_captures;
     CaptureId m_next_id { 1 };
+    RefPtr<Core::Timer> m_hotplug_timer;
+    bool m_second_camera_plugged { false };
 };
 
 }

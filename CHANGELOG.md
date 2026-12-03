@@ -5,6 +5,32 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Cameras: plugging in and out, preferred camera, current Media Capture standard
+- A USB camera plugged in while a page is open is found at once: pages that already listed the cameras (Jitsi Meet and
+  other call sites) get a `devicechange` event and see the new camera in `enumerateDevices()`, so it can be picked in
+  the call without reloading. Before, only microphones and speakers were announced, and a new camera appeared only
+  after a reload. The browser watches for cameras only once a page asked for them (a watch on `/dev` for V4L2 on Linux,
+  device notifications through Media Foundation on Windows), and several changes in a row are announced once.
+- A camera unplugged during a call ends its video track (`ended`), so the page notices and can switch to another
+  camera; before, the last picture stayed frozen.
+- Settings → Website-Berechtigungen has a new row "Bevorzugte Kamera": the chosen camera is offered to websites first,
+  so it is the one a site opens by default; in a call every connected camera can still be chosen. The camera is kept
+  by its system id and its name, so it is found again on Linux after it was plugged into another port; an unplugged
+  preferred camera stays chosen ("nicht angeschlossen") and is used again once it is back. The list is read only
+  while the permissions tab is shown.
+- `getUserMedia()` with a required `deviceId` that no camera or microphone has now fails with an `OverconstrainedError`
+  (constraint `deviceId`) as the Media Capture specification asks, so sites can tell it from a missing device and
+  retry with looser constraints; before, it was a `NotFoundError`. The `OverconstrainedError` interface exists in
+  pages (WPT idlharness: 10 more tests pass).
+- `MediaStreamTrack.getCapabilities()` now describes camera tracks (size, aspect ratio, frame rate, device id, resize
+  mode) and microphone tracks (sample rate, channels); before, it returned an empty object.
+- Checked with the test camera in a separate test profile: a camera plugged in later fires `devicechange`, the
+  preferred camera comes first, a page opens the camera it picks by its id, an unknown id fails with
+  `OverconstrainedError`, video in a call and the permission checks still work; the settings row lists, saves and
+  updates the cameras. No real USB camera was attached on the test machine, so plugging a real camera in and out was
+  not tried; Windows is untested (built for, not run). Cameras that Linux offers only through PipeWire and libcamera
+  (some laptop cameras with Intel IPU6) are still not supported, since Qt Multimedia reaches cameras through V4L2.
+
 ## 2026.48.158 – 2026-12-03
 
 ### Security: password autofill, look-alike banks, address bar, downloads, extensions

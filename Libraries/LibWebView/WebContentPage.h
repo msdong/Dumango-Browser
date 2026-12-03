@@ -134,6 +134,8 @@ public:
     // closes.
     void stop_video_captures_without_permission();
     void stop_all_video_captures();
+    // A camera was plugged in or out: pages that listed the cameras look again.
+    void camera_devices_changed();
     void set_capturing_audio(bool);
 
     // The channel to the WebUI this page shows, if it shows one. Each page has its own, so two WebUI pages in one
@@ -529,6 +531,7 @@ private:
     HashMap<u64, VideoCapture> m_video_captures;
     // The ids the page's sites know cameras by, with the system's id of each.
     HashMap<ByteString, ByteString> m_camera_ids_for_site;
+    bool m_has_listed_cameras { false };
     void video_captures_changed();
     bool document_may_capture_video(Web::HTML::CrossProcessId, u8 source) const;
     Optional<PresentedBackingStores> m_presented_backing_stores;

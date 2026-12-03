@@ -4460,8 +4460,18 @@ void Application::set_translator(OwnPtr<Translator> translator)
 
 CameraProvider& Application::camera_provider()
 {
-    if (!m_camera_provider)
+    if (!m_camera_provider) {
         m_camera_provider = create_camera_provider();
+        m_camera_provider->on_devices_changed = [] {
+            WebContentClient::for_each_client([](WebContentClient& client) {
+                client.for_each_page([](WebContentPage& page) {
+                    page.camera_devices_changed();
+                    return IterationDecision::Continue;
+                });
+                return IterationDecision::Continue;
+            });
+        };
+    }
     return *m_camera_provider;
 }
 

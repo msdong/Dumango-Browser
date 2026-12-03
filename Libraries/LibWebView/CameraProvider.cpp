@@ -7,9 +7,54 @@
 #include <LibCore/Environment.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/Timer.h>
+#include <LibWebView/Application.h>
 #include <LibWebView/CameraProvider.h>
+#include <LibWebView/Settings.h>
 
 namespace WebView {
+
+Optional<PreferredCamera> preferred_camera_from_settings()
+{
+    auto const& value = Application::settings().config_variable(ConfigVariableID::PreferredCamera);
+    if (!value.is_string() || value.as_string().is_empty())
+        return {};
+    auto string = value.as_string().to_byte_string();
+    auto separator = string.find('\n');
+    if (!separator.has_value())
+        return {};
+    return PreferredCamera { string.substring(0, *separator), string.substring(*separator + 1) };
+}
+
+Optional<size_t> index_of_preferred_camera(PreferredCamera const& preferred, Vector<CameraDevice> const& devices)
+{
+    for (size_t i = 0; i < devices.size(); ++i) {
+        if (devices[i].id == preferred.id && devices[i].label == preferred.label)
+            return i;
+    }
+    if (!preferred.label.is_empty()) {
+        for (size_t i = 0; i < devices.size(); ++i) {
+            if (devices[i].label == preferred.label)
+                return i;
+        }
+    }
+    for (size_t i = 0; i < devices.size(); ++i) {
+        if (devices[i].id == preferred.id)
+            return i;
+    }
+    return {};
+}
+
+void put_preferred_camera_first(Vector<CameraDevice>& devices)
+{
+    auto preferred = preferred_camera_from_settings();
+    if (!preferred.has_value())
+        return;
+    auto index = index_of_preferred_camera(*preferred, devices);
+    if (!index.has_value() || *index == 0)
+        return;
+    auto device = devices.take(*index);
+    devices.prepend(move(device));
+}
 
 static constexpr auto FAKE_CAMERA_ID = "dumango-test-camera"sv;
 static constexpr u32 FAKE_FRAME_WIDTH = 320;
@@ -31,9 +76,24 @@ bool FakeCameraProvider::is_requested()
 FakeCameraProvider::FakeCameraProvider() = default;
 FakeCameraProvider::~FakeCameraProvider() = default;
 
+static constexpr auto FAKE_SECOND_CAMERA_ID = "dumango-test-camera-2"sv;
+
+// With DUMANGO_FAKE_CAMERA=hotplug, a second test camera is plugged in shortly after the cameras were first listed, which
+// lets tests see a camera come.
 void FakeCameraProvider::list_devices(Function<void(Vector<CameraDevice>)> on_complete)
 {
-    on_complete({ CameraDevice { FAKE_CAMERA_ID, "Dumango-Testkamera"sv } });
+    Vector<CameraDevice> devices { CameraDevice { FAKE_CAMERA_ID, "Dumango-Testkamera"sv } };
+    if (m_second_camera_plugged)
+        devices.append(CameraDevice { FAKE_SECOND_CAMERA_ID, "Dumango-Testkamera 2"sv });
+    if (!m_hotplug_timer && Core::Environment::get("DUMANGO_FAKE_CAMERA"sv) == "hotplug"sv) {
+        m_hotplug_timer = Core::Timer::create_single_shot(AK::Duration::from_milliseconds(1500), [this] {
+            m_second_camera_plugged = true;
+            if (on_devices_changed)
+                on_devices_changed();
+        });
+        m_hotplug_timer->start();
+    }
+    on_complete(move(devices));
 }
 
 CameraProvider::CaptureId FakeCameraProvider::start_capture(VideoCaptureSettings settings, Callbacks callbacks)
@@ -43,6 +103,7 @@ CameraProvider::CaptureId FakeCameraProvider::start_capture(VideoCaptureSettings
     capture->callbacks = move(callbacks);
     auto interval = static_cast<int>(1000 / clamp(settings.ideal_frame_rate, 1u, 30u));
     auto is_screen = settings.source == VideoCaptureSource::Screen;
+    auto is_second_camera = !is_screen && m_second_camera_plugged && settings.device_id == FAKE_SECOND_CAMERA_ID;
     capture->timer = Core::Timer::create_repeating(AK::Duration::from_milliseconds(interval), [this, id, is_screen] {
         auto it = m_captures.find(id);
         if (it == m_captures.end())
@@ -70,13 +131,13 @@ CameraProvider::CaptureId FakeCameraProvider::start_capture(VideoCaptureSettings
     m_captures.set(id, move(capture));
 
     // NB: The capture starts once its caller knows its id, like a real device does.
-    Core::deferred_invoke([this, id, is_screen] {
+    Core::deferred_invoke([this, id, is_screen, is_second_camera] {
         auto it = m_captures.find(id);
         if (it == m_captures.end() || !it->value->callbacks.on_started)
             return;
         it->value->callbacks.on_started(VideoCaptureStarted {
-            .device_id = is_screen ? ByteString {} : ByteString { FAKE_CAMERA_ID },
-            .label = is_screen ? "Bildschirm"sv : "Dumango-Testkamera"sv,
+            .device_id = is_screen ? ByteString {} : ByteString { is_second_camera ? FAKE_SECOND_CAMERA_ID : FAKE_CAMERA_ID },
+            .label = is_screen ? "Bildschirm"sv : (is_second_camera ? "Dumango-Testkamera 2"sv : "Dumango-Testkamera"sv),
             .width = FAKE_FRAME_WIDTH,
             .height = FAKE_FRAME_HEIGHT,
         });

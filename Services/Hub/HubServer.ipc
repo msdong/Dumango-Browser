@@ -234,6 +234,7 @@ endpoint HubServer
     video_capture_started(u64 capture_id, bool succeeded, ByteString device_id, ByteString label, u32 width, u32 height) =|
     video_capture_frame(u64 capture_id, Core::AnonymousBuffer pixels, u32 width, u32 height, u32 pitch) =|
     video_capture_ended(u64 capture_id) =|
+    video_capture_devices_changed() =|
     default_browser_status_changed(WebView::DefaultBrowserStatus status) =|
     default_browser_make_default_finished(bool failed, Optional<String> system_message) =|
     gamepad_connected(Web::Gamepad::GamepadDescription description, Web::Gamepad::GamepadState state) =|

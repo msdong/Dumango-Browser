@@ -3797,6 +3797,12 @@ void ConnectionFromClient::video_capture_ended(Web::PageId page_id, u64 capture_
         page->page().video_capture_ended(capture_id);
 }
 
+void ConnectionFromClient::video_capture_devices_changed(Web::PageId page_id)
+{
+    if (auto page = this->page(page_id); page.has_value())
+        page->page().video_capture_devices_changed();
+}
+
 void ConnectionFromClient::permission_request_completed(Web::PageId page_id, u64 request_id, Web::Permissions::EffectiveState state)
 {
     if (auto page = this->page(page_id); page.has_value())

@@ -156,6 +156,8 @@ private:
     void set_update_checks_enabled(JsonValue const&);
     void set_update_check_interval(JsonValue const&);
     void load_update_status();
+    void load_cameras();
+    void set_preferred_camera(JsonValue const&);
 #endif
     void update_content_blocker_lists(JsonValue const&);
     void set_content_blocker_enabled(JsonValue const&);

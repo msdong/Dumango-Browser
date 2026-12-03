@@ -6,7 +6,8 @@
 
 # A page that may use the camera gets a video track whose frames a video element shows, sees the camera by an id of its
 # own, and loses the track with the permission. Without the permission it gets nothing, and a screen is shared only
-# after a user gesture.
+# after a user gesture. A camera plugged in later is announced with devicechange, comes first once it is the preferred
+# camera, and can be opened by its id.
 
 import argparse
 import http.server
@@ -25,6 +26,8 @@ PAGE = b"""<!DOCTYPE html><title>Kamera</title><video id="v" autoplay muted play
 
 OPEN_CAMERA = """
 const done = arguments[arguments.length - 1];
+window.deviceChanges = 0;
+navigator.mediaDevices.addEventListener("devicechange", () => ++window.deviceChanges);
 navigator.mediaDevices.getUserMedia({ video: { width: 320, height: 240 } }).then(async stream => {
     const video = document.getElementById("v");
     video.srcObject = stream;
@@ -38,6 +41,7 @@ navigator.mediaDevices.getUserMedia({ video: { width: 320, height: 240 } }).then
         label: track.label,
         readyState: track.readyState,
         settings: track.getSettings(),
+        capabilities: track.getCapabilities(),
         videoWidth: video.videoWidth,
         videoHeight: video.videoHeight,
         cameras: devices.filter(device => device.kind === "videoinput").map(device => ({ id: device.deviceId, label: device.label })),
@@ -86,6 +90,32 @@ const done = arguments[arguments.length - 1];
 })().catch(error => done({ error: String(error) }));
 """
 
+WAIT_FOR_SECOND_CAMERA = """
+const [changesBefore, done] = arguments;
+(async () => {
+    let cameras = [];
+    for (let i = 0; i < 100; ++i) {
+        if (window.deviceChanges > changesBefore) {
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            cameras = devices.filter(device => device.kind === "videoinput").map(device => ({ id: device.deviceId, label: device.label }));
+            break;
+        }
+        await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    done({ changes: window.deviceChanges, cameras });
+})().catch(error => done({ error: String(error) }));
+"""
+
+OPEN_CAMERA_BY_ID = """
+const [deviceId, done] = arguments;
+navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: deviceId } } }).then(stream => {
+    const track = stream.getVideoTracks()[0];
+    const result = { label: track.label, deviceId: track.getSettings().deviceId };
+    stream.getTracks().forEach(track => track.stop());
+    done(result);
+}, error => done({ error: error.name, constraint: error.constraint }));
+"""
+
 SHARE_SCREEN_WITHOUT_GESTURE = """
 const done = arguments[arguments.length - 1];
 navigator.mediaDevices.getDisplayMedia({ video: true }).then(() => done({ ok: true }), error => done({ error: error.name }));
@@ -112,8 +142,11 @@ def run_test(webdriver_binary):
     with tempfile.TemporaryDirectory() as directory:
         config = Path(directory) / "config"
         config.mkdir()
-        (config / "Settings.json").write_text(json.dumps({"firstRunComplete": True}))
-        environment = dict(os.environ, DUMANGO_FAKE_CAMERA="1")
+        (config / "Settings.json").write_text(json.dumps({
+            "firstRunComplete": True,
+            "configVariables": {"media.preferred_camera": "dumango-test-camera-2\nDumango-Testkamera 2"},
+        }))
+        environment = dict(os.environ, DUMANGO_FAKE_CAMERA="hotplug")
         process, port = helpers["launch_webdriver"](webdriver_binary, "--headless", "--profile-path", directory, env=environment)
         session = None
         try:
@@ -154,7 +187,27 @@ def run_test(webdriver_binary):
             camera_id = result["cameras"][0]["id"]
             assert len(camera_id) == 32 and "dumango-test-camera" not in camera_id, result
             assert result["settings"]["deviceId"] == camera_id, result
+            capabilities = result["capabilities"]
+            assert capabilities["width"] == {"min": 320, "max": 320} and capabilities["height"] == {"min": 240, "max": 240}, result
+            assert capabilities["deviceId"] == camera_id and capabilities["resizeMode"] == ["none"], result
             print("PASS: the camera's frames show in a video element, and the site sees the camera by an id of its own")
+
+            changes_before = call("POST", "execute/sync", {"script": "return window.deviceChanges;", "args": []})
+            result = call("POST", "execute/async", {"script": WAIT_FOR_SECOND_CAMERA, "args": [changes_before]})
+            assert "error" not in result, result
+            assert result["changes"] > changes_before, result
+            assert [camera["label"] for camera in result["cameras"]] == ["Dumango-Testkamera 2", "Dumango-Testkamera"], result
+            assert result["cameras"][1]["id"] == camera_id, result
+            print("PASS: a camera plugged in later fires devicechange, and the preferred camera comes first")
+
+            second_camera_id = result["cameras"][0]["id"]
+            result = call("POST", "execute/async", {"script": OPEN_CAMERA_BY_ID, "args": [second_camera_id]})
+            assert result.get("label") == "Dumango-Testkamera 2" and result.get("deviceId") == second_camera_id, result
+            print("PASS: a page opens the camera it picks by its id")
+
+            result = call("POST", "execute/async", {"script": OPEN_CAMERA_BY_ID, "args": ["no-such-camera"]})
+            assert result.get("error") == "OverconstrainedError" and result.get("constraint") == "deviceId", result
+            print("PASS: a camera asked for by an unknown id fails with OverconstrainedError")
 
             result = run_async(LOOPBACK_CALL)
             assert "error" not in result, result

@@ -60,6 +60,10 @@ public:
     // getUserMedia() waits while the page lacks system focus, and the Window sees no event when that changes.
     void system_focus_changed();
 
+    // A camera was plugged in or out: the documents of the page that already know its cameras look again, and hear
+    // of the change with a devicechange event.
+    static void video_capture_devices_changed(Page&);
+
     [[nodiscard]] static GC::Ref<MediaDevices> create(HTML::Window&);
     void stop_all_sources();
 
@@ -121,6 +125,9 @@ private:
     Vector<StoredDevice> current_device_snapshot() const;
     // The cameras the browser told of last, by the ids this site knows them by.
     Vector<StoredDevice> m_camera_devices;
+    // Whether this document asked for the cameras, the only case in which it hears of new ones.
+    bool m_camera_devices_requested { false };
+    void refresh_camera_devices();
     void did_observe_audio_device_cache_update();
     // Runs the callback once the process has a device list fetched from now on, or at once where no list ever comes.
     void run_with_fresh_audio_device_list(GC::Ref<GC::Function<void()>>);

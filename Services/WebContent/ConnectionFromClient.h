@@ -287,6 +287,7 @@ private:
     virtual void video_capture_started(Web::PageId page_id, u64 capture_id, bool succeeded, ByteString device_id, ByteString label, u32 width, u32 height) override;
     virtual void video_capture_frame(Web::PageId page_id, u64 capture_id, Core::AnonymousBuffer pixels, u32 width, u32 height, u32 pitch) override;
     virtual void video_capture_ended(Web::PageId page_id, u64 capture_id) override;
+    virtual void video_capture_devices_changed(Web::PageId page_id) override;
     virtual void permission_request_completed(Web::PageId page_id, u64 request_id, Web::Permissions::EffectiveState state) override;
     virtual void notification_shown(Web::PageId page_id, u64 notification_id) override;
     virtual void set_extension_content_scripts_active(bool active) override;

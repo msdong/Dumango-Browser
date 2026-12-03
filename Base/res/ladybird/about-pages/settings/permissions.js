@@ -239,3 +239,80 @@ document.addEventListener("WebUIMessage", event => {
         }
     }
 });
+
+// The preferred camera. The list is read only while the permissions are shown, so the settings never touch a camera
+// otherwise, and again whenever the list is opened, since cameras come and go.
+const preferredCamera = document.querySelector("#preferred-camera");
+const preferredCameraDescription = document.querySelector("#preferred-camera-description");
+const preferredCameraDefaultDescription = preferredCameraDescription.textContent.trim().replace(/\s+/g, " ");
+const permissionsPanel = document.querySelector("#tab-permissions");
+
+function loadCameras() {
+    ladybird.sendMessage("loadCameras");
+}
+
+function renderCameras(data) {
+    const cameras = data.cameras || [];
+    preferredCamera.replaceChildren();
+
+    const systemDefault = document.createElement("option");
+    systemDefault.value = "";
+    systemDefault.textContent = "Standardkamera des Systems";
+    preferredCamera.appendChild(systemDefault);
+
+    let selected = "";
+    for (const camera of cameras) {
+        const option = document.createElement("option");
+        option.value = camera.value;
+        option.textContent = camera.label || "Kamera ohne Namen";
+        preferredCamera.appendChild(option);
+        if (camera.selected) {
+            selected = camera.value;
+        }
+    }
+
+    // A preferred camera that is unplugged stays chosen, and is used again once it is back.
+    if (data.preferredLabel && !data.preferredPresent) {
+        const option = document.createElement("option");
+        option.value = "keep";
+        option.textContent = `${data.preferredLabel} (nicht angeschlossen)`;
+        preferredCamera.appendChild(option);
+        selected = "keep";
+    }
+
+    preferredCamera.value = selected;
+    if (cameras.length === 0) {
+        preferredCameraDescription.textContent = "Es ist keine Kamera angeschlossen.";
+    } else {
+        preferredCameraDescription.textContent = preferredCameraDefaultDescription;
+    }
+}
+
+preferredCamera.addEventListener("change", () => {
+    if (preferredCamera.value === "keep") {
+        return;
+    }
+    ladybird.sendMessage("setPreferredCamera", preferredCamera.value);
+});
+preferredCamera.addEventListener("focus", loadCameras);
+
+if (permissionsPanel) {
+    let wasHidden = permissionsPanel.hidden;
+    new MutationObserver(() => {
+        if (wasHidden && !permissionsPanel.hidden) {
+            loadCameras();
+        }
+        wasHidden = permissionsPanel.hidden;
+    }).observe(permissionsPanel, { attributes: true, attributeFilter: ["hidden"] });
+    document.addEventListener("WebUILoaded", () => {
+        if (!permissionsPanel.hidden) {
+            loadCameras();
+        }
+    });
+}
+
+document.addEventListener("WebUIMessage", event => {
+    if (event.detail.name === "cameras") {
+        renderCameras(event.detail.data);
+    }
+});

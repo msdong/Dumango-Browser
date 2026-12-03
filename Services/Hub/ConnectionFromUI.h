@@ -143,6 +143,7 @@ private:
     virtual void video_capture_started(u64 capture_id, bool succeeded, ByteString device_id, ByteString label, u32 width, u32 height) override;
     virtual void video_capture_frame(u64 capture_id, Core::AnonymousBuffer pixels, u32 width, u32 height, u32 pitch) override;
     virtual void video_capture_ended(u64 capture_id) override;
+    virtual void video_capture_devices_changed() override;
     virtual void default_browser_status_changed(WebView::DefaultBrowserStatus status) override;
     virtual void default_browser_make_default_finished(bool failed, Optional<String> system_message) override;
     virtual void gamepad_connected(Web::Gamepad::GamepadDescription description, Web::Gamepad::GamepadState state) override;

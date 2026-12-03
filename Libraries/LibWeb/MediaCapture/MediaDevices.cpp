@@ -5,6 +5,7 @@
  */
 
 #include <AK/AnyOf.h>
+#include <AK/HashTable.h>
 #include <LibAudio/AudioDevices.h>
 #include <LibGC/Heap.h>
 #include <LibGC/Root.h>
@@ -25,6 +26,7 @@
 #include <LibWeb/HighResolutionTime/TimeOrigin.h>
 #include <LibWeb/MediaCapture/MediaDeviceInfo.h>
 #include <LibWeb/MediaCapture/MediaDevices.h>
+#include <LibWeb/MediaCapture/OverconstrainedError.h>
 #include <LibWeb/MediaCapture/MediaStream.h>
 #include <LibWeb/MediaCapture/MediaStreamTrack.h>
 #include <LibWeb/Page/Page.h>
@@ -83,10 +85,17 @@ GC::Ref<MediaDevices> MediaDevices::create(HTML::Window& window)
     return media_devices;
 }
 
+static HashTable<MediaDevices*>& all_media_devices()
+{
+    static HashTable<MediaDevices*> s_media_devices;
+    return s_media_devices;
+}
+
 MediaDevices::MediaDevices(HTML::Window& window)
     : DOM::EventTarget()
     , m_window(window)
 {
+    all_media_devices().set(this);
     m_audio_device_cache_listener_id = Audio::AudioDevices::the().add_devices_changed_listener([this] {
         did_observe_audio_device_cache_update();
     });
@@ -119,6 +128,7 @@ void MediaDevices::finalize()
         window.remove_event_listener_without_options(HTML::EventNames::blur, *m_pending_request_state_change_listener);
     }
 
+    all_media_devices().remove(this);
     Base::finalize();
     if (m_audio_device_cache_listener_id.has_value())
         Audio::AudioDevices::the().remove_devices_changed_listener(m_audio_device_cache_listener_id.release_value());
@@ -267,6 +277,7 @@ void MediaDevices::enumerate_devices(GC::Ref<WebIDL::Promise> promise)
     // AD-HOC: The browser knows the cameras, so they are asked for each time; only a document that may use one asks.
     if (can_use_camera_feature()) {
         auto& document = m_window->associated_document();
+        m_camera_devices_requested = true;
         document.page().request_video_capture_devices(document.id(), GC::create_function(GC::Heap::the(), GC::captures(GC::Ref(*this), GC::Root(promise)), [](auto& media_devices, auto& promise, Vector<ByteString> const& device_ids, Vector<ByteString> const& labels) {
             media_devices->m_camera_devices.clear();
             for (size_t i = 0; i < min(device_ids.size(), labels.size()); ++i) {
@@ -495,8 +506,8 @@ void MediaDevices::queue_get_user_media_task(GC::Ref<WebIDL::Promise> promise, O
             });
 
             if (candidate_set.is_empty()) {
-                // FIXME: 11.14.3 Reject p with a new OverconstrainedError created by calling OverconstrainedError(constraint, message).
-                reject_not_found("Requested audio input device not found"_utf16);
+                // 11.14.3 Reject p with a new OverconstrainedError created by calling OverconstrainedError(constraint, message).
+                WebIDL::reject_promise(*promise, OverconstrainedError::create("deviceId"_utf16, "Requested audio input device not found"_utf16));
                 return;
             }
         }
@@ -560,8 +571,7 @@ void MediaDevices::queue_get_user_media_task(GC::Ref<WebIDL::Promise> promise, O
                     if (!matching_devices.is_empty()) {
                         final_set = move(matching_devices);
                     } else if (device_id_constraint->is_required) {
-                        // FIXME: Reject with an OverconstrainedError for the deviceId constraint.
-                        WebIDL::reject_promise(*promise, WebIDL::NotFoundError::create("Requested audio input device not found"_utf16));
+                        WebIDL::reject_promise(*promise, OverconstrainedError::create("deviceId"_utf16, "Requested audio input device not found"_utf16));
                         return;
                     }
                 }
@@ -697,6 +707,7 @@ void MediaDevices::queue_get_user_media_video_task(GC::Ref<WebIDL::Promise> prom
             }
 
             // 11.3.1 Gather the cameras the browser can open.
+            media_devices->m_camera_devices_requested = true;
             document.page().request_video_capture_devices(document.id(), GC::create_function(GC::Heap::the(), GC::captures(promise, media_devices, video_request, audio_requested, audio_device_id_constraint), [](auto& promise, auto& media_devices, auto& video_request, auto audio_requested, auto& audio_device_id_constraint, Vector<ByteString> const& device_ids, Vector<ByteString> const& labels) {
                 auto& realm = WebIDL::promise_realm(*promise);
                 HTML::TemporaryExecutionContext execution_context { realm, HTML::TemporaryExecutionContext::CallbacksEnabled::Yes };
@@ -737,8 +748,8 @@ void MediaDevices::queue_get_user_media_video_task(GC::Ref<WebIDL::Promise> prom
                     if (match.has_value()) {
                         chosen_device_id = match.release_value();
                     } else if (video_request.device_id_constraint->is_required) {
-                        // FIXME: Reject with an OverconstrainedError for the deviceId constraint.
-                        WebIDL::reject_promise(*promise, WebIDL::NotFoundError::create("Requested video input device not found"_utf16));
+                        // 11.14.3 A camera asked for by an id that no camera has fails the deviceId constraint.
+                        WebIDL::reject_promise(*promise, OverconstrainedError::create("deviceId"_utf16, "Requested video input device not found"_utf16));
                         return;
                     }
                 }
@@ -862,6 +873,41 @@ void MediaDevices::process_pending_get_user_media_requests()
     GC::RootVector pending_requests { move(requests_to_start) };
     for (auto& request : pending_requests)
         start_pending_get_user_media_request(request);
+}
+
+void MediaDevices::video_capture_devices_changed(Page& page)
+{
+    Vector<GC::Root<MediaDevices>> affected;
+    for (auto* media_devices : all_media_devices()) {
+        if (media_devices->m_camera_devices_requested && &media_devices->m_window->associated_document().page() == &page)
+            affected.append(*media_devices);
+    }
+    for (auto& media_devices : affected)
+        media_devices->refresh_camera_devices();
+}
+
+void MediaDevices::refresh_camera_devices()
+{
+    auto& document = m_window->associated_document();
+    if (!document.is_fully_active() || !can_use_camera_feature())
+        return;
+    document.page().request_video_capture_devices(document.id(), GC::create_function(GC::Heap::the(), GC::captures(GC::Ref(*this)), [](auto& media_devices, Vector<ByteString> const& device_ids, Vector<ByteString> const& labels) {
+        if (!media_devices->m_window->associated_document().is_fully_active())
+            return;
+        Vector<StoredDevice> cameras;
+        for (size_t i = 0; i < min(device_ids.size(), labels.size()); ++i) {
+            cameras.append(StoredDevice {
+                .dom_device_id = Utf16String::from_utf8_with_replacement_character(device_ids[i].view()),
+                .kind = VIDEO_INPUT_KIND,
+                .label = Utf16String::from_utf8_with_replacement_character(labels[i].view()),
+                .group_id = {},
+                .is_default = i == 0,
+            });
+        }
+        media_devices->m_camera_devices = move(cameras);
+        // A document that may not enumerate now (a hidden tab, say) compares once it may, when it enumerates again.
+        media_devices->run_device_change_notification_steps(media_devices->current_device_snapshot());
+    }));
 }
 
 // https://w3c.github.io/mediacapture-main/#dfn-device-change-notification-steps

@@ -274,6 +274,42 @@ GC::Ref<WebIDL::Promise> MediaStreamTrack::apply_constraints(JS::Object const& r
     return WebIDL::create_resolved_promise_for(relevant_global_object, JS::js_undefined());
 }
 
+// https://w3c.github.io/mediacapture-main/#dom-mediastreamtrack-getcapabilities
+// The capabilities of the source, as far as the browser knows them: the device it opened and the format it delivers. A
+// track does not scale or crop its frames, so its size is the only one it offers.
+MediaTrackCapabilities MediaStreamTrack::get_capabilities() const
+{
+    MediaTrackCapabilities capabilities;
+    if (m_settings.device_id.has_value())
+        capabilities.device_id = m_settings.device_id;
+    if (m_settings.group_id.has_value())
+        capabilities.group_id = m_settings.group_id;
+
+    if (is_video()) {
+        if (m_settings.width.has_value())
+            capabilities.width = Bindings::ULongRange { .max = m_settings.width, .min = m_settings.width };
+        if (m_settings.height.has_value())
+            capabilities.height = Bindings::ULongRange { .max = m_settings.height, .min = m_settings.height };
+        if (m_settings.aspect_ratio.has_value())
+            capabilities.aspect_ratio = Bindings::DoubleRange { .max = m_settings.aspect_ratio, .min = m_settings.aspect_ratio };
+        if (m_settings.frame_rate.has_value())
+            capabilities.frame_rate = Bindings::DoubleRange { .max = m_settings.frame_rate, .min = 1.0 };
+        capabilities.resize_mode = Vector<Utf16String> { "none"_utf16 };
+        // NB: A desktop camera does not say which way it faces; the browser takes it to face the user, as its settings
+        //     say, and a screen faces no way at all.
+        capabilities.facing_mode = m_settings.facing_mode.has_value() ? Vector<Utf16String> { *m_settings.facing_mode } : Vector<Utf16String> {};
+        return capabilities;
+    }
+
+    if (m_settings.sample_rate.has_value())
+        capabilities.sample_rate = Bindings::ULongRange { .max = m_settings.sample_rate, .min = m_settings.sample_rate };
+    if (m_settings.channel_count.has_value())
+        capabilities.channel_count = Bindings::ULongRange { .max = m_settings.channel_count, .min = m_settings.channel_count };
+    if (m_settings.sample_size.has_value())
+        capabilities.sample_size = Bindings::ULongRange { .max = m_settings.sample_size, .min = m_settings.sample_size };
+    return capabilities;
+}
+
 // https://w3c.github.io/mediacapture-main/#dom-mediastreamtrack-applyconstraints
 void MediaStreamTrack::apply_constraints_impl(Optional<MediaTrackConstraints> constraints)
 {

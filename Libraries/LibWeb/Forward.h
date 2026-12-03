@@ -170,6 +170,7 @@ namespace Web::MediaCapture {
 
 class MediaStream;
 class MediaStreamTrack;
+class OverconstrainedError;
 
 }
 

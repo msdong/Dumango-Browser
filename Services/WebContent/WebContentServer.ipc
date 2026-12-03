@@ -288,6 +288,7 @@ endpoint WebContentServer routed by Web::PageId page_id
     video_capture_started(Web::PageId page_id, u64 capture_id, bool succeeded, ByteString device_id, ByteString label, u32 width, u32 height) =|
     video_capture_frame(Web::PageId page_id, u64 capture_id, Core::AnonymousBuffer pixels, u32 width, u32 height, u32 pitch) =|
     video_capture_ended(Web::PageId page_id, u64 capture_id) =|
+    video_capture_devices_changed(Web::PageId page_id) =|
     notification_shown(Web::PageId page_id, u64 notification_id) =|
     set_extension_content_scripts_active(bool active) =|
     extension_call_result(Web::PageId page_id, u64 request_id, Optional<String> result, String error) =|

@@ -665,6 +665,7 @@ set(SOURCES
     MediaCapture/MediaStreamTrack.cpp
     MediaCapture/VideoCaptureSession.cpp
     MediaCapture/MediaStreamTrackEvent.cpp
+    MediaCapture/OverconstrainedError.cpp
     MediaSession/ActiveMediaSessionTracker.cpp
     MediaSession/ChapterInformation.cpp
     MediaSession/MediaMetadata.cpp

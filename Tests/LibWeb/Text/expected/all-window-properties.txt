@@ -369,6 +369,7 @@ OffscreenCanvasRenderingContext2D
 Option
 Origin
 OscillatorNode
+OverconstrainedError
 PageSwapEvent
 PageTransitionEvent
 PannerNode

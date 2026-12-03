@@ -26,6 +26,7 @@
 #include <LibWebView/Application.h>
 #include <LibWebView/BrowserImport.h>
 #include <LibWebView/BrowsingSession.h>
+#include <LibWebView/CameraProvider.h>
 #include <LibWebView/CrashReport.h>
 #include <LibWebView/CrashReportStore.h>
 #include <LibWebView/DefaultBrowser.h>
@@ -72,6 +73,9 @@ static bool should_show_config_variable(ConfigVariableID id)
 {
     // NB: The Debug menu has the toggle for this one.
     if (id == ConfigVariableID::ShowTabPerformanceMonitor)
+        return false;
+    // NB: The camera row on the permissions tab chooses this one from the cameras that are plugged in.
+    if (id == ConfigVariableID::PreferredCamera)
         return false;
     if (id == ConfigVariableID::ShowFeedbackButton)
         return !BROWSER_IS_FINAL_RELEASE;
@@ -650,6 +654,12 @@ void SettingsUI::register_interfaces()
     });
     register_interface("setConfigVariable"sv, [this](auto const& data) {
         set_config_variable(data);
+    });
+    register_interface("loadCameras"sv, [this](auto const&) {
+        load_cameras();
+    });
+    register_interface("setPreferredCamera"sv, [this](auto const& data) {
+        set_preferred_camera(data);
     });
 
     register_interface("addCustomSearchEngine"sv, [this](auto const& data) {
@@ -2429,6 +2439,51 @@ void SettingsUI::set_update_check_interval(JsonValue const& value)
         Application::settings().set_update_checks_enabled(true);
     }
     load_update_status();
+}
+
+// The preferred camera is kept as its system id and its name: the id finds it again where it is stable (Windows), the
+// name where the system numbers cameras by the order they were plugged in (Linux).
+void SettingsUI::load_cameras()
+{
+    Application::the().camera_provider().list_devices([weak_this = make_weak_ptr<SettingsUI>()](Vector<CameraDevice> devices) {
+        auto self = weak_this.strong_ref();
+        if (!self)
+            return;
+        auto preferred = preferred_camera_from_settings();
+        JsonArray cameras;
+        bool preferred_present = false;
+        auto preferred_index = preferred.has_value() ? index_of_preferred_camera(*preferred, devices) : Optional<size_t> {};
+        for (size_t i = 0; i < devices.size(); ++i) {
+            auto const& device = devices[i];
+            JsonObject camera;
+            auto value = ByteString::formatted("{}\n{}", device.id, device.label);
+            camera.set("value"sv, String::from_utf8_with_replacement_character(value));
+            camera.set("label"sv, String::from_utf8_with_replacement_character(device.label));
+            if (preferred_index == i) {
+                preferred_present = true;
+                camera.set("selected"sv, true);
+            }
+            cameras.must_append(move(camera));
+        }
+        JsonObject answer;
+        answer.set("cameras"sv, move(cameras));
+        if (preferred.has_value()) {
+            answer.set("preferredLabel"sv, String::from_utf8_with_replacement_character(preferred->label));
+            answer.set("preferredPresent"sv, preferred_present);
+        }
+        self->async_send_message("cameras"sv, move(answer));
+    });
+}
+
+void SettingsUI::set_preferred_camera(JsonValue const& value)
+{
+    if (!value.is_string())
+        return;
+    auto const& string = value.as_string();
+    if (!string.is_empty() && !string.contains('\n'))
+        return;
+    Application::settings().set_config_variable(ConfigVariableID::PreferredCamera, JsonValue { string });
+    load_cameras();
 }
 
 void SettingsUI::load_update_status()

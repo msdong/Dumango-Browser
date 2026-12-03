@@ -2270,6 +2270,11 @@ void Page::video_capture_frame(u64 capture_id, Core::AnonymousBuffer pixels, u32
     protector->did_receive_frame(frame.release_value());
 }
 
+void Page::video_capture_devices_changed()
+{
+    MediaCapture::MediaDevices::video_capture_devices_changed(*this);
+}
+
 void Page::video_capture_ended(u64 capture_id)
 {
     auto session = m_video_capture_sessions.take(capture_id);
