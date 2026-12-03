@@ -1,0 +1,92 @@
+#!/bin/sh
+#
+# Installs an update of Dumango Browser as root, for the browser, which runs it with pkexec:
+#
+#     dumango-install-update <SHA-256 of the package in hex> <path of the package>
+#
+# The package lies in a directory of the user, which anything running as the user can change, even while the user
+# types the password. So it is copied into a directory that only root can change, and only that copy is checked
+# against the SHA-256 from the signed release list and installed. Only a package of Dumango Browser is installed.
+#
+# Exit status: that of rpm or apt-get, or 2 for wrong arguments, 3 for a package that is not the checked one, and
+# 4 when the package could not be copied.
+
+set -u
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+umask 077
+
+if [ "$(id -u)" -ne 0 ]; then
+    echo "dumango-install-update: must run as root" >&2
+    exit 2
+fi
+if [ "$#" -ne 2 ]; then
+    echo "usage: dumango-install-update <sha256> <package>" >&2
+    exit 2
+fi
+
+expected=$1
+package=$2
+
+case "$expected" in
+    *[!0-9a-f]* | "") echo "dumango-install-update: not a SHA-256: $expected" >&2; exit 2 ;;
+esac
+if [ "${#expected}" -ne 64 ]; then
+    echo "dumango-install-update: not a SHA-256: $expected" >&2
+    exit 2
+fi
+
+case "$package" in
+    /*.rpm) kind=rpm ;;
+    /*.deb) kind=deb ;;
+    *) echo "dumango-install-update: not a package: $package" >&2; exit 2 ;;
+esac
+if [ ! -f "$package" ] || [ -L "$package" ]; then
+    echo "dumango-install-update: no such package: $package" >&2
+    exit 2
+fi
+
+directory=$(mktemp -d /var/tmp/dumango-update.XXXXXXXXXX) || exit 4
+trap 'rm -rf "$directory"' EXIT
+trap 'exit 1' HUP INT TERM
+copy="$directory/dumango-browser.$kind"
+
+# Whatever is behind the path by now is copied, at most 1 GiB and for at most five minutes: a file put there instead
+# fails the check below, and is removed with the directory.
+if ! timeout 300 head -c 1073741824 -- "$package" > "$copy"; then
+    echo "dumango-install-update: could not copy $package" >&2
+    exit 4
+fi
+
+actual=$(sha256sum < "$copy" | cut -d ' ' -f 1)
+if [ "$actual" != "$expected" ]; then
+    echo "dumango-install-update: the package is not the one from the signed release list" >&2
+    exit 3
+fi
+
+# The package manager may read the copy as an unprivileged user; only root can still change it.
+chmod 0755 "$directory" && chmod 0644 "$copy" || exit 4
+
+if [ "$kind" = rpm ]; then
+    name=$(rpm -qp --nosignature --qf '%{NAME}' "$copy" 2>/dev/null)
+else
+    name=$(dpkg-deb --field "$copy" Package 2>/dev/null)
+fi
+if [ "$name" != dumango-browser ]; then
+    echo "dumango-install-update: not a package of Dumango Browser" >&2
+    exit 3
+fi
+
+# NB: The system's key store doesn't know the key the release is signed with; the SHA-256 from the release list, whose
+#     signature the browser checked, stands in for it. rpm still checks the package's digests.
+if [ "$kind" = rpm ]; then
+    rpm -U --nosignature "$copy"
+else
+    apt-get install -y --no-install-recommends "$copy"
+fi
+status=$?
+# pkexec ends with 126 and 127 itself, when the password prompt was dismissed or not allowed.
+if [ "$status" -eq 126 ] || [ "$status" -eq 127 ]; then
+    status=1
+fi
+exit "$status"

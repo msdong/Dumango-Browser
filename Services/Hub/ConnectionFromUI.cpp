@@ -884,7 +884,7 @@ void ConnectionFromUI::download_update([[maybe_unused]] String version)
 #if defined(LADYBIRD_HAS_UPDATE_CHECK)
     auto* update_checker = Application::the().update_checker();
     if (!update_checker) {
-        async_app_update_download_finished({}, "Updates sind in dieser Version abgeschaltet."_string);
+        async_app_update_download_finished({}, {}, "Updates sind in dieser Version abgeschaltet."_string);
         return;
     }
     update_checker->download_update(
@@ -893,19 +893,20 @@ void ConnectionFromUI::download_update([[maybe_unused]] String version)
             if (auto* ui = ConnectionFromUI::the())
                 ui->async_app_update_download_progress(received, total);
         },
-        [](ErrorOr<ByteString> path) {
+        [](ErrorOr<WebView::DownloadedUpdatePackage> package) {
             auto* ui = ConnectionFromUI::the();
             if (!ui)
                 return;
-            if (path.is_error()) {
-                warnln("Unable to download the update: {}", path.error());
-                ui->async_app_update_download_finished({}, MUST(String::formatted("{}", path.error())));
+            if (package.is_error()) {
+                warnln("Unable to download the update: {}", package.error());
+                ui->async_app_update_download_finished({}, {}, MUST(String::formatted("{}", package.error())));
                 return;
             }
-            ui->async_app_update_download_finished(path.release_value(), {});
+            auto downloaded = package.release_value();
+            ui->async_app_update_download_finished(move(downloaded.path), move(downloaded.sha256), {});
         });
 #else
-    async_app_update_download_finished({}, "Updates sind in dieser Version abgeschaltet."_string);
+    async_app_update_download_finished({}, {}, "Updates sind in dieser Version abgeschaltet."_string);
 #endif
 }
 

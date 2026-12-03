@@ -477,7 +477,7 @@ struct UpdateChecker::Download {
     u64 received { 0 };
     RefPtr<Requests::Request> request;
     Function<void(u64, u64)> on_progress;
-    Function<void(ErrorOr<ByteString>)> on_done;
+    Function<void(ErrorOr<DownloadedUpdatePackage>)> on_done;
 };
 
 UpdateChecker::~UpdateChecker()
@@ -852,7 +852,7 @@ void UpdateChecker::skip_version(String const& version)
 
 // NB: The package goes into a directory that only the user can read and write, under a name of the browser's own, and
 //     counts only once its size and SHA-256 match what the signed feed says.
-void UpdateChecker::download_update(String const& version, Function<void(u64, u64)> on_progress, Function<void(ErrorOr<ByteString>)> on_done)
+void UpdateChecker::download_update(String const& version, Function<void(u64, u64)> on_progress, Function<void(ErrorOr<DownloadedUpdatePackage>)> on_done)
 {
     if (m_download) {
         on_done(Error::from_string_literal("An update is already being downloaded"));
@@ -983,7 +983,7 @@ void UpdateChecker::finish_download(ErrorOr<void> result)
     auto path = LexicalPath::join(LexicalPath { download->path }.dirname(), download->package.file_name).string();
     if (auto renamed = Core::System::rename(download->path, path); renamed.is_error())
         return fail(renamed.release_error());
-    download->on_done(path);
+    download->on_done(DownloadedUpdatePackage { move(path), encode_hex(download->package.sha256.bytes()) });
 }
 
 #endif

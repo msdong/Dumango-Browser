@@ -301,7 +301,7 @@ private:
     void display_update_check_result(WebView::UpdateCheckResult::Kind, Optional<String> const& version, WebView::InstallMethod, bool can_install, WebView::UpdateCheckTrigger);
     void install_update(String const& version);
     void update_download_progress(u64 received, u64 total);
-    void update_download_finished(Optional<ByteString> const& path, Optional<String> const& error);
+    void update_download_finished(Optional<ByteString> const& path, Optional<ByteString> const& sha256, Optional<String> const& error);
 #endif
     void open_file(String const& path) const;
 

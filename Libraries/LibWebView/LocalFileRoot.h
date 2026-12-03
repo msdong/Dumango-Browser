@@ -7,6 +7,7 @@
 #pragma once
 
 #include <AK/ByteString.h>
+#include <AK/Error.h>
 #include <AK/Optional.h>
 #include <AK/StringView.h>
 #include <AK/Variant.h>
@@ -27,6 +28,12 @@ struct WEBVIEW_API LocalFileRoot {
     bool covers(StringView canonical_path) const;
     bool operator==(LocalFileRoot const&) const = default;
 };
+
+#if defined(AK_OS_WINDOWS)
+// The path of an open file or directory as the system resolved it, as "C:/dir/file", or "//server/share/file" for a
+// network share.
+WEBVIEW_API ErrorOr<ByteString> final_path_of_open_file(int fd);
+#endif
 
 struct UserSelectedLocalFile { };
 

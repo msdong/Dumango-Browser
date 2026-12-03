@@ -376,7 +376,13 @@ if (LINUX)
         COMPONENT dumango_SystemIntegration
         EXCLUDE_FROM_ALL
     )
-    # The rule by which polkit asks for a fingerprint or the password before the passwords open with the system.
+    # Installs an update the browser downloaded, as root, from a copy of the package that only root can change.
+    install(PROGRAMS "${LADYBIRD_SOURCE_DIR}/Meta/CMake/linux/dumango-install-update"
+        DESTINATION ${ladybird_helper_install_dir}
+        COMPONENT dumango_Runtime
+    )
+    # The rules by which polkit asks for a fingerprint or the password before the passwords open with the system, and
+    # for an administrator's password before an update is installed.
     install(FILES "${FREEDESKTOP_RESOURCE_DIR}/org.dumango.browser.policy"
         DESTINATION /usr/share/polkit-1/actions
         COMPONENT dumango_SystemIntegration

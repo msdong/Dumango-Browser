@@ -41,6 +41,7 @@ elseif (WIN32)
     target_sources(WebContent PRIVATE ../RendererSandboxWindows.cpp)
     target_link_libraries(WebContent PRIVATE advapi32)
 else()
+    message(WARNING "There is no renderer sandbox for ${CMAKE_SYSTEM_NAME}: WebContent refuses to start unless it is given --disable-sandbox, which needs LADYBIRD_ALLOW_SANDBOX_DISABLE.")
     target_sources(WebContent PRIVATE ../RendererSandboxUnimplemented.cpp)
 endif()
 

@@ -68,6 +68,13 @@ struct UpdatePackage {
     ByteBuffer sha256;
 };
 
+// A downloaded package that matched the signed feed, with the SHA-256 that the feed gives for it, in hex. The
+// installation checks it again on a copy of the package that only root can change.
+struct DownloadedUpdatePackage {
+    ByteString path;
+    ByteString sha256;
+};
+
 enum class UpdateCheckTrigger : u8 {
     Automatic,
     UserInitiated,
@@ -133,8 +140,8 @@ public:
     Optional<UnixDateTime> last_check_time() const { return last_check(); }
 
     // Downloads the package of the update that the last check found into a directory of the browser's own, and checks
-    // its size and SHA-256 against the signed feed. The path of the checked package is what the callback gets.
-    void download_update(String const& version, Function<void(u64 received, u64 total)> on_progress, Function<void(ErrorOr<ByteString>)> on_done);
+    // its size and SHA-256 against the signed feed. The checked package is what the callback gets.
+    void download_update(String const& version, Function<void(u64 received, u64 total)> on_progress, Function<void(ErrorOr<DownloadedUpdatePackage>)> on_done);
     void cancel_download();
 
     Function<void(UpdateCheckResult const&, UpdateCheckTrigger)> on_result;

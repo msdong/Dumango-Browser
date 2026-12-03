@@ -8,9 +8,11 @@
 
 namespace RendererSandbox {
 
+// NB: A renderer runs whatever the web sends it. Where there is no sandbox for it, it refuses to start instead of
+//     running unconfined with the user's rights. A build for development can still pass --disable-sandbox.
 ErrorOr<void> apply_sandbox(StringView)
 {
-    return {};
+    return Error::from_string_literal("There is no renderer sandbox for this system, so the renderer does not start");
 }
 
 }

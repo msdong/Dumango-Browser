@@ -2,7 +2,8 @@
 <!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
 <!-- The browser asks the system to confirm that it is the user, with a fingerprint or the user's password, before it
-     opens the saved passwords with the key in the system keyring. The answer is asked for every time. -->
+     opens the saved passwords with the key in the system keyring. The answer is asked for every time.
+     An update that the browser installs itself asks for an administrator's password, with a message of its own. -->
 <policyconfig>
   <vendor>Dumango Browser</vendor>
   <action id="org.dumango.browser.unlock-passwords">
@@ -15,5 +16,17 @@
       <allow_inactive>no</allow_inactive>
       <allow_active>auth_self</allow_active>
     </defaults>
+  </action>
+  <action id="org.dumango.browser.install-update">
+    <description>Install an update of Dumango Browser</description>
+    <description xml:lang="de">Update von Dumango Browser installieren</description>
+    <message>Dumango Browser wants to install its update. The package was checked against the signed release list.</message>
+    <message xml:lang="de">Dumango Browser möchte sein Update installieren. Das Paket wurde mit der signierten Versionsliste geprüft.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/opt/dumango-browser/libexec/dumango-install-update</annotate>
   </action>
 </policyconfig>

@@ -537,10 +537,10 @@ void HubConnection::app_update_download_progress([[maybe_unused]] u64 received, 
 #endif
 }
 
-void HubConnection::app_update_download_finished([[maybe_unused]] Optional<ByteString> path, [[maybe_unused]] Optional<String> error)
+void HubConnection::app_update_download_finished([[maybe_unused]] Optional<ByteString> path, [[maybe_unused]] Optional<ByteString> sha256, [[maybe_unused]] Optional<String> error)
 {
 #if defined(LADYBIRD_HAS_UPDATE_CHECK)
-    Application::the().update_download_finished(path, error);
+    Application::the().update_download_finished(path, sha256, error);
 #endif
 }
 

@@ -344,7 +344,7 @@ endpoint HubClient
     app_request_most_visited_sites(u64 request_id) =|
     app_display_update_check_result(WebView::UpdateCheckResult::Kind kind, Optional<String> version, WebView::InstallMethod install_method, bool can_install, WebView::UpdateCheckTrigger trigger) =|
     app_update_download_progress(u64 received, u64 total) =|
-    app_update_download_finished(Optional<ByteString> path, Optional<String> error) =|
+    app_update_download_finished(Optional<ByteString> path, Optional<ByteString> sha256, Optional<String> error) =|
     app_display_download_confirmation_dialog(String download_name, ByteString path) =|
     app_read_clipboard_text(u64 request_id, WebView::Application::ClipboardType type) =|
     app_find_favicons_for_hosts(u64 request_id, Vector<String> hosts) =|

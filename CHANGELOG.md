@@ -5,6 +5,28 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.155 – 2026-12-03
+
+### Security: local files on Windows, renderer sandbox, update installation
+- Windows: a page opened from a local file may now read only what its root covers, as on Linux and macOS. The browser
+  checks the root against the path of what it actually opened (`GetFinalPathNameByHandleW`, with links, junctions and
+  short names resolved), so neither a link nor a path swapped after the check reaches another file. Before, a local
+  HTML file could read any file of the user, for example `file:///C:/Users/...`, as a subresource. Paths are compared
+  there without regard to case and slashes, and a drive, a network server or a whole network share is never granted as
+  a folder, nor is the home directory or a folder holding the profile (that protection did not take effect on Windows
+  before either). Not yet tested on a real Windows; the new code was syntax-checked with the Windows headers.
+- Systems without a renderer sandbox (anything but Linux, macOS and Windows, such as FreeBSD) no longer run page
+  processes unconfined: the renderer refuses to start there, and the build warns about it. Developer builds can still
+  pass `--disable-sandbox`.
+- Browser update on Linux: the installation no longer runs as root on the package in the user's directory, which other
+  software running as the user could have swapped while the password was typed. pkexec now runs a helper of the
+  installed package, `dumango-install-update`, which copies the package into a directory that only root can change,
+  checks that copy against the SHA-256 from the signed release list, installs only a package named dumango-browser
+  and only that copy. The SHA-256 comes from the signed list itself instead of from the file on disk. The browser
+  uses the helper only if root alone can change it and every folder above it; the password prompt says "Dumango
+  Browser möchte sein Update installieren". On Ubuntu, Linux Mint and Debian, PackageKit still installs the package
+  where it runs, with its own password prompt; the helper serves there when the browser falls back to pkexec.
+
 ## 2026.48.154 – 2026-12-03
 
 ### Error page: names blocked by a DNS filter

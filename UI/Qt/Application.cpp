@@ -2851,6 +2851,28 @@ static QByteArray sha256_of_file(QString const& path)
         return {};
     return hash.result();
 }
+
+// The helper of the installed package that installs an update as root, if only root can change it: the helper itself
+// and every directory above it. pkexec runs it with root's rights, so one that the user could change would be a way to
+// root for anything running as the user.
+static Optional<QString> update_installer()
+{
+    auto helper = QCoreApplication::applicationDirPath() + QStringLiteral("/../libexec/dumango-install-update");
+    auto resolved = FileSystem::real_path(ak_byte_string_from_qstring(helper));
+    if (resolved.is_error())
+        return {};
+    LexicalPath path { resolved.release_value() };
+    for (auto current = path.string();; current = LexicalPath::dirname(current)) {
+        auto status = Core::System::lstat(current);
+        if (status.is_error() || status.value().st_uid != 0 || (status.value().st_mode & (S_IWGRP | S_IWOTH)) != 0)
+            return {};
+        if (current == path.string() && (!S_ISREG(status.value().st_mode) || (status.value().st_mode & S_IXUSR) == 0))
+            return {};
+        if (current == "/"sv)
+            break;
+    }
+    return qstring_from_ak_string(MUST(String::from_byte_string(path.string())));
+}
 #endif
 
 // Downloads the update in the Hub, which checks it against the signed release list, and installs the checked package
@@ -2874,7 +2896,7 @@ void Application::update_download_progress(u64 received, u64 total)
     UpdateDialog::set_install_progress(received, total);
 }
 
-void Application::update_download_finished(Optional<ByteString> const& path, Optional<String> const& error)
+void Application::update_download_finished(Optional<ByteString> const& path, Optional<ByteString> const& sha256, Optional<String> const& error)
 {
     auto failed = [this](QString text) {
         Vector<UpdateDialog::Button> buttons;
@@ -2889,10 +2911,13 @@ void Application::update_download_finished(Optional<ByteString> const& path, Opt
     }
 
 #if defined(AK_OS_LINUX)
+    // NB: The SHA-256 is the one from the signed release list, not one of the file that lies in the user's directory now.
     auto package = qstring_from_ak_string(MUST(String::from_byte_string(*path)));
-    install_update_package({ package, m_update_versions, sha256_of_file(package) });
+    auto expected_sha256 = sha256.has_value() ? QByteArray::fromHex(QByteArray(sha256->characters(), static_cast<qsizetype>(sha256->length()))) : QByteArray {};
+    install_update_package({ package, m_update_versions, expected_sha256.size() == 32 ? expected_sha256 : QByteArray {} });
 #else
     (void)path;
+    (void)sha256;
     failed(QStringLiteral("Auf diesem System installiert Dumango Browser Updates noch nicht selbst."));
 #endif
 }
@@ -2913,6 +2938,13 @@ void Application::install_update_package(PendingUpdatePackage pending)
     if (pending.sha256.isEmpty() || sha256_of_file(pending.path) != pending.sha256) {
         QFile::remove(pending.path);
         failed(QStringLiteral("Update fehlgeschlagen"), QStringLiteral("Das geladene Paket hat sich verändert und wird nicht installiert. Es wurde nichts installiert. Suche erneut nach Updates, um es neu zu laden."));
+        return;
+    }
+
+    auto installer = update_installer();
+    if (!installer.has_value()) {
+        QFile::remove(pending.path);
+        failed(QStringLiteral("Update nicht möglich"), QStringLiteral("Dieser Dumango Browser ist nicht als Paket des Systems installiert, daher kann er sich nicht selbst aktualisieren. Es wurde nichts installiert. Installiere das Update mit der Softwareverwaltung deines Systems."));
         return;
     }
 
@@ -2985,15 +3017,18 @@ void Application::finish_update_installation(PendingUpdatePackage pending, Updat
 
 void Application::install_update_package_with_pkexec(PendingUpdatePackage pending)
 {
-    // NB: The package's integrity was checked against the SHA-256 of the signed release list, which the system's own
-    //     key store does not know; rpm still checks the package's digests.
+    auto installer = update_installer();
+    if (!installer.has_value()) {
+        finish_update_installation(move(pending), UpdateInstallOutcome::Failed);
+        return;
+    }
+
+    // NB: Anything running as the user can still swap the package while the user types the password. The helper copies
+    //     it where only root can change it, checks the copy against the SHA-256 of the signed release list and installs
+    //     only that copy, with rpm or apt.
     auto* process = new QProcess;
     process->setProgram(QStringLiteral("/usr/bin/pkexec"));
-    // NB: apt takes a package by its path, which is absolute here, and installs what it needs beside it.
-    if (pending.path.endsWith(QStringLiteral(".deb")))
-        process->setArguments({ QStringLiteral("/usr/bin/apt-get"), QStringLiteral("install"), QStringLiteral("-y"), QStringLiteral("--no-install-recommends"), pending.path });
-    else
-        process->setArguments({ QStringLiteral("/usr/bin/rpm"), QStringLiteral("-U"), QStringLiteral("--nosignature"), pending.path });
+    process->setArguments({ *installer, QString::fromLatin1(pending.sha256.toHex()), pending.path });
 
     // NB: A program that does not start reports no end, only this error.
     QObject::connect(process, &QProcess::errorOccurred, process, [this, process, pending](QProcess::ProcessError error) {
