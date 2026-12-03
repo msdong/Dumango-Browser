@@ -5,6 +5,20 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Faster start with many pinned tabs
+- On start, only the tab in front loads right away. Pinned tabs first show the icon and title that the history knows
+  for their page, and load in the background once the tab in front has loaded: at most two to four at the same time
+  (a quarter of the processor threads), each next one as soon as one has finished, or after 10 seconds at the
+  latest. Before, every pinned tab got its own page and process at once, 120 ms apart, and the window built all of
+  them before showing anything. Unpinned tabs still load only when they are selected. A pinned tab that is clicked
+  before its turn loads right away.
+- Measured in a separate test profile with 36 pinned tabs, each a different local website with about 1 MB of
+  script, one process per tab, on a machine busy with other builds (median of four alternating runs each): the tab
+  in front finished loading after 2.8 s instead of 5.0 s, building the restored window took 0.1 to 0.3 s instead of
+  2.2 to 2.7 s on the main thread, and 3 s after the start 4 page processes were running instead of 27. All pinned
+  tabs were loaded after about 10 s as before; memory at the end is unchanged.
+- Works the same on Linux and Windows; sandbox and site isolation are unchanged.
+
 ### Cameras: plugging in and out, preferred camera, current Media Capture standard
 - A USB camera plugged in while a page is open is found at once: pages that already listed the cameras (Jitsi Meet and
   other call sites) get a `devicechange` event and see the new camera in `enumerateDevices()`, so it can be picked in

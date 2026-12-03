@@ -756,19 +756,24 @@ void BrowserWindow::open_history_entry_in_new_tab(Tab& source_tab, int delta, We
         duplicate_tab(source_tab, activate_tab, *step);
 }
 
-Vector<Function<void()>> BrowserWindow::restore_tabs(Vector<RestoredSessionTab> const& tabs, i64 active_tab_index)
+Vector<Function<void()>> BrowserWindow::restore_tabs(Vector<RestoredSessionTab> const& tabs, i64 active_tab_index, Vector<QPointer<Tab>>& tabs_to_load_in_background)
 {
     Vector<Function<void()>> loads;
     if (tabs.is_empty())
         return loads;
 
     // The first tab a strip gets becomes its current tab, so the active tab goes in first, at what's then index 0, and
-    // every other tab goes in around it at its own index.
+    // every other tab goes in around it at its own index. Only the active tab loads right away; the others show the
+    // title and icon that browsing history knows for their page. Pinned tabs load in the background once the active
+    // one has, so that web apps kept in them are ready, and the other tabs load once they are selected.
     auto active_index = static_cast<size_t>(clamp<i64>(active_tab_index, 0, static_cast<i64>(tabs.size()) - 1));
     create_restored_tab(tabs[active_index], 0, false, loads);
     for (size_t i = 0; i < tabs.size(); ++i) {
-        if (i != active_index)
-            create_restored_tab(tabs[i], static_cast<int>(i), !tabs[i].pinned, loads);
+        if (i == active_index)
+            continue;
+        auto& tab = create_restored_tab(tabs[i], static_cast<int>(i), true, loads);
+        if (tabs[i].pinned)
+            tabs_to_load_in_background.append(&tab);
     }
     restore_tab_groups(tabs);
     return loads;

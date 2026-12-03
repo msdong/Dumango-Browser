@@ -60,6 +60,7 @@
 #include <LibWebView/WebCompatReport.h>
 #include <LibWebView/WebContentPage.h>
 #include <UI/Qt/Application.h>
+#include <UI/Qt/BackgroundTabLoader.h>
 #include <UI/Qt/BookmarkDialog.h>
 #include <UI/Qt/Bookmarks.h>
 #include <UI/Qt/ChromeLayout.h>
@@ -1806,6 +1807,7 @@ BrowserWindow* Application::restore_previous_session(WindowConfiguration const& 
 
     BrowserWindow* frontmost_window = nullptr;
     Vector<Vector<Function<void()>>> loads_of_windows;
+    Vector<Vector<QPointer<Tab>>> background_tabs_of_windows;
     for (size_t i = 0; i < plan.size(); ++i) {
         auto const& restored = plan[i];
         // The plan lists the frontmost window last, and opening the windows in that order leaves it on top.
@@ -1814,14 +1816,15 @@ BrowserWindow* Application::restore_previous_session(WindowConfiguration const& 
             : (i == plan.size() - 1 ? frontmost_window_configuration : configuration_for_new_window());
 
         auto* window = new BrowserWindow({}, BrowserWindow::IsPopupWindow::No, WebView::IsPrivate::No, {}, restored.window_id);
-        loads_of_windows.append(window->restore_tabs(restored.tabs, restored.active_tab_index));
+        background_tabs_of_windows.append({});
+        loads_of_windows.append(window->restore_tabs(restored.tabs, restored.active_tab_index, background_tabs_of_windows.last()));
         present_window(*window, configuration, ShowWindow::Yes);
         frontmost_window = window;
     }
 
     // A large session does not start all its pages at once: the frontmost window's active tab loads right away, and the
-    // other tabs that load at the start follow one by one, the frontmost window's first, so that the page the user looks
-    // at does not share the machine with all of them.
+    // active tabs of the other windows follow one by one, so that the page the user looks at does not share the machine
+    // with all of them.
     static constexpr int delay_between_loads_ms = 120;
     Vector<Function<void()>> loads;
     for (size_t i = loads_of_windows.size(); i > 0; --i)
@@ -1832,6 +1835,17 @@ BrowserWindow* Application::restore_previous_session(WindowConfiguration const& 
             continue;
         }
         QTimer::singleShot(static_cast<int>(i) * delay_between_loads_ms, m_application.ptr(), [load = move(loads[i])] { load(); });
+    }
+
+    // The pinned tabs, the frontmost window's first, load in the background once the page in front has loaded, a few
+    // at a time.
+    Vector<QPointer<Tab>> background_tabs;
+    for (size_t i = background_tabs_of_windows.size(); i > 0; --i)
+        background_tabs.extend(move(background_tabs_of_windows[i - 1]));
+    if (!background_tabs.is_empty()) {
+        QPointer<Tab> foreground_tab = frontmost_window ? frontmost_window->current_tab() : nullptr;
+        auto* loader = new BackgroundTabLoader(m_application.ptr(), foreground_tab, move(background_tabs));
+        loader->start();
     }
     return frontmost_window;
 }
