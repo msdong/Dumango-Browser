@@ -249,6 +249,16 @@ TEST_CASE(filesystem_metadata_policy_answers_the_statvfs_that_mesa_uses)
         EXPECT_EQ(WEXITSTATUS(status), 0);
 }
 
+// Whether this build logs refusals at all: release builds ignore LADYBIRD_SANDBOX_DEBUG, so that no environment variable
+// changes how their helper processes are confined.
+static bool sandbox_debugging_is_built_in()
+{
+    VERIFY(setenv("LADYBIRD_SANDBOX_DEBUG", "1", 1) == 0);
+    auto enabled = Sandbox::sandbox_debugging_is_enabled();
+    VERIFY(unsetenv("LADYBIRD_SANDBOX_DEBUG") == 0);
+    return enabled;
+}
+
 TEST_CASE(sandbox_debugging_logs_refused_syscalls)
 {
     for (auto debugging : { false, true }) {
@@ -287,7 +297,7 @@ TEST_CASE(sandbox_debugging_logs_refused_syscalls)
         if (WIFEXITED(status))
             EXPECT_EQ(WEXITSTATUS(status), 0);
         auto log = output.string_view();
-        if (!debugging) {
+        if (!debugging || !sandbox_debugging_is_built_in()) {
             EXPECT(!log.contains("Sandbox refusal"sv));
             continue;
         }

@@ -278,6 +278,16 @@ TEST_CASE(the_broker_enforces_the_path_rules)
     (void)rmdir(base.characters());
 }
 
+// Whether this build logs refusals at all: release builds ignore LADYBIRD_SANDBOX_DEBUG, so that no environment variable
+// changes how their helper processes are confined.
+static bool sandbox_debugging_is_built_in()
+{
+    VERIFY(setenv("LADYBIRD_SANDBOX_DEBUG", "1", 1) == 0);
+    auto enabled = Sandbox::sandbox_debugging_is_enabled();
+    VERIFY(unsetenv("LADYBIRD_SANDBOX_DEBUG") == 0);
+    return enabled;
+}
+
 // Runs the body in a child with LADYBIRD_SANDBOX_DEBUG set, and returns what the child and its broker wrote to stderr.
 template<typename Body>
 static ByteString stderr_of_debugged_child(Body body)
@@ -336,7 +346,10 @@ TEST_CASE(sandbox_debugging_logs_each_refused_path_once)
     });
 
     auto refusal = ByteString::formatted("read access to {}\n", hidden_file);
-    EXPECT_EQ(output.count(refusal), 1u);
+    if (sandbox_debugging_is_built_in())
+        EXPECT_EQ(output.count(refusal), 1u);
+    else
+        EXPECT(!output.contains("Sandbox refusal"sv));
     EXPECT(!output.contains("entry change"sv));
 
     (void)unlink(hidden_file.characters());
@@ -354,6 +367,10 @@ TEST_CASE(sandbox_debugging_logs_what_the_file_system_filter_refuses)
         check(1, link("/", "/") < 0 && errno == EPERM);
     });
 
+    if (!sandbox_debugging_is_built_in()) {
+        EXPECT(!output.contains("Sandbox refusal"sv));
+        return;
+    }
     EXPECT(output.contains("Sandbox refusal in "sv));
     EXPECT(output.contains(": errno 1 for syscall link"sv));
 }

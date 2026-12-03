@@ -415,9 +415,13 @@ size_t count(StringView str, StringView needle)
     if (needle.is_empty())
         return str.length();
 
+    // NB: A needle longer than the string occurs in it zero times; the bound below would wrap around otherwise.
+    if (needle.length() > str.length())
+        return 0;
+
     size_t count = 0;
-    for (size_t i = 0; i < str.length() - needle.length() + 1; ++i) {
-        if (str.substring_view(i).starts_with(needle))
+    for (size_t i = 0; i <= str.length() - needle.length(); ++i) {
+        if (str.substring_view(i, needle.length()) == needle)
             count++;
     }
     return count;
