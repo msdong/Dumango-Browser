@@ -5,6 +5,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.162 – 2026-12-03
+
 ### Security: responses of other sites stay in the network process (opaque response blocking)
 - CORS and Cross-Origin-Resource-Policy were checked only in the page process, after RequestServer had handed it the
   whole response. A compromised renderer could read protected responses of other sites that way, such as JSON with
