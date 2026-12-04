@@ -471,6 +471,8 @@ struct UpdateChecker::Download {
     AK_ALLOC_WITH_KMALLOC;
 
     UpdatePackage package;
+    ByteBuffer feed;
+    ByteBuffer feed_signature;
     ByteString path;
     OwnPtr<Core::File> file;
     Crypto::Hash::Hasher hasher { Crypto::Hash::HashKind::SHA256 };
@@ -751,6 +753,8 @@ void UpdateChecker::verify_and_finish(ByteBuffer payload)
             }
             state.feed_serial = serial.value();
             weak_this->write_state(state);
+            weak_this->m_verified_feed = MUST(ByteBuffer::copy(payload.bytes()));
+            weak_this->m_verified_feed_signature = MUST(ByteBuffer::copy(signature.bytes()));
             weak_this->finish(StringView { payload.bytes() });
         });
 }
@@ -876,12 +880,14 @@ void UpdateChecker::download_update(String const& version, Function<void(u64, u6
     Core::DirIterator iterator { directory, Core::DirIterator::SkipParentAndBaseDir };
     while (iterator.has_next()) {
         auto name = iterator.next_path();
-        if (name.ends_with(".rpm"sv) || name.ends_with(".deb"sv) || name.ends_with(".part"sv))
+        if (name.ends_with(".rpm"sv) || name.ends_with(".deb"sv) || name.ends_with(".part"sv) || name.ends_with(".releases.json"sv) || name.ends_with(".releases.json.sig"sv))
             (void)Core::System::unlink(LexicalPath::join(directory, name).string());
     }
 
     auto download = make<Download>();
     download->package = *m_package;
+    download->feed = MUST(ByteBuffer::copy(m_verified_feed));
+    download->feed_signature = MUST(ByteBuffer::copy(m_verified_feed_signature));
     download->path = LexicalPath::join(directory, ByteString::formatted("{}.part", m_package->file_name)).string();
     auto file = Core::File::open(download->path, Core::File::OpenMode::Write | Core::File::OpenMode::Truncate | Core::File::OpenMode::NoFollow, 0600);
     if (file.is_error()) {
@@ -981,6 +987,21 @@ void UpdateChecker::finish_download(ErrorOr<void> result)
         return fail(Error::from_string_literal("The update does not have the SHA-256 that the release list says"));
 
     auto path = LexicalPath::join(LexicalPath { download->path }.dirname(), download->package.file_name).string();
+
+    // The helper that installs the package as root checks the feed's signature itself, so that only a package of a
+    // signed release reaches root, whoever starts the helper. The feed and its signature lie beside the package.
+    auto write_beside_package = [&](StringView suffix, ReadonlyBytes contents) -> ErrorOr<void> {
+        auto file = TRY(Core::File::open(ByteString::formatted("{}{}", path, suffix), Core::File::OpenMode::Write | Core::File::OpenMode::Truncate | Core::File::OpenMode::NoFollow, 0600));
+        TRY(file->write_until_depleted(contents));
+        return {};
+    };
+    if (download->feed.is_empty() || download->feed_signature.is_empty())
+        return fail(Error::from_string_literal("The signed release list of the update is missing"));
+    if (auto written = write_beside_package(".releases.json"sv, download->feed); written.is_error())
+        return fail(written.release_error());
+    if (auto written = write_beside_package(".releases.json.sig"sv, download->feed_signature); written.is_error())
+        return fail(written.release_error());
+
     if (auto renamed = Core::System::rename(download->path, path); renamed.is_error())
         return fail(renamed.release_error());
     download->on_done(DownloadedUpdatePackage { move(path), encode_hex(download->package.sha256.bytes()) });

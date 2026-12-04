@@ -109,6 +109,12 @@ CURLcode configure_certificate_verification(CURL* handle, AIACollector& collecto
         return result;
     if (auto result = curl_easy_setopt(handle, CURLOPT_SSL_CTX_DATA, &collector); result != CURLE_OK)
         return result;
+#if defined(AK_OS_WINDOWS)
+    // OpenSSL on Windows has no trust store of its own, so every connection, WebSockets and early connections included,
+    // trusts the certificate authorities of the system.
+    if (auto result = curl_easy_setopt(handle, CURLOPT_SSL_OPTIONS, CURLSSLOPT_NATIVE_CA); result != CURLE_OK)
+        return result;
+#endif
     return curl_easy_setopt(handle, CURLOPT_SSL_VERIFYHOST, collector.checks_host_name ? 0L : 2L);
 }
 

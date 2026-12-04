@@ -102,6 +102,10 @@ struct DNSOverHTTPSSocket::Worker : public AtomicRefCounted<Worker> {
         curl_easy_setopt(easy, CURLOPT_WRITEDATA, transfer.ptr());
         if (!certificate_path.is_empty())
             curl_easy_setopt(easy, CURLOPT_CAINFO, certificate_path.characters());
+#if defined(AK_OS_WINDOWS)
+        // NB: OpenSSL on Windows has no trust store of its own; without the system's, no DNS server could be verified.
+        curl_easy_setopt(easy, CURLOPT_SSL_OPTIONS, CURLSSLOPT_NATIVE_CA);
+#endif
 
         curl_multi_add_handle(multi_handle, easy);
         transfers.set(easy, move(transfer));

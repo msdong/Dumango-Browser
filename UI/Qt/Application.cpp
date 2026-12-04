@@ -2873,6 +2873,14 @@ static QByteArray sha256_of_file(QString const& path)
     return hash.result();
 }
 
+// Removes a downloaded package together with the signed release list and its signature that lie beside it.
+static void remove_update_package(QString const& path)
+{
+    QFile::remove(path);
+    QFile::remove(path + QStringLiteral(".releases.json"));
+    QFile::remove(path + QStringLiteral(".releases.json.sig"));
+}
+
 // The helper of the installed package that installs an update as root, if only root can change it: the helper itself
 // and every directory above it. pkexec runs it with root's rights, so one that the user could change would be a way to
 // root for anything running as the user.
@@ -2957,14 +2965,14 @@ void Application::install_update_package(PendingUpdatePackage pending)
 
     // NB: The package lies in the Hub's private directory of this user; it must still be the checked one.
     if (pending.sha256.isEmpty() || sha256_of_file(pending.path) != pending.sha256) {
-        QFile::remove(pending.path);
+        remove_update_package(pending.path);
         failed(QStringLiteral("Update fehlgeschlagen"), QStringLiteral("Das geladene Paket hat sich verändert und wird nicht installiert. Es wurde nichts installiert. Suche erneut nach Updates, um es neu zu laden."));
         return;
     }
 
     auto installer = update_installer();
     if (!installer.has_value()) {
-        QFile::remove(pending.path);
+        remove_update_package(pending.path);
         failed(QStringLiteral("Update nicht möglich"), QStringLiteral("Dieser Dumango Browser ist nicht als Paket des Systems installiert, daher kann er sich nicht selbst aktualisieren. Es wurde nichts installiert. Installiere das Update mit der Softwareverwaltung deines Systems."));
         return;
     }
@@ -3015,7 +3023,7 @@ void Application::finish_update_installation(PendingUpdatePackage pending, Updat
         offer_retry(QStringLiteral("Andere Installation läuft"), QStringLiteral("Gerade installiert das System schon andere Software, etwa automatische Updates. Es wurde nichts installiert; die bisherige Version bleibt erhalten. Versuche es in ein paar Minuten erneut, ohne das Update neu zu laden."), UpdateDialog::Kind::Information);
         return;
     case UpdateInstallOutcome::CouldNotStart: {
-        QFile::remove(pending.path);
+        remove_update_package(pending.path);
         auto hint = pending.path.endsWith(QStringLiteral(".deb"))
             ? QStringLiteral("Installiere das Paket „pkexec“ (sudo apt install pkexec) und versuche es erneut, oder installiere das Update mit der Softwareverwaltung deines Systems.")
             : QStringLiteral("Installiere das Paket „polkit“ und versuche es erneut, oder installiere das Update mit der Softwareverwaltung deines Systems.");
@@ -3023,14 +3031,14 @@ void Application::finish_update_installation(PendingUpdatePackage pending, Updat
         return;
     }
     case UpdateInstallOutcome::Failed:
-        QFile::remove(pending.path);
+        remove_update_package(pending.path);
         failed(QStringLiteral("Update fehlgeschlagen"), QStringLiteral("Die Softwareverwaltung konnte die neue Version nicht installieren. Die bisherige Version bleibt installiert."));
         return;
     case UpdateInstallOutcome::Installed:
         break;
     }
 
-    QFile::remove(pending.path);
+    remove_update_package(pending.path);
     m_installation_replaced = true;
     Vector<UpdateDialog::Button> buttons;
     buttons.append({ QStringLiteral("Später"), false, {} });
@@ -3352,7 +3360,7 @@ void Application::install_update_package_with_packagekit(PendingUpdatePackage pe
 void Application::discard_pending_update_package()
 {
     if (auto pending = m_pending_update_package; pending.has_value())
-        QFile::remove(pending->path);
+        remove_update_package(pending->path);
     m_pending_update_package.clear();
 }
 #endif

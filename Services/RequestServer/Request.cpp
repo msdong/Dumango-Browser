@@ -700,8 +700,10 @@ bool Request::defer_until_response_cookies_and_hsts_policy_are_stored(Function<v
     // If an HTTP response, received over a secure transport, includes an STS header field, conforming to the grammar
     // specified in Section 6.1, and there are no underlying secure transport errors or warnings, the UA MUST either
     // note the host as a Known HSTS Host or update the UA's cached information for the Known HSTS Host.
+    // NB: A certificate the user trusted by hand is such an error, so a host reached with one never becomes a Known HSTS
+    //     Host by it.
     Optional<HTTP::HSTS::ParsedHSTSPolicy> hsts_policy;
-    if (m_url.scheme() == "https"sv && m_url.host().has_value() && m_url.host()->is_domain()) {
+    if (m_url.scheme() == "https"sv && m_url.host().has_value() && m_url.host()->is_domain() && !may_rely_on_certificate_exception()) {
         // If a UA receives more than one STS header field in an HTTP response message over secure transport, then the
         // UA MUST process only the first such header field.
         for (auto const& [name, value] : *m_response_headers) {
@@ -1692,11 +1694,6 @@ void Request::handle_fetch_state()
     if constexpr (CURL_DEBUG) {
         set_option(CURLOPT_VERBOSE, 1);
     }
-
-#if defined(AK_OS_WINDOWS)
-    // Without explicitly using the OS Native CA cert store on Windows, https requests timeout with CURLE_PEER_FAILED_VERIFICATION
-    set_option(CURLOPT_SSL_OPTIONS, CURLSSLOPT_NATIVE_CA);
-#endif
 
     curl_slist* curl_headers = nullptr;
 

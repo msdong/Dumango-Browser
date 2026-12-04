@@ -186,6 +186,9 @@ private:
     Vector<UpdateCheckTrigger> m_waiting_triggers;
 
     Optional<UpdatePackage> m_package;
+    // The signed feed that named m_package, with its signature, for the root helper to check once more.
+    ByteBuffer m_verified_feed;
+    ByteBuffer m_verified_feed_signature;
     struct Download;
     OwnPtr<Download> m_download;
     void finish_download(ErrorOr<void>);

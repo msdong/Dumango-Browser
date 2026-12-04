@@ -2811,9 +2811,13 @@ static void create_navigation_params_by_fetching(
         //        The referenced issue suggests that it is a no-op to retrieve the browsing context scope origin.
 
         // 2. Set request's destination to navigable's container's local name.
+        // NB: A frame element's navigation is a "frame" request, which CSP checks against frame-src like an iframe's;
+        //     as an "object" request it escaped frame-src and was held to object-src instead.
         auto container_is_embed = *container_local_name == HTML::TagNames::embed;
         auto container_is_iframe = *container_local_name == HTML::TagNames::iframe;
+        auto container_is_frame = *container_local_name == HTML::TagNames::frame;
         request->set_destination(container_is_iframe ? Web::Fetch::Infrastructure::Request::Destination::IFrame
+                : container_is_frame                 ? Web::Fetch::Infrastructure::Request::Destination::Frame
                 : container_is_embed                 ? Web::Fetch::Infrastructure::Request::Destination::Embed
                                                      : Web::Fetch::Infrastructure::Request::Destination::Object);
 

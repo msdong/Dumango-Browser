@@ -84,7 +84,9 @@
 #include <LibWeb/CSS/StyleValues/TransformationStyleValue.h>
 #include <LibWeb/CSS/VisualViewport.h>
 #include <LibWeb/ComputedValuesRustFFI.h>
+#include <LibWeb/ContentSecurityPolicy/BlockingAlgorithms.h>
 #include <LibWeb/ContentSecurityPolicy/Directives/HTMLIntegration.h>
+#include <LibWeb/ContentSecurityPolicy/FetchIntegration.h>
 #include <LibWeb/ContentSecurityPolicy/Policy.h>
 #include <LibWeb/ContentSecurityPolicy/PolicyList.h>
 #include <LibWeb/Crypto/Crypto.h>
@@ -140,6 +142,7 @@
 #include <LibWeb/Fetch/Infrastructure/FetchController.h>
 #include <LibWeb/Fetch/Infrastructure/FetchRecord.h>
 #include <LibWeb/Fetch/Infrastructure/FetchTimingInfo.h>
+#include <LibWeb/Fetch/Infrastructure/HTTP/Requests.h>
 #include <LibWeb/Fetch/Infrastructure/HTTP/ResponseView.h>
 #include <LibWeb/FileAPI/BlobURLStore.h>
 #include <LibWeb/HTML/AttributeNames.h>
@@ -1226,8 +1229,23 @@ void Document::report_reader_view_availability()
             manifest_url = document->encoding_parse_url(href->utf16_view());
             return TraversalDecision::Break;
         });
-        if (manifest_url.has_value() && manifest_url->scheme().is_one_of("http"sv, "https"sv))
-            document->page().client().page_did_find_web_app_manifest(entry->document_state()->cross_process_id(), *manifest_url);
+        if (!manifest_url.has_value() || !manifest_url->scheme().is_one_of("http"sv, "https"sv))
+            return;
+
+        // https://w3c.github.io/webappsec-csp/#directive-manifest-src
+        // The UI process fetches the manifest outside of the page, so the page's manifest-src (or default-src) is
+        // checked here, as for a manifest request of the page, and a manifest it does not allow is never offered.
+        auto request = Fetch::Infrastructure::Request::create();
+        request->set_url(*manifest_url);
+        request->set_client(document->relevant_settings_object().address());
+        request->set_policy_container(document->policy_container());
+        request->set_destination(Fetch::Infrastructure::Request::Destination::Manifest);
+        request->set_mode(Fetch::Infrastructure::Request::Mode::CORS);
+        auto& realm = document->relevant_settings_object().realm();
+        if (ContentSecurityPolicy::should_request_be_blocked_by_content_security_policy(*request, ContentSecurityPolicy::violation_reporter_for_request(realm, request)) == ContentSecurityPolicy::Directives::Directive::Result::Blocked)
+            return;
+
+        document->page().client().page_did_find_web_app_manifest(entry->document_state()->cross_process_id(), *manifest_url);
     }));
 }
 

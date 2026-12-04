@@ -5,8 +5,11 @@
 #     dumango-install-update <SHA-256 of the package in hex> <path of the package>
 #
 # The package lies in a directory of the user, which anything running as the user can change, even while the user
-# types the password. So it is copied into a directory that only root can change, and only that copy is checked
-# against the SHA-256 from the signed release list and installed. Only a package of Dumango Browser is installed.
+# types the password. So it is copied into a directory that only root can change, and only that copy is checked and
+# installed. Beside the package lie the signed release list (<package>.releases.json) and its signature
+# (<package>.releases.json.sig). The helper checks the signature against the release key itself, that the list has not
+# expired and that it names the package's SHA-256, so that nothing but a package of a signed release reaches root,
+# whoever starts the helper. Only a package of Dumango Browser is installed, and never an older one.
 #
 # Exit status: that of rpm or apt-get, or 2 for wrong arguments, 3 for a package that is not the checked one, and
 # 4 when the package could not be copied.
@@ -41,10 +44,14 @@ case "$package" in
     /*.deb) kind=deb ;;
     *) echo "dumango-install-update: not a package: $package" >&2; exit 2 ;;
 esac
-if [ ! -f "$package" ] || [ -L "$package" ]; then
-    echo "dumango-install-update: no such package: $package" >&2
-    exit 2
-fi
+feed="$package.releases.json"
+signature="$feed.sig"
+for file in "$package" "$feed" "$signature"; do
+    if [ ! -f "$file" ] || [ -L "$file" ]; then
+        echo "dumango-install-update: no such file: $file" >&2
+        exit 2
+    fi
+done
 
 directory=$(mktemp -d /var/tmp/dumango-update.XXXXXXXXXX) || exit 4
 trap 'rm -rf "$directory"' EXIT
@@ -64,6 +71,44 @@ if [ "$actual" != "$expected" ]; then
     exit 3
 fi
 
+# The release list and its signature, at most as large as the browser accepts them.
+feed_copy="$directory/releases.json"
+signature_copy="$directory/releases.json.sig"
+if ! timeout 60 head -c 4194305 -- "$feed" > "$feed_copy" || ! timeout 60 head -c 1025 -- "$signature" > "$signature_copy"; then
+    echo "dumango-install-update: could not copy the release list" >&2
+    exit 4
+fi
+if [ "$(wc -c < "$feed_copy")" -gt 4194304 ] || [ "$(wc -c < "$signature_copy")" -gt 1024 ]; then
+    echo "dumango-install-update: the release list is too large" >&2
+    exit 3
+fi
+
+# The public half of the Ed25519 release key, the same one the browser checks the list with.
+key="$directory/release-key.pem"
+printf '%s\n' '-----BEGIN PUBLIC KEY-----' 'MCowBQYDK2VwAyEA30rql6bxWVBBcE1CLlkbLeQ2x66HinXFKWMIAoyKKcE=' '-----END PUBLIC KEY-----' > "$key"
+raw_signature="$directory/releases.json.sig.bin"
+if ! tr -d ' \r\n' < "$signature_copy" | base64 -d > "$raw_signature" 2>/dev/null || [ "$(wc -c < "$raw_signature")" -ne 64 ]; then
+    echo "dumango-install-update: the release list carries no valid signature" >&2
+    exit 3
+fi
+if ! openssl pkeyutl -verify -pubin -inkey "$key" -rawin -in "$feed_copy" -sigfile "$raw_signature" > /dev/null 2>&1; then
+    echo "dumango-install-update: the release list carries no valid signature" >&2
+    exit 3
+fi
+
+# An expired list could be an old one that is played back; its timestamps sort like the time itself.
+expires=$(sed -n 's/^ *"expires": *"\([0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z\)".*/\1/p' "$feed_copy" | head -n 1)
+now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+if [ -z "$expires" ] || [ "$now" = "$expires" ] || [ "$(printf '%s\n%s\n' "$now" "$expires" | LC_ALL=C sort | head -n 1)" != "$now" ]; then
+    echo "dumango-install-update: the release list has expired" >&2
+    exit 3
+fi
+
+if ! grep -q "\"sha256\": *\"$expected\"" "$feed_copy"; then
+    echo "dumango-install-update: the signed release list does not name this package" >&2
+    exit 3
+fi
+
 # The package manager may read the copy as an unprivileged user; only root can still change it.
 chmod 0755 "$directory" && chmod 0644 "$copy" || exit 4
 
@@ -78,7 +123,8 @@ if [ "$name" != dumango-browser ]; then
 fi
 
 # NB: The system's key store doesn't know the key the release is signed with; the SHA-256 from the release list, whose
-#     signature the browser checked, stands in for it. rpm still checks the package's digests.
+#     signature was checked above, stands in for it. rpm still checks the package's digests. Neither rpm -U nor
+#     apt-get -y without --allow-downgrades installs an older version than the one installed.
 if [ "$kind" = rpm ]; then
     rpm -U --nosignature "$copy"
 else

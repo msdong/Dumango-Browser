@@ -220,10 +220,12 @@ static ErrorOr<ChildIdentity> launch_helper_process(StringView server_name, Vect
         }
 
 #if defined(AK_OS_WINDOWS)
-        // Windows has no way for a process to confine itself fully once it runs, so a renderer starts confined. A
-        // renderer writes process statistics into a folder of its own, which a confined one could not, so it starts
-        // unconfined only when a developer asks for them.
-        options.confine_as_renderer = process_type == ProcessType::WebContent && browser_options.disable_sandbox == DisableSandbox::No && !Core::StatsLog::the();
+        // Windows has no way for a process to confine itself fully once it runs, so a renderer starts confined, and so
+        // does the image decoder, which parses images of any website as well. Both write process statistics into a
+        // folder of their own, which a confined one could not, so they start unconfined only when a developer asks for
+        // them.
+        options.confine_as_renderer = (process_type == ProcessType::WebContent || process_type == ProcessType::ImageDecoder)
+            && browser_options.disable_sandbox == DisableSandbox::No && !Core::StatsLog::the();
 #endif
 
         OwnPtr<CrashReport> crash_report;

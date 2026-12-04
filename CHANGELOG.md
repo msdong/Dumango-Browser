@@ -5,6 +5,54 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.165 – 2026-12-04
+
+### Security audit: TLS, certificates, HSTS, updates, cookies, telemetry, DNS, sandbox
+- Audited: certificate checks (chain, host name only from subject alternative names, stapled OCSP answers, Certificate
+  Transparency with two distinct logs), TLS 1.2 as the lowest version, HSTS with includeSubDomains and the preload
+  list, the signed update feed (Ed25519, expiry, serial against rollback, SHA-256 and size of the package, root helper
+  that checks its own copy), cookies (SameSite=Lax by default, third-party cookies partitioned by top-level site),
+  connections the browser makes on its own (no telemetry; crash reports only when the user opens them as a Codeberg
+  issue), DNS over HTTPS and TLS, and the process sandboxes on Linux and Windows. The points below were real gaps and
+  are fixed; everything else was in order.
+- Windows: secure WebSockets (`wss:`), DNS over HTTPS and early connections did not use the system's certificate
+  authorities, as OpenSSL on Windows has none of its own, so their certificates could never be verified and they
+  failed. Every connection of the network process now trusts the system store on Windows, as page loads already did.
+- Windows: the image decoder, which parses the images of every website, ran without any confinement. It now starts
+  like a renderer, with a restricted token at low integrity, inside a job and with exploit mitigations, and checks
+  that before it decodes anything. On Linux it already ran under seccomp and Landlock. Not yet tested on a real Windows.
+- A host reached with a certificate the user trusted by hand (only possible in the local network) could become a
+  Known HSTS Host by its `Strict-Transport-Security` header. RFC 6797 forbids that for connections with certificate
+  errors; such responses no longer set HSTS.
+- Linux updates: the root helper behind pkexec trusted the SHA-256 that its caller passed. Any program running as the
+  user could have started it with a package of its own named dumango-browser and shown the system's password prompt,
+  whose text says the package was checked against the signed release list. The browser now puts the signed release
+  list and its signature beside the downloaded package, and the helper checks them itself: the Ed25519 signature with
+  the release key (with the `openssl` command, which the RPM and DEB now require), that the list has not expired, and
+  that it names the SHA-256 of the copy it installs. rpm -U and apt-get -y still refuse older versions. Tested with a
+  throwaway key: a good list installs; a changed list, a wrong or missing signature, an expired list, a package the
+  list does not name and a symbolic link are all refused before anything is installed.
+- Content Security Policy: the navigation of a `<frame>` element (in a `<frameset>`) was sent as an "object" request,
+  so CSP checked it against `object-src` instead of `frame-src` and `child-src`. A page with `frame-src 'none'` could
+  still load any frame of its own origin that way, and one with `default-src 'none'; frame-src 'self'` could load none.
+  Frame elements now make "frame" requests, as the HTML standard says and as in Chrome and Firefox; content blocking,
+  `Sec-Fetch-Dest` and site isolation treat them like iframes. New test: frame-src-governs-frame-elements.
+- Content Security Policy: the web app manifest that the browser offers to install as an app is fetched by the browser
+  process, outside of the page, so `manifest-src` was never checked. A manifest link that the page's policy does not
+  allow (also through `default-src`) is no longer offered for installation.
+- browseraudit.com with a fresh test profile: 0 critical, 389 passed before and 396 passed after these fixes (all eight
+  frame tests now pass; one timing-dependent test failed in the second run instead). The 35 remaining warnings were checked one by one and are no security gaps: HTTPS-Only and the HSTS
+  preload list turn the test's plain-HTTP requests into HTTPS (3 HSTS tests), `Content-Length` is a CORS-safelisted
+  response header since 2019 and the server sends no `Content-Type` (4 CORS tests), the Referer sent was right in
+  every case and only the same image URL was reused from the page's image list instead of being requested again
+  (6 referrer tests), CSP 3 lets `'self'` match `wss:` of the same host (2 WebSocket tests), the Reporting API is not
+  implemented (1), manifests are fetched only on installation (4), and the rest are tests that ask the server whether a
+  request arrived the moment the frame's load event fires or 300 ms later, before a worker process has started or a
+  script-started navigation reached the server (workers, form-action, frame-ancestors, sandbox, eval).
+- The HSTS preload list (from Chromium) was downloaded once per build directory and then kept for good, so released
+  builds aged with it. A cached list older than two weeks is now fetched again whenever CMake runs; if that fails, the
+  build keeps the copy it has.
+
 ## 2026.48.164 – 2026-12-04
 
 ### Faster canvases that a page reads back often

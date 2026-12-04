@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+    // A frame element's navigation is a "frame" request, held to frame-src (and child-src, then default-src) like an
+    // iframe's, never to object-src.
+    promiseTest(async () => {
+        const httpServer = httpTestServer();
+        const runId = uniqueID();
+
+        const echo = async (path, headers, body) =>
+            await httpServer.createEcho("GET", path, {
+                status: 200,
+                headers: { "Content-Type": "text/html", ...headers },
+                body,
+            });
+
+        const frameUrl = await echo(
+            `/frame-src-frame-element-child-${runId}`,
+            {},
+            `<!DOCTYPE html><script>top.postMessage("frame loaded", "*");<\/script>`
+        );
+
+        const frameset = policy =>
+            echo(
+                `/frame-src-frame-element-container-${runId}-${encodeURIComponent(policy)}`,
+                { "Content-Security-Policy": policy },
+                `<!DOCTYPE html><html><head><script>
+                    document.addEventListener("securitypolicyviolation", event => {
+                        top.postMessage("securitypolicyviolation: " + event.effectiveDirective, "*");
+                    });
+                <\/script></head><frameset><frame src="${frameUrl}"></frameset></html>`
+            );
+
+        const run = async policy => {
+            const message = new Promise(resolve => {
+                addEventListener("message", function receive(event) {
+                    removeEventListener("message", receive);
+                    resolve(event.data);
+                });
+            });
+            const container = document.createElement("iframe");
+            container.src = await frameset(policy);
+            document.body.appendChild(container);
+            println(`${policy}: ${await message}`);
+            container.remove();
+        };
+
+        await run("default-src 'self'; frame-src 'none'; script-src 'unsafe-inline'");
+        await run("default-src 'self'; child-src 'none'; script-src 'unsafe-inline'");
+        await run("default-src 'none'; frame-src 'self'; script-src 'unsafe-inline'");
+        await run("default-src 'self'; object-src 'none'; script-src 'unsafe-inline'");
+    });
+</script>
