@@ -621,3 +621,12 @@ TEST_CASE(format_duration)
     EXPECT_EQ(ByteString::formatted("{:#}", AK::Duration::from_milliseconds(12'054)), "12.054s");
     EXPECT_EQ(ByteString::formatted("{:^#8}", AK::Duration::from_milliseconds(1'512)), " 1.512s ");
 }
+
+TEST_CASE(utf16_format_with_non_ascii_literal)
+{
+    EXPECT_EQ(Utf16String::formatted("{} Dateien ausgewählt", 3), Utf16String::from_utf8("3 Dateien ausgewählt"sv));
+    EXPECT_EQ(Utf16String::formatted("Größe: {} – fertig ✓", "Ä"sv), Utf16String::from_utf8("Größe: Ä – fertig ✓"sv));
+    EXPECT_EQ(Utf16String::formatted("{{ü}} {} 😀 {{"sv, 1), Utf16String::from_utf8("{ü} 1 😀 {"sv));
+    EXPECT_EQ(Utf16String::formatted("ö"), Utf16String::from_utf8("ö"sv));
+    EXPECT_EQ(Utf16String::formatted("C:\\fakepath\\{}", Utf16String::from_utf8("Übersicht März.pdf"sv)), Utf16String::from_utf8("C:\\fakepath\\Übersicht März.pdf"sv));
+}

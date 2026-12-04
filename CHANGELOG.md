@@ -5,6 +5,17 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### File upload no longer crashes the page
+- Choosing several files in a file picker (for example attachments in a webmail) crashed the page's renderer. The
+  label next to the button, "3 Dateien ausgewählt", was built with a UTF-16 formatter that copied the German format
+  text byte by byte and stopped at the "ä", which is not ASCII. The formatter now converts the literal parts of a
+  format string as whole UTF-8 runs, so every UTF-16 text with umlauts, dashes or emoji in its format string works;
+  the file button label was the only such place, and it is fixed at the root rather than at the call site.
+- New tests: `TestFormat` formats UTF-16 strings with umlauts, emoji, escaped braces and a `C:\fakepath\` value, and
+  the web test `input-file-non-ascii-names` chooses files named with umlauts, a dash and an emoji in a single and a
+  multiple file input and checks names, `value` and that the page survives. Platform-independent code, the same on
+  Linux and Windows.
+
 ## 2026.48.167 – 2026-12-04
 
 ### Website dialogs (alert, confirm, prompt) in the browser's own modern style

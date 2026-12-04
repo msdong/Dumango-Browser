@@ -1104,6 +1104,7 @@ static void set_ui_callbacks_for_tests(TestWebView& view, TestRunContext& contex
 
         bool add_txt_files = accepted_file_types.filters.is_empty();
         bool add_cpp_files = false;
+        bool add_non_ascii_files = false;
 
         for (auto const& filter : accepted_file_types.filters) {
             filter.visit(
@@ -1115,6 +1116,8 @@ static void set_ui_callbacks_for_tests(TestWebView& view, TestRunContext& contex
                 [&](Web::HTML::FileFilter::Extension const& extension) {
                     if (extension.value == "cpp"sv)
                         add_cpp_files = true;
+                    else if (extension.value == "pdf"sv)
+                        add_non_ascii_files = true;
                 });
         }
 
@@ -1134,6 +1137,14 @@ static void set_ui_callbacks_for_tests(TestWebView& view, TestRunContext& contex
             if (allow_multiple_files == Web::HTML::AllowMultipleFiles::Yes) {
                 selected_files.empend("file2.cpp"_utf16, MUST(ByteBuffer::copy("int main() {{ return 2; }}"sv.bytes())));
             }
+        }
+
+        if (add_non_ascii_files) {
+            // File names with umlauts, dashes and emoji, as chosen in real file pickers.
+            selected_files.empend(Utf16String::from_utf8("Übersicht März.pdf"sv), MUST(ByteBuffer::copy("Inhalt 1"sv.bytes())));
+
+            if (allow_multiple_files == Web::HTML::AllowMultipleFiles::Yes)
+                selected_files.empend(Utf16String::from_utf8("Größe – Ärger 😀.pdf"sv), MUST(ByteBuffer::copy("Inhalt 2"sv.bytes())));
         }
 
         view.file_picker_closed(move(selected_files));

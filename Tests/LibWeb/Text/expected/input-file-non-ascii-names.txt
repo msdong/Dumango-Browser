@@ -1,0 +1,8 @@
+single: 1 file(s)
+name = Übersicht März.pdf
+value = C:\fakepath\Übersicht März.pdf
+multiple: 2 file(s)
+name = Übersicht März.pdf
+name = Größe – Ärger 😀.pdf
+value = C:\fakepath\Übersicht März.pdf
+PASS (no crash)

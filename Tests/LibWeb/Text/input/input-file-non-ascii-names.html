@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<input id="single" type="file" accept=".pdf" />
+<input id="multiple" type="file" accept=".pdf" multiple />
+<script src="./include.js"></script>
+<script>
+    const choose = id => {
+        const input = document.getElementById(id);
+        return new Promise(resolve => {
+            input.addEventListener("change", () => {
+                println(`${id}: ${input.files.length} file(s)`);
+                for (const file of input.files)
+                    println(`name = ${file.name}`);
+                println(`value = ${input.value}`);
+                // Let the page finish closing the picker before the next one is opened.
+                setTimeout(resolve, 0);
+            });
+            internals.dispatchUserActivatedEvent(input, new Event("mousedown"));
+            input.showPicker();
+        });
+    };
+
+    promiseTest(async () => {
+        await choose("single");
+        await choose("multiple");
+        // Force layout so the label "2 Dateien ausgewählt" next to the button is rendered too.
+        document.body.offsetWidth;
+        println("PASS (no crash)");
+    });
+</script>

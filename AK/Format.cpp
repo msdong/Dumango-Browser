@@ -252,6 +252,23 @@ ErrorOr<void> FormatBuilder::put_padding(char fill, size_t amount)
 }
 ErrorOr<void> FormatBuilder::put_literal(StringView value)
 {
+    // Format strings are UTF-8. A UTF-16 builder must receive whole runs of text, not single bytes, so literals with
+    // non-ASCII text (e.g. translated UI strings) are converted correctly instead of tripping the ASCII check.
+    if (!m_string_builder) {
+        size_t run_start = 0;
+        for (size_t i = 0; i < value.length(); ++i) {
+            if (value[i] != '{' && value[i] != '}')
+                continue;
+            // Escaped braces ("{{" and "}}") produce a single brace.
+            TRY(append(value.substring_view(run_start, i + 1 - run_start)));
+            ++i;
+            run_start = i + 1;
+        }
+        if (run_start < value.length())
+            TRY(append(value.substring_view(run_start)));
+        return {};
+    }
+
     for (size_t i = 0; i < value.length(); ++i) {
         TRY(append(value[i]));
         if (value[i] == '{' || value[i] == '}')
