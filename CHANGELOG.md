@@ -5,6 +5,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.170 – 2026-12-04
+
 ### Origin Private File System (OPFS)
 - Sites such as venice.ai reported "Dein Browser unterstützt OPFS nicht": `navigator.storage.getDirectory()` did not
   exist. The browser now implements the origin private file system of the WHATWG File System Standard:
