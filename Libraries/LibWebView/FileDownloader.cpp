@@ -150,6 +150,9 @@ struct FileDownloader::ActiveDownload {
     bool restored_from_disk { false };
     // Whether the user chose to replace a file at the destination.
     bool may_replace_destination { false };
+    // Whether the user is still choosing where the file goes, and whether it is complete and only waits for that.
+    bool waits_for_destination { false };
+    bool finished_while_waiting_for_destination { false };
 
     u8 restart_count { 0 };
     u64 last_request_generation { 0 };
@@ -1065,6 +1068,35 @@ u64 FileDownloader::start_download(IsPrivate is_private, URL::URL const& url, Le
     return download_id;
 }
 
+bool FileDownloader::wait_for_destination(u64 id)
+{
+    auto* download = mutable_download_or_null(id);
+    auto* active = active_download(id);
+    if (!download || !active || !status_is_active(download->status) || active->waits_for_destination)
+        return false;
+    active->waits_for_destination = true;
+    return true;
+}
+
+void FileDownloader::set_chosen_destination(u64 id, LexicalPath destination, MayReplaceDestination may_replace_destination)
+{
+    auto* download = mutable_download_or_null(id);
+    auto* active = active_download(id);
+    if (!download || !active || !status_is_active(download->status) || !active->waits_for_destination)
+        return;
+
+    download->destination = move(destination);
+    active->may_replace_destination = may_replace_destination == MayReplaceDestination::Yes;
+    active->waits_for_destination = false;
+    persist_download_snapshot(id, PersistUrgency::Immediate);
+    notify_download_updated(*download);
+
+    if (active->finished_while_waiting_for_destination) {
+        active->finished_while_waiting_for_destination = false;
+        finish_download(id);
+    }
+}
+
 bool FileDownloader::has_active_downloads() const
 {
     for (auto const& download : m_downloads) {
@@ -1264,6 +1296,13 @@ void FileDownloader::finish_download(u64 id)
 
     active->file = nullptr;
 
+    if (active->waits_for_destination) {
+        active->finished_while_waiting_for_destination = true;
+        download->bytes_per_second = {};
+        notify_download_updated(*download);
+        return;
+    }
+
     if (auto result = move_to_destination(*download, active->temporary_destination, active->may_replace_destination); result.is_error()) {
         fail_download(id, MUST(String::formatted("Heruntergeladene Datei konnte nicht gespeichert werden: {}", result.error())));
         return;
@@ -1289,7 +1328,8 @@ void FileDownloader::pause_download(u64 id)
         return;
 
     auto* active = active_download(id);
-    if (!active)
+    // NB: A complete file that only waits for its place has nothing left to pause.
+    if (!active || active->finished_while_waiting_for_destination)
         return;
 
     for (size_t i = active->segments.size(); i > 0; --i)

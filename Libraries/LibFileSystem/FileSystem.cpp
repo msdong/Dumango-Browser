@@ -350,7 +350,9 @@ ErrorOr<void> rename_without_replacing(StringView destination_path, StringView s
 {
     auto wide_source_path = TRY(to_wide_string(source_path));
     auto wide_destination_path = TRY(to_wide_string(destination_path));
-    if (MoveFileExW(wide_source_path.data(), wide_destination_path.data(), 0))
+    // NB: Without MOVEFILE_REPLACE_EXISTING the move still fails if the destination exists, also across volumes, where
+    //     MOVEFILE_COPY_ALLOWED copies the file and removes the source, as for a download saved to another drive.
+    if (MoveFileExW(wide_source_path.data(), wide_destination_path.data(), MOVEFILE_COPY_ALLOWED))
         return {};
     auto error = GetLastError();
     if (error == ERROR_ALREADY_EXISTS || error == ERROR_FILE_EXISTS)

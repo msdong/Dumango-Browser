@@ -67,6 +67,7 @@ set(ABOUT_SETTINGS_RESOURCES
     content.js
     credentials-segments.js
     dialog-deep-link.js
+    downloads.js
     feedback.js
     languages.js
     network.js

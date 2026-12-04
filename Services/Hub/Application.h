@@ -85,6 +85,8 @@ public:
     virtual void request_bookmarks_for_sync(Function<void(Optional<WebView::BookmarksForSync>)> callback) const override;
     virtual void apply_synced_bookmarks(JsonArray const&, u32 revision, Function<void(bool)> callback) const override;
     virtual void choose_sync_folder(Function<void(Optional<ByteString>)> callback) const override;
+    void did_choose_download_folder(u64 request_id, Optional<ByteString> folder);
+    virtual void choose_download_folder(ByteString const& start_directory, Function<void(Optional<ByteString>)> callback) const override;
 
 private:
     explicit Application(ApplicationHost*);
@@ -104,7 +106,7 @@ private:
     virtual void open_url_in_new_window(URL::URL const&, WebView::IsPrivate) override;
     virtual void open_navigation_in_new_tab(Web::HTML::PreparedNavigationDescriptor, Web::HTML::ActivateTab, WebView::ViewImplementation const* source_view = nullptr) const override;
     virtual void open_navigation_in_new_window(Web::HTML::PreparedNavigationDescriptor, WebView::IsPrivate) override;
-    virtual NonnullRefPtr<Core::Promise<ByteString>> ask_user_for_download_path(ByteString const& file) const override;
+    virtual NonnullRefPtr<Core::Promise<ByteString>> ask_user_for_download_path(ByteString const& directory, ByteString const& file) const override;
     virtual void display_download_confirmation_dialog(StringView download_name, LexicalPath const& path) const override;
     virtual void display_error_dialog(StringView error_message) const override;
     virtual void open_url_outside_banking(URL::URL const&) const override;
@@ -181,6 +183,7 @@ private:
     mutable HashMap<u64, Function<void(Optional<WebView::BookmarksForSync>)>> m_pending_bookmarks_for_sync;
     mutable HashMap<u64, Function<void(bool)>> m_pending_synced_bookmarks;
     mutable HashMap<u64, Function<void(Optional<ByteString>)>> m_pending_sync_folders;
+    mutable HashMap<u64, Function<void(Optional<ByteString>)>> m_pending_download_folders;
     struct NewTabSource {
         Optional<u64> view_id;
         WebView::IsPrivate is_private { WebView::IsPrivate::No };

@@ -966,6 +966,7 @@ ErrorOr<void> Application::create_profile([[maybe_unused]] Optional<StringView> 
         { paths.config, paths.data, paths.cache, paths.runtime, paths.identity, m_instance_data_directory },
         move(root_for_tests),
     };
+    m_download_directory_policy = DownloadDirectoryPolicy::for_current_user({ paths.config, paths.data, paths.cache, paths.runtime, paths.identity, m_instance_data_directory });
 
     return {};
 }
@@ -3106,9 +3107,68 @@ static LexicalPath unique_download_path(ByteString const& downloads_directory, B
     }
 }
 
+ByteString Application::download_directory() const
+{
+    if (m_settings) {
+        auto const& chosen = m_settings->download_directory();
+        if (!chosen.is_empty() && m_download_directory_policy.is_usable(chosen))
+            return chosen.to_byte_string();
+    }
+    return Core::StandardPaths::downloads_directory();
+}
+
+bool Application::chosen_download_directory_is_unavailable() const
+{
+    if (!m_settings)
+        return false;
+    auto const& chosen = m_settings->download_directory();
+    return !chosen.is_empty() && !m_download_directory_policy.is_usable(chosen);
+}
+
+ErrorOr<void> Application::set_download_directory(StringView directory)
+{
+    auto checked = TRY(m_download_directory_policy.check(directory));
+    // NB: The system's downloads folder stays the default, so that it follows the system when that moves it.
+    if (checked == Core::StandardPaths::downloads_directory()) {
+        reset_download_directory();
+        return {};
+    }
+    settings().set_download_directory(TRY(String::from_byte_string(checked)));
+    return {};
+}
+
+void Application::reset_download_directory()
+{
+    settings().set_download_directory({});
+}
+
+void Application::ask_where_to_save_download_if_wanted(u64 download_id)
+{
+    if (!settings().asks_where_to_save_downloads() || browser_options().headless_mode.has_value())
+        return;
+
+    auto download = file_downloader().download(download_id);
+    if (!download.has_value() || !file_downloader().wait_for_destination(download_id))
+        return;
+
+    auto directory = download->destination.dirname();
+    auto file = download->destination.basename();
+    ask_user_for_download_path(directory, file)
+        ->when_resolved([download_id](ByteString& chosen_path) {
+            // NB: The dialog asked before replacing a file that is already there.
+            auto may_replace_destination = FileSystem::exists(chosen_path)
+                ? FileDownloader::MayReplaceDestination::Yes
+                : FileDownloader::MayReplaceDestination::No;
+            Application::the().file_downloader().set_chosen_destination(download_id, LexicalPath { chosen_path }, may_replace_destination);
+        })
+        .when_rejected([download_id](Error&) {
+            Application::the().file_downloader().cancel_download(download_id);
+        });
+}
+
 ErrorOr<LexicalPath> Application::default_path_for_downloaded_file(ByteString const& file) const
 {
-    auto downloads_directory = Core::StandardPaths::downloads_directory();
+    auto downloads_directory = download_directory();
 
     if (!FileSystem::is_directory(downloads_directory)) {
         dbgln("Unable to find download folder, please ensure {} is a directory or use the XDG_DOWNLOAD_DIR environment variable to set a new download directory", downloads_directory);
@@ -3127,12 +3187,12 @@ NonnullRefPtr<Core::Promise<LexicalPath>> Application::path_for_downloaded_file(
         return Core::Promise<LexicalPath>::resolved(download_path.release_value());
     }
 
-    return ask_user_for_download_path(Web::sanitize_suggested_download_filename(file))->map<LexicalPath>([](auto& download_path) {
+    return ask_user_for_download_path(download_directory(), Web::sanitize_suggested_download_filename(file))->map<LexicalPath>([](auto& download_path) {
         return LexicalPath { download_path };
     });
 }
 
-NonnullRefPtr<Core::Promise<ByteString>> Application::ask_user_for_download_path(ByteString const&) const
+NonnullRefPtr<Core::Promise<ByteString>> Application::ask_user_for_download_path(ByteString const&, ByteString const&) const
 {
     return Core::Promise<ByteString>::rejected(Error::from_errno(ECANCELED));
 }

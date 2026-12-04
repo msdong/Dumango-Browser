@@ -68,6 +68,7 @@ private:
     virtual void content_blocker_settings_changed() override { broadcast_settings_change(); }
 
     void load_features();
+    void send_download_settings(Optional<StringView> problem = {});
 
     JsonObject serialize_settings() const;
     void load_current_settings();

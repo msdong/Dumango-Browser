@@ -162,10 +162,11 @@ private:
     virtual void app_read_clipboard_text(u64 request_id, WebView::Application::ClipboardType type) override;
     virtual void app_find_favicons_for_hosts(u64 request_id, Vector<String> hosts) override;
     virtual void app_read_clipboard_item(u64 request_id) override;
-    virtual void app_ask_user_for_download_path(u64 request_id, ByteString file) override;
+    virtual void app_ask_user_for_download_path(u64 request_id, ByteString directory, ByteString file) override;
     virtual void app_request_bookmarks_for_sync(u64 request_id) override;
     virtual void app_apply_synced_bookmarks(u64 request_id, String bookmarks, u32 revision) override;
     virtual void app_choose_sync_folder(u64 request_id) override;
+    virtual void app_choose_download_folder(u64 request_id, ByteString start_directory) override;
     virtual void settings_changed(ByteString settings_json, u64 last_applied_change_id) override;
     virtual void secrets_lock_changed(bool unlocked, i64 locks_at_unix_seconds) override;
     virtual void web_ui_opened(u64 web_ui_id, String host, WebView::IsPrivate is_private) override;

@@ -233,16 +233,16 @@ void Application::open_navigation_in_new_window(Web::HTML::PreparedNavigationDes
         ui->async_app_open_navigation_in_new_window(move(navigation), is_private);
 }
 
-NonnullRefPtr<Core::Promise<ByteString>> Application::ask_user_for_download_path(ByteString const& file) const
+NonnullRefPtr<Core::Promise<ByteString>> Application::ask_user_for_download_path(ByteString const& directory, ByteString const& file) const
 {
     auto* ui = ConnectionFromUI::the();
     if (!ui)
-        return WebView::Application::ask_user_for_download_path(file);
+        return WebView::Application::ask_user_for_download_path(directory, file);
 
     auto promise = Core::Promise<ByteString>::construct();
     auto request_id = m_next_ui_request_id++;
     m_pending_download_paths.set(request_id, promise);
-    ui->async_app_ask_user_for_download_path(request_id, file);
+    ui->async_app_ask_user_for_download_path(request_id, directory, file);
     return promise;
 }
 
@@ -725,6 +725,25 @@ void Application::choose_sync_folder(Function<void(Optional<ByteString>)> callba
 void Application::did_choose_sync_folder(u64 request_id, Optional<ByteString> folder)
 {
     if (auto callback = m_pending_sync_folders.take(request_id); callback.has_value())
+        (*callback)(move(folder));
+}
+
+void Application::choose_download_folder(ByteString const& start_directory, Function<void(Optional<ByteString>)> callback) const
+{
+    // NB: One folder dialog at a time, however often the settings page asks for one.
+    auto* ui = ConnectionFromUI::the();
+    if (!ui || !m_pending_download_folders.is_empty()) {
+        callback({});
+        return;
+    }
+    auto request_id = m_next_ui_request_id++;
+    m_pending_download_folders.set(request_id, move(callback));
+    ui->async_app_choose_download_folder(request_id, start_directory);
+}
+
+void Application::did_choose_download_folder(u64 request_id, Optional<ByteString> folder)
+{
+    if (auto callback = m_pending_download_folders.take(request_id); callback.has_value())
         (*callback)(move(folder));
 }
 

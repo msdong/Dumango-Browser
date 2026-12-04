@@ -146,6 +146,7 @@ set(TEST_SOURCES
     TestPictureInPictureWindow.cpp
     TestPlatformFeatures.cpp
     TestPopUpSettings.cpp
+    TestDownloadDirectory.cpp
     TestProfile.cpp
     TestReaderSanitizer.cpp
     TestReadingList.cpp

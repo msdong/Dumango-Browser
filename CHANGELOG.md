@@ -5,6 +5,32 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Settings: a section for downloads
+- The settings have a section "Downloads" of their own (purple folder symbol, under Grundlagen), modeled on Brave: the
+  folder downloads go to, shown with its full path and "(Standard)" while it is the system's downloads folder, with
+  "Ändern…" and "Zurücksetzen", and the switch "Vor dem Download fragen, wo gespeichert werden soll".
+- The folder only comes from the browser's own folder dialog: the settings page asks the browser process to open it and
+  never sends a path itself, so no page, not even a compromised settings renderer, can point downloads somewhere else.
+  The browser process checks the picked folder before it keeps it: it must exist, take a test file (rights, read-only
+  drives and network shares all count) and lie outside the folders that configure or start programs (on Linux
+  `~/.config` with autostart and user services, `~/.local` with application launchers and programs on the search path,
+  `~/.cache`, `~/.ssh`, `~/.gnupg` and the browser's profile; on Windows `%APPDATA%` with the startup folder and
+  `%LOCALAPPDATA%`), also when a symbolic link leads there. A refused folder shows the reason in German beside it.
+- Before each download the folder is checked again; if it is gone, for example an unplugged USB drive, downloads land
+  in the system's downloads folder and the settings say so, until the folder is back. The folder is stored per device
+  in `Settings.json` (`downloads.directory`, empty for the system's folder) and is never synchronized.
+- With "Vor dem Download fragen" on, every download (from a page, "Link speichern" and images) starts at once beside the
+  downloads folder and opens the save dialog in the chosen folder; the file moves to the place picked there once it is
+  complete, also onto another drive, and canceling the dialog cancels the download. "Speichern unter…" and screenshots
+  open their dialog in the chosen folder too.
+- Windows: a finished download now also moves to a folder on another drive (`MOVEFILE_COPY_ALLOWED` without
+  replacing). The folder check resolves links through the opened handle there; the Windows build is only compile-checked
+  for this, not tested on a real Windows.
+- Existing profiles keep downloading into the system's folder: the new settings key is additive, with defaults.
+- Tested: unit tests of the folder check (folder of the user, missing folder, relative path, file instead of folder,
+  invalid UTF-8, protected folder, protected folder behind a symbolic link, folder without write access) and of the
+  stored settings, and a download test that waits for the chosen place and lands there.
+
 ## 2026.48.162 – 2026-12-03
 
 ### Security: responses of other sites stay in the network process (opaque response blocking)

@@ -17,6 +17,7 @@
 #include <LibCore/EventLoop.h>
 #include <LibCore/GeolocationProvider.h>
 #include <LibCore/Promise.h>
+#include <LibCore/StandardPaths.h>
 #include <LibCore/Timer.h>
 #include <LibURL/Parser.h>
 #include <LibWebCommon/HTML/AutoplayPolicy.h>
@@ -30,6 +31,7 @@
 #include <LibWebView/CrashReport.h>
 #include <LibWebView/CrashReportStore.h>
 #include <LibWebView/DefaultBrowser.h>
+#include <LibWebView/DownloadDirectory.h>
 #include <LibWebView/PermissionManager.h>
 #include <LibWebView/SearchEngine.h>
 #include <LibWebView/WebContentClient.h>
@@ -425,6 +427,32 @@ void SettingsUI::register_interfaces()
     });
     register_interface("setUpdateCheckInterval"sv, [this](auto const& data) {
         set_update_check_interval(data);
+    });
+    // The folder for downloads comes only from the browser's own folder dialog, never from the page, so a page shown
+    // here cannot point downloads anywhere.
+    register_interface("loadDownloadSettings"sv, [this](auto const&) {
+        send_download_settings();
+    });
+    register_interface("chooseDownloadDirectory"sv, [this](auto const&) {
+        Application::the().choose_download_folder(Application::the().download_directory(), [self = NonnullRefPtr { *this }](Optional<ByteString> folder) {
+            if (!folder.has_value())
+                return;
+            if (auto result = Application::the().set_download_directory(*folder); result.is_error()) {
+                auto problem = result.error().string_literal();
+                self->send_download_settings(problem.is_empty() ? "Dieser Ordner kann nicht verwendet werden."sv : problem);
+            } else {
+                self->send_download_settings();
+            }
+        });
+    });
+    register_interface("resetDownloadDirectory"sv, [this](auto const&) {
+        Application::the().reset_download_directory();
+        send_download_settings();
+    });
+    register_interface("setAskWhereToSaveDownloads"sv, [this](auto const& data) {
+        if (data.is_bool())
+            Application::settings().set_asks_where_to_save_downloads(data.as_bool());
+        send_download_settings();
     });
     register_interface("loadUpdateStatus"sv, [this](auto const&) {
         load_update_status();
@@ -955,6 +983,27 @@ JsonObject SettingsUI::serialize_settings() const
     settings.set("contentBlockerUpdateRun"sv, move(run));
 
     return settings;
+}
+
+void SettingsUI::send_download_settings(Optional<StringView> problem)
+{
+    auto& application = Application::the();
+    auto const& settings = Application::settings();
+    auto display = [](ByteString const& directory) {
+        return String::from_byte_string(download_directory_for_display(directory)).value_or({});
+    };
+
+    JsonObject status;
+    status.set("directory"sv, display(application.download_directory()));
+    status.set("defaultDirectory"sv, display(Core::StandardPaths::downloads_directory()));
+    status.set("isDefault"sv, settings.download_directory().is_empty() || application.chosen_download_directory_is_unavailable());
+    status.set("chosenUnavailable"sv, application.chosen_download_directory_is_unavailable());
+    if (application.chosen_download_directory_is_unavailable())
+        status.set("chosenDirectory"sv, display(settings.download_directory().to_byte_string()));
+    status.set("askWhereToSave"sv, settings.asks_where_to_save_downloads());
+    if (problem.has_value())
+        status.set("problem"sv, *problem);
+    async_send_message("downloadSettings"sv, move(status));
 }
 
 void SettingsUI::load_current_settings()

@@ -345,6 +345,11 @@ struct WEBVIEW_API SettingsData {
     bool m_identifies_as_ladybird { false };
     Vector<String> m_banking_window_hint_dismissed;
 
+    // Where downloads go: a folder the user chose, empty for the system's downloads folder, and whether every download
+    // asks for its place first. The folder belongs to this device, so it is never synchronized.
+    String m_download_directory;
+    bool m_ask_where_to_save_downloads { false };
+
     // The new tab page: the sites the user pinned to it, and how many requests the content blocker stopped in all.
     Vector<NewTabFavorite> m_new_tab_favorites;
     u64 m_blocked_requests_total { 0 };
@@ -422,6 +427,13 @@ public:
 
     bool service_workers_enabled() const { return m_service_workers_enabled; }
     void set_service_workers_enabled(bool);
+
+    // The folder the user chose for downloads, empty for the system's downloads folder. Only a folder the browser checked
+    // is set here; see DownloadDirectory.h.
+    String const& download_directory() const { return m_download_directory; }
+    void set_download_directory(String);
+    bool asks_where_to_save_downloads() const { return m_ask_where_to_save_downloads; }
+    void set_asks_where_to_save_downloads(bool);
 
     // Whether the User-Agent string names the browser as Ladybird, rather than reading as Chrome's.
     bool identifies_as_ladybird() const { return m_identifies_as_ladybird; }

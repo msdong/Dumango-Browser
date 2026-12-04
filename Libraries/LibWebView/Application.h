@@ -56,6 +56,7 @@
 #include <LibWebView/ExternalURLHandler.h>
 #include <LibWebView/FileDownloader.h>
 #include <LibWebView/Forward.h>
+#include <LibWebView/DownloadDirectory.h>
 #include <LibWebView/LocalFileRoot.h>
 #include <LibWebView/MediaSessionCoordinator.h>
 #include <LibWebView/Options.h>
@@ -475,6 +476,19 @@ public:
     virtual ErrorOr<LexicalPath> default_path_for_downloaded_file(ByteString const& file) const;
     NonnullRefPtr<Core::Promise<LexicalPath>> path_for_downloaded_file(ByteString const& file) const;
 
+    // The folder downloads go to: the one the user chose, while it is usable, or else the system's downloads folder.
+    ByteString download_directory() const;
+    // Whether the user chose a folder that is gone or no longer usable, so that downloads go to the system's folder.
+    bool chosen_download_directory_is_unavailable() const;
+    // Checks the folder the user picked in the browser's folder dialog and keeps it, or says in German what is wrong.
+    ErrorOr<void> set_download_directory(StringView directory);
+    void reset_download_directory();
+    // Asks where a download that has just started goes, if the user wants to be asked: until then it runs on beside
+    // the downloads folder.
+    void ask_where_to_save_download_if_wanted(u64 download_id);
+    // Asks the user for a folder in the browser's folder dialog, starting in the given one.
+    virtual void choose_download_folder(ByteString const&, Function<void(Optional<ByteString>)> callback) const { callback({}); }
+
     virtual void display_download_confirmation_dialog(StringView download_name, LexicalPath const& path) const;
     virtual void display_error_dialog(StringView error_message) const;
     // Bookmarks and history taken over from another browser, which the interface keeps; the bookmarks go into a folder
@@ -625,7 +639,8 @@ protected:
     virtual bool captures_browser_crashes() const { return false; }
     virtual bool should_use_os_geolocation() const { return true; }
 
-    virtual NonnullRefPtr<Core::Promise<ByteString>> ask_user_for_download_path(ByteString const& file) const;
+    // Asks the user where to save a file, starting in the given folder.
+    virtual NonnullRefPtr<Core::Promise<ByteString>> ask_user_for_download_path(ByteString const& directory, ByteString const& file) const;
 
     virtual void update_tabs_display() const { }
 
@@ -797,6 +812,7 @@ private:
 
     Optional<Profile> m_profile;
     LocalFileGrantPolicy m_local_file_grant_policy;
+    DownloadDirectoryPolicy m_download_directory_policy;
     OwnPtr<Settings> m_settings;
     OwnPtr<ReadingList> m_reading_list;
     OwnPtr<MasterPassword> m_master_password;

@@ -101,6 +101,11 @@ public:
         Optional<StringView> error)>;
     u64 adopt_download(IsPrivate, URL::URL const&, LexicalPath, Optional<u64> total_size, HTTP::Cookie::SameSiteContext, int request_server_client_id, u64 request_server_request_id, int owner_client_id, ReadonlyBytes initial_data = {}, ResponseFinished = {});
     u64 start_download(IsPrivate, URL::URL const&, LexicalPath, Optional<u64> total_size = {}, MayReplaceDestination = MayReplaceDestination::No);
+    // A download whose place the user is still choosing runs on, beside the folder it started in, but only moves to
+    // its place once the user chose one. Canceling the choice cancels the download.
+    // Returns false for a download that is not running, or already waits for its place.
+    bool wait_for_destination(u64 id);
+    void set_chosen_destination(u64 id, LexicalPath, MayReplaceDestination);
     bool has_active_downloads() const;
     bool has_unresumable_downloads() const;
     void set_cancel_callback(u64 id, Function<void()>);

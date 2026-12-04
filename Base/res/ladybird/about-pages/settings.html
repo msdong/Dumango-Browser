@@ -2223,6 +2223,29 @@
                 --section-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='5' fill='%230e9f9a'/%3E%3Cg transform='translate(2 2)' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2' y='5' width='12' height='8.5' rx='1.6'/%3E%3Cpath d='M3.5 5V3.4h5V5M8.5 3.4h4V5'/%3E%3C/g%3E%3C/svg%3E");
             }
 
+            #tab-button-downloads,
+            #tab-downloads {
+                --section-color: #8e4ec6;
+                --section-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='5' fill='%238e4ec6'/%3E%3Cg transform='translate(2 2)' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 4.6c0-.9.7-1.6 1.6-1.6h2.5l1.5 1.7h4.8c.9 0 1.6.7 1.6 1.6v5.3c0 .9-.7 1.6-1.6 1.6H3.6c-.9 0-1.6-.7-1.6-1.6z'/%3E%3Cpath d='M8 6.4v4.3M6.2 9 8 10.8 9.8 9'/%3E%3C/g%3E%3C/svg%3E");
+            }
+
+            /* The folder can be long, so it wraps anywhere rather than pushing the buttons out of the card. */
+            #download-directory {
+                overflow-wrap: anywhere;
+            }
+
+            #download-directory-problem {
+                margin: 6px 0 10px;
+                padding: 6px 10px;
+                border-radius: 8px;
+                color: var(--warning);
+                background: color-mix(in srgb, var(--warning-icon) 10%, transparent);
+            }
+
+            #tab-downloads [hidden] {
+                display: none !important;
+            }
+
             #tab-button-privacy,
             #tab-privacy {
                 --section-color: #21a050;
@@ -2309,6 +2332,7 @@
                 </button>
                 <button id="tab-button-search" class="tab-button" data-tab="search" role="tab">Suche</button>
                 <button id="tab-button-memory" class="tab-button" data-tab="memory" role="tab">Tabs und Speicher</button>
+                <button id="tab-button-downloads" class="tab-button" data-tab="downloads" role="tab">Downloads</button>
                 <p class="tab-group-label" aria-hidden="true">Schutz</p>
                 <button id="tab-button-privacy" class="tab-button" data-tab="privacy" role="tab">
                     Datenschutz und Sicherheit
@@ -3584,6 +3608,37 @@
                 </div>
             </div>
 
+            <div class="tab-panel" id="tab-downloads" data-title="Downloads">
+                <div class="card">
+                    <div class="card-body">
+                        <div class="card-group inline-container control-row">
+                            <label>
+                                Speicherort
+                                <p id="download-directory" class="description"></p>
+                            </label>
+                            <div class="setting-controls">
+                                <button id="download-directory-reset" class="secondary-button" type="button" hidden>Zurücksetzen</button>
+                                <button id="download-directory-change" class="secondary-button" type="button">Ändern…</button>
+                            </div>
+                        </div>
+                        <p id="download-directory-problem" class="card-group description" role="alert" hidden></p>
+                        <div class="card-group inline-container control-row">
+                            <label for="ask-where-to-save-downloads">
+                                Vor dem Download fragen, wo gespeichert werden soll
+                                <p class="description">Der Download beginnt sofort und landet dort, wo du ihn speicherst.</p>
+                            </label>
+                            <input id="ask-where-to-save-downloads" type="checkbox" switch />
+                        </div>
+                        <div class="card-group">
+                            <details class="more-info">
+                                <summary>Mehr erfahren</summary>
+                                <p>Den Ordner legst du nur im Ordnerdialog des Browsers fest, keine Website kann ihn ändern. Ordner mit Einstellungen oder Programmen, die von selbst starten könnten, nimmt der Browser nicht an. Ist der gewählte Ordner nicht erreichbar, etwa ein abgezogener USB-Stick, landen Downloads im Standardordner.</p>
+                            </details>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             <div class="tab-panel" id="tab-update" data-title="Browser-Update">
                 <div class="card">
                     <div class="card-body">
@@ -4042,6 +4097,7 @@
         <script src="resource://ladybird/about-pages/settings/blocking.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/browsing-behavior.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/content.js" type="module"></script>
+        <script src="resource://ladybird/about-pages/settings/downloads.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/feedback.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/languages.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/network.js" type="module"></script>

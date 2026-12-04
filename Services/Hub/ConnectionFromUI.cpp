@@ -228,6 +228,11 @@ void ConnectionFromUI::sync_folder_chosen(u64 request_id, Optional<ByteString> f
     Application::the().did_choose_sync_folder(request_id, move(folder));
 }
 
+void ConnectionFromUI::download_folder_chosen(u64 request_id, Optional<ByteString> folder)
+{
+    Application::the().did_choose_download_folder(request_id, move(folder));
+}
+
 static DownloadState state_of_download(WebView::FileDownloader::Download const& download)
 {
     DownloadState state;

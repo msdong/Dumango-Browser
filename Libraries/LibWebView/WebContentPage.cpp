@@ -4464,6 +4464,7 @@ Messages::WebContentClient::DidStartDownloadWithoutRequestResponse WebContentPag
         page->async_cancel_download(download_id);
     });
 
+    Application::the().ask_where_to_save_download_if_wanted(download_id);
     return { download_id };
 }
 
@@ -4532,6 +4533,7 @@ Messages::WebContentClient::DidStartDownloadResponse WebContentPage::did_start_d
     if (!is_download_in_progress(file_downloader, download_id))
         return { Optional<u64> {} };
 
+    Application::the().ask_where_to_save_download_if_wanted(download_id);
     return { download_id };
 }
 

@@ -30,6 +30,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileDialog>
+#include <QStandardPaths>
 #include <QFile>
 #include <QProcess>
 #include <memory>
@@ -574,9 +575,9 @@ void HubConnection::app_read_clipboard_item(u64 request_id)
     async_answer_clipboard_item(request_id, Application::the().clipboard_item());
 }
 
-void HubConnection::app_ask_user_for_download_path(u64 request_id, ByteString file)
+void HubConnection::app_ask_user_for_download_path(u64 request_id, ByteString directory, ByteString file)
 {
-    Application::the().ask_user_for_download_path(request_id, file);
+    Application::the().ask_user_for_download_path(request_id, directory, file);
 }
 
 // NB: The revision tells whether the bookmarks changed between the sync reading and replacing them.
@@ -624,6 +625,30 @@ void HubConnection::app_choose_sync_folder(u64 request_id)
             return;
         if (auto* hub = HubConnection::the_if_connected())
             hub->async_sync_folder_chosen(request_id, {});
+    });
+    dialog->open();
+}
+
+void HubConnection::app_choose_download_folder(u64 request_id, ByteString start_directory)
+{
+    auto start = qstring_from_ak_string(start_directory.view());
+    if (start.isEmpty() || !QDir(start).exists())
+        start = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+    auto* dialog = new QFileDialog(nullptr, QStringLiteral("Speicherort für Downloads wählen"), start);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setFileMode(QFileDialog::Directory);
+    dialog->setOption(QFileDialog::ShowDirsOnly);
+    auto answered = std::make_shared<bool>(false);
+    QObject::connect(dialog, &QFileDialog::fileSelected, [request_id, answered](QString const& folder) {
+        *answered = true;
+        if (auto* hub = HubConnection::the_if_connected())
+            hub->async_download_folder_chosen(request_id, ak_byte_string_from_qstring(QDir::cleanPath(folder)));
+    });
+    QObject::connect(dialog, &QObject::destroyed, [request_id, answered] {
+        if (*answered)
+            return;
+        if (auto* hub = HubConnection::the_if_connected())
+            hub->async_download_folder_chosen(request_id, {});
     });
     dialog->open();
 }

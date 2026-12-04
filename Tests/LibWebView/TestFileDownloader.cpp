@@ -15,6 +15,7 @@
 #include <LibCore/File.h>
 #include <LibCore/System.h>
 #include <LibCore/Timer.h>
+#include <LibFileSystem/FileSystem.h>
 #include <LibHTTP/Cookie/ParsedCookie.h>
 #include <LibRequests/Request.h>
 #include <LibRequests/RequestClient.h>
@@ -688,6 +689,32 @@ TEST_CASE(file_downloader)
         outln("single connection: {} requests, {} of them ranged", server.request_count(), server.range_requests().size());
         VERIFY(server.request_count() == 1);
         VERIFY(server.range_requests().is_empty());
+    }
+
+    {
+        auto small_body = make_body(256 * KiB);
+        TestHttpServer server { small_body, RangeSupport::No };
+        auto& downloader = WebView::Application::the().file_downloader();
+        auto chosen_directory = LexicalPath::join(test_directory, "Gewaehlt"sv).string();
+        MUST(Core::System::mkdir(chosen_directory, 0700));
+        auto chosen = LexicalPath::join(chosen_directory, "chosen.bin"sv);
+
+        // A download that asks for its place runs on, and moves there only once the user chose it.
+        auto started_at = run_download(server, test_directory, "asked.bin"sv, [&](u64 download_id, DownloadWatcher& watcher) {
+            VERIFY(downloader.wait_for_destination(download_id));
+            VERIFY(!downloader.wait_for_destination(download_id));
+            Core::EventLoop::current().spin_until([&] { return watcher.downloaded_size() == small_body.size(); });
+            auto waited = false;
+            auto timer = Core::Timer::create_single_shot(AK::Duration::from_milliseconds(200), [&] { waited = true; });
+            timer->start();
+            Core::EventLoop::current().spin_until([&] { return waited; });
+            VERIFY(watcher.status() == WebView::FileDownloader::DownloadStatus::InProgress);
+            VERIFY(!FileSystem::exists(LexicalPath::join(test_directory, "asked.bin"sv).string()));
+            downloader.set_chosen_destination(download_id, chosen, WebView::FileDownloader::MayReplaceDestination::No);
+        });
+        VERIFY(!FileSystem::exists(started_at));
+        expect_file_matches(chosen.string(), small_body.bytes());
+        outln("download waits for the place the user chooses");
     }
 
     {

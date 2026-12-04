@@ -2635,9 +2635,12 @@ void Application::open_navigation_in_new_window(Web::HTML::PreparedNavigationDes
     new_window({ move(url) }, configuration_for_new_window(), BrowserWindow::IsPopupWindow::No, is_private, {}, ShowWindow::Yes, move(navigation));
 }
 
-void Application::ask_user_for_download_path(u64 request_id, ByteString const& file) const
+void Application::ask_user_for_download_path(u64 request_id, ByteString const& directory, ByteString const& file) const
 {
-    auto* dialog = new QFileDialog(nullptr, "Speicherort auswählen", QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
+    auto start = qstring_from_ak_string(directory.view());
+    if (start.isEmpty() || !QDir(start).exists())
+        start = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+    auto* dialog = new QFileDialog(nullptr, "Speicherort auswählen", start);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setAcceptMode(QFileDialog::AcceptSave);
     dialog->selectFile(qstring_from_ak_string(file.view()));
