@@ -362,6 +362,55 @@ impl ContextState {
         true
     }
 
+    /// Whether the canvas draws into a journal while its page waits for a Compositor.
+    pub(crate) fn has_pending_backing_storage(&self) -> bool {
+        self.backing_storage
+            .borrow()
+            .as_ref()
+            .is_some_and(|backing_storage| backing_storage.recorder.transport().is_pending())
+    }
+
+    /// Gives a canvas that drew into a journal its context in the Compositor, once the page has one, and replays the
+    /// journal there. Returns whether it did.
+    pub(crate) fn connect_pending_backing_storage(&self) -> bool {
+        if !self.has_pending_backing_storage() {
+            return false;
+        }
+        let Some(transport) = self.canvas.create_transport() else {
+            return false;
+        };
+        if transport.is_pending() {
+            return false;
+        }
+        let journal = {
+            let backing_storage = self.backing_storage.borrow();
+            backing_storage
+                .as_ref()
+                .and_then(|backing_storage| backing_storage.recorder.transport().take_journal())
+        };
+        let Some(journal) = journal else {
+            return false;
+        };
+        let (size, alpha, will_read_frequently, color_space) = journal.parameters().unwrap_or((
+            self.size.get(),
+            self.context_attributes.alpha,
+            self.context_attributes.will_read_frequently,
+            self.context_attributes.color_space.into(),
+        ));
+        let recorder = Recorder::new(transport);
+        if !recorder.create_context(size, alpha, will_read_frequently, color_space) {
+            // NB: The journal is spent; the canvas starts over with a new context at its next draw.
+            self.backing_storage.replace(None);
+            return false;
+        }
+        journal.replay_into(recorder.transport());
+        self.cached_readback.replace(None);
+        self.backing_storage.replace(Some(BackingStorage { recorder }));
+        self.canvas.did_create_backing_storage();
+        self.canvas.did_change_content();
+        true
+    }
+
     pub(crate) fn ensure_backing_storage(&self) {
         let size = self.size.get();
         if self.has_backing_storage() || size.width <= 0 || size.height <= 0 {
@@ -386,6 +435,7 @@ impl ContextState {
             return false;
         }
         self.ensure_backing_storage();
+        self.connect_pending_backing_storage();
         let backing_storage = self.backing_storage.borrow();
         let Some(backing_storage) = backing_storage.as_ref() else {
             return false;
@@ -426,6 +476,7 @@ impl ContextState {
         alpha_type: AlphaType,
         color_space: ColorSpace,
     ) -> Option<ImageFrameHandle> {
+        self.connect_pending_backing_storage();
         if !self.has_backing_storage() {
             return None;
         }
@@ -469,6 +520,7 @@ impl ContextState {
     }
 
     pub(crate) fn prepare_for_compositing(&self) {
+        self.connect_pending_backing_storage();
         if let Some(backing_storage) = self.backing_storage.borrow().as_ref() {
             backing_storage.recorder.present();
         }

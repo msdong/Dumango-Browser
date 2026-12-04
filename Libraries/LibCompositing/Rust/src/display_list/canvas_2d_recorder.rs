@@ -118,6 +118,11 @@ impl<T: Transport> Recorder<T> {
         self.transport.canvas_id()
     }
 
+    /// The transport that the recorder writes to.
+    pub fn transport(&self) -> &T {
+        &self.transport
+    }
+
     pub fn destroy_context(&self) {
         self.transport.destroy_context();
     }

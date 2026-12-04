@@ -66,11 +66,14 @@ impl Canvas {
     pub(crate) fn compositor_connection(self) -> Option<CompositorConnection> {
         let mut transport = TransportAbi::default();
         // SAFETY: LibWeb hands over a reference to the connection where it answers true.
-        unsafe { web_canvas_2d_canvas_create_transport(self.host.as_ptr(), &raw mut transport) }.then(|| {
-            let connection = NonNull::new(transport.connection).expect("LibWeb passes the connection");
-            // SAFETY: The caller takes over the reference to the connection, which outlives the value.
-            unsafe { CompositorConnection::lent(connection) }
-        })
+        if !unsafe { web_canvas_2d_canvas_create_transport(self.host.as_ptr(), &raw mut transport) } {
+            return None;
+        }
+        // NB: A page without a Compositor yet gets a transport without a connection, which a 2D canvas journals into.
+        //     WebGL has no journal and waits for the Compositor as before.
+        let connection = NonNull::new(transport.connection)?;
+        // SAFETY: The caller takes over the reference to the connection, which outlives the value.
+        Some(unsafe { CompositorConnection::lent(connection) })
     }
 
     pub(crate) fn bitmap_size(self) -> (i32, i32) {

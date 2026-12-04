@@ -148,6 +148,9 @@ void web_canvas_2d_context_reset_to_default_state(void* context);
 void web_canvas_2d_context_ensure_backing_storage(void* context);
 void web_canvas_2d_context_discard_backing_storage(void* context);
 bool web_canvas_2d_context_has_backing_storage(void const* context);
+bool web_canvas_2d_context_has_pending_backing_storage(void const* context);
+bool web_canvas_2d_context_connect_pending_backing_storage(void* context);
+size_t web_canvas_2d_pending_context_count();
 void web_canvas_2d_context_drop_cached_readback(void* context);
 bool web_canvas_2d_context_is_lost(void const* context);
 void web_canvas_2d_context_set_lost(void* context, bool lost);
@@ -235,6 +238,16 @@ void Canvas2DContextBase::prepare_for_compositing()
     web_canvas_2d_context_prepare_for_compositing(this);
 }
 
+void Canvas2DContextBase::connect_pending_backing_storage()
+{
+    web_canvas_2d_context_connect_pending_backing_storage(this);
+}
+
+bool Canvas2DContextBase::any_context_waits_for_compositor()
+{
+    return web_canvas_2d_pending_context_count() > 0;
+}
+
 void Canvas2DContextBase::ensure_backing_storage()
 {
     web_canvas_2d_context_ensure_backing_storage(this);
@@ -275,6 +288,10 @@ bool Canvas2DContextBase::draw_image(ImageBitmap& image_bitmap, float x, float y
 void Canvas2DContextBase::notify_backing_storage_lost()
 {
     if (!web_canvas_2d_context_has_backing_storage(this))
+        return;
+    // NB: A canvas that drew into its journal while there was no Compositor lost nothing; the journal is replayed into
+    //     the new Compositor instead.
+    if (web_canvas_2d_context_has_pending_backing_storage(this))
         return;
     web_canvas_2d_context_drop_cached_readback(this);
 
@@ -337,14 +354,18 @@ void web_canvas_2d_canvas_did_create_backing_storage(void* canvas_host)
     host_from(canvas_host).did_create_canvas_backing_storage();
 }
 
+// A page without a Compositor yet, such as one that loads while the browser decides at start-up how the Compositor
+// paints, gets a transport without a connection: the canvas then draws into a journal, which is replayed into its
+// context once the page has a Compositor.
 static bool transport_for(Page& page, Compositor::CompositorHost::Canvas2DTransport* out_transport)
 {
-    if (!page.has_compositor_host())
-        return false;
-    auto transport = page.compositor_host().create_canvas_2d_transport();
-    if (!transport.has_value())
-        return false;
-    *out_transport = *transport;
+    if (page.has_compositor_host()) {
+        if (auto transport = page.compositor_host().create_canvas_2d_transport(); transport.has_value()) {
+            *out_transport = *transport;
+            return true;
+        }
+    }
+    *out_transport = {};
     return true;
 }
 

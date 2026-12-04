@@ -5,6 +5,25 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Canvas drawings from the first seconds after the start no longer get lost
+- A 2D canvas sends what it draws to its context in the Compositor. While a page had no connection to a Compositor yet,
+  every command was dropped: the canvas stayed empty, or showed only what was drawn later, until the page drew it
+  again. That happened in the first one to three seconds after starting with a new profile, or after the system's
+  graphics facts changed, as the browser then starts the Compositor only once it knows how to paint, and whenever the
+  Compositor is restarted. Pages that draw once at load time, such as charts, maps, captchas and games, stayed blank.
+- A canvas without a Compositor now draws into a journal of its own: the records, with the fonts, images and video
+  frames they name, as they would have reached the Compositor. As soon as the page has a Compositor, the canvas gets its
+  context there, the journal is replayed into it in the usual batches, and the canvas shows in the same update. A
+  canvas that waits in this way does not count as lost when the Compositor comes up, so it fires no `contextlost`.
+- Bounded so that a page drawing in a loop cannot use up memory while it waits: at most 16 MiB per canvas and 64 MiB per
+  page process or worker, records and image pixels counted; beyond that the canvas starts empty in the Compositor, as
+  before. Nothing changes once the Compositor is connected, so drawing is as fast as before. Same code on Linux and
+  Windows.
+- `getImageData()` before the Compositor is up still reads transparent pixels, as before; afterwards it reads what was
+  drawn.
+- New test test-webdriver-canvas-before-compositor (fresh profile, rectangle, text and an animation frame drawn at
+  load): fails with 2026.48.162, passes now.
+
 ## 2026.48.165 – 2026-12-04
 
 ### Security audit: TLS, certificates, HSTS, updates, cookies, telemetry, DNS, sandbox

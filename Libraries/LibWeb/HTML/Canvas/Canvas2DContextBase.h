@@ -37,6 +37,9 @@ public:
     void set_size(Gfx::IntSize const&);
     void reset_to_default_state();
     void prepare_for_compositing();
+    // Gives a canvas that drew into its journal while there was no Compositor its context there.
+    void connect_pending_backing_storage();
+    static bool any_context_waits_for_compositor();
 
     void ensure_backing_storage();
     void discard_backing_storage();

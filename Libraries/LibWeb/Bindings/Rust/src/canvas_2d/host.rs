@@ -14,7 +14,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use libcompositing_rust::display_list::canvas_2d_recorder::{
-    AlphaType, ColorSpace, Transport, is_valid_canvas_2d_size,
+    AlphaType, ColorSpace, MAX_PENDING_COMMANDS, Transport, is_valid_canvas_2d_size,
 };
 use libcompositing_rust::display_list::commands::{CanvasId, FontResourceId, ImageFrameResourceId};
 use libcompositing_rust::ipc_types::compositor_web_content_server::messages::{
@@ -171,28 +171,210 @@ impl Default for TransportAbi {
     }
 }
 
+/// The most that the journal of one canvas keeps, in bytes of records and of the pixels of the image frames they name.
+const MAX_JOURNAL_BYTES: usize = 16 * 1024 * 1024;
+/// The most that the journals of every canvas of a thread keep together.
+const MAX_JOURNAL_BYTES_OF_THREAD: usize = 64 * 1024 * 1024;
+
+thread_local! {
+    static JOURNAL_BYTES_OF_THREAD: Cell<usize> = const { Cell::new(0) };
+    static PENDING_TRANSPORT_COUNT: Cell<usize> = const { Cell::new(0) };
+}
+
+/// The number of canvases of this thread that wait for a Compositor, with what they drew in their journals.
+pub(crate) fn pending_transport_count() -> usize {
+    PENDING_TRANSPORT_COUNT.get()
+}
+
+/// One step of what a canvas drew while it had no Compositor: a record with the resources it names, or a present.
+enum JournalEntry {
+    Command {
+        record: Vec<u8>,
+        fonts: Vec<FontHandle>,
+        image_frames: Vec<ImageFrameHandle>,
+        video_frame_holds: Vec<VideoFrameHold>,
+    },
+    Present,
+}
+
+/// What a canvas draws before its page is connected to a Compositor, such as in the first seconds after the browser
+/// starts, while it decides how the Compositor paints. Once a Compositor is reachable, the canvas gets its context
+/// there and the journal is replayed into it, so nothing that was drawn in the meantime is lost.
+#[derive(Default)]
+pub(crate) struct Journal {
+    parameters: Option<(IntSize, bool, bool, ColorSpace)>,
+    entries: Vec<JournalEntry>,
+    // Resources added for the record that comes next.
+    fonts: Vec<FontHandle>,
+    image_frames: Vec<ImageFrameHandle>,
+    bytes: usize,
+    // A journal that grew too large keeps nothing more, and the canvas starts empty in the Compositor, as it did before
+    // there were journals.
+    overflowed: bool,
+}
+
+impl Journal {
+    fn charge(&mut self, bytes: usize) -> bool {
+        if self.overflowed {
+            return false;
+        }
+        let thread_bytes = JOURNAL_BYTES_OF_THREAD.get();
+        if self.bytes.saturating_add(bytes) > MAX_JOURNAL_BYTES
+            || thread_bytes.saturating_add(bytes) > MAX_JOURNAL_BYTES_OF_THREAD
+        {
+            self.clear();
+            self.overflowed = true;
+            return false;
+        }
+        self.bytes += bytes;
+        JOURNAL_BYTES_OF_THREAD.set(thread_bytes + bytes);
+        true
+    }
+
+    fn clear(&mut self) {
+        JOURNAL_BYTES_OF_THREAD.set(JOURNAL_BYTES_OF_THREAD.get().saturating_sub(self.bytes));
+        self.bytes = 0;
+        self.entries.clear();
+        self.fonts.clear();
+        self.image_frames.clear();
+    }
+
+    fn add_font(&mut self, font: &FontHandle) {
+        if self.charge(64) {
+            self.fonts.push(font.clone());
+        }
+    }
+
+    fn add_image_frame(&mut self, frame: &ImageFrameHandle) {
+        if self.charge(frame.size_in_bytes()) {
+            self.image_frames.push(frame.clone());
+        }
+    }
+
+    fn append_command(&mut self, record: &[u8]) {
+        if !self.charge(record.len()) {
+            return;
+        }
+        self.entries.push(JournalEntry::Command {
+            record: record.to_vec(),
+            fonts: std::mem::take(&mut self.fonts),
+            image_frames: std::mem::take(&mut self.image_frames),
+            video_frame_holds: Vec::new(),
+        });
+    }
+
+    fn retain_video_frame_hold(&mut self, hold: &VideoFrameHold) {
+        if self.overflowed {
+            return;
+        }
+        if let Some(JournalEntry::Command { video_frame_holds, .. }) = self.entries.last_mut()
+            && !video_frame_holds.last().is_some_and(|last| last.is_same_hold_as(hold))
+        {
+            video_frame_holds.push(hold.clone());
+        }
+    }
+
+    fn record_present(&mut self) {
+        if !self.overflowed && !matches!(self.entries.last(), Some(JournalEntry::Present)) {
+            self.entries.push(JournalEntry::Present);
+        }
+    }
+
+    /// The size and attributes the canvas asked its context for.
+    pub(crate) fn parameters(&self) -> Option<(IntSize, bool, bool, ColorSpace)> {
+        self.parameters
+    }
+
+    /// Replays what the canvas drew into the context of `transport`, which has just been created, in batches the size
+    /// that recording makes them.
+    pub(crate) fn replay_into(mut self, transport: &CompositorTransport) {
+        let entries = std::mem::take(&mut self.entries);
+        for entry in entries {
+            match entry {
+                JournalEntry::Command {
+                    record,
+                    fonts,
+                    image_frames,
+                    video_frame_holds,
+                } => {
+                    if transport.pending_command_count() >= MAX_PENDING_COMMANDS {
+                        transport.flush();
+                    }
+                    for font in &fonts {
+                        transport.add_font(font);
+                    }
+                    for frame in &image_frames {
+                        transport.add_image_frame(frame);
+                    }
+                    transport.append_command(&record);
+                    for hold in &video_frame_holds {
+                        transport.retain_video_frame_hold(hold);
+                    }
+                }
+                JournalEntry::Present => transport.record_present(),
+            }
+        }
+    }
+}
+
+impl Drop for Journal {
+    fn drop(&mut self) {
+        self.clear();
+    }
+}
+
+enum Link {
+    Compositor {
+        stream: Rc<RefCell<Canvas2DStream>>,
+        connection: CompositorConnection,
+        connection_serial: u64,
+    },
+    // The page has no Compositor yet; what the canvas draws waits in the journal.
+    Pending(RefCell<Journal>),
+}
+
 pub(crate) struct CompositorTransport {
-    stream: Rc<RefCell<Canvas2DStream>>,
-    connection: CompositorConnection,
-    connection_serial: u64,
+    link: Link,
     canvas_id: Cell<Option<CanvasId>>,
 }
 
 impl CompositorTransport {
     /// # Safety
     ///
-    /// The transport must be one that LibWeb has just handed over.
+    /// The transport must be one that LibWeb has just handed over. Without a connection, it is one for a canvas whose
+    /// page has no Compositor yet.
     pub(crate) unsafe fn adopt(transport: TransportAbi) -> Self {
+        let Some(connection) = NonNull::new(transport.connection) else {
+            PENDING_TRANSPORT_COUNT.set(PENDING_TRANSPORT_COUNT.get() + 1);
+            return Self {
+                link: Link::Pending(RefCell::new(Journal::default())),
+                canvas_id: Cell::new(None),
+            };
+        };
         let stream = NonNull::new(transport.stream).expect("LibWeb passes the stream of the host");
-        let connection = NonNull::new(transport.connection).expect("LibWeb passes the connection");
         // SAFETY: The value owns a reference to the connection, which it gives up when dropped.
         let connection = unsafe { CompositorConnection::lent(connection) };
         Self {
-            // SAFETY: The host keeps the stream while it hands it out.
-            stream: unsafe { shared_stream(stream) },
-            connection,
-            connection_serial: connection.serial(),
+            link: Link::Compositor {
+                // SAFETY: The host keeps the stream while it hands it out.
+                stream: unsafe { shared_stream(stream) },
+                connection,
+                connection_serial: connection.serial(),
+            },
             canvas_id: Cell::new(None),
+        }
+    }
+
+    /// Whether the canvas waits for a Compositor, with what it draws in its journal.
+    pub(crate) fn is_pending(&self) -> bool {
+        matches!(self.link, Link::Pending(_))
+    }
+
+    /// The journal of a pending transport, which leaves it empty.
+    pub(crate) fn take_journal(&self) -> Option<Journal> {
+        match &self.link {
+            Link::Pending(journal) => Some(std::mem::take(&mut *journal.borrow_mut())),
+            Link::Compositor { .. } => None,
         }
     }
 
@@ -205,8 +387,11 @@ impl CompositorTransport {
 
 impl Drop for CompositorTransport {
     fn drop(&mut self) {
-        // SAFETY: The value owns a reference to the connection.
-        unsafe { self.connection.release() };
+        match &self.link {
+            // SAFETY: The value owns a reference to the connection.
+            Link::Compositor { connection, .. } => unsafe { connection.release() },
+            Link::Pending(_) => PENDING_TRANSPORT_COUNT.set(PENDING_TRANSPORT_COUNT.get().saturating_sub(1)),
+        }
     }
 }
 
@@ -216,11 +401,22 @@ impl Transport for CompositorTransport {
     type VideoFrameHold = VideoFrameHold;
 
     fn create_context(&self, size: IntSize, alpha: bool, will_read_frequently: bool, color_space: ColorSpace) -> bool {
+        let connection = match &self.link {
+            Link::Compositor { connection, .. } => *connection,
+            Link::Pending(journal) => {
+                // NB: The Compositor refuses the same sizes, so a journal is only kept for a context it will create.
+                if !is_valid_canvas_2d_size(size) {
+                    return false;
+                }
+                journal.borrow_mut().parameters = Some((size, alpha, will_read_frequently, color_space));
+                return true;
+            }
+        };
         assert!(self.canvas_id.get().is_none(), "a transport creates one context");
-        let Some(canvas_id) = self.connection.reserve_context_id(size) else {
+        let Some(canvas_id) = connection.reserve_context_id(size) else {
             return false;
         };
-        let Some(poster) = self.connection.poster_while_compositor_is_reachable() else {
+        let Some(poster) = connection.poster_while_compositor_is_reachable() else {
             return false;
         };
         let message = CreateCanvas2dContext {
@@ -230,7 +426,7 @@ impl Transport for CompositorTransport {
             will_read_frequently,
             color_space: color_space.into(),
         };
-        if !self.connection.post_or_lose_compositor(&poster, message) {
+        if !connection.post_or_lose_compositor(&poster, message) {
             return false;
         }
         self.canvas_id.set(Some(canvas_id));
@@ -242,47 +438,86 @@ impl Transport for CompositorTransport {
     }
 
     fn destroy_context(&self) {
+        let Link::Compositor { connection, .. } = &self.link else {
+            return;
+        };
         let Some(canvas_id) = self.canvas_id.take() else {
             return;
         };
-        if let Some(poster) = self.connection.poster_while_compositor_is_reachable() {
-            self.connection
-                .post_or_lose_compositor(&poster, DestroyCanvas2dContext { canvas_id });
+        if let Some(poster) = connection.poster_while_compositor_is_reachable() {
+            connection.post_or_lose_compositor(&poster, DestroyCanvas2dContext { canvas_id });
         }
     }
 
     fn append_command(&self, record: &[u8]) {
-        let canvas_id = self.recording_canvas_id();
-        self.stream
-            .borrow_mut()
-            .append_command(self.connection_serial, canvas_id, record);
+        match &self.link {
+            Link::Compositor {
+                stream,
+                connection_serial,
+                ..
+            } => {
+                let canvas_id = self.recording_canvas_id();
+                stream
+                    .borrow_mut()
+                    .append_command(*connection_serial, canvas_id, record);
+            }
+            Link::Pending(journal) => journal.borrow_mut().append_command(record),
+        }
     }
 
     fn add_font(&self, font: &FontHandle) -> FontResourceId {
-        self.stream.borrow_mut().add_font(font)
+        match &self.link {
+            Link::Compositor { stream, .. } => stream.borrow_mut().add_font(font),
+            Link::Pending(journal) => {
+                journal.borrow_mut().add_font(font);
+                FontResourceId(font.id().0)
+            }
+        }
     }
 
     fn add_image_frame(&self, frame: &ImageFrameHandle) -> ImageFrameResourceId {
-        self.stream.borrow_mut().add_image_frame(frame)
+        match &self.link {
+            Link::Compositor { stream, .. } => stream.borrow_mut().add_image_frame(frame),
+            Link::Pending(journal) => {
+                journal.borrow_mut().add_image_frame(frame);
+                ImageFrameResourceId(frame.id())
+            }
+        }
     }
 
     fn retain_video_frame_hold(&self, hold: &VideoFrameHold) {
-        self.stream.borrow_mut().retain_video_frame_hold(hold);
+        match &self.link {
+            Link::Compositor { stream, .. } => stream.borrow_mut().retain_video_frame_hold(hold),
+            Link::Pending(journal) => journal.borrow_mut().retain_video_frame_hold(hold),
+        }
     }
 
     fn record_present(&self) {
-        let canvas_id = self.recording_canvas_id();
-        self.stream
-            .borrow_mut()
-            .record_present(self.connection_serial, canvas_id);
+        match &self.link {
+            Link::Compositor {
+                stream,
+                connection_serial,
+                ..
+            } => {
+                let canvas_id = self.recording_canvas_id();
+                stream.borrow_mut().record_present(*connection_serial, canvas_id);
+            }
+            Link::Pending(journal) => journal.borrow_mut().record_present(),
+        }
     }
 
     fn pending_command_count(&self) -> usize {
-        self.stream.borrow().pending_command_count()
+        match &self.link {
+            Link::Compositor { stream, .. } => stream.borrow().pending_command_count(),
+            // NB: A journal is never flushed; it is replayed once there is a Compositor.
+            Link::Pending(_) => 0,
+        }
     }
 
     fn flush(&self) {
-        flush(&self.stream, self.connection);
+        if let Link::Compositor { stream, connection, .. } = &self.link {
+            flush(stream, *connection);
+        }
     }
 
     fn read_back_pixels(
@@ -291,8 +526,10 @@ impl Transport for CompositorTransport {
         alpha_type: AlphaType,
         color_space: ColorSpace,
     ) -> Option<ImageFrameHandle> {
+        let Link::Compositor { connection, .. } = &self.link else {
+            return None;
+        };
         let canvas_id = self.canvas_id.get()?;
-        self.connection
-            .read_back_pixels(canvas_id, rect, alpha_type, color_space)
+        connection.read_back_pixels(canvas_id, rect, alpha_type, color_space)
     }
 }

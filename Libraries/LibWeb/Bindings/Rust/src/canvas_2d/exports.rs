@@ -140,6 +140,22 @@ pub extern "C" fn web_canvas_2d_context_has_backing_storage(context: &ContextCel
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn web_canvas_2d_context_has_pending_backing_storage(context: &ContextCell) -> bool {
+    with_context(context, ContextState::has_pending_backing_storage)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn web_canvas_2d_context_connect_pending_backing_storage(context: &ContextCell) -> bool {
+    with_context(context, ContextState::connect_pending_backing_storage)
+}
+
+/// The number of canvases of this thread that wait for a Compositor.
+#[unsafe(no_mangle)]
+pub extern "C" fn web_canvas_2d_pending_context_count() -> usize {
+    super::host::pending_transport_count()
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn web_canvas_2d_context_drop_cached_readback(context: &ContextCell) {
     with_context(context, ContextState::drop_cached_readback);
 }

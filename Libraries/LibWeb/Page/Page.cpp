@@ -30,10 +30,12 @@
 #include <LibWeb/Editing/WritingSuggestionController.h>
 #include <LibWeb/Fetch/Engine/NetworkActivity.h>
 #include <LibWeb/HTML/BrowsingContext.h>
+#include <LibWeb/HTML/CanvasRenderingContext2D.h>
 #include <LibWeb/HTML/CheckUnloadingCanceledState.h>
 #include <LibWeb/HTML/EventLoop/EventLoop.h>
 #include <LibWeb/HTML/EventNames.h>
 #include <LibWeb/HTML/Focus.h>
+#include <LibWeb/HTML/HTMLCanvasElement.h>
 #include <LibWeb/HTML/HTMLFormElement.h>
 #include <LibWeb/HTML/HTMLIFrameElement.h>
 #include <LibWeb/HTML/HTMLInputElement.h>
@@ -2432,6 +2434,15 @@ void Page::enqueue_offscreen_canvas_placeholder_commit(Badge<HTML::OffscreenCanv
 
 void Page::prepare_canvas_contexts_for_compositing()
 {
+    // Canvases that drew while the page had no Compositor get their contexts there as soon as it has one, which marks
+    // them as changed, so that they present what they drew in this update.
+    if (HTML::Canvas2DContextBase::any_context_waits_for_compositor() && has_compositor_host()) {
+        for_each_canvas_element([](auto& canvas_element) {
+            if (auto context = canvas_element.canvas_rendering_context_2d())
+                context->connect_pending_backing_storage();
+        });
+    }
+
     for_each_canvas_element([](auto& canvas_element) {
         canvas_element.prepare_for_compositing();
     });
