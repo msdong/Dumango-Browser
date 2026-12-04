@@ -5,6 +5,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.163 – 2026-12-04
+
 ### Settings: a section for downloads
 - The settings have a section "Downloads" of their own (purple folder symbol, under Grundlagen), modeled on Brave: the
   folder downloads go to, shown with its full path and "(Standard)" while it is the system's downloads folder, with
