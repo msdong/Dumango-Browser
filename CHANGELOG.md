@@ -5,6 +5,37 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Origin Private File System (OPFS)
+- Sites such as venice.ai reported "Dein Browser unterstützt OPFS nicht": `navigator.storage.getDirectory()` did not
+  exist. The browser now implements the origin private file system of the WHATWG File System Standard:
+  `FileSystemDirectoryHandle` (`getFileHandle`, `getDirectoryHandle`, `removeEntry`, `resolve`, `entries()`, `keys()`,
+  `values()` and `for await`), `FileSystemFileHandle` (`getFile`, `createWritable`, `createSyncAccessHandle` in dedicated
+  workers with the modes readwrite, read-only and readwrite-unsafe), `FileSystemHandle` (`kind`, `name`, `isSameEntry`,
+  `move`, `remove`), the writable file stream with `write`, `seek` and `truncate` that is a real `WritableStream`
+  (`pipeTo()`, `getWriter()`), and `FileSystemSyncAccessHandle` (`read`, `write`, `truncate`, `getSize`, `flush`,
+  `close`). Handles can be sent to workers with `postMessage` and stored in IndexedDB.
+- Security: the files are kept by the browser process, never by the renderer. Every request names only the asking
+  document or worker; the browser process derives the storage key itself, so a compromised renderer reaches no other
+  site's files. Storage is partitioned like the rest of web storage (an embedded site gets its own file system per
+  top-level site), opaque origins get a SecurityError, and only secure contexts see the API. Names are checked in both
+  processes ('/' and '\\' are refused on every platform alike), requests from the renderer are parsed with bounds
+  checks, and contents are stored under numbers, so no site-chosen name ever reaches the disk.
+- Writable streams write to a working copy; closing replaces the file in one step, aborting or a failed write drops
+  the copy. Locks follow the standard: an exclusive writable or a readwrite access handle blocks the others, and a
+  file or directory with an open lock cannot be moved or removed. What a process or worker holds is released when it
+  ends. A page that used such locks (itself or in a dedicated worker) is not kept in the back/forward cache, so a
+  reload or the next visit can take the lock again.
+- Quota: 10 GB per site together with its other web storage (512 MB in memory for private windows), shown by
+  `navigator.storage.estimate()`. The file systems appear in "Website-Daten verwalten", are removed with the site's
+  data and by "Browserdaten löschen", and private windows and the banking window keep them in memory only. Profile
+  data: a new directory `FileSystem` beside the other databases; nothing existing is changed.
+- Tests: new LibWeb tests for the window and for a dedicated worker; web-platform-tests of `fs/` on wpt.live pass
+  1466 of 1525 subtests (open: the tentative `mode` property of writable streams, lock races while a move is still
+  running, the missing `FileSystemWritableFileStream` global interface object). Checked on venice.ai with a separate
+  test profile: the API is present, files are written, read, listed and removed, and the warning does not appear.
+- Linux and Windows: the store uses the portable file and directory functions of LibCore and LibFileSystem; Windows is
+  not tested on a real machine yet.
+
 ## 2026.48.169 – 2026-12-04
 
 ### Start with many pinned tabs: no more brief hang

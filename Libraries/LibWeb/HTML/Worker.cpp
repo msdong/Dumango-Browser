@@ -12,6 +12,7 @@
 #include <LibWeb/HTML/Scripting/WindowEnvironmentSettingsObject.h>
 #include <LibWeb/HTML/SharedWorker.h>
 #include <LibWeb/HTML/StructuredSerialize.h>
+#include <LibWeb/HTML/Window.h>
 #include <LibWeb/HTML/Worker.h>
 #include <LibWeb/TrustedTypes/RequireTrustedTypesForDirective.h>
 #include <LibWeb/TrustedTypes/TrustedTypePolicy.h>
@@ -60,6 +61,11 @@ WebIDL::ExceptionOr<GC::Ref<Worker>> Worker::create(WindowOrWorkerGlobalScopeMix
 
     // 2. Let outsideSettings be this's relevant settings object.
     auto& outside_settings = HTML::relevant_settings_object(global_scope);
+
+    // NB: A worker may hold locks on files of the origin private file system, which keeps its document out of the
+    //     back/forward cache once this process used such locks.
+    if (auto* window = HTML::window_from_global_object(HTML::relevant_global_object(global_scope)))
+        window->did_start_dedicated_worker();
 
     // 3. Let workerURL be the result of encoding-parsing a URL given compliantScriptURL, relative to outsideSettings.
     auto worker_url = outside_settings.encoding_parse_url(compliant_script_url.utf16_view());

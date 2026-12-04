@@ -454,3 +454,35 @@ pub(crate) fn async_iterator_return<T: DefaultAsyncIteratorClasses>(vm: &Vm) -> 
     // 15. Return returnPromiseCapability.[[Promise]].
     Ok(Value::from_object(return_promise_capability.promise()))
 }
+
+/// The kind of a default asynchronous iterator object of an interface with a pair asynchronously iterable declaration,
+/// https://webidl.spec.whatwg.org/#default-asynchronous-iterator-object-kind
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AsyncIterationKind {
+    Key,
+    Value,
+    KeyAndValue,
+}
+
+/// Defines the "entries", "keys", "values" and %Symbol.asyncIterator% methods of an interface with a pair asynchronously
+/// iterable declaration on its interface prototype object,
+/// https://webidl.spec.whatwg.org/#define-the-asynchronous-iteration-methods
+pub(crate) fn define_pair_async_iterator_properties(
+    vm: &Vm,
+    realm: Gc<Realm>,
+    prototype: Gc<Object>,
+    entries: RawNativeFunctionPointer,
+    keys: RawNativeFunctionPointer,
+    values: RawNativeFunctionPointer,
+    length: i32,
+) {
+    define_operation(vm, realm, prototype, "entries", entries, length);
+    define_operation(vm, realm, prototype, "keys", keys, length);
+    define_operation(vm, realm, prototype, "values", values, length);
+    prototype.define_direct_property(
+        vm,
+        &PropertyKey::from(vm.well_known_symbols().async_iterator),
+        prototype.get_without_side_effects(vm, &PropertyKey::from_utf8("entries")),
+        PropertyAttributes::new(Attribute::CONFIGURABLE | Attribute::WRITABLE),
+    );
+}

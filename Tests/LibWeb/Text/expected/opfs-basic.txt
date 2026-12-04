@@ -1,0 +1,23 @@
+root: directory "" true
+writable: true [object FileSystemWritableFileStream]
+before close: ""
+file: a.txt 10 "hallo Welt" true
+after seek and truncate: "hallo Erde!"
+after abort: "hallo Erde!"
+second writable: NoModificationAllowedError
+missing file: NotFoundError
+file as directory: TypeMismatchError
+name with slash: TypeError
+name ..: TypeError
+non-empty directory: InvalidModificationError
+write params without data: SyntaxError
+entries: a.txt:file,unter:directory
+values: a.txt,unter
+resolve: ["Ordner","a.txt"]
+resolve outside: false null
+same entry: true
+moved: b.txt "hallo Erde!"
+moved into directory: ["Ordner","unter","b.txt"]
+piped: "aus dem Stream"
+removed file: NotFoundError
+left: 0

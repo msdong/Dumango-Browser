@@ -14,6 +14,8 @@ endpoint WebWorkerClient {
     // The caches of the worker's storage key, which the browser process keeps in the profile.
     connect_to_cache_storage() => (Optional<Web::StorageAPI::StorageAreaId> area_id, Vector<Utf16String> names, Vector<Utf16String> values)
     store_cache(Web::StorageAPI::StorageAreaId area_id, Utf16String name, Utf16String value) =|
+    // A request of the origin private file system of the worker's storage key, as FileSystemStore reads it.
+    file_system_request(ByteBuffer request) => (ByteBuffer response)
     remove_cache(Web::StorageAPI::StorageAreaId area_id, Utf16String name) =|
     did_add_blob_url_entry(Web::HTML::EnvironmentId environment_id, Utf16String url, Web::FileAPI::SerializedBlobURLEntry entry) => (URL::BlobURLEntry::Token token)
     did_remove_blob_url_entries(Web::HTML::EnvironmentId environment_id, Vector<Utf16String> urls) => ()

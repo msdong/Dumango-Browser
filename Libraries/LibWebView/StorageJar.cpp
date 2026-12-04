@@ -151,12 +151,27 @@ static bool serialized_origin_belongs_to_site(StringView serialized_origin, Stri
 
 // A storage key is the serialization of an origin, such as https://www.example.com, and for an origin another site
 // embeds also that site after a caret. Deleting a site's data deletes what other sites keep in its pages too.
-static bool storage_key_belongs_to_site(String const& storage_key, StringView site)
+bool storage_key_belongs_to_site(String const& storage_key, StringView site)
 {
     auto parts = Web::StorageAPI::parts_of_storage_key_string(storage_key);
     if (serialized_origin_belongs_to_site(parts.origin, site))
         return true;
     return parts.top_level_site.has_value() && serialized_origin_belongs_to_site(*parts.top_level_site, site);
+}
+
+Optional<String> site_of_storage_key(String const& storage_key)
+{
+    // NB: Storage that another site keeps in a site's pages counts for the site of the pages.
+    auto parts = Web::StorageAPI::parts_of_storage_key_string(storage_key);
+    auto url = URL::Parser::basic_parse(parts.top_level_site.value_or(parts.origin));
+    if (!url.has_value() || !url->host().has_value())
+        return {};
+
+    // NB: An address, or a name with no registrable domain such as localhost, is a site of its own.
+    auto site = url->host()->registrable_domain();
+    if (!site.has_value())
+        site = MUST(String::from_utf8(url->serialized_host()));
+    return site;
 }
 
 size_t StorageJar::remove_items_for_site(StringView site)
@@ -185,16 +200,9 @@ HashMap<String, StorageSiteUsage> StorageJar::usage_by_site()
 
     auto bottles = m_persisted_storage.has_value() ? m_persisted_storage->bottles() : m_transient_storage.bottles();
     for (auto const& bottle : bottles) {
-        // NB: Storage that another site keeps in a site's pages counts for the site of the pages.
-        auto parts = Web::StorageAPI::parts_of_storage_key_string(bottle.storage_key);
-        auto url = URL::Parser::basic_parse(parts.top_level_site.value_or(parts.origin));
-        if (!url.has_value() || !url->host().has_value())
-            continue;
-
-        // NB: An address, or a name with no registrable domain such as localhost, is a site of its own.
-        auto site = url->host()->registrable_domain();
+        auto site = site_of_storage_key(bottle.storage_key);
         if (!site.has_value())
-            site = MUST(String::from_utf8(url->serialized_host()));
+            continue;
 
         auto& site_usage = usage.ensure(site.release_value());
         ++site_usage.storage_areas;

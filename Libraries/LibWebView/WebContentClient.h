@@ -252,6 +252,7 @@ private:
     virtual Messages::WebContentClient::DidRequestCookieResponse did_request_cookie(Web::PageId page_id, Optional<Web::HTML::EnvironmentId>, URL::URL, HTTP::Cookie::Source) override;
     virtual void did_close_browsing_context(Web::PageId page_id) override;
     virtual Messages::WebContentClient::DidRequestStorageUsageResponse did_request_storage_usage(Web::PageId page_id, Web::HTML::EnvironmentId environment_id) override;
+    virtual Messages::WebContentClient::FileSystemRequestResponse file_system_request(Web::PageId page_id, Web::HTML::EnvironmentId environment_id, ByteBuffer request) override;
     virtual Messages::WebContentClient::ConnectToStorageAreaResponse connect_to_storage_area(Web::PageId page_id, Web::StorageAPI::StorageEndpointType, Web::HTML::EnvironmentId environment_id) override;
     virtual void disconnect_from_storage_area(Web::StorageAPI::StorageAreaId) override;
     virtual void set_storage_item(Web::StorageAPI::StorageAreaId, Utf16String key, Utf16String value, String url) override;
@@ -288,6 +289,8 @@ private:
 
     IsPrivate m_is_private { IsPrivate::No };
     RefPtr<BrowsingSession> m_session;
+    // What this process opened in the origin private file systems goes with it.
+    u64 m_file_system_owner { 0 };
     RequestServerSiteBindings m_request_server_site_bindings;
     bool m_requested_close { false };
     bool m_rejected_ipc { false };

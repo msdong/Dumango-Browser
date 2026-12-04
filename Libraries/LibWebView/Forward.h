@@ -82,6 +82,7 @@ class SettingsUI;
 class SpellChecker;
 class Translator;
 class StorageJar;
+class FileSystemStore;
 class TabDiscarder;
 class SystemProbeClient;
 class TraversableSessionHistory;

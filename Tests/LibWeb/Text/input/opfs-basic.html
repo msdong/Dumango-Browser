@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<script src="include.js"></script>
+<script>
+    // The origin private file system: handles, writable streams, locks, errors, iteration, resolve and move.
+    asyncTest(async done => {
+        const text = async handle => await (await handle.getFile()).text();
+        const root = await navigator.storage.getDirectory();
+        println(`root: ${root.kind} "${root.name}" ${root instanceof FileSystemDirectoryHandle}`);
+        for await (const name of root.keys())
+            await root.removeEntry(name, { recursive: true });
+
+        const dir = await root.getDirectoryHandle("Ordner", { create: true });
+        const file = await dir.getFileHandle("a.txt", { create: true });
+        let writable = await file.createWritable();
+        println(`writable: ${writable instanceof WritableStream} ${Object.prototype.toString.call(writable)}`);
+        await writable.write("Hallo ");
+        await writable.write(new Uint8Array([87, 101, 108, 116]));
+        await writable.write({ type: "write", position: 0, data: "h" });
+        println(`before close: "${await text(file)}"`);
+        await writable.close();
+        const contents = await file.getFile();
+        println(`file: ${contents.name} ${contents.size} "${await contents.text()}" ${contents.lastModified > 0}`);
+
+        writable = await file.createWritable({ keepExistingData: true });
+        await writable.seek(6);
+        await writable.write("Erde!");
+        await writable.truncate(11);
+        await writable.close();
+        println(`after seek and truncate: "${await text(file)}"`);
+
+        writable = await file.createWritable();
+        await writable.write("verworfen");
+        await writable.abort();
+        println(`after abort: "${await text(file)}"`);
+
+        const exclusive = await file.createWritable({ mode: "exclusive" });
+        try {
+            await file.createWritable();
+            println("second writable: FAIL");
+        } catch (error) {
+            println(`second writable: ${error.name}`);
+        }
+        await exclusive.abort();
+
+        for (const [label, steps] of [
+            ["missing file", () => dir.getFileHandle("fehlt")],
+            ["file as directory", () => dir.getDirectoryHandle("a.txt")],
+            ["name with slash", () => dir.getFileHandle("a/b", { create: true })],
+            ["name ..", () => dir.getDirectoryHandle("..", { create: true })],
+            ["non-empty directory", () => root.removeEntry("Ordner")],
+            ["write params without data", async () => {
+                const stream = await file.createWritable();
+                try {
+                    await stream.write({ type: "write" });
+                } finally {
+                    await stream.abort().catch(() => {});
+                }
+            }],
+        ]) {
+            try {
+                await steps();
+                println(`${label}: FAIL`);
+            } catch (error) {
+                println(`${label}: ${error.name}`);
+            }
+        }
+
+        await dir.getDirectoryHandle("unter", { create: true });
+        const entries = [];
+        for await (const [name, handle] of dir)
+            entries.push(`${name}:${handle.kind}`);
+        println(`entries: ${entries.sort().join(",")}`);
+        const values = [];
+        for await (const handle of dir.values())
+            values.push(handle.name);
+        println(`values: ${values.sort().join(",")}`);
+
+        println(`resolve: ${JSON.stringify(await root.resolve(file))}`);
+        println(`resolve outside: ${JSON.stringify(await file.isSameEntry(root))} ${JSON.stringify(await dir.resolve(root))}`);
+        println(`same entry: ${await file.isSameEntry(await dir.getFileHandle("a.txt"))}`);
+
+        await file.move("b.txt");
+        println(`moved: ${file.name} "${await text(await dir.getFileHandle("b.txt"))}"`);
+        const sub = await dir.getDirectoryHandle("unter");
+        await file.move(sub);
+        println(`moved into directory: ${JSON.stringify(await root.resolve(file))}`);
+
+        writable = await file.createWritable();
+        await new Blob(["aus dem Stream"]).stream().pipeTo(writable);
+        println(`piped: "${await text(file)}"`);
+
+        await file.remove();
+        try {
+            await file.getFile();
+            println("removed file: FAIL");
+        } catch (error) {
+            println(`removed file: ${error.name}`);
+        }
+
+        await root.removeEntry("Ordner", { recursive: true });
+        const left = [];
+        for await (const name of root.keys())
+            left.push(name);
+        println(`left: ${left.length}`);
+        done();
+    });
+</script>

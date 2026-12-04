@@ -65,6 +65,7 @@
 #include <LibWebView/CrashReport.h>
 #include <LibWebView/CrashReportOutbox.h>
 #include <LibWebView/CrashReportStore.h>
+#include <LibWebView/FileSystemStore.h>
 #include <LibWebView/FontService.h>
 #include <LibWebView/FontServiceHost.h>
 #include <LibWebView/HSTSStore.h>
@@ -2307,6 +2308,18 @@ ErrorOr<void> Application::launch_services()
         else
             m_default_session->storage_jar = StorageJar::create();
 
+        // NB: The origin private file systems live in a directory of their own, so that their contents stay beside
+        //     their database. The banking window keeps them in memory, as its web storage.
+        if (storage_outcome == Database::MigrationOutcome::Success && !is_banking_profile()) {
+            auto file_system_store = FileSystemStore::create(ByteString::formatted("{}/FileSystem", profile().paths().data));
+            if (file_system_store.is_error())
+                warnln("Origin private file systems are kept in memory this session: {}", file_system_store.error());
+            else
+                m_default_session->file_system_store = file_system_store.release_value();
+        }
+        if (!m_default_session->file_system_store)
+            m_default_session->file_system_store = TRY(FileSystemStore::create_transient());
+
         if (downloads_outcome == Database::MigrationOutcome::Success)
             m_download_store = TRY(DownloadStore::create(database));
         else
@@ -2321,6 +2334,7 @@ ErrorOr<void> Application::launch_services()
         m_default_session->cookie_jar = CookieJar::create();
         m_default_session->hsts_store = HSTSStore::create();
         m_default_session->storage_jar = StorageJar::create();
+        m_default_session->file_system_store = TRY(FileSystemStore::create_transient());
         m_download_store = DownloadStore::create_disabled();
     }
 
@@ -3272,6 +3286,8 @@ NonnullRefPtr<Core::Promise<Application::BrowsingDataSizes>> Application::estima
         ->when_resolved([this, promise, since](Requests::CacheSizes cache_sizes) {
             auto cookie_sizes = m_default_session->cookie_jar->estimate_storage_size_accessed_since(since);
             auto storage_sizes = m_default_session->storage_jar->estimate_storage_size_accessed_since(since);
+            storage_sizes.since_requested_time += m_default_session->file_system_store->size_accessed_since(since);
+            storage_sizes.total += m_default_session->file_system_store->size_accessed_since(UnixDateTime::earliest());
 
             BrowsingDataSizes sizes;
 
@@ -3320,11 +3336,13 @@ NonnullRefPtr<Core::Promise<Empty>> Application::clear_browsing_data(ClearBrowsi
     if (options.delete_site_data == ClearBrowsingDataOptions::Delete::Yes) {
         m_default_session->cookie_jar->expire_cookies_accessed_since(options.since);
         m_default_session->storage_jar->remove_items_accessed_since(options.since);
+        m_default_session->file_system_store->remove_accessed_since(options.since);
         m_default_session->hsts_store->remove_policies_observed_since(options.since);
 
         if (auto private_session = m_private_session.strong_ref()) {
             private_session->cookie_jar->expire_cookies_accessed_since(options.since);
             private_session->storage_jar->remove_items_accessed_since(options.since);
+            private_session->file_system_store->remove_accessed_since(options.since);
             private_session->hsts_store->remove_policies_observed_since(options.since);
         }
 
@@ -3371,6 +3389,12 @@ Vector<Application::SiteDataUsage> Application::site_data_usage() const
         usage.storage_size = storage_usage.size;
     }
 
+    for (auto const& [site, file_system_size] : m_default_session->file_system_store->usage_by_site()) {
+        auto& usage = usage_by_site.ensure(site, [&] { SiteDataUsage entry; entry.site = site; return entry; });
+        ++usage.storage_areas;
+        usage.storage_size += file_system_size;
+    }
+
     Vector<SiteDataUsage> usage;
     usage.ensure_capacity(usage_by_site.size());
     for (auto& it : usage_by_site)
@@ -3390,6 +3414,8 @@ Application::SiteDataDeletion Application::delete_site_data(BrowsingSession& ses
 
     deletion.deleted_cookies = session.cookie_jar->delete_cookies_for_site(site);
     deletion.cleared_storage_areas = session.storage_jar->remove_items_for_site(site);
+    if (session.file_system_store)
+        deletion.cleared_storage_areas += session.file_system_store->remove_for_site(site);
 
     ViewImplementation::for_each_view([&](ViewImplementation& view) {
         if (&view.session() == &session)

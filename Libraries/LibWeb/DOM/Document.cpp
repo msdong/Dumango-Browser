@@ -102,6 +102,7 @@
 #include <LibWeb/DOM/CustomEvent.h>
 #include <LibWeb/DOM/DOMImplementation.h>
 #include <LibWeb/DOM/Document.h>
+#include <LibWeb/StorageAPI/FileSystemClient.h>
 #include <LibWeb/Fetch/Infrastructure/FetchParams.h>
 #include <LibWeb/IndexedDB/IDBFactory.h>
 #include <LibWeb/ServiceWorker/CacheStorageClient.h>
@@ -6819,6 +6820,12 @@ bool Document::is_eligible_for_back_forward_cache() const
         return false;
     auto const* window = m_window.ptr();
     if (!window || window->has_event_listener(HTML::EventNames::unload))
+        return false;
+
+    // A page whose scripts held locks on files of the origin private file system, itself or in a dedicated worker,
+    // is not kept: the locks would stay taken while it waits in the cache, and the page's next visit could not take
+    // them again.
+    if (window->has_used_file_system_locks() || (window->has_started_dedicated_worker() && StorageAPI::process_has_used_file_system_locks()))
         return false;
 
     return true;

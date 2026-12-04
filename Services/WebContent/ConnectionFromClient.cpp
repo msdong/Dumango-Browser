@@ -1674,6 +1674,17 @@ Optional<Web::ServiceWorker::StoredCaches> ConnectionFromClient::load_indexed_da
     return Web::ServiceWorker::StoredCaches { *connection.id, move(connection.keys), move(connection.values) };
 }
 
+Optional<ByteBuffer> ConnectionFromClient::file_system_request(Web::HTML::EnvironmentSettingsObject& settings, ByteBuffer const& request)
+{
+    auto& window = Web::HTML::relevant_window(settings.global_object());
+    auto response = send_sync_but_allow_failure<Messages::WebContentClient::FileSystemRequest>(window.page().client().id(), settings.id, request);
+    if (!response) {
+        dbgln("WebContent client disconnected during FileSystemRequest. Exiting peacefully.");
+        Core::Process::terminate_immediately(0);
+    }
+    return response->take_response();
+}
+
 void ConnectionFromClient::store_cache(Web::StorageAPI::StorageAreaId area_id, Utf16String const& name, Utf16String const& value)
 {
     async_set_storage_item(area_id, name, value, {});

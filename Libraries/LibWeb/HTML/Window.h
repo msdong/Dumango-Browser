@@ -318,6 +318,13 @@ public:
 
     // https://w3c.github.io/largest-contentful-paint/#has-dispatched-scroll-event
     bool has_dispatched_scroll_event() const { return m_has_dispatched_scroll_event; }
+
+    // The origin private file system: whether a script of the window held a lock on a file, or started a dedicated
+    // worker that might. Such a document is not kept in the back/forward cache, as its locks would outlive it.
+    bool has_used_file_system_locks() const { return m_has_used_file_system_locks; }
+    void did_use_file_system_locks() { m_has_used_file_system_locks = true; }
+    bool has_started_dedicated_worker() const { return m_has_started_dedicated_worker; }
+    void did_start_dedicated_worker() { m_has_started_dedicated_worker = true; }
     void set_has_dispatched_scroll_event() { m_has_dispatched_scroll_event = true; }
 
 private:
@@ -410,6 +417,8 @@ private:
     // https://w3c.github.io/largest-contentful-paint/#has-dispatched-scroll-event
     // Each Window has has dispatched scroll event, a boolean which is initially set to false.
     bool m_has_dispatched_scroll_event { false };
+    bool m_has_used_file_system_locks { false };
+    bool m_has_started_dedicated_worker { false };
 };
 
 void run_animation_frame_callbacks(DOM::Document&, double now);

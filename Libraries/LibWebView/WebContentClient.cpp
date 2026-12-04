@@ -46,6 +46,7 @@
 #include <LibWebView/RecordingNotificationBackend.h>
 #include <LibWebView/RequestServerManager.h>
 #include <LibWebView/ViewImplementation.h>
+#include <LibWebView/FileSystemStore.h>
 #include <LibWebView/WebContentClient.h>
 #include <LibWebView/WebContentTestClient.h>
 #include <LibWebView/WebDriverBiDi.h>
@@ -236,6 +237,8 @@ WebContentClient::~WebContentClient()
     remove_blob_url_entries();
     StorageAreaRegistry::the().remove_listener(*this);
     WorkerAgentManager::the().remove_web_content_owner(*this);
+    if (m_file_system_owner && m_session && m_session->file_system_store)
+        m_session->file_system_store->owner_did_disconnect(m_file_system_owner);
     GamepadManager::the().client_disconnected(*this);
     clients().remove(this);
 }
@@ -971,6 +974,15 @@ Messages::WebContentClient::DidRequestStorageUsageResponse WebContentClient::did
         return page->did_request_storage_usage(move(environment_id));
 
     return 0u;
+}
+
+Messages::WebContentClient::FileSystemRequestResponse WebContentClient::file_system_request(Web::PageId page_id, Web::HTML::EnvironmentId environment_id, ByteBuffer request)
+{
+    if (!m_file_system_owner)
+        m_file_system_owner = FileSystemStore::allocate_owner_id();
+    if (auto* page = this->page(page_id))
+        return page->file_system_request(m_file_system_owner, environment_id, request);
+    return MUST(ByteBuffer::copy(to_array<u8>({ to_underlying(FileSystemStore::Status::Unavailable) })));
 }
 
 Messages::WebContentClient::ConnectToStorageAreaResponse WebContentClient::connect_to_storage_area(Web::PageId page_id, Web::StorageAPI::StorageEndpointType storage_endpoint, Web::HTML::EnvironmentId environment_id)

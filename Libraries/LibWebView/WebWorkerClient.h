@@ -70,6 +70,8 @@ public:
     virtual void did_report_outside_settings_content_security_policy_violation(u64 policy_index, String effective_directive, URL::URL resource) override;
     virtual Messages::WebWorkerClient::DidRequestCookieResponse did_request_cookie(URL::URL, HTTP::Cookie::Source) override;
     virtual Messages::WebWorkerClient::ConnectToCacheStorageResponse connect_to_cache_storage() override;
+    virtual Messages::WebWorkerClient::FileSystemRequestResponse file_system_request(ByteBuffer request) override;
+    void release_file_system_handles();
     virtual void store_cache(Web::StorageAPI::StorageAreaId, Utf16String, Utf16String) override;
     virtual void remove_cache(Web::StorageAPI::StorageAreaId, Utf16String) override;
 
@@ -98,6 +100,8 @@ private:
 
     IsPrivate m_is_private { IsPrivate::No };
     WeakPtr<BrowsingSession> m_session;
+    // What this worker opened in the origin private file system goes with it.
+    u64 m_file_system_owner { 0 };
     RequestServerSiteBindings m_request_server_site_bindings;
 
     u64 m_host_child_id { 0 };

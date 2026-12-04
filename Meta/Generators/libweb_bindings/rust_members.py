@@ -304,9 +304,16 @@ class RustAsyncIterator:
     parameters: List[OperationParameter]
     # Whether the asynchronous iterator prototype object has a "return" method: [DefinesAsyncIteratorReturn].
     defines_return: bool
+    # Whether the declaration is a pair asynchronously iterable declaration, whose "entries", "keys" and "values"
+    # methods each pass their kind to the asynchronous iterator initialization steps.
+    is_pair: bool = False
 
     function = "values_function"
     method = "asynchronous_iterator_initialization_steps"
+
+    @property
+    def function_names(self) -> List[str]:
+        return ["entries", "keys", "values"] if self.is_pair else ["values"]
 
     @property
     def length(self) -> int:
@@ -381,7 +388,7 @@ class RustMembers:
         if self.maplike is not None:
             names.extend(self.maplike.function_names + self.maplike.writable_operations)
         if self.async_iterator is not None:
-            names.append("values")
+            names.extend(self.async_iterator.function_names)
         names.extend(constant.name for constant in self.constants)
         return names
 
@@ -428,14 +435,14 @@ def rust_members(interface: Interface) -> RustMembers:
         event_type = attribute.name.removeprefix("on")
         return RustAttribute(attribute, rust_identifier(attribute.name), setter_method, event_type)
 
-    if interface.async_iterable is not None and interface.async_iterable.key_type is not None:
-        fail("it has a pair asynchronously iterable declaration")
     has_value_iterator = interface.iterable is not None and interface.iterable.key_type is None
 
     members = RustMembers()
     if interface.async_iterable is not None:
         members.async_iterator = RustAsyncIterator(
-            interface.async_iterable.parameters, "DefinesAsyncIteratorReturn" in interface.extended_attributes
+            interface.async_iterable.parameters,
+            "DefinesAsyncIteratorReturn" in interface.extended_attributes,
+            interface.async_iterable.key_type is not None,
         )
     if interface.iterable is not None and interface.iterable.key_type is not None:
         members.pair_iterator = RustPairIterator(interface.iterable.key_type, interface.iterable.value_type)

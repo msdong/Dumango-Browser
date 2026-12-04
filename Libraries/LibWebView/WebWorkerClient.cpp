@@ -10,6 +10,7 @@
 #include <LibWebView/BrowsingSession.h>
 #include <LibWebView/CanonicalEnvironmentSettingsObject.h>
 #include <LibWebView/CookieJar.h>
+#include <LibWebView/FileSystemStore.h>
 #include <LibWebView/HSTSStore.h>
 #include <LibWebView/HelperProcess.h>
 #include <LibWebView/ImageDecoderManager.h>
@@ -35,6 +36,7 @@ WebWorkerClient::WebWorkerClient(NonnullOwnPtr<IPC::Transport> transport, Browsi
 
 WebWorkerClient::~WebWorkerClient()
 {
+    release_file_system_handles();
     StorageAreaRegistry::the().remove_listener(*this);
     remove_blob_url_entries();
 }
@@ -58,6 +60,7 @@ void WebWorkerClient::did_misbehave(StringView message_name, StringView reason)
 
 void WebWorkerClient::die()
 {
+    release_file_system_handles();
     remove_blob_url_entries();
     WorkerAgentManager::the().worker_did_die(m_agent_id);
 
@@ -70,6 +73,7 @@ void WebWorkerClient::die()
 
 void WebWorkerClient::did_close_worker()
 {
+    release_file_system_handles();
     forget_inside_settings_of_closing_worker();
     WorkerAgentManager::the().worker_did_close(m_agent_id);
 }
@@ -154,6 +158,30 @@ Messages::WebWorkerClient::ConnectToCacheStorageResponse WebWorkerClient::connec
         values.append(move(item.value));
     }
     return { connection->id, move(names), move(values) };
+}
+
+// NB: The storage key is the one of the worker's own environment, as the browser process knows it.
+Messages::WebWorkerClient::FileSystemRequestResponse WebWorkerClient::file_system_request(ByteBuffer request)
+{
+    auto session = this->session();
+    Optional<Web::StorageAPI::StorageKey> storage_key;
+    if (m_inside_settings)
+        storage_key = obtain_a_storage_key(*m_inside_settings);
+    if (!session || !session->file_system_store || !storage_key.has_value())
+        return MUST(ByteBuffer::copy(to_array<u8>({ to_underlying(FileSystemStore::Status::Unavailable) })));
+    if (!m_file_system_owner)
+        m_file_system_owner = FileSystemStore::allocate_owner_id();
+    auto key = storage_key->to_string();
+    return session->file_system_store->handle_request(m_file_system_owner, key, request, session->storage_jar ? session->storage_jar->usage(key) : 0);
+}
+
+void WebWorkerClient::release_file_system_handles()
+{
+    if (!m_file_system_owner)
+        return;
+    if (auto session = m_session.strong_ref(); session && session->file_system_store)
+        session->file_system_store->owner_did_disconnect(m_file_system_owner);
+    m_file_system_owner = 0;
 }
 
 void WebWorkerClient::store_cache(Web::StorageAPI::StorageAreaId area_id, Utf16String name, Utf16String value)

@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <AK/ByteBuffer.h>
 #include <AK/Optional.h>
 #include <AK/Utf16String.h>
 #include <AK/Vector.h>
@@ -36,6 +37,9 @@ public:
     // The IndexedDB databases of the environment's storage key, one entry per database. Only a window's thread keeps
     // them; a worker's keeps its databases in memory.
     virtual Optional<StoredCaches> load_indexed_databases(HTML::EnvironmentSettingsObject&) { return {}; }
+    // Asks the browser process for something of the origin private file system of the environment's storage key. The
+    // request and the response are as Libraries/LibWebView/FileSystemStore reads and writes them.
+    virtual Optional<ByteBuffer> file_system_request(HTML::EnvironmentSettingsObject&, ByteBuffer const&) { return {}; }
     virtual void store_cache(StorageAPI::StorageAreaId, Utf16String const& name, Utf16String const& value) = 0;
     virtual void remove_cache(StorageAPI::StorageAreaId, Utf16String const& name) = 0;
 };

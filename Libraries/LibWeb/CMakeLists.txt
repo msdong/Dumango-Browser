@@ -755,6 +755,7 @@ set(SOURCES
     Speech/SpeechSynthesis.cpp
     SRI/IntegrityPolicy.cpp
     SRI/SRI.cpp
+    StorageAPI/FileSystemClient.cpp
     StorageAPI/NavigatorStorage.cpp
     StorageAPI/StorageAreaMirrorClient.cpp
     StorageAPI/StorageKey.cpp

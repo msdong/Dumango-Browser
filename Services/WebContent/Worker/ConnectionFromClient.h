@@ -41,6 +41,7 @@ public:
 
     // Web::ServiceWorker::CacheStorageClient: the caches of the worker, which the browser process keeps in the profile.
     virtual Optional<Web::ServiceWorker::StoredCaches> load_caches(Web::HTML::EnvironmentSettingsObject&) override;
+    virtual Optional<ByteBuffer> file_system_request(Web::HTML::EnvironmentSettingsObject&, ByteBuffer const&) override;
     virtual void store_cache(Web::StorageAPI::StorageAreaId, Utf16String const& name, Utf16String const& value) override;
     virtual void remove_cache(Web::StorageAPI::StorageAreaId, Utf16String const& name) override;
     virtual void did_lose_peer_during_sync_request() override;

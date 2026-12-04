@@ -8,6 +8,9 @@
 //! or a specification that sets a stream up, defines one, holding what its steps refer to. The steps of a variant are
 //! next to the abstract operation that defines them.
 
+use crate::file_system::file_system_writable_file_stream::{
+    FileSystemWriterStateRef, file_system_abort_algorithm, file_system_close_algorithm, file_system_write_algorithm,
+};
 use libjs_rust::api::{EmbedderCell, Gc, IteratorRecord, ThrowCompletionOr, Trace, Value};
 
 use crate::bindings::callback::{CallbackFunction, PromiseCallbackFunction};
@@ -259,6 +262,8 @@ pub(crate) enum WriteAlgorithm {
     CrossRealm(Gc<EmbedderCell<CrossRealmWritableState>>),
     /// The writeAlgorithm of setting up a WritableStream, given by C++.
     CppWrapper(CppPromiseAlgorithmWithArgument),
+    /// The writeAlgorithm of a FileSystemWritableFileStream.
+    FileSystem(FileSystemWriterStateRef),
 }
 
 impl WriteAlgorithm {
@@ -277,6 +282,7 @@ impl WriteAlgorithm {
             Self::TransformStream(stream) => transform_stream_default_sink_write_algorithm(cx, *stream, chunk),
             Self::CrossRealm(state) => CrossRealmWritableState::write_algorithm(*state, cx, chunk),
             Self::CppWrapper(write_algorithm) => write_algorithm.call(chunk),
+            Self::FileSystem(state) => file_system_write_algorithm(cx, *state, chunk),
         }
     }
 }
@@ -297,6 +303,8 @@ pub(crate) enum CloseAlgorithm {
     TransformStream(Ref<TransformStream>),
     /// The closeAlgorithm of SetUpCrossRealmTransformWritable.
     CrossRealm(Ref<MessagePort>),
+    /// The closeAlgorithm of a FileSystemWritableFileStream.
+    FileSystem(FileSystemWriterStateRef),
 }
 
 impl CloseAlgorithm {
@@ -307,6 +315,7 @@ impl CloseAlgorithm {
             Self::Callback { close, underlying_sink } => close.invoke(Some(*underlying_sink), &[]),
             Self::TransformStream(stream) => transform_stream_default_sink_close_algorithm(cx, *stream),
             Self::CrossRealm(port) => cross_realm_transform_close_algorithm(cx, *port),
+            Self::FileSystem(state) => file_system_close_algorithm(cx, *state),
         }
     }
 }
@@ -327,6 +336,8 @@ pub(crate) enum AbortAlgorithm {
     TransformStream(Ref<TransformStream>),
     /// The abortAlgorithm of SetUpCrossRealmTransformWritable.
     CrossRealm(Ref<MessagePort>),
+    /// The abortAlgorithm of a FileSystemWritableFileStream.
+    FileSystem(FileSystemWriterStateRef),
 }
 
 impl AbortAlgorithm {
@@ -337,6 +348,7 @@ impl AbortAlgorithm {
             Self::Callback { abort, underlying_sink } => abort.invoke(Some(*underlying_sink), &[reason]),
             Self::TransformStream(stream) => transform_stream_default_sink_abort_algorithm(cx, *stream, reason),
             Self::CrossRealm(port) => cross_realm_transform_abort_algorithm(cx, *port, reason),
+            Self::FileSystem(state) => file_system_abort_algorithm(cx, *state),
         }
     }
 }

@@ -342,6 +342,14 @@ void ConnectionFromClient::store_cache(Web::StorageAPI::StorageAreaId area_id, U
     async_store_cache(area_id, name, value);
 }
 
+Optional<ByteBuffer> ConnectionFromClient::file_system_request(Web::HTML::EnvironmentSettingsObject&, ByteBuffer const& request)
+{
+    auto response = send_sync_but_allow_failure<Messages::WebWorkerClient::FileSystemRequest>(request);
+    if (!response)
+        return {};
+    return response->take_response();
+}
+
 void ConnectionFromClient::remove_cache(Web::StorageAPI::StorageAreaId area_id, Utf16String const& name)
 {
     async_remove_cache(area_id, name);

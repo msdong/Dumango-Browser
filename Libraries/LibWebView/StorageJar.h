@@ -67,6 +67,11 @@ struct StorageItem {
     Utf16String value;
 };
 
+// Whether the storage key is one of the site's, as an origin of the site or one that another site embeds in its pages.
+WEBVIEW_API bool storage_key_belongs_to_site(String const& storage_key, StringView site);
+// The site that the storage of the key counts for: the site of the pages it is kept in.
+WEBVIEW_API Optional<String> site_of_storage_key(String const& storage_key);
+
 class WEBVIEW_API StorageJar {
     AK_MAKE_NONCOPYABLE(StorageJar);
     AK_MAKE_NONMOVABLE(StorageJar);

@@ -1,0 +1,29 @@
+// https://fs.spec.whatwg.org/#api-filesystemfilehandle
+enum FileSystemWritableFileStreamMode {
+    "exclusive",
+    "siloed",
+};
+
+dictionary FileSystemCreateWritableOptions {
+    boolean keepExistingData = false;
+    FileSystemWritableFileStreamMode mode = "siloed";
+};
+
+enum FileSystemSyncAccessHandleMode {
+    "readwrite",
+    "read-only",
+    "readwrite-unsafe",
+};
+
+dictionary FileSystemCreateSyncAccessHandleOptions {
+    FileSystemSyncAccessHandleMode mode = "readwrite";
+};
+
+[Exposed=(Window,Worker), SecureContext, Serializable, ImplementedIn=Rust]
+interface FileSystemFileHandle : FileSystemHandle {
+    Promise<File> getFile();
+    // AD-HOC: The stream is a WritableStream whose prototype is FileSystemWritableFileStream's, so it resolves as any.
+    Promise<any> createWritable(optional FileSystemCreateWritableOptions options = {});
+    // AD-HOC: [Exposed=DedicatedWorker] is checked when the method runs.
+    Promise<FileSystemSyncAccessHandle> createSyncAccessHandle(optional FileSystemCreateSyncAccessHandleOptions options = {});
+};

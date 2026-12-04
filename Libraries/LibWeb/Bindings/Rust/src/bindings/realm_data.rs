@@ -58,6 +58,8 @@ pub(crate) struct RealmData {
     pub(crate) event_timing_state: Cell<Option<WindowEventTimingStateRef>>,
     /// https://w3c.github.io/gamepad/#internal-slots
     pub(crate) navigator_gamepad: Cell<Option<NavigatorGamepadRef>>,
+    /// FileSystemWritableFileStream.prototype, https://fs.spec.whatwg.org/#filesystemwritablefilestream
+    pub(crate) file_system_writable_file_stream_prototype: Cell<Option<Gc<Object>>>,
 }
 
 static REALM_DATA_CLASS: EmbedderClass<RealmData> = EmbedderClass::new("RealmData");

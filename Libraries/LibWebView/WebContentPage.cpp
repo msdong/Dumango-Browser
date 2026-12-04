@@ -58,6 +58,7 @@
 #include <LibWebView/WebContentClient.h>
 #include <LibWebView/PasskeyStore.h>
 #include <LibWebView/SecurityKey.h>
+#include <LibWebView/FileSystemStore.h>
 #include <LibWebView/WebContentPage.h>
 #include <LibWebView/WebContentTestClient.h>
 #include <LibWebView/WebDriverBiDi.h>
@@ -5091,7 +5092,23 @@ Messages::WebContentClient::DidRequestStorageUsageResponse WebContentPage::did_r
     auto canonical_key = canonical_storage_key(environment_id);
     if (!canonical_key.has_value())
         return 0;
-    return client().session().storage_jar->usage(*canonical_key);
+    auto& session = client().session();
+    auto usage = session.storage_jar->usage(*canonical_key);
+    if (session.file_system_store)
+        usage += session.file_system_store->usage(*canonical_key);
+    return usage;
+}
+
+// NB: The storage key is the one the browser process obtains for an environment the page hosts, never one the
+//     renderer names, so a renderer only ever reaches the file system of its own documents.
+ByteBuffer WebContentPage::file_system_request(u64 owner, Web::HTML::EnvironmentId const& environment_id, ByteBuffer const& request)
+{
+    auto& session = client().session();
+    auto environment = hosted_environment(environment_id);
+    auto canonical_key = canonical_storage_key(environment_id);
+    if (!environment.has_value() || !canonical_key.has_value() || !session.file_system_store)
+        return MUST(ByteBuffer::copy(to_array<u8>({ to_underlying(FileSystemStore::Status::Unavailable) })));
+    return session.file_system_store->handle_request(owner, *canonical_key, request, session.storage_jar->usage(*canonical_key));
 }
 
 void WebContentPage::did_post_broadcast_channel_message(Web::HTML::PostedBroadcastChannelMessage message)

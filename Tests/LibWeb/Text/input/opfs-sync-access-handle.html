@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<script src="include.js"></script>
+<script>
+    // A dedicated worker reads and writes a file of the origin private file system through a sync access handle.
+    asyncTest(async done => {
+        const source = `
+            onmessage = async () => {
+                const out = [];
+                const root = await navigator.storage.getDirectory();
+                const fileHandle = await root.getFileHandle("sync.bin", { create: true });
+                const handle = await fileHandle.createSyncAccessHandle();
+                out.push(handle.write(new TextEncoder().encode("abcdef")));
+                out.push(handle.getSize());
+                const buffer = new Uint8Array(3);
+                out.push(handle.read(buffer, { at: 2 }));
+                out.push(new TextDecoder().decode(buffer));
+                out.push(handle.write(new TextEncoder().encode("XY"), { at: 8 }));
+                out.push(handle.getSize());
+                handle.truncate(4);
+                out.push(handle.getSize());
+                handle.flush();
+                try {
+                    await fileHandle.createSyncAccessHandle();
+                    out.push("FAIL");
+                } catch (error) {
+                    out.push(error.name);
+                }
+                try {
+                    await fileHandle.createWritable();
+                    out.push("FAIL");
+                } catch (error) {
+                    out.push(error.name);
+                }
+                handle.close();
+                try {
+                    handle.getSize();
+                    out.push("FAIL");
+                } catch (error) {
+                    out.push(error.name);
+                }
+                out.push(await (await fileHandle.getFile()).text());
+                const readOnly = await fileHandle.createSyncAccessHandle({ mode: "read-only" });
+                const second = await fileHandle.createSyncAccessHandle({ mode: "read-only" });
+                try {
+                    readOnly.write(new Uint8Array(1));
+                    out.push("FAIL");
+                } catch (error) {
+                    out.push(error.name);
+                }
+                readOnly.close();
+                second.close();
+                await root.removeEntry("sync.bin");
+                postMessage(out.join(" "));
+            };
+        `;
+        const worker = new Worker(URL.createObjectURL(new Blob([source], { type: "text/javascript" })));
+        worker.onmessage = event => {
+            println(event.data);
+            done();
+        };
+        worker.onerror = event => {
+            println(`error: ${event.message}`);
+            done();
+        };
+        worker.postMessage("start");
+    });
+</script>

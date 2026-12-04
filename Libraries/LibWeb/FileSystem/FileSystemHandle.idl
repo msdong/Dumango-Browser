@@ -1,0 +1,19 @@
+// https://fs.spec.whatwg.org/#api-filesystemhandle
+enum FileSystemHandleKind {
+    "file",
+    "directory",
+};
+
+[Exposed=(Window,Worker), SecureContext, Serializable, ImplementedIn=Rust]
+interface FileSystemHandle {
+    readonly attribute FileSystemHandleKind kind;
+    readonly attribute USVString name;
+
+    Promise<boolean> isSameEntry(FileSystemHandle other);
+
+    // https://github.com/whatwg/fs/pull/9, https://github.com/whatwg/fs/pull/10
+    // AD-HOC: As other browsers ship them: move(newEntryName), move(destinationDirectory) and
+    //         move(destinationDirectory, newEntryName) are one operation here.
+    Promise<undefined> move((FileSystemDirectoryHandle or USVString) destinationOrName, optional USVString newEntryName);
+    Promise<undefined> remove(optional FileSystemRemoveOptions options = {});
+};

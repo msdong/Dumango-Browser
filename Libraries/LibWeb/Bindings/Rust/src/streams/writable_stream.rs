@@ -22,6 +22,7 @@ use crate::bindings::promise::{
 };
 use crate::bindings::structured_data::{TransferDataReader, TransferDataWriter, Transferable};
 use crate::bindings::{CallContext, Exception, MustNotThrow, WebIdlResult};
+use crate::file_system::file_system_writable_file_stream::FileSystemWriterStateRef;
 use crate::streams::abstract_operations::is_non_negative_number;
 use crate::streams::algorithms::{AbortAlgorithm, CloseAlgorithm, SizeAlgorithm, StartAlgorithm, WriteAlgorithm};
 use crate::streams::cross_realm_transform::{
@@ -91,6 +92,8 @@ pub(crate) struct WritableStream {
     writer: Cell<Option<Ref<WritableStreamDefaultWriter>>>,
     // https://streams.spec.whatwg.org/#writablestream-writerequests
     write_requests: GcRefCell<VecDeque<WebIdlPromise>>,
+    // What a FileSystemWritableFileStream writes to, for a stream that is one.
+    file_system_writer: Cell<Option<FileSystemWriterStateRef>>,
 }
 
 impl Wrappable for WritableStream {}
@@ -111,7 +114,33 @@ impl WritableStream {
             stored_error: Cell::new(Value::UNDEFINED),
             writer: Cell::new(None),
             write_requests: GcRefCell::new(VecDeque::new()),
+            file_system_writer: Cell::new(None),
         }
+    }
+
+    /// What the stream writes to, if it is a FileSystemWritableFileStream.
+    pub(crate) fn file_system_writer(&self) -> Option<FileSystemWriterStateRef> {
+        self.file_system_writer.get()
+    }
+
+    /// Sets the stream up as a FileSystemWritableFileStream that writes to the writer of the browser process,
+    /// https://fs.spec.whatwg.org/#create-a-new-filesystemwritablefilestream
+    pub(crate) fn set_up_for_file_system(this: Ref<Self>, cx: &CallContext, writer: FileSystemWriterStateRef) {
+        this.file_system_writer.set(Some(writer));
+        initialize_writable_stream(cx.vm(), this);
+        let controller = allocate(cx.vm(), WritableStreamDefaultController::new);
+        set_up_writable_stream_default_controller(
+            cx,
+            this,
+            controller,
+            StartAlgorithm::ReturnsUndefined,
+            WriteAlgorithm::FileSystem(writer),
+            CloseAlgorithm::FileSystem(writer),
+            AbortAlgorithm::FileSystem(writer),
+            1.0,
+            SizeAlgorithm::ReturnsOne,
+        )
+        .must();
     }
 
     pub(crate) fn realm(&self) -> Gc<Realm> {

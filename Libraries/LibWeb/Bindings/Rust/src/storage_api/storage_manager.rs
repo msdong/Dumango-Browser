@@ -22,6 +22,8 @@ use crate::bindings::promise::{
     reject_promise_with_exception, resolve_promise,
 };
 use crate::bindings::{CallContext, Exception, WebIdlResult};
+use crate::file_system::client::{Operation, Request, Status};
+use crate::file_system::file_system_handle::{Outcome, new_directory_handle, settled_promise};
 use crate::storage_api::storage_shelf::obtain_a_local_storage_shelf;
 
 /// The dictionary StorageEstimate of StorageAPI/StorageManager.idl.
@@ -113,6 +115,33 @@ impl StorageManager {
 
         // 6. Return promise.
         Ok(promise)
+    }
+
+    // https://fs.spec.whatwg.org/#dom-storagemanager-getdirectory
+    pub(crate) fn get_directory(&self, cx: &mut CallContext) -> WebIdlResult<WebIdlPromise> {
+        // 1. Let environment be the current settings object.
+        // 2. Let map be the result of running obtain a local storage bottle map with environment and "fileSystem". If
+        //    this returns failure, return a promise rejected with a "SecurityError" DOMException.
+        // 3. If map["root"] does not exist, set map["root"] to a new directory entry whose name is the empty string.
+        // NB: The browser process keeps the map, and creates the root when it is first asked for an entry.
+        let environment = relevant_settings_object(relevant_global_object(self));
+        let response = Request::new(Operation::GetEntryKind).path(&[]).send(&environment);
+        if !response.is_ok() {
+            let status = if response.status == Status::Unavailable {
+                Status::Unavailable
+            } else {
+                response.status
+            };
+            return Ok(settled_promise(cx.vm(), cx.realm(), Outcome::Rejected(status)));
+        }
+
+        // 4. Let root be map["root"].
+        // 5. Let handle be the result of creating a new FileSystemDirectoryHandle given root's locator in the current
+        //    realm.
+        let handle = new_directory_handle(cx, Vec::new());
+
+        // 6. Return a promise resolved with handle.
+        Ok(settled_promise(cx.vm(), cx.realm(), Outcome::Value(handle)))
     }
 }
 
