@@ -36,6 +36,7 @@
 #include <QScrollArea>
 #include <QShortcut>
 #include <QShowEvent>
+#include <QStyle>
 #include <QVBoxLayout>
 #include <QVariantAnimation>
 
@@ -50,6 +51,10 @@ static constexpr int PANEL_HORIZONTAL_PADDING = 20;
 static constexpr int PANEL_CORNER_RADIUS = 12;
 #endif
 static constexpr int OPENING_SLIDE_DISTANCE = 12;
+static constexpr int ICON_TILE_SIZE = 32;
+static constexpr int ICON_SIZE = 18;
+static constexpr int HEADER_SPACING = 12;
+static constexpr int TITLE_SPACING = 5;
 
 JavaScriptDialog::JavaScriptDialog(QWidget* parent)
     : QWidget(parent)
@@ -95,16 +100,39 @@ JavaScriptDialog::JavaScriptDialog(QWidget* parent)
     panel_layout->setContentsMargins(PANEL_HORIZONTAL_PADDING, 18, PANEL_HORIZONTAL_PADDING, 16);
     panel_layout->setSpacing(12);
 
-    // The site's icon, then who is asking.
-    auto* title_layout = new QHBoxLayout;
-    title_layout->setSpacing(8);
+    // The site's icon in a tinted circle, then which site is asking, in bold. A page can write anything in its
+    // message, so the line under the site says that the message is the site's and not the browser's.
+    auto* header_layout = new QHBoxLayout;
+    header_layout->setSpacing(HEADER_SPACING);
     m_title_icon = new QLabel(m_panel);
-    m_title_icon->setFixedSize(16, 16);
-    title_layout->addWidget(m_title_icon);
+    m_title_icon->setObjectName("LadybirdJavaScriptDialogIcon");
+    m_title_icon->setFixedSize(ICON_TILE_SIZE, ICON_TILE_SIZE);
+    m_title_icon->setAlignment(Qt::AlignCenter);
+    header_layout->addWidget(m_title_icon, 0, Qt::AlignTop);
+
+    auto* heading_layout = new QVBoxLayout;
+    heading_layout->setSpacing(1);
+    auto* title_layout = new QHBoxLayout;
+    title_layout->setSpacing(TITLE_SPACING);
     m_title_label = new QLabel(m_panel);
     m_title_label->setObjectName("LadybirdJavaScriptDialogTitle");
-    title_layout->addWidget(m_title_label, 1);
-    panel_layout->addLayout(title_layout);
+    m_title_label->setTextFormat(Qt::PlainText);
+    // NB: The label may get narrower than its text, which it then elides itself, instead of pushing the verb aside.
+    m_title_label->setMinimumWidth(1);
+    title_layout->addWidget(m_title_label, 0);
+    m_verb_label = new QLabel("meldet", m_panel);
+    m_verb_label->setObjectName("LadybirdJavaScriptDialogVerb");
+    m_verb_label->setTextFormat(Qt::PlainText);
+    title_layout->addWidget(m_verb_label, 0);
+    title_layout->addStretch(1);
+    heading_layout->addLayout(title_layout);
+    m_origin_hint = new QLabel("Nachricht der Website, nicht von Dumango Browser", m_panel);
+    m_origin_hint->setObjectName("LadybirdJavaScriptDialogOriginHint");
+    m_origin_hint->setTextFormat(Qt::PlainText);
+    m_origin_hint->setWordWrap(true);
+    heading_layout->addWidget(m_origin_hint);
+    header_layout->addLayout(heading_layout, 1);
+    panel_layout->addLayout(header_layout);
 
     m_message_scroll_area = new QScrollArea(m_panel);
     m_message_scroll_area->setObjectName("LadybirdJavaScriptDialogMessageArea");
@@ -155,31 +183,31 @@ JavaScriptDialog::JavaScriptDialog(QWidget* parent)
     hide();
 }
 
-void JavaScriptDialog::show_alert(QString const& title, QString const& message, OfferToBlockFurtherDialogs offer_to_block_further_dialogs)
+void JavaScriptDialog::show_alert(QString const& origin, QString const& message, OfferToBlockFurtherDialogs offer_to_block_further_dialogs)
 {
-    open(Type::Alert, title, message, {}, offer_to_block_further_dialogs);
+    open(Type::Alert, origin, message, {}, offer_to_block_further_dialogs);
 }
 
-void JavaScriptDialog::show_before_unload(QString const& title)
+void JavaScriptDialog::show_before_unload(QString const& origin)
 {
-    open(Type::BeforeUnload, title, "Diese Seite verlassen? Deine Änderungen werden eventuell nicht gespeichert.");
+    open(Type::BeforeUnload, origin, "Diese Seite verlassen? Deine Änderungen werden eventuell nicht gespeichert.");
 }
 
-void JavaScriptDialog::show_confirm(QString const& title, QString const& message, OfferToBlockFurtherDialogs offer_to_block_further_dialogs)
+void JavaScriptDialog::show_confirm(QString const& origin, QString const& message, OfferToBlockFurtherDialogs offer_to_block_further_dialogs)
 {
-    open(Type::Confirm, title, message, {}, offer_to_block_further_dialogs);
+    open(Type::Confirm, origin, message, {}, offer_to_block_further_dialogs);
 }
 
-void JavaScriptDialog::show_prompt(QString const& title, QString const& message, QString const& default_text, OfferToBlockFurtherDialogs offer_to_block_further_dialogs)
+void JavaScriptDialog::show_prompt(QString const& origin, QString const& message, QString const& default_text, OfferToBlockFurtherDialogs offer_to_block_further_dialogs)
 {
-    open(Type::Prompt, title, message, default_text, offer_to_block_further_dialogs);
+    open(Type::Prompt, origin, message, default_text, offer_to_block_further_dialogs);
 }
 
 void JavaScriptDialog::set_title_icon(QIcon const& icon)
 {
     // Like the tab strip, a site without an icon gets the globe.
-    auto const& shown_icon = icon.isNull() ? create_chrome_icon(ChromeIcon::Globe, Theme::panel().muted) : icon;
-    m_title_icon->setPixmap(shown_icon.pixmap(QSize(16, 16), devicePixelRatioF()));
+    auto const& shown_icon = icon.isNull() ? create_chrome_icon(ChromeIcon::Globe, ChromeStyle::chrome_accent()) : icon;
+    m_title_icon->setPixmap(shown_icon.pixmap(QSize(ICON_SIZE, ICON_SIZE), devicePixelRatioF()));
 }
 
 bool JavaScriptDialog::blocks_further_dialogs() const
@@ -187,7 +215,7 @@ bool JavaScriptDialog::blocks_further_dialogs() const
     return !m_block_further_dialogs->isHidden() && m_block_further_dialogs->isChecked();
 }
 
-void JavaScriptDialog::open(Type type, QString const& title, QString const& message, QString const& default_text, OfferToBlockFurtherDialogs offer_to_block_further_dialogs)
+void JavaScriptDialog::open(Type type, QString const& origin, QString const& message, QString const& default_text, OfferToBlockFurtherDialogs offer_to_block_further_dialogs)
 {
     if (m_type.has_value())
         return;
@@ -198,7 +226,15 @@ void JavaScriptDialog::open(Type type, QString const& title, QString const& mess
     parentWidget()->setFocusPolicy(Qt::NoFocus);
     m_type = type;
     QApplication::instance()->installEventFilter(this);
-    m_title_label->setText(title);
+    // The before-unload question is the browser's own, so only the page's dialogs say that the site wrote them.
+    auto is_page_message = type != Type::BeforeUnload;
+    m_title_text = origin;
+    m_title_label->setText(origin);
+    m_title_label->setToolTip(origin);
+    m_title_label->setAccessibleName(origin);
+    m_verb_label->setVisible(is_page_message);
+    m_origin_hint->setVisible(is_page_message);
+    m_panel->setAccessibleName(is_page_message ? QStringLiteral("%1 meldet").arg(origin) : origin);
     m_message_label->setText(message);
     m_prompt_text->setVisible(type == Type::Prompt);
     m_prompt_text->setText(default_text);
@@ -212,16 +248,29 @@ void JavaScriptDialog::open(Type type, QString const& title, QString const& mess
 
     for (auto* button : m_button_box->buttons()) {
         button->installEventFilter(this);
+        // NB: Some platform themes, such as KDE's, give the standard buttons system icons and mnemonics. The dialog
+        //     shows plain words in its own style instead.
+        button->setIcon(QIcon());
+        button->setCursor(Qt::PointingHandCursor);
+        button->setAttribute(Qt::WA_LayoutUsesWidgetRect);
         if (auto* push_button = qobject_cast<QPushButton*>(button))
             push_button->setAutoDefault(type != Type::Prompt);
     }
     auto* ok_button = m_button_box->button(QDialogButtonBox::Ok);
     auto* cancel_button = m_button_box->button(QDialogButtonBox::Cancel);
+    if (ok_button) {
+        ok_button->setText(type == Type::BeforeUnload ? QStringLiteral("Verlassen") : QStringLiteral("OK"));
+        ok_button->setProperty("primary", true);
+    }
+    if (cancel_button)
+        cancel_button->setText(type == Type::BeforeUnload ? QStringLiteral("Bleiben") : QStringLiteral("Abbrechen"));
     if (type == Type::BeforeUnload) {
         VERIFY(ok_button);
         VERIFY(cancel_button);
-        ok_button->setText("Leave");
-        cancel_button->setText("Stay");
+    }
+    for (auto* button : m_button_box->buttons()) {
+        button->style()->unpolish(button);
+        button->style()->polish(button);
     }
     if (ok_button)
         ok_button->setDefault(type != Type::Prompt);
@@ -523,6 +572,8 @@ void JavaScriptDialog::update_geometry_constraints()
     auto panel_width = min(DIALOG_WIDTH, max(0, width() - DIALOG_MARGIN * 2));
     m_panel->setFixedWidth(panel_width);
 
+    update_title_elision();
+
     auto message_width = max(1, panel_width - PANEL_HORIZONTAL_PADDING * 2);
     auto desired_message_height = max(0, m_message_label->heightForWidth(message_width));
     m_message_label->setMinimumHeight(desired_message_height);
@@ -532,6 +583,21 @@ void JavaScriptDialog::update_geometry_constraints()
     auto reserved_height = m_panel->sizeHint().height();
     auto available_message_height = max(0, height() - DIALOG_MARGIN * 2 - reserved_height);
     m_message_scroll_area->setFixedHeight(min(desired_message_height, min(DIALOG_MAX_MESSAGE_HEIGHT, available_message_height)));
+}
+
+void JavaScriptDialog::update_title_elision()
+{
+    // A long host is cut at its start, so that the part that names the site, at its end, always shows: a host such as
+    // "bank.example.com.attacker.example" is never cut down to look like "bank.example.com".
+    m_title_label->ensurePolished();
+    m_verb_label->ensurePolished();
+    auto heading_width = m_panel->maximumWidth() - PANEL_HORIZONTAL_PADDING * 2 - ICON_TILE_SIZE - HEADER_SPACING;
+    if (m_verb_label->isVisibleTo(m_panel))
+        heading_width -= m_verb_label->sizeHint().width() + TITLE_SPACING;
+    auto metrics = m_title_label->fontMetrics();
+    auto shown = metrics.horizontalAdvance(m_title_text) <= heading_width ? m_title_text : metrics.elidedText(m_title_text, Qt::ElideLeft, max(0, heading_width));
+    if (m_title_label->text() != shown)
+        m_title_label->setText(shown);
 }
 
 }

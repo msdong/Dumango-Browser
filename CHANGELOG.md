@@ -5,6 +5,23 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Website dialogs (alert, confirm, prompt) in the browser's own modern style
+- `alert()`, `confirm()` and `prompt()` showed the site as "caldav.example.com says" and used the platform's standard
+  buttons, which some desktops (KDE) draw with system icons and underlined mnemonics ("&Abbrechen"). The dialog now
+  looks like the browser's permission prompts: the site's icon in a softly tinted circle, the site in bold followed by
+  "meldet", and below it "Nachricht der Website, nicht von Dumango Browser", so that a page cannot pass its text off as
+  the browser's. Plain "Abbrechen" and "OK" buttons without icons, OK in the accent color, with hover, pressed and a
+  visible keyboard focus ring; the prompt field has a frame that turns the accent color while typing.
+- Origin display against spoofing: the host as the address bar has it (Punycode for look-alike letters), with the port
+  if the site names one; a host too long for the dialog is cut at its start, so that the end that names the site is
+  always shown (the full host is in the tooltip and the accessible name). Local files show as "Lokale Datei", other
+  pages without an origin as "Eine data:-Seite" and so on, instead of "file:// says".
+- The question before leaving a page with unsaved changes had English buttons "Leave" and "Stay"; they are now
+  "Verlassen" and "Bleiben", and that dialog, being the browser's own question, does not say that the site wrote it.
+- Keyboard as before: Return confirms, Escape cancels, arrow keys and Tab move between the buttons, the focus stays in
+  the dialog. Pure style sheet and layout change in the Qt UI, no extra timers or animations; the same code on Linux and
+  Windows.
+
 ### Welcome page: the note that no other browser was found is readable again
 - Without another browser on the device, as on a fresh Ubuntu whose Firefox was never started, the welcome page and the
   import dialog in the settings showed the note "Auf diesem Gerät wurde kein anderer Browser gefunden …" squeezed into

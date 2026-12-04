@@ -237,8 +237,8 @@ TEST_CASE(beforeunload_uses_fixed_copy_and_navigation_button_roles)
     VERIFY(stay_button);
     EXPECT(title_label->text() == "https://example.com");
     EXPECT(message_label->text() == "Diese Seite verlassen? Deine Änderungen werden eventuell nicht gespeichert.");
-    EXPECT(leave_button->text() == "Leave");
-    EXPECT(stay_button->text() == "Stay");
+    EXPECT(leave_button->text() == "Verlassen");
+    EXPECT(stay_button->text() == "Bleiben");
     EXPECT(leave_button->isDefault());
     EXPECT(dialog.focusWidget() == leave_button);
     EXPECT(!message_area->verticalScrollBar()->isVisible());
@@ -483,4 +483,59 @@ TEST_CASE(dialog_keeps_controls_visible_with_a_large_font)
     VERIFY(prompt);
     EXPECT(dialog.rect().contains(button_box->geometry().bottomRight() + button_box->parentWidget()->pos()));
     EXPECT(dialog.rect().contains(prompt->geometry().bottomRight() + prompt->parentWidget()->pos()));
+}
+
+TEST_CASE(dialog_names_the_site_with_plain_german_buttons)
+{
+    QWidget web_view;
+    web_view.resize(800, 600);
+    web_view.show();
+
+    Ladybird::JavaScriptDialog dialog(&web_view);
+    Completion completion;
+    record_completions(dialog, completion);
+
+    dialog.show_confirm("caldav.example.com", "Trotzdem speichern?");
+    QApplication::processEvents();
+    auto* title_label = dialog.findChild<QLabel*>("LadybirdJavaScriptDialogTitle");
+    auto* verb_label = dialog.findChild<QLabel*>("LadybirdJavaScriptDialogVerb");
+    auto* origin_hint = dialog.findChild<QLabel*>("LadybirdJavaScriptDialogOriginHint");
+    auto* button_box = dialog.findChild<QDialogButtonBox*>("LadybirdJavaScriptDialogButtons");
+    VERIFY(title_label);
+    VERIFY(verb_label);
+    VERIFY(origin_hint);
+    VERIFY(button_box);
+    EXPECT(title_label->text() == "caldav.example.com");
+    EXPECT(verb_label->text() == "meldet");
+    EXPECT(verb_label->isVisible());
+    EXPECT(origin_hint->isVisible());
+
+    auto* ok_button = button_box->button(QDialogButtonBox::Ok);
+    auto* cancel_button = button_box->button(QDialogButtonBox::Cancel);
+    VERIFY(ok_button);
+    VERIFY(cancel_button);
+    EXPECT(ok_button->text() == "OK");
+    EXPECT(cancel_button->text() == "Abbrechen");
+    EXPECT(ok_button->icon().isNull());
+    EXPECT(cancel_button->icon().isNull());
+    EXPECT(ok_button->property("primary").toBool());
+    EXPECT(!cancel_button->property("primary").toBool());
+    dialog.dismiss();
+    EXPECT(!completion.accepted);
+
+    // A host too long for the dialog is cut at its start, so that its end, which names the site, stays readable.
+    auto long_host = QStringLiteral("login.bank.example.com.a-very-long-subdomain-that-does-not-fit.attacker.example");
+    dialog.show_alert(long_host, "Hallo");
+    QApplication::processEvents();
+    EXPECT(title_label->text() != long_host);
+    EXPECT(title_label->text().endsWith("attacker.example"));
+    EXPECT(title_label->toolTip() == long_host);
+    dialog.dismiss();
+
+    // The browser's own question before leaving a page does not claim to be the site's.
+    dialog.show_before_unload("example.com");
+    QApplication::processEvents();
+    EXPECT(!verb_label->isVisible());
+    EXPECT(!origin_hint->isVisible());
+    dialog.dismiss();
 }

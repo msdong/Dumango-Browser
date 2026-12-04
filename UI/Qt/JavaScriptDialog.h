@@ -47,10 +47,11 @@ public:
     bool is_open() const { return m_type.has_value(); }
     Optional<Type> type() const { return m_type; }
 
-    void show_alert(QString const& title, QString const& message, OfferToBlockFurtherDialogs = OfferToBlockFurtherDialogs::No);
-    void show_before_unload(QString const& title);
-    void show_confirm(QString const& title, QString const& message, OfferToBlockFurtherDialogs = OfferToBlockFurtherDialogs::No);
-    void show_prompt(QString const& title, QString const& message, QString const& default_text, OfferToBlockFurtherDialogs = OfferToBlockFurtherDialogs::No);
+    // The origin is the site the dialog comes from as the user should read it, such as its host. It heads the dialog.
+    void show_alert(QString const& origin, QString const& message, OfferToBlockFurtherDialogs = OfferToBlockFurtherDialogs::No);
+    void show_before_unload(QString const& origin);
+    void show_confirm(QString const& origin, QString const& message, OfferToBlockFurtherDialogs = OfferToBlockFurtherDialogs::No);
+    void show_prompt(QString const& origin, QString const& message, QString const& default_text, OfferToBlockFurtherDialogs = OfferToBlockFurtherDialogs::No);
     void set_prompt_text(QString const& text);
     // The icon of the site the dialogs come from, shown before the title.
     void set_title_icon(QIcon const&);
@@ -75,13 +76,14 @@ protected:
 private:
     bool is_dialog_widget(QWidget const&) const;
     bool is_blocked_content_widget(QWidget const&) const;
-    void open(Type, QString const& title, QString const& message, QString const& default_text = {}, OfferToBlockFurtherDialogs = OfferToBlockFurtherDialogs::No);
+    void open(Type, QString const& origin, QString const& message, QString const& default_text = {}, OfferToBlockFurtherDialogs = OfferToBlockFurtherDialogs::No);
     void complete(bool accepted);
     void focus_dialog();
     void restore_focus_after_close();
     void restore_parent_focus_policy();
     void update_chrome_style();
     void update_geometry_constraints();
+    void update_title_elision();
 
     Optional<Type> m_type;
     QFrame* m_panel { nullptr };
@@ -92,6 +94,9 @@ private:
 #endif
     QLabel* m_title_icon { nullptr };
     QLabel* m_title_label { nullptr };
+    QLabel* m_verb_label { nullptr };
+    QLabel* m_origin_hint { nullptr };
+    QString m_title_text;
     QLabel* m_message_label { nullptr };
     QScrollArea* m_message_scroll_area { nullptr };
     QLineEdit* m_prompt_text { nullptr };

@@ -627,12 +627,20 @@ void Tab::initialize(Optional<u64> hub_view_id)
         update_tab_icon();
     };
 
-    // A dialog from a page says which site it comes from.
+    // A dialog from a page says which site it comes from: its host as the address bar has it (in Punycode, so that
+    // look-alike letters cannot pass for another site), with the port where the site names one.
     auto javascript_dialog_title = [this] {
-        auto origin = view().url().origin();
-        if (!origin.is_opaque())
-            return qformatted("{} says", qstring_from_ak_string(origin.host().serialize()));
-        return qformatted("{}:// says", qstring_from_ak_string(view().url().scheme()));
+        auto const& url = view().url();
+        auto origin = url.origin();
+        if (!origin.is_opaque()) {
+            auto host = qstring_from_ak_string(origin.host().serialize());
+            if (auto port = origin.port(); port.has_value())
+                return qformatted("{}:{}", host, *port);
+            return host;
+        }
+        if (url.scheme() == "file"sv)
+            return QStringLiteral("Lokale Datei");
+        return qformatted("Eine {}:-Seite", qstring_from_ak_string(url.scheme()));
     };
 
     auto offer_to_block_further_dialogs = [this] {
@@ -649,12 +657,12 @@ void Tab::initialize(Optional<u64> hub_view_id)
         m_javascript_dialog->show_alert(javascript_dialog_title(), qstring_from_utf16_string(message), offer_to_block_further_dialogs());
     };
 
-    view().on_request_before_unload = [this](auto const& source, auto on_complete) {
+    view().on_request_before_unload = [this, javascript_dialog_title](auto const&, auto on_complete) {
         hide_hover_label();
         m_before_unload_completion = AK::move(on_complete);
         m_window->raise_for_close_prompt(*this);
         m_javascript_dialog->set_title_icon(tab_icon());
-        m_javascript_dialog->show_before_unload(qstring_from_ak_string(source));
+        m_javascript_dialog->show_before_unload(javascript_dialog_title());
     };
 
     view().on_request_confirm = [this, javascript_dialog_title, offer_to_block_further_dialogs](auto const& message) {

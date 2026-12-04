@@ -796,10 +796,14 @@ QFrame#LadybirdFindInPageSeparator {{
         + panel_text_selection_style_sheet({ "QWidget#LadybirdFindInPageField QLineEdit" }, panel.text);
 }
 
-QString javascript_dialog_style_sheet(QPalette const&)
+QString javascript_dialog_style_sheet(QPalette const& palette)
 {
+    // The dialog looks like the browser's other prompts: the site's icon in a softly tinted circle, the site in bold,
+    // its message, and plain buttons without system icons, with the answer that goes on in the accent color.
     auto const& panel = Theme::panel();
-    auto primary = Theme::primary();
+    auto accent = chrome_accent();
+    auto tint = accent;
+    tint.setAlphaF(is_dark(palette) ? 0.24 : 0.12);
     return qformatted(R"(
 QWidget#LadybirdJavaScriptDialogOverlay {{
     background: rgba(0, 0, 0, 56);
@@ -812,15 +816,36 @@ QFrame#LadybirdJavaScriptDialogPanel {{
     border-top: 0;
     border-top-left-radius: 0;
     border-top-right-radius: 0;
-    border-bottom-left-radius: 12px;
-    border-bottom-right-radius: 12px;
+    border-bottom-left-radius: 14px;
+    border-bottom-right-radius: 14px;
+}}
+
+QLabel#LadybirdJavaScriptDialogIcon {{
+    background: {12};
+    border: 0;
+    border-radius: 16px;
 }}
 
 QLabel#LadybirdJavaScriptDialogTitle {{
+    color: {0};
+    background: transparent;
+    border: 0;
+    font-size: 14px;
+    font-weight: 600;
+}}
+
+QLabel#LadybirdJavaScriptDialogVerb {{
+    color: {0};
+    background: transparent;
+    border: 0;
+    font-size: 14px;
+}}
+
+QLabel#LadybirdJavaScriptDialogOriginHint {{
     color: {3};
     background: transparent;
     border: 0;
-    font-size: 13px;
+    font-size: 12px;
 }}
 
 QScrollArea#LadybirdJavaScriptDialogMessageArea,
@@ -835,10 +860,14 @@ QLabel#LadybirdJavaScriptDialogMessage {{
 QFrame#LadybirdJavaScriptDialogPanel QLineEdit {{
     color: {0};
     background: {4};
-    border: 0;
-    border-radius: 7px;
-    min-height: 28px;
+    border: 1px solid {5};
+    border-radius: 8px;
+    min-height: 30px;
     padding: 0 9px;
+}}
+
+QFrame#LadybirdJavaScriptDialogPanel QLineEdit:focus {{
+    border: 1px solid {9};
 }}
 
 QCheckBox#LadybirdJavaScriptDialogBlockFurtherDialogs {{
@@ -850,25 +879,43 @@ QCheckBox#LadybirdJavaScriptDialogBlockFurtherDialogs {{
 
 QFrame#LadybirdJavaScriptDialogPanel QPushButton {{
     color: {0};
-    background: {4};
-    border: 0;
-    border-radius: 7px;
-    min-height: 28px;
+    background: {1};
+    border: 1px solid {5};
+    border-radius: 8px;
+    min-height: 32px;
+    min-width: 64px;
     padding: 0 16px;
+    font-size: 13px;
+}}
+
+QFrame#LadybirdJavaScriptDialogPanel QPushButton:hover {{
+    background: {6};
 }}
 
 QFrame#LadybirdJavaScriptDialogPanel QPushButton:pressed {{
-    background: {5};
-}}
-
-QFrame#LadybirdJavaScriptDialogPanel QPushButton:default {{
-    color: #ffffff;
-    background: {6};
-    font-weight: 500;
-}}
-
-QFrame#LadybirdJavaScriptDialogPanel QPushButton:default:pressed {{
     background: {7};
+}}
+
+QFrame#LadybirdJavaScriptDialogPanel QPushButton[primary="true"] {{
+    color: #ffffff;
+    background: {9};
+    border: 1px solid {9};
+    font-weight: 600;
+}}
+
+QFrame#LadybirdJavaScriptDialogPanel QPushButton[primary="true"]:hover {{
+    background: {10};
+    border-color: {10};
+}}
+
+QFrame#LadybirdJavaScriptDialogPanel QPushButton[primary="true"]:pressed {{
+    background: {11};
+    border-color: {11};
+}}
+
+QFrame#LadybirdJavaScriptDialogPanel QPushButton:focus {{
+    border: 2px solid {13};
+    padding: 0 15px;
 }}
 
 QFrame#LadybirdJavaScriptDialogPanel QScrollBar:vertical {{
@@ -893,9 +940,10 @@ QFrame#LadybirdJavaScriptDialogPanel QScrollBar::sub-page:vertical {{
     background: transparent;
 }}
 )",
-               style_sheet_color(panel.text), style_sheet_color(panel.surface), style_sheet_color(over(panel.edge, panel.surface)), style_sheet_color(panel.muted),
-               style_sheet_color(panel.control), style_sheet_color(panel.pressed), style_sheet_color(primary), style_sheet_color(primary.darker(115)),
-               style_sheet_color(panel.body))
+               style_sheet_color(panel.text), style_sheet_color(panel.surface), style_sheet_color(over(panel.edge, panel.surface)), style_sheet_color(chrome_muted_text(palette)),
+               style_sheet_color(panel.control), style_sheet_color(chrome_control_border(palette)), style_sheet_color(chrome_surface_hover(palette)), style_sheet_color(chrome_surface_pressed(palette)),
+               style_sheet_color(panel.body), style_sheet_color(accent), style_sheet_color(accent.darker(110)), style_sheet_color(accent.darker(122)),
+               style_sheet_color(tint), style_sheet_color(Theme::focus_ring()))
         + panel_text_selection_style_sheet({ "QFrame#LadybirdJavaScriptDialogPanel QLineEdit" }, panel.text);
 }
 
