@@ -105,6 +105,10 @@ private:
         NonnullOwnPtr<Canvas2DCommandPlayer> command_player;
         PresentableSurfacePool presented_surfaces;
         NonnullRefPtr<Gfx::PaintingSurface> presented_surface;
+        bool alpha { true };
+        Gfx::ColorSpace color_space;
+        // Readbacks of a canvas that draws on the GPU, each of which waits for the GPU to finish.
+        u32 readbacks_on_gpu { 0 };
     };
     using WebGLContext = NonnullOwnPtr<OpenGLContext>;
     using Context = Variant<Canvas2DContext, WebGLContext>;
@@ -112,6 +116,7 @@ private:
     Context* context(Compositing::CanvasId);
     OwnPtr<Canvas2DCommandPlayer> create_2d_command_player(Gfx::IntSize, bool alpha, bool will_read_frequently, Gfx::ColorSpace const&);
     Canvas2DContext& canvas_2d_context(Compositing::CanvasId);
+    void move_2d_context_into_memory_if_read_back_often(Canvas2DContext&);
     sk_sp<SkImage> held_video_frame_image(Media::VideoSinkHandle, u64 generation, RefPtr<Gfx::SkiaBackendContext> const& skia_backend_context_of_canvas);
 
     RefPtr<Gfx::SkiaBackendContext> m_skia_backend_context;

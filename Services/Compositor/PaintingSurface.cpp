@@ -298,6 +298,14 @@ void PaintingSurface::copy_from_surface(PaintingSurface& source)
         return;
     }
 
+    // OPTIMIZATION: Pixels on the GPU are read straight into a surface in memory of the same size. A snapshot of them
+    //               could not be drawn there, since a surface in memory has no GPU context to sample a texture with.
+    SkPixmap destination_pixels;
+    if (source.size() == size() && impl().surface->peekPixels(&destination_pixels)) {
+        if (source.impl().surface->readPixels(destination_pixels, 0, 0))
+            return;
+    }
+
     auto image = source.impl().surface->makeImageSnapshot();
     if (!image)
         return;

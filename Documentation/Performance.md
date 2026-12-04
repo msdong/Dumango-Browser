@@ -65,6 +65,26 @@ A first run of the benchmark for 2026.48.120 measured page loads about twice as 
 on the machine, measured them as above, so the first one is not counted. The pages load as fast as before, and the
 browser needs a quarter less memory, most of it in the website processes and the compositor.
 
+## Speedometer 3.1 and MotionMark 1.3.1 (2026-12)
+
+A user's run of both benchmarks (Speedometer 3.1 score 8.3; MotionMark with Images at 12.7 while Multiply, Leaves,
+Paths and the canvas tests scored hundreds to thousands) was followed up with a release build and a fresh test profile
+in WebDriver, sampling the main threads of WebContent and the Compositor with `eu-stack` while single tests ran.
+
+- **MotionMark Images** reads, changes and writes back the pixels of many small canvases every frame. Two thirds of
+  the page's time was a synchronous readback in the Compositor, which waited for the GPU each time (Skia's
+  `readPixels` with a forced sync). A canvas read back for the third time now draws in memory, as Chrome and Firefox
+  do. With 50 canvases of 50 × 50 pixels: 24 ms per frame before, 17–19 ms after; the rest is the script itself and a
+  shared buffer for every readback and every `putImageData()`.
+- **Speedometer 3.1:** TodoMVC-jQuery (408 ms) stands out, but its time spreads over JavaScript in the JIT, event
+  dispatch, `innerHTML` parsing into new nodes, attribute changes and forced layouts; no function takes more than a
+  few percent. The other tests look alike. Nothing was changed.
+- **MotionMark Multiply** (thousands of rotating, recoloured elements) spends its time in inline style changes, style
+  updates and layout on parallel threads; also nothing to change without a deeper rework of the engine.
+
 ## Not changed
 
-- Nothing measured is left open at the moment.
+- A canvas that draws before its page process is connected to the Compositor loses what it drew until it draws again
+  (seen in WebDriver sessions in the first one to three seconds). Its fix touches how page processes connect to the
+  Compositor and is left for its own change.
+- Readbacks and `putImageData()` create a shared buffer each time; reusing them would save some more per canvas.

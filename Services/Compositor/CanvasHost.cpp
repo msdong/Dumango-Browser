@@ -144,6 +144,8 @@ bool CanvasHost::create_2d_context(Compositing::CanvasId canvas_id, Gfx::IntSize
         .command_player = command_player.release_nonnull(),
         .presented_surfaces = move(presented_surfaces),
         .presented_surface = presented_surface->painting_surface(),
+        .alpha = alpha,
+        .color_space = color_space,
     };
     m_contexts.set(canvas_id, move(context));
     return true;
@@ -414,7 +416,35 @@ Optional<Gfx::IntSize> CanvasHost::read_back_canvas_2d_pixels(Compositing::Canva
     auto* canvas_context = context->get_pointer<Canvas2DContext>();
     if (!canvas_context)
         return {};
+    move_2d_context_into_memory_if_read_back_often(*canvas_context);
     return read_back_surface_into(canvas_context->command_player->surface(), rect, alpha_type, color_space, pixels);
+}
+
+// https://html.spec.whatwg.org/multipage/canvas.html#concept-canvas-will-read-frequently
+// "When a CanvasSettings object's will read frequently is true, the user agent may optimize the canvas for readback
+//  operations."
+// AD-HOC: Like other engines, a canvas that is read back again and again draws in memory from then on, as if its will
+//         read frequently were true. Every readback of a canvas on the GPU stalls the GPU until it has drawn, which
+//         for a page that reads its canvases every frame costs more than drawing them in memory.
+void CanvasHost::move_2d_context_into_memory_if_read_back_often(Canvas2DContext& context)
+{
+    static constexpr u32 readbacks_on_gpu_before_drawing_in_memory = 3;
+
+    auto& player = *context.command_player;
+    if (!player.surface()->skia_backend_context())
+        return;
+    if (++context.readbacks_on_gpu < readbacks_on_gpu_before_drawing_in_memory)
+        return;
+    // NB: Saved states and clips live on the surface. With any of them, the canvas tries again at its next readback.
+    if (!player.has_only_a_transform())
+        return;
+
+    auto player_in_memory = create_2d_command_player(player.surface()->size(), context.alpha, true, context.color_space);
+    if (!player_in_memory)
+        return;
+    player_in_memory->surface()->copy_from_surface(*player.surface());
+    player_in_memory->take_over_transform_of(player);
+    context.command_player = player_in_memory.release_nonnull();
 }
 
 }

@@ -5,6 +5,27 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.164 – 2026-12-04
+
+### Faster canvases that a page reads back often
+- A 2D canvas draws on the GPU. Every `getImageData()` on it made the Compositor wait until the GPU had finished
+  drawing, which stalled pages that read their canvases every frame, such as image filters, games, drawing apps and
+  the "Images" test of MotionMark (getImageData and putImageData on many small canvases each frame): about two thirds
+  of the page's time went into waiting for the GPU. Like Chrome and Firefox, a canvas without `willReadFrequently` that
+  is read back for the third time now goes on drawing in memory, as if `willReadFrequently` were set; its pixels and
+  transform come along, and a canvas with saved states or a clip moves at its next readback without them. It is still
+  shown through the GPU. Canvases that are never or rarely read stay on the GPU. Same code on Linux and Windows.
+- Measured with a MotionMark-like page (50 canvases of 50 × 50 pixels, read, changed and written back every frame, fresh
+  test profile): 17–19 instead of 24 ms per frame, the script part 0.35 instead of 0.48 ms per canvas; on a busy GPU
+  the difference is larger, since the wait grows with what the GPU still has to draw.
+- Speedometer 3.1 and the other MotionMark tests were profiled too. Their time spreads over the JavaScript engine, the
+  DOM, `innerHTML` parsing, style and layout, without a single spot where a change would pay off without risk; nothing
+  was changed there. Details in Documentation/Performance.md.
+- Known and not changed here: a canvas that draws before its page process is connected to the Compositor (in the first
+  moments after a new process starts, before the Compositor is ready) loses what it drew until it draws again.
+- Tested: new test test-webdriver-canvas-readback (a canvas read back often draws exactly like one that draws in memory
+  from the start, with transform, clip and putImageData), the whole test-web suite.
+
 ## 2026.48.163 – 2026-12-04
 
 ### Settings: a section for downloads

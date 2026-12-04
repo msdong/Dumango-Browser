@@ -60,6 +60,11 @@ public:
 
     void clear(Gfx::Color);
 
+    // Whether the canvas state on the surface is a transform and nothing more: no saved states and no clip. Only then
+    // can a player of another surface take over the canvas, with take_over_transform_of().
+    bool has_only_a_transform();
+    void take_over_transform_of(Canvas2DCommandPlayer&);
+
     void play_command(Compositing::DisplayListCommandType, ReadonlyBytes payload);
 
 private:

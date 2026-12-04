@@ -59,6 +59,23 @@ Canvas2DCommandPlayer::Canvas2DCommandPlayer(NonnullRefPtr<Gfx::PaintingSurface>
 
 Canvas2DCommandPlayer::~Canvas2DCommandPlayer() = default;
 
+bool Canvas2DCommandPlayer::has_only_a_transform()
+{
+    auto& canvas = m_surface->canvas();
+    // NB: The constructor and Canvas2DReset leave one save above the initial save count, which saved states go above.
+    if (canvas.getSaveCount() != m_initial_save_count + 1)
+        return false;
+    if (!canvas.isClipRect())
+        return false;
+    auto size = m_surface->size();
+    return canvas.getDeviceClipBounds().contains(SkIRect::MakeWH(size.width(), size.height()));
+}
+
+void Canvas2DCommandPlayer::take_over_transform_of(Canvas2DCommandPlayer& other)
+{
+    m_surface->canvas().setMatrix(other.m_surface->canvas().getLocalToDevice());
+}
+
 sk_sp<SkImage> Canvas2DCommandPlayer::image_of_frame(Gfx::DecodedImageFrame const& frame) const
 {
     auto& images = frame.identity().rasterizer_data().get([] { return make<Gfx::DecodedImageFrameRasterizerData>(); });
