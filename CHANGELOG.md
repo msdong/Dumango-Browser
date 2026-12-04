@@ -5,6 +5,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.168 – 2026-12-04
+
 ### File upload no longer crashes the page
 - Choosing several files in a file picker (for example attachments in a webmail) crashed the page's renderer. The
   label next to the button, "3 Dateien ausgewählt", was built with a UTF-16 formatter that copied the German format
