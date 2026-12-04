@@ -22,7 +22,7 @@ project(ladybird
     VERSION 0.1.0
     LANGUAGES C CXX
     DESCRIPTION "Dumango Browser Web Browser"
-    HOMEPAGE_URL "https://codeberg.org/msdong/Dumango_Browser"
+    HOMEPAGE_URL "https://git.dumango.com/msdong/Dumango_Browser"
 )
 
 if (ANDROID OR IOS)

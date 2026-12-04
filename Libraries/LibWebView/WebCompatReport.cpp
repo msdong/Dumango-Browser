@@ -252,7 +252,7 @@ URL::URL new_bug_report_url(BugReportDetails const& details)
     body.appendff("- Build: {}\n", build_flags.string_view());
 
     StringBuilder url;
-    url.append(DUMANGO_REPOSITORY_URL "/issues/new?body="sv);
+    url.append(DUMANGO_ISSUE_TRACKER_URL "/new?body="sv);
     url.append(URL::percent_encode(body.string_view(), URL::PercentEncodeSet::Component));
 
     return URL::Parser::basic_parse(url.string_view()).release_value();

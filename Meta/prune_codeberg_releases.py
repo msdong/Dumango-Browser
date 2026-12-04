@@ -4,12 +4,13 @@
 #
 # SPDX-License-Identifier: BSD-2-Clause
 
-# Keeps only the newest releases on Codeberg, with their packages, and deletes the release entries of older versions
+# Keeps only the newest releases on Codeberg or on git.dumango.com (--forge), with their packages, and deletes the release entries of older versions
 # with their packages. The git tags stay, and with them the source archives of every version. Without --apply it only
 # lists what it would delete. It refuses to delete when Meta/releases.json still names a package of a release it would
 # delete, so that the update check never points at a package that is gone; sign the feed with the same --keep first.
 #
-# The access token comes from CODEBERG_TOKEN, never from an option or a file in the repository.
+# The access token comes from CODEBERG_TOKEN (Codeberg) or DUMANGO_GIT_TOKEN (git.dumango.com), never from an option or a
+# file in the repository.
 
 import argparse
 import json
@@ -19,12 +20,16 @@ import urllib.request
 
 from pathlib import Path
 
-API = "https://codeberg.org/api/v1/repos/msdong/Dumango_Browser"
+FORGES = {
+    "codeberg": ("https://codeberg.org/api/v1/repos/msdong/Dumango_Browser", "CODEBERG_TOKEN"),
+    "dumango": ("https://git.dumango.com/api/v1/repos/msdong/Dumango_Browser", "DUMANGO_GIT_TOKEN"),
+}
+API = FORGES["codeberg"][0]
 FEED = Path(__file__).resolve().parent / "releases.json"
 
 
 def request(method, path, token):
-    request = urllib.request.Request(f"{API}{path}", method=method, headers={"Authorization": f"token {token}", "Accept": "application/json"})
+    request = urllib.request.Request(f"{API}{path}", method=method, headers={"Authorization": f"token {token}", "Accept": "application/json", "User-Agent": "dumango-release-tools"})
     with urllib.request.urlopen(request, timeout=60) as response:
         body = response.read()
     return json.loads(body) if body else None
@@ -36,12 +41,15 @@ def version_key(version):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--keep", type=int, default=4, help="How many of the newest releases stay on Codeberg")
+    parser.add_argument("--forge", choices=sorted(FORGES), default="codeberg", help="Which forge to prune")
+    parser.add_argument("--keep", type=int, default=4, help="How many of the newest releases stay on the forge")
     parser.add_argument("--apply", action="store_true", help="Delete the older releases; without it, only list them")
     arguments = parser.parse_args()
-    token = os.environ.get("CODEBERG_TOKEN")
+    global API
+    API, token_variable = FORGES[arguments.forge]
+    token = os.environ.get(token_variable)
     if not token:
-        parser.error("the access token is needed in CODEBERG_TOKEN")
+        parser.error(f"the access token is needed in {token_variable}")
     if arguments.keep < 1:
         parser.error("--keep must keep at least one release")
 

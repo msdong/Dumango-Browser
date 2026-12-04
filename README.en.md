@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://codeberg.org/msdong/Dumango_Browser/src/branch/master/README.md"><img src="Documentation/badges/deutsch.svg" alt="Deutsch" height="32"></a>
+  <a href="https://git.dumango.com/msdong/Dumango_Browser/src/branch/master/README.md"><img src="Documentation/badges/deutsch.svg" alt="Deutsch" height="32"></a>
 </p>
 
 <p align="center">
@@ -119,8 +119,8 @@ The features are grouped by area, each area with its own subtle color.
 > - **Cookies encrypted**: the values of the cookies that keep you signed in to websites are sealed with AES-256-GCM in the profile; the key is in the system keystore.
 > - **Banking sites recognized** (145 banks, payment services, crypto exchanges and ELSTER, plus patterns for regional savings and cooperative banks): typing the address of a bank or PayPal in a normal window asks in a dialog whether to open it in the banking window ("Im Banking-Fenster öffnen", "Hier fortfahren", "Nicht mehr fragen für diese Seite"); the address field of such sites is a quiet red. A site that only sounds like a bank (such as `sparkasse-anything.de`) does not count as one: its address field stays plain, and the dialog warns that it may be a fake. Recognized only from the shipped list and your own banks, without any network lookup; search engine pages never count as a bank, even when you search for one.
 > - **Favorites like Brave**: up to 12 tiles in two rows of six, reorder by dragging along the row (the tile snaps into place and goes back when let go away from the row or on Escape) or with the keyboard (Space picks up, arrow keys move, Space puts down), edit with the pencil, names without "www."; a switch between "Favoriten" and "Häufig besucht" (from the local history).
-> - **Browser update in the settings**: a section of its own with the installed version, "Jetzt nach Updates suchen", when the browser last looked, and how often it looks by itself (hourly, every 4 hours, daily, every 2 days, weekly or off). A new version opens the update dialog. When Codeberg is slow, the check tries three of Codeberg's addresses of the signed list one after another.
-> - **One-click update** (Fedora/RPM, from 2026.48.131): "Nach Updates suchen" offers "Jetzt installieren", downloads the RPM from this repository's [releases](https://codeberg.org/msdong/Dumango_Browser/releases), checks its size and SHA-256 against the signed list and installs it after one password prompt; "Neu starten" then restarts the browser with all windows and tabs. A package that does not match is deleted and nothing is installed. If the password prompt is cancelled, the current version stays unchanged, and "Erneut versuchen" installs the already checked package without a new download, as it does when another installation is running (such as the automatic updates of Ubuntu). On Ubuntu, Linux Mint and Debian the browser installs the .deb the same safe way through pkexec (the package recommends it); PackageKit is used only where pkexec is missing and PackageKit takes the package as a sealed file instead of a path. Windows follows with the Windows build.
+> - **Browser update in the settings**: a section of its own with the installed version, "Jetzt nach Updates suchen", when the browser last looked, and how often it looks by itself (hourly, every 4 hours, daily, every 2 days, weekly or off). A new version opens the update dialog. The signed list comes from git.dumango.com; when an address does not answer, the check tries the other addresses there and on Codeberg one after another.
+> - **One-click update** (Fedora/RPM, from 2026.48.131): "Nach Updates suchen" offers "Jetzt installieren", downloads the RPM from this repository's [releases](https://git.dumango.com/msdong/Dumango_Browser/releases), checks its size and SHA-256 against the signed list and installs it after one password prompt; "Neu starten" then restarts the browser with all windows and tabs. A package that does not match is deleted and nothing is installed. If the password prompt is cancelled, the current version stays unchanged, and "Erneut versuchen" installs the already checked package without a new download, as it does when another installation is running (such as the automatic updates of Ubuntu). On Ubuntu, Linux Mint and Debian the browser installs the .deb the same safe way through pkexec (the package recommends it); PackageKit is used only where pkexec is missing and PackageKit takes the package as a sealed file instead of a path. Windows follows with the Windows build.
 
 > [!NOTE]
 > **More new features**
@@ -206,7 +206,7 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 **2. Get the source and build**
 
 ```bash
-git clone https://codeberg.org/msdong/Dumango_Browser.git
+git clone https://git.dumango.com/msdong/Dumango_Browser.git
 cd Dumango_Browser
 ./Meta/dumango.py build
 ```
@@ -221,7 +221,7 @@ To try it without installing, `./Meta/dumango.py run` starts the freshly built b
 
 This builds the right package for your system, an RPM on Fedora or a Debian package on Debian and Ubuntu, and
 installs it; you are asked for your password. The package is called `dumango-browser-<version>`, for example
-`dumango-browser-2026.48.170-1.fc45.x86_64.rpm`, and replaces an older `ladybird` package by itself. Without
+`dumango-browser-2026.48.171-1.fc45.x86_64.rpm`, and replaces an older `ladybird` package by itself. Without
 `--install` it ends up in `Build/packages` and can be installed like this:
 
 ```bash
@@ -237,7 +237,7 @@ terminal it starts with `dumango-browser`.
 **Update**
 
 From version 2026.48.131 on, the browser does it itself: menu → "Nach Updates suchen…" → "Jetzt installieren". Signed
-RPM packages for Fedora are also on the [releases](https://codeberg.org/msdong/Dumango_Browser/releases) page, each
+RPM packages for Fedora are also on the [releases](https://git.dumango.com/msdong/Dumango_Browser/releases) page, each
 with a `.sha256` checksum and an `.asc` signature. From source:
 
 ```bash
@@ -276,6 +276,7 @@ The banking window becomes available on Windows only once the new renderer sandb
 Bug reports and improvements are welcome:
 
 - **Report bugs:** [Issues on Codeberg](https://codeberg.org/msdong/Dumango_Browser/issues)
+- **Source code:** [git.dumango.com](https://git.dumango.com/msdong/Dumango_Browser), mirrored to [Codeberg](https://codeberg.org/msdong/Dumango_Browser)
 - **Contribute code:** Pull requests on Codeberg
 
 Bugs that also affect the original belong to [Ladybird](https://github.com/LadybirdBrowser/ladybird) as well.

@@ -332,10 +332,11 @@ static Optional<UpdatePackage> package_in_release(JsonObject const& release, Sys
         if (!name.has_value() || !url.has_value() || !size.has_value() || !sha256.has_value())
             continue;
         // NB: The feed is signed, and yet a package comes only from the repository's own releases, over HTTPS, under a
-        //     plain file name of its kind.
+        //     plain file name of its kind. During the move the releases lie on git.dumango.com and on Codeberg.
         auto name_view = name->bytes_as_string_view();
         auto expected_url = MUST(String::formatted(DUMANGO_REPOSITORY_URL "/releases/download/{}/{}", *version, *name));
-        if (name_view.contains('/') || name_view.contains('\\') || name_view.starts_with('.') || !name_view.ends_with(is_deb ? ".deb"sv : ".rpm"sv) || *url != expected_url)
+        auto legacy_url = MUST(String::formatted(DUMANGO_LEGACY_REPOSITORY_URL "/releases/download/{}/{}", *version, *name));
+        if (name_view.contains('/') || name_view.contains('\\') || name_view.starts_with('.') || !name_view.ends_with(is_deb ? ".deb"sv : ".rpm"sv) || (*url != expected_url && *url != legacy_url))
             continue;
         if (*size == 0 || *size > maximum_package_size)
             continue;

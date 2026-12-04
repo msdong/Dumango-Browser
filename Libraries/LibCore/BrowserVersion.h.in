@@ -12,4 +12,8 @@
 #define BROWSER_RELEASE_STAGE "@browser_release_stage@"
 #define BROWSER_IS_RELEASE_BUILD @browser_is_release_build@
 #define BROWSER_IS_FINAL_RELEASE @browser_is_final_release@
-#define DUMANGO_REPOSITORY_URL "https://codeberg.org/msdong/Dumango_Browser"
+#define DUMANGO_REPOSITORY_URL "https://git.dumango.com/msdong/Dumango_Browser"
+// The previous home of the repository. During the move it keeps a copy of the releases and of the update feed, and it
+// stays the issue tracker, since everyone can open an account there.
+#define DUMANGO_LEGACY_REPOSITORY_URL "https://codeberg.org/msdong/Dumango_Browser"
+#define DUMANGO_ISSUE_TRACKER_URL DUMANGO_LEGACY_REPOSITORY_URL "/issues"

@@ -2749,7 +2749,7 @@ void Application::display_update_check_result(WebView::UpdateCheckResult::Kind k
                           }
                       } });
         UpdateDialog::show(active_window_if_any(), UpdateDialog::Kind::Failed, QStringLiteral("Suche nach Updates fehlgeschlagen"),
-            QStringLiteral("Codeberg hat die signierte Versionsliste unter keiner seiner Adressen rechtzeitig geliefert. Prüfe deine Internetverbindung und versuche es später erneut."), {},
+            QStringLiteral("Weder git.dumango.com noch Codeberg hat die signierte Versionsliste rechtzeitig geliefert. Prüfe deine Internetverbindung und versuche es später erneut."), {},
             move(retry));
         return;
     }

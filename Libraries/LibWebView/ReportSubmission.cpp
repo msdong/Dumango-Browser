@@ -246,7 +246,7 @@ URL::URL ReportSubmission::issue_url_for(Payload const& payload)
     }
 
     StringBuilder url;
-    url.append(DUMANGO_REPOSITORY_URL "/issues/new?title="sv);
+    url.append(DUMANGO_ISSUE_TRACKER_URL "/new?title="sv);
     url.append(URL::percent_encode(title, URL::PercentEncodeSet::Component));
     url.append("&body="sv);
     url.append(URL::percent_encode(text, URL::PercentEncodeSet::Component));

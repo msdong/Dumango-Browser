@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://codeberg.org/msdong/Dumango_Browser/src/branch/master/README.en.md"><img src="Documentation/badges/english.svg" alt="English" height="32"></a>
+  <a href="https://git.dumango.com/msdong/Dumango_Browser/src/branch/master/README.en.md"><img src="Documentation/badges/english.svg" alt="English" height="32"></a>
 </p>
 
 <p align="center">
@@ -119,8 +119,8 @@ Die Funktionen sind nach Bereichen gruppiert, jeder Bereich hat seine eigene dez
 > - **Cookies verschlüsselt**: Die Werte der Cookies, mit denen du bei Websites angemeldet bleibst, liegen mit AES-256-GCM versiegelt im Profil; der Schlüssel liegt im Schlüsselbund des Systems.
 > - **Bankseiten erkennen** (145 Banken, Zahlungsdienste, Krypto-Börsen und ELSTER, dazu Muster für regionale Sparkassen und Volksbanken): Tippst du die Adresse einer Bank oder von PayPal in einem normalen Fenster ein, fragt ein Dialog, ob sie im Banking-Fenster öffnen soll („Im Banking-Fenster öffnen“, „Hier fortfahren“, „Nicht mehr fragen für diese Seite“); das Adressfeld solcher Seiten ist dezent rot. Eine Seite, die nur nach einer Bank klingt (etwa `sparkasse-irgendwas.de`), gilt nicht als Bank: Sie bekommt keine rote Adresszeile, und der Dialog warnt, dass sie gefälscht sein kann. Erkannt wird nur über die mitgelieferte Liste und deine eigenen Banken, ohne Netzabfrage; Seiten von Suchmaschinen gelten nie als Bank, auch wenn du nach einer Bank suchst.
 > - **Favoriten wie bei Brave**: bis zu 12 Kacheln in zwei Reihen zu sechs, per Maus innerhalb der Reihe umsortieren (die Kachel rastet ein und springt zurück, wenn sie außerhalb der Reihe oder mit Escape losgelassen wird) oder per Tastatur (Leertaste aufnehmen, Pfeiltasten verschieben, Leertaste ablegen), mit dem Stift bearbeiten, Namen ohne „www.“; Umschalter „Favoriten“ / „Häufig besucht“ (aus dem lokalen Verlauf).
-> - **Browser-Update in den Einstellungen**: eigener Bereich mit installierter Version, „Jetzt nach Updates suchen“, Zeitpunkt der letzten Suche und Intervall der automatischen Suche (stündlich, alle 4 Stunden, täglich, alle 2 Tage, wöchentlich oder aus). Eine neue Version öffnet den Update-Dialog. Ist Codeberg langsam, probiert die Suche nacheinander drei Codeberg-Adressen der signierten Liste.
-> - **Update mit einem Klick** (Fedora/RPM, ab 2026.48.131): „Nach Updates suchen“ bietet „Jetzt installieren“ an, lädt das RPM aus den [Releases](https://codeberg.org/msdong/Dumango_Browser/releases) dieses Repositorys, prüft Größe und SHA-256 gegen die signierte Liste und installiert es nach einer Passwortabfrage; danach startet „Neu starten“ den Browser mit allen Fenstern und Tabs neu. Ein Paket, das nicht passt, wird gelöscht und nichts installiert. Wird die Passwortabfrage abgebrochen, bleibt die bisherige Version unverändert, und „Erneut versuchen“ installiert das schon geprüfte Paket ohne neuen Download, ebenso wenn gerade eine andere Installation läuft (etwa die automatischen Updates von Ubuntu). Unter Ubuntu, Linux Mint und Debian installiert der Browser das .deb auf dieselbe sichere Weise über pkexec (das Paket empfiehlt es); PackageKit dient nur, wo pkexec fehlt und PackageKit das Paket als versiegelte Datei statt als Pfad annimmt. Windows folgt mit dem Windows-Build.
+> - **Browser-Update in den Einstellungen**: eigener Bereich mit installierter Version, „Jetzt nach Updates suchen“, Zeitpunkt der letzten Suche und Intervall der automatischen Suche (stündlich, alle 4 Stunden, täglich, alle 2 Tage, wöchentlich oder aus). Eine neue Version öffnet den Update-Dialog. Die signierte Liste kommt von git.dumango.com; antwortet eine Adresse nicht, probiert die Suche nacheinander die weiteren Adressen dort und auf Codeberg.
+> - **Update mit einem Klick** (Fedora/RPM, ab 2026.48.131): „Nach Updates suchen“ bietet „Jetzt installieren“ an, lädt das RPM aus den [Releases](https://git.dumango.com/msdong/Dumango_Browser/releases) dieses Repositorys, prüft Größe und SHA-256 gegen die signierte Liste und installiert es nach einer Passwortabfrage; danach startet „Neu starten“ den Browser mit allen Fenstern und Tabs neu. Ein Paket, das nicht passt, wird gelöscht und nichts installiert. Wird die Passwortabfrage abgebrochen, bleibt die bisherige Version unverändert, und „Erneut versuchen“ installiert das schon geprüfte Paket ohne neuen Download, ebenso wenn gerade eine andere Installation läuft (etwa die automatischen Updates von Ubuntu). Unter Ubuntu, Linux Mint und Debian installiert der Browser das .deb auf dieselbe sichere Weise über pkexec (das Paket empfiehlt es); PackageKit dient nur, wo pkexec fehlt und PackageKit das Paket als versiegelte Datei statt als Pfad annimmt. Windows folgt mit dem Windows-Build.
 
 > [!NOTE]
 > **Weitere neue Funktionen**
@@ -206,7 +206,7 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 **2. Quellcode holen und bauen**
 
 ```bash
-git clone https://codeberg.org/msdong/Dumango_Browser.git
+git clone https://git.dumango.com/msdong/Dumango_Browser.git
 cd Dumango_Browser
 ./Meta/dumango.py build
 ```
@@ -221,7 +221,7 @@ Zum Ausprobieren ohne Installation startet `./Meta/dumango.py run` den frisch ge
 
 Das baut das passende Paket für dein System, ein RPM unter Fedora oder ein Debian-Paket unter Debian und Ubuntu, und
 installiert es; dabei wirst du nach deinem Passwort gefragt. Das Paket heißt `dumango-browser-<Version>`, zum
-Beispiel `dumango-browser-2026.48.170-1.fc45.x86_64.rpm`, und ersetzt ein älteres `ladybird`-Paket von selbst. Ohne
+Beispiel `dumango-browser-2026.48.171-1.fc45.x86_64.rpm`, und ersetzt ein älteres `ladybird`-Paket von selbst. Ohne
 `--install` liegt es in `Build/packages` und lässt sich so installieren:
 
 ```bash
@@ -237,7 +237,7 @@ Terminal startet er mit `dumango-browser`.
 **Aktualisieren**
 
 Ab Version 2026.48.131 geht es im Browser selbst: Menü → „Nach Updates suchen…“ → „Jetzt installieren“. Fertige,
-signierte RPM-Pakete für Fedora liegen außerdem unter [Releases](https://codeberg.org/msdong/Dumango_Browser/releases),
+signierte RPM-Pakete für Fedora liegen außerdem unter [Releases](https://git.dumango.com/msdong/Dumango_Browser/releases),
 jeweils mit `.sha256`-Prüfsumme und `.asc`-Signatur. Aus dem Quelltext:
 
 ```bash
@@ -277,6 +277,7 @@ Das Banking-Fenster gibt es unter Windows erst, wenn die neue Renderer-Sandbox d
 Fehlerberichte und Verbesserungen sind willkommen:
 
 - **Fehler melden:** [Issues auf Codeberg](https://codeberg.org/msdong/Dumango_Browser/issues)
+- **Quellcode:** [git.dumango.com](https://git.dumango.com/msdong/Dumango_Browser), gespiegelt nach [Codeberg](https://codeberg.org/msdong/Dumango_Browser)
 - **Code beitragen:** Pull Requests auf Codeberg
 
 Fehler, die auch das Original betreffen, gehören zusätzlich zu [Ladybird](https://github.com/LadybirdBrowser/ladybird).

@@ -1,7 +1,7 @@
 # Bei Dumango Browser mitmachen
 
 Dumango Browser ist ein unabhängiger Fork von [Ladybird](https://github.com/LadybirdBrowser/ladybird) und wird auf
-[Codeberg](https://codeberg.org/msdong/Dumango_Browser) entwickelt. Fehlerberichte, Testfälle, Rückmeldungen zur
+[git.dumango.com](https://git.dumango.com/msdong/Dumango_Browser) entwickelt und nach [Codeberg](https://codeberg.org/msdong/Dumango_Browser) gespiegelt. Fehlerberichte, Testfälle, Rückmeldungen zur
 Oberfläche und Pull Requests sind willkommen.
 
 Wie der Browser aufgebaut ist, beschreibt die [Dokumentation](Documentation/README.md); wie du ihn baust, steht im
@@ -20,7 +20,7 @@ Betrifft ein Fehler auch das Original, hilft eine zusätzliche Meldung bei Ladyb
 
 ## Code beitragen
 
-- Pull Requests gehen auf Codeberg gegen den Branch `master`.
+- Pull Requests gehen auf Codeberg gegen den Branch `master`, weil sich dort jeder ein Konto anlegen kann.
 - Halte dich an den [Code-Stil](Documentation/CodingStyle.md) und an die [Code-Richtlinien](Documentation/CodePolicy.md).
   `Meta/lint-ci.sh` prüft das vor dem Einreichen.
 - Füge für Fehlerbehebungen und neue Funktionen Tests hinzu und lass die betroffenen Tests laufen

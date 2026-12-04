@@ -151,7 +151,7 @@ static Vector<BookmarkItem> create_default_bookmarks()
             .date_added = now,
             .last_modified = now,
             .data = BookmarkItem::Bookmark {
-                .url = URL::Parser::basic_parse("https://codeberg.org/msdong/Dumango_Browser"sv).release_value(),
+                .url = URL::Parser::basic_parse("https://git.dumango.com/msdong/Dumango_Browser"sv).release_value(),
                 .title = "Dumango Browser"_string,
                 .favicon_hash = {},
             },

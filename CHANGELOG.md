@@ -5,6 +5,20 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.171 – 2026-12-04
+
+### New home: git.dumango.com
+- The repository now lives on git.dumango.com, a Forgejo instance of the project. Codeberg stays a mirror, keeps a copy
+  of every release and remains the issue tracker, because everyone can open an account there.
+- Update check: the signed version list is fetched from git.dumango.com first; if an address does not answer, the
+  check tries the other addresses on git.dumango.com and then those on Codeberg. Packages are accepted from the releases
+  on either forge, still only with the size and SHA-256 named in the signed list.
+- The feed names every package twice, first on git.dumango.com and then on Codeberg, so browsers up to 2026.48.170,
+  which take packages only from Codeberg, update as before.
+- Links to source code, license, homepage, AppStream metadata, the default bookmark and the release page point to
+  git.dumango.com. Bug, crash and compatibility reports still open an issue on Codeberg.
+- `Meta/prune_codeberg_releases.py --forge dumango` prunes old releases on git.dumango.com like on Codeberg.
+
 ## 2026.48.170 – 2026-12-04
 
 ### Origin Private File System (OPFS)

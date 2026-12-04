@@ -26,7 +26,7 @@ set(CPACK_ARCHIVE_DUMANGO_SYMBOLS_FILE_NAME "dumango-browser-symbols-${ladybird_
 
 set(CPACK_PACKAGE_VERSION "${LADYBIRD_BROWSER_VERSION}")
 set(CPACK_PACKAGE_VENDOR "Dumango Browser")
-set(CPACK_PACKAGE_CONTACT "Dumango Browser <https://codeberg.org/msdong/Dumango_Browser>")
+set(CPACK_PACKAGE_CONTACT "Dumango Browser <https://git.dumango.com/msdong/Dumango_Browser>")
 set(CPACK_PACKAGE_DESCRIPTION
     "Dumango Browser is a modern, fully open source fork of the Ladybird web browser.")
 set(CPACK_PROJECT_CONFIG_FILE "${CMAKE_CURRENT_LIST_DIR}/cpack_project_config.cmake")

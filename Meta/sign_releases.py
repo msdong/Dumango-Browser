@@ -21,7 +21,10 @@ import tempfile
 from pathlib import Path
 
 FEED = Path(__file__).resolve().parent / "releases.json"
-REPOSITORY_URL = "https://codeberg.org/msdong/Dumango_Browser"
+REPOSITORY_URL = "https://git.dumango.com/msdong/Dumango_Browser"
+# NB: During the move the releases also lie on Codeberg. Browsers up to 2026.48.170 take a package only from there, so
+#     the feed names every package twice: first on git.dumango.com, then on Codeberg for those older browsers.
+LEGACY_REPOSITORY_URL = "https://codeberg.org/msdong/Dumango_Browser"
 
 
 # A package that the browser downloads and installs itself, from the repository's release of its version. The browser
@@ -42,14 +45,14 @@ def package_download(path, version):
         kind = {"format": "rpm", "architecture": rpm.group(3), "systems": [{"id": "fedora", "version_id": rpm.group(2)}]}
     else:
         raise SystemExit(f"{path.name} is no package of Dumango Browser {version}")
-    return {
+    return [{
         "platform": "Linux",
         **kind,
         "name": path.name,
-        "url": f"{REPOSITORY_URL}/releases/download/{version}/{path.name}",
+        "url": f"{repository}/releases/download/{version}/{path.name}",
         "size": len(data),
         "sha256": hashlib.sha256(data).hexdigest(),
-    }
+    } for repository in (REPOSITORY_URL, LEGACY_REPOSITORY_URL)]
 
 
 
@@ -87,8 +90,8 @@ def main():
             parser.error("--package needs --release")
         release = next(release for release in feed["releases"] if release.get("version") == arguments.release)
         for package in arguments.package:
-            download = package_download(Path(package), arguments.release)
-            release["downloads"] = [existing for existing in release["downloads"] if existing.get("name") != download["name"]] + [download]
+            downloads = package_download(Path(package), arguments.release)
+            release["downloads"] = [existing for existing in release["downloads"] if existing.get("name") != downloads[0]["name"]] + downloads
     # NB: Only the newest releases keep their packages on Codeberg, so the feed names no package of an older one. Their
     #     entries stay, with the source archive of their tag, which the repository keeps.
     for release in sorted(feed.get("releases", []), key=lambda release: version_key(release["version"]), reverse=True)[arguments.keep_packages:]:

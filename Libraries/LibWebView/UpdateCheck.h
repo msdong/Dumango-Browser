@@ -101,8 +101,9 @@ WEBVIEW_API SystemDescription describe_current_system();
 
 constexpr StringView RELEASES_FEED_URL = DUMANGO_REPOSITORY_URL "/raw/branch/master/Meta/releases.json"sv;
 
-// Codeberg serves a file of the repository at several addresses, and one of them at times answers only after half a
-// minute. The check tries them one after another; the signature makes any of them as good as the first.
+// The feed lies in the repository on git.dumango.com and, during the move, also on Codeberg. Each forge serves it at
+// several addresses, and one of them may answer slowly or not at all. The check tries them one after another; the
+// signature makes any of them as good as the first.
 struct ReleaseFeedSource {
     StringView feed;
     StringView signature;
@@ -110,6 +111,7 @@ struct ReleaseFeedSource {
 constexpr ReleaseFeedSource RELEASE_FEED_SOURCES[] = {
     { RELEASES_FEED_URL, DUMANGO_REPOSITORY_URL "/raw/branch/master/Meta/releases.json.sig"sv },
     { DUMANGO_REPOSITORY_URL "/media/branch/master/Meta/releases.json"sv, DUMANGO_REPOSITORY_URL "/media/branch/master/Meta/releases.json.sig"sv },
+    { DUMANGO_LEGACY_REPOSITORY_URL "/raw/branch/master/Meta/releases.json"sv, DUMANGO_LEGACY_REPOSITORY_URL "/raw/branch/master/Meta/releases.json.sig"sv },
     { "https://codeberg.org/api/v1/repos/msdong/Dumango_Browser/raw/Meta/releases.json?ref=master"sv, "https://codeberg.org/api/v1/repos/msdong/Dumango_Browser/raw/Meta/releases.json.sig?ref=master"sv },
 };
 

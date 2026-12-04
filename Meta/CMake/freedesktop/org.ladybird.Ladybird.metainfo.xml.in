@@ -10,9 +10,9 @@
     <name>Goozerin</name>
   </developer>
 
-  <url type="homepage">https://codeberg.org/msdong/Dumango_Browser</url>
+  <url type="homepage">https://git.dumango.com/msdong/Dumango_Browser</url>
   <url type="bugtracker">https://codeberg.org/msdong/Dumango_Browser/issues</url>
-  <url type="vcs-browser">https://codeberg.org/msdong/Dumango_Browser</url>
+  <url type="vcs-browser">https://git.dumango.com/msdong/Dumango_Browser</url>
 
   <metadata_license>0BSD</metadata_license>
   <project_license>BSD-2-Clause</project_license>

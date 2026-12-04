@@ -216,9 +216,36 @@ TEST_CASE(a_check_is_due_once_the_interval_has_passed)
     EXPECT_EQ(WebView::time_until_next_update_check(now + AK::Duration::from_seconds(60), now, interval), AK::Duration::zero());
 }
 
-TEST_CASE(the_release_page_is_the_tag_on_github)
+TEST_CASE(the_release_page_is_the_tag_on_the_forge)
 {
-    EXPECT_EQ(WebView::release_page_url("2026.46.2"sv), "https://codeberg.org/msdong/Dumango_Browser/releases/tag/2026.46.2"sv);
+    EXPECT_EQ(WebView::release_page_url("2026.46.2"sv), "https://git.dumango.com/msdong/Dumango_Browser/releases/tag/2026.46.2"sv);
+}
+
+TEST_CASE(a_package_comes_from_the_releases_on_git_dumango_com_or_on_codeberg)
+{
+    static constexpr auto feed = R"~~~({
+  "releases": [
+    {
+      "version": "2026.48.171",
+      "published": "2026-12-04T12:00:00Z",
+      "downloads": [
+        { "platform": "Linux", "format": "rpm", "architecture": "x86_64", "systems": [{ "id": "fedora", "version_id": "45" }],
+          "name": "dumango-browser-2026.48.171-1.fc45.x86_64.rpm",
+          "url": "https://git.dumango.com/msdong/Dumango_Browser/releases/download/2026.48.171/dumango-browser-2026.48.171-1.fc45.x86_64.rpm",
+          "size": 1234, "sha256": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f" },
+        { "platform": "Linux", "format": "rpm", "architecture": "x86_64", "systems": [{ "id": "fedora", "version_id": "45" }],
+          "name": "dumango-browser-2026.48.171-1.fc45.x86_64.rpm",
+          "url": "https://codeberg.org/msdong/Dumango_Browser/releases/download/2026.48.171/dumango-browser-2026.48.171-1.fc45.x86_64.rpm",
+          "size": 1234, "sha256": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f" }
+      ],
+      "repositories": {}
+    }
+  ]
+})~~~"sv;
+    auto fedora_45 = linux_system(InstallMethod::RPM, Architecture::X86_64, "fedora"sv, "45"sv);
+    auto package = MUST(WebView::update_package_for_system(feed, "2026.48.171"sv, fedora_45));
+    EXPECT(package.has_value());
+    EXPECT_EQ(package->url, "https://git.dumango.com/msdong/Dumango_Browser/releases/download/2026.48.171/dumango-browser-2026.48.171-1.fc45.x86_64.rpm"sv);
 }
 
 TEST_CASE(only_a_signed_current_feed_that_does_not_go_back_counts)
