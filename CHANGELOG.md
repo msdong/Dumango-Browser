@@ -5,6 +5,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.166 – 2026-12-04
+
 ### Canvas drawings from the first seconds after the start no longer get lost
 - A 2D canvas sends what it draws to its context in the Compositor. While a page had no connection to a Compositor yet,
   every command was dropped: the canvas stayed empty, or showed only what was drawn later, until the page drew it
