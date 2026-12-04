@@ -5,6 +5,19 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Welcome page: the note that no other browser was found is readable again
+- Without another browser on the device, as on a fresh Ubuntu whose Firefox was never started, the welcome page and the
+  import dialog in the settings showed the note "Auf diesem Gerät wurde kein anderer Browser gefunden …" squeezed into
+  one narrow column of the browser grid, broken after every second word. The note now spans the whole row.
+
+### Update helper: no debconf noise on Ubuntu, Mint and Debian
+- The helper that installs a browser update as root ran apt without a terminal, so debconf printed six lines about
+  falling back from one front end to the next into the error output of every update. That output is what the browser
+  reads to tell a locked package manager from a failed installation. The helper now sets
+  `DEBIAN_FRONTEND=noninteractive`; apt asks nothing and the error output holds only real errors.
+- Tested in an Ubuntu 26.10 VM: update 2026.48.165 to 2026.48.166 through the helper with the signed release list,
+  empty error output; a changed release list, a wrong SHA-256 and a symlink instead of the package are still refused.
+
 ## 2026.48.166 – 2026-12-04
 
 ### Canvas drawings from the first seconds after the start no longer get lost

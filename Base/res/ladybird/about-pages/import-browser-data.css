@@ -11,6 +11,12 @@
     margin: 10px 0;
 }
 
+/* The note that no other browser was found spans the whole row, not one card's column. */
+.import-browser-data .import-sources > p {
+    grid-column: 1 / -1;
+    margin: 0;
+}
+
 .import-browser-data .import-source {
     position: relative;
     display: flex;

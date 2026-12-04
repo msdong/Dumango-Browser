@@ -16,7 +16,10 @@
 
 set -u
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
-export PATH
+# pkexec gives no terminal: apt asks nothing and debconf does not fill the error output with its fallbacks, which the
+# browser reads to tell a locked package manager from a failed installation.
+DEBIAN_FRONTEND=noninteractive
+export PATH DEBIAN_FRONTEND
 umask 077
 
 if [ "$(id -u)" -ne 0 ]; then
