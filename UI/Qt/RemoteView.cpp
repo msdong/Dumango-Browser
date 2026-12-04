@@ -12,6 +12,7 @@
 #endif
 #include <LibCore/EventLoop.h>
 #include <LibGfx/ImageFormats/PNGWriter.h>
+#include <LibThreading/ThreadPool.h>
 #include <LibURL/InternalURLs.h>
 #include <LibUnicode/DisplayNames.h>
 #include <LibWebView/ErrorHTML.h>
@@ -408,6 +409,17 @@ ErrorOr<void> RemoteView::restore_session_history_from_snapshot(WebView::Session
     return {};
 }
 
+void RemoteView::restore_session_history_or_load(WebView::SessionHistorySnapshot snapshot, URL::URL const& fallback_url)
+{
+    // NB: An address that another app opens has to go through the user's choice, which only the UI can ask for.
+    if (!WebView::is_url_handled_internally(fallback_url)) {
+        if (restore_session_history_from_snapshot(move(snapshot)).is_error())
+            load_from_user_input(fallback_url);
+        return;
+    }
+    HubConnection::the().async_view_restore_session_history_or_load(view_id(), move(snapshot), fallback_url);
+}
+
 Optional<u64> RemoteView::keep_state_for_discarding()
 {
     return HubConnection::the().view_keep_state_for_discarding(view_id());
@@ -456,6 +468,12 @@ WebView::SessionHistorySnapshot RemoteView::session_history_snapshot() const
 ErrorOr<void> RemoteView::restore_session_history_from_snapshot(WebView::SessionHistorySnapshot snapshot)
 {
     return m_view->restore_session_history_from_snapshot(move(snapshot));
+}
+
+void RemoteView::restore_session_history_or_load(WebView::SessionHistorySnapshot snapshot, URL::URL const& fallback_url)
+{
+    if (restore_session_history_from_snapshot(move(snapshot)).is_error())
+        load_from_user_input(fallback_url);
 }
 
 Optional<u64> RemoteView::keep_state_for_discarding()
@@ -521,16 +539,36 @@ Vector<RemoteView::SessionHistoryTraversalMenuItem> RemoteView::session_history_
 void RemoteView::did_change_favicon(Optional<Gfx::Bitmap const&> favicon)
 {
     m_favicon_hash.clear();
+    auto generation = ++m_favicon_generation;
     if (!favicon.has_value())
         return;
 
-    if (auto favicon_png = Gfx::PNGWriter::encode(*favicon); !favicon_png.is_error())
-        m_favicon_hash = Application::favicon_store(is_private()).add_favicon(favicon_png.release_value());
+    // NB: Encoding an icon takes a moment, and when a session comes back every tab sends its icon at once, so that
+    //     happens on a thread of the pool. The icon is kept once it is encoded, unless the page sent another meanwhile.
+    Threading::ThreadPool::the().submit([bitmap = NonnullRefPtr<Gfx::Bitmap const> { *favicon }, view_id = view_id(), generation, url = url(), event_loop = Core::EventLoop::current_weak()]() mutable {
+        auto favicon_png = Gfx::PNGWriter::encode(*bitmap);
+        if (favicon_png.is_error())
+            return;
+        auto strong_event_loop = event_loop->take();
+        if (!strong_event_loop)
+            return;
+        strong_event_loop->deferred_invoke([view_id, generation, url = move(url), favicon_png = favicon_png.release_value()]() mutable {
+            auto* view = RemoteView::find(view_id);
+            if (!view || view->m_favicon_generation != generation)
+                return;
+            view->did_encode_favicon(url, move(favicon_png));
+        });
+    });
+}
+
+void RemoteView::did_encode_favicon(URL::URL const& url, ByteBuffer favicon_png)
+{
+    m_favicon_hash = Application::favicon_store(is_private()).add_favicon(move(favicon_png));
     if (!m_favicon_hash.has_value() || is_private() == WebView::IsPrivate::Yes)
         return;
 
-    Application::history_store().update_favicon(url(), *m_favicon_hash);
-    Application::bookmark_store().update_favicon(url(), *m_favicon_hash);
+    Application::history_store().update_favicon(url, *m_favicon_hash);
+    Application::bookmark_store().update_favicon(url, *m_favicon_hash);
 }
 
 void RemoteView::did_visit_page(URL::URL const& url, Optional<String> const& title, WebView::HistoryVisitTransition transition)

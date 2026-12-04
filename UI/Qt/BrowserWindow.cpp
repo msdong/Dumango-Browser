@@ -827,7 +827,9 @@ Tab& BrowserWindow::create_restored_tab(RestoredSessionTab const& restored, int 
         if (!tab)
             return;
         auto history = session().load_tab_history(tab_id);
-        if (!history.has_value() || tab->view().restore_session_history_from_snapshot(history.release_value()).is_error())
+        if (history.has_value())
+            tab->view().restore_session_history_or_load(history.release_value(), url);
+        else
             tab->navigate(url);
     });
     return *tab;
@@ -2242,7 +2244,11 @@ bool BrowserWindow::eventFilter(QObject* object, QEvent* event)
     auto is_button = qobject_cast<QAbstractButton*>(object) != nullptr;
 
     // The window controls run to the window's edge. While the window can be resized, that edge still resizes it.
-    if (is_button && uses_client_side_decorations() && !isMaximized() && !isFullScreen()) {
+    // NB: Only the pointer's events matter here. Every widget's other events pass through this filter as well, such as
+    //     the many that building a tab sends, and asking the window system where the pointer is takes a round trip.
+    auto is_pointer_event = event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonDblClick
+        || event->type() == QEvent::MouseMove || event->type() == QEvent::Enter || event->type() == QEvent::Leave;
+    if (is_button && is_pointer_event && uses_client_side_decorations() && !isMaximized() && !isFullScreen()) {
         auto is_press = event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonDblClick;
         auto is_mouse_event = is_press || event->type() == QEvent::MouseMove;
         auto position = is_mouse_event ? widget->mapTo(this, static_cast<QMouseEvent*>(event)->position().toPoint()) : mapFromGlobal(QCursor::pos());

@@ -19,6 +19,9 @@ static constexpr int foreground_load_timeout_ms = 4000;
 static constexpr int pause_after_foreground_load_ms = 300;
 // A tab that has not finished loading after this long no longer holds back the next one.
 static constexpr int background_load_timeout_ms = 10000;
+// Building a tab's view and address field takes the UI a moment, so tabs start one after another with this gap between
+// them, and the window answers clicks and keys in between.
+static constexpr int gap_between_tab_starts_ms = 120;
 
 size_t BackgroundTabLoader::concurrent_loads_for(int processor_threads)
 {
@@ -68,6 +71,7 @@ void BackgroundTabLoader::begin_background_loads()
 
 void BackgroundTabLoader::load_next_tabs()
 {
+    m_next_start_is_scheduled = false;
     while (m_loading.size() < m_concurrent_loads && !m_queue.is_empty()) {
         auto tab = m_queue.take_first();
         // A tab that was closed needs nothing, and one the user selected in the meantime loaded then.
@@ -94,10 +98,23 @@ void BackgroundTabLoader::load_next_tabs()
         QTimer::singleShot(background_load_timeout_ms, this, [this, generation] { tab_did_finish(generation); });
 
         tab->ensure_loaded();
+
+        // NB: Only one tab starts at a time; the next free slot is filled after a gap.
+        if (m_loading.size() < m_concurrent_loads && !m_queue.is_empty())
+            schedule_next_start(gap_between_tab_starts_ms);
+        break;
     }
 
     if (m_loading.is_empty() && m_queue.is_empty())
         finish();
+}
+
+void BackgroundTabLoader::schedule_next_start(int delay_ms)
+{
+    if (m_next_start_is_scheduled || m_finished)
+        return;
+    m_next_start_is_scheduled = true;
+    QTimer::singleShot(delay_ms, this, [this] { load_next_tabs(); });
 }
 
 void BackgroundTabLoader::tab_did_finish(u64 generation)
@@ -111,7 +128,7 @@ void BackgroundTabLoader::tab_did_finish(u64 generation)
     m_loading.remove(*index);
 
     // The next tab starts from the event loop, so that whatever the finished page still does at its end goes first.
-    QTimer::singleShot(0, this, [this] { load_next_tabs(); });
+    schedule_next_start(0);
 }
 
 void BackgroundTabLoader::finish()

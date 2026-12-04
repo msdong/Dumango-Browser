@@ -37,6 +37,7 @@ private:
     void begin_background_loads();
     void load_next_tabs();
     void tab_did_finish(u64 generation);
+    void schedule_next_start(int delay_ms);
     void finish();
 
     QPointer<Tab> m_foreground_tab;
@@ -46,6 +47,7 @@ private:
     u64 m_next_generation { 1 };
     bool m_foreground_has_started_loading { false };
     bool m_has_begun { false };
+    bool m_next_start_is_scheduled { false };
     bool m_finished { false };
 };
 

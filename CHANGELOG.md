@@ -5,6 +5,30 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.169 – 2026-12-04
+
+### Start with many pinned tabs: no more brief hang
+- With many pinned tabs (tested with 36, favicons, 15,000 history entries, a 200 MB cookie and storage database and
+  the uBlock/EasyList filter lists), the window could freeze for up to a second shortly after it appeared, mostly on a
+  busy computer (measured with 64 background jobs: 0.54 to 0.99 s with 2026.48.167, 0.07 to 0.32 s now, by sampling the
+  UI's main thread during the start).
+- Restoring a tab no longer waits for the Hub: the UI hands the tab's history over and goes on, and the Hub loads the
+  tab's address itself if the history cannot be restored. Before, the UI waited while the Hub started the tab's
+  renderer and network processes.
+- Every widget event went through a window filter that, for every button, asked the window system where the pointer
+  is, a round trip to the X server. Building one tab sends hundreds of such events. The filter now asks only for
+  pointer events.
+- Each tab built its dialog for `alert()`, `confirm()` and `prompt()` with a native window of its own as soon as it
+  loaded; it is now built the first time a page asks for a dialog.
+- Background tabs start one after another, 120 ms apart, instead of two to four at the same moment, so the window
+  answers clicks and keys in between.
+- Favicons are encoded to PNG on a worker thread instead of the UI thread, where every restored tab encoded its icon.
+- The spelling dictionaries (German, English and the system languages, about 0.2 s) are read on a worker thread after
+  the start instead of before the Hub starts; spell checks asked for meanwhile wait for them.
+- Removing favicons that nothing uses any more went through the whole history before the window showed; it now runs
+  two minutes after the start.
+- The same code on Linux and Windows (the Enchant spell checker and the X11 round trip are Linux only).
+
 ## 2026.48.168 – 2026-12-04
 
 ### File upload no longer crashes the page

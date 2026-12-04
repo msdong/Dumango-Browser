@@ -403,8 +403,6 @@ void Tab::initialize(Optional<u64> hub_view_id)
     // where the window stands now.
     m_view->set_window_position({ m_window->x(), m_window->y() });
     m_view->set_window_size({ m_window->width(), m_window->height() });
-    m_javascript_dialog = new JavaScriptDialog(m_view);
-    m_javascript_dialog->on_page_dim_change = [this](qreal dim) { m_view->set_page_dim(dim); };
 
     // The window's toolbar holds the address field while it shows this tab.
     m_location_edit = new LocationEdit(this, Application::settings(), make<SuggestionProvider>(m_window->is_private()));
@@ -653,16 +651,16 @@ void Tab::initialize(Optional<u64> hub_view_id)
             return;
         }
         hide_hover_label();
-        m_javascript_dialog->set_title_icon(tab_icon());
-        m_javascript_dialog->show_alert(javascript_dialog_title(), qstring_from_utf16_string(message), offer_to_block_further_dialogs());
+        javascript_dialog().set_title_icon(tab_icon());
+        javascript_dialog().show_alert(javascript_dialog_title(), qstring_from_utf16_string(message), offer_to_block_further_dialogs());
     };
 
     view().on_request_before_unload = [this, javascript_dialog_title](auto const&, auto on_complete) {
         hide_hover_label();
         m_before_unload_completion = AK::move(on_complete);
         m_window->raise_for_close_prompt(*this);
-        m_javascript_dialog->set_title_icon(tab_icon());
-        m_javascript_dialog->show_before_unload(javascript_dialog_title());
+        javascript_dialog().set_title_icon(tab_icon());
+        javascript_dialog().show_before_unload(javascript_dialog_title());
     };
 
     view().on_request_confirm = [this, javascript_dialog_title, offer_to_block_further_dialogs](auto const& message) {
@@ -671,8 +669,8 @@ void Tab::initialize(Optional<u64> hub_view_id)
             return;
         }
         hide_hover_label();
-        m_javascript_dialog->set_title_icon(tab_icon());
-        m_javascript_dialog->show_confirm(javascript_dialog_title(), qstring_from_utf16_string(message), offer_to_block_further_dialogs());
+        javascript_dialog().set_title_icon(tab_icon());
+        javascript_dialog().show_confirm(javascript_dialog_title(), qstring_from_utf16_string(message), offer_to_block_further_dialogs());
     };
 
     view().on_request_prompt = [this, javascript_dialog_title, offer_to_block_further_dialogs](auto const& message, auto const& default_) {
@@ -681,52 +679,26 @@ void Tab::initialize(Optional<u64> hub_view_id)
             return;
         }
         hide_hover_label();
-        m_javascript_dialog->set_title_icon(tab_icon());
-        m_javascript_dialog->show_prompt(javascript_dialog_title(), qstring_from_utf16_string(message), qstring_from_utf16_string(default_), offer_to_block_further_dialogs());
+        javascript_dialog().set_title_icon(tab_icon());
+        javascript_dialog().show_prompt(javascript_dialog_title(), qstring_from_utf16_string(message), qstring_from_utf16_string(default_), offer_to_block_further_dialogs());
     };
 
     view().on_request_set_prompt_text = [this](auto const& message) {
-        m_javascript_dialog->set_prompt_text(qstring_from_utf16_string(message));
+        if (m_javascript_dialog)
+            m_javascript_dialog->set_prompt_text(qstring_from_utf16_string(message));
     };
 
-    m_javascript_dialog->on_complete = [this](auto type, bool accepted, auto const& prompt_text) {
-        if (m_javascript_dialog->blocks_further_dialogs())
-            m_javascript_dialogs_blocked_for_document = true;
-        switch (type) {
-        case JavaScriptDialog::Type::Alert:
-            view().alert_closed();
-            break;
-        case JavaScriptDialog::Type::BeforeUnload: {
-            auto on_complete = AK::move(m_before_unload_completion);
-            VERIFY(on_complete);
-            on_complete(accepted);
-            if (!accepted) {
-                if (!m_preserve_close_retry_state_on_dialog_dismissal)
-                    m_already_requested_close = false;
-                m_suppress_javascript_dialogs_until_navigation = false;
-            }
-            break;
-        }
-        case JavaScriptDialog::Type::Confirm:
-            view().confirm_closed(accepted);
-            break;
-        case JavaScriptDialog::Type::Prompt:
-            if (accepted)
-                view().prompt_closed(utf16_string_from_qstring(prompt_text));
-            else
-                view().prompt_closed({});
-            break;
-        }
-    };
 
     view().on_before_browser_initiated_navigation = [this] {
         m_suppress_javascript_dialogs_until_navigation = true;
-        m_javascript_dialog->dismiss();
+        if (m_javascript_dialog)
+            m_javascript_dialog->dismiss();
     };
 
     view().on_web_content_crashed = [this](auto) {
         m_suppress_javascript_dialogs_until_navigation = false;
-        m_javascript_dialog->reset();
+        if (m_javascript_dialog)
+            m_javascript_dialog->reset();
 
         // Close pickers owned by the crashed renderer with their completion signals disconnected; they
         // must not reply to its replacement.
@@ -756,7 +728,7 @@ void Tab::initialize(Optional<u64> hub_view_id)
     };
 
     view().on_request_external_url_confirmation = [this](auto const& url, auto const& initiator_origin, String const& handler_name, auto on_complete) {
-        if (m_javascript_dialog->is_open() || m_color_picker_dialog || m_external_url_confirmation_dialog) {
+        if ((m_javascript_dialog && m_javascript_dialog->is_open()) || m_color_picker_dialog || m_external_url_confirmation_dialog) {
             on_complete(false);
             return;
         }
@@ -902,11 +874,13 @@ void Tab::initialize(Optional<u64> hub_view_id)
     };
 
     view().on_request_accept_dialog = [this]() {
-        m_javascript_dialog->accept();
+        if (m_javascript_dialog)
+            m_javascript_dialog->accept();
     };
 
     view().on_request_dismiss_dialog = [this]() {
-        m_javascript_dialog->dismiss();
+        if (m_javascript_dialog)
+            m_javascript_dialog->dismiss();
     };
 
     view().on_request_color_picker = [this](Color current_color) {
@@ -1508,6 +1482,45 @@ void Tab::park_location_editing()
     m_location_edit->park_editing_session();
 }
 
+// NB: Most tabs never show a dialog, so a tab builds its dialog only once a page asks for one.
+JavaScriptDialog& Tab::javascript_dialog()
+{
+    if (m_javascript_dialog)
+        return *m_javascript_dialog;
+    m_javascript_dialog = new JavaScriptDialog(m_view);
+    m_javascript_dialog->on_page_dim_change = [this](qreal dim) { m_view->set_page_dim(dim); };
+    m_javascript_dialog->on_complete = [this](auto type, bool accepted, auto const& prompt_text) {
+        if (m_javascript_dialog->blocks_further_dialogs())
+            m_javascript_dialogs_blocked_for_document = true;
+        switch (type) {
+        case JavaScriptDialog::Type::Alert:
+            view().alert_closed();
+            break;
+        case JavaScriptDialog::Type::BeforeUnload: {
+            auto on_complete = AK::move(m_before_unload_completion);
+            VERIFY(on_complete);
+            on_complete(accepted);
+            if (!accepted) {
+                if (!m_preserve_close_retry_state_on_dialog_dismissal)
+                    m_already_requested_close = false;
+                m_suppress_javascript_dialogs_until_navigation = false;
+            }
+            break;
+        }
+        case JavaScriptDialog::Type::Confirm:
+            view().confirm_closed(accepted);
+            break;
+        case JavaScriptDialog::Type::Prompt:
+            if (accepted)
+                view().prompt_closed(utf16_string_from_qstring(prompt_text));
+            else
+                view().prompt_closed({});
+            break;
+        }
+    };
+    return *m_javascript_dialog;
+}
+
 void Tab::ensure_loaded()
 {
     if (is_loaded())
@@ -1532,7 +1545,9 @@ void Tab::ensure_loaded()
 
     if (!history.has_value() && m_session_tab_id.has_value())
         history = m_window->session().load_tab_history(*m_session_tab_id);
-    if (!history.has_value() || view().restore_session_history_from_snapshot(history.release_value()).is_error())
+    if (history.has_value())
+        view().restore_session_history_or_load(history.release_value(), deferred_url);
+    else
         navigate(deferred_url);
 }
 
@@ -3026,7 +3041,8 @@ void Tab::request_close()
 
     m_suppress_javascript_dialogs_until_navigation = true;
     m_preserve_close_retry_state_on_dialog_dismissal = m_already_requested_close;
-    m_javascript_dialog->dismiss();
+    if (m_javascript_dialog)
+        m_javascript_dialog->dismiss();
     m_preserve_close_retry_state_on_dialog_dismissal = false;
 
     if (!view().needs_beforeunload_check()) {
@@ -3057,7 +3073,7 @@ void Tab::request_window_close_preflight(Function<void(bool)> on_complete)
 
     m_suppress_javascript_dialogs_until_navigation = true;
 
-    if (m_javascript_dialog->type() != JavaScriptDialog::Type::BeforeUnload)
+    if (m_javascript_dialog && m_javascript_dialog->type() != JavaScriptDialog::Type::BeforeUnload)
         m_javascript_dialog->dismiss();
 
     if (!view().needs_beforeunload_check()) {
@@ -3080,7 +3096,7 @@ void Tab::request_window_close_preflight(Function<void(bool)> on_complete)
     QTimer::singleShot(unresponsive_page_timeout_ms, this, [weak_this, answer, shared_on_complete] {
         if (answer->answered || !weak_this)
             return;
-        if (weak_this->m_javascript_dialog->type() == JavaScriptDialog::Type::BeforeUnload)
+        if (weak_this->m_javascript_dialog && weak_this->m_javascript_dialog->type() == JavaScriptDialog::Type::BeforeUnload)
             return;
         answer->answered = true;
         shared_on_complete->function(true);
@@ -3092,7 +3108,7 @@ void Tab::cancel_window_close_preflight()
     if (!is_loaded())
         return;
 
-    if (m_javascript_dialog->type() == JavaScriptDialog::Type::BeforeUnload)
+    if (m_javascript_dialog && m_javascript_dialog->type() == JavaScriptDialog::Type::BeforeUnload)
         m_javascript_dialog->dismiss();
     m_already_requested_close = false;
     m_suppress_javascript_dialogs_until_navigation = false;
@@ -3105,7 +3121,8 @@ Function<void()> Tab::prepare_for_window_close()
 
     m_window_is_closing = true;
     m_suppress_javascript_dialogs_until_navigation = true;
-    m_javascript_dialog->dismiss();
+    if (m_javascript_dialog)
+        m_javascript_dialog->dismiss();
     return view().prepare_for_close_without_prompting();
 }
 

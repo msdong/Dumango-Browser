@@ -175,6 +175,7 @@ endpoint HubServer
     view_session_history_traversal_items(u64 view_id, i32 direction) => (Vector<WebView::ViewImplementation::SessionHistoryTraversalItem> items)
     view_session_history_snapshot(u64 view_id) => (Optional<WebView::SessionHistorySnapshot> snapshot)
     view_restore_session_history_from_snapshot(u64 view_id, WebView::SessionHistorySnapshot snapshot) => (bool restored)
+    view_restore_session_history_or_load(u64 view_id, WebView::SessionHistorySnapshot snapshot, URL::URL fallback_url) =|
     view_keep_state_for_discarding(u64 view_id) => (Optional<u64> discarded_tab_state_id)
     view_restore_state_of_discarded_tab(u64 view_id, u64 discarded_tab_state_id) =|
     view_decline_discard(u64 view_id) =|

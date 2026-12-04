@@ -216,6 +216,8 @@ signals:
     void loaded();
 
 private:
+    JavaScriptDialog& javascript_dialog();
+
     void create_tab_shell();
     void create_tab_context_menu();
     void show_delete_cookies_dialog();

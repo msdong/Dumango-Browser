@@ -99,6 +99,7 @@ private:
     virtual Messages::HubServer::ViewSessionHistoryTraversalItemsResponse view_session_history_traversal_items(u64 view_id, i32 direction) override;
     virtual Messages::HubServer::ViewSessionHistorySnapshotResponse view_session_history_snapshot(u64 view_id) override;
     virtual Messages::HubServer::ViewRestoreSessionHistoryFromSnapshotResponse view_restore_session_history_from_snapshot(u64 view_id, WebView::SessionHistorySnapshot snapshot) override;
+    virtual void view_restore_session_history_or_load(u64 view_id, WebView::SessionHistorySnapshot snapshot, URL::URL fallback_url) override;
     virtual Messages::HubServer::ViewKeepStateForDiscardingResponse view_keep_state_for_discarding(u64 view_id) override;
     virtual void view_restore_state_of_discarded_tab(u64 view_id, u64 discarded_tab_state_id) override;
     virtual void view_decline_discard(u64 view_id) override;

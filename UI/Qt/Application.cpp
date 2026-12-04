@@ -1738,15 +1738,23 @@ WebView::FaviconStore& Application::favicon_store(WebView::IsPrivate is_private)
 
 // NB: The favicons of history and of bookmarks share a store, so it is only once the bookmarks are read that the
 //     ones nothing uses any more are known.
-void Application::remove_unreferenced_favicons(HashTable<String> referenced_hashes)
+// NB: Going through the whole history takes a moment, which the start must not wait for, so this waits until the browser
+//     has been running for a while. The bookmarks' icons are read again then, as the user may have changed them.
+void Application::remove_unreferenced_favicons(HashTable<String>)
 {
     if (!m_should_remove_unreferenced_favicons)
         return;
     m_should_remove_unreferenced_favicons = false;
 
-    for (auto& hash : m_history_store->referenced_favicon_hashes())
-        referenced_hashes.set(move(hash));
-    m_favicon_store->remove_unreferenced_favicons(referenced_hashes);
+    static constexpr int delay_after_start_ms = 2 * 60 * 1000;
+    QTimer::singleShot(delay_after_start_ms, m_application.ptr(), [this] {
+        HashTable<String> referenced_hashes;
+        for (auto const& hash : bookmark_store().favicon_hashes())
+            referenced_hashes.set(hash);
+        for (auto& hash : m_history_store->referenced_favicon_hashes())
+            referenced_hashes.set(move(hash));
+        m_favicon_store->remove_unreferenced_favicons(referenced_hashes);
+    });
 }
 
 SessionStore& Application::session_store(WebView::IsPrivate is_private)

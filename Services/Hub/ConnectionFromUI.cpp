@@ -1052,6 +1052,19 @@ Messages::HubServer::ViewRestoreSessionHistoryFromSnapshotResponse ConnectionFro
     return view && !view->restore_session_history_from_snapshot(move(snapshot)).is_error();
 }
 
+// NB: Restoring a tab can start processes for its page, which the UI does not wait for, so it is told nothing back. A
+//     history that cannot be restored loads the tab's address instead.
+void ConnectionFromUI::view_restore_session_history_or_load(u64 view_id, WebView::SessionHistorySnapshot snapshot, URL::URL fallback_url)
+{
+    auto* view = find_view(view_id);
+    if (!view)
+        return;
+    if (!view->restore_session_history_from_snapshot(move(snapshot)).is_error())
+        return;
+    view->load_from_browser_ui(fallback_url, Web::Bindings::NavigationHistoryBehavior::Auto);
+    view->push_state_to_ui();
+}
+
 Messages::HubServer::ViewKeepStateForDiscardingResponse ConnectionFromUI::view_keep_state_for_discarding(u64 view_id)
 {
     auto* view = find_view(view_id);

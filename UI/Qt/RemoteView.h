@@ -88,6 +88,7 @@ public:
     Utf16String const& title() const { return m_state.title; }
     Optional<String> const& favicon_hash() const { return m_favicon_hash; }
     void did_change_favicon(Optional<Gfx::Bitmap const&>);
+    void did_encode_favicon(URL::URL const&, ByteBuffer favicon_png);
     void did_visit_page(URL::URL const&, Optional<String> const& title, WebView::HistoryVisitTransition);
     void did_change_visited_page_title(URL::URL const&, String const& title);
     void did_finish_loading(URL::URL const&);
@@ -257,6 +258,8 @@ public:
     Vector<SessionHistoryTraversalMenuItem> session_history_traversal_menu_items(int direction) const;
     WebView::SessionHistorySnapshot session_history_snapshot() const;
     ErrorOr<void> restore_session_history_from_snapshot(WebView::SessionHistorySnapshot);
+    // Restores the history without waiting for the page to start, or loads fallback_url if it cannot be restored.
+    void restore_session_history_or_load(WebView::SessionHistorySnapshot, URL::URL const& fallback_url);
     Optional<u64> keep_state_for_discarding();
     void restore_state_of_discarded_tab(u64 discarded_tab_state_id);
     void decline_discard() { HubConnection::the().async_view_decline_discard(view_id()); }
@@ -347,6 +350,7 @@ private:
     Optional<u64> m_display_id;
     Optional<SessionTabId> m_session_tab_id;
     Optional<String> m_favicon_hash;
+    u64 m_favicon_generation { 0 };
 
     // The external URLs that the user asked for, one at a time, so that their prompts do not overlap.
     struct PendingExternalURL {
