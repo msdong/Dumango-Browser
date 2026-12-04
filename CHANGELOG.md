@@ -5,6 +5,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.167 – 2026-12-04
+
 ### Website dialogs (alert, confirm, prompt) in the browser's own modern style
 - `alert()`, `confirm()` and `prompt()` showed the site as "caldav.example.com says" and used the platform's standard
   buttons, which some desktops (KDE) draw with system icons and underlined mnemonics ("&Abbrechen"). The dialog now
