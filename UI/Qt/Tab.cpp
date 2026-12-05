@@ -214,8 +214,9 @@ private:
                     break;
                 }
             }
-            // NB: Typing goes on into the field; only a key that changes its text closes the list.
-            if (!key_event->text().isEmpty() || first_is_one_of(key, Qt::Key_Backspace, Qt::Key_Delete, Qt::Key_Tab, Qt::Key_Backtab))
+            // NB: Typing goes on into the field; a key that changes its text, scrolls the page or moves the caret away
+            //     closes the list, as it would no longer hang from the field.
+            if (!key_event->text().isEmpty() || first_is_one_of(key, Qt::Key_Backspace, Qt::Key_Delete, Qt::Key_Tab, Qt::Key_Backtab, Qt::Key_PageUp, Qt::Key_PageDown, Qt::Key_Home, Qt::Key_End))
                 m_menu.close();
             return false;
         }
@@ -2772,6 +2773,20 @@ void Tab::show_password_prompt(WebView::PasswordPromptRequest const& request, We
         site = url.host();
     site = site.toHtmlEscaped();
 
+    // The suggestions of a field belong to the page the user looks at and hang from the field itself: a tab in the
+    // background, a window the user is not in, or a field outside the visible page gets none, so no page can open them
+    // over another page or away from its own field.
+    if (request.kind == WebView::PasswordPromptKind::Choose || request.kind == WebView::PasswordPromptKind::ChooseAddress
+        || request.kind == WebView::PasswordPromptKind::SuggestPassword) {
+        auto& content = view();
+        auto anchor = content.map_point_to_global_position(request.position);
+        auto visible_page = QRect(content.mapToGlobal(QPoint(0, 0)), content.size());
+        if (m_window->current_tab() != this || !isVisible() || !content.isVisible() || !isActiveWindow() || !visible_page.contains(anchor)) {
+            answer->send({});
+            return;
+        }
+    }
+
     if (request.kind == WebView::PasswordPromptKind::SuggestPassword) {
         auto* menu = new QMenu(this);
         menu->setAttribute(Qt::WA_DeleteOnClose);
@@ -2792,7 +2807,7 @@ void Tab::show_password_prompt(WebView::PasswordPromptRequest const& request, We
         auto* menu = new QMenu(this->window());
         menu->setAttribute(Qt::WA_DeleteOnClose);
         menu->setAccessibleName(QStringLiteral("Gespeicherte Adressen"));
-        auto* heading = menu->addAction(QStringLiteral("Adresse einsetzen"));
+        auto* heading = menu->addAction(QStringLiteral("Adresse einsetzen für %1").arg(site));
         heading->setEnabled(false);
         for (size_t i = 0; i < request.accounts.size(); ++i) {
             auto* action = menu->addAction(qstring_from_ak_string(request.accounts[i]));

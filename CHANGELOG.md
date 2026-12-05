@@ -5,6 +5,21 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Passwords: the list of saved sign-ins only when the user asks for it
+- The list of saved sign-ins opened by itself as soon as a page had a sign-in form and focused one of its fields:
+  in background tabs, in the tabs restored after a restart, and then over whatever other page was shown. Now it
+  appears, as in Chrome and Brave, only when the user turns to the field: by clicking it, by moving into it with
+  the keyboard, by pressing the down arrow in it, or when the page focuses it right after a click or key press of
+  the user (transient activation). Autofocus and a script's focus() without the user do not open it. The same holds
+  for saved addresses and for the offer of a strong password.
+- The browser shows the list only for the tab that is shown, in the window the user is in, and only when the field
+  lies within the visible page, so no page can open it over another tab or away from its own field. It closes on a
+  tab or window switch, on scrolling with the wheel or with Page Up/Down, Home and End, and with Escape. The heading
+  names the site, now also for addresses.
+- Unchanged: the browser fills in the one sign-in saved for exactly a page's origin by itself, on HTTPS pages, into
+  a visible password field of the top-level page only; frames, also of the same site, never get sign-ins. Plain
+  LibWeb and Qt code, the same on Linux and Windows.
+
 ## 2026.48.175 – 2026-12-05
 
 ### Banking window on Windows

@@ -57,6 +57,7 @@
 #include <LibWeb/HTML/ImageRequest.h>
 #include <LibWeb/HTML/LocalNavigable.h>
 #include <LibWeb/HTML/LocalTraversableNavigable.h>
+#include <LibWeb/HTML/LoginFields.h>
 #include <LibWeb/HTML/NavigableContainer.h>
 #include <LibWeb/HTML/Navigator.h>
 #include <LibWeb/HTML/PaintConfig.h>
@@ -2244,6 +2245,17 @@ EventResult EventHandler::handle_keydown(UIEvents::KeyCode key, u32 modifiers, u
                 auto direction = key == UIEvents::KeyCode::Key_Up ? HTML::HTMLInputElement::StepDirection::Up : HTML::HTMLInputElement::StepDirection::Down;
                 input_element->step_for_user_interaction(direction, HTML::HTMLInputElement::CommitChange::Yes);
                 return EventResult::Handled;
+            }
+        }
+
+        // The down arrow in a sign-in or address field offers the saved entries, as in other browsers, also after the
+        // user closed the list or when the page focused the field by itself.
+        if (key == UIEvents::KeyCode::Key_Down && (modifiers & ~UIEvents::Mod_Keypad) == UIEvents::Mod_None) {
+            if (auto* input_element = as_if<HTML::HTMLInputElement>(document->focused_area().ptr())) {
+                if (input_element->type_state() == HTML::HTMLInputElement::TypeAttributeState::Password || HTML::is_text_like_login_field(*input_element))
+                    document->page().did_click_focused_login_field(*input_element);
+                if (HTML::is_text_like_login_field(*input_element))
+                    document->page().did_focus_address_field(*input_element);
             }
         }
 

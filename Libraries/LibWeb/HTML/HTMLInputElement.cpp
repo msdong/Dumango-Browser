@@ -1831,10 +1831,21 @@ void HTMLInputElement::did_receive_focus()
         update_date_time_field_elements();
     }
 
-    if (type_state() == TypeAttributeState::Password || is_text_like_login_field(*this))
-        document().page().did_focus_login_field(*this);
-    if (is_text_like_login_field(*this))
-        document().page().did_focus_address_field(*this);
+    // NB: The saved sign-ins and addresses are offered only when the user turns to the field, by clicking it or moving
+    //     to it with the keyboard, or when the page focuses it in answer to the user. A page that focuses a field by
+    //     itself, such as with autofocus or a script while it loads in the background, would otherwise open the list
+    //     over whatever the user looks at.
+    auto& focus_document = document();
+    auto focus_trigger = focus_document.last_focus_trigger();
+    auto focus_window = focus_document.window();
+    auto user_turned_to_field = focus_trigger == FocusTrigger::Click || focus_trigger == FocusTrigger::Key
+        || (focus_window && focus_window->has_transient_activation());
+    if (user_turned_to_field) {
+        if (type_state() == TypeAttributeState::Password || is_text_like_login_field(*this))
+            focus_document.page().did_focus_login_field(*this);
+        if (is_text_like_login_field(*this))
+            focus_document.page().did_focus_address_field(*this);
+    }
 
     if (!m_text_node)
         return;
