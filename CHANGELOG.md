@@ -5,6 +5,21 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Service workers: redirects no longer crash the page
+- Amazon (for example the account page or the order history) crashed the tab every time. The site's service worker
+  lets navigations go to the network as a navigation preload, and the server answered with a redirect, for example to
+  the sign-in page. A redirect that came from a service worker or a navigation preload skipped the redirect handling
+  of HTTP fetch, so the navigation had nothing to follow it with and the renderer stopped on an assertion.
+- Responses from a service worker and from a navigation preload now go through the same redirect handling as responses
+  from the network: navigations follow the redirect, other requests get it as the redirect mode asks. A worker that
+  passes a navigation on with `fetch(event.request)` gets its redirect followed too, as in other browsers.
+- Should a navigation still get a redirect it cannot follow, it ends with an error page instead of crashing the tab.
+- Navigation preload after a redirect: the preload asked for the page with the whole URL list of the navigation, so a
+  worker that answered with `event.preloadResponse` gave a redirected response to a request whose redirect mode is
+  "manual", and the browser showed an error page (on Amazon the "no secure connection" page instead of the sign-in
+  page). The preload now asks only for the current URL, as the worker's fetch event does.
+- Linux and Windows: the change is in the shared engine code and works the same on both.
+
 ### Error and crash pages redesigned
 - Network error page: a centered card with a softly tinted round symbol, a heading that says what happened and a short
   list "Was du tun kannst". Each kind of error has its own symbol, color and tips: address not found (globe), DNS filter

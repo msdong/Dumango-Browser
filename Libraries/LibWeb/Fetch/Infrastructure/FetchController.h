@@ -58,6 +58,7 @@ public:
     [[nodiscard]] bool has_report_timing_steps() const { return m_report_timing_steps != nullptr; }
     void report_timing(JS::Object&) const;
     void process_next_manual_redirect() const;
+    bool has_next_manual_redirect_steps() const { return m_next_manual_redirect_steps != nullptr; }
 
     // Once the network has delivered all of the delivery's body, records its sizes in the response, if still alive, then
     // runs the steps given its end time. An abort, termination or stop of the fetch, or a later call, drops this first.

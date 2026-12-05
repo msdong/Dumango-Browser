@@ -1841,6 +1841,11 @@ static NonnullRefPtr<NavigationPreload> start_navigation_preload(JS::Realm& real
 
     // 1. Let preloadRequest be the result of cloning the request request.
     auto preload_request = request.clone();
+    // AD-HOC: After a redirect of the navigation, its request's URL list holds every URL it went through. The preload
+    //         asks only for the current one, as the worker's fetch event does, so its response has a URL list of its
+    //         own. Otherwise the worker's answer with event.preloadResponse would be a redirected response for a
+    //         request whose redirect mode is "manual", which HTTP fetch turns into a network error.
+    preload_request->set_url_list({ request.current_url() });
 
     // 2. Let preloadRequestHeaders be preloadRequest's header list.
     // 3. Let preloadResponseObject be a new Response object associated with a new Headers object whose guard is
@@ -1904,6 +1909,77 @@ static NonnullRefPtr<NavigationPreload> start_navigation_preload(JS::Realm& real
     //     itself, the preload runs on a parallel queue.
     (void)fetch(realm, preload_request, Infrastructure::FetchAlgorithms::create(move(input)), UseParallelQueue::Yes);
     return preload;
+}
+
+// https://fetch.spec.whatwg.org/#concept-http-fetch (step 6): the redirect handling of HTTP fetch, for a response that a
+// service worker answered with or that a navigation preload brought.
+// NB: Such a response arrives after HTTP fetch has returned, so it does not go through step 6 there. A navigation would
+//     otherwise get a redirect without next manual redirect steps on its fetch controller and could not follow it.
+static void resolve_with_service_worker_response(JS::Realm& realm, Infrastructure::FetchParams const& fetch_params, PendingResponse& pending_response, NonnullRefPtr<Infrastructure::Response> response)
+{
+    if (pending_response.is_resolved())
+        return;
+
+    auto internal_response = !is<Infrastructure::FilteredResponse>(*response)
+        ? response
+        : static_cast<Infrastructure::FilteredResponse&>(*response).internal_response();
+
+    if (response->is_network_error() || !Infrastructure::is_redirect_status(internal_response->status())) {
+        pending_response.resolve(move(response));
+        return;
+    }
+
+    auto request = fetch_params.request();
+
+    // 1. If request is a navigation request, then append to request's navigation timing allow values list given request
+    //    and internalResponse.
+    if (request->is_navigation_request())
+        request->append_to_navigation_timing_allow_values_list(*internal_response);
+
+    // 3. Switch on request's redirect mode:
+    switch (request->redirect_mode()) {
+    // -> "error"
+    case Infrastructure::Request::RedirectMode::Error:
+        pending_response.resolve(Infrastructure::Response::network_error("Request with 'error' redirect mode received redirect response"_string));
+        return;
+    // -> "manual"
+    case Infrastructure::Request::RedirectMode::Manual:
+        // 1. If request's mode is "navigate", then set fetchParams's controller's next manual redirect steps to run
+        //    HTTP-redirect fetch given fetchParams and response.
+        if (request->mode() == Infrastructure::Request::Mode::Navigate) {
+            // AD-HOC: A worker that passes the navigation on with fetch(event.request) answers with an opaque-redirect
+            //         response, whose status and Location header the navigation cannot see. The navigation follows
+            //         the redirect, as in other browsers, so it gets the redirect as it would from the network.
+            if (response->type() == Infrastructure::Response::Type::OpaqueRedirect)
+                response = Infrastructure::BasicFilteredResponse::create(internal_response);
+            fetch_params.controller()->set_next_manual_redirect_steps(GC::create_function(realm.heap(), GC::captures(realm, NonnullRefPtr { fetch_params }, response), [](auto& realm, auto& fetch_params, auto& response) {
+                (void)http_redirect_fetch(realm, *fetch_params, *response);
+            }));
+        }
+        // 2. Otherwise, set response to an opaque-redirect filtered response whose internal response is
+        //    internalResponse.
+        else if (response->type() != Infrastructure::Response::Type::OpaqueRedirect) {
+            response = Infrastructure::OpaqueRedirectFilteredResponse::create(internal_response);
+        }
+        pending_response.resolve(move(response));
+        return;
+    // -> "follow"
+    case Infrastructure::Request::RedirectMode::Follow: {
+        // 1. Set response to the result of running HTTP-redirect fetch given fetchParams and response.
+        auto inner_pending_response = http_redirect_fetch(realm, fetch_params, *response);
+        if (!inner_pending_response) {
+            pending_response.resolve(move(response));
+            return;
+        }
+        inner_pending_response->when_loaded(GC::create_function(realm.heap(), GC::captures(GC::Ref { pending_response }), [](auto& pending_response, NonnullRefPtr<Infrastructure::Response> response) {
+            if (!pending_response->is_resolved())
+                pending_response->resolve(move(response));
+        }));
+        return;
+    }
+    default:
+        VERIFY_NOT_REACHED();
+    }
 }
 
 // https://w3c.github.io/ServiceWorker/#handle-fetch
@@ -2008,14 +2084,14 @@ static GC::Ptr<PendingResponse> handle_fetch_with_service_worker(JS::Realm& real
             //         browsers do, rather than fetching the same document a second time. Should the preload have
             //         failed, the navigation asks the network itself.
             if (navigation_preload) {
-                auto take_preload_response = [pending_response, go_to_network = move(go_to_network)](RefPtr<Infrastructure::Response> response) {
+                auto take_preload_response = [realm, fetch_params, pending_response, go_to_network = move(go_to_network)](RefPtr<Infrastructure::Response> response) {
                     if (pending_response->is_resolved())
                         return;
                     if (!response) {
                         go_to_network();
                         return;
                     }
-                    pending_response->resolve(response.release_nonnull());
+                    resolve_with_service_worker_response(*realm, fetch_params, *pending_response, response.release_nonnull());
                 };
                 if (navigation_preload->done)
                     take_preload_response(navigation_preload->response);
@@ -2082,7 +2158,7 @@ static GC::Ptr<PendingResponse> handle_fetch_with_service_worker(JS::Realm& real
             }));
             return;
         }
-        pending_response->resolve(response);
+        resolve_with_service_worker_response(*realm, fetch_params, *pending_response, response);
     });
     return pending_response;
 }

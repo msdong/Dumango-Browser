@@ -2405,7 +2405,14 @@ static void perform_navigation_params_fetch(JS::Realm& realm, GC::Ref<Navigation
             Fetch::Fetching::CreateResponseBodyTransferLease::Yes);
     }
     // 6. Otherwise, process the next manual redirect for fetchController.
-    else {
+    // AD-HOC: A redirect that comes from somewhere other than HTTP fetch, such as a service worker, may have left no next
+    //         manual redirect steps. The navigation then ends with a network error instead of ending the whole process.
+    else if (!state_holder->fetch_controller->has_next_manual_redirect_steps()) {
+        state_holder->fetch_controller->stop_fetch();
+        state_holder->response = Fetch::Infrastructure::ResponseView::network_error("Redirect could not be followed"_string);
+        fetch_completion_steps->function()();
+        return;
+    } else {
         state_holder->fetch_controller->process_next_manual_redirect();
     }
 
