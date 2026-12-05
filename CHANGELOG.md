@@ -5,6 +5,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.172 – 2026-12-05
+
 ### Security and resource audit: nine findings fixed
 - Windows: page processes could read the user's files, because the restricted token still carried the user's groups
   for reading. Renderers now get a token whose restricting SIDs are only Everyone, Users, RESTRICTED and a SID unique to
