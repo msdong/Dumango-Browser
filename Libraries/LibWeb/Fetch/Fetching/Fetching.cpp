@@ -2002,7 +2002,10 @@ static GC::Ptr<PendingResponse> handle_fetch_with_service_worker(JS::Realm& real
         //     that navigates is of the same origin, as on a reload or a link within the site: that document's thread
         //     knows the registrations of the site and runs its worker. A navigation from another site goes to the
         //     network, as its thread may not learn the registrations of the site it goes to.
-        if (!request.is_navigation_request() || request.mode() != Infrastructure::Request::Mode::Navigate || request.destination() != Infrastructure::Request::Destination::Document)
+        // NB: The navigation of an iframe or frame goes through the worker as well, as in other browsers. Requests of
+        //     embed and object elements do not: they never go to a service worker.
+        if (!request.is_navigation_request() || request.mode() != Infrastructure::Request::Mode::Navigate
+            || !first_is_one_of(request.destination(), Infrastructure::Request::Destination::Document, Infrastructure::Request::Destination::IFrame, Infrastructure::Request::Destination::Frame))
             return nullptr;
         if (!client->origin().is_same_origin(request.current_url().origin()))
             return nullptr;
@@ -2121,8 +2124,18 @@ static GC::Ptr<PendingResponse> handle_fetch_with_service_worker(JS::Realm& real
             switch (outcome->type) {
             case Infrastructure::Response::Type::Basic:
                 return Infrastructure::BasicFilteredResponse::create(internal_response);
-            case Infrastructure::Response::Type::CORS:
+            case Infrastructure::Response::Type::CORS: {
+                // NB: The worker's CORS response exposes the header names its Access-Control-Expose-Headers lists, as
+                //     main fetch (step 14.1) sets them; only its headers come across, so the list is made again here.
+                auto header_names_or_failure = internal_response->header_list()->extract_header_list_values("Access-Control-Expose-Headers"sv);
+                if (auto* header_names = header_names_or_failure.get_pointer<Vector<ByteString>>()) {
+                    if (fetch_params->request()->credentials_mode() != Infrastructure::Request::CredentialsMode::Include && header_names->contains_slow("*"sv))
+                        internal_response->set_cors_exposed_header_name_list(internal_response->header_list()->unique_names());
+                    else if (!header_names->is_empty())
+                        internal_response->set_cors_exposed_header_name_list(move(*header_names));
+                }
                 return Infrastructure::CORSFilteredResponse::create(internal_response);
+            }
             case Infrastructure::Response::Type::Opaque:
                 return Infrastructure::OpaqueFilteredResponse::create(internal_response);
             case Infrastructure::Response::Type::OpaqueRedirect:

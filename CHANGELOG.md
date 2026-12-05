@@ -5,6 +5,22 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Service workers: iframes, CORS headers, checked against the web platform tests
+- Iframes and frames of a website are now controlled by its service worker, as in other browsers: their navigation goes
+  through the worker's fetch event, and `navigator.serviceWorker.controller` names the worker. Before, the first
+  document of a new iframe kept the creation URL about:blank of the document it replaced and was never controlled, and
+  iframe navigations went straight to the network. Requests of embed and object elements still never reach a worker,
+  as the standard asks.
+- A CORS response from a worker now exposes the header names its `Access-Control-Expose-Headers` lists; before, the
+  page could read none of them.
+- Checked with the service worker tests of the web platform tests (251 test files on wpt.live, fresh test profile):
+  passed subtests went from 1272 of 2731 (2026.48.171) to more than 18600 of about 19700, because the tests that need a
+  controlled iframe now run at all. 20 large websites with service workers (Amazon, YouTube, WhatsApp Web, Element,
+  Excalidraw, Squoosh, Spotify, Reddit, Zalando and others) load and navigate without a crash. Still missing: responses
+  a worker streams without ending them (`respondWith()` with an open stream), the static routing API (`addRoutes`),
+  and exact body sizes in resource timing for responses from a worker.
+- Linux and Windows: shared engine code, works the same on both.
+
 ## 2026.48.173 – 2026-12-05
 
 ### Service workers: redirects no longer crash the page
