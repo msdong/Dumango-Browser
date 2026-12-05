@@ -5,6 +5,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.175 – 2026-12-05
+
 ### Banking window on Windows
 - The banking window now opens on Windows too: menu → "Banking-Fenster öffnen", the new Start menu entry "Dumango
   Browser Banking-Fenster", the question before a bank's site loads in a normal window, the hint bar and the green
