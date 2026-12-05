@@ -773,6 +773,12 @@ ErrorOr<NonnullOwnPtr<Application>> Application::create(Main::Arguments const& a
     TRY(application->connect_to_hub(arguments));
 #else
     application->m_hub = TRY(Hub::Application::create(arguments, static_cast<Hub::ApplicationHost*>(application.ptr())));
+
+    // A launch that handed what it was asked to open to the browser already running on its profile, or that found that
+    // browser unresponsive, ends right away. Its Hub never set up the profile, so nothing connects to it.
+    if (application->m_hub->should_exit_after_profile_coordination())
+        return application;
+
     s_browser_has_started = true;
 
     // Headless mode has no UI to connect to the Hub.
