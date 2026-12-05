@@ -11,13 +11,16 @@
 #include <AK/Array.h>
 #include <AK/Assertions.h>
 #include <AK/ByteBuffer.h>
+#include <AK/Random.h>
 #include <AK/ScopeGuard.h>
 #include <AK/String.h>
 #include <AK/Utf16View.h>
 #include <AK/Vector.h>
-#include <AK/Windows.h>
 #include <LibCore/Process.h>
 #include <LibCore/System.h>
+
+#include <AK/Windows.h>
+#include <aclapi.h>
 
 namespace Core {
 
@@ -81,13 +84,112 @@ static ErrorOr<Vector<u8>> well_known_sid(WELL_KNOWN_SID_TYPE type)
     return sid;
 }
 
+static ErrorOr<ByteBuffer> token_information(HANDLE token, TOKEN_INFORMATION_CLASS kind)
+{
+    DWORD size = 0;
+    GetTokenInformation(token, kind, nullptr, 0, &size);
+    if (size == 0)
+        return Error::from_windows_error();
+    auto buffer = TRY(ByteBuffer::create_zeroed(size));
+    if (!GetTokenInformation(token, kind, buffer.data(), size, &size))
+        return Error::from_windows_error();
+    return buffer;
+}
+
+// A SID that no other process has, which the renderer's own objects admit, and which no other renderer holds.
+static ErrorOr<Vector<u8>> unique_sid()
+{
+    SID_IDENTIFIER_AUTHORITY authority = SECURITY_RESOURCE_MANAGER_AUTHORITY;
+    Array<DWORD, 4> values {};
+    fill_with_random({ reinterpret_cast<u8*>(values.data()), sizeof(DWORD) * values.size() });
+    PSID sid = nullptr;
+    if (!AllocateAndInitializeSid(&authority, 4, values[0], values[1], values[2], values[3], 0, 0, 0, 0, &sid))
+        return Error::from_windows_error();
+    ScopeGuard free_sid = [&] { FreeSid(sid); };
+    Vector<u8> result;
+    result.resize(GetLengthSid(sid));
+    if (!CopySid(static_cast<DWORD>(result.size()), result.data(), sid))
+        return Error::from_windows_error();
+    return result;
+}
+
+static ErrorOr<void> set_low_integrity(HANDLE token)
+{
+    auto low_integrity = TRY(well_known_sid(WinLowLabelSid));
+    TOKEN_MANDATORY_LABEL label {};
+    label.Label.Sid = low_integrity.data();
+    label.Label.Attributes = SE_GROUP_INTEGRITY;
+    if (!SetTokenInformation(token, TokenIntegrityLevel, &label, sizeof(label) + low_integrity.size()))
+        return Error::from_windows_error();
+    return {};
+}
+
+struct AccessEntry {
+    PSID sid { nullptr };
+    DWORD access { 0 };
+};
+
+static ErrorOr<ByteBuffer> access_control_list(ReadonlySpan<AccessEntry> entries)
+{
+    DWORD acl_size = sizeof(ACL);
+    for (auto const& entry : entries)
+        acl_size += sizeof(ACCESS_ALLOWED_ACE) - sizeof(DWORD) + GetLengthSid(entry.sid);
+    auto acl_storage = TRY(ByteBuffer::create_zeroed(acl_size));
+    auto* acl = reinterpret_cast<PACL>(acl_storage.data());
+    if (!InitializeAcl(acl, acl_size, ACL_REVISION))
+        return Error::from_windows_error();
+    for (auto const& entry : entries) {
+        if (!AddAccessAllowedAce(acl, ACL_REVISION, entry.access, entry.sid))
+            return Error::from_windows_error();
+    }
+    return acl_storage;
+}
+
+// What the renderer creates admits the user (so the browser can manage it), the system, and the renderer itself by its
+// unique SID. Another renderer has the user's SID too, but its token must also pass with one of its restricting SIDs,
+// and none of those is in here, so it cannot open this renderer's process, threads or other objects. The token itself
+// admits the renderer only to query and lower it, as the renderer does once it runs.
+static ErrorOr<void> admit_renderer_to_its_objects(HANDLE token, PSID user, PSID renderer)
+{
+    auto system = TRY(well_known_sid(WinLocalSystemSid));
+
+    AccessEntry const default_entries[] = {
+        { user, GENERIC_ALL },
+        { system.data(), GENERIC_ALL },
+        { renderer, GENERIC_ALL },
+    };
+    auto default_acl = TRY(access_control_list(default_entries));
+    TOKEN_DEFAULT_DACL default_dacl {};
+    default_dacl.DefaultDacl = reinterpret_cast<PACL>(default_acl.data());
+    if (!SetTokenInformation(token, TokenDefaultDacl, &default_dacl, sizeof(default_dacl)))
+        return Error::from_windows_error();
+
+    AccessEntry const token_entries[] = {
+        { user, TOKEN_ALL_ACCESS },
+        { system.data(), TOKEN_ALL_ACCESS },
+        { renderer, TOKEN_QUERY | TOKEN_QUERY_SOURCE | TOKEN_ADJUST_DEFAULT | TOKEN_ADJUST_PRIVILEGES | TOKEN_DUPLICATE | TOKEN_IMPERSONATE | READ_CONTROL },
+    };
+    auto token_acl = TRY(access_control_list(token_entries));
+    if (auto error = SetSecurityInfo(token, SE_KERNEL_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr, reinterpret_cast<PACL>(token_acl.data()), nullptr); error != ERROR_SUCCESS)
+        return Error::from_windows_error(error);
+    return {};
+}
+
 // A renderer runs as the user, but at low integrity, with no privileges and with the groups that grant administrative
 // rights kept only to deny access. Low integrity keeps it from writing to the user's files and registry, from opening
 // the browser or other processes of the user, and from sending messages to their windows.
-static ErrorOr<HANDLE> create_renderer_token()
+//
+// Low integrity alone still lets a process read whatever the user may read. So the token is also restricted: every
+// access must pass a second time with its restricting SIDs alone, which are Everyone, Users, RESTRICTED and a SID of
+// its own. Those read Windows, its program files and the parts of the registry that every user may read, but none of
+// the user's files, which admit only the user (the browser's profile, documents, downloads). A renderer whose program
+// folders cannot be made readable that way would not start, so it keeps the unrestricted token then, and says so.
+// https://learn.microsoft.com/en-us/windows/win32/secauthz/restricted-tokens
+static ErrorOr<HANDLE> create_renderer_token(bool restrict_reading)
 {
     HANDLE process_token = nullptr;
-    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_DUPLICATE | TOKEN_QUERY | TOKEN_ASSIGN_PRIMARY | TOKEN_ADJUST_DEFAULT, &process_token))
+    // NB: The new token's handle has the access of this one, and changing the token's own security needs WRITE_DAC.
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_DUPLICATE | TOKEN_QUERY | TOKEN_ASSIGN_PRIMARY | TOKEN_ADJUST_DEFAULT | READ_CONTROL | WRITE_DAC, &process_token))
         return Error::from_windows_error();
     ScopeGuard close_process_token = [&] { CloseHandle(process_token); };
 
@@ -101,20 +203,126 @@ static ErrorOr<HANDLE> create_renderer_token()
         { power_users.data(), 0 },
     };
 
+    auto everyone = TRY(well_known_sid(WinWorldSid));
+    auto users = TRY(well_known_sid(WinBuiltinUsersSid));
+    auto restricted = TRY(well_known_sid(WinRestrictedCodeSid));
+    auto renderer = TRY(unique_sid());
+    SID_AND_ATTRIBUTES restricting_sids[] = {
+        { everyone.data(), 0 },
+        { users.data(), 0 },
+        { restricted.data(), 0 },
+        { renderer.data(), 0 },
+    };
+
     HANDLE token = nullptr;
-    if (!CreateRestrictedToken(process_token, DISABLE_MAX_PRIVILEGE, 3, groups_to_deny, 0, nullptr, 0, nullptr, &token))
+    if (!CreateRestrictedToken(process_token, DISABLE_MAX_PRIVILEGE, 3, groups_to_deny, 0, nullptr,
+            restrict_reading ? 4 : 0, restrict_reading ? restricting_sids : nullptr, &token))
         return Error::from_windows_error();
     ArmedScopeGuard close_token = [&] { CloseHandle(token); };
 
-    auto low_integrity = TRY(well_known_sid(WinLowLabelSid));
-    TOKEN_MANDATORY_LABEL label {};
-    label.Label.Sid = low_integrity.data();
-    label.Label.Attributes = SE_GROUP_INTEGRITY;
-    if (!SetTokenInformation(token, TokenIntegrityLevel, &label, sizeof(label) + low_integrity.size()))
-        return Error::from_windows_error();
+    TRY(set_low_integrity(token));
+    if (restrict_reading) {
+        auto user = TRY(token_information(process_token, TokenUser));
+        TRY(admit_renderer_to_its_objects(token, reinterpret_cast<TOKEN_USER*>(user.data())->User.Sid, renderer.data()));
+    }
 
     close_token.disarm();
     return token;
+}
+
+static ErrorOr<Vector<wchar_t>> wide_path(StringView path)
+{
+    auto length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path.characters_without_null_termination(), static_cast<int>(path.length()), nullptr, 0);
+    if (length <= 0)
+        return Error::from_windows_error();
+    Vector<wchar_t> result;
+    TRY(result.try_resize(static_cast<size_t>(length) + 1));
+    if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path.characters_without_null_termination(), static_cast<int>(path.length()), result.data(), length) != length)
+        return Error::from_windows_error();
+    result[static_cast<size_t>(length)] = 0;
+    return result;
+}
+
+// Whether the restricted token may read and list the folder, as Windows decides it, with the folder's own security.
+static ErrorOr<bool> token_may_read_folder(HANDLE token, Vector<wchar_t> const& folder)
+{
+    auto const* name = folder.data();
+    DWORD size = 0;
+    SECURITY_INFORMATION information = OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION | LABEL_SECURITY_INFORMATION;
+    GetFileSecurityW(name, information, nullptr, 0, &size);
+    if (size == 0)
+        return Error::from_windows_error();
+    auto descriptor = TRY(ByteBuffer::create_zeroed(size));
+    if (!GetFileSecurityW(name, information, descriptor.data(), size, &size))
+        return Error::from_windows_error();
+
+    HANDLE identification_token = nullptr;
+    if (!DuplicateToken(token, SecurityIdentification, &identification_token))
+        return Error::from_windows_error();
+    ScopeGuard close_identification_token = [&] { CloseHandle(identification_token); };
+
+    GENERIC_MAPPING mapping { FILE_GENERIC_READ, FILE_GENERIC_WRITE, FILE_GENERIC_EXECUTE, FILE_ALL_ACCESS };
+    DWORD desired_access = FILE_GENERIC_READ | FILE_GENERIC_EXECUTE;
+    MapGenericMask(&desired_access, &mapping);
+    PRIVILEGE_SET privileges {};
+    DWORD privileges_size = sizeof(privileges);
+    DWORD granted_access = 0;
+    BOOL access_status = FALSE;
+    if (!AccessCheck(descriptor.data(), identification_token, desired_access, &mapping, &privileges, &privileges_size, &granted_access, &access_status))
+        return Error::from_windows_error();
+    return access_status != FALSE;
+}
+
+// Lets restricted renderers read the folder and what it holds, as programs installed for all users can be read anyway.
+// Only the owner of a folder (the user, for a program installed in their profile) can do this.
+static ErrorOr<void> let_restricted_renderers_read_folder(Vector<wchar_t> const& folder)
+{
+    auto const* name = folder.data();
+    PACL dacl = nullptr;
+    PSECURITY_DESCRIPTOR descriptor = nullptr;
+    if (auto error = GetNamedSecurityInfoW(name, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr, &dacl, nullptr, &descriptor); error != ERROR_SUCCESS)
+        return Error::from_windows_error(error);
+    ScopeGuard free_descriptor = [&] { LocalFree(descriptor); };
+
+    auto restricted = TRY(well_known_sid(WinRestrictedCodeSid));
+    EXPLICIT_ACCESS_W access {};
+    access.grfAccessPermissions = GENERIC_READ | GENERIC_EXECUTE;
+    access.grfAccessMode = GRANT_ACCESS;
+    access.grfInheritance = SUB_CONTAINERS_AND_OBJECTS_INHERIT;
+    access.Trustee.TrusteeForm = TRUSTEE_IS_SID;
+    access.Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
+    access.Trustee.ptstrName = reinterpret_cast<LPWSTR>(restricted.data());
+
+    PACL new_dacl = nullptr;
+    if (auto error = SetEntriesInAclW(1, &access, dacl, &new_dacl); error != ERROR_SUCCESS)
+        return Error::from_windows_error(error);
+    ScopeGuard free_new_dacl = [&] { LocalFree(new_dacl); };
+    if (auto error = SetNamedSecurityInfoW(const_cast<LPWSTR>(name), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr, new_dacl, nullptr); error != ERROR_SUCCESS)
+        return Error::from_windows_error(error);
+    return {};
+}
+
+// Whether a restricted token can read every folder the renderer reads from, after making them readable where needed.
+static bool restricted_renderers_can_read(HANDLE token, Vector<ByteString> const& folders)
+{
+    for (auto const& folder : folders) {
+        if (folder.is_empty())
+            continue;
+        auto path = wide_path(folder);
+        if (path.is_error())
+            return false;
+        auto may_read = token_may_read_folder(token, path.value());
+        if (!may_read.is_error() && may_read.value())
+            continue;
+        if (auto result = let_restricted_renderers_read_folder(path.value()); result.is_error()) {
+            dbgln("Process::spawn: Could not let restricted renderers read {}: {}", folder, result.error());
+            return false;
+        }
+        may_read = token_may_read_folder(token, path.value());
+        if (may_read.is_error() || !may_read.value())
+            return false;
+    }
+    return true;
 }
 
 // The job keeps a renderer from starting processes, from the windows and USER objects of processes outside it, from the
@@ -246,7 +454,13 @@ ErrorOr<Process> Process::spawn(ProcessSpawnOptions const& options)
             CloseHandle(renderer_job);
     };
     if (options.confine_as_renderer) {
-        renderer_token = TRY(create_renderer_token());
+        renderer_token = TRY(create_renderer_token(true));
+        if (!restricted_renderers_can_read(renderer_token, options.folders_a_confined_process_reads)) {
+            dbgln("Process::spawn: {} cannot read its program with a restricted token, so it starts at low integrity alone, where it can read the user's files", options.executable);
+            CloseHandle(renderer_token);
+            renderer_token = nullptr;
+            renderer_token = TRY(create_renderer_token(false));
+        }
         renderer_job = TRY(create_renderer_job());
     }
 

@@ -626,32 +626,46 @@ void Tab::initialize(Optional<u64> hub_view_id)
     };
 
     // A dialog from a page says which site it comes from: its host as the address bar has it (in Punycode, so that
-    // look-alike letters cannot pass for another site), with the port where the site names one.
+    // look-alike letters cannot pass for another site), with the port where the site names one. A dialog of an embedded
+    // page of another origin names that page's site, as in Chrome, so that it cannot pass for one of the tab's site.
     auto javascript_dialog_title = [this] {
-        auto const& url = view().url();
-        auto origin = url.origin();
-        if (!origin.is_opaque()) {
+        auto host_of = [](URL::Origin const& origin) {
             auto host = qstring_from_ak_string(origin.host().serialize());
             if (auto port = origin.port(); port.has_value())
                 return qformatted("{}:{}", host, *port);
             return host;
+        };
+        if (auto const& embedded_origin = view().javascript_dialog_embedded_origin; embedded_origin.has_value()) {
+            if (embedded_origin->is_opaque())
+                return QStringLiteral("Eine eingebettete Seite");
+            return qformatted("Eingebettete Seite von {}", host_of(*embedded_origin));
         }
+        auto const& url = view().url();
+        auto origin = url.origin();
+        if (!origin.is_opaque())
+            return host_of(origin);
         if (url.scheme() == "file"sv)
             return QStringLiteral("Lokale Datei");
         return qformatted("Eine {}:-Seite", qstring_from_ak_string(url.scheme()));
+    };
+    // NB: The tab's icon belongs to the tab's site, so a dialog of an embedded page of another origin shows none of it.
+    auto javascript_dialog_icon = [this] {
+        if (view().javascript_dialog_embedded_origin.has_value())
+            return create_chrome_icon(ChromeIcon::Globe, Theme::chrome(*this).muted);
+        return tab_icon();
     };
 
     auto offer_to_block_further_dialogs = [this] {
         return m_javascript_dialogs_shown_by_document++ > 0 ? JavaScriptDialog::OfferToBlockFurtherDialogs::Yes : JavaScriptDialog::OfferToBlockFurtherDialogs::No;
     };
 
-    view().on_request_alert = [this, javascript_dialog_title, offer_to_block_further_dialogs](auto const& message) {
+    view().on_request_alert = [this, javascript_dialog_title, javascript_dialog_icon, offer_to_block_further_dialogs](auto const& message) {
         if (m_suppress_javascript_dialogs_until_navigation || m_javascript_dialogs_blocked_for_document) {
             view().alert_closed();
             return;
         }
         hide_hover_label();
-        javascript_dialog().set_title_icon(tab_icon());
+        javascript_dialog().set_title_icon(javascript_dialog_icon());
         javascript_dialog().show_alert(javascript_dialog_title(), qstring_from_utf16_string(message), offer_to_block_further_dialogs());
     };
 
@@ -659,27 +673,28 @@ void Tab::initialize(Optional<u64> hub_view_id)
         hide_hover_label();
         m_before_unload_completion = AK::move(on_complete);
         m_window->raise_for_close_prompt(*this);
+        view().javascript_dialog_embedded_origin = {};
         javascript_dialog().set_title_icon(tab_icon());
         javascript_dialog().show_before_unload(javascript_dialog_title());
     };
 
-    view().on_request_confirm = [this, javascript_dialog_title, offer_to_block_further_dialogs](auto const& message) {
+    view().on_request_confirm = [this, javascript_dialog_title, javascript_dialog_icon, offer_to_block_further_dialogs](auto const& message) {
         if (m_suppress_javascript_dialogs_until_navigation || m_javascript_dialogs_blocked_for_document) {
             view().confirm_closed(false);
             return;
         }
         hide_hover_label();
-        javascript_dialog().set_title_icon(tab_icon());
+        javascript_dialog().set_title_icon(javascript_dialog_icon());
         javascript_dialog().show_confirm(javascript_dialog_title(), qstring_from_utf16_string(message), offer_to_block_further_dialogs());
     };
 
-    view().on_request_prompt = [this, javascript_dialog_title, offer_to_block_further_dialogs](auto const& message, auto const& default_) {
+    view().on_request_prompt = [this, javascript_dialog_title, javascript_dialog_icon, offer_to_block_further_dialogs](auto const& message, auto const& default_) {
         if (m_suppress_javascript_dialogs_until_navigation || m_javascript_dialogs_blocked_for_document) {
             view().prompt_closed({});
             return;
         }
         hide_hover_label();
-        javascript_dialog().set_title_icon(tab_icon());
+        javascript_dialog().set_title_icon(javascript_dialog_icon());
         javascript_dialog().show_prompt(javascript_dialog_title(), qstring_from_utf16_string(message), qstring_from_utf16_string(default_), offer_to_block_further_dialogs());
     };
 

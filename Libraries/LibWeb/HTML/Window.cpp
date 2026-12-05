@@ -1616,6 +1616,14 @@ GC::Ref<Speech::SpeechSynthesis> Window::speech_synthesis()
 }
 
 // https://html.spec.whatwg.org/multipage/timers-and-user-prompts.html#cannot-show-simple-dialogs
+// The navigable whose window asks for a simple dialog, so that the browser can name the website of a frame that does.
+static Optional<CrossProcessId> navigable_id_for_dialog(Window const& window)
+{
+    if (auto navigable = window.navigable())
+        return navigable->id();
+    return {};
+}
+
 bool Window::cannot_show_simple_dialogs() const
 {
     // 1. If the active sandboxing flag set of window's associated Document has the sandboxed modals flag set, then
@@ -1645,7 +1653,7 @@ void Window::alert(Utf16String const& message)
         return;
 
     // FIXME: Make the remaining steps fully spec compliant.
-    page().did_request_alert(message);
+    page().did_request_alert(message, navigable_id_for_dialog(*this));
 }
 
 // https://html.spec.whatwg.org/multipage/timers-and-user-prompts.html#dom-print
@@ -1681,7 +1689,7 @@ bool Window::confirm(Optional<Utf16String> const& message)
 
     // FIXME: Make the remaining steps fully spec compliant.
     // NOTE: `message` has an IDL-provided default value and is never empty.
-    return page().did_request_confirm(*message);
+    return page().did_request_confirm(*message, navigable_id_for_dialog(*this));
 }
 
 // https://html.spec.whatwg.org/multipage/timers-and-user-prompts.html#dom-prompt
@@ -1692,7 +1700,7 @@ Optional<Utf16String> Window::prompt(Optional<Utf16String> const& message, Optio
         return {};
 
     // FIXME: Make the remaining steps fully spec compliant.
-    auto result = page().did_request_prompt(*message, *default_);
+    auto result = page().did_request_prompt(*message, *default_, navigable_id_for_dialog(*this));
     if (!result.has_value())
         return {};
     return result;

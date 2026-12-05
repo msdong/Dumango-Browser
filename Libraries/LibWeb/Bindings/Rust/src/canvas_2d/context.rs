@@ -10,6 +10,7 @@
 use core::cell::{Cell, Ref as CellRef, RefCell, RefMut};
 use core::marker::PhantomData;
 use core::ops::Deref;
+use core::ptr::NonNull;
 
 use ak::Utf16String;
 use ak::math;
@@ -108,6 +109,36 @@ struct CachedReadback {
     rect: IntRect,
     alpha_type: AlphaType,
     color_space: ColorSpace,
+    /// The round trips to the Compositor for readbacks since the canvas last changed, this one included.
+    round_trips: u32,
+}
+
+/// A copy of the pixels of the rectangle out of a readback of unpremultiplied pixels that holds all of it, or None.
+fn piece_of_readback(readback: &CachedReadback, rect: IntRect) -> Option<ImageFrameHandle> {
+    let outer = readback.rect;
+    let pixels = &readback.pixels;
+    if readback.alpha_type != AlphaType::Unpremultiplied
+        || !pixels.has_unpremultiplied_rgba8888_pixels()
+        || pixels.width() != outer.width
+        || pixels.height() != outer.height
+        || rect.width <= 0
+        || rect.height <= 0
+        || rect.x < outer.x
+        || rect.y < outer.y
+        || i64::from(rect.x) + i64::from(rect.width) > i64::from(outer.x) + i64::from(outer.width)
+        || i64::from(rect.y) + i64::from(rect.height) > i64::from(outer.y) + i64::from(outer.height)
+    {
+        return None;
+    }
+    let column = usize::try_from(rect.x - outer.x).ok()?;
+    let row = usize::try_from(rect.y - outer.y).ok()?;
+    let offset = row.checked_mul(pixels.pitch())?.checked_add(column.checked_mul(4)?)?;
+    // SAFETY: The rectangle lies inside the readback, as checked above, so its rows are inside the pixels that the
+    //         handle keeps mapped, and nothing changes a readback.
+    unsafe {
+        let first_row = NonNull::new_unchecked(pixels.pixels().as_ptr().add(offset));
+        super::canvas::image_frame_from_pixels(first_row, pixels.pitch(), rect.width, rect.height, readback.color_space)
+    }
 }
 
 /// A color that a context was given as a string. Context-independent simple colors store a resolved color. Other
@@ -480,12 +511,26 @@ impl ContextState {
         if !self.has_backing_storage() {
             return None;
         }
+        // A page that reads the canvas piece by piece (in tiles, or pixel by pixel) with no drawing in between finds
+        // each piece still cached from the one before. Once its round trips to the Compositor have cost about as much
+        // as reading the whole canvas would, it gets the whole canvas once, and every piece from then on comes from
+        // that, without a round trip for each.
+        let mut read_rect = rect;
+        let mut round_trips = 1;
         if let Some(readback) = self.cached_readback.borrow().as_ref()
-            && readback.rect == rect
             && readback.alpha_type == alpha_type
             && readback.color_space == color_space
         {
-            return Some(readback.pixels.clone());
+            if readback.rect == rect {
+                return Some(readback.pixels.clone());
+            }
+            if let Some(piece) = piece_of_readback(readback, rect) {
+                return Some(piece);
+            }
+            round_trips = readback.round_trips.saturating_add(1);
+            if let Some(whole) = self.whole_canvas_rect_for_pieces(rect, alpha_type, round_trips) {
+                read_rect = whole;
+            }
         }
         let pixels = {
             let backing_storage = self.backing_storage.borrow();
@@ -494,17 +539,48 @@ impl ContextState {
                 .expect("the canvas has backing storage")
                 .recorder;
             recorder.flush();
-            recorder.read_back_pixels(rect, alpha_type, color_space)
+            recorder.read_back_pixels(read_rect, alpha_type, color_space)
         };
-        if let Some(pixels) = &pixels {
-            self.cached_readback.replace(Some(CachedReadback {
-                pixels: pixels.clone(),
-                rect,
-                alpha_type,
-                color_space,
-            }));
+        let pixels = pixels?;
+        let readback = CachedReadback {
+            pixels,
+            rect: read_rect,
+            alpha_type,
+            color_space,
+            round_trips,
+        };
+        let result = if read_rect == rect {
+            Some(readback.pixels.clone())
+        } else {
+            piece_of_readback(&readback, rect)
+        };
+        self.cached_readback.replace(Some(readback));
+        result
+    }
+
+    /// The whole canvas, when a piece of it should be read as part of the whole: unpremultiplied pixels (as
+    /// getImageData() reads them) of a canvas that is not too large to hold in memory once, after enough round trips
+    /// that reading it all costs no more than they did. A round trip costs about as much as reading 256 KiB.
+    fn whole_canvas_rect_for_pieces(&self, rect: IntRect, alpha_type: AlphaType, round_trips: u32) -> Option<IntRect> {
+        const MAXIMUM_BYTES_OF_WHOLE_CANVAS_READBACK: i64 = 16 * 1024 * 1024;
+        const BYTES_READ_IN_THE_TIME_OF_A_ROUND_TRIP: i64 = 256 * 1024;
+        if alpha_type != AlphaType::Unpremultiplied {
+            return None;
         }
-        pixels
+        let size = self.size.get();
+        let whole = IntRect {
+            x: 0,
+            y: 0,
+            width: size.width,
+            height: size.height,
+        };
+        let bytes = i64::from(size.width) * i64::from(size.height) * 4;
+        (whole != rect
+            && size.width > 0
+            && size.height > 0
+            && bytes <= MAXIMUM_BYTES_OF_WHOLE_CANVAS_READBACK
+            && i64::from(round_trips) * BYTES_READ_IN_THE_TIME_OF_A_ROUND_TRIP >= bytes)
+            .then_some(whole)
     }
 
     pub(crate) fn drop_cached_readback(&self) {

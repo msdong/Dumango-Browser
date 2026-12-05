@@ -5,6 +5,33 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Security and resource audit: nine findings fixed
+- Windows: page processes could read the user's files, because the restricted token still carried the user's groups
+  for reading. Renderers now get a token whose restricting SIDs are only Everyone, Users, RESTRICTED and a SID unique to
+  the renderer, so they read only folders opened for restricted processes. The browser opens its program and resource
+  folders for them when it starts a renderer; objects the renderer creates (and its own token) stay accessible to it
+  through the unique SID. If the folders cannot be opened, the renderer starts with the previous token and the browser
+  logs this. Not yet tested on a real Windows.
+- Extensions, activeTab: the permission applied to whichever tab was active, without the user invoking the extension.
+  Now only a click on the extension's button or its popup grants the tab, until the tab shows another website or is
+  closed.
+- Extensions, frames: host permission for a tab's page also reached embedded pages of other websites
+  (`allFrames`, `frameId`). Scripts now run only in frames the extension may access; the renderer checks again that each
+  frame still shows the permitted origin. A `frameId` without permission fails with an error.
+- RequestServer: an empty or odd `X-Content-Type-Options` field could crash the process. Fixed, with tests.
+- Opaque response blocking: every 3xx response passed unchecked. Redirects with `Location` now reach the renderer
+  without their body; other 3xx responses are checked like any response. A response to `OPTIONS` that kept its header
+  fields no longer passes `Set-Cookie` to the renderer.
+- Dialogs: `alert`, `confirm` and `prompt` from an embedded page of another website showed the tab's website as
+  sender. They now say "Eingebettete Seite von <host>".
+- Cache: large cached responses were read into memory at once and synchronously. They are now streamed in 256 KiB
+  pieces as the renderer takes them.
+- Canvas: many small `getImageData` calls each needed a round trip to the compositor. After a few of them the canvas is
+  read once (up to 16 MiB) and later calls are served from that copy until the canvas changes.
+- Tests: new tests for redirects and odd `X-Content-Type-Options` fields in opaque response blocking and for extension
+  frame permissions and activeTab; the LibWeb test of all window properties now lists the OPFS interfaces.
+- Linux and Windows: all fixes are portable; the Windows token change has not been compiled or tested on Windows yet.
+
 ## 2026.48.171 – 2026-12-04
 
 ### New home: git.dumango.com

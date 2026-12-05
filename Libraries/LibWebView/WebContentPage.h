@@ -457,10 +457,11 @@ private:
     virtual void did_evaluate_javascript_in_debugger_frame(u64 request_id, Optional<String> error, DebuggerEvaluationResult result) override;
     virtual void did_get_debugger_object_properties(u64 request_id, Optional<String> error, DebuggerObjectProperties properties) override;
     virtual void did_get_debugger_source_positions(u64 request_id, Vector<DebuggerSourcePosition> positions) override;
-    virtual void did_request_alert(Utf16String message) override;
+    virtual void did_request_alert(Utf16String message, Optional<Web::HTML::CrossProcessId> navigable_id) override;
     virtual void did_request_before_unload(String source) override;
-    virtual void did_request_confirm(Utf16String message) override;
-    virtual void did_request_prompt(Utf16String message, Utf16String default_) override;
+    virtual void did_request_confirm(Utf16String message, Optional<Web::HTML::CrossProcessId> navigable_id) override;
+    virtual void did_request_prompt(Utf16String message, Utf16String default_, Optional<Web::HTML::CrossProcessId> navigable_id) override;
+    void note_javascript_dialog_requester(Optional<Web::HTML::CrossProcessId> navigable_id);
     virtual void did_change_favicon(Gfx::ShareableBitmap favicon) override;
     virtual void did_request_delete_all_cookies(u64 request_id, URL::URL url) override;
     Messages::WebContentClient::DidRequestNewWebViewResponse did_request_new_web_view(Web::HTML::ActivateTab activate_tab, Web::HTML::WebViewHints hints, Web::HTML::CrossProcessId current_navigable_id, Utf16String name, bool no_opener, Optional<URL::URL> current_document_base_url);

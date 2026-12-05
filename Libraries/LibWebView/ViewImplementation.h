@@ -801,6 +801,10 @@ public:
     Function<void(ByteString const&)> on_enter_tooltip_area;
     Function<void()> on_leave_tooltip_area;
     Function<void(ContentBlockingSnapshot const&)> on_content_blocking_change;
+    // Set before on_request_alert, on_request_confirm and on_request_prompt: the origin of the embedded page of another
+    // origin that asks for the dialog, an opaque one when it is unknown, or nothing for the tab's own page.
+    Optional<URL::Origin> const& javascript_dialog_embedded_origin() const { return m_javascript_dialog_embedded_origin; }
+    void set_javascript_dialog_embedded_origin(Optional<URL::Origin> origin) { m_javascript_dialog_embedded_origin = move(origin); }
     Function<void(Utf16String const& message)> on_request_alert;
     Function<void(String const& source, Function<void(bool)> on_complete)> on_request_before_unload;
     Function<void(Utf16String const& message)> on_request_confirm;
@@ -1134,6 +1138,7 @@ protected:
     double m_zoom_level { 1.0 };
     double m_device_pixel_ratio { 1.0 };
     Optional<u64> m_display_id;
+    Optional<URL::Origin> m_javascript_dialog_embedded_origin;
     double m_maximum_frames_per_second { 60.0 };
     bool m_screen_shows_high_dynamic_range { false };
     bool m_frame_rate_capped { false };

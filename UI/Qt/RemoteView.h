@@ -421,6 +421,9 @@ public:
     decltype(Hub::View::on_request_confirm) on_request_confirm;
     decltype(Hub::View::on_request_prompt) on_request_prompt;
     decltype(Hub::View::on_request_set_prompt_text) on_request_set_prompt_text;
+    // The origin of the embedded page of another origin that asks for the dialog being opened (opaque when unknown), or
+    // nothing when the tab's own page asks.
+    Optional<URL::Origin> javascript_dialog_embedded_origin;
     decltype(Hub::View::on_before_browser_initiated_navigation) on_before_browser_initiated_navigation;
     Function<void(URL::URL const&, URL::Origin const&, String const& application_name, Function<void(bool)>)> on_request_external_url_confirmation;
     decltype(Hub::View::on_request_accept_dialog) on_request_accept_dialog;

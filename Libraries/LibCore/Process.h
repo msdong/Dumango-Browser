@@ -62,6 +62,9 @@ struct ProcessSpawnOptions {
     // mitigations on. The spawn fails rather than start the process unconfined. Other platforms confine their helpers
     // from inside them.
     bool confine_as_renderer { false };
+    // The folders that a process confined like a renderer reads from: its program and its resources. Its token only
+    // reads what the users of the machine may read, so these get read access for it where they lack it.
+    Vector<ByteString> folders_a_confined_process_reads {};
 };
 
 class CORE_API Process {

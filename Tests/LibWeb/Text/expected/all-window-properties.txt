@@ -177,7 +177,10 @@ FederatedCredential
 File
 FileList
 FileReader
+FileSystemDirectoryHandle
 FileSystemEntry
+FileSystemFileHandle
+FileSystemHandle
 FinalizationRegistry
 Float16Array
 Float32Array

@@ -16,6 +16,7 @@
 #include <AK/Optional.h>
 #include <AK/RefPtr.h>
 #include <AK/Time.h>
+#include <LibCore/Forward.h>
 #include <LibCore/Timer.h>
 #include <LibDNS/Resolver.h>
 #include <LibHTTP/Cache/CacheMode.h>
@@ -392,6 +393,8 @@ private:
         WaitingForBody,
         Allowed,
         Blocked,
+        // The status and all header fields reach the client, the body does not: a redirect, whose body no page reads.
+        HeadersOnly,
     };
     OpaqueResponseState m_opaque_response_state { OpaqueResponseState::Undecided };
     bool m_delivered_response_headers { false };
@@ -401,10 +404,21 @@ private:
     void decide_opaque_response_from_headers();
     void decide_opaque_response_from_body(ReadonlyBytes);
     void deliver_response_headers();
-    bool response_body_is_blocked() const { return m_opaque_response_state == OpaqueResponseState::Blocked; }
+    bool response_body_is_blocked() const { return m_opaque_response_state == OpaqueResponseState::Blocked || m_opaque_response_state == OpaqueResponseState::HeadersOnly; }
+    // A blocked response whose header fields the client needs as they are: a redirect's, or a CORS preflight's.
+    bool blocked_response_keeps_header_fields() const { return m_opaque_response_state == OpaqueResponseState::HeadersOnly || m_method == "OPTIONS"sv; }
     bool response_body_is_held() const;
     Optional<size_t> response_body_bytes_the_client_may_take() const;
     bool deliver_cached_body_under_protection();
+
+    // The rest of a cached body that reaches the client through its pipe, read from the cache file a piece at a time as
+    // the client takes it, so that a large one never sits in memory as a whole, and a held one is not read at all.
+    OwnPtr<Core::File> m_cached_body_reader;
+    u64 m_cached_body_bytes_left { 0 };
+    static constexpr size_t cached_body_chunk_size = 256 * KiB;
+    bool has_unread_cached_body() const { return m_cached_body_bytes_left > 0; }
+    ErrorOr<bool> read_next_cached_body_chunk();
+    void forget_unread_cached_body();
 
     AllocatingMemoryStream m_response_buffer;
     RefPtr<Core::Notifier> m_client_writer_notifier;

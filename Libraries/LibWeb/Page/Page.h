@@ -322,16 +322,16 @@ public:
 
     void did_receive_network_activity(Fetch::Engine::Event::NetworkActivity const&);
 
-    void did_request_alert(Utf16String const& message);
+    void did_request_alert(Utf16String const& message, Optional<HTML::CrossProcessId> navigable_id = {});
     void alert_closed();
 
     bool did_request_before_unload(String const& source, HTML::EventLoop&);
     void before_unload_closed(bool accepted);
 
-    bool did_request_confirm(Utf16String const& message);
+    bool did_request_confirm(Utf16String const& message, Optional<HTML::CrossProcessId> navigable_id = {});
     void confirm_closed(bool accepted);
 
-    Optional<Utf16String> did_request_prompt(Utf16String const& message, Utf16String const& default_);
+    Optional<Utf16String> did_request_prompt(Utf16String const& message, Utf16String const& default_, Optional<HTML::CrossProcessId> navigable_id = {});
     void prompt_closed(Optional<Utf16String> response);
 
     using PendingDialog = Web::PendingDialog;
@@ -1064,10 +1064,11 @@ public:
     virtual void page_did_leave_tooltip_area() { }
     virtual void page_did_change_favicon(Gfx::Bitmap const&) { }
     virtual void page_did_change_media_session_state(Optional<MediaSession::MediaSessionState> const&) { }
-    virtual void page_did_request_alert(Utf16String const&) { }
+    // The navigable is the one whose window asks for the dialog, so that the browser can name its website.
+    virtual void page_did_request_alert(Utf16String const&, Optional<HTML::CrossProcessId>) { }
     virtual void page_did_request_before_unload(String const&) { }
-    virtual void page_did_request_confirm(Utf16String const&) { }
-    virtual void page_did_request_prompt(Utf16String const&, Utf16String const&) { }
+    virtual void page_did_request_confirm(Utf16String const&, Optional<HTML::CrossProcessId>) { }
+    virtual void page_did_request_prompt(Utf16String const&, Utf16String const&, Optional<HTML::CrossProcessId>) { }
     virtual void page_did_request_set_prompt_text(Utf16String const&) { }
     virtual void page_did_request_accept_dialog() { }
     virtual void page_did_request_dismiss_dialog() { }

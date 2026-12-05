@@ -3850,18 +3850,19 @@ void ConnectionFromClient::dispatch_extension_event(Web::PageId page_id, String 
         async_did_dispatch_extension_event(page_id, dispatch_id, receivers);
 }
 
-void ConnectionFromClient::run_extension_scripts(Web::PageId page_id, u64 dispatch_id, String extension_id, String context, Vector<String> sources, String css, Optional<Web::HTML::CrossProcessId> navigable_id, bool all_frames)
+// The browser names each frame that the extension may access, with the origin it may access there. A frame that has
+// shown a document of another origin since then gets nothing.
+void ConnectionFromClient::run_extension_scripts(Web::PageId page_id, u64 dispatch_id, String extension_id, String context, Vector<String> sources, String css, Vector<Web::HTML::CrossProcessId> allowed_navigable_ids, Vector<URL::Origin> allowed_origins)
 {
     Vector<Web::HTML::CrossProcessId> navigable_ids;
     Vector<Optional<String>> results;
-    if (auto page = this->page(page_id); page.has_value()) {
+    if (auto page = this->page(page_id); page.has_value() && allowed_navigable_ids.size() == allowed_origins.size()) {
         for (auto const& navigable : page->page().hosted_navigables()) {
-            if (navigable_id.has_value() && navigable->id() != *navigable_id)
-                continue;
-            if (!navigable_id.has_value() && !all_frames && !navigable->is_top_level_traversable())
+            auto index = allowed_navigable_ids.find_first_index(navigable->id());
+            if (!index.has_value())
                 continue;
             auto document = navigable->active_document();
-            if (!document || !document->is_fully_active())
+            if (!document || !document->is_fully_active() || !document->origin().is_same_origin(allowed_origins[*index]))
                 continue;
             if (!css.is_empty())
                 Web::Extensions::insert_extension_style_sheet(*document, css);

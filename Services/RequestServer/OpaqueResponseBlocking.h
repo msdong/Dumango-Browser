@@ -32,6 +32,8 @@ bool is_blocked_by_cross_origin_resource_policy(ReadonlySpan<HTTP::Header> respo
 enum class Verdict {
     Allow,
     Block,
+    // The client gets the status and the header fields, but no body: a redirect, which the client follows itself.
+    AllowHeadersOnly,
     // The decision needs the first bytes of the body.
     NeedsBody,
 };

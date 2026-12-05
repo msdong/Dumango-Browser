@@ -80,6 +80,7 @@ ErrorOr<void> ExtensionHost::save(String const& extension_id, StringView name, A
 
 void ExtensionHost::forget_extension(StringView extension_id)
 {
+    m_active_tab_grants.remove(MUST(String::from_utf8(extension_id)));
     for (auto name : { "local"sv, "sync"sv, "session"sv }) {
         m_areas.remove(MUST(String::formatted("{}/{}", extension_id, name)));
         if (is_persistent_area(name) && !m_storage_directory.is_empty())
@@ -300,6 +301,33 @@ bool ExtensionHost::may_see_url_of(String const& extension_id, URL::URL const& u
     return extension->manifest.has_host_permission(url);
 }
 
+bool ExtensionHost::may_see_url_of(String const& extension_id, ViewImplementation const& view) const
+{
+    return may_see_url_of(extension_id, view.url()) || has_active_tab_grant(extension_id, view);
+}
+
+void ExtensionHost::grant_active_tab(String const& extension_id, Optional<u64> tab_view_id)
+{
+    if (!tab_view_id.has_value())
+        return;
+    auto extension = Application::extension_store().find(extension_id);
+    if (!extension.has_value() || !extension->manifest.has_permission("activeTab"sv))
+        return;
+    auto view = ViewImplementation::find_view_by_id(*tab_view_id);
+    if (!view.has_value() || !view_counts_as_tab(*view))
+        return;
+    m_active_tab_grants.set(extension_id, { .view_id = *tab_view_id, .origin = view->url().origin() });
+}
+
+bool ExtensionHost::has_active_tab_grant(String const& extension_id, ViewImplementation const& view) const
+{
+    auto grant = m_active_tab_grants.get(extension_id);
+    if (!grant.has_value() || grant->view_id != view.view_id())
+        return false;
+    // NB: An opaque origin is never the same as another, so a grant for one ends with the next navigation.
+    return view.url().origin().is_same_origin(grant->origin);
+}
+
 Optional<URL::URL> ExtensionHost::resolve_extension_url(String const& extension_id, StringView url) const
 {
     auto base = ExtensionStore::url_for(extension_id, ""sv);
@@ -440,7 +468,7 @@ JsonObject ExtensionHost::tab_json(String const& extension_id, ViewImplementatio
     muted_info.set("muted"sv, false);
     tab.set("mutedInfo"sv, move(muted_info));
     auto url = view.url();
-    if (may_see_url_of(extension_id, url)) {
+    if (may_see_url_of(extension_id, view)) {
         tab.set("url"sv, url.serialize());
         tab.set("title"sv, view.title().to_utf8());
     }
@@ -815,11 +843,11 @@ void ExtensionHost::tabs_query(String const& extension_id, Caller const& caller,
                     if (value.is_string())
                         patterns.append(value.as_string());
                 });
-            if (!may_see_url_of(extension_id, view->url()) || !any_of(patterns, [&](auto const& pattern) { return Web::Extensions::match_pattern_matches(pattern, view->url()); }))
+            if (!may_see_url_of(extension_id, *view) || !any_of(patterns, [&](auto const& pattern) { return Web::Extensions::match_pattern_matches(pattern, view->url()); }))
                 continue;
         }
         if (auto title = query.get_string("title"sv); title.has_value()) {
-            if (!may_see_url_of(extension_id, view->url()) || !Web::Extensions::glob_matches(*title, view->title().to_utf8()))
+            if (!may_see_url_of(extension_id, *view) || !Web::Extensions::glob_matches(*title, view->title().to_utf8()))
                 continue;
         }
         result.must_append(tab_json(extension_id, *view, tab));
@@ -892,13 +920,12 @@ void ExtensionHost::tabs_execute(String const& extension_id, Caller const& calle
         return reply({}, "Kein Tab mit dieser Nummer"_string);
 
     // https://developer.chrome.com/docs/extensions/develop/concepts/declare-permissions: scripts go only into pages the
-    // extension has permission for, or into the active tab with activeTab.
+    // extension has permission for, or into a tab that activeTab granted it after the user invoked it there.
     auto& store = Application::extension_store();
     auto extension = store.find(extension_id);
     if (!extension.has_value())
         return reply({}, "Unbekannte Erweiterung"_string);
-    bool permitted = extension->manifest.has_host_permission(view->url())
-        || (extension->manifest.has_permission("activeTab"sv) && m_active_tab_id == view->view_id());
+    bool permitted = extension->manifest.has_host_permission(view->url()) || has_active_tab_grant(extension_id, *view);
     if (!permitted)
         return reply({}, "Die Erweiterung hat keine Berechtigung für diese Seite"_string);
 
@@ -945,6 +972,48 @@ void ExtensionHost::tabs_execute(String const& extension_id, Caller const& calle
     if (targets.is_empty())
         return reply({}, "Die Seite des Tabs ist nicht da"_string);
 
+    // Permission for the tab's page covers only that page: every frame needs its own, as in Chrome, so an embedded page
+    // of another website gets no scripts from an extension that may not access that website.
+    auto active_tab_grant = m_active_tab_grants.get(extension_id);
+    auto frame_is_permitted = [&](CanonicalNavigable const& navigable) {
+        auto const& url = navigable.active_document_url();
+        if (extension->manifest.has_host_permission(url))
+            return true;
+        auto const& origin = navigable.active_document().origin();
+        // NB: A frame without an address of its own (about:blank, srcdoc, data:, blob:) counts as its origin, as with
+        //     matchOriginAsFallback.
+        if (!url.scheme().is_one_of("http"sv, "https"sv, "file"sv) && !origin.is_opaque()) {
+            if (auto origin_url = URL::Parser::basic_parse(origin.serialize()); origin_url.has_value() && extension->manifest.has_host_permission(*origin_url))
+                return true;
+        }
+        return active_tab_grant.has_value() && active_tab_grant->view_id == view->view_id() && origin.is_same_origin(active_tab_grant->origin);
+    };
+    struct FramesOfTarget {
+        Vector<Web::HTML::CrossProcessId> navigable_ids;
+        Vector<URL::Origin> origins;
+    };
+    Vector<FramesOfTarget> frames_of_targets;
+    bool found_unpermitted_frame = false;
+    bool found_permitted_frame = false;
+    for (auto const& target : targets) {
+        FramesOfTarget frames;
+        target.page->for_each_navigable_with_a_hosted_active_document([&](CanonicalNavigable const& navigable) {
+            if (frame_id.has_value() && frame_id_of(navigable) != *frame_id)
+                return IterationDecision::Continue;
+            if (!frame_is_permitted(navigable)) {
+                found_unpermitted_frame = true;
+                return IterationDecision::Continue;
+            }
+            found_permitted_frame = true;
+            frames.navigable_ids.append(navigable.id());
+            frames.origins.append(navigable.active_document().origin());
+            return IterationDecision::Continue;
+        });
+        frames_of_targets.append(move(frames));
+    }
+    if (frame_id.has_value() && found_unpermitted_frame && !found_permitted_frame)
+        return reply({}, "Die Erweiterung hat keine Berechtigung für diesen Frame"_string);
+
     auto dispatch_id = m_next_dispatch_id++;
     PendingDispatch pending;
     pending.kind = PendingDispatch::Kind::Scripts;
@@ -977,23 +1046,14 @@ void ExtensionHost::tabs_execute(String const& extension_id, Caller const& calle
 
     auto context = store.context_json_for(extension_id);
     auto css_text = MUST(css.to_string());
-    for (auto const& target : targets) {
-        Optional<Web::HTML::CrossProcessId> navigable_id;
-        bool hosts_frame = !frame_id.has_value();
-        if (frame_id.has_value()) {
-            target.page->for_each_navigable_with_a_hosted_active_document([&](CanonicalNavigable const& navigable) {
-                if (frame_id_of(navigable) != *frame_id)
-                    return IterationDecision::Continue;
-                navigable_id = navigable.id();
-                hosts_frame = true;
-                return IterationDecision::Break;
-            });
-        }
-        if (!hosts_frame) {
+    for (size_t index = 0; index < targets.size(); ++index) {
+        auto const& target = targets[index];
+        auto& frames = frames_of_targets[index];
+        if (frames.navigable_ids.is_empty()) {
             did_run_scripts(*target.page, dispatch_id, {}, {});
             continue;
         }
-        target.page->async_run_extension_scripts(dispatch_id, extension_id, context, sources, css_text, navigable_id, all_frames);
+        target.page->async_run_extension_scripts(dispatch_id, extension_id, context, sources, css_text, move(frames.navigable_ids), move(frames.origins));
     }
 }
 
@@ -1203,7 +1263,10 @@ void ExtensionHost::show_popup_in_view(StringView extension_id, ViewImplementati
         path = *state->popup;
     else
         path = *extension->manifest.action_popup;
-    m_popup_views.set(view.view_id(), MUST(String::from_utf8(extension_id)));
+    auto id = MUST(String::from_utf8(extension_id));
+    // NB: Opening the popup is invoking the extension, as pressing its button is.
+    grant_active_tab(id, tab_view_id);
+    m_popup_views.set(view.view_id(), move(id));
     view.load_from_browser_ui(ExtensionStore::url_for(extension_id, path));
 }
 
@@ -1217,12 +1280,9 @@ void ExtensionHost::action_clicked(StringView extension_id, Optional<u64> tab_vi
     JsonArray args;
     if (tab_view_id.has_value()) {
         if (auto view = ViewImplementation::find_view_by_id(*tab_view_id); view.has_value()) {
-            // NB: Pressing the button grants activeTab, so the extension may know the tab's address.
-            auto tab = tab_json(id, *view, layout_of(*tab_view_id));
-            tab.set("url"sv, view->url().serialize());
-            tab.set("title"sv, view->title().to_utf8());
-            m_active_tab_id = *tab_view_id;
-            args.must_append(move(tab));
+            // NB: Pressing the button grants activeTab, so an extension that asked for it may know the tab's address.
+            grant_active_tab(id, tab_view_id);
+            args.must_append(tab_json(id, *view, layout_of(*tab_view_id)));
         }
     }
     when_background_page_loaded(id, [this, id, args = move(args)]() mutable {
@@ -1275,6 +1335,11 @@ void ExtensionHost::notify_toolbar_changed()
 
 void ExtensionHost::view_did_change(ViewImplementation& view, bool url_changed, bool title_changed, bool loading_changed)
 {
+    if (url_changed) {
+        m_active_tab_grants.remove_all_matching([&](auto const&, auto const& grant) {
+            return grant.view_id == view.view_id() && !view.url().origin().is_same_origin(grant.origin);
+        });
+    }
     if (!view_counts_as_tab(view) || m_background_hosts.is_empty())
         return;
     bool is_new = !m_known_tabs.contains(view.view_id());
@@ -1293,7 +1358,7 @@ void ExtensionHost::view_did_change(ViewImplementation& view, bool url_changed, 
         JsonObject change;
         if (loading_changed)
             change.set("status"sv, view.is_loading() ? "loading"sv : "complete"sv);
-        bool may_see = may_see_url_of(extension.id, view.url());
+        bool may_see = may_see_url_of(extension.id, view);
         if (url_changed && may_see)
             change.set("url"sv, view.url().serialize());
         if (title_changed && may_see)
@@ -1310,6 +1375,7 @@ void ExtensionHost::view_did_change(ViewImplementation& view, bool url_changed, 
 
 void ExtensionHost::view_did_close(u64 view_id)
 {
+    m_active_tab_grants.remove_all_matching([&](auto const&, auto const& grant) { return grant.view_id == view_id; });
     if (m_popup_views.remove(view_id))
         return;
     if (!m_known_tabs.remove(view_id))

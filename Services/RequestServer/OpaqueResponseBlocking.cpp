@@ -141,7 +141,9 @@ static bool has_nosniff(ReadonlySpan<HTTP::Header> headers)
     auto value = header_value(headers, "X-Content-Type-Options"sv);
     if (!value.has_value())
         return false;
-    auto first = value->split_view(',').first().trim(" \t"sv);
+    // NB: Splitting an empty value gives one empty value, never none, so an empty or "," field is simply not nosniff.
+    auto field = value->view();
+    auto first = field.substring_view(0, field.find(',').value_or(field.length())).trim(" \t"sv);
     return first.equals_ignoring_ascii_case("nosniff"sv);
 }
 
@@ -176,9 +178,10 @@ bool is_blocked_by_cross_origin_resource_policy(ReadonlySpan<HTTP::Header> heade
 
 Verdict decide_from_headers(ResponseInfo const& response)
 {
-    // AD-HOC: The client follows redirects itself, so it gets them as they are, with their `Location`.
-    if (response.status >= 300 && response.status < 400)
-        return Verdict::Allow;
+    // AD-HOC: The client follows redirects itself, so it needs a redirect's status and header fields, but never its body,
+    //         which no page can read. A 3xx response without a `Location` is no redirect and goes through ORB as usual.
+    if (response.status >= 300 && response.status < 400 && header_value(response.headers, "Location"sv).has_value())
+        return Verdict::AllowHeadersOnly;
 
     // 1. Let mimeType be the result of extracting a MIME type from response's header list.
     auto essence = mime_type_essence(response.headers);

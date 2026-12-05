@@ -4795,8 +4795,30 @@ void WebContentPage::did_get_debugger_source_positions(u64 request_id, Vector<De
     }
 }
 
-void WebContentPage::did_request_alert(Utf16String message)
+// A dialog of an embedded page of another origin names that page's website, not the tab's. Which origin that is, the
+// browser knows itself: the renderer only names the frame, and a frame this page does not host counts as unknown.
+void WebContentPage::note_javascript_dialog_requester(Optional<Web::HTML::CrossProcessId> navigable_id)
 {
+    auto navigable = navigable_id.has_value() ? hosted_navigable(*navigable_id) : Optional<CanonicalNavigable&> {};
+    if (!navigable.has_value() || !hosts_active_document_of(*navigable)) {
+        view().set_javascript_dialog_embedded_origin(URL::Origin::create_opaque());
+        return;
+    }
+    if (navigable->is_top_level_traversable()) {
+        view().set_javascript_dialog_embedded_origin({});
+        return;
+    }
+    auto const& origin = navigable->active_document().origin();
+    auto const& top_level_origin = navigable->top_level_traversable().active_document().origin();
+    if (origin.is_same_origin(top_level_origin))
+        view().set_javascript_dialog_embedded_origin({});
+    else
+        view().set_javascript_dialog_embedded_origin(origin);
+}
+
+void WebContentPage::did_request_alert(Utf16String message, Optional<Web::HTML::CrossProcessId> navigable_id)
+{
+    note_javascript_dialog_requester(navigable_id);
     did_open_dialog(Web::PendingDialog::Alert, message);
     view().did_open_user_prompt({});
     if (view().on_request_alert)
@@ -4828,16 +4850,18 @@ void WebContentPage::did_request_before_unload(String source)
     close_prompt(true);
 }
 
-void WebContentPage::did_request_confirm(Utf16String message)
+void WebContentPage::did_request_confirm(Utf16String message, Optional<Web::HTML::CrossProcessId> navigable_id)
 {
+    note_javascript_dialog_requester(navigable_id);
     did_open_dialog(Web::PendingDialog::Confirm, message);
     view().did_open_user_prompt({});
     if (view().on_request_confirm)
         view().on_request_confirm(message);
 }
 
-void WebContentPage::did_request_prompt(Utf16String message, Utf16String default_)
+void WebContentPage::did_request_prompt(Utf16String message, Utf16String default_, Optional<Web::HTML::CrossProcessId> navigable_id)
 {
+    note_javascript_dialog_requester(navigable_id);
     did_open_dialog(Web::PendingDialog::Prompt, message);
     view().did_open_user_prompt({});
     if (view().on_request_prompt)

@@ -18,6 +18,7 @@
 #include <AK/String.h>
 #include <LibCore/AnonymousBuffer.h>
 #include <LibGfx/Color.h>
+#include <LibURL/Origin.h>
 #include <LibURL/URL.h>
 #include <LibWebCommon/HTML/CrossProcessId.h>
 #include <LibWebView/Export.h>
@@ -146,6 +147,7 @@ private:
     JsonObject tab_json(String const& extension_id, ViewImplementation const&, Optional<TabLayout> const&) const;
     JsonObject window_json(String const& extension_id, u64 window_id, bool populate) const;
     bool may_see_url_of(String const& extension_id, URL::URL const&) const;
+    bool may_see_url_of(String const& extension_id, ViewImplementation const&) const;
     Optional<URL::URL> resolve_extension_url(String const& extension_id, StringView url) const;
 
     ByteString m_storage_directory;
@@ -220,6 +222,17 @@ private:
     Optional<u64> m_focused_window_id;
     HashTable<u64> m_known_tabs;
     Optional<u64> m_active_tab_id;
+
+    // https://developer.chrome.com/docs/extensions/develop/concepts/activeTab: only invoking an extension, with its
+    // button in the toolbar or its popup, grants it the tab it was invoked in, and only until that tab shows a page of
+    // another origin or closes. Selecting a tab grants nothing.
+    struct ActiveTabGrant {
+        u64 view_id { 0 };
+        URL::Origin origin;
+    };
+    HashMap<String, ActiveTabGrant> m_active_tab_grants;
+    void grant_active_tab(String const& extension_id, Optional<u64> tab_view_id);
+    bool has_active_tab_grant(String const& extension_id, ViewImplementation const&) const;
 };
 
 }

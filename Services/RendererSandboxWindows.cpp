@@ -14,7 +14,7 @@
 namespace RendererSandbox {
 
 // The browser starts a renderer with a restricted token at low integrity, inside a job, with exploit mitigations on
-// (see Core::Process::spawn). Here the renderer checks that it is confined before it handles any content, confines
+// (see Core::Process::spawn). The restricted token reads only what every user of the machine may read. Here the renderer checks that it is confined before it handles any content, confines
 // itself where it was not, and turns on what can only be turned on from inside.
 
 static ErrorOr<DWORD> integrity_level(HANDLE token)
@@ -108,6 +108,11 @@ ErrorOr<void> apply_sandbox(StringView)
         if (TRY(integrity_level(token)) > SECURITY_MANDATORY_LOW_RID)
             return Error::from_string_literal("The renderer could not lower its integrity level");
     }
+
+    // NB: A restricted token keeps the renderer from reading the user's files. The browser starts it without one only
+    //     where its program cannot be read with one, and says so then.
+    if (!IsTokenRestricted(token))
+        dbgln("RendererSandbox: The renderer runs without a restricted token, so it can read the files of the user");
 
     BOOL is_in_job = FALSE;
     if (IsProcessInJob(GetCurrentProcess(), nullptr, &is_in_job) && !is_in_job)

@@ -2238,9 +2238,9 @@ size_t Request::on_data_received(void* buffer, size_t size, size_t nmemb, void* 
     auto total_size = size * nmemb;
     ReadonlyBytes bytes { static_cast<u8 const*>(buffer), total_size };
 
-    // NB: A blocked response needs no more of its body; the transfer ends here. A preflight's runs to its end, as its
-    //     connection may serve the request it was for.
-    if (request.response_body_is_blocked() && request.m_method != "OPTIONS"sv)
+    // NB: A blocked response needs no more of its body; the transfer ends here. A preflight's and a redirect's run to their
+    //     end, as their connection may serve the next request, and a redirect may be cached.
+    if (request.response_body_is_blocked() && !request.blocked_response_keeps_header_fields())
         return CURL_WRITEFUNC_ERROR;
 
     request.write_to_disk_cache(bytes);
@@ -2328,7 +2328,7 @@ ErrorOr<void> Request::transfer_to_client(ConnectionFromClient& client, u64 requ
         TRY(send_transferred_body_file_to_client());
 
     // A body held from the previous client may be this one's to read.
-    if (!was_complete && m_client_request_pipe.has_value() && !m_response_buffer.is_eof())
+    if (!was_complete && m_client_request_pipe.has_value() && (!m_response_buffer.is_eof() || has_unread_cached_body()))
         TRY(write_queued_bytes_without_blocking());
 
     if (was_complete) {
@@ -2499,12 +2499,15 @@ void Request::send_headers_to_client()
     // so that a page that embedded it sees the same failed image, script or style sheet as without the block.
     if (response_body_is_blocked()) {
         auto headers = m_response_headers->headers();
-        if (m_method != "OPTIONS"sv) {
+        if (!blocked_response_keeps_header_fields()) {
             headers.remove_all_matching([](auto const& header) {
                 return !header.name.is_one_of_ignoring_ascii_case("Content-Type"sv, "X-Content-Type-Options"sv, "Cross-Origin-Resource-Policy"sv);
             });
         } else {
-            headers.remove_all_matching([](auto const& header) { return header.name.equals_ignoring_ascii_case("Content-Length"sv); });
+            bool remove_cookie_fields = !clients_may_handle_cookie_fields();
+            headers.remove_all_matching([&](auto const& header) {
+                return header.name.equals_ignoring_ascii_case("Content-Length"sv) || (remove_cookie_fields && is_cookie_field_name(header.name));
+            });
         }
         m_client->async_headers_became_available(m_request_id, m_url, move(headers), m_status_code, m_reason_phrase, cache_state, m_http_version);
         return;
@@ -2608,6 +2611,9 @@ void Request::decide_opaque_response_from_headers()
     case OpaqueResponseBlocking::Verdict::Block:
         dbgln_if(REQUESTSERVER_DEBUG, "RequestServer: Opaque-response blocking blocks {} for client {}", m_url, m_client->client_id());
         m_opaque_response_state = OpaqueResponseState::Blocked;
+        break;
+    case OpaqueResponseBlocking::Verdict::AllowHeadersOnly:
+        m_opaque_response_state = OpaqueResponseState::HeadersOnly;
         break;
     case OpaqueResponseBlocking::Verdict::NeedsBody:
         m_opaque_response_state = OpaqueResponseState::WaitingForBody;
@@ -2728,19 +2734,34 @@ bool Request::deliver_cached_body_under_protection()
             return true;
         }
 
-        for (u64 offset = 0; offset < file.size;) {
-            auto chunk = read_body(offset, min<u64>(file.size - offset, 256 * KiB));
-            if (chunk.is_error() || chunk.value().is_empty() || m_response_buffer.write_until_depleted(chunk.value()).is_error()) {
+        // NB: Only the first piece is read now; the rest follows as the client takes it.
+        auto reader = Core::File::adopt_fd(file.fd, Core::File::OpenMode::Read, Core::File::ShouldCloseFileDescriptor::Yes);
+        if (reader.is_error()) {
+            m_network_error = Requests::NetworkError::CacheReadFailed;
+            transition_to_state(State::Error);
+            return false;
+        }
+        close_file.disarm();
+        m_cached_body_reader = reader.release_value();
+        m_cached_body_bytes_left = file.size;
+        if (file.size > 0) {
+            if (auto result = m_cached_body_reader->seek(static_cast<i64>(file.offset), SeekMode::SetPosition); result.is_error()) {
+                forget_unread_cached_body();
                 m_network_error = Requests::NetworkError::CacheReadFailed;
                 transition_to_state(State::Error);
                 return false;
             }
-            offset += chunk.value().size();
+        }
+        if (read_next_cached_body_chunk().is_error()) {
+            forget_unread_cached_body();
+            m_network_error = Requests::NetworkError::CacheReadFailed;
+            transition_to_state(State::Error);
+            return false;
         }
     }
 
     m_curl_result_code = CURLE_OK;
-    if (m_response_buffer.is_eof()) {
+    if (m_response_buffer.is_eof() && !has_unread_cached_body()) {
         transition_to_state(State::Complete);
         return true;
     }
@@ -2750,6 +2771,29 @@ bool Request::deliver_cached_body_under_protection()
         return false;
     }
     return true;
+}
+
+ErrorOr<bool> Request::read_next_cached_body_chunk()
+{
+    if (!has_unread_cached_body()) {
+        m_cached_body_reader.clear();
+        return false;
+    }
+    auto buffer = TRY(ByteBuffer::create_uninitialized(min<u64>(m_cached_body_bytes_left, cached_body_chunk_size)));
+    auto bytes = TRY(m_cached_body_reader->read_some(buffer.bytes()));
+    if (bytes.is_empty())
+        return Error::from_string_literal("The cached body ended early");
+    TRY(m_response_buffer.write_until_depleted(bytes));
+    m_cached_body_bytes_left -= bytes.size();
+    if (!has_unread_cached_body())
+        m_cached_body_reader.clear();
+    return true;
+}
+
+void Request::forget_unread_cached_body()
+{
+    m_cached_body_reader.clear();
+    m_cached_body_bytes_left = 0;
 }
 
 ErrorOr<void> Request::write_queued_bytes_without_blocking()
@@ -2792,6 +2836,7 @@ ErrorOr<void> Request::write_queued_bytes_without_blocking()
 
     if (response_body_is_blocked()) {
         MUST(m_response_buffer.discard(m_response_buffer.used_buffer_size()));
+        forget_unread_cached_body();
         m_client_writer_notifier->set_enabled(false);
         if (m_curl_result_code.has_value() && m_state != State::Complete && m_state != State::Error)
             transition_to_state(State::Complete);
@@ -2799,16 +2844,25 @@ ErrorOr<void> Request::write_queued_bytes_without_blocking()
     }
 
     auto limit = response_body_bytes_the_client_may_take();
-    while (!m_response_buffer.is_eof()) {
-        auto bytes = m_response_buffer.peek_some_contiguous();
-        if (limit.has_value()) {
-            // NB: The rest waits for a client that may read it; nothing wakes the notifier until then.
-            if (m_bytes_transferred_to_client >= *limit) {
+    while (!m_response_buffer.is_eof() || has_unread_cached_body()) {
+        // NB: The rest waits for a client that may read it; nothing wakes the notifier until then.
+        if (limit.has_value() && m_bytes_transferred_to_client >= *limit) {
+            m_client_writer_notifier->set_enabled(false);
+            return {};
+        }
+        if (m_response_buffer.is_eof()) {
+            if (read_next_cached_body_chunk().is_error()) {
+                forget_unread_cached_body();
                 m_client_writer_notifier->set_enabled(false);
+                m_network_error = Requests::NetworkError::CacheReadFailed;
+                transition_to_state(State::Error);
                 return {};
             }
-            bytes = bytes.trim(*limit - m_bytes_transferred_to_client);
+            continue;
         }
+        auto bytes = m_response_buffer.peek_some_contiguous();
+        if (limit.has_value())
+            bytes = bytes.trim(*limit - m_bytes_transferred_to_client);
 
         auto result = m_client_request_pipe->write(bytes);
         if (result.is_error()) {

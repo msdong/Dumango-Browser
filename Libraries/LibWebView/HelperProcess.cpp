@@ -5,6 +5,7 @@
  */
 
 #include <AK/Enumerate.h>
+#include <AK/LexicalPath.h>
 #include <AK/NeverDestroyed.h>
 #include <AK/ScopeGuard.h>
 #include <AK/StringBuilder.h>
@@ -226,6 +227,8 @@ static ErrorOr<ChildIdentity> launch_helper_process(StringView server_name, Vect
         // them.
         options.confine_as_renderer = (process_type == ProcessType::WebContent || process_type == ProcessType::ImageDecoder)
             && browser_options.disable_sandbox == DisableSandbox::No && !Core::StatsLog::the();
+        if (options.confine_as_renderer)
+            options.folders_a_confined_process_reads = { LexicalPath::dirname(path), s_ladybird_resource_root };
 #endif
 
         OwnPtr<CrashReport> crash_report;

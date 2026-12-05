@@ -1367,10 +1367,10 @@ static auto spin_event_loop_until_dialog_closed(Page& page, HTML::EventLoop* eve
     return (page.*response).release_value();
 }
 
-void Page::did_request_alert(Utf16String const& message)
+void Page::did_request_alert(Utf16String const& message, Optional<HTML::CrossProcessId> navigable_id)
 {
     m_pending_dialog = PendingDialog::Alert;
-    m_client->page_did_request_alert(message);
+    m_client->page_did_request_alert(message, navigable_id);
 
     if (!message.is_empty())
         m_pending_dialog_text = message;
@@ -1402,10 +1402,10 @@ void Page::before_unload_closed(bool accepted)
     }
 }
 
-bool Page::did_request_confirm(Utf16String const& message)
+bool Page::did_request_confirm(Utf16String const& message, Optional<HTML::CrossProcessId> navigable_id)
 {
     m_pending_dialog = PendingDialog::Confirm;
-    m_client->page_did_request_confirm(message);
+    m_client->page_did_request_confirm(message, navigable_id);
 
     if (!message.is_empty())
         m_pending_dialog_text = message;
@@ -1421,10 +1421,10 @@ void Page::confirm_closed(bool accepted)
     }
 }
 
-Optional<Utf16String> Page::did_request_prompt(Utf16String const& message, Utf16String const& default_)
+Optional<Utf16String> Page::did_request_prompt(Utf16String const& message, Utf16String const& default_, Optional<HTML::CrossProcessId> navigable_id)
 {
     m_pending_dialog = PendingDialog::Prompt;
-    m_client->page_did_request_prompt(message, default_);
+    m_client->page_did_request_prompt(message, default_, navigable_id);
 
     if (!message.is_empty())
         m_pending_dialog_text = message;

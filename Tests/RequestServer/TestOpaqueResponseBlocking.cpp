@@ -58,7 +58,25 @@ TEST_CASE(other_responses_need_their_first_bytes)
     EXPECT_EQ(headers_verdict(200, { content_type("image/png"sv) }), Verdict::NeedsBody);
     EXPECT_EQ(headers_verdict(200, {}), Verdict::NeedsBody);
     EXPECT_EQ(headers_verdict(206, { content_type("video/mp4"sv) }, true), Verdict::Allow);
-    EXPECT_EQ(headers_verdict(302, { content_type("text/html"sv), { "Location"sv, "/elsewhere"sv } }), Verdict::Allow);
+}
+
+TEST_CASE(redirects_reach_the_client_without_their_body)
+{
+    EXPECT_EQ(headers_verdict(302, { content_type("text/html"sv), { "Location"sv, "/elsewhere"sv } }), Verdict::AllowHeadersOnly);
+    EXPECT_EQ(headers_verdict(308, { { "Location"sv, "https://example.com/"sv } }), Verdict::AllowHeadersOnly);
+    // A 3xx response without a Location is no redirect, and its body is protected like any other.
+    EXPECT_EQ(headers_verdict(300, { content_type("application/pdf"sv) }), Verdict::Block);
+    EXPECT_EQ(headers_verdict(300, { content_type("text/html"sv) }), Verdict::NeedsBody);
+}
+
+TEST_CASE(empty_or_odd_x_content_type_options_fields)
+{
+    // An empty field once made the decision read the first of no values.
+    EXPECT_EQ(headers_verdict(200, { content_type("text/plain"sv), { "X-Content-Type-Options"sv, ""sv } }), Verdict::NeedsBody);
+    EXPECT_EQ(headers_verdict(200, { content_type("text/plain"sv), { "X-Content-Type-Options"sv, ","sv } }), Verdict::NeedsBody);
+    EXPECT_EQ(headers_verdict(200, { content_type("text/plain"sv), { "X-Content-Type-Options"sv, "  "sv } }), Verdict::NeedsBody);
+    EXPECT_EQ(headers_verdict(200, { content_type("text/plain"sv), { "X-Content-Type-Options"sv, " NoSniff , other"sv } }), Verdict::Block);
+    EXPECT_EQ(headers_verdict(200, { content_type("text/plain"sv), { "X-Content-Type-Options"sv, ", nosniff"sv } }), Verdict::NeedsBody);
 }
 
 TEST_CASE(images_and_media_are_allowed_by_their_bytes)

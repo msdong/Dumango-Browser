@@ -1306,22 +1306,28 @@ void HubConnection::view_content_blocking_change(u64 view_id, WebView::ContentBl
         view->on_content_blocking_change(move(snapshot));
 }
 
-void HubConnection::view_request_alert(u64 view_id, Utf16String message)
+void HubConnection::view_request_alert(u64 view_id, Utf16String message, Optional<URL::Origin> embedded_origin)
 {
-    if (auto* view = RemoteView::find(view_id); view && view->on_request_alert)
+    if (auto* view = RemoteView::find(view_id); view && view->on_request_alert) {
+        view->javascript_dialog_embedded_origin = move(embedded_origin);
         view->on_request_alert(move(message));
+    }
 }
 
-void HubConnection::view_request_confirm(u64 view_id, Utf16String message)
+void HubConnection::view_request_confirm(u64 view_id, Utf16String message, Optional<URL::Origin> embedded_origin)
 {
-    if (auto* view = RemoteView::find(view_id); view && view->on_request_confirm)
+    if (auto* view = RemoteView::find(view_id); view && view->on_request_confirm) {
+        view->javascript_dialog_embedded_origin = move(embedded_origin);
         view->on_request_confirm(move(message));
+    }
 }
 
-void HubConnection::view_request_prompt(u64 view_id, Utf16String message, Utf16String default_value)
+void HubConnection::view_request_prompt(u64 view_id, Utf16String message, Utf16String default_value, Optional<URL::Origin> embedded_origin)
 {
-    if (auto* view = RemoteView::find(view_id); view && view->on_request_prompt)
+    if (auto* view = RemoteView::find(view_id); view && view->on_request_prompt) {
+        view->javascript_dialog_embedded_origin = move(embedded_origin);
         view->on_request_prompt(move(message), move(default_value));
+    }
 }
 
 void HubConnection::view_request_set_prompt_text(u64 view_id, Utf16String message)

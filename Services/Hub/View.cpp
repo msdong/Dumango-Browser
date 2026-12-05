@@ -472,21 +472,21 @@ void View::forward_callbacks_to_ui(bool is_tab)
     on_request_alert = [this](auto const&... arguments) {
         if (auto* ui = ConnectionFromUI::the()) {
             push_state_to_ui();
-            ui->async_view_request_alert(view_id(), arguments...);
+            ui->async_view_request_alert(view_id(), arguments..., javascript_dialog_embedded_origin());
         }
     };
 
     on_request_confirm = [this](auto const&... arguments) {
         if (auto* ui = ConnectionFromUI::the()) {
             push_state_to_ui();
-            ui->async_view_request_confirm(view_id(), arguments...);
+            ui->async_view_request_confirm(view_id(), arguments..., javascript_dialog_embedded_origin());
         }
     };
 
     on_request_prompt = [this](auto const&... arguments) {
         if (auto* ui = ConnectionFromUI::the()) {
             push_state_to_ui();
-            ui->async_view_request_prompt(view_id(), arguments...);
+            ui->async_view_request_prompt(view_id(), arguments..., javascript_dialog_embedded_origin());
         }
     };
 
