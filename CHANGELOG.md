@@ -5,6 +5,43 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Banking window on Windows
+- The banking window now opens on Windows too: menu → "Banking-Fenster öffnen", the new Start menu entry "Dumango
+  Browser Banking-Fenster", the question before a bank's site loads in a normal window, the hint bar and the green
+  address field of bank sites work as on Linux. It keeps every rule it has on Linux: HTTPS only, no extensions, no
+  third-party cookies, no cache, no history, no remote control, nothing kept after closing.
+- Its pages run only in a fully confined renderer. The browser starts the banking window's renderers with the new
+  option `--strict-sandbox`, which no other option can turn off: after the sandbox is set up, the renderer checks that
+  it runs at low integrity, with the restricted token that cannot read the user's files, and inside the job without
+  child processes, clipboard or other windows. Normal windows only warn where one of these is missing; a banking
+  renderer that lacks one ends before it loads anything. On Linux and macOS the sandbox already refuses to start
+  incomplete, so the check adds nothing there.
+- On Windows the banking window has a taskbar group of its own (its own AppUserModelID), so that it is never grouped
+  with, or taken for, a normal browser window.
+- Tested on Linux (banking WebDriver test, LibWebView tests) and in a Windows 11 VM: banking window from the menu and
+  from the Start menu, bank site question in a normal window, renderer with restricted token, low integrity and job.
+
+### Windows installer: privacy page, ready for code signing
+- The installer has a new page "Datenschutz" after the choice of the folder. It says which connections the browser makes
+  by itself (update check with git.dumango.com and Codeberg, updates of the switched-on filter and protection lists,
+  which are checked on the device only), that it sends no usage data, telemetry or history, that crash reports leave
+  only with consent and sync goes only to a server the user sets up. A check box decides whether new profiles may make
+  these automatic connections ("Automatische Verbindungen erlauben", on by default). The choice is stored for all users
+  of the computer, only where administrators can change it; a profile that starts for the first time follows it, and
+  Einstellungen → Datenschutz und Sicherheit → Automatische Verbindungen can change it at any time. An update keeps the
+  earlier choice, and the silent update the browser runs asks nothing. Linux packages install without questions, as
+  before.
+- `Meta/package-windows.py --sign-command '<command with {file}>'` signs the browser's own programs before they go into
+  the installer, and makensis then signs the uninstaller and the installer with the same command. Libraries of other
+  projects (Qt, vcpkg, the compiler's runtime) are not signed with it. Without the option nothing changes.
+- The installer is still unsigned, so Windows shows "Unbekannter Herausgeber". There is no free certificate in the
+  browser's own name: the Microsoft Store, which signs for free, takes only browsers with the Chromium or Gecko engine,
+  Azure Artifact Signing costs money and is not open to individuals in the EU, Certum's open source certificate costs
+  from about 25 euros a year. Free code signing for open source projects comes from the SignPath Foundation and from
+  OSSign, both under their own name as the publisher; their conditions (among them a verifiable build on a CI service
+  they accept, and for SignPath signed builds of the upstream project) are being checked. Until then the `.sha256`
+  checksum and the `.asc` signature next to the installer show that it is unchanged.
+
 ### Bookmarks: drag entries from the bookmark list onto the bookmarks bar
 - Folders on the bookmarks bar and the » button open a searchable list instead of a menu, and its entries could not
   be dragged anywhere. Now a bookmark or folder from that list can be dragged with the mouse onto the bar: it goes
@@ -15,6 +52,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   opens it, and Ctrl+click or the middle button still open it in a background tab.
 - A folder cannot be dropped into itself or one of its own subfolders. Dragging and rearranging entries on the bar
   itself works as before. Plain Qt code, the same on Linux and Windows.
+
 
 ### Downloads: percent, speed and time left at a glance, smoother and lighter
 - The list of downloads under the toolbar button now shows, for each running download, how far along it is in
@@ -29,6 +67,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - Lighter: progress arrives about ten times a second, but the button, the list and about:downloads redraw at most
   four times a second; a download that starts, finishes, pauses or fails shows so at once. With "reduced motion" set
   in the system the bar and the ring jump instead of gliding. Same on Linux and Windows.
+
 
 ## 2026.48.174 – 2026-12-05
 

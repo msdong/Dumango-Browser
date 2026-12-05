@@ -40,7 +40,7 @@ The features are grouped by area, each area with its own subtle color.
 > [!IMPORTANT]
 > **Security and privacy**
 >
-> - **Banking window**: Menu → "Banking-Fenster öffnen" starts a separate, isolated profile for online banking, recognizable by the green window frame and the green "Banking" badge in the address bar: HTTPS only, no cookies of embedded third parties, no extensions, no certificate exceptions, no permissions, no external apps, only documents such as bank statements as downloads, no history and no cache, cookies and session data in memory only and deleted on close, no WebSockets into the local network, no remote control, credentials only with a master password, and every website in its own isolated process. On Windows the banking window follows in one of the next versions; the renderer sandbox it needs has been checked on a real Windows since 2026.48.174. You confirm your banks by their exact address ("Als Bank speichern"); any other page is clearly marked there, and links to other websites open in a normal window.
+> - **Banking window**: Menu → "Banking-Fenster öffnen" starts a separate, isolated profile for online banking, recognizable by the green window frame and the green "Banking" badge in the address bar: HTTPS only, no cookies of embedded third parties, no extensions, no certificate exceptions, no permissions, no external apps, only documents such as bank statements as downloads, no history and no cache, cookies and session data in memory only and deleted on close, no WebSockets into the local network, no remote control, credentials only with a master password, and every website in its own isolated process. The same on Windows, where it can also be started from the Start menu entry "Dumango Browser Banking-Fenster", has a taskbar group of its own, and runs its pages only in a process with the complete sandbox (low integrity, restricted token, job), or not at all. You confirm your banks by their exact address ("Als Bank speichern"); any other page is clearly marked there, and links to other websites open in a normal window.
 > - **Phishing protection on redirects**: If a page redirects to a listed phishing page, the warning appears before its content loads.
 > - **Hint to use the banking window**: Opening the page of a well-known bank, savings bank, broker or payment service, or one of the banks saved in the banking window, in a normal tab shows a bar offering to open it in the banking window. The list ships with the browser, detection runs only on the device, and look-alike addresses do not count. Can be turned off under Settings → Privacy and Security.
 > - **HTTPS only**: On by default. Websites always load encrypted. Without HTTPS, Dumango Browser asks before loading a page unencrypted. A mismatching certificate can only be trusted for devices on the local network and development servers, never for public websites.
@@ -281,7 +281,11 @@ NSIS, then run `cmake --preset Release -B Build\release -DCMAKE_C_COMPILER=clang
 `ninja -C Build\release` in the x64 developer command prompt and, for the installer,
 `python Meta\package-windows.py --build Build\release --version <version> --output dumango-browser-<version>-win64.exe`.
 
-The banking window follows on Windows in one of the next versions; the renderer sandbox it needs runs there now.
+The installer's "Datenschutz" page lists the connections the browser makes by itself (update check, filter and
+protection lists) and lets you switch them off for new profiles; Settings → Privacy and Security → Automatic connections
+can change that at any time. The banking window is available on Windows too (menu → "Banking-Fenster öffnen" or its own Start menu entry). The
+installer is not signed yet, so Windows shows "Unknown publisher" while installing; the checksum `.sha256` and the
+signature `.asc` next to the installer show that it is unchanged.
 
 ## Contributing
 

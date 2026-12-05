@@ -168,6 +168,13 @@ else()
     list(APPEND SOURCES SystemKeystoreUnavailable.cpp)
 endif()
 
+# The choices made in the Windows installer, for the profiles that start after it.
+if (WIN32)
+    list(APPEND SOURCES InstallerChoicesWindows.cpp)
+else()
+    list(APPEND SOURCES InstallerChoicesUnavailable.cpp)
+endif()
+
 set(GENERATED_SOURCES ${CURRENT_LIB_GENERATED})
 
 compile_ipc(UIProcessServer.ipc UIProcessServerEndpoint.h)
@@ -244,7 +251,7 @@ if (LINUX OR CMAKE_SYSTEM_NAME STREQUAL "FreeBSD")
 endif()
 
 if (WIN32)
-    target_link_libraries(LibWebView PRIVATE crypt32 webauthn)
+    target_link_libraries(LibWebView PRIVATE advapi32 crypt32 webauthn)
 endif()
 
 # Third-party

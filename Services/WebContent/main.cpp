@@ -199,6 +199,7 @@ NEVER_INLINE static ErrorOr<ProcessState> initialize_process(Main::Arguments arg
     bool is_headless = false;
     bool disable_scrollbar_painting = false;
     bool disable_sandbox = false;
+    bool strict_sandbox = false;
     StringView echo_server_port_string_view {};
     StringView https_echo_server_port_string_view {};
     StringView default_time_zone {};
@@ -225,6 +226,7 @@ NEVER_INLINE static ErrorOr<ProcessState> initialize_process(Main::Arguments arg
 #ifdef LADYBIRD_ALLOW_SANDBOX_DISABLE
     args_parser.add_option(disable_sandbox, "Disable process sandboxing", "disable-sandbox");
 #endif
+    args_parser.add_option(strict_sandbox, "Refuse to run unless every part of the sandbox is in place", "strict-sandbox");
     args_parser.add_option(echo_server_port_string_view, "Echo server port used in test internals", "echo-server-port", 0, "echo_server_port");
     args_parser.add_option(https_echo_server_port_string_view, "HTTPS echo server port used in test internals", "https-echo-server-port", 0, "https_echo_server_port");
     args_parser.add_option(is_headless, "Report that the browser is running in headless mode", "headless");
@@ -315,8 +317,13 @@ NEVER_INLINE static ErrorOr<ProcessState> initialize_process(Main::Arguments arg
         JS::set_log_all_js_exceptions(true);
     }
 
+    // NB: The banking window asks for the strict sandbox, which no option can turn off.
+    if (strict_sandbox && disable_sandbox)
+        return Error::from_string_literal("The strict sandbox cannot be turned off");
     if (!disable_sandbox)
         TRY(RendererSandbox::apply_sandbox(mach_server_name));
+    if (strict_sandbox)
+        TRY(RendererSandbox::verify_strict_confinement());
 
     auto webcontent_client = TRY(IPC::take_over_accepted_client_from_system_server<WebContent::ConnectionFromClient>(mach_server_name, enable_test_mode));
 

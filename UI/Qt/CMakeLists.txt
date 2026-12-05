@@ -321,6 +321,8 @@ if (WIN32)
     target_link_libraries(ladybird_impl PRIVATE wtsapi32)
     # Whether the browser is the default one, and the system's settings to make it so.
     target_sources(ladybird_impl PRIVATE DefaultBrowserWindows.cpp)
+    # The banking window's own taskbar group.
+    target_sources(ladybird_impl PRIVATE WindowsAppIdentity.cpp)
     target_link_libraries(ladybird_impl PRIVATE ole32 shell32)
     # A release opens no console window beside the browser; a development build keeps it for the log.
     if (DUMANGO_RELEASE_BUILD)

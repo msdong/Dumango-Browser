@@ -867,12 +867,7 @@ void SettingsUI::load_features()
     features.set("primaryPaste"_string, application.supports_clipboard_type(Application::ClipboardType::Selection));
     features.set("verticalTabs"_string, application.supports_vertical_tabs());
     features.set("geolocation"_string, Core::GeolocationProvider::is_available());
-    // NB: The banking window needs the renderer sandbox, which Windows builds do not have yet.
-#if defined(AK_OS_WINDOWS)
-    features.set("bankingWindow"_string, false);
-#else
     features.set("bankingWindow"_string, !application.is_banking_profile());
-#endif
 
     async_send_message("loadFeatures"sv, move(features));
 }

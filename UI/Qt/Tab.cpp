@@ -1705,11 +1705,6 @@ void Tab::open_in_banking_window(URL::URL const& url)
 // question was asked; the navigation then waits for the answer, and goes on here only on "Hier fortfahren".
 bool Tab::ask_about_banking_window(URL::URL const& url, Function<void()> continue_here)
 {
-#if defined(Q_OS_WINDOWS)
-    (void)url;
-    (void)continue_here;
-    return false;
-#else
     if (Application::is_banking_window() || !WebView::suggests_banking_window_for(url, Application::settings(), Application::the().banking_settings_path()))
         return false;
     auto site = qstring_from_ak_string(url.host()->registrable_domain().value_or(MUST(String::from_utf8(url.serialized_host()))));
@@ -1748,7 +1743,6 @@ bool Tab::ask_about_banking_window(URL::URL const& url, Function<void()> continu
     });
     dialog->open();
     return true;
-#endif
 }
 
 // The banking window marks every page that is not one of the user's banks, whether the user opened it or the bank went
@@ -1798,11 +1792,6 @@ void Tab::update_banking_site_bar(URL::URL const& url)
 // everything else the user does on the web.
 void Tab::update_banking_window_hint_bar(URL::URL const& url)
 {
-    // NB: The banking window needs the renderer sandbox, which Windows builds do not have yet.
-#if defined(Q_OS_WINDOWS)
-    (void)url;
-    return;
-#else
     auto site = QString {};
     if (url.host().has_value()) {
         if (auto domain = url.host()->registrable_domain(); domain.has_value())
@@ -1836,7 +1825,6 @@ void Tab::update_banking_window_hint_bar(URL::URL const& url)
     m_banking_window_hint_bar->setProperty("site", site);
     auto* tab_layout = static_cast<QBoxLayout*>(layout());
     tab_layout->insertWidget(tab_layout->indexOf(m_view), m_banking_window_hint_bar);
-#endif
 }
 
 void Tab::remove_banking_window_hint_bar()

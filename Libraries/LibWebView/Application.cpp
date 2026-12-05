@@ -69,6 +69,7 @@
 #include <LibWebView/FontService.h>
 #include <LibWebView/FontServiceHost.h>
 #include <LibWebView/HSTSStore.h>
+#include <LibWebView/InstallerChoices.h>
 #include <LibWebView/CanonicalBrowsingContext.h>
 #include <LibWebView/CanonicalEnvironmentSettingsObject.h>
 #include <LibWebView/CanonicalWindow.h>
@@ -732,10 +733,6 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
             return Error::from_string_literal("The banking profile cannot run without its sandbox");
         // Nothing of the bank's pages stays on disk as a cache.
         m_request_server_options.http_disk_cache_mode = HTTPDiskCacheMode::Disabled;
-#if defined(AK_OS_WINDOWS)
-        // FIXME: Open the banking window on Windows once its renderers have a sandbox there.
-        return Error::from_string_literal("The banking profile needs a renderer sandbox, which Windows builds do not have yet");
-#endif
         m_browser_options.devtools_port = {};
     }
 
@@ -751,7 +748,14 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
     // Test results must not depend on the languages of the machine running the tests.
     auto platform_languages = m_web_content_options.is_test_mode == IsTestMode::Yes ? Vector<String> {} : platform_preferred_languages();
 
-    m_settings = make<Settings>(Settings::create(LexicalPath::join(profile().paths().config, "Settings.json"sv).string(), move(platform_languages)));
+    auto settings_path = LexicalPath::join(profile().paths().config, "Settings.json"sv).string();
+    auto is_new_profile = !FileSystem::exists(settings_path);
+    m_settings = make<Settings>(Settings::create(settings_path, move(platform_languages)));
+    // A profile that starts for the first time follows what was chosen when the browser was installed.
+    if (is_new_profile && m_web_content_options.is_test_mode == IsTestMode::No) {
+        if (auto allowed = installer_allows_background_networking(); allowed.has_value() && !*allowed)
+            m_settings->set_background_networking_enabled(false);
+    }
     m_reading_list = make<ReadingList>(ReadingList::create(LexicalPath::join(profile().paths().data, "ReadingList.json"sv).string()));
     m_safe_browsing = make<SafeBrowsing>();
     load_safe_browsing_state();

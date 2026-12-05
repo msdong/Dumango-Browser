@@ -406,6 +406,9 @@ ErrorOr<NonnullRefPtr<WebView::WebContentClient>> launch_web_content_process(Bro
         arguments.append("--tuple-file-origins"sv);
     if (browser_options.disable_sandbox == DisableSandbox::Yes)
         arguments.append("--disable-sandbox"sv);
+    // The banking window's pages run only in a renderer with every part of its sandbox.
+    if (WebView::Application::the().is_banking_profile())
+        arguments.append("--strict-sandbox"sv);
 
     if (auto const maybe_echo_server_port = web_content_options.echo_server_port; maybe_echo_server_port.has_value()) {
         arguments.append("--echo-server-port"sv);

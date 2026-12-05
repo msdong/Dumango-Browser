@@ -76,6 +76,9 @@
 #include <UI/Qt/PlainText.h>
 #include <UI/Qt/ProcessManagerWindow.h>
 #include <UI/Qt/RemoteDownloads.h>
+#if defined(AK_OS_WINDOWS)
+#    include <UI/Qt/WindowsAppIdentity.h>
+#endif
 #include <UI/Qt/SessionStore.h>
 #include <UI/Qt/StringUtils.h>
 #include <UI/Qt/Tab.h>
@@ -444,12 +447,7 @@ public:
 
         // The banking window is a browser of its own, with the banking profile; one that runs already comes forward.
         m_open_banking_window_action = make_action("&Banking-Fenster öffnen");
-        // NB: The banking window needs the renderer sandbox, which Windows builds do not have yet.
-#if defined(Q_OS_WINDOWS)
-        m_open_banking_window_action->setVisible(false);
-#else
         m_open_banking_window_action->setVisible(!Application::is_banking_window());
-#endif
         QObject::connect(m_open_banking_window_action, &QAction::triggered, this, []() {
             QProcess::startDetached(QCoreApplication::applicationFilePath(), { QStringLiteral("--profile"), qstring_from_ak_string(MUST(String::from_utf8(WebView::BANKING_PROFILE_NAME))) });
         });
@@ -1447,6 +1445,10 @@ void Application::will_create_event_loop(Main::Arguments& arguments)
 #if defined(AK_OS_MACOS)
     // NB: Qt owns its converters, and deletes them along with the QApplication.
     new PNGMimeConverter;
+#endif
+#if defined(AK_OS_WINDOWS)
+    if (is_banking_window())
+        Ladybird::use_banking_window_app_identity();
 #endif
 #if defined(AK_OS_LINUX)
     QGuiApplication::setDesktopFileName(QStringLiteral("org.ladybird.Ladybird"));

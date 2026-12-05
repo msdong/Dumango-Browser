@@ -108,7 +108,12 @@ def main():
     parser.add_argument("--version", required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--stage", type=Path)
+    # A command that signs one file in place, with {file} for its path, such as
+    # 'signtool sign /fd sha256 /tr http://timestamp.example /td sha256 /a "{file}"'. Without it nothing is signed.
+    parser.add_argument("--sign-command")
     arguments = parser.parse_args()
+    if arguments.sign_command and "{file}" not in arguments.sign_command:
+        sys.exit("The sign command must name the file as {file}")
 
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", arguments.version):
         sys.exit("The version must look like 2026.48.174")
@@ -142,10 +147,21 @@ def main():
     readobj = find_tool("llvm-readobj", [r"C:\Program Files\LLVM\bin\llvm-readobj.exe"])
     check_libraries(readobj, stage)
 
+    # Only the browser's own programs are signed; the libraries of other projects (Qt, vcpkg, the compiler's runtime)
+    # keep the signature their makers gave them, or none.
+    sign_defines = []
+    if arguments.sign_command:
+        for program in sorted((stage / "bin").glob("*.exe")):
+            # NB: The command is not printed, as it may hold a token of the signing service.
+            print(f"+ signing {program.name}", flush=True)
+            subprocess.run(arguments.sign_command.replace("{file}", str(program)), shell=True, check=True)
+        # makensis signs the uninstaller it writes into the installer and then the installer itself, with %1 for the file.
+        sign_defines = [f"/DSIGN_COMMAND={arguments.sign_command.replace('{file}', '%1')}"]
+
     makensis = find_tool("makensis", [r"C:\Program Files*\NSIS\makensis.exe"])
     output.parent.mkdir(parents=True, exist_ok=True)
     run([makensis, "/V2", "/INPUTCHARSET", "UTF8", f"/DVERSION={arguments.version}", f"/DSTAGE={stage}",
-         f"/DOUTFILE={output}", SOURCE_DIRECTORY / "Meta" / "CMake" / "windows" / "dumango-installer.nsi"])
+         f"/DOUTFILE={output}", *sign_defines, SOURCE_DIRECTORY / "Meta" / "CMake" / "windows" / "dumango-installer.nsi"])
     print(f"{output} ({output.stat().st_size // (1024 * 1024)} MiB)")
 
 

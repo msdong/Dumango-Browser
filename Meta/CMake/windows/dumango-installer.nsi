@@ -24,6 +24,11 @@ SetCompressorDictSize 64
 !ifndef STAGE
   !error "STAGE is missing"
 !endif
+; With a sign command (Meta/package-windows.py --sign-command), the uninstaller and the installer are signed too.
+!ifdef SIGN_COMMAND
+  !uninstfinalize '${SIGN_COMMAND}'
+  !finalize '${SIGN_COMMAND}'
+!endif
 !ifndef OUTFILE
   !define OUTFILE "dumango-browser-${VERSION}-win64.exe"
 !endif
@@ -40,6 +45,7 @@ SetCompressorDictSize 64
 !include "x64.nsh"
 !include "LogicLib.nsh"
 !include "FileFunc.nsh"
+!include "nsDialogs.nsh"
 
 Name "${PRODUCT}"
 OutFile "${OUTFILE}"
@@ -65,6 +71,7 @@ VIAddVersionKey /LANG=1031 "LegalCopyright" "BSD-2-Clause"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_LICENSE "${__FILEDIR__}\..\..\..\LICENSE"
 !insertmacro MUI_PAGE_DIRECTORY
+Page custom PrivacyPage PrivacyPageLeave
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 
@@ -150,12 +157,52 @@ Function .onInstFailed
   ${EndIf}
 FunctionEnd
 
+; Which connections the browser makes by itself, and the choice whether new profiles may make them. Browsing and what the
+; user starts are not affected. The choice is only where a new profile starts; the settings can change it at any time.
+Var PrivacyDialog
+Var BackgroundNetworkingCheckbox
+Var BackgroundNetworking
+
+Function PrivacyPage
+  !insertmacro MUI_HEADER_TEXT "Datenschutz" "Welche Verbindungen ${PRODUCT} von sich aus aufbaut"
+  nsDialogs::Create 1018
+  Pop $PrivacyDialog
+  ${If} $PrivacyDialog == error
+    Abort
+  ${EndIf}
+  ${NSD_CreateLabel} 0 0 100% 96u "${PRODUCT} sendet keine Nutzungsdaten, keine Telemetrie und keinen Verlauf an Dritte. Von sich aus verbindet sich der Browser nur, um nach Updates zu suchen (git.dumango.com, Codeberg) und um eingeschaltete Filter- und Schutzlisten gegen Werbung, Tracker, Schadsoftware und Phishing zu aktualisieren; geprüft wird dabei nur auf deinem Gerät. Absturzberichte gehen nur nach deiner Zustimmung hinaus, Synchronisation nur zu einem Server, den du selbst einrichtest.$\r$\n$\r$\nDiese Verbindungen lassen sich jederzeit unter Einstellungen → Datenschutz und Sicherheit → Automatische Verbindungen ändern."
+  Pop $0
+  ${NSD_CreateCheckbox} 0 104u 100% 24u "Automatische Verbindungen erlauben (Update-Prüfung, Filter- und Schutzlisten)"
+  Pop $BackgroundNetworkingCheckbox
+  ${If} $BackgroundNetworking == 0
+    ${NSD_Uncheck} $BackgroundNetworkingCheckbox
+  ${Else}
+    ${NSD_Check} $BackgroundNetworkingCheckbox
+  ${EndIf}
+  nsDialogs::Show
+FunctionEnd
+
+Function PrivacyPageLeave
+  ${NSD_GetState} $BackgroundNetworkingCheckbox $0
+  ${If} $0 == ${BST_CHECKED}
+    StrCpy $BackgroundNetworking 1
+  ${Else}
+    StrCpy $BackgroundNetworking 0
+  ${EndIf}
+FunctionEnd
+
 Function .onInit
   ${IfNot} ${RunningX64}
     MessageBox MB_ICONSTOP "${PRODUCT} läuft nur auf 64-Bit-Windows." /SD IDOK
     Abort
   ${EndIf}
   SetRegView 64
+  ; A new installation offers the connections; an update keeps what was chosen before, and the silent update asks nothing.
+  ClearErrors
+  ReadRegDWORD $BackgroundNetworking HKLM "${APP_KEY}" "BackgroundNetworking"
+  ${If} ${Errors}
+    StrCpy $BackgroundNetworking ""
+  ${EndIf}
 FunctionEnd
 
 Function un.onInit
@@ -208,12 +255,17 @@ Section "Dumango Browser" SecMain
   WriteUninstaller "$INSTDIR\Deinstallieren.exe"
 
   CreateShortCut "$SMPROGRAMS\${PRODUCT}.lnk" "$INSTDIR\${EXECUTABLE}" "" "$INSTDIR\${EXECUTABLE}" 0
+  ; The banking window: its own profile, only HTTPS, no extensions, nothing kept on disk.
+  CreateShortCut "$SMPROGRAMS\${PRODUCT} Banking-Fenster.lnk" "$INSTDIR\${EXECUTABLE}" "--profile banking" "$INSTDIR\${EXECUTABLE}" 0 SW_SHOWNORMAL "" "Abgeschottetes Fenster für Onlinebanking"
   ${IfNot} ${Silent}
     CreateShortCut "$DESKTOP\${PRODUCT}.lnk" "$INSTDIR\${EXECUTABLE}" "" "$INSTDIR\${EXECUTABLE}" 0
   ${EndIf}
 
   WriteRegStr HKLM "${APP_KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKLM "${APP_KEY}" "Version" "${VERSION}"
+  ${If} $BackgroundNetworking != ""
+    WriteRegDWORD HKLM "${APP_KEY}" "BackgroundNetworking" $BackgroundNetworking
+  ${EndIf}
   WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayName" "${PRODUCT}"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "Publisher" "Dumango Browser"
@@ -239,6 +291,7 @@ Section "Uninstall"
   Call un.MoveOldVersionAside
   RMDir /r "$INSTDIR\.alt"
   Delete "$SMPROGRAMS\${PRODUCT}.lnk"
+  Delete "$SMPROGRAMS\${PRODUCT} Banking-Fenster.lnk"
   Delete "$DESKTOP\${PRODUCT}.lnk"
   RMDir /r "$INSTDIR\bin"
   RMDir /r "$INSTDIR\libexec"

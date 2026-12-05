@@ -130,4 +130,25 @@ ErrorOr<void> apply_sandbox(StringView)
     return {};
 }
 
+// The banking window's renderers run only with the restricted token, which keeps them from reading the user's files, at
+// low integrity and in the job, which keeps them from starting processes and from the clipboard and other windows.
+ErrorOr<void> verify_strict_confinement()
+{
+    HANDLE token = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token))
+        return Error::from_windows_error();
+    ScopeGuard close_token = [&] { CloseHandle(token); };
+
+    if (TRY(integrity_level(token)) > SECURITY_MANDATORY_LOW_RID)
+        return Error::from_string_literal("The renderer does not run at low integrity");
+    if (!IsTokenRestricted(token))
+        return Error::from_string_literal("The renderer runs without a restricted token");
+    BOOL is_in_job = FALSE;
+    if (!IsProcessInJob(GetCurrentProcess(), nullptr, &is_in_job))
+        return Error::from_windows_error();
+    if (!is_in_job)
+        return Error::from_string_literal("The renderer is not in a job");
+    return {};
+}
+
 }

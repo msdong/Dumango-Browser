@@ -15,4 +15,9 @@ ErrorOr<void> apply_sandbox(StringView)
     return Error::from_string_literal("There is no renderer sandbox for this system, so the renderer does not start");
 }
 
+ErrorOr<void> verify_strict_confinement()
+{
+    return Error::from_string_literal("There is no renderer sandbox for this system");
+}
+
 }

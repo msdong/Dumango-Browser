@@ -40,7 +40,7 @@ Die Funktionen sind nach Bereichen gruppiert, jeder Bereich hat seine eigene dez
 > [!IMPORTANT]
 > **Sicherheit und Datenschutz**
 >
-> - **Banking-Fenster**: Menü → „Banking-Fenster öffnen“ startet ein eigenes, abgeschottetes Profil für Onlinebanking, erkennbar am grünen Fensterrahmen und am grünen Abzeichen „Banking“ in der Adressleiste: nur HTTPS, keine Cookies eingebetteter Drittanbieter, keine Erweiterungen, keine Zertifikatsausnahmen, keine Berechtigungen, keine externen Apps, nur Dokumente wie Kontoauszüge als Download, kein Verlauf und kein Cache, Cookies und Sitzungsdaten nur im Arbeitsspeicher und beim Schließen gelöscht, keine WebSockets ins lokale Netz, kein Fernsteuern, Zugangsdaten nur mit Master-Passwort, jede Website in einem eigenen, abgeschotteten Prozess. Unter Windows folgt das Banking-Fenster in einer der nächsten Versionen; die Renderer-Sandbox, die es braucht, ist dort seit 2026.48.174 auf einem echten Windows geprüft. Deine Banken bestätigst du genau mit ihrer Adresse („Als Bank speichern“); jede andere Seite wird dort deutlich markiert, und Links zu anderen Websites öffnen sich im normalen Fenster.
+> - **Banking-Fenster**: Menü → „Banking-Fenster öffnen“ startet ein eigenes, abgeschottetes Profil für Onlinebanking, erkennbar am grünen Fensterrahmen und am grünen Abzeichen „Banking“ in der Adressleiste: nur HTTPS, keine Cookies eingebetteter Drittanbieter, keine Erweiterungen, keine Zertifikatsausnahmen, keine Berechtigungen, keine externen Apps, nur Dokumente wie Kontoauszüge als Download, kein Verlauf und kein Cache, Cookies und Sitzungsdaten nur im Arbeitsspeicher und beim Schließen gelöscht, keine WebSockets ins lokale Netz, kein Fernsteuern, Zugangsdaten nur mit Master-Passwort, jede Website in einem eigenen, abgeschotteten Prozess. Unter Windows genauso, dort startet es auch über den Startmenü-Eintrag „Dumango Browser Banking-Fenster“, hat eine eigene Gruppe in der Taskleiste, und seine Seiten laufen nur in einem Prozess mit vollständiger Sandbox (niedrige Integrität, eingeschränktes Token, Job), sonst gar nicht. Deine Banken bestätigst du genau mit ihrer Adresse („Als Bank speichern“); jede andere Seite wird dort deutlich markiert, und Links zu anderen Websites öffnen sich im normalen Fenster.
 > - **Phishing-Schutz bei Weiterleitungen**: Leitet eine Seite auf eine gelistete Phishing-Seite weiter, erscheint die Warnung, bevor deren Inhalt lädt.
 > - **Hinweis auf das Banking-Fenster**: Ruft man in einem normalen Tab die Seite einer bekannten Bank, Sparkasse, eines Brokers oder Bezahldienstes oder eine der im Banking-Fenster gespeicherten Banken auf, bietet eine Leiste an, sie im Banking-Fenster zu öffnen. Die Liste ist im Browser enthalten, die Erkennung läuft nur auf dem Gerät, nachgemachte Adressen zählen nicht. Abschaltbar unter Einstellungen → Datenschutz und Sicherheit.
 > - **Nur HTTPS verwenden**: Standardmäßig an. Lädt Websites immer verschlüsselt. Fehlt HTTPS, fragt Dumango Browser nach, bevor eine Seite unverschlüsselt geladen wird. Einem nicht passenden Zertifikat lässt sich nur für Geräte im lokalen Netz und Entwicklungsserver vertrauen, nie für öffentliche Websites.
@@ -282,8 +282,12 @@ dann in der Entwickler-Eingabeaufforderung (x64) `cmake --preset Release -B Buil
 -DCMAKE_CXX_COMPILER=clang-cl` und `ninja -C Build\release` ausführen, für den Installer danach
 `python Meta\package-windows.py --build Build\release --version <Version> --output dumango-browser-<Version>-win64.exe`.
 
-Das Banking-Fenster folgt unter Windows in einer der nächsten Versionen; die Renderer-Sandbox, die es braucht, läuft
-dort jetzt.
+Das Banking-Fenster gibt es auch unter Windows (Menü → „Banking-Fenster öffnen“ oder der eigene Eintrag im Startmenü).
+Der Installer zeigt auf der Seite „Datenschutz“, welche Verbindungen der Browser von sich aus aufbaut (Update-Prüfung,
+Filter- und Schutzlisten), und lässt sie für neue Profile ausschalten; ändern lässt sich das jederzeit unter
+Einstellungen → Datenschutz und Sicherheit → Automatische Verbindungen.
+Der Installer ist noch nicht signiert, daher zeigt Windows beim Installieren „Unbekannter Herausgeber“; die Prüfsumme
+`.sha256` und die Signatur `.asc` neben dem Installer belegen, dass er unverändert ist.
 
 ## Mitmachen
 
