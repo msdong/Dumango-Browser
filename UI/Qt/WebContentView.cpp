@@ -74,6 +74,7 @@
 #include <QInputDevice>
 #include <QKeySequence>
 #include <QLabel>
+#include <QLinearGradient>
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QNativeGestureEvent>
@@ -1386,32 +1387,168 @@ namespace {
 
 static constexpr int PAGE_OVERLAY_MAXIMUM_WIDTH = 640;
 static constexpr int PAGE_OVERLAY_MARGIN = 32;
-static constexpr int CRASH_SCREEN_ICON_SPACING = 16;
+static constexpr int CRASH_SCREEN_ICON_SPACING = 18;
+static constexpr int CRASH_SCREEN_ICON_SIZE = 56;
+static constexpr int CRASH_SCREEN_CARD_RADIUS = 16;
+static constexpr int CRASH_SCREEN_CARD_PADDING = 32;
 
 static QString crash_screen_message()
 {
     return WebContentView::tr("Beim Anzeigen dieser Seite ist etwas schiefgelaufen. Deine anderen Tabs sind nicht betroffen.");
 }
 
+}
+
+// A round, softly tinted badge with a symbol of what happened, like the symbols of the browser's dialogs.
 class CrashOverlayIcon final : public QWidget {
 public:
     AK_ALLOC_WITH_KMALLOC;
 
+    enum class Symbol {
+        Crash,
+        OutOfMemory,
+    };
+
     explicit CrashOverlayIcon(QWidget* parent)
         : QWidget(parent)
     {
-        setFixedSize(40, 40);
+        setFixedSize(CRASH_SCREEN_ICON_SIZE, CRASH_SCREEN_ICON_SIZE);
+    }
+
+    void set_symbol(Symbol symbol)
+    {
+        m_symbol = symbol;
+        update();
+    }
+
+    QColor color() const
+    {
+        auto is_dark = palette().color(QPalette::Window).lightness() < 128;
+        if (m_symbol == Symbol::OutOfMemory)
+            return is_dark ? QColor(0xf0, 0xb4, 0x5a) : QColor(0xb7, 0x79, 0x1f);
+        return is_dark ? QColor(0xff, 0x9a, 0x7e) : QColor(0xd2, 0x4a, 0x2c);
     }
 
 protected:
     virtual void paintEvent(QPaintEvent*) override
     {
         QPainter painter(this);
-        create_chrome_icon(ChromeIcon::Warning, Theme::panel().muted).paint(&painter, rect());
+        painter.setRenderHint(QPainter::Antialiasing);
+
+        auto is_dark = palette().color(QPalette::Window).lightness() < 128;
+        auto color = this->color();
+        auto tint = color;
+        tint.setAlphaF(is_dark ? 0.18f : 0.12f);
+        auto ring = color;
+        ring.setAlphaF(is_dark ? 0.26f : 0.18f);
+
+        QRectF badge = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+        painter.setPen(QPen(ring, 1));
+        painter.setBrush(tint);
+        painter.drawEllipse(badge);
+
+        // The symbol is drawn on a 64 by 64 grid and scaled to the badge.
+        painter.scale(width() / 64.0, height() / 64.0);
+        painter.setPen(QPen(color, 2.4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        painter.setBrush(Qt::NoBrush);
+
+        if (m_symbol == Symbol::Crash) {
+            // A page torn in two along a jagged crack.
+            QPolygonF crack { { QPointF(33, 18), QPointF(30, 26), QPointF(35, 32), QPointF(29.5, 39), QPointF(32, 46) } };
+
+            QPainterPath left;
+            left.moveTo(crack.first());
+            left.lineTo(25, 18);
+            left.quadTo(22, 18, 22, 21);
+            left.lineTo(22, 43);
+            left.quadTo(22, 46, 25, 46);
+            left.lineTo(crack.last());
+            for (auto i = crack.size() - 2; i > 0; --i)
+                left.lineTo(crack[i]);
+            left.closeSubpath();
+            painter.drawPath(left.translated(-1.5, 0.5));
+
+            QPainterPath right;
+            right.moveTo(crack.first());
+            right.lineTo(37, 18);
+            right.lineTo(42, 23);
+            right.lineTo(42, 43);
+            right.quadTo(42, 46, 39, 46);
+            right.lineTo(crack.last());
+            for (auto i = crack.size() - 2; i > 0; --i)
+                right.lineTo(crack[i]);
+            right.closeSubpath();
+            QPainterPath fold;
+            fold.moveTo(37, 18);
+            fold.lineTo(37, 23);
+            fold.lineTo(42, 23);
+            painter.translate(2, -0.5);
+            painter.rotate(4);
+            painter.drawPath(right);
+            painter.drawPath(fold);
+            return;
+        }
+
+        // A memory chip with its pins.
+        painter.drawRoundedRect(QRectF(22, 22, 20, 20), 3, 3);
+        painter.drawRoundedRect(QRectF(27.5, 27.5, 9, 9), 1.5, 1.5);
+        for (auto offset : { 26.5, 32.0, 37.5 }) {
+            painter.drawLine(QPointF(offset, 17), QPointF(offset, 22));
+            painter.drawLine(QPointF(offset, 42), QPointF(offset, 47));
+            painter.drawLine(QPointF(17, offset), QPointF(22, offset));
+            painter.drawLine(QPointF(42, offset), QPointF(47, offset));
+        }
     }
+
+private:
+    Symbol m_symbol { Symbol::Crash };
 };
 
-}
+// The crash screen is a card in the window's colors, a little lighter than the window, with a hint of the symbol's color
+// at its top.
+class CrashOverlayCard final : public QWidget {
+public:
+    AK_ALLOC_WITH_KMALLOC;
+
+    explicit CrashOverlayCard(QWidget* parent)
+        : QWidget(parent)
+    {
+    }
+
+    void set_icon(CrashOverlayIcon* icon) { m_icon = icon; }
+
+protected:
+    virtual void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+
+        auto window = palette().color(QPalette::Window);
+        auto is_dark = window.lightness() < 128;
+        auto card = is_dark ? window.lighter(125) : QColor(0xff, 0xff, 0xff);
+        auto edge = palette().color(QPalette::WindowText);
+        edge.setAlphaF(is_dark ? 0.1f : 0.08f);
+
+        QRectF card_rect = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+        QPainterPath outline;
+        outline.addRoundedRect(card_rect, CRASH_SCREEN_CARD_RADIUS, CRASH_SCREEN_CARD_RADIUS);
+        painter.fillPath(outline, card);
+
+        QLinearGradient glow(card_rect.topLeft(), card_rect.topLeft() + QPointF(0, 140));
+        auto glow_color = m_icon ? m_icon->color() : edge;
+        glow_color.setAlphaF(is_dark ? 0.12f : 0.07f);
+        glow.setColorAt(0, glow_color);
+        glow_color.setAlphaF(0);
+        glow.setColorAt(1, glow_color);
+        painter.fillPath(outline, glow);
+
+        painter.setPen(QPen(edge, 1));
+        painter.drawPath(outline);
+    }
+
+private:
+    QPointer<CrashOverlayIcon> m_icon;
+};
 
 // Everything sits left-aligned in one centered column that scrolls over the page, in the colors of the window.
 class PageOverlay final : public QScrollArea {
@@ -1553,11 +1690,24 @@ void WebContentView::set_crash_overlay_visible(bool visible)
         // The review below sits in the same column as the message above, so it reads as part of it.
         m_crash_overlay = new PageOverlay(this);
         auto* content = &m_crash_overlay->content();
-        auto* column = &m_crash_overlay->column();
+        auto* outer_column = &m_crash_overlay->column();
+
+        // Everything sits on one card, the review below included.
+        auto* card = new CrashOverlayCard(outer_column);
+        auto* outer_layout = new QVBoxLayout(outer_column);
+        outer_layout->setContentsMargins(0, 0, 0, 0);
+        outer_layout->addWidget(card);
+        auto* column = new QWidget(card);
+        auto* card_layout = new QVBoxLayout(card);
+        card_layout->setContentsMargins(CRASH_SCREEN_CARD_PADDING, CRASH_SCREEN_CARD_PADDING, CRASH_SCREEN_CARD_PADDING, CRASH_SCREEN_CARD_PADDING - 4);
+        card_layout->addWidget(column);
 
         // The icon stands beside the heading, level with its title however far the message wraps.
         auto* header = new QWidget(column);
-        auto* icon = new CrashOverlayIcon(header);
+        m_crash_overlay_icon = new CrashOverlayIcon(header);
+        auto* icon = m_crash_overlay_icon;
+        card->set_icon(icon);
+        m_crash_overlay_card = card;
 
         // The heading's lines sit close together, and the groups of the screen further apart, as in the review.
         auto* heading = new QWidget(header);
@@ -1619,6 +1769,8 @@ void WebContentView::set_crash_overlay_visible(bool visible)
     if (m_crash_report_container)
         m_crash_report_container->hide();
     m_crash_overlay_url->show();
+    m_crash_overlay_icon->set_symbol(crash_overlay_is_for_memory_limit() ? CrashOverlayIcon::Symbol::OutOfMemory : CrashOverlayIcon::Symbol::Crash);
+    m_crash_overlay_card->update();
     if (crash_overlay_is_for_memory_limit()) {
         m_crash_overlay_title->setText(tr("Diesem Tab ist der Speicher ausgegangen"));
         m_crash_overlay_message->setText(tr("Diese Seite hat zu viel Speicher verbraucht und wurde deshalb gestoppt."));

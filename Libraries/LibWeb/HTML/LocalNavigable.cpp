@@ -3293,33 +3293,73 @@ static bool should_offer_to_load_over_http(LocalNavigable& navigable, URL::URL c
     return navigable.page().should_upgrade_to_https_for_https_only_mode(http_url);
 }
 
-// The error page speaks German, as the rest of the browser does. The message of the failed fetch stays as it is for the
-// page's script and the logs; only what the page shows is put into words.
-static String error_message_for_display(String const& error_message)
+struct ErrorPageDescription {
+    String message;
+    ErrorPageKind kind { ErrorPageKind::Generic };
+    String code;
+};
+
+// An HTTP error is put into words by its status; the status itself stays in the page's details.
+static Optional<ErrorPageDescription> describe_http_error(String const& error_message)
 {
+    static constexpr auto prefix = "HTTP error: "sv;
+    if (!error_message.starts_with_bytes(prefix))
+        return {};
+    auto status_and_text = error_message.bytes_as_string_view().substring_view(prefix.length());
+    auto status_text = status_and_text.find_first_split_view(' ');
+    auto status = status_text.to_number<u16>().value_or(0);
+    auto code = MUST(String::formatted("HTTP {}", status_and_text.trim_whitespace()));
+
+    auto describe = [&](ErrorPageKind kind, StringView message) {
+        return ErrorPageDescription { MUST(String::from_utf8(message)), kind, code };
+    };
+    if (status == 404 || status == 410)
+        return describe(ErrorPageKind::PageNotFound, "Die Website antwortet, aber unter dieser Adresse gibt es keine Seite (mehr). Vielleicht wurde sie verschoben, gelöscht oder die Adresse enthält einen Tippfehler."sv);
+    if (status == 401 || status == 403 || status == 451)
+        return describe(ErrorPageKind::AccessDenied, "Die Website verweigert den Zugriff auf diese Seite. Oft ist eine Anmeldung nötig, oder die Seite ist nur für bestimmte Personen oder Regionen freigegeben."sv);
+    if (status == 429)
+        return describe(ErrorPageKind::ServerError, "Die Website hat zu viele Anfragen auf einmal bekommen und bittet darum, etwas zu warten."sv);
+    if (status >= 500)
+        return describe(ErrorPageKind::ServerError, "Auf dem Server der Website ist ein Fehler aufgetreten. Das liegt nicht an dir oder deinem Browser und ist meist nach kurzer Zeit behoben."sv);
+    return describe(ErrorPageKind::Generic, "Die Website hat die Anfrage mit einer Fehlermeldung beantwortet und keine Seite geschickt."sv);
+}
+
+// The error page speaks German, as the rest of the browser does. The message of the failed fetch stays as it is for the
+// page's script and the logs; only what the page shows is put into words, and what kind of error it is picks the page's
+// heading, symbol and tips.
+static ErrorPageDescription describe_error_for_display(String const& error_message)
+{
+    if (auto http_error = describe_http_error(error_message); http_error.has_value())
+        return http_error.release_value();
+
+    struct Translation {
+        StringView fetch_message;
+        StringView display_message;
+        ErrorPageKind kind;
+    };
     static constexpr Array translations {
-        Array { "Unable to resolve proxy"sv, "Der Proxy-Server wurde nicht gefunden."sv },
-        Array { "Unable to resolve host"sv, "Die Adresse wurde nicht gefunden. Prüfe die Schreibweise, die Internetverbindung und, falls du einen eigenen DNS-Server eingestellt hast, ob er erreichbar ist (Einstellungen → Netzwerk → DNS)."sv },
-        Array { "as a DNS filter blocks it"sv, "Ein DNS-Filter blockiert diese Adresse: Der DNS-Server deines Netzwerks (etwa im Router, Pi-hole oder AdGuard) oder die Hosts-Datei antwortet mit 0.0.0.0. Browser mit sicherem DNS umgehen solche Filter. Unter Einstellungen → Netzwerk → DNS kannst du einen sicheren DNS-Anbieter (DNS über HTTPS) wählen, oder du gibst die Adresse im Filter frei."sv },
-        Array { "Unable to connect"sv, "Der Server antwortet nicht."sv },
-        Array { "Request was blocked"sv, "Die Anfrage wurde blockiert, etwa wegen eines unsicheren Ports, unverschlüsselter Inhalte auf einer sicheren Seite, der Sicherheitsrichtlinie der Seite oder des Inhaltsblockers."sv },
-        Array { "Timeout reached"sv, "Der Server hat zu lange nicht geantwortet."sv },
-        Array { "Too many redirects"sv, "Die Seite leitet zu oft weiter."sv },
-        Array { "SSL handshake failed"sv, "Es konnte keine sichere Verbindung aufgebaut werden."sv },
-        Array { "SSL verification failed"sv, "Das Zertifikat der Website ist nicht vertrauenswürdig."sv },
-        Array { "self-signed or issued for another name"sv, "Das Zertifikat der Website ist selbst ausgestellt oder für einen anderen Namen."sv },
-        Array { "not formatted properly"sv, "Die Adresse ist nicht gültig."sv },
-        Array { "Connection was closed"sv, "Die Verbindung wurde vorzeitig beendet."sv },
-        Array { "Content-Encoding"sv, "Die Antwort des Servers konnte nicht entpackt werden."sv },
-        Array { "RequestServer is currently unavailable"sv, "Der Netzwerkdienst ist gerade nicht verfügbar."sv },
-        Array { "error reading a cached"sv, "Die zwischengespeicherte Seite konnte nicht gelesen werden."sv },
-        Array { "An unexpected network error occurred"sv, "Die Verbindung wurde abgelehnt oder ist unerwartet fehlgeschlagen."sv },
+        Translation { "Unable to resolve proxy"sv, "Der eingestellte Proxy-Server wurde nicht gefunden."sv, ErrorPageKind::ConnectionFailed },
+        Translation { "Unable to resolve host"sv, "Zu dieser Adresse wurde kein Server gefunden."sv, ErrorPageKind::HostNotFound },
+        Translation { "as a DNS filter blocks it"sv, "Der DNS-Server deines Netzwerks (etwa im Router, Pi-hole oder AdGuard) oder die Hosts-Datei antwortet für diese Adresse mit 0.0.0.0. Browser mit sicherem DNS umgehen solche Filter."sv, ErrorPageKind::DnsFilter },
+        Translation { "Unable to connect"sv, "Der Server antwortet nicht auf die Verbindungsanfrage."sv, ErrorPageKind::ConnectionFailed },
+        Translation { "Request was blocked"sv, "Die Anfrage wurde blockiert, etwa wegen eines unsicheren Ports, unverschlüsselter Inhalte auf einer sicheren Seite, der Sicherheitsrichtlinie der Seite oder des Inhaltsblockers."sv, ErrorPageKind::Blocked },
+        Translation { "Timeout reached"sv, "Der Server hat zu lange nicht geantwortet."sv, ErrorPageKind::Timeout },
+        Translation { "Too many redirects"sv, "Die Seite leitet immer wieder weiter und kommt nie an. Oft hilft es, die Cookies dieser Website zu löschen."sv, ErrorPageKind::Generic },
+        Translation { "SSL handshake failed"sv, "Es konnte keine sichere, verschlüsselte Verbindung aufgebaut werden."sv, ErrorPageKind::InsecureConnection },
+        Translation { "SSL verification failed"sv, "Das Zertifikat der Website ist nicht vertrauenswürdig. Jemand könnte versuchen, die Verbindung mitzulesen."sv, ErrorPageKind::InsecureConnection },
+        Translation { "self-signed or issued for another name"sv, "Das Zertifikat der Website ist selbst ausgestellt oder für einen anderen Namen."sv, ErrorPageKind::InsecureConnection },
+        Translation { "not formatted properly"sv, "Die Adresse ist nicht gültig."sv, ErrorPageKind::Generic },
+        Translation { "Connection was closed"sv, "Die Verbindung wurde vorzeitig beendet."sv, ErrorPageKind::ConnectionFailed },
+        Translation { "Content-Encoding"sv, "Die Antwort des Servers konnte nicht entpackt werden."sv, ErrorPageKind::ServerError },
+        Translation { "RequestServer is currently unavailable"sv, "Der Netzwerkdienst des Browsers ist gerade nicht verfügbar."sv, ErrorPageKind::Generic },
+        Translation { "error reading a cached"sv, "Die zwischengespeicherte Seite konnte nicht gelesen werden."sv, ErrorPageKind::Generic },
+        Translation { "An unexpected network error occurred"sv, "Die Verbindung wurde abgelehnt oder ist unerwartet fehlgeschlagen."sv, ErrorPageKind::ConnectionFailed },
     };
     for (auto const& translation : translations) {
-        if (error_message.contains(translation[0]))
-            return MUST(String::from_utf8(translation[1]));
+        if (error_message.contains(translation.fetch_message))
+            return { MUST(String::from_utf8(translation.display_message)), translation.kind, {} };
     }
-    return error_message;
+    return { error_message, ErrorPageKind::Generic, {} };
 }
 
 static GC::Ref<DOM::Document> create_navigation_error_document(NavigationParams const& navigation_params, URL::URL const& url, Utf16String const& error_message)
@@ -3330,7 +3370,8 @@ static GC::Ref<DOM::Document> create_navigation_error_document(NavigationParams 
     // NB: A certificate the user may trust is asked about first, as trusting it loads the site over HTTPS after all.
     auto offer_to_load_over_http = !offer_to_trust_certificate && should_offer_to_load_over_http(*navigation_params.navigable, url, error_message);
     auto mention_certificate_setting = is_self_signed_certificate_error && !offer_to_trust_certificate ? MentionCertificateSetting::Yes : MentionCertificateSetting::No;
-    auto error_html = load_error_page(url, error_message_for_display(error_message.to_utf8()), mention_certificate_setting).release_value_but_fixme_should_propagate_errors();
+    auto description = describe_error_for_display(error_message.to_utf8());
+    auto error_html = load_error_page(url, description.message, description.kind, description.code, mention_certificate_setting).release_value_but_fixme_should_propagate_errors();
     auto document = create_document_for_inline_content(navigation_params, [&error_html, offer_to_trust_certificate, offer_to_load_over_http, &url](auto& document) {
         auto scripting_mode = document.is_scripting_enabled() ? HTML::ParserScriptingMode::Normal : HTML::ParserScriptingMode::Disabled;
         auto parser = HTMLParser::create_from_byte_string(document, error_html, scripting_mode, "utf-8"sv);

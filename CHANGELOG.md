@@ -5,6 +5,22 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Error and crash pages redesigned
+- Network error page: a centered card with a softly tinted round symbol, a heading that says what happened and a short
+  list "Was du tun kannst". Each kind of error has its own symbol, color and tips: address not found (globe), DNS filter
+  and blocked request (shield), server not answering or connection refused (plug), timeout (hourglass), no secure
+  connection (open lock), page not found (page with question mark), no access (lock), server error (server). Light and
+  dark, German, works without JavaScript; "Zurück" appears when there is a page to go back to.
+- HTTP errors without a page of their own (404, 403, 500 and so on) are now explained in German by status; the status
+  ("HTTP 404 Not Found") is shown under "Details anzeigen" next to the address.
+- Tab crash and out-of-memory screen: a card in the window's colors with a round symbol (a torn page in coral, or a
+  memory chip in amber for the memory limit). The crash report's buttons now look like the browser's other buttons:
+  "Auf Codeberg melden" in blue, the others on a soft surface.
+- The DNS hints on the error page and the HTTPS-only warning pointed to "Einstellungen → Netzwerk → DNS"; the setting is
+  under "Erweitert". Fixed.
+- Tests: the HTTP error test and the redirect error-page test follow the new texts.
+- Linux and Windows: the pages are HTML and Qt drawing only, nothing platform-specific.
+
 ## 2026.48.172 – 2026-12-05
 
 ### Security and resource audit: nine findings fixed

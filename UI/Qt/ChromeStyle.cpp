@@ -1051,6 +1051,56 @@ QDialog#LadybirdBookmarkDialog QPushButton:focus {{
             chrome_text(palette));
 }
 
+// The crash screen's actions look like the other buttons on the browser's pages: sending the report in the primary blue,
+// the others on a soft surface.
+static QString crash_report_buttons_style_sheet(QPalette const& palette)
+{
+    auto primary = Theme::primary();
+    return qformatted(R"(
+QWidget#LadybirdReportReview QPushButton#CrashReportSendButton,
+QWidget#LadybirdReportReview QPushButton#CrashReportDeclineButton,
+QWidget#LadybirdReportReview QPushButton#CrashReportReviewExitButton,
+QWidget#LadybirdReportReview QPushButton#CrashReportRetryButton,
+QWidget#LadybirdReportReview QPushButton#CrashReportCancelButton,
+QWidget#LadybirdReportReview QPushButton#CrashReportExitButton {{
+    color: {3};
+    background: {4};
+    border: 0;
+    border-radius: 8px;
+    min-height: 32px;
+    padding: 0 16px;
+    font-weight: 500;
+}}
+
+QWidget#LadybirdReportReview QPushButton#CrashReportDeclineButton:hover,
+QWidget#LadybirdReportReview QPushButton#CrashReportReviewExitButton:hover,
+QWidget#LadybirdReportReview QPushButton#CrashReportRetryButton:hover,
+QWidget#LadybirdReportReview QPushButton#CrashReportCancelButton:hover,
+QWidget#LadybirdReportReview QPushButton#CrashReportExitButton:hover {{
+    background: {5};
+}}
+
+QWidget#LadybirdReportReview QPushButton#CrashReportSendButton {{
+    color: #ffffff;
+    background: {0};
+}}
+
+QWidget#LadybirdReportReview QPushButton#CrashReportSendButton:hover {{
+    background: {1};
+}}
+
+QWidget#LadybirdReportReview QPushButton#CrashReportSendButton:pressed {{
+    background: {2};
+}}
+
+QWidget#LadybirdReportReview QPushButton#CrashReportSendButton:disabled {{
+    color: rgba(255, 255, 255, 0.7);
+}}
+)",
+        style_sheet_color(primary), style_sheet_color(primary.darker(110)), style_sheet_color(primary.darker(122)),
+        style_sheet_color(chrome_text(palette)), style_sheet_color(chrome_surface_recessed(palette)), style_sheet_color(chrome_surface_pressed(palette)));
+}
+
 QString report_review_style_sheet(QPalette const& palette)
 {
     auto recessed = style_sheet_color(chrome_surface_recessed(palette));
@@ -1107,6 +1157,7 @@ QWidget#LadybirdReportReview QFrame#WebCompatReportFooterLine {{
 }}
 )",
                recessed, control_border, accent, text, muted, style_sheet_color(Theme::panel().link), style_sheet_color(Theme::panel().separator_soft))
+        + crash_report_buttons_style_sheet(palette)
         + panel_text_selection_style_sheet({ "QWidget#LadybirdReportReview QLineEdit", "QWidget#LadybirdReportReview QPlainTextEdit" },
             chrome_text(palette));
 }

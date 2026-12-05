@@ -16,7 +16,61 @@
 
 namespace Web {
 
-ErrorOr<String> load_error_page(URL::URL const& url, StringView error_message, MentionCertificateSetting mention_certificate_setting)
+static StringView error_page_kind_name(ErrorPageKind kind)
+{
+    switch (kind) {
+    case ErrorPageKind::Generic:
+        return "generic"sv;
+    case ErrorPageKind::HostNotFound:
+        return "dns"sv;
+    case ErrorPageKind::DnsFilter:
+        return "dnsfilter"sv;
+    case ErrorPageKind::ConnectionFailed:
+        return "connect"sv;
+    case ErrorPageKind::Timeout:
+        return "timeout"sv;
+    case ErrorPageKind::InsecureConnection:
+        return "security"sv;
+    case ErrorPageKind::Blocked:
+        return "blocked"sv;
+    case ErrorPageKind::PageNotFound:
+        return "notfound"sv;
+    case ErrorPageKind::AccessDenied:
+        return "denied"sv;
+    case ErrorPageKind::ServerError:
+        return "server"sv;
+    }
+    VERIFY_NOT_REACHED();
+}
+
+// The heading says in a few words what happened, naming the site where that helps.
+static ByteString error_page_heading(ErrorPageKind kind, ByteString const& host)
+{
+    switch (kind) {
+    case ErrorPageKind::Generic:
+    case ErrorPageKind::ConnectionFailed:
+        return ByteString::formatted("{} ist nicht erreichbar", host);
+    case ErrorPageKind::HostNotFound:
+        return ByteString::formatted("{} wurde nicht gefunden", host);
+    case ErrorPageKind::DnsFilter:
+        return ByteString::formatted("{} wird von einem DNS-Filter blockiert", host);
+    case ErrorPageKind::Timeout:
+        return ByteString::formatted("{} antwortet nicht", host);
+    case ErrorPageKind::InsecureConnection:
+        return ByteString::formatted("Keine sichere Verbindung zu {}", host);
+    case ErrorPageKind::Blocked:
+        return ByteString::formatted("Die Anfrage an {} wurde blockiert", host);
+    case ErrorPageKind::PageNotFound:
+        return ByteString::formatted("Diese Seite gibt es auf {} nicht", host);
+    case ErrorPageKind::AccessDenied:
+        return ByteString::formatted("Kein Zugriff auf diese Seite von {}", host);
+    case ErrorPageKind::ServerError:
+        return ByteString::formatted("{} hat gerade ein Problem", host);
+    }
+    VERIFY_NOT_REACHED();
+}
+
+ErrorOr<String> load_error_page(URL::URL const& url, StringView error_message, ErrorPageKind kind, StringView error_code, MentionCertificateSetting mention_certificate_setting)
 {
     // Generate HTML error page from error template file
     // FIXME: Use an actual templating engine (our own one when it's built, preferably with a way to check these usages at compile time)
@@ -31,7 +85,11 @@ ErrorOr<String> load_error_page(URL::URL const& url, StringView error_message, M
     if (!host.is_empty() && url.port().has_value())
         failed_host = ByteString::formatted("{}:{}", failed_host, *url.port());
     generator.set("failed_host", escape_html_entities(failed_host));
+    generator.set("heading", escape_html_entities(error_page_heading(kind, failed_host)));
+    generator.set("error_kind", error_page_kind_name(kind));
     generator.set("error_message", escape_html_entities(error_message));
+    generator.set("error_code", escape_html_entities(error_code));
+    generator.set("error_code_hidden", error_code.is_empty() ? "hidden"sv : ""sv);
     generator.set("certificate_setting_hidden", mention_certificate_setting == MentionCertificateSetting::Yes ? ""sv : "hidden"sv);
     generator.append(template_file->data());
     return TRY(String::from_utf8(generator.as_string_view()));

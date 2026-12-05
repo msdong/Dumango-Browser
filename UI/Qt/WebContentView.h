@@ -97,6 +97,7 @@ using WebContentViewBase = QRhiWidget;
 using WebContentViewBase = QWidget;
 #endif
 
+class CrashOverlayIcon;
 class CrashOverlayUrlLabel;
 class CrashReportReviewWidget;
 class PageOverlay;
@@ -340,6 +341,8 @@ private:
     QPointer<QMenu> m_context_menu;
 
     PageOverlay* m_crash_overlay { nullptr };
+    CrashOverlayIcon* m_crash_overlay_icon { nullptr };
+    QWidget* m_crash_overlay_card { nullptr };
     CrashOverlayUrlLabel* m_crash_overlay_url { nullptr };
     QLabel* m_crash_overlay_title { nullptr };
     QLabel* m_crash_overlay_message { nullptr };

@@ -15,7 +15,22 @@ enum class MentionCertificateSetting : u8 {
     No,
     Yes,
 };
-ErrorOr<String> load_error_page(URL::URL const&, StringView error_message, MentionCertificateSetting = MentionCertificateSetting::No);
+// What went wrong, which picks the error page's heading, symbol, color and tips.
+enum class ErrorPageKind : u8 {
+    Generic,
+    HostNotFound,
+    DnsFilter,
+    ConnectionFailed,
+    Timeout,
+    InsecureConnection,
+    Blocked,
+    PageNotFound,
+    AccessDenied,
+    ServerError,
+};
+
+// error_code is shown in the page's details, for an error that has a technical code worth naming, such as an HTTP status.
+ErrorOr<String> load_error_page(URL::URL const&, StringView error_message, ErrorPageKind = ErrorPageKind::Generic, StringView error_code = {}, MentionCertificateSetting = MentionCertificateSetting::No);
 ErrorOr<String> load_file_directory_page(URL::URL const&);
 
 }
