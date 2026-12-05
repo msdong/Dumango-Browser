@@ -1940,7 +1940,7 @@ static void resolve_with_service_worker_response(JS::Realm& realm, Infrastructur
     switch (request->redirect_mode()) {
     // -> "error"
     case Infrastructure::Request::RedirectMode::Error:
-        pending_response.resolve(Infrastructure::Response::network_error("Request with 'error' redirect mode received redirect response"_string));
+        pending_response.resolve(Infrastructure::Response::network_error(MUST(String::from_utf8(redirect_mode_error_message))));
         return;
     // -> "manual"
     case Infrastructure::Request::RedirectMode::Manual:
@@ -2033,9 +2033,20 @@ static GC::Ptr<PendingResponse> handle_fetch_with_service_worker(JS::Realm& real
     }
     auto& worker = *active_worker;
 
-    // NB: Only a request whose body is all here can be copied to the worker's thread.
-    if (request.body().has<Infrastructure::FetchBody>())
-        return nullptr;
+    // NB: The worker's thread gets the request's body as the bytes it was extracted from, which both threads share and
+    //     neither changes; the request keeps its own body for the network. A body made from a ReadableStream has no
+    //     such bytes, and that request goes to the network without the worker.
+    Optional<Core::ImmutableBytes> body_bytes;
+    if (auto const* fetch_body = request.body().get_pointer<Infrastructure::FetchBody>()) {
+        if (!fetch_body->source().has_value())
+            return nullptr;
+        body_bytes = *fetch_body->source();
+    } else if (auto const* bytes = request.body().get_pointer<ByteBuffer>()) {
+        auto copy = Core::ImmutableBytes::copy(*bytes);
+        if (copy.is_error())
+            return nullptr;
+        body_bytes = copy.release_value();
+    }
     if (!request.current_url().scheme().is_one_of("http"sv, "https"sv))
         return nullptr;
 
@@ -2044,8 +2055,7 @@ static GC::Ptr<PendingResponse> handle_fetch_with_service_worker(JS::Realm& real
     worker_request.url = request.current_url();
     worker_request.url.set_blob_url_entry({});
     worker_request.headers = request.header_list()->headers();
-    if (auto const* body = request.body().get_pointer<ByteBuffer>())
-        worker_request.body = *body;
+    worker_request.body = move(body_bytes);
     worker_request.mode = request.mode();
     worker_request.credentials_mode = request.credentials_mode();
     worker_request.redirect_mode = request.redirect_mode();
@@ -2374,7 +2384,7 @@ GC::Ref<PendingResponse> http_fetch(JS::Realm& realm, Infrastructure::FetchParam
             // -> "error"
             case Infrastructure::Request::RedirectMode::Error:
                 // 1. Set response to a network error.
-                response = Infrastructure::Response::network_error("Request with 'error' redirect mode received redirect response"_string);
+                response = Infrastructure::Response::network_error(MUST(String::from_utf8(redirect_mode_error_message)));
                 break;
             // -> "manual"
             case Infrastructure::Request::RedirectMode::Manual:

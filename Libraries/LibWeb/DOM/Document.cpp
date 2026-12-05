@@ -464,6 +464,17 @@ WebIDL::ExceptionOr<GC::Ref<Document>> Document::create_and_initialize(Type type
     if (browsing_context->active_document()->is_initial_about_blank()
         && browsing_context->active_document()->origin().is_same_origin_domain(navigation_params.origin)) {
         window = browsing_context->active_window();
+
+        // AD-HOC: The reused Window keeps the settings object of the initial about:blank document, whose creation URL
+        //         is about:blank. As in other browsers, the settings object takes the URL of the new document, so that
+        //         a same-origin iframe registers service workers and is matched to a registration by its own URL.
+        //         Its origin stays the same, as the documents are of the same origin.
+        if (creation_url.has_value()) {
+            auto& settings_object = HTML::relevant_settings_object(*window);
+            settings_object.creation_url = *creation_url;
+            if (!navigation_params.navigable->parent())
+                settings_object.top_level_creation_url = *creation_url;
+        }
     }
     // 7. Otherwise:
     else {

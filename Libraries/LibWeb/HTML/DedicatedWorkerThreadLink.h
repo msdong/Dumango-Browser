@@ -29,6 +29,8 @@ public:
     virtual void deliver_navigation_preload_response(u64 navigation_preload_id, ServiceWorker::ServiceWorkerFetchResponse) = 0;
     // Answers a command of the worker's NavigationPreloadManager.
     virtual void answer_navigation_preload(u64 request_id, ServiceWorker::ServiceWorkerNavigationPreloadAnswer) = 0;
+    // Answers a command of the worker's Clients object.
+    virtual void answer_clients_command(u64 request_id, ServiceWorker::ServiceWorkerClientsAnswer) = 0;
 
     virtual void rtc_transform_init(u64 transform_id, SerializedTransferRecord options_record) = 0;
     virtual void rtc_transform_teardown(u64 transform_id) = 0;

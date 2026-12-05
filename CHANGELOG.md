@@ -5,7 +5,7 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
-### Service workers: iframes, CORS headers, checked against the web platform tests
+### Service workers: iframes, CORS headers, request bodies, claim(), Clients API, broken scripts
 - Iframes and frames of a website are now controlled by its service worker, as in other browsers: their navigation goes
   through the worker's fetch event, and `navigator.serviceWorker.controller` names the worker. Before, the first
   document of a new iframe kept the creation URL about:blank of the document it replaced and was never controlled, and
@@ -19,6 +19,32 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   Excalidraw, Squoosh, Spotify, Reddit, Zalando and others) load and navigate without a crash. Still missing: responses
   a worker streams without ending them (`respondWith()` with an open stream), the static routing API (`addRoutes`),
   and exact body sizes in resource timing for responses from a worker.
+- Requests with a body (POST forms, `fetch()` and XHR with a body, PUT) now reach the worker's fetch event too; before,
+  they skipped the worker and went straight to the network, so offline apps and background sync could not answer them.
+  Bodies the page streams still go to the network.
+- The first document of an iframe and of a reused window now gets the creation URL of its own address. Before, it kept
+  about:blank, so the frame was not controlled and `navigator.serviceWorker.register()` from it failed with a
+  SecurityError.
+- `clients.claim()` now takes over the pages of the worker's scope and fires `controllerchange` there; before, it
+  resolved and did nothing. A worker that activates after `skipWaiting()` takes over the pages of the old worker as
+  well.
+- `clients.matchAll()` (with `includeUncontrolled`) and `clients.get()` find all windows and frames of the website in
+  the same storage partition, with their URL and frame type; before, they knew only the page that started the worker.
+  `postMessage()` to another client and `clients.openWindow()` are still missing.
+- `register()` and `update()` now wait until the worker script has run once: a script with a syntax error, one that
+  throws while it starts or one with a broken import is rejected with a TypeError and the registration is removed,
+  instead of being installed as a broken worker.
+- A worker script that cannot be loaded (404, network error) is now rejected with a TypeError as the standard asks, not
+  with a SecurityError; a wrong MIME type and a redirect are still a SecurityError.
+- The worker script is loaded only once per registration or update; the worker takes the script the update fetched
+  instead of requesting it a second time, so it always runs exactly the script that was checked.
+- The registration object a page gets from `register()` now always shows the state the worker had when the promise was
+  resolved; before, a fast worker could show up as active while its state still said installing. As in other browsers,
+  it also gets the `updatefound` event of the first installation.
+- Web platform tests (wpt.live, fresh test profile, 35 test files around these points): for example
+  registration-script 2/10 → 10/10, update 30/35 → 54/55, ready 4/11 → 35/35, fetch-request-fallback 2/32 → 32/32,
+  fetch-request-xhr 3/13 → 13/13, claim-affect-other-registration 0/1 → 10/10, controller-on-load 0/2 → 5/5. No test
+  got worse. Still missing: `MessageEvent.source` and `ExtendableMessageEvent` for messages between page and worker.
 - Linux and Windows: shared engine code, works the same on both.
 
 ## 2026.48.173 – 2026-12-05

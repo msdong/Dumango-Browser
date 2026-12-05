@@ -13,13 +13,14 @@ namespace Web::ServiceWorker {
 
 GC_DEFINE_ALLOCATOR(Client);
 
-GC::Ref<Client> Client::create(ServiceWorkerGlobalScope& global_scope)
+GC::Ref<Client> Client::create(ServiceWorkerGlobalScope& global_scope, ServiceWorkerClientInfo info)
 {
-    return GC::Heap::the().allocate<Client>(global_scope);
+    return GC::Heap::the().allocate<Client>(global_scope, move(info));
 }
 
-Client::Client(ServiceWorkerGlobalScope& global_scope)
+Client::Client(ServiceWorkerGlobalScope& global_scope, ServiceWorkerClientInfo info)
     : m_global_scope(global_scope)
+    , m_info(move(info))
 {
 }
 
@@ -32,13 +33,23 @@ void Client::visit_edges(GC::Cell::Visitor& visitor)
 // https://w3c.github.io/ServiceWorker/#dom-client-url
 Utf16String Client::url() const
 {
-    return Utf16String::from_utf8(m_global_scope->client_url().serialize());
+    return Utf16String::from_utf8(m_info.url.serialize());
 }
 
-// https://w3c.github.io/ServiceWorker/#dom-client-id
-Utf16String Client::id() const
+// https://w3c.github.io/ServiceWorker/#dom-client-frametype
+Bindings::FrameType Client::frame_type() const
 {
-    return m_global_scope->client_id();
+    switch (m_info.frame_type) {
+    case ServiceWorkerClientInfo::FrameType::Auxiliary:
+        return Bindings::FrameType::Auxiliary;
+    case ServiceWorkerClientInfo::FrameType::TopLevel:
+        return Bindings::FrameType::TopLevel;
+    case ServiceWorkerClientInfo::FrameType::Nested:
+        return Bindings::FrameType::Nested;
+    case ServiceWorkerClientInfo::FrameType::None:
+        return Bindings::FrameType::None;
+    }
+    VERIFY_NOT_REACHED();
 }
 
 // https://w3c.github.io/ServiceWorker/#dom-client-postmessage-options
@@ -50,8 +61,11 @@ WebIDL::ExceptionOr<void> Client::post_message(JS::Realm& realm, JS::Value messa
 // https://w3c.github.io/ServiceWorker/#dom-client-postmessage-message-transfer
 // NB: The message goes through the port the worker was started with; the client's process dispatches it at its
 //     ServiceWorkerContainer.
+// FIXME: A message to a client other than the one that started the worker does not reach it yet.
 WebIDL::ExceptionOr<void> Client::post_message(JS::Realm& realm, JS::Value message, GC::RootVector<GC::Ref<JS::Object>> const& transfer)
 {
+    if (m_info.id != m_global_scope->client_id())
+        return {};
     auto port = m_global_scope->internal_port();
     if (!port)
         return {};

@@ -66,6 +66,7 @@ public:
     virtual double maximum_frames_per_second() const override { return m_maximum_frames_per_second; }
     void set_maximum_frames_per_second(double maximum_frames_per_second) { m_maximum_frames_per_second = maximum_frames_per_second; }
     void did_finish_loading_worker_script(bool worker_is_secure_context);
+    void did_run_service_worker_script(bool completed_normally);
     void did_fail_loading_worker_script();
 
 private:

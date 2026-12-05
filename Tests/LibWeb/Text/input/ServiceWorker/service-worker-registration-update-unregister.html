@@ -24,6 +24,8 @@
         registration.addEventListener("updatefound", () => ++updateFoundCount);
         await waitForActive(registration);
         println(`Registered: ${registration.active.state}`);
+        // NB: The first installation fires updatefound on the registration too, as in other browsers.
+        updateFoundCount = 0;
 
         await registration.update();
         await waitForActive(registration);

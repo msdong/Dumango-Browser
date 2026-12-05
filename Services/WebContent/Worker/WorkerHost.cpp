@@ -8,6 +8,7 @@
 #include <LibGC/Heap.h>
 #include <LibIPC/File.h>
 #include <LibJS/Runtime/ConsoleObject.h>
+#include <LibJS/Runtime/Promise.h>
 #include <LibWeb/Bindings/DedicatedWorkerGlobalScope.h>
 #include <LibWeb/Bindings/MessageEvent.h>
 #include <LibWeb/Bindings/ServiceWorkerGlobalScope.h>
@@ -206,7 +207,12 @@ void WorkerHost::run(GC::Ref<Web::Page> page, Web::HTML::TransferDataEncoder mes
         destination = Web::Fetch::Infrastructure::Request::Destination::ServiceWorker;
 
     // In both cases, let performFetch be the following perform the fetch hook given request, isTopLevel, and processCustomFetchResponse:
-    Web::HTML::PerformTheFetchHook perform_fetch = GC::create_function(inside_settings->heap(), GC::captures(inside_settings, outside_settings, worker_global_scope, is_shared, has_process_to_itself), [](auto& inside_settings, auto& outside_settings, auto& worker_global_scope, auto& is_shared, auto& has_process_to_itself, NonnullRefPtr<Web::Fetch::Infrastructure::Request> request, Web::HTML::TopLevelModule is_top_level, Web::HTML::ProcessCustomFetchResponse process_custom_fetch_response) -> Web::WebIDL::ExceptionOr<void> {
+    struct ServiceWorkerScript {
+        GC_HOLDS_NO_CELL_EDGES;
+        Optional<Web::ServiceWorker::ServiceWorkerScriptResource> resource;
+    };
+    ServiceWorkerScript service_worker_script { move(m_service_worker_script_resource) };
+    Web::HTML::PerformTheFetchHook perform_fetch = GC::create_function(inside_settings->heap(), GC::captures(inside_settings, outside_settings, worker_global_scope, is_shared, has_process_to_itself, move(service_worker_script)), [](auto& inside_settings, auto& outside_settings, auto& worker_global_scope, auto& is_shared, auto& has_process_to_itself, auto& service_worker_script, NonnullRefPtr<Web::Fetch::Infrastructure::Request> request, Web::HTML::TopLevelModule is_top_level, Web::HTML::ProcessCustomFetchResponse process_custom_fetch_response) -> Web::WebIDL::ExceptionOr<void> {
         auto& realm = inside_settings->realm();
 
         Web::Fetch::Infrastructure::FetchAlgorithms::Input fetch_algorithms_input { Web::Fetch::Engine::BodyIntent::ConsumeForCallback };
@@ -277,6 +283,21 @@ void WorkerHost::run(GC::Ref<Web::Page> page, Web::HTML::TransferDataEncoder mes
             // 10. Run processCustomFetchResponse with response and bodyBytes.
             process_custom_fetch_response->function()(response, body_bytes);
         });
+
+        // https://w3c.github.io/ServiceWorker/#run-service-worker-algorithm (step 4): a service worker runs its script
+        // resource, the response the Update algorithm fetched, rather than fetching its script once more.
+        if (auto resource = move(service_worker_script.resource); resource.has_value() && resource->url == request->url()) {
+            auto response = Web::Fetch::Infrastructure::Response::create();
+            response->set_url_list({ resource->url });
+            response->set_status(resource->status);
+            response->set_status_message(move(resource->status_message));
+            response->set_header_list(HTTP::HeaderList::create(move(resource->headers)));
+            response->set_body(Web::Fetch::Infrastructure::ResponseBody::from_bytes(resource->body));
+            auto view = Web::Fetch::Infrastructure::ResponseView::create(realm, move(response));
+            fetch_algorithms_input.process_response_consume_body->function()(view, Web::Fetch::Infrastructure::FetchAlgorithms::BodyBytes { move(resource->body) });
+            return {};
+        }
+
         Web::Fetch::Fetching::fetch(realm, request, Web::Fetch::Infrastructure::FetchAlgorithms::create(move(fetch_algorithms_input)));
         return {};
     });
@@ -342,11 +363,21 @@ void WorkerHost::run(GC::Ref<Web::Page> page, Web::HTML::TransferDataEncoder mes
 
         // 10. If script is a classic script, then run the classic script script.
         //     Otherwise, it is a module script; run the module script script.
-        if (auto* classic_script = as_if<Web::HTML::ClassicScript>(*script))
-            (void)classic_script->run();
-        else
-            (void)as<Web::HTML::ModuleScript>(*script).run();
+        // https://w3c.github.io/ServiceWorker/#run-service-worker-algorithm (steps 8.4 to 8.7): the evaluation status of
+        // a service worker's script is its start status, which tells the Update algorithm whether the worker installs.
+        bool completed_normally = true;
+        if (auto* classic_script = as_if<Web::HTML::ClassicScript>(*script)) {
+            completed_normally = !classic_script->run().is_error();
+        } else {
+            auto evaluation_promise = as<Web::HTML::ModuleScript>(*script).run();
+            if (evaluation_promise) {
+                auto& promise_object = as<JS::Promise>(*evaluation_promise->promise());
+                completed_normally = promise_object.state() != JS::Promise::State::Rejected;
+            }
+        }
         protected_this->notify_script_ran();
+        if (protected_this->is_service_worker())
+            as<WebWorker::PageHost>(page->client()).did_run_service_worker_script(completed_normally);
 
         as<WebWorker::PageHost>(page->client()).did_finish_loading_worker_script(Web::HTML::is_secure_context(*inside_settings));
 

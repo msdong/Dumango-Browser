@@ -26,7 +26,8 @@ class WorkerAgentParent : public JS::Cell {
 public:
     static GC::Ref<WorkerAgentParent> create(URL::URL, WorkerOptions const&, bool extended_lifetime,
         GC::Ptr<MessagePort> outside_port, GC::Ref<EnvironmentSettingsObject> outside_settings,
-        GC::Ref<DOM::EventTarget> worker_event_target, AgentType);
+        GC::Ref<DOM::EventTarget> worker_event_target, AgentType,
+        Optional<ServiceWorker::ServiceWorkerScriptResource> const& service_worker_script = {});
 
     static WEB_API void did_fail_loading_worker_script(WorkerAgentOwnerToken);
     static WEB_API void did_report_worker_exception(WorkerAgentOwnerToken, Utf16String message, Utf16String filename, u32 lineno, u32 colno);
@@ -39,6 +40,11 @@ public:
     static WEB_API void did_request_service_worker_open_window(WorkerAgentOwnerToken, URL::URL);
     // Runs a command of the service worker's NavigationPreloadManager on the registration the worker runs for.
     static WEB_API void did_request_service_worker_navigation_preload(WorkerAgentOwnerToken, u64 request_id, ServiceWorker::ServiceWorkerNavigationPreloadCommand);
+    // https://w3c.github.io/ServiceWorker/#run-service-worker-algorithm (steps 8.7 and 10-12): the service worker's
+    // script was evaluated, and whether that evaluation completed normally.
+    // Runs a command of the service worker's Clients object for the clients of this thread.
+    static WEB_API void did_request_service_worker_clients_command(WorkerAgentOwnerToken, u64 request_id, ServiceWorker::ServiceWorkerClientsCommand);
+    static WEB_API void did_run_service_worker_script(WorkerAgentOwnerToken, bool completed_normally);
     // Acts as a click on the notification a service worker run by the window showed last.
     static WEB_API void click_last_service_worker_notification_for_testing(Window const&);
     static WEB_API void did_write_rtc_transform_encoded_audio_frame(WorkerAgentOwnerToken, u64 transform_id, ByteBuffer payload, u32 ssrc, u8 payload_type, u32 rtp_timestamp, u16 sequence_number);
@@ -55,6 +61,9 @@ public:
     // A service worker's lifecycle events, and what happens when it fails to start or dies.
     void dispatch_service_worker_event(Utf16FlyString type, Function<void(bool succeeded)> on_done, Optional<ServiceWorker::ServiceWorkerEventData> event_data = {});
     void set_on_failure(Function<void()> on_failure) { m_on_failure = move(on_failure); }
+    // Runs on_ran once the service worker's script was evaluated: with true if that completed normally, and with false if
+    // it threw, or the script could not be fetched or parsed, or the worker ended before it ran its script.
+    void when_service_worker_script_ran(Function<void(bool completed_normally)> on_ran);
     bool is_running() const { return m_dedicated_worker_thread_link; }
     void dispatch_service_worker_fetch(ServiceWorker::ServiceWorkerFetchRequest, Function<void(ServiceWorker::ServiceWorkerFetchOutcome)> on_done);
     void deliver_navigation_preload_response(u64 navigation_preload_id, ServiceWorker::ServiceWorkerFetchResponse);
@@ -102,6 +111,9 @@ private:
     HashMap<u64, TransformFrameWrittenCallback> m_transform_frame_callbacks;
     Function<void()> m_on_failure;
     HashMap<u64, Function<void(bool)>> m_pending_service_worker_events;
+    void settle_service_worker_script_status(bool completed_normally);
+    Optional<bool> m_service_worker_script_status;
+    Vector<Function<void(bool)>> m_service_worker_script_waiters;
     void notification_clicked(ServiceWorker::ServiceWorkerNotificationRequest);
     bool m_opened_window_for_notification_click { false };
     Optional<ServiceWorker::ServiceWorkerNotificationRequest> m_last_notification_for_testing;

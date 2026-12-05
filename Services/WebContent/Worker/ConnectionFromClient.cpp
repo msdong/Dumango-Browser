@@ -36,6 +36,7 @@
 #include <LibWeb/Platform/ImageCodecPlugin.h>
 #include <LibWeb/Platform/RemoteImageCodecPlugin.h>
 #include <LibWeb/DOM/AbortSignal.h>
+#include <LibWeb/Fetch/BodyInit.h>
 #include <LibWeb/Fetch/Fetching/Fetching.h>
 #include <LibWeb/Fetch/Headers.h>
 #include <LibWeb/Fetch/Infrastructure/HTTP/Bodies.h>
@@ -377,6 +378,8 @@ void ConnectionFromClient::start_worker(URL::URL url, Web::HTML::WorkerType type
     bool const is_shared = agent_type == Web::HTML::AgentType::SharedWorker;
     VERIFY(is_shared || agent_type == Web::HTML::AgentType::DedicatedWorker || agent_type == Web::HTML::AgentType::ServiceWorker);
     m_worker_host->set_is_service_worker(agent_type == Web::HTML::AgentType::ServiceWorker);
+    if (m_worker_host->is_service_worker() && m_dedicated_worker_thread_link)
+        m_worker_host->set_service_worker_script_resource(Web::ServiceWorker::take_service_worker_script_resource(m_dedicated_worker_thread_link->owner_token()));
 
     // FIXME: Add an assertion that the agent_type passed here is the same that was passed to initialize_agent()
 
@@ -408,6 +411,9 @@ void ConnectionFromClient::start_worker(URL::URL url, Web::HTML::WorkerType type
             });
             service_worker_global.set_navigation_preload_handler([link = m_dedicated_worker_thread_link](u64 request_id, Web::ServiceWorker::ServiceWorkerNavigationPreloadCommand command) {
                 link->report_navigation_preload_command_to_owner(request_id, move(command));
+            });
+            service_worker_global.set_clients_handler([link = m_dedicated_worker_thread_link](u64 request_id, Web::ServiceWorker::ServiceWorkerClientsCommand command) {
+                link->report_clients_command_to_owner(request_id, move(command));
             });
         }
     }
@@ -570,8 +576,6 @@ void ConnectionFromClient::dispatch_service_worker_fetch(Web::ServiceWorker::Ser
     infrastructure_request->set_method(move(request.method));
     infrastructure_request->set_url(move(request.url));
     infrastructure_request->set_header_list(HTTP::HeaderList::create(move(request.headers)));
-    if (!request.body.is_empty())
-        infrastructure_request->set_body(move(request.body));
     infrastructure_request->set_mode(request.mode);
     infrastructure_request->set_credentials_mode(request.credentials_mode);
     infrastructure_request->set_redirect_mode(request.redirect_mode);
@@ -581,6 +585,12 @@ void ConnectionFromClient::dispatch_service_worker_fetch(Web::ServiceWorker::Ser
     // 2. Let e be the result of creating an event with FetchEvent, and fire it at the worker's global object.
     auto navigation_preload_id = request.navigation_preload_id;
     auto event = Web::ServiceWorker::FetchEvent::create_for_request(realm, infrastructure_request, move(request.client_id), move(request.resulting_client_id), navigation_preload_id != 0);
+    // NB: The request's body is a body of this realm over the bytes the client sent, so that the worker can read it,
+    //     clone it and fetch with it.
+    if (request.body.has_value()) {
+        auto [body, type] = Web::Fetch::safely_extract_body(realm, request.body.release_value());
+        event->request()->set_body(body);
+    }
     if (navigation_preload_id != 0) {
         if (auto response = m_early_navigation_preload_responses.take(navigation_preload_id); response.has_value())
             event->settle_preload_response(response.release_value());
@@ -685,6 +695,16 @@ void ConnectionFromClient::answer_navigation_preload(u64 request_id, Web::Servic
     if (!global_scope)
         return;
     static_cast<Web::ServiceWorker::ServiceWorkerGlobalScope&>(*global_scope).did_answer_navigation_preload(request_id, move(answer));
+}
+
+void ConnectionFromClient::answer_clients_command(u64 request_id, Web::ServiceWorker::ServiceWorkerClientsAnswer answer)
+{
+    if (!m_worker_host || !m_worker_host->is_service_worker())
+        return;
+    auto global_scope = m_worker_host->global_scope();
+    if (!global_scope)
+        return;
+    static_cast<Web::ServiceWorker::ServiceWorkerGlobalScope&>(*global_scope).did_answer_clients_command(request_id, move(answer));
 }
 
 void ConnectionFromClient::connect_shared_worker(Web::HTML::TransferDataEncoder message_port, Web::HTML::SerializedEnvironmentSettingsObject outside_settings)

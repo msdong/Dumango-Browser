@@ -83,6 +83,7 @@ public:
     void deliver_navigation_preload_response(u64 navigation_preload_id, Web::ServiceWorker::ServiceWorkerFetchResponse);
     // The answer of the client to a command of the worker's NavigationPreloadManager.
     void answer_navigation_preload(u64 request_id, Web::ServiceWorker::ServiceWorkerNavigationPreloadAnswer);
+    void answer_clients_command(u64 request_id, Web::ServiceWorker::ServiceWorkerClientsAnswer);
 
 private:
     ConnectionFromClient(NonnullOwnPtr<IPC::Transport>, RefPtr<DedicatedWorkerThreadLink>);

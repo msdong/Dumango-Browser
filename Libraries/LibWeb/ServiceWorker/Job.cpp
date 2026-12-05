@@ -5,6 +5,7 @@
  */
 
 #include <AK/HashMap.h>
+#include <AK/Mutex.h>
 #include <AK/Hex.h>
 #include <AK/NeverDestroyed.h>
 #include <AK/NonnullOwnPtr.h>
@@ -18,6 +19,7 @@
 #include <LibWeb/Fetch/Fetching/Fetching.h>
 #include <LibWeb/Fetch/Infrastructure/FetchController.h>
 #include <LibWeb/Fetch/Infrastructure/HTTP/MIME.h>
+#include <LibWebCommon/Fetch/Infrastructure/HTTP/Statuses.h>
 #include <LibWeb/Fetch/Response.h>
 #include <LibWeb/HTML/Scripting/ClassicScript.h>
 #include <LibWeb/HTML/Scripting/Environments.h>
@@ -33,6 +35,9 @@
 #include <LibWeb/HTML/MessagePort.h>
 #include <LibWeb/HTML/WorkerAgentParent.h>
 #include <LibWeb/ServiceWorker/EventNames.h>
+#include <LibWeb/ServiceWorker/FetchEventData.h>
+#include <LibWeb/HTML/LocalNavigable.h>
+#include <LibWeb/StorageAPI/StorageKey.h>
 #include <LibWeb/DOM/Document.h>
 #include <LibWeb/HTML/Navigator.h>
 #include <LibWeb/HTML/Window.h>
@@ -56,6 +61,7 @@ static void update(JS::VM&, GC::Ref<Job>);
 static void unregister(JS::VM&, GC::Ref<Job>);
 static bool run_service_worker(GC::Ref<Job>, ServiceWorkerRecord&);
 static void install(JS::VM&, GC::Ref<Job>, NonnullRefPtr<ServiceWorkerRecord>, NonnullRefPtr<Registration>);
+static void terminate_service_worker(ServiceWorkerRecord&);
 
 GC_DEFINE_ALLOCATOR(Job);
 
@@ -195,6 +201,7 @@ public:
     //     byte-for-byte comparison of the Update algorithm.
     Optional<String> const& script_digest() const { return m_script_digest; }
     void set_script_digest(Optional<String> digest) { m_script_digest = move(digest); }
+    Optional<ServiceWorkerScriptResource>& script_resource() { return m_script_resource; }
 
 private:
     UpdateAlgorithmState(Registration& registration, ServiceWorkerRecord* newest_worker)
@@ -216,6 +223,7 @@ private:
     OrderedHashMap<URL::URL, GC::Ref<Fetch::Infrastructure::ResponseView>> m_map;
     bool m_has_updated_resources { false };
     Optional<String> m_script_digest;
+    Optional<ServiceWorkerScriptResource> m_script_resource;
 };
 
 GC_DEFINE_ALLOCATOR(UpdateAlgorithmState);
@@ -351,9 +359,21 @@ static void update(JS::VM& vm, GC::Ref<Job> job)
                 ? process_custom_fetch_response
                 : GC::create_function(GC::Heap::the(), GC::captures(state, process_custom_fetch_response), [](auto& state, auto& process_custom_fetch_response, GC::Ref<Fetch::Infrastructure::ResponseView> response, Fetch::Infrastructure::FetchAlgorithms::BodyBytes body_bytes) {
                       state->set_script_digest({});
+                      state->script_resource().clear();
                       if (auto const* bytes = body_bytes.template get_pointer<Core::ImmutableBytes>()) {
                           auto digest = ::Crypto::Hash::digest(::Crypto::Hash::HashKind::SHA256, bytes->bytes());
                           state->set_script_digest(MUST(String::from_byte_string(encode_hex(digest.bytes()))));
+                          // NB: The worker runs this response instead of fetching its script once more.
+                          if (!response->is_network_error() && response->url().has_value()) {
+                              ServiceWorkerScriptResource resource;
+                              resource.url = *response->url();
+                              resource.url.set_blob_url_entry({});
+                              resource.status = response->status();
+                              resource.status_message = response->status_message();
+                              resource.headers = response->header_list()->headers();
+                              resource.body = *bytes;
+                              state->script_resource() = move(resource);
+                          }
                       }
                       process_custom_fetch_response->function()(response, move(body_bytes));
                   }));
@@ -379,6 +399,22 @@ static void update(JS::VM& vm, GC::Ref<Job> job)
         fetch_algorithms_input.process_response = GC::create_function(GC::Heap::the(), GC::captures(request, job, state, consume_body, process_response_completion_result), [](auto& request, auto& job, auto& state, auto& consume_body, auto& process_response_completion_result, GC::Ref<Fetch::Infrastructure::ResponseView> response) -> void {
             auto& registration = state->registration();
             auto* newest_worker = state->newest_worker();
+
+            // AD-HOC: A response that failed, or whose status is not an ok status, completes these steps with a network
+            //         error, which rejects the job promise with a TypeError, as in other browsers and the Web Platform
+            //         Tests: a missing script or a broken transfer is no security problem. A redirect, which the redirect
+            //         mode "error" turns into a network error, still rejects it with a "SecurityError" DOMException.
+            if (response->is_network_error() && response->network_error_message().has_value() && response->network_error_message()->bytes_as_string_view() == Fetch::Fetching::redirect_mode_error_message) {
+                reject_job_promise<WebIDL::SecurityError>(job, "Service Worker script response is a redirect"_utf16);
+                consume_body->run(Fetch::Infrastructure::ResponseView::network_error("Service Worker script response is a redirect"_string), Empty {});
+                process_response_completion_result->value = WebIDL::ExceptionOr<void> {};
+                return;
+            }
+            if (response->is_network_error() || !Fetch::Infrastructure::is_ok_status(response->status())) {
+                consume_body->run(Fetch::Infrastructure::ResponseView::network_error("Service Worker script could not be fetched"_string), Empty {});
+                process_response_completion_result->value = WebIDL::ExceptionOr<void> {};
+                return;
+            }
 
             // 7. Extract a MIME type from the response’s header list. If s MIME type (ignoring parameters) is not a JavaScript MIME type, then:
             auto mime_type = Fetch::Infrastructure::extract_mime_type(response->header_list());
@@ -545,7 +581,7 @@ static void update(JS::VM& vm, GC::Ref<Job> job)
         // FIXME: Reject async modules
         if (!script) {
             // 1. Invoke Reject Job Promise with job and TypeError.
-            reject_job_promise<JS::TypeError>(job, "Service Worker script is not a valid module"_utf16);
+            reject_job_promise<JS::TypeError>(job, "Service Worker script could not be loaded"_utf16);
 
             // 2. If newestWorker is null, then remove registration map[(registration’s storage key, serialized scopeURL)].
             if (newest_worker == nullptr)
@@ -577,10 +613,10 @@ static void update(JS::VM& vm, GC::Ref<Job> job)
         auto worker = adopt_ref(*new ServiceWorkerRecord);
 
         // 11. Set worker’s script url to job’s script url, worker’s script resource to script, worker’s type to job’s worker type, and worker’s script resource map to updatedResourceMap.
-        // FIXME: The worker fetches its script once more as it starts, instead of taking the script resource.
         worker->script_url = job->script_url;
         worker->worker_type = job->worker_type;
         worker->script_digest = state->script_digest();
+        worker->script_resource = move(state->script_resource());
 
         // FIXME: 12. Append url to worker’s set of used scripts.
         // FIXME: 13. Set worker’s script resource’s policy container to policyContainer.
@@ -590,21 +626,36 @@ static void update(JS::VM& vm, GC::Ref<Job> job)
         auto run_result = run_service_worker(job, worker);
 
         // 16. If runResult is failure or an abrupt completion, then:
-        if (!run_result) {
+        auto fail = [&vm, job, worker, registration = NonnullRefPtr { registration }, newest_worker = RefPtr { newest_worker }] {
+            // NB: The worker that failed to start is not kept.
+            terminate_service_worker(*worker);
+
             // 1. Invoke Reject Job Promise with job and TypeError.
-            reject_job_promise<JS::TypeError>(job, "Service Worker could not be started"_utf16);
+            reject_job_promise<JS::TypeError>(job, "Service Worker script failed to evaluate"_utf16);
 
             // 2. If newestWorker is null, then remove registration map[(registration’s storage key, serialized scopeURL)].
             if (newest_worker == nullptr)
-                Registration::remove(registration.storage_key(), registration.scope_url());
+                Registration::remove(registration->storage_key(), registration->scope_url());
 
             // 3. Invoke Finish Job with job.
             finish_job(vm, job);
+        };
+        if (!run_result || !worker->agent) {
+            fail();
             return;
         }
 
-        // 17. Else, invoke Install algorithm with job, worker, and registration as its arguments.
-        install(vm, job, worker, registration);
+        // NB: The worker runs its script on its own thread; runResult is known once that script was evaluated, which
+        //     a syntax error, a failed importScripts() or an exception at the top level of the script make abrupt.
+        worker->agent->when_service_worker_script_ran([&vm, job, worker, registration = NonnullRefPtr { registration }, fail = move(fail)](bool completed_normally) {
+            if (!completed_normally) {
+                fail();
+                return;
+            }
+
+            // 17. Else, invoke Install algorithm with job, worker, and registration as its arguments.
+            install(vm, job, worker, registration);
+        });
     });
 
     // 7. Switching on job’s worker type, run these substeps with the following options:
@@ -626,7 +677,6 @@ static void update(JS::VM& vm, GC::Ref<Job> job)
 
 static void update_registration_state(Registration&, Optional<ServiceWorkerRecord&> installing, Optional<ServiceWorkerRecord&> waiting, Optional<ServiceWorkerRecord&> active);
 static void update_worker_state(ServiceWorkerRecord&, ServiceWorkerState);
-static void terminate_service_worker(ServiceWorkerRecord&);
 
 // https://w3c.github.io/ServiceWorker/#unregister-algorithm
 static void unregister(JS::VM& vm, GC::Ref<Job> job)
@@ -784,6 +834,146 @@ void forget_service_workers_for_deleted_site_data(HTML::EnvironmentSettingsObjec
     HTML::WorkerAgentParent::terminate_agents_in_grace_period_of(client.origin());
 }
 
+// NB: The script resources that wait for the thread of their worker, by the owner token of the worker's agent.
+static Mutex s_script_resources_mutex;
+static HashMap<u64, ServiceWorkerScriptResource>& script_resources_for_workers()
+{
+    static NeverDestroyed<HashMap<u64, ServiceWorkerScriptResource>> resources;
+    return *resources;
+}
+
+void hand_over_service_worker_script_resource(u64 owner_token, ServiceWorkerScriptResource resource)
+{
+    MutexLocker locker(s_script_resources_mutex);
+    script_resources_for_workers().set(owner_token, move(resource));
+}
+
+Optional<ServiceWorkerScriptResource> take_service_worker_script_resource(u64 owner_token)
+{
+    MutexLocker locker(s_script_resources_mutex);
+    return script_resources_for_workers().take(owner_token);
+}
+
+// https://w3c.github.io/ServiceWorker/#notify-controller-change-algorithm
+static void notify_controller_change(HTML::EnvironmentSettingsObject& client)
+{
+    // 1. Assert: client is not null.
+    // 2. If client is an environment settings object, queue a task to fire an event named controllerchange at the
+    //    ServiceWorkerContainer object that client is associated with.
+    auto document = client.responsible_document();
+    if (!document || !document->window())
+        return;
+    auto container = document->window()->navigator()->service_worker();
+    HTML::queue_a_task(HTML::Task::Source::DOMManipulation, client.responsible_event_loop(), nullptr, GC::create_function(GC::Heap::the(), GC::captures(container, client.global_object()), [](auto& container, auto& global_object) {
+        container->dispatch_event(DOM::Event::create(global_object, HTML::EventNames::controllerchange));
+    }));
+}
+
+// The window clients of this thread that are service worker clients of the storage key: their execution ready flag is
+// set, they are not discarded, and their document is fully active.
+template<typename Callback>
+static void for_each_window_client(StorageAPI::StorageKey const& storage_key, Callback callback)
+{
+    Vector<GC::Ref<HTML::EnvironmentSettingsObject>> clients;
+    HTML::current_event_loop().for_each_environment_settings_object([&](HTML::EnvironmentSettingsObject& client) {
+        if (!client.execution_ready || client.discarded() || !HTML::window_from_global_object(client.global_object()))
+            return;
+        auto document = client.responsible_document();
+        if (!document || !document->is_fully_active())
+            return;
+        auto client_storage_key = StorageAPI::obtain_a_storage_key(client);
+        if (!client_storage_key.has_value() || *client_storage_key != storage_key)
+            return;
+        clients.append(client);
+    });
+    for (auto client : clients)
+        callback(*client);
+}
+
+static ServiceWorkerClientInfo client_info(HTML::EnvironmentSettingsObject& client)
+{
+    ServiceWorkerClientInfo info;
+    info.id = Utf16String::from_utf8(client.id.to_string());
+    info.url = client.creation_url;
+    info.url.set_blob_url_entry({});
+    info.frame_type = ServiceWorkerClientInfo::FrameType::TopLevel;
+    if (auto document = client.responsible_document(); document && document->navigable() && document->navigable()->parent())
+        info.frame_type = ServiceWorkerClientInfo::FrameType::Nested;
+    return info;
+}
+
+ServiceWorkerClientsAnswer run_clients_command(HTML::WorkerAgentParent const& agent, ServiceWorkerClientsCommand const& command)
+{
+    ServiceWorkerClientsAnswer answer;
+    auto* registration = Registration::for_agent(agent);
+    if (!registration)
+        return answer;
+    RefPtr<ServiceWorkerRecord> worker;
+    for (auto* candidate : { registration->installing_worker(), registration->waiting_worker(), registration->active_worker() }) {
+        if (candidate && candidate->agent.ptr() == &agent)
+            worker = candidate;
+    }
+    if (!worker)
+        return answer;
+
+    switch (command.operation) {
+    // https://w3c.github.io/ServiceWorker/#clients-claim
+    case ServiceWorkerClientsCommand::Operation::Claim: {
+        // 1. If the service worker is not an active worker, return a promise rejected with an "InvalidStateError".
+        if (registration->active_worker() != worker.ptr())
+            return answer;
+        // 3.1. For each service worker client client where the result of running obtain a storage key given client
+        //      equals the service worker's containing service worker registration's storage key:
+        for_each_window_client(registration->storage_key(), [&](HTML::EnvironmentSettingsObject& client) {
+            // 1. If client's execution ready flag is unset or client's discarded flag is set, continue.
+            // 2. If client is not a secure context, continue.
+            if (!HTML::is_secure_context(client))
+                return;
+            // 3. Let storage key be the result of running obtain a storage key given client.
+            // 4. Let registration be the result of running Match Service Worker Registration given storage key and
+            //    client's creation URL.
+            auto matched = Registration::match(registration->storage_key(), client.creation_url);
+            // 5. If registration is not the service worker's containing service worker registration, continue.
+            if (!matched.has_value() || &matched.value() != registration)
+                return;
+            // 6. If client's active service worker is not the service worker, then:
+            if (client.active_service_worker == worker)
+                return;
+            // 1. Invoke Handle Service Worker Client Unload with client as the argument.
+            // 2. Set client's active service worker to service worker.
+            client.active_service_worker = worker;
+            // 3. Invoke Notify Controller Change algorithm with client as the argument.
+            notify_controller_change(client);
+        });
+        answer.succeeded = true;
+        return answer;
+    }
+    // https://w3c.github.io/ServiceWorker/#clients-matchall
+    case ServiceWorkerClientsCommand::Operation::MatchAll:
+        for_each_window_client(registration->storage_key(), [&](HTML::EnvironmentSettingsObject& client) {
+            // If options["includeUncontrolled"] is false, and if client's active service worker is not the associated
+            // service worker, continue.
+            if (!command.include_uncontrolled && client.active_service_worker != worker)
+                return;
+            answer.clients.append(client_info(client));
+        });
+        answer.succeeded = true;
+        return answer;
+    // https://w3c.github.io/ServiceWorker/#clients-get
+    case ServiceWorkerClientsCommand::Operation::Get:
+        // For each service worker client client where the result of running obtain a storage key given client equals
+        // the associated service worker's containing service worker registration's storage key: if client's id is not
+        // id, continue.
+        for_each_window_client(registration->storage_key(), [&](HTML::EnvironmentSettingsObject& client) {
+            if (answer.clients.is_empty() && Utf16String::from_utf8(client.id.to_string()) == command.client_id)
+                answer.clients.append(client_info(client));
+        });
+        answer.succeeded = true;
+        return answer;
+    }
+    VERIFY_NOT_REACHED();
+}
+
 bool release_active_worker_agent(HTML::WorkerAgentParent& agent, HTML::EnvironmentSettingsObject& client)
 {
     auto storage_key = StorageAPI::obtain_a_storage_key(client);
@@ -845,7 +1035,7 @@ bool run_service_worker(ServiceWorkerRecord& worker, HTML::EnvironmentSettingsOb
     if (auto document = client.responsible_document(); document && document->window())
         outside_port->set_message_event_target(document->window()->navigator()->service_worker());
     worker.outside_port = outside_port;
-    worker.agent = HTML::WorkerAgentParent::create(worker.script_url, options, false, outside_port, client, worker_object, HTML::AgentType::ServiceWorker);
+    worker.agent = HTML::WorkerAgentParent::create(worker.script_url, options, false, outside_port, client, worker_object, HTML::AgentType::ServiceWorker, worker.script_resource);
     return true;
 }
 
@@ -887,6 +1077,8 @@ static void activate(Registration& registration)
     if (!waiting)
         return;
 
+    RefPtr<ServiceWorkerRecord> previous_active = registration.active_worker();
+
     // 2. If registration's active worker is not null, then:
     if (RefPtr<ServiceWorkerRecord> active = registration.active_worker()) {
         // 1. Terminate registration's active worker.
@@ -908,8 +1100,20 @@ static void activate(Registration& registration)
     //    manipulation task source, to run the following substeps: resolve readyPromise.
     ServiceWorkerContainer::registration_did_activate();
 
-    // FIXME: 8. For each client of matchedClients whose active service worker is registration's active worker: notify
-    //           controller change.
+    // 8. For each service worker client client who is using registration: set client's active worker to registration's
+    //    active worker, and invoke Notify Controller Change algorithm with client as the argument.
+    // NB: A worker activates at once here, even while clients use the registration's previous worker. Those clients go
+    //     over to the new worker, which the previous one hands its clients as it ends; they are told of the change when
+    //     the new worker asked to skip waiting, as then it would have taken them over in other browsers too.
+    if (previous_active) {
+        for_each_window_client(registration.storage_key(), [&](HTML::EnvironmentSettingsObject& client) {
+            if (client.active_service_worker != previous_active)
+                return;
+            client.active_service_worker = waiting;
+            if (waiting->skip_waiting)
+                notify_controller_change(client);
+        });
+    }
 
     // 9-11. Fire activate at the active worker, and wait for the promises it extended the event with.
     // 12. Run the Update Worker State algorithm passing registration's active worker and "activated" as the arguments.
@@ -1079,9 +1283,19 @@ static JS::Value converted_job_value(Job const& job, RefPtr<Registration const> 
     return Bindings::wrap(Bindings::host_defined_wrapper_world(realm), realm, registration_object);
 }
 
+// NB: The registration object is made as the promise settlement is queued, not when the task runs. The Update Registration
+//     State and Update Worker State steps that follow then reach it, so it never shows a later state than its workers.
+static void make_registration_object_ahead(Job const& job, RefPtr<Registration const> const& registration)
+{
+    if (!job.client || !registration || (job.job_type != Job::Type::Register && job.job_type != Job::Type::Update))
+        return;
+    (void)job.client->get_service_worker_registration_object(*registration);
+}
+
 static void resolve_job_promise(GC::Ref<Job> job, Optional<Registration const&> maybe_registration, JS::Value value)
 {
     RefPtr<Registration const> registration = maybe_registration.has_value() ? &maybe_registration.value() : nullptr;
+    make_registration_object_ahead(job, registration);
     // 1. If job’s client is not null, queue a task, on job’s client's responsible event loop using the DOM manipulation task source, to run the following substeps:
     if (job->client) {
         auto& realm = job->client->realm();
@@ -1101,6 +1315,7 @@ static void resolve_job_promise(GC::Ref<Job> job, Optional<Registration const&> 
         // 1. If equivalentJob’s client is null, continue.
         if (!equivalent_job->client)
             continue;
+        make_registration_object_ahead(equivalent_job, registration);
 
         // 2. Queue a task, on equivalentJob’s client's responsible event loop using the DOM manipulation task source,
         //    to run the following substeps:

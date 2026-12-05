@@ -61,6 +61,14 @@ public:
     bool request_navigation_preload(ServiceWorkerNavigationPreloadCommand, GC::Ref<WebIDL::Promise>);
     void did_answer_navigation_preload(u64 request_id, ServiceWorkerNavigationPreloadAnswer);
 
+    // https://w3c.github.io/ServiceWorker/#clients-interface: a command of the worker's Clients object goes to the
+    // client that runs the worker, which knows the clients of its registration, and its answer settles the promise.
+    using ClientsHandler = Function<void(u64 request_id, ServiceWorkerClientsCommand)>;
+    using ClientsAnswerSteps = GC::Ref<GC::Function<void(ServiceWorkerClientsAnswer)>>;
+    void set_clients_handler(ClientsHandler handler) { m_clients_handler = move(handler); }
+    bool request_clients_command(ServiceWorkerClientsCommand, ClientsAnswerSteps);
+    void did_answer_clients_command(u64 request_id, ServiceWorkerClientsAnswer);
+
     void set_onmessage(GC::Ptr<WebIDL::CallbackType>);
     GC::Ptr<WebIDL::CallbackType> onmessage();
 
@@ -109,6 +117,9 @@ private:
     };
     HashMap<u64, PendingNavigationPreloadCommand> m_pending_navigation_preload_commands;
     u64 m_next_navigation_preload_request_id { 1 };
+    ClientsHandler m_clients_handler;
+    HashMap<u64, ClientsAnswerSteps> m_pending_clients_commands;
+    u64 m_next_clients_request_id { 1 };
     bool m_handling_notification_click { false };
     GC::Ptr<Clients> m_clients;
     Utf16String m_client_id;

@@ -39,6 +39,10 @@ public:
 
     virtual ~Request() override;
 
+    // Sets the request's body, and this object's, to body; for a request made outside this realm, as a service
+    // worker's fetch event gets it.
+    WEB_API void set_body(GC::Ref<Infrastructure::Body>);
+
     // ^BodyMixin
     virtual GC::Cell const& this_impl() const override { return *this; }
     virtual Optional<MimeSniff::MimeType> mime_type_impl() const override;

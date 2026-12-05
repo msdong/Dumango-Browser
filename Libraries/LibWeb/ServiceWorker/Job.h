@@ -90,6 +90,13 @@ bool release_active_worker_agent(HTML::WorkerAgentParent&, HTML::EnvironmentSett
 // Stops the workers of the site of the client and forgets its registrations at once, as the user deleted the data of the
 // site: the client is no longer controlled, and no worker answers from a cache that is gone.
 WEB_API void forget_service_workers_for_deleted_site_data(HTML::EnvironmentSettingsObject& client);
+// https://w3c.github.io/ServiceWorker/#clients-interface
+// Runs a command of the Clients object of the worker that the agent runs, for the clients of this thread: claim(),
+// matchAll() and get(). The clients are the windows of this process; workers are not listed as clients.
+struct ServiceWorkerClientsCommand;
+struct ServiceWorkerClientsAnswer;
+ServiceWorkerClientsAnswer run_clients_command(HTML::WorkerAgentParent const&, ServiceWorkerClientsCommand const&);
+
 // https://w3c.github.io/ServiceWorker/#soft-update
 // Checks whether the site has a new script for the worker of the registration, as a page it controls loads.
 void soft_update(Registration&, HTML::EnvironmentSettingsObject& client);

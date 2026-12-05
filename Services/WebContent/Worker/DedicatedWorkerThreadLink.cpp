@@ -136,10 +136,31 @@ void DedicatedWorkerThreadLink::report_navigation_preload_command_to_owner(u64 r
     });
 }
 
+void DedicatedWorkerThreadLink::answer_clients_command(u64 request_id, Web::ServiceWorker::ServiceWorkerClientsAnswer answer)
+{
+    post_to_worker([request_id, answer = move(answer)](ConnectionFromClient& connection) mutable {
+        connection.answer_clients_command(request_id, move(answer));
+    });
+}
+
+void DedicatedWorkerThreadLink::report_clients_command_to_owner(u64 request_id, Web::ServiceWorker::ServiceWorkerClientsCommand command)
+{
+    post_to_owner([owner_token = m_owner_token, request_id, command = move(command)] mutable {
+        Web::HTML::WorkerAgentParent::did_request_service_worker_clients_command(owner_token, request_id, move(command));
+    });
+}
+
 void DedicatedWorkerThreadLink::report_script_load_failure_to_owner()
 {
     post_to_owner([owner_token = m_owner_token] {
         Web::HTML::WorkerAgentParent::did_fail_loading_worker_script(owner_token);
+    });
+}
+
+void DedicatedWorkerThreadLink::report_service_worker_script_ran_to_owner(bool completed_normally)
+{
+    post_to_owner([owner_token = m_owner_token, completed_normally] {
+        Web::HTML::WorkerAgentParent::did_run_service_worker_script(owner_token, completed_normally);
     });
 }
 

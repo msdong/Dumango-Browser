@@ -34,6 +34,8 @@
 #include <LibWeb/Platform/EventLoopPlugin.h>
 #include <LibWeb/Platform/Timer.h>
 #include <LibWeb/ServiceWorker/EventNames.h>
+#include <LibWeb/ServiceWorker/FetchEventData.h>
+#include <LibWeb/ServiceWorker/Job.h>
 #include <LibWeb/ServiceWorker/NavigationPreloadManager.h>
 #include <LibWeb/ServiceWorker/Registration.h>
 #include <LibJS/Runtime/NativeFunction.h>
@@ -70,9 +72,13 @@ static void report_worker_exception(WindowOrWorkerGlobalScopeMixin& window_or_wo
 
 GC::Ref<WorkerAgentParent> WorkerAgentParent::create(URL::URL url, WorkerOptions const& options, bool extended_lifetime,
     GC::Ptr<MessagePort> outside_port, GC::Ref<EnvironmentSettingsObject> outside_settings,
-    GC::Ref<DOM::EventTarget> worker_event_target, AgentType agent_type)
+    GC::Ref<DOM::EventTarget> worker_event_target, AgentType agent_type,
+    Optional<ServiceWorker::ServiceWorkerScriptResource> const& service_worker_script)
 {
     auto agent = GC::Heap::the().allocate<WorkerAgentParent>(move(url), options, extended_lifetime, outside_port, outside_settings, worker_event_target, agent_type);
+    // NB: A service worker runs the script its Update algorithm fetched, which its thread takes as it starts.
+    if (agent_type == AgentType::ServiceWorker && service_worker_script.has_value())
+        ServiceWorker::hand_over_service_worker_script_resource(agent->m_owner_token, *service_worker_script);
     agent->start();
     return agent;
 }
@@ -181,6 +187,37 @@ void WorkerAgentParent::did_fail_loading_worker_script(WorkerAgentOwnerToken own
     auto agent_parent = parent->value;
     agent_parent->dispatch_error_event();
     agent_parent->forget_agent();
+}
+
+void WorkerAgentParent::did_run_service_worker_script(WorkerAgentOwnerToken owner_token, bool completed_normally)
+{
+    auto parent = worker_agent_parents().find(owner_token);
+    if (parent == worker_agent_parents().end())
+        return;
+    auto agent_parent = parent->value;
+    agent_parent->settle_service_worker_script_status(completed_normally);
+}
+
+void WorkerAgentParent::when_service_worker_script_ran(Function<void(bool completed_normally)> on_ran)
+{
+    if (m_service_worker_script_status.has_value()) {
+        on_ran(*m_service_worker_script_status);
+        return;
+    }
+    if (!m_dedicated_worker_thread_link) {
+        on_ran(false);
+        return;
+    }
+    m_service_worker_script_waiters.append(move(on_ran));
+}
+
+void WorkerAgentParent::settle_service_worker_script_status(bool completed_normally)
+{
+    if (m_service_worker_script_status.has_value())
+        return;
+    m_service_worker_script_status = completed_normally;
+    for (auto& waiter : exchange(m_service_worker_script_waiters, {}))
+        waiter(completed_normally);
 }
 
 void WorkerAgentParent::did_report_worker_exception(WorkerAgentOwnerToken owner_token, Utf16String message, Utf16String filename, u32 lineno, u32 colno)
@@ -317,14 +354,20 @@ void WorkerAgentParent::terminate()
 {
     // NB: What the worker still had to answer is answered now: a fetch goes to the network, and an event fails, so that
     //     nothing waits for a worker that is gone, as when a new worker of the site takes over from this one.
-    if (!m_pending_service_worker_events.is_empty() || !m_pending_service_worker_fetches.is_empty()) {
+    //     A worker that had not run its script yet failed to start.
+    if (!m_service_worker_script_status.has_value())
+        m_service_worker_script_status = false;
+    if (!m_pending_service_worker_events.is_empty() || !m_pending_service_worker_fetches.is_empty() || !m_service_worker_script_waiters.is_empty()) {
         struct Unanswered {
             GC_HOLDS_NO_CELL_EDGES;
             HashMap<u64, Function<void(bool)>> events;
             HashMap<u64, Function<void(ServiceWorker::ServiceWorkerFetchOutcome)>> fetches;
+            Vector<Function<void(bool)>> script_waiters;
         };
-        Unanswered unanswered { exchange(m_pending_service_worker_events, {}), exchange(m_pending_service_worker_fetches, {}) };
+        Unanswered unanswered { exchange(m_pending_service_worker_events, {}), exchange(m_pending_service_worker_fetches, {}), exchange(m_service_worker_script_waiters, {}) };
         Platform::EventLoopPlugin::the().deferred_invoke(GC::create_function(GC::Heap::the(), GC::captures(move(unanswered)), [](auto& unanswered) {
+            for (auto& waiter : unanswered.script_waiters)
+                waiter(false);
             for (auto& entry : unanswered.events)
                 entry.value(false);
             for (auto& entry : unanswered.fetches)
@@ -391,6 +434,7 @@ void WorkerAgentParent::forget_agent()
 {
     m_agent_id = 0;
     m_dedicated_worker_thread_link = nullptr;
+    (void)ServiceWorker::take_service_worker_script_resource(m_owner_token);
     give_up_on_parked_end();
     worker_agent_parents().remove(m_owner_token);
     m_outside_settings->remove_owned_worker_agent(*this);
@@ -452,10 +496,23 @@ void WorkerAgentParent::did_request_service_worker_navigation_preload(WorkerAgen
     agent_parent.m_dedicated_worker_thread_link->answer_navigation_preload(request_id, move(answer));
 }
 
+void WorkerAgentParent::did_request_service_worker_clients_command(WorkerAgentOwnerToken owner_token, u64 request_id, ServiceWorker::ServiceWorkerClientsCommand command)
+{
+    auto parent = worker_agent_parents().find(owner_token);
+    if (parent == worker_agent_parents().end())
+        return;
+    auto& agent_parent = *parent->value;
+    if (!agent_parent.m_dedicated_worker_thread_link)
+        return;
+    auto answer = ServiceWorker::run_clients_command(agent_parent, command);
+    agent_parent.m_dedicated_worker_thread_link->answer_clients_command(request_id, move(answer));
+}
+
 void WorkerAgentParent::dispatch_error_event()
 {
     if (auto on_failure = move(m_on_failure))
         on_failure();
+    settle_service_worker_script_status(false);
     for (auto& entry : exchange(m_pending_service_worker_events, {}))
         entry.value(false);
     for (auto& entry : exchange(m_pending_service_worker_fetches, {}))

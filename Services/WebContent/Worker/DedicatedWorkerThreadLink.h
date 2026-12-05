@@ -35,6 +35,7 @@ public:
     void post_to_owner(Function<void()>);
 
     void report_script_load_failure_to_owner();
+    void report_service_worker_script_ran_to_owner(bool completed_normally);
     void report_exception_to_owner(Utf16String message, Utf16String filename, u32 lineno, u32 colno);
     void report_content_security_policy_violation_to_owner(u64 policy_index, String effective_directive, URL::URL const& resource);
     void report_close_to_owner();
@@ -48,6 +49,8 @@ public:
     virtual void deliver_navigation_preload_response(u64 navigation_preload_id, Web::ServiceWorker::ServiceWorkerFetchResponse) override;
     virtual void answer_navigation_preload(u64 request_id, Web::ServiceWorker::ServiceWorkerNavigationPreloadAnswer) override;
     void report_navigation_preload_command_to_owner(u64 request_id, Web::ServiceWorker::ServiceWorkerNavigationPreloadCommand);
+    virtual void answer_clients_command(u64 request_id, Web::ServiceWorker::ServiceWorkerClientsAnswer) override;
+    void report_clients_command_to_owner(u64 request_id, Web::ServiceWorker::ServiceWorkerClientsCommand);
 
     virtual void rtc_transform_init(u64 transform_id, Web::HTML::SerializedTransferRecord options_record) override;
     virtual void rtc_transform_teardown(u64 transform_id) override;

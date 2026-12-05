@@ -15,6 +15,7 @@
 #include <LibWeb/HTML/Scripting/WorkerEnvironmentSettingsObject.h>
 #include <LibWeb/HTML/StructuredSerialize.h>
 #include <LibWeb/HTML/WorkerGlobalScope.h>
+#include <LibWeb/ServiceWorker/FetchEventData.h>
 #include <LibWebCommon/HTML/Scripting/SerializedEnvironmentSettingsObject.h>
 
 namespace Web::HTML {
@@ -38,6 +39,8 @@ public:
     // A service worker runs like a dedicated worker of the document that registered it, in a ServiceWorkerGlobalScope.
     void set_is_service_worker(bool is_service_worker) { m_is_service_worker = is_service_worker; }
     bool is_service_worker() const { return m_is_service_worker; }
+    // https://w3c.github.io/ServiceWorker/#dfn-script-resource: the script the service worker runs instead of fetching it.
+    void set_service_worker_script_resource(Optional<Web::ServiceWorker::ServiceWorkerScriptResource> resource) { m_service_worker_script_resource = move(resource); }
 
     void terminate();
     void run_closing_steps();
@@ -73,6 +76,7 @@ private:
     Utf16String m_name;
     bool m_is_shared { false };
     bool m_is_service_worker { false };
+    Optional<Web::ServiceWorker::ServiceWorkerScriptResource> m_service_worker_script_resource;
     bool m_accepting_shared_worker_connections { false };
     // WorkerHost is only touched on the worker's thread.
     Vector<PendingSharedWorkerConnection> m_pending_shared_worker_connections;

@@ -14,6 +14,7 @@
 #include <LibWeb/Bindings/Worker.h>
 #include <LibWeb/Forward.h>
 #include <LibWeb/HTML/WorkerAgentParent.h>
+#include <LibWeb/ServiceWorker/FetchEventData.h>
 
 namespace Web::ServiceWorker {
 
@@ -36,6 +37,11 @@ struct ServiceWorkerRecord : public RefCounted<ServiceWorkerRecord> {
 
     // NB: The SHA-256 digest of the script resource's body, which an update compares instead of the bytes.
     Optional<String> script_digest;
+
+    // https://w3c.github.io/ServiceWorker/#dfn-script-resource
+    // NB: The script the Update algorithm fetched, while this process has it; a worker loaded from the profile fetches
+    //     its script as it starts.
+    Optional<ServiceWorkerScriptResource> script_resource;
 
     // https://w3c.github.io/ServiceWorker/#dfn-classic-scripts-imported-flag
     // A service worker has an associated classic scripts imported flag. It is initially unset.

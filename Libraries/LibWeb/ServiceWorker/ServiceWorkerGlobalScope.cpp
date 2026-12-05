@@ -39,6 +39,8 @@ void ServiceWorkerGlobalScope::visit_edges(Cell::Visitor& visitor)
     visitor.visit(m_clients);
     for (auto& entry : m_pending_navigation_preload_commands)
         visitor.visit(entry.value.promise);
+    for (auto& entry : m_pending_clients_commands)
+        visitor.visit(entry.value);
     for (auto& fetch : m_network_fetches)
         visitor.visit(fetch.promise);
 }
@@ -84,6 +86,26 @@ void ServiceWorkerGlobalScope::did_answer_navigation_preload(u64 request_id, Ser
     auto& realm = HTML::relevant_realm(*this);
     HTML::TemporaryExecutionContext context(realm, HTML::TemporaryExecutionContext::CallbacksEnabled::Yes);
     NavigationPreloadManager::settle(realm, pending->promise, pending->operation, answer);
+}
+
+bool ServiceWorkerGlobalScope::request_clients_command(ServiceWorkerClientsCommand command, ClientsAnswerSteps steps)
+{
+    if (!m_clients_handler)
+        return false;
+    auto request_id = m_next_clients_request_id++;
+    m_pending_clients_commands.set(request_id, steps);
+    m_clients_handler(request_id, move(command));
+    return true;
+}
+
+void ServiceWorkerGlobalScope::did_answer_clients_command(u64 request_id, ServiceWorkerClientsAnswer answer)
+{
+    auto steps = m_pending_clients_commands.take(request_id);
+    if (!steps.has_value())
+        return;
+    auto& realm = HTML::relevant_realm(*this);
+    HTML::TemporaryExecutionContext context(realm, HTML::TemporaryExecutionContext::CallbacksEnabled::Yes);
+    (*steps)->function()(move(answer));
 }
 
 // https://w3c.github.io/ServiceWorker/#dom-serviceworkerglobalscope-oninstall

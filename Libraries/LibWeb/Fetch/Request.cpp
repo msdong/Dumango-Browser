@@ -213,6 +213,12 @@ Request::Request(NonnullRefPtr<Infrastructure::Request> request)
 
 Request::~Request() = default;
 
+void Request::set_body(GC::Ref<Infrastructure::Body> body)
+{
+    m_request->set_body(body->fetch_body());
+    m_body = body;
+}
+
 void Request::visit_edges(GC::Cell::Visitor& visitor)
 {
     Base::visit_edges(visitor);

@@ -202,6 +202,12 @@ void PageHost::did_finish_loading_worker_script(bool worker_is_secure_context)
     m_client.async_did_finish_loading_worker_script(worker_is_secure_context);
 }
 
+void PageHost::did_run_service_worker_script(bool completed_normally)
+{
+    if (auto* link = m_client.dedicated_worker_thread_link())
+        link->report_service_worker_script_ran_to_owner(completed_normally);
+}
+
 void PageHost::did_fail_loading_worker_script()
 {
     if (auto* link = m_client.dedicated_worker_thread_link()) {
