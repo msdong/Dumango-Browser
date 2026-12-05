@@ -6,16 +6,19 @@
 
 #pragma once
 
+#include <AK/Function.h>
 #include <AK/Platform.h>
 #include <AK/kmalloc.h>
 #include <UI/Qt/Actions.h>
 
+#include <QIcon>
+#include <QPoint>
 #include <QPointer>
+#include <QString>
 #include <QWidgetAction>
 
 class QAction;
 class QMenu;
-class QPoint;
 class QPushButton;
 class QWidget;
 
@@ -35,7 +38,9 @@ QMenu* create_application_menu(QWidget& parent, Menu&);
 // The tabs and windows closed most recently in the session, newest first, each opened again when chosen.
 QMenu* create_recently_closed_menu(QMenu& parent, SessionStore&, BrowserWindow*);
 
-QMenu* create_bookmarks_panel_menu(QWidget& parent, Vector<Menu::MenuItem> items);
+// Called when an entry of a bookmarks panel is dragged away: its id, icon, title and where the press began.
+using BookmarksPanelDragHandler = Function<void(QString const& id, QIcon const& icon, QString const& title, QPoint press_position)>;
+QMenu* create_bookmarks_panel_menu(QWidget& parent, Vector<Menu::MenuItem> items, BookmarksPanelDragHandler on_drag = {});
 void repopulate_application_menu(QMenu& menu, Menu& source);
 void update_history_menu(QMenu& menu, WebContentView*);
 void populate_session_history_traversal_menu(QMenu& menu, WebContentView&, int direction);

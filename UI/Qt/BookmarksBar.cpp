@@ -431,7 +431,9 @@ void BookmarksBar::show_bookmarks_panel(QToolButton& button)
         m_bookmarks_panel->deleteLater();
     }
 
-    m_bookmarks_panel = create_bookmarks_panel_menu(*this, AK::move(items));
+    m_bookmarks_panel = create_bookmarks_panel_menu(*this, AK::move(items), [this](QString const& id, QIcon const& icon, QString const& title, QPoint press_position) {
+        start_drag_from_bookmarks_panel(id, icon, title, press_position);
+    });
     m_bookmarks_panel_button = &button;
     install_menu_event_filter(this, m_bookmarks_panel);
 
@@ -917,7 +919,37 @@ void BookmarksBar::start_drag()
         }
     }
 
-    m_dragged_item_id = bookmark_item_id(*dragged_action);
+    begin_drag(bookmark_item_id(*dragged_action));
+}
+
+// An entry of a folder's or the overflow button's panel that is dragged away can be dropped on the bar, in a folder on
+// it, or in the menu such a folder opens. The panel stays open until the release, so it keeps the pointer.
+void BookmarksBar::start_drag_from_bookmarks_panel(QString const& id, QIcon const& icon, QString const& title, QPoint press_position)
+{
+    if (is_dragging_bookmark() || id.isEmpty() || !m_bookmarks_panel || !m_bookmarks_panel->isVisible())
+        return;
+
+    cancel_press();
+    m_press_position = press_position;
+    m_drag_source_menu = m_bookmarks_panel;
+
+    // The card shows once the pointer is over the bar.
+    m_drag_card = new BookmarkDragCard(*this, bookmark_button_image(icon, title));
+    m_drag_card_pointer_offset = m_drag_card->width() / 2;
+    m_drag_card->hide();
+    for (auto* action : actions()) {
+        if (auto* button = widgetForAction(action); button && button->property(BOOKMARK_ITEM_PROPERTY).toBool()) {
+            m_drag_card->move(0, button->y());
+            break;
+        }
+    }
+
+    begin_drag(id);
+}
+
+void BookmarksBar::begin_drag(QString const& id)
+{
+    m_dragged_item_id = id;
     QApplication::setOverrideCursor(Qt::DragMoveCursor);
 
     // Qt passes moves to different widgets while a button is held, and to none once a menu has opened and closed.
@@ -1086,7 +1118,8 @@ QMenu* BookmarksBar::drag_menu_at(QPoint global_position) const
             if (menu->property("id").toString() == m_dragged_item_id)
                 menu_at_position = nullptr;
         }
-        if (menu_at_position)
+        // Nothing is dropped in a bookmarks panel; it only shows where a drag began.
+        if (menu_at_position && menu_at_position != m_bookmarks_panel)
             return menu_at_position;
     }
     return nullptr;
@@ -1157,6 +1190,14 @@ void BookmarksBar::set_drag_source_menu_hidden(bool hidden)
     update_drag_source_menu_visibility();
 
     auto* folder_menu = drag_source_menus().first();
+    if (folder_menu == m_bookmarks_panel && m_bookmarks_panel_button) {
+        if (m_bookmarks_panel_button == m_overflow_button)
+            m_overflow_button->setDown(!hidden);
+        else
+            m_bookmarks_panel_button->setProperty(BOOKMARK_FOLDER_MENU_OPEN_PROPERTY, !hidden);
+        m_bookmarks_panel_button->update();
+        return;
+    }
     if (folder_menu == overflow_menu())
         m_overflow_button->setDown(!hidden);
     for (auto* action : actions()) {

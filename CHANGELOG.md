@@ -5,6 +5,17 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Bookmarks: drag entries from the bookmark list onto the bookmarks bar
+- Folders on the bookmarks bar and the » button open a searchable list instead of a menu, and its entries could not
+  be dragged anywhere. Now a bookmark or folder from that list can be dragged with the mouse onto the bar: it goes
+  wherever the insertion mark shows, or into a folder on the bar, which lights up and opens while the pointer rests
+  on it, so the entry can also go to a chosen place inside the folder or one of its subfolders.
+- The dragged entry follows the pointer as a translucent button on the bar. Escape cancels the drag, and letting go
+  anywhere else, including over the list itself, changes nothing and opens nothing. A plain click on an entry still
+  opens it, and Ctrl+click or the middle button still open it in a background tab.
+- A folder cannot be dropped into itself or one of its own subfolders. Dragging and rearranging entries on the bar
+  itself works as before. Plain Qt code, the same on Linux and Windows.
+
 ### Downloads: percent, speed and time left at a glance, smoother and lighter
 - The list of downloads under the toolbar button now shows, for each running download, how far along it is in
   percent next to the file name, the speed at the end of the status line, and how much has arrived and how long it

@@ -421,8 +421,9 @@ public:
     static constexpr int SEARCH_ROLE = Qt::UserRole + 6;
     static constexpr int FAVICON_LOADED_ROLE = Qt::UserRole + 7;
 
-    explicit BookmarksPanel(QWidget* parent, Span<Menu::MenuItem> items)
+    explicit BookmarksPanel(QWidget* parent, Span<Menu::MenuItem> items, BookmarksPanelDragHandler const* on_drag)
         : QWidget(parent)
+        , m_on_drag(on_drag && *on_drag ? on_drag : nullptr)
     {
         setObjectName("LadybirdBookmarksPanel");
         auto* layout = new QVBoxLayout(this);
@@ -473,6 +474,9 @@ public:
 
         QObject::connect(m_search, &QLineEdit::textChanged, this, [this](QString const& text) { filter(text); });
         QObject::connect(m_tree, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* item, int) {
+            // NB: The release that ends a drag is not a click.
+            if (m_drag_started)
+                return;
             // NB: Ctrl+click opens the bookmark in a background tab, like a middle click.
             activate(item, QGuiApplication::keyboardModifiers());
         });
@@ -537,7 +541,33 @@ protected:
                     return true;
                 }
             }
+        } else if (watched == m_tree->viewport() && event->type() == QEvent::MouseButtonPress) {
+            auto* mouse = static_cast<QMouseEvent*>(event);
+            m_drag_started = false;
+            m_pressed_item = nullptr;
+            if (m_on_drag && mouse->button() == Qt::LeftButton && !mouse->modifiers().testFlag(Qt::ControlModifier)) {
+                if (auto* item = m_tree->itemAt(mouse->pos()); item && is_draggable(*item)) {
+                    m_pressed_item = item;
+                    m_press_position = mouse->globalPosition().toPoint();
+                }
+            }
+        } else if (watched == m_tree->viewport() && event->type() == QEvent::MouseMove && m_pressed_item) {
+            auto* mouse = static_cast<QMouseEvent*>(event);
+            if (!mouse->buttons().testFlag(Qt::LeftButton)) {
+                m_pressed_item = nullptr;
+            } else if ((mouse->globalPosition().toPoint() - m_press_position).manhattanLength() >= QApplication::startDragDistance()) {
+                // An entry that is dragged away goes to the bookmarks bar, which follows the pointer from here on.
+                auto* item = m_pressed_item;
+                m_pressed_item = nullptr;
+                m_drag_started = true;
+                (*m_on_drag)(item->data(0, ID_ROLE).toString(), item->icon(0), item->text(0), m_press_position);
+                return true;
+            }
+        } else if (watched == m_tree->viewport() && event->type() == QEvent::MouseButtonRelease && m_drag_started) {
+            m_drag_started = false;
+            return true;
         } else if (watched == m_tree->viewport() && event->type() == QEvent::MouseButtonRelease) {
+            m_pressed_item = nullptr;
             auto* mouse = static_cast<QMouseEvent*>(event);
             if (mouse->button() == Qt::MiddleButton) {
                 if (auto* item = m_tree->itemAt(mouse->pos())) {
@@ -551,6 +581,12 @@ protected:
 
 private:
     static constexpr int ROW_HEIGHT = 32;
+
+    static bool is_draggable(QTreeWidgetItem const& item)
+    {
+        auto type = item.data(0, TYPE_ROLE).toString();
+        return !item.data(0, ID_ROLE).toString().isEmpty() && (type == "bookmark" || type == "folder");
+    }
 
     void add_items(QTreeWidgetItem* parent_item, Span<Menu::MenuItem> items, Optional<String> parent_folder_id, int& rows)
     {
@@ -854,24 +890,30 @@ private:
     QTreeWidget* m_tree { nullptr };
     QLabel* m_empty { nullptr };
     Vector<NonnullRefPtr<Action>> m_actions;
+    BookmarksPanelDragHandler const* m_on_drag { nullptr };
+    QTreeWidgetItem* m_pressed_item { nullptr };
+    QPoint m_press_position;
+    bool m_drag_started { false };
 };
 
 class BookmarksPanelAction final : public QWidgetAction {
 public:
-    BookmarksPanelAction(QMenu& menu, Vector<Menu::MenuItem> items)
+    BookmarksPanelAction(QMenu& menu, Vector<Menu::MenuItem> items, BookmarksPanelDragHandler on_drag = {})
         : QWidgetAction(&menu)
         , m_items(move(items))
+        , m_on_drag(move(on_drag))
     {
     }
 
 protected:
     QWidget* createWidget(QWidget* parent) override
     {
-        return new BookmarksPanel(parent, m_items);
+        return new BookmarksPanel(parent, m_items, &m_on_drag);
     }
 
 private:
     Vector<Menu::MenuItem> m_items;
+    BookmarksPanelDragHandler m_on_drag;
 };
 
 static bool is_bookmark_menu_entry(Menu::MenuItem const& item)
@@ -960,11 +1002,11 @@ void populate_session_history_traversal_menu(QMenu& menu, WebContentView& view, 
     append_session_history_traversal_menu_items(menu, view, direction);
 }
 
-QMenu* create_bookmarks_panel_menu(QWidget& parent, Vector<Menu::MenuItem> items)
+QMenu* create_bookmarks_panel_menu(QWidget& parent, Vector<Menu::MenuItem> items, BookmarksPanelDragHandler on_drag)
 {
     auto* menu = new QMenu(&parent);
     menu->setObjectName("LadybirdBookmarksPanelMenu");
-    menu->addAction(new BookmarksPanelAction(*menu, move(items)));
+    menu->addAction(new BookmarksPanelAction(*menu, move(items), move(on_drag)));
     return menu;
 }
 

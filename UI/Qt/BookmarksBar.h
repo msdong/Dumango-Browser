@@ -14,6 +14,7 @@
 #include <QPointer>
 #include <QToolBar>
 
+class QIcon;
 class QTimer;
 class QToolButton;
 class QVariantAnimation;
@@ -76,6 +77,8 @@ private:
     void cancel_press();
     bool is_past_drag_distance(QMouseEvent const&) const;
     void start_drag();
+    void start_drag_from_bookmarks_panel(QString const& id, QIcon const& icon, QString const& title, QPoint press_position);
+    void begin_drag(QString const& id);
     bool handle_drag_event(QObject const&, QEvent&);
     void update_drag(QPoint global_position);
     QMenu* drag_menu_at(QPoint global_position) const;
