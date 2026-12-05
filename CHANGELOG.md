@@ -5,6 +5,34 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.174 – 2026-12-05
+
+### Windows: an installer of its own, with updates and the renderer sandbox
+- Dumango Browser now comes for Windows 10 and 11 (64-bit) as `dumango-browser-<version>-win64.exe` in the releases,
+  next to the Linux RPM and .deb. The signed release list names the installer as the Windows package, so a Windows
+  browser always updates with the installer and a Linux browser always with its RPM or .deb (covered by a new test).
+- The update on Windows: the browser downloads the installer, checks its size and SHA-256 against the signed list,
+  starts it after the User Account Control prompt, and comes back with all windows and tabs. The installer keeps the
+  previous version aside and puts it back if the installation fails. The profile (bookmarks, passwords, history) lies
+  in the user's AppData and is never touched by updates or by uninstalling; passwords, passkeys and cookies are
+  encrypted there with DPAPI.
+- The installer registers the browser for web links and HTML files, so that Einstellungen → Allgemein →
+  "Standardbrowser" can make it the default browser: the button opens the Windows settings on the browser's page, as
+  Windows lets no program change the default itself, and the status is read again when the user comes back.
+- The renderer sandbox works on a real Windows now and was checked there: page and image processes run at low
+  integrity with a restricted token that cannot read the user's files, one privilege, no child processes, and in a
+  job without clipboard, global atoms or other windows' handles. Before, the page process died while loading
+  (STATUS_DLL_INIT_FAILED): Windows wanted to start a console host for it, which the child process policy forbids. It
+  now starts without a console.
+- Fixed while testing on Windows 11: the browser hung at start-up because the Hub, which runs in the browser's own
+  process on Windows, waited for an answer from itself; the network and graphics processes no longer open empty
+  console windows; the helper programs and their libraries are installed next to the browser, where Windows looks for
+  them; Windows' own file, socket and time functions replace POSIX calls that the Windows build lacked.
+- Speed in a Windows 11 VM: the installer takes about 15 seconds, and later starts of the browser are ready in about a second. The first
+  start after an installation or update takes longer, as Windows Defender checks the new files once.
+- Not yet on Windows: the banking window (it follows now that the sandbox runs), crash reports, unlocking passwords
+  with Windows Hello.
+
 ### Service workers: iframes, CORS headers, request bodies, claim(), Clients API, broken scripts
 - Iframes and frames of a website are now controlled by its service worker, as in other browsers: their navigation goes
   through the worker's fetch event, and `navigator.serviceWorker.controller` names the worker. Before, the first

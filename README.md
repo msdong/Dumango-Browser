@@ -40,7 +40,7 @@ Die Funktionen sind nach Bereichen gruppiert, jeder Bereich hat seine eigene dez
 > [!IMPORTANT]
 > **Sicherheit und Datenschutz**
 >
-> - **Banking-Fenster**: Menü → „Banking-Fenster öffnen“ startet ein eigenes, abgeschottetes Profil für Onlinebanking, erkennbar am grünen Fensterrahmen und am grünen Abzeichen „Banking“ in der Adressleiste: nur HTTPS, keine Cookies eingebetteter Drittanbieter, keine Erweiterungen, keine Zertifikatsausnahmen, keine Berechtigungen, keine externen Apps, nur Dokumente wie Kontoauszüge als Download, kein Verlauf und kein Cache, Cookies und Sitzungsdaten nur im Arbeitsspeicher und beim Schließen gelöscht, keine WebSockets ins lokale Netz, kein Fernsteuern, Zugangsdaten nur mit Master-Passwort, jede Website in einem eigenen, abgeschotteten Prozess. Unter Windows gibt es das Banking-Fenster erst, wenn die Renderer-Sandbox dort auf einem echten Windows geprüft ist. Deine Banken bestätigst du genau mit ihrer Adresse („Als Bank speichern“); jede andere Seite wird dort deutlich markiert, und Links zu anderen Websites öffnen sich im normalen Fenster.
+> - **Banking-Fenster**: Menü → „Banking-Fenster öffnen“ startet ein eigenes, abgeschottetes Profil für Onlinebanking, erkennbar am grünen Fensterrahmen und am grünen Abzeichen „Banking“ in der Adressleiste: nur HTTPS, keine Cookies eingebetteter Drittanbieter, keine Erweiterungen, keine Zertifikatsausnahmen, keine Berechtigungen, keine externen Apps, nur Dokumente wie Kontoauszüge als Download, kein Verlauf und kein Cache, Cookies und Sitzungsdaten nur im Arbeitsspeicher und beim Schließen gelöscht, keine WebSockets ins lokale Netz, kein Fernsteuern, Zugangsdaten nur mit Master-Passwort, jede Website in einem eigenen, abgeschotteten Prozess. Unter Windows folgt das Banking-Fenster in einer der nächsten Versionen; die Renderer-Sandbox, die es braucht, ist dort seit 2026.48.174 auf einem echten Windows geprüft. Deine Banken bestätigst du genau mit ihrer Adresse („Als Bank speichern“); jede andere Seite wird dort deutlich markiert, und Links zu anderen Websites öffnen sich im normalen Fenster.
 > - **Phishing-Schutz bei Weiterleitungen**: Leitet eine Seite auf eine gelistete Phishing-Seite weiter, erscheint die Warnung, bevor deren Inhalt lädt.
 > - **Hinweis auf das Banking-Fenster**: Ruft man in einem normalen Tab die Seite einer bekannten Bank, Sparkasse, eines Brokers oder Bezahldienstes oder eine der im Banking-Fenster gespeicherten Banken auf, bietet eine Leiste an, sie im Banking-Fenster zu öffnen. Die Liste ist im Browser enthalten, die Erkennung läuft nur auf dem Gerät, nachgemachte Adressen zählen nicht. Abschaltbar unter Einstellungen → Datenschutz und Sicherheit.
 > - **Nur HTTPS verwenden**: Standardmäßig an. Lädt Websites immer verschlüsselt. Fehlt HTTPS, fragt Dumango Browser nach, bevor eine Seite unverschlüsselt geladen wird. Einem nicht passenden Zertifikat lässt sich nur für Geräte im lokalen Netz und Entwicklungsserver vertrauen, nie für öffentliche Websites.
@@ -121,7 +121,7 @@ Die Funktionen sind nach Bereichen gruppiert, jeder Bereich hat seine eigene dez
 > - **Bankseiten erkennen** (145 Banken, Zahlungsdienste, Krypto-Börsen und ELSTER, dazu Muster für regionale Sparkassen und Volksbanken): Tippst du die Adresse einer Bank oder von PayPal in einem normalen Fenster ein, fragt ein Dialog, ob sie im Banking-Fenster öffnen soll („Im Banking-Fenster öffnen“, „Hier fortfahren“, „Nicht mehr fragen für diese Seite“); das Adressfeld solcher Seiten ist dezent rot. Eine Seite, die nur nach einer Bank klingt (etwa `sparkasse-irgendwas.de`), gilt nicht als Bank: Sie bekommt keine rote Adresszeile, und der Dialog warnt, dass sie gefälscht sein kann. Erkannt wird nur über die mitgelieferte Liste und deine eigenen Banken, ohne Netzabfrage; Seiten von Suchmaschinen gelten nie als Bank, auch wenn du nach einer Bank suchst.
 > - **Favoriten wie bei Brave**: bis zu 12 Kacheln in zwei Reihen zu sechs, per Maus innerhalb der Reihe umsortieren (die Kachel rastet ein und springt zurück, wenn sie außerhalb der Reihe oder mit Escape losgelassen wird) oder per Tastatur (Leertaste aufnehmen, Pfeiltasten verschieben, Leertaste ablegen), mit dem Stift bearbeiten, Namen ohne „www.“; Umschalter „Favoriten“ / „Häufig besucht“ (aus dem lokalen Verlauf).
 > - **Browser-Update in den Einstellungen**: eigener Bereich mit installierter Version, „Jetzt nach Updates suchen“, Zeitpunkt der letzten Suche und Intervall der automatischen Suche (stündlich, alle 4 Stunden, täglich, alle 2 Tage, wöchentlich oder aus). Eine neue Version öffnet den Update-Dialog. Die signierte Liste kommt von git.dumango.com; antwortet eine Adresse nicht, probiert die Suche nacheinander die weiteren Adressen dort und auf Codeberg.
-> - **Update mit einem Klick** (Fedora/RPM, ab 2026.48.131): „Nach Updates suchen“ bietet „Jetzt installieren“ an, lädt das RPM aus den [Releases](https://git.dumango.com/msdong/Dumango_Browser/releases) dieses Repositorys, prüft Größe und SHA-256 gegen die signierte Liste und installiert es nach einer Passwortabfrage; danach startet „Neu starten“ den Browser mit allen Fenstern und Tabs neu. Ein Paket, das nicht passt, wird gelöscht und nichts installiert. Wird die Passwortabfrage abgebrochen, bleibt die bisherige Version unverändert, und „Erneut versuchen“ installiert das schon geprüfte Paket ohne neuen Download, ebenso wenn gerade eine andere Installation läuft (etwa die automatischen Updates von Ubuntu). Unter Ubuntu, Linux Mint und Debian installiert der Browser das .deb auf dieselbe sichere Weise über pkexec (das Paket empfiehlt es); PackageKit dient nur, wo pkexec fehlt und PackageKit das Paket als versiegelte Datei statt als Pfad annimmt. Windows folgt mit dem Windows-Build.
+> - **Update mit einem Klick** (Fedora/RPM, ab 2026.48.131): „Nach Updates suchen“ bietet „Jetzt installieren“ an, lädt das RPM aus den [Releases](https://git.dumango.com/msdong/Dumango_Browser/releases) dieses Repositorys, prüft Größe und SHA-256 gegen die signierte Liste und installiert es nach einer Passwortabfrage; danach startet „Neu starten“ den Browser mit allen Fenstern und Tabs neu. Ein Paket, das nicht passt, wird gelöscht und nichts installiert. Wird die Passwortabfrage abgebrochen, bleibt die bisherige Version unverändert, und „Erneut versuchen“ installiert das schon geprüfte Paket ohne neuen Download, ebenso wenn gerade eine andere Installation läuft (etwa die automatischen Updates von Ubuntu). Unter Ubuntu, Linux Mint und Debian installiert der Browser das .deb auf dieselbe sichere Weise über pkexec (das Paket empfiehlt es); PackageKit dient nur, wo pkexec fehlt und PackageKit das Paket als versiegelte Datei statt als Pfad annimmt. Unter Windows lädt der Browser den signierten Installer, prüft Größe und SHA-256 und installiert ihn nach der Rückfrage der Benutzerkontensteuerung; danach startet er mit allen Fenstern und Tabs neu, und schlägt die Installation fehl, kehrt der Installer zur bisherigen Version zurück.
 
 > [!NOTE]
 > **Weitere neue Funktionen**
@@ -222,7 +222,7 @@ Zum Ausprobieren ohne Installation startet `./Meta/dumango.py run` den frisch ge
 
 Das baut das passende Paket für dein System, ein RPM unter Fedora oder ein Debian-Paket unter Debian und Ubuntu, und
 installiert es; dabei wirst du nach deinem Passwort gefragt. Das Paket heißt `dumango-browser-<Version>`, zum
-Beispiel `dumango-browser-2026.48.173-1.fc45.x86_64.rpm`, und ersetzt ein älteres `ladybird`-Paket von selbst. Ohne
+Beispiel `dumango-browser-2026.48.174-1.fc45.x86_64.rpm`, und ersetzt ein älteres `ladybird`-Paket von selbst. Ohne
 `--install` liegt es in `Build/packages` und lässt sich so installieren:
 
 ```bash
@@ -263,15 +263,26 @@ Das entfernt nur das Programm. Dein Profil mit allen Daten bleibt erhalten.
 
 ### Windows
 
-Unter Windows läuft Dumango Browser über WSL2, das Linux-Subsystem von Windows; ein eigenes Windows-Paket gibt es noch
-nicht.
+Für Windows 10 und 11 (64 Bit) gibt es ab 2026.48.174 einen Installer: `dumango-browser-<Version>-win64.exe` aus den
+[Releases](https://git.dumango.com/msdong/Dumango_Browser/releases) herunterladen und starten. Er installiert nach
+`C:\Program Files\Dumango Browser`, legt Verknüpfungen im Startmenü und auf dem Desktop an und meldet den Browser bei
+Windows an, sodass er sich unter Einstellungen → Allgemein → „Standardbrowser“ als Standardbrowser festlegen lässt.
+Updates holt sich der Browser danach selbst, immer den Windows-Installer, während Linux-Rechner ihr RPM oder .deb
+bekommen. Das Profil mit Lesezeichen, Passwörtern und Verlauf liegt in `%LOCALAPPDATA%\Ladybird` und
+`%APPDATA%\Ladybird` und bleibt bei Updates und beim Deinstallieren erhalten; Passwörter, Passkeys und Cookies sind
+dort mit DPAPI verschlüsselt.
 
-1. WSL2 mit Ubuntu einrichten: in einer Eingabeaufforderung als Administrator `wsl --install -d Ubuntu` ausführen,
-   den Rechner neu starten und in Ubuntu einen Benutzer anlegen.
-2. In Ubuntu die Schritte oben für **Debian und Ubuntu** ausführen, von den Voraussetzungen bis zur Installation.
-3. Den Browser in Ubuntu mit `dumango-browser` starten. Unter Windows 11 erscheint das Fenster direkt auf dem Desktop.
+Seiten laufen in einer Sandbox: Der Seitenprozess hat niedrige Integrität, ein eingeschränktes Token, das die Dateien
+des Benutzers nicht lesen kann, keine Rechte, keine Kindprozesse und steckt in einem Job ohne Zwischenablage und fremde
+Fenster. Der erste Start nach einer Installation dauert etwas länger, weil Windows Defender die neuen Dateien prüft.
 
-Das Banking-Fenster gibt es unter Windows erst, wenn die neue Renderer-Sandbox dort auf einem echten Windows geprüft ist.
+Selbst bauen: Visual Studio 2022 Build Tools, LLVM (clang-cl), CMake, Ninja, Python 3, Git, Rust und NSIS installieren,
+dann in der Entwickler-Eingabeaufforderung (x64) `cmake --preset Release -B Build\release -DCMAKE_C_COMPILER=clang-cl
+-DCMAKE_CXX_COMPILER=clang-cl` und `ninja -C Build\release` ausführen, für den Installer danach
+`python Meta\package-windows.py --build Build\release --version <Version> --output dumango-browser-<Version>-win64.exe`.
+
+Das Banking-Fenster folgt unter Windows in einer der nächsten Versionen; die Renderer-Sandbox, die es braucht, läuft
+dort jetzt.
 
 ## Mitmachen
 

@@ -40,7 +40,7 @@ The features are grouped by area, each area with its own subtle color.
 > [!IMPORTANT]
 > **Security and privacy**
 >
-> - **Banking window**: Menu → "Banking-Fenster öffnen" starts a separate, isolated profile for online banking, recognizable by the green window frame and the green "Banking" badge in the address bar: HTTPS only, no cookies of embedded third parties, no extensions, no certificate exceptions, no permissions, no external apps, only documents such as bank statements as downloads, no history and no cache, cookies and session data in memory only and deleted on close, no WebSockets into the local network, no remote control, credentials only with a master password, and every website in its own isolated process. On Windows the banking window is only available once the renderer sandbox has been checked on a real Windows. You confirm your banks by their exact address ("Als Bank speichern"); any other page is clearly marked there, and links to other websites open in a normal window.
+> - **Banking window**: Menu → "Banking-Fenster öffnen" starts a separate, isolated profile for online banking, recognizable by the green window frame and the green "Banking" badge in the address bar: HTTPS only, no cookies of embedded third parties, no extensions, no certificate exceptions, no permissions, no external apps, only documents such as bank statements as downloads, no history and no cache, cookies and session data in memory only and deleted on close, no WebSockets into the local network, no remote control, credentials only with a master password, and every website in its own isolated process. On Windows the banking window follows in one of the next versions; the renderer sandbox it needs has been checked on a real Windows since 2026.48.174. You confirm your banks by their exact address ("Als Bank speichern"); any other page is clearly marked there, and links to other websites open in a normal window.
 > - **Phishing protection on redirects**: If a page redirects to a listed phishing page, the warning appears before its content loads.
 > - **Hint to use the banking window**: Opening the page of a well-known bank, savings bank, broker or payment service, or one of the banks saved in the banking window, in a normal tab shows a bar offering to open it in the banking window. The list ships with the browser, detection runs only on the device, and look-alike addresses do not count. Can be turned off under Settings → Privacy and Security.
 > - **HTTPS only**: On by default. Websites always load encrypted. Without HTTPS, Dumango Browser asks before loading a page unencrypted. A mismatching certificate can only be trusted for devices on the local network and development servers, never for public websites.
@@ -121,7 +121,7 @@ The features are grouped by area, each area with its own subtle color.
 > - **Banking sites recognized** (145 banks, payment services, crypto exchanges and ELSTER, plus patterns for regional savings and cooperative banks): typing the address of a bank or PayPal in a normal window asks in a dialog whether to open it in the banking window ("Im Banking-Fenster öffnen", "Hier fortfahren", "Nicht mehr fragen für diese Seite"); the address field of such sites is a quiet red. A site that only sounds like a bank (such as `sparkasse-anything.de`) does not count as one: its address field stays plain, and the dialog warns that it may be a fake. Recognized only from the shipped list and your own banks, without any network lookup; search engine pages never count as a bank, even when you search for one.
 > - **Favorites like Brave**: up to 12 tiles in two rows of six, reorder by dragging along the row (the tile snaps into place and goes back when let go away from the row or on Escape) or with the keyboard (Space picks up, arrow keys move, Space puts down), edit with the pencil, names without "www."; a switch between "Favoriten" and "Häufig besucht" (from the local history).
 > - **Browser update in the settings**: a section of its own with the installed version, "Jetzt nach Updates suchen", when the browser last looked, and how often it looks by itself (hourly, every 4 hours, daily, every 2 days, weekly or off). A new version opens the update dialog. The signed list comes from git.dumango.com; when an address does not answer, the check tries the other addresses there and on Codeberg one after another.
-> - **One-click update** (Fedora/RPM, from 2026.48.131): "Nach Updates suchen" offers "Jetzt installieren", downloads the RPM from this repository's [releases](https://git.dumango.com/msdong/Dumango_Browser/releases), checks its size and SHA-256 against the signed list and installs it after one password prompt; "Neu starten" then restarts the browser with all windows and tabs. A package that does not match is deleted and nothing is installed. If the password prompt is cancelled, the current version stays unchanged, and "Erneut versuchen" installs the already checked package without a new download, as it does when another installation is running (such as the automatic updates of Ubuntu). On Ubuntu, Linux Mint and Debian the browser installs the .deb the same safe way through pkexec (the package recommends it); PackageKit is used only where pkexec is missing and PackageKit takes the package as a sealed file instead of a path. Windows follows with the Windows build.
+> - **One-click update** (Fedora/RPM, from 2026.48.131): "Nach Updates suchen" offers "Jetzt installieren", downloads the RPM from this repository's [releases](https://git.dumango.com/msdong/Dumango_Browser/releases), checks its size and SHA-256 against the signed list and installs it after one password prompt; "Neu starten" then restarts the browser with all windows and tabs. A package that does not match is deleted and nothing is installed. If the password prompt is cancelled, the current version stays unchanged, and "Erneut versuchen" installs the already checked package without a new download, as it does when another installation is running (such as the automatic updates of Ubuntu). On Ubuntu, Linux Mint and Debian the browser installs the .deb the same safe way through pkexec (the package recommends it); PackageKit is used only where pkexec is missing and PackageKit takes the package as a sealed file instead of a path. On Windows the browser downloads the signed installer, checks its size and SHA-256 and installs it after the User Account Control prompt; then it restarts with all windows and tabs, and if the installation fails, the installer goes back to the previous version.
 
 > [!NOTE]
 > **More new features**
@@ -222,7 +222,7 @@ To try it without installing, `./Meta/dumango.py run` starts the freshly built b
 
 This builds the right package for your system, an RPM on Fedora or a Debian package on Debian and Ubuntu, and
 installs it; you are asked for your password. The package is called `dumango-browser-<version>`, for example
-`dumango-browser-2026.48.173-1.fc45.x86_64.rpm`, and replaces an older `ladybird` package by itself. Without
+`dumango-browser-2026.48.174-1.fc45.x86_64.rpm`, and replaces an older `ladybird` package by itself. Without
 `--install` it ends up in `Build/packages` and can be installed like this:
 
 ```bash
@@ -263,14 +263,24 @@ This removes only the program. Your profile with all your data stays.
 
 ### Windows
 
-On Windows, Dumango Browser runs in WSL2, the Linux subsystem of Windows; there is no Windows package of its own yet.
+From 2026.48.174 on there is an installer for Windows 10 and 11 (64-bit): download `dumango-browser-<version>-win64.exe`
+from the [releases](https://git.dumango.com/msdong/Dumango_Browser/releases) and run it. It installs to
+`C:\Program Files\Dumango Browser`, adds shortcuts to the start menu and the desktop and registers the browser with
+Windows, so that it can be made the default browser under Einstellungen → Allgemein → "Standardbrowser". After that the
+browser updates itself, always with the Windows installer, while Linux machines get their RPM or .deb. The profile with
+bookmarks, passwords and history lives in `%LOCALAPPDATA%\Ladybird` and `%APPDATA%\Ladybird` and is kept on updates
+and on uninstalling; passwords, passkeys and cookies are encrypted there with DPAPI.
 
-1. Set up WSL2 with Ubuntu: run `wsl --install -d Ubuntu` in a command prompt as administrator, restart the computer
-   and create a user in Ubuntu.
-2. In Ubuntu, follow the steps above for **Debian and Ubuntu**, from the prerequisites to the installation.
-3. Start the browser in Ubuntu with `dumango-browser`. On Windows 11 its window appears right on the desktop.
+Pages run in a sandbox: the page process has low integrity, a restricted token that cannot read the user's files, no
+privileges, no child processes, and sits in a job without clipboard and other windows. The first start after an
+installation takes a little longer, as Windows Defender checks the new files.
 
-The banking window becomes available on Windows only once the new renderer sandbox has been checked on a real Windows.
+Building it yourself: install the Visual Studio 2022 Build Tools, LLVM (clang-cl), CMake, Ninja, Python 3, Git, Rust and
+NSIS, then run `cmake --preset Release -B Build\release -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl` and
+`ninja -C Build\release` in the x64 developer command prompt and, for the installer,
+`python Meta\package-windows.py --build Build\release --version <version> --output dumango-browser-<version>-win64.exe`.
+
+The banking window follows on Windows in one of the next versions; the renderer sandbox it needs runs there now.
 
 ## Contributing
 
