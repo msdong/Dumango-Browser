@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<script nonce="abc">
+    const style = document.createElement("style");
+    style.textContent = "body { color: rgb(0, 128, 0); }";
+    document.head.appendChild(style);
+    window.onload = () => {
+        parent.postMessage({
+            applied: style.sheet !== null,
+            color: getComputedStyle(document.body).color,
+        }, "*");
+    };
+</script>

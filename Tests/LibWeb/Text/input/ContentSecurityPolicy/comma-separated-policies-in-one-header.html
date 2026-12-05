@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+    asyncTest(done => {
+        window.onmessage = event => {
+            println(`inline style applied: ${event.data.applied}`);
+            println(`body color: ${event.data.color}`);
+            done();
+        };
+        const frame = document.createElement("iframe");
+        frame.src = "../../data/csp-comma-separated-policies.html";
+        document.body.appendChild(frame);
+    });
+</script>

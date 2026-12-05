@@ -157,6 +157,26 @@ TEST_CASE(bad_port)
     EXPECT(!HTTP::is_bad_port(8080));
 }
 
+TEST_CASE(extract_content_security_policy_header_values)
+{
+    for (auto name : { "Content-Security-Policy"sv, "content-security-policy"sv, "Content-Security-Policy-Report-Only"sv }) {
+        // A single policy stays a single value.
+        auto result = HTTP::Header { name, "style-src 'self' 'unsafe-inline'"sv }.extract_header_values();
+        EXPECT_EQ(result, (Vector<ByteString> { "style-src 'self' 'unsafe-inline'" }));
+
+        // Several policies joined with commas become one value each, trimmed.
+        result = HTTP::Header { name, "style-src 'unsafe-inline', script-src 'nonce-abc' 'strict-dynamic'"sv }.extract_header_values();
+        EXPECT_EQ(result, (Vector<ByteString> { "style-src 'unsafe-inline'", "script-src 'nonce-abc' 'strict-dynamic'" }));
+
+        // Empty list elements are skipped.
+        result = HTTP::Header { name, " , default-src 'none' ,,"sv }.extract_header_values();
+        EXPECT_EQ(result, (Vector<ByteString> { "default-src 'none'" }));
+
+        result = HTTP::Header { name, ","sv }.extract_header_values();
+        EXPECT_EQ(result, (Vector<ByteString> {}));
+    }
+}
+
 TEST_CASE(extract_header_values)
 {
     struct TestHeader {

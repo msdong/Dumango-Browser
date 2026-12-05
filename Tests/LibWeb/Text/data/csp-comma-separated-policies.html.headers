@@ -1,0 +1,2 @@
+Content-Type: text/html
+Content-Security-Policy: style-src-elem 'self' 'unsafe-inline', script-src 'nonce-abc' 'unsafe-inline' 'strict-dynamic'

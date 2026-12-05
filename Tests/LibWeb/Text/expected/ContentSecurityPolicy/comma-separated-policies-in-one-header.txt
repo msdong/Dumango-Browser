@@ -1,0 +1,2 @@
+inline style applied: true
+body color: rgb(0, 128, 0)

@@ -85,6 +85,24 @@ Optional<Vector<ByteString>> Header::extract_header_values() const
         return {};
     }
 
+    // Content-Security-Policy             = 1#serialized-policy
+    // Content-Security-Policy-Report-Only = 1#serialized-policy
+    // https://w3c.github.io/webappsec-csp/#csp-header
+    // NB: A serialized-policy can never contain a U+002C COMMA, so a header value that carries several policies
+    //     (for example because a server or CDN combined two headers into one) is split on commas, and each part
+    //     is parsed as its own policy. Empty list elements are allowed by the # rule and are skipped.
+    if (name.is_one_of_ignoring_ascii_case(
+            "Content-Security-Policy"sv,
+            "Content-Security-Policy-Report-Only"sv)) {
+        Vector<ByteString> policies;
+        for (auto& part : value.split(',', SplitBehavior::Nothing)) {
+            auto trimmed = part.trim(HTTP_WHITESPACE, TrimMode::Both);
+            if (!trimmed.is_empty())
+                policies.append(move(trimmed));
+        }
+        return policies;
+    }
+
     // FIXME: What other headers should we handle here (or elsewhere?)
     return Vector { value };
 }

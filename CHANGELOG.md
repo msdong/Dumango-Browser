@@ -36,6 +36,17 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - Tests: the HTTP error test and the redirect error-page test follow the new texts.
 - Linux and Windows: the pages are HTML and Qt drawing only, nothing platform-specific.
 
+### Identity checks with Persona (OpenAI, others) no longer stay blank
+- A `Content-Security-Policy` field that carries several policies separated by commas (as the CSP standard allows and
+  as servers and CDNs produce when they join two fields) was read as one single policy. The second policy's nonce then
+  landed in the first policy's `style-src-elem`, which by the standard switches off `'unsafe-inline'`, so every inline
+  stylesheet was blocked. Pages built with styled-components stopped with an error and stayed white, for example the
+  Persona identity check that OpenAI uses under `auth.openai.com/advanced-account-security/daybreak/identity`.
+  `Content-Security-Policy` and `Content-Security-Policy-Report-Only` are now split into one policy per comma, as in
+  Chrome and Firefox; each policy is enforced on its own, so nothing gets more permissive than the site asked for.
+- Tests: unit test for splitting the fields in LibHTTP and a LibWeb test with two policies in one field.
+- Linux and Windows: the change is in the platform independent header parsing.
+
 ## 2026.48.172 – 2026-12-05
 
 ### Security and resource audit: nine findings fixed
