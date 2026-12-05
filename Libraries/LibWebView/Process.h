@@ -8,6 +8,7 @@
 
 #include <AK/Badge.h>
 #include <AK/RefPtr.h>
+#include <AK/Time.h>
 #include <AK/Utf16String.h>
 #include <AK/WeakPtr.h>
 #include <LibCore/File.h>
@@ -84,6 +85,7 @@ public:
 
     pid_t pid() const { return m_pid; }
     u64 child_id() const { return m_child_id; }
+    MonotonicTime started_at() const { return m_started_at; }
     void did_register(Badge<ProcessManager>, u64 child_id);
 
     ProcessOutputCapture& output_capture() { return m_output_capture; }
@@ -119,6 +121,7 @@ private:
     Process(ProcessType, pid_t);
 
     pid_t m_pid { -1 };
+    MonotonicTime m_started_at { MonotonicTime::now() };
     // NB: The browser's own record has no process of its own to hold. On Windows, holding the process keeps its handle,
     //     and with it its PID, until this record is gone.
     Optional<Core::Process> m_process;

@@ -35,6 +35,8 @@ SetCompressorDictSize 64
 
 !define PRODUCT "Dumango Browser"
 !define EXECUTABLE "bin\ladybird.exe"
+; What the start menu, the desktop and the installer start the browser with: it shows at once that the browser starts.
+!define STARTER "bin\DumangoBrowser.exe"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\DumangoBrowser"
 !define APP_KEY "Software\DumangoBrowser"
 ; How Windows offers the browser for web links and pages; UI/Qt/DefaultBrowserWindows.cpp reads the same names.
@@ -63,7 +65,7 @@ VIAddVersionKey /LANG=1031 "LegalCopyright" "BSD-2-Clause"
 !define MUI_ICON "${__FILEDIR__}\dumango.ico"
 !define MUI_UNICON "${__FILEDIR__}\dumango.ico"
 !define MUI_ABORTWARNING
-!define MUI_FINISHPAGE_RUN "$INSTDIR\${EXECUTABLE}"
+!define MUI_FINISHPAGE_RUN "$INSTDIR\${STARTER}"
 !define MUI_FINISHPAGE_RUN_TEXT "${PRODUCT} jetzt starten"
 ; The finish page starts the browser as the user, not with the installer's administrator rights.
 !define MUI_FINISHPAGE_RUN_FUNCTION StartBrowserAsUser
@@ -81,7 +83,7 @@ Page custom PrivacyPage PrivacyPageLeave
 !insertmacro MUI_LANGUAGE "German"
 
 Function StartBrowserAsUser
-  Exec '"$WINDIR\explorer.exe" "$INSTDIR\${EXECUTABLE}"'
+  Exec '"$WINDIR\explorer.exe" "$INSTDIR\${STARTER}"'
 FunctionEnd
 
 ; Files that a running browser keeps open cannot be replaced or moved. The installer moves the folders of the installed
@@ -131,7 +133,7 @@ Function StartBrowserAfterUpdate
   ClearErrors
   ${GetOptions} $0 "/UPDATE" $2
   ${IfNot} ${Errors}
-    Exec '"$WINDIR\explorer.exe" "$INSTDIR\${EXECUTABLE}"'
+    Exec '"$WINDIR\explorer.exe" "$INSTDIR\${STARTER}"'
     ; The checked copy of this installer lies in a folder that only administrators can change; it goes at the next start.
     Delete /REBOOTOK "$EXEPATH"
     RMDir /REBOOTOK "$EXEDIR"
@@ -254,11 +256,11 @@ Section "Dumango Browser" SecMain
 
   WriteUninstaller "$INSTDIR\Deinstallieren.exe"
 
-  CreateShortCut "$SMPROGRAMS\${PRODUCT}.lnk" "$INSTDIR\${EXECUTABLE}" "" "$INSTDIR\${EXECUTABLE}" 0
+  CreateShortCut "$SMPROGRAMS\${PRODUCT}.lnk" "$INSTDIR\${STARTER}" "" "$INSTDIR\${EXECUTABLE}" 0
   ; The banking window: its own profile, only HTTPS, no extensions, nothing kept on disk.
-  CreateShortCut "$SMPROGRAMS\${PRODUCT} Banking-Fenster.lnk" "$INSTDIR\${EXECUTABLE}" "--profile banking" "$INSTDIR\${EXECUTABLE}" 0 SW_SHOWNORMAL "" "Abgeschottetes Fenster für Onlinebanking"
+  CreateShortCut "$SMPROGRAMS\${PRODUCT} Banking-Fenster.lnk" "$INSTDIR\${STARTER}" "--profile banking" "$INSTDIR\${EXECUTABLE}" 0 SW_SHOWNORMAL "" "Abgeschottetes Fenster für Onlinebanking"
   ${IfNot} ${Silent}
-    CreateShortCut "$DESKTOP\${PRODUCT}.lnk" "$INSTDIR\${EXECUTABLE}" "" "$INSTDIR\${EXECUTABLE}" 0
+    CreateShortCut "$DESKTOP\${PRODUCT}.lnk" "$INSTDIR\${STARTER}" "" "$INSTDIR\${EXECUTABLE}" 0
   ${EndIf}
 
   WriteRegStr HKLM "${APP_KEY}" "InstallLocation" "$INSTDIR"

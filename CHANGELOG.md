@@ -3,7 +3,25 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
-## Unreleased
+## 2026.48.176 – 2026-12-05
+
+### Windows: starting again while the browser runs or starts, and a start window
+- Starting the browser a second time on Windows, while it was running or still starting, crashed the new process
+  (a failed check in the Hub's connection to the UI): it handed the request over and then crashed instead of ending.
+  A click on the Start menu entry, the desktop icon or a link from another app while the browser was open did this.
+  The launch now ends right after the handover, as on Linux.
+- The first start after the computer starts can take more than a minute on Windows: Windows Defender checks each of
+  the browser's libraries, which are not signed, and asks its cloud about every one of them. Windows only showed a
+  busy cursor meanwhile. The Start menu, the desktop and the installer now start the browser through the new small
+  program `DumangoBrowser.exe`, which only uses libraries of Windows itself: it shows at once a small window
+  "Dumango Browser wird gestartet …" with a running bar, and goes away as soon as the browser shows its window or a
+  running browser took over. Clicking again meanwhile only brings that window to the front. Links from other apps
+  still go to `Ladybird.exe` directly.
+- A helper that was just started now gets up to 150 seconds to answer for the first time, and a second launch waits
+  as long for a browser that is still starting, instead of 30 seconds. Before, a slow first start could end the
+  network process before it was ready ("Failed to connect to RequestServer"), and a second launch gave up silently.
+- When the browser that is already running does not respond, a second launch on Windows now says so in a German
+  message instead of ending without a word.
 
 ### Passwords: the list of saved sign-ins only when the user asks for it
 - The list of saved sign-ins opened by itself as soon as a page had a sign-in form and focused one of its fields:

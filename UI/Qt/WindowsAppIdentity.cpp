@@ -18,4 +18,12 @@ void use_banking_window_app_identity()
         dbgln("Could not give the banking window a taskbar group of its own: {:#x}", static_cast<unsigned long>(result));
 }
 
+void show_browser_is_unresponsive_message()
+{
+    MessageBoxW(nullptr,
+        L"Dumango Browser läuft bereits, reagiert aber gerade nicht.\n\n"
+        L"Warte bitte einen Moment und versuche es dann noch einmal. Hilft das nicht, beende Dumango Browser im Task-Manager.",
+        L"Dumango Browser", MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND);
+}
+
 }

@@ -25,9 +25,13 @@ namespace WebView {
 
 // How long a helper gets to answer a request that the browser waits for.
 constexpr inline auto helper_response_timeout = AK::Duration::from_seconds(30);
+// How long a helper that was just launched may take to start. A virus scanner may check every library that it loads
+// before letting it run, which on Windows takes well over a minute for the first launch after the computer starts.
+constexpr inline auto helper_startup_timeout = AK::Duration::from_seconds(150);
 
-// When a helper that is asked now has to have answered. A helper that the user debugs gets as long as it takes.
-WEBVIEW_API MonotonicTime deadline_for_helper_response();
+// When a helper that is asked now has to have answered. A helper that is still starting gets until it should have
+// started and answered, and one that the user debugs gets as long as it takes.
+WEBVIEW_API MonotonicTime deadline_for_helper_response(IPC::ConnectionBase const* = nullptr);
 
 // Ends the helper at the other end of the connection, and closes the connection.
 WEBVIEW_API void end_unresponsive_helper(IPC::ConnectionBase&);
@@ -38,7 +42,7 @@ WEBVIEW_API void end_unresponsive_helper(IPC::ConnectionBase&);
 template<typename RequestType, typename ClientType, typename... Args>
 OwnPtr<typename RequestType::ResponseType> send_sync_to_helper(ClientType& client, Args&&... args)
 {
-    auto deadline = deadline_for_helper_response();
+    auto deadline = deadline_for_helper_response(&client);
     auto response = client.template send_sync_until<RequestType>(deadline, forward<Args>(args)...);
     // NB: A wait that ends before its deadline found the helper gone, which the connection handles by itself. A socket
     //     stays open until then, so the connection being open does not tell the two apart.

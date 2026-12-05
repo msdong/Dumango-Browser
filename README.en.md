@@ -223,7 +223,7 @@ To try it without installing, `./Meta/dumango.py run` starts the freshly built b
 
 This builds the right package for your system, an RPM on Fedora or a Debian package on Debian and Ubuntu, and
 installs it; you are asked for your password. The package is called `dumango-browser-<version>`, for example
-`dumango-browser-2026.48.175-1.fc45.x86_64.rpm`, and replaces an older `ladybird` package by itself. Without
+`dumango-browser-2026.48.176-1.fc45.x86_64.rpm`, and replaces an older `ladybird` package by itself. Without
 `--install` it ends up in `Build/packages` and can be installed like this:
 
 ```bash
@@ -274,7 +274,9 @@ and on uninstalling; passwords, passkeys and cookies are encrypted there with DP
 
 Pages run in a sandbox: the page process has low integrity, a restricted token that cannot read the user's files, no
 privileges, no child processes, and sits in a job without clipboard and other windows. The first start after an
-installation takes a little longer, as Windows Defender checks the new files.
+installation and after the computer starts can take more than a minute, as Windows Defender checks each of the
+program files, which are not signed yet; a small window "Dumango Browser wird gestartet …" shows this at once and
+closes as soon as the browser is there.
 
 Building it yourself: install the Visual Studio 2022 Build Tools, LLVM (clang-cl), CMake, Ninja, Python 3, Git, Rust and
 NSIS, then run `cmake --preset Release -B Build\release -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl` and

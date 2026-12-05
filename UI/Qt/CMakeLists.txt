@@ -357,4 +357,13 @@ qt_deploy_runtime_dependencies(
     ladybird_copy_runtime_dlls(dumango-install-update)
     add_dependencies(ladybird dumango-install-update)
     install(TARGETS dumango-install-update RUNTIME COMPONENT dumango_Runtime DESTINATION bin)
+
+    # What the start menu and the desktop start the browser with. It uses only libraries of Windows, so it shows at once
+    # that the browser is starting, while Windows still checks the browser's libraries.
+    add_executable(dumango-start WIN32 WindowsStartLauncher.cpp)
+    target_link_libraries(dumango-start PRIVATE user32 gdi32 shell32 advapi32)
+    target_sources(dumango-start PRIVATE "${LADYBIRD_SOURCE_DIR}/Meta/CMake/windows/ladybird.rc")
+    set_target_properties(dumango-start PROPERTIES OUTPUT_NAME "DumangoBrowser")
+    add_dependencies(ladybird dumango-start)
+    install(TARGETS dumango-start RUNTIME COMPONENT dumango_Runtime DESTINATION bin)
 endif()

@@ -49,8 +49,10 @@ static HashMap<int, RefPtr<UIProcessConnectionFromClient>>& connections()
 static constexpr auto handover_timeout = AK::Duration::from_seconds(5);
 // How long a browser that the user chose to replace gets to show that it answers again.
 static constexpr auto replaced_browser_handover_timeout = AK::Duration::from_milliseconds(500);
-// How long a browser may take to start, during which it does not answer yet.
-static constexpr auto browser_startup_time = AK::Duration::from_seconds(30);
+// How long a browser may take to start, during which it does not answer yet. A virus scanner may check every library
+// that it loads before letting it run, which on Windows takes well over a minute for the first launch after the
+// computer starts.
+static constexpr auto browser_startup_time = AK::Duration::from_seconds(150);
 
 // NB: A browser writes its PID file as it starts.
 static Optional<UnixDateTime> start_time_of_browser_with(StringView pid_path)

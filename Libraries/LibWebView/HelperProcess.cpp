@@ -729,12 +729,20 @@ ErrorOr<RequestServerClientConnection> connect_new_request_server_client(Browsin
     return RequestServerManager::the().connect_new_client(*instance, session, site_binding);
 }
 
-MonotonicTime deadline_for_helper_response()
+MonotonicTime deadline_for_helper_response(IPC::ConnectionBase const* connection)
 {
     // NB: A helper that waits for a debugger does not answer until the user lets it go on.
     if (!Application::browser_options().debug_helper_processes.is_empty())
         return MonotonicTime::now() + AK::Duration::from_seconds(60 * 60 * 24 * 365);
-    return MonotonicTime::now() + helper_response_timeout;
+
+    auto deadline = MonotonicTime::now() + helper_response_timeout;
+    if (connection) {
+        Application::process_manager().for_each_process([&](Process& process) {
+            if (process.client<IPC::ConnectionBase>().ptr() == connection)
+                deadline = max(deadline, process.started_at() + helper_startup_timeout);
+        });
+    }
+    return deadline;
 }
 
 void end_unresponsive_helper(IPC::ConnectionBase& connection)

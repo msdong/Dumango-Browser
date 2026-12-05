@@ -1176,6 +1176,9 @@ Optional<int> Application::exit_status_if_done() const
     if (hub().browser_is_unresponsive()) {
         // FIXME: Offer to end the unresponsive browser, as is done when the Hub is in its own process.
         warnln("Dumango Browser is already running with this profile, but it is not responding");
+#    if defined(AK_OS_WINDOWS)
+        show_browser_is_unresponsive_message();
+#    endif
         return WebView::BrowserProcess::unresponsive_browser_exit_status;
     }
     outln("Opening in existing process");
