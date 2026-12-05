@@ -5,6 +5,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+## 2026.48.173 – 2026-12-05
+
 ### Service workers: redirects no longer crash the page
 - Amazon (for example the account page or the order history) crashed the tab every time. The site's service worker
   lets navigations go to the network as a navigation preload, and the server answered with a redirect, for example to
