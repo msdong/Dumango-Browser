@@ -8,6 +8,7 @@
 #include <AK/HashMap.h>
 #ifndef LADYBIRD_HUB_IN_OWN_PROCESS
 #    include <Hub/Application.h>
+#    include <Hub/ConnectionFromUI.h>
 #    include <LibWebView/PageTranslation.h>
 #endif
 #include <LibCore/EventLoop.h>
@@ -368,6 +369,44 @@ Function<void()> RemoteView::prepare_for_close_without_prompting()
 void RemoteView::prepare_for_immediate_close()
 {
     HubConnection::the().async_view_prepare_for_immediate_close(view_id());
+}
+
+#ifndef LADYBIRD_HUB_IN_OWN_PROCESS
+// NB: Where the Hub runs in this process, it answers on this thread, so asking it through IPC and waiting for the answer
+//     would wait forever. It is asked directly then, through the same handlers.
+static HubServerStub& hub_in_this_process()
+{
+    auto* connection = Hub::ConnectionFromUI::the();
+    VERIFY(connection);
+    return *connection;
+}
+#endif
+
+Vector<HTTP::Cookie::Cookie> RemoteView::cookies_of_page() const
+{
+#ifdef LADYBIRD_HUB_IN_OWN_PROCESS
+    return HubConnection::the().view_cookies_of_page(view_id());
+#else
+    return hub_in_this_process().view_cookies_of_page(view_id()).take_cookies();
+#endif
+}
+
+Messages::HubServer::ViewDeleteSiteDataResponse RemoteView::delete_site_data()
+{
+#ifdef LADYBIRD_HUB_IN_OWN_PROCESS
+    return HubConnection::the().view_delete_site_data(view_id());
+#else
+    return hub_in_this_process().view_delete_site_data(view_id());
+#endif
+}
+
+Optional<String> RemoteView::report_phishing()
+{
+#ifdef LADYBIRD_HUB_IN_OWN_PROCESS
+    return HubConnection::the().view_report_phishing(view_id());
+#else
+    return hub_in_this_process().view_report_phishing(view_id()).take_host();
+#endif
 }
 
 #ifdef LADYBIRD_HUB_IN_OWN_PROCESS

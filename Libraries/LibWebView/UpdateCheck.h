@@ -29,6 +29,8 @@ enum class InstallMethod : u8 {
     RPM,
     Flatpak,
     AppImage,
+    // The installer of the Windows release, which installs the browser for all users of the computer.
+    WindowsInstaller,
     Source,
 };
 

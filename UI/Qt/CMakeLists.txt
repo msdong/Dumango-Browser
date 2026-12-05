@@ -319,7 +319,17 @@ create_ladybird_bundle(ladybird)
 if (WIN32)
     # The session's lock notifications, after which the passwords lock.
     target_link_libraries(ladybird_impl PRIVATE wtsapi32)
-    ladybird_windows_bin(ladybird CONSOLE)
+    # Whether the browser is the default one, and the system's settings to make it so.
+    target_sources(ladybird_impl PRIVATE DefaultBrowserWindows.cpp)
+    target_link_libraries(ladybird_impl PRIVATE ole32 shell32)
+    # A release opens no console window beside the browser; a development build keeps it for the log.
+    if (DUMANGO_RELEASE_BUILD)
+        ladybird_windows_bin(ladybird)
+    else()
+        ladybird_windows_bin(ladybird CONSOLE)
+    endif()
+    # The icon of the program in Explorer, the start menu and the taskbar.
+    target_sources(ladybird PRIVATE "${LADYBIRD_SOURCE_DIR}/Meta/CMake/windows/ladybird.rc")
     qt_generate_deploy_script(
         TARGET ladybird
         OUTPUT_SCRIPT ladybird_deploy_script
@@ -336,4 +346,13 @@ qt_deploy_runtime_dependencies(
             -P ${ladybird_deploy_script}
         COMMAND_EXPAND_LISTS
     )
+
+    # Installs an update that the browser downloaded and checked, with the rights the user grants in the Windows prompt.
+    add_executable(dumango-install-update WIN32 WindowsUpdateInstaller.cpp)
+    target_link_libraries(dumango-install-update PRIVATE AK LibCore LibCrypto LibWebView bcrypt shell32 ole32)
+    # The helper always runs as administrator, so Windows asks before it starts.
+    target_link_options(dumango-install-update PRIVATE "/MANIFESTUAC:level='requireAdministrator' uiAccess='false'")
+    ladybird_copy_runtime_dlls(dumango-install-update)
+    add_dependencies(ladybird dumango-install-update)
+    install(TARGETS dumango-install-update RUNTIME COMPONENT dumango_Runtime DESTINATION bin)
 endif()

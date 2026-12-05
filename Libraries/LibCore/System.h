@@ -167,6 +167,27 @@ CORE_API ErrorOr<Array<int, 2>> pipe2(int flags, PipeReadEnd = PipeReadEnd::Read
 #if defined(AK_OS_WINDOWS)
 // Two connected ends of a named pipe, each read and written, as socketpair() gives elsewhere.
 CORE_API ErrorOr<Array<int, 2>> duplex_pipe();
+
+// The file functions that the browser shares between the systems. Paths are UTF-8. Windows keeps the files of a
+// profile private to their user through the access rights of the user's own folders, so chmod() and fchmod() change
+// nothing there and succeed. lstat() says S_IFLNK for a link or junction, which it does not follow.
+#    ifndef S_IFLNK
+#        define S_IFLNK 0xA000
+#    endif
+#    ifndef S_ISLNK
+#        define S_ISLNK(mode) (((mode) & S_IFMT) == S_IFLNK)
+#    endif
+CORE_API ErrorOr<struct stat> stat(StringView path);
+CORE_API ErrorOr<struct stat> lstat(StringView path);
+CORE_API ErrorOr<struct stat> fstat(int fd);
+CORE_API ErrorOr<size_t> read(int fd, Bytes buffer);
+CORE_API ErrorOr<size_t> write(int fd, ReadonlyBytes buffer);
+CORE_API ErrorOr<void> chmod(StringView pathname, mode_t mode);
+CORE_API ErrorOr<void> fchmod(int fd, mode_t mode);
+CORE_API ErrorOr<void> mkdir(StringView path, mode_t);
+CORE_API ErrorOr<void> rmdir(StringView path);
+CORE_API ErrorOr<void> rename(StringView old_path, StringView new_path);
+CORE_API ErrorOr<void> unlink(StringView path);
 #endif
 CORE_API ErrorOr<void> set_close_on_exec(int fd, bool enabled);
 CORE_API bool is_socket(int fd);

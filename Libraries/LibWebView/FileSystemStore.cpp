@@ -132,7 +132,7 @@ private:
             return Core::File::open(path_of(name), mode, 0600);
         auto path = path_of(name);
         if (!FileSystem::exists(path))
-            TRY(Core::File::open(path, Core::File::OpenMode::Write, 0600));
+            (void)TRY(Core::File::open(path, Core::File::OpenMode::Write, 0600));
         return Core::File::open(path, mode);
     }
 

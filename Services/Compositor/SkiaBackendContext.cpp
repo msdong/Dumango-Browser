@@ -11,6 +11,7 @@
 #include <AK/Time.h>
 #include <Compositor/PaintingSurface.h>
 #include <LibCore/File.h>
+#include <LibCore/System.h>
 #include <LibGfx/Bitmap.h>
 #ifdef USE_DIRECTX
 #    include <LibGfx/Direct3DContext.h>
@@ -50,8 +51,6 @@ constexpr bool AllocatedWithSystemAllocator<skgpu::VulkanExtensions> = true;
 #    include <gpu/ganesh/mtl/GrMtlDirectContext.h>
 #endif
 
-#include <stdio.h>
-#include <unistd.h>
 
 namespace Gfx {
 
@@ -101,8 +100,8 @@ public:
             TRY(file->write_until_depleted({ data.bytes(), data.size() }));
             return {};
         }();
-        if (written.is_error() || rename(temporary_path.characters(), path.characters()) != 0) {
-            (void)unlink(temporary_path.characters());
+        if (written.is_error() || Core::System::rename(temporary_path, path).is_error()) {
+            (void)Core::System::unlink(temporary_path);
             return;
         }
         ++m_stored_entries;

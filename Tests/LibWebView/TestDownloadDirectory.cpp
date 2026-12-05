@@ -6,6 +6,7 @@
 
 #include <AK/LexicalPath.h>
 #include <LibCore/Directory.h>
+#include <LibCore/File.h>
 #include <LibCore/System.h>
 #include <LibFileSystem/FileSystem.h>
 #include <LibTest/TemporaryDirectory.h>
@@ -73,7 +74,7 @@ TEST_CASE(refuses_what_is_no_usable_folder)
     EXPECT(policy.check("/tmp/\xff\xfe"sv).is_error());
 
     auto file = home.join("Datei.txt"sv);
-    MUST(Core::System::open(file, O_CREAT | O_WRONLY, 0600));
+    (void)MUST(Core::File::open(file, Core::File::OpenMode::Write, 0600));
     EXPECT(policy.check(file).is_error());
 }
 

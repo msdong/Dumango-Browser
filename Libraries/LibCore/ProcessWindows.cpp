@@ -505,6 +505,15 @@ ErrorOr<Process> Process::spawn(ProcessSpawnOptions const& options)
         }
 
         DWORD creation_flags = EXTENDED_STARTUPINFO_PRESENT | (options.new_process_group ? CREATE_NEW_PROCESS_GROUP : 0);
+        // A console program that cannot use its parent's console gets one from a conhost.exe that Windows starts as its
+        // child, which the child process policy forbids, so the renderer would die while it loads (STATUS_DLL_INIT_FAILED).
+        // It needs no console: its output reaches the browser through the standard handles it is given.
+        if (options.confine_as_renderer)
+            creation_flags |= DETACHED_PROCESS;
+        // The other helpers are console programs too. Started by the browser's window, which has no console, each would
+        // open an empty console window of its own beside the browser.
+        else if (!GetConsoleWindow())
+            creation_flags |= CREATE_NO_WINDOW;
         if (!renderer_token) {
             return CreateProcessA(
                 NULL,

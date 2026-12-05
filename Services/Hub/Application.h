@@ -44,6 +44,8 @@ public:
     virtual Vector<String> platform_preferred_languages() const = 0;
     virtual Optional<Gfx::GpuDeviceIdentity> platform_presentation_gpu_device() const = 0;
     virtual Vector<u64> platform_presentation_drm_format_modifiers() const = 0;
+    // A host in the same process as the Hub reads and changes the default browser itself, where the Hub has no UI to ask.
+    virtual OwnPtr<WebView::DefaultBrowser> create_platform_default_browser() { return {}; }
 };
 
 // The browser itself: its state, and the helper processes that do its work.

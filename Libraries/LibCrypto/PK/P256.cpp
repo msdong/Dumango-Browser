@@ -20,7 +20,7 @@ static constexpr size_t public_key_size = 65;
 
 ErrorOr<P256KeyPair> p256_generate_key_pair()
 {
-    auto* key = OPENSSL_TRY_PTR(EVP_EC_gen("P-256"));
+    auto* key = OPENSSL_TRY_PTR(EVP_PKEY_Q_keygen(nullptr, nullptr, "EC", "P-256"));
     ScopeGuard const free_key = [&] { EVP_PKEY_free(key); };
 
     P256KeyPair pair;

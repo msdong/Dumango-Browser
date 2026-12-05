@@ -10,6 +10,10 @@
 #include <AK/JsonObject.h>
 #include <AK/JsonValue.h>
 #include <UI/Qt/Application.h>
+#ifndef LADYBIRD_HUB_IN_OWN_PROCESS
+#    include <Hub/Application.h>
+#    include <LibWebView/ExtensionHost.h>
+#endif
 #include <UI/Qt/BrowserWindow.h>
 #include <UI/Qt/ExtensionButtons.h>
 #include <UI/Qt/HubConnection.h>
@@ -149,8 +153,14 @@ ExtensionButtons::ExtensionButtons(QWidget* parent)
     m_layout->setSpacing(2);
     s_extension_buttons.set(this);
     if (!s_toolbar_json.has_value()) {
+#ifdef LADYBIRD_HUB_IN_OWN_PROCESS
         if (auto* hub = HubConnection::the_if_connected())
             s_toolbar_json = hub->extension_toolbar();
+#else
+        // NB: The Hub in this process answers on this thread, so it is asked directly rather than through IPC.
+        if (Hub::Application::has_extension_host())
+            s_toolbar_json = Hub::Application::extension_host().toolbar_json();
+#endif
     }
     update_buttons();
 }

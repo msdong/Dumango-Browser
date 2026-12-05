@@ -149,6 +149,8 @@ Optional<InstallMethod> parse_package_format(StringView contents)
         return InstallMethod::DEB;
     if (format == "RPM"sv)
         return InstallMethod::RPM;
+    if (format == "NSIS"sv)
+        return InstallMethod::WindowsInstaller;
     if (format == "AppImage"sv)
         return InstallMethod::AppImage;
     return {};
@@ -159,8 +161,10 @@ static InstallMethod current_install_method()
 #if defined(AK_OS_MACOS)
     return InstallMethod::MacOSApp;
 #else
+#    if !defined(AK_OS_WINDOWS)
     if (FileSystem::exists("/.flatpak-info"sv))
         return InstallMethod::Flatpak;
+#    endif
 
     // The Linux packages say which kind they are in a file of their own, which an archive of the same build lacks.
     auto marker = LexicalPath::join(s_ladybird_resource_root, "package-format"sv).string();
@@ -213,7 +217,7 @@ SystemDescription describe_current_system()
 #elif ARCH(AARCH64)
     system.architecture = Architecture::AArch64;
 #endif
-    if (system.install_method != InstallMethod::MacOSApp && system.install_method != InstallMethod::Flatpak)
+    if (!first_is_one_of(system.install_method, InstallMethod::MacOSApp, InstallMethod::Flatpak, InstallMethod::WindowsInstaller))
         system.os_release = current_os_release();
     system.macos_version = current_macos_version();
     return system;
@@ -236,6 +240,8 @@ static Optional<StringView> architecture_name(InstallMethod install_method, Arch
     case InstallMethod::Flatpak:
     case InstallMethod::AppImage:
         return architecture == Architecture::AArch64 ? "aarch64"sv : "x86_64"sv;
+    case InstallMethod::WindowsInstaller:
+        return architecture == Architecture::AArch64 ? "arm64"sv : "x86_64"sv;
     case InstallMethod::Source:
         return {};
     }
@@ -282,14 +288,43 @@ static bool runs_on_macos_version(JsonObject const& download, Optional<String> c
 // The largest package the browser downloads to update itself.
 static constexpr u64 maximum_package_size = 1024 * MiB;
 
+// A Linux package runs on the distributions and versions that its entry in the feed names.
+static bool runs_on_linux_system(JsonObject const& download, SystemDescription const& system)
+{
+    // NB: An RPM is built for one version of its distribution. A Debian package that brings its own libraries runs
+    //     on Debian and every distribution like it, such as Ubuntu and Linux Mint, which their os-release says.
+    auto systems = download.get_array("systems"sv);
+    return systems.has_value() && any_of(systems->values(), [&](JsonValue const& value) {
+        if (!value.is_object())
+            return false;
+        auto const& entry = value.as_object();
+        if (auto like = entry.get_string("id_like"sv); like.has_value())
+            return *like == *system.os_release.id || system.os_release.id_like.contains_slow(*like);
+        if (entry.get_string("id"sv) != *system.os_release.id)
+            return false;
+        // NB: A package built on one release runs on that release and the ones after it.
+        if (auto minimum = entry.get_string("min_version_id"sv); minimum.has_value()) {
+            auto wanted = parse_version(*minimum);
+            auto installed = system.os_release.version_id.has_value() ? parse_version(*system.os_release.version_id) : Optional<Vector<u64>> {};
+            return wanted.has_value() && installed.has_value() && compare_versions(*installed, *wanted) >= 0;
+        }
+        auto version_id = entry.get_string("version_id"sv);
+        return !version_id.has_value() || version_id == system.os_release.version_id;
+    });
+}
+
 // A package that the browser installs itself: one for the system's kind of package, distribution, version and
 // architecture, from the repository's own releases, with the size and SHA-256 it must have.
 static Optional<UpdatePackage> package_in_release(JsonObject const& release, SystemDescription const& system)
 {
     auto is_deb = system.install_method == InstallMethod::DEB;
-    if (!first_is_one_of(system.install_method, InstallMethod::RPM, InstallMethod::DEB) || !system.os_release.id.has_value())
+    auto is_windows = system.install_method == InstallMethod::WindowsInstaller;
+    if (!first_is_one_of(system.install_method, InstallMethod::RPM, InstallMethod::DEB, InstallMethod::WindowsInstaller))
         return {};
-    auto format = is_deb ? "deb"sv : "rpm"sv;
+    if (!is_windows && !system.os_release.id.has_value())
+        return {};
+    auto format = is_windows ? "exe"sv : is_deb ? "deb"sv : "rpm"sv;
+    auto platform = is_windows ? "Windows"sv : "Linux"sv;
     auto architecture = architecture_name(system.install_method, system.architecture);
     auto version = release.get_string("version"sv);
     auto downloads = release.get_array("downloads"sv);
@@ -300,29 +335,10 @@ static Optional<UpdatePackage> package_in_release(JsonObject const& release, Sys
         if (!value.is_object())
             continue;
         auto const& download = value.as_object();
-        if (download.get_string("platform"sv) != "Linux"sv || download.get_string("format"sv) != format || download.get_string("architecture"sv) != *architecture)
+        if (download.get_string("platform"sv) != platform || download.get_string("format"sv) != format || download.get_string("architecture"sv) != *architecture)
             continue;
-        // NB: An RPM is built for one version of its distribution. A Debian package that brings its own libraries runs
-        //     on Debian and every distribution like it, such as Ubuntu and Linux Mint, which their os-release says.
-        auto systems = download.get_array("systems"sv);
-        auto runs_here = systems.has_value() && any_of(systems->values(), [&](JsonValue const& value) {
-            if (!value.is_object())
-                return false;
-            auto const& entry = value.as_object();
-            if (auto like = entry.get_string("id_like"sv); like.has_value())
-                return *like == *system.os_release.id || system.os_release.id_like.contains_slow(*like);
-            if (entry.get_string("id"sv) != *system.os_release.id)
-                return false;
-            // NB: A package built on one release runs on that release and the ones after it.
-            if (auto minimum = entry.get_string("min_version_id"sv); minimum.has_value()) {
-                auto wanted = parse_version(*minimum);
-                auto installed = system.os_release.version_id.has_value() ? parse_version(*system.os_release.version_id) : Optional<Vector<u64>> {};
-                return wanted.has_value() && installed.has_value() && compare_versions(*installed, *wanted) >= 0;
-            }
-            auto version_id = entry.get_string("version_id"sv);
-            return !version_id.has_value() || version_id == system.os_release.version_id;
-        });
-        if (!runs_here)
+        // NB: The Windows installer runs on every Windows that the browser supports, so it names no systems.
+        if (!is_windows && !runs_on_linux_system(download, system))
             continue;
 
         auto name = download.get_string("name"sv);
@@ -332,11 +348,11 @@ static Optional<UpdatePackage> package_in_release(JsonObject const& release, Sys
         if (!name.has_value() || !url.has_value() || !size.has_value() || !sha256.has_value())
             continue;
         // NB: The feed is signed, and yet a package comes only from the repository's own releases, over HTTPS, under a
-        //     plain file name of its kind. During the move the releases lie on git.dumango.com and on Codeberg.
+        //     plain file name of its kind.
         auto name_view = name->bytes_as_string_view();
         auto expected_url = MUST(String::formatted(DUMANGO_REPOSITORY_URL "/releases/download/{}/{}", *version, *name));
-        auto legacy_url = MUST(String::formatted(DUMANGO_LEGACY_REPOSITORY_URL "/releases/download/{}/{}", *version, *name));
-        if (name_view.contains('/') || name_view.contains('\\') || name_view.starts_with('.') || !name_view.ends_with(is_deb ? ".deb"sv : ".rpm"sv) || (*url != expected_url && *url != legacy_url))
+        auto extension = is_windows ? ".exe"sv : is_deb ? ".deb"sv : ".rpm"sv;
+        if (name_view.contains('/') || name_view.contains('\\') || name_view.contains(':') || name_view.starts_with('.') || !name_view.ends_with(extension) || *url != expected_url)
             continue;
         if (*size == 0 || *size > maximum_package_size)
             continue;
@@ -388,6 +404,8 @@ static bool release_installs_on(JsonObject const& release, SystemDescription con
             return download.get_string("platform"sv) == "Linux"sv && download.get_string("architecture"sv) == *architecture
                 && name.has_value() && name->bytes_as_string_view().ends_with(".AppImage"sv);
         });
+    case InstallMethod::WindowsInstaller:
+        return package_in_release(release, system).has_value();
     case InstallMethod::Source:
         return has_download([](JsonObject const& download) { return download.get_string("platform"sv) == "source"sv; });
     }
@@ -881,7 +899,7 @@ void UpdateChecker::download_update(String const& version, Function<void(u64, u6
     Core::DirIterator iterator { directory, Core::DirIterator::SkipParentAndBaseDir };
     while (iterator.has_next()) {
         auto name = iterator.next_path();
-        if (name.ends_with(".rpm"sv) || name.ends_with(".deb"sv) || name.ends_with(".part"sv) || name.ends_with(".releases.json"sv) || name.ends_with(".releases.json.sig"sv))
+        if (name.ends_with(".rpm"sv) || name.ends_with(".deb"sv) || name.ends_with(".exe"sv) || name.ends_with(".part"sv) || name.ends_with(".releases.json"sv) || name.ends_with(".releases.json.sig"sv))
             (void)Core::System::unlink(LexicalPath::join(directory, name).string());
     }
 

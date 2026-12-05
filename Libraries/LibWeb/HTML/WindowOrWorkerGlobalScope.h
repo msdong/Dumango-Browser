@@ -128,7 +128,7 @@ public:
 
     static void set_experimental_interfaces_exposed(bool);
     // Service workers, which the user turns on in the settings, without the other experimental interfaces.
-    static WEB_API void set_service_workers_exposed(bool);
+    static void set_service_workers_exposed(bool);
     static bool expose_experimental_interfaces();
     static bool expose_experimental_interface(EnvironmentSettingsObject const&, StringView name);
 

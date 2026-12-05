@@ -40,7 +40,7 @@
 using Compositor::FontRasterizer;
 
 static FontRasterizer s_font_rasterizer { FontRasterizer::Platform };
-static bool s_use_test_font_rendering { false };
+[[maybe_unused]] static bool s_use_test_font_rendering { false };
 
 #if defined(USE_FONTCONFIG)
 static SkFontHinting to_skia_hinting(Gfx::FontHintingStyle style)

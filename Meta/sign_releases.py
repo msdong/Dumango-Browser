@@ -35,6 +35,20 @@ def package_download(path, version):
     #     distributions based on it or as new as it.
     deb = re.fullmatch(r"dumango-browser_(.+?)(?:-\d+(?:~[a-z0-9.]+)?)?_(amd64|arm64)\.deb", path.name)
     rpm = re.fullmatch(r"dumango-browser-(.+)-\d+\.fc(\d+)\.(x86_64|aarch64)\.rpm", path.name)
+    # NB: The Windows installer runs on every 64-bit Windows 10 and 11, so it names no systems. Only browsers from
+    #     2026.48.174 on know it, and they take a package only from git.dumango.com.
+    windows = re.fullmatch(r"dumango-browser-(.+)-win(64|-arm64)\.exe", path.name)
+    if windows and windows.group(1) == version:
+        data_size = len(data)
+        return [{
+            "platform": "Windows",
+            "format": "exe",
+            "architecture": "x86_64" if windows.group(2) == "64" else "arm64",
+            "name": path.name,
+            "url": f"{REPOSITORY_URL}/releases/download/{version}/{path.name}",
+            "size": data_size,
+            "sha256": hashlib.sha256(data).hexdigest(),
+        }]
     if deb and deb.group(1) == version:
         kind = {"format": "deb", "architecture": deb.group(2), "systems": [
             {"id": "ubuntu", "min_version_id": "26.04"},

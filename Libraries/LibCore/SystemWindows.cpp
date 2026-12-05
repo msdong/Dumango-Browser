@@ -15,6 +15,7 @@
 #include <AK/ByteBuffer.h>
 #include <AK/ByteString.h>
 #include <AK/Checked.h>
+#include <AK/NumericLimits.h>
 #include <AK/Random.h>
 #include <AK/ScopeGuard.h>
 #include <LibCore/MappedFile.h>
@@ -40,6 +41,188 @@ ErrorOr<void> close(int handle)
         if (!CloseHandle(to_handle(handle)))
             return Error::from_windows_error();
     }
+    return {};
+}
+
+// Windows takes paths as UTF-16; ours are UTF-8.
+static ErrorOr<Vector<wchar_t>> wide_path(StringView path)
+{
+    if (path.is_empty())
+        return Error::from_errno(ENOENT);
+    if (path.contains('\0'))
+        return Error::from_errno(EINVAL);
+    auto length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path.characters_without_null_termination(), static_cast<int>(path.length()), nullptr, 0);
+    if (length <= 0)
+        return Error::from_errno(EINVAL);
+    Vector<wchar_t> wide;
+    TRY(wide.try_resize(static_cast<size_t>(length) + 1));
+    MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path.characters_without_null_termination(), static_cast<int>(path.length()), wide.data(), length);
+    wide[static_cast<size_t>(length)] = L'\0';
+    return wide;
+}
+
+// The errno that POSIX code expects for the common Windows errors, so that checks for ENOENT or EEXIST work alike.
+static Error error_from_last_windows_error(StringView function)
+{
+    auto code = GetLastError();
+    switch (code) {
+    case ERROR_FILE_NOT_FOUND:
+    case ERROR_PATH_NOT_FOUND:
+    case ERROR_INVALID_NAME:
+        return Error::from_syscall(function, ENOENT);
+    case ERROR_ALREADY_EXISTS:
+    case ERROR_FILE_EXISTS:
+        return Error::from_syscall(function, EEXIST);
+    case ERROR_ACCESS_DENIED:
+    case ERROR_SHARING_VIOLATION:
+    case ERROR_LOCK_VIOLATION:
+        return Error::from_syscall(function, EACCES);
+    case ERROR_DIR_NOT_EMPTY:
+        return Error::from_syscall(function, ENOTEMPTY);
+    case ERROR_DISK_FULL:
+        return Error::from_syscall(function, ENOSPC);
+    default:
+        return Error::from_windows_error(code);
+    }
+}
+
+static time_t unix_time_from_file_time(FILETIME const& time)
+{
+    ULARGE_INTEGER value;
+    value.LowPart = time.dwLowDateTime;
+    value.HighPart = time.dwHighDateTime;
+    // FILETIME counts 100 ns since 1601-01-01.
+    static constexpr u64 seconds_from_1601_to_1970 = 11644473600ull;
+    auto seconds = value.QuadPart / 10'000'000ull;
+    return seconds < seconds_from_1601_to_1970 ? 0 : static_cast<time_t>(seconds - seconds_from_1601_to_1970);
+}
+
+static struct stat stat_from_attributes(DWORD attributes, u64 size, FILETIME const& accessed, FILETIME const& modified, FILETIME const& created, bool report_links)
+{
+    struct stat result {};
+    if (report_links && (attributes & FILE_ATTRIBUTE_REPARSE_POINT))
+        result.st_mode = S_IFLNK | 0777;
+    else if (attributes & FILE_ATTRIBUTE_DIRECTORY)
+        result.st_mode = S_IFDIR | 0700;
+    else
+        result.st_mode = S_IFREG | ((attributes & FILE_ATTRIBUTE_READONLY) ? 0400 : 0600);
+    result.st_nlink = 1;
+    // NB: Windows' struct stat has a size of 32 bits; a larger file says the largest size that fits.
+    result.st_size = static_cast<decltype(result.st_size)>(min<u64>(size, static_cast<u64>(NumericLimits<decltype(result.st_size)>::max())));
+    result.st_atime = unix_time_from_file_time(accessed);
+    result.st_mtime = unix_time_from_file_time(modified);
+    result.st_ctime = unix_time_from_file_time(created);
+    return result;
+}
+
+static ErrorOr<struct stat> stat_of_path(StringView path, bool follow_links, StringView function)
+{
+    auto wide = TRY(wide_path(path));
+    DWORD flags = FILE_FLAG_BACKUP_SEMANTICS;
+    if (!follow_links)
+        flags |= FILE_FLAG_OPEN_REPARSE_POINT;
+    auto handle = CreateFileW(wide.data(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, flags, nullptr);
+    if (handle == INVALID_HANDLE_VALUE)
+        return error_from_last_windows_error(function);
+    ScopeGuard close_handle = [&] { CloseHandle(handle); };
+    BY_HANDLE_FILE_INFORMATION info {};
+    if (!GetFileInformationByHandle(handle, &info))
+        return error_from_last_windows_error(function);
+    auto size = (static_cast<u64>(info.nFileSizeHigh) << 32) | info.nFileSizeLow;
+    return stat_from_attributes(info.dwFileAttributes, size, info.ftLastAccessTime, info.ftLastWriteTime, info.ftCreationTime, !follow_links);
+}
+
+ErrorOr<struct stat> stat(StringView path)
+{
+    return stat_of_path(path, true, "stat"sv);
+}
+
+ErrorOr<struct stat> lstat(StringView path)
+{
+    return stat_of_path(path, false, "lstat"sv);
+}
+
+ErrorOr<struct stat> fstat(int fd)
+{
+    BY_HANDLE_FILE_INFORMATION info {};
+    if (!GetFileInformationByHandle(to_handle(fd), &info))
+        return error_from_last_windows_error("fstat"sv);
+    auto size = (static_cast<u64>(info.nFileSizeHigh) << 32) | info.nFileSizeLow;
+    return stat_from_attributes(info.dwFileAttributes, size, info.ftLastAccessTime, info.ftLastWriteTime, info.ftCreationTime, false);
+}
+
+ErrorOr<size_t> read(int fd, Bytes buffer)
+{
+    if (is_socket(fd))
+        return recv(fd, buffer, 0);
+    DWORD bytes_read = 0;
+    auto size = static_cast<DWORD>(min<size_t>(buffer.size(), NumericLimits<DWORD>::max()));
+    if (!ReadFile(to_handle(fd), buffer.data(), size, &bytes_read, nullptr)) {
+        // The other end of a pipe that went away ends the input, as it does elsewhere.
+        if (GetLastError() == ERROR_BROKEN_PIPE || GetLastError() == ERROR_HANDLE_EOF)
+            return 0;
+        return error_from_last_windows_error("read"sv);
+    }
+    return bytes_read;
+}
+
+ErrorOr<size_t> write(int fd, ReadonlyBytes buffer)
+{
+    if (is_socket(fd))
+        return send(fd, buffer, 0);
+    DWORD written = 0;
+    auto size = static_cast<DWORD>(min<size_t>(buffer.size(), NumericLimits<DWORD>::max()));
+    if (!WriteFile(to_handle(fd), buffer.data(), size, &written, nullptr)) {
+        if (GetLastError() == ERROR_BROKEN_PIPE || GetLastError() == ERROR_NO_DATA)
+            return Error::from_syscall("write"sv, EPIPE);
+        return error_from_last_windows_error("write"sv);
+    }
+    return written;
+}
+
+ErrorOr<void> chmod(StringView pathname, mode_t)
+{
+    // NB: The file must exist, as it must for chmod() elsewhere.
+    (void)TRY(stat(pathname));
+    return {};
+}
+
+ErrorOr<void> fchmod(int, mode_t)
+{
+    return {};
+}
+
+ErrorOr<void> mkdir(StringView path, mode_t)
+{
+    auto wide = TRY(wide_path(path));
+    if (!CreateDirectoryW(wide.data(), nullptr))
+        return error_from_last_windows_error("mkdir"sv);
+    return {};
+}
+
+ErrorOr<void> rmdir(StringView path)
+{
+    auto wide = TRY(wide_path(path));
+    if (!RemoveDirectoryW(wide.data()))
+        return error_from_last_windows_error("rmdir"sv);
+    return {};
+}
+
+// Replaces the file at the new path, if there is one, as rename() does elsewhere.
+ErrorOr<void> rename(StringView old_path, StringView new_path)
+{
+    auto old_wide = TRY(wide_path(old_path));
+    auto new_wide = TRY(wide_path(new_path));
+    if (!MoveFileExW(old_wide.data(), new_wide.data(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+        return error_from_last_windows_error("rename"sv);
+    return {};
+}
+
+ErrorOr<void> unlink(StringView path)
+{
+    auto wide = TRY(wide_path(path));
+    if (!DeleteFileW(wide.data()))
+        return error_from_last_windows_error("unlink"sv);
     return {};
 }
 

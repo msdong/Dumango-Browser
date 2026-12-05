@@ -346,3 +346,47 @@ TEST_CASE(os_release_names_the_distributions_it_is_like)
     EXPECT_EQ(release.id_like.size(), 2u);
     EXPECT_EQ(release.id_like[1], "debian"sv);
 }
+
+TEST_CASE(windows_takes_the_installer_and_linux_its_own_package)
+{
+    static constexpr auto feed = R"~~~({
+  "releases": [
+    {
+      "version": "2026.48.174",
+      "published": "2026-12-05T12:00:00Z",
+      "downloads": [
+        { "platform": "Linux", "format": "rpm", "architecture": "x86_64", "systems": [{ "id": "fedora", "version_id": "45" }],
+          "name": "dumango-browser-2026.48.174-1.fc45.x86_64.rpm",
+          "url": "https://git.dumango.com/msdong/Dumango_Browser/releases/download/2026.48.174/dumango-browser-2026.48.174-1.fc45.x86_64.rpm",
+          "size": 1234, "sha256": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f" },
+        { "platform": "Windows", "format": "exe", "architecture": "x86_64",
+          "name": "dumango-browser-2026.48.174-win64.exe",
+          "url": "https://git.dumango.com/msdong/Dumango_Browser/releases/download/2026.48.174/dumango-browser-2026.48.174-win64.exe",
+          "size": 5678, "sha256": "1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a09080706050403020100" },
+        { "platform": "Windows", "format": "exe", "architecture": "x86_64",
+          "name": "dumango-browser-2026.48.174-win64.exe",
+          "url": "https://example.com/dumango-browser-2026.48.174-win64.exe",
+          "size": 5678, "sha256": "1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a09080706050403020100" }
+      ],
+      "repositories": {}
+    }
+  ]
+})~~~"sv;
+    SystemDescription windows { .install_method = InstallMethod::WindowsInstaller, .architecture = Architecture::X86_64, .os_release = {}, .macos_version = {} };
+    EXPECT_EQ(MUST(WebView::newest_release_for_system(feed, windows)), "2026.48.174"sv);
+    auto installer = MUST(WebView::update_package_for_system(feed, "2026.48.174"sv, windows));
+    EXPECT(installer.has_value());
+    EXPECT_EQ(installer->file_name, "dumango-browser-2026.48.174-win64.exe"sv);
+    EXPECT_EQ(installer->size, 5678u);
+
+    auto fedora_45 = linux_system(InstallMethod::RPM, Architecture::X86_64, "fedora"sv, "45"sv);
+    auto rpm = MUST(WebView::update_package_for_system(feed, "2026.48.174"sv, fedora_45));
+    EXPECT(rpm.has_value());
+    EXPECT_EQ(rpm->file_name, "dumango-browser-2026.48.174-1.fc45.x86_64.rpm"sv);
+
+    // An installer for another architecture, and a Linux system without packages of its own, get nothing.
+    windows.architecture = Architecture::AArch64;
+    EXPECT(!MUST(WebView::newest_release_for_system(feed, windows)).has_value());
+    EXPECT(!MUST(WebView::newest_release_for_system(feed, linux_system(InstallMethod::DEB, Architecture::X86_64, "ubuntu"sv, "26.04"sv))).has_value());
+    EXPECT(WebView::parse_package_format("NSIS\n"sv) == InstallMethod::WindowsInstaller);
+}

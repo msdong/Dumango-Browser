@@ -109,6 +109,10 @@
 #    include <UI/Qt/X11Window.h>
 #endif
 
+#if defined(AK_OS_WINDOWS)
+#    include <UI/Qt/DefaultBrowserWindows.h>
+#endif
+
 #if !defined(AK_OS_WINDOWS)
 #    include <sys/wait.h>
 #    include <unistd.h>
@@ -164,6 +168,7 @@
 #if defined(AK_OS_WINDOWS)
 #    include <AK/Windows.h>
 #    include <QAbstractNativeEventFilter>
+#    include <shellapi.h>
 #endif
 
 template<>
@@ -1541,6 +1546,23 @@ Optional<Gfx::GpuDeviceIdentity> Application::platform_presentation_gpu_device()
 #endif
 }
 
+OwnPtr<WebView::DefaultBrowser> Application::create_platform_default_browser()
+{
+#if defined(AK_OS_WINDOWS)
+    auto default_browser = make<DefaultBrowserWindows>();
+    default_browser->refresh();
+    // The user can choose another default browser in the system settings at any time, and comes back to the browser
+    // after doing it.
+    QObject::connect(qGuiApp, &QGuiApplication::applicationStateChanged, [](Qt::ApplicationState state) {
+        if (state == Qt::ApplicationActive && WebView::Application::is_initialized())
+            WebView::Application::the().default_browser().refresh();
+    });
+    return default_browser;
+#else
+    return {};
+#endif
+}
+
 Vector<u64> Application::platform_presentation_drm_format_modifiers() const
 {
 #ifdef LADYBIRD_QT_USE_VULKAN_WINDOW
@@ -2790,6 +2812,15 @@ void Application::display_update_check_result(WebView::UpdateCheckResult::Kind k
                         } });
     } else
 #    endif
+#    if defined(AK_OS_WINDOWS)
+        if (install_method == WebView::InstallMethod::WindowsInstaller && can_install) {
+        text = QStringLiteral("Eine neue Version steht bereit. Dumango Browser lädt sie, prüft sie mit der signierten Versionsliste und installiert sie, sobald du in der Windows-Abfrage zustimmst. Danach startet der Browser neu, deine Fenster und Tabs bleiben erhalten.");
+        choices.append({ QStringLiteral("Später erinnern"), false, {} });
+        choices.append({ QStringLiteral("Jetzt installieren"), true, [version = *version] {
+                            Application::the().install_update(version);
+                        } });
+    } else
+#    endif
     if (first_is_one_of(install_method, WebView::InstallMethod::DEB, WebView::InstallMethod::RPM, WebView::InstallMethod::Flatpak)) {
         text = QStringLiteral("Eine neue Version steht bereit. Aktualisiere Dumango Browser mit der Softwareverwaltung deines Systems.");
         choices.append({ QStringLiteral("Später erinnern"), true, {} });
@@ -2869,7 +2900,7 @@ void Application::watch_for_replaced_installation()
 
 #endif
 
-#if defined(AK_OS_LINUX)
+#if defined(AK_OS_LINUX) || defined(AK_OS_WINDOWS)
 static QByteArray sha256_of_file(QString const& path)
 {
     QFile file(path);
@@ -2888,6 +2919,9 @@ static void remove_update_package(QString const& path)
     QFile::remove(path + QStringLiteral(".releases.json"));
     QFile::remove(path + QStringLiteral(".releases.json.sig"));
 }
+#endif
+
+#if defined(AK_OS_LINUX)
 
 // The helper of the installed package that installs an update as root, if only root can change it: the helper itself
 // and every directory above it. pkexec runs it with root's rights, so one that the user could change would be a way to
@@ -2919,6 +2953,8 @@ void Application::install_update(String const& version)
     auto versions = QStringLiteral("%1  →  %2").arg(QStringLiteral(BROWSER_VERSION), qstring_from_ak_string(version));
 #if defined(AK_OS_LINUX)
     discard_pending_update_package();
+    m_update_versions = versions;
+#elif defined(AK_OS_WINDOWS)
     m_update_versions = versions;
 #endif
     UpdateDialog::show_installing(active_window_if_any(), versions, [] {
@@ -2952,12 +2988,82 @@ void Application::update_download_finished(Optional<ByteString> const& path, Opt
     auto package = qstring_from_ak_string(MUST(String::from_byte_string(*path)));
     auto expected_sha256 = sha256.has_value() ? QByteArray::fromHex(QByteArray(sha256->characters(), static_cast<qsizetype>(sha256->length()))) : QByteArray {};
     install_update_package({ package, m_update_versions, expected_sha256.size() == 32 ? expected_sha256 : QByteArray {} });
+#elif defined(AK_OS_WINDOWS)
+    // NB: The SHA-256 is the one from the signed release list, not one of the file that lies in the user's directory now.
+    auto package = qstring_from_ak_string(MUST(String::from_byte_string(*path)));
+    auto expected_sha256 = sha256.has_value() ? QByteArray::fromHex(QByteArray(sha256->characters(), static_cast<qsizetype>(sha256->length()))) : QByteArray {};
+    install_update_package_on_windows(package, expected_sha256.size() == 32 ? expected_sha256 : QByteArray {});
 #else
     (void)path;
     (void)sha256;
     failed(QStringLiteral("Auf diesem System installiert Dumango Browser Updates noch nicht selbst."));
 #endif
 }
+
+#if defined(AK_OS_WINDOWS)
+// Hands a package that the Hub checked against the signed release list to the helper of the installation, which Windows
+// starts with administrator rights once the user agrees. The helper checks the package once more, waits until the
+// browser has ended, installs it and starts the browser again.
+void Application::install_update_package_on_windows(QString path, QByteArray sha256)
+{
+    auto failed = [this](QString title, QString text) {
+        Vector<UpdateDialog::Button> buttons;
+        buttons.append({ QStringLiteral("Schließen"), true, {} });
+        UpdateDialog::show(active_window_if_any(), UpdateDialog::Kind::Failed, move(title), move(text), {}, move(buttons));
+    };
+
+    // NB: The package lies in the Hub's private directory of this user; it must still be the checked one.
+    if (sha256.isEmpty() || sha256_of_file(path) != sha256) {
+        remove_update_package(path);
+        failed(QStringLiteral("Update fehlgeschlagen"), QStringLiteral("Das geladene Paket hat sich verändert und wird nicht installiert. Es wurde nichts installiert. Suche erneut nach Updates, um es neu zu laden."));
+        return;
+    }
+
+    auto helper = QDir::toNativeSeparators(QCoreApplication::applicationDirPath() + QStringLiteral("/dumango-install-update.exe"));
+    if (!QFile::exists(helper)) {
+        remove_update_package(path);
+        failed(QStringLiteral("Update nicht möglich"), QStringLiteral("Dieser Dumango Browser wurde nicht mit dem Windows-Installationsprogramm installiert, daher kann er sich nicht selbst aktualisieren. Es wurde nichts installiert. Lade das Installationsprogramm von git.dumango.com."));
+        return;
+    }
+
+    auto parameters = QStringLiteral("%1 \"%2\" %3").arg(QString::fromLatin1(sha256.toHex()), QDir::toNativeSeparators(path), QString::number(GetCurrentProcessId()));
+    auto helper_wide = helper.toStdWString();
+    auto parameters_wide = parameters.toStdWString();
+    SHELLEXECUTEINFOW info {};
+    info.cbSize = sizeof(info);
+    info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
+    info.lpVerb = L"runas";
+    info.lpFile = helper_wide.c_str();
+    info.lpParameters = parameters_wide.c_str();
+    info.nShow = SW_SHOWNORMAL;
+    if (auto* window = active_window_if_any())
+        info.hwnd = reinterpret_cast<HWND>(window->winId());
+    if (!ShellExecuteExW(&info)) {
+        if (GetLastError() == ERROR_CANCELLED) {
+            // A cancelled prompt keeps the package, so that another try needs no new download; it is checked again then.
+            Vector<UpdateDialog::Button> buttons;
+            buttons.append({ QStringLiteral("Später"), false, [path] { remove_update_package(path); } });
+            buttons.append({ QStringLiteral("Erneut versuchen"), true, [path, sha256] { Application::the().install_update_package_on_windows(path, sha256); } });
+            UpdateDialog::show(active_window_if_any(), UpdateDialog::Kind::Information, QStringLiteral("Update abgebrochen"),
+                QStringLiteral("Die Windows-Abfrage wurde abgebrochen, daher wurde nichts installiert. Die bisherige Version bleibt unverändert. Du kannst es jederzeit erneut versuchen, ohne das Update neu zu laden."), {}, move(buttons));
+            return;
+        }
+        remove_update_package(path);
+        failed(QStringLiteral("Update nicht möglich"), QStringLiteral("Das Update-Programm ließ sich nicht starten. Es wurde nichts installiert; die bisherige Version bleibt erhalten."));
+        return;
+    }
+    if (info.hProcess)
+        CloseHandle(info.hProcess);
+
+    // The installer replaces files that this browser and its helpers keep open, so the browser ends now. The helper
+    // starts it again once the update is installed, and the session brings back the windows and tabs.
+    m_installing_update = true;
+    UpdateDialog::show_installing(active_window_if_any(), m_update_versions, {});
+    UpdateDialog::set_install_step(QStringLiteral("Dumango Browser wird beendet, aktualisiert und gleich wieder gestartet…"));
+    m_restart = Restart::ByUpdater;
+    QTimer::singleShot(800, m_application.ptr(), [this] { quit(); });
+}
+#endif
 
 #if defined(AK_OS_LINUX)
 // Installs a package that the Hub checked against the signed release list, behind one password prompt. A cancelled

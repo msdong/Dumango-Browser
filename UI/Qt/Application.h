@@ -331,6 +331,7 @@ private:
     virtual Vector<String> platform_preferred_languages() const override;
     virtual Optional<Gfx::GpuDeviceIdentity> platform_presentation_gpu_device() const override;
     virtual Vector<u64> platform_presentation_drm_format_modifiers() const override;
+    virtual OwnPtr<WebView::DefaultBrowser> create_platform_default_browser() override;
 
     void update_tabs_display() const;
 
@@ -463,6 +464,10 @@ public:
     void finish_update_installation(PendingUpdatePackage, UpdateInstallOutcome);
 
 private:
+#endif
+#if defined(AK_OS_WINDOWS)
+    QString m_update_versions;
+    void install_update_package_on_windows(QString path, QByteArray sha256);
 #endif
     bool m_profile_is_temporary { false };
     RestartCommand m_restart_command;

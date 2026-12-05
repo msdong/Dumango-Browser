@@ -814,7 +814,9 @@ ErrorOr<ImportedLogins> read_imported_logins(ImportSource const& source)
 #endif
     // NB: The keyring is asked only once a password needs its secret. Each browser keeps the secret under its own name;
     //     Chromium's own builds and Opera use "chromium".
+#if !defined(AK_OS_WINDOWS) && !defined(AK_OS_MACOS)
     bool asked_keyring = false;
+#endif
     auto ensure_keyring_key = [&] {
 #if !defined(AK_OS_WINDOWS) && !defined(AK_OS_MACOS)
         if (asked_keyring)

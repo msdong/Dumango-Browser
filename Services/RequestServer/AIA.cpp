@@ -301,7 +301,11 @@ static i64 unix_time(ASN1_TIME const* time)
     struct tm parts {};
     if (!time || ASN1_TIME_to_tm(time, &parts) != 1)
         return 0;
+#if defined(AK_OS_WINDOWS)
+    return static_cast<i64>(_mkgmtime(&parts));
+#else
     return static_cast<i64>(timegm(&parts));
+#endif
 }
 
 static Vector<ByteString> subject_alternative_names(X509* certificate)

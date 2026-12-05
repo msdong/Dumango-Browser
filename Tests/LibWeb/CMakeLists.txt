@@ -70,6 +70,10 @@ target_sources(TestLibWeb PRIVATE
     ${LADYBIRD_SOURCE_DIR}/Libraries/LibWeb/WebIDL/CallbackType.cpp
 )
 target_link_libraries(TestLibWeb PRIVATE LibCompositing LibCrypto LibFileSystem LibGC LibGfx LibHTTP LibIPC LibJS LibRequests LibThreading LibURL LibWeb LibWebCommon LibWebView)
+if (WIN32)
+    # The content blocker test builds an index as the Hub does, through the Rust library that LibWeb's DLL keeps to itself.
+    target_link_libraries(TestLibWeb PRIVATE libweb_content_blocker_rust)
+endif()
 
 # NB: This one needs a process of its own: its agents must not share one with the persistent main-thread VM of the suite.
 ladybird_test(TestAgentThreads.cpp LibWeb LIBS LibCore LibGC LibGfx LibIPC LibJS LibThreading LibURL LibWeb LibWebCommon)

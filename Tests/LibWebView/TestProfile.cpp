@@ -346,9 +346,12 @@ TEST_CASE(profiles_are_created_renamed_and_only_deletable_when_safe)
     EXPECT(manager.folders_to_delete(WebView::DEFAULT_PROFILE_NAME).is_error());
     EXPECT(manager.folders_to_delete(WebView::BANKING_PROFILE_NAME).is_error());
     MUST(Core::Directory::create(LexicalPath::join(roots.config, "Ladybird"sv, "Profiles"sv, id), Core::Directory::CreateDirectories::Yes));
+#if !defined(AK_OS_WINDOWS)
+    // NB: Windows lets only administrators make links by default.
     MUST(Core::System::symlink(roots.data, LexicalPath::join(roots.data, "Ladybird"sv, "Profiles"sv, id).string()));
     EXPECT(manager.folders_to_delete(id).is_error());
     MUST(Core::System::unlink(LexicalPath::join(roots.data, "Ladybird"sv, "Profiles"sv, id).string()));
+#endif
     EXPECT_EQ(MUST(manager.folders_to_delete(id)).size(), 1u);
 
     manager.forget(id);

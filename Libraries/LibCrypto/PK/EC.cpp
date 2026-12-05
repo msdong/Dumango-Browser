@@ -95,7 +95,7 @@ ErrorOr<bool> ecdsa_verify(ReadonlyBytes x, ReadonlyBytes y, ReadonlyBytes diges
 
 ErrorOr<ECKeyPair> ecdsa_p256_generate_key_pair()
 {
-    auto key = TRY(OpenSSL_PKEY::wrap(EVP_EC_gen("P-256")));
+    auto key = TRY(OpenSSL_PKEY::wrap(EVP_PKEY_Q_keygen(nullptr, nullptr, "EC", "P-256")));
 
     BIGNUM* x_value = nullptr;
     BIGNUM* y_value = nullptr;

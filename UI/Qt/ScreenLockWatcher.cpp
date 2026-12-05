@@ -19,7 +19,10 @@
 #    pragma pop_macro("signals")
 #elif defined(AK_OS_WINDOWS)
 #    include <AK/Windows.h>
+// NB: AK/Windows.h leaves out the parameter annotations that wtsapi32.h uses.
+#    define IN
 #    include <wtsapi32.h>
+#    undef IN
 #endif
 
 namespace Ladybird {

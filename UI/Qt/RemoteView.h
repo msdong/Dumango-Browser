@@ -207,10 +207,10 @@ public:
     InputMethodState const& input_method_state() const { return m_state.input_method_state; }
     Web::HTML::MuteState page_mute_state() const { return m_state.page_mute_state; }
     void toggle_page_mute_state() { HubConnection::the().async_view_toggle_page_mute_state(view_id()); }
-    Vector<HTTP::Cookie::Cookie> cookies_of_page() const { return HubConnection::the().view_cookies_of_page(view_id()); }
+    Vector<HTTP::Cookie::Cookie> cookies_of_page() const;
     void delete_cookies(Vector<HTTP::Cookie::Cookie> cookies) { HubConnection::the().async_view_delete_cookies(view_id(), move(cookies)); }
-    Messages::HubServer::ViewDeleteSiteDataResponse delete_site_data() { return HubConnection::the().view_delete_site_data(view_id()); }
-    Optional<String> report_phishing() { return HubConnection::the().view_report_phishing(view_id()); }
+    Messages::HubServer::ViewDeleteSiteDataResponse delete_site_data();
+    Optional<String> report_phishing();
     bool tab_indicator_visible(WebView::TabIndicator indicator) const
     {
         switch (indicator) {
