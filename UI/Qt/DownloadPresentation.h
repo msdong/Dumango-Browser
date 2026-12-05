@@ -22,11 +22,21 @@ struct DownloadsButtonState {
     size_t completed_download_count { 0 };
     size_t failed_download_count { 0 };
     Optional<double> active_download_progress;
+    Optional<u64> active_bytes_per_second;
+    Optional<AK::Duration> active_time_remaining;
     String tooltip;
 };
 
-String download_status_text(WebView::FileDownloader::Download const&);
+enum class TimeRemainingStyle {
+    Full,
+    Short,
+};
+
+String download_status_text(WebView::FileDownloader::Download const&, TimeRemainingStyle = TimeRemainingStyle::Full);
+String download_percent_text(double progress);
+String download_speed_text(u64 bytes_per_second);
 String download_time_remaining_text(AK::Duration time_remaining);
+String download_short_time_remaining_text(AK::Duration time_remaining);
 Vector<WebView::FileDownloader::Download const*> recent_downloads_for_popover(ReadonlySpan<WebView::FileDownloader::Download>);
 DownloadsButtonState downloads_button_state(ReadonlySpan<WebView::FileDownloader::Download>);
 

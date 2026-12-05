@@ -1437,7 +1437,14 @@ QLabel#LadybirdDownloadFileName {{
     color: {0};
 }}
 
+QLabel#LadybirdDownloadPercent {{
+    color: {7};
+    font-size: 12px;
+    font-weight: 600;
+}}
+
 QLabel#LadybirdDownloadStatus,
+QLabel#LadybirdDownloadSpeed,
 QLabel#LadybirdDownloadsEmpty {{
     color: {3};
     font-size: 13px;

@@ -502,9 +502,15 @@
                 return download.status === "in-progress" || download.status === "paused";
             }
 
+            // Rounded down, so that a download only reads 100 % once all of it is there.
+            function percentLabel(download) {
+                const fraction = Math.min(Math.max(download.downloadedSize / download.totalSize, 0), 1);
+                return `${Math.floor(fraction * 100)} %`;
+            }
+
             function sizeDetail(download) {
                 if (isActive(download) && download.totalSize > 0)
-                    return `${sizeLabel(download.downloadedSize)} von ${sizeLabel(download.totalSize)}`;
+                    return `${sizeLabel(download.downloadedSize)} von ${sizeLabel(download.totalSize)} · ${percentLabel(download)}`;
                 return sizeLabel(download.downloadedSize);
             }
 
@@ -609,7 +615,7 @@
                             createElement("span", { className: "download-source" }),
                             createElement("span", { className: "download-time" }),
                         ]),
-                        createElement("div", { className: "download-progress" }, [createElement("div")]),
+                        createElement("div", { className: "download-progress", role: "progressbar" }, [createElement("div")]),
                         createElement("div", { className: "download-segments" }),
                         createElement("div", { className: "download-detail" }),
                     ]),
@@ -681,6 +687,17 @@
                 const knowsSize = download.totalSize > 0;
                 progress.classList.toggle("indeterminate", download.status === "in-progress" && !knowsSize);
                 progress.firstChild.style.width = knowsSize ? `${Math.min(100, (download.downloadedSize / download.totalSize) * 100)}%` : "";
+                progress.setAttribute("role", "progressbar");
+                progress.setAttribute("aria-label", `Fortschritt von ${download.fileName}`);
+                progress.setAttribute("aria-valuemin", "0");
+                progress.setAttribute("aria-valuemax", "100");
+                if (knowsSize) {
+                    progress.setAttribute("aria-valuenow", `${Math.floor(Math.min(1, download.downloadedSize / download.totalSize) * 100)}`);
+                    progress.setAttribute("aria-valuetext", percentLabel(download));
+                } else {
+                    progress.removeAttribute("aria-valuenow");
+                    progress.setAttribute("aria-valuetext", sizeLabel(download.downloadedSize));
+                }
 
                 updateSegments(card.querySelector(".download-segments"), download);
 
@@ -776,17 +793,40 @@
                 downloadsStatus.hidden = downloadsStatus.textContent === "";
             }
 
+            // Progress arrives about ten times a second. The page shows it at most four times a second, while a
+            // download that starts, finishes, pauses or fails shows so at once.
+            const RENDER_INTERVAL_MS = 250;
+            let renderTimer = null;
+
+            function renderNow() {
+                if (renderTimer !== null) {
+                    clearTimeout(renderTimer);
+                    renderTimer = null;
+                }
+                render();
+            }
+
+            function scheduleRender() {
+                if (renderTimer !== null) return;
+                renderTimer = setTimeout(() => {
+                    renderTimer = null;
+                    render();
+                }, RENDER_INTERVAL_MS);
+            }
+
             function updateDownload(download) {
                 const index = downloads.findIndex(candidate => candidate.id === download.id);
+                const previous = index === -1 ? null : downloads[index];
                 if (index === -1) downloads.push(download);
                 else downloads[index] = download;
-                render();
+                if (previous && previous.status === download.status && download.status === "in-progress") scheduleRender();
+                else renderNow();
             }
 
             function removeDownload(downloadId) {
                 downloads = downloads.filter(download => download.id !== downloadId);
                 downloadCards.delete(downloadId);
-                render();
+                renderNow();
             }
 
             downloadsSearch.addEventListener("input", render);
@@ -807,7 +847,7 @@
                 const { name, data } = event.detail;
                 if (name === "loadDownloads") {
                     downloads = data;
-                    render();
+                    renderNow();
                 } else if (name === "downloadAdded" || name === "downloadUpdated") {
                     updateDownload(data);
                 } else if (name === "downloadRemoved") {

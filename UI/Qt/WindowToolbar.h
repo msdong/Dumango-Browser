@@ -16,6 +16,7 @@
 
 #include <QPointer>
 #include <QRect>
+#include <QTimer>
 #include <QWidget>
 
 class QAction;
@@ -194,6 +195,7 @@ private:
     ExtensionButtons* m_extension_buttons { nullptr };
     QPointer<DownloadsPopover> m_downloads_popover;
     size_t m_completed_download_count { 0 };
+    QTimer* m_downloads_refresh_timer { nullptr };
 
     FeedbackButton* m_feedback_button { nullptr };
     QPointer<FeedbackPopover> m_feedback_popover;

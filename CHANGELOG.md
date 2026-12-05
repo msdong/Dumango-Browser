@@ -5,6 +5,20 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Downloads: percent, speed and time left at a glance, smoother and lighter
+- The list of downloads under the toolbar button now shows, for each running download, how far along it is in
+  percent next to the file name, the speed at the end of the status line, and how much has arrived and how long it
+  still takes, such as "13,2 von 60 MB · noch 31 Sek." and "1,5 MB/s". The tooltip of the line spells out all of it.
+  The bar glides to each new amount instead of jumping.
+- The tooltip of the downloads button tells percent, speed and time left of all running downloads together, such as
+  "Wird heruntergeladen · 64 % · 2,1 MB/s · noch 8 Sekunden". The ring around the button fills as before.
+- about:downloads shows the percentage next to the size, and its bars tell screen readers their name and how far
+  along they are (role progressbar with value). Sizes and speeds are written the German way, with a decimal comma
+  ("12,4 MB", "512 Bytes" instead of "12.4 MB", "512 bytes").
+- Lighter: progress arrives about ten times a second, but the button, the list and about:downloads redraw at most
+  four times a second; a download that starts, finishes, pauses or fails shows so at once. With "reduced motion" set
+  in the system the bar and the ring jump instead of gliding. Same on Linux and Windows.
+
 ## 2026.48.174 – 2026-12-05
 
 ### Windows: an installer of its own, with updates and the renderer sandbox

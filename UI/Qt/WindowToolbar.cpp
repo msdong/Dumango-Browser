@@ -843,6 +843,7 @@ static constexpr int toolbar_right_margin(bool has_custom_window_controls)
     return has_custom_window_controls ? 0 : TOOLBAR_HORIZONTAL_MARGIN - TOOLBAR_LOCATION_FOCUS_RING_ROOM;
 }
 static constexpr int DOWNLOADS_POPOVER_WIDTH = 380;
+static constexpr int DOWNLOADS_REFRESH_INTERVAL_MS = 250;
 static constexpr int DOWNLOADS_POPOVER_MAX_HEIGHT = 360;
 
 // A small page with the file's extension on it.
@@ -905,19 +906,46 @@ public:
         details_layout->setContentsMargins(0, 0, 0, 0);
         details_layout->setSpacing(5);
 
+        // The name of the file, with how far along it is at the end of the line while it downloads.
+        auto* name_layout = new QHBoxLayout;
+        name_layout->setContentsMargins(0, 0, 0, 0);
+        name_layout->setSpacing(8);
         m_file_name_label = new ElidedLabel({}, Qt::ElideMiddle, this);
         m_file_name_label->setObjectName("LadybirdDownloadFileName");
-        details_layout->addWidget(m_file_name_label);
+        name_layout->addWidget(m_file_name_label, 1);
+        m_percent_label = new QLabel(this);
+        m_percent_label->setObjectName("LadybirdDownloadPercent");
+        m_percent_label->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        m_percent_label->hide();
+        name_layout->addWidget(m_percent_label);
+        details_layout->addLayout(name_layout);
 
         m_progress_bar = new QProgressBar(this);
         m_progress_bar->setObjectName("LadybirdDownloadProgress");
         m_progress_bar->setRange(0, 1000);
         m_progress_bar->setTextVisible(false);
+        m_progress_bar->setAccessibleName("Fortschritt");
         details_layout->addWidget(m_progress_bar);
 
+        // The bar glides to each new amount, so that it fills evenly rather than in steps.
+        m_progress_animation.setDuration(PROGRESS_GLIDE_DURATION_MS);
+        QObject::connect(&m_progress_animation, &QVariantAnimation::valueChanged, this, [this](QVariant const& value) {
+            m_progress_bar->setValue(value.toInt());
+        });
+
+        // How much has arrived and how long it still takes, with the speed at the end of the line.
+        auto* status_layout = new QHBoxLayout;
+        status_layout->setContentsMargins(0, 0, 0, 0);
+        status_layout->setSpacing(8);
         m_status_label = new ElidedLabel({}, Qt::ElideRight, this);
         m_status_label->setObjectName("LadybirdDownloadStatus");
-        details_layout->addWidget(m_status_label);
+        status_layout->addWidget(m_status_label, 1);
+        m_speed_label = new QLabel(this);
+        m_speed_label->setObjectName("LadybirdDownloadSpeed");
+        m_speed_label->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        m_speed_label->hide();
+        status_layout->addWidget(m_speed_label);
+        details_layout->addLayout(status_layout);
 
         row_layout->addLayout(details_layout, 1);
 
@@ -978,9 +1006,21 @@ public:
         m_file_name_label->setToolTip(qstring_from_ak_string(download.destination.string()));
         m_file_icon->set_extension(qstring_from_ak_string(download.destination.extension()));
 
-        auto status_text = qstring_from_ak_string(download_status_text(download));
-        m_status_label->setText(status_text);
-        m_status_label->setToolTip(status_text);
+        auto status_text = qstring_from_ak_string(download_status_text(download, TimeRemainingStyle::Short));
+        if (m_status_label->text() != status_text)
+            m_status_label->setText(status_text);
+        // NB: The tooltip spells out everything the row shortens.
+        auto full_status_text = qstring_from_ak_string(download_status_text(download));
+        auto is_downloading = download.status == WebView::FileDownloader::DownloadStatus::InProgress && !download.is_waiting_to_retry;
+        auto progress_for_text = download.progress();
+        if (is_downloading && progress_for_text.has_value())
+            full_status_text = QString("%1 · %2").arg(qstring_from_ak_string(download_percent_text(*progress_for_text)), full_status_text);
+        if (is_downloading && download.bytes_per_second.has_value() && *download.bytes_per_second > 0)
+            full_status_text += QString(" · %1").arg(qstring_from_ak_string(download_speed_text(*download.bytes_per_second)));
+        if (m_status_label->toolTip() != full_status_text) {
+            m_status_label->setToolTip(full_status_text);
+            m_progress_bar->setAccessibleDescription(full_status_text);
+        }
         auto failed = download.status == WebView::FileDownloader::DownloadStatus::Failed;
         if (m_status_label->property("failed").toBool() != failed) {
             m_status_label->setProperty("failed", failed);
@@ -998,9 +1038,34 @@ public:
 
         auto is_active = WebView::FileDownloader::status_is_active(download.status);
         auto progress = download.progress();
+        auto bar_was_hidden = m_progress_bar->isHidden();
         set_visible(*m_progress_bar, is_active && progress.has_value());
-        if (progress.has_value())
-            m_progress_bar->setValue(static_cast<int>(*progress * 1000.0));
+        if (progress.has_value()) {
+            auto value = static_cast<int>(*progress * 1000.0);
+            if (value != m_progress_target) {
+                m_progress_target = value;
+                m_progress_animation.stop();
+                if (bar_was_hidden || !isVisible() || value < m_progress_bar->value() || SystemAppearance::prefers_reduced_motion()) {
+                    m_progress_bar->setValue(value);
+                } else {
+                    m_progress_animation.setStartValue(m_progress_bar->value());
+                    m_progress_animation.setEndValue(value);
+                    m_progress_animation.start();
+                }
+            }
+        }
+
+        auto percent_text = is_active && progress.has_value() ? qstring_from_ak_string(download_percent_text(*progress)) : QString {};
+        if (m_percent_label->text() != percent_text)
+            m_percent_label->setText(percent_text);
+        set_visible(*m_percent_label, !percent_text.isEmpty());
+
+        auto speed_text = is_downloading && download.bytes_per_second.has_value() && *download.bytes_per_second > 0
+            ? qstring_from_ak_string(download_speed_text(*download.bytes_per_second))
+            : QString {};
+        if (m_speed_label->text() != speed_text)
+            m_speed_label->setText(speed_text);
+        set_visible(*m_speed_label, !speed_text.isEmpty());
 
         m_is_paused = download.status == WebView::FileDownloader::DownloadStatus::Paused;
         m_pause_button->setIcon(create_chrome_icon(m_is_paused ? ChromeIcon::Download : ChromeIcon::Pause, Theme::chrome_palette(*this)));
@@ -1026,7 +1091,12 @@ private:
     DownloadFileIcon* m_file_icon { nullptr };
     ElidedLabel* m_file_name_label { nullptr };
     ElidedLabel* m_status_label { nullptr };
+    QLabel* m_percent_label { nullptr };
+    QLabel* m_speed_label { nullptr };
     QProgressBar* m_progress_bar { nullptr };
+    QVariantAnimation m_progress_animation;
+    int m_progress_target { -1 };
+    static constexpr int PROGRESS_GLIDE_DURATION_MS = 250;
     QToolButton* m_pause_button { nullptr };
     QToolButton* m_cancel_button { nullptr };
     QToolButton* m_retry_button { nullptr };
@@ -1267,6 +1337,16 @@ WindowToolbar::WindowToolbar(WebView::IsPrivate is_private, QWidget* parent)
         if (auto* hub = HubConnection::the_if_connected())
             hub->async_lock_secrets();
     });
+    // Progress of a running download arrives about ten times a second. The button and the list show it at most four
+    // times a second, which reads as smooth while leaving the window at rest in between.
+    m_downloads_refresh_timer = new QTimer(this);
+    m_downloads_refresh_timer->setSingleShot(true);
+    m_downloads_refresh_timer->setInterval(DOWNLOADS_REFRESH_INTERVAL_MS);
+    QObject::connect(m_downloads_refresh_timer, &QTimer::timeout, this, [this] {
+        update_downloads_button();
+        update_downloads_popover();
+    });
+
     // NB: The minutes left in the tooltip count down while the button shows.
     auto* secrets_lock_refresh = new QTimer(this);
     secrets_lock_refresh->setInterval(30'000);
@@ -2321,8 +2401,15 @@ void WindowToolbar::download_updated(WebView::FileDownloader::Download const& do
 {
     if (download.is_private != m_is_private)
         return;
-    update_downloads_button();
-    update_downloads_popover();
+    // NB: A download that finishes, pauses or fails shows so at once. Mere progress waits for the next refresh.
+    if (download.status != WebView::FileDownloader::DownloadStatus::InProgress) {
+        m_downloads_refresh_timer->stop();
+        update_downloads_button();
+        update_downloads_popover();
+        return;
+    }
+    if (!m_downloads_refresh_timer->isActive())
+        m_downloads_refresh_timer->start();
 }
 
 void WindowToolbar::download_removed(u64, WebView::IsPrivate is_private)
