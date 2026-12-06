@@ -80,6 +80,7 @@ void WorkerGlobalScope::visit_edges(Cell::Visitor& visitor)
     visitor.visit(m_location);
     visitor.visit(m_navigator);
     visitor.visit(m_internal_port);
+    visitor.visit(m_imported_script_fetch_hook);
     visitor.visit(m_page);
     visitor.visit(m_fonts);
     visitor.visit(m_font_computer);
@@ -146,6 +147,9 @@ WebIDL::ExceptionOr<void> WorkerGlobalScope::import_scripts(Vector<Utf16String> 
     // 3. If urls is empty, return.
     if (urls.is_empty())
         return {};
+
+    if (!perform_fetch)
+        perform_fetch = m_imported_script_fetch_hook;
 
     // 4. Let urlRecords be « ».
     Vector<URL::URL> url_records;

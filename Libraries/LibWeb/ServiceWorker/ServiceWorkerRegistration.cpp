@@ -7,9 +7,14 @@
 #include <LibGC/Heap.h>
 #include <LibJS/Runtime/AbstractOperations.h>
 #include <LibJS/Runtime/Array.h>
+#include <LibJS/Runtime/Error.h>
+#include <LibJS/Runtime/Object.h>
 #include <LibJS/Runtime/JSONObject.h>
 #include <LibJS/Runtime/ValueInlines.h>
+#include <LibWeb/Bindings/RustInterface.h>
+#include <LibWeb/Bindings/WrapperWorld.h>
 #include <LibWeb/HTML/Scripting/Environments.h>
+#include <LibWeb/HTML/WorkerGlobalScope.h>
 #include <LibWeb/Push/PushManager.h>
 #include <LibWeb/ServiceWorker/Job.h>
 #include <LibWeb/ServiceWorker/NavigationPreloadManager.h>
@@ -156,11 +161,35 @@ GC::Ref<WebIDL::Promise> ServiceWorkerRegistration::get_notifications(JS::VM&, O
     return WebIDL::create_resolved_promise(realm, JS::Array::create(realm, 0).release_value());
 }
 
+// NB: A service worker's own registration is kept by the thread of the client that runs the worker, where its jobs run.
+static GC::Ref<WebIDL::Promise> run_on_owner(JS::Realm& realm, ServiceWorkerGlobalScope& scope, ServiceWorkerClientsCommand::Operation operation, GC::Ref<ServiceWorkerRegistration> registration_object)
+{
+    auto promise = WebIDL::create_promise(realm);
+    auto steps = GC::create_function(realm.heap(), GC::captures(GC::Ref { realm }, promise, registration_object, operation), [](auto& realm, auto& promise, auto& registration_object, auto& operation, ServiceWorkerClientsAnswer answer) {
+        if (answer.error_name.has_value()) {
+            if (*answer.error_name == "TypeError"sv)
+                WebIDL::reject_promise(realm, promise, JS::TypeError::create(realm, answer.error_message));
+            else
+                WebIDL::reject_promise(realm, promise, WebIDL::DOMException::create(Utf16FlyString::from_utf16(answer.error_name->utf16_view()), answer.error_message));
+            return;
+        }
+        if (operation == ServiceWorkerClientsCommand::Operation::Unregister)
+            WebIDL::resolve_promise(realm, promise, JS::Value(answer.result));
+        else
+            WebIDL::resolve_promise(realm, promise, Bindings::wrap(Bindings::host_defined_wrapper_world(realm), realm, registration_object));
+    });
+    if (!scope.request_clients_command({ .operation = operation, .include_uncontrolled = false, .client_id = {}, .message_data = {} }, steps))
+        WebIDL::reject_promise(realm, promise, WebIDL::InvalidStateError::create(realm, "The service worker has no client to run the job"_utf16));
+    return promise;
+}
+
 GC::Ref<WebIDL::Promise> ServiceWorkerRegistration::update()
 {
     // NB: The registration object belongs to the settings object of the script that calls it.
     auto& client = HTML::current_settings_object();
     auto& realm = client.realm();
+    if (auto* scope = Bindings::service_worker_global_scope_from_global_object(realm.global_object()))
+        return run_on_owner(realm, *scope, ServiceWorkerClientsCommand::Operation::Update, *this);
 
     // 1. Let registration be the service worker registration.
     // 2. Let newestWorker be the result of running Get Newest Worker algorithm passing registration as its argument.
@@ -197,6 +226,8 @@ GC::Ref<WebIDL::Promise> ServiceWorkerRegistration::unregister()
     // 2. Let promise be a new promise.
     auto& client = HTML::current_settings_object();
     auto& realm = client.realm();
+    if (auto* scope = Bindings::service_worker_global_scope_from_global_object(realm.global_object()))
+        return run_on_owner(realm, *scope, ServiceWorkerClientsCommand::Operation::Unregister, *this);
     auto promise = WebIDL::create_promise(realm);
 
     // 3. Let job be the result of running Create Job with unregister, registration's storage key, registration's scope

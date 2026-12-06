@@ -84,6 +84,7 @@ public:
     // The answer of the client to a command of the worker's NavigationPreloadManager.
     void answer_navigation_preload(u64 request_id, Web::ServiceWorker::ServiceWorkerNavigationPreloadAnswer);
     void answer_clients_command(u64 request_id, Web::ServiceWorker::ServiceWorkerClientsAnswer);
+    void replace_service_worker_port(Web::HTML::TransferDataEncoder, Utf16String client_id, String client_url);
 
 private:
     ConnectionFromClient(NonnullOwnPtr<IPC::Transport>, RefPtr<DedicatedWorkerThreadLink>);

@@ -378,8 +378,10 @@ void ConnectionFromClient::start_worker(URL::URL url, Web::HTML::WorkerType type
     bool const is_shared = agent_type == Web::HTML::AgentType::SharedWorker;
     VERIFY(is_shared || agent_type == Web::HTML::AgentType::DedicatedWorker || agent_type == Web::HTML::AgentType::ServiceWorker);
     m_worker_host->set_is_service_worker(agent_type == Web::HTML::AgentType::ServiceWorker);
-    if (m_worker_host->is_service_worker() && m_dedicated_worker_thread_link)
+    if (m_worker_host->is_service_worker() && m_dedicated_worker_thread_link) {
         m_worker_host->set_service_worker_script_resource(Web::ServiceWorker::take_service_worker_script_resource(m_dedicated_worker_thread_link->owner_token()));
+        m_worker_host->set_service_worker_imported_scripts(Web::ServiceWorker::take_service_worker_imported_scripts(m_dedicated_worker_thread_link->owner_token()));
+    }
 
     // FIXME: Add an assertion that the agent_type passed here is the same that was passed to initialize_agent()
 
@@ -705,6 +707,13 @@ void ConnectionFromClient::answer_clients_command(u64 request_id, Web::ServiceWo
     if (!global_scope)
         return;
     static_cast<Web::ServiceWorker::ServiceWorkerGlobalScope&>(*global_scope).did_answer_clients_command(request_id, move(answer));
+}
+
+void ConnectionFromClient::replace_service_worker_port(Web::HTML::TransferDataEncoder port, Utf16String client_id, String client_url)
+{
+    if (!m_worker_host || !m_worker_host->is_service_worker())
+        return;
+    m_worker_host->replace_service_worker_port(move(port), move(client_id), move(client_url));
 }
 
 void ConnectionFromClient::connect_shared_worker(Web::HTML::TransferDataEncoder message_port, Web::HTML::SerializedEnvironmentSettingsObject outside_settings)

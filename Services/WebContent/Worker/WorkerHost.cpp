@@ -9,6 +9,7 @@
 #include <LibIPC/File.h>
 #include <LibJS/Runtime/ConsoleObject.h>
 #include <LibJS/Runtime/Promise.h>
+#include <LibURL/Parser.h>
 #include <LibWeb/Bindings/DedicatedWorkerGlobalScope.h>
 #include <LibWeb/Bindings/MessageEvent.h>
 #include <LibWeb/Bindings/ServiceWorkerGlobalScope.h>
@@ -99,6 +100,58 @@ static Web::HTML::WorkerGlobalScope::Owner relevant_owner_to_add(Web::HTML::Seri
         [](Web::HTML::SerializedWorkerGlobalScope const& worker) -> Web::HTML::WorkerGlobalScope::Owner { return worker; },
         // Otherwise, o's global object is a Window object, and the relevant owner is that Window's associated Document.
         [](Web::HTML::SerializedWindow const& window) -> Web::HTML::WorkerGlobalScope::Owner { return window.associated_document; });
+}
+
+static GC::Ref<Web::Fetch::Infrastructure::ResponseView> response_from_script_resource(JS::Realm& realm, Web::ServiceWorker::ServiceWorkerScriptResource const& resource)
+{
+    auto response = Web::Fetch::Infrastructure::Response::create();
+    response->set_url_list({ resource.url });
+    response->set_status(resource.status);
+    response->set_status_message(resource.status_message);
+    response->set_header_list(HTTP::HeaderList::create(resource.headers));
+    response->set_body(Web::Fetch::Infrastructure::ResponseBody::from_bytes(resource.body));
+    return Web::Fetch::Infrastructure::ResponseView::create(realm, move(response));
+}
+
+Web::HTML::PerformTheFetchHook WorkerHost::make_service_worker_import_hook(GC::Ref<Web::Page> page, GC::Ref<Web::HTML::EnvironmentSettingsObject> inside_settings, ServiceWorkerImports& imports)
+{
+    return GC::create_function(inside_settings->heap(), GC::captures(page, inside_settings, NonnullRefPtr { imports }), [](auto& page, auto& inside_settings, auto& imports, NonnullRefPtr<Web::Fetch::Infrastructure::Request> request, Web::HTML::TopLevelModule, Web::HTML::ProcessCustomFetchResponse process_custom_fetch_response) -> Web::WebIDL::ExceptionOr<void> {
+        auto& realm = inside_settings->realm();
+        auto key = request->url().serialize(URL::ExcludeFragment::Yes);
+
+        // 1. If serviceWorker's script resource map[url] exists, return it.
+        if (auto resource = imports->resources.get(key); resource.has_value()) {
+            process_custom_fetch_response->function()(response_from_script_resource(realm, *resource), Web::Fetch::Infrastructure::FetchAlgorithms::BodyBytes { resource->body });
+            return {};
+        }
+
+        // 2. If serviceWorker's state is not "parsed" or "installing", return a network error.
+        if (!imports->may_fetch_new) {
+            process_custom_fetch_response->function()(Web::Fetch::Infrastructure::ResponseView::network_error("A service worker may only import scripts while it is installed"_string), Web::Fetch::Infrastructure::FetchAlgorithms::BodyBytes {});
+            return {};
+        }
+
+        // 3. Fetch request, and keep a good response in the script resource map.
+        request->set_service_workers_mode(Web::Fetch::Infrastructure::Request::ServiceWorkersMode::None);
+        Web::Fetch::Infrastructure::FetchAlgorithms::Input fetch_algorithms_input { Web::Fetch::Engine::BodyIntent::ConsumeForCallback };
+        fetch_algorithms_input.process_response_consume_body = GC::create_function(GC::Heap::the(), GC::captures(page, imports, process_custom_fetch_response), [](auto& page, auto& imports, auto& process_custom_fetch_response, GC::Ref<Web::Fetch::Infrastructure::ResponseView> response, Web::Fetch::Infrastructure::FetchAlgorithms::BodyBytes body_bytes) {
+            auto const* bytes = body_bytes.template get_pointer<Core::ImmutableBytes>();
+            if (bytes && !response->is_network_error() && response->url().has_value() && Web::Fetch::Infrastructure::is_ok_status(response->status())) {
+                Web::ServiceWorker::ServiceWorkerScriptResource resource;
+                resource.url = *response->url();
+                resource.url.set_blob_url_entry({});
+                resource.status = response->status();
+                resource.status_message = response->status_message();
+                resource.headers = response->header_list()->headers();
+                resource.body = *bytes;
+                as<WebWorker::PageHost>(page->client()).did_import_service_worker_script(resource);
+                imports->resources.set(resource.url.serialize(URL::ExcludeFragment::Yes), move(resource));
+            }
+            process_custom_fetch_response->function()(response, move(body_bytes));
+        });
+        Web::Fetch::Fetching::fetch(realm, request, Web::Fetch::Infrastructure::FetchAlgorithms::create(move(fetch_algorithms_input)));
+        return {};
+    });
 }
 
 // https://html.spec.whatwg.org/multipage/workers.html#run-a-worker
@@ -212,6 +265,21 @@ void WorkerHost::run(GC::Ref<Web::Page> page, Web::HTML::TransferDataEncoder mes
         Optional<Web::ServiceWorker::ServiceWorkerScriptResource> resource;
     };
     ServiceWorkerScript service_worker_script { move(m_service_worker_script_resource) };
+
+    // https://w3c.github.io/ServiceWorker/#importscripts and the module imports of a service worker: a worker runs the
+    // scripts of its script resource map, and fetches one that is not in it only while it is installed.
+    RefPtr<ServiceWorkerImports> service_worker_imports;
+    if (m_is_service_worker) {
+        service_worker_imports = adopt_ref(*new ServiceWorkerImports);
+        if (auto imported = move(m_service_worker_imported_scripts); imported.has_value()) {
+            service_worker_imports->may_fetch_new = imported->may_fetch_new;
+            for (auto& resource : imported->resources) {
+                auto key = resource.url.serialize(URL::ExcludeFragment::Yes);
+                service_worker_imports->resources.set(move(key), move(resource));
+            }
+        }
+        worker_global_scope->set_imported_script_fetch_hook(make_service_worker_import_hook(page, inside_settings, *service_worker_imports));
+    }
     Web::HTML::PerformTheFetchHook perform_fetch = GC::create_function(inside_settings->heap(), GC::captures(inside_settings, outside_settings, worker_global_scope, is_shared, has_process_to_itself, move(service_worker_script)), [](auto& inside_settings, auto& outside_settings, auto& worker_global_scope, auto& is_shared, auto& has_process_to_itself, auto& service_worker_script, NonnullRefPtr<Web::Fetch::Infrastructure::Request> request, Web::HTML::TopLevelModule is_top_level, Web::HTML::ProcessCustomFetchResponse process_custom_fetch_response) -> Web::WebIDL::ExceptionOr<void> {
         auto& realm = inside_settings->realm();
 
@@ -219,6 +287,9 @@ void WorkerHost::run(GC::Ref<Web::Page> page, Web::HTML::TransferDataEncoder mes
 
         // 1. If isTopLevel is false, fetch request with processResponseConsumeBody set to processCustomFetchResponse,
         //    and abort these steps.
+        // NB: A service worker's module imports come from its script resource map.
+        if (is_top_level == Web::HTML::TopLevelModule::No && worker_global_scope->imported_script_fetch_hook())
+            return worker_global_scope->imported_script_fetch_hook()->function()(request, is_top_level, process_custom_fetch_response);
         if (is_top_level == Web::HTML::TopLevelModule::No) {
             fetch_algorithms_input.process_response_consume_body = process_custom_fetch_response;
             Web::Fetch::Fetching::fetch(realm, request, Web::Fetch::Infrastructure::FetchAlgorithms::create(move(fetch_algorithms_input)));
@@ -438,6 +509,22 @@ void WorkerHost::connect_shared_worker(Web::HTML::TransferDataEncoder message_po
     }
 
     connect_shared_worker_impl(move(message_port_data), outside_settings, ShouldAppendOwner::Yes);
+}
+
+// NB: A service worker that another client of the same page took over, as its client navigated, goes on with a port to
+//     that client, rather than being started again for it.
+void WorkerHost::replace_service_worker_port(Web::HTML::TransferDataEncoder message_port_data, Utf16String client_id, String client_url)
+{
+    if (!m_worker_global_scope || !m_inside_settings)
+        return;
+    auto& realm = m_inside_settings->realm();
+    auto inside_port = Web::HTML::MessagePort::create_from_transfer(realm, move(message_port_data));
+    inside_port->set_message_event_target(*m_worker_global_scope);
+    if (auto previous_port = m_worker_global_scope->internal_port())
+        previous_port->close();
+    m_worker_global_scope->set_internal_port(*inside_port);
+    inside_port->enable();
+    static_cast<Web::ServiceWorker::ServiceWorkerGlobalScope&>(*m_worker_global_scope).set_client(move(client_id), URL::Parser::basic_parse(client_url).value_or(URL::URL {}));
 }
 
 // https://html.spec.whatwg.org/multipage/workers.html#dom-sharedworker

@@ -35,12 +35,14 @@ public:
 
     void run(GC::Ref<Web::Page>, Web::HTML::TransferDataEncoder message_port_data, Web::HTML::SerializedEnvironmentSettingsObject const&, Web::HTML::RequestCredentials, bool is_shared, URL::Origin origin, Web::HTML::EnvironmentId environment_id, bool has_process_to_itself);
     void connect_shared_worker(Web::HTML::TransferDataEncoder message_port_data, Web::HTML::SerializedEnvironmentSettingsObject);
+    void replace_service_worker_port(Web::HTML::TransferDataEncoder message_port_data, Utf16String client_id, String client_url);
 
     // A service worker runs like a dedicated worker of the document that registered it, in a ServiceWorkerGlobalScope.
     void set_is_service_worker(bool is_service_worker) { m_is_service_worker = is_service_worker; }
     bool is_service_worker() const { return m_is_service_worker; }
     // https://w3c.github.io/ServiceWorker/#dfn-script-resource: the script the service worker runs instead of fetching it.
     void set_service_worker_script_resource(Optional<Web::ServiceWorker::ServiceWorkerScriptResource> resource) { m_service_worker_script_resource = move(resource); }
+    void set_service_worker_imported_scripts(Optional<Web::ServiceWorker::ServiceWorkerImportedScripts> scripts) { m_service_worker_imported_scripts = move(scripts); }
 
     void terminate();
     void run_closing_steps();
@@ -54,6 +56,13 @@ public:
     void notify_script_ran();
 
 private:
+    struct ServiceWorkerImports : public RefCounted<ServiceWorkerImports> {
+        GC_HOLDS_NO_CELL_EDGES;
+        HashMap<String, Web::ServiceWorker::ServiceWorkerScriptResource> resources;
+        bool may_fetch_new { true };
+    };
+    static Web::HTML::PerformTheFetchHook make_service_worker_import_hook(GC::Ref<Web::Page>, GC::Ref<Web::HTML::EnvironmentSettingsObject> inside_settings, ServiceWorkerImports&);
+
     struct PendingSharedWorkerConnection {
         Web::HTML::TransferDataEncoder message_port_data;
         Web::HTML::SerializedEnvironmentSettingsObject outside_settings;
@@ -77,6 +86,7 @@ private:
     bool m_is_shared { false };
     bool m_is_service_worker { false };
     Optional<Web::ServiceWorker::ServiceWorkerScriptResource> m_service_worker_script_resource;
+    Optional<Web::ServiceWorker::ServiceWorkerImportedScripts> m_service_worker_imported_scripts;
     bool m_accepting_shared_worker_connections { false };
     // WorkerHost is only touched on the worker's thread.
     Vector<PendingSharedWorkerConnection> m_pending_shared_worker_connections;

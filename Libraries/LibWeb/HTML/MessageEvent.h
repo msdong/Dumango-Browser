@@ -24,6 +24,8 @@ struct MessageEventInit {
     JS::Value data { JS::js_null() };
     GC::RootVector<GC::Ref<MessagePort>> ports {};
     GC::Ptr<MessagePort> source;
+    // The wrapper of the ServiceWorker that is the source, as a client gets from its service worker.
+    JS::Value wrapper_source { JS::js_undefined() };
 };
 
 // The Event of a new trusted MessageEvent in the realm, for the implementation to fire. Its origin is the origin if

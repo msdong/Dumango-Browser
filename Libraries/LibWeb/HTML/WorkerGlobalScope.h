@@ -97,6 +97,11 @@ public:
     GC::Ref<WorkerNavigator> navigator() const;
     WebIDL::ExceptionOr<void> import_scripts(Vector<Utf16String> const& urls, PerformTheFetchHook = nullptr);
 
+    // The perform the fetch hook importScripts() uses when it is given none, as a service worker's comes from its
+    // script resource map.
+    void set_imported_script_fetch_hook(PerformTheFetchHook hook) { m_imported_script_fetch_hook = hook; }
+    PerformTheFetchHook imported_script_fetch_hook() const { return m_imported_script_fetch_hook; }
+
 #undef __ENUMERATE
 #define __ENUMERATE(attribute_name, event_name)       \
     void set_##attribute_name(WebIDL::CallbackType*); \
@@ -159,6 +164,8 @@ protected:
     virtual void finalize() override;
 
     GC::Ptr<MessagePort> m_internal_port;
+
+    PerformTheFetchHook m_imported_script_fetch_hook;
 
 private:
     GC::Ptr<WorkerLocation> m_location;

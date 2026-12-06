@@ -208,6 +208,12 @@ void PageHost::did_run_service_worker_script(bool completed_normally)
         link->report_service_worker_script_ran_to_owner(completed_normally);
 }
 
+void PageHost::did_import_service_worker_script(Web::ServiceWorker::ServiceWorkerScriptResource resource)
+{
+    if (auto* link = m_client.dedicated_worker_thread_link())
+        link->report_imported_script_to_owner(move(resource));
+}
+
 void PageHost::did_fail_loading_worker_script()
 {
     if (auto* link = m_client.dedicated_worker_thread_link()) {

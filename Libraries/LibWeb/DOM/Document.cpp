@@ -105,6 +105,7 @@
 #include <LibWeb/StorageAPI/FileSystemClient.h>
 #include <LibWeb/Fetch/Infrastructure/FetchParams.h>
 #include <LibWeb/IndexedDB/IDBFactory.h>
+#include <LibWeb/ServiceWorker/Job.h>
 #include <LibWeb/ServiceWorker/CacheStorageClient.h>
 #include <LibWeb/DOM/DocumentFragment.h>
 #include <LibWeb/DOM/DocumentObserver.h>
@@ -6804,6 +6805,7 @@ void Document::destroy()
 
     // 8. Remove document from the owner set of each WorkerGlobalScope object whose set contains document.
     HTML::relevant_settings_object(*this).release_owned_worker_agents();
+    ServiceWorker::handle_client_unload(HTML::relevant_settings_object(*this));
 
     // FIXME: 9. For each workletGlobalScope in document's worklet global scopes, terminate workletGlobalScope.
 

@@ -44,6 +44,7 @@ public:
     void apply_stored_change(Optional<Utf16String> const& name, Optional<Utf16String> const& value);
     // Writes the caches that changed since they were last written, without waiting for the moment to gather changes.
     void store_changed_caches();
+    void set_cache_list(Utf16String const& cache_name, GC::Ref<RequestResponseList>);
     // Another process replaced all the caches in the profile with these.
     void apply_stored_reset(Vector<Utf16String> const& names, Vector<Utf16String> const& values);
 

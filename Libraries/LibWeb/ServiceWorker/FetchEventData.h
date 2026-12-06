@@ -89,6 +89,21 @@ struct ServiceWorkerScriptResource {
 WEB_API void hand_over_service_worker_script_resource(u64 owner_token, ServiceWorkerScriptResource);
 WEB_API Optional<ServiceWorkerScriptResource> take_service_worker_script_resource(u64 owner_token);
 
+// A copy of the resource that shares no string with the original, so that another thread may own it.
+WEB_API ServiceWorkerScriptResource isolated_copy(ServiceWorkerScriptResource const&);
+
+// https://w3c.github.io/ServiceWorker/#dfn-script-resource-map: the scripts a service worker imported besides its main
+// script, with importScripts() or as modules, which it runs again from here rather than from the network.
+struct ServiceWorkerImportedScripts {
+    Vector<ServiceWorkerScriptResource> resources;
+    // Whether the worker may fetch a script it did not import before: while it is installed, and when the worker was
+    // kept by a version of the browser that kept no scripts.
+    bool may_fetch_new { true };
+};
+
+WEB_API void hand_over_service_worker_imported_scripts(u64 owner_token, ServiceWorkerImportedScripts);
+WEB_API Optional<ServiceWorkerImportedScripts> take_service_worker_imported_scripts(u64 owner_token);
+
 // https://w3c.github.io/ServiceWorker/#clients-interface: what the Clients object of a worker asks of the thread of the
 // client that runs it, which knows the clients of the worker's registration, and the answer it gets.
 struct ServiceWorkerClientsCommand {
@@ -96,12 +111,23 @@ struct ServiceWorkerClientsCommand {
         Claim,
         MatchAll,
         Get,
+        // https://w3c.github.io/ServiceWorker/#dom-serviceworkerregistration-update and -unregister, which run as jobs
+        // of the client's thread, where the registration is.
+        Update,
+        Unregister,
+        // https://w3c.github.io/ServiceWorker/#dom-client-postmessage-message-options: a message to the client, which
+        // the client's thread dispatches at its ServiceWorkerContainer.
+        PostMessage,
+        // https://w3c.github.io/ServiceWorker/#dom-serviceworkerglobalscope-skipwaiting
+        SkipWaiting,
     };
     Operation operation { Operation::MatchAll };
     // For MatchAll: whether clients that the worker does not control are included as well.
     bool include_uncontrolled { false };
-    // For Get: the id of the client.
+    // For Get and PostMessage: the id of the client.
     Utf16String client_id;
+    // For PostMessage: the serialized message.
+    Vector<u8> message_data;
 };
 
 struct ServiceWorkerClientInfo {
@@ -121,6 +147,10 @@ struct ServiceWorkerClientsAnswer {
     // an InvalidStateError.
     bool succeeded { false };
     Vector<ServiceWorkerClientInfo> clients;
+    // For Update and Unregister: what the job resolved with, or the exception it was rejected with.
+    bool result { false };
+    Optional<Utf16String> error_name;
+    Utf16String error_message;
 };
 
 // A notification a service worker asks to show, as it goes to the thread of the client that shows it for the worker.

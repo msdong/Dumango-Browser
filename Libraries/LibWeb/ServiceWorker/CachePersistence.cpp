@@ -32,7 +32,7 @@ bool can_persist(RequestResponse const& request_response)
     if (!request_response.body_bytes.has_value())
         return false;
     auto type = request_response.response->type();
-    return type == Type::Basic || type == Type::CORS || type == Type::Default;
+    return type == Type::Basic || type == Type::CORS || type == Type::Default || type == Type::Opaque;
 }
 
 static ErrorOr<void> write_bytes(AllocatingMemoryStream& stream, ReadonlyBytes bytes)
@@ -61,8 +61,16 @@ static ErrorOr<void> write_item(AllocatingMemoryStream& stream, RequestResponse 
         TRY(write_bytes(stream, request.method().bytes()));
         TRY(write_headers(stream, request.header_list()));
 
-        auto const& response = *item->response;
-        TRY(stream.write_value<u8>(static_cast<u8>(response.type())));
+        // NB: An opaque response keeps what its internal response holds, which it filters again as it is read back.
+        auto const& view = *item->response;
+        auto type = view.type();
+        NonnullRefPtr<Fetch::Infrastructure::Response const> record = view.record();
+        if (type == Fetch::Infrastructure::Response::Type::Opaque) {
+            if (auto const* filtered = as_if<Fetch::Infrastructure::FilteredResponse>(*record))
+                record = filtered->internal_response();
+        }
+        auto const& response = *record;
+        TRY(stream.write_value<u8>(static_cast<u8>(type)));
         TRY(stream.write_value<u16>(response.status()));
         TRY(write_bytes(stream, response.status_message().bytes()));
         TRY(stream.write_value<u32>(static_cast<u32>(response.url_list().size())));
@@ -79,6 +87,12 @@ static ErrorOr<ByteBuffer> encode_entry(RequestResponse const& item)
     AllocatingMemoryStream stream;
     TRY(stream.write_value<u32>(ENTRY_FORMAT_VERSION));
     TRY(write_item(stream, item));
+    // NB: The profile keeps an opaque response with its padding, which the reader skips, so that what the site's
+    //     storage takes up, as estimate() tells, is padded as well.
+    if (auto padding = item.quota_padding(); padding > 0) {
+        auto zeros = TRY(ByteBuffer::create_zeroed(padding));
+        TRY(stream.write_until_depleted(zeros));
+    }
     return stream.read_until_eof();
 }
 
@@ -214,7 +228,7 @@ static ErrorOr<GC::Ptr<RequestResponse>> read_item(JS::Realm& realm, FixedMemory
         auto response_headers = TRY(read_headers(stream));
         auto body = TRY(read_bytes(stream));
 
-        if (!request_url.has_value() || !first_is_one_of(type, Type::Basic, Type::CORS, Type::Default))
+        if (!request_url.has_value() || !first_is_one_of(type, Type::Basic, Type::CORS, Type::Default, Type::Opaque))
             return GC::Ptr<RequestResponse> {};
 
         auto request = Fetch::Infrastructure::Request::create();
@@ -235,6 +249,8 @@ static ErrorOr<GC::Ptr<RequestResponse>> read_item(JS::Realm& realm, FixedMemory
             record = Fetch::Infrastructure::BasicFilteredResponse::create(internal);
         else if (type == Type::CORS)
             record = Fetch::Infrastructure::CORSFilteredResponse::create(internal);
+        else if (type == Type::Opaque)
+            record = Fetch::Infrastructure::OpaqueFilteredResponse::create(internal);
 
         auto item = GC::Heap::the().allocate<RequestResponse>(request, Fetch::Infrastructure::ResponseView::create(realm, record));
         item->body_bytes = move(body);

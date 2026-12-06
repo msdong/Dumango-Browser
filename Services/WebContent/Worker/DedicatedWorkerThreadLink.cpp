@@ -143,6 +143,13 @@ void DedicatedWorkerThreadLink::answer_clients_command(u64 request_id, Web::Serv
     });
 }
 
+void DedicatedWorkerThreadLink::replace_service_worker_port(Web::HTML::TransferDataEncoder port, Utf16String client_id, String client_url)
+{
+    post_to_worker([port = move(port), client_id = move(client_id), client_url = move(client_url)](ConnectionFromClient& connection) mutable {
+        connection.replace_service_worker_port(move(port), move(client_id), move(client_url));
+    });
+}
+
 void DedicatedWorkerThreadLink::report_clients_command_to_owner(u64 request_id, Web::ServiceWorker::ServiceWorkerClientsCommand command)
 {
     post_to_owner([owner_token = m_owner_token, request_id, command = move(command)] mutable {
@@ -161,6 +168,13 @@ void DedicatedWorkerThreadLink::report_service_worker_script_ran_to_owner(bool c
 {
     post_to_owner([owner_token = m_owner_token, completed_normally] {
         Web::HTML::WorkerAgentParent::did_run_service_worker_script(owner_token, completed_normally);
+    });
+}
+
+void DedicatedWorkerThreadLink::report_imported_script_to_owner(Web::ServiceWorker::ServiceWorkerScriptResource resource)
+{
+    post_to_owner([owner_token = m_owner_token, resource = Web::ServiceWorker::isolated_copy(resource)] mutable {
+        Web::HTML::WorkerAgentParent::did_import_service_worker_script(owner_token, move(resource));
     });
 }
 

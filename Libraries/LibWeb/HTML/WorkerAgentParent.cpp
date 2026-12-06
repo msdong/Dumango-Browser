@@ -73,12 +73,16 @@ static void report_worker_exception(WindowOrWorkerGlobalScopeMixin& window_or_wo
 GC::Ref<WorkerAgentParent> WorkerAgentParent::create(URL::URL url, WorkerOptions const& options, bool extended_lifetime,
     GC::Ptr<MessagePort> outside_port, GC::Ref<EnvironmentSettingsObject> outside_settings,
     GC::Ref<DOM::EventTarget> worker_event_target, AgentType agent_type,
-    Optional<ServiceWorker::ServiceWorkerScriptResource> const& service_worker_script)
+    Optional<ServiceWorker::ServiceWorkerScriptResource> service_worker_script,
+    Optional<ServiceWorker::ServiceWorkerImportedScripts> service_worker_imported_scripts)
 {
     auto agent = GC::Heap::the().allocate<WorkerAgentParent>(move(url), options, extended_lifetime, outside_port, outside_settings, worker_event_target, agent_type);
-    // NB: A service worker runs the script its Update algorithm fetched, which its thread takes as it starts.
+    // NB: A service worker runs the script its Update algorithm fetched, and the scripts it imported then, which its
+    //     thread takes as it starts.
     if (agent_type == AgentType::ServiceWorker && service_worker_script.has_value())
-        ServiceWorker::hand_over_service_worker_script_resource(agent->m_owner_token, *service_worker_script);
+        ServiceWorker::hand_over_service_worker_script_resource(agent->m_owner_token, service_worker_script.release_value());
+    if (agent_type == AgentType::ServiceWorker && service_worker_imported_scripts.has_value())
+        ServiceWorker::hand_over_service_worker_imported_scripts(agent->m_owner_token, service_worker_imported_scripts.release_value());
     agent->start();
     return agent;
 }
@@ -196,6 +200,14 @@ void WorkerAgentParent::did_run_service_worker_script(WorkerAgentOwnerToken owne
         return;
     auto agent_parent = parent->value;
     agent_parent->settle_service_worker_script_status(completed_normally);
+}
+
+void WorkerAgentParent::did_import_service_worker_script(WorkerAgentOwnerToken owner_token, ServiceWorker::ServiceWorkerScriptResource resource)
+{
+    auto parent = worker_agent_parents().find(owner_token);
+    if (parent == worker_agent_parents().end())
+        return;
+    ServiceWorker::record_imported_script(*parent->value, move(resource));
 }
 
 void WorkerAgentParent::when_service_worker_script_ran(Function<void(bool completed_normally)> on_ran)
@@ -352,6 +364,9 @@ void WorkerAgentParent::did_worker_agent_die(WorkerAgentOwnerToken owner_token)
 
 void WorkerAgentParent::terminate()
 {
+    // NB: A registration this worker unregistered is cleared as the worker ends.
+    ServiceWorker::clear_registration_unregistered_by(*this);
+
     // NB: What the worker still had to answer is answered now: a fetch goes to the network, and an event fails, so that
     //     nothing waits for a worker that is gone, as when a new worker of the site takes over from this one.
     //     A worker that had not run its script yet failed to start.
@@ -389,11 +404,33 @@ void WorkerAgentParent::terminate()
     Bindings::principal_host_defined_page(m_outside_settings->realm()).client().close_worker_agent(agent_id, m_owner_token);
 }
 
-// NB: Nothing else holds on to an agent whose client went away, so these do while their grace period runs.
+// NB: Nothing else holds on to an agent whose client went away, so these do while their grace period runs. Each thread
+//     keeps its own list, as the roots belong to that thread's heap: a worker thread that registered a service worker
+//     must not leave its roots in a list of the main thread, nor touch that list from its own thread.
 static Vector<GC::Root<WorkerAgentParent>>& agents_in_grace_period()
 {
-    static Vector<GC::Root<WorkerAgentParent>> agents;
+    using Agents = Vector<GC::Root<WorkerAgentParent>>;
+#ifdef AK_COMPILER_CLANG
+    AK_IGNORE_DIAGNOSTIC("-Wexit-time-destructors", static thread_local Agents agents)
+#else
+    static thread_local Agents agents;
+#endif
     return agents;
+}
+
+void WorkerAgentParent::terminate_all_agents_in_grace_period()
+{
+    // NB: Ending one may queue more work, but no new agent enters the list while this thread shuts down.
+    while (!agents_in_grace_period().is_empty()) {
+        auto ending = exchange(agents_in_grace_period(), {});
+        for (auto& agent : ending) {
+            if (auto timer = agent->m_grace_period_timer) {
+                timer->stop();
+                agent->m_grace_period_timer = nullptr;
+            }
+            agent->terminate();
+        }
+    }
 }
 
 void WorkerAgentParent::terminate_agents_in_grace_period_of(URL::Origin const& origin)
@@ -430,11 +467,48 @@ void WorkerAgentParent::terminate_after_grace_period()
     m_grace_period_timer->start();
 }
 
+bool WorkerAgentParent::adopt_service_worker(EnvironmentSettingsObject& client, DOM::EventTarget& worker_event_target, MessagePort& outside_port)
+{
+    // NB: Only a worker that ran its script has its port set up, and only one in the process of the page of the client.
+    if (m_agent_type != AgentType::ServiceWorker || !m_dedicated_worker_thread_link || m_service_worker_script_status != true)
+        return false;
+    if (&Bindings::principal_host_defined_page(m_outside_settings->realm()) != &Bindings::principal_host_defined_page(client.realm()))
+        return false;
+
+    auto& realm = client.realm();
+    auto message_port = MessagePort::create(realm);
+    message_port->entangle_with(outside_port);
+    auto transferred = message_port->transfer_to_worker(realm, MessagePort::WorkerMayBeInOtherProcess::No);
+    if (transferred.is_error())
+        return false;
+
+    if (auto timer = exchange(m_grace_period_timer, nullptr))
+        timer->stop();
+    agents_in_grace_period().remove_all_matching([&](auto& agent) { return agent.ptr() == this; });
+    m_outside_settings->remove_owned_worker_agent(*this);
+    give_up_on_parked_end();
+    if (m_outside_port)
+        m_outside_port->close();
+
+    m_outside_settings = client;
+    client.add_owned_worker_agent(*this);
+    m_worker_event_target = worker_event_target;
+    m_outside_port = outside_port;
+    m_message_port = message_port;
+    auto [data_holder, parked_end_token] = transferred.release_value();
+    m_parked_end_token = parked_end_token;
+    outside_port.enable();
+    m_dedicated_worker_thread_link->replace_service_worker_port(move(data_holder), Utf16String::from_utf8(client.id.to_string()), client.creation_url.serialize());
+    return true;
+}
+
 void WorkerAgentParent::forget_agent()
 {
+    ServiceWorker::clear_registration_unregistered_by(*this);
     m_agent_id = 0;
     m_dedicated_worker_thread_link = nullptr;
     (void)ServiceWorker::take_service_worker_script_resource(m_owner_token);
+    (void)ServiceWorker::take_service_worker_imported_scripts(m_owner_token);
     give_up_on_parked_end();
     worker_agent_parents().remove(m_owner_token);
     m_outside_settings->remove_owned_worker_agent(*this);
@@ -449,6 +523,7 @@ void WorkerAgentParent::dispatch_service_worker_event(Utf16FlyString type, Funct
     // NB: An event the worker never answers, as it died, fails when the worker does.
     auto id = m_next_service_worker_event_id++;
     m_pending_service_worker_events.set(id, move(on_done));
+    watch_service_worker_task(id);
     m_dedicated_worker_thread_link->dispatch_service_worker_event(move(type), [parent = GC::Weak<WorkerAgentParent> { *this }, id](bool succeeded) {
         if (!parent)
             return;
@@ -467,12 +542,53 @@ void WorkerAgentParent::dispatch_service_worker_fetch(ServiceWorker::ServiceWork
     // NB: A fetch the worker never answers, as it died, goes to the network when the worker does.
     auto id = m_next_service_worker_event_id++;
     m_pending_service_worker_fetches.set(id, move(on_done));
+    watch_service_worker_task(id);
     m_dedicated_worker_thread_link->dispatch_service_worker_fetch(move(request), [parent = GC::Weak<WorkerAgentParent> { *this }, id](ServiceWorker::ServiceWorkerFetchOutcome outcome) {
         if (!parent)
             return;
         if (auto on_done = parent->m_pending_service_worker_fetches.take(id); on_done.has_value())
             (*on_done)(move(outcome));
     });
+}
+
+// A fetch the worker has not answered after two minutes, or an event after five, as Chrome and Firefox allow about as
+// long, means the worker hangs, such as in an endless loop or on a promise that never settles.
+static constexpr auto service_worker_fetch_timeout = AK::Duration::from_seconds(120);
+static constexpr auto service_worker_event_timeout = AK::Duration::from_seconds(300);
+static constexpr auto service_worker_watchdog_interval = AK::Duration::from_seconds(10);
+
+void WorkerAgentParent::watch_service_worker_task(u64 id)
+{
+    m_service_worker_task_start_times.set(id, MonotonicTime::now_coarse());
+    if (!m_service_worker_watchdog) {
+        m_service_worker_watchdog = Platform::Timer::create_single_shot(GC::Heap::the(), service_worker_watchdog_interval, GC::create_function(GC::Heap::the(), GC::captures(GC::Ref { *this }), [](auto& self) {
+            self->check_hanging_service_worker();
+        }));
+    }
+    if (!m_service_worker_watchdog->is_active())
+        m_service_worker_watchdog->start();
+}
+
+void WorkerAgentParent::check_hanging_service_worker()
+{
+    auto now = MonotonicTime::now_coarse();
+    bool hangs = false;
+    m_service_worker_task_start_times.remove_all_matching([&](u64 id, MonotonicTime started) {
+        auto is_fetch = m_pending_service_worker_fetches.contains(id);
+        if (!is_fetch && !m_pending_service_worker_events.contains(id))
+            return true;
+        if (now - started > (is_fetch ? service_worker_fetch_timeout : service_worker_event_timeout))
+            hangs = true;
+        return false;
+    });
+    if (hangs && m_dedicated_worker_thread_link) {
+        dbgln("Service worker {} did not answer in time and is ended", m_url);
+        m_service_worker_task_start_times.clear();
+        terminate();
+        return;
+    }
+    if (!m_service_worker_task_start_times.is_empty())
+        m_service_worker_watchdog->start();
 }
 
 void WorkerAgentParent::deliver_navigation_preload_response(u64 navigation_preload_id, ServiceWorker::ServiceWorkerFetchResponse response)
@@ -504,6 +620,15 @@ void WorkerAgentParent::did_request_service_worker_clients_command(WorkerAgentOw
     auto& agent_parent = *parent->value;
     if (!agent_parent.m_dedicated_worker_thread_link)
         return;
+    if (command.operation == ServiceWorker::ServiceWorkerClientsCommand::Operation::Update || command.operation == ServiceWorker::ServiceWorkerClientsCommand::Operation::Unregister) {
+        ServiceWorker::run_registration_command(agent_parent, command, GC::create_function(GC::Heap::the(), GC::captures(owner_token, request_id), [](auto owner_token, auto request_id, ServiceWorker::ServiceWorkerClientsAnswer answer) {
+            auto parent = worker_agent_parents().find(owner_token);
+            if (parent == worker_agent_parents().end() || !parent->value->m_dedicated_worker_thread_link)
+                return;
+            parent->value->m_dedicated_worker_thread_link->answer_clients_command(request_id, move(answer));
+        }));
+        return;
+    }
     auto answer = ServiceWorker::run_clients_command(agent_parent, command);
     agent_parent.m_dedicated_worker_thread_link->answer_clients_command(request_id, move(answer));
 }
@@ -594,6 +719,7 @@ void WorkerAgentParent::visit_edges(Cell::Visitor& visitor)
     visitor.visit(m_outside_port);
     visitor.visit(m_outside_settings);
     visitor.visit(m_grace_period_timer);
+    visitor.visit(m_service_worker_watchdog);
     visitor.visit(m_worker_event_target);
 }
 

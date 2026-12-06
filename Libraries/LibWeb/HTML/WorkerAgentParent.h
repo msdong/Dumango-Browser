@@ -27,7 +27,8 @@ public:
     static GC::Ref<WorkerAgentParent> create(URL::URL, WorkerOptions const&, bool extended_lifetime,
         GC::Ptr<MessagePort> outside_port, GC::Ref<EnvironmentSettingsObject> outside_settings,
         GC::Ref<DOM::EventTarget> worker_event_target, AgentType,
-        Optional<ServiceWorker::ServiceWorkerScriptResource> const& service_worker_script = {});
+        Optional<ServiceWorker::ServiceWorkerScriptResource> service_worker_script = {},
+        Optional<ServiceWorker::ServiceWorkerImportedScripts> service_worker_imported_scripts = {});
 
     static WEB_API void did_fail_loading_worker_script(WorkerAgentOwnerToken);
     static WEB_API void did_report_worker_exception(WorkerAgentOwnerToken, Utf16String message, Utf16String filename, u32 lineno, u32 colno);
@@ -45,6 +46,8 @@ public:
     // Runs a command of the service worker's Clients object for the clients of this thread.
     static WEB_API void did_request_service_worker_clients_command(WorkerAgentOwnerToken, u64 request_id, ServiceWorker::ServiceWorkerClientsCommand);
     static WEB_API void did_run_service_worker_script(WorkerAgentOwnerToken, bool completed_normally);
+    // The service worker imported a script while it was installed, which its script resource map keeps.
+    static WEB_API void did_import_service_worker_script(WorkerAgentOwnerToken, ServiceWorker::ServiceWorkerScriptResource);
     // Acts as a click on the notification a service worker run by the window showed last.
     static WEB_API void click_last_service_worker_notification_for_testing(Window const&);
     static WEB_API void did_write_rtc_transform_encoded_audio_frame(WorkerAgentOwnerToken, u64 transform_id, ByteBuffer payload, u32 ssrc, u8 payload_type, u32 rtp_timestamp, u16 sequence_number);
@@ -55,6 +58,8 @@ public:
     void terminate_after_grace_period();
     // Ends the agents of the origin whose grace period runs, as the data of their site was deleted.
     static void terminate_agents_in_grace_period_of(URL::Origin const&);
+    // Ends every agent of this thread whose grace period runs, before the thread's heap goes away.
+    static WEB_API void terminate_all_agents_in_grace_period();
     AgentType agent_type() const { return m_agent_type; }
     EnvironmentSettingsObject& outside_settings() const { return m_outside_settings; }
 
@@ -67,6 +72,9 @@ public:
     bool is_running() const { return m_dedicated_worker_thread_link; }
     void dispatch_service_worker_fetch(ServiceWorker::ServiceWorkerFetchRequest, Function<void(ServiceWorker::ServiceWorkerFetchOutcome)> on_done);
     void deliver_navigation_preload_response(u64 navigation_preload_id, ServiceWorker::ServiceWorkerFetchResponse);
+    // A service worker whose client went away is taken over by the next client of the same page that needs it, with
+    // the ServiceWorker object of that client and a new port to it, instead of being started again.
+    bool adopt_service_worker(EnvironmentSettingsObject& client, DOM::EventTarget& worker_event_target, MessagePort& outside_port);
 
 protected:
     virtual void visit_edges(Cell::Visitor&) override;
@@ -120,6 +128,13 @@ private:
     HashMap<u64, Function<void(ServiceWorker::ServiceWorkerFetchOutcome)>> m_pending_service_worker_fetches;
     u64 m_next_service_worker_event_id { 1 };
     GC::Ptr<Platform::Timer> m_grace_period_timer;
+
+    // NB: When each event and fetch still unanswered went to the worker, for the watchdog that ends a worker which
+    //     hangs, so that its clients do not wait for it forever.
+    void watch_service_worker_task(u64 id);
+    void check_hanging_service_worker();
+    HashMap<u64, MonotonicTime> m_service_worker_task_start_times;
+    GC::Ptr<Platform::Timer> m_service_worker_watchdog;
 };
 
 }

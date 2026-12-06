@@ -117,7 +117,11 @@ void StorageAreaRegistry::set_item(StorageAreaListener& listener, Web::StorageAP
 
     // The writer applied the write to its mirror before sending it, on the strength of the same quota rule — so a
     // refusal means another process filled the bottle in between, and the writer has to reload it to agree again.
-    if (result.has<StorageOperationError>())
+    // NB: Only Web Storage keeps a mirror to agree with. Caches and databases keep nothing a writer would reload, and
+    //     sending them all back would copy what may be gigabytes for a single refused entry.
+    auto mirrored = area->storage_endpoint == Web::StorageAPI::StorageEndpointType::LocalStorage
+        || area->storage_endpoint == Web::StorageAPI::StorageEndpointType::SessionStorage;
+    if (result.has<StorageOperationError>() && mirrored)
         listener.storage_area_write_refused(id, area->jar->get_all_items(area->storage_endpoint, area->storage_key));
     else
         listener.storage_area_write_acknowledged(id);

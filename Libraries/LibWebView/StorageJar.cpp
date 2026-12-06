@@ -8,6 +8,7 @@
 #include <AK/NonnullOwnPtr.h>
 #include <AK/StdLibExtras.h>
 #include <LibDatabase/Database.h>
+#include <LibFileSystem/FileSystem.h>
 #include <LibURL/Parser.h>
 #include <LibWebCommon/StorageAPI/StorageKey.h>
 #include <LibWebView/StorageAreaRegistry.h>
@@ -19,6 +20,31 @@ using Web::StorageAPI::storage_quota_size;
 namespace WebView {
 
 static constexpr u32 WEB_STORAGE_SCHEMA_BASELINE_VERSION = 2u;
+
+// NB: Cache Storage keeps whole responses. A site's renderer holds it to a gigabyte of bodies, which take up more as
+//     stored text, so the browser holds each site to twice that in case a renderer does not keep to its own limit.
+static constexpr u64 CACHE_STORAGE_BOTTLE_LIMIT = 2ull * 1024 * 1024 * 1024;
+
+static Optional<u64> bottle_limit(StorageEndpointType storage_endpoint)
+{
+    if (auto quota = quota_for(storage_endpoint); quota.has_value())
+        return quota;
+    if (storage_endpoint == StorageEndpointType::Caches)
+        return CACHE_STORAGE_BOTTLE_LIMIT;
+    return {};
+}
+
+// NB: Caches and databases are where sites keep large values. However many sites (or subdomains of one site) write,
+//     their values never take the last of the disk, nor of the memory that a private window keeps them in.
+static constexpr u64 LARGE_WRITE_THRESHOLD = 64 * 1024;
+static constexpr u64 MINIMUM_FREE_DISK_SPACE = 1ull * 1024 * 1024 * 1024;
+static constexpr u64 MAXIMUM_FREE_DISK_SPACE_RESERVE = 8ull * 1024 * 1024 * 1024;
+static constexpr u64 TRANSIENT_LARGE_VALUE_LIMIT = 2ull * 1024 * 1024 * 1024;
+
+static bool keeps_large_values(StorageEndpointType storage_endpoint)
+{
+    return storage_endpoint == StorageEndpointType::Caches || storage_endpoint == StorageEndpointType::IndexedDB;
+}
 
 ErrorOr<Database::MigrationOutcome> StorageJar::migrate_schema(Database::Database& database, Database::MigrationMode mode)
 {
@@ -55,7 +81,8 @@ ErrorOr<NonnullOwnPtr<StorageJar>> StorageJar::create(Database::Database& databa
     statements.get_keys = TRY(database.prepare_statement("SELECT bottle_key FROM WebStorage WHERE storage_endpoint = ? AND storage_key = ?;"sv));
     statements.get_items = TRY(database.prepare_statement("SELECT bottle_key, bottle_value FROM WebStorage WHERE storage_endpoint = ? AND storage_key = ?;"sv));
     statements.calculate_size_excluding_bottle_key = TRY(database.prepare_statement("SELECT COALESCE(SUM(OCTET_LENGTH(bottle_key) + OCTET_LENGTH(bottle_value)), 0) FROM WebStorage WHERE storage_endpoint = ? AND storage_key = ? AND bottle_key != ?;"sv));
-    statements.calculate_size = TRY(database.prepare_statement("SELECT COALESCE(SUM(COALESCE(OCTET_LENGTH(bottle_key), 0) + COALESCE(OCTET_LENGTH(bottle_value), 0)), 0) FROM WebStorage WHERE storage_key = ?;"sv));
+    // NB: Cache Storage keeps its entries as Base64, which takes up a third more than the bytes the site stored.
+    statements.calculate_size = TRY(database.prepare_statement("SELECT COALESCE(SUM(COALESCE(OCTET_LENGTH(bottle_key), 0) + CASE WHEN storage_endpoint = 0 THEN COALESCE(OCTET_LENGTH(bottle_value), 0) * 3 / 4 ELSE COALESCE(OCTET_LENGTH(bottle_value), 0) END), 0) FROM WebStorage WHERE storage_key = ?;"sv));
     statements.calculate_bottle_size = TRY(database.prepare_statement("SELECT COALESCE(SUM(COALESCE(OCTET_LENGTH(bottle_key), 0) + COALESCE(OCTET_LENGTH(bottle_value), 0)), 0) FROM WebStorage WHERE storage_endpoint = ? AND storage_key = ?;"sv));
     statements.all_bottles = TRY(database.prepare_statement("SELECT DISTINCT storage_endpoint, storage_key FROM WebStorage;"sv));
     statements.estimate_storage_size_accessed_since = TRY(database.prepare_statement("SELECT COALESCE(SUM(COALESCE(OCTET_LENGTH(storage_key), 0) + COALESCE(OCTET_LENGTH(bottle_key), 0) + COALESCE(OCTET_LENGTH(bottle_value), 0)), 0) FROM WebStorage WHERE last_access_time >= ?;"sv));
@@ -106,6 +133,14 @@ StorageSetResult StorageJar::set_item(StorageEndpointType storage_endpoint, Stri
 {
     StorageLocation storage_location { storage_endpoint, storage_key, bottle_key };
 
+    if (keeps_large_values(storage_endpoint)) {
+        auto size = storage_quota_size(bottle_key) + storage_quota_size(bottle_value);
+        if (size >= LARGE_WRITE_THRESHOLD && !has_room_for_large_value(size)) {
+            dbgln("StorageJar: refused to store {} bytes for a site, as the disk or memory is close to full", size);
+            return StorageOperationError::QuotaExceededError;
+        }
+    }
+
     auto result = m_persisted_storage.has_value()
         ? m_persisted_storage->set_item(storage_location, bottle_value)
         : m_transient_storage.set_item(storage_location, bottle_value);
@@ -114,6 +149,27 @@ StorageSetResult StorageJar::set_item(StorageEndpointType storage_endpoint, Stri
     if (auto const* old_value = result.get_pointer<Optional<Utf16String>>(); old_value && *old_value != bottle_value)
         notify({ StorageChange::Type::Set, storage_endpoint, storage_key, bottle_key, *old_value, bottle_value });
     return result;
+}
+
+bool StorageJar::has_room_for_large_value(u64 size)
+{
+    if (!m_persisted_storage.has_value()) {
+        u64 usage = 0;
+        for (auto const& bottle : m_transient_storage.bottles()) {
+            if (keeps_large_values(bottle.storage_endpoint))
+                usage += m_transient_storage.bottle_usage(bottle.storage_endpoint, bottle.storage_key);
+        }
+        return usage + size <= TRANSIENT_LARGE_VALUE_LIMIT;
+    }
+
+    auto const& database_path = m_persisted_storage->database->database_path();
+    if (!database_path.has_value())
+        return true;
+    auto disk_space = FileSystem::compute_disk_space(database_path->parent());
+    if (disk_space.is_error())
+        return true;
+    auto reserve = clamp(disk_space.value().total_bytes / 50, MINIMUM_FREE_DISK_SPACE, MAXIMUM_FREE_DISK_SPACE_RESERVE);
+    return disk_space.value().free_bytes > size + reserve;
 }
 
 void StorageJar::remove_item(StorageEndpointType storage_endpoint, String const& storage_key, Utf16String const& key)
@@ -305,7 +361,7 @@ StorageSetResult StorageJar::TransientStorage::set_item(StorageLocation const& k
     }
 
     auto new_size = storage_quota_size(key.bottle_key) + storage_quota_size(value);
-    if (auto quota = quota_for(key.storage_endpoint); quota.has_value() && current_size + new_size > *quota)
+    if (auto quota = bottle_limit(key.storage_endpoint); quota.has_value() && current_size + new_size > *quota)
         return StorageOperationError::QuotaExceededError;
 
     bottle.items.set(key.bottle_key, { value, UnixDateTime::now(), new_size });
@@ -446,7 +502,7 @@ StorageSetResult StorageJar::PersistedStorage::set_item(StorageLocation const& k
         key.bottle_key);
 
     auto new_size = storage_quota_size(key.bottle_key) + storage_quota_size(value);
-    if (auto quota = quota_for(key.storage_endpoint); quota.has_value() && current_size + new_size > *quota)
+    if (auto quota = bottle_limit(key.storage_endpoint); quota.has_value() && current_size + new_size > *quota)
         return StorageOperationError::QuotaExceededError;
 
     database->execute_statement(

@@ -31,6 +31,9 @@ public:
     virtual void answer_navigation_preload(u64 request_id, ServiceWorker::ServiceWorkerNavigationPreloadAnswer) = 0;
     // Answers a command of the worker's Clients object.
     virtual void answer_clients_command(u64 request_id, ServiceWorker::ServiceWorkerClientsAnswer) = 0;
+    // Gives a service worker a new port to the client that took it over, which is now the client it reaches with it.
+    // The id and the URL of the client are serialized, as they go to another thread.
+    virtual void replace_service_worker_port(TransferDataEncoder, Utf16String client_id, String client_url) = 0;
 
     virtual void rtc_transform_init(u64 transform_id, SerializedTransferRecord options_record) = 0;
     virtual void rtc_transform_teardown(u64 transform_id) = 0;

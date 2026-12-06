@@ -110,6 +110,8 @@ public:
     void clone_from(StorageJar const&);
 
 private:
+    bool has_room_for_large_value(u64 size);
+
     struct Statements {
         Database::StatementID get_item { 0 };
         Database::StatementID set_item { 0 };

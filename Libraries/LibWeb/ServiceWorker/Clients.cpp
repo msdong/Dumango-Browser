@@ -64,7 +64,7 @@ GC::Ref<WebIDL::Promise> Clients::get(Utf16String const& id)
         }
         WebIDL::resolve_promise(realm, promise, wrapped_client(realm, global_scope, move(answer.clients.first())));
     });
-    if (!m_global_scope->request_clients_command({ .operation = ServiceWorkerClientsCommand::Operation::Get, .include_uncontrolled = false, .client_id = id }, steps)) {
+    if (!m_global_scope->request_clients_command({ .operation = ServiceWorkerClientsCommand::Operation::Get, .include_uncontrolled = false, .client_id = Utf16String::from_utf16(id.utf16_view()), .message_data = {} }, steps)) {
         ServiceWorkerClientsAnswer answer;
         if (auto info = starting_client_info(*m_global_scope); info.has_value() && info->id == id)
             answer.clients.append(info.release_value());
@@ -97,7 +97,7 @@ GC::Ref<WebIDL::Promise> Clients::match_all(ClientQueryOptions const& options)
         steps->function()({});
         return promise;
     }
-    if (!m_global_scope->request_clients_command({ .operation = ServiceWorkerClientsCommand::Operation::MatchAll, .include_uncontrolled = options.include_uncontrolled, .client_id = {} }, steps)) {
+    if (!m_global_scope->request_clients_command({ .operation = ServiceWorkerClientsCommand::Operation::MatchAll, .include_uncontrolled = options.include_uncontrolled, .client_id = {}, .message_data = {} }, steps)) {
         ServiceWorkerClientsAnswer answer;
         if (auto info = starting_client_info(*m_global_scope); info.has_value())
             answer.clients.append(info.release_value());
@@ -152,8 +152,8 @@ GC::Ref<WebIDL::Promise> Clients::claim()
         }
         WebIDL::resolve_promise(realm, promise, JS::js_undefined());
     });
-    if (!m_global_scope->request_clients_command({ .operation = ServiceWorkerClientsCommand::Operation::Claim, .include_uncontrolled = false, .client_id = {} }, steps))
-        steps->function()({ .succeeded = true, .clients = {} });
+    if (!m_global_scope->request_clients_command({ .operation = ServiceWorkerClientsCommand::Operation::Claim, .include_uncontrolled = false, .client_id = {}, .message_data = {} }, steps))
+        steps->function()({ .succeeded = true, .clients = {}, .result = false, .error_name = {}, .error_message = {} });
     return promise;
 }
 

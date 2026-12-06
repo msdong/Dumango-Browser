@@ -1924,12 +1924,27 @@ static void resolve_with_service_worker_response(JS::Realm& realm, Infrastructur
         ? response
         : static_cast<Infrastructure::FilteredResponse&>(*response).internal_response();
 
+    auto request = fetch_params.request();
+
+    // https://fetch.spec.whatwg.org/#concept-http-fetch step 5: If either request’s response tainting or response’s
+    // type is "opaque", and the cross-origin resource policy check with request’s origin, request’s client, request’s
+    // destination, and internalResponse returns blocked, then return a network error.
+    // NB: This runs for responses from the service worker as well, so that a worker cannot hand a cross-origin isolated
+    //     page a resource that does not allow it.
+    if (!response->is_network_error()
+        && (request->response_tainting() == Infrastructure::Request::ResponseTainting::Opaque || response->type() == Infrastructure::Response::Type::Opaque)) {
+        auto const& client_embedder_policy = request->policy_container().get<NonnullRefPtr<HTML::PolicyContainer const>>()->embedder_policy;
+        if (cross_origin_resource_policy_check(request->origin().get<URL::Origin>(), client_embedder_policy, *internal_response) == Infrastructure::RequestOrResponseBlocking::Blocked) {
+            fetch_params.discard_response_body(*internal_response);
+            pending_response.resolve(Infrastructure::Response::network_error("Response was blocked by cross-origin resource policy check"_string));
+            return;
+        }
+    }
+
     if (response->is_network_error() || !Infrastructure::is_redirect_status(internal_response->status())) {
         pending_response.resolve(move(response));
         return;
     }
-
-    auto request = fetch_params.request();
 
     // 1. If request is a navigation request, then append to request's navigation timing allow values list given request
     //    and internalResponse.
@@ -2016,6 +2031,10 @@ static GC::Ptr<PendingResponse> handle_fetch_with_service_worker(JS::Realm& real
         // 3. Set registration to the result of running Match Service Worker Registration given storage key and
         //    request's url.
         auto registration = ServiceWorker::Registration::match(*storage_key, request.current_url());
+        // NB: A worker that waited while a client used the registration takes over now if no client uses it anymore,
+        //     such as one whose page went into the back/forward cache.
+        if (registration.has_value() && registration->waiting_worker())
+            ServiceWorker::try_activate_registration(*registration);
         // 4. If registration is null or registration's active worker is null, return null.
         if (!registration.has_value() || !registration->active_worker())
             return nullptr;

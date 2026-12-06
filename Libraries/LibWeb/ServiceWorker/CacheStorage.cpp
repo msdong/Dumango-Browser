@@ -53,6 +53,20 @@ void CacheStorage::finalize()
 static constexpr size_t maximum_stored_entry_length = 16 * MiB;
 static constexpr auto store_delay = AK::Duration::from_milliseconds(500);
 
+// NB: A change that another page or worker of the site made goes into the list a Cache object of this one holds, so
+//     that the object sees it, rather than into a new list that object would never see.
+void CacheStorage::set_cache_list(Utf16String const& cache_name, GC::Ref<RequestResponseList> list)
+{
+    if (auto existing = m_relevant_name_to_cache_map.get(cache_name); existing.has_value() && existing->ptr() != list.ptr()) {
+        auto& elements = (*existing)->elements();
+        elements.clear();
+        for (auto& item : list->elements())
+            elements.append(item);
+        return;
+    }
+    m_relevant_name_to_cache_map.set(cache_name, list);
+}
+
 void CacheStorage::build_cache_from_manifest(Utf16String const& cache_name, Vector<u64> entry_ids)
 {
     auto list = GC::Heap::the().allocate<RequestResponseList>();
@@ -60,7 +74,7 @@ void CacheStorage::build_cache_from_manifest(Utf16String const& cache_name, Vect
         if (auto entry = m_stored_entries.get(id); entry.has_value())
             list->elements().append(*entry);
     }
-    m_relevant_name_to_cache_map.set(cache_name, list);
+    set_cache_list(cache_name, list);
     m_stored_manifests.set(cache_name, move(entry_ids));
     m_whole_stored_caches.remove(cache_name);
     m_stored_caches.set(cache_name);
@@ -107,7 +121,7 @@ void CacheStorage::apply_stored_change(Optional<Utf16String> const& name, Option
         }
         m_whole_stored_caches.set(stored.cache_name);
         m_stored_caches.set(stored.cache_name);
-        m_relevant_name_to_cache_map.set(stored.cache_name, deserialize_cache(m_settings->realm(), *value));
+        set_cache_list(stored.cache_name, deserialize_cache(m_settings->realm(), *value));
         return;
     case StoredName::Kind::Unknown:
         return;
@@ -181,7 +195,7 @@ u64 CacheStorage::usage_in_bytes() const
     u64 usage = 0;
     for (auto const& [name, list] : m_relevant_name_to_cache_map) {
         for (auto const& item : list->elements())
-            usage += item->body_bytes.has_value() ? item->body_bytes->size() : item->response->body_length().value_or(0);
+            usage += item->quota_size();
     }
     return usage;
 }

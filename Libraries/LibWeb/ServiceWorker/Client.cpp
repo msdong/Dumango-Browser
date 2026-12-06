@@ -6,6 +6,8 @@
 
 #include <LibGC/Heap.h>
 #include <LibWeb/HTML/MessagePort.h>
+#include <LibWeb/HTML/StructuredSerialize.h>
+#include <LibWeb/WebIDL/DOMException.h>
 #include <LibWeb/ServiceWorker/Client.h>
 #include <LibWeb/ServiceWorker/ServiceWorkerGlobalScope.h>
 
@@ -59,17 +61,34 @@ WebIDL::ExceptionOr<void> Client::post_message(JS::Realm& realm, JS::Value messa
 }
 
 // https://w3c.github.io/ServiceWorker/#dom-client-postmessage-message-transfer
-// NB: The message goes through the port the worker was started with; the client's process dispatches it at its
-//     ServiceWorkerContainer.
-// FIXME: A message to a client other than the one that started the worker does not reach it yet.
+// NB: The thread of the client that runs the worker knows the clients of its registration, and dispatches the message
+//     at the ServiceWorkerContainer of the client, with the worker as its source. A message that transfers objects
+//     goes through the port the worker was started with, which reaches only that client.
 WebIDL::ExceptionOr<void> Client::post_message(JS::Realm& realm, JS::Value message, GC::RootVector<GC::Ref<JS::Object>> const& transfer)
 {
-    if (m_info.id != m_global_scope->client_id())
-        return {};
-    auto port = m_global_scope->internal_port();
-    if (!port)
-        return {};
-    return port->post_message(realm, message, transfer);
+    if (!transfer.is_empty()) {
+        if (m_info.id != m_global_scope->client_id())
+            return WebIDL::DataCloneError::create(realm, "Objects can only be transferred to the client that runs the service worker"_utf16);
+        auto port = m_global_scope->internal_port();
+        if (!port)
+            return {};
+        return port->post_message(realm, message, transfer);
+    }
+
+    // 1. Let serializeWithTransferResult be StructuredSerializeWithTransfer(message, options["transfer"]).
+    //    Rethrow any exceptions.
+    auto record = TRY(HTML::structured_serialize(realm.vm(), message));
+    // NB: The message goes to another thread, which a SharedArrayBuffer is not shared with.
+    if (record.same_agent_side_table)
+        return WebIDL::DataCloneError::create(realm, "A SharedArrayBuffer cannot be posted to a client"_utf16);
+
+    ServiceWorkerClientsCommand command;
+    command.operation = ServiceWorkerClientsCommand::Operation::PostMessage;
+    command.client_id = Utf16String::from_utf16(m_info.id.utf16_view());
+    command.message_data.append(record.data.data(), record.data.size());
+    auto steps = GC::create_function(realm.heap(), [](ServiceWorkerClientsAnswer) { });
+    (void)m_global_scope->request_clients_command(move(command), steps);
+    return {};
 }
 
 }

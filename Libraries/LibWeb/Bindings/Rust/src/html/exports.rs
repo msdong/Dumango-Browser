@@ -32,7 +32,7 @@ use super::text_track_cue::AnyTextTrackCue;
 use super::window::{PostedMessage, queue_posted_message, window_post_message_steps};
 use super::window_or_worker_global_scope::structured_clone;
 use crate::bindings::CallContext;
-use crate::bindings::conversions::UsvString;
+use crate::bindings::conversions::{CppInterface, UsvString};
 use crate::bindings::cpp_cell::CppCell;
 use crate::bindings::environment_settings_object::relevant_settings_object;
 use crate::bindings::event_target::CppEventTarget;
@@ -638,11 +638,20 @@ pub unsafe extern "C" fn web_rust_html_create_message_event(
     ports: *const *mut c_void,
     count: usize,
     source: *mut c_void,
+    wrapper_source: u64,
     origin: *const FfiOrigin,
 ) -> *mut c_void {
     // SAFETY: The caller passes the live VM and a live realm.
     let (vm, realm) = unsafe { realm_arguments(vm, realm) };
     let mut event_init = MessageEventInit::new(vm);
+    // SAFETY: The caller passes a live value: undefined, or the wrapper of a ServiceWorker.
+    let wrapper_source = unsafe { Value::from_raw(wrapper_source) };
+    if wrapper_source.is_object() {
+        // SAFETY: See above.
+        event_init.source = Some(MessageEventSource::ServiceWorker(unsafe {
+            CppInterface::from_wrapper(wrapper_source.as_object())
+        }));
+    }
     // SAFETY: The caller passes live data.
     event_init.data = unsafe { Value::from_raw(data) };
     // SAFETY: The caller lends the ports for the call.

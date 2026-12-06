@@ -44,6 +44,9 @@ struct CacheBatchOperation : public GC::Cell {
     NonnullRefPtr<Fetch::Infrastructure::Request> request;
     GC::Ptr<Fetch::Infrastructure::ResponseView> response;
     CacheQueryOptions options;
+
+    // The response's body, read before the batch runs, so that the cache knows what the response takes up.
+    Optional<ByteBuffer> body_bytes;
 };
 
 // https://w3c.github.io/ServiceWorker/#cache-interface
@@ -72,6 +75,10 @@ private:
     };
     GC::Ref<RequestResponseList> query_cache(JS::Realm&, NonnullRefPtr<Fetch::Infrastructure::Request> request_query, CacheQueryOptions options = {}, GC::Ptr<RequestResponseList> = {}, CloneCache = Cache::CloneCache::Yes);
     WebIDL::ExceptionOr<bool> batch_cache_operations(JS::Realm&, GC::Ref<GC::HeapVector<GC::Ref<CacheBatchOperation>>>);
+    void run_batch_and_settle(JS::Realm&, GC::Ref<GC::HeapVector<GC::Ref<CacheBatchOperation>>>, GC::Ref<WebIDL::Promise>);
+    // How many more bytes of bodies the caches of this site may take up.
+    u64 room_in_caches() const;
+    void settle_put(JS::Realm&, GC::Ref<GC::HeapVector<GC::Ref<CacheBatchOperation>>> operations, GC::Ref<WebIDL::Promise>);
 
     GC::Ref<RequestResponseList> m_request_response_list;
     GC::Ptr<CacheStorage> m_cache_storage;

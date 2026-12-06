@@ -16,6 +16,7 @@
 #include <LibWeb/Forward.h>
 #include <LibWeb/ServiceWorker/ServiceWorkerRecord.h>
 #include <LibWeb/StorageAPI/StorageKey.h>
+#include <LibWebCommon/StorageAPI/StorageAreaId.h>
 
 namespace Web::ServiceWorker {
 
@@ -34,6 +35,10 @@ public:
     // removed is forgotten.
     static void load_persisted(HTML::EnvironmentSettingsObject&, StorageAPI::StorageKey const&);
     static void persist(Registration const&);
+
+    // A registration another process stored or removed reaches the other processes of the profile, which follow it.
+    WEB_API static void apply_stored_change(StorageAPI::StorageAreaId, Optional<Utf16String> const& name, Optional<Utf16String> const& value);
+    WEB_API static void apply_stored_reset(StorageAPI::StorageAreaId, Vector<Utf16String> const& names, Vector<Utf16String> const& values);
 
     // https://w3c.github.io/ServiceWorker/#get-registration-algorithm
     static Optional<Registration&> get(StorageAPI::StorageKey const&, Optional<URL::URL> scope);
@@ -81,8 +86,26 @@ public:
 
     // The registration of this thread whose installing, waiting or active worker runs in the agent.
     static Registration* for_agent(HTML::WorkerAgentParent const&);
+    static Vector<NonnullRefPtr<Registration>> all_of_this_agent();
+
+    // https://w3c.github.io/ServiceWorker/#try-clear-registration-algorithm: a registration that was removed from the
+    // map but whose worker still runs, as that worker unregistered it, is kept until the worker ends.
+    static void keep_until_cleared(NonnullRefPtr<Registration>);
+    static RefPtr<Registration> take_kept_for_agent(HTML::WorkerAgentParent const&);
 
 private:
+    struct PersistedEntry {
+        URL::URL scope;
+        URL::URL script_url;
+        WorkerType worker_type;
+        ServiceWorkerUpdateViaCache update_via_cache;
+        Optional<String> script_digest;
+        bool navigation_preload_enabled { false };
+        Optional<ByteString> navigation_preload_header_value;
+    };
+    static Optional<PersistedEntry> parse_entry(Utf16String const& name, Utf16String const& value);
+    void apply_entry(PersistedEntry const&);
+
     Registration(StorageAPI::StorageKey, URL::URL, ServiceWorkerUpdateViaCache);
 
     StorageAPI::StorageKey m_storage_key; // https://w3c.github.io/ServiceWorker/#service-worker-registration-storage-key

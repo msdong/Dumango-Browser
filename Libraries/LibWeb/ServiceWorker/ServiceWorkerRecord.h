@@ -7,6 +7,7 @@
 #pragma once
 
 #include <AK/RefCounted.h>
+#include <AK/Weakable.h>
 #include <AK/String.h>
 #include <LibGC/Root.h>
 #include <LibURL/URL.h>
@@ -22,7 +23,8 @@ namespace Web::ServiceWorker {
 // This class corresponds to "service worker", not "ServiceWorker"
 // FIXME: This should be owned and managed at the user agent level
 // FIXME: A lot of the fields for this struct actually need to live in the Agent for the service worker
-struct ServiceWorkerRecord : public RefCounted<ServiceWorkerRecord> {
+struct ServiceWorkerRecord : public RefCounted<ServiceWorkerRecord>
+    , public Weakable<ServiceWorkerRecord> {
     // https://w3c.github.io/ServiceWorker/#dfn-state
     // A service worker has an associated state, which is one of "parsed", "installing", "installed", "activating", "activated", and "redundant". It is initially "parsed".
     ServiceWorkerState state = ServiceWorkerState::Parsed;
@@ -39,9 +41,15 @@ struct ServiceWorkerRecord : public RefCounted<ServiceWorkerRecord> {
     Optional<String> script_digest;
 
     // https://w3c.github.io/ServiceWorker/#dfn-script-resource
-    // NB: The script the Update algorithm fetched, while this process has it; a worker loaded from the profile fetches
-    //     its script as it starts.
+    // NB: The script the Update algorithm fetched, which the profile keeps with the registration.
     Optional<ServiceWorkerScriptResource> script_resource;
+
+    // https://w3c.github.io/ServiceWorker/#dfn-script-resource-map: the scripts besides the main one.
+    Vector<ServiceWorkerScriptResource> imported_scripts;
+
+    // Whether the script resource and the script resource map hold every script the worker runs, as they do for a
+    // worker this browser installed. A worker kept by an older version fetches its scripts as it starts.
+    bool keeps_all_scripts { false };
 
     // https://w3c.github.io/ServiceWorker/#dfn-classic-scripts-imported-flag
     // A service worker has an associated classic scripts imported flag. It is initially unset.

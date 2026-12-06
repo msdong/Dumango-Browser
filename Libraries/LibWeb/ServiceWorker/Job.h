@@ -44,6 +44,9 @@ public:
     // FIXME: The spec sometimes omits setting update_via_cache after CreateJob. Default to the default value for ServiceWorkerRegistrations
     ServiceWorkerUpdateViaCache update_via_cache = ServiceWorkerUpdateViaCache::Imports;
     GC::Ptr<HTML::EnvironmentSettingsObject> client = nullptr;
+
+    // NB: The agent of the service worker that unregisters its own registration, which keeps running until it ends.
+    GC::Ptr<HTML::WorkerAgentParent> requesting_agent = nullptr;
     Optional<URL::URL> referrer;
     // FIXME: Spec just references this as an ECMAScript promise https://github.com/w3c/ServiceWorker/issues/1731
     GC::Ptr<WebIDL::Promise> job_promise = nullptr;
@@ -96,6 +99,16 @@ WEB_API void forget_service_workers_for_deleted_site_data(HTML::EnvironmentSetti
 struct ServiceWorkerClientsCommand;
 struct ServiceWorkerClientsAnswer;
 ServiceWorkerClientsAnswer run_clients_command(HTML::WorkerAgentParent const&, ServiceWorkerClientsCommand const&);
+// The update() and unregister() of a service worker's own registration, answered once their job is done.
+void run_registration_command(HTML::WorkerAgentParent&, ServiceWorkerClientsCommand const&, GC::Ref<GC::Function<void(ServiceWorkerClientsAnswer)>> on_answer);
+// A registration its worker unregistered is cleared once that worker's agent ends.
+WEB_API void clear_registration_unregistered_by(HTML::WorkerAgentParent&);
+// https://w3c.github.io/ServiceWorker/#on-client-unload-algorithm
+void handle_client_unload(HTML::EnvironmentSettingsObject&);
+// https://w3c.github.io/ServiceWorker/#try-activate-algorithm
+void try_activate_registration(Registration&);
+// Adds a script that the worker the agent runs imported while it was installed to the worker's script resource map.
+void record_imported_script(HTML::WorkerAgentParent const&, ServiceWorkerScriptResource);
 
 // https://w3c.github.io/ServiceWorker/#soft-update
 // Checks whether the site has a new script for the worker of the registration, as a page it controls loads.

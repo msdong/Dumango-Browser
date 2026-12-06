@@ -248,9 +248,12 @@ GC::Ref<WebIDL::Promise> ServiceWorkerGlobalScope::skip_waiting()
     //    1. Set service worker's skip waiting flag.
     //    2. Invoke Try Activate with service worker's containing service worker registration.
     //    3. Resolve promise with undefined.
-    // FIXME: The flag lives with the registration in the process of the client that registered the worker. Until no
-    //        client is controlled, a waiting worker is activated anyway.
-    WebIDL::resolve_promise(realm, promise, JS::js_undefined());
+    // NB: The flag lives with the registration, on the thread of the client that runs the worker.
+    auto steps = GC::create_function(realm.heap(), GC::captures(GC::Ref { realm }, promise), [](auto& realm, auto& promise, ServiceWorkerClientsAnswer) {
+        WebIDL::resolve_promise(realm, promise, JS::js_undefined());
+    });
+    if (!request_clients_command({ .operation = ServiceWorkerClientsCommand::Operation::SkipWaiting, .include_uncontrolled = false, .client_id = {}, .message_data = {} }, steps))
+        WebIDL::resolve_promise(realm, promise, JS::js_undefined());
 
     // 3. Return promise.
     return promise;

@@ -87,6 +87,7 @@
 #include <LibWeb/HTML/Window.h>
 #include <LibWeb/ServiceWorker/CacheStorage.h>
 #include <LibWeb/ServiceWorker/Job.h>
+#include <LibWeb/ServiceWorker/Registration.h>
 #include <LibWeb/HTML/WorkerAgentParent.h>
 #include <LibWeb/Layout/Node.h>
 #include <LibWeb/Layout/Viewport.h>
@@ -1719,6 +1720,7 @@ void ConnectionFromClient::storage_area_changed(Web::StorageAPI::StorageAreaId a
 {
     Web::StorageAPI::storage_area_did_change(area_id, key, old_value, new_value, url);
     Web::ServiceWorker::cache_storage_area_did_change(area_id, key, new_value);
+    Web::ServiceWorker::Registration::apply_stored_change(area_id, key, new_value);
 }
 
 void ConnectionFromClient::storage_area_write_acknowledged(Web::StorageAPI::StorageAreaId area_id)
@@ -1734,6 +1736,7 @@ void ConnectionFromClient::storage_area_write_refused(Web::StorageAPI::StorageAr
 void ConnectionFromClient::storage_area_reset(Web::StorageAPI::StorageAreaId area_id, Vector<Utf16String> keys, Vector<Utf16String> values)
 {
     Web::ServiceWorker::cache_storage_area_did_reset(area_id, keys, values);
+    Web::ServiceWorker::Registration::apply_stored_reset(area_id, keys, values);
     Web::StorageAPI::storage_area_did_reset(area_id, move(keys), move(values));
 }
 

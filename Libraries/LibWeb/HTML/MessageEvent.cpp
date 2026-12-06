@@ -17,7 +17,7 @@ namespace Web::HTML {
 
 extern "C" {
 // Defined in Bindings/Rust/src/html/exports.rs.
-DOM::Event* web_rust_html_create_message_event(JSVM*, void* realm, FlatPtr type, JSValue data, MessagePort* const* ports, size_t count, MessagePort* source, URL::FFI::FfiOrigin const* origin);
+DOM::Event* web_rust_html_create_message_event(JSVM*, void* realm, FlatPtr type, JSValue data, MessagePort* const* ports, size_t count, MessagePort* source, JSValue wrapper_source, URL::FFI::FfiOrigin const* origin);
 DOM::Event* web_rust_html_create_message_event_for_create_event(JSVM*, void* realm);
 }
 
@@ -29,7 +29,7 @@ GC::Ref<DOM::Event> create_message_event(JS::Realm& realm, Utf16FlyString const&
         ports.unchecked_append(port.ptr());
 
     auto create = [&](URL::FFI::FfiOrigin const* ffi_origin) {
-        return web_rust_html_create_message_event(JS::HostABI::vm_to_abi(realm.vm()), &realm, type.raw_identity(), JS::HostABI::value_to_abi(event_init.data), ports.data(), ports.size(), event_init.source.ptr(), ffi_origin);
+        return web_rust_html_create_message_event(JS::HostABI::vm_to_abi(realm.vm()), &realm, type.raw_identity(), JS::HostABI::value_to_abi(event_init.data), ports.data(), ports.size(), event_init.source.ptr(), JS::HostABI::value_to_abi(event_init.wrapper_source), ffi_origin);
     };
     if (!origin.has_value())
         return *create(nullptr);

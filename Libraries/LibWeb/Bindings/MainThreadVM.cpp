@@ -70,6 +70,7 @@
 #include <LibWeb/HTML/Scripting/WorkerAgent.h>
 #include <LibWeb/HTML/Window.h>
 #include <LibWeb/HTML/WindowProxy.h>
+#include <LibWeb/HTML/WorkerAgentParent.h>
 #include <LibWeb/HTML/WorkletGlobalScope.h>
 #include <LibWeb/HighResolutionTime/TimeOrigin.h>
 #include <LibWeb/IndexedDB/IDBFactory.h>
@@ -869,6 +870,8 @@ void shut_down_agent()
     agent.detach_script_abort_handle();
 
     // What the agent keeps outside its heap refers to cells in it, so that goes while the heap is alive.
+    // NB: A service worker this worker started and whose grace period still runs is held by a root of this heap.
+    HTML::WorkerAgentParent::terminate_all_agents_in_grace_period();
     Platform::discard_thread_pool_completions();
     Fetch::Fetching::disarm_all_body_stream_wakes();
     ServiceWorker::clear_service_worker_container_ready_promise_caches();

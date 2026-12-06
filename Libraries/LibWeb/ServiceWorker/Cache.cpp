@@ -6,6 +6,7 @@
 
 #include <LibGC/Heap.h>
 #include <LibJS/Runtime/Array.h>
+#include <LibJS/Runtime/ArrayBuffer.h>
 #include <LibWeb/Bindings/Wrappable.h>
 #include <LibWeb/Bindings/WrapperWorld.h>
 #include <LibWeb/DOM/AbortSignal.h>
@@ -245,6 +246,78 @@ void Cache::add(JS::Realm& realm, Fetch::RequestInfo request, GC::Ref<WebIDL::Pr
 }
 
 // https://w3c.github.io/ServiceWorker/#cache-addAll
+// NB: The bodies of a batch's responses are read before it runs, so that it knows what they take up and can refuse
+//     those that do not fit with a QuotaExceededError, as a body's length is not known before it was read when the
+//     server sent it in chunks. Reading stops as soon as the bodies read so far no longer fit.
+struct BatchBodyReading : public RefCounted<BatchBodyReading> {
+    GC_HOLDS_NO_CELL_EDGES;
+    size_t remaining { 0 };
+    u64 bytes_read { 0 };
+    u64 room { 0 };
+    bool failed { false };
+};
+
+static void finish_batch_body(BatchBodyReading& reading, GC::Ref<GC::Function<void(Optional<JS::Value>)>> on_done, JS::Realm& realm, u64 size)
+{
+    if (reading.failed)
+        return;
+    reading.bytes_read += size;
+    if (reading.bytes_read > reading.room) {
+        reading.failed = true;
+        (void)realm;
+        on_done->function()(JS::js_null());
+        return;
+    }
+    if (--reading.remaining == 0)
+        on_done->function()({});
+}
+
+static void read_batch_bodies(JS::Realm& realm, GC::Ref<GC::HeapVector<GC::Ref<CacheBatchOperation>>> operations, u64 room,
+    GC::Ref<GC::Function<void(Optional<JS::Value> error)>> on_done)
+{
+    auto reading = adopt_ref(*new BatchBodyReading);
+    reading->room = room;
+
+    Vector<GC::Ref<CacheBatchOperation>> to_read;
+    for (auto operation : operations->elements()) {
+        if (operation->type != CacheBatchOperation::Type::Put || !operation->response || operation->body_bytes.has_value())
+            continue;
+        if (auto source = operation->response->body_source(); source.has_value()) {
+            operation->body_bytes = MUST(ByteBuffer::copy(source->bytes()));
+            continue;
+        }
+        if (!operation->response->body()) {
+            operation->body_bytes = ByteBuffer {};
+            continue;
+        }
+        to_read.append(operation);
+    }
+
+    u64 known = 0;
+    for (auto operation : operations->elements()) {
+        if (operation->body_bytes.has_value())
+            known += operation->body_bytes->size();
+    }
+    reading->remaining = to_read.size() + 1;
+    for (auto operation : to_read) {
+        // NB: A copy is read, as the cache keeps the response itself readable.
+        auto copy = operation->response->clone(realm);
+        auto on_read = GC::create_function(GC::Heap::the(), GC::captures(operation, on_done, realm, reading), [](auto& operation, auto& on_done, auto& realm, auto& reading, ByteBuffer bytes) {
+            auto size = bytes.size();
+            operation->body_bytes = move(bytes);
+            finish_batch_body(*reading, on_done, realm, size);
+        });
+        auto on_error = GC::create_function(GC::Heap::the(), GC::captures(on_done, reading), [](auto& on_done, auto& reading, JS::Value error) {
+            if (reading->failed)
+                return;
+            reading->failed = true;
+            on_done->function()(error.is_null() ? JS::js_undefined() : error);
+        });
+        copy->body()->fully_read(realm, on_read, on_error, GC::Ref { realm.global_object() });
+    }
+    finish_batch_body(*reading, on_done, realm, known);
+}
+
 void Cache::add_all(JS::Realm& realm, ReadonlySpan<Fetch::RequestInfo> requests, GC::Ref<WebIDL::Promise> promise)
 {
     // 1. Let responsePromises be an empty list.
@@ -380,7 +453,7 @@ void Cache::add_all(JS::Realm& realm, ReadonlySpan<Fetch::RequestInfo> requests,
 
     // 7. Return the result of reacting to p with a fulfillment handler that, when called with argument responses, performs the following substeps:
     WebIDL::react_to_promise(wait_for_responses_promise,
-        GC::create_function(GC::Heap::the(), GC::captures(*this, realm, move(request_list), promise), [](auto& self, auto& realm, auto& request_list, auto& promise, JS::Value result) -> WebIDL::ExceptionOr<JS::Value> {
+        GC::create_function(GC::Heap::the(), GC::captures(*this, realm, move(request_list), promise, fetch_controllers), [](auto& self, auto& realm, auto& request_list, auto& promise, auto& fetch_controllers, JS::Value result) -> WebIDL::ExceptionOr<JS::Value> {
             HTML::TemporaryExecutionContext context { realm };
             auto& responses = result.as<JS::Array>();
 
@@ -408,38 +481,84 @@ void Cache::add_all(JS::Realm& realm, ReadonlySpan<Fetch::RequestInfo> requests,
                 // 6. Increment index by one.
             }
 
-            // 5. Let cacheJobPromise be a new promise.
-            // 6. Run the following substeps in parallel:
-            Platform::EventLoopPlugin::the().deferred_invoke(GC::create_function(GC::Heap::the(), GC::captures(self, realm, operations, promise), [](auto& self, auto& realm, auto& operations, auto& promise) {
-                // 1. Let errorData be null.
-                // 2. Invoke Batch Cache Operations with operations. If this throws an exception, set errorData to the
-                //    exception.
-                auto error_data = self.batch_cache_operations(realm, operations);
-
-                // 3. Queue a task, on cacheJobPromise’s relevant settings object’s responsible event loop using the DOM
-                //    manipulation task source, to perform the following substeps:
-                HTML::queue_a_task(
-                    HTML::Task::Source::DOMManipulation,
-                    HTML::relevant_settings_object(promise->promise()).responsible_event_loop(),
-                    {},
-                    GC::create_function(GC::Heap::the(), GC::captures(realm, promise, move(error_data)), [](auto& realm, auto& promise, auto& error_data) {
-                        HTML::TemporaryExecutionContext context { realm, HTML::TemporaryExecutionContext::CallbacksEnabled::Yes };
-
-                        // 1. If errorData is null, resolve cacheJobPromise with undefined.
-                        if (!error_data.is_error())
-                            WebIDL::resolve_promise(promise);
-                        // 2. Else, reject cacheJobPromise with a new exception with errorData, in realm.
-                        else
-                            WebIDL::reject_promise_with_exception(promise, error_data.release_error());
-                    }));
-            }));
-
+            // NB: The cache commit is allowed when the responses' bodies are fully received, see read_batch_bodies().
+            auto on_bodies_read = GC::create_function(GC::Heap::the(), GC::captures(self, realm, operations, promise, fetch_controllers), [](auto& self, auto& realm, auto& operations, auto& promise, auto& fetch_controllers, Optional<JS::Value> error) {
+                if (error.has_value()) {
+                    for (auto fetch_controller : fetch_controllers->elements())
+                        fetch_controller->abort(realm, {});
+                    HTML::TemporaryExecutionContext context { realm };
+                    // NB: Null stands for bodies that did not fit.
+                    if (error->is_null())
+                        WebIDL::reject_promise(promise, WebIDL::QuotaExceededError::create("The caches of this site are full"_utf16));
+                    else
+                        WebIDL::reject_promise(promise, *error);
+                    return;
+                }
+                self.run_batch_and_settle(realm, operations, promise);
+            });
+            read_batch_bodies(realm, operations, self.room_in_caches(), on_bodies_read);
             return JS::js_undefined();
         }),
         GC::create_function(GC::Heap::the(), GC::captures(promise), [](auto& promise, JS::Value reason) -> WebIDL::ExceptionOr<JS::Value> {
             WebIDL::reject_promise(promise, reason);
             return JS::js_undefined();
         }));
+}
+
+static GC::Ptr<Fetch::Infrastructure::ResponseView> opaque_internal_response(Fetch::Infrastructure::ResponseView& response)
+{
+    if (response.type() != Fetch::Infrastructure::Response::Type::Opaque || !as_if<Fetch::Infrastructure::FilteredResponse>(*response.record()))
+        return nullptr;
+    return response.unsafe_response();
+}
+
+// The rest of put(), once the body of the response was read.
+void Cache::settle_put(JS::Realm& realm, GC::Ref<GC::HeapVector<GC::Ref<CacheBatchOperation>>> operations, GC::Ref<WebIDL::Promise> promise)
+{
+    auto& operation = operations->elements().first();
+    if (operation->body_bytes.has_value() && operation->body_bytes->size() > room_in_caches()) {
+        WebIDL::reject_promise(promise, WebIDL::QuotaExceededError::create("The caches of this site are full"_utf16));
+        return;
+    }
+
+    // 2. Return cacheJobPromise and run these steps in parallel:
+    run_batch_and_settle(realm, operations, promise);
+}
+
+u64 Cache::room_in_caches() const
+{
+    auto usage = m_cache_storage ? m_cache_storage->usage_in_bytes() : 0;
+    return usage >= CacheStorage::quota_in_bytes ? 0 : CacheStorage::quota_in_bytes - usage;
+}
+
+// The steps of addAll() and put() that run Batch Cache Operations in parallel and settle cacheJobPromise.
+void Cache::run_batch_and_settle(JS::Realm& realm, GC::Ref<GC::HeapVector<GC::Ref<CacheBatchOperation>>> operations, GC::Ref<WebIDL::Promise> promise)
+{
+    // 1. Let cacheJobPromise be a new promise.
+    // 2. Run the following substeps in parallel:
+    Platform::EventLoopPlugin::the().deferred_invoke(GC::create_function(GC::Heap::the(), GC::captures(*this, realm, operations, promise), [](auto& self, auto& realm, auto& operations, auto& promise) {
+        // 1. Let errorData be null.
+        // 2. Invoke Batch Cache Operations with operations. If this throws an exception, set errorData to the
+        //    exception.
+        auto error_data = self.batch_cache_operations(realm, operations);
+
+        // 3. Queue a task, on cacheJobPromise’s relevant settings object’s responsible event loop using the DOM
+        //    manipulation task source, to perform the following substeps:
+        HTML::queue_a_task(
+            HTML::Task::Source::DOMManipulation,
+            HTML::relevant_settings_object(promise->promise()).responsible_event_loop(),
+            {},
+            GC::create_function(GC::Heap::the(), GC::captures(realm, promise, move(error_data)), [](auto& realm, auto& promise, auto& error_data) {
+                HTML::TemporaryExecutionContext context { realm, HTML::TemporaryExecutionContext::CallbacksEnabled::Yes };
+
+                // 1. If errorData is null, resolve cacheJobPromise with undefined.
+                if (!error_data.is_error())
+                    WebIDL::resolve_promise(promise);
+                // 2. Else, reject cacheJobPromise with a new exception with errorData, in realm.
+                else
+                    WebIDL::reject_promise_with_exception(promise, error_data.release_error());
+            }));
+    }));
 }
 
 // https://w3c.github.io/ServiceWorker/#cache-put
@@ -553,33 +672,33 @@ void Cache::put(JS::Realm& realm, Fetch::RequestInfo request, GC::Ref<Fetch::Res
     operations->elements().append(operation);
     // 19. Return the result of the fulfillment of bodyReadPromise:
     WebIDL::react_to_promise(body_read_promise,
-        GC::create_function(GC::Heap::the(), GC::captures(*this, realm, operations, promise), [](auto& self, auto& realm, auto& operations, auto& promise, JS::Value) -> WebIDL::ExceptionOr<JS::Value> {
+        GC::create_function(GC::Heap::the(), GC::captures(*this, realm, operations, promise), [](auto& self, auto& realm, auto& operations, auto& promise, JS::Value body) -> WebIDL::ExceptionOr<JS::Value> {
             HTML::TemporaryExecutionContext context { realm };
 
-            // 2. Return cacheJobPromise and run these steps in parallel:
-            Platform::EventLoopPlugin::the().deferred_invoke(GC::create_function(GC::Heap::the(), GC::captures(self, realm, operations, promise), [](auto& self, auto& realm, auto& operations, auto& promise) {
-                // 1. Let errorData be null.
-                // 2. Invoke Batch Cache Operations with operations. If this throws an exception, set errorData to the exception.
-                auto error_data = self.batch_cache_operations(realm, operations);
-
-                // 3. Queue a task, on cacheJobPromise’s relevant settings object’s responsible event loop using the DOM
-                //    manipulation task source, to perform the following substeps:
-                HTML::queue_a_task(
-                    HTML::Task::Source::DOMManipulation,
-                    HTML::relevant_settings_object(promise->promise()).responsible_event_loop(),
-                    {},
-                    GC::create_function(GC::Heap::the(), GC::captures(realm, promise, move(error_data)), [](auto& realm, auto& promise, auto& error_data) {
-                        HTML::TemporaryExecutionContext context { realm, HTML::TemporaryExecutionContext::CallbacksEnabled::Yes };
-
-                        // 1. If errorData is null, resolve cacheJobPromise with undefined.
-                        if (!error_data.is_error())
-                            WebIDL::resolve_promise(promise);
-                        // 2. Else, reject cacheJobPromise with a new exception with errorData, in realm.
-                        else
-                            WebIDL::reject_promise_with_exception(promise, error_data.release_error());
-                    }));
-            }));
-
+            // NB: The body was read in full, so the batch knows what the response takes up, and the profile need not
+            //     read it once more to keep the response.
+            auto& operation = operations->elements().first();
+            if (body.is_object() && is<JS::ArrayBuffer>(body.as_object())) {
+                auto const& array_buffer = static_cast<JS::ArrayBuffer const&>(body.as_object());
+                if (auto bytes = array_buffer.copy_to_byte_buffer(); !bytes.is_error())
+                    operation->body_bytes = bytes.release_value();
+            } else if (!operation->response->body()) {
+                // NB: The body of an opaque response is that of its internal response, which the profile keeps too.
+                if (auto internal = opaque_internal_response(*operation->response); internal && internal->body()) {
+                    auto copy = internal->clone(realm);
+                    auto on_read = GC::create_function(GC::Heap::the(), GC::captures(self, realm, operations, promise), [](auto& self, auto& realm, auto& operations, auto& promise, ByteBuffer bytes) {
+                        operations->elements().first()->body_bytes = move(bytes);
+                        self.settle_put(realm, operations, promise);
+                    });
+                    auto on_error = GC::create_function(GC::Heap::the(), GC::captures(promise), [](auto& promise, JS::Value error) {
+                        WebIDL::reject_promise(promise, error.is_null() ? JS::js_undefined() : error);
+                    });
+                    copy->body()->fully_read(realm, on_read, on_error, GC::Ref { realm.global_object() });
+                    return JS::js_undefined();
+                }
+                operation->body_bytes = ByteBuffer {};
+            }
+            self.settle_put(realm, operations, promise);
             return JS::js_undefined();
         }),
         GC::create_function(GC::Heap::the(), GC::captures(promise), [](auto& promise, JS::Value reason) -> WebIDL::ExceptionOr<JS::Value> {
@@ -810,9 +929,11 @@ static bool request_matches_cached_item(
     response->header_list()->for_each_vary_header([&](StringView field_value) {
         // 1. If fieldValue matches "*", or the combined value given fieldValue and request’s header list does not match
         //    the combined value given fieldValue and requestQuery’s header list, then return false.
-        matches = field_value == "*"sv
-            || request->header_list()->get(field_value) == request_query->header_list()->get(field_value);
-        return matches ? IterationDecision::Break : IterationDecision::Continue;
+        if (field_value == "*"sv || request->header_list()->get(field_value) != request_query->header_list()->get(field_value)) {
+            matches = false;
+            return IterationDecision::Break;
+        }
+        return IterationDecision::Continue;
     });
 
     // 9. Return true.
@@ -945,7 +1066,9 @@ WebIDL::ExceptionOr<bool> Cache::batch_cache_operations(JS::Realm& realm, GC::Re
 
                 // 8. Append operation’s request/operation’s response to cache.
                 operation->response->record()->mark_as_from_cache_storage();
-                cache->elements().append(GC::Heap::the().allocate<RequestResponse>(operation->request, *operation->response));
+                auto item = GC::Heap::the().allocate<RequestResponse>(operation->request, *operation->response);
+                item->body_bytes = move(operation->body_bytes);
+                cache->elements().append(item);
 
                 // 9. If the cache write operation in the previous two steps failed due to exceeding the granted quota
                 //    limit, throw a QuotaExceededError.
