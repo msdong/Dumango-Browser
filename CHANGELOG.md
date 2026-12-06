@@ -3,6 +3,22 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### Start with many pinned tabs: background loading only while memory allows
+- After a start with many pinned tabs the mouse pointer could stutter for minutes. With 36 pinned tabs the browser had
+  42 renderers and 13 GB in use two minutes after the start, because every pinned tab was loaded in the background,
+  also when the system was already short of memory and swapping. The desktop's compositor then had to wait for memory
+  and processor time. Before each background tab, the browser now asks the system how much memory is left (the same
+  check the memory saver uses, `/proc/meminfo` on Linux, `GlobalMemoryStatusEx` on Windows): once memory runs short,
+  no further tab loads before the user selects it, and the remaining tabs keep showing icon and title.
+- With the memory saver at "Maximal", which unloads a hidden tab after 15 minutes anyway, pinned tabs now load only
+  when selected, as Firefox restores tabs on demand. Tabs of the sites under "Immer aktiv lassen" still load in the
+  background, for their messages and calls, as long as memory is not about to run out. The other levels load all
+  pinned tabs in the background as before, two to four at a time, while memory allows.
+- New test TestBackgroundTabLoader; the environment variable `DUMANGO_TEST_MEMORY_PRESSURE` (`normal`, `warning`,
+  `critical`) lets tests simulate short memory for the loader. Plain Qt UI code, the same on Linux and Windows.
+
 ## 2026.48.181 – 2026-12-06
 
 ### Cookie banners are rejected automatically

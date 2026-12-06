@@ -7,6 +7,8 @@
 #pragma once
 
 #include <AK/Vector.h>
+#include <LibCore/Platform/MemoryPressure.h>
+#include <LibWebView/Settings.h>
 #include <QObject>
 #include <QPointer>
 
@@ -17,8 +19,18 @@ class Tab;
 // Loads the tabs that a restored session wants loaded but that nobody looks at yet, such as pinned tabs, once the tab
 // the user looks at has loaded. Only a few load at the same time, and each next one starts once one of them has
 // finished, so that the page in front gets the machine first and the start does not launch dozens of pages at once.
+// Tabs load in the background only while the system has memory to spare, and with the maximum memory saver only those
+// of the sites the user keeps active: the others load once selected.
 class BackgroundTabLoader final : public QObject {
 public:
+    enum class Decision : u8 {
+        Load,
+        Skip,
+        StopLoading,
+    };
+    // Whether a tab of a restored session loads before the user looks at it.
+    static Decision decide(WebView::MemorySaverMode, bool site_is_kept_active, Core::Platform::MemoryPressure);
+
     // How many tabs load at the same time, for a machine with the given number of processor threads.
     static size_t concurrent_loads_for(int processor_threads);
 

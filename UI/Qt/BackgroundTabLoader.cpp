@@ -5,8 +5,13 @@
  */
 
 #include <AK/StdLibExtras.h>
+#include <LibCore/Platform/MemoryPressure.h>
+#include <LibWebView/Settings.h>
+#include <UI/Qt/Application.h>
 #include <UI/Qt/BackgroundTabLoader.h>
 #include <UI/Qt/Tab.h>
+
+#include <stdlib.h>
 
 #include <QThread>
 #include <QTimer>
@@ -22,6 +27,42 @@ static constexpr int background_load_timeout_ms = 10000;
 // Building a tab's view and address field takes the UI a moment, so tabs start one after another with this gap between
 // them, and the window answers clicks and keys in between.
 static constexpr int gap_between_tab_starts_ms = 120;
+
+// NB: Tests set DUMANGO_TEST_MEMORY_PRESSURE to "warning" or "critical" to see which tabs still load in the background
+//     when memory runs short.
+static Core::Platform::MemoryPressure current_memory_pressure()
+{
+    if (auto const* value = getenv("DUMANGO_TEST_MEMORY_PRESSURE")) {
+        auto pressure = StringView { value, strlen(value) };
+        if (pressure == "warning"sv)
+            return Core::Platform::MemoryPressure::Warning;
+        if (pressure == "critical"sv)
+            return Core::Platform::MemoryPressure::Critical;
+        if (pressure == "normal"sv)
+            return Core::Platform::MemoryPressure::Normal;
+    }
+    return Core::Platform::system_memory_pressure();
+}
+
+BackgroundTabLoader::Decision BackgroundTabLoader::decide(WebView::MemorySaverMode mode, bool site_is_kept_active, Core::Platform::MemoryPressure pressure)
+{
+    // Once the system is about to run out of memory, no page starts that the user did not ask for: it would only push
+    // other programs, the desktop among them, into swap, and the memory saver would unload it again soon after.
+    if (pressure == Core::Platform::MemoryPressure::Critical)
+        return Decision::StopLoading;
+    // The sites the user keeps active are meant to run, for their messages and calls, as long as memory allows.
+    if (site_is_kept_active)
+        return Decision::Load;
+    // When memory runs short, the other tabs wait until they are selected, and so do all those that follow.
+    if (pressure == Core::Platform::MemoryPressure::Warning)
+        return Decision::StopLoading;
+    // The maximum memory saver unloads a hidden tab a quarter of an hour after it was hidden, so loading it before the
+    // user looks at it would cost the machine the work of a start for nothing. Such tabs load when selected, as in
+    // Firefox, and show their title and icon until then.
+    if (mode == WebView::MemorySaverMode::Maximum)
+        return Decision::Skip;
+    return Decision::Load;
+}
 
 size_t BackgroundTabLoader::concurrent_loads_for(int processor_threads)
 {
@@ -77,6 +118,16 @@ void BackgroundTabLoader::load_next_tabs()
         // A tab that was closed needs nothing, and one the user selected in the meantime loaded then.
         if (!tab || tab->is_loaded())
             continue;
+
+        auto const& settings = Application::settings();
+        auto decision = decide(settings.tab_settings().memory_saver_mode, settings.is_kept_active(tab->url()), current_memory_pressure());
+        if (decision == Decision::Skip)
+            continue;
+        if (decision == Decision::StopLoading) {
+            // NB: The tabs left wait, with title and icon, until the user selects them.
+            m_queue.clear();
+            break;
+        }
 
         auto generation = m_next_generation++;
         m_loading.append({ .tab = tab, .has_started_loading = false, .generation = generation });
