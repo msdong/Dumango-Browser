@@ -3,7 +3,7 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
-## Unreleased
+## 2026.48.182 – 2026-12-06
 
 ### Start with many pinned tabs: background loading only while memory allows
 - After a start with many pinned tabs the mouse pointer could stutter for minutes. With 36 pinned tabs the browser had
