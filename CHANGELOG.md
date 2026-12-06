@@ -3,7 +3,44 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
-## Unreleased
+## 2026.48.177 – 2026-12-06
+
+### Service workers: crashes, storage limit, isolation, offline start and standard behaviour fixed
+- A service worker that a dedicated worker registered could crash the tab when that worker ended, and again when the
+  browser quit: the worker kept for its 10 seconds after a page left was not ended with the thread that owned it. It
+  now ends with that thread.
+- The 1 GB limit of the cache of a website did not hold for responses that arrive in chunks without a length, so
+  `cache.addAll()` could fill the disk. Every response now counts with its real size, the browser refuses to store
+  more than 2 GB of a website's data in the profile at all and keeps enough free disk space; `localStorage` and
+  `sessionStorage` get their refusal only for themselves.
+- A page that requires `Cross-Origin-Embedder-Policy: require-corp` could load a resource of another website without
+  `Cross-Origin-Resource-Policy` through its service worker. The answer of the worker is now checked like one from the
+  network and blocked.
+- A service worker's script and the scripts it imports with `importScripts()` are now kept with the registration in
+  the profile (up to 32 MB per worker), so a web app starts offline after a restart too. `update()` and the soft
+  update now also compare the imported scripts, and a change to one of them installs the new worker.
+- The running worker is now taken over when a page of its scope loads again or a link stays in the scope, instead of
+  being started anew for every navigation: it keeps its state, and pages load faster.
+- `self.registration.update()` and `self.registration.unregister()` work inside the worker.
+- `client.postMessage()` of a worker reaches every window and frame, not only the one that started the worker, and the
+  message event has the worker as `source` and the website as `origin`.
+- A new worker now waits, as the standard says, while pages still use the old one, until they are closed or reloaded
+  without it, unless it calls `skipWaiting()`.
+- Opaque responses (fetched with `no-cors` from another website) stay in the cache after a restart. For the storage
+  estimate they count with a random padding, as in other browsers, so a page cannot learn their size.
+- `Cache` objects a page holds now see what the worker or another page put into the same cache.
+- `navigator.storage.estimate()` counted cache data a third too high.
+- A worker that never answers a request or hangs in an endless loop is ended after 120 seconds for a request and 300
+  seconds for other events; the request then goes to the network, and the next one starts the worker anew.
+- A service worker that one tab registered, updated or removed now also applies at once in the other tabs of the
+  website that run in another process, without a reload.
+- `Vary` of cached responses was compared the wrong way round, so a response for one user could match a request of
+  another one.
+- New regression tests for service workers in `Tests/ServiceWorker` (registration, fetch, cache, quota with chunked
+  responses, COEP/CORP, offline start, a worker registered by a dedicated worker, hanging workers, several processes)
+  run before every release.
+- Not yet changed: a worker's response is still passed to the page as a whole, not as a stream, and the first opening
+  of a very large cache (hundreds of MB) still takes the page about one to two seconds.
 
 ### Pinned tabs always come back, and a bar to restore the tabs after an unexpected exit
 - Pinned tabs could be gone at the next start. When the last window closed but the browser kept running without a
