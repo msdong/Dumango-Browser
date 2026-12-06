@@ -92,6 +92,10 @@ def run(b, T, O1, O2, which, Browser):
         T(b, "M10 imp.import_change_updates", f"{O1}/imp/index.html", "const r = await navigator.serviceWorker.getRegistration(); let uf = 0; r.onupdatefound = () => uf++; await r.update(); await sleep(1500); const rg = await navigator.serviceWorker.ready; return [uf, await msg(r.active, {cmd:'libv'})];", lambda r: isinstance(r, list) and r[0] >= 1 and r[1] == "lib2")
         T(b, "imp.importScripts_after_install", None, "const rg = await navigator.serviceWorker.ready; return await msg(rg.active, {cmd: 'importLate'});", "NetworkError")
 
+    if g("lateimport"):
+        urllib.request.urlopen(f"{O1}/setlib?v=1").read()
+        T(b, "imp.importScripts_in_microtask_of_first_run", f"{O1}/lateimp/index.html", "const r = await withTimeout(reg('sw.js'), 15000); if (r === 'TIMEOUT') return 'REGISTER-HANGS'; const rg = await navigator.serviceWorker.ready; return [await ctrl(), await msg(rg.active, {cmd:'libv'})];", lambda r: isinstance(r, list) and r[0] and r[1] == "lib1")
+
     if g("adopt"):
         T(b, "adopt.setup", f"{O1}/t/ad/index.html", "await reg('sw.js'); return await ctrl();", True)
         ids = []

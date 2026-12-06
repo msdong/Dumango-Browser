@@ -21,6 +21,8 @@ def run(b, T, O1, O2, which, Browser):
         T(b, "reg.top_throw_rejected", f"{O1}/throwtop/index.html", "try { await navigator.serviceWorker.register('sw.js'); return 'accepted'; } catch (e) { return e.name; }", "TypeError")
         T(b, "reg.install_fail_redundant", f"{O1}/installfail/index.html", "const r = await navigator.serviceWorker.register('sw.js'); const w = r.installing; if (!w) return 'no-installing'; await withTimeout(new Promise(res => w.onstatechange = () => w.state === 'redundant' && res()), 8000); return [w.state, !!r.active];", lambda r: r == ["redundant", False])
         T(b, "reg.import_cross_origin_ok", f"{O1}/import/index.html", "try { await navigator.serviceWorker.register('sw.js'); return 'accepted'; } catch (e) { return e.name; }", "TypeError")  # err.js throws at top level
+        T(b, "reg.trusted_types_plain_string_rejected", f"{O1}/tt/index.html", "try { await navigator.serviceWorker.register('sw.js'); return 'accepted'; } catch (e) { return e.name; }", "TypeError")
+        T(b, "reg.trusted_types_policy_accepted", None, "const p = trustedTypes.createPolicy('sw', {createScriptURL: s => s}); const r = await reg(p.createScriptURL('sw.js')); return !!r.active;", True)
         T(b, "reg.getRegistrations_origin_only", f"{O2}/t/xo2/index.html", "const rs = await navigator.serviceWorker.getRegistrations(); return rs.map(r => r.scope);", [])
         T(b, "reg.insecure_context", None, "return 'skip';")
 

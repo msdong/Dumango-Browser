@@ -111,6 +111,8 @@ class H(http.server.BaseHTTPRequestHandler):
             return self.send(200, src + f"\n// v{counter['n']}\n", "text/javascript")
         if p.startswith("/coep/") and p.endswith(".html"):
             return self.send(200, HARNESS, "text/html", {"Cross-Origin-Embedder-Policy": "require-corp", "Cross-Origin-Opener-Policy": "same-origin"})
+        if p.startswith("/tt/") and p.endswith(".html"):
+            return self.send(200, HARNESS, "text/html", {"Content-Security-Policy": "require-trusted-types-for 'script'"})
         if p == "/setlib":
             state["lib"] = q.get("v", ["1"])[0]
             return self.send(200, "lib=" + state["lib"])
@@ -118,6 +120,8 @@ class H(http.server.BaseHTTPRequestHandler):
             return self.send(200, f"self.LIBV = 'lib{state.get('lib', '1')}';", "text/javascript")
         if p == "/imp/sw.js":
             return self.send(200, "importScripts('lib.js');\nself.addEventListener('message', e => { if (e.data && e.data.cmd === 'libv') { e.stopImmediatePropagation(); e.ports[0].postMessage(self.LIBV); } });\n" + MEGA_SW, "text/javascript")
+        if p == "/lateimp/sw.js":
+            return self.send(200, "Promise.resolve().then(() => importScripts('/imp/lib.js'));\nself.addEventListener('message', e => { if (e.data && e.data.cmd === 'libv') { e.stopImmediatePropagation(); e.ports[0].postMessage(self.LIBV); } });\n" + MEGA_SW, "text/javascript")
         if p == "/import/sw.js":
             return self.send(200, f"importScripts('http://127.0.0.1:{P2}/err.js');", "text/javascript")
         if p.endswith("sw.js"):

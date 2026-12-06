@@ -115,7 +115,7 @@ static GC::Ref<Web::Fetch::Infrastructure::ResponseView> response_from_script_re
 
 Web::HTML::PerformTheFetchHook WorkerHost::make_service_worker_import_hook(GC::Ref<Web::Page> page, GC::Ref<Web::HTML::EnvironmentSettingsObject> inside_settings, ServiceWorkerImports& imports)
 {
-    return GC::create_function(inside_settings->heap(), GC::captures(page, inside_settings, NonnullRefPtr { imports }), [](auto& page, auto& inside_settings, auto& imports, NonnullRefPtr<Web::Fetch::Infrastructure::Request> request, Web::HTML::TopLevelModule, Web::HTML::ProcessCustomFetchResponse process_custom_fetch_response) -> Web::WebIDL::ExceptionOr<void> {
+    return GC::create_function(inside_settings->heap(), GC::captures(page, inside_settings, NonnullRefPtr { imports }), [](auto& page, auto& inside_settings, auto& imports, NonnullRefPtr<Web::Fetch::Infrastructure::Request> request, Web::HTML::TopLevelModule is_top_level, Web::HTML::ProcessCustomFetchResponse process_custom_fetch_response) -> Web::WebIDL::ExceptionOr<void> {
         auto& realm = inside_settings->realm();
         auto key = request->url().serialize(URL::ExcludeFragment::Yes);
 
@@ -132,8 +132,12 @@ Web::HTML::PerformTheFetchHook WorkerHost::make_service_worker_import_hook(GC::R
         }
 
         // 3. Fetch request, and keep a good response in the script resource map.
+        // NB: A module import is fetched as other module imports are. importScripts() waits for its script, and may be
+        //     called from a microtask, whose event loop runs no tasks meanwhile: the fetch runs on a parallel queue then,
+        //     as an import without this hook does.
         request->set_service_workers_mode(Web::Fetch::Infrastructure::Request::ServiceWorkersMode::None);
-        Web::Fetch::Infrastructure::FetchAlgorithms::Input fetch_algorithms_input { Web::Fetch::Engine::BodyIntent::ConsumeForCallback };
+        auto is_classic_import = is_top_level == Web::HTML::TopLevelModule::Yes;
+        Web::Fetch::Infrastructure::FetchAlgorithms::Input fetch_algorithms_input { is_classic_import ? Web::Fetch::Engine::BodyIntent::SyncAccumulate : Web::Fetch::Engine::BodyIntent::ConsumeForCallback };
         fetch_algorithms_input.process_response_consume_body = GC::create_function(GC::Heap::the(), GC::captures(page, imports, process_custom_fetch_response), [](auto& page, auto& imports, auto& process_custom_fetch_response, GC::Ref<Web::Fetch::Infrastructure::ResponseView> response, Web::Fetch::Infrastructure::FetchAlgorithms::BodyBytes body_bytes) {
             auto const* bytes = body_bytes.template get_pointer<Core::ImmutableBytes>();
             if (bytes && !response->is_network_error() && response->url().has_value() && Web::Fetch::Infrastructure::is_ok_status(response->status())) {
@@ -149,7 +153,7 @@ Web::HTML::PerformTheFetchHook WorkerHost::make_service_worker_import_hook(GC::R
             }
             process_custom_fetch_response->function()(response, move(body_bytes));
         });
-        Web::Fetch::Fetching::fetch(realm, request, Web::Fetch::Infrastructure::FetchAlgorithms::create(move(fetch_algorithms_input)));
+        Web::Fetch::Fetching::fetch(realm, request, Web::Fetch::Infrastructure::FetchAlgorithms::create(move(fetch_algorithms_input)), is_classic_import ? Web::Fetch::Fetching::UseParallelQueue::Yes : Web::Fetch::Fetching::UseParallelQueue::No);
         return {};
     });
 }

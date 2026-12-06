@@ -606,7 +606,7 @@ struct ImportedScriptResponseHolder : RefCounted<ImportedScriptResponseHolder> {
 };
 
 // https://html.spec.whatwg.org/multipage/webappapis.html#fetch-a-classic-worker-imported-script
-WebIDL::ExceptionOr<GC::Ref<ClassicScript>> fetch_a_classic_worker_imported_script(URL::URL const& url, HTML::EnvironmentSettingsObject& settings_object, PerformTheFetchHook perform_fetch)
+WebIDL::ExceptionOr<GC::Ref<ClassicScript>> fetch_a_classic_worker_imported_script(URL::URL const& url, HTML::EnvironmentSettingsObject& settings_object, PerformTheFetchHook perform_fetch, PerformFetchCompletesOnParallelQueue completes_on_parallel_queue)
 {
     auto& realm = settings_object.realm();
 
@@ -649,7 +649,7 @@ WebIDL::ExceptionOr<GC::Ref<ClassicScript>> fetch_a_classic_worker_imported_scri
     auto response_is_not_null = GC::create_function(GC::Heap::the(), GC::captures(holder), [](NonnullRefPtr<ImportedScriptResponseHolder>& holder) -> bool {
         return !!holder->response;
     });
-    if (perform_fetch) {
+    if (perform_fetch && completes_on_parallel_queue == PerformFetchCompletesOnParallelQueue::No) {
         // AD-HOC: The event loop is spun rather than paused, since a perform the fetch hook may queue tasks on it.
         event_loop.spin_until(response_is_not_null);
     } else {

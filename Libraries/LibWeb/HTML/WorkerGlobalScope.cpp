@@ -148,8 +148,12 @@ WebIDL::ExceptionOr<void> WorkerGlobalScope::import_scripts(Vector<Utf16String> 
     if (urls.is_empty())
         return {};
 
-    if (!perform_fetch)
+    // NB: A service worker's imports come from its script resource map, or are fetched on a parallel queue.
+    auto completes_on_parallel_queue = HTML::PerformFetchCompletesOnParallelQueue::No;
+    if (!perform_fetch && m_imported_script_fetch_hook) {
         perform_fetch = m_imported_script_fetch_hook;
+        completes_on_parallel_queue = HTML::PerformFetchCompletesOnParallelQueue::Yes;
+    }
 
     // 4. Let urlRecords be « ».
     Vector<URL::URL> url_records;
@@ -172,7 +176,7 @@ WebIDL::ExceptionOr<void> WorkerGlobalScope::import_scripts(Vector<Utf16String> 
     for (auto const& url_record : url_records) {
         // 1. Fetch a classic worker-imported script given urlRecord and settings object, passing along performFetch if provided.
         //    If this succeeds, let script be the result. Otherwise, rethrow the exception.
-        auto classic_script = TRY(HTML::fetch_a_classic_worker_imported_script(url_record, settings_object, perform_fetch));
+        auto classic_script = TRY(HTML::fetch_a_classic_worker_imported_script(url_record, settings_object, perform_fetch, completes_on_parallel_queue));
 
         // 2. Run the classic script script, with rethrow errors set to true.
         // NOTE: script will run until it either returns, fails to parse, fails to catch an exception,
