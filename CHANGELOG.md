@@ -36,6 +36,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   website that run in another process, without a reload.
 - `Vary` of cached responses was compared the wrong way round, so a response for one user could match a request of
   another one.
+- `navigator.serviceWorker.register()` with a plain address crashed the tab on pages that require Trusted Types, such
+  as YouTube. Such a page now gets the TypeError the standard asks for.
 - New regression tests for service workers in `Tests/ServiceWorker` (registration, fetch, cache, quota with chunked
   responses, COEP/CORP, offline start, a worker registered by a dedicated worker, hanging workers, several processes)
   run before every release.
