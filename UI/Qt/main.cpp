@@ -36,6 +36,7 @@
 
 ErrorOr<int> ladybird_main(Main::Arguments arguments)
 {
+    WebView::use_standard_system_bus_address();
     AK::set_rich_debug_enabled(true);
 
 #ifdef LADYBIRD_HUB_IN_OWN_PROCESS

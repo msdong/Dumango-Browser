@@ -48,6 +48,7 @@
 #include <UI/Qt/WebAppLauncher.h>
 #include <UI/Qt/UserVerification.h>
 
+#include <QDesktopServices>
 #include <QAction>
 #include <QApplication>
 #include <QCalendarWidget>
@@ -91,6 +92,19 @@
 #include <QVBoxLayout>
 
 namespace Ladybird {
+
+// The system's settings for the location service: on Windows its privacy page, on Linux the location page of GNOME's
+// or KDE's settings, whichever is installed.
+static void open_system_location_settings()
+{
+#if defined(AK_OS_WINDOWS)
+    QDesktopServices::openUrl(QUrl(QStringLiteral("ms-settings:privacy-location")));
+#elif defined(AK_OS_LINUX)
+    if (QProcess::startDetached(QStringLiteral("gnome-control-center"), { QStringLiteral("location") }))
+        return;
+    (void)QProcess::startDetached(QStringLiteral("systemsettings"), { QStringLiteral("kcm_location") });
+#endif
+}
 
 namespace {
 
@@ -792,7 +806,11 @@ void Tab::initialize(Optional<u64> hub_view_id)
             position();
             view().did_show_permission_prompt(request);
         };
-        popover->on_open_settings = [] {
+        popover->on_open_settings = [name = request.name] {
+            if (name == Web::Permissions::PermissionName::Geolocation) {
+                open_system_location_settings();
+                return;
+            }
             if (auto* authorizer = Application::the().microphone_authorizer())
                 authorizer->open_system_settings();
         };
@@ -2537,13 +2555,9 @@ void Tab::show_site_settings_popover()
                 return;
             view().reload();
         };
-        // NB: The settings open for the site shown, as about:settings?site=<origin>#site.
+        // NB: A site's own settings are all in the popover; this opens the list of every site's permissions.
         m_site_settings_popover->on_open_all_site_settings = [this] {
-            auto origin = view().url().origin();
-            auto url = origin.is_opaque()
-                ? URL::Parser::basic_parse("about:settings#permissions"sv)
-                : URL::Parser::basic_parse(MUST(String::formatted("about:settings?site={}#site", URL::percent_encode(origin.serialize(), URL::PercentEncodeSet::Component))));
-            m_window->new_tab_from_url(url.release_value(), Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
+            m_window->new_tab_from_url(URL::Parser::basic_parse("about:settings#permissions"sv).release_value(), Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
         };
         m_site_settings_popover->on_report_broken_site = [] {
             ApplicationActions::the().report_website_issue_action().activate();

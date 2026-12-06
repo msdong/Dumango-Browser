@@ -58,19 +58,6 @@ function addRow(setting, label, value, defaultLabel, options) {
     permissionsList.appendChild(row);
 }
 
-// NB: The engine has no camera access yet, so no site gets one; the row says so instead of offering a choice.
-function addCameraRow() {
-    const row = document.createElement("div");
-    row.className = "site-settings-row";
-    const text = document.createElement("label");
-    text.textContent = "Kamera";
-    const value = document.createElement("span");
-    value.className = "site-settings-note";
-    value.textContent = "Noch nicht unterstützt";
-    row.append(text, value);
-    permissionsList.appendChild(row);
-}
-
 function render() {
     hostLabel.textContent = state.host;
     hostLabel.title = state.host;
@@ -90,7 +77,6 @@ function render() {
     addRow("javascript", "JavaScript", state.javascript, "Erlauben", { allow: "Erlauben", block: "Blockieren" });
     addRow("cookies", "Cookies", state.cookies, "Erlauben", { allow: "Erlauben", block: "Blockieren" });
     addRow("popUps", "Pop-ups und Weiterleitungen", state.popUps, "Blockieren", { allow: "Erlauben", block: "Blockieren" });
-    addCameraRow();
     addRow("autoplay", "Automatische Wiedergabe", state.autoplay, AUTOPLAY[state.autoplayDefault], AUTOPLAY);
     addRow("forceDark", "Dunkelmodus erzwingen", state.forceDark, state.forceDarkDefault === "allow" ? "An" : "Aus", {
         allow: "An",

@@ -103,10 +103,20 @@ private:
     void show_blocked_resources(bool);
     void filter_blocked_resources();
     void show_certificate_details(bool);
+    void show_all_settings(bool);
+    void update_all_settings();
     void fit_to_page();
 
     struct PermissionRow {
         Web::Permissions::PermissionName name;
+        QLabel* icon { nullptr };
+        QPushButton* button { nullptr };
+    };
+    void add_permission_row(QWidget& container, WebView::SitePermissionRow const&, Vector<PermissionRow>& rows);
+    void show_permission_menu(QPushButton&, Web::Permissions::PermissionName, Optional<WebView::PermissionDecision>, bool one_time_grant_is_live);
+
+    struct ContentRow {
+        WebView::HostSetting setting;
         QLabel* icon { nullptr };
         QPushButton* button { nullptr };
     };
@@ -166,6 +176,14 @@ private:
     QWidget* m_certificate_page { nullptr };
     QToolButton* m_certificate_back_button { nullptr };
     QVBoxLayout* m_certificate_details { nullptr };
+    // Every setting of the site at once, shown in place of the site like the certificate, so the user never has to
+    // leave the page for the browser's settings to change one.
+    QWidget* m_all_settings_page { nullptr };
+    QToolButton* m_all_settings_back_button { nullptr };
+    QLabel* m_all_settings_host { nullptr };
+    Vector<PermissionRow> m_all_permissions;
+    Vector<ContentRow> m_content_rows;
+    Vector<WebView::SitePermissionRow> m_permission_state;
 };
 
 }

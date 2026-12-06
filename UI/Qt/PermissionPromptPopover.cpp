@@ -217,7 +217,11 @@ PermissionPromptPopover::PermissionPromptPopover(QWidget* parent, WebView::Permi
     layout->addWidget(hint);
 
     if (is_notice) {
-        auto* body = new QLabel(QStringLiteral("Die Datenschutzeinstellungen deines Systems verbieten es: Dumango Browser darf nicht %1.").arg(feature_text(request.name)), &card());
+        auto body_text = QStringLiteral("Die Datenschutzeinstellungen deines Systems verbieten es: Dumango Browser darf nicht %1.").arg(feature_text(request.name));
+        // The location service is switched off for every app, not for the browser alone, and the site was allowed.
+        if (request.name == Web::Permissions::PermissionName::Geolocation)
+            body_text = QStringLiteral("Der Standortdienst deines Systems ist ausgeschaltet oder für Dumango Browser gesperrt. Schalte ihn in den Systemeinstellungen unter „Datenschutz“ bei „Standort“ ein und lade die Seite danach neu.");
+        auto* body = new QLabel(body_text, &card());
         body->setObjectName("LadybirdPermissionPromptBody");
         body->setWordWrap(true);
         body->setFixedWidth(TEXT_WIDTH);

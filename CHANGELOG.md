@@ -3,6 +3,33 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### Location: allowed sites get the location again, and a clear message when the system withholds it
+- After every start on Linux, every website was told that location access was blocked, also a site the user had
+  allowed it for ("Standortzugriff ist blockiert"). The Hub process set up the permission defaults before the
+  location provider was connected, found none, and kept the location switched off globally until a restart that
+  never fixed it. The defaults and every open tab are now updated as soon as the provider is connected, so an
+  allowed site gets the location on the next reload. On Windows the provider is connected first, so this did not
+  happen there.
+- The D-Bus library shipped with the Linux packages looked for the system bus under a path of the build machine, so
+  the browser never reached the system's location service (GeoClue), and the check of the system password through
+  polkit could not reach it either. The UI and the Hub now use the system's own bus socket
+  (`/run/dbus/system_bus_socket`), unless `DBUS_SYSTEM_BUS_ADDRESS` names another one.
+- When a site is allowed but the system's location service is off or withholds the location from the browser, a card
+  under the icon at the left of the address bar now says so once per site and tab, and "Einstellungen öffnen" opens
+  the location page of the system settings (GNOME or KDE on Linux, "Datenschutz > Standort" on Windows), instead of
+  only the page's own message that the browser blocked it.
+
+### Site settings: all settings of a site in the site card instead of the whole settings window
+- "Alle Einstellungen" in the site card (the icon at the left of the address bar) now opens a page of the card itself
+  with every setting of the site: location, microphone, notifications and camera with "Fragen", "Erlauben" and
+  "Blockieren", and JavaScript, cookies and pop-ups with the default or an exception, each with its colored symbol.
+  Changes apply at once to the shown site; "Alle Websites verwalten" opens the settings page for all sites. Before,
+  the button opened the whole settings window over the tab. The page gets the height it needs also on small screens.
+- The buttons of the site card took no colors from the card's style; they now look like the other buttons there.
+- The settings page for one site showed the camera twice, once as "Noch nicht unterstützt".
+
 ## 2026.48.176 – 2026-12-05
 
 ### Windows: starting again while the browser runs or starts, and a start window

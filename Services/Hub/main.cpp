@@ -17,6 +17,7 @@
 #include <LibWebView/BergamotTranslator.h>
 #include <LibWebView/BrowserProcess.h>
 #include <LibWebView/FileDownloader.h>
+#include <LibWebView/Utilities.h>
 
 #if !defined(AK_OS_WINDOWS)
 #    include <sys/stat.h>
@@ -147,6 +148,8 @@ static void reduce_privileges()
 ErrorOr<int> ladybird_main(Main::Arguments arguments)
 {
     AK::set_rich_debug_enabled(true);
+    // NB: A Hub started on its own (headless, by WebDriver) does not inherit the address from the UI.
+    WebView::use_standard_system_bus_address();
     reduce_privileges();
 #if !defined(AK_OS_WINDOWS)
     // The profile holds the user's history, cookies and passwords, which no one else on the system may read, so what
@@ -186,6 +189,9 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
         Core::GeolocationProvider::set_provider_functions(
             []() -> ErrorOr<NonnullOwnPtr<Core::GeolocationProvider>> { return make<Hub::GeolocationProviderInUI>(); },
             [] { return Hub::Application::the().ui_has_location_source(); });
+        // NB: The services were launched before the location source was known, so every site's location permission
+        //     still read as denied: what was decided before (a site the user allowed) would not apply.
+        application->location_source_changed();
     }
 
     return application->execute();

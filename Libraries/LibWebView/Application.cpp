@@ -4184,6 +4184,15 @@ void Application::update_os_location_authorization()
     m_default_session->permission_manager->set_os_denies_geolocation(denied);
 }
 
+void Application::location_source_changed()
+{
+    update_permission_defaults();
+    ViewImplementation::for_each_view([](ViewImplementation& view) {
+        view.location_source_changed();
+        return IterationDecision::Continue;
+    });
+}
+
 Core::GeolocationAuthorization Application::geolocation_authorization()
 {
     if (!sites_can_ask_for_location())

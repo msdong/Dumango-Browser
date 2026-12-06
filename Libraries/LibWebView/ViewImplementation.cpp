@@ -349,6 +349,7 @@ void ViewImplementation::reset_permission_prompts_for_testing()
     m_microphone_authorizer_for_testing.clear();
     m_sites_shown_microphone_denied_notice.clear();
     m_microphone_denied_notices_shown = 0;
+    m_sites_shown_location_denied_notice.clear();
     auto pending_prompts = move(m_pending_permission_prompts);
     for (auto& pending : pending_prompts) {
         for (auto& waiter : pending.waiters)
@@ -4220,7 +4221,7 @@ void ViewImplementation::initialize_tab(Web::HTML::VisibilityState system_visibi
         auto weak_this = make_weak_ptr();
         auto key = GeolocationRequestKey { request_page, request_id };
 
-        return [weak_this, request_page = NonnullRefPtr<WebContentPage>(request_page), request_id, key, is_watch, geolocation_error_code](Core::GeolocationError error) {
+        return [weak_this, request_page = NonnullRefPtr<WebContentPage>(request_page), request_id, key, is_watch, geolocation_error_code, requesting_origin = permission_origin()](Core::GeolocationError error) {
             auto* view = weak_this.ptr();
             if (!view || !request_page->is_open())
                 return;
@@ -4236,6 +4237,11 @@ void ViewImplementation::initialize_tab(Web::HTML::VisibilityState system_visibi
             }
 
             auto code = geolocation_error_code(error);
+            // The site was allowed, so a denial now comes from the system (its location service is switched off, or
+            // the browser may not use it). The site only hears that access was denied and says so; the user is told
+            // where to switch it on.
+            if (code == GeolocationErrorCode::PermissionDenied)
+                view->show_location_denied_by_system_notice(requesting_origin);
             if (is_watch && code == GeolocationErrorCode::PermissionDenied) {
                 auto provider_watch_id = view->m_geolocation_watch_ids.take(key);
                 if (provider_watch_id.has_value())
@@ -5814,6 +5820,18 @@ void ViewImplementation::show_microphone_denied_notice()
     request_permission_prompt(move(request), [](Web::Permissions::PromptOutcome) { });
 }
 
+void ViewImplementation::show_location_denied_by_system_notice(URL::Origin const& top_level_origin)
+{
+    // Only for the site the tab still shows, and only once per site: the site may ask again and again.
+    if (top_level_origin.is_opaque() || !permission_origin().is_same_origin(top_level_origin))
+        return;
+    if (m_sites_shown_location_denied_notice.find_first_index_if([&](auto const& site) { return site.is_same_origin(top_level_origin); }).has_value())
+        return;
+
+    PermissionPromptRequest request { Web::Permissions::PermissionName::Geolocation, top_level_origin, false, false, PermissionPromptKind::SystemDeniedNotice };
+    request_permission_prompt(move(request), [](Web::Permissions::PromptOutcome) { });
+}
+
 void ViewImplementation::did_show_permission_prompt(PermissionPromptRequest const& request)
 {
     // A prompt that comes up again, once its hidden tab is shown, is still the one prompt.
@@ -5822,6 +5840,12 @@ void ViewImplementation::did_show_permission_prompt(PermissionPromptRequest cons
         return;
     if (request.kind != PermissionPromptKind::SystemDeniedNotice)
         return;
+
+    if (request.name == Web::Permissions::PermissionName::Geolocation) {
+        if (!m_sites_shown_location_denied_notice.find_first_index_if([&](auto const& site) { return site.is_same_origin(request.top_level_origin); }).has_value())
+            m_sites_shown_location_denied_notice.append(request.top_level_origin);
+        return;
+    }
 
     ++m_microphone_denied_notices_shown;
     if (!has_shown_microphone_denied_notice(request.top_level_origin))

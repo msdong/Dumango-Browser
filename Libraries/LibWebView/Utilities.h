@@ -38,4 +38,10 @@ WEBVIEW_API ErrorOr<OpenedLocalFile> open_local_file_the_user_chose(ByteString c
 WEBVIEW_API ErrorOr<JsonObject> read_json_file(ByteString const& path);
 WEBVIEW_API ErrorOr<void> write_json_file(ByteString const& path, JsonValue const& value);
 
+// The libdbus the browser ships on Linux knows the system bus only by the path it was built under, which no user's
+// system has. Unless the environment names the system bus already, this names the standard one, before anything
+// connects to it: the location service (GeoClue), polkit and the system's other services are reached through it.
+// It must run before the process starts any thread, as it changes the environment.
+WEBVIEW_API void use_standard_system_bus_address();
+
 }

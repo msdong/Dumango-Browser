@@ -130,4 +130,19 @@ ErrorOr<void> write_json_file(ByteString const& path, JsonValue const& value)
     return {};
 }
 
+void use_standard_system_bus_address()
+{
+#if defined(AK_OS_LINUX)
+    if (getenv("DBUS_SYSTEM_BUS_ADDRESS"))
+        return;
+    for (auto path : { "/run/dbus/system_bus_socket"sv, "/var/run/dbus/system_bus_socket"sv }) {
+        if (Core::System::access(path, F_OK).is_error())
+            continue;
+        auto address = ByteString::formatted("unix:path={}", path);
+        setenv("DBUS_SYSTEM_BUS_ADDRESS", address.characters(), 0);
+        return;
+    }
+#endif
+}
+
 }

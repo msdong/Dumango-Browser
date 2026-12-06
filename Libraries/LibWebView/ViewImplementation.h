@@ -201,6 +201,9 @@ public:
     // Tells the user the system keeps the microphone from the browser, unless this tab has already shown them that for
     // the site it shows.
     void show_microphone_denied_notice();
+    // Tells the user the system's location service keeps the location from the browser (switched off in the system's
+    // privacy settings, e.g.), once per site in this tab: the site itself only learns that access was denied.
+    void show_location_denied_by_system_notice(URL::Origin const& top_level_origin);
     // The UI calls this each time a prompt comes up on screen.
     void did_show_permission_prompt(PermissionPromptRequest const&);
 
@@ -213,6 +216,7 @@ public:
 
     // Ends every location request and watch whose document the user has since taken the permission away from.
     void revoke_geolocation_without_permission();
+    void location_source_changed() { geolocation_settings_changed(); }
 
     u64 view_id() const { return m_view_id; }
     // A hidden view the browser opened for itself, such as the background page of an extension, which is no window.
@@ -1437,6 +1441,7 @@ protected:
     OwnPtr<MicrophoneAuthorizerForTesting> m_microphone_authorizer_for_testing;
     Vector<URL::Origin> m_sites_shown_microphone_denied_notice;
     u64 m_microphone_denied_notices_shown { 0 };
+    Vector<URL::Origin> m_sites_shown_location_denied_notice;
 
     Core::AnonymousBuffer m_document_cookie_version_buffer;
     HashMap<String, Core::SharedVersionIndex> m_document_cookie_version_indices;
