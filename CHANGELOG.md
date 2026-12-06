@@ -3,7 +3,7 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
-## Unreleased
+## 2026.48.183 – 2026-12-06
 
 ### Service workers: messages from pages arrive as ExtendableMessageEvent, clients are WindowClients
 - A message a page posts to its service worker with `postMessage()` now arrives in the worker as an
