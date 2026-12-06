@@ -676,18 +676,30 @@
             }
 
             #passkeys-dialog .dialog-list-item,
-            :is(#passwords-dialog, #passwords-transfer-card) .dialog-list-item {
+            :is(#passwords-dialog, #passwords-transfer-card, #password-leak-card) .dialog-list-item {
                 gap: 10px;
             }
 
-            :is(#passwords-dialog, #passwords-transfer-card) .dialog-list-item-label {
+            :is(#passwords-dialog, #passwords-transfer-card, #password-leak-card) .dialog-list-item-label {
                 flex: 1;
                 min-width: 0;
                 overflow-wrap: anywhere;
             }
 
-            :is(#passwords-dialog, #passwords-transfer-card) .dialog-list-item .description {
+            :is(#passwords-dialog, #passwords-transfer-card, #password-leak-card) .dialog-list-item .description {
                 margin: 2px 0 0;
+            }
+
+            .password-leak-warning {
+                color: var(--error);
+            }
+
+            #password-leak-list {
+                margin-top: 8px;
+            }
+
+            #password-leak-list .secondary-button {
+                flex: none;
             }
 
             :is(#passwords-dialog, #passwords-transfer-card) .password-value {
@@ -1014,12 +1026,12 @@
                 font-size: 13px;
             }
 
-            :is(#passwords-dialog, #passwords-transfer-card) .dialog-list,
+            :is(#passwords-dialog, #passwords-transfer-card, #password-leak-card) .dialog-list,
             #passkeys-dialog .dialog-list {
                 padding: 4px;
             }
 
-            :is(#passwords-dialog, #passwords-transfer-card) .dialog-list-item,
+            :is(#passwords-dialog, #passwords-transfer-card, #password-leak-card) .dialog-list-item,
             #passkeys-dialog .dialog-list-item {
                 gap: 12px;
                 padding: 8px 10px;
@@ -1057,7 +1069,7 @@
                 }
             }
 
-            :is(#passwords-dialog, #passwords-transfer-card) .dialog-list-item-label,
+            :is(#passwords-dialog, #passwords-transfer-card, #password-leak-card) .dialog-list-item-label,
             #passkeys-dialog .dialog-list-item-label {
                 font-size: 14px;
                 font-weight: 500;
@@ -1073,7 +1085,7 @@
                 white-space: nowrap;
             }
 
-            :is(#passwords-dialog, #passwords-transfer-card) .dialog-list-item .password-meta,
+            :is(#passwords-dialog, #passwords-transfer-card, #password-leak-card) .dialog-list-item .password-meta,
             #passkeys-dialog .dialog-list-item .password-meta {
                 margin: 1px 0 0;
                 font-size: 12px;
@@ -2960,6 +2972,52 @@
                     </div>
                 </div>
 
+                <h3 class="card-title">Beim Beenden löschen</h3>
+                <div class="card" id="clear-on-exit-card">
+                    <div class="card-body">
+                        <div class="card-group inline-container control-row">
+                            <label for="clear-on-exit-site-data">
+                                Cookies und Website-Daten
+                                <p class="description">Meldet dich beim Beenden auf allen Websites ab.</p>
+                            </label>
+                            <input id="clear-on-exit-site-data" type="checkbox" switch />
+                        </div>
+                        <div class="card-group inline-container control-row">
+                            <label for="clear-on-exit-cache">
+                                Zwischengespeicherte Dateien
+                                <p class="description">Bilder und Dateien, mit denen Seiten schneller laden.</p>
+                            </label>
+                            <input id="clear-on-exit-cache" type="checkbox" switch />
+                        </div>
+                        <div class="card-group inline-container control-row">
+                            <label for="clear-on-exit-history">
+                                Verlauf
+                                <p class="description">Besuchte Seiten. Offene Fenster und angeheftete Tabs bleiben.</p>
+                            </label>
+                            <input id="clear-on-exit-history" type="checkbox" switch />
+                        </div>
+                        <div class="card-group inline-container control-row">
+                            <label for="clear-on-exit-download-history">
+                                Download-Liste
+                                <p class="description">Nur die Liste, die Dateien bleiben.</p>
+                            </label>
+                            <input id="clear-on-exit-download-history" type="checkbox" switch />
+                        </div>
+                        <div class="card-group inline-container control-row">
+                            <label for="clear-on-exit-sites-settings">
+                                Einzelne Websites
+                                <p class="description" id="clear-on-exit-sites-summary"></p>
+                            </label>
+                            <button id="clear-on-exit-sites-settings" class="secondary-button">Verwalten…</button>
+                            <details class="more-info">
+                                <summary>Mehr erfahren</summary>
+                                <p>Endet der Browser unerwartet, wird beim nächsten Start gelöscht, bevor eine Seite lädt. Regeln für sichere Verbindungen (HSTS) bleiben erhalten.</p>
+                                <p>Eine Website gilt mit allen ihren Unterseiten, etwa example.com auch für mail.example.com.</p>
+                            </details>
+                        </div>
+                    </div>
+                </div>
+
                 <h3 class="card-title">Automatische Verbindungen</h3>
                 <p class="description">Verbindungen, die der Browser selbst im Hintergrund aufbaut.</p>
                 <details class="more-info">
@@ -3065,6 +3123,33 @@
                         </div>
                         <p id="system-unlock-hint" class="description passwords-hint" role="status" aria-live="polite"></p>
                         <p id="master-password-hint" class="description passwords-hint" role="status"></p>
+                    </div>
+                </div>
+                <div class="card credentials-card" id="password-leak-card" data-segment="security" role="tabpanel">
+                    <div class="card-body">
+                        <div class="credentials-header">
+                            <span class="credentials-symbol"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5" /><path d="M10.4 10.4 14 14M7 5v2.4M7 9.2h.01" /></svg></span>
+                            <h3 class="credentials-title">Datenlecks</h3>
+                        </div>
+                        <div class="inline-container control-row">
+                            <label for="password-leak-toggle">
+                                Passwörter auf Datenlecks prüfen
+                                <p class="description">Warnt, wenn ein gespeichertes Passwort in einem Datenleck aufgetaucht ist.</p>
+                            </label>
+                            <input id="password-leak-toggle" type="checkbox" switch />
+                            <details class="more-info">
+                                <summary>Mehr erfahren</summary>
+                                <p>Die Prüfung nutzt den Dienst Have I Been Pwned. Gesendet werden nur die ersten 5 Zeichen einer Prüfsumme (SHA-1) jedes Passworts, nie das Passwort selbst. Der Dienst antwortet mit vielen Prüfsummen, die so beginnen, auch erfundenen; verglichen wird nur auf diesem Gerät.</p>
+                            </details>
+                        </div>
+                        <div class="inline-container control-row" id="password-leak-run-row" hidden>
+                            <label for="password-leak-run">
+                                Gespeicherte Passwörter
+                                <p class="description" id="password-leak-status" role="status" aria-live="polite"></p>
+                            </label>
+                            <button id="password-leak-run" class="secondary-button">Jetzt prüfen</button>
+                        </div>
+                        <div id="password-leak-list" class="dialog-list" role="list" aria-label="Gefundene Passwörter" hidden></div>
                     </div>
                 </div>
                 <div class="card credentials-card" id="passwords-transfer-card" data-segment="transfer" role="tabpanel">
@@ -3893,6 +3978,26 @@
             </div>
         </dialog>
 
+        <dialog id="clear-on-exit-sites-dialog" closedby="any" aria-labelledby="clear-on-exit-sites-title">
+            <div class="dialog-header">
+                <h3 id="clear-on-exit-sites-title" class="dialog-title">Einzelne Websites beim Beenden</h3>
+                <button id="clear-on-exit-sites-close" class="close-button dialog-button" aria-label="Schließen">&times;</button>
+            </div>
+            <div class="dialog-body">
+                <p class="description" id="clear-on-exit-sites-hint"></p>
+                <div id="clear-on-exit-sites-list" class="dialog-list"></div>
+                <div class="dialog-controls">
+                    <input id="clear-on-exit-sites-input" type="text" placeholder="example.com" spellcheck="false" autocomplete="off" aria-label="Website" />
+                    <select id="clear-on-exit-sites-decision" aria-label="Was mit den Daten der Website geschieht">
+                        <option value="delete">Löschen</option>
+                        <option value="keep">Behalten</option>
+                    </select>
+                    <button id="clear-on-exit-sites-add" class="primary-button">Hinzufügen</button>
+                </div>
+                <p class="description" id="clear-on-exit-sites-error" role="status" hidden></p>
+            </div>
+        </dialog>
+
         <dialog id="site-settings" closedby="any">
             <div class="dialog-header">
                 <h3 id="site-settings-title" class="dialog-title"></h3>
@@ -3951,6 +4056,12 @@
                 <div class="site-settings-card site-settings-usage">
                     <span id="site-settings-usage" class="description"></span>
                     <button id="site-settings-delete" class="secondary-button">Daten löschen</button>
+                </div>
+                <div class="site-settings-card">
+                    <div class="site-settings-row" id="site-settings-clear-on-exit-row">
+                        <label for="site-settings-clear-on-exit">Beim Beenden löschen</label>
+                        <select id="site-settings-clear-on-exit"></select>
+                    </div>
                 </div>
                 <p class="site-settings-section">Berechtigungen</p>
                 <p class="description site-settings-hint">Was hier steht, gilt für diese Website statt der allgemeinen Einstellung.</p>
@@ -4103,6 +4214,7 @@
         <script src="resource://ladybird/about-pages/settings/network.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/permissions.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/privacy.js" type="module"></script>
+        <script src="resource://ladybird/about-pages/settings/clear-on-exit.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/site-data.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/addresses.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/passkeys.js" type="module"></script>

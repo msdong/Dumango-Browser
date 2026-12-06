@@ -149,6 +149,10 @@ set(TEST_SOURCES
     TestPictureInPictureWindow.cpp
     TestPlatformFeatures.cpp
     TestPopUpSettings.cpp
+    TestClearOnExitSettings.cpp
+    TestOmniboxAnswer.cpp
+    TestPasswordLeakCheck.cpp
+    TestQRCode.cpp
     TestDownloadDirectory.cpp
     TestProfile.cpp
     TestReaderSanitizer.cpp

@@ -44,6 +44,7 @@
 #include <LibWebView/RequestServerManager.h>
 #include <LibWebView/WebApps.h>
 #include <LibWebView/SyncService.h>
+#include <LibWebView/PasswordLeakCheck.h>
 #include <LibWebView/WebUI/SettingsUI.h>
 #include <LibWebView/SystemKeystore.h>
 #include <LibWebView/SystemAuthentication.h>
@@ -654,6 +655,27 @@ void SettingsUI::register_interfaces()
         if (data.is_bool())
             Application::settings().set_fingerprinting_protection(data.as_bool());
     });
+    register_interface("setClearOnExit"sv, [](auto const& data) {
+        if (!data.is_object())
+            return;
+        auto const& object = data.as_object();
+        auto choice = Application::settings().clear_on_exit();
+        choice.site_data = object.get_bool("siteData"sv).value_or(choice.site_data);
+        choice.cache = object.get_bool("cache"sv).value_or(choice.cache);
+        choice.history = object.get_bool("history"sv).value_or(choice.history);
+        choice.download_history = object.get_bool("downloadHistory"sv).value_or(choice.download_history);
+        Application::settings().set_clear_on_exit(move(choice));
+    });
+    register_interface("setSiteClearOnExit"sv, [](auto const& data) {
+        if (!data.is_object())
+            return;
+        auto site = data.as_object().get_string("site"sv);
+        auto value = data.as_object().get_string("value"sv).value_or("default"_string);
+        if (!site.has_value())
+            return;
+        auto choice = value == "delete"sv ? Settings::SiteClearOnExit::Delete : value == "keep"sv ? Settings::SiteClearOnExit::Keep : Settings::SiteClearOnExit::Default;
+        Application::settings().set_site_clear_on_exit(*site, choice);
+    });
     register_interface("setBankingWindowHint"sv, [](auto const& data) {
         if (data.is_bool())
             Application::settings().set_banking_window_hint(data.as_bool());
@@ -771,6 +793,18 @@ void SettingsUI::register_interfaces()
     });
     register_interface("loadPasswords"sv, [this](auto const&) {
         load_passwords();
+    });
+    register_interface("setPasswordLeakCheck"sv, [this](auto const& data) {
+        if (!data.is_bool())
+            return;
+        Application::settings().set_password_leak_check(data.as_bool());
+        // NB: Turning the check off forgets what it found as well.
+        if (!data.as_bool())
+            PasswordLeakCheck::the().forget();
+        load_passwords();
+    });
+    register_interface("checkPasswordLeaks"sv, [this](auto const&) {
+        check_password_leaks();
     });
     register_interface("revealPassword"sv, [this](auto const& data) {
         reveal_password(data);
@@ -1570,6 +1604,19 @@ void SettingsUI::load_site_settings(JsonValue const& data)
     result.set("cookies"sv, choice(content.cookies_per_host));
     result.set("popUps"sv, choice(content.pop_ups_per_host));
 
+    switch (settings.site_clear_on_exit(site->host)) {
+    case Settings::SiteClearOnExit::Delete:
+        result.set("clearOnExit"sv, "delete"sv);
+        break;
+    case Settings::SiteClearOnExit::Keep:
+        result.set("clearOnExit"sv, "keep"sv);
+        break;
+    case Settings::SiteClearOnExit::Default:
+        result.set("clearOnExit"sv, "default"sv);
+        break;
+    }
+    result.set("clearOnExitDefault"sv, settings.clear_on_exit().site_data ? "delete"sv : "keep"sv);
+
     if (site->blocking_site.has_value()) {
         result.set("blockingSite"sv, *site->blocking_site);
         result.set("contentBlocking"sv, settings.content_blocker_enabled_for_site(*site->blocking_site) ? "default"sv : "block"sv);
@@ -1604,6 +1651,9 @@ void SettingsUI::set_site_setting(JsonValue const& data)
             settings.reset_host_setting(host_setting, site->host);
         else
             settings.set_host_permission(host_setting, site->host, value == "allow"sv);
+    } else if (setting == "clearOnExit"sv) {
+        auto choice = value == "delete"sv ? Settings::SiteClearOnExit::Delete : value == "keep"sv ? Settings::SiteClearOnExit::Keep : Settings::SiteClearOnExit::Default;
+        settings.set_site_clear_on_exit(site->host, choice);
     } else if (setting == "contentBlocking"sv) {
         if (site->blocking_site.has_value())
             (void)settings.set_content_blocker_enabled_for_site(*site->blocking_site, value != "block"sv);
@@ -2162,6 +2212,11 @@ void SettingsUI::load_passwords()
         object.set("changedAt"sv, login.changed_at.milliseconds_since_epoch());
         if (login.last_used_at.has_value())
             object.set("lastUsedAt"sv, login.last_used_at->milliseconds_since_epoch());
+        // NB: A password changed since the check is not known to be found anymore.
+        if (auto const& leaks = PasswordLeakCheck::the().last_result(); leaks.has_value() && login.changed_at <= leaks->finished_at) {
+            if (auto count = leaks->leaked.get(login.id); count.has_value())
+                object.set("leakCount"sv, *count);
+        }
         logins.must_append(move(object));
     }
     JsonArray never_saved;
@@ -2177,7 +2232,47 @@ void SettingsUI::load_passwords()
     result.set("minimumLength"sv, MasterPassword::minimum_length);
     result.set("systemUnlockAvailable"sv, SystemAuthentication::is_available() && SystemKeystore::is_available() && !Application::the().is_banking_profile());
     result.set("unlockWithSystem"sv, Application::settings().unlock_with_system());
+    result.set("leakCheck"sv, Application::settings().password_leak_check());
+    result.set("leakCheckRunning"sv, PasswordLeakCheck::the().is_running());
+    if (auto const& leaks = PasswordLeakCheck::the().last_result(); leaks.has_value()) {
+        result.set("leakCheckedAt"sv, leaks->finished_at.milliseconds_since_epoch());
+        result.set("leakCheckFailed"sv, leaks->failed);
+        result.set("leakCheckChecked"sv, leaks->checked);
+    }
     async_send_message("passwords"sv, move(result));
+}
+
+void SettingsUI::check_password_leaks()
+{
+    auto& check = PasswordLeakCheck::the();
+    if (!Application::settings().password_leak_check() || Application::the().secrets_are_locked() || check.is_running())
+        return;
+
+    auto& store = Application::password_store();
+    Vector<std::pair<String, String>> passwords;
+    for (auto const& login : store.logins()) {
+        auto password = store.password(login.id);
+        if (password.is_error() || password.value().is_empty())
+            continue;
+        passwords.append({ login.id, password.release_value() });
+    }
+
+    auto weak_this = make_weak_ptr<SettingsUI>();
+    check.start(
+        move(passwords),
+        [weak_this](size_t checked, size_t total) {
+            if (auto* self = weak_this.ptr()) {
+                JsonObject progress;
+                progress.set("checked"sv, checked);
+                progress.set("total"sv, total);
+                self->async_send_message("passwordLeakProgress"sv, move(progress));
+            }
+        },
+        [weak_this](PasswordLeakCheck::Result const&) {
+            if (auto* self = weak_this.ptr())
+                self->load_passwords();
+        });
+    load_passwords();
 }
 
 void SettingsUI::reveal_password(JsonValue const& id)

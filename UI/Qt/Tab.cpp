@@ -37,6 +37,7 @@
 #include <UI/Qt/ModernDialog.h>
 #include <UI/Qt/Motion.h>
 #include <UI/Qt/PermissionPromptPopover.h>
+#include <UI/Qt/QRCodePopover.h>
 #include <UI/Qt/Popover.h>
 #include <UI/Qt/SiteSettingsPopover.h>
 #include <UI/Qt/StringUtils.h>
@@ -510,6 +511,12 @@ void Tab::initialize(Optional<u64> hub_view_id)
     };
     m_location_edit->on_screenshot_requested = [this] {
         show_screenshot_menu();
+    };
+    m_location_edit->on_qr_code_requested = [this] {
+        show_qr_code_popover();
+    };
+    view().on_request_qr_code = [this] {
+        show_qr_code_popover();
     };
 
     QObject::connect(m_view, &WebContentView::crash_overlay_changed, this, [this] {
@@ -3022,7 +3029,7 @@ void Tab::show_private_session_popover()
     if (!m_private_session_popover) {
         m_private_session_popover = new MessagePopover(this, PRIVATE_SESSION_POPOVER_WIDTH, "Neue private Sitzung starten?",
             "Dies schließt alle privaten Fenster und löscht Verlauf und andere Website-Daten der aktuellen privaten Sitzung.",
-            "Abbrechen", "Start fresh session");
+            "Abbrechen", "Neu starten");
         m_private_session_popover->on_accept = [] {
             Application::the().restart_private_browsing_session();
         };
@@ -3033,6 +3040,25 @@ void Tab::show_private_session_popover()
     m_private_session_popover->show();
     position_private_session_popover();
     m_private_session_popover->raise();
+}
+
+void Tab::show_qr_code_popover()
+{
+    auto url = m_view->url();
+    if (!url.scheme().is_one_of("http"sv, "https"sv) || !m_location_edit)
+        return;
+
+    if (!m_qr_code_popover)
+        m_qr_code_popover = new QRCodePopover(this);
+    m_qr_code_popover->update_chrome_style(palette());
+    if (!m_qr_code_popover->set_address(qstring_from_ak_string(url.serialize()), title())) {
+        // NB: Only an address of several kilobytes is too long for a code.
+        return;
+    }
+    m_qr_code_popover->adjustSize();
+    move_popover_below(*m_qr_code_popover, *m_location_edit, PopoverAlignment::Trailing);
+    m_qr_code_popover->show();
+    m_qr_code_popover->raise();
 }
 
 void Tab::position_private_session_popover()

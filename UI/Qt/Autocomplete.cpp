@@ -21,7 +21,13 @@
 #include <QColor>
 #include <QEvent>
 #include <QFontMetrics>
+#include <QClipboard>
 #include <QFrame>
+#include <QGuiApplication>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QToolButton>
+#include <QVBoxLayout>
 #include <QIcon>
 #include <QKeyEvent>
 #include <QLayout>
@@ -347,11 +353,15 @@ void Autocomplete::set_host(QWidget* host)
         disconnect(m_host, &QObject::destroyed, this, nullptr);
     qApp->removeEventFilter(this);
     delete m_list_view.data();
+    delete m_answer_row.data();
 
     m_host = host;
     if (host) {
         qApp->installEventFilter(this);
         connect(host, &QObject::destroyed, this, [this] { qApp->removeEventFilter(this); });
+        m_answer_row = create_answer_row(*host);
+        m_answer_row->hide();
+        host->layout()->addWidget(m_answer_row);
         m_list_view = create_list_view(*host);
         m_list_view->hide();
         host->layout()->addWidget(m_list_view);
@@ -365,6 +375,90 @@ Autocomplete::~Autocomplete()
 {
     qApp->removeEventFilter(this);
     delete m_list_view.data();
+    delete m_answer_row.data();
+}
+
+// The answer is a row of its own above the suggestions: the result in large type, below it what was worked out, and a
+// button that copies the result. It takes no part in choosing a suggestion with the keyboard.
+QWidget* Autocomplete::create_answer_row(QWidget& parent)
+{
+    auto* row = new QWidget(&parent);
+    row->setObjectName("LadybirdOmniboxAnswer");
+    row->setAttribute(Qt::WA_StyledBackground, true);
+    row->setFocusPolicy(Qt::NoFocus);
+    row->setCursor(Qt::PointingHandCursor);
+    row->setToolTip(QStringLiteral("Klicken, um das Ergebnis zu kopieren"));
+
+    auto* layout = new QHBoxLayout(row);
+    layout->setContentsMargins(CELL_LEADING_PADDING + 3, 6, CELL_TRAILING_PADDING, 6);
+    layout->setSpacing(CELL_ICON_TITLE_SPACING);
+
+    auto* texts = new QVBoxLayout;
+    texts->setContentsMargins(0, 0, 0, 0);
+    texts->setSpacing(1);
+    m_answer_result = new QLabel(row);
+    m_answer_result->setObjectName("LadybirdOmniboxAnswerResult");
+    m_answer_result->setTextInteractionFlags(Qt::NoTextInteraction);
+    QFont result_font = QApplication::font();
+    result_font.setPixelSize(18);
+    result_font.setWeight(QFont::DemiBold);
+    m_answer_result->setFont(result_font);
+    m_answer_question = new QLabel(row);
+    m_answer_question->setObjectName("LadybirdOmniboxAnswerQuestion");
+    QFont question_font = QApplication::font();
+    question_font.setPixelSize(12);
+    m_answer_question->setFont(question_font);
+    texts->addWidget(m_answer_result);
+    texts->addWidget(m_answer_question);
+    layout->addLayout(texts, 1);
+
+    m_answer_copy = new QToolButton(row);
+    m_answer_copy->setObjectName("LadybirdOmniboxAnswerCopy");
+    m_answer_copy->setFocusPolicy(Qt::NoFocus);
+    m_answer_copy->setAutoRaise(true);
+    m_answer_copy->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    m_answer_copy->setText(QStringLiteral("Kopieren"));
+    m_answer_copy->setAccessibleName(QStringLiteral("Ergebnis kopieren"));
+    connect(m_answer_copy, &QToolButton::clicked, this, [this] { copy_answer(); });
+    layout->addWidget(m_answer_copy, 0, Qt::AlignVCenter);
+    return row;
+}
+
+void Autocomplete::set_answer(Optional<WebView::OmniboxAnswer> answer)
+{
+    m_answer = move(answer);
+    update_answer_row();
+    if (is_visible())
+        show_current_suggestions();
+}
+
+void Autocomplete::update_answer_row()
+{
+    if (!m_answer_row)
+        return;
+    if (!m_answer.has_value() || !is_visible()) {
+        m_answer_row->hide();
+        return;
+    }
+    auto palette = QApplication::palette();
+    m_answer_result->setText(QStringLiteral("= %1").arg(qstring_from_ak_string(m_answer->result)));
+    m_answer_question->setText(qstring_from_ak_string(m_answer->question));
+    m_answer_copy->setIcon(create_chrome_icon(ChromeIcon::Copy, palette));
+    m_answer_copy->setText(QStringLiteral("Kopieren"));
+    m_answer_row->setAccessibleName(QStringLiteral("Ergebnis: %1").arg(qstring_from_ak_string(m_answer->result)));
+    m_answer_row->show();
+}
+
+void Autocomplete::copy_answer()
+{
+    if (!m_answer.has_value())
+        return;
+    QGuiApplication::clipboard()->setText(qstring_from_ak_string(m_answer->value));
+    m_answer_copy->setText(QStringLiteral("Kopiert"));
+    QTimer::singleShot(1500, m_answer_copy, [button = QPointer<QToolButton>(m_answer_copy)] {
+        if (button)
+            button->setText(QStringLiteral("Kopieren"));
+    });
 }
 
 void Autocomplete::update_chrome_style()
@@ -376,6 +470,8 @@ void Autocomplete::update_chrome_style()
     auto palette = QApplication::palette();
     m_list_view->setPalette(palette);
     m_list_view->setStyleSheet(ChromeStyle::autocomplete_popup_style_sheet(palette));
+    if (m_answer_row)
+        m_answer_row->setStyleSheet(ChromeStyle::autocomplete_popup_style_sheet(palette));
     m_list_view->viewport()->update();
     m_is_updating_chrome_style = false;
 }
@@ -402,7 +498,7 @@ void Autocomplete::show_with_suggestions(Vector<WebView::AutocompleteSuggestion>
 void Autocomplete::show_current_suggestions()
 {
     // NB: Only a field with a host, which is the field that is shown, lists suggestions.
-    if (m_model->rowCount() == 0 || !m_list_view) {
+    if ((m_model->rowCount() == 0 && !m_answer.has_value()) || !m_list_view) {
         close();
         return;
     }
@@ -421,6 +517,7 @@ void Autocomplete::show_current_suggestions()
     }
     m_list_view->show();
     set_anchor_popup_open(true);
+    update_answer_row();
 }
 
 void Autocomplete::set_selected_suggestion(Optional<size_t> suggestion_index)
@@ -439,6 +536,8 @@ bool Autocomplete::close()
     if (!is_visible())
         return false;
     m_list_view->hide();
+    if (m_answer_row)
+        m_answer_row->hide();
     set_anchor_popup_open(false);
     return true;
 }
@@ -469,6 +568,11 @@ bool Autocomplete::eventFilter(QObject* watched, QEvent* event)
     if (type == QEvent::ApplicationPaletteChange || type == QEvent::ThemeChange
         || (type == QEvent::PaletteChange && (watched == m_anchor || watched == m_list_view)))
         schedule_chrome_style_update();
+
+    if (watched == m_answer_row && type == QEvent::MouseButtonRelease) {
+        copy_answer();
+        return true;
+    }
 
     if (event->type() == QEvent::MouseButtonPress && is_visible()) {
         auto* mouse_event = static_cast<QMouseEvent*>(event);

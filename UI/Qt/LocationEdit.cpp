@@ -16,6 +16,7 @@
 #include <UI/Qt/Autocomplete.h>
 #include <UI/Qt/ChromeStyle.h>
 #include <UI/Qt/Icon.h>
+#include <LibWebView/OmniboxAnswer.h>
 #include <UI/Qt/LocationEdit.h>
 #include <UI/Qt/Menu.h>
 #include <UI/Qt/Motion.h>
@@ -593,6 +594,8 @@ LocationEdit::LocationEdit(QWidget* parent, WebView::Settings& settings, Nonnull
 
         bool cursor_at_end = !hasSelectedText() && cursorPosition() == text().length();
         m_omnibox.text_edited(ak_string_from_qstring(text()), cursor_at_end);
+        // NB: Calculations and conversions are worked out here, on this device, for the text as typed.
+        m_autocomplete->set_answer(WebView::omnibox_answer_for(ak_string_from_qstring(text())));
         update_completion_title();
     });
 
@@ -1048,6 +1051,12 @@ void LocationEdit::contextMenuEvent(QContextMenuEvent* event)
         menu->addSeparator();
         auto address = qstring_from_ak_string(m_url->serialize());
         add(ChromeIcon::Link, QStringLiteral("Adresse kopieren"), {}, true, [address] { QGuiApplication::clipboard()->setText(address); });
+        if (m_url->scheme().is_one_of("http"sv, "https"sv)) {
+            add(ChromeIcon::ScreenShare, QStringLiteral("QR-Code für diese Seite…"), {}, true, [this] {
+                if (on_qr_code_requested)
+                    on_qr_code_requested();
+            });
+        }
     }
 
     execute_context_menu(*menu, event->globalPos());

@@ -10,6 +10,8 @@ const usageLabel = document.querySelector("#site-settings-usage");
 const deleteButton = document.querySelector("#site-settings-delete");
 const permissionsList = document.querySelector("#site-settings-permissions");
 const resetButton = document.querySelector("#site-settings-reset");
+const clearOnExitRow = document.querySelector("#site-settings-clear-on-exit-row");
+const clearOnExitSelect = document.querySelector("#site-settings-clear-on-exit");
 
 const origin = new URLSearchParams(location.search).get("site");
 let state = null;
@@ -67,6 +69,16 @@ function render() {
             : `${formatSize(state.usage.size)} · ${state.usage.cookies} ${state.usage.cookies === 1 ? "Cookie" : "Cookies"}`;
     deleteButton.disabled = state.usage.sites.length === 0;
 
+    // Whether the cookies and site data of this site go when the browser quits, as all sites or on their own.
+    const clearDefault = state.clearOnExitDefault === "delete" ? "Löschen" : "Behalten";
+    clearOnExitSelect.replaceChildren(
+        new Option(`Standard (${clearDefault})`, "default"),
+        new Option("Löschen", "delete"),
+        new Option("Behalten", "keep")
+    );
+    clearOnExitSelect.value = state.clearOnExit ?? "default";
+    clearOnExitRow.classList.toggle("changed", clearOnExitSelect.value !== "default");
+
     permissionsList.replaceChildren();
     for (const permission of state.permissions) {
         addRow(permission.name, PERMISSIONS[permission.name] ?? permission.name, permission.value, DECISIONS[permission.default], {
@@ -98,6 +110,10 @@ if (origin) {
 }
 
 closeButton.addEventListener("click", () => dialog.close());
+
+clearOnExitSelect.addEventListener("change", () => {
+    ladybird.sendMessage("setSiteSetting", { origin, setting: "clearOnExit", value: clearOnExitSelect.value });
+});
 
 deleteButton.addEventListener("click", () => {
     // Deleting the data cannot be undone, so the button asks once more.

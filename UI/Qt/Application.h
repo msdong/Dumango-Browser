@@ -348,6 +348,7 @@ private:
     void update_cpu_painting_bars() const;
     void on_recently_closed_entries_changed() const;
     void did_clear_history_since(UnixDateTime);
+    void delete_history_chosen_for_exit();
     void create_session_store(ByteString const& data_directory, bool persists_sessions);
     void create_history_store(ByteString const& data_directory, bool uses_sql_database);
     void quit_for_signal();

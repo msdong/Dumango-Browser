@@ -142,6 +142,8 @@ static constexpr auto IDENTIFY_AS_LADYBIRD_KEY = "identifyAsLadybird"sv;
 static constexpr auto DOWNLOADS_KEY = "downloads"sv;
 static constexpr auto DOWNLOAD_DIRECTORY_KEY = "directory"sv;
 static constexpr auto ASK_WHERE_TO_SAVE_KEY = "askWhereToSave"sv;
+static constexpr auto CLEAR_ON_EXIT_KEY = "clearOnExit"sv;
+static constexpr auto PASSWORD_LEAK_CHECK_KEY = "passwordLeakCheck"sv;
 static constexpr auto BANKING_WINDOW_HINT_DISMISSED_KEY = "bankingWindowHintDismissed"sv;
 static constexpr auto NEW_TAB_FAVORITES_KEY = "newTabFavorites"sv;
 static constexpr auto NEW_TAB_PREFERENCES_KEY = "newTabPreferences"sv;
@@ -156,6 +158,71 @@ static constexpr auto AUTOMATIC_DISK_CACHE_SIZE_MIGRATION = "automaticDiskCacheS
 static constexpr auto AUTOPLAY_ASK_BY_DEFAULT_MIGRATION = "autoplayAskByDefault"sv;
 static constexpr auto AUTOPLAY_BLOCKED_BY_DEFAULT_MIGRATION = "autoplayBlockedByDefault"sv;
 static constexpr u64 PREVIOUS_DEFAULT_MAXIMUM_DISK_CACHE_SIZE_MIB = 5 * GiB / MiB;
+
+// The site a choice about deleting data on quit is kept for: the registrable domain of a host or address the user
+// gave, or the host itself where it has none (a local name or an IP address).
+static Optional<String> clear_on_exit_site(StringView input)
+{
+    auto trimmed = input.trim_whitespace();
+    if (trimmed.is_empty() || trimmed.length() > 253 + 16)
+        return {};
+    auto url = trimmed.contains("://"sv)
+        ? URL::Parser::basic_parse(trimmed)
+        : URL::Parser::basic_parse(ByteString::formatted("https://{}/", trimmed));
+    if (!url.has_value() || !url->scheme().is_one_of("http"sv, "https"sv) || !url->host().has_value())
+        return {};
+    if (auto domain = url->host()->registrable_domain(); domain.has_value() && !domain->is_empty())
+        return domain->to_ascii_lowercase();
+    auto host = url->serialized_host();
+    if (host.is_empty())
+        return {};
+    return MUST(String::from_utf8(host)).to_ascii_lowercase();
+}
+
+static void read_clear_on_exit_sites(JsonObject const& object, StringView key, Vector<String>& sites)
+{
+    auto list = object.get_array(key);
+    if (!list.has_value())
+        return;
+    list->for_each([&](JsonValue const& entry) {
+        if (!entry.is_string() || sites.size() >= max_clear_on_exit_sites)
+            return;
+        if (auto site = clear_on_exit_site(entry.as_string()); site.has_value() && !sites.contains_slow(*site))
+            sites.append(site.release_value());
+    });
+}
+
+static ClearOnExitSettings clear_on_exit_from_json(JsonObject const& object)
+{
+    ClearOnExitSettings settings;
+    settings.site_data = object.get_bool("siteData"sv).value_or(false);
+    settings.cache = object.get_bool("cache"sv).value_or(false);
+    settings.history = object.get_bool("history"sv).value_or(false);
+    settings.download_history = object.get_bool("downloadHistory"sv).value_or(false);
+    read_clear_on_exit_sites(object, "deleteSites"sv, settings.delete_sites);
+    read_clear_on_exit_sites(object, "keepSites"sv, settings.keep_sites);
+    // NB: A site is either deleted or kept; a file edited by hand that names it in both lists deletes it.
+    settings.keep_sites.remove_all_matching([&](auto const& site) { return settings.delete_sites.contains_slow(site); });
+    return settings;
+}
+
+static JsonObject clear_on_exit_to_json(ClearOnExitSettings const& settings)
+{
+    JsonObject object;
+    object.set("siteData"sv, settings.site_data);
+    object.set("cache"sv, settings.cache);
+    object.set("history"sv, settings.history);
+    object.set("downloadHistory"sv, settings.download_history);
+    JsonArray delete_sites;
+    for (auto const& site : settings.delete_sites)
+        delete_sites.must_append(site);
+    object.set("deleteSites"sv, move(delete_sites));
+    JsonArray keep_sites;
+    for (auto const& site : settings.keep_sites)
+        keep_sites.must_append(site);
+    object.set("keepSites"sv, move(keep_sites));
+    return object;
+}
 
 static bool is_valid_content_blocker_list_identifier(StringView identifier)
 {
@@ -777,6 +844,9 @@ void Settings::load_from_json(JsonValue const& json_value)
             m_download_directory = *directory;
         m_ask_where_to_save_downloads = downloads->get_bool(ASK_WHERE_TO_SAVE_KEY).value_or(false);
     }
+    m_password_leak_check = json.get_bool(PASSWORD_LEAK_CHECK_KEY).value_or(false);
+    if (auto clear_on_exit = json.get_object(CLEAR_ON_EXIT_KEY); clear_on_exit.has_value())
+        m_clear_on_exit = clear_on_exit_from_json(*clear_on_exit);
     if (auto domains = json.get_array(BANKING_WINDOW_HINT_DISMISSED_KEY); domains.has_value()) {
         domains->for_each([&](JsonValue const& domain) {
             if (domain.is_string() && !m_banking_window_hint_dismissed.contains_slow(domain.as_string()))
@@ -1328,6 +1398,8 @@ JsonValue Settings::serialize_json() const
     downloads.set(DOWNLOAD_DIRECTORY_KEY, m_download_directory);
     downloads.set(ASK_WHERE_TO_SAVE_KEY, m_ask_where_to_save_downloads);
     settings.set(DOWNLOADS_KEY, move(downloads));
+    settings.set(CLEAR_ON_EXIT_KEY, clear_on_exit_to_json(m_clear_on_exit));
+    settings.set(PASSWORD_LEAK_CHECK_KEY, m_password_leak_check);
     JsonArray banking_window_hint_dismissed;
     for (auto const& domain : m_banking_window_hint_dismissed)
         banking_window_hint_dismissed.must_append(domain);
@@ -1550,6 +1622,60 @@ void Settings::set_asks_where_to_save_downloads(bool asks)
         return;
     m_ask_where_to_save_downloads = asks;
     persist_settings();
+}
+
+void Settings::set_password_leak_check(bool enabled)
+{
+    m_password_leak_check = enabled;
+    persist_settings();
+}
+
+bool ClearOnExitSettings::deletes_site_data_of(StringView site) const
+{
+    auto covers = [&](Vector<String> const& sites) {
+        return any_of(sites, [&](String const& entry) {
+            auto domain = entry.bytes_as_string_view();
+            return site == domain || (site.length() > domain.length() && site.ends_with(domain) && site[site.length() - domain.length() - 1] == '.');
+        });
+    };
+    if (covers(delete_sites))
+        return true;
+    return site_data && !covers(keep_sites);
+}
+
+void Settings::set_clear_on_exit(ClearOnExitSettings clear_on_exit)
+{
+    m_clear_on_exit = clear_on_exit_from_json(clear_on_exit_to_json(clear_on_exit));
+    persist_settings();
+    for (auto& observer : m_observers)
+        observer.clear_on_exit_changed();
+}
+
+Settings::SiteClearOnExit Settings::site_clear_on_exit(StringView site) const
+{
+    auto domain = clear_on_exit_site(site);
+    if (!domain.has_value())
+        return SiteClearOnExit::Default;
+    if (m_clear_on_exit.delete_sites.contains_slow(*domain))
+        return SiteClearOnExit::Delete;
+    if (m_clear_on_exit.keep_sites.contains_slow(*domain))
+        return SiteClearOnExit::Keep;
+    return SiteClearOnExit::Default;
+}
+
+void Settings::set_site_clear_on_exit(StringView site, SiteClearOnExit choice)
+{
+    auto domain = clear_on_exit_site(site);
+    if (!domain.has_value())
+        return;
+    m_clear_on_exit.delete_sites.remove_all_matching([&](auto const& entry) { return entry == *domain; });
+    m_clear_on_exit.keep_sites.remove_all_matching([&](auto const& entry) { return entry == *domain; });
+    auto& list = choice == SiteClearOnExit::Delete ? m_clear_on_exit.delete_sites : m_clear_on_exit.keep_sites;
+    if (choice != SiteClearOnExit::Default && list.size() < max_clear_on_exit_sites)
+        list.append(domain.release_value());
+    persist_settings();
+    for (auto& observer : m_observers)
+        observer.clear_on_exit_changed();
 }
 
 void Settings::set_banking_window_hint(bool enabled)

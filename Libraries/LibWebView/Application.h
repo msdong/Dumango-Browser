@@ -571,6 +571,15 @@ public:
     // Deletes the cookies and stored data of the site in the session, and what its open documents keep in Cache Storage.
     static SiteDataDeletion delete_site_data(BrowsingSession&, StringView site);
 
+    // Deletes what the user chose to have deleted when the browser quits (see ClearOnExitSettings): on quitting, and
+    // again on the next start, before any page loads, for a run that ended without quitting. The history lives with
+    // the UI, which deletes it itself.
+    enum class ClearOnExitMoment : u8 {
+        Startup,
+        Quit,
+    };
+    void delete_data_chosen_for_exit(ClearOnExitMoment);
+
     // Options every page runs with, which the user can change while browsing.
     void set_preferred_contrast(Web::CSS::PreferredContrast);
     void set_preferred_motion(Web::CSS::PreferredMotion);

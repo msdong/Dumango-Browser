@@ -18,6 +18,9 @@
 
 namespace Ladybird {
 
+// Wide enough for the three buttons in one row, with their labels whole.
+static constexpr int card_width = 404;
+
 SavePasswordPopover::SavePasswordPopover(QWidget* parent, WebView::PasswordPromptRequest const& request, QString const& site, WebView::PasswordPromptCallback callback)
     : Popover(parent)
     , m_callback(AK::move(callback))
@@ -48,7 +51,7 @@ QLineEdit#LadybirdSavePasswordUsername:focus {
     auto* layout = new QVBoxLayout(&card());
     layout->setContentsMargins(18, 18, 18, 16);
     layout->setSpacing(0);
-    card().setFixedWidth(368);
+    card().setFixedWidth(card_width);
 
     auto* header = new QHBoxLayout;
     header->setSpacing(14);
@@ -76,7 +79,7 @@ QLineEdit#LadybirdSavePasswordUsername:focus {
     hint->setObjectName("LadybirdPermissionPromptBody");
     hint->setWordWrap(true);
     // NB: The text wraps, so it gets its width before the popover is sized, which tells it its height.
-    hint->setFixedWidth(368 - 2 * 18 - 40 - 14);
+    hint->setFixedWidth(card_width - 2 * 18 - 40 - 14);
     heading->addWidget(hint);
     header->addLayout(heading, 1);
     layout->addLayout(header);
@@ -117,6 +120,9 @@ QLineEdit#LadybirdSavePasswordUsername:focus {
     //     its wrapped text.
     for (auto* child : findChildren<QWidget*>())
         child->ensurePolished();
+    // NB: A button is never narrower than its label, which "Nie für diese Website" otherwise was.
+    for (auto* button : card().findChildren<QPushButton*>())
+        button->setMinimumWidth(button->sizeHint().width());
     adjustSize();
 }
 

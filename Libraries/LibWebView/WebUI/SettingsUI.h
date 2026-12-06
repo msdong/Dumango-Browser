@@ -51,6 +51,7 @@ private:
     virtual void new_tab_page_url_changed() override { broadcast_settings_change(); }
     virtual void time_zone_changed() override { broadcast_settings_change(); }
     virtual void restore_previous_session_changed() override { broadcast_settings_change(); }
+    virtual void clear_on_exit_changed() override { broadcast_settings_change(); }
     virtual void languages_changed() override { broadcast_settings_change(); }
     virtual void appearance_changed() override { broadcast_settings_change(); }
     virtual void content_settings_changed() override { broadcast_settings_change(); }
@@ -103,6 +104,7 @@ private:
 
     void estimate_browsing_data_sizes(JsonValue const&);
     void clear_browsing_data(JsonValue const&);
+    void check_password_leaks();
     void load_site_data();
     void load_passkeys();
     void load_addresses();

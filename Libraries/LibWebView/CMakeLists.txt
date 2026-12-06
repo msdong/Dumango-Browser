@@ -55,6 +55,9 @@ set(SOURCES
     MediaSessionCoordinator.cpp
     NavigationLoader.cpp
     Omnibox.cpp
+    OmniboxAnswer.cpp
+    QRCode.cpp
+    PasswordLeakCheck.cpp
     OmniboxEngagement.cpp
     NotificationAttribution.cpp
     NotificationFreedesktopArguments.cpp

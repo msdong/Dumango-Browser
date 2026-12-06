@@ -173,6 +173,25 @@ struct TabSettings {
 //     tab can go through quickly.
 static constexpr size_t max_keep_active_sites = 500;
 
+// What the browser deletes when it quits. A run that ends otherwise, by a crash or a power cut, has it deleted at the
+// next start, before any page loads. Each site is a registrable domain and covers its subdomains: those in
+// delete_sites lose their cookies and site data on every quit, and those in keep_sites keep theirs although all other
+// site data goes.
+struct ClearOnExitSettings {
+    bool site_data { false };
+    bool cache { false };
+    bool history { false };
+    bool download_history { false };
+    Vector<String> delete_sites;
+    Vector<String> keep_sites;
+
+    bool deletes_anything() const { return site_data || cache || history || download_history || !delete_sites.is_empty(); }
+    // Whether the data of a site goes, given the site that holds it (a host or registrable domain).
+    WEBVIEW_API bool deletes_site_data_of(StringView site) const;
+};
+
+static constexpr size_t max_clear_on_exit_sites = 500;
+
 struct NewTabFavorite {
     String url;
     String title;
@@ -266,6 +285,7 @@ public:
 
     virtual void new_tab_page_url_changed() { }
     virtual void restore_previous_session_changed() { }
+    virtual void clear_on_exit_changed() { }
     virtual void time_zone_changed() { }
     virtual void languages_changed() { }
     virtual void appearance_changed() { }
@@ -349,6 +369,11 @@ struct WEBVIEW_API SettingsData {
     // asks for its place first. The folder belongs to this device, so it is never synchronized.
     String m_download_directory;
     bool m_ask_where_to_save_downloads { false };
+
+    ClearOnExitSettings m_clear_on_exit;
+
+    // Whether saved passwords are checked against data breaches; see PasswordLeakCheck. Off until the user turns it on.
+    bool m_password_leak_check { false };
 
     // The new tab page: the sites the user pinned to it, and how many requests the content blocker stopped in all.
     Vector<NewTabFavorite> m_new_tab_favorites;
@@ -434,6 +459,20 @@ public:
     void set_download_directory(String);
     bool asks_where_to_save_downloads() const { return m_ask_where_to_save_downloads; }
     void set_asks_where_to_save_downloads(bool);
+
+    bool password_leak_check() const { return m_password_leak_check; }
+    void set_password_leak_check(bool);
+
+    ClearOnExitSettings const& clear_on_exit() const { return m_clear_on_exit; }
+    void set_clear_on_exit(ClearOnExitSettings);
+    // Sets what happens to the data of one site when the browser quits: deleted, kept, or as all sites (empty).
+    enum class SiteClearOnExit : u8 {
+        Default,
+        Delete,
+        Keep,
+    };
+    void set_site_clear_on_exit(StringView site, SiteClearOnExit);
+    SiteClearOnExit site_clear_on_exit(StringView site) const;
 
     // Whether the User-Agent string names the browser as Ladybird, rather than reading as Chrome's.
     bool identifies_as_ladybird() const { return m_identifies_as_ladybird; }

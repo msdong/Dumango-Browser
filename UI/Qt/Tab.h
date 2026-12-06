@@ -78,6 +78,7 @@ struct DeferredTab {
 
 class NotificationBar;
 class Popover;
+class QRCodePopover;
 class SiteSettingsPopover;
 class Tab final
     : public QWidget
@@ -185,6 +186,8 @@ public:
 
 public:
     void show_private_session_popover();
+    // A QR code of the page's address, to open it on another device.
+    void show_qr_code_popover();
     void show_bookmark_popover();
     void close_popovers();
     // The site settings popover, opened for the page shown, for tests to read and work.
@@ -297,6 +300,7 @@ private:
     QPointer<BookmarkPopover> m_bookmark_popover;
     QPointer<Tab> m_tab_to_activate_on_close;
     QPointer<LocationEdit> m_location_edit;
+    QPointer<QRCodePopover> m_qr_code_popover;
     WebContentView* m_view { nullptr };
     FindInPageWidget* m_find_in_page { nullptr };
     Optional<WakeLock::DisplaySleepInhibitor> m_screen_display_sleep_inhibitor;

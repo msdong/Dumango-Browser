@@ -69,6 +69,7 @@ public:
     QWidget& translate_button() const;
     // Asks for the screenshot menu, shown when the screenshot button is clicked.
     Function<void()> on_screenshot_requested;
+    Function<void()> on_qr_code_requested;
     QWidget& screenshot_button() const;
     // Shows, while the page has had pop-ups blocked, a button that says so and offers to allow them for the site.
     void set_blocked_pop_ups(u32);

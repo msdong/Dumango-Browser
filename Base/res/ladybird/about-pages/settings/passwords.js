@@ -24,6 +24,11 @@ const masterPasswordStrengthLabel = document.querySelector("#master-password-str
 const systemUnlockGroup = document.querySelector("#system-unlock-group");
 const systemUnlockToggle = document.querySelector("#system-unlock-toggle");
 const systemUnlockHint = document.querySelector("#system-unlock-hint");
+const passwordLeakToggle = document.querySelector("#password-leak-toggle");
+const passwordLeakRunRow = document.querySelector("#password-leak-run-row");
+const passwordLeakRun = document.querySelector("#password-leak-run");
+const passwordLeakStatus = document.querySelector("#password-leak-status");
+const passwordLeakList = document.querySelector("#password-leak-list");
 
 const icon = path =>
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
@@ -171,6 +176,12 @@ function renderLogins() {
             : `gespeichert am ${dateFormatter.format(new Date(login.changedAt))}`;
         description.append(value, ` · ${used}`);
         label.append(account, description);
+        if (login.leakCount) {
+            const warning = document.createElement("p");
+            warning.className = "description password-leak-warning";
+            warning.textContent = "In Datenlecks gefunden. Ändere dieses Passwort.";
+            label.appendChild(warning);
+        }
 
         if (editing === login.id) {
             item.appendChild(editForm(login));
@@ -285,11 +296,84 @@ function renderNeverSaved() {
     }
 }
 
+const countFormatter = new Intl.NumberFormat("de-DE");
+
+function renderLeakCheck() {
+    passwordLeakToggle.checked = !!state.leakCheck;
+    passwordLeakRunRow.hidden = !state.leakCheck;
+    passwordLeakList.replaceChildren();
+    passwordLeakList.hidden = true;
+    if (!state.leakCheck) return;
+
+    passwordLeakRun.disabled = state.locked || state.leakCheckRunning || state.logins.length === 0;
+    if (state.locked) {
+        passwordLeakStatus.textContent = "Entsperre zuerst die Passwörter.";
+        return;
+    }
+    if (state.leakCheckRunning) {
+        passwordLeakStatus.textContent = "Wird geprüft…";
+        return;
+    }
+    if (!state.leakCheckedAt) {
+        passwordLeakStatus.textContent = state.logins.length === 0 ? "Noch keine Passwörter gespeichert." : "Noch nicht geprüft.";
+        return;
+    }
+
+    const leaked = state.logins.filter(login => login.leakCount);
+    const time = new Intl.DateTimeFormat("de-DE", { timeStyle: "short" }).format(new Date(state.leakCheckedAt));
+    if (state.leakCheckFailed)
+        passwordLeakStatus.textContent = `Nicht alle Passwörter ließen sich prüfen (${state.leakCheckChecked} geprüft). Ist das Gerät online?`;
+    else if (leaked.length === 0) passwordLeakStatus.textContent = `Keines in bekannten Datenlecks gefunden. Geprüft um ${time} Uhr.`;
+    else
+        passwordLeakStatus.textContent =
+            leaked.length === 1
+                ? `1 Passwort in Datenlecks gefunden. Geprüft um ${time} Uhr.`
+                : `${leaked.length} Passwörter in Datenlecks gefunden. Geprüft um ${time} Uhr.`;
+
+    if (leaked.length === 0) return;
+    passwordLeakList.hidden = false;
+    for (const login of leaked.sort((a, b) => siteName(a.site).localeCompare(siteName(b.site)))) {
+        const item = document.createElement("div");
+        item.className = "dialog-list-item";
+        item.setAttribute("role", "listitem");
+        const label = document.createElement("div");
+        label.className = "dialog-list-item-label";
+        label.textContent = siteName(login.site);
+        const detail = document.createElement("p");
+        detail.className = "password-meta";
+        detail.textContent = `${login.username || "Ohne Benutzername"} · ${countFormatter.format(login.leakCount)}-mal in Datenlecks gesehen`;
+        label.appendChild(detail);
+        item.append(siteTile(login.site), label);
+        if (login.site.startsWith("https://")) {
+            const open = document.createElement("button");
+            open.className = "secondary-button";
+            open.textContent = "Website öffnen";
+            open.addEventListener("click", () => ladybird.sendMessage("openLinkInNewTab", login.site));
+            item.appendChild(open);
+        }
+        passwordLeakList.appendChild(item);
+    }
+}
+
 function render() {
     renderProtection();
     renderLogins();
     renderNeverSaved();
+    renderLeakCheck();
+    // NB: The check runs once a session by itself, when the user who turned it on opens the passwords.
+    if (state.leakCheck && !state.locked && !state.leakCheckRunning && !state.leakCheckedAt && state.logins.length > 0 && location.hash === "#passwords")
+        ladybird.sendMessage("checkPasswordLeaks");
 }
+
+passwordLeakToggle.addEventListener("change", () => {
+    ladybird.sendMessage("setPasswordLeakCheck", passwordLeakToggle.checked);
+});
+
+passwordLeakRun.addEventListener("click", () => {
+    passwordLeakRun.disabled = true;
+    passwordLeakStatus.textContent = "Wird geprüft…";
+    ladybird.sendMessage("checkPasswordLeaks");
+});
 
 passwordsSettings.addEventListener("click", () => {
     location.hash = "passwords";
@@ -519,6 +603,9 @@ document.addEventListener("WebUIMessage", event => {
         }
         render();
         renderPasswordTransfer();
+    } else if (name === "passwordLeakProgress") {
+        if (state.leakCheck && data.total > 0)
+            passwordLeakStatus.textContent = `Wird geprüft… ${data.checked} von ${data.total}`;
     } else if (name === "passwordsExported") {
         if (data.cancelled) {
             passwordsTransferHint.textContent = "";

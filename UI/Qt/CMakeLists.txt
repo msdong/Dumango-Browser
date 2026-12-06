@@ -61,6 +61,7 @@ add_library(ladybird_impl STATIC
     PictureInPictureWindow.cpp
     PlainText.cpp
     Popover.cpp
+    QRCodePopover.cpp
     ProcessManagerWindow.cpp
     RemoteDownloads.cpp
     RemoteView.cpp

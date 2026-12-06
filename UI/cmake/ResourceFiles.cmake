@@ -73,6 +73,7 @@ set(ABOUT_SETTINGS_RESOURCES
     network.js
     permissions.js
     privacy.js
+    clear-on-exit.js
     safe-browsing.js
     site-favicons.js
     extensions.js

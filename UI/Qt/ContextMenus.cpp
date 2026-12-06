@@ -276,6 +276,12 @@ static NonnullRefPtr<Menu> create_page_context_menu(RemoteView& view, ContextMen
             if (view.on_request_screenshot)
                 view.on_request_screenshot();
         })));
+        if (view.url().scheme().is_one_of("http"sv, "https"sv)) {
+            menu->add_action(Action::create("QR-Code für diese Seite…"sv, ActionID::ShowQRCode, on_view(view_id, [](RemoteView& view) {
+                if (view.on_request_qr_code)
+                    view.on_request_qr_code();
+            })));
+        }
     }
     add_block_element_action(*menu, view);
     add_inspect_element_action(*menu, view_id, request);

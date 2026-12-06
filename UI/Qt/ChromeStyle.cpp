@@ -1435,8 +1435,34 @@ QListView#LadybirdAutocompleteList {{
     border: 0;
     outline: 0;
 }}
+
+QWidget#LadybirdOmniboxAnswer {{
+    background: transparent;
+    border: 0;
+    border-bottom: 1px solid {1};
+}}
+
+QLabel#LadybirdOmniboxAnswerResult {{
+    color: {0};
+}}
+
+QLabel#LadybirdOmniboxAnswerQuestion {{
+    color: {2};
+}}
+
+QToolButton#LadybirdOmniboxAnswerCopy {{
+    color: {3};
+    background: transparent;
+    border: 0;
+    border-radius: 6px;
+    padding: 4px 8px;
+}}
+
+QToolButton#LadybirdOmniboxAnswerCopy:hover {{
+    background: {4};
+}}
 )",
-        style_sheet_color(panel.text));
+        style_sheet_color(panel.text), style_sheet_color(panel.separator_soft), style_sheet_color(panel.muted), style_sheet_color(panel.link), style_sheet_color(panel.control));
 }
 
 QString downloads_popover_style_sheet(QPalette const&)

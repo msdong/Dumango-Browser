@@ -12,12 +12,15 @@
 #include <AK/Vector.h>
 #include <AK/kmalloc.h>
 #include <LibWebView/Autocomplete.h>
+#include <LibWebView/OmniboxAnswer.h>
 
 #include <QObject>
 #include <QPointer>
 
 class QLineEdit;
+class QLabel;
 class QListView;
+class QToolButton;
 
 namespace Ladybird {
 
@@ -44,6 +47,8 @@ public:
 
     void show_with_suggestions(Vector<WebView::AutocompleteSuggestion>, Optional<size_t> selected_suggestion_index);
     void set_selected_suggestion(Optional<size_t> suggestion_index);
+    // An answer for the typed text, such as the result of a calculation, shown above the suggestions.
+    void set_answer(Optional<WebView::OmniboxAnswer>);
     bool close();
     bool is_visible() const;
 
@@ -56,6 +61,9 @@ protected:
 
 private:
     QListView* create_list_view(QWidget& parent);
+    QWidget* create_answer_row(QWidget& parent);
+    void update_answer_row();
+    void copy_answer();
     int list_height() const;
     void show_current_suggestions();
     void set_anchor_popup_open(bool);
@@ -64,6 +72,11 @@ private:
     QLineEdit* m_anchor { nullptr };
     QPointer<QWidget> m_host;
     QPointer<QListView> m_list_view;
+    QPointer<QWidget> m_answer_row;
+    QLabel* m_answer_result { nullptr };
+    QLabel* m_answer_question { nullptr };
+    QToolButton* m_answer_copy { nullptr };
+    Optional<WebView::OmniboxAnswer> m_answer;
     AutocompleteModel* m_model { nullptr };
     AutocompleteDelegate* m_delegate { nullptr };
     bool m_is_updating_chrome_style { false };

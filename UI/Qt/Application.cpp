@@ -1025,6 +1025,7 @@ ErrorOr<void> Application::connect_to_hub(Main::Arguments const& arguments)
     m_settings = make<WebView::Settings>(WebView::Settings::create_from_json(TRY(JsonValue::from_string(state.settings_json))));
     create_session_store(state.data_directory, state.persists_sessions);
     create_history_store(state.data_directory, state.uses_sql_database);
+    delete_history_chosen_for_exit();
     m_bookmark_store = make<BookmarkStore>(BookmarkStore::create(LexicalPath::join(state.config_directory, "Bookmarks.json"sv).string(), *m_favicon_store));
     m_profile_config_directory = state.config_directory;
 
@@ -1209,6 +1210,8 @@ Application::~Application()
 
         // Only a normal exit gets this far, after every window is gone. A crash, or the Hub going away, ends this
         // process at once, so it never records a clean exit.
+        delete_history_chosen_for_exit();
+
         if (m_session_store) {
             // NB: A session that could not all be written is not marked as left cleanly, so the next launch offers to
             //     restore it instead of taking what is on disk for all of it.
@@ -1378,6 +1381,7 @@ void Application::create_platform_actions()
     m_profile_is_temporary = WebView::Application::profile().is_temporary();
     create_session_store(WebView::Application::profile().paths().data, hub.persists_sessions());
     create_history_store(WebView::Application::profile().paths().data, WebView::Application::browser_options().disable_sql_database == WebView::DisableSQLDatabase::No);
+    delete_history_chosen_for_exit();
     m_bookmark_store = make<BookmarkStore>(BookmarkStore::create(LexicalPath::join(WebView::Application::profile().paths().config, "Bookmarks.json"sv).string(), *m_favicon_store));
     m_profile_config_directory = WebView::Application::profile().paths().config;
 
@@ -1799,6 +1803,15 @@ SessionStore& Application::session_store(WebView::IsPrivate is_private)
     if (!s_the->m_private_session_store)
         s_the->m_private_session_store = SessionStore::create();
     return *s_the->m_private_session_store;
+}
+
+// The user can have the history deleted whenever the browser quits. A run that ended otherwise has it deleted on the next
+// start. Only the visited pages go: the windows and pinned tabs kept for the next start stay.
+void Application::delete_history_chosen_for_exit()
+{
+    if (!m_history_store || !m_settings || !m_settings->clear_on_exit().history)
+        return;
+    m_history_store->remove_entries_accessed_since(UnixDateTime::earliest());
 }
 
 void Application::did_clear_history_since(UnixDateTime since)

@@ -432,6 +432,8 @@ public:
     // Rules of "Element blockieren" that the user just added (hidden is true) or took out again for the page's site.
     Function<void(Vector<String> const& rules, bool hidden)> on_element_hiding_rules_changed;
     decltype(Hub::View::on_request_screenshot) on_request_screenshot;
+    // The user asked for a QR code of the page's address.
+    Function<void()> on_request_qr_code;
     decltype(Hub::View::on_request_dismiss_dialog) on_request_dismiss_dialog;
     decltype(Hub::View::on_accessibility_tree_received) on_accessibility_tree_received;
     decltype(Hub::View::on_accessibility_tree_changed) on_accessibility_tree_changed;

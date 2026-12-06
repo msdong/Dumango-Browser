@@ -2376,6 +2376,9 @@ ErrorOr<void> Application::launch_services()
 
     m_image_decoder_manager = make<ImageDecoderManager>();
     TRY(launch_request_server());
+    // NB: A run that ended without quitting, by a crash or a power cut, could not delete what the user chose to have
+    //     deleted on quitting. It goes now, before any page can use it.
+    delete_data_chosen_for_exit(ClearOnExitMoment::Startup);
     if (prepare_platform_features() == CompositorLaunch::Now) {
         TRY(launch_compositor_process());
     } else {
@@ -2978,7 +2981,61 @@ ErrorOr<int> Application::execute()
         }
     }
 
-    return m_event_loop->exec();
+    auto exit_code = m_event_loop->exec();
+    delete_data_chosen_for_exit(ClearOnExitMoment::Quit);
+    return exit_code;
+}
+
+void Application::delete_data_chosen_for_exit(ClearOnExitMoment moment)
+{
+    auto const& choice = settings().clear_on_exit();
+    // NB: The banking window keeps nothing beyond its run anyway.
+    if (!choice.deletes_anything() || !m_default_session || is_banking_profile())
+        return;
+    // NB: A browser that runs headless or that WebDriver drives may share its profile with the user's own browser, which
+    //     still uses the data. Only the tests of this ask for it.
+    auto is_driven = m_browser_options.headless_mode.has_value() || m_browser_options.webdriver_browser_endpoint.has_value();
+    if (is_driven && Core::Environment::get("DUMANGO_TEST_CLEAR_ON_EXIT"sv) != "1"sv)
+        return;
+
+    auto& session = *m_default_session;
+    if (choice.site_data && choice.keep_sites.is_empty() && choice.delete_sites.is_empty()) {
+        session.cookie_jar->expire_cookies_accessed_since(UnixDateTime::earliest());
+        session.storage_jar->remove_items_accessed_since(UnixDateTime::earliest());
+        session.file_system_store->remove_accessed_since(UnixDateTime::earliest());
+        if (moment == ClearOnExitMoment::Startup) {
+            ViewImplementation::for_each_view([](ViewImplementation& view) {
+                view.clear_cache_storage_for_site("*"sv);
+                return IterationDecision::Continue;
+            });
+        }
+    } else {
+        for (auto const& usage : site_data_usage()) {
+            if (choice.deletes_site_data_of(usage.site))
+                delete_site_data(session, usage.site);
+        }
+    }
+    // NB: HSTS policies stay: they only ever make connections safer, and forgetting them would open a first insecure
+    //     request again.
+
+    if (choice.download_history)
+        m_file_downloader.remove_inactive_downloads_created_since(UnixDateTime::earliest());
+
+    if (!choice.cache || !m_request_server_manager)
+        return;
+
+    auto promise = m_request_server_manager->clear_cache(UnixDateTime::earliest());
+    if (moment == ClearOnExitMoment::Startup)
+        return;
+
+    // The cache lives with the RequestServer, which is still there after the last window closed. The browser waits a
+    // few seconds at most for it to empty the cache; whatever is left goes on the next start.
+    bool finished = false;
+    promise->when_resolved([&finished](Empty) { finished = true; }).when_rejected([&finished](Error&) { finished = true; });
+    auto give_up = Core::Timer::create_single_shot(AK::Duration::from_seconds(5), [&finished] { finished = true; });
+    give_up->start();
+    m_event_loop->spin_until([&finished] { return finished; });
+    give_up->stop();
 }
 
 Core::EventLoop& Application::create_platform_event_loop()

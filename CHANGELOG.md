@@ -3,6 +3,34 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## 2026.48.179 – 2026-12-06
+
+### Clear data on exit
+- Settings → Privacy → "Beim Beenden löschen" deletes, when the browser quits, the cookies and data of websites, the
+  cache, the history and the list of downloads, each on its own switch. Single websites can always be deleted or always
+  be kept, in a list there and in the site settings of each website; a website and its subdomains count together.
+- If the browser crashed or was killed, the deletion runs at the next start, before any page loads.
+- Open and pinned tabs, the session, bookmarks, passwords, HSTS and site permissions are never touched.
+
+### Calculator, unit conversion and QR code
+- The address field shows the result of a calculation (`12*7+3`, `2^10`, `sqrt(2)`, `5!`, `200 + 10%`, `sin(pi/2)`)
+  or a unit conversion (`10 km in mi`, `70 °F in °C`, `3 l nach cups`, `1 GiB in MB`, `100 km/h in m/s`) at the top of
+  its suggestions, with German number formatting. A click or "Kopieren" copies it. It is worked out on the device;
+  dates and phone numbers are not taken for calculations.
+- "QR-Code für diese Seite…" in the context menu of the address field and of the page shows a QR code of the address
+  (ISO/IEC 18004, made on the device), which can be copied as an image or saved as PNG.
+
+### Password leak check
+- Passwords and passkeys → Protection → "Datenlecks" checks, once the user turns it on, whether saved passwords appear
+  in known data breaches, with the k-anonymity range API of Have I Been Pwned: only the first 5 characters of each
+  password's SHA-1 hash are sent, with padded answers, and the comparison happens on the device. Found passwords are
+  marked in the list and named in the card; results stay in memory only and are dropped when the check is turned off.
+
+### Fixed
+- The crash bar offered "Start fresh session" in English; it now reads "Neu starten".
+- "Nie für diese Website" in the prompt to save a password was cut off; the prompt is now wide enough for its buttons.
+- The pre-built tests of the update check still expected packages on Codeberg; they now use git.dumango.com.
+
 ## 2026.48.178 – 2026-12-06
 
 ### Location: a site that asks again gets an answer, and "Einstellungen öffnen" reaches GNOME's location page

@@ -34,7 +34,7 @@ static HashTable<NonnullRefPtr<Requests::Request>>& requests_in_flight()
     return requests;
 }
 
-void fetch_for_browser(URL::URL const& url, size_t maximum_size, Function<void(Optional<ByteBuffer>)> on_complete)
+void fetch_for_browser(URL::URL const& url, size_t maximum_size, Function<void(Optional<ByteBuffer>)> on_complete, ReadonlySpan<BrowserFetchHeader> extra_headers)
 {
     auto client = Application::request_server_client();
     if (client.is_error() || !url.scheme().is_one_of("http"sv, "https"sv)) {
@@ -43,6 +43,8 @@ void fetch_for_browser(URL::URL const& url, size_t maximum_size, Function<void(O
     }
     auto headers = HTTP::HeaderList::create();
     headers->set({ "Accept"sv, "*/*"sv });
+    for (auto const& header : extra_headers)
+        headers->set({ header.name, header.value });
     auto request = client.value()->start_request("GET"sv, url, {}, *headers, {}, HTTP::CacheMode::NoStore, HTTP::Cookie::IncludeCredentials::No);
     if (!request) {
         on_complete({});
