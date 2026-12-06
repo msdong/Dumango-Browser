@@ -5,11 +5,12 @@
  */
 
 #include <AK/HashMap.h>
-#include <AK/Mutex.h>
 #include <AK/Hex.h>
+#include <AK/Mutex.h>
 #include <AK/NeverDestroyed.h>
 #include <AK/NonnullOwnPtr.h>
 #include <AK/RefCounted.h>
+#include <AK/TemporaryChange.h>
 #include <LibCrypto/Hash/Hash.h>
 #include <LibGC/Heap.h>
 #include <LibJS/Runtime/Object.h>
@@ -67,7 +68,7 @@ static void update(JS::VM&, GC::Ref<Job>);
 static void unregister(JS::VM&, GC::Ref<Job>);
 static void try_activate(Registration&);
 static bool registration_is_used_by_a_client(ServiceWorkerRecord const&);
-static bool run_service_worker(GC::Ref<Job>, ServiceWorkerRecord&);
+static bool run_service_worker(GC::Ref<Job>, ServiceWorkerRecord&, Registration&);
 static void install(JS::VM&, GC::Ref<Job>, NonnullRefPtr<ServiceWorkerRecord>, NonnullRefPtr<Registration>);
 static void terminate_service_worker(ServiceWorkerRecord&);
 
@@ -114,9 +115,39 @@ static HashMap<ByteString, NonnullOwnPtr<JobQueue>>& scope_to_job_queue_map()
     return *map;
 }
 
+static HashMap<HTML::WorkerAgentParent const*, NonnullRefPtr<Registration>>& registrations_of_evaluating_workers();
+
+// The workers that hold roots of cells of this agent's heap: their agent and port.
+static Vector<WeakPtr<ServiceWorkerRecord>>& workers_holding_roots()
+{
+    static thread_local Vector<WeakPtr<ServiceWorkerRecord>> workers;
+    return workers;
+}
+
+static void note_worker_holds_roots(ServiceWorkerRecord& worker)
+{
+    auto& workers = workers_holding_roots();
+    workers.remove_all_matching([](auto const& record) { return !record || (!record->agent && !record->outside_port); });
+    for (auto const& record : workers) {
+        if (record.ptr() == &worker)
+            return;
+    }
+    workers.append(worker);
+}
+
 void forget_job_queues_of_this_agent()
 {
     scope_to_job_queue_map().clear();
+    // NB: The registrations hold their workers, whose roots must go before the heap of this agent, also those of a
+    //     registration a ServiceWorkerRegistration object still holds.
+    registrations_of_evaluating_workers().clear();
+    for (auto& record : workers_holding_roots()) {
+        if (!record)
+            continue;
+        record->agent = nullptr;
+        record->outside_port = nullptr;
+    }
+    workers_holding_roots().clear();
 }
 
 // https://w3c.github.io/ServiceWorker/#register-algorithm
@@ -332,6 +363,11 @@ struct StoredImportBody {
     Core::ImmutableBytes bytes;
 };
 
+struct ImportFetch : public RefCounted<ImportFetch> {
+    GC_HOLDS_NO_CELL_EDGES;
+    bool finished { false };
+};
+
 static void finish_import_comparison(ImportComparison& comparison, GC::Ref<GC::Function<void()>> done)
 {
     if (--comparison.remaining == 0)
@@ -406,7 +442,11 @@ static void compare_imported_scripts(GC::Ref<Job> job, GC::Ref<UpdateAlgorithmSt
 
         // 4. Let fetchedResponse be the result of fetching importRequest.
         Fetch::Infrastructure::FetchAlgorithms::Input fetch_algorithms_input { Fetch::Engine::BodyIntent::ConsumeForCallback };
-        fetch_algorithms_input.process_response_consume_body = GC::create_function(GC::Heap::the(), GC::captures(state, done, comparison, StoredImportBody { stored.body }), [](auto& state, auto& done, auto& comparison, auto& stored_body, GC::Ref<Fetch::Infrastructure::ResponseView> response, Fetch::Infrastructure::FetchAlgorithms::BodyBytes body_bytes) {
+        auto import_fetch = adopt_ref(*new ImportFetch);
+        fetch_algorithms_input.process_response_consume_body = GC::create_function(GC::Heap::the(), GC::captures(state, done, comparison, import_fetch, StoredImportBody { stored.body }), [](auto& state, auto& done, auto& comparison, auto& import_fetch, auto& stored_body, GC::Ref<Fetch::Infrastructure::ResponseView> response, Fetch::Infrastructure::FetchAlgorithms::BodyBytes body_bytes) {
+            if (import_fetch->finished)
+                return;
+            import_fetch->finished = true;
             // 7. If fetchedResponse’s cache state is not "local", set registration’s last update check time to the
             //    current time.
             if (response->cache_state() != Fetch::Infrastructure::Response::CacheState::Local)
@@ -424,7 +464,14 @@ static void compare_imported_scripts(GC::Ref<Job> job, GC::Ref<UpdateAlgorithmSt
             }
             finish_import_comparison(*comparison, done);
         });
-        (void)Fetch::Fetching::fetch(realm, request, Fetch::Infrastructure::FetchAlgorithms::create(move(fetch_algorithms_input)));
+        // NB: A stopped fetch counts as a bad import script response.
+        auto fetch_controller = Fetch::Fetching::fetch(realm, request, Fetch::Infrastructure::FetchAlgorithms::create(move(fetch_algorithms_input)));
+        fetch_controller->set_stop_steps(GC::create_function(realm.heap(), GC::captures(done, comparison, import_fetch), [](auto& done, auto& comparison, auto& import_fetch) {
+            if (import_fetch->finished)
+                return;
+            import_fetch->finished = true;
+            finish_import_comparison(*comparison, done);
+        }));
     }
     finish_import_comparison(*comparison, done);
 }
@@ -465,7 +512,7 @@ static void continue_update_after_fetch(GC::Ref<Job> job, GC::Ref<UpdateAlgorith
     // FIXME: 14. Let forceBypassCache be true if job’s force bypass cache flag is set, and false otherwise.
 
     // 15. Let runResult be the result of running the Run Service Worker algorithm with worker and forceBypassCache.
-    auto run_result = run_service_worker(job, worker);
+    auto run_result = run_service_worker(job, worker, registration);
 
     // 16. If runResult is failure or an abrupt completion, then:
     auto fail = [&vm, job, worker, registration = NonnullRefPtr { registration }, newest_worker = RefPtr { newest_worker }] {
@@ -501,6 +548,14 @@ static void continue_update_after_fetch(GC::Ref<Job> job, GC::Ref<UpdateAlgorith
 }
 
 // https://w3c.github.io/ServiceWorker/#update-algorithm
+static bool client_document_is_gone(Job const& job)
+{
+    if (!job.client)
+        return false;
+    auto document = job.client->responsible_document();
+    return document && document->has_been_destroyed();
+}
+
 static void update(JS::VM& vm, GC::Ref<Job> job)
 {
     // 1. Let registration be the result of running Get Registration given job’s storage key and job’s scope url.
@@ -518,6 +573,15 @@ static void update(JS::VM& vm, GC::Ref<Job> job)
 
     // 3. Let newestWorker be the result of running Get Newest Worker algorithm passing registration as the argument.
     auto* newest_worker = registration->newest_worker();
+
+    // NB: The scripts are fetched for the client, whose tasks no longer run once its document is gone.
+    if (client_document_is_gone(*job)) {
+        reject_job_promise<WebIDL::AbortError>(job, "The document that started the Service Worker job is gone"_utf16);
+        if (!newest_worker)
+            Registration::remove(registration->storage_key(), registration->scope_url());
+        finish_job(vm, job);
+        return;
+    }
 
     // 4. If job’s job type is update, and newestWorker is not null and its script url does not equal job’s script url, then:
     if (job->job_type == Job::Type::Update && newest_worker != nullptr && newest_worker->script_url != job->script_url) {
@@ -785,6 +849,8 @@ static void update(JS::VM& vm, GC::Ref<Job> job)
 
     // When the algorithm asynchronously completes, continue the rest of these steps, with script being the asynchronous completion value.
     HTML::OnFetchScriptComplete on_fetch_complete = GC::create_function(GC::Heap::the(), GC::captures(job, state), [](auto& job, auto& state, GC::Ptr<HTML::Script> script) -> void {
+        if (job->abandoned)
+            return;
         auto& vm = JS::VM::the();
         auto& registration = state->registration();
         auto* newest_worker = state->newest_worker();
@@ -792,6 +858,7 @@ static void update(JS::VM& vm, GC::Ref<Job> job)
         // 8. If script is null or Is Async Module with script’s record, script’s base URL, and « » is true, then:
         // FIXME: Reject async modules
         if (!script) {
+            job->fetching_scripts = false;
             // 1. Invoke Reject Job Promise with job and TypeError.
             reject_job_promise<JS::TypeError>(job, "Service Worker script could not be loaded"_utf16);
 
@@ -811,11 +878,15 @@ static void update(JS::VM& vm, GC::Ref<Job> job)
         // NB: Step 21 of the perform the fetch hook, and the module scripts the top-level script imports: a change in
         //     any script the worker runs is an update.
         compare_imported_scripts(job, state, GC::create_function(GC::Heap::the(), GC::captures(job, state), [](auto& job, auto& state) {
+            if (job->abandoned)
+                return;
+            job->fetching_scripts = false;
             continue_update_after_fetch(job, state);
         }));
     });
 
     // 7. Switching on job’s worker type, run these substeps with the following options:
+    job->fetching_scripts = true;
     switch (job->worker_type) {
     case WorkerType::Classic:
         // 1. Fetch a classic worker script given job’s serialized script url, job’s client, "serviceworker", and the to-be-created environment settings object for this service worker.
@@ -1041,6 +1112,26 @@ static HashMap<HTML::WorkerAgentParent const*, WeakPtr<ServiceWorkerRecord>>& wo
     return workers;
 }
 
+// NB: The registration whose update runs a worker, while the worker is in none of the registration's slots yet: its script
+//     may already use the Clients API as it is evaluated.
+static HashMap<HTML::WorkerAgentParent const*, NonnullRefPtr<Registration>>& registrations_of_evaluating_workers()
+{
+    static thread_local HashMap<HTML::WorkerAgentParent const*, NonnullRefPtr<Registration>> registrations;
+    return registrations;
+}
+
+static thread_local Registration* s_registration_updating_worker = nullptr;
+
+static void remember_registration_of_evaluating_worker(HTML::WorkerAgentParent const& agent, Registration& registration)
+{
+    auto& registrations = registrations_of_evaluating_workers();
+    registrations.remove_all_matching([](auto const* agent, auto const&) {
+        auto worker = workers_by_agent().get(agent);
+        return !worker.has_value() || !*worker || (*worker)->agent.ptr() != agent;
+    });
+    registrations.set(&agent, registration);
+}
+
 static HashMap<u64, ServiceWorkerImportedScripts>& imported_scripts_for_workers()
 {
     static NeverDestroyed<HashMap<u64, ServiceWorkerImportedScripts>> scripts;
@@ -1126,14 +1217,20 @@ ServiceWorkerClientsAnswer run_clients_command(HTML::WorkerAgentParent const& ag
 {
     ServiceWorkerClientsAnswer answer;
     auto* registration = Registration::for_agent(agent);
-    if (!registration)
-        return answer;
     RefPtr<ServiceWorkerRecord> worker;
-    for (auto* candidate : { registration->installing_worker(), registration->waiting_worker(), registration->active_worker() }) {
-        if (candidate && candidate->agent.ptr() == &agent)
-            worker = candidate;
+    if (registration) {
+        for (auto* candidate : { registration->installing_worker(), registration->waiting_worker(), registration->active_worker() }) {
+            if (candidate && candidate->agent.ptr() == &agent)
+                worker = candidate;
+        }
+    } else if (auto evaluating = workers_by_agent().get(&agent); evaluating.has_value() && *evaluating && (*evaluating)->agent.ptr() == &agent && (*evaluating)->state == ServiceWorkerState::Parsed) {
+        // NB: A worker whose script is evaluated for an update is in no slot of its registration yet.
+        if (auto found = registrations_of_evaluating_workers().get(&agent); found.has_value()) {
+            registration = *found;
+            worker = *evaluating;
+        }
     }
-    if (!worker)
+    if (!registration || !worker)
         return answer;
 
     switch (command.operation) {
@@ -1160,6 +1257,9 @@ ServiceWorkerClientsAnswer run_clients_command(HTML::WorkerAgentParent const& ag
             if (client.active_service_worker == worker)
                 return;
             // 1. Invoke Handle Service Worker Client Unload with client as the argument.
+            // NB: That lets the waiting worker of the registration the client leaves activate once nothing uses it.
+            if (client.active_service_worker)
+                handle_client_unload(client);
             // 2. Set client's active service worker to service worker.
             client.active_service_worker = worker;
             // 3. Invoke Notify Controller Change algorithm with client as the argument.
@@ -1400,6 +1500,7 @@ bool run_service_worker(ServiceWorkerRecord& worker, HTML::EnvironmentSettingsOb
             auto worker_object = client.get_service_worker_object(&worker);
             if (worker.agent->adopt_service_worker(client, worker_object, outside_port)) {
                 worker.outside_port = outside_port;
+                note_worker_holds_roots(worker);
                 return true;
             }
         }
@@ -1432,6 +1533,7 @@ bool run_service_worker(ServiceWorkerRecord& worker, HTML::EnvironmentSettingsOb
     if (auto document = client.responsible_document(); document && document->window())
         outside_port->set_message_event_target(document->window()->navigator()->service_worker());
     worker.outside_port = outside_port;
+    note_worker_holds_roots(worker);
     ServiceWorkerImportedScripts imported_scripts;
     for (auto const& resource : worker.imported_scripts)
         imported_scripts.resources.append(isolated_copy(resource));
@@ -1444,14 +1546,19 @@ bool run_service_worker(ServiceWorkerRecord& worker, HTML::EnvironmentSettingsOb
         auto& workers = workers_by_agent();
         workers.remove_all_matching([](auto const& agent, auto const& record) { return !record || record->agent.ptr() != agent; });
         workers.set(worker.agent.ptr(), worker);
+        if (s_registration_updating_worker)
+            remember_registration_of_evaluating_worker(*worker.agent, *s_registration_updating_worker);
     }
     return true;
 }
 
-static bool run_service_worker(GC::Ref<Job> job, ServiceWorkerRecord& worker)
+static bool run_service_worker(GC::Ref<Job> job, ServiceWorkerRecord& worker, Registration& registration)
 {
     if (!job->client)
         return false;
+    // NB: The worker's script runs as it starts, and may use the Clients API before the worker is in a slot of its
+    //     registration: the registration is remembered for its agent.
+    TemporaryChange updating { s_registration_updating_worker, &registration };
     return run_service_worker(worker, *job->client);
 }
 
@@ -1499,6 +1606,27 @@ static void try_activate(Registration& registration)
 void try_activate_registration(Registration& registration)
 {
     try_activate(registration);
+}
+
+void abandon_jobs_of_destroyed_client(HTML::EnvironmentSettingsObject& client)
+{
+    Vector<GC::Ref<Job>> abandoned;
+    for (auto& [scope, job_queue] : scope_to_job_queue_map()) {
+        if (job_queue->is_empty())
+            continue;
+        auto job = job_queue->first();
+        if (job->client.ptr() == &client && job->fetching_scripts)
+            abandoned.append(job);
+    }
+    for (auto& job : abandoned) {
+        auto& vm = JS::VM::the();
+        reject_job_promise<WebIDL::AbortError>(job, "The document that started the Service Worker job is gone"_utf16);
+        // NB: As for a script that could not be fetched, a registration without a worker goes.
+        if (auto registration = Registration::get(job->storage_key, job->scope_url); registration.has_value() && !registration->newest_worker())
+            Registration::remove(registration->storage_key(), registration->scope_url());
+        finish_job(vm, job);
+        job->abandoned = true;
+    }
 }
 
 void handle_client_unload(HTML::EnvironmentSettingsObject& client)
@@ -1717,6 +1845,10 @@ static void run_job(JS::VM&, JobQueue& job_queue)
 // https://w3c.github.io/ServiceWorker/#finish-job-algorithm
 static void finish_job(JS::VM& vm, GC::Ref<Job> job)
 {
+    // NB: An abandoned job left its queue already.
+    if (job->abandoned)
+        return;
+
     // 1. Let jobQueue be job’s containing job queue.
     auto& job_queue = *job->containing_job_queue;
 

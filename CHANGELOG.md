@@ -38,6 +38,14 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   another one.
 - `navigator.serviceWorker.register()` with a plain address crashed the tab on pages that require Trusted Types, such
   as YouTube. Such a page now gets the TypeError the standard asks for.
+- `importScripts()` inside a promise reaction of a worker's first run (as Squoosh does) made `register()` hang. It
+  works again.
+- A worker that used `clients.matchAll()` or `client.postMessage()` while its script first ran lost those calls; the
+  messages now arrive.
+- When the worker of another registration claimed the last page of a registration, a new worker of that registration
+  waited for ever instead of taking over.
+- A frame or page that was closed while the browser checked its worker for an update could block every later
+  `register()`, `update()` and `unregister()` of that website until the tab was closed. The check now ends with it.
 - New regression tests for service workers in `Tests/ServiceWorker` (registration, fetch, cache, quota with chunked
   responses, COEP/CORP, offline start, a worker registered by a dedicated worker, hanging workers, several processes)
   run before every release.

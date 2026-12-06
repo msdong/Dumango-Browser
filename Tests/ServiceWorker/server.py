@@ -120,8 +120,20 @@ class H(http.server.BaseHTTPRequestHandler):
             return self.send(200, f"self.LIBV = 'lib{state.get('lib', '1')}';", "text/javascript")
         if p == "/imp/sw.js":
             return self.send(200, "importScripts('lib.js');\nself.addEventListener('message', e => { if (e.data && e.data.cmd === 'libv') { e.stopImmediatePropagation(); e.ports[0].postMessage(self.LIBV); } });\n" + MEGA_SW, "text/javascript")
+        if p == "/evalmsg/sw.js":
+            return self.send(200, "self.clients.matchAll({includeUncontrolled: true}).then(cs => cs.forEach(c => c.postMessage('matched:' + cs.length)));", "text/javascript")
         if p == "/lateimp/sw.js":
             return self.send(200, "Promise.resolve().then(() => importScripts('/imp/lib.js'));\nself.addEventListener('message', e => { if (e.data && e.data.cmd === 'libv') { e.stopImmediatePropagation(); e.ports[0].postMessage(self.LIBV); } });\n" + MEGA_SW, "text/javascript")
+        if p == "/slowimp/lib.js":
+            time.sleep(1.5)
+            return self.send(200, "self.LIBV = 'slow';", "text/javascript")
+        if p == "/slowimp/sw.js":
+            return self.send(200, "importScripts('lib.js');\n" + MEGA_SW, "text/javascript")
+        if p == "/modimp/lib.js":
+            time.sleep(1.5)
+            return self.send(200, "export const LIBV = 'mod';", "text/javascript")
+        if p == "/modimp/sw.js":
+            return self.send(200, "import { LIBV } from './lib.js';\n" + MEGA_SW, "text/javascript")
         if p == "/import/sw.js":
             return self.send(200, f"importScripts('http://127.0.0.1:{P2}/err.js');", "text/javascript")
         if p.endswith("sw.js"):

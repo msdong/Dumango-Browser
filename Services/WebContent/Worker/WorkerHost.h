@@ -49,6 +49,10 @@ public:
 
     GC::Ptr<Web::HTML::WorkerGlobalScope> global_scope() { return m_worker_global_scope.cell(); }
 
+    // Runs once the global scope exists, before the worker's script runs: what the script may use from its first line on
+    // is set up here.
+    Function<void(Web::HTML::WorkerGlobalScope&)> on_global_scope_created;
+
     bool script_has_run() const { return m_script_has_run; }
     void set_on_script_ready(GC::Ref<GC::Function<void()>> callback) { m_on_script_ready = callback; }
 

@@ -53,6 +53,10 @@ public:
     RawPtr<JobQueue> containing_job_queue = nullptr;
     Vector<GC::Ref<Job>> list_of_equivalent_jobs;
     bool force_cache_bypass = false;
+    // NB: Set while the scripts of an update are fetched; a job whose client goes away then is abandoned, as the fetch
+    //     would wait for tasks of the client that never run. An abandoned job has left its job queue.
+    bool fetching_scripts = false;
+    bool abandoned = false;
 
     // https://w3c.github.io/ServiceWorker/#dfn-job-equivalent
     friend bool operator==(Job const& a, Job const& b)
@@ -105,6 +109,8 @@ void run_registration_command(HTML::WorkerAgentParent&, ServiceWorkerClientsComm
 WEB_API void clear_registration_unregistered_by(HTML::WorkerAgentParent&);
 // https://w3c.github.io/ServiceWorker/#on-client-unload-algorithm
 void handle_client_unload(HTML::EnvironmentSettingsObject&);
+// The jobs whose scripts are fetched for the client of a document that is destroyed are abandoned.
+void abandon_jobs_of_destroyed_client(HTML::EnvironmentSettingsObject&);
 // https://w3c.github.io/ServiceWorker/#try-activate-algorithm
 void try_activate_registration(Registration&);
 // Adds a script that the worker the agent runs imported while it was installed to the worker's script resource map.

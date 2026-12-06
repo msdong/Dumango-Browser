@@ -96,6 +96,20 @@ def run(b, T, O1, O2, which, Browser):
         urllib.request.urlopen(f"{O1}/setlib?v=1").read()
         T(b, "imp.importScripts_in_microtask_of_first_run", f"{O1}/lateimp/index.html", "const r = await withTimeout(reg('sw.js'), 15000); if (r === 'TIMEOUT') return 'REGISTER-HANGS'; const rg = await navigator.serviceWorker.ready; return [await ctrl(), await msg(rg.active, {cmd:'libv'})];", lambda r: isinstance(r, list) and r[0] and r[1] == "lib1")
 
+    if g("evalclients"):
+        T(b, "clients.matchAll_and_postMessage_while_evaluated", f"{O1}/evalmsg/index.html", "const p = new Promise(r => navigator.serviceWorker.onmessage = e => r(e.data)); await navigator.serviceWorker.register('sw.js', {scope: 'scope/'}); return await withTimeout(p, 5000);", lambda r: str(r).startswith("matched:"))
+
+    if g("claimother"):
+        # A worker of another registration that claims the last client of a registration lets the waiting worker of
+        # that registration activate.
+        T(b, "claim.other_registration_activates_waiting", f"{O2}/noskip/index.html", "const r = await reg('sw.js'); const i = await frame('c/x.html'); const before = !!i.contentWindow.navigator.serviceWorker.controller; await r.update(); await sleep(300); const w = r.waiting || r.installing; if (!w) return 'no new worker'; await withTimeout(new Promise(res => { if (w.state === 'installed') res(); w.addEventListener('statechange', () => { if (w.state === 'installed') res(); }); }), 5000); await reg('c/sw.js', {scope: 'c/'}); await withTimeout(new Promise(res => { if (w.state === 'activated') res(); w.addEventListener('statechange', () => { if (w.state === 'activated') res(); }); }), 5000); return [before, w.state, i.contentWindow.navigator.serviceWorker.controller.scriptURL.endsWith('/c/sw.js')];", [True, "activated", True])
+
+    if g("softupdate"):
+        # A frame that is removed while the soft update of its navigation fetches the imported scripts must not hold
+        # the job queue of the scope: unregister() would never settle.
+        T(b, "softupdate.removed_frame_does_not_block_jobs", f"{O1}/slowimp/index.html", "const r = await reg('sw.js', {scope: 'scope/'}); const i = await frame('scope/x.html'); const c = !!i.contentWindow.navigator.serviceWorker.controller; await sleep(300); i.remove(); return [c, await withTimeout(r.unregister(), 15000)];", [True, True], timeout=60)
+        T(b, "softupdate.removed_frame_module_worker", f"{O1}/modimp/index.html", "const r = await reg('sw.js', {scope: 'scope/', type: 'module'}); if (!r.active) return 'not active'; const i = await frame('scope/x.html'); const c = !!i.contentWindow.navigator.serviceWorker.controller; await sleep(300); i.remove(); const u = await withTimeout(r.unregister(), 15000); const again = await withTimeout(navigator.serviceWorker.register('sw.js', {scope: 'scope2/', type: 'module'}).then(() => 'ok', e => e.name), 15000); return [c, u, again];", [True, True, "ok"], timeout=60)
+
     if g("adopt"):
         T(b, "adopt.setup", f"{O1}/t/ad/index.html", "await reg('sw.js'); return await ctrl();", True)
         ids = []

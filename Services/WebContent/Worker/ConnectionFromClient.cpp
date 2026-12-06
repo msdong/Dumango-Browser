@@ -399,26 +399,27 @@ void ConnectionFromClient::start_worker(URL::URL url, Web::HTML::WorkerType type
             connection->dispatch_service_worker_fetch(move(fetch.request), move(fetch.on_done));
     }));
 
-    m_worker_host->run(page(), move(implicit_port), outside_settings, credentials, is_shared, move(origin), move(environment_id), has_process_to_itself);
-
-    // A service worker shows its notifications through the client that runs it.
+    // A service worker shows its notifications through the client that runs it. Its script may use these from its first
+    // line on, as it is evaluated.
     if (m_worker_host->is_service_worker() && m_dedicated_worker_thread_link) {
-        if (auto global_scope = m_worker_host->global_scope()) {
-            auto& service_worker_global = static_cast<Web::ServiceWorker::ServiceWorkerGlobalScope&>(*global_scope);
-            service_worker_global.set_show_notification_handler([link = m_dedicated_worker_thread_link](Web::ServiceWorker::ServiceWorkerNotificationRequest request) {
+        m_worker_host->on_global_scope_created = [link = m_dedicated_worker_thread_link](Web::HTML::WorkerGlobalScope& global_scope) {
+            auto& service_worker_global = static_cast<Web::ServiceWorker::ServiceWorkerGlobalScope&>(global_scope);
+            service_worker_global.set_show_notification_handler([link](Web::ServiceWorker::ServiceWorkerNotificationRequest request) {
                 link->report_notification_to_owner(move(request));
             });
-            service_worker_global.set_open_window_handler([link = m_dedicated_worker_thread_link](URL::URL url) {
+            service_worker_global.set_open_window_handler([link](URL::URL url) {
                 link->report_open_window_to_owner(move(url));
             });
-            service_worker_global.set_navigation_preload_handler([link = m_dedicated_worker_thread_link](u64 request_id, Web::ServiceWorker::ServiceWorkerNavigationPreloadCommand command) {
+            service_worker_global.set_navigation_preload_handler([link](u64 request_id, Web::ServiceWorker::ServiceWorkerNavigationPreloadCommand command) {
                 link->report_navigation_preload_command_to_owner(request_id, move(command));
             });
-            service_worker_global.set_clients_handler([link = m_dedicated_worker_thread_link](u64 request_id, Web::ServiceWorker::ServiceWorkerClientsCommand command) {
+            service_worker_global.set_clients_handler([link](u64 request_id, Web::ServiceWorker::ServiceWorkerClientsCommand command) {
                 link->report_clients_command_to_owner(request_id, move(command));
             });
-        }
+        };
     }
+
+    m_worker_host->run(page(), move(implicit_port), outside_settings, credentials, is_shared, move(origin), move(environment_id), has_process_to_itself);
 }
 
 void ConnectionFromClient::dispatch_service_worker_event(Utf16FlyString type, Function<void(bool succeeded)> on_done, Optional<Web::ServiceWorker::ServiceWorkerEventData> event_data)
