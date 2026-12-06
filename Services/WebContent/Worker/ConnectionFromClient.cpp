@@ -25,6 +25,8 @@
 #include <LibWeb/HTML/Scripting/Agent.h>
 #include <LibWeb/HTML/Scripting/Environments.h>
 #include <LibWeb/HTML/Scripting/TemporaryExecutionContext.h>
+#include <LibWeb/Bindings/RustInterface.h>
+#include <LibWeb/HTML/MessagePort.h>
 #include <LibWeb/HTML/StructuredSerialize.h>
 #include <LibWeb/HTML/WorkerAgentParent.h>
 #include <LibWeb/HTML/WorkerGlobalScope.h>
@@ -47,7 +49,9 @@
 #include <LibWeb/Push/PushEvent.h>
 #include <LibWeb/ServiceWorker/ServiceWorkerGlobalScope.h>
 #include <LibWeb/ServiceWorker/EventNames.h>
+#include <LibWeb/ServiceWorker/Client.h>
 #include <LibWeb/ServiceWorker/ExtendableEvent.h>
+#include <LibWeb/ServiceWorker/ExtendableMessageEvent.h>
 #include <LibWeb/ServiceWorker/FetchEvent.h>
 #include <LibWeb/WebRTC/RTCEncodedAudioFrame.h>
 #include <LibWeb/WebRTC/RTCRtpScriptTransformer.h>
@@ -422,6 +426,52 @@ void ConnectionFromClient::start_worker(URL::URL url, Web::HTML::WorkerType type
     m_worker_host->run(page(), move(implicit_port), outside_settings, credentials, is_shared, move(origin), move(environment_id), has_process_to_itself);
 }
 
+// https://w3c.github.io/ServiceWorker/#dom-serviceworker-postmessage-message-options (step 6.2): the task that delivers
+// a message a client posted at the worker's global.
+static GC::Ref<Web::ServiceWorker::ExtendableEvent> create_service_worker_message_event(JS::Realm& realm, Web::ServiceWorker::ServiceWorkerGlobalScope& destination, Web::ServiceWorker::ServiceWorkerMessage message)
+{
+    auto time_stamp = Web::HighResolutionTime::current_high_resolution_time(realm.global_object());
+
+    // 1. Let source be determined by switching on the type of incumbentGlobal.
+    Web::ServiceWorker::ExtendableMessageEvent::Source source;
+    if (message.source.has_value())
+        source = Web::ServiceWorker::Client::create(destination, move(*message.source));
+
+    // 2. Let origin be the serialization of incumbentSettings's origin.
+    auto origin = Utf16String::from_utf8(message.origin);
+
+    // 3. Let destination be the ServiceWorkerGlobalScope object associated with serviceWorker.
+    // 4. Let deserializeRecord be StructuredDeserializeWithTransfer(serializeWithTransferResult, destination's Realm).
+    //    If this throws an exception, catch it, fire a functional event named messageerror at destination, using
+    //    ExtendableMessageEvent, with the origin attribute initialized to origin and the source attribute initialized to
+    //    source, and then abort these steps.
+    auto message_error = [&] {
+        return Web::ServiceWorker::ExtendableMessageEvent::create(Web::HTML::EventNames::messageerror, JS::js_null(), move(origin), move(source), {}, time_stamp);
+    };
+    // NB: A SharedArrayBuffer cannot be deserialized in the worker's agent cluster.
+    if (message.holds_shared_memory)
+        return message_error();
+    auto deserialize_record = Web::HTML::structured_deserialize_with_transfer(message.serialize_with_transfer_result, realm);
+    if (deserialize_record.is_exception())
+        return message_error();
+
+    // 5. Let messageClone be deserializeRecord.[[Deserialized]].
+    auto message_clone = deserialize_record.value().deserialized;
+
+    // 6. Let newPorts be a new frozen array consisting of all MessagePort objects in deserializeRecord.[[TransferredValues]],
+    //    if any, maintaining their relative order.
+    Vector<GC::Ref<Web::HTML::MessagePort>> new_ports;
+    for (auto const& transferred : deserialize_record.value().transferred_values) {
+        if (auto* port = Web::Bindings::impl_from<Web::HTML::MessagePort>(transferred.ptr()))
+            new_ports.append(*port);
+    }
+
+    // 7. Let e be the result of creating an event named message, using ExtendableMessageEvent, with the origin attribute
+    //    initialized to origin, the source attribute initialized to source, the data attribute initialized to
+    //    messageClone, and the ports attribute initialized to newPorts.
+    return Web::ServiceWorker::ExtendableMessageEvent::create(Web::HTML::EventNames::message, message_clone, move(origin), move(source), move(new_ports), time_stamp);
+}
+
 void ConnectionFromClient::dispatch_service_worker_event(Utf16FlyString type, Function<void(bool succeeded)> on_done, Optional<Web::ServiceWorker::ServiceWorkerEventData> event_data)
 {
     // NB: The event can come before the worker is told to start, and is fired once its script has run.
@@ -446,8 +496,11 @@ void ConnectionFromClient::dispatch_service_worker_event(Utf16FlyString type, Fu
     auto time_stamp = Web::HighResolutionTime::current_high_resolution_time(realm.global_object());
     auto& service_worker_global = static_cast<Web::ServiceWorker::ServiceWorkerGlobalScope&>(*global_scope);
     bool is_notification_click = event_data.has_value() && event_data->clicked_notification.has_value();
+    bool is_message = event_data.has_value() && event_data->message.has_value();
     GC::Ref<Web::ServiceWorker::ExtendableEvent> event = is_notification_click
         ? Web::ServiceWorker::ExtendableEvent::create("notificationclick"_utf16_fly_string, {}, time_stamp)
+        : is_message
+        ? create_service_worker_message_event(realm, service_worker_global, move(*event_data->message))
         : event_data.has_value()
         ? GC::Ref<Web::ServiceWorker::ExtendableEvent> { Web::Push::PushEvent::create_for_message(move(event_data->push_data), time_stamp) }
         : Web::ServiceWorker::ExtendableEvent::create(type, {}, time_stamp);

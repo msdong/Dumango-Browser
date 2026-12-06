@@ -1210,6 +1210,7 @@ public:
     virtual Optional<Extensions::ExtensionFile> page_did_request_extension_file([[maybe_unused]] URL::URL const& url) { return {}; }
     virtual Optional<String> page_did_request_extension_page_context([[maybe_unused]] URL::URL const& url) { return {}; }
     virtual void page_did_request_open_window_from_service_worker([[maybe_unused]] URL::URL const& url) { }
+    virtual void page_did_request_focus_from_service_worker() { }
     virtual void page_did_request_notification_click_fallback() { }
     virtual void page_did_request_push_message_for_testing([[maybe_unused]] URL::URL const& scope, [[maybe_unused]] Optional<ByteBuffer> const& data) { }
     virtual void page_did_request_push_subscription([[maybe_unused]] u64 request_id, [[maybe_unused]] HTML::CrossProcessId document_id, [[maybe_unused]] u8 action, [[maybe_unused]] URL::URL const& scope, [[maybe_unused]] ByteBuffer const& application_server_key) { }

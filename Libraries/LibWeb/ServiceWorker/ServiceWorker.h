@@ -29,6 +29,9 @@ public:
     ServiceWorkerState service_worker_state() const { return m_state; }
     void set_service_worker_state(ServiceWorkerState state) { m_state = state; }
 
+    // The environment whose service worker object map holds this object: its relevant settings object.
+    void set_environment(HTML::EnvironmentSettingsObject& environment) { m_environment = environment; }
+
     WebIDL::ExceptionOr<void> post_message(JS::Realm&, JS::Value message, Bindings::StructuredSerializeOptions const&);
     WebIDL::ExceptionOr<void> post_message(JS::Realm&, JS::Value message, GC::RootVector<GC::Ref<JS::Object>> const& transfer);
 
@@ -42,7 +45,10 @@ public:
 private:
     ServiceWorker(ServiceWorkerRecord*);
 
+    virtual void visit_edges(Cell::Visitor&) override;
+
     ServiceWorkerState m_state { ServiceWorkerState::Parsed };
+    GC::Ptr<HTML::EnvironmentSettingsObject> m_environment;
     ServiceWorkerRecord* m_service_worker_record;
 };
 

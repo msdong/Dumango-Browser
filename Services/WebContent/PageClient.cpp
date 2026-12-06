@@ -1498,6 +1498,11 @@ void PageClient::page_did_request_open_window_from_service_worker(URL::URL const
     client().async_did_request_open_window_from_service_worker(m_id, url);
 }
 
+void PageClient::page_did_request_focus_from_service_worker()
+{
+    client().async_did_request_focus_from_service_worker(m_id);
+}
+
 void PageClient::page_did_request_notification_click_fallback()
 {
     client().async_did_request_notification_click_fallback(m_id);

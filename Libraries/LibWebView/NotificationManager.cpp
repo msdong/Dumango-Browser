@@ -244,6 +244,12 @@ bool NotificationManager::was_clicked_recently(WebContentPage const& page) const
     return m_last_clicked_page_id == page.id() && MonotonicTime::now_coarse() - m_last_click_time < AK::Duration::from_seconds(10);
 }
 
+bool NotificationManager::was_clicked_recently_for_origin(URL::Origin const& origin) const
+{
+    return m_last_clicked_origin.has_value() && !origin.is_opaque() && m_last_clicked_origin->is_same_origin(origin)
+        && MonotonicTime::now_coarse() - m_last_click_time < AK::Duration::from_seconds(10);
+}
+
 void NotificationManager::backend_did_click(u64 id)
 {
     auto index = index_of(id);
@@ -252,6 +258,7 @@ void NotificationManager::backend_did_click(u64 id)
     auto const& record = m_records[*index];
     if (record.page && record.page->is_open()) {
         m_last_clicked_page_id = record.page_id;
+        m_last_clicked_origin = record.origin;
         m_last_click_time = MonotonicTime::now_coarse();
         // The click is the user's, so the page may open a window from its handler: The UI process checks the
         // activation it granted, not the one the renderer reports.

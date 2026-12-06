@@ -1062,11 +1062,13 @@ class CacheStorage;
 class Client;
 class Clients;
 class ExtendableEvent;
+class ExtendableMessageEvent;
 class FetchEvent;
 class NavigationPreloadManager;
 class ServiceWorker;
 class ServiceWorkerContainer;
 class ServiceWorkerRegistration;
+class WindowClient;
 
 using ServiceWorkerState = Bindings::ServiceWorkerState;
 using ServiceWorkerUpdateViaCache = Bindings::ServiceWorkerUpdateViaCache;

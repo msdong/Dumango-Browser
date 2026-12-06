@@ -47,6 +47,9 @@ public:
     // Whether the user clicked a notification of the page in the last seconds, which lets its service worker open a
     // window or the browser act for the click.
     bool was_clicked_recently(WebContentPage const&) const;
+    // Whether the user just clicked a notification of a page of this origin, which lets a service worker of the origin
+    // bring another window of it to the front.
+    bool was_clicked_recently_for_origin(URL::Origin const&) const;
     void page_did_close(WebContentPage&);
     // Drops everything a page's tests left behind: its live notifications and the clicks it owes an answer for.
     void reset_page_for_testing(WebContentPage&);
@@ -99,6 +102,7 @@ private:
     Vector<Record> m_records;
     Vector<PendingClickReply> m_clicks_awaiting_reply;
     Optional<Web::PageId> m_last_clicked_page_id;
+    Optional<URL::Origin> m_last_clicked_origin;
     MonotonicTime m_last_click_time { MonotonicTime::now_coarse() };
     u64 m_next_id { 1 };
 };

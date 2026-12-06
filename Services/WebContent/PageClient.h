@@ -416,6 +416,7 @@ private:
     virtual Optional<Web::Extensions::ExtensionFile> page_did_request_extension_file(URL::URL const& url) override;
     virtual Optional<String> page_did_request_extension_page_context(URL::URL const& url) override;
     virtual void page_did_request_open_window_from_service_worker(URL::URL const& url) override;
+    virtual void page_did_request_focus_from_service_worker() override;
     virtual void page_did_request_notification_click_fallback() override;
     virtual void page_did_request_push_message_for_testing(URL::URL const& scope, Optional<ByteBuffer> const& data) override;
     virtual void page_did_request_push_subscription(u64 request_id, Web::HTML::CrossProcessId document_id, u8 action, URL::URL const& scope, ByteBuffer const& application_server_key) override;

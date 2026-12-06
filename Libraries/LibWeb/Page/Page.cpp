@@ -1900,7 +1900,7 @@ void Page::deliver_push_message(HTML::CrossProcessId document_id, URL::URL const
         // 6. Fire a functional event named "push" using PushEvent on worker.
         if (!ServiceWorker::run_service_worker(worker, settings) || !worker.agent)
             return;
-        worker.agent->dispatch_service_worker_event(ServiceWorker::EventNames::push, [](bool) { }, ServiceWorker::ServiceWorkerEventData { .push_data = move(data), .clicked_notification = {} });
+        worker.agent->dispatch_service_worker_event(ServiceWorker::EventNames::push, [](bool) { }, ServiceWorker::ServiceWorkerEventData { .push_data = move(data), .clicked_notification = {}, .message = {} });
         return;
     }
 }

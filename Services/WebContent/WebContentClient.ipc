@@ -280,6 +280,7 @@ endpoint WebContentClient routed by Web::PageId page_id
     did_dispatch_extension_event(Web::PageId page_id, u64 dispatch_id, u32 receivers) =|
     did_run_extension_scripts(Web::PageId page_id, u64 dispatch_id, Vector<Web::HTML::CrossProcessId> navigable_ids, Vector<Optional<String>> results) =|
     did_request_open_window_from_service_worker(Web::PageId page_id, URL::URL url) =|
+    did_request_focus_from_service_worker(Web::PageId page_id) =|
     did_request_notification_click_fallback(Web::PageId page_id) =|
     did_request_push_message_for_testing(Web::PageId page_id, URL::URL scope, Optional<ByteBuffer> data) =|
     did_request_push_subscription(Web::PageId page_id, u64 request_id, Web::HTML::CrossProcessId document_id, u8 action, URL::URL scope, ByteBuffer application_server_key) =|

@@ -1,0 +1,10 @@
+// https://w3c.github.io/ServiceWorker/#windowclient-interface
+[Exposed=ServiceWorker]
+interface WindowClient : Client {
+    readonly attribute DocumentVisibilityState visibilityState;
+    readonly attribute boolean focused;
+    // AD-HOC: The implementation supplies the frozen array, which it creates once.
+    [SameObject, ReturnsJSValue] readonly attribute FrozenArray<USVString> ancestorOrigins;
+    [NewObject] Promise<WindowClient> focus();
+    [NewObject] Promise<WindowClient?> navigate(USVString url);
+};

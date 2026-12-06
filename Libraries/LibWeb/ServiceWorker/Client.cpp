@@ -10,6 +10,7 @@
 #include <LibWeb/WebIDL/DOMException.h>
 #include <LibWeb/ServiceWorker/Client.h>
 #include <LibWeb/ServiceWorker/ServiceWorkerGlobalScope.h>
+#include <LibWeb/ServiceWorker/WindowClient.h>
 
 namespace Web::ServiceWorker {
 
@@ -17,7 +18,7 @@ GC_DEFINE_ALLOCATOR(Client);
 
 GC::Ref<Client> Client::create(ServiceWorkerGlobalScope& global_scope, ServiceWorkerClientInfo info)
 {
-    return GC::Heap::the().allocate<Client>(global_scope, move(info));
+    return WindowClient::create(global_scope, move(info));
 }
 
 Client::Client(ServiceWorkerGlobalScope& global_scope, ServiceWorkerClientInfo info)

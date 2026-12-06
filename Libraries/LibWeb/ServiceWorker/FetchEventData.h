@@ -15,6 +15,7 @@
 #include <LibCore/ImmutableBytes.h>
 #include <LibHTTP/Header.h>
 #include <LibURL/URL.h>
+#include <LibWebCommon/HTML/SerializationRecords.h>
 #include <LibWeb/Fetch/Infrastructure/HTTP/Requests.h>
 #include <LibWeb/Fetch/Infrastructure/HTTP/Responses.h>
 
@@ -120,6 +121,12 @@ struct ServiceWorkerClientsCommand {
         PostMessage,
         // https://w3c.github.io/ServiceWorker/#dom-serviceworkerglobalscope-skipwaiting
         SkipWaiting,
+        // https://w3c.github.io/ServiceWorker/#client-focus: focus the window client, which a click on a notification
+        // allows.
+        Focus,
+        // https://w3c.github.io/ServiceWorker/#client-navigate: navigate the window client, which runs until the client's
+        // navigable has a new document, so it is answered later, as Update and Unregister are.
+        Navigate,
     };
     Operation operation { Operation::MatchAll };
     // For MatchAll: whether clients that the worker does not control are included as well.
@@ -128,6 +135,8 @@ struct ServiceWorkerClientsCommand {
     Utf16String client_id;
     // For PostMessage: the serialized message.
     Vector<u8> message_data;
+    // For Navigate: the URL to navigate to.
+    Optional<URL::URL> url;
 };
 
 struct ServiceWorkerClientInfo {
@@ -140,6 +149,11 @@ struct ServiceWorkerClientInfo {
     Utf16String id;
     URL::URL url;
     FrameType frame_type { FrameType::TopLevel };
+    // https://w3c.github.io/ServiceWorker/#windowclient-interface: the state of a window client when it was looked up.
+    bool visible { false };
+    bool focused { false };
+    // The serializations of the origins in the ancestor origins list of the client's document, innermost first.
+    Vector<String> ancestor_origins;
 };
 
 struct ServiceWorkerClientsAnswer {
@@ -170,10 +184,25 @@ struct ServiceWorkerNotificationRequest {
     Optional<Utf16String> data_json;
 };
 
-// What a functional event brings a service worker: a push message's decrypted data, or the notification clicked.
+// A message a client posted to a service worker with postMessage(), as it goes to the worker's thread.
+// https://w3c.github.io/ServiceWorker/#dom-serviceworker-postmessage-message-options
+struct ServiceWorkerMessage {
+    // The result of StructuredSerializeWithTransfer() of the message and its transfer list.
+    HTML::SerializedTransferRecord serialize_with_transfer_result;
+    // The serialization of the origin of the incumbent settings object.
+    String origin;
+    // The window client that posted the message, which becomes the source of the event.
+    Optional<ServiceWorkerClientInfo> source;
+    // Whether the message holds a SharedArrayBuffer, which cannot be shared with the worker's agent cluster.
+    bool holds_shared_memory { false };
+};
+
+// What a functional event brings a service worker: a push message's decrypted data, the notification clicked, or a
+// message a client posted.
 struct ServiceWorkerEventData {
     Optional<ByteBuffer> push_data;
     Optional<ServiceWorkerNotificationRequest> clicked_notification;
+    Optional<ServiceWorkerMessage> message;
 };
 
 }

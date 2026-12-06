@@ -744,6 +744,7 @@ set(SOURCES
     ServiceWorker/Client.cpp
     ServiceWorker/Clients.cpp
     ServiceWorker/ExtendableEvent.cpp
+    ServiceWorker/ExtendableMessageEvent.cpp
     ServiceWorker/FetchEvent.cpp
     ServiceWorker/NavigationPreloadManager.cpp
     ServiceWorker/Job.cpp
@@ -754,6 +755,7 @@ set(SOURCES
     ServiceWorker/ServiceWorkerGlobalScope.cpp
     ServiceWorker/ServiceWorkerRecord.cpp
     ServiceWorker/ServiceWorkerRegistration.cpp
+    ServiceWorker/WindowClient.cpp
     Speech/SpeechSynthesis.cpp
     SRI/IntegrityPolicy.cpp
     SRI/SRI.cpp

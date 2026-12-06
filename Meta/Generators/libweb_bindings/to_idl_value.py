@@ -274,21 +274,20 @@ JS::ThrowCompletionOr<{dictionary.name}> {converter_function_name(dictionary)}(J
     // 2. Let idlDict be an empty ordered map, representing a dictionary of type D.
     // 3. Let dictionaries be a list consisting of D and all of D’s inherited dictionaries, in order from least to most derived.
     // 4. For each dictionary dictionary in dictionaries, in order:
-    // NB: We defer construction until the return initializer because some members may not be default-constructible. Inherited dictionaries are represented by the generated C++ struct inheritance.
-
-    // 5. Return idlDict.
-    return {dictionary.name} {{
+    // NB: We defer construction until the return statement because some members may not be default-constructible. Inherited dictionaries are represented by the generated C++ struct inheritance.
+    //     Each member is converted into a local of its own first: a conversion that throws returns from the function,
+    //     which inside the braced initializer of the struct would skip the destructors of the members converted before
+    //     it, such as the roots of a GC::RootVector, which would then stay registered with the heap.
 """)
     if parent_dictionary is not None:
-        out.write(f"        TRY({converter_function_name(parent_dictionary)}(vm, js_dict)),\n")
+        out.write(f"    auto parent_value = TRY({converter_function_name(parent_dictionary)}(vm, js_dict));\n")
 
     # 4.1. For each dictionary member member declared on dictionary, in lexicographical order:
-    for member in dictionary.members:
+    for index, member in enumerate(dictionary.members):
         conversion = to_idl_value(member, "js_member_value", includes, context)
         member_cpp_type = cpp_type(member, context)
-        member_designator = "" if parent_dictionary is not None else f".{cpp_name(member)} = "
         out.write(
-            f"""        {member_designator}TRY([&]() -> JS::ThrowCompletionOr<{member_cpp_type}> {{
+            f"""    auto member_value_{index} = TRY([&]() -> JS::ThrowCompletionOr<{member_cpp_type}> {{
             // 1. Let key be the identifier of member.
             {static_utf16_fly_string("key", member.name)}
 
@@ -333,7 +332,15 @@ JS::ThrowCompletionOr<{dictionary.name}> {converter_function_name(dictionary)}(J
 """
             )
 
-        out.write("        }()),\n")
+        out.write("        }());\n")
+
+    # 5. Return idlDict.
+    out.write(f"\n    // 5. Return idlDict.\n    return {dictionary.name} {{\n")
+    if parent_dictionary is not None:
+        out.write("        move(parent_value),\n")
+    for index, member in enumerate(dictionary.members):
+        member_designator = "" if parent_dictionary is not None else f".{cpp_name(member)} = "
+        out.write(f"        {member_designator}move(member_value_{index}),\n")
     out.write(
         """    };
 }

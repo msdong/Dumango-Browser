@@ -178,7 +178,7 @@ static GC::Ref<WebIDL::Promise> run_on_owner(JS::Realm& realm, ServiceWorkerGlob
         else
             WebIDL::resolve_promise(realm, promise, Bindings::wrap(Bindings::host_defined_wrapper_world(realm), realm, registration_object));
     });
-    if (!scope.request_clients_command({ .operation = operation, .include_uncontrolled = false, .client_id = {}, .message_data = {} }, steps))
+    if (!scope.request_clients_command({ .operation = operation, .include_uncontrolled = false, .client_id = {}, .message_data = {}, .url = {} }, steps))
         WebIDL::reject_promise(realm, promise, WebIDL::InvalidStateError::create(realm, "The service worker has no client to run the job"_utf16));
     return promise;
 }

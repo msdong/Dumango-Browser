@@ -252,7 +252,7 @@ GC::Ref<WebIDL::Promise> ServiceWorkerGlobalScope::skip_waiting()
     auto steps = GC::create_function(realm.heap(), GC::captures(GC::Ref { realm }, promise), [](auto& realm, auto& promise, ServiceWorkerClientsAnswer) {
         WebIDL::resolve_promise(realm, promise, JS::js_undefined());
     });
-    if (!request_clients_command({ .operation = ServiceWorkerClientsCommand::Operation::SkipWaiting, .include_uncontrolled = false, .client_id = {}, .message_data = {} }, steps))
+    if (!request_clients_command({ .operation = ServiceWorkerClientsCommand::Operation::SkipWaiting, .include_uncontrolled = false, .client_id = {}, .message_data = {}, .url = {} }, steps))
         WebIDL::resolve_promise(realm, promise, JS::js_undefined());
 
     // 3. Return promise.

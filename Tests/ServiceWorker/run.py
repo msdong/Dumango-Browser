@@ -27,7 +27,6 @@ SUITES = [
 # so that it can leave this list.
 KNOWN_FAILURES = {
     "fetch.stream_open_first_chunk",  # Streamed responses of a worker (audit M4).
-    "sw.message_source",  # ExtendableMessageEvent.source in the worker.
 }
 
 WD = None

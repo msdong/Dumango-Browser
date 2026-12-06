@@ -635,7 +635,7 @@ WebIDL::ExceptionOr<GC::Ref<Document>> Document::create_and_initialize(Type type
 
     // 11. Set document's internal ancestor origin objects list to the result of running the internal ancestor origin
     //     objects list creation steps given document and navigationParams's iframe element referrer policy.
-    document->set_internal_ancestor_origin_objects_list(document->internal_ancestor_origin_objects_list_creation_steps(navigation_params.iframe_element_referrer_policy));
+    document->set_internal_ancestor_origin_objects_list(document->internal_ancestor_origin_objects_list_creation_steps(navigation_params.iframe_element_referrer_policy, navigation_params.navigable->container_document()));
 
     // 12. Set document's ancestor origins list to the result of running the ancestor origins list creation steps given
     //     document.
@@ -12576,23 +12576,29 @@ void Document::ensure_cookie_version_index(URL::URL const& new_url, URL::URL con
 }
 
 // https://html.spec.whatwg.org/multipage/dom.html#internal-ancestor-origin-objects-list-creation-steps
-Vector<URL::Origin> Document::internal_ancestor_origin_objects_list_creation_steps(ReferrerPolicy::ReferrerPolicy referrer_policy) const
+Vector<URL::Origin> Document::internal_ancestor_origin_objects_list_creation_steps(ReferrerPolicy::ReferrerPolicy referrer_policy, GC::Ptr<Document> container_document_for_creation) const
 {
     // 1. Let output be « ».
     Vector<URL::Origin> output;
 
     // 2. Let parentDoc be document's container document.
-    auto parent_doc = container_document();
+    auto parent_doc = container_document_for_creation ? container_document_for_creation : container_document();
 
     // 3. If parentDoc is null, then return output.
     if (!parent_doc)
         return output;
 
     // 4. Assert: parentDoc is fully active.
+    // NB: A container document that the navigable names while its document is created may already be on its way out,
+    //     which leaves the list empty instead of crashing.
+    if (container_document_for_creation && !parent_doc->is_fully_active())
+        return output;
     VERIFY(parent_doc->is_fully_active());
 
     // 5. Let ancestorOrigins be parentDoc's internal ancestor origin objects list.
     auto ancestor_origins = parent_doc->internal_ancestor_origin_objects_list();
+    if (!ancestor_origins.has_value())
+        return output;
 
     // 6. Let container be document's node navigable's container.
     // AD-HOC: This isn't used, see https://github.com/whatwg/html/issues/12566

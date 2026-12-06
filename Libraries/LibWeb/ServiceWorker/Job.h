@@ -103,8 +103,13 @@ WEB_API void forget_service_workers_for_deleted_site_data(HTML::EnvironmentSetti
 struct ServiceWorkerClientsCommand;
 struct ServiceWorkerClientsAnswer;
 ServiceWorkerClientsAnswer run_clients_command(HTML::WorkerAgentParent const&, ServiceWorkerClientsCommand const&);
+
+// What a service worker learns of a window client, as Client objects in its global show it.
+ServiceWorkerClientInfo client_info(HTML::EnvironmentSettingsObject&);
 // The update() and unregister() of a service worker's own registration, answered once their job is done.
 void run_registration_command(HTML::WorkerAgentParent&, ServiceWorkerClientsCommand const&, GC::Ref<GC::Function<void(ServiceWorkerClientsAnswer)>> on_answer);
+// https://w3c.github.io/ServiceWorker/#client-navigate, which answers once the client has navigated.
+void run_navigate_command(HTML::WorkerAgentParent&, ServiceWorkerClientsCommand const&, GC::Ref<GC::Function<void(ServiceWorkerClientsAnswer)>> on_answer);
 // A registration its worker unregistered is cleared once that worker's agent ends.
 WEB_API void clear_registration_unregistered_by(HTML::WorkerAgentParent&);
 // https://w3c.github.io/ServiceWorker/#on-client-unload-algorithm

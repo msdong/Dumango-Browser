@@ -3,6 +3,62 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### Service workers: messages from pages arrive as ExtendableMessageEvent, clients are WindowClients
+- A message a page posts to its service worker with `postMessage()` now arrives in the worker as an
+  `ExtendableMessageEvent`, as the Service Workers standard asks: `event.source` is a `WindowClient` for the page that
+  sent it (with its id, URL and frame type), `event.origin` is the page's origin, and `event.ports` is a frozen array of
+  the transferred `MessagePort`s. The worker can answer that page directly with `event.source.postMessage()` and keep
+  itself busy with `event.waitUntil()` until its answer is ready. Before, it got a plain `MessageEvent` without a
+  source, so `event.source` was null and `waitUntil()` did not exist.
+- The sender is the window or frame whose `ServiceWorker` object posts the message, as in other browsers, so a page
+  that posts through the worker object of one of its frames gives the worker that frame as the source.
+- Window clients are `WindowClient` objects now, also those of `clients.matchAll()` and `clients.get()`:
+  `visibilityState`, `focused` and the frozen `ancestorOrigins` array tell the worker whether the page is visible, has
+  the focus, and which origins embed it. `client.navigate(url)` loads another page in a window or frame the worker
+  controls and resolves with its new `WindowClient`, or with null for a page of another origin; `about:blank`, an
+  invalid address, a client the worker does not control or a navigation that fails rejects with a TypeError.
+  `client.focus()` brings the window to the front, but only while the worker handles a click on one of the website's
+  notifications, as the standard asks; otherwise it rejects with an InvalidAccessError, so no website can pull its tab
+  to the front by itself.
+- A message that cannot be deserialized in the worker, such as one holding a SharedArrayBuffer, which cannot be
+  shared with the worker's agent cluster, fires `messageerror` with the same origin and source instead of being lost.
+- Messages posted while the worker's script still runs are delivered once it has run, in order. A worker that does
+  not finish the work it extended a message event with in five minutes is ended, as for other events.
+- The message now goes to the worker on its own channel instead of the port the worker was started with, so every
+  page of the website reaches the worker, not only the one that started it.
+- `ExtendableMessageEvent` exists only in service workers. Messages from dedicated workers and other service workers
+  still arrive with a null source.
+- The service worker regression tests check the event type, origin, source, frame type, frozen ports, a reply through
+  `event.source` and `waitUntil()`, the WindowClient attributes, a message from a frame, `focus()` without a click,
+  and `navigate()` to the same origin, to another origin, to `about:blank` and to an invalid address.
+- Linux and Windows: shared engine code, works the same on both.
+
+### Bindings: a dictionary that fails to convert no longer corrupts the heap
+- When a script passed an options object whose member could not be converted, such as
+  `new ExtendableMessageEvent('x', { source: self })`, the generated conversion returned from inside the braced
+  initializer of the dictionary. The members converted before it were then never destroyed, so the roots of a list of
+  objects stayed registered with the heap while pointing into memory that was reused, and the renderer crashed when
+  the worker or page went away. The binding generator now converts every member into a variable of its own before it
+  builds the dictionary, which fixes this for every dictionary of the engine's C++ bindings.
+- A regression test creates such an event fifty times in a service worker and checks that nothing crashes.
+
+### Frames know which origins embed them
+- A document in a frame got an empty list of its ancestor origins, because the list was made while the document had
+  no navigable yet. It now takes the frame's container document from the navigable it is created for, so the list
+  holds the origins of the pages that embed it, as the HTML standard describes. A service worker sees it as
+  `WindowClient.ancestorOrigins`.
+
+### README: shorter feature list
+- The "New features" section of both READMEs is much shorter: one or two sentences per feature, related features
+  merged, and the web platform features (service workers, storage, graphics) in a group of their own. The details
+  stay in the changelog.
+
+### README: installation for beginners
+- The READMEs start with a short "Install" section: which file to download for Fedora, Ubuntu and Linux Mint, and
+  Windows, how to install it with a double-click or one terminal command, what to click when Windows SmartScreen warns
+  about the unsigned installer, and how updates and removal work. Building from source moved to its own section.
 ## 2026.48.182 – 2026-12-06
 
 ### Start with many pinned tabs: background loading only while memory allows

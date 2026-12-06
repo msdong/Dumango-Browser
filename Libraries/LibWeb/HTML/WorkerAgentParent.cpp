@@ -338,7 +338,7 @@ void WorkerAgentParent::notification_clicked(ServiceWorker::ServiceWorkerNotific
         if (auto* window = window_from_global_object(parent->m_outside_settings->global_object()))
             window->page().client().page_did_request_notification_click_fallback();
     };
-    dispatch_service_worker_event(ServiceWorker::EventNames::notificationclick, move(fall_back), ServiceWorker::ServiceWorkerEventData { .push_data = {}, .clicked_notification = move(request) });
+    dispatch_service_worker_event(ServiceWorker::EventNames::notificationclick, move(fall_back), ServiceWorker::ServiceWorkerEventData { .push_data = {}, .clicked_notification = move(request), .message = {} });
 }
 
 void WorkerAgentParent::did_request_service_worker_open_window(WorkerAgentOwnerToken owner_token, URL::URL url)
@@ -620,13 +620,20 @@ void WorkerAgentParent::did_request_service_worker_clients_command(WorkerAgentOw
     auto& agent_parent = *parent->value;
     if (!agent_parent.m_dedicated_worker_thread_link)
         return;
-    if (command.operation == ServiceWorker::ServiceWorkerClientsCommand::Operation::Update || command.operation == ServiceWorker::ServiceWorkerClientsCommand::Operation::Unregister) {
-        ServiceWorker::run_registration_command(agent_parent, command, GC::create_function(GC::Heap::the(), GC::captures(owner_token, request_id), [](auto owner_token, auto request_id, ServiceWorker::ServiceWorkerClientsAnswer answer) {
+    auto answer_later = [&] {
+        return GC::create_function(GC::Heap::the(), GC::captures(owner_token, request_id), [](auto owner_token, auto request_id, ServiceWorker::ServiceWorkerClientsAnswer answer) {
             auto parent = worker_agent_parents().find(owner_token);
             if (parent == worker_agent_parents().end() || !parent->value->m_dedicated_worker_thread_link)
                 return;
             parent->value->m_dedicated_worker_thread_link->answer_clients_command(request_id, move(answer));
-        }));
+        });
+    };
+    if (command.operation == ServiceWorker::ServiceWorkerClientsCommand::Operation::Update || command.operation == ServiceWorker::ServiceWorkerClientsCommand::Operation::Unregister) {
+        ServiceWorker::run_registration_command(agent_parent, command, answer_later());
+        return;
+    }
+    if (command.operation == ServiceWorker::ServiceWorkerClientsCommand::Operation::Navigate) {
+        ServiceWorker::run_navigate_command(agent_parent, command, answer_later());
         return;
     }
     auto answer = ServiceWorker::run_clients_command(agent_parent, command);

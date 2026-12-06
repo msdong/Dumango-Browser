@@ -2615,6 +2615,15 @@ void WebContentPage::did_request_open_window_from_service_worker(URL::URL url)
     Application::the().open_url_in_new_tab(url, Web::HTML::ActivateTab::Yes);
 }
 
+void WebContentPage::did_request_focus_from_service_worker()
+{
+    // https://w3c.github.io/ServiceWorker/#client-focus: only a click the user just made on a notification lets a
+    // service worker bring a window of its origin to the front.
+    if (!has_traversable() || !NotificationManager::the().was_clicked_recently_for_origin(traversable().active_document().origin()))
+        return;
+    Application::the().focus_page_from_notification(*this);
+}
+
 void WebContentPage::did_request_notification_click_fallback()
 {
     if (!NotificationManager::the().was_clicked_recently(*this))

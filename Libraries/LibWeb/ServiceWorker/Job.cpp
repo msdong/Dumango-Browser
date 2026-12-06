@@ -42,7 +42,11 @@
 #include <LibWeb/HTML/WorkerAgentParent.h>
 #include <LibWeb/ServiceWorker/EventNames.h>
 #include <LibWeb/ServiceWorker/FetchEventData.h>
+#include <LibWeb/HTML/Focus.h>
 #include <LibWeb/HTML/LocalNavigable.h>
+#include <LibWeb/HTML/NavigationObserver.h>
+#include <LibWeb/Page/Page.h>
+#include <LibWeb/Platform/Timer.h>
 #include <LibWeb/StorageAPI/StorageKey.h>
 #include <LibWeb/DOM/Document.h>
 #include <LibWeb/HTML/Navigator.h>
@@ -1201,35 +1205,73 @@ static void for_each_window_client(StorageAPI::StorageKey const& storage_key, Ca
         callback(*client);
 }
 
-static ServiceWorkerClientInfo client_info(HTML::EnvironmentSettingsObject& client)
+ServiceWorkerClientInfo client_info(HTML::EnvironmentSettingsObject& client)
 {
     ServiceWorkerClientInfo info;
     info.id = Utf16String::from_utf8(client.id.to_string());
     info.url = client.creation_url;
     info.url.set_blob_url_entry({});
     info.frame_type = ServiceWorkerClientInfo::FrameType::TopLevel;
-    if (auto document = client.responsible_document(); document && document->navigable() && document->navigable()->parent())
+    auto document = client.responsible_document();
+    if (!document)
+        return info;
+    // https://w3c.github.io/ServiceWorker/#get-frametype-algorithm
+    if (document->navigable() && document->navigable()->parent())
         info.frame_type = ServiceWorkerClientInfo::FrameType::Nested;
+    // https://w3c.github.io/ServiceWorker/#clients-getall, steps that create a window client: the visibilityState of
+    // the client's document, the result of the has focus steps for it, and the list of the ancestor origins of its
+    // Location object.
+    info.visible = document->visibility_state() == HTML::VisibilityState::Visible;
+    info.focused = document->has_focus();
+    if (auto const& ancestor_origins = document->internal_ancestor_origin_objects_list(); ancestor_origins.has_value()) {
+        for (auto const& origin : *ancestor_origins)
+            info.ancestor_origins.append(origin.serialize());
+    }
     return info;
+}
+
+// The worker of the registration that runs in the agent, and that registration; a worker whose script is evaluated for an
+// update is in no slot of its registration yet.
+struct WorkerOfAgent {
+    Registration* registration { nullptr };
+    RefPtr<ServiceWorkerRecord> worker;
+};
+
+static WorkerOfAgent worker_of_agent(HTML::WorkerAgentParent const& agent)
+{
+    WorkerOfAgent result;
+    auto* registration = Registration::for_agent(agent);
+    if (registration) {
+        for (auto* candidate : { registration->installing_worker(), registration->waiting_worker(), registration->active_worker() }) {
+            if (candidate && candidate->agent.ptr() == &agent)
+                result.worker = candidate;
+        }
+    } else if (auto evaluating = workers_by_agent().get(&agent); evaluating.has_value() && *evaluating && (*evaluating)->agent.ptr() == &agent && (*evaluating)->state == ServiceWorkerState::Parsed) {
+        if (auto found = registrations_of_evaluating_workers().get(&agent); found.has_value()) {
+            registration = *found;
+            result.worker = *evaluating;
+        }
+    }
+    if (result.worker)
+        result.registration = registration;
+    return result;
+}
+
+// The window client of the storage key whose id is the given one.
+static GC::Ptr<HTML::EnvironmentSettingsObject> window_client_with_id(StorageAPI::StorageKey const& storage_key, Utf16String const& id)
+{
+    GC::Ptr<HTML::EnvironmentSettingsObject> found;
+    for_each_window_client(storage_key, [&](HTML::EnvironmentSettingsObject& client) {
+        if (!found && Utf16String::from_utf8(client.id.to_string()) == id)
+            found = client;
+    });
+    return found;
 }
 
 ServiceWorkerClientsAnswer run_clients_command(HTML::WorkerAgentParent const& agent, ServiceWorkerClientsCommand const& command)
 {
     ServiceWorkerClientsAnswer answer;
-    auto* registration = Registration::for_agent(agent);
-    RefPtr<ServiceWorkerRecord> worker;
-    if (registration) {
-        for (auto* candidate : { registration->installing_worker(), registration->waiting_worker(), registration->active_worker() }) {
-            if (candidate && candidate->agent.ptr() == &agent)
-                worker = candidate;
-        }
-    } else if (auto evaluating = workers_by_agent().get(&agent); evaluating.has_value() && *evaluating && (*evaluating)->agent.ptr() == &agent && (*evaluating)->state == ServiceWorkerState::Parsed) {
-        // NB: A worker whose script is evaluated for an update is in no slot of its registration yet.
-        if (auto found = registrations_of_evaluating_workers().get(&agent); found.has_value()) {
-            registration = *found;
-            worker = *evaluating;
-        }
-    }
+    auto [registration, worker] = worker_of_agent(agent);
     if (!registration || !worker)
         return answer;
 
@@ -1281,7 +1323,32 @@ ServiceWorkerClientsAnswer run_clients_command(HTML::WorkerAgentParent const& ag
         return answer;
     case ServiceWorkerClientsCommand::Operation::Update:
     case ServiceWorkerClientsCommand::Operation::Unregister:
+    case ServiceWorkerClientsCommand::Operation::Navigate:
         return answer;
+    // https://w3c.github.io/ServiceWorker/#client-focus
+    // NB: The worker has checked that it handles a click on a notification, which is the user activation focus() needs.
+    case ServiceWorkerClientsCommand::Operation::Focus: {
+        auto client = window_client_with_id(registration->storage_key(), command.client_id);
+        if (!client)
+            return answer;
+        auto document = client->responsible_document();
+        if (!document || !document->navigable())
+            return answer;
+        // 4.1. Let browsingContext be the context object's associated service worker client's global object's browsing
+        //      context.
+        // 4.2. Run the focusing steps with browsingContext.
+        HTML::run_focusing_steps(document);
+        // NB: The browser brings the tab of the client to the front, which gives its top-level traversable system focus.
+        //     It does so after this answer, so the client counts as focused, as it is once that happens.
+        document->page().client().page_did_request_focus_from_service_worker();
+        // 4.3-4.6. Let frameType, visibilityState, focusState and ancestorOriginsList be those of browsingContext's
+        //          active document, and create a window client with them.
+        auto info = client_info(*client);
+        info.focused = true;
+        answer.clients.append(move(info));
+        answer.succeeded = true;
+        return answer;
+    }
     // https://w3c.github.io/ServiceWorker/#dom-serviceworkerglobalscope-skipwaiting
     case ServiceWorkerClientsCommand::Operation::SkipWaiting:
         // 1. Set service worker's skip waiting flag.
@@ -1295,11 +1362,7 @@ ServiceWorkerClientsAnswer run_clients_command(HTML::WorkerAgentParent const& ag
         // 2. Let targetClient be null.
         // 3. For each service worker client client: if client is the context object's service worker client, set
         //    targetClient to client, and break.
-        GC::Ptr<HTML::EnvironmentSettingsObject> target_client;
-        for_each_window_client(registration->storage_key(), [&](HTML::EnvironmentSettingsObject& client) {
-            if (!target_client && Utf16String::from_utf8(client.id.to_string()) == command.client_id)
-                target_client = client;
-        });
+        auto target_client = window_client_with_id(registration->storage_key(), command.client_id);
         // 4. If targetClient is null, return.
         if (!target_client)
             return answer;
@@ -1359,6 +1422,162 @@ ServiceWorkerClientsAnswer run_clients_command(HTML::WorkerAgentParent const& ag
         return answer;
     }
     VERIFY_NOT_REACHED();
+}
+
+// https://w3c.github.io/ServiceWorker/#client-navigate, the steps that run on the client's event loop: a navigation of
+// a window client that a worker started, which ends once the client's navigable has the document it navigated to.
+class ClientNavigation final : public GC::Cell {
+    GC_CELL(ClientNavigation, GC::Cell);
+    GC_DECLARE_ALLOCATOR(ClientNavigation);
+
+public:
+    ClientNavigation(GC::Ref<GC::Function<void(ServiceWorkerClientsAnswer)>> on_answer, GC::Ref<HTML::LocalNavigable> navigable, GC::Ref<DOM::Document> old_document, URL::URL target_url, URL::Origin worker_origin)
+        : m_on_answer(on_answer)
+        , m_navigable(navigable)
+        , m_old_document(old_document)
+        , m_target_url(move(target_url))
+        , m_worker_origin(move(worker_origin))
+    {
+    }
+
+    void set_observer(GC::Ref<HTML::NavigationObserver> observer) { m_observer = observer; }
+    void set_timer(GC::Ref<Platform::Timer> timer) { m_timer = timer; }
+
+    void navigation_did_complete();
+    void answer_error(Utf16String message);
+
+private:
+    virtual void visit_edges(GC::Cell::Visitor& visitor) override
+    {
+        Base::visit_edges(visitor);
+        visitor.visit(m_on_answer);
+        visitor.visit(m_navigable);
+        visitor.visit(m_old_document);
+        visitor.visit(m_observer);
+        visitor.visit(m_timer);
+    }
+
+    void finish(ServiceWorkerClientsAnswer);
+
+    GC::Ref<GC::Function<void(ServiceWorkerClientsAnswer)>> m_on_answer;
+    GC::Ref<HTML::LocalNavigable> m_navigable;
+    GC::Ref<DOM::Document> m_old_document;
+    URL::URL m_target_url;
+    URL::Origin m_worker_origin;
+    GC::Ptr<HTML::NavigationObserver> m_observer;
+    GC::Ptr<Platform::Timer> m_timer;
+    bool m_answered { false };
+};
+
+GC_DEFINE_ALLOCATOR(ClientNavigation);
+
+// The navigations of window clients that are not over yet, which keeps them alive until they are.
+static Vector<GC::Root<ClientNavigation>>& pending_client_navigations()
+{
+    static NeverDestroyed<Vector<GC::Root<ClientNavigation>>> navigations;
+    return *navigations;
+}
+
+void ClientNavigation::finish(ServiceWorkerClientsAnswer answer)
+{
+    if (m_answered)
+        return;
+    m_answered = true;
+    if (m_observer)
+        m_observer->set_navigation_complete({});
+    if (m_timer)
+        m_timer->stop();
+    // NB: The stack keeps the callback alive once this navigation is no longer kept alive.
+    auto on_answer = m_on_answer;
+    pending_client_navigations().remove_all_matching([this](auto const& navigation) { return navigation.ptr() == this; });
+    on_answer->function()(move(answer));
+}
+
+void ClientNavigation::answer_error(Utf16String message)
+{
+    ServiceWorkerClientsAnswer answer;
+    answer.error_name = "TypeError"_utf16;
+    answer.error_message = move(message);
+    finish(move(answer));
+}
+
+void ClientNavigation::navigation_did_complete()
+{
+    auto document = m_navigable->has_been_destroyed() ? nullptr : m_navigable->active_document();
+    // NB: A navigation that ends without a new document, and not at a fragment of the old one, failed, as one the user
+    //     agent refused or that gave no document to show does.
+    if (!document || (document == m_old_document && document->url() != m_target_url)) {
+        answer_error("The navigation of the client failed"_utf16);
+        return;
+    }
+
+    ServiceWorkerClientsAnswer answer;
+    answer.succeeded = true;
+    // 9.1. If browsingContext's Window object's environment settings object's creation URL's origin is not the same as
+    //      the service worker's origin, resolve promise with null and abort these steps.
+    auto& settings = document->relevant_settings_object();
+    if (settings.creation_url.origin().is_same_origin(m_worker_origin)) {
+        // 9.2. Let windowClient be the result of running Create Window Client algorithm with browsingContext's Window
+        //      object's environment settings object, frameType, visibilityState, focusState, and ancestorOriginsList.
+        answer.clients.append(client_info(settings));
+    }
+    finish(move(answer));
+}
+
+// https://w3c.github.io/ServiceWorker/#client-navigate
+void run_navigate_command(HTML::WorkerAgentParent& agent, ServiceWorkerClientsCommand const& command, GC::Ref<GC::Function<void(ServiceWorkerClientsAnswer)>> on_answer)
+{
+    auto answer_type_error = [&](Utf16String message) {
+        ServiceWorkerClientsAnswer answer;
+        answer.error_name = "TypeError"_utf16;
+        answer.error_message = move(message);
+        on_answer->function()(move(answer));
+    };
+    auto [registration, worker] = worker_of_agent(agent);
+    if (!registration || !worker || !command.url.has_value())
+        return answer_type_error("The service worker cannot navigate clients"_utf16);
+
+    // 6.1. Let browsingContext be the context object's associated service worker client's global object's browsing
+    //      context.
+    // 6.2. If browsingContext has discarded its Document, queue a task to reject promise with a TypeError, on
+    //      serviceWorkerEventLoop, using the DOM manipulation task source, and abort these steps.
+    auto client = window_client_with_id(registration->storage_key(), command.client_id);
+    if (!client)
+        return answer_type_error("The client is gone"_utf16);
+    auto document = client->responsible_document();
+    auto* navigable = document ? as_if<HTML::LocalNavigable>(document->navigable().ptr()) : nullptr;
+    if (!document || !navigable || navigable->has_been_destroyed())
+        return answer_type_error("The client is gone"_utf16);
+
+    // 4. If this's associated service worker client's active service worker is not this's relevant global object's
+    //    service worker, return a promise rejected with a TypeError.
+    if (client->active_service_worker != worker)
+        return answer_type_error("The service worker does not control the client"_utf16);
+
+    auto navigation = GC::Heap::the().allocate<ClientNavigation>(on_answer, *navigable, *document, *command.url, worker->script_url.origin());
+    pending_client_navigations().append(GC::make_root(navigation));
+
+    auto observer = HTML::NavigationObserver::create(*navigable);
+    observer->set_navigation_complete(GC::create_function(GC::Heap::the(), GC::captures(navigation), [](auto& navigation) {
+        navigation->navigation_did_complete();
+    }));
+    navigation->set_observer(observer);
+    // NB: A navigation that never ends, such as one of a navigable that goes away, rejects after a while, so that the
+    //     promise of the worker settles.
+    auto timer = Platform::Timer::create_single_shot(GC::Heap::the(), AK::Duration::from_seconds(60), GC::create_function(GC::Heap::the(), GC::captures(navigation), [](auto& navigation) {
+        navigation->answer_error("The navigation of the client did not finish"_utf16);
+    }));
+    navigation->set_timer(timer);
+    timer->start();
+
+    // 6.3. Let navigateFailed be false.
+    // 6.4. Navigate browsingContext to url, using browsingContext's associated Document, with exceptionsEnabled true.
+    // 6.5. If this throws an exception, set navigateFailed to true.
+    // 6.6. If navigateFailed is true, queue a task to reject promise with a TypeError.
+    auto& realm = HTML::relevant_realm(*document);
+    HTML::TemporaryExecutionContext const context(realm, HTML::TemporaryExecutionContext::CallbacksEnabled::Yes);
+    if (auto result = navigable->navigate({ .url = *command.url, .source_document = document, .exceptions_enabled = true }); result.is_error())
+        navigation->answer_error("The client could not be navigated"_utf16);
 }
 
 // NB: The answer goes to another thread, so its strings are copies of their own.

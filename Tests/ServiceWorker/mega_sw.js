@@ -6,6 +6,10 @@ self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('message', e => {
   const d = e.data || {};
   const reply = r => { if (e.ports && e.ports[0]) e.ports[0].postMessage(r); };
+  if (d.cmd === 'sourcereply') {
+    e.waitUntil(new Promise(r => setTimeout(r, 100)).then(() => e.source.postMessage('reply:' + e.source.type)));
+    return;
+  }
   (async () => {
     try {
       if (d.cmd === 'clients') return reply((await clients.matchAll({ includeUncontrolled: true, type: 'all' })).map(c => c.url));
@@ -21,6 +25,11 @@ self.addEventListener('message', e => {
         return reply(m ? 'MATCHED:' + await m.text() : 'no-match');
       }
       if (d.cmd === 'source') return reply(String(e.source && e.source.url));
+      if (d.cmd === 'msginfo') return reply([e.constructor.name, e instanceof ExtendableMessageEvent, e.origin, e.source && e.source.type, e.source && e.source.frameType, typeof e.waitUntil, e.ports.length, Object.isFrozen(e.ports), e.ports === e.ports, e.lastEventId]);
+      if (d.cmd === 'winclient') { const s = e.source; return reply([s.constructor.name, s instanceof WindowClient, s instanceof Client, s.visibilityState, typeof s.focused, Array.isArray(s.ancestorOrigins), Object.isFrozen(s.ancestorOrigins), s.ancestorOrigins === s.ancestorOrigins, s.ancestorOrigins.length, s.frameType, s.ancestorOrigins[0]]); }
+      if (d.cmd === 'badinit') { const r = []; for (let i = 0; i < 50; i++) { try { new ExtendableMessageEvent('x', { ports: [], source: self }); r.push('created'); } catch (x) { r.push(x.name); } } return reply([...new Set(r)]); }
+      if (d.cmd === 'winfocus') return reply(await e.source.focus().then(() => 'focused', x => x.name));
+      if (d.cmd === 'winnavigate') return reply(await e.source.navigate(d.url).then(c => c ? [c.constructor.name, c.url, c.frameType, c.id === e.source.id] : null, x => x.name));
       if (d.cmd === 'importLate') { try { importScripts('late.js'); return reply('no-error'); } catch (x) { return reply(x.name); } }
       if (d.cmd === 'cachefill') {
         const c = await caches.open('swfill');
