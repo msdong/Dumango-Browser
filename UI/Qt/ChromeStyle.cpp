@@ -1209,11 +1209,11 @@ QWidget#LadybirdDevToolsBanner QPushButton:pressed {{
         background, border, control_border, hover, pressed, text);
 }
 
-QString notification_bar_style_sheet(QPalette const& palette)
+QString notification_bar_style_sheet(QPalette const& palette, bool is_offer)
 {
     auto const& chrome = Theme::chrome(palette);
 
-    return qformatted(R"(
+    auto style_sheet = qformatted(R"(
 QWidget#LadybirdNotificationBar QLabel {{
     color: {0};
 }}
@@ -1242,6 +1242,34 @@ QWidget#LadybirdNotificationBar QToolButton:hover {{
 }}
 )",
         style_sheet_color(chrome.text), style_sheet_color(chrome.hover));
+    if (!is_offer)
+        return style_sheet;
+
+    auto accent_fill = Theme::accent_fill();
+    return style_sheet + qformatted(R"(
+QWidget#LadybirdNotificationBar QLabel#LadybirdNotificationBarTitle {{
+    color: {0};
+    font-weight: 600;
+}}
+
+QWidget#LadybirdNotificationBar QLabel#LadybirdNotificationBarDetail {{
+    color: {1};
+}}
+
+QWidget#LadybirdNotificationBar QPushButton#LadybirdNotificationBarPrimary {{
+    color: white;
+    background: {2};
+    border-radius: 7px;
+    padding: 5px 14px;
+    font-weight: 600;
+}}
+
+QWidget#LadybirdNotificationBar QPushButton#LadybirdNotificationBarPrimary:hover {{
+    background: {3};
+    text-decoration: none;
+}}
+)",
+        style_sheet_color(chrome.text), style_sheet_color(chrome.muted), style_sheet_color(accent_fill), style_sheet_color(accent_fill.lighter(112)));
 }
 
 QString tab_widget_style_sheet(QPalette const& palette)

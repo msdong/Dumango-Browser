@@ -380,8 +380,11 @@ ErrorOr<SessionStore::PersistedStorage> SessionStore::PersistedStorage::create(D
     statements.select_max_activation_sequence = TRY(database.prepare_statement("SELECT MAX(activation_sequence) AS maximum_id FROM Sessions;"sv));
     statements.update_session_geometry = TRY(database.prepare_statement("UPDATE Sessions SET x = :x, y = :y, width = :width, height = :height, maximized = :maximized WHERE id = :id;"sv));
     statements.select_open_sessions = TRY(database.prepare_statement("SELECT id, active_tab_index, activation_sequence, x, y, width, height, maximized FROM Sessions WHERE kind = :open_window_kind ORDER BY activation_sequence, id;"sv));
-    statements.select_restore_at_launch_session = TRY(database.prepare_statement("SELECT id, active_tab_index, activation_sequence, x, y, width, height, maximized FROM Sessions WHERE kind = :closed_window_kind AND restore_at_launch != 0 ORDER BY close_sequence DESC, id DESC LIMIT 1;"sv));
+    statements.select_restore_at_launch_session = TRY(database.prepare_statement("SELECT id, active_tab_index, activation_sequence, x, y, width, height, maximized FROM Sessions WHERE kind = :closed_window_kind AND restore_at_launch = :window_restore ORDER BY close_sequence DESC, id DESC LIMIT 1;"sv));
+    statements.select_windows_keeping_pinned_tabs = TRY(database.prepare_statement("SELECT id FROM Sessions WHERE kind = :closed_window_kind AND restore_at_launch != 0 ORDER BY close_sequence, id;"sv));
     statements.clear_restore_at_launch = TRY(database.prepare_statement("UPDATE Sessions SET restore_at_launch = 0 WHERE restore_at_launch != 0;"sv));
+    statements.keep_only_pinned_tabs_at_launch = TRY(database.prepare_statement("UPDATE Sessions SET restore_at_launch = CASE WHEN EXISTS (SELECT 1 FROM SessionTabs WHERE SessionTabs.session_id = Sessions.id AND SessionTabs.pinned != 0) THEN :pinned_tabs_restore ELSE 0 END WHERE restore_at_launch = :window_restore;"sv));
+    statements.set_unit_origin = TRY(database.prepare_statement("UPDATE Sessions SET origin = :origin WHERE id = :id;"sv));
     statements.clear_startup_recovery_origin = TRY(database.prepare_statement("UPDATE Sessions SET origin = :close_action_origin WHERE origin = :startup_recovery_origin;"sv));
     statements.reopen_closed_session = TRY(database.prepare_statement("UPDATE Sessions SET kind = :open_window_kind, closed_time = 0, close_sequence = 0, source_window_id = NULL, source_tab_index = NULL, origin = :origin WHERE id = :id;"sv));
     statements.recover_open_session = TRY(database.prepare_statement("UPDATE Sessions SET kind = :closed_window_kind, closed_time = :closed_time, close_sequence = :close_sequence, source_window_id = NULL, source_tab_index = NULL, origin = :origin WHERE id = :id;"sv));
@@ -907,7 +910,7 @@ ErrorOr<void> SessionStore::PersistedStorage::close_window(ClosedWindowWrite con
             TRY(bind("source_tab_index"sv, write.unit.source_tab_index));
             TRY(bind("origin"sv, to_underlying(write.unit.origin)));
             TRY(bind("active_tab_index"sv, write.unit.active_tab_index));
-            TRY(bind("restore_at_launch"sv, i64 { write.unit.restore_at_launch ? 1 : 0 }));
+            TRY(bind("restore_at_launch"sv, to_underlying(write.unit.restore_at_launch)));
             TRY(bind("id"sv, write.unit.id));
             return {};
         }));
@@ -973,6 +976,17 @@ ErrorOr<void> SessionStore::PersistedStorage::write_session_geometry(SessionWind
 ErrorOr<void> SessionStore::PersistedStorage::clear_restore_at_launch()
 {
     return database->try_execute_bound_statement(statements.clear_restore_at_launch, [](auto&) -> ErrorOr<void> { return {}; });
+}
+
+// A window that opens after the last one closed means the closed one no longer counts as left open. Its pinned tabs
+// still come back at the next launch, as a window closed while others stay open keeps them as well.
+ErrorOr<void> SessionStore::PersistedStorage::keep_only_pinned_tabs_at_launch()
+{
+    return database->try_execute_bound_statement(statements.keep_only_pinned_tabs_at_launch, [](auto& bind) -> ErrorOr<void> {
+        TRY(bind("pinned_tabs_restore"sv, to_underlying(RestoreAtLaunch::PinnedTabs)));
+        TRY(bind("window_restore"sv, to_underlying(RestoreAtLaunch::Window)));
+        return {};
+    });
 }
 
 ErrorOr<void> SessionStore::PersistedStorage::clear_startup_recovery_origin()
@@ -1070,6 +1084,10 @@ ErrorOr<SessionStore::RecoveryResult> SessionStore::PersistedStorage::recover_op
         result.consecutive_unclean_exits = run_start.consecutive_unclean_exits;
         result.follows_restart = run_start.follows_restart;
         auto policy = result.consecutive_unclean_exits >= UNCLEAN_EXITS_THAT_STOP_LAUNCH_RESTORE ? SessionLaunchPolicy::None : write.policy;
+        // After an unexpected exit, the pinned tabs come back by themselves and the rest waits for the user to restore
+        // it, so a page that brought the browser down doesn't bring it down again before the user has a say.
+        if (result.consecutive_unclean_exits > 0 && policy == SessionLaunchPolicy::Everything)
+            policy = SessionLaunchPolicy::PinnedOnly;
         if (result.follows_restart)
             policy = SessionLaunchPolicy::Everything;
 
@@ -1112,10 +1130,26 @@ ErrorOr<SessionStore::RecoveryResult> SessionStore::PersistedStorage::recover_op
             TRY(database->try_execute_bound_statement(
                 statements.select_restore_at_launch_session,
                 [&](auto& bind) -> ErrorOr<void> {
-                    return bind("closed_window_kind"sv, to_underlying(UnitKind::ClosedWindow));
+                    TRY(bind("closed_window_kind"sv, to_underlying(UnitKind::ClosedWindow)));
+                    return bind("window_restore"sv, to_underlying(RestoreAtLaunch::Window));
                 },
                 [&](Database::ResultRow& row) { return read_candidate(row, false); }));
         }
+
+        // Every other closed window that the last runs marked still brings back its pinned tabs. That includes the
+        // window closed last when another window opened after it, or when windows were left open as well.
+        Vector<SessionWindowId> windows_keeping_pinned_tabs;
+        TRY(database->try_execute_bound_statement(
+            statements.select_windows_keeping_pinned_tabs,
+            [&](auto& bind) -> ErrorOr<void> {
+                return bind("closed_window_kind"sv, to_underlying(UnitKind::ClosedWindow));
+            },
+            [&](Database::ResultRow& row) -> ErrorOr<void> {
+                auto id = TRY(row.read_integer<SessionWindowId>("id"sv));
+                if (!candidates.find_first_index_if([&](auto const& candidate) { return candidate.id == id; }).has_value())
+                    windows_keeping_pinned_tabs.append(id);
+                return {};
+            }));
         TRY(clear_restore_at_launch());
 
         for (auto const& candidate : candidates) {
@@ -1186,10 +1220,66 @@ ErrorOr<SessionStore::RecoveryResult> SessionStore::PersistedStorage::recover_op
             }
         }
 
+        for (auto window_id : windows_keeping_pinned_tabs)
+            TRY(restore_kept_pinned_tabs(window_id, policy, result, session_id_allocator));
+
         TRY(prune_closed_units(UnitKind::ClosedTab, write.closed_tab_limit));
         return prune_closed_units(UnitKind::ClosedWindow, write.closed_window_limit);
     }));
     return result;
+}
+
+// The pinned tabs of a closed window lead the frontmost window the launch brings back, or open in a window of their own.
+// A tab pinned there already with the same page isn't added twice. What else the window held stays a closed window.
+ErrorOr<void> SessionStore::PersistedStorage::restore_kept_pinned_tabs(SessionWindowId window_id, SessionLaunchPolicy policy, RecoveryResult& result, IdAllocator& session_id_allocator)
+{
+    // After unclean exits in a row, nothing comes back by itself. The window is offered back with the rest instead.
+    if (policy == SessionLaunchPolicy::None) {
+        return database->try_execute_bound_statement(statements.set_unit_origin, [&](auto& bind) -> ErrorOr<void> {
+            TRY(bind("origin"sv, to_underlying(ClosedSessionUnit::Origin::StartupRecovery)));
+            return bind("id"sv, window_id);
+        });
+    }
+
+    auto tabs = TRY(read_recovered_tabs(window_id));
+    RecoveredWindow* target = nullptr;
+    for (auto& window : result.windows) {
+        if (!target || window.activation_sequence >= target->activation_sequence)
+            target = &window;
+    }
+
+    Vector<RecoveredTab> pinned_tabs;
+    Vector<RecoveredTab> remaining_tabs;
+    for (auto& tab : tabs) {
+        auto is_already_pinned = target && target->tabs.find_first_index_if([&](auto const& open_tab) { return open_tab.pinned && open_tab.url == tab.url; }).has_value();
+        if (tab.pinned && !is_already_pinned)
+            pinned_tabs.append(move(tab));
+        else
+            remaining_tabs.append(move(tab));
+    }
+    if (pinned_tabs.is_empty())
+        return {};
+
+    if (target) {
+        auto pinned_count = pinned_tabs.size();
+        auto window_tabs = move(pinned_tabs);
+        window_tabs.extend(move(target->tabs));
+        TRY(reparent_tabs(target->id, window_tabs));
+        target->tabs = move(window_tabs);
+        target->active_tab_index += index_as_i64(pinned_count);
+        TRY(write_session_metadata(target->id, target->active_tab_index, target->activation_sequence));
+    } else {
+        auto pinned_window_id = TRY(session_id_allocator.allocate());
+        TRY(insert_open_window(pinned_window_id));
+        TRY(reparent_tabs(pinned_window_id, pinned_tabs));
+        TRY(write_session_metadata(pinned_window_id, 0, 0));
+        result.windows.append({ .id = pinned_window_id, .tabs = move(pinned_tabs), .active_tab_index = 0, .activation_sequence = 0, .geometry = {} });
+    }
+
+    if (remaining_tabs.is_empty())
+        return delete_session_rows(window_id);
+    TRY(reparent_tabs(window_id, remaining_tabs));
+    return write_session_metadata(window_id, 0, 0);
 }
 
 ErrorOr<void> SessionStore::PersistedStorage::delete_session_rows(SessionWindowId window_id)
@@ -1806,13 +1896,18 @@ ErrorOr<SessionWindowId> SessionStore::window_opened()
     auto window_id = TRY(m_session_id_allocator.allocate());
     if (m_persisted_storage.has_value()) {
         TRY(m_persisted_storage->insert_open_window(window_id));
-        // A window that opens after the last one closed means the closed one no longer counts as left open. The window
-        // is already tracked by now, so a failed clear is logged rather than failing the open.
-        if (auto result = m_persisted_storage->clear_restore_at_launch(); result.is_error() && WebView::history_debug_enabled())
-            dbgln("[History] Failed to clear the restore-at-launch flag: {}", result.error());
+        // A window that opens after the last one closed means the closed one no longer counts as left open, though its
+        // pinned tabs still come back. The window is already tracked by now, so a failed write is logged rather than
+        // failing the open.
+        if (auto result = m_persisted_storage->keep_only_pinned_tabs_at_launch(); result.is_error() && WebView::history_debug_enabled())
+            dbgln("[History] Failed to update the restore-at-launch flag: {}", result.error());
     }
-    for (auto& pending : m_pending_window_closes)
-        pending.restore_at_launch = false;
+    for (auto& pending : m_pending_window_closes) {
+        if (pending.restore_at_launch != RestoreAtLaunch::Window)
+            continue;
+        auto has_pinned_tab = pending.members.find_first_index_if([](auto const& member) { return member.tab.pinned; }).has_value();
+        pending.restore_at_launch = has_pinned_tab ? RestoreAtLaunch::PinnedTabs : RestoreAtLaunch::No;
+    }
     m_transient_storage.open_window(window_id);
     return window_id;
 }
@@ -2275,8 +2370,16 @@ ErrorOr<void> SessionStore::window_closing(WindowClosing closing)
     auto closed_at = canonicalized_to_milliseconds(closing.closed_at);
     closing.active_tab_index = max(closing.active_tab_index, 0);
 
-    // The last window closing counts as left open, until another window opens.
-    auto restore_at_launch = m_transient_storage.window_count() == 1;
+    // The last window closing counts as left open, until another window opens. Any other window keeps its pinned tabs.
+    auto restore_at_launch = RestoreAtLaunch::No;
+    if (m_transient_storage.window_count() == 1) {
+        restore_at_launch = RestoreAtLaunch::Window;
+    } else {
+        for (auto member_id : window->tabs) {
+            if (auto const* tab = m_transient_storage.find_tab(member_id); tab && tab->pinned)
+                restore_at_launch = RestoreAtLaunch::PinnedTabs;
+        }
+    }
 
     auto make_pending_close = [&](SessionCloseSequence close_sequence, bool discard) {
         PendingWindowClose close {
@@ -2397,7 +2500,7 @@ ErrorOr<void> SessionStore::discard_pending_closes()
     m_pending_tab_closes.clear();
 
     for (auto const& pending : m_pending_window_closes) {
-        if (pending.discard || !pending.restore_at_launch)
+        if (pending.discard || pending.restore_at_launch == RestoreAtLaunch::No)
             TRY(m_persisted_storage->delete_session_rows(pending.window_id));
         else
             TRY(finish_window_close(pending));

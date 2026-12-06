@@ -1922,20 +1922,36 @@ void Application::offer_to_restore_unexpectedly_closed_tabs(BrowserWindow& windo
                 new_tab_page = tab;
         }
 
+        // A window that holds only the pinned tabs the launch brought back gets the rest of its tabs behind them, as it was.
+        auto holds_only_pinned_tabs = window && window->tab_count() > 0;
+        for (int i = 0; window && i < window->tab_count(); ++i) {
+            if (!window->tab_at(i)->is_pinned())
+                holds_only_pinned_tabs = false;
+        }
+
         // NB: The units are listed most recently closed first, and reopening them oldest first keeps their order.
         for (size_t i = unit_ids.size(); i > 0; --i) {
-            auto reopen_closed_window = new_tab_page && i == unit_ids.size() ? ReopenClosedWindow::InTargetWindow : ReopenClosedWindow::InNewWindow;
+            auto takes_target_window = (new_tab_page || holds_only_pinned_tabs) && i == unit_ids.size();
+            auto reopen_closed_window = takes_target_window ? ReopenClosedWindow::InTargetWindow : ReopenClosedWindow::InNewWindow;
             Application::the().reopen_recently_closed_tab(window, unit_ids[i - 1], reopen_closed_window);
         }
 
         if (new_tab_page && window->tab_count() > 1)
             window->close_tab_without_keeping_it(window->tab_index(new_tab_page));
     };
-    auto question = tab_count == 1 ? QStringLiteral("Den zuletzt geöffneten Tab wiederherstellen?") : QStringLiteral("Die %1 zuletzt geöffneten Tabs wiederherstellen?").arg(tab_count);
-    Vector<PageCard::Button> buttons;
-    buttons.append({ "Jetzt nicht", PageCard::ButtonRole::Secondary, {} });
-    buttons.append({ "Tabs wiederherstellen", PageCard::ButtonRole::Primary, AK::move(restore_tabs) });
-    window.show_page_card(BrowserWindow::PageCardSlot::RestoreSession, "Dumango Browser wurde unerwartet beendet", question, AK::move(buttons));
+    // NB: The bar sits above the pages of the window, so it stays in view while the user opens or switches tabs, until
+    //     the tabs come back or the user closes it. A closed bar leaves the tabs under Reopen Closed Window.
+    auto detail = tab_count == 1 ? QStringLiteral("Ein Tab kann wiederhergestellt werden.") : QStringLiteral("%1 Tabs können wiederhergestellt werden.").arg(tab_count);
+    auto hide_bar = [window = QPointer<BrowserWindow>(&window)] {
+        if (window)
+            window->tab_widget().hide_notification_bar(TabWidget::NotificationBarSlot::RestoreSession);
+    };
+    Vector<NotificationBar::Button> buttons;
+    buttons.append({ "Tabs wiederherstellen", [restore_tabs = AK::move(restore_tabs), hide_bar] {
+                        hide_bar();
+                        restore_tabs();
+                    } });
+    window.tab_widget().show_notification_bar(TabWidget::NotificationBarSlot::RestoreSession, "Dumango wurde unerwartet beendet.", AK::move(buttons), AK::move(hide_bar), NotificationBar::Kind::Offer, detail);
 }
 
 void Application::open_startup_tabs(BrowserWindow& window, Vector<URL::URL> const& urls)

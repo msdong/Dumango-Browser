@@ -2620,6 +2620,18 @@ void BrowserWindow::closeEvent(QCloseEvent* event)
             dbgln("Unable to record the closing window in the session store: {}", result.error());
         Application::the().update_reopen_recently_closed_actions();
     }
+
+#if !defined(AK_OS_MACOS)
+    // Once the last browser window is gone, the browser ends, as nothing is left to use it in. Another window of its
+    // own must not keep it running unseen: a later launch would hand over to it, and the window opening there would
+    // take the place of the one the next launch brings back.
+    if (event->isAccepted()) {
+        QTimer::singleShot(0, qApp, [] {
+            if (visible_browser_window_count() == 0 && !Application::the().is_finishing_quit())
+                Application::the().quit();
+        });
+    }
+#endif
 }
 
 void BrowserWindow::request_close_preflight(Function<void(bool approved)> on_complete)

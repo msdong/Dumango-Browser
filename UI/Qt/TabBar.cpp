@@ -4216,7 +4216,7 @@ void TabWidget::set_tab_bar_visible(bool visible)
 }
 
 // The notification bars stack in the order of their slots.
-void TabWidget::show_notification_bar(NotificationBarSlot slot, QString const& message, Vector<NotificationBar::Button> buttons, Function<void()> on_close)
+void TabWidget::show_notification_bar(NotificationBarSlot slot, QString const& message, Vector<NotificationBar::Button> buttons, Function<void()> on_close, NotificationBar::Kind kind, QString const& detail)
 {
     hide_notification_bar(slot);
 
@@ -4226,7 +4226,7 @@ void TabWidget::show_notification_bar(NotificationBarSlot slot, QString const& m
             ++index;
     }
 
-    auto* bar = new NotificationBar(*m_notification_bar_column, message, AK::move(buttons), AK::move(on_close));
+    auto* bar = new NotificationBar(*m_notification_bar_column, message, AK::move(buttons), AK::move(on_close), kind, detail);
     m_notification_bar_column_layout->insertWidget(index, bar);
     m_notification_bars[to_underlying(slot)] = bar;
 }

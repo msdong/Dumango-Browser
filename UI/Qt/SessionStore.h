@@ -269,7 +269,10 @@ private:
         Database::StatementID select_session_tabs;
         Database::StatementID select_open_sessions;
         Database::StatementID select_restore_at_launch_session;
+        Database::StatementID select_windows_keeping_pinned_tabs;
         Database::StatementID clear_restore_at_launch;
+        Database::StatementID keep_only_pinned_tabs_at_launch;
+        Database::StatementID set_unit_origin;
         Database::StatementID clear_startup_recovery_origin;
         Database::StatementID reopen_closed_session;
         Database::StatementID recover_open_session;
@@ -286,6 +289,14 @@ private:
         OpenWindow = 0,
         ClosedTab = 1,
         ClosedWindow = 2,
+    };
+
+    // What the next launch brings back of a closed window. A window closed last comes back whole. The pinned tabs of
+    // any other closed window come back too, as they're only gone once the user closes or unpins them one by one.
+    enum class RestoreAtLaunch : i64 {
+        No = 0,
+        Window = 1,
+        PinnedTabs = 2,
     };
 
     struct OpenTab {
@@ -373,7 +384,7 @@ private:
         Optional<i64> source_tab_index;
         ClosedSessionUnit::Origin origin { ClosedSessionUnit::Origin::CloseAction };
         i64 active_tab_index { 0 };
-        bool restore_at_launch { false };
+        RestoreAtLaunch restore_at_launch { RestoreAtLaunch::No };
     };
 
     struct ClosedTabWrite {
@@ -454,6 +465,7 @@ private:
         ErrorOr<void> clear_closed_units(ClearClosedUnitsWrite const&);
         ErrorOr<RecoveryResult> recover_open_windows(RecoveryWrite const&, IdAllocator& session_id_allocator, IdAllocator& close_sequence_allocator);
         ErrorOr<void> clear_restore_at_launch();
+        ErrorOr<void> keep_only_pinned_tabs_at_launch();
         ErrorOr<void> clear_startup_recovery_origin();
         ErrorOr<void> delete_session_rows(SessionWindowId);
         ErrorOr<void> prune_closed_units(UnitKind, u32 max_units);
@@ -485,6 +497,7 @@ private:
         ErrorOr<void> write_session_geometry(SessionWindowId, SessionWindowGeometry const&);
         ErrorOr<void> demote_to_startup_recovery_unit(SessionWindowId, UnixDateTime recovered_at, IdAllocator& close_sequence_allocator);
         ErrorOr<void> reopen_session(SessionWindowId);
+        ErrorOr<void> restore_kept_pinned_tabs(SessionWindowId, SessionLaunchPolicy, RecoveryResult&, IdAllocator& session_id_allocator);
     };
 
     // A close whose database write failed; the frontend tab or window is already gone, so the
@@ -506,7 +519,7 @@ private:
         UnixDateTime closed_at;
         SessionCloseSequence close_sequence { 0 };
         bool discard { false };
-        bool restore_at_launch { false };
+        RestoreAtLaunch restore_at_launch { RestoreAtLaunch::No };
         i64 activation_sequence { 0 };
         Optional<SessionWindowGeometry> geometry;
     };

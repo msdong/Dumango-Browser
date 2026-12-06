@@ -5,6 +5,24 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Pinned tabs always come back, and a bar to restore the tabs after an unexpected exit
+- Pinned tabs could be gone at the next start. When the last window closed but the browser kept running without a
+  window, a later start handed over to that process, and the window it opened there took the place of the closed
+  window: the next start restored only that new window, and the pinned tabs stayed behind as a closed window. The
+  same happened to the pinned tabs of a window closed while another window stayed open. The pinned tabs of such a
+  window now come back at the next start, at the front of the window that opens first (or in a window of their own),
+  and a tab that is pinned there already with the same page is not added twice. Only closing or unpinning a pinned
+  tab itself removes it. The stored session keeps its format; nothing is deleted.
+- Once the last browser window is closed, the browser now ends on Linux and Windows, even when another window of its
+  own, such as the task manager, is still open, so it never keeps running unseen.
+- After the browser ended unexpectedly (a crash, a kill or a power loss), the pinned tabs come back by themselves and
+  a colored bar above the page says "Dumango wurde unerwartet beendet." with the number of tabs that can be restored
+  and the button "Tabs wiederherstellen", which brings back all other tabs and windows, as in Brave. This also holds
+  with "Vorherige Fenster und Tabs wiederherstellen" switched on, so a page that brought the browser down does not do
+  it again right away. After two unexpected exits in a row nothing comes back by itself, and the bar offers every tab,
+  pinned ones included. The bar replaces the card that asked before; closing it leaves the tabs under "Zuletzt
+  geschlossen". Works on Linux and Windows.
+
 ### Location: allowed sites get the location again, and a clear message when the system withholds it
 - After every start on Linux, every website was told that location access was blocked, also a site the user had
   allowed it for ("Standortzugriff ist blockiert"). The Hub process set up the permission defaults before the

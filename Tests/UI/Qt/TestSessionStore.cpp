@@ -2037,10 +2037,12 @@ TEST_CASE(a_second_unclean_exit_in_a_row_stops_launch_restore)
     {
         auto store = TRY_OR_FAIL(SessionStore::create(*database));
         auto window = TRY_OR_FAIL(store->window_opened());
-        (void)open_tab(*store, window, "https://a.example/"sv);
+        auto tab = open_tab(*store, window, "https://a.example/"sv);
+        TRY_OR_FAIL(store->tab_pinned_changed(tab, true));
         // Destroyed without mark_clean_exit(): a crash.
     }
     {
+        // The pinned tab comes back after one crash.
         auto store = TRY_OR_FAIL(SessionStore::create(*database, SessionLaunchPolicy::Everything));
         EXPECT_EQ(store->take_launch_plan().size(), 1uz);
         // And a second crash.
@@ -2343,6 +2345,7 @@ TEST_CASE(a_corrupt_saved_geometry_is_dropped_instead_of_failing_recovery)
         store->window_geometry_changed(window, test_geometry);
         store->flush_dirty_state();
         TRY_OR_FAIL(database->execute_raw("UPDATE Sessions SET width = 'wide' WHERE kind = 0;"sv));
+        store->mark_clean_exit();
     }
 
     auto store = TRY_OR_FAIL(SessionStore::create(*database, SessionLaunchPolicy::Everything));
@@ -2745,4 +2748,154 @@ TEST_CASE(recently_closed_menu_lists_closed_tabs_newest_first)
 
     // Listing the closed tabs leaves them to be reopened.
     EXPECT(store->has_closed_units());
+}
+
+TEST_CASE(an_unexpected_exit_restores_the_pinned_tabs_and_offers_the_rest)
+{
+    auto database = create_session_database();
+    SessionTabId pinned = 0;
+    {
+        auto store = TRY_OR_FAIL(SessionStore::create(*database));
+        auto window = TRY_OR_FAIL(store->window_opened());
+        pinned = open_tab(*store, window, "https://a.example/"sv);
+        (void)open_tab(*store, window, "https://b.example/"sv);
+        TRY_OR_FAIL(store->tab_pinned_changed(pinned, true));
+        // Destroyed without mark_clean_exit(): a crash.
+    }
+
+    auto store = TRY_OR_FAIL(SessionStore::create(*database, SessionLaunchPolicy::Everything));
+    EXPECT_EQ(store->consecutive_unclean_exits(), 1u);
+    auto plan = store->take_launch_plan();
+    EXPECT_EQ(plan.size(), 1uz);
+    EXPECT_EQ(plan[0].tabs.size(), 1uz);
+    EXPECT_EQ(plan[0].tabs[0].tab_id, pinned);
+    auto units = store->recently_closed_units(10);
+    EXPECT_EQ(units.size(), 1uz);
+    EXPECT(units[0].from_startup_recovery);
+    EXPECT_EQ(units[0].active_url.serialize(), "https://b.example/"sv);
+}
+
+TEST_CASE(closing_one_of_two_windows_keeps_its_pinned_tabs_for_the_next_launch)
+{
+    for (auto policy : { SessionLaunchPolicy::Everything, SessionLaunchPolicy::PinnedOnly }) {
+        auto database = create_session_database();
+        SessionWindowId second_window = 0;
+        SessionTabId pinned = 0;
+        {
+            auto store = TRY_OR_FAIL(SessionStore::create(*database));
+            auto first_window = TRY_OR_FAIL(store->window_opened());
+            second_window = TRY_OR_FAIL(store->window_opened());
+            pinned = open_tab(*store, first_window, "https://a.example/"sv);
+            (void)open_tab(*store, first_window, "https://b.example/"sv);
+            TRY_OR_FAIL(store->tab_pinned_changed(pinned, true));
+            auto second_pinned = open_tab(*store, second_window, "https://c.example/"sv);
+            TRY_OR_FAIL(store->tab_pinned_changed(second_pinned, true));
+            TRY_OR_FAIL(store->window_closing({ .window_id = first_window, .active_tab_index = 0, .closed_at = UnixDateTime::now() }));
+            quit_cleanly(*store, { second_window }, policy == SessionLaunchPolicy::Everything ? SessionStore::AfterExit::KeepEverything : SessionStore::AfterExit::KeepPinnedTabs);
+        }
+
+        auto store = TRY_OR_FAIL(SessionStore::create(*database, policy));
+        auto plan = store->take_launch_plan();
+        EXPECT_EQ(plan.size(), 1uz);
+        EXPECT_EQ(plan[0].tabs.size(), 2uz);
+        EXPECT_EQ(plan[0].tabs[0].tab_id, pinned);
+        EXPECT(plan[0].tabs[0].pinned);
+        EXPECT_EQ(plan[0].tabs[1].url.serialize(), "https://c.example/"sv);
+        EXPECT_EQ(plan[0].active_tab_index, 1);
+
+        // Only once: the tab is open again, and the window it came from holds just the rest now.
+        auto units = store->recently_closed_units(10);
+        if (policy == SessionLaunchPolicy::Everything) {
+            EXPECT_EQ(units.size(), 1uz);
+            EXPECT_EQ(units[0].tab_count, 1uz);
+            EXPECT_EQ(units[0].active_url.serialize(), "https://b.example/"sv);
+        } else {
+            EXPECT(units.is_empty());
+        }
+    }
+}
+
+TEST_CASE(opening_a_window_after_the_last_one_closed_keeps_its_pinned_tabs)
+{
+    auto database = create_session_database();
+    SessionTabId first_pinned = 0;
+    SessionTabId second_pinned = 0;
+    SessionWindowId new_window = 0;
+    {
+        auto store = TRY_OR_FAIL(SessionStore::create(*database));
+        auto window = TRY_OR_FAIL(store->window_opened());
+        first_pinned = open_tab(*store, window, "https://a.example/"sv);
+        second_pinned = open_tab(*store, window, "https://b.example/"sv);
+        (void)open_tab(*store, window, "https://c.example/"sv);
+        TRY_OR_FAIL(store->tab_pinned_changed(first_pinned, true));
+        TRY_OR_FAIL(store->tab_pinned_changed(second_pinned, true));
+        TRY_OR_FAIL(store->window_closing({ .window_id = window, .active_tab_index = 0, .closed_at = UnixDateTime::now() }));
+
+        // The browser stays running, a later launch hands over to it, and it opens a window with a new tab page.
+        new_window = TRY_OR_FAIL(store->window_opened());
+        (void)open_tab(*store, new_window, "about:newtab"sv);
+        quit_cleanly(*store, { new_window });
+    }
+
+    auto store = TRY_OR_FAIL(SessionStore::create(*database, SessionLaunchPolicy::Everything));
+    auto plan = store->take_launch_plan();
+    EXPECT_EQ(plan.size(), 1uz);
+    EXPECT_EQ(plan[0].window_id, new_window);
+    EXPECT_EQ(plan[0].tabs.size(), 3uz);
+    EXPECT_EQ(plan[0].tabs[0].tab_id, first_pinned);
+    EXPECT_EQ(plan[0].tabs[1].tab_id, second_pinned);
+    EXPECT(plan[0].tabs[0].pinned && plan[0].tabs[1].pinned);
+    EXPECT_EQ(plan[0].tabs[2].url.serialize(), "about:newtab"sv);
+    EXPECT_EQ(plan[0].active_tab_index, 2);
+
+    // The next launch after that has them in the window's own rows, with nothing kept twice.
+    quit_cleanly(*store, { new_window });
+    auto next_store = TRY_OR_FAIL(SessionStore::create(*database, SessionLaunchPolicy::Everything));
+    auto next_plan = next_store->take_launch_plan();
+    EXPECT_EQ(next_plan.size(), 1uz);
+    EXPECT_EQ(next_plan[0].tabs.size(), 3uz);
+}
+
+TEST_CASE(kept_pinned_tabs_open_in_a_window_of_their_own_when_nothing_else_comes_back)
+{
+    auto database = create_session_database();
+    {
+        auto store = TRY_OR_FAIL(SessionStore::create(*database));
+        auto window = TRY_OR_FAIL(store->window_opened());
+        auto pinned = open_tab(*store, window, "https://a.example/"sv);
+        TRY_OR_FAIL(store->tab_pinned_changed(pinned, true));
+        TRY_OR_FAIL(store->window_closing({ .window_id = window, .active_tab_index = 0, .closed_at = UnixDateTime::now() }));
+        // A window that's still empty at the quit is discarded at the next launch.
+        (void)TRY_OR_FAIL(store->window_opened());
+        store->mark_clean_exit(SessionStore::AfterExit::KeepPinnedTabs);
+    }
+
+    auto store = TRY_OR_FAIL(SessionStore::create(*database, SessionLaunchPolicy::PinnedOnly));
+    auto plan = store->take_launch_plan();
+    EXPECT_EQ(plan.size(), 1uz);
+    EXPECT_EQ(plan[0].tabs.size(), 1uz);
+    EXPECT_EQ(plan[0].tabs[0].url.serialize(), "https://a.example/"sv);
+    EXPECT(!store->has_closed_units());
+}
+
+TEST_CASE(a_kept_pinned_tab_already_pinned_in_the_restored_window_is_not_added_twice)
+{
+    auto database = create_session_database();
+    SessionWindowId second_window = 0;
+    {
+        auto store = TRY_OR_FAIL(SessionStore::create(*database));
+        auto first_window = TRY_OR_FAIL(store->window_opened());
+        second_window = TRY_OR_FAIL(store->window_opened());
+        auto first = open_tab(*store, first_window, "https://a.example/"sv);
+        TRY_OR_FAIL(store->tab_pinned_changed(first, true));
+        auto second = open_tab(*store, second_window, "https://a.example/"sv);
+        TRY_OR_FAIL(store->tab_pinned_changed(second, true));
+        TRY_OR_FAIL(store->window_closing({ .window_id = first_window, .active_tab_index = 0, .closed_at = UnixDateTime::now() }));
+        quit_cleanly(*store, { second_window });
+    }
+
+    auto store = TRY_OR_FAIL(SessionStore::create(*database, SessionLaunchPolicy::Everything));
+    auto plan = store->take_launch_plan();
+    EXPECT_EQ(plan.size(), 1uz);
+    EXPECT_EQ(plan[0].tabs.size(), 1uz);
 }

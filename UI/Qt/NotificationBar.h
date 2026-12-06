@@ -17,7 +17,7 @@ class QToolButton;
 
 namespace Ladybird {
 
-// A warning in a bar above the pages of a window.
+// A warning, or an offer to bring something back, in a bar above the pages of a window.
 class NotificationBar final : public QWidget {
 public:
     AK_ALLOC_WITH_KMALLOC;
@@ -27,8 +27,14 @@ public:
         Function<void()> on_click;
     };
 
-    // The bar has a close button if `on_close` is set.
-    NotificationBar(QWidget& parent, QString const& message, Vector<Button>, Function<void()> on_close);
+    enum class Kind : u8 {
+        Warning,
+        // A bar tinted with the accent, whose first button is the one the bar is there for.
+        Offer,
+    };
+
+    // The bar has a close button if `on_close` is set. A detail follows the message in a lighter color.
+    NotificationBar(QWidget& parent, QString const& message, Vector<Button>, Function<void()> on_close, Kind = Kind::Warning, QString const& detail = {});
 
 private:
     virtual bool event(QEvent*) override;
@@ -36,6 +42,7 @@ private:
 
     void update_chrome_style();
 
+    Kind m_kind { Kind::Warning };
     QWidget* m_icon_area { nullptr };
     QToolButton* m_close_button { nullptr };
 };

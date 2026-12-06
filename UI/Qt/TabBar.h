@@ -385,10 +385,11 @@ public:
     void set_tab_bar_visible(bool visible);
 
     enum class NotificationBarSlot : u8 {
+        RestoreSession,
         SandboxOff,
         CpuPainting,
     };
-    void show_notification_bar(NotificationBarSlot, QString const& message, Vector<NotificationBar::Button> = {}, Function<void()> on_close = {});
+    void show_notification_bar(NotificationBarSlot, QString const& message, Vector<NotificationBar::Button> = {}, Function<void()> on_close = {}, NotificationBar::Kind = NotificationBar::Kind::Warning, QString const& detail = {});
     void hide_notification_bar(NotificationBarSlot);
     void update_cpu_painting_bar();
 
@@ -538,7 +539,7 @@ private:
     BookmarksBarContainer* m_bookmarks_bar { nullptr };
     QWidget* m_notification_bar_column { nullptr };
     QBoxLayout* m_notification_bar_column_layout { nullptr };
-    Array<NotificationBar*, 2> m_notification_bars {};
+    Array<NotificationBar*, 3> m_notification_bars {};
     QWidget* m_page_column { nullptr };
     QWidget* m_toolbar_placeholder { nullptr };
     bool m_toolbar_follows_page_column { false };
