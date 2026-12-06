@@ -268,6 +268,7 @@ endpoint WebContentServer routed by Web::PageId page_id
     find_in_page_end(Web::PageId page_id) =|
 
     set_content_blocking_policy(Web::PageId page_id, bool enabled, Vector<String> disabled_sites) =|
+    set_reject_cookie_banners(Web::PageId page_id, bool reject) =|
     set_https_only_policy(Web::PageId page_id, bool enabled, Vector<String> exempt_hosts) =|
     extract_reader_article(Web::PageId page_id) =|
     set_content_blockers(Core::AnonymousBuffer patterns) =|

@@ -1,0 +1,51 @@
+{
+  "dumango_usercentrics": {
+    "detectors": [
+      {
+        "presentMatcher": {
+          "type": "css",
+          "parent": { "selector": "#usercentrics-root" },
+          "target": { "selector": "[data-testid='uc-deny-all-button']" }
+        },
+        "showingMatcher": {
+          "type": "css",
+          "parent": { "selector": "#usercentrics-root" },
+          "target": { "selector": "[data-testid='uc-deny-all-button']", "displayFilter": true }
+        }
+      }
+    ],
+    "methods": [
+      {
+        "name": "SAVE_CONSENT",
+        "action": {
+          "type": "click",
+          "parent": { "selector": "#usercentrics-root" },
+          "target": { "selector": "[data-testid='uc-deny-all-button']" }
+        }
+      }
+    ]
+  },
+  "dumango_hetzner": {
+    "detectors": [
+      {
+        "presentMatcher": {
+          "type": "css",
+          "target": { "selector": ".modal-content #DeclineCookies" }
+        },
+        "showingMatcher": {
+          "type": "css",
+          "target": { "selector": ".modal-content #DeclineCookies", "displayFilter": true }
+        }
+      }
+    ],
+    "methods": [
+      {
+        "name": "SAVE_CONSENT",
+        "action": {
+          "type": "click",
+          "target": { "selector": ".modal-content #DeclineCookies" }
+        }
+      }
+    ]
+  }
+}

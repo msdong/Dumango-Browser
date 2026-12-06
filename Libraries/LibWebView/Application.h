@@ -311,6 +311,7 @@ public:
     void permissions_changed(Badge<ApplicationPermissionManagerObserver>, PermissionManager const&);
 
     bool content_blocking_enabled() const;
+    bool reject_cookie_banners() const;
     bool has_content_blocking_rules() const;
     void apply_content_blocking_policy(WebContentPage&);
 

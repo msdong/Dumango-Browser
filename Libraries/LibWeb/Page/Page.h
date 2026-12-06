@@ -627,6 +627,10 @@ public:
 
     bool content_blocking_enabled_for_url(Optional<URL::URL> const&) const;
     void set_content_blocking_policy(bool enabled, ReadonlySpan<String> disabled_sites);
+    // Cookie banners are answered with "reject all" where the user wants it, which they turn off for a site together
+    // with the content blocker.
+    bool reject_cookie_banners_for_url(Optional<URL::URL> const&) const;
+    void set_reject_cookie_banners(bool reject) { m_reject_cookie_banners = reject; }
 
     // The back/forward cache: top-level documents the user navigated away from within this process, kept frozen so that
     // going back or forward shows them as they were. It holds a few documents, for a limited time.
@@ -872,6 +876,7 @@ private:
     Vector<BackForwardCacheEntry> m_back_forward_cache;
     GC::Ptr<Platform::Timer> m_back_forward_cache_timer;
     HashTable<String> m_content_blocking_disabled_sites;
+    bool m_reject_cookie_banners { false };
 
     bool m_https_only_mode_enabled { false };
     HashTable<String> m_https_only_exempt_hosts;

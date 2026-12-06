@@ -50,4 +50,8 @@ WEB_API u32 dispatch_extension_event(DOM::Document&, String const& extension_id,
 WEB_API Optional<String> run_extension_scripts(DOM::Document&, String const& extension_id, String const& context_json, Vector<String> const& sources);
 WEB_API void insert_extension_style_sheet(DOM::Document&, String const& css);
 
+// A world of the browser's own in the document, which shares the page's document and window but none of its
+// JavaScript, as an extension's does, without any extension API. Its identifier is no extension's.
+WEB_API GC::Ptr<JS::Realm> browser_world_realm(DOM::Document&, String const& world_id);
+
 }

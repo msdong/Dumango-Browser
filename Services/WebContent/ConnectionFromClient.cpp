@@ -3712,6 +3712,12 @@ void ConnectionFromClient::set_content_blocking_policy(Web::PageId page_id, bool
         page->page().set_content_blocking_policy(enabled, disabled_sites);
 }
 
+void ConnectionFromClient::set_reject_cookie_banners(Web::PageId page_id, bool reject)
+{
+    if (auto page = this->page(page_id); page.has_value())
+        page->page().set_reject_cookie_banners(reject);
+}
+
 void ConnectionFromClient::set_content_blockers(Core::AnonymousBuffer patterns_buffer)
 {
     auto& blocker = Web::ContentBlocker::the();

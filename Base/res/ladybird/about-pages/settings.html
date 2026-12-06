@@ -3365,6 +3365,25 @@
                         <label for="enable-content-blocking">Werbung, Tracker und mehr blockieren</label>
                         <input id="enable-content-blocking" type="checkbox" switch />
                     </div>
+                    <div class="card-group inline-container control-row">
+                        <label for="reject-cookie-banners">
+                            Cookie-Banner automatisch ablehnen
+                            <p class="description">
+                                Wählt in Cookie-Bannern für dich „Alle ablehnen“, auch wenn du dafür erst in die
+                                Einstellungen des Banners müsstest.
+                            </p>
+                        </label>
+                        <input id="reject-cookie-banners" type="checkbox" switch />
+                        <details class="more-info">
+                            <summary>Mehr erfahren</summary>
+                            <p>
+                                Die Regeln für über 200 Banner-Anbieter stammen aus dem Projekt Consent-O-Matic der
+                                Universität Aarhus (MIT-Lizenz) und sind im Browser enthalten. Es wird nichts
+                                nachgeladen. Wo du den Schutz unter „Ausgeschaltet auf“ abgeschaltet hast, bleiben auch
+                                die Banner unberührt.
+                            </p>
+                        </details>
+                    </div>
                     <template id="filter-list-row">
                         <div class="filter-list-row control-row">
                             <input type="checkbox" />

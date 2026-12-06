@@ -413,6 +413,10 @@ void SettingsUI::register_interfaces()
     register_interface("setContentBlockerEnabled"sv, [this](auto const& data) {
         set_content_blocker_enabled(data);
     });
+    register_interface("setRejectCookieBanners"sv, [](auto const& data) {
+        if (data.is_bool())
+            Application::settings().set_reject_cookie_banners(data.as_bool());
+    });
     register_interface("setContentBlockerEnabledForSite"sv, [this](auto const& data) {
         set_content_blocker_enabled_for_site(data);
     });

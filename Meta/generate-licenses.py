@@ -115,6 +115,7 @@ class CrateLicense:
 
 
 HYPHENATION_LICENSE_PATH = pathlib.Path("Libraries/LibWeb/Rust/src/layout/hyphenation/LICENSE.txt")
+COOKIE_BANNER_LICENSE_PATH = pathlib.Path("Base/res/ladybird/cookie-banners/LICENSE")
 
 
 def read_text(path: pathlib.Path) -> str:
@@ -776,6 +777,8 @@ def generate(args: argparse.Namespace) -> str:
     output.append(section("Ladybird", read_text(args.source_dir / "LICENSE")))
     # NB: The hyphenation patterns are built into the browser as data.
     output.append(section("hyph-utf8 hyphenation patterns", read_text(args.source_dir / HYPHENATION_LICENSE_PATH)))
+    # NB: Consent-O-Matic's engine and rules ship as resources, which answer cookie banners.
+    output.append(section("Consent-O-Matic", read_text(args.source_dir / COOKIE_BANNER_LICENSE_PATH)))
 
     for port in ports:
         output.append(section(f"{port.name} {port.version}", port.copyright))

@@ -1891,6 +1891,8 @@ public:
 
     bool content_blocking_enabled() const;
     void run_content_blocker_page_script();
+    void start_looking_for_cookie_banners();
+    void look_for_cookie_banners();
     Utf16String const& content_blocker_style_sheet();
     void invalidate_content_blocker_style_sheet();
     // Builds the content blocker's style sheet again, for new rules or a new policy, and restyles with it only if it
@@ -2590,6 +2592,11 @@ private:
     HashTable<Utf16FlyString> m_content_blocker_style_sheet_checked_classes;
     HashTable<Utf16FlyString> m_content_blocker_style_sheet_checked_ids;
     HashTable<Utf16FlyString> m_content_blocker_style_sheet_checked_sources;
+
+    GC::Ptr<Platform::Timer> m_cookie_banner_timer;
+    size_t m_cookie_banner_looks { 0 };
+    Optional<u64> m_cookie_banner_dom_tree_version;
+    HashTable<size_t> m_cookie_banners_answered;
 
     Optional<AK::UnixDateTime> m_last_modified;
 

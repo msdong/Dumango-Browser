@@ -138,6 +138,7 @@
 #include <LibWeb/Editing/SpellCheckController.h>
 #include <LibWeb/Editing/SpellingMarkers.h>
 #include <LibWeb/Editing/WritingSuggestionController.h>
+#include <LibWeb/Extensions/ContentScripts.h>
 #include <LibWeb/Extensions/ExtensionAPI.h>
 #include <LibWeb/Fetch/Engine/NetworkTransportHandle.h>
 #include <LibWeb/Fetch/Fetching/Checks.h>
@@ -245,6 +246,7 @@
 #include <LibWeb/Layout/TreeBuilder.h>
 #include <LibWeb/Layout/Viewport.h>
 #include <LibWeb/Loader/ContentBlocker.h>
+#include <LibWeb/Loader/CookieBannerRules.h>
 #include <LibWeb/MediaSession/ActiveMediaSessionTracker.h>
 #include <LibWeb/Namespace.h>
 #include <LibWeb/NavigationTiming/PerformanceNavigationTiming.h>
@@ -1063,6 +1065,7 @@ void Document::visit_edges(Cell::Visitor& visitor)
 {
     Base::visit_edges(visitor);
     visitor.visit(m_extension_realms);
+    visitor.visit(m_cookie_banner_timer);
     m_style_scope.visit_edges(visitor);
     m_paint_timing_state.visit_edges(visitor);
     m_commit_messages->visit_edges(visitor);
@@ -1450,6 +1453,75 @@ void Document::run_content_blocker_page_script()
     }
     // NB: Each scriptlet catches its own errors; the page is not told about any.
     (void)realm.vm().run(script.value());
+}
+
+// Banners appear as their scripts load, often seconds after the document. The document is looked at for one from time to
+// time, the more seldom the longer it is open, and whatever banner is found is answered by Consent-O-Matic's engine.
+static constexpr Array cookie_banner_look_delays_in_milliseconds { 250, 500, 750, 1000, 1500, 2000, 3000, 4000 };
+
+static bool should_reject_cookie_banners_in(Document const& document)
+{
+    if (document.is_decoded_svg() || !document.browsing_context() || !document.window() || !document.is_fully_active())
+        return false;
+    if (!document.url().scheme().is_one_of("http"sv, "https"sv))
+        return false;
+    if (!document.page().reject_cookie_banners_for_url(document.relevant_settings_object().top_level_creation_url))
+        return false;
+    return !HTML::is_scripting_disabled(document.relevant_settings_object());
+}
+
+void Document::start_looking_for_cookie_banners()
+{
+    if (!should_reject_cookie_banners_in(*this))
+        return;
+
+    m_cookie_banner_looks = 0;
+    m_cookie_banner_dom_tree_version.clear();
+    m_cookie_banners_answered.clear();
+    if (!m_cookie_banner_timer) {
+        m_cookie_banner_timer = Platform::Timer::create_single_shot(heap(), AK::Duration::from_milliseconds(cookie_banner_look_delays_in_milliseconds[0]),
+            GC::create_function(heap(), GC::captures(*this), [](Document& document) { document.look_for_cookie_banners(); }));
+    }
+    m_cookie_banner_timer->start(AK::Duration::from_milliseconds(cookie_banner_look_delays_in_milliseconds[0]));
+}
+
+void Document::look_for_cookie_banners()
+{
+    if (!should_reject_cookie_banners_in(*this))
+        return;
+
+    // NB: Whether what a rule looks for is in the document only changes with the tree.
+    auto version = dom_tree_version();
+    if (m_cookie_banner_dom_tree_version != version) {
+        m_cookie_banner_dom_tree_version = version;
+
+        auto const& settings = relevant_settings_object();
+        auto top_level_host = settings.top_level_creation_url.has_value() && settings.top_level_creation_url->host().has_value() ? settings.top_level_creation_url->serialized_host() : ""sv;
+        auto banners = CookieBannerRules::the().banners_in(*this, top_level_host, m_cookie_banners_answered);
+        if (!banners.is_empty()) {
+            // NB: The engine for these banners keeps looking for them for a while. Banners of other rules may still
+            //     appear, which get an engine of their own.
+            for (auto banner : banners)
+                m_cookie_banners_answered.set(banner);
+            auto source = CookieBannerRules::the().script_for(banners, top_level_host);
+
+            // NB: The engine runs in a world of its own, where the page's scripts can neither see nor change it.
+            auto realm = Extensions::browser_world_realm(*this, "dumango-cookie-banners"_string);
+            if (!realm)
+                return;
+            HTML::TemporaryExecutionContext context { *realm, HTML::TemporaryExecutionContext::CallbacksEnabled::Yes };
+            auto script = JS::Script::parse(source.utf16_view(), *realm, "dumango-cookie-banners:engine.js"sv);
+            if (script.is_error()) {
+                dbgln("Cookie banners: the engine does not parse");
+                return;
+            }
+            // NB: The engine catches its own errors, and the page is told of none.
+            (void)realm->vm().run(script.value());
+        }
+    }
+
+    if (++m_cookie_banner_looks < cookie_banner_look_delays_in_milliseconds.size())
+        m_cookie_banner_timer->start(AK::Duration::from_milliseconds(cookie_banner_look_delays_in_milliseconds[m_cookie_banner_looks]));
 }
 
 void Document::invalidate_content_blocker_style_sheet()
@@ -7911,6 +7983,7 @@ void Document::make_active()
     Extensions::install_extension_page_api(*this);
     Extensions::run_content_scripts(*this, Extensions::RunAt::DocumentStart);
     run_content_blocker_page_script();
+    start_looking_for_cookie_banners();
 
     if (m_needs_to_call_page_did_load) {
         navigable()->page().client().page_did_finish_loading(navigable()->id(), id());

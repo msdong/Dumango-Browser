@@ -19,6 +19,7 @@ const customFilters = document.querySelector("#custom-content-blocker-filters");
 const saveCustomFilters = document.querySelector("#save-custom-content-blocker-filters");
 const customFiltersStatus = document.querySelector("#custom-content-blocker-filters-status");
 const enableContentBlocking = document.querySelector("#enable-content-blocking");
+const rejectCookieBanners = document.querySelector("#reject-cookie-banners");
 const hiddenElements = document.querySelector("#hidden-elements");
 const hiddenElementsEmpty = document.querySelector("#hidden-elements-empty");
 
@@ -235,6 +236,7 @@ function loadSettings(settings) {
     if (Object.hasOwn(settings, "contentBlockers")) {
         const contentBlockers = settings.contentBlockers;
         enableContentBlocking.checked = contentBlockers.enabled;
+        rejectCookieBanners.checked = contentBlockers.rejectCookieBanners !== false;
 
         if (customFilters.value === savedCustomFilters) {
             customFilters.value = contentBlockers.customFilters;
@@ -309,6 +311,10 @@ disabledSiteInput.addEventListener("keydown", event => {
 });
 disabledSiteInput.addEventListener("input", () => {
     disabledSiteStatus.textContent = "";
+});
+
+rejectCookieBanners.addEventListener("change", () => {
+    ladybird.sendMessage("setRejectCookieBanners", rejectCookieBanners.checked);
 });
 
 enableContentBlocking.addEventListener("change", () => {

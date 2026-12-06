@@ -44,10 +44,8 @@ bool content_scripts_active()
     return s_content_scripts_active;
 }
 
-static GC::Ptr<JS::Realm> realm_for_extension(DOM::Document& document, ContentScriptBatch const& batch)
+static GC::Ptr<JS::Realm> create_isolated_world(DOM::Document& document, String const& world_id)
 {
-    if (auto realm = document.extension_realm(batch.extension_id))
-        return realm;
     auto window = document.window();
     auto browsing_context = document.browsing_context();
     if (!window || !browsing_context)
@@ -72,11 +70,27 @@ static GC::Ptr<JS::Realm> realm_for_extension(DOM::Document& document, ContentSc
     Bindings::cache_global_object_wrapper(realm);
     if (Bindings::initialize_window_web_interfaces(*window, realm).is_error())
         return nullptr;
-    document.set_extension_realm(batch.extension_id, realm);
+    document.set_extension_realm(world_id, realm);
+    return realm;
+}
 
-    if (!install_extension_api(realm, *window, document, batch.extension_id, batch.context_json))
+static GC::Ptr<JS::Realm> realm_for_extension(DOM::Document& document, ContentScriptBatch const& batch)
+{
+    if (auto realm = document.extension_realm(batch.extension_id))
+        return realm;
+    auto realm = create_isolated_world(document, batch.extension_id);
+    if (!realm || !document.window())
+        return nullptr;
+    if (!install_extension_api(*realm, *document.window(), document, batch.extension_id, batch.context_json))
         return nullptr;
     return realm;
+}
+
+GC::Ptr<JS::Realm> browser_world_realm(DOM::Document& document, String const& world_id)
+{
+    if (auto realm = document.extension_realm(world_id))
+        return realm;
+    return create_isolated_world(document, world_id);
 }
 
 static String file_name_for(ContentScriptBatch const& batch, size_t index)

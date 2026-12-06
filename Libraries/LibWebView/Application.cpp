@@ -4491,6 +4491,12 @@ bool Application::content_blocking_enabled() const
     return m_browser_options.enable_content_blocker == EnableContentBlocker::Yes && m_settings->content_blocker_enabled();
 }
 
+// NB: Tests and WebDriver see pages as they are, with their banners.
+bool Application::reject_cookie_banners() const
+{
+    return m_browser_options.enable_content_blocker == EnableContentBlocker::Yes && m_settings->reject_cookie_banners();
+}
+
 bool Application::has_content_blocking_rules() const
 {
     return m_content_blocker_list_buffer.has_value() && m_content_blocker_list_buffer->size() > 0;
@@ -4500,6 +4506,7 @@ void Application::apply_content_blocking_policy(WebContentPage& page)
 {
     auto disabled_sites = m_settings->content_blocker_disabled_sites().values();
     page.async_set_content_blocking_policy(content_blocking_enabled(), disabled_sites);
+    page.async_set_reject_cookie_banners(reject_cookie_banners());
 }
 
 bool Application::https_only_mode_enabled() const
@@ -4562,10 +4569,12 @@ void Application::apply_content_blocker_settings()
 
     auto enabled = content_blocking_enabled();
     auto disabled_sites = m_settings->content_blocker_disabled_sites().values();
+    auto reject_banners = reject_cookie_banners();
 
     WebContentClient::for_each_client([&](WebContentClient& client) {
         client.for_each_page([&](WebContentPage& page) {
             client.async_set_content_blocking_policy(page.id(), enabled, disabled_sites);
+            client.async_set_reject_cookie_banners(page.id(), reject_banners);
             return IterationDecision::Continue;
         });
         if (rules_changed)

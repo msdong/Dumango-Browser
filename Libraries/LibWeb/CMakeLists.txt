@@ -645,6 +645,7 @@ set(SOURCES
     Layout/UpdateLayout.cpp
     Layout/Viewport.cpp
     Loader/ContentBlocker.cpp
+    Loader/CookieBannerRules.cpp
     Loader/TrackingParameters.cpp
     Loader/ElementBlocking.cpp
     Loader/FileRequest.cpp

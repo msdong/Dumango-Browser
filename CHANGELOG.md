@@ -3,6 +3,21 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## 2026.48.181 – 2026-12-06
+
+### Cookie banners are rejected automatically
+- Settings → Content blocking → "Cookie-Banner automatisch ablehnen" (on by default) answers cookie banners with
+  "reject all", also where that choice is only in the banner's settings: purposes are switched off one by one and the
+  choice is saved. The banner is invisible while this happens.
+- It follows the rules of Consent-O-Matic (Aarhus University, MIT License) for more than 200 consent platforms and
+  sites, such as Cookiebot, OneTrust, Usercentrics, Didomi, Sourcepoint, Quantcast, TrustArc and consentmanager. Its
+  engine and rules are part of the browser; nothing is downloaded. `Meta/import-consent-o-matic.py` takes newer rules.
+  Dumango adds rules of its own in `Meta/cookie-banner-rules.json` for banners those rules miss: Usercentrics in its
+  shadow tree (dm, Rewe and many more) and Hetzner.
+- The engine only runs in a page or frame that holds what one of the rules looks for, which the browser checks a few
+  times in the first seconds of a page. Other pages neither load nor keep the rules.
+- Websites listed under "Ausgeschaltet auf" in the content blocking settings keep their banners.
+
 ## 2026.48.180 – 2026-12-06
 
 ### Printing with print preview

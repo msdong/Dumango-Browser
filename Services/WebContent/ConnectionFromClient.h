@@ -266,6 +266,7 @@ private:
     virtual void remove_dom_node(Web::PageId page_id, Web::UniqueNodeID node_id) override;
 
     virtual void set_content_blocking_policy(Web::PageId page_id, bool enabled, Vector<String> disabled_sites) override;
+    virtual void set_reject_cookie_banners(Web::PageId page_id, bool reject) override;
     virtual void set_https_only_policy(Web::PageId page_id, bool enabled, Vector<String> exempt_hosts) override;
     virtual void extract_reader_article(Web::PageId page_id) override;
     virtual void set_content_blockers(Core::AnonymousBuffer patterns) override;

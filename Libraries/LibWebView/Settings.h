@@ -340,6 +340,7 @@ struct WEBVIEW_API SettingsData {
     bool m_update_checks_enabled { true };
 #endif
     bool m_content_blocker_enabled { false };
+    bool m_reject_cookie_banners { true };
     HashTable<String> m_content_blocker_disabled_sites;
     Vector<ContentBlockerList> m_content_blocker_lists;
     String m_custom_content_blocker_filters;
@@ -582,6 +583,9 @@ public:
 
     bool content_blocker_enabled() const { return m_content_blocker_enabled; }
     void set_content_blocker_enabled(bool);
+    // Whether cookie banners are answered with "reject all", on every site whose protection is not turned off.
+    bool reject_cookie_banners() const { return m_reject_cookie_banners; }
+    void set_reject_cookie_banners(bool);
 
     HashTable<String> const& content_blocker_disabled_sites() const { return m_content_blocker_disabled_sites; }
     bool content_blocker_enabled_for_site(StringView) const;

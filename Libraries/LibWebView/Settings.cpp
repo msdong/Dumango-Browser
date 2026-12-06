@@ -127,6 +127,7 @@ static constexpr auto CONTENT_BLOCKER_IDENTIFIER_KEY = "identifier"sv;
 static constexpr auto CONTENT_BLOCKER_URL_KEY = "url"sv;
 static constexpr auto CONTENT_BLOCKER_NAME_KEY = "name"sv;
 static constexpr auto CONTENT_BLOCKER_ENABLED_KEY = "enabled"sv;
+static constexpr auto CONTENT_BLOCKER_REJECT_COOKIE_BANNERS_KEY = "rejectCookieBanners"sv;
 
 static constexpr auto DNS_SETTINGS_KEY = "dnsSettings"sv;
 
@@ -750,6 +751,7 @@ void Settings::load_from_json(JsonValue const& json_value)
     if (auto content_blockers = json.get_object(CONTENT_BLOCKERS_KEY); content_blockers.has_value()) {
         if (auto content_blocker_enabled = content_blockers->get_bool(CONTENT_BLOCKER_ENABLED_KEY); content_blocker_enabled.has_value())
             m_content_blocker_enabled = *content_blocker_enabled;
+        m_reject_cookie_banners = content_blockers->get_bool(CONTENT_BLOCKER_REJECT_COOKIE_BANNERS_KEY).value_or(true);
 
         if (auto sites = content_blockers->get_array(CONTENT_BLOCKER_DISABLED_SITES_KEY); sites.has_value()) {
             sites->for_each([&](JsonValue const& entry) {
@@ -1311,6 +1313,7 @@ JsonValue Settings::serialize_json() const
 
     JsonObject content_blockers;
     content_blockers.set(CONTENT_BLOCKER_ENABLED_KEY, m_content_blocker_enabled);
+    content_blockers.set(CONTENT_BLOCKER_REJECT_COOKIE_BANNERS_KEY, m_reject_cookie_banners);
     content_blockers.set(CONTENT_BLOCKER_DISABLED_SITES_KEY, move(disabled_sites));
     content_blockers.set(CONTENT_BLOCKER_BUILT_IN_LISTS_KEY, move(built_in_content_blocker_lists));
     content_blockers.set(CONTENT_BLOCKER_CUSTOM_SUBSCRIPTIONS_KEY, move(custom_content_blocker_subscriptions));
@@ -2622,6 +2625,16 @@ void Settings::set_content_blocker_enabled(bool enabled)
     if (m_content_blocker_enabled == enabled)
         return;
     m_content_blocker_enabled = enabled;
+    persist_settings();
+    for (auto& observer : m_observers)
+        observer.content_blocker_settings_changed();
+}
+
+void Settings::set_reject_cookie_banners(bool reject)
+{
+    if (m_reject_cookie_banners == reject)
+        return;
+    m_reject_cookie_banners = reject;
     persist_settings();
     for (auto& observer : m_observers)
         observer.content_blocker_settings_changed();

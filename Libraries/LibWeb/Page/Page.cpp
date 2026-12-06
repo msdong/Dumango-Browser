@@ -2705,6 +2705,15 @@ bool Page::content_blocking_enabled_for_url(Optional<URL::URL> const& url) const
     return !host.has_value() || !m_content_blocking_disabled_sites.contains(*host);
 }
 
+bool Page::reject_cookie_banners_for_url(Optional<URL::URL> const& url) const
+{
+    if (!m_reject_cookie_banners || !url.has_value())
+        return false;
+
+    auto host = content_blocking_site(*url);
+    return host.has_value() && !m_content_blocking_disabled_sites.contains(*host);
+}
+
 void Page::set_https_only_policy(bool enabled, ReadonlySpan<String> exempt_hosts)
 {
     HashTable<String> hosts;
