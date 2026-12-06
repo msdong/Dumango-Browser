@@ -698,6 +698,7 @@ set(SOURCES
     Painting/BoxModelMetrics.cpp
     Painting/BoxViews.cpp
     Painting/PaintFacts.cpp
+    Painting/PrintPagination.cpp
     Painting/ChromeWidget.cpp
     Painting/DocumentPaintState.cpp
     Painting/HitTestQuery.cpp

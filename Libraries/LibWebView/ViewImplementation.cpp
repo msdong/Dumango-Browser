@@ -5414,6 +5414,13 @@ void ViewImplementation::handle_web_content_process_crash(WebContentCrashReason 
     }
 
     reject_pending_selection_requests();
+    // The page that asked to print is gone, and so are the pages laid out for it.
+    if (m_print_pages_received.has_value()) {
+        m_print_pages_received.clear();
+        if (on_print_rendering_finished)
+            on_print_rendering_finished(false);
+    }
+    m_print_requested = false;
     // Nothing will finish the input events the crashed process still held, and the events another process holds
     // for this tab are stale once its tree is abandoned or restored.
     m_pending_input_events.clear();
@@ -6062,6 +6069,76 @@ NonnullRefPtr<Core::Promise<LexicalPath>> ViewImplementation::take_dom_node_scre
     page().async_take_dom_node_screenshot(node_id);
 
     return promise;
+}
+
+void ViewImplementation::print()
+{
+    m_print_asked_by_user = true;
+    page().async_print_document();
+}
+
+void ViewImplementation::render_for_print(Gfx::IntSize page_size, double scale)
+{
+    if (!m_print_requested || m_print_pages_received.has_value())
+        return;
+    m_print_pages_received = 0;
+    page().async_render_for_print(page_size, scale);
+}
+
+void ViewImplementation::print_dialog_closed()
+{
+    if (!m_print_requested)
+        return;
+    m_print_requested = false;
+    m_print_pages_received.clear();
+    m_last_print_dialog_closed = MonotonicTime::now();
+    page().async_print_dialog_closed();
+}
+
+void ViewImplementation::did_request_print(Badge<WebContentPage>)
+{
+    // A page asks once at a time: it is paused until the print preview is closed.
+    if (m_print_requested || !on_request_print) {
+        page().async_print_dialog_closed();
+        return;
+    }
+
+    // A page that asks again right after each preview was closed would keep the user from the tab, as browsers know it
+    // from print loops. After three such requests in a row, its further requests go unanswered until it has waited.
+    auto asked_by_user = exchange(m_print_asked_by_user, false);
+    auto now = MonotonicTime::now();
+    if (asked_by_user || !m_last_print_dialog_closed.has_value() || now - *m_last_print_dialog_closed > AK::Duration::from_seconds(10))
+        m_print_requests_in_a_row = 0;
+    if (!asked_by_user && ++m_print_requests_in_a_row > 3) {
+        m_last_print_dialog_closed = now;
+        page().async_print_dialog_closed();
+        return;
+    }
+    m_print_requested = true;
+    on_request_print();
+}
+
+void ViewImplementation::did_render_print_page(Badge<WebContentPage>, u32 page_index, u32 page_count, Gfx::ShareableBitmap const& page, i32 content_top, i32 content_height)
+{
+    if (!m_print_pages_received.has_value() || page_index != *m_print_pages_received || page_index >= page_count || !page.is_valid()) {
+        this->page().client().did_misbehave("did_render_print_page"sv, "no such page was asked for"sv);
+        return;
+    }
+    ++*m_print_pages_received;
+    auto height = page.bitmap()->height();
+    content_top = clamp(content_top, 0, height);
+    content_height = clamp(content_height, 0, height - content_top);
+    if (on_print_page_rendered)
+        on_print_page_rendered(page_index, page_count, page, content_top, content_height);
+}
+
+void ViewImplementation::did_finish_print_rendering(Badge<WebContentPage>, bool success)
+{
+    if (!m_print_pages_received.has_value())
+        return;
+    auto pages_received = m_print_pages_received.release_value();
+    if (on_print_rendering_finished)
+        on_print_rendering_finished(success && pages_received > 0);
 }
 
 void ViewImplementation::did_receive_screenshot(Badge<WebContentPage>, Gfx::ShareableBitmap const& screenshot)

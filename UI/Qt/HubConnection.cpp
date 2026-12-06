@@ -1372,6 +1372,26 @@ void HubConnection::view_request_screenshot(u64 view_id)
         view->on_request_screenshot();
 }
 
+void HubConnection::view_request_print(u64 view_id)
+{
+    if (auto* view = RemoteView::find(view_id); view && view->on_request_print)
+        view->on_request_print();
+    else
+        async_view_print_dialog_closed(view_id);
+}
+
+void HubConnection::view_print_page_rendered(u64 view_id, u32 page_index, u32 page_count, Gfx::ShareableBitmap page, i32 content_top, i32 content_height)
+{
+    if (auto* view = RemoteView::find(view_id); view && view->on_print_page_rendered)
+        view->on_print_page_rendered(page_index, page_count, page, content_top, content_height);
+}
+
+void HubConnection::view_print_rendering_finished(u64 view_id, bool success)
+{
+    if (auto* view = RemoteView::find(view_id); view && view->on_print_rendering_finished)
+        view->on_print_rendering_finished(success);
+}
+
 void HubConnection::view_accessibility_tree_received(u64 view_id, u64 sequence, Vector<WebView::AccessibilityNodeData> nodes)
 {
     if (auto* view = RemoteView::find(view_id); view && view->on_accessibility_tree_received)

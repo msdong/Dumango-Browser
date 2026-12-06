@@ -1424,6 +1424,27 @@ void WebContentPage::did_take_screenshot(Gfx::ShareableBitmap screenshot)
         view().did_receive_screenshot({}, screenshot);
 }
 
+// A page that does not display its tab has no one to offer printing to, so its printing steps go on at once.
+void WebContentPage::did_request_print()
+{
+    if (displays_tab())
+        view().did_request_print({});
+    else
+        async_print_dialog_closed();
+}
+
+void WebContentPage::did_render_print_page(u32 page_index, u32 page_count, Gfx::ShareableBitmap page, i32 content_top, i32 content_height)
+{
+    if (displays_tab())
+        view().did_render_print_page({}, page_index, page_count, page, content_top, content_height);
+}
+
+void WebContentPage::did_finish_print_rendering(bool success)
+{
+    if (displays_tab())
+        view().did_finish_print_rendering({}, success);
+}
+
 void WebContentPage::did_get_internal_page_info(WebView::PageInfoType type, Optional<Core::AnonymousBuffer> info)
 {
     if (displays_tab())

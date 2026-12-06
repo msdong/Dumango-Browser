@@ -761,6 +761,16 @@ public:
     NonnullRefPtr<Core::Promise<LexicalPath>> take_dom_node_screenshot(Web::UniqueNodeID);
     virtual void did_receive_screenshot(Badge<WebContentPage>, Gfx::ShareableBitmap const&);
 
+    // Printing. The page asks for it, as window.print() does, or the user does with the print command. The page is laid
+    // out for printing at the given page size in CSS pixels, drawn at the given scale, and stays paused until the print
+    // preview is closed.
+    void print();
+    void render_for_print(Gfx::IntSize page_size, double scale);
+    void print_dialog_closed();
+    void did_request_print(Badge<WebContentPage>);
+    void did_render_print_page(Badge<WebContentPage>, u32 page_index, u32 page_count, Gfx::ShareableBitmap const&, i32 content_top, i32 content_height);
+    void did_finish_print_rendering(Badge<WebContentPage>, bool success);
+
     NonnullRefPtr<Core::Promise<String>> request_internal_page_info(PageInfoType);
     void did_receive_internal_page_info(Badge<WebContentPage>, PageInfoType, Optional<Core::AnonymousBuffer> const&);
 
@@ -821,6 +831,10 @@ public:
     // The elements the user may hide with a cosmetic rule: the one a context menu was opened on and its ancestors.
     Function<void(String const&)> on_request_element_blocker;
     Function<void()> on_request_screenshot;
+    Function<void()> on_request_print;
+    // One page laid out for printing: the part of the bitmap from content_top that is content_height rows tall.
+    Function<void(u32 page_index, u32 page_count, Gfx::ShareableBitmap const&, i32 content_top, i32 content_height)> on_print_page_rendered;
+    Function<void(bool success)> on_print_rendering_finished;
     Function<void()> on_request_dismiss_dialog;
     Function<void(JsonObject)> on_received_dom_tree;
     Function<void(DOMNodeProperties)> on_received_dom_node_properties;
@@ -1308,6 +1322,12 @@ protected:
     RefPtr<Core::Timer> m_repeated_crash_timer;
 
     RefPtr<Core::Promise<LexicalPath>> m_pending_screenshot;
+    // The pages laid out for printing so far, while the page lays them out.
+    Optional<u32> m_print_pages_received;
+    bool m_print_requested { false };
+    bool m_print_asked_by_user { false };
+    Optional<MonotonicTime> m_last_print_dialog_closed;
+    u32 m_print_requests_in_a_row { 0 };
     RefPtr<Core::Promise<String>> m_pending_info_request;
 
     u64 m_next_webdriver_user_prompt_request_id { 0 };

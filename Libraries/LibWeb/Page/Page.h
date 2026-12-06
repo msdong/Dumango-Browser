@@ -610,6 +610,16 @@ public:
     void update_content_blocker_style_sheets();
     void invalidate_style_for_preference_change();
 
+    // While the page lays its documents out for printing, the media type "print" matches in place of "screen".
+    bool is_laid_out_for_printing() const { return m_laid_out_for_printing; }
+    void set_laid_out_for_printing(bool);
+
+    // Offers the user to print the page and pauses until the print preview is closed. Answers false where the user
+    // agent offers no printing, or the page is printing already.
+    bool did_request_print(HTML::EventLoop&);
+    void print_closed();
+    bool is_printing() const { return m_printing; }
+
     // Whether force-dark applies to the local roots of a page that embeds out-of-process iframes of a tab, which takes it
     // from the UI process rather than from a local traversable of its own.
     bool force_dark_for_local_roots() const { return m_force_dark_for_local_roots; }
@@ -881,6 +891,9 @@ private:
     bool m_listen_for_dom_mutations { false };
     bool m_accessibility_interested { false };
     Optional<CSS::PreferredColorScheme> m_preferred_color_scheme_override_for_testing;
+    bool m_laid_out_for_printing { false };
+    bool m_printing { false };
+    Optional<Empty> m_pending_print_response;
     bool m_force_dark_for_local_roots { false };
 
     // The chain of containers above a document leaves this process at a hosted root, and the process holding the
@@ -1012,6 +1025,9 @@ public:
     virtual void page_did_request_resize_window(Gfx::IntSize, u64) { }
     virtual void page_did_request_reposition_window(Gfx::IntPoint, u64) { }
     virtual void page_did_request_restore_window() { }
+    // Asks the user agent to offer printing the document, as window.print() does. Answers false where it cannot, and
+    // the document's printing steps then go on without it.
+    virtual bool page_did_request_print() { return false; }
     virtual void page_did_request_maximize_window(u64) { }
     virtual void page_did_request_minimize_window() { }
     virtual void page_did_request_fullscreen_window() { }

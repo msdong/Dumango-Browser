@@ -196,6 +196,8 @@ pub struct FfiMediaEnvironment<'a> {
     values: *const FfiMediaFeatureValue,
     value_count: usize,
     length_resolution_context: *const c_void,
+    /// Whether the document is laid out for printing, which makes the media type "print" match in place of "screen".
+    media_type_is_print: bool,
     lent: PhantomData<(&'a [FfiMediaFeatureValue], Option<&'a FfiLengthResolutionContext>)>,
 }
 
@@ -203,6 +205,7 @@ pub struct FfiMediaEnvironment<'a> {
 pub(crate) struct MediaEnvironment<'a> {
     values: Option<&'a [FfiMediaFeatureValue]>,
     length_context: Option<&'a FfiLengthResolutionContext>,
+    media_type_is_print: bool,
 }
 
 impl<'a> FfiMediaEnvironment<'a> {
@@ -211,6 +214,7 @@ impl<'a> FfiMediaEnvironment<'a> {
             values: values.as_ptr(),
             value_count: values.len(),
             length_resolution_context: length.map_or(std::ptr::null(), |length| std::ptr::from_ref(length).cast()),
+            media_type_is_print: false,
             lent: PhantomData,
         }
     }
@@ -220,6 +224,7 @@ impl<'a> FfiMediaEnvironment<'a> {
         MediaEnvironment {
             values: data.map(|(values, _)| values),
             length_context: data.and_then(|(_, context)| context),
+            media_type_is_print: self.media_type_is_print,
         }
     }
 
@@ -1640,7 +1645,10 @@ impl FfiQueryHandle {
         };
         environment
             .values
-            .is_some_and(|values| evaluate_media_query(query, values, environment.length_context) == MatchResult::True)
+            .is_some_and(|values| {
+                evaluate_media_query(query, values, environment.length_context, environment.media_type_is_print)
+                    == MatchResult::True
+            })
     }
 
     pub(crate) fn evaluate_supports(&self) -> Option<MatchResult> {
@@ -2926,12 +2934,14 @@ fn evaluate_media_query(
     query: &MediaQuery,
     environment: &[FfiMediaFeatureValue],
     length_context: Option<&FfiLengthResolutionContext>,
+    media_type_is_print: bool,
 ) -> MatchResult {
+    let as_match = |matches: bool| if matches { MatchResult::True } else { MatchResult::False };
     let mut result = match query.media_type.as_ref().map(CssString::units) {
         None => MatchResult::True,
         Some(media_type) if equals_ascii_case_insensitive(media_type, b"all") => MatchResult::True,
-        Some(media_type) if equals_ascii_case_insensitive(media_type, b"screen") => MatchResult::True,
-        Some(media_type) if equals_ascii_case_insensitive(media_type, b"print") => MatchResult::False,
+        Some(media_type) if equals_ascii_case_insensitive(media_type, b"screen") => as_match(!media_type_is_print),
+        Some(media_type) if equals_ascii_case_insensitive(media_type, b"print") => as_match(media_type_is_print),
         Some(_) => MatchResult::False,
     };
     if result != MatchResult::False
@@ -3326,6 +3336,25 @@ mod tests {
     }
 
     #[test]
+    fn the_print_media_type_matches_only_while_the_document_is_laid_out_for_printing() {
+        let matches = |source: &str, print: bool| {
+            let queries = parse_media_query_list(source.as_bytes(), &resolve_query_feature).unwrap();
+            evaluate_media_query(&queries[0], &[], None, print) == MatchResult::True
+        };
+        for (source, on_screen, in_print) in [
+            ("print", false, true),
+            ("screen", true, false),
+            ("all", true, true),
+            ("not print", true, false),
+            ("not screen", false, true),
+            ("only print", false, true),
+        ] {
+            assert_eq!(matches(source, false), on_screen, "{source} on screen");
+            assert_eq!(matches(source, true), in_print, "{source} in print");
+        }
+    }
+
+    #[test]
     fn a_screen_with_high_dynamic_range_also_matches_standard() {
         let absent = FfiMediaFeatureValue {
             kind: FfiMediaFeatureValueKind::Absent,
@@ -3347,7 +3376,7 @@ mod tests {
         };
         let matches = |environment: &[FfiMediaFeatureValue], source: &str| {
             let queries = parse_media_query_list(source.as_bytes(), &resolve_query_feature).unwrap();
-            evaluate_media_query(&queries[0], environment, None) == MatchResult::True
+            evaluate_media_query(&queries[0], environment, None, false) == MatchResult::True
         };
 
         let high = environment_with_dynamic_range(crate::css::css_enums::keyword::HIGH);

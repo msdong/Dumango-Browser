@@ -2974,6 +2974,33 @@ void ConnectionFromClient::take_document_screenshot(Web::PageId page_id)
     page->queue_screenshot_task({});
 }
 
+void ConnectionFromClient::print_document(Web::PageId page_id)
+{
+    auto page = this->page(page_id);
+    if (!page.has_value())
+        return;
+
+    page->print_document();
+}
+
+void ConnectionFromClient::render_for_print(Web::PageId page_id, Gfx::IntSize page_size, double scale)
+{
+    auto page = this->page(page_id);
+    if (!page.has_value())
+        return;
+
+    page->render_for_print(page_size, scale);
+}
+
+void ConnectionFromClient::print_dialog_closed(Web::PageId page_id)
+{
+    auto page = this->page(page_id);
+    if (!page.has_value())
+        return;
+
+    page->print_dialog_closed();
+}
+
 void ConnectionFromClient::take_dom_node_screenshot(Web::PageId page_id, Web::UniqueNodeID node_id)
 {
     auto page = this->page(page_id);

@@ -61,6 +61,7 @@ add_library(ladybird_impl STATIC
     PictureInPictureWindow.cpp
     PlainText.cpp
     Popover.cpp
+    PrintPreviewDialog.cpp
     QRCodePopover.cpp
     ProcessManagerWindow.cpp
     RemoteDownloads.cpp
@@ -102,7 +103,7 @@ if (NOT APPLE AND NOT WIN32 AND NOT ANDROID)
     )
 endif()
 
-target_link_libraries(ladybird_impl PUBLIC Qt::Core Qt::Gui Qt::Widgets)
+target_link_libraries(ladybird_impl PUBLIC Qt::Core Qt::Gui Qt::Widgets Qt::PrintSupport)
 target_link_libraries(ladybird_impl PRIVATE LibDatabase LibFileSystem LibUnicode)
 
 # Cameras and screen sharing come from Qt Multimedia, which picks the platform's backend (V4L2 cameras and PipeWire screens on Linux,

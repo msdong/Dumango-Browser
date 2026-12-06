@@ -536,6 +536,7 @@ static GC::Ref<DOM::Document> load_pdf_document(HTML::NavigationParams const& na
     document->set_active_sandboxing_flag_set(navigation_params.final_sandboxing_flag_set & HTML::determine_the_creation_sandboxing_flags(*document->browsing_context(), *navigation_params.navigable));
 
     add_pdf_viewer_ready_listener(document, GC::Ref(*navigation_params.response));
+    document->set_is_pdf_viewer();
 
     Platform::EventLoopPlugin::the().deferred_invoke(GC::create_function(GC::Heap::the(), GC::captures(document, pdf_url), [](auto& document, auto& pdf_url) {
         auto parser = HTML::HTMLParser::create_with_uncertain_encoding(document, *viewer_bytes);

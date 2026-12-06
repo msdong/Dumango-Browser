@@ -45,6 +45,7 @@
 #include <LibWeb/Fetch/Infrastructure/HTTP/Bodies.h>
 #include <LibWeb/Geolocation/GeolocationCoordinates.h>
 #include <LibWeb/HTML/BrowsingContext.h>
+#include <LibWeb/DOM/Event.h>
 #include <LibWeb/HTML/EventLoop/EventLoop.h>
 #include <LibWeb/HTML/LocalNavigable.h>
 #include <LibWeb/HTML/LocalTraversableNavigable.h>
@@ -63,6 +64,7 @@
 #include <LibWeb/InvalidateDisplayList.h>
 #include <LibWeb/Layout/Viewport.h>
 #include <LibWeb/Painting/BoxViews.h>
+#include <LibWeb/Painting/PrintPagination.h>
 #include <LibWeb/Platform/EventLoopPlugin.h>
 #include <LibWeb/Streams/ReadableStreamDefaultReader.h>
 #include <LibWeb/WebDriver/BiDi/BiDi.h>
@@ -631,6 +633,13 @@ Web::CompositorContextId PageClient::allocate_compositor_context_id(Web::PagePre
 
 void PageClient::set_viewport(Web::DevicePixelSize const& size, double device_pixel_ratio)
 {
+    // The page is laid out for printing; it takes the new viewport once it is done.
+    if (m_print_rendering.has_value()) {
+        m_print_rendering->saved_viewport_size = size;
+        m_print_rendering->saved_device_pixel_ratio = device_pixel_ratio;
+        return;
+    }
+
     auto invalidate = m_device_pixel_ratio != device_pixel_ratio
         ? Web::InvalidateDisplayList::PaintCommandsAndHitTestList
         : Web::InvalidateDisplayList::No;
@@ -718,6 +727,12 @@ bool PageClient::hosted_documents_are_hidden() const
 
 void PageClient::set_zoom_level(double zoom_level)
 {
+    if (m_print_rendering.has_value()) {
+        m_print_rendering->saved_zoom_level = zoom_level;
+        if (m_pending_browser_zoom == zoom_level)
+            m_pending_browser_zoom.clear();
+        return;
+    }
     auto zoom_level_changed = m_zoom_level != zoom_level;
     m_zoom_level = zoom_level;
     if (m_pending_browser_zoom == zoom_level)
@@ -1013,6 +1028,12 @@ void PageClient::page_did_request_reposition_window(Gfx::IntPoint position, u64 
 void PageClient::page_did_request_restore_window()
 {
     client().async_did_request_restore_window(m_id);
+}
+
+bool PageClient::page_did_request_print()
+{
+    client().async_did_request_print(m_id);
+    return true;
 }
 
 void PageClient::page_did_request_maximize_window(u64 completion_id)
@@ -3063,6 +3084,155 @@ Web::Compositor::CompositorHost const* PageClient::compositor_host() const
 void PageClient::queue_screenshot_task(Optional<Web::UniqueNodeID> node_id)
 {
     page().queue_screenshot_task(node_id);
+}
+
+// The print command runs the printing steps of the document, as window.print() does, in a task of its own. The PDF
+// viewer prints the PDF's pages, which its script draws for printing first.
+void PageClient::print_document()
+{
+    // NB: While the page prints, this message can come in its paused printing steps. The task runs once they are over.
+    if (!page().has_local_traversable())
+        return;
+    auto document = page().local_traversable()->active_document();
+    if (!document || !document->window())
+        return;
+    Web::HTML::queue_global_task(Web::HTML::Task::Source::UserInteraction, Web::HTML::relevant_global_object(*document), GC::create_function(GC::Heap::the(), GC::captures(*document), [](Web::DOM::Document& document) {
+        if (!document.is_fully_active())
+            return;
+        // The printing steps pause the event loop, which takes the realm of the document as the current one.
+        Web::HTML::TemporaryExecutionContext execution_context { Web::HTML::relevant_realm(document), Web::HTML::TemporaryExecutionContext::CallbacksEnabled::Yes };
+        if (document.is_pdf_viewer()) {
+            document.dispatch_event(Web::DOM::Event::create(Web::HTML::relevant_global_object(document), "ladybirdprint"_utf16_fly_string));
+            return;
+        }
+        document.run_the_printing_steps();
+    }));
+}
+
+// No document has more pages than this to print.
+static constexpr size_t maximum_print_page_count = 500;
+
+// Lays the document out for printing, with pages of the given size in CSS pixels, and sends the pages one by one, drawn
+// at the given scale. The page is paused in its printing steps meanwhile, and its viewport goes back afterwards.
+void PageClient::render_for_print(Gfx::IntSize page_size, double scale)
+{
+    auto fail = [&] { client().async_did_finish_print_rendering(m_id, false); };
+    if (m_print_rendering.has_value() || !page().is_printing() || !page().has_local_traversable())
+        return fail();
+    if (page_size.width() < 100 || page_size.height() < 100 || page_size.width() > 4000 || page_size.height() > 6000 || !(scale >= 1.0 && scale <= 4.0))
+        return fail();
+    // A page is drawn into one bitmap, which stays below 64 million pixels (256 MiB).
+    if (static_cast<double>(page_size.width()) * page_size.height() * scale * scale > 64.0 * 1024 * 1024)
+        return fail();
+    auto navigable = page().local_traversable();
+    auto document = navigable->active_document();
+    if (!document)
+        return fail();
+
+    m_print_rendering = PrintRendering {
+        .saved_viewport_size = m_viewport_size,
+        .saved_device_pixel_ratio = m_device_pixel_ratio,
+        .saved_zoom_level = m_zoom_level,
+        .saved_scroll_offset = navigable->viewport_scroll_offset(),
+        .page_starts = {},
+        .document_height = 0,
+        .next_page = 0,
+    };
+    m_zoom_level = 1.0;
+    m_device_pixel_ratio = scale;
+    page().set_laid_out_for_printing(true);
+    navigable->set_viewport_size(Web::CSSPixelSize { page_size.width(), page_size.height() }, Web::InvalidateDisplayList::PaintCommandsAndHitTestList);
+    device_pixels_per_css_pixel_did_change();
+    navigable->perform_scroll_of_viewport_scrolling_box({});
+    document->evaluate_media_queries_and_report_changes();
+
+    auto pagination = Web::Painting::paginate_for_printing(*document, page_size.height(), maximum_print_page_count);
+    m_print_rendering->page_starts = move(pagination.page_starts);
+    m_print_rendering->document_height = pagination.document_height;
+    render_next_print_page();
+}
+
+void PageClient::render_next_print_page()
+{
+    if (!m_print_rendering.has_value())
+        return;
+    if (!page().has_local_traversable() || !page().local_traversable()->active_document())
+        return finish_print_rendering(false);
+
+    auto& rendering = *m_print_rendering;
+    auto page_count = rendering.page_starts.size();
+    if (rendering.next_page >= page_count)
+        return finish_print_rendering(true);
+
+    auto navigable = page().local_traversable();
+    auto document = navigable->active_document();
+    auto index = rendering.next_page;
+    auto start = rendering.page_starts[index];
+    auto end = index + 1 < page_count ? rendering.page_starts[index + 1] : rendering.document_height;
+    auto viewport_size = navigable->viewport_rect().size();
+    end = min(end, start + viewport_size.height());
+
+    // The page is the viewport scrolled to where it begins; near the end of the document, the viewport scrolls less
+    // far, and the page begins further down in it.
+    navigable->perform_scroll_of_viewport_scrolling_box({ 0, start });
+    document->update_layout(Web::DOM::UpdateLayoutReason::ProcessScreenshot);
+    navigable->clamp_viewport_scroll_offset();
+    auto viewport_rect = navigable->viewport_rect();
+    auto scale = device_pixels_per_css_pixel();
+    auto content_top = static_cast<i32>(round((start - viewport_rect.top()).to_double() * scale));
+    auto content_height = static_cast<i32>(round((end - start).to_double() * scale));
+
+    auto device_rect = page().enclosing_device_rect(viewport_rect).to_type<int>();
+    auto bitmap_or_error = Gfx::Bitmap::create_shareable(Gfx::BitmapFormat::BGRA8888, Gfx::AlphaType::Premultiplied, device_rect.size());
+    if (bitmap_or_error.is_error())
+        return finish_print_rendering(false);
+    auto bitmap = bitmap_or_error.release_value();
+
+    Web::HTML::PaintConfig paint_config { .canvas_fill_rect = device_rect };
+    navigable->render_screenshot(bitmap, paint_config, [page_client = GC::Root { *this }, bitmap, index, page_count, content_top, content_height](auto result) {
+        if (!page_client->m_print_rendering.has_value())
+            return;
+        if (result == Web::Compositor::ScreenshotResult::Failed)
+            return page_client->finish_print_rendering(false);
+        page_client->client().async_did_render_print_page(page_client->m_id, index, page_count, bitmap->to_shareable_bitmap(), content_top, content_height);
+        ++page_client->m_print_rendering->next_page;
+        Web::Platform::EventLoopPlugin::the().deferred_invoke(GC::create_function(GC::Heap::the(), GC::captures(GC::Ref { *page_client }), [](auto& page_client) {
+            page_client->render_next_print_page();
+        }));
+    });
+}
+
+void PageClient::finish_print_rendering(bool success)
+{
+    if (!m_print_rendering.has_value())
+        return;
+    auto rendering = m_print_rendering.release_value();
+    m_viewport_size = rendering.saved_viewport_size;
+    m_device_pixel_ratio = rendering.saved_device_pixel_ratio;
+    m_zoom_level = rendering.saved_zoom_level;
+    page().set_laid_out_for_printing(false);
+
+    if (page().has_local_traversable()) {
+        auto navigable = page().local_traversable();
+        navigable->set_viewport_size(page().device_to_css_size(m_viewport_size), Web::InvalidateDisplayList::PaintCommandsAndHitTestList);
+        device_pixels_per_css_pixel_did_change();
+        if (auto document = navigable->active_document()) {
+            document->evaluate_media_queries_and_report_changes();
+            document->update_layout(Web::DOM::UpdateLayoutReason::ProcessScreenshot);
+        }
+        navigable->perform_scroll_of_viewport_scrolling_box(rendering.saved_scroll_offset);
+        navigable->clamp_viewport_scroll_offset();
+        // The page is paused while the preview is open, so the tab would show the last printed page until it goes on.
+        for (auto& hosted : navigable->hosted_inclusive_descendant_navigables().in_reverse())
+            hosted->paint_next_frame_if_needed(Web::DOM::UpdateLayoutReason::ProcessScreenshot);
+    }
+    client().async_did_finish_print_rendering(m_id, success);
+}
+
+void PageClient::print_dialog_closed()
+{
+    finish_print_rendering(false);
+    page().print_closed();
 }
 
 }

@@ -355,6 +355,9 @@ private:
     virtual void toggle_media_controls_state(Web::PageId page_id) override;
 
     virtual void take_document_screenshot(Web::PageId page_id) override;
+    virtual void print_document(Web::PageId page_id) override;
+    virtual void render_for_print(Web::PageId page_id, Gfx::IntSize page_size, double scale) override;
+    virtual void print_dialog_closed(Web::PageId page_id) override;
     virtual void take_dom_node_screenshot(Web::PageId page_id, Web::UniqueNodeID node_id) override;
 
     virtual void request_internal_page_info(Web::PageId page_id, WebView::PageInfoType) override;

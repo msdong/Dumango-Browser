@@ -40,4 +40,6 @@ async function openPdf(response) {
     }
 }
 document.addEventListener("ladybirdpdf", ({ detail: response }) => openPdf(response), { once: true });
+// The browser's print command prints the PDF's pages, which the viewer draws for printing first.
+document.addEventListener("ladybirdprint", () => window.print());
 document.dispatchEvent(new CustomEvent("ladybirdviewerready"));

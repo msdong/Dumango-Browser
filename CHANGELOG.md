@@ -3,6 +3,20 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## 2026.48.180 – 2026-12-06
+
+### Printing with print preview
+- Ctrl+P, Edit → "Drucken…" and `window.print()` open a German print preview. The page is laid out for print media:
+  `@media print` rules and `matchMedia("print")` apply while it is laid out, `beforeprint` and `afterprint` are fired
+  as the HTML standard's printing steps say, and the page's scripts are paused until the preview is closed.
+- Pages are A4 or the default printer's paper, with margins; page breaks never cut a line of text or an image shorter
+  than a page, and `break-before`/`break-after: page` start a new page.
+- "Drucken …" opens the system's print dialog (CUPS on Linux, the Windows print dialog on Windows); "Als PDF speichern
+  …" writes a PDF file. Headers and footers with title, date, address and page number can be turned off.
+- In the PDF viewer, Ctrl+P and its own print button print the PDF's pages.
+- A page that calls `print()` again right after each preview was closed is ignored after three times in a row until
+  it waits ten seconds, so a print loop cannot lock the user out of the tab. Pages in background tabs cannot print.
+
 ## 2026.48.179 – 2026-12-06
 
 ### Clear data on exit

@@ -10,6 +10,7 @@
 #include <LibWeb/CSS/CSSRule.h>
 #include <LibWeb/CSS/CSSStyleSheet.h>
 #include <LibWeb/CSS/MediaList.h>
+#include <LibWeb/Page/Page.h>
 #include <LibWeb/CSS/StyleComputeFFI.h>
 #include <LibWeb/CSS/StyleEngineInput.h>
 #include <LibWeb/CSS/StyleSheetInvalidation.h>
@@ -89,6 +90,7 @@ MediaEnvironmentSnapshot::MediaEnvironmentSnapshot(DOM::Document const& document
     if (!document.window())
         return;
 
+    m_media_type_is_print = document.page().is_laid_out_for_printing();
     m_length_resolution_context = to_ffi_length_resolution_context_with_container_bases(
         Length::ResolutionContext::for_document(document), all_container_relative_length_units_mask);
 

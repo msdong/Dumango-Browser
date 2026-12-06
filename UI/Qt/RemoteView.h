@@ -230,6 +230,9 @@ public:
     Gfx::Color page_background_color() const { return m_state.page_background_color; }
     WebView::PageBackingStores const& backing_stores() const { return m_backing_stores; }
     void take_and_save_screenshot(ScreenshotType screenshot_type) { HubConnection::the().async_view_take_and_save_screenshot(view_id(), move(screenshot_type)); }
+    void print() { HubConnection::the().async_view_print(view_id()); }
+    void render_for_print(Gfx::IntSize page_size, double scale) { HubConnection::the().async_view_render_for_print(view_id(), page_size, scale); }
+    void print_dialog_closed() { HubConnection::the().async_view_print_dialog_closed(view_id()); }
     void save_screenshot(Gfx::Bitmap const& bitmap) { HubConnection::the().async_view_save_screenshot(view_id(), bitmap.to_shareable_bitmap()); }
     void request_close() { HubConnection::the().async_view_request_close(view_id()); }
     void request_close_preflight(Function<void(bool)> on_complete);
@@ -432,6 +435,9 @@ public:
     // Rules of "Element blockieren" that the user just added (hidden is true) or took out again for the page's site.
     Function<void(Vector<String> const& rules, bool hidden)> on_element_hiding_rules_changed;
     decltype(Hub::View::on_request_screenshot) on_request_screenshot;
+    decltype(Hub::View::on_request_print) on_request_print;
+    decltype(Hub::View::on_print_page_rendered) on_print_page_rendered;
+    decltype(Hub::View::on_print_rendering_finished) on_print_rendering_finished;
     // The user asked for a QR code of the page's address.
     Function<void()> on_request_qr_code;
     decltype(Hub::View::on_request_dismiss_dialog) on_request_dismiss_dialog;

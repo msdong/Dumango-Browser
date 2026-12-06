@@ -37,6 +37,7 @@
 #include <UI/Qt/ModernDialog.h>
 #include <UI/Qt/Motion.h>
 #include <UI/Qt/PermissionPromptPopover.h>
+#include <UI/Qt/PrintPreviewDialog.h>
 #include <UI/Qt/QRCodePopover.h>
 #include <UI/Qt/Popover.h>
 #include <UI/Qt/SiteSettingsPopover.h>
@@ -517,6 +518,21 @@ void Tab::initialize(Optional<u64> hub_view_id)
     };
     view().on_request_qr_code = [this] {
         show_qr_code_popover();
+    };
+
+    view().on_request_print = [this] {
+        show_print_preview();
+    };
+    view().on_print_page_rendered = [this](u32 page_index, u32 page_count, Gfx::ShareableBitmap const& page, i32 content_top, i32 content_height) {
+        auto const* bitmap = page.bitmap();
+        if (!m_print_preview || !bitmap)
+            return;
+        auto image = QImage(bitmap->scanline_u8(0), bitmap->width(), bitmap->height(), bitmap->pitch(), QImage::Format_ARGB32_Premultiplied);
+        m_print_preview->add_page(image, content_top, content_height, static_cast<int>(page_index), static_cast<int>(page_count));
+    };
+    view().on_print_rendering_finished = [this](bool success) {
+        if (m_print_preview)
+            m_print_preview->finish(success);
     };
 
     QObject::connect(m_view, &WebContentView::crash_overlay_changed, this, [this] {
@@ -3079,6 +3095,30 @@ FindInPageWidget& Tab::ensure_find_in_page()
         m_find_in_page->setVisible(false);
     }
     return *m_find_in_page;
+}
+
+void Tab::print()
+{
+    if (m_print_preview)
+        return;
+    view().print();
+}
+
+// The page is paused in its printing steps until the preview is closed, which lets it go on.
+void Tab::show_print_preview()
+{
+    if (m_print_preview) {
+        view().print_dialog_closed();
+        return;
+    }
+    auto* dialog = new PrintPreviewDialog(this->window(), title(), qstring_from_ak_string(view().url().serialize()));
+    m_print_preview = dialog;
+    QObject::connect(dialog, &QDialog::finished, this, [this] {
+        view().print_dialog_closed();
+    });
+    dialog->open();
+    auto page_size = PrintPreviewDialog::page_content_size_in_css_pixels();
+    view().render_for_print({ page_size.width(), page_size.height() }, PrintPreviewDialog::render_scale);
 }
 
 void Tab::show_find_in_page()

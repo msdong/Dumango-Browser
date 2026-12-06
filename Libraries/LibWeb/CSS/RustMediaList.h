@@ -27,6 +27,7 @@ public:
             .values = m_values.data(),
             .value_count = m_values.size(),
             .length_resolution_context = m_length_resolution_context.has_value() ? &*m_length_resolution_context : nullptr,
+            .media_type_is_print = m_media_type_is_print,
         };
     }
 
@@ -34,6 +35,7 @@ private:
     static_assert(media_feature_count == to_underlying(MediaFeatureID::Width) + 1);
     Array<Parser::ValueParserFFI::FfiMediaFeatureValue, media_feature_count> m_values {};
     Optional<ComputedValuesFFI::FfiLengthResolutionContext> m_length_resolution_context;
+    bool m_media_type_is_print { false };
 };
 
 class RustMediaList {

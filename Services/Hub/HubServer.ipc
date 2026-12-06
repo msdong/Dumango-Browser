@@ -350,6 +350,9 @@ endpoint HubServer
     view_delete_site_data(u64 view_id) => (Optional<String> site, u32 deleted_cookies, u32 cleared_storage_areas)
     view_report_phishing(u64 view_id) => (Optional<String> host)
     view_take_and_save_screenshot(u64 view_id, WebView::ViewImplementation::ScreenshotType screenshot_type) =|
+    view_print(u64 view_id) =|
+    view_render_for_print(u64 view_id, Gfx::IntSize page_size, double scale) =|
+    view_print_dialog_closed(u64 view_id) =|
     view_request_close(u64 view_id) =|
     view_exit_fullscreen(u64 view_id) =|
     view_deny_fullscreen_window(u64 view_id) =|

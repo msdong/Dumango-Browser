@@ -79,6 +79,7 @@ struct DeferredTab {
 class NotificationBar;
 class Popover;
 class QRCodePopover;
+class PrintPreviewDialog;
 class SiteSettingsPopover;
 class Tab final
     : public QWidget
@@ -127,6 +128,7 @@ public:
     void open_file();
 
     void show_find_in_page();
+    void print();
     void find_previous();
     void find_next();
 
@@ -276,6 +278,8 @@ private:
 
     QPointer<MessagePopover> m_private_session_popover;
     QPointer<SiteSettingsPopover> m_site_settings_popover;
+    QPointer<PrintPreviewDialog> m_print_preview;
+    void show_print_preview();
     // The site the open popover shows, which its changes apply to whatever the tab shows by then.
     Optional<URL::Origin> m_site_settings_popover_origin;
     QTimer* m_content_blocking_update_timer { nullptr };

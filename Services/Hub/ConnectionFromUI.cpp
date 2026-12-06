@@ -1796,6 +1796,24 @@ void ConnectionFromUI::view_take_and_save_screenshot(u64 view_id, WebView::ViewI
     }
 }
 
+void ConnectionFromUI::view_print(u64 view_id)
+{
+    if (auto* view = find_view(view_id))
+        view->print();
+}
+
+void ConnectionFromUI::view_render_for_print(u64 view_id, Gfx::IntSize page_size, double scale)
+{
+    if (auto* view = find_view(view_id))
+        view->render_for_print(page_size, scale);
+}
+
+void ConnectionFromUI::view_print_dialog_closed(u64 view_id)
+{
+    if (auto* view = find_view(view_id))
+        view->print_dialog_closed();
+}
+
 void ConnectionFromUI::view_request_close(u64 view_id)
 {
     if (auto* view = find_view(view_id)) {

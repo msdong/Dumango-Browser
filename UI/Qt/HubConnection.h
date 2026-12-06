@@ -238,6 +238,9 @@ private:
     virtual void view_request_website_issue_report(u64 view_id) override;
     virtual void view_request_element_blocker(u64 view_id, String candidates_json) override;
     virtual void view_request_screenshot(u64 view_id) override;
+    virtual void view_request_print(u64 view_id) override;
+    virtual void view_print_page_rendered(u64 view_id, u32 page_index, u32 page_count, Gfx::ShareableBitmap page, i32 content_top, i32 content_height) override;
+    virtual void view_print_rendering_finished(u64 view_id, bool success) override;
     virtual void view_accessibility_tree_received(u64 view_id, u64 sequence, Vector<WebView::AccessibilityNodeData> nodes) override;
     virtual void view_accessibility_tree_changed(u64 view_id, u64 base_sequence, u64 sequence, WebView::AccessibilityTreeDelta delta) override;
     virtual void view_accessibility_focus_changed(u64 view_id, i64 node_id) override;

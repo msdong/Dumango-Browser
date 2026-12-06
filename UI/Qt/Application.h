@@ -232,6 +232,7 @@ public:
     QAction* find_next_action();
     QAction* find_previous_action();
     QAction* find_in_page_action();
+    QAction* print_action();
     QAction* zoom_in_action();
     QAction* zoom_out_action();
     QAction* reset_zoom_action();

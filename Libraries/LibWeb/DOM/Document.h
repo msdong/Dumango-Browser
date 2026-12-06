@@ -946,6 +946,12 @@ public:
     void set_print_when_loaded() { m_print_when_loaded = true; }
 
     void run_the_printing_steps();
+    // Whether the document is the user agent's PDF viewer, which prints the PDF's pages through its own script.
+    bool is_pdf_viewer() const { return m_is_pdf_viewer; }
+    void set_is_pdf_viewer() { m_is_pdf_viewer = true; }
+    // Fires beforeprint or afterprint at the relevant global object of the document and the windows of its child
+    // navigables, as the printing steps do.
+    void fire_print_event(Utf16FlyString const& event_name);
 
     void completely_finish_loading();
     bool completely_loaded_deferred() const { return m_completely_loaded_deferred; }
@@ -2193,6 +2199,7 @@ private:
 
     bool m_ready_for_post_load_tasks { false };
     bool m_opened_contents_still_loading { false };
+    bool m_is_pdf_viewer { false };
     bool m_print_when_loaded { false };
 
     GC::Ptr<DOMImplementation> m_implementation;

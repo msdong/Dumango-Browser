@@ -539,6 +539,25 @@ void View::forward_callbacks_to_ui(bool is_tab)
         }
     };
 
+    on_request_print = [this] {
+        if (auto* ui = ConnectionFromUI::the()) {
+            push_state_to_ui();
+            ui->async_view_request_print(view_id());
+        } else {
+            print_dialog_closed();
+        }
+    };
+
+    on_print_page_rendered = [this](auto const&... arguments) {
+        if (auto* ui = ConnectionFromUI::the())
+            ui->async_view_print_page_rendered(view_id(), arguments...);
+    };
+
+    on_print_rendering_finished = [this](auto const&... arguments) {
+        if (auto* ui = ConnectionFromUI::the())
+            ui->async_view_print_rendering_finished(view_id(), arguments...);
+    };
+
     on_accessibility_tree_received = [this](auto const&... arguments) {
         if (auto* ui = ConnectionFromUI::the()) {
             push_state_to_ui();

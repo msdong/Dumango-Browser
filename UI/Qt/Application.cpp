@@ -561,6 +561,13 @@ public:
                 window->show_find_in_page();
         });
 
+        m_print_action = make_action("&Drucken…");
+        m_print_action->setShortcuts(QKeySequence::keyBindings(QKeySequence::StandardKey::Print));
+        QObject::connect(m_print_action, &QAction::triggered, this, []() {
+            if (auto* tab = Application::the().active_tab())
+                tab->print();
+        });
+
         m_find_next_action = make_action("&Weitersuchen");
         m_find_next_action->setShortcuts(QKeySequence::keyBindings(QKeySequence::StandardKey::FindNext));
         QObject::connect(m_find_next_action, &QAction::triggered, this, []() {
@@ -716,6 +723,7 @@ private:
     QAction* m_find_next_action { nullptr };
     QAction* m_find_previous_action { nullptr };
     QAction* m_find_in_page_action { nullptr };
+    QAction* m_print_action { nullptr };
     QAction* m_zoom_in_action { nullptr };
     QAction* m_zoom_out_action { nullptr };
     QAction* m_reset_zoom_action { nullptr };
@@ -4017,6 +4025,7 @@ QMenuBar* Application::create_application_menu_bar(ForBrowserWindow for_browser_
     edit_menu->addSeparator();
     if (for_browser_window == ForBrowserWindow::Yes) {
         edit_menu->addAction(find_in_page_action());
+        edit_menu->addAction(print_action());
         edit_menu->addAction(find_next_action());
         edit_menu->addAction(find_previous_action());
         edit_menu->addSeparator();
@@ -4158,6 +4167,7 @@ DEFINE_APP_MENU_GETTER(QAction, stop_action);
 DEFINE_APP_MENU_GETTER(QAction, find_next_action);
 DEFINE_APP_MENU_GETTER(QAction, find_previous_action);
 DEFINE_APP_MENU_GETTER(QAction, find_in_page_action);
+DEFINE_APP_MENU_GETTER(QAction, print_action);
 DEFINE_APP_MENU_GETTER(QAction, zoom_in_action);
 DEFINE_APP_MENU_GETTER(QAction, zoom_out_action);
 DEFINE_APP_MENU_GETTER(QAction, reset_zoom_action);

@@ -272,6 +272,9 @@ private:
     virtual Messages::HubServer::ViewDeleteSiteDataResponse view_delete_site_data(u64 view_id) override;
     virtual Messages::HubServer::ViewReportPhishingResponse view_report_phishing(u64 view_id) override;
     virtual void view_take_and_save_screenshot(u64 view_id, WebView::ViewImplementation::ScreenshotType screenshot_type) override;
+    virtual void view_print(u64 view_id) override;
+    virtual void view_render_for_print(u64 view_id, Gfx::IntSize page_size, double scale) override;
+    virtual void view_print_dialog_closed(u64 view_id) override;
     virtual void view_request_close(u64 view_id) override;
     virtual void view_exit_fullscreen(u64 view_id) override;
     virtual void view_deny_fullscreen_window(u64 view_id) override;

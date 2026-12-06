@@ -160,6 +160,12 @@ public:
     virtual Web::Compositor::CompositorHost const* compositor_host() const override;
 
     void queue_screenshot_task(Optional<Web::UniqueNodeID> node_id);
+
+    // Printing: the browser's print command, the pages of the document laid out for printing, and the end of the
+    // print preview, which lets the paused document go on.
+    void print_document();
+    void render_for_print(Gfx::IntSize page_size, double scale);
+    void print_dialog_closed();
     void send_current_needs_beforeunload_check();
     void set_ongoing_navigation(Web::HTML::CrossProcessId navigable_id, Utf16String navigation_id);
     void navigate_to_a_fragment(Web::HTML::CrossProcessId navigable_id, URL::URL const&, Web::HTML::HistoryHandlingBehavior, Web::HTML::UserNavigationInvolvement, Utf16String navigation_id);
@@ -271,6 +277,7 @@ private:
     virtual void page_did_request_resize_window(Gfx::IntSize, u64 completion_id) override;
     virtual void page_did_request_reposition_window(Gfx::IntPoint, u64 completion_id) override;
     virtual void page_did_request_restore_window() override;
+    virtual bool page_did_request_print() override;
     virtual void page_did_request_maximize_window(u64 completion_id) override;
     virtual void page_did_request_minimize_window() override;
     virtual void page_did_request_fullscreen_window() override;
@@ -487,6 +494,20 @@ private:
     size_t m_main_screen_index { 0 };
     Web::DevicePixelSize m_viewport_size;
     double m_device_pixel_ratio { 1.0 };
+
+    // The document laid out for printing, one page after the other, and what the page goes back to afterwards.
+    struct PrintRendering {
+        Web::DevicePixelSize saved_viewport_size;
+        double saved_device_pixel_ratio { 1.0 };
+        double saved_zoom_level { 1.0 };
+        Web::CSSPixelPoint saved_scroll_offset;
+        Vector<Web::CSSPixels> page_starts;
+        Web::CSSPixels document_height;
+        size_t next_page { 0 };
+    };
+    Optional<PrintRendering> m_print_rendering;
+    void render_next_print_page();
+    void finish_print_rendering(bool success);
     Optional<double> m_pending_device_pixel_ratio_for_testing;
     Optional<double> m_pending_browser_zoom;
     double m_zoom_level { 1.0 };

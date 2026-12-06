@@ -1386,6 +1386,25 @@ void Page::alert_closed()
     }
 }
 
+bool Page::did_request_print(HTML::EventLoop& event_loop)
+{
+    if (m_printing)
+        return false;
+    m_pending_print_response.clear();
+    if (!m_client->page_did_request_print())
+        return false;
+    m_printing = true;
+    spin_event_loop_until_dialog_closed<&Page::m_pending_print_response>(*this, &event_loop);
+    m_printing = false;
+    return true;
+}
+
+void Page::print_closed()
+{
+    if (m_printing)
+        m_pending_print_response = Empty {};
+}
+
 bool Page::did_request_before_unload(String const& source, HTML::EventLoop& event_loop)
 {
     m_pending_dialog = PendingDialog::BeforeUnload;
@@ -2665,6 +2684,14 @@ void Page::invalidate_style_for_preference_change()
             invalidate_document(*document);
     }
     m_client->request_frame();
+}
+
+void Page::set_laid_out_for_printing(bool laid_out_for_printing)
+{
+    if (m_laid_out_for_printing == laid_out_for_printing)
+        return;
+    m_laid_out_for_printing = laid_out_for_printing;
+    invalidate_style_for_preference_change();
 }
 
 bool Page::content_blocking_enabled_for_url(Optional<URL::URL> const& url) const

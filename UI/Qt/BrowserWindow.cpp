@@ -522,6 +522,7 @@ void BrowserWindow::initialize_application_actions()
     addAction(application.reload_action());
     addAction(application.reload_bypassing_cache_action());
     addAction(application.find_in_page_action());
+    addAction(application.print_action());
     addAction(application.find_next_action());
     addAction(application.find_previous_action());
     addAction(application.zoom_in_action());
@@ -594,6 +595,7 @@ void BrowserWindow::initialize_ladybird_menu()
     m_ladybird_menu_zoom_row = new MenuZoomRow(*m_ladybird_menu, *application.zoom_out_action(), *application.reset_zoom_action(), *application.zoom_in_action(), toolbar().zoom_level_action());
     m_ladybird_menu->addAction(m_ladybird_menu_zoom_row);
     m_ladybird_menu->addAction(application.find_in_page_action());
+    m_ladybird_menu->addAction(application.print_action());
     m_ladybird_menu->addSeparator();
 
     m_ladybird_menu->addAction(application.open_settings_action());
