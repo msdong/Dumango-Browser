@@ -11,7 +11,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   running and ignored new requests until it ended. Sites with a short timeout, such as wetter.net with ten seconds,
   then reported "Standort konnte nicht ermittelt werden" instead of the real reason. The browser now starts a fresh
   location source after such an error, so the next request is answered at once (allowed, refused or the position).
-  The same holds on Windows, whose location source is replaced the same way.
+- On Windows every location request went unanswered when Windows refused the location (location turned off, or
+  "Nein" in Windows' own question): Qt's Windows source reports the refusal while the request is still being made,
+  before the browser had noted it, so the answer was lost and pages only ended with their own timeout. Answers of the
+  location source now always arrive after the request is noted; a refusal reaches the page at once and the card with
+  "Einstellungen öffnen" (Windows: "Datenschutz und Sicherheit > Standort") appears, as on Linux.
 - When the system's location service is off, the card under the icon at the left of the address bar offers
   "Einstellungen öffnen". On GNOME 46 and newer it opened nothing, because location is no longer a panel of its own
   there but a page of "Datenschutz und Sicherheit". The browser now asks GNOME Settings which panels it has and opens

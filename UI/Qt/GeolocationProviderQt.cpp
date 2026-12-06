@@ -27,8 +27,11 @@ GeolocationProviderQt::GeolocationProviderQt(QGeoPositionInfoSource& source)
 void GeolocationProviderQt::connect_source()
 {
     m_source->setParent(this);
-    connect(m_source, &QGeoPositionInfoSource::positionUpdated, this, &GeolocationProviderQt::did_update_position);
-    connect(m_source, &QGeoPositionInfoSource::errorOccurred, this, &GeolocationProviderQt::did_error);
+    // NB: Some sources answer from inside requestUpdate() or startUpdates(): Qt's Windows source reports a refused
+    //     access right there. The answer then arrived before the caller knew the id of its request, and was lost, so
+    //     the page waited until its own timeout. Queued, every answer comes after the request is known.
+    connect(m_source, &QGeoPositionInfoSource::positionUpdated, this, &GeolocationProviderQt::did_update_position, Qt::QueuedConnection);
+    connect(m_source, &QGeoPositionInfoSource::errorOccurred, this, &GeolocationProviderQt::did_error, Qt::QueuedConnection);
 }
 
 // NB: Qt's GeoClue source keeps the timer of a request running when GeoClue refuses or fails it (location turned off,
