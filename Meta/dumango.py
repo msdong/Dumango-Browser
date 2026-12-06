@@ -43,7 +43,8 @@ def package_main(build_dir, install):
         cwd=build_dir,
         check=True,
     )
-    packages = sorted(packages_dir.glob("dumango-browser-[0-9]*." + ("rpm" if generator == "RPM" else "deb")))
+    # NB: A Debian package names its version after an underscore, an RPM after a hyphen.
+    packages = sorted(packages_dir.glob("dumango-browser-[0-9]*.rpm" if generator == "RPM" else "dumango-browser_[0-9]*.deb"))
     if not packages:
         sys.exit("No package was built")
     print(f"Package: {packages[-1]}")
