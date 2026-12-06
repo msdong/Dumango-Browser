@@ -99,6 +99,13 @@ def run(b, T, O1, O2, which, Browser):
     if g("evalclients"):
         T(b, "clients.matchAll_and_postMessage_while_evaluated", f"{O1}/evalmsg/index.html", "const p = new Promise(r => navigator.serviceWorker.onmessage = e => r(e.data)); await navigator.serviceWorker.register('sw.js', {scope: 'scope/'}); return await withTimeout(p, 5000);", lambda r: str(r).startswith("matched:"))
 
+    if g("cacheabort"):
+        # The signal of a request aborts cache.put(), add() and addAll(), also once the headers arrived and the body
+        # never ends.
+        for m, perf in [("put", "const r = await fetch(req); return c.put(req, r);"), ("add", "return c.add(req);"), ("addAll", "return c.addAll([req]);")]:
+            T(b, f"cacheabort.{m}_already_aborted", f"{O1}/t/ab/index.html", "const c = await caches.open('ab'); const ac = new AbortController(); ac.abort(); const req = new Request('/plain.txt', {signal: ac.signal}); const p = (async () => {" + perf + "})(); return await withTimeout(p.then(() => 'resolved', e => e.name), 5000);", "AbortError")
+            T(b, f"cacheabort.{m}_abort_after_headers", None, "const c = await caches.open('ab'); const ac = new AbortController(); const req = new Request('/infinite', {signal: ac.signal}); const p = (async () => {" + perf + "})(); await sleep(500); ac.abort(); const r = await withTimeout(p.then(() => 'resolved', e => e.name), 5000); return [r, !!(await c.match('/infinite'))];", ["AbortError", False])
+
     if g("claimother"):
         # A worker of another registration that claims the last client of a registration lets the waiting worker of
         # that registration activate.

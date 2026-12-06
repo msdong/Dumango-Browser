@@ -46,6 +46,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   waited for ever instead of taking over.
 - A frame or page that was closed while the browser checked its worker for an update could block every later
   `register()`, `update()` and `unregister()` of that website until the tab was closed. The check now ends with it.
+- `cache.add()` and `cache.addAll()` ignored the `AbortSignal` of a request: an aborted request was stored anyway, and
+  a response whose body never ends kept them waiting for ever. They now reject with `AbortError` and store nothing.
 - New regression tests for service workers in `Tests/ServiceWorker` (registration, fetch, cache, quota with chunked
   responses, COEP/CORP, offline start, a worker registered by a dedicated worker, hanging workers, several processes)
   run before every release.

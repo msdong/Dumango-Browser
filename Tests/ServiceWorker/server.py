@@ -94,6 +94,21 @@ class H(http.server.BaseHTTPRequestHandler):
             return self.send(200, "offline=" + str(state["offline"]))
         if state["offline"] and p.endswith(".js"):
             return self.send(503, "offline")
+        if p == "/infinite":
+            # A response whose body never ends, until the browser goes away.
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain")
+            self.send_header("Transfer-Encoding", "chunked")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            try:
+                for _ in range(600):
+                    self.wfile.write(b"1\r\nx\r\n")
+                    self.wfile.flush()
+                    time.sleep(0.1)
+            except OSError:
+                pass
+            return
         if p == "/chunked":
             mb = int(q.get("mb", ["1"])[0])
             self.send_response(200)

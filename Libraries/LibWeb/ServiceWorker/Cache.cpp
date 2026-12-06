@@ -318,8 +318,15 @@ static void read_batch_bodies(JS::Realm& realm, GC::Ref<GC::HeapVector<GC::Ref<C
     finish_batch_body(*reading, on_done, realm, known);
 }
 
+struct AddAllAbort : public RefCounted<AddAllAbort> {
+    GC_HOLDS_NO_CELL_EDGES;
+    bool aborted { false };
+};
+
 void Cache::add_all(JS::Realm& realm, ReadonlySpan<Fetch::RequestInfo> requests, GC::Ref<WebIDL::Promise> promise)
 {
+    auto abort_state = adopt_ref(*new AddAllAbort);
+
     // 1. Let responsePromises be an empty list.
     auto response_promises = GC::Heap::the().allocate<GC::HeapVector<GC::Ref<WebIDL::Promise>>>();
 
@@ -354,7 +361,17 @@ void Cache::add_all(JS::Realm& realm, ReadonlySpan<Fetch::RequestInfo> requests,
             return;
         }
 
-        auto inner_request = result.value()->request();
+        auto request_object = result.release_value();
+        auto inner_request = request_object->request();
+
+        // AD-HOC: The signal of the request ends its fetch, as it does for fetch() and in other browsers; an aborted
+        //         one rejects the whole operation.
+        if (request_object->signal()->aborted()) {
+            for (auto fetch_controller : fetch_controllers->elements())
+                fetch_controller->abort(realm, {});
+            WebIDL::reject_promise(promise, request_object->signal()->reason());
+            return;
+        }
 
         // 2. If r’s url’s scheme is not one of "http" and "https", then:
         if (!inner_request->url().scheme().is_one_of("http"sv, "https"sv)) {
@@ -379,7 +396,13 @@ void Cache::add_all(JS::Realm& realm, ReadonlySpan<Fetch::RequestInfo> requests,
         auto response_promise = WebIDL::create_promise(realm);
 
         // 6. Run the following substeps in parallel:
-        Platform::EventLoopPlugin::the().deferred_invoke(GC::create_function(GC::Heap::the(), GC::captures(realm, fetch_controllers, inner_request, response_promise), [](auto& realm, auto& fetch_controllers, auto& inner_request, auto& response_promise) {
+        Platform::EventLoopPlugin::the().deferred_invoke(GC::create_function(GC::Heap::the(), GC::captures(realm, fetch_controllers, inner_request, response_promise, request_object, promise, abort_state), [](auto& realm, auto& fetch_controllers, auto& inner_request, auto& response_promise, auto& request_object, auto& promise, auto& abort_state) {
+            if (request_object->signal()->aborted()) {
+                HTML::TemporaryExecutionContext context { realm, HTML::TemporaryExecutionContext::CallbacksEnabled::Yes };
+                WebIDL::reject_promise(response_promise, request_object->signal()->reason());
+                return;
+            }
+
             // * Append the result of fetching r.
             Fetch::Infrastructure::FetchAlgorithms::Input fetch_algorithms_input { Fetch::Engine::BodyIntent::DeliverStreamToConsumerAgent };
 
@@ -440,6 +463,17 @@ void Cache::add_all(JS::Realm& realm, ReadonlySpan<Fetch::RequestInfo> requests,
 
             auto fetch_controller = Fetch::Fetching::fetch(realm, inner_request, Fetch::Infrastructure::FetchAlgorithms::create(move(fetch_algorithms_input)));
             fetch_controllers->elements().append(fetch_controller);
+            // NB: Aborting the fetch also ends the reading of a body for the cache.
+            //     A response that arrived already is not put into the cache, and the operation rejects at once.
+            (void)request_object->signal()->add_abort_algorithm(GC::create_function(GC::Heap::the(), GC::captures(realm, fetch_controllers, response_promise, request_object, promise, abort_state), [](auto& realm, auto& fetch_controllers, auto& response_promise, auto& request_object, auto& promise, auto& abort_state) {
+                auto reason = request_object->signal()->reason();
+                abort_state->aborted = true;
+                for (auto fetch_controller : fetch_controllers->elements())
+                    fetch_controller->abort(realm, reason);
+                HTML::TemporaryExecutionContext context { realm, HTML::TemporaryExecutionContext::CallbacksEnabled::Yes };
+                WebIDL::reject_promise(response_promise, reason);
+                WebIDL::reject_promise(promise, reason);
+            }));
 
             // Note: The cache commit is allowed when the response’s body is fully received.
         }));
@@ -453,7 +487,9 @@ void Cache::add_all(JS::Realm& realm, ReadonlySpan<Fetch::RequestInfo> requests,
 
     // 7. Return the result of reacting to p with a fulfillment handler that, when called with argument responses, performs the following substeps:
     WebIDL::react_to_promise(wait_for_responses_promise,
-        GC::create_function(GC::Heap::the(), GC::captures(*this, realm, move(request_list), promise, fetch_controllers), [](auto& self, auto& realm, auto& request_list, auto& promise, auto& fetch_controllers, JS::Value result) -> WebIDL::ExceptionOr<JS::Value> {
+        GC::create_function(GC::Heap::the(), GC::captures(*this, realm, move(request_list), promise, fetch_controllers, abort_state), [](auto& self, auto& realm, auto& request_list, auto& promise, auto& fetch_controllers, auto& abort_state, JS::Value result) -> WebIDL::ExceptionOr<JS::Value> {
+            if (abort_state->aborted)
+                return JS::js_undefined();
             HTML::TemporaryExecutionContext context { realm };
             auto& responses = result.as<JS::Array>();
 
@@ -482,7 +518,9 @@ void Cache::add_all(JS::Realm& realm, ReadonlySpan<Fetch::RequestInfo> requests,
             }
 
             // NB: The cache commit is allowed when the responses' bodies are fully received, see read_batch_bodies().
-            auto on_bodies_read = GC::create_function(GC::Heap::the(), GC::captures(self, realm, operations, promise, fetch_controllers), [](auto& self, auto& realm, auto& operations, auto& promise, auto& fetch_controllers, Optional<JS::Value> error) {
+            auto on_bodies_read = GC::create_function(GC::Heap::the(), GC::captures(self, realm, operations, promise, fetch_controllers, abort_state), [](auto& self, auto& realm, auto& operations, auto& promise, auto& fetch_controllers, auto& abort_state, Optional<JS::Value> error) {
+                if (abort_state->aborted)
+                    return;
                 if (error.has_value()) {
                     for (auto fetch_controller : fetch_controllers->elements())
                         fetch_controller->abort(realm, {});
