@@ -113,6 +113,7 @@ set(PDFJS_WEB_IMAGE_FILES "")
 set(PDFJS_WEB_WASM_FILES "")
 set(PDFJS_WEB_LOCALE_JSON "")
 set(PDFJS_WEB_LOCALE_EN_US "")
+set(PDFJS_WEB_LOCALE_DE "")
 set(PDFJS_VIEWER_HTML "")
 if (PDFJS_FOUND)
     file(GLOB PDFJS_BUILD_FILES "${PDFJS_DIR}/build/*.mjs")
@@ -124,8 +125,11 @@ if (PDFJS_FOUND)
     )
     file(GLOB PDFJS_WEB_IMAGE_FILES "${PDFJS_DIR}/web/images/*")
     file(GLOB PDFJS_WEB_WASM_FILES "${PDFJS_DIR}/web/wasm/*")
+    # The viewer speaks German, like the rest of the browser: DocumentLoading.cpp gives it these texts for every
+    # language. pdf.js's own English ones stay as they are.
     set(PDFJS_WEB_LOCALE_JSON "${PDFJS_DIR}/web/locale/locale.json")
     set(PDFJS_WEB_LOCALE_EN_US "${PDFJS_DIR}/web/locale/en-US/viewer.ftl")
+    set(PDFJS_WEB_LOCALE_DE "${_pdfjs_ladybird_dir}/locale/de/viewer.ftl")
     set(PDFJS_VIEWER_HTML "${PDFJS_DIR}/web/viewer.html")
 endif()
 
@@ -234,6 +238,9 @@ function(copy_resources_to_build base_directory bundle_target)
         copy_resource_set(ladybird/pdfjs/web/locale/en-US RESOURCES ${PDFJS_WEB_LOCALE_EN_US}
             DESTINATION ${base_directory} TARGET ${bundle_target}
         )
+        copy_resource_set(ladybird/pdfjs/web/locale/de RESOURCES ${PDFJS_WEB_LOCALE_DE}
+            DESTINATION ${base_directory} TARGET ${bundle_target}
+        )
     endif()
 
     add_dependencies(${bundle_target} "${bundle_target}_build_resource_files")
@@ -258,5 +265,6 @@ function(install_ladybird_resources destination component)
         install(FILES ${PDFJS_WEB_WASM_FILES} DESTINATION "${destination}/ladybird/pdfjs/web/wasm" COMPONENT ${component})
         install(FILES ${PDFJS_WEB_LOCALE_JSON} DESTINATION "${destination}/ladybird/pdfjs/web/locale" COMPONENT ${component})
         install(FILES ${PDFJS_WEB_LOCALE_EN_US} DESTINATION "${destination}/ladybird/pdfjs/web/locale/en-US" COMPONENT ${component})
+        install(FILES ${PDFJS_WEB_LOCALE_DE} DESTINATION "${destination}/ladybird/pdfjs/web/locale/de" COMPONENT ${component})
     endif()
 endfunction()

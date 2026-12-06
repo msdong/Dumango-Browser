@@ -20,6 +20,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - "QR-Code für diese Seite…" in the context menu of the address field and of the page shows a QR code of the address
   (ISO/IEC 18004, made on the device), which can be copied as an image or saved as PNG.
 
+### PDF viewer in German
+- The built-in PDF viewer (pdf.js) showed its texts in English. It now gets pdf.js's own German translation for every
+  language. pdf.js reads its texts with XMLHttpRequest, which may not reach the browser's resource: URLs from the
+  viewer's isolated origin, so the texts come with the viewer page as data: URLs; the isolation stays as it is.
+
 ### Password leak check
 - Passwords and passkeys → Protection → "Datenlecks" checks, once the user turns it on, whether saved passwords appear
   in known data breaches, with the k-anonymity range API of Have I Been Pwned: only the first 5 characters of each

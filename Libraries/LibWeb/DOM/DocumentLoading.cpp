@@ -6,6 +6,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/Base64.h>
 #include <AK/ByteBuffer.h>
 #include <AK/Debug.h>
 #include <AK/FlyString.h>
@@ -491,13 +492,33 @@ static WebIDL::ExceptionOr<GC::Ref<DOM::Document>> load_media_document(HTML::Nav
     // be true for the Document.
 }
 
+// The bundled viewer, with the list of its languages again. pdf.js reads the list and the texts it names with
+// XMLHttpRequest, which may not reach resource: URLs from the viewer's own origin, so both come as data: URLs. Every
+// language gets the German texts, like the rest of the browser; without the list, pdf.js shows built-in English ones.
+static ByteBuffer pdf_viewer_html()
+{
+    auto html = MUST(Core::Resource::load_from_uri("resource://ladybird/pdfjs/web/viewer.html"sv))->clone_data();
+    StringView text { html.bytes() };
+    static constexpr auto stylesheet = "<link rel=\"stylesheet\" href=\"viewer.css\" />"sv;
+    if (text.contains("application/l10n"sv) || !text.contains(stylesheet))
+        return html;
+    auto german = Core::Resource::load_from_uri("resource://ladybird/pdfjs/web/locale/de/viewer.ftl"sv);
+    if (german.is_error())
+        return html;
+    auto texts_url = MUST(String::formatted("data:text/plain;charset=utf-8;base64,{}", MUST(encode_base64(german.value()->data()))));
+    auto list = MUST(String::formatted(R"({{"de":"{}","en-us":"{}"}})", texts_url, texts_url));
+    auto list_url = MUST(String::formatted("data:application/json;base64,{}", MUST(encode_base64(list.bytes()))));
+    auto patched = text.replace(stylesheet, MUST(String::formatted("{}\n    <link rel=\"resource\" type=\"application/l10n\" href=\"{}\" />", stylesheet, list_url)), ReplaceMode::FirstOnly);
+    return MUST(ByteBuffer::copy(patched.bytes()));
+}
+
 // Renders the PDF using the bundled pdf.js viewer at an internal resource:// URL.
 static GC::Ref<DOM::Document> load_pdf_document(HTML::NavigationParams const& navigation_params)
 {
     VERIFY(navigation_params.response->url().has_value());
     auto pdf_url = navigation_params.response->url().value();
 
-    static NeverDestroyed<ByteBuffer> viewer_bytes { MUST(Core::Resource::load_from_uri("resource://ladybird/pdfjs/web/viewer.html"sv))->clone_data() };
+    static NeverDestroyed<ByteBuffer> viewer_bytes { pdf_viewer_html() };
 
     auto document = MUST(DOM::Document::create_and_initialize(DOM::Document::Type::HTML, "text/html"_utf16_fly_string, navigation_params));
     // The viewer is the user agent's own page, which brings its own CSP. The PDF response's policies are for the PDF,
