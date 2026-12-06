@@ -19,11 +19,36 @@ ErrorOr<NonnullOwnPtr<GeolocationProviderQt>> GeolocationProviderQt::create()
 }
 
 GeolocationProviderQt::GeolocationProviderQt(QGeoPositionInfoSource& source)
-    : m_source(source)
+    : m_source(&source)
 {
-    m_source.setParent(this);
-    connect(&m_source, &QGeoPositionInfoSource::positionUpdated, this, &GeolocationProviderQt::did_update_position);
-    connect(&m_source, &QGeoPositionInfoSource::errorOccurred, this, &GeolocationProviderQt::did_error);
+    connect_source();
+}
+
+void GeolocationProviderQt::connect_source()
+{
+    m_source->setParent(this);
+    connect(m_source, &QGeoPositionInfoSource::positionUpdated, this, &GeolocationProviderQt::did_update_position);
+    connect(m_source, &QGeoPositionInfoSource::errorOccurred, this, &GeolocationProviderQt::did_error);
+}
+
+// NB: Qt's GeoClue source keeps the timer of a request running when GeoClue refuses or fails it (location turned off,
+//     the service not answering), and ignores every further request until that timer ends after two minutes, so a
+//     page that asks again would wait for nothing. A new source after such an error answers the next request at once.
+void GeolocationProviderQt::replace_source()
+{
+    auto* source = QGeoPositionInfoSource::createDefaultSource(nullptr);
+    if (!source)
+        return;
+
+    m_source->disconnect(this);
+    m_source->deleteLater();
+    m_source = source;
+    connect_source();
+
+    if (!m_watchers.is_empty())
+        m_source->startUpdates();
+    if (!m_current_position_requests.is_empty())
+        m_source->requestUpdate();
 }
 
 Core::GeolocationCoordinates GeolocationProviderQt::coordinates_from_position(QGeoPositionInfo const& position)
@@ -81,7 +106,7 @@ ErrorOr<Core::GeolocationProvider::RequestId, Core::GeolocationError> Geolocatio
     m_current_position_requests.set(request_id, PositionRequest { move(on_success), move(on_error) });
 
     if (should_request_update)
-        m_source.requestUpdate();
+        m_source->requestUpdate();
 
     return request_id;
 }
@@ -98,7 +123,7 @@ ErrorOr<Core::GeolocationProvider::WatchId, Core::GeolocationError> GeolocationP
     m_watchers.set(watch_id, PositionRequest { move(on_success), move(on_error) });
 
     if (should_start_updating_location)
-        m_source.startUpdates();
+        m_source->startUpdates();
     return watch_id;
 }
 
@@ -134,17 +159,25 @@ void GeolocationProviderQt::did_error(QGeoPositionInfoSource::Error error)
     auto geolocation_error = error_from_positioning_error(error);
 
     auto current_position_requests = move(m_current_position_requests);
-    for (auto& request : current_position_requests)
-        request.value.on_error(geolocation_error);
 
     if (geolocation_error.type == Core::GeolocationError::Type::PermissionDenied) {
         auto watchers = move(m_watchers);
         update_watching_state();
+        if (error != QGeoPositionInfoSource::UpdateTimeoutError)
+            replace_source();
 
+        for (auto& request : current_position_requests)
+            request.value.on_error(geolocation_error);
         for (auto const& watcher : watchers)
             watcher.value.on_error(geolocation_error);
         return;
     }
+
+    if (error != QGeoPositionInfoSource::UpdateTimeoutError)
+        replace_source();
+
+    for (auto& request : current_position_requests)
+        request.value.on_error(geolocation_error);
 
     for (auto watch_id : m_watchers.keys()) {
         auto watcher = m_watchers.get(watch_id);
@@ -156,9 +189,9 @@ void GeolocationProviderQt::did_error(QGeoPositionInfoSource::Error error)
 void GeolocationProviderQt::update_watching_state()
 {
     if (m_watchers.is_empty())
-        m_source.stopUpdates();
+        m_source->stopUpdates();
     else
-        m_source.startUpdates();
+        m_source->startUpdates();
 }
 
 static ErrorOr<NonnullOwnPtr<Core::GeolocationProvider>> create_geolocation_provider_qt()

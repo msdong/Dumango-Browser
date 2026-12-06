@@ -100,8 +100,19 @@ static void open_system_location_settings()
 #if defined(AK_OS_WINDOWS)
     QDesktopServices::openUrl(QUrl(QStringLiteral("ms-settings:privacy-location")));
 #elif defined(AK_OS_LINUX)
-    if (QProcess::startDetached(QStringLiteral("gnome-control-center"), { QStringLiteral("location") }))
-        return;
+    // NB: Since GNOME 46 location is a page of the "privacy" panel ("gnome-control-center privacy location"); only
+    //     older versions list a panel "location" of its own, and a name that is not listed opens nothing.
+    QProcess list_panels;
+    list_panels.start(QStringLiteral("gnome-control-center"), { QStringLiteral("--list") });
+    if (list_panels.waitForFinished(3000) && list_panels.exitStatus() == QProcess::NormalExit && list_panels.exitCode() == 0) {
+        auto panels = QString::fromUtf8(list_panels.readAllStandardOutput()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        auto has_location_panel = false;
+        for (auto const& line : panels)
+            has_location_panel |= line.trimmed() == QStringLiteral("location");
+        auto arguments = has_location_panel ? QStringList { QStringLiteral("location") } : QStringList { QStringLiteral("privacy"), QStringLiteral("location") };
+        if (QProcess::startDetached(QStringLiteral("gnome-control-center"), arguments))
+            return;
+    }
     (void)QProcess::startDetached(QStringLiteral("systemsettings"), { QStringLiteral("kcm_location") });
 #endif
 }

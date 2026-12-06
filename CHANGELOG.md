@@ -3,6 +3,23 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## 2026.48.178 – 2026-12-06
+
+### Location: a site that asks again gets an answer, and "Einstellungen öffnen" reaches GNOME's location page
+- After the system refused the location once (location service off, or the service not answering), every further
+  request of a page went unanswered for two minutes: Qt's GeoClue source kept the timer of the refused request
+  running and ignored new requests until it ended. Sites with a short timeout, such as wetter.net with ten seconds,
+  then reported "Standort konnte nicht ermittelt werden" instead of the real reason. The browser now starts a fresh
+  location source after such an error, so the next request is answered at once (allowed, refused or the position).
+  The same holds on Windows, whose location source is replaced the same way.
+- When the system's location service is off, the card under the icon at the left of the address bar offers
+  "Einstellungen öffnen". On GNOME 46 and newer it opened nothing, because location is no longer a panel of its own
+  there but a page of "Datenschutz und Sicherheit". The browser now asks GNOME Settings which panels it has and opens
+  "Datenschutz und Sicherheit > Ort" directly (GNOME 47 and newer, such as Fedora 45 and Ubuntu 26.04; GNOME 46
+  on Ubuntu 24.04 opens "Datenschutz", where "Ort" is the next click), or the old panel on older versions. Turning on
+  "Automatische Geräteortung" there and reloading the page lets an allowed site get the location. KDE and Windows
+  are unchanged.
+
 ## 2026.48.177 – 2026-12-06
 
 ### Service workers: crashes, storage limit, isolation, offline start and standard behaviour fixed

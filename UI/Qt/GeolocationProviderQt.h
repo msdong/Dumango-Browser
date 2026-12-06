@@ -44,8 +44,10 @@ private:
     void did_update_position(QGeoPositionInfo const&);
     void did_error(QGeoPositionInfoSource::Error);
     void update_watching_state();
+    void connect_source();
+    void replace_source();
 
-    QGeoPositionInfoSource& m_source;
+    QGeoPositionInfoSource* m_source { nullptr };
     HashMap<RequestId, PositionRequest> m_current_position_requests;
     HashMap<WatchId, PositionRequest> m_watchers;
     RequestId m_next_request_id { 1 };
