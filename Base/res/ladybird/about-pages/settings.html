@@ -3091,6 +3091,13 @@
                         <input id="passwords-search" type="search" placeholder="Anmeldungen durchsuchen" spellcheck="false" aria-label="Anmeldungen durchsuchen" />
                         <div id="passwords-list" class="dialog-list" role="list" aria-labelledby="passwords-title"></div>
                         <button id="passwords-more" class="secondary-button credentials-more" hidden></button>
+                        <div class="inline-container control-row">
+                            <label for="passwords-private-toggle">
+                                In privaten Fenstern anbieten
+                                <p class="description">Gespeicherte Anmeldungen und Adressen lassen sich auch in privaten Fenstern auswählen. Private Fenster merken sich dabei nicht, wann eine Anmeldung zuletzt verwendet wurde.</p>
+                            </label>
+                            <input id="passwords-private-toggle" type="checkbox" switch />
+                        </div>
                     </div>
                 </div>
                 <div class="card credentials-card" id="master-password-card" data-segment="security" role="tabpanel">
@@ -3794,7 +3801,7 @@
                             <input id="service-workers-toggle" type="checkbox" switch />
                             <details class="more-info">
                                 <summary>Mehr erfahren</summary>
-                                <p>Nicht in privaten Fenstern, im Banking-Fenster, in fremden eingebetteten Frames und bei Websites mit blockierten Cookies. Gilt für neu geöffnete Tabs.</p>
+                                <p>In privaten Fenstern nur im Arbeitsspeicher und ohne Push; sie enden mit dem letzten privaten Fenster. Nicht im Banking-Fenster, in fremden eingebetteten Frames und bei Websites mit blockierten Cookies. Gilt für neu geöffnete Tabs.</p>
                             </details>
                         </div>
                         <div class="card-group inline-container control-row">

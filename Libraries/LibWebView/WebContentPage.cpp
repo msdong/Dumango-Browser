@@ -2671,6 +2671,15 @@ void WebContentPage::did_request_push_subscription(u64 request_id, Web::HTML::Cr
         answer("AbortError"_string);
         return;
     }
+    // NB: As in other browsers, a private window has no push subscriptions: one would outlive the private session, and
+    //     the subscriptions of the profile are none of the private page's business.
+    if (view().is_private() == IsPrivate::Yes) {
+        if (static_cast<PushSubscriptionAction>(action) == PushSubscriptionAction::Subscribe)
+            answer("NotAllowedError"_string);
+        else
+            answer({});
+        return;
+    }
     auto& service = Application::push_service();
     switch (static_cast<PushSubscriptionAction>(action)) {
     case PushSubscriptionAction::Get:
@@ -3213,7 +3222,8 @@ void WebContentPage::request_webauthn_ceremony(u64 request_id, bool is_create, S
             return;
         }
 
-        auto assertion = store.get_assertion(credential_ids[*choice], rp_id, client_data_hash.bytes(), verified);
+        auto record_use = page->view().is_private() == IsPrivate::Yes ? PasskeyStore::RecordUse::No : PasskeyStore::RecordUse::Yes;
+        auto assertion = store.get_assertion(credential_ids[*choice], rp_id, client_data_hash.bytes(), verified, record_use);
         if (assertion.is_error()) {
             refuse();
             return;
@@ -3534,6 +3544,8 @@ void WebContentPage::did_focus_address_field(Web::HTML::CrossProcessId local_roo
 {
     if (!displays_tab() || !view().on_request_password_prompt || !is_origin_of_displayed_site(origin))
         return;
+    if (view().is_private() == IsPrivate::Yes && !Application::settings().offer_logins_in_private_windows())
+        return;
     auto target = view_position(local_root_id, content_position);
     if (!target.has_value())
         return;
@@ -3594,6 +3606,8 @@ void WebContentPage::did_focus_login_field(Web::HTML::CrossProcessId local_root_
         return;
     }
     if (Application::the().is_banking_profile() && !Application::master_password().is_set())
+        return;
+    if (view().is_private() == IsPrivate::Yes && !Application::settings().offer_logins_in_private_windows())
         return;
     auto logins = Application::password_store().logins_for(origin);
 
@@ -3676,7 +3690,9 @@ void WebContentPage::did_focus_login_field(Web::HTML::CrossProcessId local_root_
             if (!login || password.is_error())
                 return;
             page->async_fill_login(login->username, password.value());
-            store.did_use(id);
+            // NB: A private window leaves no trace in the profile, not even when a sign-in was used last.
+            if (page->view().is_private() == IsPrivate::No)
+                store.did_use(id);
         });
     });
 }
@@ -4951,7 +4967,7 @@ Messages::WebContentClient::DidRequestNewWebViewResponse WebContentPage::did_req
         //     configured to not show popups
         // NB: The popup blocker runs in the renderer, which a compromised renderer skips, so the UI process checks the
         //     activation of the input it delivered to the page.
-        if (Application::the().blocks_pop_ups_for(view().url()) && !has_transient_user_activation()) {
+        if (Application::the().blocks_pop_ups_for(view().url(), view().session()) && !has_transient_user_activation()) {
             if (displays_tab() && view().has_traversable())
                 view().did_block_pop_up({}, view().traversable().session_history().current_entry().document_state->id);
             return { {}, {}, {}, {}, {}, {}, {}, Web::HTML::VisibilityState::Hidden, {} };

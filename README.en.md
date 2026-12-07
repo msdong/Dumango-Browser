@@ -116,7 +116,7 @@ Grouped by area, each area in its own color.
 > - **Connection security and certificates**: The site menu shows certificate details; Certificate Transparency as in Chrome; devices in the home network can be trusted on purpose.
 > - **Fingerprinting and tracking protection**: Noise for canvas, WebGL and audio, Global Privacy Control, tracking parameters removed from links, storage of embedded websites partitioned per website.
 > - **Encrypted cookies**: Cookie values are sealed with AES-256-GCM in the profile.
-> - **Private window**: Everything in memory only, HTTPS only, no history; it all disappears with the last private window.
+> - **Private window**: Everything in memory only, HTTPS only, no history; the private session ends with the last private window, together with its closed tabs, downloads list, pop-up exceptions, cookies and site data. Service workers run in private windows too, in memory only and without push. The new tab page shows no most visited sites from the normal history. Saved sign-ins and addresses can be picked in private windows (can be turned off), without leaving traces in the profile.
 > - **Sync**: Bookmarks, passwords, settings and reading list end-to-end encrypted through a folder or WebDAV, with no account and no Dumango server.
 > - **DNS over HTTPS**: Cloudflare, Quad9, Mullvad, your own server or a DNS server in your home network such as Pi-hole.
 

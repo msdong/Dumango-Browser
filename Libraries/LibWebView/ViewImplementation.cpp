@@ -1241,7 +1241,17 @@ void ViewImplementation::allow_pop_ups_for_current_site()
     auto host = current_host_for_settings();
     if (host.is_empty())
         return;
-    Application::settings().set_host_permission(HostSetting::PopUps, host, true);
+    if (is_private() == IsPrivate::Yes) {
+        session().hosts_allowed_pop_ups.set(host);
+        // NB: The pages of every private tab learn of it, as frames of the site may be in any of them.
+        for_each_view([&](ViewImplementation& view) {
+            if (&view.session() == &session())
+                view.content_settings_changed();
+            return IterationDecision::Continue;
+        });
+    } else {
+        Application::settings().set_host_permission(HostSetting::PopUps, host, true);
+    }
     // NB: The pop-ups that were blocked stay so. The hint goes, as the page may open the next ones.
     if (has_traversable())
         m_blocked_pop_ups.remove(traversable().session_history().current_entry().document_state->id);
@@ -2340,7 +2350,15 @@ static void send_force_dark(WebContentPage const& page)
 static void send_site_content_settings(WebContentPage const& page)
 {
     auto const& settings = Application::settings().content_settings();
-    page.async_set_site_content_settings(settings.javascript_per_host, settings.cookies_per_host, settings.pop_ups_per_host);
+    auto const& private_pop_up_hosts = page.view().session().hosts_allowed_pop_ups;
+    if (private_pop_up_hosts.is_empty()) {
+        page.async_set_site_content_settings(settings.javascript_per_host, settings.cookies_per_host, settings.pop_ups_per_host);
+        return;
+    }
+    auto pop_ups_per_host = settings.pop_ups_per_host;
+    for (auto const& host : private_pop_up_hosts)
+        pop_ups_per_host.set(host, true);
+    page.async_set_site_content_settings(settings.javascript_per_host, settings.cookies_per_host, move(pop_ups_per_host));
 }
 
 void ViewImplementation::send_preferences_to_page(WebContentPage& page)

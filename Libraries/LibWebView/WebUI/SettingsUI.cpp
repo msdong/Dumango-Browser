@@ -290,6 +290,11 @@ void SettingsUI::register_interfaces()
         });
     });
     register_interface("loadMostVisited"sv, [this](auto const&) {
+        // A private window shows none of the pages visited outside it, and keeps no history of its own to count.
+        if (has_client() && client().is_private() == IsPrivate::Yes) {
+            async_send_message("mostVisited"sv, JsonArray {});
+            return;
+        }
         Application::the().request_most_visited_sites([self = NonnullRefPtr { *this }](Vector<NewTabFavorite> sites) {
             JsonArray list;
             for (auto const& site : sites) {
@@ -797,6 +802,10 @@ void SettingsUI::register_interfaces()
     });
     register_interface("loadPasswords"sv, [this](auto const&) {
         load_passwords();
+    });
+    register_interface("setOfferLoginsInPrivateWindows"sv, [](auto const& data) {
+        if (data.is_bool())
+            Application::settings().set_offer_logins_in_private_windows(data.as_bool());
     });
     register_interface("setPasswordLeakCheck"sv, [this](auto const& data) {
         if (!data.is_bool())
@@ -2237,6 +2246,7 @@ void SettingsUI::load_passwords()
     result.set("systemUnlockAvailable"sv, SystemAuthentication::is_available() && SystemKeystore::is_available() && !Application::the().is_banking_profile());
     result.set("unlockWithSystem"sv, Application::settings().unlock_with_system());
     result.set("leakCheck"sv, Application::settings().password_leak_check());
+    result.set("offerInPrivateWindows"sv, Application::settings().offer_logins_in_private_windows());
     result.set("leakCheckRunning"sv, PasswordLeakCheck::the().is_running());
     if (auto const& leaks = PasswordLeakCheck::the().last_result(); leaks.has_value()) {
         result.set("leakCheckedAt"sv, leaks->finished_at.milliseconds_since_epoch());

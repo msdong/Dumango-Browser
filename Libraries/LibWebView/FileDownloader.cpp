@@ -1762,7 +1762,7 @@ void FileDownloader::cancel_unresumable_downloads()
 }
 
 // A private session leaves no record of its downloads behind for the next one.
-void FileDownloader::discard_private_downloads()
+void FileDownloader::discard_private_downloads(RunningDownloads running_downloads)
 {
     for (size_t i = m_downloads.size(); i > 0; --i) {
         auto const& download = m_downloads[i - 1];
@@ -1771,6 +1771,12 @@ void FileDownloader::discard_private_downloads()
             continue;
 
         auto id = download.id;
+        // NB: A paused download would wait for a private window that no longer exists, so only one that runs goes on.
+        if (running_downloads == RunningDownloads::Finish && download.status == DownloadStatus::InProgress) {
+            m_private_downloads_to_discard_when_done.set(id);
+            continue;
+        }
+        m_private_downloads_to_discard_when_done.remove(id);
         if (status_is_active(download.status))
             cancel_download(id);
 
@@ -1901,6 +1907,20 @@ void FileDownloader::notify_download_updated(Download const& download)
         if (finished_download->status != DownloadStatus::Completed)
             error = finished_download->error.has_value() ? finished_download->error->bytes_as_string_view() : "Download wurde abgebrochen"sv;
         response_observer->finish(finished_download->downloaded_size, response_observer->timing_info(), error);
+    }
+
+    // A private download that ran on after its session ended goes from the list once it ends, however it ends.
+    if (!status_is_active(download.status) && m_private_downloads_to_discard_when_done.remove(download.id)) {
+        Core::deferred_invoke([weak_this = make_weak_ptr(), id = download.id] {
+            auto* self = weak_this.ptr();
+            if (!self)
+                return;
+            auto index = self->m_downloads.find_first_index_if([&](auto const& download) { return download.id == id; });
+            if (!index.has_value() || status_is_active(self->m_downloads[*index].status))
+                return;
+            self->m_downloads.remove(*index);
+            self->notify_download_removed(id, IsPrivate::Yes);
+        });
     }
 }
 

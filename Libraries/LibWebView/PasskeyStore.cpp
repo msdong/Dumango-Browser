@@ -215,7 +215,7 @@ ErrorOr<PasskeyStore::Registration> PasskeyStore::make_credential(String rp_id, 
     return registration;
 }
 
-ErrorOr<PasskeyStore::Assertion> PasskeyStore::get_assertion(ReadonlyBytes credential_id, StringView rp_id, ReadonlyBytes client_data_hash, UserVerified user_verified)
+ErrorOr<PasskeyStore::Assertion> PasskeyStore::get_assertion(ReadonlyBytes credential_id, StringView rp_id, ReadonlyBytes client_data_hash, UserVerified user_verified, RecordUse record_use)
 {
     auto index = m_passkeys.find_first_index_if([&](auto const& passkey) { return passkey.credential_id.bytes() == credential_id && passkey.rp_id == rp_id; });
     if (!index.has_value())
@@ -236,8 +236,10 @@ ErrorOr<PasskeyStore::Assertion> PasskeyStore::get_assertion(ReadonlyBytes crede
     signed_data.append(client_data_hash);
     assertion.signature = TRY(Crypto::PK::ecdsa_p256_sign(private_key, signed_data));
 
-    passkey.last_used_at = UnixDateTime::now();
-    persist();
+    if (record_use == RecordUse::Yes) {
+        passkey.last_used_at = UnixDateTime::now();
+        persist();
+    }
     return assertion;
 }
 

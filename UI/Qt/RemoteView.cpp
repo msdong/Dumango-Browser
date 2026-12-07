@@ -26,6 +26,7 @@
 #include <UI/Qt/Application.h>
 #include <UI/Qt/Bookmarks.h>
 #include <UI/Qt/ContextMenus.h>
+#include <UI/Qt/HangWatchdog.h>
 #include <UI/Qt/RemoteView.h>
 
 namespace Ladybird {
@@ -43,6 +44,7 @@ RemoteView::RemoteView(Optional<u64> view_id, Hub::View::InitialState initial_st
         m_view_id = *view_id;
         m_state = HubConnection::the().view_description(*view_id);
     } else {
+        HangWatchdog::Activity activity { "auf das Anlegen einer Seite im Hintergrund warten" };
         auto view = HubConnection::the().create_view({
             .is_private = initial_state.is_private,
             .device_pixel_ratio = initial_state.device_pixel_ratio,

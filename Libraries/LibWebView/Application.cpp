@@ -1727,9 +1727,9 @@ void Application::complete_webdriver_content_command(u64 command_id, Web::WebDri
         m_webdriver_browser_connection->async_command_complete(command_id, move(response));
 }
 
-void Application::reset_private_browsing_session()
+void Application::reset_private_browsing_session(RunningPrivateDownloads running_downloads)
 {
-    m_file_downloader.discard_private_downloads();
+    m_file_downloader.discard_private_downloads(running_downloads == RunningPrivateDownloads::Finish ? FileDownloader::RunningDownloads::Finish : FileDownloader::RunningDownloads::Cancel);
 
     // RequestServer answers our own private client with the cookies of the session it was created for, so the next
     // private request made by the UI process needs a client of the new session.
@@ -4093,12 +4093,14 @@ void Application::apply_pop_up_setting()
     send_debug_switch_to_every_view("block-pop-ups"sv, blocks);
 }
 
-bool Application::blocks_pop_ups_for(URL::URL const& url) const
+bool Application::blocks_pop_ups_for(URL::URL const& url, BrowsingSession const& session) const
 {
     // NB: The choice for the host wins over the setting for all sites, as it does in the renderer.
     if (!m_settings)
         return m_blocks_pop_ups;
     auto host = host_for_settings(url);
+    if (!host.is_empty() && session.hosts_allowed_pop_ups.contains(host))
+        return false;
     if (!host.is_empty()) {
         if (auto allowed = m_settings->content_settings().pop_ups_per_host.get(host); allowed.has_value())
             return !*allowed;

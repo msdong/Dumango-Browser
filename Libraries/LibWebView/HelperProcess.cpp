@@ -384,10 +384,11 @@ ErrorOr<NonnullRefPtr<WebView::WebContentClient>> launch_web_content_process(Bro
     if (web_content_options.expose_experimental_interfaces == WebView::ExposeExperimentalInterfaces::Yes)
         arguments.append("--expose-experimental-interfaces"sv);
     // NB: Service workers are on unless the user turns them off; tests turn them on with the experimental interfaces.
-    //     As in other browsers, private windows and the banking window keep none: a worker outlives the page and its
-    //     caches would keep what those windows promise to forget or to keep apart.
+    //     As in Firefox, Chrome and Brave, private windows have them too: their registrations and caches live in the
+    //     private session's memory and end with it. The banking window keeps none, as a worker outlives the page and
+    //     its caches would keep apart less than that window promises.
     if (web_content_options.is_test_mode == WebView::IsTestMode::No && WebView::Application::settings().service_workers_enabled()
-        && session.is_private() == IsPrivate::No && !WebView::Application::the().is_banking_profile())
+        && !WebView::Application::the().is_banking_profile())
         arguments.append("--enable-service-workers"sv);
     if (web_content_options.is_test_mode == WebView::IsTestMode::No) {
         arguments.append("--block-third-party-service-workers"sv);

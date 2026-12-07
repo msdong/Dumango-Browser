@@ -226,7 +226,7 @@ public:
     JsonValue const& site_compatibility_data() const { return m_site_compatibility_data; }
     bool blocks_pop_ups() const { return m_blocks_pop_ups; }
     // Whether a pop-up the page at the URL asks for without the user's input is blocked, by the choice for its host.
-    bool blocks_pop_ups_for(URL::URL const&) const;
+    bool blocks_pop_ups_for(URL::URL const&, BrowsingSession const&) const;
     void apply_pop_up_setting();
     ErrorOr<void> reload_site_compatibility_data();
 
@@ -403,7 +403,13 @@ public:
     Web::HTML::CrossProcessIdAllocator allocate_cross_process_id_allocator();
     Web::HTML::CrossProcessId allocate_ui_process_cross_process_id();
 
-    void reset_private_browsing_session();
+    // A private download that is still running when the user closes the last private window finishes, and goes from
+    // the list then; one the user starts the private session anew for is canceled.
+    enum class RunningPrivateDownloads : u8 {
+        Cancel,
+        Finish,
+    };
+    void reset_private_browsing_session(RunningPrivateDownloads = RunningPrivateDownloads::Cancel);
 
     virtual void notify_webdriver_window_created(String const& handle);
     // Runs a command of a WebDriver test on the browser's own interface (see the browser-ui-command extension).

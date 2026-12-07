@@ -1001,6 +1001,11 @@ void ConnectionFromUI::reset_private_browsing_session()
     Application::the().reset_private_browsing_session();
 }
 
+void ConnectionFromUI::private_browsing_session_ended()
+{
+    Application::the().reset_private_browsing_session(WebView::Application::RunningPrivateDownloads::Finish);
+}
+
 void ConnectionFromUI::notify_compositor_gpu_presentation_unavailable()
 {
     Application::the().notify_compositor_gpu_presentation_unavailable();

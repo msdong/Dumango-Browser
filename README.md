@@ -119,7 +119,7 @@ Nach Bereichen gruppiert, jeder Bereich in eigener Farbe.
 > - **Verbindungssicherheit und Zertifikate**: Das Website-Menü zeigt Zertifikatsdetails; Certificate Transparency wie in Chrome; Geräten im Heimnetz lässt sich gezielt vertrauen.
 > - **Schutz vor Fingerprinting und Tracking**: Rauschen für Canvas, WebGL und Audio, Global Privacy Control, Tracking-Parameter werden aus Links entfernt, Speicher eingebetteter Websites ist pro Website getrennt.
 > - **Cookies verschlüsselt**: Die Werte der Cookies liegen mit AES-256-GCM versiegelt im Profil.
-> - **Privates Fenster**: Alles nur im Arbeitsspeicher, nur HTTPS, kein Verlauf; alles verschwindet mit dem letzten privaten Fenster.
+> - **Privates Fenster**: Alles nur im Arbeitsspeicher, nur HTTPS, kein Verlauf; mit dem letzten privaten Fenster endet die private Sitzung samt geschlossenen Tabs, Download-Liste, Pop-up-Ausnahmen, Cookies und Website-Daten. Service Worker laufen auch privat, nur im Arbeitsspeicher und ohne Push. Die Neuer-Tab-Seite zeigt keine häufig besuchten Seiten aus dem normalen Verlauf. Gespeicherte Anmeldungen und Adressen lassen sich privat auswählen (abschaltbar), ohne Spuren im Profil.
 > - **Synchronisierung**: Lesezeichen, Passwörter, Einstellungen und Leseliste Ende-zu-Ende verschlüsselt über einen Ordner oder WebDAV, ohne Konto und ohne Dumango-Server.
 > - **DNS über HTTPS**: Cloudflare, Quad9, Mullvad, ein eigener Server oder ein DNS-Server im Heimnetz wie Pi-hole.
 

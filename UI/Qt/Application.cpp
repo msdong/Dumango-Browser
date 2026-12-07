@@ -61,6 +61,7 @@
 #include <LibWebView/WebContentPage.h>
 #include <UI/Qt/Application.h>
 #include <UI/Qt/BackgroundTabLoader.h>
+#include <UI/Qt/HangWatchdog.h>
 #include <UI/Qt/BookmarkDialog.h>
 #include <UI/Qt/Bookmarks.h>
 #include <UI/Qt/ChromeLayout.h>
@@ -1639,9 +1640,14 @@ BrowserWindow& Application::new_window(Vector<URL::URL> const& initial_urls, Win
 void Application::present_window(BrowserWindow& window, WindowConfiguration const& configuration, ShowWindow show_window)
 {
     set_active_window(window);
-    QObject::connect(&window, &QObject::destroyed, m_application.ptr(), [this, window = &window] {
+    HangWatchdog::start(m_application.ptr());
+    QObject::connect(&window, &QObject::destroyed, m_application.ptr(), [this, window = &window, is_private = window.is_private()] {
         if (m_active_window == window)
             m_active_window = nullptr;
+        if (is_private == WebView::IsPrivate::Yes) {
+            // NB: Wait until the window's tabs have let go of their views, which they do as it goes.
+            QTimer::singleShot(0, m_application.ptr(), [this] { end_private_session_if_no_private_window_is_left(); });
+        }
     });
 
     window.set_window_rect(configuration.x, configuration.y, configuration.width, configuration.height);
@@ -2164,6 +2170,31 @@ void Application::finish_private_session_restart()
     }
 
     m_private_session_restart_in_progress = false;
+}
+
+// As in other browsers, the private session ends with the last private window: what it kept in memory, such as its
+// recently closed tabs, its downloads list and its cookies, goes with it, and the next private window starts afresh.
+void Application::end_private_session_if_no_private_window_is_left()
+{
+    if (m_private_session_restart_in_progress || m_quit_in_progress)
+        return;
+    if (!m_private_session_store && !m_private_favicon_store)
+        return;
+    for (auto* widget : QApplication::topLevelWidgets()) {
+        if (auto* window = as_if<BrowserWindow>(widget); window && window->is_private() == WebView::IsPrivate::Yes)
+            return;
+    }
+
+    if (auto* hub = HubConnection::the_if_connected())
+        hub->async_private_browsing_session_ended();
+    // NB: Views pending deferred deletion may still report their history, and the next store reuses their ids.
+    RemoteView::for_each([](RemoteView& view) {
+        if (view.is_private() == WebView::IsPrivate::Yes)
+            view.clear_session_tab_id();
+    });
+    m_private_session_store = nullptr;
+    m_private_favicon_store = nullptr;
+    on_recently_closed_entries_changed();
 }
 
 void Application::cancel_private_session_restart()

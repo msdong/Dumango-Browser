@@ -145,6 +145,7 @@ static constexpr auto DOWNLOAD_DIRECTORY_KEY = "directory"sv;
 static constexpr auto ASK_WHERE_TO_SAVE_KEY = "askWhereToSave"sv;
 static constexpr auto CLEAR_ON_EXIT_KEY = "clearOnExit"sv;
 static constexpr auto PASSWORD_LEAK_CHECK_KEY = "passwordLeakCheck"sv;
+static constexpr auto OFFER_LOGINS_IN_PRIVATE_WINDOWS_KEY = "offerLoginsInPrivateWindows"sv;
 static constexpr auto BANKING_WINDOW_HINT_DISMISSED_KEY = "bankingWindowHintDismissed"sv;
 static constexpr auto NEW_TAB_FAVORITES_KEY = "newTabFavorites"sv;
 static constexpr auto NEW_TAB_PREFERENCES_KEY = "newTabPreferences"sv;
@@ -847,6 +848,7 @@ void Settings::load_from_json(JsonValue const& json_value)
         m_ask_where_to_save_downloads = downloads->get_bool(ASK_WHERE_TO_SAVE_KEY).value_or(false);
     }
     m_password_leak_check = json.get_bool(PASSWORD_LEAK_CHECK_KEY).value_or(false);
+    m_offer_logins_in_private_windows = json.get_bool(OFFER_LOGINS_IN_PRIVATE_WINDOWS_KEY).value_or(true);
     if (auto clear_on_exit = json.get_object(CLEAR_ON_EXIT_KEY); clear_on_exit.has_value())
         m_clear_on_exit = clear_on_exit_from_json(*clear_on_exit);
     if (auto domains = json.get_array(BANKING_WINDOW_HINT_DISMISSED_KEY); domains.has_value()) {
@@ -1403,6 +1405,7 @@ JsonValue Settings::serialize_json() const
     settings.set(DOWNLOADS_KEY, move(downloads));
     settings.set(CLEAR_ON_EXIT_KEY, clear_on_exit_to_json(m_clear_on_exit));
     settings.set(PASSWORD_LEAK_CHECK_KEY, m_password_leak_check);
+    settings.set(OFFER_LOGINS_IN_PRIVATE_WINDOWS_KEY, m_offer_logins_in_private_windows);
     JsonArray banking_window_hint_dismissed;
     for (auto const& domain : m_banking_window_hint_dismissed)
         banking_window_hint_dismissed.must_append(domain);
@@ -1630,6 +1633,14 @@ void Settings::set_asks_where_to_save_downloads(bool asks)
 void Settings::set_password_leak_check(bool enabled)
 {
     m_password_leak_check = enabled;
+    persist_settings();
+}
+
+void Settings::set_offer_logins_in_private_windows(bool offers)
+{
+    if (offers == m_offer_logins_in_private_windows)
+        return;
+    m_offer_logins_in_private_windows = offers;
     persist_settings();
 }
 

@@ -26,6 +26,7 @@
 #include <UI/Qt/BookmarkPopover.h>
 #include <UI/Qt/BrowserWindow.h>
 #include <UI/Qt/ChromeStyle.h>
+#include <UI/Qt/HangWatchdog.h>
 #include <UI/Qt/HubConnection.h>
 #include <UI/Qt/Icon.h>
 #include <UI/Qt/JavaScriptDialog.h>
@@ -1599,6 +1600,7 @@ void Tab::ensure_loaded()
     auto history = AK::move(m_deferred_tab->history);
     auto discarded_tab_state_id = m_deferred_tab->discarded_tab_state_id;
     auto freed_memory_bytes = m_deferred_tab->freed_memory_bytes;
+    HangWatchdog::Activity activity { "einen angehefteten oder wiederhergestellten Tab laden" };
     initialize({});
     m_deferred_tab.clear();
 
@@ -2484,7 +2486,10 @@ void Tab::show_blocked_pop_ups_menu()
     menu->addSeparator();
     auto host = qstring_from_ak_string(view().current_host_for_settings());
     if (!host.isEmpty()) {
-        auto* allow = menu->addAction(QStringLiteral("Pop-ups für %1 immer erlauben").arg(host));
+        // NB: A private window keeps the choice only until the last private window closes.
+        auto* allow = menu->addAction(m_window->is_private() == WebView::IsPrivate::Yes
+                ? QStringLiteral("Pop-ups für %1 in dieser privaten Sitzung erlauben").arg(host)
+                : QStringLiteral("Pop-ups für %1 immer erlauben").arg(host));
         QObject::connect(allow, &QAction::triggered, this, [this] {
             view().allow_pop_ups_for_current_site();
         });

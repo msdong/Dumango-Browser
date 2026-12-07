@@ -375,6 +375,8 @@ struct WEBVIEW_API SettingsData {
 
     // Whether saved passwords are checked against data breaches; see PasswordLeakCheck. Off until the user turns it on.
     bool m_password_leak_check { false };
+    // Whether private windows offer the saved sign-ins and addresses when the user focuses a field.
+    bool m_offer_logins_in_private_windows { true };
 
     // The new tab page: the sites the user pinned to it, and how many requests the content blocker stopped in all.
     Vector<NewTabFavorite> m_new_tab_favorites;
@@ -463,6 +465,8 @@ public:
 
     bool password_leak_check() const { return m_password_leak_check; }
     void set_password_leak_check(bool);
+    bool offer_logins_in_private_windows() const { return m_offer_logins_in_private_windows; }
+    void set_offer_logins_in_private_windows(bool);
 
     ClearOnExitSettings const& clear_on_exit() const { return m_clear_on_exit; }
     void set_clear_on_exit(ClearOnExitSettings);

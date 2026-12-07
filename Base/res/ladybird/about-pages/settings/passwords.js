@@ -25,6 +25,7 @@ const systemUnlockGroup = document.querySelector("#system-unlock-group");
 const systemUnlockToggle = document.querySelector("#system-unlock-toggle");
 const systemUnlockHint = document.querySelector("#system-unlock-hint");
 const passwordLeakToggle = document.querySelector("#password-leak-toggle");
+const passwordsPrivateToggle = document.querySelector("#passwords-private-toggle");
 const passwordLeakRunRow = document.querySelector("#password-leak-run-row");
 const passwordLeakRun = document.querySelector("#password-leak-run");
 const passwordLeakStatus = document.querySelector("#password-leak-status");
@@ -356,6 +357,7 @@ function renderLeakCheck() {
 }
 
 function render() {
+    passwordsPrivateToggle.checked = state.offerInPrivateWindows !== false;
     renderProtection();
     renderLogins();
     renderNeverSaved();
@@ -364,6 +366,10 @@ function render() {
     if (state.leakCheck && !state.locked && !state.leakCheckRunning && !state.leakCheckedAt && state.logins.length > 0 && location.hash === "#passwords")
         ladybird.sendMessage("checkPasswordLeaks");
 }
+
+passwordsPrivateToggle.addEventListener("change", () => {
+    ladybird.sendMessage("setOfferLoginsInPrivateWindows", passwordsPrivateToggle.checked);
+});
 
 passwordLeakToggle.addEventListener("change", () => {
     ladybird.sendMessage("setPasswordLeakCheck", passwordLeakToggle.checked);

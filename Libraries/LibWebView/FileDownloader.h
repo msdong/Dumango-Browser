@@ -112,7 +112,12 @@ public:
     void append_download_data(u64 id, ReadonlyBytes);
     void finish_download(u64 id);
     void cancel_unresumable_downloads();
-    void discard_private_downloads();
+    enum class RunningDownloads : u8 {
+        Cancel,
+        Finish,
+    };
+    // Takes the downloads of the private session off the list. Those still running either stop, or finish and go then.
+    void discard_private_downloads(RunningDownloads = RunningDownloads::Cancel);
     void cancel_download(u64 id);
     void pause_download(u64 id);
     void resume_download(u64 id);
@@ -188,6 +193,8 @@ private:
 
     Vector<Download> m_downloads;
     HashMap<u64, NonnullOwnPtr<ActiveDownload>> m_active_downloads;
+    // Private downloads that outlived their session, to take off the list once they end.
+    HashTable<u64> m_private_downloads_to_discard_when_done;
     Vector<FileDownloaderObserver&> m_observers;
     DownloadStore* m_download_store { nullptr };
     HashTable<ByteString> m_directories_cleared_of_orphaned_temporary_files;

@@ -8,6 +8,8 @@
 
 #include <AK/ByteString.h>
 #include <AK/HashMap.h>
+#include <AK/HashTable.h>
+#include <AK/String.h>
 #include <AK/NonnullOwnPtr.h>
 #include <AK/OwnPtr.h>
 #include <AK/RefCounted.h>
@@ -73,6 +75,10 @@ public:
 
     // The certificate each site, as host:port, last presented over a secure connection, for the browser to show.
     HashMap<ByteString, Requests::CertificateSummary> seen_certificates;
+
+    // The sites the user let open pop-ups in a private window. They count until the private session ends, and the
+    // settings of the profile never learn of them.
+    HashTable<String> hosts_allowed_pop_ups;
 
 private:
     explicit BrowsingSession(IsPrivate);

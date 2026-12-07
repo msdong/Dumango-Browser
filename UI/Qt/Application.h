@@ -249,6 +249,7 @@ private:
     void ask_next_window_to_close_for_private_session_restart();
     void finish_private_session_restart();
     void cancel_private_session_restart();
+    void end_private_session_if_no_private_window_is_left();
 
     void ask_next_window_to_close_for_quit();
     bool ask_windows_yet_to_agree_to_quit();

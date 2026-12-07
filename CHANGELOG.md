@@ -3,6 +3,42 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## 2026.48.184 – 2026-12-07
+
+### Private window: the private session ends with the last private window
+- Closing the last private window now ends the private session, as in Firefox, Chrome and Brave. Its recently closed
+  tabs and windows go with it, so Ctrl+Shift+T in the next private window no longer brings back a page of the earlier
+  private session, and its favicons, cookies, site data and permission choices are gone too.
+- The downloads list of the private session is emptied at that moment. A private download that is still running
+  finishes and then leaves the list; a paused one is canceled. The downloaded files stay where they were saved, as in
+  other browsers. Starting a new private session from the menu still cancels running private downloads.
+- "Häufig besucht" on the new tab page of a private window no longer shows the most visited sites of the normal
+  history. The private window has no history of its own to count, so the tiles stay empty there.
+- Allowing pop-ups for a site from the blocked pop-up menu of a private window now holds only for the private session
+  ("Pop-ups für … in dieser privaten Sitzung erlauben"). Before, the host was written to the profile's settings for
+  good and pop-ups were allowed in normal windows too. The browser's own pop-up check and the renderer both know of
+  the private exceptions.
+- Saved sign-ins and addresses: the new switch "In privaten Fenstern anbieten" in the password settings turns off
+  offering them in private windows; it is on by default, as in Brave. Picking a saved sign-in or using a saved passkey
+  in a private window no longer records the time it was used last in the profile. Private windows still fill nothing in
+  by themselves and save no new sign-ins.
+- Service workers now run in private windows too, as in Firefox, Chrome and Brave. Their registrations, Cache Storage
+  and scripts live in the memory of the private session and end with it; nothing reaches the profile. Push
+  subscriptions are not available in private windows: `pushManager.subscribe()` rejects with `NotAllowedError`, and a
+  private page neither sees nor ends a subscription of the normal profile. The banking window keeps service workers
+  off.
+- Linux and Windows: shared code, works the same on both.
+
+### Hang watchdog: the log notes when the window stops answering
+- If the browser window does not answer for two seconds, the log (journal on Linux) notes how long, what the window
+  was doing (for example loading a pinned tab or waiting for a page to be set up in the background) and, on Linux,
+  how much the processor, the disk and memory held up all programs in the last ten seconds. When the window answers
+  again, the log notes after how long. This tells a hang of the browser apart from a system that stalls as a whole.
+- Checked with a test profile of 37 pinned tabs, the maximum memory saver and pages with 78 MB of Cache Storage each,
+  under X11 and Wayland: selecting eight not yet loaded pinned tabs one after another, 0.4 and 1 second apart, kept
+  the window busy for at most 0.45 seconds per tab.
+- Linux and Windows: the watchdog runs on both; the system load figures exist on Linux only.
+
 ## 2026.48.183 – 2026-12-06
 
 ### Service workers: messages from pages arrive as ExtendableMessageEvent, clients are WindowClients

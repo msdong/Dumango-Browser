@@ -69,7 +69,12 @@ public:
         ByteBuffer user_handle;
     };
     // https://w3c.github.io/webauthn/#sctn-op-get-assertion
-    ErrorOr<Assertion> get_assertion(ReadonlyBytes credential_id, StringView rp_id, ReadonlyBytes client_data_hash, UserVerified = UserVerified::No);
+    // Whether the store notes when the passkey was used last. A private window leaves no such trace.
+    enum class RecordUse : u8 {
+        No,
+        Yes,
+    };
+    ErrorOr<Assertion> get_assertion(ReadonlyBytes credential_id, StringView rp_id, ReadonlyBytes client_data_hash, UserVerified = UserVerified::No, RecordUse = RecordUse::Yes);
 
     Vector<Passkey> const& passkeys() const { return m_passkeys; }
     // The passkeys of the site, restricted to the allowed credentials if there are any, most recently used first.
