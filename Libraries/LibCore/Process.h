@@ -62,6 +62,11 @@ struct ProcessSpawnOptions {
     // mitigations on. The spawn fails rather than start the process unconfined. Other platforms confine their helpers
     // from inside them.
     bool confine_as_renderer { false };
+    // On Windows, start the network service with a token that has no privileges and keeps administrative groups only to
+    // deny access, at no more than medium integrity, in a job that keeps it from starting processes and from the windows
+    // of other processes and the clipboard, and with the exploit mitigations of a renderer. It keeps medium integrity,
+    // as it writes the disk cache in the profile. The spawn fails rather than start it unconfined.
+    bool confine_as_network_service { false };
     // The folders that a process confined like a renderer reads from: its program and its resources. Its token only
     // reads what the users of the machine may read, so these get read access for it where they lack it.
     Vector<ByteString> folders_a_confined_process_reads {};

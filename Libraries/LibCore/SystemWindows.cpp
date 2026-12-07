@@ -18,6 +18,7 @@
 #include <AK/NumericLimits.h>
 #include <AK/Random.h>
 #include <AK/ScopeGuard.h>
+#include <AK/StringBuilder.h>
 #include <LibCore/MappedFile.h>
 #include <LibCore/Process.h>
 #include <LibCore/SocketAddress.h>
@@ -467,7 +468,33 @@ public:
             return Error::from_windows_error();
         ScopeGuard free_sid = [&] { LocalFree(user_sid); };
 
-        auto descriptor_string = ByteString::formatted("D:P(A;;GA;;;{})", user_sid);
+        // A renderer's restricted token passes an access check only if its restricting SIDs pass it too. Of those, only
+        // the SID of its own that no other process holds is admitted, so that the renderer can open the objects it
+        // creates for itself, such as the second end of a pipe, and still nothing else can.
+        StringBuilder restricting_entries;
+        if (IsTokenRestricted(token)) {
+            DWORD restricted_size = 0;
+            GetTokenInformation(token, TokenRestrictedSids, nullptr, 0, &restricted_size);
+            if (restricted_size > 0) {
+                auto restricted_buffer = TRY(ByteBuffer::create_zeroed(restricted_size));
+                if (!GetTokenInformation(token, TokenRestrictedSids, restricted_buffer.data(), restricted_size, &restricted_size))
+                    return Error::from_windows_error();
+                auto const& groups = *reinterpret_cast<TOKEN_GROUPS const*>(restricted_buffer.data());
+                SID_IDENTIFIER_AUTHORITY const resource_manager = SECURITY_RESOURCE_MANAGER_AUTHORITY;
+                for (DWORD i = 0; i < groups.GroupCount; ++i) {
+                    auto const* authority = GetSidIdentifierAuthority(groups.Groups[i].Sid);
+                    if (!authority || memcmp(authority, &resource_manager, sizeof(resource_manager)) != 0)
+                        continue;
+                    LPSTR restricting_sid = nullptr;
+                    if (!ConvertSidToStringSidA(groups.Groups[i].Sid, &restricting_sid))
+                        return Error::from_windows_error();
+                    restricting_entries.appendff("(A;;GA;;;{})", restricting_sid);
+                    LocalFree(restricting_sid);
+                }
+            }
+        }
+
+        auto descriptor_string = ByteString::formatted("D:P(A;;GA;;;{}){}", user_sid, restricting_entries.string_view());
         PSECURITY_DESCRIPTOR descriptor = nullptr;
         if (!ConvertStringSecurityDescriptorToSecurityDescriptorA(descriptor_string.characters(), SDDL_REVISION_1, &descriptor, nullptr))
             return Error::from_windows_error();

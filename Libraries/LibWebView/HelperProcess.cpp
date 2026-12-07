@@ -13,7 +13,6 @@
 #include <LibCore/ElapsedTimer.h>
 #include <LibCore/File.h>
 #include <LibCore/Process.h>
-#include <LibCore/StatsLog.h>
 #include <LibCore/System.h>
 #include <LibSandbox/ConnectBroker.h>
 #include <LibURL/Parser.h>
@@ -222,11 +221,12 @@ static ErrorOr<ChildIdentity> launch_helper_process(StringView server_name, Vect
 
 #if defined(AK_OS_WINDOWS)
         // Windows has no way for a process to confine itself fully once it runs, so a renderer starts confined, and so
-        // does the image decoder, which parses images of any website as well. Both write process statistics into a
-        // folder of their own, which a confined one could not, so they start unconfined only when a developer asks for
-        // them.
-        options.confine_as_renderer = (process_type == ProcessType::WebContent || process_type == ProcessType::ImageDecoder)
-            && browser_options.disable_sandbox == DisableSandbox::No && !Core::StatsLog::the();
+        // does the image decoder, which parses images of any website as well. Process statistics do not change that:
+        // a confined process simply writes none. The network service starts confined too, keeping only what it needs
+        // to write the disk cache.
+        bool const sandbox_enabled = browser_options.disable_sandbox == DisableSandbox::No;
+        options.confine_as_renderer = (process_type == ProcessType::WebContent || process_type == ProcessType::ImageDecoder) && sandbox_enabled;
+        options.confine_as_network_service = process_type == ProcessType::RequestServer && sandbox_enabled;
         if (options.confine_as_renderer)
             options.folders_a_confined_process_reads = { LexicalPath::dirname(path), s_ladybird_resource_root };
 #endif

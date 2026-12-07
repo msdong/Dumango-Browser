@@ -238,7 +238,8 @@ ErrorOr<Process::ProcessAndIPCTransport> Process::spawn_and_connect_to_process(P
     auto spawn_options = options;
     apply_helper_spawn_options(type, spawn_options);
     Vector<ByteString> arguments_with_stats;
-    if (auto* stats_log = Core::StatsLog::the()) {
+    // NB: A process confined like a renderer cannot write outside its own objects, so it gets no statistics folder.
+    if (auto* stats_log = Core::StatsLog::the(); stats_log && !spawn_options.confine_as_renderer) {
         arguments_with_stats = Vector<ByteString> { options.arguments };
         arguments_with_stats.append(ByteString::formatted("--stats-log-dir={}", stats_log->directory()));
         spawn_options.arguments = arguments_with_stats;

@@ -57,6 +57,9 @@ static ErrorOr<HANDLE> duplicate_inheritable_handle(HANDLE handle)
 #ifndef PROCESS_CREATION_MITIGATION_POLICY_IMAGE_LOAD_NO_LOW_LABEL_ALWAYS_ON
 #    define PROCESS_CREATION_MITIGATION_POLICY_IMAGE_LOAD_NO_LOW_LABEL_ALWAYS_ON (static_cast<DWORD64>(1) << 56)
 #endif
+#ifndef PROCESS_CREATION_MITIGATION_POLICY_IMAGE_LOAD_NO_REMOTE_ALWAYS_ON
+#    define PROCESS_CREATION_MITIGATION_POLICY_IMAGE_LOAD_NO_REMOTE_ALWAYS_ON (static_cast<DWORD64>(1) << 52)
+#endif
 #ifndef PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY
 #    define PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY ProcThreadAttributeValue(14, FALSE, TRUE, FALSE)
 #endif
@@ -71,7 +74,9 @@ static constexpr DWORD64 renderer_mitigation_policy = PROCESS_CREATION_MITIGATIO
     // No DLL that something injects through the legacy extension points (AppInit_DLLs, window hooks and the like).
     | PROCESS_CREATION_MITIGATION_POLICY_EXTENSION_POINT_DISABLE_ALWAYS_ON
     // No DLL written by a process at low integrity, which is what a compromised renderer could write.
-    | PROCESS_CREATION_MITIGATION_POLICY_IMAGE_LOAD_NO_LOW_LABEL_ALWAYS_ON;
+    | PROCESS_CREATION_MITIGATION_POLICY_IMAGE_LOAD_NO_LOW_LABEL_ALWAYS_ON
+    // No DLL from a network share, which a page could otherwise point a compromised process at.
+    | PROCESS_CREATION_MITIGATION_POLICY_IMAGE_LOAD_NO_REMOTE_ALWAYS_ON;
 
 static ErrorOr<Vector<u8>> well_known_sid(WELL_KNOWN_SID_TYPE type)
 {
@@ -113,15 +118,20 @@ static ErrorOr<Vector<u8>> unique_sid()
     return result;
 }
 
-static ErrorOr<void> set_low_integrity(HANDLE token)
+static ErrorOr<void> set_integrity(HANDLE token, WELL_KNOWN_SID_TYPE level)
 {
-    auto low_integrity = TRY(well_known_sid(WinLowLabelSid));
+    auto integrity = TRY(well_known_sid(level));
     TOKEN_MANDATORY_LABEL label {};
-    label.Label.Sid = low_integrity.data();
+    label.Label.Sid = integrity.data();
     label.Label.Attributes = SE_GROUP_INTEGRITY;
-    if (!SetTokenInformation(token, TokenIntegrityLevel, &label, sizeof(label) + low_integrity.size()))
+    if (!SetTokenInformation(token, TokenIntegrityLevel, &label, sizeof(label) + integrity.size()))
         return Error::from_windows_error();
     return {};
+}
+
+static ErrorOr<void> set_low_integrity(HANDLE token)
+{
+    return set_integrity(token, WinLowLabelSid);
 }
 
 struct AccessEntry {
@@ -183,9 +193,9 @@ static ErrorOr<void> admit_renderer_to_its_objects(HANDLE token, PSID user, PSID
 // access must pass a second time with its restricting SIDs alone, which are Everyone, Users, RESTRICTED and a SID of
 // its own. Those read Windows, its program files and the parts of the registry that every user may read, but none of
 // the user's files, which admit only the user (the browser's profile, documents, downloads). A renderer whose program
-// folders cannot be made readable that way would not start, so it keeps the unrestricted token then, and says so.
+// folders cannot be made readable that way does not start: a renderer never runs without the restricted token.
 // https://learn.microsoft.com/en-us/windows/win32/secauthz/restricted-tokens
-static ErrorOr<HANDLE> create_renderer_token(bool restrict_reading)
+static ErrorOr<HANDLE> create_renderer_token()
 {
     HANDLE process_token = nullptr;
     // NB: The new token's handle has the access of this one, and changing the token's own security needs WRITE_DAC.
@@ -216,15 +226,54 @@ static ErrorOr<HANDLE> create_renderer_token(bool restrict_reading)
 
     HANDLE token = nullptr;
     if (!CreateRestrictedToken(process_token, DISABLE_MAX_PRIVILEGE, 3, groups_to_deny, 0, nullptr,
-            restrict_reading ? 4 : 0, restrict_reading ? restricting_sids : nullptr, &token))
+            4, restricting_sids, &token))
         return Error::from_windows_error();
     ArmedScopeGuard close_token = [&] { CloseHandle(token); };
 
     TRY(set_low_integrity(token));
-    if (restrict_reading) {
-        auto user = TRY(token_information(process_token, TokenUser));
-        TRY(admit_renderer_to_its_objects(token, reinterpret_cast<TOKEN_USER*>(user.data())->User.Sid, renderer.data()));
-    }
+    auto user = TRY(token_information(process_token, TokenUser));
+    TRY(admit_renderer_to_its_objects(token, reinterpret_cast<TOKEN_USER*>(user.data())->User.Sid, renderer.data()));
+
+    close_token.disarm();
+    return token;
+}
+
+static ErrorOr<DWORD> token_integrity_level(HANDLE token)
+{
+    auto buffer = TRY(token_information(token, TokenIntegrityLevel));
+    auto const& label = *reinterpret_cast<TOKEN_MANDATORY_LABEL const*>(buffer.data());
+    auto sub_authority_count = *GetSidSubAuthorityCount(label.Label.Sid);
+    if (sub_authority_count == 0)
+        return Error::from_string_literal("The integrity label has no level");
+    return *GetSidSubAuthority(label.Label.Sid, sub_authority_count - 1);
+}
+
+// The network service runs as the user with no privileges and with the groups that grant administrative rights kept
+// only to deny access, so a compromised one cannot use rights of an elevated browser. It keeps medium integrity, since
+// it writes the disk cache in the profile, but never more, so it cannot write where only an elevated process may.
+static ErrorOr<HANDLE> create_network_service_token()
+{
+    HANDLE process_token = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_DUPLICATE | TOKEN_QUERY | TOKEN_ASSIGN_PRIMARY | TOKEN_ADJUST_DEFAULT, &process_token))
+        return Error::from_windows_error();
+    ScopeGuard close_process_token = [&] { CloseHandle(process_token); };
+
+    auto administrators = TRY(well_known_sid(WinBuiltinAdministratorsSid));
+    auto local_administrator = TRY(well_known_sid(WinLocalAccountAndAdministratorSid));
+    auto power_users = TRY(well_known_sid(WinBuiltinPowerUsersSid));
+    SID_AND_ATTRIBUTES groups_to_deny[] = {
+        { administrators.data(), 0 },
+        { local_administrator.data(), 0 },
+        { power_users.data(), 0 },
+    };
+
+    HANDLE token = nullptr;
+    if (!CreateRestrictedToken(process_token, DISABLE_MAX_PRIVILEGE, 3, groups_to_deny, 0, nullptr, 0, nullptr, &token))
+        return Error::from_windows_error();
+    ArmedScopeGuard close_token = [&] { CloseHandle(token); };
+
+    if (TRY(token_integrity_level(token)) > SECURITY_MANDATORY_MEDIUM_RID)
+        TRY(set_integrity(token, WinMediumLabelSid));
 
     close_token.disarm();
     return token;
@@ -453,16 +502,21 @@ ErrorOr<Process> Process::spawn(ProcessSpawnOptions const& options)
         if (renderer_job)
             CloseHandle(renderer_job);
     };
+    // A renderer that could read the user's files is no longer confined, so one whose program cannot be read with the
+    // restricted token does not start at all.
+    VERIFY(!(options.confine_as_renderer && options.confine_as_network_service));
+    bool const is_confined = options.confine_as_renderer || options.confine_as_network_service;
     if (options.confine_as_renderer) {
-        renderer_token = TRY(create_renderer_token(true));
+        renderer_token = TRY(create_renderer_token());
         if (!restricted_renderers_can_read(renderer_token, options.folders_a_confined_process_reads)) {
-            dbgln("Process::spawn: {} cannot read its program with a restricted token, so it starts at low integrity alone, where it can read the user's files", options.executable);
-            CloseHandle(renderer_token);
-            renderer_token = nullptr;
-            renderer_token = TRY(create_renderer_token(false));
+            dbgln("Process::spawn: {} cannot read its program with a restricted token, so it does not start", options.executable);
+            return Error::from_string_literal("The renderer's program cannot be read with its restricted token");
         }
-        renderer_job = TRY(create_renderer_job());
+    } else if (options.confine_as_network_service) {
+        renderer_token = TRY(create_network_service_token());
     }
+    if (is_confined)
+        renderer_job = TRY(create_renderer_job());
 
     DWORD64 mitigation_policy = renderer_mitigation_policy;
     DWORD child_process_policy = PROCESS_CREATION_CHILD_PROCESS_RESTRICTED;
@@ -508,7 +562,7 @@ ErrorOr<Process> Process::spawn(ProcessSpawnOptions const& options)
         // A console program that cannot use its parent's console gets one from a conhost.exe that Windows starts as its
         // child, which the child process policy forbids, so the renderer would die while it loads (STATUS_DLL_INIT_FAILED).
         // It needs no console: its output reaches the browser through the standard handles it is given.
-        if (options.confine_as_renderer)
+        if (is_confined)
             creation_flags |= DETACHED_PROCESS;
         // The other helpers are console programs too. Started by the browser's window, which has no console, each would
         // open an empty console window of its own beside the browser.
@@ -544,10 +598,11 @@ ErrorOr<Process> Process::spawn(ProcessSpawnOptions const& options)
             &process_info);
     };
 
-    BOOL result = create_process(options.confine_as_renderer);
+    BOOL result = create_process(is_confined);
     // A Windows release that predates one of the mitigations refuses the whole set. The token and the job still
-    // confine the process then, and they are what keeps it from the rest of the system.
-    if (!result && options.confine_as_renderer && (GetLastError() == ERROR_INVALID_PARAMETER || GetLastError() == ERROR_NOT_SUPPORTED)) {
+    // confine the process then, and they are what keeps it from the rest of the system. The process turns on what it
+    // can from inside and checks the rest before it handles anything from the web.
+    if (!result && is_confined && (GetLastError() == ERROR_INVALID_PARAMETER || GetLastError() == ERROR_NOT_SUPPORTED)) {
         dbgln("Process::spawn: Windows refused the exploit mitigations for {}, starting it with its restricted token and job alone", options.executable);
         result = create_process(false);
     }
