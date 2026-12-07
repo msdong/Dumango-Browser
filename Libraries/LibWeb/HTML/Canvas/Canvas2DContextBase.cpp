@@ -720,8 +720,56 @@ void web_canvas_2d_style_value_unref(CSS::StyleValue const* style_value)
     style_value->unref();
 }
 
+// OPTIMIZATION: Small frames, such as those of putImageData() on small canvases, are carved out of a larger block of
+//               shared memory instead of each getting shared memory of its own. Creating, mapping and unmapping shared
+//               memory took about 25 µs per frame, far longer than copying a few kilobytes of pixels. Frames never
+//               share pixels: each gets bytes of the block that no other frame got, and the block lives as long as
+//               any frame in it.
+static constexpr size_t small_frame_block_size = 256 * KiB;
+static constexpr size_t small_frame_max_size = 32 * KiB;
+static constexpr size_t small_frame_alignment = 64;
+
+struct SmallFrameBlock {
+    Optional<Core::AnonymousBuffer> buffer;
+    size_t used { 0 };
+};
+
+static Optional<Gfx::DecodedImageFrame> small_frame_from_pixels(u8 const* first_row, size_t pitch, i32 width, i32 height, Gfx::ColorSpace color_space)
+{
+    auto destination_pitch = Gfx::Bitmap::minimum_pitch(width, Gfx::BitmapFormat::RGBA8888);
+    auto size = Gfx::Bitmap::size_in_bytes(destination_pitch, height);
+    if (size > small_frame_max_size)
+        return {};
+
+    // NB: Each thread that draws, such as a worker with an OffscreenCanvas, has a block of its own.
+    thread_local SmallFrameBlock block;
+    if (!block.buffer.has_value() || block.used + size > block.buffer->size()) {
+        auto buffer = Core::AnonymousBuffer::create_with_size(small_frame_block_size);
+        if (buffer.is_error())
+            return {};
+        block.buffer = buffer.release_value();
+        block.used = 0;
+    }
+
+    auto offset = block.used;
+    auto* pixels = block.buffer->data<u8>() + offset;
+    auto row_size = static_cast<size_t>(width) * sizeof(Gfx::RawPixel);
+    for (int y = 0; y < height; ++y)
+        __builtin_memcpy(pixels + static_cast<size_t>(y) * destination_pitch, first_row + static_cast<size_t>(y) * pitch, row_size);
+
+    auto frame = Gfx::DecodedImageFrame::create_over_shared_memory(*block.buffer, offset, { width, height }, Gfx::BitmapFormat::RGBA8888, Gfx::AlphaType::Unpremultiplied, move(color_space));
+    if (frame.is_error())
+        return {};
+    block.used = align_up_to(offset + size, small_frame_alignment);
+    return frame.release_value();
+}
+
 Gfx::DecodedImageFrame* web_canvas_2d_image_frame_from_pixels(u8 const* first_row, size_t pitch, i32 width, i32 height, u8 color_space)
 {
+    auto gfx_color_space = Compositing::gfx_color_space_for(predefined_color_space_from_underlying(color_space));
+    if (auto frame = small_frame_from_pixels(first_row, pitch, width, height, gfx_color_space); frame.has_value())
+        return new Gfx::DecodedImageFrame { frame.release_value() };
+
     // NB: The bitmap is shareable, so that the frame shares its memory instead of copying the pixels again.
     auto bitmap = Gfx::Bitmap::create_shareable(Gfx::BitmapFormat::RGBA8888, Gfx::AlphaType::Unpremultiplied, { width, height });
     if (bitmap.is_error())
@@ -729,7 +777,7 @@ Gfx::DecodedImageFrame* web_canvas_2d_image_frame_from_pixels(u8 const* first_ro
     auto row_size = static_cast<size_t>(width) * sizeof(Gfx::RawPixel);
     for (int y = 0; y < height; ++y)
         __builtin_memcpy(bitmap.value()->scanline(y), first_row + static_cast<size_t>(y) * pitch, row_size);
-    auto frame = Gfx::DecodedImageFrame::create(*bitmap.release_value(), Compositing::gfx_color_space_for(predefined_color_space_from_underlying(color_space)));
+    auto frame = Gfx::DecodedImageFrame::create(*bitmap.release_value(), move(gfx_color_space));
     if (frame.is_error())
         return nullptr;
     return new Gfx::DecodedImageFrame { frame.release_value() };

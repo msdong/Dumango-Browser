@@ -40,6 +40,17 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - Checked with 2,527 test262 tests of Promise, async functions, async generators and `for await` (the same results as
   before, with and without the JIT) and the JIT test matrix (9,262 LibJS results, 0 mismatches).
 
+### Canvas: putImageData() three times faster for small images
+- `putImageData()` copies the pixels of a small image (up to 32 KiB, such as 50 × 50 pixels) into a shared memory
+  block that many images share, instead of creating, mapping and later unmapping shared memory of its own for every
+  call. Each image gets its own bytes of the block, which is freed once no image in it is used any more, so the
+  Compositor never sees pixels change under it.
+- 12,000 calls of `putImageData()` on 50 × 50 canvases: 370 ms → 121 ms (−67 %). Pages that animate many small
+  canvases this way, such as MotionMark "Images", still wait for `getImageData()`, which reads the pixels back from
+  the Compositor.
+- Checked with the 635 canvas and ImageData tests of LibWeb and a pixel comparison of canvases of many sizes, with
+  and without a dirty rectangle, against the previous release: identical.
+
 ## 2026.48.185 – 2026-12-07
 
 ### Windows: renderers in an AppContainer of their own, network service confined on its own

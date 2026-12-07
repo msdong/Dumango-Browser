@@ -156,7 +156,7 @@ Nach Bereichen gruppiert, jeder Bereich in eigener Farbe.
 >
 > - **Service Worker**: Web-Apps laufen offline, mit Cache Storage, Navigation Preload, Push-Nachrichten und Benachrichtigungen; Nachrichten zwischen Seite und Worker kommen als `ExtendableMessageEvent` an, Fenster sind `WindowClient`-Objekte mit `navigate()` und `focus()`. Geprüft mit den Web Platform Tests und großen Websites.
 > - **WebRTC**: `RTCRtpSender.getCapabilities()` und `RTCRtpReceiver.getCapabilities()` nennen die unterstützten Codecs.
-> - **Schnelleres JavaScript**: Private Felder und Methoden (`#x`) laufen im JIT so schnell wie normale Eigenschaften; JetStream raytrace mit privaten Feldern braucht 59 % weniger Zeit, reguläre Ausdrücke (OfflineAssembler) 37 % weniger, Promise-Ketten (doxbee-promise) 28 % weniger.
+> - **Schnelleres JavaScript**: Private Felder und Methoden (`#x`) laufen im JIT so schnell wie normale Eigenschaften; JetStream raytrace mit privaten Feldern braucht 59 % weniger Zeit, reguläre Ausdrücke (OfflineAssembler) 37 % weniger, Promise-Ketten (doxbee-promise) 28 % weniger; `putImageData()` auf kleinen Canvas-Flächen ist dreimal so schnell.
 > - **Benchmark-Vergleich**: `Meta/browser-benchmarks.py` misst Speedometer, JetStream und MotionMark in Dumango, Firefox und Brave mit frischen Profilen und mehreren Wiederholungen, mit Median und Streuung je Release.
 > - **Speicher**: IndexedDB und das private Dateisystem OPFS bleiben im Profil, pro Website getrennt.
 > - **Schnelle Grafik**: Canvas-Seiten, die oft auslesen, laufen wie in Chrome im Arbeitsspeicher; der HTTP-Cache wählt seine Größe selbst.
