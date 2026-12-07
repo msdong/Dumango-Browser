@@ -538,12 +538,14 @@ fn slot_bits(ty: libwasm_jit::ir::Type, word: u64) -> u64 {
 
 /// How many of the thread's large call images are in use, which the runtime notes when it enters the interpreter and
 /// restores when the entry returns, so that the images of calls a trap skipped are free again.
-pub fn large_images_in_use() -> usize {
-    native::large_images_in_use()
+pub fn large_images_in_use(store: &Store) -> usize {
+    store.jit.as_ref().map_or(0, native::large_images_in_use)
 }
 
-pub fn release_large_images(in_use: usize) {
-    native::release_large_images(in_use);
+pub fn release_large_images(store: &mut Store, in_use: usize) {
+    if let Some(jit) = store.jit.as_mut() {
+        native::release_large_images(jit, in_use);
+    }
 }
 
 /// Calls a compiled function from the interpreter: `arguments[0]` is its header and `arguments[1]` the top of the
@@ -1038,8 +1040,9 @@ mod native {
                 std::thread::sleep(std::time::Duration::from_millis(1));
             }
             store.invoke(outer, &[]).expect("the host function returns");
-            assert!(super::large_image_buffers() <= 2);
-            assert_eq!(super::large_images_in_use(), 0);
+            let jit = store.jit.as_ref().expect("the function compiled");
+            assert!(super::large_image_buffers(jit) <= 2);
+            assert_eq!(super::large_images_in_use(jit), 0);
         }
 
         #[test]
@@ -1384,6 +1387,8 @@ mod native {
         /// (see `defer_tail_call()`).
         tail_call: Option<FunctionAddress>,
         tail_call_arguments: Vec<u64>,
+        /// The images of calls whose image does not fit on the stack (see `LargeImages`).
+        large_images: LargeImages,
         pub disabled: bool,
     }
 
@@ -1692,31 +1697,26 @@ mod native {
     /// The images of calls whose image does not fit on the stack, one per call in progress, and how many calls use one.
     /// A trap skips the calls between it and the innermost interpreter entry, which leaves their images counted until
     /// that entry returns and releases them (see `super::release_large_images()`).
+    // OPTIMIZATION: The store keeps them, not the thread: every call from JavaScript into WebAssembly notes how many
+    //               are in use, and a thread-local in a shared library costs a call to __tls_get_addr() and a RefCell
+    //               check each time. A store never leaves its thread, and calls into other stores use their own images.
+    #[derive(Default)]
     struct LargeImages {
         buffers: Vec<Box<[u64]>>,
         in_use: usize,
     }
 
-    thread_local! {
-        static LARGE_IMAGES: std::cell::RefCell<LargeImages> = const {
-            std::cell::RefCell::new(LargeImages {
-                buffers: Vec::new(),
-                in_use: 0,
-            })
-        };
+    pub fn large_images_in_use(jit: &StoreJit) -> usize {
+        jit.large_images.in_use
     }
 
-    pub fn large_images_in_use() -> usize {
-        LARGE_IMAGES.with(|images| images.borrow().in_use)
-    }
-
-    pub fn release_large_images(in_use: usize) {
-        LARGE_IMAGES.with(|images| images.borrow_mut().in_use = in_use);
+    pub fn release_large_images(jit: &mut StoreJit, in_use: usize) {
+        jit.large_images.in_use = in_use;
     }
 
     #[cfg(test)]
-    pub fn large_image_buffers() -> usize {
-        LARGE_IMAGES.with(|images| images.borrow().buffers.len())
+    pub fn large_image_buffers(jit: &StoreJit) -> usize {
+        jit.large_images.buffers.len()
     }
 
     /// How a call of compiled code through the entry trampoline ended.
@@ -1757,18 +1757,17 @@ mod native {
             let mut small_image = [std::mem::MaybeUninit::<u64>::uninit(); SMALL_IMAGE];
             let large = shape.image_slots > SMALL_IMAGE;
             let image = if large {
-                LARGE_IMAGES.with(|images| {
-                    let mut images = images.borrow_mut();
-                    let index = images.in_use;
-                    images.in_use += 1;
-                    if images.buffers.len() <= index {
-                        images.buffers.push(Box::new([]));
-                    }
-                    if images.buffers[index].len() < shape.image_slots {
-                        images.buffers[index] = vec![0; shape.image_slots].into_boxed_slice();
-                    }
-                    images.buffers[index].as_mut_ptr()
-                })
+                let context = (*header_data.instance).context;
+                let images = &mut super::store_of(context).jit.as_mut().expect("compiled code runs").large_images;
+                let index = images.in_use;
+                images.in_use += 1;
+                if images.buffers.len() <= index {
+                    images.buffers.push(Box::new([]));
+                }
+                if images.buffers[index].len() < shape.image_slots {
+                    images.buffers[index] = vec![0; shape.image_slots].into_boxed_slice();
+                }
+                images.buffers[index].as_mut_ptr()
             } else {
                 // Initialize only the part the trampoline copies, including any alignment padding.
                 let image = small_image.as_mut_ptr().cast::<u64>();
@@ -1799,10 +1798,10 @@ mod native {
             #[cfg(all(target_arch = "x86_64", windows))]
             let trampoline: extern "sysv64" fn(*mut NativeCall) = std::mem::transmute(stubs().entry as usize);
             trampoline(&raw mut call);
-            if large {
-                LARGE_IMAGES.with(|images| images.borrow_mut().in_use -= 1);
-            }
             let context = (*header_data.instance).context;
+            if large {
+                super::store_of(context).jit.as_mut().expect("compiled code ran").large_images.in_use -= 1;
+            }
             if (*context).exception != 0 {
                 return Ran::Threw(std::mem::take(&mut (*context).exception));
             }
@@ -1987,11 +1986,11 @@ mod native {
         unreachable!("the JIT is off where it has no code generator")
     }
 
-    pub fn large_images_in_use() -> usize {
+    pub fn large_images_in_use(_jit: &StoreJit) -> usize {
         0
     }
 
-    pub fn release_large_images(_in_use: usize) {}
+    pub fn release_large_images(_jit: &mut StoreJit, _in_use: usize) {}
 }
 
 pub use native::StoreJit;

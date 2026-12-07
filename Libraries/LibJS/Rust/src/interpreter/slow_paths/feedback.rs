@@ -116,11 +116,13 @@ pub fn record_call(vm: &Vm, slot: u16, callee: Value, mut flags: u8) {
             if call.target() != Some(target) {
                 match call.target() {
                     None => call.target.set(Some(target)),
-                    Some(first) => {
+                    Some(previous) => {
                         flags |= call_feedback_flags::POLYMORPHIC;
-                        if !are_closures_of_one_function(first, target) {
+                        if !are_closures_of_one_function(previous, target) {
                             flags |= call_feedback_flags::OTHER_FUNCTIONS;
                         }
+                        // NB: A polymorphic site keeps its latest callee (see `CallFeedback::target`).
+                        call.target.set(Some(target));
                     }
                 }
                 if !callee.is_object() || !callee.as_object().is_ecmascript_function_object() {

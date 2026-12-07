@@ -377,10 +377,9 @@ fn direct_call_target(feedback: &CallFeedback) -> Option<(Gc<EcmascriptFunctionO
 /// interpreter's call fast path builds for it, or replace with an intrinsic, and the entry it calls it at, if it can:
 /// none where native functions do not return their completion in two registers, and JIT code leaves calls of them to
 /// the runtime. Function.prototype.call and apply forward their calls, which the runtime does for JIT code.
+/// The target of a polymorphic site is its latest callee: JIT code checks the callee, and makes the call through the
+/// generic call machinery where it is another (see `CallFeedback::target`).
 fn native_call_target(vm: &Vm, feedback: &CallFeedback) -> Option<(Gc<NativeFunction>, Option<NonZeroU64>)> {
-    if feedback.flags.get() & call_feedback_flags::POLYMORPHIC != 0 {
-        return None;
-    }
     let function = feedback.target()?.downcast::<NativeFunction>()?;
     let entry = if let Some(raw) = function.downcast::<RawNativeFunction>() {
         if FunctionPrototype::is_call_function(vm, &raw) || FunctionPrototype::is_apply_function(vm, &raw) {

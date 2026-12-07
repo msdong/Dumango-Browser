@@ -104,7 +104,9 @@ pub mod value_feedback {
 /// The callees seen by a call site.
 #[repr(C)]
 pub struct CallFeedback {
-    /// The first callee seen at this site. Weak: cleared when the callee dies.
+    /// The first callee seen at this site, or the latest one once the site is polymorphic, which JIT code may call
+    /// directly behind a check of the callee. Every callee of a polymorphic site whose callees are all closures of one
+    /// function is a closure of it. Weak: cleared when the callee dies.
     pub target: Cell<Option<Gc<CellHeader>>>,
     /// `call_feedback_flags` bits.
     pub flags: Cell<u8>,

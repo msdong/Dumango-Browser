@@ -96,13 +96,13 @@ profilingTest("loads and calls record the kinds of the values they produce", () 
     expect(feedbackOf(call, "Call")).toBe("call#0: target=function returnsNull flags=none returned: Null");
     call(returnsDouble);
     expect(feedbackOf(call, "Call")).toBe(
-        "call#0: target=function returnsNull flags=Polymorphic|OtherFunctions returned: Double|Null"
+        "call#0: target=function returnsDouble flags=Polymorphic|OtherFunctions returned: Double|Null"
     );
     expect(returnsDouble()).toBe(1.5);
     expect(returnsNull()).toBeNull();
 });
 
-profilingTest("calls record their first callee and how the others differ", () => {
+profilingTest("calls record their latest callee and how the others differ", () => {
     function first() {}
     function second() {}
     function call(f) {
@@ -114,11 +114,24 @@ profilingTest("calls record their first callee and how the others differ", () =>
     expect(feedbackOf(call, "Call")).toBe("call#0: target=function first flags=none returned: Undefined");
     call(second);
     expect(feedbackOf(call, "Call")).toBe(
-        "call#0: target=function first flags=Polymorphic|OtherFunctions returned: Undefined"
+        "call#0: target=function second flags=Polymorphic|OtherFunctions returned: Undefined"
     );
     call(Math.random);
     expect(feedbackOf(call, "Call")).toBe(
-        "call#0: target=function first flags=Polymorphic|SawNative|OtherFunctions returned: Double|Undefined"
+        "call#0: target=native function random flags=Polymorphic|SawNative|OtherFunctions returned: Double|Undefined"
+    );
+
+    // The lazy export wrappers of Emscripten replace themselves with the export on their first call: the site keeps
+    // the export, which every later call calls.
+    function callExport(holder) {
+        return holder.f();
+    }
+    jit.prepare(callExport);
+    const holder = { f: () => (holder.f = Math.random)() };
+    callExport(holder);
+    callExport(holder);
+    expect(feedbackOf(callExport, "Call")).toBe(
+        "call#0: target=native function random flags=Polymorphic|SawNative|OtherFunctions returned: Double"
     );
 
     function callClosure(f) {

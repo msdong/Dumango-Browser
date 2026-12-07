@@ -397,6 +397,11 @@ pub struct Store {
     pub agent_waiter: Option<Arc<AgentWaiter>>,
     /// The store's compiled code, once it has some.
     jit: Option<jit::StoreJit>,
+    /// The stack limit of the store's thread once its bounds are known (see `interpreter::known_stack_limit()`).
+    // OPTIMIZATION: Every call from JavaScript into WebAssembly sets the limit, and asking the thread-local each time
+    //               costs a call to __tls_get_addr() in a shared library. A store never leaves its thread: it is not
+    //               Send.
+    thread_stack_limit: Option<u64>,
 }
 
 impl Default for Store {
@@ -451,6 +456,7 @@ impl Store {
             can_block: true,
             agent_waiter: None,
             jit: None,
+            thread_stack_limit: None,
         }
     }
 
@@ -1258,15 +1264,23 @@ impl Store {
             // NB: The limit is the one thing another thread writes, and an interrupt must stick.
             let limit = self.context.stack_limit.load(Ordering::Relaxed);
             if limit != STACK_LIMIT_INTERRUPTED {
+                let thread_limit = match self.thread_stack_limit {
+                    Some(thread_limit) => thread_limit,
+                    None => {
+                        self.thread_stack_limit = interpreter::known_stack_limit(STACK_RESERVE);
+                        self.thread_stack_limit
+                            .unwrap_or_else(|| interpreter::stack_limit(STACK_RESERVE))
+                    }
+                };
                 let _ = self.context.stack_limit.compare_exchange(
                     limit,
-                    interpreter::stack_limit(STACK_RESERVE),
+                    thread_limit,
                     Ordering::Relaxed,
                     Ordering::Relaxed,
                 );
             }
         }
-        let large_images = jit::large_images_in_use();
+        let large_images = jit::large_images_in_use(self);
         self.context.store = (self as *mut Store).cast();
         let mut record = EntryRecord {
             function: header,
@@ -1280,7 +1294,7 @@ impl Store {
         };
         unsafe { interpreter::enter(&mut record) };
         // NB: A trap may have skipped calls into compiled code that held large images.
-        jit::release_large_images(large_images);
+        jit::release_large_images(self, large_images);
         if record.trap != crate::abi::TRAP_NONE {
             return Err(Trap::from_code(record.trap, self.pending_trap.take()));
         }

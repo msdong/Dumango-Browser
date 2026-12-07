@@ -683,7 +683,10 @@ impl<'a, 'z> GraphBuilder<'a, 'z> {
             // NB: Calls without the frames of the inlined calls they are in check their callee (see
             //     `check_call_without_frames_target()`), and are generic where those checks exited before.
             let without_frames = self.inlined_frame_bytes_of_call(&inputs);
-            if without_frames.is_some() && !self.may_speculate(ExitKind::BadCallTarget) {
+            // NB: Another callee of a polymorphic site makes the call through the generic call machinery, which a call
+            //     without frames cannot do: it exits instead.
+            let polymorphic = feedback.flags & call_feedback_flags::POLYMORPHIC != 0;
+            if without_frames.is_some() && (polymorphic || !self.may_speculate(ExitKind::BadCallTarget)) {
                 return Ok(None);
             }
             self.reserve_call_frame(slots_offset + 8 * u64::from(*argument_count));

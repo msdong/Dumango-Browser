@@ -1121,8 +1121,8 @@ inline fn record_call_value_feedback(slot: CallFeedbackIndex, value: Value) @pro
     call_feedback.value_bucket = truncate_u16(i32(extract_tag(value)));
 }
 
-# Call feedback only does work when the callee differs from the first one
-# recorded at the site.
+# Call feedback only does work when the callee differs from the one recorded
+# at the site: the first one, or the latest one of a polymorphic site.
 # Records `function` as a target of the call site, and gives the site's call
 # feedback flags in `site_flags`.
 inline fn record_call_target(slot: CallFeedbackIndex, function: Object, site_flags: inout i32) @profiling {
@@ -1155,6 +1155,11 @@ inline fn record_call_target(slot: CallFeedbackIndex, function: Object, site_fla
                     flags = flags | CALL_FEEDBACK_OTHER_FUNCTIONS;
                 }
             }
+            # A polymorphic site keeps its latest callee, which JIT code calls
+            # directly behind a check of the callee: the lazy export wrappers of
+            # Emscripten replace themselves with the export after their first
+            # call, and every later call has the export as its callee.
+            call_feedback.target = function_pointer;
         }
         if function.flags lacks OBJECT_FLAG_IS_ECMASCRIPT_FUNCTION_OBJECT {
             flags = flags | CALL_FEEDBACK_SAW_NATIVE;

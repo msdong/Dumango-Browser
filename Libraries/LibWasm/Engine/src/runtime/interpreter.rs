@@ -145,6 +145,20 @@ fn missing_jit_cpu_features() -> Vec<&'static str> {
 
 /// The lowest address the interpreter's frames may use on the current thread, leaving `reserve` bytes below it.
 pub fn stack_limit(reserve: usize) -> u64 {
+    if let Some(limit) = known_stack_limit(reserve) {
+        return limit;
+    }
+    // NB: Without the stack's bounds, the limit is a mebibyte below wherever this is called from, which depends on the
+    //     caller, so it is not cached.
+    let marker = 0u8;
+    let current = &raw const marker as usize;
+    (current.saturating_sub(1024 * 1024) + reserve) as u64
+}
+
+/// The lowest address the interpreter's frames may use on the current thread, leaving `reserve` bytes below it, if the
+/// thread's stack bounds are known. Unlike `stack_limit()`, the limit does not depend on where this is called from, so
+/// a caller that stays on this thread may keep it.
+pub fn known_stack_limit(reserve: usize) -> Option<u64> {
     // OPTIMIZATION: Finding where a thread's stack ends can mean reading /proc/self/maps (glibc does for the main
     //               thread), which took over half a millisecond per call from JavaScript into WebAssembly, so each
     //               thread finds it once.
@@ -159,14 +173,7 @@ pub fn stack_limit(reserve: usize) -> u64 {
         }
         lowest.get()
     });
-    if lowest != 0 {
-        return (lowest + reserve) as u64;
-    }
-    // NB: Without the stack's bounds, the limit is a mebibyte below wherever this is called from, which depends on the
-    //     caller, so it is not cached.
-    let marker = 0u8;
-    let current = &raw const marker as usize;
-    (current.saturating_sub(1024 * 1024) + reserve) as u64
+    (lowest != 0).then(|| (lowest + reserve) as u64)
 }
 
 #[cfg(target_os = "linux")]
