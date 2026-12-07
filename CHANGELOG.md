@@ -3,7 +3,13 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
-## Unreleased
+## 2026.48.187 – 2026-12-07
+
+### In short
+- Threema Web and other WebRTC data channel apps connect again, also on networks that only allow TURN over TCP or TLS.
+- Faster calls from JavaScript into WebAssembly, canvas readbacks without a round trip to the Compositor where
+  possible, and a canvas read right after the browser starts gives its real pixels.
+- `popover="hint"`, service worker navigation preload and the content blocker CI test now pass their tests.
 
 ### WebRTC: Threema Web and other data channel apps connect again
 - Threema Web stopped at 60 % after the QR code was scanned with the Android app. Once its signalling data channel was
