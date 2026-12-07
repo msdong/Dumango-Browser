@@ -583,6 +583,87 @@ impl ContextState {
             .then_some(whole)
     }
 
+    /// Keeps `frame`, the pixels in `color_space` that putImageData() just set on the whole canvas, as the readback of
+    /// the canvas, if reading them back would give exactly them: in the canvas's color space, and each opaque or
+    /// transparent. putImageData() sets pixels whatever the transform, clip, global alpha and compositing are, and
+    /// premultiplication keeps an opaque pixel and makes a transparent one transparent black, so the canvas reads back
+    /// exactly these pixels, with transparent ones as transparent black, until it draws again. Translucent pixels come
+    /// back from premultiplication with rounding that depends on where the Compositor draws the canvas, so a canvas
+    /// with any of them is read back from the Compositor.
+    // OPTIMIZATION: Pages that animate a canvas by reading it, changing the pixels and putting them back wait for a
+    //               round trip to the Compositor on each getImageData() otherwise.
+    pub(crate) fn keep_put_pixels_as_readback(&self, frame: &ImageFrameHandle, color_space: ColorSpace) {
+        let size = self.size.get();
+        if frame.width() != size.width
+            || frame.height() != size.height
+            || size.width <= 0
+            || size.height <= 0
+            || !frame.has_unpremultiplied_rgba8888_pixels()
+            || ColorSpace::from(self.context_attributes.color_space) != color_space
+        {
+            return;
+        }
+        let (width, height) = (size.width as usize, size.height as usize);
+        let row_size = width * 4;
+        let pitch = frame.pitch();
+        if pitch < row_size {
+            return;
+        }
+        // SAFETY: The frame has `height` rows of `pitch` bytes, each with `width` RGBA8888 pixels, which nothing changes
+        //         once it is made.
+        let row = |y: usize| unsafe { core::slice::from_raw_parts(frame.pixels().as_ptr().add(y * pitch), row_size) };
+        let mut has_colored_transparent_pixels = false;
+        for y in 0..height {
+            for pixel in row(y).chunks_exact(4) {
+                match pixel[3] {
+                    0xff => {}
+                    0 => has_colored_transparent_pixels |= pixel[..3] != [0, 0, 0],
+                    _ => return,
+                }
+            }
+        }
+        let pixels = if has_colored_transparent_pixels {
+            let mut copy = Vec::with_capacity(row_size * height);
+            for y in 0..height {
+                copy.extend_from_slice(row(y));
+            }
+            for pixel in copy.chunks_exact_mut(4) {
+                if pixel[3] == 0 {
+                    pixel.copy_from_slice(&[0, 0, 0, 0]);
+                }
+            }
+            // SAFETY: The copy holds `height` rows of `width` RGBA8888 pixels, `row_size` bytes apart, which the frame
+            //         copies before the copy goes away.
+            let copied = unsafe {
+                super::canvas::image_frame_from_pixels(
+                    core::ptr::NonNull::new_unchecked(copy.as_mut_ptr()),
+                    row_size,
+                    size.width,
+                    size.height,
+                    color_space,
+                )
+            };
+            let Some(copied) = copied else {
+                return;
+            };
+            copied
+        } else {
+            frame.clone()
+        };
+        self.cached_readback.replace(Some(CachedReadback {
+            pixels,
+            rect: IntRect {
+                x: 0,
+                y: 0,
+                width: size.width,
+                height: size.height,
+            },
+            alpha_type: AlphaType::Unpremultiplied,
+            color_space,
+            round_trips: 1,
+        }));
+    }
+
     pub(crate) fn drop_cached_readback(&self) {
         self.cached_readback.replace(None);
     }

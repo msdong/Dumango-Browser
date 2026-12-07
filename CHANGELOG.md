@@ -21,6 +21,28 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - Checked with a loopback of the handshake Threema Web uses (pre-negotiated channel, offer from the page), a new
   LibWeb test and the existing WebRTC tests.
 
+### WebAssembly: faster calls from JavaScript
+- Exports that Emscripten builds call through a lazy wrapper, which replaces itself with the export on its first call,
+  now get the JIT's direct native call instead of the generic call path: a call site that saw several callees keeps
+  its latest one in its call feedback, and compiled code calls it directly behind a check of the callee, taking the
+  generic path for any other callee without leaving compiled code.
+- Every call from JavaScript into WebAssembly no longer asks thread-locals for the stack limit and the large call
+  images: the store keeps both, which saves two `__tls_get_addr()` calls and a RefCell check per call.
+- JetStream 3 richards-wasm, which calls into WebAssembly about two million times per iteration: 22.4 → 30.2 points
+  (+35 %); its call loop takes 135 ms instead of 215 ms. A plain call of an export from JavaScript is about 9 % faster.
+- Checked with test262 (48,815 tests: 48,248 pass, no test that passed before fails), the LibJS tests in normal and
+  JIT stress mode (9,262 pass), the JIT IR tests, the Rust workspace tests, the WebAssembly spec tests and the 144
+  WebAssembly tests of test-web.
+
+### Canvas: getImageData() after putImageData() without a round trip
+- After putImageData() sets the whole canvas with pixels that are each opaque or transparent, the canvas keeps them as
+  its readback, so the next getImageData() needs no synchronous round trip to the Compositor. Translucent pixels come
+  back from premultiplication with rounding that depends on where the Compositor draws, so such canvases are still read
+  back from the Compositor, and every result is bit for bit what the Compositor returns.
+- A read, change and put animation of 300 small opaque canvases spends 2.4 times less time in getImageData().
+- Checked with the 631 canvas and ImageData tests of test-web and a comparison of every cached readback with a forced
+  readback from the Compositor.
+
 ## 2026.48.186 – 2026-12-07
 
 ### Benchmarks against Firefox and Brave

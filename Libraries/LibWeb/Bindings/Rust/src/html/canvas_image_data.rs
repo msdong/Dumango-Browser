@@ -163,13 +163,14 @@ impl ContextState {
         let first_row = unsafe { NonNull::new_unchecked(pixels.as_ptr().add(first_row_offset)) };
         // SAFETY: The rows of the source rectangle are inside the pixels of the ImageData, and nothing runs script
         //         while they are copied.
+        let color_space = image_data.predefined_color_space().into();
         let Some(frame) = (unsafe {
             image_frame_from_pixels(
                 first_row,
                 source_pitch,
                 destination_rect.width,
                 destination_rect.height,
-                image_data.predefined_color_space().into(),
+                color_space,
             )
         }) else {
             return Err(cx
@@ -190,6 +191,7 @@ impl ContextState {
         });
 
         self.did_draw();
+        self.keep_put_pixels_as_readback(&frame, color_space);
 
         Ok(())
     }
