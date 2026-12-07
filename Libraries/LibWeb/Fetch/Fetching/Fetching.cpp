@@ -1833,7 +1833,48 @@ struct NavigationPreload : RefCounted<NavigationPreload> {
     RefPtr<Infrastructure::Response> response;
     // Runs once the preload is done, when the worker left the navigation to the network before that.
     Function<void(RefPtr<Infrastructure::Response>)> on_done;
+    // The preload's fetch controller, whose timing info the worker reports.
+    GC::Weak<Infrastructure::FetchController> controller;
 };
+
+// https://w3c.github.io/ServiceWorker/#handle-fetch (step 23.4.4) and https://fetch.spec.whatwg.org/#fetch-finale
+// (processResponseEndOfBody, step 2): the resource timing of a navigation preload, which the worker marks in its own
+// global object with the initiator type "navigation".
+static Optional<ServiceWorker::ServiceWorkerFetchResponse::PreloadTiming> navigation_preload_timing(NavigationPreload const& preload, Infrastructure::Request const& request, Infrastructure::Response const& response)
+{
+    if (!preload.controller)
+        return {};
+    auto full_timing_info = preload.controller->full_timing_info();
+    if (!full_timing_info)
+        return {};
+    if (!Infrastructure::is_http_or_https_scheme(request.url().scheme()))
+        return {};
+
+    NonnullRefPtr<Infrastructure::FetchTimingInfo> timing_info = *full_timing_info;
+    timing_info->set_end_time(HighResolutionTime::unsafe_shared_current_time());
+    auto cache_state = response.cache_state();
+    auto body_info = response.body_info();
+    if (!response.timing_allow_passed()) {
+        timing_info = Infrastructure::create_opaque_timing_info(timing_info);
+        body_info = Infrastructure::Response::BodyInfo {};
+        cache_state = {};
+    }
+
+    u16 response_status = 0;
+    if (request.mode() != Infrastructure::Request::Mode::Navigate || response.redirect_taint() == Infrastructure::RedirectTaint::SameOrigin) {
+        response_status = response.status();
+        if (auto mime_type = Infrastructure::extract_mime_type(response.header_list()); mime_type.has_value())
+            body_info.content_type = Utf16String::from_utf8(MimeSniff::minimise_a_supported_mime_type(mime_type.value()));
+    }
+
+    return ServiceWorker::ServiceWorkerFetchResponse::PreloadTiming {
+        .timing_info = move(timing_info),
+        .requested_url = utf16_string_from_url_ascii(request.url().serialize()),
+        .cache_state = move(cache_state),
+        .body_info = move(body_info),
+        .response_status = response_status,
+    };
+}
 
 static NonnullRefPtr<NavigationPreload> start_navigation_preload(JS::Realm& realm, Infrastructure::Request const& request, ServiceWorker::Registration const& registration, HTML::WorkerAgentParent& agent, u64 navigation_preload_id)
 {
@@ -1863,12 +1904,22 @@ static NonnullRefPtr<NavigationPreload> start_navigation_preload(JS::Realm& real
     //    To processResponse for navigationPreloadResponse, run these steps: ...
     // NB: The worker's thread gets the response with all of its body, so the body is read before it goes there.
     Infrastructure::FetchAlgorithms::Input input { Engine::BodyIntent::ConsumeForCallback };
-    input.process_response_consume_body = GC::create_function(realm.heap(), GC::captures(preload, GC::Weak<HTML::WorkerAgentParent> { agent }, navigation_preload_id), [](auto& preload, auto& agent, auto& navigation_preload_id, GC::Ref<Infrastructure::ResponseView> view, Infrastructure::FetchAlgorithms::BodyBytes body_bytes) {
+    input.process_response_consume_body = GC::create_function(realm.heap(), GC::captures(preload, GC::Weak<HTML::WorkerAgentParent> { agent }, navigation_preload_id, preload_request), [](auto& preload, auto& agent, auto& navigation_preload_id, auto& preload_request, GC::Ref<Infrastructure::ResponseView> view, Infrastructure::FetchAlgorithms::BodyBytes body_bytes) {
         ServiceWorker::ServiceWorkerFetchResponse for_worker;
         RefPtr<Infrastructure::Response> for_navigation;
         auto const* bytes = body_bytes.get_pointer<Core::ImmutableBytes>();
-        if (view->is_network_error() || body_bytes.has<Infrastructure::FetchAlgorithms::ConsumeBodyFailureTag>()) {
+        if (view->is_network_error()) {
             for_worker.is_network_error = true;
+        } else if (body_bytes.has<Infrastructure::FetchAlgorithms::ConsumeBodyFailureTag>()) {
+            // NB: preloadResponse resolves once the response's headers are in (processResponse); a body that then
+            //     breaks, such as one with broken chunked encoding, only errors the body's stream. The navigation
+            //     itself, should the worker leave it to the network, gets a network error as before.
+            for_worker.type = view->type();
+            for_worker.status = view->status();
+            for_worker.status_message = view->status_message();
+            for_worker.headers = view->header_list()->headers();
+            for_worker.url_list = view->url_list();
+            for_worker.body_failed = true;
         } else {
             // NB: The worker sees the response as fetch() would show it to a page: filtered.
             for_worker.type = view->type();
@@ -1880,6 +1931,7 @@ static NonnullRefPtr<NavigationPreload> start_navigation_preload(JS::Realm& real
                 for_worker.body = MUST(ByteBuffer::copy(bytes->bytes()));
 
             auto unsafe = view->record()->unsafe_response();
+            for_worker.preload_timing = navigation_preload_timing(*preload, *preload_request, *unsafe);
             auto response = Infrastructure::Response::create();
             response->set_type(unsafe->type());
             response->set_status(unsafe->status());
@@ -1901,10 +1953,10 @@ static NonnullRefPtr<NavigationPreload> start_navigation_preload(JS::Realm& real
             //         and as WPT's navigation-preload/redirect.https.html expects. Answering with it still lets the
             //         navigation follow the redirect.
             if (Infrastructure::is_redirect_status(view->status())) {
-                // NB: The worker keeps the redirect's status and headers inside the filtered response, so that a
-                //     navigation answered with it can still follow the redirect.
+                // NB: The worker keeps the redirect's status, headers and body inside the filtered response, so that
+                //     a navigation answered with it can still follow the redirect, or show the body of a redirect
+                //     without a Location header.
                 for_worker.type = Infrastructure::Response::Type::OpaqueRedirect;
-                for_worker.body = {};
             }
         }
 
@@ -1919,7 +1971,8 @@ static NonnullRefPtr<NavigationPreload> start_navigation_preload(JS::Realm& real
     });
     // NB: A navigation may have no client to queue the fetch's tasks for, as one the user started; like the navigation
     //     itself, the preload runs on a parallel queue.
-    (void)fetch(realm, preload_request, Infrastructure::FetchAlgorithms::create(move(input)), UseParallelQueue::Yes);
+    auto controller = fetch(realm, preload_request, Infrastructure::FetchAlgorithms::create(move(input)), UseParallelQueue::Yes);
+    preload->controller = controller;
     return preload;
 }
 

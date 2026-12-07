@@ -386,6 +386,8 @@ private:
     // Cache the first spelling of each header name to avoid repeated HeaderList searches.
     HashTable<ByteString, CaseInsensitiveASCIIStringTraits> m_received_response_header_names;
     bool m_sent_response_headers_to_client { false };
+    // Whether libcurl has delivered the whole header block of the final (non-interim) response.
+    bool m_received_final_response_headers { false };
 
     // Opaque-response blocking, see OpaqueResponseBlocking.h.
     enum class OpaqueResponseState : u8 {

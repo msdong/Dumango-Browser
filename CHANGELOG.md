@@ -34,6 +34,20 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   JIT stress mode (9,262 pass), the JIT IR tests, the Rust workspace tests, the WebAssembly spec tests and the 144
   WebAssembly tests of test-web.
 
+### Service workers: navigation preload passes all WPT tests
+- `preloadResponse` resolves as soon as the response's headers are in. A body that breaks afterwards, such as one with
+  broken chunked encoding, only errors the body's stream; before, the promise rejected. For this the network process
+  hands a response whose body fails after a complete header block to the page as a response with an erroring body,
+  as other browsers do, even when the error arrives in the same read as the headers. Errors the browser caused itself
+  stay network errors.
+- A redirect status without a Location header that the worker answers with `preloadResponse` keeps its body, so the
+  page shows it, as WPT's `navigation-preload/redirect.https.html` expects.
+- The worker reports the preload's resource timing in its own `performance` timeline, with the initiator type
+  "navigation", the response's sizes and status, as the Service Worker specification asks.
+- wpt.live `service-workers/service-worker/navigation-preload/`: 11 of 11 files pass (before 8 of 11). The WebDriver
+  test `test-webdriver-service-worker-navigation-preload.py` now covers the broken body, the redirect without a target
+  and the resource timing, so the CI keeps them working.
+
 ### HTML: popover="hint" follows the current specification
 - Showing and hiding popovers now uses the algorithms of the current HTML standard: the topmost popover ancestor looks
   at the auto and hint popovers together, the document remembers the auto popover a hint stack belongs to (hint stack

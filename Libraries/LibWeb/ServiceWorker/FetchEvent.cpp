@@ -8,11 +8,14 @@
 #include <LibWeb/Bindings/Wrappable.h>
 #include <LibWeb/Bindings/WrapperWorld.h>
 #include <LibWeb/DOM/AbortSignal.h>
+#include <LibWeb/Fetch/Engine/FetchByteChannel.h>
+#include <LibWeb/Fetch/Fetching/BodyStreamPullSource.h>
 #include <LibWeb/Fetch/Infrastructure/HTTP/FetchBody.h>
 #include <LibWeb/Fetch/Infrastructure/HTTP/ResponseView.h>
 #include <LibWeb/HTML/Scripting/Environments.h>
 #include <LibWeb/HTML/Scripting/TemporaryExecutionContext.h>
 #include <LibWeb/HighResolutionTime/TimeOrigin.h>
+#include <LibWeb/ResourceTiming/PerformanceResourceTiming.h>
 #include <LibWeb/ServiceWorker/EventNames.h>
 #include <LibWeb/ServiceWorker/FetchEvent.h>
 #include <LibWeb/WebIDL/DOMException.h>
@@ -76,6 +79,17 @@ GC::Ref<WebIDL::Promise> FetchEvent::preload_response()
 }
 
 // https://w3c.github.io/ServiceWorker/#handle-fetch (step 23.4.2, processResponse of the navigation preload)
+namespace {
+
+// The producer of a body that broke before it reached the worker: nothing more is ever written to it.
+class ErroredBodyProducerSink final : public Fetch::Engine::FetchByteChannelProducerSink {
+public:
+    virtual void grant_credit(u64) override { }
+    virtual void consumer_cancelled() override { }
+};
+
+}
+
 void FetchEvent::settle_preload_response(ServiceWorkerFetchResponse outcome)
 {
     if (!m_preload_response || m_preload_response_settled)
@@ -102,13 +116,31 @@ void FetchEvent::settle_preload_response(ServiceWorkerFetchResponse outcome)
     response->set_status_message(move(outcome.status_message));
     response->set_header_list(HTTP::HeaderList::create(move(outcome.headers)));
     response->set_url_list(move(outcome.url_list));
-    if (!is_opaque_redirect)
+    RefPtr<Fetch::Engine::FetchByteChannel> failed_body_channel;
+    if (outcome.body_failed) {
+        // NB: The body's stream errors when it is read, as the body of the network response did.
+        failed_body_channel = Fetch::Engine::FetchByteChannel::create({ .low = 1, .high = 1 }, adopt_ref(*new ErroredBodyProducerSink));
+        (void)failed_body_channel->error({ .message = MUST(ByteBuffer::copy("The navigation preload response body failed"sv.bytes())) });
+        response->set_body(Fetch::Infrastructure::ResponseBody { NonnullRefPtr { *failed_body_channel }, {} });
+    } else {
+        // NB: The body of a redirect stays inside the opaque-redirect filtered response, where script cannot read it.
         response->set_body(Fetch::Infrastructure::byte_sequence_as_response_body(outcome.body));
+    }
     // NB: A redirect of the navigation reaches the worker as an opaque-redirect filtered response, as fetch() would
     //     give it for a request whose redirect mode is "manual"; the redirect itself stays inside it.
     if (is_opaque_redirect)
         response = Fetch::Infrastructure::OpaqueRedirectFilteredResponse::create(response);
-    auto response_object = Fetch::Response::create(Fetch::Infrastructure::ResponseView::create(realm, response), Fetch::Headers::Guard::Immutable);
+    auto response_view = failed_body_channel
+        ? Fetch::Infrastructure::ResponseView::create(response, Fetch::Fetching::create_body_from_channel(realm, nullptr, *failed_body_channel))
+        : Fetch::Infrastructure::ResponseView::create(realm, response);
+    auto response_object = Fetch::Response::create(response_view, Fetch::Headers::Guard::Immutable);
+
+    // https://w3c.github.io/ServiceWorker/#handle-fetch (step 23.4.4): report timing for preloadFetchController given
+    // the worker's global object, which marks resource timing with the initiator type "navigation".
+    if (outcome.preload_timing.has_value()) {
+        auto& timing = *outcome.preload_timing;
+        ResourceTiming::mark_resource_timing(timing.timing_info, timing.requested_url, "navigation"_utf16_fly_string, realm.global_object(), timing.cache_state, timing.body_info, timing.response_status);
+    }
 
     // 3. Resolve preloadResponse with preloadResponseObject.
     WebIDL::resolve_promise(realm, *m_preload_response, Bindings::wrap(Bindings::host_defined_wrapper_world(realm), realm, response_object));

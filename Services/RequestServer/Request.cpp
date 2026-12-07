@@ -883,6 +883,19 @@ void Request::handle_fetch_complete(int result_code)
         transfer_headers_to_client_if_needed();
     }
 
+    // NB: The same holds for a body that breaks after the whole header block arrived, such as one with broken chunked
+    //     encoding or a connection that closes early, even when the error came in the same read as the headers: the
+    //     client gets the response, whose body then errors, as in other browsers. A navigation preload's
+    //     preloadResponse resolves with it, for example. Errors this process caused itself stay network errors.
+    if (result_code != CURLE_OK && result_code != CURLE_BAD_CONTENT_ENCODING && result_code != CURLE_WRITE_ERROR
+        && result_code != CURLE_ABORTED_BY_CALLBACK && result_code != CURLE_OPERATION_TIMEDOUT
+        && m_type == RequestType::Fetch && !is_revalidation_request() && m_received_final_response_headers
+        && !m_sent_response_headers_to_client) {
+        if (defer_until_response_cookies_and_hsts_policy_are_stored([this, result_code] { handle_fetch_complete(result_code); }))
+            return;
+        transfer_headers_to_client_if_needed();
+    }
+
     m_curl_result_code = result_code;
 
     // A response that waits for its first bytes before it may reach the client is decided now, with what came.
@@ -909,6 +922,7 @@ void Request::handle_fetch_complete(int result_code)
 void Request::reset_for_retry()
 {
     m_response_headers->clear();
+    m_received_final_response_headers = false;
     m_reason_phrase.clear();
     m_status_code.clear();
     m_response_storage_state = ResponseStorageState::NotStarted;
@@ -2159,6 +2173,7 @@ size_t Request::on_header_received(void* buffer, size_t size, size_t nmemb, void
 
     // libcurl reports interim responses too; retain only the final header block.
     if (header_line.starts_with("HTTP/"sv)) {
+        request.m_received_final_response_headers = false;
         request.m_response_headers->clear();
         request.m_received_response_header_names.clear();
         request.m_reason_phrase.clear();
@@ -2178,6 +2193,14 @@ size_t Request::on_header_received(void* buffer, size_t size, size_t nmemb, void
             }
         }
 
+        return total_size;
+    }
+
+    // The empty line that ends a header block. An interim (1xx) response is followed by another header block.
+    if (header_line.is_one_of("\r\n"sv, "\n"sv)) {
+        long status_code = 0;
+        if (curl_easy_getinfo(request.m_curl_easy_handle, CURLINFO_RESPONSE_CODE, &status_code) == CURLE_OK && status_code >= 200)
+            request.m_received_final_response_headers = true;
         return total_size;
     }
 

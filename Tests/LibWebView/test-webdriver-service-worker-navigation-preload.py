@@ -36,6 +36,18 @@ self.addEventListener("fetch", event => {
             const text = preload ? "preload " + preload.status + " " + (await preload.text()).includes("Server dumango") : "keine";
             return new Response("<!DOCTYPE html><title>" + text + "</title>", { headers: { "Content-Type": "text/html" } });
         })());
+    } else if (url.pathname === "/np/broken" || url.pathname === "/np/no-location") {
+        // NB: The worker answers with whatever preloadResponse brings, or says that it rejected.
+        event.respondWith(event.preloadResponse.then(
+            response => url.pathname === "/np/broken" ? new Response("<!DOCTYPE html><title>resolved " + response.status + "</title>", { headers: { "Content-Type": "text/html" } }) : response,
+            () => new Response("<!DOCTYPE html><title>rejected</title>", { headers: { "Content-Type": "text/html" } })));
+    } else if (url.pathname === "/np/timing") {
+        event.respondWith((async () => {
+            const preload = await event.preloadResponse;
+            await preload.text();
+            const entries = performance.getEntriesByName(event.request.url).map(entry => entry.initiatorType + " " + entry.responseStatus + " " + (entry.duration > 0));
+            return new Response("<!DOCTYPE html><title>" + JSON.stringify(entries) + "</title>", { headers: { "Content-Type": "text/html" } });
+        })());
     } else if (url.pathname === "/np/sub") {
         event.respondWith(event.preloadResponse.then(preload => new Response(String(preload))));
     } else if (url.pathname === "/np/state") {
@@ -61,6 +73,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
         Handler.requests.append((self.path, header))
         if self.path == "/np/worker.js":
             self.respond(WORKER, "text/javascript")
+        elif self.path == "/np/broken":
+            # A complete header block followed by a body with broken chunked encoding, written at once.
+            self.wfile.write(b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nTransfer-Encoding: chunked\r\n\r\nhello\nworld\n")
+            self.close_connection = True
+        elif self.path == "/np/no-location":
+            # A redirect status without a Location header: the navigation shows its body.
+            body = b"<!DOCTYPE html><title>BODY</title>"
+            self.send_response(302)
+            self.send_header("Content-Type", "text/html")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
         else:
             title = f"Server {header}" if header is not None else "Server ohne Kopfzeile"
             self.respond(f"<!DOCTYPE html><title>{title}</title>".encode(), "text/html")
@@ -165,6 +189,16 @@ def run_test(webdriver_binary):
             # A navigation the worker leaves to the network takes the preload's response, with one request only.
             assert visit("/np/fallback") == "Server dumango"
             assert requests_for("/np/fallback") == ["dumango"], Handler.requests
+
+            # preloadResponse resolves once the headers are in, even when the body then breaks.
+            assert visit("/np/broken") == "resolved 200"
+
+            # A redirect without a Location header that the worker answers with keeps its body for the navigation.
+            assert visit("/np/no-location") == "BODY"
+
+            # The worker reports the preload's resource timing in its own global object.
+            timing = visit("/np/timing")
+            assert timing == '["navigation 200 true"]', timing
 
             # Once disabled, a navigation goes to the network as before, without the header.
             disabled = call("POST", "execute/async", {"script": DISABLE, "args": []})

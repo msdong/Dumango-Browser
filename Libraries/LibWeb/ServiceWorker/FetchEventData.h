@@ -16,6 +16,7 @@
 #include <LibHTTP/Header.h>
 #include <LibURL/URL.h>
 #include <LibWebCommon/HTML/SerializationRecords.h>
+#include <LibWeb/Fetch/Infrastructure/FetchTimingInfo.h>
 #include <LibWeb/Fetch/Infrastructure/HTTP/Requests.h>
 #include <LibWeb/Fetch/Infrastructure/HTTP/Responses.h>
 
@@ -51,6 +52,19 @@ struct ServiceWorkerFetchResponse {
     Vector<URL::URL> url_list;
     // Whether the worker answered with a response its Cache Storage holds.
     bool from_cache_storage { false };
+    // Whether the response's body broke after its headers came in; reading the body then fails.
+    bool body_failed { false };
+
+    // https://w3c.github.io/ServiceWorker/#handle-fetch (step 23.4.4): what the worker reports as the resource timing of
+    // a navigation preload, in its own global object.
+    struct PreloadTiming {
+        NonnullRefPtr<Fetch::Infrastructure::FetchTimingInfo> timing_info;
+        Utf16String requested_url;
+        Optional<Fetch::Infrastructure::Response::CacheState> cache_state;
+        Fetch::Infrastructure::Response::BodyInfo body_info;
+        u16 response_status { 0 };
+    };
+    Optional<PreloadTiming> preload_timing;
 };
 
 // No response means that the worker did not call respondWith(), and the request goes to the network.
