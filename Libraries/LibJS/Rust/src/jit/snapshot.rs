@@ -62,6 +62,7 @@ use crate::runtime::native_javascript_backed_function::NativeJavaScriptBackedFun
 use crate::runtime::object_constructor::ObjectConstructor;
 use crate::runtime::object_prototype;
 use crate::runtime::property_attributes::DEFAULT_ATTRIBUTES;
+use crate::runtime::property_attributes::{Attribute, PropertyAttributes};
 use crate::runtime::property_key::PropertyKey;
 use crate::runtime::realm::Realm;
 use crate::runtime::realm_watchpoints;
@@ -1076,9 +1077,19 @@ impl SnapshotBuilder<'_> {
         let mut values = Vec::new();
         for index in 0..constructor.fields_count() {
             let field = constructor.field(index);
-            let ClassElementName::PropertyKey(key) = &field.name else {
-                return None;
+            // NB: A private field is a property under the symbol of its private name (see
+            //     Object::private_field_add()), which PrivateFieldAdd adds to an object that does not have it yet.
+            //     Only base constructors define fields on the ordinary object they create themselves, for which
+            //     HostEnsureCanAddPrivateElement succeeds and that keeps its identity anyway; derived ones may get
+            //     any object from their parent.
+            let (key, attributes, private) = match &field.name {
+                ClassElementName::PropertyKey(key) => (key.clone(), DEFAULT_ATTRIBUTES, false),
+                ClassElementName::PrivateName(name) if !with_shapes => {
+                    (name.property_key(), PropertyAttributes::new(Attribute::WRITABLE), true)
+                }
+                ClassElementName::PrivateName(_) => return None,
             };
+            let key = &key;
             // NB: Fields with index names go to the indexed elements.
             if key.is_number() {
                 return None;
@@ -1093,9 +1104,11 @@ impl SnapshotBuilder<'_> {
             // NB: For a property the object has from an earlier field of the same name, this sets the value like the
             //     interpreter does, and otherwise it adds the property.
             let (offset, added) = match shape.lookup(key) {
+                // NB: PrivateFieldAdd throws for a private element the object has.
+                Some(_) if private => return None,
                 Some(metadata) => (metadata.offset, None),
                 None => {
-                    shape = shape.create_put_transition(self.vm, key, DEFAULT_ATTRIBUTES);
+                    shape = shape.create_put_transition(self.vm, key, attributes);
                     (shape.property_count() - 1, with_shapes.then(|| self.cell(shape)))
                 }
             };
@@ -1427,17 +1440,14 @@ impl SnapshotBuilder<'_> {
             has_instance_elements,
             literal_instance_fields,
             derived_instance_fields,
-            // NB: Only the compiled function's own code creates bindings by name.
-            identifiers: if entry.function.is_none() {
-                self.list(
-                    executable
-                        .identifier_table()
-                        .iter()
-                        .map(|identifier| identifier.raw_identity() as u64),
-                )
-            } else {
-                List::empty()
-            },
+            // NB: Only the compiled function's own code creates bindings by name, but inlined callees resolve private
+            //     names by their identifiers too.
+            identifiers: self.list(
+                executable
+                    .identifier_table()
+                    .iter()
+                    .map(|identifier| identifier.raw_identity() as u64),
+            ),
             property_key_names: self.list(executable.property_keys().iter().map(|key| {
                 if key.is_string() {
                     key.as_string().raw_identity() as u64

@@ -99,6 +99,27 @@ impl GraphBuilder<'_, '_> {
         Ok(self.typed_constant(cell.0, Repr::Pointer))
     }
 
+    /// The private environment that the current function's private names resolve in, or `None` if the code cannot
+    /// know it: the frame's for the compiled function and inlined closures, and the one of the function an inlined
+    /// call of a known function calls (PrepareForOrdinaryCall gives its frame the function's [[PrivateEnvironment]],
+    /// which only `CreatePrivateEnvironment` changes, and inlined callees have none of those).
+    pub(super) fn private_environment_for_names(&mut self) -> Result<Option<NodeId>, CompileFailure> {
+        let inlined_closure = self.function.inline.as_ref().is_some_and(|call| call.closure.is_some());
+        if !self.function.is_virtual() || inlined_closure {
+            return self.frame_field(FrameField::PrivateEnvironment).map(Some);
+        }
+        let Some(function) = self.function.executable.function else {
+            return Ok(None);
+        };
+        self.embed(function.function);
+        let address = self.typed_constant(function.function.0, Repr::Pointer);
+        Ok(Some(self.emit(
+            Op::LoadFunctionEnvironment { private: true },
+            &[address],
+            Some(Repr::Pointer),
+        )))
+    }
+
     /// Builds the binding instructions that have a static environment
     /// coordinate as IR, or returns `None`, having built nothing, for those
     /// that do not.

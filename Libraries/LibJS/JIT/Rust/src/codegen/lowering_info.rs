@@ -278,9 +278,11 @@ pub fn lowering_info(node: &Node) -> LoweringInfo {
             ..plain
         },
         // NB: The VM is the first argument.
-        Op::PrimitiveToString | Op::CallIntrinsic { .. } | Op::ToObject | Op::ArrayCreate => {
-            LoweringInfo::runtime_call(node)
-        }
+        Op::PrimitiveToString
+        | Op::ResolvePrivateSymbol
+        | Op::CallIntrinsic { .. }
+        | Op::ToObject
+        | Op::ArrayCreate => LoweringInfo::runtime_call(node),
         // NB: The inserted values go on the native stack.
         Op::CallArraySplice => {
             let mut info = LoweringInfo::runtime_call(node);

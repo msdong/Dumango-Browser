@@ -3,6 +3,24 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### JavaScript: class fields as fast as ordinary properties
+- Compiled code reads and writes private fields and calls private methods (`this.#x`) through the property caches like
+  ordinary properties, instead of calling the interpreter for every access. It resolves the private name in the
+  function's private environment and checks it against the key the cache saw, so objects of another evaluation of the
+  same class, objects without the element and primitives still throw the TypeError the specification asks for.
+  Methods with private accesses can now also be inlined.
+- Constructors whose fields have literal initializers create objects with private fields in compiled code as they do
+  with public ones.
+- Defining the fields of a class (`x = 1; #y = 2;`) gives plain objects the shapes the first object got, instead of
+  defining every field anew, also for initializers that compute their value, as long as they leave the object alone.
+- JetStream 3 in the `js` shell, median of 20 iterations: raytrace-private-class-fields 8.3 s → 3.4 s (−59 %),
+  raytrace-public-class-fields 1.93 s → 1.21 s (−37 %). Reading a private field in a loop is 50 times faster
+  (465 ms → 9 ms for 10 million reads), creating objects with three private fields 65 times faster.
+- Checked with the class tests of test262 (9,695 tests, the same results in five JIT modes including stress exits and
+  deep inlining), the JIT test matrix (9,262 LibJS results, 0 mismatches) and two new JIT regression programs.
+
 ## 2026.48.185 – 2026-12-07
 
 ### Windows: renderers in an AppContainer of their own, network service confined on its own

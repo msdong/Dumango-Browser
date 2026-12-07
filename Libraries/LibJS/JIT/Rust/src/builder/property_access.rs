@@ -731,6 +731,70 @@ impl<'a, 'z> GraphBuilder<'a, 'z> {
         Ok(Some((entries, key_check)))
     }
 
+    /// Builds `GetPrivateById` and `PutPrivateById` like keyed accesses: objects keep a private field or method under
+    /// the symbol of its private name (see `Object::private_element_find()` in the runtime), and the caches of these
+    /// instructions remember it by that key. The code resolves the identifier in the function's private environment
+    /// and checks that it is the symbol of the entries, whose shapes then have the private element. Objects of other
+    /// shapes exit, and the interpreter throws the TypeError of a missing element. Returns false, having built nothing
+    /// that matters, if it cannot speculate.
+    pub(super) fn try_build_private_access(&mut self, instruction: &Instruction) -> Result<bool, CompileFailure> {
+        let (cache, identifier) = match *instruction {
+            Instruction::GetPrivateById { property, cache, .. } | Instruction::PutPrivateById { property, cache, .. } => {
+                (cache, property.0)
+            }
+            _ => unreachable!("only private accesses are built here"),
+        };
+        let Some(entries) = self.cache_entries(cache) else {
+            return Ok(false);
+        };
+        let Some((key_value, key_cell)) = entries[0].key else {
+            return Ok(false);
+        };
+        if !entries.iter().all(|entry| entry.key.is_some_and(|(value, _)| value == key_value))
+            || !self.may_speculate(ExitKind::UnexpectedValue)
+        {
+            return Ok(false);
+        }
+        let Some(identity) = self.snapshot[self.function.executable.identifiers]
+            .get(identifier as usize)
+            .copied()
+        else {
+            return Ok(false);
+        };
+        let speculatable = match *instruction {
+            Instruction::GetPrivateById { .. } => entries.iter().all(|entry| {
+                matches!(
+                    entry.action,
+                    Action::Get {
+                        holder: Holder::Receiver,
+                        ..
+                    }
+                ) && entry.is_data_access()
+            }),
+            _ => entries
+                .iter()
+                .all(|entry| matches!(entry.action, Action::Set { .. }) && entry.is_data_access()),
+        };
+        if !speculatable || !self.may_speculate(ExitKind::NotObject) || !self.may_speculate(ExitKind::BadShape) {
+            return Ok(false);
+        }
+        let Some(environment) = self.private_environment_for_names()? else {
+            return Ok(false);
+        };
+        let identifier = self.typed_constant(identity, Repr::Pointer);
+        let symbol = self.emit(Op::ResolvePrivateSymbol, &[environment, identifier], Some(Repr::Tagged));
+        let key_check = Some(KeyCheck {
+            key: symbol,
+            expected: key_value,
+            cell: key_cell,
+        });
+        match *instruction {
+            Instruction::GetPrivateById { dst, base, .. } => self.build_get(dst, base, entries, key_check),
+            Instruction::PutPrivateById { base, src, .. } => self.build_put(base, src, entries, key_check),
+            _ => unreachable!("only private accesses are built here"),
+        }
+    }
+
     /// Checks that a key that is not a constant is the one speculated on.
     fn check_key(&mut self, check: Option<KeyCheck>) {
         let Some(check) = check else {

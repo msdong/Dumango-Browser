@@ -559,6 +559,10 @@ define_ops! {
         /// Truthiness of the tagged input 0 as a `Repr::Bool`, computed by the
         /// runtime's `to_boolean` helper. This is the slow path of `BranchTruthy`.
         ToBoolean,
+        /// The symbol of the private name that the private environment input 0 (a `Repr::Pointer`) resolves the
+        /// identifier input 1 to (the word of its `Utf16FlyString`, a `Repr::Pointer` constant), through the
+        /// runtime: ResolvePrivateIdentifier, for the key of `GetPrivateById` and `PutPrivateById`.
+        ResolvePrivateSymbol,
         /// `String(value)` of the primitive input 0, through the runtime:
         /// ToString, but the descriptive string of a symbol.
         PrimitiveToString,

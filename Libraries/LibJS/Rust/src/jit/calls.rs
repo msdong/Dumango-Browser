@@ -1410,6 +1410,22 @@ pub extern "C" fn libjs_jit_primitive_to_string(vm: &Vm, primitive: u64) -> u64 
     Value::from_string(primitive.to_primitive_string(vm).must()).0
 }
 
+/// `u64 libjs_jit_resolve_private_symbol(VM*, PrivateEnvironment*, u64 identifier)`: the encoded symbol of the
+/// private name that ResolvePrivateIdentifier ( privateEnv, identifier ) returns, for the identifier whose
+/// `Utf16FlyString` has the word `identifier` (see `Op::ResolvePrivateSymbol`).
+///
+/// JIT code calls this with its VM, the private environment of the frame and the word of an identifier of its
+/// executable, which keeps the string alive. Code only refers to private names its class declares, so the
+/// environment or one of its outer ones has the name.
+#[jit_abi]
+pub extern "C" fn libjs_jit_resolve_private_symbol(
+    _vm: &Vm,
+    environment: &crate::runtime::private_environment::PrivateEnvironment,
+    identifier: u64,
+) -> u64 {
+    Value::from_symbol(environment.resolve_private_symbol_by_identity(identifier as usize)).0
+}
+
 /// The address of the runtime's `double (double...)` function that computes `function`, which JIT code calls with
 /// numbers (see `Op::CallFloat64Function`).
 pub fn float64_function_address(function: Float64Function) -> u64 {

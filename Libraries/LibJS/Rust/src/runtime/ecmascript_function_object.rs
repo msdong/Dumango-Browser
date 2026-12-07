@@ -65,6 +65,30 @@ struct ClassData {
     /// always the same one (see record_instance_elements_shape()).
     instance_elements_shape: Option<Gc<Shape>>,
     instance_elements_shape_varies: bool,
+    /// What InitializeInstanceElements did to the plain objects it initialized so far, while it was always the same
+    /// (see with_fields_template()).
+    fields_template: Option<FieldsTemplate>,
+    fields_template_varies: bool,
+}
+
+/// How InitializeInstanceElements defines the fields of a constructor without private methods on a plain object of
+/// shape `from`: each field adds one property, which leaves the object with the shape of its step. The steps of
+/// fields whose initializers are literals or absent have the field's value; the others call the initializer.
+#[derive(Trace)]
+pub struct FieldsTemplate {
+    pub from: Gc<Shape>,
+    pub steps: Vec<FieldStep>,
+}
+
+/// One field of a FieldsTemplate.
+#[derive(Trace, Clone, Copy)]
+pub struct FieldStep {
+    /// The shape of the object after the field is defined, whose last property is the field's.
+    pub shape: Gc<Shape>,
+    /// The initial value of the field, unless an initializer function computes it.
+    pub value: Option<Value>,
+    /// Whether the field is a private element.
+    pub private: bool,
 }
 
 /// The parts of a class constructor, or of a field initializer, that the interpreter does not read.
@@ -1122,6 +1146,34 @@ impl EcmascriptFunctionObject {
         } else {
             class_data.instance_elements_shape = Some(shape);
         }
+    }
+
+    /// What InitializeInstanceElements did to the plain objects it initialized for this constructor so far, if it was
+    /// always the same, to `f`: Object::initialize_instance_elements() does it again to objects of the same shape.
+    pub fn with_fields_template<R>(&self, f: impl FnOnce(&FieldsTemplate) -> R) -> Option<R> {
+        let class_data = self.class_data()?.borrow();
+        class_data.fields_template.as_ref().map(f)
+    }
+
+    /// Whether InitializeInstanceElements did different things to plain objects, so the constructor has no template.
+    pub fn fields_template_varies(&self) -> bool {
+        self.class_data()
+            .is_some_and(|class_data| class_data.borrow().fields_template_varies)
+    }
+
+    /// Remembers what InitializeInstanceElements did to a plain object it did not use the template for, `None` if
+    /// the template cannot do it again. Once two objects needed different templates, the constructor has none.
+    pub fn record_fields_template(&self, vm: &Vm, template: Option<FieldsTemplate>) {
+        let Some(class_data) = self.class_data() else {
+            return;
+        };
+        let mut class_data = class_data.borrow_mut(vm);
+        if class_data.fields_template_varies {
+            return;
+        }
+        let template = if class_data.fields_template.is_some() { None } else { template };
+        class_data.fields_template_varies = template.is_none();
+        class_data.fields_template = template;
     }
 
     /// The shape of every object InitializeInstanceElements initialized for this derived constructor so far, if there

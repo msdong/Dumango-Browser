@@ -38,7 +38,9 @@ use crate::runtime::accessor::Accessor;
 use crate::runtime::array::{ARRAY_OBJECT_METHODS, Array};
 use crate::runtime::class_field_definition::{ClassElementName, ClassFieldDefinition, ClassFieldInitializer};
 use crate::runtime::completion::{Must, ThrowCompletionOr};
-use crate::runtime::ecmascript_function_object::{ECMASCRIPT_FUNCTION_OBJECT_METHODS, as_ecmascript_function_object};
+use crate::runtime::ecmascript_function_object::{
+    ECMASCRIPT_FUNCTION_OBJECT_METHODS, FieldStep, FieldsTemplate, as_ecmascript_function_object,
+};
 use crate::runtime::error::{ErrorKind, error_data_of_error};
 use crate::runtime::error_data::ErrorData;
 use crate::runtime::error_types::ErrorType;
@@ -489,6 +491,30 @@ fn find_intrinsic_accessor(vm: &Vm, object: &Object, property_key: &PropertyKey)
 
 /// The attributes a property holding `value` gets: accessor properties have no [[Writable]] attribute, so that a shape
 /// tells that its writable properties hold data (which JIT code relies on).
+/// How defining `field` took a plain object from shape `before` to shape `after`, if the template of its constructor
+/// can do it again (see FieldsTemplate): the object had the shape the steps before left it with (`expected`), and the
+/// field added one property, which did not make the shape a dictionary.
+fn field_step(field: &ClassFieldDefinition, expected: Gc<Shape>, before: Gc<Shape>, after: Gc<Shape>) -> Option<FieldStep> {
+    if before != expected || after.is_dictionary() || after.property_count() != before.property_count() + 1 {
+        return None;
+    }
+    let private = match &field.name {
+        ClassElementName::PrivateName(_) => true,
+        ClassElementName::PropertyKey(key) if key.is_number() => return None,
+        ClassElementName::PropertyKey(_) => false,
+    };
+    let value = match field.initializer {
+        ClassFieldInitializer::Value(value) => Some(value),
+        ClassFieldInitializer::Empty => Some(Value::UNDEFINED),
+        ClassFieldInitializer::Function(_) => None,
+    };
+    Some(FieldStep {
+        shape: after,
+        value,
+        private,
+    })
+}
+
 fn attributes_for(value: Value, mut attributes: PropertyAttributes) -> PropertyAttributes {
     if value.is_accessor() {
         attributes.set_writable(false);
@@ -1938,6 +1964,16 @@ impl Object {
             ClassFieldInitializer::Empty => {}
         }
 
+        self.define_field_with_value(vm, field_name, init_value)
+    }
+
+    /// Steps 5 to 7 of DefineField ( receiver, fieldRecord ), for the field's name and initial value.
+    fn define_field_with_value(
+        &self,
+        vm: &Vm,
+        field_name: &ClassElementName,
+        init_value: Value,
+    ) -> ThrowCompletionOr<()> {
         match field_name {
             // 5. If fieldName is a Private Name, then
             ClassElementName::PrivateName(private_name) => {
@@ -1974,15 +2010,96 @@ impl Object {
             self.private_method_or_accessor_add(vm, constructor.private_method(index))?;
         }
 
+        // OPTIMIZATION: Defining the fields of a class adds the same properties to every plain object of a shape, so
+        //               objects of the shape InitializeInstanceElements saw before take the shapes it gave them then.
+        let field_count = constructor.fields_count();
+        let is_plain_object = core::ptr::eq(self.methods(), &ORDINARY_OBJECT_METHODS)
+            && !self.has_unimplemented_properties()
+            && constructor.private_methods_count() == 0;
+        let first_field = if is_plain_object {
+            self.define_fields_from_template(vm, constructor)?
+        } else {
+            0
+        };
+        let from = self.shape();
+        let mut steps = (is_plain_object && first_field == 0 && !constructor.fields_template_varies())
+            .then(|| Vec::with_capacity(field_count));
+
         // 3. Let fields be the value of constructor.[[Fields]].
         // 4. For each element fieldRecord of fields, do
-        for index in 0..constructor.fields_count() {
+        for index in first_field..field_count {
+            let field = constructor.field(index);
+            let before = self.shape();
             // a. Perform ? DefineField(O, fieldRecord).
-            self.define_field(vm, &constructor.field(index))?;
+            self.define_field(vm, &field)?;
+            if let Some(recorded) = steps.as_mut() {
+                match field_step(&field, recorded.last().map_or(from, |step: &FieldStep| step.shape), before, self.shape()) {
+                    Some(step) => recorded.push(step),
+                    None => steps = None,
+                }
+            }
+        }
+
+        if is_plain_object && first_field == 0 {
+            constructor.record_fields_template(vm, steps.map(|steps| FieldsTemplate { from, steps }));
         }
 
         // 5. Return unused.
         Ok(())
+    }
+
+    /// Defines the fields of `constructor` on this plain object as the template of the constructor says, while the
+    /// object has the shapes it says (see FieldsTemplate), and returns the number of fields it defined.
+    fn define_fields_from_template(
+        &self,
+        vm: &Vm,
+        constructor: Gc<EcmascriptFunctionObject>,
+    ) -> ThrowCompletionOr<usize> {
+        let Some(mut expected) = constructor.with_fields_template(|template| template.from) else {
+            return Ok(0);
+        };
+        let field_count = constructor.fields_count();
+        for index in 0..field_count {
+            if self.shape() != expected {
+                return Ok(index);
+            }
+            let Some(step) = constructor
+                .with_fields_template(|template| template.steps.get(index).copied())
+                .flatten()
+            else {
+                return Ok(index);
+            };
+            let value = match step.value {
+                Some(value) => value,
+                None => {
+                    let field = constructor.field(index);
+                    let ClassFieldInitializer::Function(initializer) = field.initializer else {
+                        return Ok(index);
+                    };
+                    // 7.3.33 DefineField ( receiver, fieldRecord ), https://tc39.es/ecma262/#sec-definefield
+                    // 3.a. Let initValue be ? Call(initializer, receiver).
+                    let value =
+                        call_function_object(vm, initializer.upcast(), Value::from_object(self.as_gc()), &[])?;
+                    // NB: The initializer may have changed the object.
+                    if self.shape() != expected {
+                        self.define_field_with_value(vm, &field.name, value)?;
+                        return Ok(index + 1);
+                    }
+                    value
+                }
+            };
+            // NB: PrivateFieldAdd asks the host first, which never refuses a plain object, and a plain object keeps no
+            //     state an embedder could recreate. The shape tells that the object does not have the element yet, and
+            //     for a property, that it does not have it and is extensible, so CreateDataPropertyOrThrow adds it.
+            if step.private {
+                (vm.host_ensure_can_add_private_element())(vm, self)?;
+            }
+            self.shape.set(step.shape);
+            self.ensure_named_storage_capacity(step.shape.property_count());
+            self.initialize_direct(step.shape.property_count() - 1, value);
+            expected = step.shape;
+        }
+        Ok(field_count)
     }
 
     // The internal methods, which dispatch through the object's class.

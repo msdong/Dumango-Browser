@@ -279,6 +279,10 @@ impl Op<'_> {
             Op::IsCallable => OpInfo::pure(I::TAGGED).never_empty(),
             Op::ToBoolean => OpInfo::pure(I::TAGGED).with_properties(P::CALL),
             Op::PrimitiveToString => OpInfo::pure(I::TAGGED).with_properties(P::ALLOCATING_CALL),
+            // NB: The names of a private environment never change once code of its class runs.
+            Op::ResolvePrivateSymbol => OpInfo::pure(I::Exactly(&[Repr::Pointer, Repr::Pointer]))
+                .never_empty()
+                .with_properties(P::CALL),
             Op::CallIntrinsic { intrinsic } => {
                 let call = intrinsic
                     .helper_call()

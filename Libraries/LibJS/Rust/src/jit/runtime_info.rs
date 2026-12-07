@@ -551,6 +551,7 @@ pub fn runtime_info(
         jit_exit: jit_function_address!(super::entry_exit::libjs_jit_exit),
         to_boolean: addresses.to_boolean,
         primitive_to_string: jit_function_address!(super::calls::libjs_jit_primitive_to_string),
+        resolve_private_symbol: jit_function_address!(super::calls::libjs_jit_resolve_private_symbol),
         helper_calls: HelperCallAddresses(super::helper_calls::address),
         float64_functions: Float64FunctionAddresses(super::calls::float64_function_address),
         to_object: jit_function_address!(super::calls::libjs_jit_to_object),

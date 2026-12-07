@@ -899,8 +899,19 @@ pub fn get_private_by_id(
     }
 
     let executable = vm.current_executable();
-    let private_name = running_private_environment(vm).resolve_private_identifier(executable.get_identifier(&instruction.property));
+    let private_environment = running_private_environment(vm);
+    let identifier = executable.get_identifier(&instruction.property);
     let cache = executable.property_lookup_cache(instruction.cache as usize);
+    // OPTIMIZATION: Objects keep the private element under the name's symbol, so a field or method the cache knows for
+    //               the shape is read without making the PrivateName record.
+    let cache_key = Value::from_symbol(private_environment.resolve_private_symbol(identifier)).0;
+    if let Some(value) = property_access::cached_property_slot(base_value.as_object(), cache, cache_key)
+        && !value.is_accessor()
+    {
+        values.dst = value;
+        return SlowPathControl::continue_at(pc + op::GetPrivateById::LENGTH);
+    }
+    let private_name = private_environment.resolve_private_identifier(identifier);
     let result = asm_try!(vm, pc, private_get_with_cache(vm, base_value.as_object(), &private_name, cache));
     values.dst = result;
     SlowPathControl::continue_at(pc + op::GetPrivateById::LENGTH)
@@ -928,11 +939,13 @@ pub fn put_private_by_id(
     }
 
     let executable = vm.current_executable();
-    let private_name = running_private_environment(vm).resolve_private_identifier(executable.get_identifier(&instruction.property));
+    let private_environment = running_private_environment(vm);
+    let identifier = executable.get_identifier(&instruction.property);
     let object = base_value.as_object();
     let cache = executable.property_lookup_cache(instruction.cache as usize);
-    let cache_key = Value::from_symbol(private_name.symbol).0;
+    let cache_key = Value::from_symbol(private_environment.resolve_private_symbol(identifier)).0;
     if !try_put_by_property_lookup_cache(vm, object, value, cache, cache_key, None) {
+        let private_name = private_environment.resolve_private_identifier(identifier);
         asm_try!(vm, pc, private_set_filling_cache(vm, object, &private_name, value, cache, cache_key));
     }
     SlowPathControl::continue_at(pc + op::PutPrivateById::LENGTH)

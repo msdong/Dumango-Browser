@@ -154,6 +154,7 @@ Exits: E = eager, L = lazy. Every node that can exit has a frame state. "Call" m
 | Typeof, TypeofIs | `typeof` of input 0, or whether it is one kind. | | | | cse |
 | ToBoolean | Truthiness through the runtime's `to_boolean`; the slow path of `BranchTruthy`. | | | | call, cse |
 | CallFloat64Function | `Math.exp`, `log`, `sin`, `cos`, `tan` and `pow` of float64 values, through the runtime's function of doubles for each, which only computes. | | | | call, cse |
+| ResolvePrivateSymbol | The symbol of the private name a private environment resolves an identifier to, through the runtime: the key of `GetPrivateById` and `PutPrivateById`. | | | | call, cse |
 | PrimitiveToString, ToObject | ToString of a primitive, and ToObject of a primitive (but undefined and null) as a builtin of the running realm makes it (else the empty value), through the runtime. | | | | call, allocates |
 | CallIntrinsic | A builtin of a `this` value and arguments of the kinds its `HelperCall` lists (like a string and an int32 position for `String.prototype.indexOf`), through its runtime helper, without a native frame; the helper runs in the realm of the calling code. Helpers that return any value return the empty value where they decline, having done nothing observable. | | Per `HelperCall` | Per `HelperCall` | call, allocates |
 | CallArraySplice | `Array.prototype.splice` of a plain packed array with int32 start and delete count and up to three inserted values, through the runtime without a native frame. The inserted values are passed on the native stack, where GC can see them. The helper checks the receiver, prototype chain and default species before allocating the removed-elements array and moving the suffix in bulk; it returns the empty value without observable effects for other cases, which take the call's slow path. | | Named, Elements | Elements | call, allocates |
@@ -513,6 +514,16 @@ watchpoint set and loads nothing; otherwise it loads the property and checks it 
 constant. Slots that property lookup caches write to have no watchpoint set, and neither do slots
 whose value was replaced while watched (`Shape::was_slot_replaced()`): the code their replacement
 invalidated learned nothing, while a failed check is an exit that the recompile avoids.
+
+**Private names.** Objects keep private fields and methods as properties under the symbol of the
+private name, and the caches of `GetPrivateById` and `PutPrivateById` remember them by that key, like
+those of keyed accesses. Where every entry has the same key, the builder resolves the identifier in
+the function's private environment (`ResolvePrivateSymbol`, which value numbering shares and loop
+invariant code motion hoists), checks the symbol against the key (`CheckValue`, exiting with
+`UnexpectedValue`), and builds the access like a named one: shapes that have the element load or store
+its slot, others exit, and the interpreter throws the TypeError of a missing element. Inlined callees
+take the private environment of the function they call. Base constructors whose fields have literal
+initializers also add private fields with the shape they lead to.
 
 **Polymorphic calls.** A call whose callee is a phi of a few function constants, like the methods
 that a `GetById` found for the shapes it switched on, inlines each of them (or calls the slow

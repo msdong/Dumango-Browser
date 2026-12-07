@@ -1115,6 +1115,9 @@ pub struct RuntimeInfo {
     pub create_lexical_environment: u64,
     /// `u64 asm_helper_to_boolean(u64 encoded_value)`, returning 0 or 1.
     pub to_boolean: u64,
+    /// `u64 libjs_jit_resolve_private_symbol(VM*, PrivateEnvironment*, u64 identifier)`: the encoded symbol of the
+    /// private name the environment resolves the identifier (the word of its `Utf16FlyString`) to.
+    pub resolve_private_symbol: u64,
     /// `u64 libjs_jit_primitive_to_string(VM*, u64 primitive)`:
     /// `String(primitive)`.
     pub primitive_to_string: u64,

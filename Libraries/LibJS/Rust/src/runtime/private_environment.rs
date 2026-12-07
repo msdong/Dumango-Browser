@@ -117,6 +117,39 @@ impl PrivateEnvironment {
             .resolve_private_identifier(identifier)
     }
 
+    /// The symbol of the private name that ResolvePrivateIdentifier would return, without copying the name's
+    /// description: the property accesses only need the key their objects keep the private element under.
+    pub fn resolve_private_symbol(&self, identifier: &Utf16FlyString) -> Gc<Symbol> {
+        self.resolve_private_symbol_by_identity(identifier.raw_identity())
+    }
+
+    fn find_private_symbol_by_identity(&self, identity: usize) -> Option<Gc<Symbol>> {
+        self.storage
+            .private_names
+            .borrow()
+            .iter()
+            .find(|private_name| private_name.description.raw_identity() == identity)
+            .map(|private_name| private_name.symbol)
+    }
+
+    /// Like `resolve_private_symbol()`, for the identifier whose interned string has the word `identity` (see
+    /// `Utf16FlyString::raw_identity()`), as JIT code knows it.
+    pub fn resolve_private_symbol_by_identity(&self, identity: usize) -> Gc<Symbol> {
+        if let Some(symbol) = self.find_private_symbol_by_identity(identity) {
+            return symbol;
+        }
+        let mut environment = self.outer.get().expect("an unresolved private identifier has an outer environment");
+        loop {
+            if let Some(symbol) = environment.find_private_symbol_by_identity(identity) {
+                return symbol;
+            }
+            environment = environment
+                .outer
+                .get()
+                .expect("an unresolved private identifier has an outer environment");
+        }
+    }
+
     pub fn contains_private_identifier(&self, identifier: &Utf16FlyString) -> bool {
         if self.find_private_name(identifier).is_some() {
             return true;

@@ -1899,6 +1899,11 @@ impl<'a, 'z> GraphBuilder<'a, 'z> {
                     return Ok(None);
                 }
             }
+            Instruction::GetPrivateById { .. } | Instruction::PutPrivateById { .. } => {
+                if !self.try_build_private_access(instruction)? {
+                    return Ok(None);
+                }
+            }
             Instruction::GetById { dst, base, cache, .. } => {
                 if self.try_build_cached_getter(dst, base, cache)? {
                     return Ok(Some(Flow::Continue));
