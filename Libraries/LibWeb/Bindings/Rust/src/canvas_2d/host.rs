@@ -12,6 +12,7 @@ use core::ffi::c_void;
 use core::ptr::NonNull;
 use std::ops::Range;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use libcompositing_rust::display_list::canvas_2d_recorder::{
     AlphaType, ColorSpace, MAX_PENDING_COMMANDS, Transport, is_valid_canvas_2d_size,
@@ -287,9 +288,8 @@ impl Journal {
 
     /// Replays what the canvas drew into the context of `transport`, which has just been created, in batches the size
     /// that recording makes them.
-    pub(crate) fn replay_into(mut self, transport: &CompositorTransport) {
-        let entries = std::mem::take(&mut self.entries);
-        for entry in entries {
+    pub(crate) fn replay_into(&self, transport: &CompositorTransport) {
+        for entry in &self.entries {
             match entry {
                 JournalEntry::Command {
                     record,
@@ -300,14 +300,14 @@ impl Journal {
                     if transport.pending_command_count() >= MAX_PENDING_COMMANDS {
                         transport.flush();
                     }
-                    for font in &fonts {
+                    for font in fonts {
                         transport.add_font(font);
                     }
-                    for frame in &image_frames {
+                    for frame in image_frames {
                         transport.add_image_frame(frame);
                     }
-                    transport.append_command(&record);
-                    for hold in &video_frame_holds {
+                    transport.append_command(record);
+                    for hold in video_frame_holds {
                         transport.retain_video_frame_hold(hold);
                     }
                 }
@@ -323,11 +323,38 @@ impl Drop for Journal {
     }
 }
 
+/// How long a canvas that drew into a journal before its page had a Compositor keeps recording into it once the journal
+/// was replayed there. At start-up, the browser may replace its first Compositor within moments, such as when GPU
+/// presentation turns out not to work; the canvas then goes back to its journal instead of losing what it drew.
+const KEEP_JOURNAL_AFTER_CONNECTING: Duration = Duration::from_secs(15);
+
+struct KeptJournal {
+    journal: Journal,
+    until: Instant,
+}
+
+impl KeptJournal {
+    fn record(cell: &RefCell<Option<KeptJournal>>, record: impl FnOnce(&mut Journal)) {
+        let mut kept = cell.borrow_mut();
+        let Some(kept_journal) = kept.as_mut() else {
+            return;
+        };
+        if kept_journal.journal.overflowed || Instant::now() >= kept_journal.until {
+            *kept = None;
+            return;
+        }
+        record(&mut kept_journal.journal);
+    }
+}
+
 enum Link {
     Compositor {
         stream: Rc<RefCell<Canvas2DStream>>,
         connection: CompositorConnection,
         connection_serial: u64,
+        // What the canvas drew, from its journal on, while it is new in a Compositor that the browser may still
+        // replace (see KEEP_JOURNAL_AFTER_CONNECTING).
+        kept_journal: RefCell<Option<KeptJournal>>,
     },
     // The page has no Compositor yet; what the canvas draws waits in the journal.
     Pending(RefCell<Journal>),
@@ -360,9 +387,40 @@ impl CompositorTransport {
                 stream: unsafe { shared_stream(stream) },
                 connection,
                 connection_serial: connection.serial(),
+                kept_journal: RefCell::new(None),
             },
             canvas_id: Cell::new(None),
         }
+    }
+
+    /// A transport that waits for a Compositor again, with the journal of what the canvas drew.
+    pub(crate) fn pending_with_journal(journal: Journal) -> Self {
+        PENDING_TRANSPORT_COUNT.set(PENDING_TRANSPORT_COUNT.get() + 1);
+        Self {
+            link: Link::Pending(RefCell::new(journal)),
+            canvas_id: Cell::new(None),
+        }
+    }
+
+    /// Keeps recording into `journal`, just replayed into this transport, for a while (see KEEP_JOURNAL_AFTER_CONNECTING).
+    pub(crate) fn keep_journal(&self, journal: Journal) {
+        if let Link::Compositor { kept_journal, .. } = &self.link
+            && !journal.overflowed
+        {
+            kept_journal.replace(Some(KeptJournal {
+                journal,
+                until: Instant::now() + KEEP_JOURNAL_AFTER_CONNECTING,
+            }));
+        }
+    }
+
+    /// The journal this transport still keeps, which it gives up.
+    pub(crate) fn take_kept_journal(&self) -> Option<Journal> {
+        let Link::Compositor { kept_journal, .. } = &self.link else {
+            return None;
+        };
+        let kept = kept_journal.take()?;
+        (!kept.journal.overflowed && Instant::now() < kept.until).then_some(kept.journal)
     }
 
     /// Whether the canvas waits for a Compositor, with what it draws in its journal.
@@ -454,12 +512,14 @@ impl Transport for CompositorTransport {
             Link::Compositor {
                 stream,
                 connection_serial,
+                kept_journal,
                 ..
             } => {
                 let canvas_id = self.recording_canvas_id();
                 stream
                     .borrow_mut()
                     .append_command(*connection_serial, canvas_id, record);
+                KeptJournal::record(kept_journal, |journal| journal.append_command(record));
             }
             Link::Pending(journal) => journal.borrow_mut().append_command(record),
         }
@@ -467,7 +527,10 @@ impl Transport for CompositorTransport {
 
     fn add_font(&self, font: &FontHandle) -> FontResourceId {
         match &self.link {
-            Link::Compositor { stream, .. } => stream.borrow_mut().add_font(font),
+            Link::Compositor { stream, kept_journal, .. } => {
+                KeptJournal::record(kept_journal, |journal| journal.add_font(font));
+                stream.borrow_mut().add_font(font)
+            }
             Link::Pending(journal) => {
                 journal.borrow_mut().add_font(font);
                 FontResourceId(font.id().0)
@@ -477,7 +540,10 @@ impl Transport for CompositorTransport {
 
     fn add_image_frame(&self, frame: &ImageFrameHandle) -> ImageFrameResourceId {
         match &self.link {
-            Link::Compositor { stream, .. } => stream.borrow_mut().add_image_frame(frame),
+            Link::Compositor { stream, kept_journal, .. } => {
+                KeptJournal::record(kept_journal, |journal| journal.add_image_frame(frame));
+                stream.borrow_mut().add_image_frame(frame)
+            }
             Link::Pending(journal) => {
                 journal.borrow_mut().add_image_frame(frame);
                 ImageFrameResourceId(frame.id())
@@ -487,7 +553,10 @@ impl Transport for CompositorTransport {
 
     fn retain_video_frame_hold(&self, hold: &VideoFrameHold) {
         match &self.link {
-            Link::Compositor { stream, .. } => stream.borrow_mut().retain_video_frame_hold(hold),
+            Link::Compositor { stream, kept_journal, .. } => {
+                KeptJournal::record(kept_journal, |journal| journal.retain_video_frame_hold(hold));
+                stream.borrow_mut().retain_video_frame_hold(hold);
+            }
             Link::Pending(journal) => journal.borrow_mut().retain_video_frame_hold(hold),
         }
     }
@@ -497,10 +566,12 @@ impl Transport for CompositorTransport {
             Link::Compositor {
                 stream,
                 connection_serial,
+                kept_journal,
                 ..
             } => {
                 let canvas_id = self.recording_canvas_id();
                 stream.borrow_mut().record_present(*connection_serial, canvas_id);
+                KeptJournal::record(kept_journal, Journal::record_present);
             }
             Link::Pending(journal) => journal.borrow_mut().record_present(),
         }

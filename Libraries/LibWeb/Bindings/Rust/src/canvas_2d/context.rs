@@ -435,10 +435,35 @@ impl ContextState {
             return false;
         }
         journal.replay_into(recorder.transport());
+        recorder.transport().keep_journal(journal);
         self.cached_readback.replace(None);
         self.backing_storage.replace(Some(BackingStorage { recorder }));
         self.canvas.did_create_backing_storage();
         self.canvas.did_change_content();
+        true
+    }
+
+    /// Takes a canvas whose Compositor went away back to the journal it still keeps from before its page had one, so
+    /// that it is replayed into the next Compositor and the canvas loses nothing. Returns whether it did.
+    pub(crate) fn return_to_kept_journal(&self) -> bool {
+        let journal = {
+            let backing_storage = self.backing_storage.borrow();
+            backing_storage
+                .as_ref()
+                .and_then(|backing_storage| backing_storage.recorder.transport().take_kept_journal())
+        };
+        let Some(journal) = journal else {
+            return false;
+        };
+        let parameters = journal.parameters();
+        let recorder = Recorder::new(CompositorTransport::pending_with_journal(journal));
+        if let Some((size, alpha, will_read_frequently, color_space)) = parameters
+            && !recorder.create_context(size, alpha, will_read_frequently, color_space)
+        {
+            return false;
+        }
+        self.cached_readback.replace(None);
+        self.backing_storage.replace(Some(BackingStorage { recorder }));
         true
     }
 
@@ -507,6 +532,10 @@ impl ContextState {
         alpha_type: AlphaType,
         color_space: ColorSpace,
     ) -> Option<ImageFrameHandle> {
+        // What the canvas drew before its page had a Compositor waits in a journal, which has no pixels to read.
+        if self.has_pending_backing_storage() {
+            self.canvas.wait_for_compositor();
+        }
         self.connect_pending_backing_storage();
         if !self.has_backing_storage() {
             return None;

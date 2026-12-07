@@ -145,6 +145,11 @@ pub extern "C" fn web_canvas_2d_context_has_pending_backing_storage(context: &Co
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn web_canvas_2d_context_return_to_kept_journal(context: &ContextCell) -> bool {
+    with_context(context, ContextState::return_to_kept_journal)
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn web_canvas_2d_context_connect_pending_backing_storage(context: &ContextCell) -> bool {
     with_context(context, ContextState::connect_pending_backing_storage)
 }

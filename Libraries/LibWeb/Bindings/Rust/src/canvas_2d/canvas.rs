@@ -31,6 +31,7 @@ unsafe extern "C" {
     fn web_canvas_2d_canvas_did_change_content(canvas_host: *mut c_void);
     fn web_canvas_2d_canvas_did_create_backing_storage(canvas_host: *mut c_void);
     fn web_canvas_2d_canvas_create_transport(canvas_host: *mut c_void, out_transport: *mut TransportAbi) -> bool;
+    fn web_canvas_2d_canvas_wait_for_compositor(canvas_host: *mut c_void);
     fn web_canvas_2d_canvas_wrapper(canvas: *mut c_void, canvas_is_offscreen: bool, realm: *mut c_void) -> *mut c_void;
     fn web_canvas_2d_canvas_relevant_realm(canvas_host: *mut c_void) -> *mut c_void;
     fn web_canvas_2d_canvas_font_environment_generation(canvas_host: *mut c_void) -> u64;
@@ -267,6 +268,11 @@ impl Canvas {
         // SAFETY: LibWeb hands over the transport where it answers true.
         unsafe { web_canvas_2d_canvas_create_transport(self.host.as_ptr(), &raw mut transport) }
             .then(|| unsafe { CompositorTransport::adopt(transport) })
+    }
+
+    /// Waits, with the event loop paused, until the page of the canvas has a Compositor, if it has none yet.
+    pub(crate) fn wait_for_compositor(self) {
+        unsafe { web_canvas_2d_canvas_wait_for_compositor(self.host.as_ptr()) }
     }
 
     pub(crate) fn wrapper(self, realm: Gc<Realm>) -> CppInterface {

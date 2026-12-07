@@ -184,6 +184,8 @@ public:
     void request_screenshot(Web::CompositorContextId, NonnullRefPtr<Gfx::Bitmap>, Function<void(ScreenshotResult)>&& callback);
     void prepare_remote_descendants_for_screenshot(Web::CompositorContextId, Function<void()>&& callback);
 
+    bool has_compositor_connection() const { return compositor_connection(); }
+
 protected:
     CompositorHost();
 

@@ -34,6 +34,18 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   JIT stress mode (9,262 pass), the JIT IR tests, the Rust workspace tests, the WebAssembly spec tests and the 144
   WebAssembly tests of test-web.
 
+### Canvas: reading a canvas right after the browser starts
+- A page that loads while the browser decides at start-up how its Compositor paints draws its canvases into a journal
+  until the Compositor is up. Reading such a canvas back in that moment (`getImageData()`, `toDataURL()`, `toBlob()`,
+  `drawImage()` of the canvas) gave transparent pixels. It now waits for the Compositor, as a synchronous XHR waits
+  for its response: the event loop pauses and runs no script until then, for at most 10 seconds.
+- A canvas that drew into its journal keeps recording into it for 15 seconds after it was replayed into the
+  Compositor. If the browser replaces that first Compositor in the meantime (for example when GPU presentation turns
+  out not to work), the canvas goes back to its journal and shows everything in the new one, instead of being
+  cleared with `contextlost`/`contextrestored`.
+- `test-webdriver-canvas-before-compositor.py` now also reads the canvas before the Compositor is up and checks the
+  pixels and `toDataURL()`; the 598 canvas tests of test-web pass.
+
 ### Canvas: getImageData() after putImageData() without a round trip
 - After putImageData() sets the whole canvas with pixels that are each opaque or transparent, the canvas keeps them as
   its readback, so the next getImageData() needs no synchronous round trip to the Compositor. Translucent pixels come

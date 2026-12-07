@@ -6,7 +6,8 @@
 
 # A profile that has never started has no cached facts of the system, so the browser starts its Compositor only once
 # the system probe reports, a moment after the first page loads. What a 2D canvas draws in that moment, when the page
-# loads and in its first animation frame, must show once the Compositor is up, and be read back the same.
+# loads and in its first animation frame, must show once the Compositor is up, and be read back the same. A page that
+# reads its canvas back before the Compositor is up waits for it, and sees what it drew, not a transparent canvas.
 
 import argparse
 import base64
@@ -32,6 +33,10 @@ PAGE = b"""<!DOCTYPE html><body style="margin: 0; background: white"><canvas id=
     const context = c.getContext("2d");
     context.fillStyle = "rgb(255, 0, 0)";
     context.fillRect(0, 0, 200, 100);
+    window.earlyRead = [...context.getImageData(5, 5, 1, 1).data];
+    const blank = document.createElement("canvas");
+    blank.width = blank.height = 200;
+    window.earlyDataURLIsBlank = c.toDataURL() === blank.toDataURL();
     context.font = "40px sans-serif";
     context.fillStyle = "rgb(0, 0, 255)";
     context.fillText("Hallo", 10, 160);
@@ -133,6 +138,17 @@ def run_test(webdriver_binary):
             )
             assert status == 200, body
             assert payload["value"] == [[255, 0, 0, 255], [0, 255, 0, 255]], payload
+
+            status, payload, body = helpers.request(
+                webdriver_port,
+                "POST",
+                f"/session/{session_id}/execute/sync",
+                {"script": "return [window.earlyRead, window.earlyDataURLIsBlank];", "args": []},
+            )
+            assert status == 200, body
+            early_read, early_data_url_is_blank = payload["value"]
+            assert early_read == [255, 0, 0, 255], f"The canvas read back before the Compositor was up: {early_read}"
+            assert early_data_url_is_blank is False, "toDataURL() before the Compositor was up gave an empty canvas"
         finally:
             webdriver.terminate()
             try:

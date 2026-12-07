@@ -21,6 +21,7 @@
 #include <LibGfx/FontCascadeList.h>
 #include <LibJS/HostClassBuilder.h>
 #include <LibJS/Runtime/VM.h>
+#include <LibWeb/Bindings/MainThreadVM.h>
 #include <LibWeb/Bindings/WrapperWorld.h>
 #include <LibWeb/CSS/ComputedValues.h>
 #include <LibWeb/CSS/FontComputer.h>
@@ -56,8 +57,11 @@
 #include <LibWeb/HTML/ImageRequest.h>
 #include <LibWeb/HTML/OffscreenCanvas.h>
 #include <LibWeb/HTML/OffscreenCanvasRenderingContext2D.h>
+#include <LibWeb/HTML/Window.h>
 #include <LibWeb/Page/Page.h>
+#include <LibWeb/Platform/EventLoopPlugin.h>
 #include <LibWeb/Platform/FontPlugin.h>
+#include <LibWeb/Platform/Timer.h>
 #include <LibWeb/SVG/SVGAnimatedLength.h>
 #include <LibWeb/SVG/SVGDecodedImageData.h>
 #include <LibWeb/SVG/SVGImageElement.h>
@@ -150,6 +154,7 @@ void web_canvas_2d_context_discard_backing_storage(void* context);
 bool web_canvas_2d_context_has_backing_storage(void const* context);
 bool web_canvas_2d_context_has_pending_backing_storage(void const* context);
 bool web_canvas_2d_context_connect_pending_backing_storage(void* context);
+bool web_canvas_2d_context_return_to_kept_journal(void* context);
 size_t web_canvas_2d_pending_context_count();
 void web_canvas_2d_context_drop_cached_readback(void* context);
 bool web_canvas_2d_context_is_lost(void const* context);
@@ -164,6 +169,7 @@ bool web_canvas_2d_context_draw_image_bitmap(void* context, void* image_bitmap, 
 void web_canvas_2d_canvas_did_change_content(void* canvas_host);
 void web_canvas_2d_canvas_did_create_backing_storage(void* canvas_host);
 bool web_canvas_2d_canvas_create_transport(void* canvas_host, Compositor::CompositorHost::Canvas2DTransport* out_transport);
+void web_canvas_2d_canvas_wait_for_compositor(void* canvas_host);
 void* web_canvas_2d_canvas_wrapper(void* canvas, bool canvas_is_offscreen, void* realm);
 void* web_canvas_2d_canvas_relevant_realm(void* canvas_host);
 u64 web_canvas_2d_canvas_font_environment_generation(void* canvas_host);
@@ -289,6 +295,9 @@ void Canvas2DContextBase::notify_backing_storage_lost()
 {
     if (!web_canvas_2d_context_has_backing_storage(this))
         return;
+    // NB: A canvas that is new in a Compositor that went away in the first moments goes back to the journal it kept.
+    if (web_canvas_2d_context_return_to_kept_journal(this))
+        return;
     // NB: A canvas that drew into its journal while there was no Compositor lost nothing; the journal is replayed into
     //     the new Compositor instead.
     if (web_canvas_2d_context_has_pending_backing_storage(this))
@@ -372,6 +381,41 @@ static bool transport_for(Page& page, Compositor::CompositorHost::Canvas2DTransp
 bool web_canvas_2d_canvas_create_transport(void* canvas_host, Compositor::CompositorHost::Canvas2DTransport* out_transport)
 {
     return transport_for(host_from(canvas_host).canvas_page(), out_transport);
+}
+
+static bool page_has_compositor(Page& page)
+{
+    return page.has_compositor_host() && page.compositor_host().has_compositor_connection();
+}
+
+// How long reading back a canvas waits for the Compositor of a page that has none yet.
+static constexpr auto max_wait_for_compositor = AK::Duration::from_seconds(10);
+
+// A canvas of a page without a Compositor yet draws into a journal, which holds no pixels. Reading it back (in
+// getImageData(), toDataURL(), toBlob(), drawImage()) would see a transparent canvas, so it waits for the Compositor
+// like a sync XHR send() waits for its response: the event loop pauses and runs no task, while IPC goes on.
+void web_canvas_2d_canvas_wait_for_compositor(void* canvas_host)
+{
+    auto& host = host_from(canvas_host);
+    // NB: An OffscreenCanvas of a worker reads back through the Compositor connection of its own thread.
+    if (auto global = host.canvas_relevant_global_impl(); !global || !is<HTML::Window>(*global))
+        return;
+    auto& vm = Bindings::main_thread_vm();
+    if (!vm.has_running_execution_context())
+        return;
+    auto& page = host.canvas_page();
+    if (page_has_compositor(page))
+        return;
+
+    auto deadline = MonotonicTime::now() + max_wait_for_compositor;
+    // NB: The timer only wakes the platform event loop, so that the deadline is checked even if nothing else arrives.
+    auto wake_up = Platform::Timer::create_single_shot(GC::Heap::the(), max_wait_for_compositor, nullptr);
+    wake_up->start();
+    auto pause_handle = HTML::current_event_loop().pause(HTML::EventLoop::UpdateTheRendering::No);
+    Platform::EventLoopPlugin::the().spin_until(GC::create_function(GC::Heap::the(), GC::captures(page, deadline), [](Page& page, MonotonicTime deadline) {
+        return page_has_compositor(page) || !page.client().is_connection_open() || MonotonicTime::now() >= deadline;
+    }));
+    wake_up->stop();
 }
 
 void* web_canvas_2d_canvas_wrapper(void* canvas, bool canvas_is_offscreen, void* realm_pointer)
