@@ -13,6 +13,7 @@
 #include <LibGC/Ptr.h>
 #include <LibGC/Root.h>
 #include <LibIPC/Forward.h>
+#include <LibRequests/RequestClient.h>
 #include <LibWeb/Export.h>
 #include <LibWebRTCClient/Client.h>
 
@@ -57,12 +58,21 @@ private:
 
     void ensure_client();
     void wire_event_handlers();
+    void wire_turn_streams();
+    void close_turn_streams();
 
     RefPtr<WebRTCClient::Client> m_client;
     bool m_attempted_to_launch { false };
 
     HashMap<u64, GC::Root<RTCPeerConnection>> m_peer_connections;
     HashMap<u64, GC::Root<RTCDataChannel>> m_data_channels;
+
+    // The helper's TURN streams over TCP or TLS, by the helper's id, and the RequestServer streams they go through.
+    struct TurnStreamRoute {
+        RefPtr<Requests::RequestClient> request_client;
+        u64 request_stream_id { 0 };
+    };
+    HashMap<u64, TurnStreamRoute> m_turn_streams;
 
     u64 m_next_pc_id { 0 };
     u64 m_next_request_id { 0 };

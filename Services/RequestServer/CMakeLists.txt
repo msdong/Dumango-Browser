@@ -11,6 +11,7 @@ set(SOURCES
     RequestPipe.cpp
     Resolver.cpp
     ResourceSubstitutionMap.cpp
+    TurnStream.cpp
     WebSocketImplCurl.cpp
 )
 

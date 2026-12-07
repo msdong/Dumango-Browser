@@ -190,4 +190,24 @@ void Client::resolve_host(u64 request_id, String host)
         async_resolved_host(request_id, {});
 }
 
+void Client::open_turn_stream(u64 stream_id, String host, u16 port, bool tls)
+{
+    if (on_open_turn_stream)
+        on_open_turn_stream(stream_id, move(host), port, tls);
+    else
+        async_turn_stream_closed(stream_id);
+}
+
+void Client::turn_stream_send(u64 stream_id, ByteBuffer message)
+{
+    if (on_turn_stream_send)
+        on_turn_stream_send(stream_id, move(message));
+}
+
+void Client::close_turn_stream(u64 stream_id)
+{
+    if (on_close_turn_stream)
+        on_close_turn_stream(stream_id);
+}
+
 }

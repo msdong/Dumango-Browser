@@ -28,4 +28,9 @@ endpoint RequestClient
     websocket_closed(u64 websocket_id, u16 code, ByteString reason, bool clean) =|
     websocket_ready_state_changed(u64 websocket_id, u32 ready_state) =|
     websocket_subprotocol(u64 websocket_id, ByteString subprotocol) =|
+
+    // TURN over TCP or TLS, see turn_stream_connect().
+    turn_stream_connected(u64 stream_id) =|
+    turn_stream_received(u64 stream_id, ByteBuffer message) =|
+    turn_stream_closed(u64 stream_id) =|
 }

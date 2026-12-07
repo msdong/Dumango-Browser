@@ -43,6 +43,16 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - Checked with the 631 canvas and ImageData tests of test-web and a comparison of every cached readback with a forced
   readback from the Compositor.
 
+### WebRTC: TURN over TCP and TLS
+- Networks that let no UDP through to a TURN server stopped WebRTC connections from being relayed at all, since only
+  TURN over UDP was used. Threema's TURN servers, for example, answer only over TCP and TLS on some networks, so Threema
+  Web could not connect when the phone was on mobile data.
+- `turn:…?transport=tcp` and `turns:` servers now work like in other browsers. The connection to the TURN server is made
+  by RequestServer, with the browser's DNS settings, certificate checks and port limits, and it carries nothing but
+  STUN and ChannelData messages (RFC 8656, section 3.1). It is refused in the banking window and while a proxy is
+  configured, like all WebRTC traffic.
+- Checked with relay-only data channels over Threema's TURN servers via TCP and TLS, and new unit tests.
+
 ## 2026.48.186 – 2026-12-07
 
 ### Benchmarks against Firefox and Brave

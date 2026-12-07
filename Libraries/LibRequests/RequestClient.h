@@ -63,6 +63,17 @@ public:
     void ensure_connection(URL::URL const&, RequestServer::CacheLevel);
     // Calls back with no addresses when the lookup fails or a proxy is configured.
     void resolve_host(ByteString const& host, Function<void(Vector<ByteString>)> on_resolved);
+
+    // TURN over TCP or TLS for a WebRTC helper: each message is one STUN or ChannelData message. on_closed runs once,
+    // whether the stream failed to open or closed later, but not after close_turn_stream().
+    struct TurnStreamCallbacks {
+        Function<void()> on_connected;
+        Function<void(ByteBuffer)> on_message;
+        Function<void()> on_closed;
+    };
+    u64 open_turn_stream(ByteString const& host, u16 port, bool tls, TurnStreamCallbacks);
+    void send_turn_stream_message(u64 stream_id, ByteBuffer message);
+    void close_turn_stream(u64 stream_id);
     int request_server_client_id() const { return m_request_server_client_id; }
 
     // No other client this process creates has the same epoch, so a request is known by its id and this epoch.
@@ -95,6 +106,9 @@ private:
     virtual void websocket_closed(u64 websocket_id, u16, ByteString, bool) override;
     virtual void websocket_ready_state_changed(u64 websocket_id, u32 ready_state) override;
     virtual void websocket_subprotocol(u64 websocket_id, ByteString subprotocol) override;
+    virtual void turn_stream_connected(u64 stream_id) override;
+    virtual void turn_stream_received(u64 stream_id, ByteBuffer message) override;
+    virtual void turn_stream_closed(u64 stream_id) override;
 
     HashMap<u64, RefPtr<Request>> m_requests;
     u64 m_next_request_id { 0 };
@@ -106,6 +120,8 @@ private:
 
     HashMap<u64, Function<void(Vector<ByteString>)>> m_host_lookups;
     u64 m_next_host_lookup_id { 0 };
+    HashMap<u64, TurnStreamCallbacks> m_turn_streams;
+    u64 m_next_turn_stream_id { 0 };
 };
 
 }

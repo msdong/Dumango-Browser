@@ -40,4 +40,10 @@ endpoint RequestServer
     websocket_send_shared(u64 websocket_id, bool is_text, Core::AnonymousBuffer data) =|
     websocket_close(u64 websocket_id, u16 code, ByteString reason) =|
 
+    // TURN over TCP or TLS for a WebRTC helper, whose own network is UDP only. Each message is one STUN or
+    // ChannelData message.
+    turn_stream_connect(u64 stream_id, ByteString host, u16 port, bool tls) =|
+    turn_stream_send(u64 stream_id, ByteBuffer message) =|
+    turn_stream_close(u64 stream_id) =|
+
 }

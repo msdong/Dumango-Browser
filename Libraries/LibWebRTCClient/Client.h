@@ -55,6 +55,9 @@ public:
     Function<void(u64 channel_id, String error)> on_data_channel_error_event;
     Function<void(u64 channel_id)> on_data_channel_buffered_amount_low_event;
     Function<void(u64 request_id, String host)> on_resolve_host;
+    Function<void(u64 stream_id, String host, u16 port, bool tls)> on_open_turn_stream;
+    Function<void(u64 stream_id, ByteBuffer message)> on_turn_stream_send;
+    Function<void(u64 stream_id)> on_close_turn_stream;
 
 private:
     virtual void die() override;
@@ -89,6 +92,9 @@ private:
     virtual void on_data_channel_error(u64 channel_id, String error) override;
     virtual void on_data_channel_buffered_amount_low(u64 channel_id) override;
     virtual void resolve_host(u64 request_id, String host) override;
+    virtual void open_turn_stream(u64 stream_id, String host, u16 port, bool tls) override;
+    virtual void turn_stream_send(u64 stream_id, ByteBuffer message) override;
+    virtual void close_turn_stream(u64 stream_id) override;
 };
 
 }

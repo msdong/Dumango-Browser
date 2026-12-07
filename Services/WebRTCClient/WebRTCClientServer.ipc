@@ -39,4 +39,9 @@ endpoint WebRTCClientServer
 
     // Answers resolve_host with the addresses the browser's resolver found, if any.
     resolved_host(u64 request_id, Vector<String> addresses) =|
+
+    // Answers open_turn_stream: the stream is connected, a message arrived on it, or it is closed for good.
+    turn_stream_connected(u64 stream_id) =|
+    turn_stream_received(u64 stream_id, ByteBuffer message) =|
+    turn_stream_closed(u64 stream_id) =|
 }

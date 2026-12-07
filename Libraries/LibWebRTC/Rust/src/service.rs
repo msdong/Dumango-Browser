@@ -36,6 +36,7 @@ use webrtc::stats::{ICECandidateStats, StatsReport, StatsReportType};
 use webrtc::track::track_local::track_local_static_sample::TrackLocalStaticSample;
 
 use crate::peer::{LocalNetwork, build_api};
+use crate::turn_stream::{TurnBridge, TurnStreams, start_bridge};
 
 use crate::ipc::{
     ServerMessage as Message, Transport, client as Client, server as Server, to_optional_string, to_string,
@@ -87,6 +88,8 @@ struct Registry {
     audio_senders: HashMap<u64, AudioSender>,
     channel_owners: HashMap<u64, u64>,
     transceivers: HashMap<u64, (u64, Arc<webrtc::rtp_transceiver::RTCRtpTransceiver>)>,
+    // The bridges to the TURN servers a connection reaches over TCP or TLS, which close with it.
+    turn_bridges: HashMap<u64, Vec<TurnBridge>>,
 }
 
 impl Registry {
@@ -136,6 +139,7 @@ struct State {
     writer: SharedWriter,
     next_remote_channel_id: AtomicU64,
     host_lookups: HostLookups,
+    turn_streams: Arc<TurnStreams>,
 }
 
 impl State {
@@ -148,6 +152,7 @@ impl State {
             // host-allocated ids on either side. The host uses the lower range.
             next_remote_channel_id: AtomicU64::new(1u64 << 32),
             host_lookups: HostLookups::default(),
+            turn_streams: Arc::new(TurnStreams::default()),
         }
     }
 
@@ -195,6 +200,28 @@ pub async fn run(transport: Transport, network_access: NetworkAccess) -> Result<
                 }
                 continue;
             }
+            // The bridges read what the TURN streams carry as it arrives, like datagrams off a socket.
+            let message = match message {
+                Message::TurnStreamConnected(event) => {
+                    if let Some(state) = weak_state.upgrade() {
+                        state.turn_streams.connected(event.stream_id);
+                    }
+                    continue;
+                }
+                Message::TurnStreamReceived(event) => {
+                    if let Some(state) = weak_state.upgrade() {
+                        state.turn_streams.received(event.stream_id, event.message);
+                    }
+                    continue;
+                }
+                Message::TurnStreamClosed(event) => {
+                    if let Some(state) = weak_state.upgrade() {
+                        state.turn_streams.closed(event.stream_id);
+                    }
+                    continue;
+                }
+                message => message,
+            };
             if message_sender.blocking_send(message).is_err() {
                 break;
             }
@@ -278,9 +305,11 @@ pub async fn run(transport: Transport, network_access: NetworkAccess) -> Result<
     drop(pending_creation);
 
     state.host_lookups.cancel_all();
+    state.turn_streams.clear();
     let teardown = async {
         let peers = {
             let mut registry = state.registry.lock().await;
+            registry.turn_bridges.clear();
             registry.audio_senders.clear();
             registry.data_channels.clear();
             registry.channel_owners.clear();
@@ -353,7 +382,7 @@ fn parse_configuration(json: &str, network_access: NetworkAccess) -> Result<Peer
     })
 }
 
-/// Keeps the ICE servers this helper can reach: STUN and TURN over UDP, which is all ICE gathers. Like Chromium, it
+/// Keeps the ICE servers this helper can reach: STUN, and TURN over UDP, TCP and TLS. Like Chromium, it
 /// refuses ports below 1024 other than those of DNS, HTTP and HTTPS, so pages can't aim STUN and TURN traffic at
 /// local services.
 fn validate_ice_servers(servers: Vec<RTCIceServer>) -> Result<Vec<RTCIceServer>> {
@@ -367,11 +396,13 @@ fn validate_ice_servers(servers: Vec<RTCIceServer>) -> Result<Vec<RTCIceServer>>
             let url = Url::parse_url(raw).map_err(|error| anyhow!("Invalid ICE server URL '{raw}': {error}"))?;
             let reachable = match url.scheme {
                 SchemeType::Stun => true,
-                SchemeType::Turn => url.proto == ProtoType::Udp,
+                SchemeType::Turn => true,
+                // TURN over DTLS has no browser that speaks it.
+                SchemeType::Turns => url.proto == ProtoType::Tcp,
                 _ => false,
             };
             if !reachable {
-                log::warn!("ignoring ICE server '{raw}': only STUN and TURN over UDP are supported");
+                log::warn!("ignoring ICE server '{raw}': only STUN and TURN over UDP, TCP and TLS are supported");
                 continue;
             }
             if url.port < 1024 && !matches!(url.port, 53 | 80 | 443) {
@@ -424,6 +455,51 @@ async fn look_up_hosts(state: &State, hosts: HashSet<String>) -> HashMap<String,
         addresses_by_host.insert(host, addresses);
     }
     addresses_by_host
+}
+
+/// Whether webrtc-rs reaches this TURN server through a bridge, over TCP or TLS.
+fn is_bridged(url: &Url) -> bool {
+    url.scheme == SchemeType::Turns || (url.scheme == SchemeType::Turn && url.proto == ProtoType::Tcp)
+}
+
+/// Starts a bridge for each TURN server reached over TCP or TLS, and points its URL at the bridge. RequestServer
+/// looks the server's name up and checks its certificate, so its URL keeps the name until then.
+async fn bridge_turn_servers(state: &State, servers: Vec<RTCIceServer>) -> (Vec<RTCIceServer>, Vec<TurnBridge>) {
+    let mut bridges = Vec::new();
+    let mut bridged = Vec::new();
+    for mut server in servers {
+        let mut urls = Vec::new();
+        for raw in &server.urls {
+            let Ok(url) = Url::parse_url(raw) else {
+                continue;
+            };
+            if !is_bridged(&url) {
+                urls.push(raw.clone());
+                continue;
+            }
+            let tls = url.scheme == SchemeType::Turns;
+            match start_bridge(
+                state.writer.clone(),
+                state.turn_streams.clone(),
+                url.host.clone(),
+                url.port,
+                tls,
+            )
+            .await
+            {
+                Ok((local_port, bridge)) => {
+                    bridges.push(bridge);
+                    urls.push(format!("turn:127.0.0.1:{local_port}?transport=udp"));
+                }
+                Err(error) => log::warn!("starting a bridge for ICE server '{raw}' failed: {error:#}"),
+            }
+        }
+        if !urls.is_empty() {
+            server.urls = urls;
+            bridged.push(server);
+        }
+    }
+    (bridged, bridges)
 }
 
 /// Replaces the host names in ICE server URLs with their addresses, since webrtc-rs would look them up with the
@@ -525,7 +601,7 @@ fn needs_host_lookups(configuration: &PeerConfiguration) -> bool {
         server
             .urls
             .iter()
-            .any(|raw| Url::parse_url(raw).is_ok_and(|url| url.host.parse::<IpAddr>().is_err()))
+            .any(|raw| Url::parse_url(raw).is_ok_and(|url| !is_bridged(&url) && url.host.parse::<IpAddr>().is_err()))
     })
 }
 
@@ -534,7 +610,8 @@ async fn create_peer_connection(state: &Arc<State>, pc_id: u64, configuration: P
         mut configuration,
         local_network,
     } = configuration;
-    configuration.ice_servers = resolve_ice_servers(state, std::mem::take(&mut configuration.ice_servers)).await;
+    let (servers, turn_bridges) = bridge_turn_servers(state, std::mem::take(&mut configuration.ice_servers)).await;
+    configuration.ice_servers = resolve_ice_servers(state, servers).await;
     let created: Result<RTCPeerConnection> =
         async { Ok(build_api(local_network)?.new_peer_connection(configuration).await?) }.await;
     let pc = match created {
@@ -568,6 +645,9 @@ async fn create_peer_connection(state: &Arc<State>, pc_id: u64, configuration: P
     }
     wire_pc_events(state, pc_id, &pc);
     registry.pcs.insert(pc_id, pc);
+    if !turn_bridges.is_empty() {
+        registry.turn_bridges.insert(pc_id, turn_bridges);
+    }
     Ok(())
 }
 
@@ -600,6 +680,7 @@ async fn dispatch(state: &Arc<State>, message: Message) -> Result<()> {
                     registry.data_channels.remove(&id);
                 }
                 registry.pc_ids.remove(&req.pc_id);
+                registry.turn_bridges.remove(&req.pc_id);
                 registry.pcs.remove(&req.pc_id)
             };
             if let Some(pc) = pc {
@@ -1877,6 +1958,8 @@ mod tests {
             [
                 "stun:192.0.2.1:3478",
                 "turn:192.0.2.1:443?transport=udp",
+                "turn:192.0.2.1:3478?transport=tcp",
+                "turns:192.0.2.1:5349",
                 "stun:192.0.2.1:53"
             ]
         );

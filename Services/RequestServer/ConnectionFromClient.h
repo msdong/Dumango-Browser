@@ -30,6 +30,7 @@
 #include <RequestServer/RequestServerEndpoint.h>
 #include <RequestServer/ResponseProtection.h>
 #include <RequestServer/SiteBinding.h>
+#include <RequestServer/TurnStream.h>
 
 namespace RequestServer {
 
@@ -109,6 +110,10 @@ private:
     virtual void websocket_send(u64 websocket_id, bool, ByteBuffer) override;
     virtual void websocket_send_shared(u64 websocket_id, bool, Core::AnonymousBuffer) override;
     virtual void websocket_close(u64 websocket_id, u16, ByteString) override;
+    virtual void turn_stream_connect(u64 stream_id, ByteString host, u16 port, bool tls) override;
+    virtual void turn_stream_send(u64 stream_id, ByteBuffer message) override;
+    virtual void turn_stream_close(u64 stream_id) override;
+    void close_turn_stream(u64 stream_id);
 
     static int on_socket_callback(void*, int sockfd, int what, void* user_data, void*);
     static int on_timeout_callback(void*, long timeout_ms, void* user_data);
@@ -178,6 +183,8 @@ private:
     };
     HashMap<u64, WebSocketCookieRequest> m_websocket_cookie_requests;
     HashMap<u64, RefPtr<WebSocket::WebSocket>> m_websockets;
+    // TURN streams by id, including those still being looked up, which have none yet.
+    HashMap<u64, RefPtr<TurnStream>> m_turn_streams;
 
     HashMap<int, NonnullRefPtr<Core::Notifier>> m_read_notifiers;
     HashMap<int, NonnullRefPtr<Core::Notifier>> m_write_notifiers;

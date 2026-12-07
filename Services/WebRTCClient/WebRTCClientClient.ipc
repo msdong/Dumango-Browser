@@ -38,4 +38,10 @@ endpoint WebRTCClientClient
     // The helper has no resolver of its own, so that STUN and TURN servers are looked up like everything else the
     // browser connects to.
     resolve_host(u64 request_id, String host) =|
+
+    // The helper's network is UDP only, so TURN over TCP and TLS goes through the browser's RequestServer, which
+    // connects with the browser's DNS and certificate settings. Each message is one STUN or ChannelData message.
+    open_turn_stream(u64 stream_id, String host, u16 port, bool tls) =|
+    turn_stream_send(u64 stream_id, ByteBuffer message) =|
+    close_turn_stream(u64 stream_id) =|
 }

@@ -12,5 +12,6 @@ pub mod media;
 pub mod peer;
 pub mod service;
 pub mod signal;
+mod turn_stream;
 
 pub use webrtc;

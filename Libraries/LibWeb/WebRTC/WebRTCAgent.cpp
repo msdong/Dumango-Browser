@@ -121,13 +121,59 @@ void WebRTCAgent::ensure_client()
             client->async_resolved_host(request_id, resolved);
         });
     };
+    wire_turn_streams();
     m_client->on_death = [this] {
+        close_turn_streams();
         m_client = nullptr;
         m_attempted_to_launch = false;
         auto connections = m_peer_connections;
         for (auto& [_, connection] : connections)
             connection->on_helper_died();
     };
+}
+
+void WebRTCAgent::wire_turn_streams()
+{
+    // TURN over TCP or TLS goes through the RequestServer, since the helper's own network is UDP only. Like the
+    // helper's lookups it carries no site's state, so it goes to the RequestServer with no site.
+    m_client->on_open_turn_stream = [this, client = m_client.ptr()](u64 stream_id, String host, u16 port, bool tls) {
+        auto request_client = ResourceLoader::the().request_client_for_top_level_site({});
+        if (!request_client || m_turn_streams.contains(stream_id)) {
+            client->async_turn_stream_closed(stream_id);
+            return;
+        }
+        Requests::RequestClient::TurnStreamCallbacks callbacks;
+        callbacks.on_connected = [client = NonnullRefPtr { *client }, stream_id] {
+            if (client->is_open())
+                client->async_turn_stream_connected(stream_id);
+        };
+        callbacks.on_message = [client = NonnullRefPtr { *client }, stream_id](ByteBuffer message) {
+            if (client->is_open())
+                client->async_turn_stream_received(stream_id, message);
+        };
+        callbacks.on_closed = [this, client = NonnullRefPtr { *client }, stream_id] {
+            m_turn_streams.remove(stream_id);
+            if (client->is_open())
+                client->async_turn_stream_closed(stream_id);
+        };
+        auto request_stream_id = request_client->open_turn_stream(host.to_byte_string(), port, tls, move(callbacks));
+        m_turn_streams.set(stream_id, { request_client, request_stream_id });
+    };
+    m_client->on_turn_stream_send = [this](u64 stream_id, ByteBuffer message) {
+        if (auto route = m_turn_streams.get(stream_id); route.has_value())
+            route->request_client->send_turn_stream_message(route->request_stream_id, move(message));
+    };
+    m_client->on_close_turn_stream = [this](u64 stream_id) {
+        if (auto route = m_turn_streams.take(stream_id); route.has_value())
+            route->request_client->close_turn_stream(route->request_stream_id);
+    };
+}
+
+void WebRTCAgent::close_turn_streams()
+{
+    auto streams = move(m_turn_streams);
+    for (auto& [_, route] : streams)
+        route.request_client->close_turn_stream(route.request_stream_id);
 }
 
 #define ROUTE_PC_EVENT(slot, method)                                 \

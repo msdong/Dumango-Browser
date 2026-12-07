@@ -50,6 +50,12 @@ void RequestClient::die()
     for (auto& [id, on_resolved] : host_lookups)
         on_resolved({});
 
+    auto turn_streams = move(m_turn_streams);
+    for (auto& [id, callbacks] : turn_streams) {
+        if (callbacks.on_closed)
+            callbacks.on_closed();
+    }
+
     for (auto& [id, websocket] : websockets) {
         auto ready_state = websocket->ready_state();
         websocket->detach_from_client({});
@@ -161,6 +167,44 @@ void RequestClient::host_resolved(u64 lookup_id, Vector<ByteString> addresses)
 {
     if (auto on_resolved = m_host_lookups.take(lookup_id); on_resolved.has_value())
         (*on_resolved)(move(addresses));
+}
+
+u64 RequestClient::open_turn_stream(ByteString const& host, u16 port, bool tls, TurnStreamCallbacks callbacks)
+{
+    auto stream_id = m_next_turn_stream_id++;
+    m_turn_streams.set(stream_id, move(callbacks));
+    async_turn_stream_connect(stream_id, host, port, tls);
+    return stream_id;
+}
+
+void RequestClient::send_turn_stream_message(u64 stream_id, ByteBuffer message)
+{
+    if (m_turn_streams.contains(stream_id))
+        async_turn_stream_send(stream_id, message);
+}
+
+void RequestClient::close_turn_stream(u64 stream_id)
+{
+    if (m_turn_streams.remove(stream_id))
+        async_turn_stream_close(stream_id);
+}
+
+void RequestClient::turn_stream_connected(u64 stream_id)
+{
+    if (auto callbacks = m_turn_streams.get(stream_id); callbacks.has_value() && callbacks->on_connected)
+        callbacks->on_connected();
+}
+
+void RequestClient::turn_stream_received(u64 stream_id, ByteBuffer message)
+{
+    if (auto callbacks = m_turn_streams.get(stream_id); callbacks.has_value() && callbacks->on_message)
+        callbacks->on_message(move(message));
+}
+
+void RequestClient::turn_stream_closed(u64 stream_id)
+{
+    if (auto callbacks = m_turn_streams.take(stream_id); callbacks.has_value() && callbacks->on_closed)
+        callbacks->on_closed();
 }
 
 void RequestClient::request_requires_network(u64 request_id)

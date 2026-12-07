@@ -196,6 +196,7 @@ void ConnectionFromClient::cancel_owned_work()
     m_pending_websockets.clear();
     m_websocket_cookie_requests.clear();
     m_websockets.clear();
+    m_turn_streams.clear();
 
     for (auto& fetch : m_aia_fetches) {
         curl_multi_remove_handle(m_fetch_curl.handle, fetch.key);
@@ -659,6 +660,13 @@ void ConnectionFromClient::check_active_requests()
             VERIFY(result == CURLE_OK);
             VERIFY(application_private != nullptr);
 
+            if (reinterpret_cast<uintptr_t>(application_private) & turn_stream_private_tag) {
+                // The stream stays alive while it finishes connecting, even if that fails and closes it.
+                NonnullRefPtr turn_stream = *reinterpret_cast<TurnStream*>(reinterpret_cast<uintptr_t>(application_private) & ~turn_stream_private_tag);
+                turn_stream->did_finish_connecting(msg->data.result == CURLE_OK);
+                continue;
+            }
+
             // FIXME: Come up with a unified way to track websockets and standard fetches instead of this nasty tagged pointer
             if (reinterpret_cast<uintptr_t>(application_private) & websocket_private_tag) {
                 auto* websocket_impl = reinterpret_cast<WebSocketImplCurl*>(reinterpret_cast<uintptr_t>(application_private) & ~websocket_private_tag);
@@ -1011,6 +1019,96 @@ void ConnectionFromClient::ensure_connection(u64 request_id, URL::URL url, ::Req
 
     auto request = Request::connect(request_id, *this, m_fetch_curl.handle, m_resolver, move(url), cache_level);
     m_active_requests.set(request_id, move(request));
+}
+
+// A page could otherwise use these connections to reach any service, so they have the limits WebSockets have, and
+// carry nothing but TURN messages, see TurnStream.
+static constexpr size_t max_turn_streams_per_client = 16;
+
+void ConnectionFromClient::turn_stream_connect(u64 stream_id, ByteString host, u16 port, bool tls)
+{
+    if (m_turn_streams.contains(stream_id)) {
+        did_misbehave("reused live TURN stream ID");
+        return;
+    }
+
+    // NB: The banking profile's WebRTC helper has no network, and its connections keep to encrypted ones to the bank.
+    //     With a proxy configured the helper has no network either, since none of its UDP traffic could go through it.
+    auto refuse = host.is_empty() || host.length() > 253 || port == 0 || HTTP::is_bad_port(port)
+        || process_requires_encryption() || !proxy_configuration().is_empty()
+        || m_turn_streams.size() >= max_turn_streams_per_client || !can_pin_host_in_curl_resolve_list(host);
+    if (refuse) {
+        async_turn_stream_closed(stream_id);
+        return;
+    }
+
+    m_turn_streams.set(stream_id, nullptr);
+    auto weak_self = make_weak_ptr<ConnectionFromClient>();
+    m_resolver->dns.lookup(host, DNS::Messages::Class::IN, { DNS::Messages::ResourceType::A, DNS::Messages::ResourceType::AAAA }, { .validate_dnssec_locally = DNSInfo::the().validate_dnssec_locally })
+        ->when_rejected([weak_self, stream_id](auto const&) {
+            if (auto self = weak_self.strong_ref())
+                self->close_turn_stream(stream_id);
+        })
+        .when_resolved([weak_self, stream_id, host, port, tls](auto const& dns_result) {
+            auto self = weak_self.strong_ref();
+            if (!self)
+                return;
+            // The client may have closed the stream during the lookup.
+            auto entry = self->m_turn_streams.get(stream_id);
+            if (!entry.has_value() || *entry)
+                return;
+            if (dns_result->is_empty() || !dns_result->has_cached_addresses()) {
+                self->close_turn_stream(stream_id);
+                return;
+            }
+
+            auto stream = TurnStream::create(self->m_websocket_curl.handle, self->m_is_private);
+            stream->on_connected = [weak_self, stream_id] {
+                if (auto self = weak_self.strong_ref())
+                    self->async_turn_stream_connected(stream_id);
+            };
+            stream->on_message = [weak_self, stream_id](ByteBuffer message) {
+                if (auto self = weak_self.strong_ref())
+                    self->async_turn_stream_received(stream_id, message);
+            };
+            stream->on_closed = [weak_self, stream_id] {
+                // The stream is still running the code that closed it, so it goes away afterwards.
+                Core::deferred_invoke([weak_self, stream_id] {
+                    if (auto self = weak_self.strong_ref())
+                        self->close_turn_stream(stream_id);
+                });
+            };
+            self->m_turn_streams.set(stream_id, stream);
+            stream->connect(host, port, tls, *dns_result);
+        });
+}
+
+void ConnectionFromClient::turn_stream_send(u64 stream_id, ByteBuffer message)
+{
+    auto stream = m_turn_streams.get(stream_id);
+    if (!stream.has_value())
+        return;
+    // A stream still being looked up has nothing to send through yet; TURN retransmits what is lost.
+    if (!*stream)
+        return;
+    if (!(*stream)->send_message(message))
+        close_turn_stream(stream_id);
+}
+
+void ConnectionFromClient::turn_stream_close(u64 stream_id)
+{
+    if (auto stream = m_turn_streams.take(stream_id); stream.has_value() && *stream)
+        (*stream)->close();
+}
+
+void ConnectionFromClient::close_turn_stream(u64 stream_id)
+{
+    auto stream = m_turn_streams.take(stream_id);
+    if (!stream.has_value())
+        return;
+    if (*stream)
+        (*stream)->close();
+    async_turn_stream_closed(stream_id);
 }
 
 size_t ConnectionFromClient::websocket_count() const
