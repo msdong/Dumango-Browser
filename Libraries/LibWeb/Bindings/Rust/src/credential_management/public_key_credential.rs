@@ -369,7 +369,7 @@ fn copy_of_bytes(buffer_source: &BufferSource) -> Vec<u8> {
 
 // https://w3c.github.io/webauthn/#dictdef-publickeycredentialdescriptor
 // The IDs of the descriptors of public keys in a sequence<PublicKeyCredentialDescriptor>, packed for LibWeb.
-fn pack_credential_ids(vm: &Vm, descriptors: Option<Value>) -> ThrowCompletionOr<Vec<u8>> {
+pub(crate) fn pack_credential_ids(vm: &Vm, descriptors: Option<Value>) -> ThrowCompletionOr<Vec<u8>> {
     static TYPE_KEY: LazyLock<PropertyKey> = LazyLock::new(|| PropertyKey::from_utf8("type"));
     static ID_KEY: LazyLock<PropertyKey> = LazyLock::new(|| PropertyKey::from_utf8("id"));
 
@@ -749,6 +749,7 @@ pub(crate) fn create_a_public_key_credential(
     cx: &mut CallContext,
     promise: WebIdlPromise,
     options: PublicKeyCredentialCreationOptions,
+    excluded: Vec<u8>,
     signal: Option<Ref<AbortSignal>>,
 ) {
     // 3. If the length of options.user.id is not between 1 and 64 bytes (inclusive) then throw a TypeError.
@@ -780,13 +781,6 @@ pub(crate) fn create_a_public_key_credential(
     let user_name = utf8(&options.user.parent.name);
     let user_display_name = utf8(&options.user.display_name);
     let challenge = copy_of_bytes(&options.challenge);
-    let excluded = match pack_credential_ids(cx.vm(), options.exclude_credentials) {
-        Ok(excluded) => excluded,
-        Err(error) => {
-            reject_promise_with_exception(cx.vm(), promise, Exception::from(error));
-            return;
-        }
-    };
 
     let abi = WebAuthnOptionsAbi {
         is_create: true,
@@ -817,18 +811,12 @@ pub(crate) fn get_a_public_key_credential(
     cx: &mut CallContext,
     promise: WebIdlPromise,
     options: PublicKeyCredentialRequestOptions,
+    allowed: Vec<u8>,
     conditional: bool,
     signal: Option<Ref<AbortSignal>>,
 ) {
     let rp_id = options.rp_id.as_ref().map(utf8);
     let challenge = copy_of_bytes(&options.challenge);
-    let allowed = match pack_credential_ids(cx.vm(), options.allow_credentials) {
-        Ok(allowed) => allowed,
-        Err(error) => {
-            reject_promise_with_exception(cx.vm(), promise, Exception::from(error));
-            return;
-        }
-    };
 
     static APPID_KEY: LazyLock<PropertyKey> = LazyLock::new(|| PropertyKey::from_utf8("appid"));
     let appid = match options.extensions.filter(|extensions| !extensions.is_undefined()) {

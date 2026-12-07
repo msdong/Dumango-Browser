@@ -18,7 +18,7 @@ use super::federated_credential::FederatedCredential;
 use super::password_credential::{PasswordCredential, PasswordCredentialInit};
 use super::public_key_credential::{
     PublicKeyCredentialCreationOptions, PublicKeyCredentialRequestOptions, create_a_public_key_credential,
-    get_a_public_key_credential,
+    get_a_public_key_credential, pack_credential_ids,
 };
 use crate::bindings::environment_settings_object::relevant_settings_object;
 use crate::bindings::global_object::window_from_global_object;
@@ -139,6 +139,17 @@ impl CredentialsContainer {
         promise: WebIdlPromise,
         options: CredentialRequestOptions,
     ) -> WebIdlResult<()> {
+        // NB: The credential descriptors are converted from their IDL value before any step runs, as the binding of
+        //     a dictionary member would do it, so a bad one rejects even a request whose signal is aborted.
+        let allowed = match options.public_key.as_ref().map(|public_key| pack_credential_ids(cx.vm(), public_key.allow_credentials)) {
+            Some(Err(error)) => {
+                reject_promise_with_exception(cx.vm(), promise, Exception::from(error));
+                return Ok(());
+            },
+            Some(Ok(allowed)) => allowed,
+            None => Vec::new(),
+        };
+
         // 5. If the signal is already aborted, reject with its abort reason.
         if let Some(signal) = &options.signal
             && signal.aborted()
@@ -167,7 +178,7 @@ impl CredentialsContainer {
             },
             (false, Some(public_key)) => {
                 let conditional = matches!(options.mediation, CredentialMediationRequirement::Conditional);
-                get_a_public_key_credential(cx, promise, public_key, conditional, signal);
+                get_a_public_key_credential(cx, promise, public_key, allowed, conditional, signal);
             },
             (true, None) => {
                 // NB: Saved logins stay in the browser's own password manager and are never handed to a site, so no
@@ -186,22 +197,15 @@ impl CredentialsContainer {
     }
 
     // https://w3c.github.io/webappsec-credential-management/#dom-credentialscontainer-store
-    pub(crate) fn store(&self, cx: &mut CallContext, promise: WebIdlPromise, credential: AnyCredential) -> WebIdlResult<()> {
+    pub(crate) fn store(&self, cx: &mut CallContext, promise: WebIdlPromise, _: AnyCredential) -> WebIdlResult<()> {
         // 4. Every known type of credential is origin bound, so a document of an opaque origin cannot store one.
         if origin_is_opaque(cx) {
             reject_opaque_origin(cx.vm(), promise);
             return Ok(());
         }
         // https://w3c.github.io/webauthn/#sctn-storeCredential
-        // A public key credential cannot be stored: it lives in its authenticator.
-        if matches!(credential, AnyCredential::PublicKeyCredential(_)) {
-            reject_promise_with_exception(
-                cx.vm(),
-                promise,
-                Exception::Dom("NotAllowedError", Utf16String::from_utf8("A public key credential cannot be stored")),
-            );
-            return Ok(());
-        }
+        // A public key credential cannot be stored: it lives in its authenticator, so its [[Store]] throws a
+        // "NotSupportedError", as the default [[Store]] of the other credential types here does.
         // NB: A page does not write into the browser's password manager; the browser offers to save a login itself
         //     when the user signs in with a form.
         reject_not_supported_promise(cx.vm(), promise, "store()");
@@ -215,6 +219,17 @@ impl CredentialsContainer {
         promise: WebIdlPromise,
         options: CredentialCreationOptions,
     ) -> WebIdlResult<()> {
+        // NB: The credential descriptors are converted from their IDL value before any step runs (see get()).
+        let excluded =
+            match options.public_key.as_ref().map(|public_key| pack_credential_ids(cx.vm(), public_key.exclude_credentials)) {
+                Some(Err(error)) => {
+                    reject_promise_with_exception(cx.vm(), promise, Exception::from(error));
+                    return Ok(());
+                },
+                Some(Ok(excluded)) => excluded,
+                None => Vec::new(),
+            };
+
         // 7-8. Exactly one known type of credential must be asked for.
         let types = usize::from(options.password.is_some())
             + usize::from(options.federated.is_some())
@@ -239,7 +254,7 @@ impl CredentialsContainer {
         }
 
         if let Some(public_key) = options.public_key {
-            create_a_public_key_credential(cx, promise, public_key, options.signal);
+            create_a_public_key_credential(cx, promise, public_key, excluded, options.signal);
             return Ok(());
         }
 
