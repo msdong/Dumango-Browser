@@ -2096,6 +2096,11 @@ void PageClient::page_did_request_webauthn_ceremony(u64 request_id, Web::Page::W
     client().async_request_webauthn_ceremony(m_id, request_id, ceremony.is_create, ceremony.rp_id, ceremony.rp_name, ceremony.user_id, ceremony.user_name, ceremony.user_display_name, ceremony.challenge, ceremony.user_verification, ceremony.credential_ids, ceremony.appid, ceremony.wants_security_key, ceremony.conditional);
 }
 
+void PageClient::page_did_abort_webauthn_ceremony(u64 request_id)
+{
+    client().async_abort_webauthn_ceremony(m_id, request_id);
+}
+
 void PageClient::page_did_keep_document_for_back_forward(Web::HTML::CrossProcessId document_id)
 {
     client().async_did_keep_document_for_back_forward(m_id, document_id);

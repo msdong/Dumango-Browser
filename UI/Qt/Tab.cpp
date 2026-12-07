@@ -866,6 +866,12 @@ void Tab::initialize(Optional<u64> hub_view_id)
         show_password_prompt(request, AK::move(on_answer));
     };
 
+    // The site aborted its passkey request: the prompt closes as if the user cancelled it.
+    view().on_dismiss_passkey_prompt = [this] {
+        if (m_passkey_dialog)
+            m_passkey_dialog->reject();
+    };
+
     view().on_dismiss_security_key_prompt = [this] {
         if (m_security_key_dialog) {
             m_security_key_dialog->setProperty("dismissedByBrowser", true);
@@ -2715,6 +2721,7 @@ void Tab::show_passkey_prompt(WebView::PasskeyPromptRequest const& request, WebV
     }
     auto* dialog = new ModernDialog(this, ModernDialog::Symbol::Passkey, title, text);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
+    m_passkey_dialog = dialog;
 
     QListWidget* accounts = nullptr;
     if (!request.is_create) {

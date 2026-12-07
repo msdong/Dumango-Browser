@@ -300,6 +300,12 @@ void HubConnection::view_dismiss_security_key_prompt(u64 view_id)
         view->on_dismiss_security_key_prompt();
 }
 
+void HubConnection::view_dismiss_passkey_prompt(u64 view_id)
+{
+    if (auto* view = RemoteView::find(view_id); view && view->on_dismiss_passkey_prompt)
+        view->on_dismiss_passkey_prompt();
+}
+
 void HubConnection::view_request_passkey_prompt(u64 view_id, u64 answer_id, bool is_create, String rp_id, String origin, u8 user_verification, String user_name, String user_display_name, Vector<String> accounts, bool offers_security_key)
 {
     auto* view = RemoteView::find(view_id);

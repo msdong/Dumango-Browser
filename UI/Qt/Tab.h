@@ -301,6 +301,7 @@ private:
     QPointer<QMenu> m_screenshot_menu;
     QPointer<QMenu> m_field_suggestions;
     QPointer<QDialog> m_security_key_dialog;
+    QPointer<QDialog> m_passkey_dialog;
     QPointer<BookmarkPopover> m_bookmark_popover;
     QPointer<Tab> m_tab_to_activate_on_close;
     QPointer<LocationEdit> m_location_edit;

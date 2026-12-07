@@ -246,6 +246,16 @@ private:
     void abort_conditional_passkey_request();
     void use_conditional_passkey(Optional<ByteBuffer> credential_id);
     Optional<ConditionalPasskeyRequest> m_conditional_passkey_request;
+    // https://w3c.github.io/webauthn/#sctn-createCredential step 22: ceremonies the page aborted while the browser still
+    // asked the user, which end without an answer once their prompt closes.
+    HashTable<u64> m_aborted_webauthn_ceremonies;
+    bool take_aborted_webauthn_ceremony(u64 request_id) { return m_aborted_webauthn_ceremonies.remove(request_id); }
+    Optional<u64> m_passkey_prompt_request_id;
+    struct SecurityKeyCeremony {
+        u64 request_id { 0 };
+        RefPtr<SecurityKey::Cancellation> cancellation;
+    };
+    Optional<SecurityKeyCeremony> m_security_key_ceremony;
     void ask_security_key(u64 request_id, String rp_id, Optional<String> appid, ByteBuffer client_data_json, u8 user_verification, Vector<ByteBuffer> credential_ids, Web::HTML::CrossProcessId document_id, Optional<String> pin = {}, bool pin_retry = false);
     void did_open_dialog(Web::PendingDialog, Utf16String const& message);
     void maybe_record_history_visit_for_current_load(URL::URL const&, Optional<String> title, StringView reason);
@@ -399,6 +409,7 @@ private:
     virtual void descendant_unload_task_complete(Web::HTML::CrossProcessId unload_id, Web::HTML::CrossProcessId navigable_id) override;
     virtual void request_navigable_document_abort(Web::HTML::CrossProcessId navigable_id) override;
     virtual void did_keep_document_for_back_forward(Web::HTML::CrossProcessId document_id) override;
+    virtual void abort_webauthn_ceremony(u64 request_id) override;
     virtual void request_webauthn_ceremony(u64 request_id, bool is_create, String rp_id, String rp_name, ByteBuffer user_id, String user_name, String user_display_name, ByteBuffer challenge, u8 user_verification, Vector<ByteBuffer> credential_ids, Optional<String> appid, bool wants_security_key, bool conditional) override;
     virtual void did_evict_document_from_back_forward_cache(Web::HTML::CrossProcessId document_id) override;
     virtual void request_navigable_document_unfullscreen(Web::HTML::CrossProcessId navigable_id) override;

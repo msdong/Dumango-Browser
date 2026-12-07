@@ -55,7 +55,8 @@ struct WebAuthnResultAbi {
 
 extern "C" {
 void web_rust_webauthn_complete(JSVM*, GC::Cell* request, WebAuthnResultAbi const&);
-void web_webauthn_run_ceremony(HTML::Window*, GC::Cell* request, WebAuthnOptionsAbi const&);
+u64 web_webauthn_run_ceremony(HTML::Window*, GC::Cell* request, WebAuthnOptionsAbi const&);
+void web_webauthn_abort_ceremony(HTML::Window*, u64 ceremony_id);
 }
 
 static void complete(GC::Cell& request, StringView error, Page::WebAuthnCeremonyResult const& result = {})
@@ -108,7 +109,7 @@ static Vector<ByteBuffer> unpack_credential_ids(ReadonlyBytes packed)
 
 // https://w3c.github.io/webauthn/#sctn-createCredential
 // https://w3c.github.io/webauthn/#sctn-getAssertion
-void web_webauthn_run_ceremony(HTML::Window* window, GC::Cell* request, WebAuthnOptionsAbi const& options)
+u64 web_webauthn_run_ceremony(HTML::Window* window, GC::Cell* request, WebAuthnOptionsAbi const& options)
 {
     auto& document = window->associated_document();
     auto const& origin = document.origin();
@@ -117,7 +118,7 @@ void web_webauthn_run_ceremony(HTML::Window* window, GC::Cell* request, WebAuthn
     //     than its top-level document is not allowed passkeys, as no permissions policy lets it.
     if (origin.is_opaque() || !document.navigable() || !document.navigable()->active_document_top_level_origin().has_value() || !document.navigable()->active_document_top_level_origin()->is_same_origin(origin)) {
         complete(*request, "NotAllowedError"sv);
-        return;
+        return 0;
     }
 
     // The relying party is the site the passkey is for: by default the origin's own host, or a registrable domain of it.
@@ -125,12 +126,12 @@ void web_webauthn_run_ceremony(HTML::Window* window, GC::Cell* request, WebAuthn
     auto rp_id = options.has_rp_id ? MUST(String::from_utf8(StringView { options.rp_id })) : host.serialize();
     if (!is_registrable_domain_suffix_of_or_is_equal_to(rp_id, host)) {
         complete(*request, "SecurityError"sv);
-        return;
+        return 0;
     }
 
     if (options.is_create && !options.supports_es256) {
         complete(*request, "NotSupportedError"sv);
-        return;
+        return 0;
     }
 
     // NB: The browser process checks the relying party again against the document it knows the page shows, and writes
@@ -150,9 +151,15 @@ void web_webauthn_run_ceremony(HTML::Window* window, GC::Cell* request, WebAuthn
         .conditional = !options.is_create && options.conditional,
     };
 
-    document.page().request_webauthn_ceremony(move(ceremony), GC::create_function(GC::Heap::the(), GC::captures(GC::Ref { *request }), [](auto& request, Page::WebAuthnCeremonyResult const& result) {
+    return document.page().request_webauthn_ceremony(move(ceremony), GC::create_function(GC::Heap::the(), GC::captures(GC::Ref { *request }), [](auto& request, Page::WebAuthnCeremonyResult const& result) {
         complete(*request, result.error, result);
     }));
+}
+
+// https://w3c.github.io/webauthn/#sctn-createCredential step 22 and #sctn-getAssertion step 20
+void web_webauthn_abort_ceremony(HTML::Window* window, u64 ceremony_id)
+{
+    window->associated_document().page().abort_webauthn_ceremony(ceremony_id);
 }
 
 }

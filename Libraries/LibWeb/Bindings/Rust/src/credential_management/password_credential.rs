@@ -30,7 +30,6 @@ pub(crate) struct PasswordCredentialData {
 }
 
 /// https://w3c.github.io/webappsec-credential-management/#typedefdef-passwordcredentialinit
-#[expect(dead_code, reason = "create() does not read the options yet")]
 pub(crate) enum PasswordCredentialInit {
     PasswordCredentialData(PasswordCredentialData),
     HTMLFormElement(CppInterface),

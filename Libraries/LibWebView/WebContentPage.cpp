@@ -3172,6 +3172,8 @@ void WebContentPage::request_webauthn_ceremony(u64 request_id, bool is_create, S
     NonnullRefPtr page = *this;
     if (Application::the().secrets_are_locked()) {
         with_unlocked_secrets([page, request_id, is_create, rp_id = move(rp_id), rp_name = move(rp_name), user_id = move(user_id), user_name = move(user_name), user_display_name = move(user_display_name), challenge = move(challenge), user_verification, credential_ids = move(credential_ids), appid = move(appid), wants_security_key](bool unlocked) mutable {
+            if (page->take_aborted_webauthn_ceremony(request_id))
+                return;
             if (!unlocked) {
                 page->async_did_complete_webauthn_ceremony(request_id, "NotAllowedError"_string, {}, {}, {}, {}, {}, {}, {}, 0);
                 return;
@@ -3183,7 +3185,13 @@ void WebContentPage::request_webauthn_ceremony(u64 request_id, bool is_create, S
 
     // The answer counts only for the document it was asked for: a page that navigated meanwhile gets nothing.
     auto document_id = document->id();
+    m_passkey_prompt_request_id = request_id;
     view().on_request_passkey_prompt(prompt, [page, request_id, is_create, rp_id, rp_name, user_id = move(user_id), user_name, user_display_name, client_data_json = move(client_data_json), user_verification, credential_ids = move(credential_ids), document_id](Optional<u32> choice, bool user_verified) mutable {
+        if (page->m_passkey_prompt_request_id == request_id)
+            page->m_passkey_prompt_request_id.clear();
+        // The page aborted the ceremony while the prompt was open: nothing is made or used, and no answer is sent.
+        if (page->take_aborted_webauthn_ceremony(request_id))
+            return;
         auto refuse = [&] {
             page->async_did_complete_webauthn_ceremony(request_id, "NotAllowedError"_string, {}, {}, {}, {}, {}, {}, {}, 0);
         };
@@ -3255,6 +3263,8 @@ void WebContentPage::dismiss_security_key_prompt()
 
 void WebContentPage::register_security_key(u64 request_id, String rp_id, String rp_name, ByteBuffer user_id, String user_name, String user_display_name, ByteBuffer client_data_json, u8 user_verification, Vector<ByteBuffer> excluded_credential_ids, Web::HTML::CrossProcessId document_id, Optional<String> pin)
 {
+    if (take_aborted_webauthn_ceremony(request_id))
+        return;
     SecurityKey::CredentialRequest request {
         .rp_id = rp_id,
         .rp_name = rp_name,
@@ -3269,10 +3279,15 @@ void WebContentPage::register_security_key(u64 request_id, String rp_id, String 
         .pin = pin,
         .cancellation = show_security_key_prompt(rp_id),
     };
+    m_security_key_ceremony = SecurityKeyCeremony { request_id, request.cancellation };
 
     NonnullRefPtr page = *this;
     SecurityKey::make_credential(move(request), [page, request_id, rp_id = move(rp_id), rp_name = move(rp_name), user_id = move(user_id), user_name = move(user_name), user_display_name = move(user_display_name), client_data_json = move(client_data_json), user_verification, excluded_credential_ids = move(excluded_credential_ids), document_id](SecurityKey::CredentialResult result) mutable {
         page->dismiss_security_key_prompt();
+        if (page->m_security_key_ceremony.has_value() && page->m_security_key_ceremony->request_id == request_id)
+            page->m_security_key_ceremony.clear();
+        if (page->take_aborted_webauthn_ceremony(request_id))
+            return;
         auto complete_with_error = [&](StringView error) {
             page->async_did_complete_webauthn_ceremony(request_id, MUST(String::from_utf8(error)), {}, {}, {}, {}, {}, {}, {}, 0);
         };
@@ -3315,6 +3330,8 @@ void WebContentPage::register_security_key(u64 request_id, String rp_id, String 
 
 void WebContentPage::ask_security_key(u64 request_id, String rp_id, Optional<String> appid, ByteBuffer client_data_json, u8 user_verification, Vector<ByteBuffer> credential_ids, Web::HTML::CrossProcessId document_id, Optional<String> pin, bool pin_retry)
 {
+    if (take_aborted_webauthn_ceremony(request_id))
+        return;
     SecurityKey::AssertionRequest request {
         .rp_id = rp_id,
         .appid = appid,
@@ -3327,10 +3344,15 @@ void WebContentPage::ask_security_key(u64 request_id, String rp_id, Optional<Str
         .cancellation = show_security_key_prompt(rp_id),
     };
     (void)pin_retry;
+    m_security_key_ceremony = SecurityKeyCeremony { request_id, request.cancellation };
 
     NonnullRefPtr page = *this;
     SecurityKey::get_assertion(move(request), [page, request_id, rp_id = move(rp_id), appid = move(appid), client_data_json = move(client_data_json), user_verification, credential_ids = move(credential_ids), document_id](SecurityKey::AssertionResult result) mutable {
         page->dismiss_security_key_prompt();
+        if (page->m_security_key_ceremony.has_value() && page->m_security_key_ceremony->request_id == request_id)
+            page->m_security_key_ceremony.clear();
+        if (page->take_aborted_webauthn_ceremony(request_id))
+            return;
         auto refuse = [&] {
             page->async_did_complete_webauthn_ceremony(request_id, "NotAllowedError"_string, {}, {}, {}, {}, {}, {}, {}, 0);
         };
@@ -3695,6 +3717,35 @@ void WebContentPage::did_focus_login_field(Web::HTML::CrossProcessId local_root_
                 store.did_use(id);
         });
     });
+}
+
+// https://w3c.github.io/webauthn/#sctn-createCredential step 22 and #sctn-getAssertion step 20
+// The page aborted a ceremony with its AbortSignal: a waiting conditional request ends, an open prompt closes, and a
+// security key stops waiting for the user's touch. Whatever the user does afterwards makes and uses no passkey.
+void WebContentPage::abort_webauthn_ceremony(u64 request_id)
+{
+    if (m_conditional_passkey_request.has_value() && m_conditional_passkey_request->request_id == request_id) {
+        m_conditional_passkey_request.clear();
+        return;
+    }
+    if (m_passkey_prompt_request_id == request_id) {
+        m_passkey_prompt_request_id.clear();
+        m_aborted_webauthn_ceremonies.set(request_id);
+        if (is_open() && view().on_dismiss_passkey_prompt)
+            view().on_dismiss_passkey_prompt();
+        return;
+    }
+    if (m_security_key_ceremony.has_value() && m_security_key_ceremony->request_id == request_id) {
+        m_aborted_webauthn_ceremonies.set(request_id);
+        if (m_security_key_ceremony->cancellation)
+            m_security_key_ceremony->cancellation->cancel();
+        dismiss_security_key_prompt();
+        return;
+    }
+    // NB: A ceremony between two steps, such as one that waits for the master password or for a security key's PIN,
+    //     ends at its next step. WebContent asks only for a ceremony it has no answer for yet, so the mark is taken
+    //     again, but for an answer that crossed the abort on its way.
+    m_aborted_webauthn_ceremonies.set(request_id);
 }
 
 void WebContentPage::abort_conditional_passkey_request()

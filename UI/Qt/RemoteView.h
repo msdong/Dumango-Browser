@@ -457,6 +457,7 @@ public:
     decltype(Hub::View::on_request_passkey_prompt) on_request_passkey_prompt;
     decltype(Hub::View::on_request_password_prompt) on_request_password_prompt;
     decltype(Hub::View::on_dismiss_security_key_prompt) on_dismiss_security_key_prompt;
+    decltype(Hub::View::on_dismiss_passkey_prompt) on_dismiss_passkey_prompt;
     decltype(Hub::View::on_cancel_permission_prompt) on_cancel_permission_prompt;
     decltype(Hub::View::on_tab_indicator_change) on_tab_indicator_change;
     Function<void(Hub::ViewState const& previous_state)> on_state_change;

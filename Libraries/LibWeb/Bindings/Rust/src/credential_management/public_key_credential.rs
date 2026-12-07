@@ -6,14 +6,15 @@
 
 //! PublicKeyCredential, https://w3c.github.io/webauthn/#iface-pkcredential
 
+use core::cell::Cell;
 use core::ffi::c_void;
 use core::ptr::NonNull;
 use std::sync::LazyLock;
 
 use ak::Utf16String;
 use libjs_rust::api::{
-    Array, ArrayBuffer, ArrayBufferShared, EmbedderCell, EmbedderClass, EmbedderValue, ErrorKind, ErrorType, Gc, Object,
-    PrimitiveString, PropertyKey, Realm, ThrowCompletionOr, Trace, Value, Vm,
+    Array, ArrayBuffer, ArrayBufferShared, EmbedderCell, EmbedderClass, EmbedderValue, ErrorKind, ErrorType, Gc, GcRefCell,
+    NativeFunction, Object, PrimitiveString, Throw, PropertyKey, PropertyKind, Realm, ThrowCompletionOr, Trace, Value, Vm,
 };
 
 use super::authenticator_assertion_response::AuthenticatorAssertionResponse;
@@ -26,8 +27,15 @@ use crate::bindings::conversions::{
 };
 use crate::bindings::global_object::window_from_global_object;
 use crate::bindings::interface::{Inherits, Ref, Wrappable, allocate, with_temporary_execution_context, wrap};
-use crate::bindings::promise::{WebIdlPromise, create_resolved_promise, reject_promise_with_exception, resolve_promise};
+use crate::bindings::promise::{
+    WebIdlPromise, create_rejected_promise_from_exception, create_resolved_promise, reject_promise_with_exception,
+    resolve_promise,
+};
+use crate::bindings::environment_settings_object::relevant_settings_object;
+use crate::dom::document::is_a_registrable_domain_suffix_of_or_is_equal_to;
+use liburl_rust::origin::Origin;
 use crate::bindings::{CallContext, Exception, WebIdlResult};
+use crate::dom::abort_signal::{AbortAlgorithm, AbortSignal};
 
 /// https://w3c.github.io/webauthn/#dictdef-publickeycredentialentity
 pub(crate) struct PublicKeyCredentialEntity {
@@ -141,20 +149,21 @@ impl PublicKeyCredential {
     // https://w3c.github.io/webauthn/#sctn-getClientCapabilities
     // What the browser's WebAuthn can do: passkeys kept by the browser itself and unlocked by the user, and the FIDO AppID
     // extension, and passkeys offered in a form field's autofill; not yet phones as authenticators or the signal methods.
+    // NB: The keys are in lexicographic order, as the specification requires.
     pub(crate) fn get_client_capabilities(cx: &mut CallContext) -> WebIdlResult<WebIdlPromise> {
         let realm = cx.realm();
         let capabilities = Object::create(cx.vm(), realm, Some(realm.intrinsics().object_prototype(cx.vm())));
         for (name, value) in [
             ("conditionalCreate", false),
             ("conditionalGet", true),
+            ("extension:appid", true),
             ("hybridTransport", false),
             ("passkeyPlatformAuthenticator", true),
-            ("userVerifyingPlatformAuthenticator", true),
             ("relatedOrigins", false),
             ("signalAllAcceptedCredentials", false),
             ("signalCurrentUserDetails", false),
             ("signalUnknownCredential", false),
-            ("extension:appid", true),
+            ("userVerifyingPlatformAuthenticator", true),
         ] {
             capabilities.create_data_property(cx.vm(), &PropertyKey::from_utf8(name), Value::from_bool(value), None, None)?;
         }
@@ -171,10 +180,10 @@ impl PublicKeyCredential {
             ("timeout", JsonMember::Copy),
             ("excludeCredentials", JsonMember::Descriptors),
             ("authenticatorSelection", JsonMember::Copy),
-            ("hints", JsonMember::Copy),
-            ("attestation", JsonMember::Copy),
-            ("attestationFormats", JsonMember::Copy),
-            ("extensions", JsonMember::Copy),
+            ("hints", JsonMember::SequenceWithDefault),
+            ("attestation", JsonMember::StringWithDefault("none")),
+            ("attestationFormats", JsonMember::SequenceWithDefault),
+            ("extensions", JsonMember::Extensions),
         ])
     }
 
@@ -185,10 +194,32 @@ impl PublicKeyCredential {
             ("timeout", JsonMember::Copy),
             ("rpId", JsonMember::Copy),
             ("allowCredentials", JsonMember::Descriptors),
-            ("userVerification", JsonMember::Copy),
-            ("hints", JsonMember::Copy),
-            ("extensions", JsonMember::Copy),
+            ("userVerification", JsonMember::StringWithDefault("preferred")),
+            ("hints", JsonMember::SequenceWithDefault),
+            ("extensions", JsonMember::Extensions),
         ])
+    }
+
+    // https://w3c.github.io/webauthn/#dom-publickeycredential-signalunknowncredential
+    pub(crate) fn signal_unknown_credential(cx: &mut CallContext, options: Value) -> WebIdlResult<WebIdlPromise> {
+        Ok(signal_credential_change(cx, options, "UnknownCredentialOptions", &[("credentialId", SignalMember::Base64Url)]))
+    }
+
+    // https://w3c.github.io/webauthn/#dom-publickeycredential-signalallacceptedcredentials
+    pub(crate) fn signal_all_accepted_credentials(cx: &mut CallContext, options: Value) -> WebIdlResult<WebIdlPromise> {
+        Ok(signal_credential_change(cx, options, "AllAcceptedCredentialsOptions", &[
+            ("userId", SignalMember::Base64Url),
+            ("allAcceptedCredentialIds", SignalMember::Base64UrlSequence),
+        ]))
+    }
+
+    // https://w3c.github.io/webauthn/#dom-publickeycredential-signalcurrentuserdetails
+    pub(crate) fn signal_current_user_details(cx: &mut CallContext, options: Value) -> WebIdlResult<WebIdlPromise> {
+        Ok(signal_credential_change(cx, options, "CurrentUserDetailsOptions", &[
+            ("userId", SignalMember::Base64Url),
+            ("name", SignalMember::String),
+            ("displayName", SignalMember::String),
+        ]))
     }
 
     // https://w3c.github.io/webauthn/#dom-publickeycredential-tojson
@@ -289,7 +320,10 @@ pub(crate) struct WebAuthnResultAbi<'a> {
 }
 
 unsafe extern "C" {
-    fn web_webauthn_run_ceremony(window: *mut c_void, request: *mut c_void, options: &WebAuthnOptionsAbi<'_>);
+    /// Starts the ceremony and returns its ID, or 0 if it ended at once.
+    fn web_webauthn_run_ceremony(window: *mut c_void, request: *mut c_void, options: &WebAuthnOptionsAbi<'_>) -> u64;
+    /// Ends a ceremony that the page aborted: its prompt closes and its answer is dropped.
+    fn web_webauthn_abort_ceremony(window: *mut c_void, ceremony_id: u64);
 }
 
 #[derive(Trace)]
@@ -297,7 +331,25 @@ unsafe extern "C" {
 struct WebAuthnRequest {
     promise: WebIdlPromise,
     realm: Gc<Realm>,
+    #[gc(untraced)]
     asked_for_appid: bool,
+    /// https://w3c.github.io/webappsec-credential-management/#dom-credentialrequestoptions-signal
+    signal: GcRefCell<Option<Ref<AbortSignal>>>,
+    #[gc(untraced)]
+    signal_algorithm_id: Cell<Option<u64>>,
+    /// The ID of the ceremony that runs, or 0 once it ended.
+    #[gc(untraced)]
+    ceremony_id: Cell<u64>,
+}
+
+impl WebAuthnRequest {
+    /// Stops following the signal, once the request ended.
+    fn forget_signal(&self, vm: &Vm) {
+        let signal = self.signal.borrow_mut(vm).take();
+        if let (Some(signal), Some(id)) = (signal, self.signal_algorithm_id.take()) {
+            signal.remove_abort_algorithm(vm, id);
+        }
+    }
 }
 
 static WEBAUTHN_REQUEST_CLASS: EmbedderClass<WebAuthnRequest> = EmbedderClass::new("WebAuthnRequest");
@@ -364,6 +416,12 @@ enum JsonMember {
     User,
     /// A sequence of PublicKeyCredentialDescriptorJSON, whose ids are base64url.
     Descriptors,
+    /// AuthenticationExtensionsClientInputsJSON, whose largeBlob.write, credBlob and prf values are base64url.
+    Extensions,
+    /// A DOMString whose dictionary default is the given value.
+    StringWithDefault(&'static str),
+    /// A sequence whose dictionary default is the empty sequence.
+    SequenceWithDefault,
 }
 
 fn bytes_of_buffer(vm: &Vm, buffer: Gc<ArrayBuffer>) -> ThrowCompletionOr<Vec<u8>> {
@@ -447,10 +505,21 @@ fn parse_options_from_json(
             if matches!(kind, JsonMember::Bytes | JsonMember::User) || (*name == "rp" || *name == "pubKeyCredParams") {
                 return Err(Exception::type_error(&format!("The member {name} is required")));
             }
+            let default = match kind {
+                JsonMember::StringWithDefault(default) => {
+                    Value::from_string(PrimitiveString::create_from_utf8(vm, default))
+                },
+                JsonMember::SequenceWithDefault => {
+                    Value::from_object(Array::create_from(vm, realm, &[]).upcast::<Object>())
+                },
+                _ => continue,
+            };
+            result.create_data_property(vm, &key, default, None, None)?;
             continue;
         };
         let converted = match kind {
-            JsonMember::Copy => member,
+            JsonMember::Copy | JsonMember::StringWithDefault(_) | JsonMember::SequenceWithDefault => member,
+            JsonMember::Extensions => extension_inputs_from_json(vm, realm, member, &bytes)?,
             JsonMember::Bytes => bytes(member)?,
             JsonMember::User => with_bytes_id(member, &["id", "name", "displayName"])?,
             JsonMember::Descriptors => {
@@ -467,6 +536,138 @@ fn parse_options_from_json(
     Ok(Value::from_object(result))
 }
 
+/// A required member of the options of a signal method, besides rpId.
+enum SignalMember {
+    String,
+    Base64Url,
+    Base64UrlSequence,
+}
+
+/// https://w3c.github.io/webauthn/#sctn-signal-methods
+/// Checks the options of a signal method: each base64url member must decode, and the RP ID must be the site of the
+/// page, https://w3c.github.io/webauthn/#sctn-validating-relation-origin. The browser's own passkeys are not changed by
+/// a signal yet, which getClientCapabilities() tells the site, so a valid signal is answered without effect, as an
+/// authenticator that does not support it would.
+fn signal_credential_change(cx: &CallContext, options: Value, dictionary_name: &str, members: &[(&str, SignalMember)]) -> WebIdlPromise {
+    let vm = cx.vm();
+    let realm = cx.realm();
+    let check = || -> WebIdlResult<()> {
+        let Some(source) = dictionary_object(vm, options, dictionary_name)? else {
+            return Err(Exception::type_error(&format!("{dictionary_name} must be an object")));
+        };
+        let required = |name: &str| -> WebIdlResult<Value> {
+            dictionary_member(vm, Some(source), &PropertyKey::from_utf8(name))?
+                .ok_or_else(|| Exception::type_error(&format!("The member {name} is required")))
+        };
+        let decodes = |value: Value| -> WebIdlResult<()> {
+            match decode_base64url(&utf8(&to_dom_string(vm, value)?)) {
+                Some(_) => Ok(()),
+                None => Err(Exception::type_error("A member is not valid base64url")),
+            }
+        };
+        let rp_id = to_dom_string(vm, required("rpId")?)?;
+        for (name, kind) in members {
+            let member = required(name)?;
+            match kind {
+                SignalMember::String => {
+                    to_dom_string(vm, member)?;
+                },
+                SignalMember::Base64Url => decodes(member)?,
+                SignalMember::Base64UrlSequence => {
+                    for entry in sequence_from_js(vm, member, Vec::new(), Ok)? {
+                        decodes(entry)?;
+                    }
+                },
+            }
+        }
+        // https://w3c.github.io/webauthn/#sctn-signal-methods: "If the result of the asynchronous RP ID validation
+        // algorithm with rpId is a rejection, reject with a SecurityError."
+        let origin = relevant_settings_object(realm.global_object()).origin();
+        let is_valid = match &origin {
+            Origin::Tuple { host, .. } => is_a_registrable_domain_suffix_of_or_is_equal_to(&rp_id, host),
+            Origin::Opaque { .. } => false,
+        };
+        if !is_valid {
+            return Err(dom_exception("SecurityError", "The relying party ID is not a registrable domain suffix of the origin"));
+        }
+        Ok(())
+    };
+    match check() {
+        Ok(()) => create_resolved_promise(vm, realm, Value::UNDEFINED),
+        Err(exception) => create_rejected_promise_from_exception(vm, realm, exception),
+    }
+}
+
+/// https://w3c.github.io/webauthn/#dictdef-authenticationextensionsclientinputsjson
+/// Copies the extension inputs, turning the members that are buffers in AuthenticationExtensionsClientInputs from
+/// base64url into buffers: largeBlob.write, credBlob, and the first and second salts of prf.eval and of each entry of
+/// prf.evalByCredential. Other members are kept as they are, so that an extension the browser does not know is ignored
+/// later rather than lost here.
+fn extension_inputs_from_json(
+    vm: &Vm,
+    realm: Gc<Realm>,
+    value: Value,
+    bytes: &dyn Fn(Value) -> WebIdlResult<Value>,
+) -> WebIdlResult<Value> {
+    let new_object = || Object::create(vm, realm, Some(realm.intrinsics().object_prototype(vm)));
+    let Some(source) = dictionary_object(vm, value, "AuthenticationExtensionsClientInputsJSON")? else {
+        return Ok(Value::from_object(new_object()));
+    };
+    // Copies every enumerable own member of an object, converting the members named in `buffers`.
+    let copy_with = |object: Gc<Object>,
+                     convert: &dyn Fn(&str, Value) -> WebIdlResult<Value>|
+     -> WebIdlResult<Gc<Object>> {
+        let copy = new_object();
+        let keys = object.enumerable_own_property_names(vm, PropertyKind::Key)?;
+        for index in 0..keys.len() {
+            let key_value = keys.get(index).expect("the index is in the list");
+            if !key_value.is_string() {
+                continue;
+            }
+            let name = utf8(&key_value.as_string().utf16_string());
+            let key = PropertyKey::from_value(vm, key_value)?;
+            let member = object.get(vm, &key)?;
+            if member.is_undefined() {
+                continue;
+            }
+            copy.create_data_property(vm, &key, convert(&name, member)?, None, None)?;
+        }
+        Ok(copy)
+    };
+    let object_of = |member: Value| -> WebIdlResult<Gc<Object>> {
+        match dictionary_object(vm, member, "AuthenticationExtensionsClientInputsJSON")? {
+            Some(object) => Ok(object),
+            None => Ok(new_object()),
+        }
+    };
+    // https://w3c.github.io/webauthn/#dictdef-authenticationextensionsprfvaluesjson
+    let prf_values = |member: Value| -> WebIdlResult<Value> {
+        let values = object_of(member)?;
+        let Some(first) = dictionary_member(vm, Some(values), &PropertyKey::from_utf8("first"))? else {
+            return Err(Exception::type_error("The member first is required"));
+        };
+        let copy = new_object();
+        copy.create_data_property(vm, &PropertyKey::from_utf8("first"), bytes(first)?, None, None)?;
+        if let Some(second) = dictionary_member(vm, Some(values), &PropertyKey::from_utf8("second"))? {
+            copy.create_data_property(vm, &PropertyKey::from_utf8("second"), bytes(second)?, None, None)?;
+        }
+        Ok(Value::from_object(copy))
+    };
+    let copy = copy_with(source, &|name, member| match name {
+        "credBlob" => bytes(member),
+        "largeBlob" => Ok(Value::from_object(copy_with(object_of(member)?, &|name, member| {
+            if name == "write" { bytes(member) } else { Ok(member) }
+        })?)),
+        "prf" => Ok(Value::from_object(copy_with(object_of(member)?, &|name, member| match name {
+            "eval" => prf_values(member),
+            "evalByCredential" => Ok(Value::from_object(copy_with(object_of(member)?, &|_, entry| prf_values(entry))?)),
+            _ => Ok(member),
+        })?)),
+        _ => Ok(member),
+    })?;
+    Ok(Value::from_object(copy))
+}
+
 fn dom_exception(name: &'static str, message: &str) -> Exception {
     Exception::Dom(name, Utf16String::from_utf8(message))
 }
@@ -481,24 +682,75 @@ fn user_verification_requirement(requirement: &Utf16String) -> u8 {
     }
 }
 
-fn run_ceremony(cx: &mut CallContext, promise: WebIdlPromise, options: &WebAuthnOptionsAbi<'_>) {
+fn run_ceremony(cx: &mut CallContext, promise: WebIdlPromise, options: &WebAuthnOptionsAbi<'_>, signal: Option<Ref<AbortSignal>>) {
     let vm = cx.vm();
     let Some(window) = window_from_global_object(cx.realm().global_object()) else {
         reject_promise_with_exception(vm, promise, dom_exception("NotAllowedError", "Passkeys are only available in a window"));
         return;
     };
 
+    // https://w3c.github.io/webauthn/#sctn-createCredential step 22 and #sctn-getAssertion step 20: a signal that is
+    // already aborted ends the request with its abort reason.
+    if let Some(signal) = &signal
+        && signal.aborted()
+    {
+        reject_promise_with_exception(vm, promise, Exception::from(Throw::new(signal.reason())));
+        return;
+    }
+
     let request = WEBAUTHN_REQUEST_CLASS.allocate(vm, |_| WebAuthnRequest {
         promise,
         realm: cx.realm(),
         asked_for_appid: options.has_appid,
+        signal: GcRefCell::new(None),
+        signal_algorithm_id: Cell::new(None),
+        ceremony_id: Cell::new(0),
     });
     // SAFETY: The window and the cell are live; LibWeb keeps the cell until it completes the request.
-    unsafe { web_webauthn_run_ceremony(window.as_ptr(), request.as_ptr().cast(), options) };
+    let ceremony_id = unsafe { web_webauthn_run_ceremony(window.as_ptr(), request.as_ptr().cast(), options) };
+    let Some(signal) = signal.filter(|_| ceremony_id != 0) else {
+        return;
+    };
+    request.ceremony_id.set(ceremony_id);
+
+    // When the signal aborts while the ceremony runs, the authenticator's prompt closes and the promise is rejected
+    // with the signal's abort reason; a passkey the user would confirm afterwards is never made or used.
+    let abort_algorithm = NativeFunction::create(
+        vm,
+        request,
+        |vm: &Vm, request: &Gc<EmbedderCell<WebAuthnRequest>>| {
+            let ceremony_id = request.ceremony_id.replace(0);
+            let Some(signal) = request.signal.borrow_mut(vm).take() else {
+                return Ok(Value::UNDEFINED);
+            };
+            request.signal_algorithm_id.set(None);
+            if ceremony_id != 0
+                && let Some(window) = window_from_global_object(request.realm.global_object())
+            {
+                // SAFETY: The window is live.
+                unsafe { web_webauthn_abort_ceremony(window.as_ptr(), ceremony_id) };
+            }
+            reject_promise_with_exception(vm, request.promise, Exception::from(Throw::new(signal.reason())));
+            Ok(Value::UNDEFINED)
+        },
+        0,
+        &PropertyKey::from_utf8(""),
+        Some(cx.realm()),
+        None,
+        None,
+    );
+    let algorithm_id = signal.add_abort_algorithm(vm, AbortAlgorithm::Rust(abort_algorithm));
+    request.signal_algorithm_id.set(algorithm_id);
+    *request.signal.borrow_mut(vm) = Some(signal);
 }
 
 // https://w3c.github.io/webauthn/#sctn-createCredential
-pub(crate) fn create_a_public_key_credential(cx: &mut CallContext, promise: WebIdlPromise, options: PublicKeyCredentialCreationOptions) {
+pub(crate) fn create_a_public_key_credential(
+    cx: &mut CallContext,
+    promise: WebIdlPromise,
+    options: PublicKeyCredentialCreationOptions,
+    signal: Option<Ref<AbortSignal>>,
+) {
     // 3. If the length of options.user.id is not between 1 and 64 bytes (inclusive) then throw a TypeError.
     let user_id = copy_of_bytes(&options.user.id);
     if user_id.is_empty() || user_id.len() > 64 {
@@ -557,11 +809,17 @@ pub(crate) fn create_a_public_key_credential(cx: &mut CallContext, promise: WebI
         has_appid: false,
         conditional: false,
     };
-    run_ceremony(cx, promise, &abi);
+    run_ceremony(cx, promise, &abi, signal);
 }
 
 // https://w3c.github.io/webauthn/#sctn-getAssertion
-pub(crate) fn get_a_public_key_credential(cx: &mut CallContext, promise: WebIdlPromise, options: PublicKeyCredentialRequestOptions, conditional: bool) {
+pub(crate) fn get_a_public_key_credential(
+    cx: &mut CallContext,
+    promise: WebIdlPromise,
+    options: PublicKeyCredentialRequestOptions,
+    conditional: bool,
+    signal: Option<Ref<AbortSignal>>,
+) {
     let rp_id = options.rp_id.as_ref().map(utf8);
     let challenge = copy_of_bytes(&options.challenge);
     let allowed = match pack_credential_ids(cx.vm(), options.allow_credentials) {
@@ -611,7 +869,7 @@ pub(crate) fn get_a_public_key_credential(cx: &mut CallContext, promise: WebIdlP
         has_appid: appid.is_some(),
         conditional,
     };
-    run_ceremony(cx, promise, &abi);
+    run_ceremony(cx, promise, &abi, signal);
 }
 
 fn base64url(bytes: &[u8]) -> String {
@@ -627,6 +885,8 @@ fn base64url(bytes: &[u8]) -> String {
 }
 
 fn complete_request(vm: &Vm, request: Gc<EmbedderCell<WebAuthnRequest>>, result: &WebAuthnResultAbi<'_>) {
+    request.ceremony_id.set(0);
+    request.forget_signal(vm);
     let promise = request.promise;
     let realm = request.realm;
 

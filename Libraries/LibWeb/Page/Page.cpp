@@ -1977,11 +1977,19 @@ bool Page::should_block_pop_ups_for(URL::URL const& url) const
     return m_should_block_pop_ups;
 }
 
-void Page::request_webauthn_ceremony(WebAuthnCeremony ceremony, WebAuthnCeremonyCallback callback)
+u64 Page::request_webauthn_ceremony(WebAuthnCeremony ceremony, WebAuthnCeremonyCallback callback)
 {
     auto request_id = m_next_webauthn_ceremony_id++;
     m_pending_webauthn_ceremonies.set(request_id, callback);
     client().page_did_request_webauthn_ceremony(request_id, ceremony);
+    return request_id;
+}
+
+// The page aborted the ceremony: its prompt in the browser closes, and an answer that still arrives is dropped.
+void Page::abort_webauthn_ceremony(u64 request_id)
+{
+    if (m_pending_webauthn_ceremonies.remove(request_id))
+        client().page_did_abort_webauthn_ceremony(request_id);
 }
 
 void Page::did_complete_webauthn_ceremony(u64 request_id, WebAuthnCeremonyResult const& result)
