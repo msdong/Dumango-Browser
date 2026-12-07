@@ -258,3 +258,11 @@ test("UTC offset hour out of range", () => {
     expect(Date.parse("2000-01-01T10:00:00-24:00")).toBeNaN();
     expect(Date.parse("2000-01-01T10:00:00+23:59")).toBe(946634460000);
 });
+
+test("time zone name in the user's language", () => {
+    // Date.prototype.toString() names the time zone in the language of the user, and Date.parse() reads it back.
+    expect(Date.parse("Sat Sep 10 2011 00:00:00 GMT+0200 (Mitteleuropäische Sommerzeit)")).toBe(1315605600000);
+    expect(Date.parse("Sat Sep 10 2011 00:00:00 GMT+0900 (日本標準時)")).toBe(1315580400000);
+    expect(Date.parse("Säturday Sep 10 2011")).toBeNaN();
+    expect(Date.parse("Sat Sep 10 2011 ä")).toBeNaN();
+});

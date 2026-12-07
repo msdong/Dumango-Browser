@@ -96,10 +96,27 @@ pub struct DateParser {
 
 impl DateParser {
     pub fn parse(string: Utf16View<'_>) -> f64 {
-        if !string.code_units().all(|code_unit| code_unit < 0x80) {
-            return f64::NAN;
+        // NB: Date.prototype.toString() ends with the time zone's name in brackets, in the language of the user, such as
+        //     "(Mitteleuropäische Sommerzeit)", and Date.parse() has to read what toString() wrote. The parser skips
+        //     anything in brackets, so a character there that is not ASCII stands in as one that is; anywhere else it
+        //     makes the string one that is not a date.
+        let mut input = Vec::with_capacity(string.length_in_code_units());
+        let mut in_brackets = false;
+        for code_unit in string.code_units() {
+            if code_unit >= 0x80 {
+                if !in_brackets {
+                    return f64::NAN;
+                }
+                input.push(b'_');
+                continue;
+            }
+            match code_unit as u8 {
+                b'(' => in_brackets = true,
+                b')' => in_brackets = false,
+                _ => {},
+            }
+            input.push(code_unit as u8);
         }
-        let input = string.code_units().map(|code_unit| code_unit as u8).collect();
         DateParser::new(input).parse_date().unwrap_or(f64::NAN)
     }
 
