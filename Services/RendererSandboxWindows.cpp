@@ -25,7 +25,7 @@ ErrorOr<void> apply_sandbox(StringView)
 }
 
 // Low integrity keeps a renderer from the user's files, the registry and the browser itself; the restricted token keeps
-// it from reading the user's files; the job and the child process policy keep it from starting processes and from the
+// it from reading the user's files; its AppContainer keeps it from the network; the job and the child process policy keep it from starting processes and from the
 // clipboard and other windows.
 ErrorOr<void> verify_strict_confinement()
 {
@@ -33,6 +33,8 @@ ErrorOr<void> verify_strict_confinement()
         return Error::from_string_literal("The renderer does not run at low integrity");
     if (!WindowsConfinement::token_is_restricted())
         return Error::from_string_literal("The renderer runs without a restricted token");
+    if (!WindowsConfinement::token_is_app_container())
+        return Error::from_string_literal("The renderer runs outside its AppContainer and could reach the network");
     TRY(WindowsConfinement::verify_no_privileges_or_administrative_groups());
     TRY(WindowsConfinement::verify_cannot_start_processes());
     return {};

@@ -159,14 +159,16 @@ static ErrorOr<ByteBuffer> access_control_list(ReadonlySpan<AccessEntry> entries
 // unique SID. Another renderer has the user's SID too, but its token must also pass with one of its restricting SIDs,
 // and none of those is in here, so it cannot open this renderer's process, threads or other objects. The token itself
 // admits the renderer only to query and lower it, as the renderer does once it runs.
-static ErrorOr<void> admit_renderer_to_its_objects(HANDLE token, PSID user, PSID renderer)
+static ErrorOr<void> admit_renderer_to_its_objects(HANDLE token, PSID user, PSID renderer, PSID package)
 {
     auto system = TRY(well_known_sid(WinLocalSystemSid));
 
+    // NB: A process in an AppContainer passes an access check only with an entry for its package as well.
     AccessEntry const default_entries[] = {
         { user, GENERIC_ALL },
         { system.data(), GENERIC_ALL },
         { renderer, GENERIC_ALL },
+        { package, GENERIC_ALL },
     };
     auto default_acl = TRY(access_control_list(default_entries));
     TOKEN_DEFAULT_DACL default_dacl {};
@@ -178,6 +180,7 @@ static ErrorOr<void> admit_renderer_to_its_objects(HANDLE token, PSID user, PSID
         { user, TOKEN_ALL_ACCESS },
         { system.data(), TOKEN_ALL_ACCESS },
         { renderer, TOKEN_QUERY | TOKEN_QUERY_SOURCE | TOKEN_ADJUST_DEFAULT | TOKEN_ADJUST_PRIVILEGES | TOKEN_DUPLICATE | TOKEN_IMPERSONATE | READ_CONTROL },
+        { package, TOKEN_QUERY | TOKEN_QUERY_SOURCE | TOKEN_ADJUST_DEFAULT | TOKEN_ADJUST_PRIVILEGES | TOKEN_DUPLICATE | TOKEN_IMPERSONATE | READ_CONTROL },
     };
     auto token_acl = TRY(access_control_list(token_entries));
     if (auto error = SetSecurityInfo(token, SE_KERNEL_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr, reinterpret_cast<PACL>(token_acl.data()), nullptr); error != ERROR_SUCCESS)
@@ -195,6 +198,67 @@ static ErrorOr<void> admit_renderer_to_its_objects(HANDLE token, PSID user, PSID
 // the user's files, which admit only the user (the browser's profile, documents, downloads). A renderer whose program
 // folders cannot be made readable that way does not start: a renderer never runs without the restricted token.
 // https://learn.microsoft.com/en-us/windows/win32/secauthz/restricted-tokens
+//
+// Neither keeps a process from the network, though: sockets admit every user. So the restricted token goes into an
+// AppContainer of its own, without capabilities, as Chromium's lowbox token does. Windows then lets it reach neither the
+// network nor the loopback interface, and every access must pass a third time, with an entry for its package or for
+// all packages. Windows and its fonts have those; the browser's own folders get one (see
+// let_restricted_renderers_read_folder()).
+// https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer
+using NtCreateLowBoxTokenFunction = LONG(NTAPI*)(PHANDLE, HANDLE, ACCESS_MASK, void*, PSID, ULONG, PSID_AND_ATTRIBUTES, ULONG, HANDLE*);
+using DeriveAppContainerSidFunction = HRESULT(WINAPI*)(PCWSTR, PSID*);
+
+// An AppContainer SID that no other process has, so that renderers cannot open each other's objects as packages either.
+static ErrorOr<Vector<u8>> unique_package_sid()
+{
+    static auto derive = [] {
+        auto* userenv = LoadLibraryExW(L"userenv.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        return userenv ? reinterpret_cast<DeriveAppContainerSidFunction>(GetProcAddress(userenv, "DeriveAppContainerSidFromAppContainerName")) : nullptr;
+    }();
+    if (!derive)
+        return Error::from_string_literal("DeriveAppContainerSidFromAppContainerName is not available");
+
+    auto name = ByteString::formatted("Dumango.Renderer.{:016x}{:016x}", get_random<u64>(), get_random<u64>());
+    Vector<wchar_t> wide_name;
+    for (auto c : name)
+        wide_name.append(static_cast<wchar_t>(c));
+    wide_name.append(0);
+
+    PSID sid = nullptr;
+    if (FAILED(derive(wide_name.data(), &sid)))
+        return Error::from_string_literal("Could not derive an AppContainer SID");
+    ScopeGuard free_sid = [&] { FreeSid(sid); };
+    Vector<u8> result;
+    result.resize(GetLengthSid(sid));
+    if (!CopySid(static_cast<DWORD>(result.size()), result.data(), sid))
+        return Error::from_windows_error();
+    return result;
+}
+
+static ErrorOr<HANDLE> create_lowbox_token(HANDLE restricted_token, PSID package)
+{
+    static auto create = [] {
+        auto* ntdll = GetModuleHandleW(L"ntdll.dll");
+        return ntdll ? reinterpret_cast<NtCreateLowBoxTokenFunction>(GetProcAddress(ntdll, "NtCreateLowBoxToken")) : nullptr;
+    }();
+    if (!create)
+        return Error::from_string_literal("NtCreateLowBoxToken is not available");
+
+    struct {
+        ULONG length;
+        HANDLE root_directory;
+        void* object_name;
+        ULONG attributes;
+        void* security_descriptor;
+        void* security_quality_of_service;
+    } object_attributes { sizeof(object_attributes), nullptr, nullptr, 0, nullptr, nullptr };
+
+    HANDLE token = nullptr;
+    if (auto status = create(&token, restricted_token, TOKEN_ALL_ACCESS, &object_attributes, package, 0, nullptr, 0, nullptr); status < 0)
+        return Error::from_string_literal("NtCreateLowBoxToken failed");
+    return token;
+}
+
 static ErrorOr<HANDLE> create_renderer_token()
 {
     HANDLE process_token = nullptr;
@@ -231,11 +295,16 @@ static ErrorOr<HANDLE> create_renderer_token()
     ArmedScopeGuard close_token = [&] { CloseHandle(token); };
 
     TRY(set_low_integrity(token));
-    auto user = TRY(token_information(process_token, TokenUser));
-    TRY(admit_renderer_to_its_objects(token, reinterpret_cast<TOKEN_USER*>(user.data())->User.Sid, renderer.data()));
 
-    close_token.disarm();
-    return token;
+    auto package = TRY(unique_package_sid());
+    HANDLE lowbox_token = TRY(create_lowbox_token(token, package.data()));
+    ArmedScopeGuard close_lowbox_token = [&] { CloseHandle(lowbox_token); };
+
+    auto user = TRY(token_information(process_token, TokenUser));
+    TRY(admit_renderer_to_its_objects(lowbox_token, reinterpret_cast<TOKEN_USER*>(user.data())->User.Sid, renderer.data(), package.data()));
+
+    close_lowbox_token.disarm();
+    return lowbox_token;
 }
 
 static ErrorOr<DWORD> token_integrity_level(HANDLE token)
@@ -333,17 +402,22 @@ static ErrorOr<void> let_restricted_renderers_read_folder(Vector<wchar_t> const&
         return Error::from_windows_error(error);
     ScopeGuard free_descriptor = [&] { LocalFree(descriptor); };
 
+    // RESTRICTED for the restricted token's second check, and all application packages for the AppContainer's third.
     auto restricted = TRY(well_known_sid(WinRestrictedCodeSid));
-    EXPLICIT_ACCESS_W access {};
-    access.grfAccessPermissions = GENERIC_READ | GENERIC_EXECUTE;
-    access.grfAccessMode = GRANT_ACCESS;
-    access.grfInheritance = SUB_CONTAINERS_AND_OBJECTS_INHERIT;
-    access.Trustee.TrusteeForm = TRUSTEE_IS_SID;
-    access.Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
-    access.Trustee.ptstrName = reinterpret_cast<LPWSTR>(restricted.data());
+    auto all_packages = TRY(well_known_sid(WinBuiltinAnyPackageSid));
+    EXPLICIT_ACCESS_W access[2] {};
+    PSID const trustees[] = { restricted.data(), all_packages.data() };
+    for (size_t i = 0; i < 2; ++i) {
+        access[i].grfAccessPermissions = GENERIC_READ | GENERIC_EXECUTE;
+        access[i].grfAccessMode = GRANT_ACCESS;
+        access[i].grfInheritance = SUB_CONTAINERS_AND_OBJECTS_INHERIT;
+        access[i].Trustee.TrusteeForm = TRUSTEE_IS_SID;
+        access[i].Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
+        access[i].Trustee.ptstrName = reinterpret_cast<LPWSTR>(trustees[i]);
+    }
 
     PACL new_dacl = nullptr;
-    if (auto error = SetEntriesInAclW(1, &access, dacl, &new_dacl); error != ERROR_SUCCESS)
+    if (auto error = SetEntriesInAclW(2, access, dacl, &new_dacl); error != ERROR_SUCCESS)
         return Error::from_windows_error(error);
     ScopeGuard free_new_dacl = [&] { LocalFree(new_dacl); };
     if (auto error = SetNamedSecurityInfoW(const_cast<LPWSTR>(name), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr, new_dacl, nullptr); error != ERROR_SUCCESS)

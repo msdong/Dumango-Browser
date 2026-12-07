@@ -32,12 +32,12 @@ static ErrorOr<ByteBuffer> token_information(HANDLE token, TOKEN_INFORMATION_CLA
     return buffer;
 }
 
+// NB: The privilege's LUID is fixed (SE_CHANGE_NOTIFY_PRIVILEGE in wdm.h). Looking it up by name would ask the local
+//     security authority, which a process in an AppContainer cannot reach.
 static ErrorOr<LUID> traverse_privilege()
 {
-    LUID change_notify {};
-    if (!LookupPrivilegeValueW(nullptr, L"SeChangeNotifyPrivilege", &change_notify))
-        return Error::from_windows_error();
-    return change_notify;
+    constexpr LONG se_change_notify_privilege = 23;
+    return LUID { se_change_notify_privilege, 0 };
 }
 
 static bool is_same_luid(LUID a, LUID b)
@@ -188,6 +188,19 @@ bool token_is_restricted()
         return false;
     ScopeGuard close_token = [&] { CloseHandle(token.value()); };
     return IsTokenRestricted(token.value());
+}
+
+bool token_is_app_container()
+{
+    auto token = open_own_token(TOKEN_QUERY);
+    if (token.is_error())
+        return false;
+    ScopeGuard close_token = [&] { CloseHandle(token.value()); };
+    DWORD is_app_container = 0;
+    DWORD size = 0;
+    if (!GetTokenInformation(token.value(), TokenIsAppContainer, &is_app_container, sizeof(is_app_container), &size))
+        return false;
+    return is_app_container != 0;
 }
 
 }

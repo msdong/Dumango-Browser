@@ -494,6 +494,24 @@ public:
             }
         }
 
+        // A process in an AppContainer must also pass with its package, so its own package is admitted as well.
+        DWORD is_app_container = 0;
+        DWORD is_app_container_size = 0;
+        if (GetTokenInformation(token, TokenIsAppContainer, &is_app_container, sizeof(is_app_container), &is_app_container_size) && is_app_container) {
+            DWORD package_size = 0;
+            GetTokenInformation(token, TokenAppContainerSid, nullptr, 0, &package_size);
+            if (package_size == 0)
+                return Error::from_windows_error();
+            auto package_buffer = TRY(ByteBuffer::create_zeroed(package_size));
+            if (!GetTokenInformation(token, TokenAppContainerSid, package_buffer.data(), package_size, &package_size))
+                return Error::from_windows_error();
+            LPSTR package_sid = nullptr;
+            if (!ConvertSidToStringSidA(reinterpret_cast<TOKEN_APPCONTAINER_INFORMATION*>(package_buffer.data())->TokenAppContainer, &package_sid))
+                return Error::from_windows_error();
+            restricting_entries.appendff("(A;;GA;;;{})", package_sid);
+            LocalFree(package_sid);
+        }
+
         auto descriptor_string = ByteString::formatted("D:P(A;;GA;;;{}){}", user_sid, restricting_entries.string_view());
         PSECURITY_DESCRIPTOR descriptor = nullptr;
         if (!ConvertStringSecurityDescriptorToSecurityDescriptorA(descriptor_string.characters(), SDDL_REVISION_1, &descriptor, nullptr))
@@ -518,6 +536,144 @@ private:
 
     SECURITY_ATTRIBUTES m_attributes {};
 };
+
+static bool runs_in_app_container()
+{
+    static bool const is_app_container = [] {
+        HANDLE token = nullptr;
+        if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token))
+            return false;
+        DWORD value = 0;
+        DWORD size = 0;
+        bool result = GetTokenInformation(token, TokenIsAppContainer, &value, sizeof(value), &size) && value != 0;
+        CloseHandle(token);
+        return result;
+    }();
+    return is_app_container;
+}
+
+static ByteString unique_pipe_name()
+{
+    return ByteString::formatted("\\\\.\\pipe\\ladybird-{}-{:016x}", GetCurrentProcessId(), get_random<u64>());
+}
+
+// A process in an AppContainer, such as a renderer, may not create named pipes. It makes the two ends of an unnamed
+// pipe instead, as CreatePipe() does, but both duplex or overlapped as asked: the server end is created without a name
+// relative to the named pipe file system, and the client end is opened relative to the server end. Nothing else can
+// open either end, as the pipe has no name.
+namespace UnnamedPipe {
+
+struct UnicodeString {
+    USHORT length;
+    USHORT maximum_length;
+    PWSTR buffer;
+};
+
+struct ObjectAttributes {
+    ULONG length;
+    HANDLE root_directory;
+    UnicodeString* object_name;
+    ULONG attributes;
+    void* security_descriptor;
+    void* security_quality_of_service;
+};
+
+struct IoStatusBlock {
+    union {
+        LONG status;
+        void* pointer;
+    };
+    ULONG_PTR information;
+};
+
+using NtOpenFileFunction = LONG(NTAPI*)(PHANDLE, ACCESS_MASK, ObjectAttributes*, IoStatusBlock*, ULONG, ULONG);
+using NtCreateFileFunction = LONG(NTAPI*)(PHANDLE, ACCESS_MASK, ObjectAttributes*, IoStatusBlock*, PLARGE_INTEGER, ULONG, ULONG, ULONG, ULONG, void*, ULONG);
+using NtCreateNamedPipeFileFunction = LONG(NTAPI*)(PHANDLE, ULONG, ObjectAttributes*, IoStatusBlock*, ULONG, ULONG, ULONG, ULONG, ULONG, ULONG, ULONG, ULONG, ULONG, PLARGE_INTEGER);
+
+constexpr ULONG obj_inherit = 0x00000002;
+constexpr ULONG obj_case_insensitive = 0x00000040;
+constexpr ULONG file_open = 0x00000001;
+constexpr ULONG file_create = 0x00000002;
+constexpr ULONG file_synchronous_io_nonalert = 0x00000020;
+constexpr ULONG file_non_directory_file = 0x00000040;
+constexpr ULONG file_pipe_byte_stream_type = 0;
+constexpr ULONG file_pipe_byte_stream_mode = 0;
+constexpr ULONG file_pipe_queue_operation = 0;
+
+struct Functions {
+    NtOpenFileFunction open_file { nullptr };
+    NtCreateFileFunction create_file { nullptr };
+    NtCreateNamedPipeFileFunction create_named_pipe_file { nullptr };
+};
+
+static Functions const& functions()
+{
+    static Functions const result = [] {
+        Functions f;
+        if (auto* ntdll = GetModuleHandleW(L"ntdll.dll")) {
+            f.open_file = reinterpret_cast<NtOpenFileFunction>(GetProcAddress(ntdll, "NtOpenFile"));
+            f.create_file = reinterpret_cast<NtCreateFileFunction>(GetProcAddress(ntdll, "NtCreateFile"));
+            f.create_named_pipe_file = reinterpret_cast<NtCreateNamedPipeFileFunction>(GetProcAddress(ntdll, "NtCreateNamedPipeFile"));
+        }
+        return f;
+    }();
+    return result;
+}
+
+struct Options {
+    bool duplex { true };
+    bool server_overlapped { true };
+    bool client_overlapped { true };
+    bool inheritable { false };
+    DWORD buffer_size { 0 };
+    SECURITY_ATTRIBUTES* security_attributes { nullptr };
+};
+
+// Returns the server end (read end of a one-way pipe) and the client end (write end).
+static ErrorOr<Array<HANDLE, 2>> create(Options const& options)
+{
+    auto const& f = functions();
+    if (!f.open_file || !f.create_file || !f.create_named_pipe_file)
+        return Error::from_string_literal("The native pipe functions are not available");
+
+    wchar_t root_path[] = L"\\Device\\NamedPipe\\";
+    UnicodeString root_name { static_cast<USHORT>(sizeof(root_path) - sizeof(wchar_t)), static_cast<USHORT>(sizeof(root_path)), root_path };
+    ObjectAttributes root_attributes { sizeof(ObjectAttributes), nullptr, &root_name, obj_case_insensitive, nullptr, nullptr };
+    IoStatusBlock io {};
+    HANDLE root = nullptr;
+    if (f.open_file(&root, GENERIC_READ | SYNCHRONIZE, &root_attributes, &io, FILE_SHARE_READ | FILE_SHARE_WRITE, file_synchronous_io_nonalert) < 0)
+        return Error::from_string_literal("Could not open the named pipe file system");
+    ScopeGuard close_root = [&] { CloseHandle(root); };
+
+    UnicodeString empty_name { 0, 0, nullptr };
+    ULONG const attributes = options.inheritable ? obj_inherit : 0;
+    void* security_descriptor = options.security_attributes ? options.security_attributes->lpSecurityDescriptor : nullptr;
+
+    ObjectAttributes server_attributes { sizeof(ObjectAttributes), root, &empty_name, attributes, security_descriptor, nullptr };
+    LARGE_INTEGER timeout {};
+    timeout.QuadPart = -1200000000LL; // 120 s, as CreatePipe() uses.
+    HANDLE server = nullptr;
+    ACCESS_MASK server_access = SYNCHRONIZE | FILE_WRITE_ATTRIBUTES | GENERIC_READ | (options.duplex ? GENERIC_WRITE : 0);
+    if (f.create_named_pipe_file(&server, server_access, &server_attributes, &io, FILE_SHARE_READ | FILE_SHARE_WRITE, file_create,
+            options.server_overlapped ? 0 : file_synchronous_io_nonalert, file_pipe_byte_stream_type, file_pipe_byte_stream_mode,
+            file_pipe_queue_operation, 1, options.buffer_size, options.buffer_size, &timeout)
+        < 0)
+        return Error::from_string_literal("Could not create an unnamed pipe");
+    ArmedScopeGuard close_server = [&] { CloseHandle(server); };
+
+    ObjectAttributes client_attributes { sizeof(ObjectAttributes), server, &empty_name, attributes, security_descriptor, nullptr };
+    HANDLE client = nullptr;
+    ACCESS_MASK client_access = SYNCHRONIZE | FILE_READ_ATTRIBUTES | GENERIC_WRITE | (options.duplex ? GENERIC_READ : 0);
+    if (f.create_file(&client, client_access, &client_attributes, &io, nullptr, 0, FILE_SHARE_READ | FILE_SHARE_WRITE, file_open,
+            file_non_directory_file | (options.client_overlapped ? 0 : file_synchronous_io_nonalert), nullptr, 0)
+        < 0)
+        return Error::from_string_literal("Could not open the client end of an unnamed pipe");
+
+    close_server.disarm();
+    return Array<HANDLE, 2> { server, client };
+}
+
+}
 
 static ErrorOr<void> wait_for_pipe_client(HANDLE server)
 {
@@ -546,9 +702,14 @@ static ErrorOr<void> wait_for_pipe_client(HANDLE server)
 ErrorOr<Array<int, 2>> duplex_pipe()
 {
     auto security_attributes = TRY(CurrentUserOnlySecurityAttributes::create());
-    auto name = ByteString::formatted("\\\\.\\pipe\\ladybird-{}-{:016x}", GetCurrentProcessId(), get_random<u64>());
-
     constexpr DWORD buffer_size = 1 * MiB;
+    if (runs_in_app_container()) {
+        auto ends = TRY(UnnamedPipe::create({ .buffer_size = buffer_size, .security_attributes = security_attributes->attributes() }));
+        return Array<int, 2> { to_fd(ends[0]), to_fd(ends[1]) };
+    }
+
+    auto name = unique_pipe_name();
+
     HANDLE server = CreateNamedPipeA(name.characters(), PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED | FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS, 1, buffer_size, buffer_size, 0, security_attributes->attributes());
     if (server == INVALID_HANDLE_VALUE)
         return Error::from_windows_error();
@@ -615,12 +776,23 @@ ErrorOr<Array<int, 2>> pipe2(int flags, PipeReadEnd read_end)
 
     // Only a named pipe can have an overlapped end, which a Notifier needs to watch it. The name is unpredictable, and
     // the pipe has a single instance, so no other process can take either end of it.
-    auto name = ByteString::formatted("\\\\.\\pipe\\ladybird-{}-{:016x}", GetCurrentProcessId(), get_random<u64>());
+    constexpr DWORD buffer_size = 64 * KiB;
+    if (runs_in_app_container()) {
+        auto ends = TRY(UnnamedPipe::create({
+            .duplex = false,
+            .server_overlapped = read_end == PipeReadEnd::ReadInternally,
+            .client_overlapped = false,
+            .inheritable = sa.bInheritHandle != FALSE,
+            .buffer_size = buffer_size,
+        }));
+        return Array<int, 2> { to_fd(ends[0]), to_fd(ends[1]) };
+    }
+
+    auto name = unique_pipe_name();
 
     DWORD read_end_flags = PIPE_ACCESS_INBOUND | FILE_FLAG_FIRST_PIPE_INSTANCE;
     if (read_end == PipeReadEnd::ReadInternally)
         read_end_flags |= FILE_FLAG_OVERLAPPED;
-    constexpr DWORD buffer_size = 64 * KiB;
     HANDLE read_handle = CreateNamedPipeA(name.characters(), read_end_flags, PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS, 1, 0, buffer_size, 0, &sa);
     if (read_handle == INVALID_HANDLE_VALUE)
         return Error::from_windows_error();

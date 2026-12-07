@@ -35,4 +35,7 @@ namespace WindowsConfinement {
 
 [[nodiscard]] bool token_is_restricted();
 
+// Whether this process runs in an AppContainer, which keeps it from the network.
+[[nodiscard]] bool token_is_app_container();
+
 }
