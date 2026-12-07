@@ -30,6 +30,16 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - Checked with 2,520 test262 tests of RegExp and the String methods that use it (the same results as before), the
   LibRegex tests and the LibJS tests.
 
+### Promises: no heap allocation for the usual single `then()`
+- A promise keeps its first pair of reactions (the fulfill and reject reaction `then()`, `await` and `Promise.all()`
+  add together) inline instead of in two growing lists on the heap. Most promises get exactly one pair, so creating,
+  settling and collecting them no longer allocates and frees memory outside the garbage collector, and the collector
+  no longer counts that memory towards its next run.
+- JetStream 3 in the `js` shell, median of three alternating runs: doxbee-promise 5.66 s → 4.05 s (−28 %),
+  async-fs 4.43 s → 4.17 s (−6 %).
+- Checked with 2,527 test262 tests of Promise, async functions, async generators and `for await` (the same results as
+  before, with and without the JIT) and the JIT test matrix (9,262 LibJS results, 0 mismatches).
+
 ## 2026.48.185 – 2026-12-07
 
 ### Windows: renderers in an AppContainer of their own, network service confined on its own
