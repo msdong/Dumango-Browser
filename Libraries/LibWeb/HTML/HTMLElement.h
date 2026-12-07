@@ -65,6 +65,11 @@ enum class IsPopover {
     No,
 };
 
+enum class PopoverStackType {
+    Auto,
+    Hint,
+};
+
 class WEB_API HTMLElement
     : public DOM::Element
     , public HTML::GlobalEventHandlers
@@ -180,8 +185,8 @@ public:
     WebIDL::ExceptionOr<void> show_popover(ThrowExceptions throw_exceptions, GC::Ptr<HTMLElement> source);
     WebIDL::ExceptionOr<void> hide_popover(FocusPreviousElement focus_previous_element, FireEvents fire_events, ThrowExceptions throw_exceptions, IgnoreDomState ignore_dom_state, GC::Ptr<HTMLElement> source);
 
-    static void hide_all_popovers_until(Variant<GC::Ptr<HTMLElement>, GC::Ptr<DOM::Document>> endpoint, FocusPreviousElement focus_previous_element, FireEvents fire_events);
-    static GC::Ptr<HTMLElement> topmost_popover_ancestor(GC::Ptr<DOM::Node> new_popover_or_top_layer_element, Vector<GC::Ref<HTMLElement>> const& popover_list, GC::Ptr<HTMLElement> source, IsPopover is_popover);
+    static void hide_popovers_until(DOM::Document&, GC::Ptr<HTMLElement> endpoint, FocusPreviousElement focus_previous_element, FireEvents fire_events);
+    static GC::Ptr<HTMLElement> topmost_popover_ancestor(GC::Ref<DOM::Node> new_popover_or_top_layer_element, GC::Ptr<HTMLElement> source, IsPopover is_popover);
 
     static void light_dismiss_open_popovers(UIEvents::PointerEvent const&, GC::Ptr<DOM::Node>);
 
@@ -253,10 +258,9 @@ private:
     void queue_a_popover_toggle_event_task(Utf16FlyString old_state, Utf16FlyString new_state, GC::Ptr<HTMLElement> source);
 
     static Optional<Utf16FlyString> popover_value_to_state(Optional<Utf16View> value);
-    void hide_popover_stack_until(Vector<GC::Ref<HTMLElement>> const& popover_list, FocusPreviousElement focus_previous_element, FireEvents fire_events);
+    static void hide_popover_stack_until(DOM::Document&, GC::Ptr<HTMLElement> endpoint, PopoverStackType, FocusPreviousElement focus_previous_element, FireEvents fire_events);
     GC::Ptr<HTMLElement> nearest_inclusive_open_popover();
     GC::Ptr<HTMLElement> nearest_inclusive_target_popover();
-    static void close_entire_popover_list(Vector<GC::Ref<HTMLElement>> const& popover_list, FocusPreviousElement focus_previous_element, FireEvents fire_events);
     static GC::Ptr<HTMLElement> topmost_clicked_popover(GC::Ptr<DOM::Node> node);
     size_t popover_stack_position();
 
@@ -273,8 +277,8 @@ private:
     // https://html.spec.whatwg.org/multipage/popover.html#popover-visibility-state
     PopoverVisibilityState m_popover_visibility_state { PopoverVisibilityState::Hidden };
 
-    // https://html.spec.whatwg.org/multipage/popover.html#popover-showing-or-hiding
-    bool m_popover_showing_or_hiding { false };
+    // https://html.spec.whatwg.org/multipage/popover.html#popover-hiding
+    bool m_popover_hiding { false };
 };
 
 }

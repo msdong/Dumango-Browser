@@ -139,20 +139,11 @@ WebIDL::ExceptionOr<void> HTMLDialogElement::show()
     GC::Ptr<DOM::Document> document = m_document;
 
     // 9. Let hideUntil be the result of running topmost popover ancestor given this, document's showing hint popover
-    //    list, null, and false.
-    Variant<GC::Ptr<HTMLElement>, GC::Ptr<DOM::Document>> hide_until = topmost_popover_ancestor(this, document->showing_hint_popover_list(), nullptr, IsPopover::No);
+    // Let hideUntil be the result of running topmost popover ancestor given this, null, and false.
+    auto hide_until = topmost_popover_ancestor(*this, nullptr, IsPopover::No);
 
-    // 10. If hideUntil is null, then set hideUntil to the result of running topmost popover ancestor given this,
-    //     document's showing auto popover list, null, and false.
-    if (!hide_until.get<GC::Ptr<HTMLElement>>())
-        hide_until = topmost_popover_ancestor(this, document->showing_auto_popover_list(), nullptr, IsPopover::No);
-
-    // 11. If hideUntil is null, then set hideUntil to document.
-    if (!hide_until.get<GC::Ptr<HTMLElement>>())
-        hide_until = document;
-
-    // 12. Run hide all popovers until given hideUntil, false, and true.
-    hide_all_popovers_until(hide_until, FocusPreviousElement::No, FireEvents::Yes);
+    // Run hide popovers until given document, hideUntil, false, and true.
+    hide_popovers_until(*document, hide_until, FocusPreviousElement::No, FireEvents::Yes);
 
     // 13. Run the dialog focusing steps given this.
     run_dialog_focusing_steps();
@@ -244,20 +235,11 @@ WebIDL::ExceptionOr<void> HTMLDialogElement::show_a_modal_dialog(HTMLDialogEleme
     auto& document = subject.document();
 
     // 18. Let hideUntil be the result of running topmost popover ancestor given subject, document's showing hint
-    //     popover list, null, and false.
-    Variant<GC::Ptr<HTMLElement>, GC::Ptr<DOM::Document>> hide_until = topmost_popover_ancestor(subject, document.showing_hint_popover_list(), nullptr, IsPopover::No);
+    // Let hideUntil be the result of running topmost popover ancestor given subject, null, and false.
+    auto hide_until = topmost_popover_ancestor(subject, nullptr, IsPopover::No);
 
-    // 19. If hideUntil is null, then set hideUntil to the result of running topmost popover ancestor given subject,
-    //     document's showing auto popover list, null, and false.
-    if (!hide_until.get<GC::Ptr<HTMLElement>>())
-        hide_until = topmost_popover_ancestor(subject, document.showing_auto_popover_list(), nullptr, IsPopover::No);
-
-    // 20. If hideUntil is null, then set hideUntil to document.
-    if (!hide_until.get<GC::Ptr<HTMLElement>>())
-        hide_until = GC::Ptr(document);
-
-    // 21. Run hide all popovers until given hideUntil, false, and true.
-    hide_all_popovers_until(hide_until, FocusPreviousElement::No, FireEvents::Yes);
+    // Run hide popovers until given document, hideUntil, false, and true.
+    hide_popovers_until(document, hide_until, FocusPreviousElement::No, FireEvents::Yes);
 
     // 22. Run the dialog focusing steps given subject.
     subject.run_dialog_focusing_steps();

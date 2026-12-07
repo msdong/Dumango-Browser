@@ -1196,6 +1196,7 @@ void Document::visit_edges(Cell::Visitor& visitor)
     visitor.visit(m_elements_with_pending_top_layer_membership_change);
     visitor.visit(m_showing_auto_popover_list);
     visitor.visit(m_showing_hint_popover_list);
+    visitor.visit(m_hint_stack_parent);
     visitor.visit(m_popover_pointerdown_target);
     visitor.visit(m_open_dialogs_list);
     visitor.visit(m_dialog_pointerdown_target);
@@ -11080,28 +11081,11 @@ void Document::append_pending_fullscreen_change(PendingFullscreenEvent::Type typ
 // https://fullscreen.spec.whatwg.org/#fullscreen-an-element
 void Document::fullscreen_element_within_doc(GC::Ref<Element> element, Fullscreen::RequestType request_type)
 {
-    // FIXME: Spec issue:  Finding topmost popover ancestor algorithm takes different parameters than those described
-    //        by the fullscreen spec. Since the new algorithm takes 4 parameters, with the new "popover list", we must
-    //        also account for the auto popover list.
-    //        See: https://github.com/whatwg/fullscreen/issues/245
-    auto const get_hide_until = [&](auto const& popover_list) {
-        return HTML::HTMLElement::topmost_popover_ancestor(element, popover_list, nullptr, HTML::IsPopover::No);
-    };
-
     // 1. Let hideUntil be the result of running topmost popover ancestor given element, null, and false.
-    auto hide_until = get_hide_until(showing_hint_popover_list());
+    auto hide_until = HTML::HTMLElement::topmost_popover_ancestor(element, nullptr, HTML::IsPopover::No);
 
-    if (hide_until == nullptr)
-        hide_until = get_hide_until(showing_auto_popover_list());
-
-    Variant<GC::Ptr<HTML::HTMLElement>, GC::Ptr<Document>> hide_until_argument { hide_until };
-
-    // 2. If hideUntil is null, then set hideUntil to element’s node document.
-    if (hide_until == nullptr)
-        hide_until_argument = GC::Ptr { element->document() };
-
-    // 3. Run hide all popovers until given hideUntil, false, and true.
-    HTML::HTMLElement::hide_all_popovers_until(hide_until_argument, HTML::FocusPreviousElement::No, HTML::FireEvents::Yes);
+    // 2. Run hide popovers until given element's node document, hideUntil, false, and true.
+    HTML::HTMLElement::hide_popovers_until(element->document(), hide_until, HTML::FocusPreviousElement::No, HTML::FireEvents::Yes);
 
     // 4. Set element’s fullscreen flag.
     element->set_fullscreen_flag(true);

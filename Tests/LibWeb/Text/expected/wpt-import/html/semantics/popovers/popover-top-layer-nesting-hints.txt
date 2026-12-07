@@ -1,0 +1,25 @@
+Harness status: OK
+
+Found 20 tests
+
+20 Pass
+Pass	Single popover=hint ancestor with dialog
+Pass	Single popover=hint ancestor with dialog, top layer element *is* a popover
+Pass	Single popover=hint ancestor with fullscreen
+Pass	Single popover=hint ancestor with fullscreen, top layer element *is* a popover
+Pass	Nested auto/hint ancestors with dialog
+Pass	Nested auto/hint ancestors with dialog, top layer element *is* a popover
+Pass	Nested auto/hint ancestors with fullscreen
+Pass	Nested auto/hint ancestors with fullscreen, top layer element *is* a popover
+Pass	Nested auto/hint ancestors, target is auto with dialog
+Pass	Nested auto/hint ancestors, target is auto with dialog, top layer element *is* a popover
+Pass	Nested auto/hint ancestors, target is auto with fullscreen
+Pass	Nested auto/hint ancestors, target is auto with fullscreen, top layer element *is* a popover
+Pass	Unrelated hint, target=hint with dialog
+Pass	Unrelated hint, target=hint with dialog, top layer element *is* a popover
+Pass	Unrelated hint, target=hint with fullscreen
+Pass	Unrelated hint, target=hint with fullscreen, top layer element *is* a popover
+Pass	Unrelated hint, target=auto with dialog
+Pass	Unrelated hint, target=auto with dialog, top layer element *is* a popover
+Pass	Unrelated hint, target=auto with fullscreen
+Pass	Unrelated hint, target=auto with fullscreen, top layer element *is* a popover

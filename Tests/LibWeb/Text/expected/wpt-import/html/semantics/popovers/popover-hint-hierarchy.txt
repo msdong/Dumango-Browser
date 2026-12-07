@@ -1,0 +1,10 @@
+Harness status: OK
+
+Found 5 tests
+
+5 Pass
+Pass	Opening a hint popover will not hide unrelated auto popovers.
+Pass	Opening a hint popover closes only other non-ancestor hint popovers.
+Pass	Clicking outside consistently closes both auto and hint popovers.
+Pass	Hiding an auto popover closes only its child popovers.
+Pass	Opening an auto popover inside a hint popover is allowed and it downgrades to hint.

@@ -1794,185 +1794,143 @@ WebIDL::ExceptionOr<void> HTMLElement::show_popover(ShowPopoverOptions const& op
 // https://whatpr.org/html/9457/popover.html#show-popover
 WebIDL::ExceptionOr<void> HTMLElement::show_popover(ThrowExceptions throw_exceptions, GC::Ptr<HTMLElement> source)
 {
-    // 1. If the result of running check popover validity given element, false, throwExceptions, null and false is false, then return.
+    // 1. Let document be element's node document.
+    auto& document = this->document();
+
+    // 2. If document's showing popover is true, or document's hiding popover nesting count is not 0:
+    //    NB: This prevents showing a popover during the show or hide of another popover.
+    if (document.showing_popover() || document.hiding_popover_nesting_count() != 0) {
+        // 1. If throwExceptions is true, then throw a "InvalidStateError" DOMException.
+        if (throw_exceptions == ThrowExceptions::Yes)
+            return WebIDL::InvalidStateError::create("A popover is currently being shown or hidden"_utf16);
+        // 2. Return.
+        return {};
+    }
+
+    // 3. Let validityResult be the result of running check popover validity given element, false, and null.
+    // 4. If validityResult is not true, then throw it if throwExceptions is true and return.
     if (!TRY(check_popover_validity(ExpectedToBeShowing::No, throw_exceptions, nullptr, IgnoreDomState::No)))
         return {};
 
     auto& rare_data = ensure_html_element_rare_data();
 
-    // 2. Let document be element's node document.
-    auto& document = this->document();
-
-    // 3. Assert: element's popover trigger is null.
+    // 5. Assert: element's popover trigger is null.
     VERIFY(!rare_data.popover_trigger);
 
-    // 4. Assert: element is not in document's top layer.
+    // 6. Assert: element is not in document's top layer.
     VERIFY(!in_top_layer());
 
-    // 5. Let nestedShow be element's popover showing or hiding.
-    auto nested_show = m_popover_showing_or_hiding;
+    // 7. Set document's showing popover to true.
+    document.set_showing_popover(true);
 
-    // 6. Let fireEvents be the boolean negation of nestedShow.
-    FireEvents fire_events = nested_show ? FireEvents::No : FireEvents::Yes;
-
-    // 7. Set element's popover showing or hiding to true.
-    m_popover_showing_or_hiding = true;
-
-    // 8. Let cleanupShowingFlag be the following steps:
-    auto cleanup_showing_flag = [&nested_show, this] {
-        // 8.1. If nestedShow is false, then set element's popover showing or hiding to false.
-        if (!nested_show)
-            m_popover_showing_or_hiding = false;
+    // 8. Let cleanupShowingSteps be the following steps:
+    auto cleanup_showing_steps = [&document] {
+        // 1. Set document's showing popover to false.
+        document.set_showing_popover(false);
     };
 
     // 9. If the result of firing an event named beforetoggle, using ToggleEvent, with the cancelable attribute
     //    initialized to true, the oldState attribute initialized to "closed", the newState attribute initialized to
-    //    "open" at element, and the source attribute initialized to source at element is false,
-    //    then run cleanupShowingFlag and return.
+    //    "open", and the source attribute initialized to source at element is false, then run cleanupShowingSteps
+    //    and return.
     Bindings::ToggleEventInit event_init {};
     event_init.old_state = "closed"_utf16_fly_string;
     event_init.new_state = "open"_utf16_fly_string;
     event_init.cancelable = true;
     event_init.source = GC::make_root<DOM::Element>(source.ptr());
     if (!dispatch_event(ToggleEvent::create(HTML::EventNames::beforetoggle, move(event_init), HighResolutionTime::current_high_resolution_time(relevant_global_object(*this))))) {
-        cleanup_showing_flag();
+        cleanup_showing_steps();
         return {};
     }
 
-    // 10. If the result of running check popover validity given element, false, throwExceptions, document, and false is false, then run cleanupShowingFlag and return.
-    if (!TRY(check_popover_validity(ExpectedToBeShowing::No, throw_exceptions, document, IgnoreDomState::No))) {
-        cleanup_showing_flag();
-        return {};
+    // 10. Set validityResult to the result of running check popover validity given element, false, and document.
+    // 11. If validityResult is not true, then run cleanupShowingSteps, throw it if throwExceptions is true and return.
+    {
+        auto validity_result = check_popover_validity(ExpectedToBeShowing::No, throw_exceptions, document, IgnoreDomState::No);
+        if (validity_result.is_error() || !validity_result.value()) {
+            cleanup_showing_steps();
+            if (validity_result.is_error())
+                return validity_result.release_error();
+            return {};
+        }
     }
 
-    // 11. Let shouldRestoreFocus be false.
+    // 12. Let shouldRestoreFocus be false.
     auto should_restore_focus = FocusPreviousElement::No;
 
-    // 12. Let originalType be the current state of element's popover attribute.
+    // 13. Let originalType be the current state of element's popover attribute.
     auto original_type = popover();
 
-    // 13. Let stackToAppendTo be null.
-    enum class StackToAppendTo : u8 {
-        Null,
-        Auto,
-        Hint,
-    };
-    StackToAppendTo stack_to_append_to = StackToAppendTo::Null;
+    // 14. Let effectiveType be originalType.
+    auto effective_type = original_type;
 
-    // NB: Steps 14 and 15 are implemented inside step 17 instead, see note below.
+    GC::Ptr<HTMLElement> ancestor;
 
-    // 16. If originalType is the Auto state, then:
-    if (original_type == u"auto"sv) {
-        // 1. Run close entire popover list given document's showing hint popover list, shouldRestoreFocus, and fireEvents.
-        close_entire_popover_list(document.showing_hint_popover_list(), should_restore_focus, fire_events);
+    // 15. If originalType is Auto or Hint:
+    bool const is_auto_or_hint = original_type.has_value() && original_type->is_one_of(u"auto"sv, u"hint"sv);
+    if (is_auto_or_hint) {
+        // 1. Let ancestor be the result of running the topmost popover ancestor algorithm given element, source, and true.
+        ancestor = topmost_popover_ancestor(*this, source, IsPopover::Yes);
 
-        // 2. Let ancestor be the result of running the topmost popover ancestor algorithm given element, document's showing auto popover list, source, and true.
-        Variant<GC::Ptr<HTMLElement>, GC::Ptr<DOM::Document>> ancestor = topmost_popover_ancestor(this, document.showing_auto_popover_list(), source, IsPopover::Yes);
+        // 2. If ancestor is not null, ancestor's opened in popover mode is "hint", and effectiveType is the Auto
+        //    state, then set effectiveType to the Hint state.
+        //    NB: Hint popovers are lower priority than Auto popovers, so an Auto popover cannot have a Hint popover
+        //        as a 'parent'. To resolve this case, the effectiveType is 'downgraded' to Hint.
+        if (ancestor && ancestor->opened_in_popover_mode() == u"hint"sv && effective_type == u"auto"sv)
+            effective_type = "hint"_utf16_fly_string;
 
-        // 3. If ancestor is null, then set ancestor to document.
-        if (!ancestor.get<GC::Ptr<HTMLElement>>())
-            ancestor = GC::Ptr(document);
+        // 3. Run hide popover stack until given document, ancestor, Hint, shouldRestoreFocus, and true.
+        hide_popover_stack_until(document, ancestor, PopoverStackType::Hint, should_restore_focus, FireEvents::Yes);
 
-        // 4. Run hide all popovers until given ancestor, shouldRestoreFocus, and fireEvents.
-        hide_all_popovers_until(ancestor, should_restore_focus, fire_events);
+        // 4. If effectiveType is the Auto state, then run hide popover stack until given document, ancestor, Auto,
+        //    shouldRestoreFocus, and true.
+        if (effective_type == u"auto"sv)
+            hide_popover_stack_until(document, ancestor, PopoverStackType::Auto, should_restore_focus, FireEvents::Yes);
 
-        // 5. Set stackToAppendTo to "auto".
-        stack_to_append_to = StackToAppendTo::Auto;
-    }
-
-    // 17. If originalType is the hint state, then:
-    if (original_type == u"hint"sv) {
-
-        // AD-HOC: Steps 14 and 15 have been moved here to avoid hitting the `popover != manual` assertion in the topmost popover ancestor algorithm.
-        // Spec issue: https://github.com/whatwg/html/issues/10988.
-        // 14. Let autoAncestor be the result of running the topmost popover ancestor algorithm given element, document's showing auto popover list, invoker, and true.
-        auto auto_ancestor = topmost_popover_ancestor(this, document.showing_auto_popover_list(), source, IsPopover::Yes);
-
-        // 15. Let hintAncestor be the result of running the topmost popover ancestor algorithm given element, document's showing hint popover list, invoker, and true.
-        auto hint_ancestor = topmost_popover_ancestor(this, document.showing_hint_popover_list(), source, IsPopover::Yes);
-
-        // 1. If hintAncestor is not null, then:
-        if (hint_ancestor) {
-            // 1. Run hide all popovers until given hintAncestor, shouldRestoreFocus, and fireEvents.
-            hide_all_popovers_until(hint_ancestor, should_restore_focus, fire_events);
-
-            // 2. Set stackToAppendTo to "hint".
-            stack_to_append_to = StackToAppendTo::Hint;
-        }
-        // 2. Otherwise:
-        else {
-            // 1. Run close entire popover list given document's showing hint popover list, shouldRestoreFocus, and fireEvents.
-            close_entire_popover_list(document.showing_hint_popover_list(), should_restore_focus, fire_events);
-
-            // 2. If autoAncestor is not null, then:
-            if (auto_ancestor) {
-                // 1. Run hide all popovers until given autoAncestor, shouldRestoreFocus, and fireEvents.
-                hide_all_popovers_until(auto_ancestor, should_restore_focus, fire_events);
-
-                // 2. Set stackToAppendTo to "auto".
-                stack_to_append_to = StackToAppendTo::Auto;
-            }
-            // 3. Otherwise, set stackToAppendTo to "hint".
-            else {
-                stack_to_append_to = StackToAppendTo::Hint;
-            }
-        }
-    }
-
-    // 18. If originalType is auto or hint, then:
-    if (original_type.has_value() && original_type.value().is_one_of(u"auto"sv, u"hint"sv)) {
-        // 1. Assert: stackToAppendTo is not null.
-        VERIFY(stack_to_append_to != StackToAppendTo::Null);
-
-        // 2. If originalType is not equal to the value of element's popover attribute, then:
+        // 5. If originalType is not equal to the value of element's popover attribute:
         if (original_type != popover()) {
-            // 1. If throwExceptions is true, then throw an "InvalidStateError" DOMException.
+            // 1. Run cleanupShowingSteps.
+            cleanup_showing_steps();
+            // 2. If throwExceptions is true, then throw an "InvalidStateError" DOMException.
             if (throw_exceptions == ThrowExceptions::Yes)
                 return WebIDL::InvalidStateError::create("Element is not in a valid state to show a popover"_utf16);
-
-            // 2. Return.
+            // 3. Return.
             return {};
         }
 
-        // 3. If the result of running check popover validity given element, false, throwExceptions, document, and false is false, then run cleanupShowingFlag and return.
-        if (!TRY(check_popover_validity(ExpectedToBeShowing::No, throw_exceptions, document, IgnoreDomState::No))) {
-            cleanup_showing_flag();
+        // 6. Set validityResult to the result of running check popover validity given element, false, and document.
+        // 7. If validityResult is not true, then run cleanupShowingSteps, throw it if throwExceptions is true and return.
+        auto validity_result = check_popover_validity(ExpectedToBeShowing::No, throw_exceptions, document, IgnoreDomState::No);
+        if (validity_result.is_error() || !validity_result.value()) {
+            cleanup_showing_steps();
+            if (validity_result.is_error())
+                return validity_result.release_error();
             return {};
         }
 
-        // 4. If the result of running topmost auto or hint popover on document is null, then set shouldRestoreFocus to true.
+        // 8. If the result of running topmost auto or hint popover on document is null, then set shouldRestoreFocus to true.
         if (!document.topmost_auto_or_hint_popover())
             should_restore_focus = FocusPreviousElement::Yes;
 
-        // 5. If stackToAppendTo is "auto":
-        if (stack_to_append_to == StackToAppendTo::Auto) {
+        // 9. If effectiveType is Auto:
+        if (effective_type == u"auto"sv) {
             // 1. Assert: document's showing auto popover list does not contain element.
             VERIFY(!document.showing_auto_popover_list().contains_slow(GC::Ref(*this)));
-
-            // AD-HOC: Append element to the document's showing auto popover list.
-            // Spec issue: https://github.com/whatwg/html/issues/11007
-            document.showing_auto_popover_list().append(*this);
-
             // 2. Set element's opened in popover mode to "auto".
             rare_data.opened_in_popover_mode = "auto"_utf16_fly_string;
         }
         // Otherwise:
         else {
-            // 1. Assert: stackToAppendTo is "hint".
-            VERIFY(stack_to_append_to == StackToAppendTo::Hint);
-
+            // 1. Assert: effectiveType is Hint.
+            VERIFY(effective_type == u"hint"sv);
             // 2. Assert: document's showing hint popover list does not contain element.
             VERIFY(!document.showing_hint_popover_list().contains_slow(GC::Ref(*this)));
-
-            // AD-HOC: Append element to the document's showing hint popover list.
-            // Spec issue: https://github.com/whatwg/html/issues/11007
-            document.showing_hint_popover_list().append(*this);
-
             // 3. Set element's opened in popover mode to "hint".
             rare_data.opened_in_popover_mode = "hint"_utf16_fly_string;
         }
 
-        // 6. Set element's popover close watcher to the result of establishing a close watcher given element's relevant global object, with:
+        // 10. Set element's popover close watcher to the result of establishing a close watcher given element's
+        //     relevant global object, with:
         // - cancelAction being to return true.
         // NB: We simply don't add an event listener for the cancel action.
         // - closeAction being to hide a popover given element, true, true, false, and null.
@@ -1990,30 +1948,53 @@ WebIDL::ExceptionOr<void> HTMLElement::show_popover(ThrowExceptions throw_except
         rare_data.popover_close_watcher = CloseWatcher::establish(*document.window(), move(get_enabled_state));
         rare_data.popover_close_watcher->add_event_listener_without_options(HTML::EventNames::close, DOM::IDLEventListener::create(close_callback));
     }
-    // 19. Set element's previously focused element to null.
+
+    // 16. Set element's previously focused element to null.
     rare_data.previously_focused_element = nullptr;
-    // 20. Let originallyFocusedElement be document's focused area of the document's DOM anchor.
+
+    // 17. Let originallyFocusedElement be document's focused area of the document's DOM anchor.
     auto originally_focused_element = document.focused_area();
     // NB: A null focused area represents viewport focus.
     if (!originally_focused_element)
         originally_focused_element = &document;
-    // 21. Add an element to the top layer given element.
+
+    // 18. Add an element to the top layer given element.
     document.add_an_element_to_the_top_layer(*this);
-    // 22. Set element's popover visibility state to showing.
+
+    // NB: The showing auto and hint popover lists are the top layer elements whose opened in popover mode is "auto"
+    //     or "hint" respectively; we keep them as explicit lists in top layer order.
+    if (rare_data.opened_in_popover_mode == u"auto"sv)
+        document.showing_auto_popover_list().append(*this);
+    else if (rare_data.opened_in_popover_mode == u"hint"sv)
+        document.showing_hint_popover_list().append(*this);
+
+    // 19. If effectiveType is Hint and ancestor's opened in popover mode is "auto", then set document's hint stack
+    //     parent to ancestor.
+    if (effective_type == u"hint"sv && ancestor && ancestor->opened_in_popover_mode() == u"auto"sv)
+        document.set_hint_stack_parent(ancestor);
+
+    // 20. Set element's popover visibility state to showing.
     set_popover_visibility_state(PopoverVisibilityState::Showing);
-    // 23. Set element's popover trigger to source.
+
+    // 21. Set element's popover trigger to source.
     rare_data.popover_trigger = source;
-    // 24. Set element's implicit anchor element to source.
+
+    // 22. Set element's implicit anchor element to source.
     set_implicit_anchor_element(source);
-    // 25. Run the popover focusing steps given element.
+
+    // 23. Run the popover focusing steps given element.
     run_popover_focusing_steps(*this);
-    // 26. If shouldRestoreFocus is true and element's popover attribute is not in the No Popover state, then set element's previously focused element to originallyFocusedElement.
+
+    // 24. If shouldRestoreFocus is true and element's popover attribute is not in the No Popover state, then set
+    //     element's previously focused element to originallyFocusedElement.
     if (should_restore_focus == FocusPreviousElement::Yes && popover().has_value())
         rare_data.previously_focused_element = originally_focused_element;
-    // 27. Queue a popover toggle event task given element, "closed", "open", and source.
+
+    // 25. Run cleanupShowingSteps.
+    cleanup_showing_steps();
+
+    // 26. Queue a popover toggle event task given element, "closed", "open", and source.
     queue_a_popover_toggle_event_task("closed"_utf16_fly_string, "open"_utf16_fly_string, source);
-    // 28. Run cleanupShowingFlag.
-    cleanup_showing_flag();
 
     return {};
 }
@@ -2030,55 +2011,82 @@ WebIDL::ExceptionOr<void> HTMLElement::hide_popover_for_bindings()
 // https://whatpr.org/html/9457/popover.html#hide-popover-algorithm
 WebIDL::ExceptionOr<void> HTMLElement::hide_popover(FocusPreviousElement focus_previous_element, FireEvents fire_events, ThrowExceptions throw_exceptions, IgnoreDomState ignore_dom_state, GC::Ptr<HTMLElement> source)
 {
-    // 1. If the result of running check popover validity given element, true, throwExceptions, null and ignoreDomState is false, then return.
+    // 1. Let validityResult be the result of running check popover validity given element, true, and null.
+    // 2. If validityResult is not true, then throw it if throwExceptions is true and return.
     if (!TRY(check_popover_validity(ExpectedToBeShowing::Yes, throw_exceptions, nullptr, ignore_dom_state)))
         return {};
 
     auto& rare_data = ensure_html_element_rare_data();
 
-    // 2. Let document be element's node document.
-    auto& document = this->document();
+    // 3. Let document be element's node document.
+    GC::Ref<DOM::Document> document = this->document();
 
-    // 3. Let nestedHide be element's popover showing or hiding.
-    auto nested_hide = m_popover_showing_or_hiding;
+    // 4. Let nestedHide be element's popover hiding.
+    auto nested_hide = m_popover_hiding;
 
-    // 4. Set element's popover showing or hiding to true.
-    m_popover_showing_or_hiding = true;
+    // 5. Set element's popover hiding to true.
+    m_popover_hiding = true;
 
-    // 5. If nestedHide is true, then set fireEvents to false.
+    // 6. If nestedHide is true, then set fireEvents to false.
     if (nested_hide)
         fire_events = FireEvents::No;
 
-    // 6. Let cleanupSteps be the following steps:
-    auto cleanup_steps = [&nested_hide, &rare_data, this] {
-        // 6.1. If nestedHide is false, then set element's popover showing or hiding to false.
+    // 7. Increment document's hiding popover nesting count.
+    document->increment_hiding_popover_nesting_count();
+
+    // 8. Let cleanupSteps be the following steps:
+    auto cleanup_steps = [nested_hide, document, this] {
+        // 1. If nestedHide is false, then set element's popover hiding to false.
         if (!nested_hide)
-            m_popover_showing_or_hiding = false;
-        // 6.2. If element's popover close watcher is not null, then:
-        if (rare_data.popover_close_watcher) {
-            // 6.2.1. Destroy element's popover close watcher.
-            rare_data.popover_close_watcher->destroy();
-            // 6.2.2. Set element's popover close watcher to null.
-            rare_data.popover_close_watcher = nullptr;
-        }
+            m_popover_hiding = false;
+        // 2. Decrement document's hiding popover nesting count.
+        document->decrement_hiding_popover_nesting_count();
     };
 
-    // 7. If element's opened in popover mode is "auto" or "hint", then:
-    if (rare_data.opened_in_popover_mode.has_value() && rare_data.opened_in_popover_mode->is_one_of(u"auto"sv, u"hint"sv)) {
-        // 7.1. Run hide all popovers until given element, focusPreviousElement, and fireEvents.
-        hide_all_popovers_until(GC::Ptr(this), focus_previous_element, fire_events);
-
-        // 7.2. If the result of running check popover validity given element, true, throwExceptions, and ignoreDomState is false, then run cleanupSteps and return.
-        if (!TRY(check_popover_validity(ExpectedToBeShowing::Yes, throw_exceptions, nullptr, ignore_dom_state))) {
+    auto run_validity_check = [&]() -> WebIDL::ExceptionOr<bool> {
+        auto validity_result = check_popover_validity(ExpectedToBeShowing::Yes, throw_exceptions, document, ignore_dom_state);
+        if (validity_result.is_error() || !validity_result.value()) {
             cleanup_steps();
-            return {};
+            if (validity_result.is_error())
+                return validity_result.release_error();
+            return false;
         }
-    }
-    // 8. Let autoPopoverListContainsElement be true if document's showing auto popover list's last item is element, otherwise false.
-    auto const& showing_popovers = document.showing_auto_popover_list();
-    bool auto_popover_list_contains_element = !showing_popovers.is_empty() && showing_popovers.last().ptr() == this;
+        return true;
+    };
 
-    // 9. If fireEvents is true:
+    // 9. Let autoPopoverListContainsElement be true if document's showing auto popover list contains element;
+    //    otherwise false.
+    bool auto_popover_list_contains_element = document->showing_auto_popover_list().contains_slow(GC::Ref(*this));
+
+    // 10. Let hintPopoverListContainsElement be true if document's showing hint popover list contains element;
+    //     otherwise false.
+    bool hint_popover_list_contains_element = document->showing_hint_popover_list().contains_slow(GC::Ref(*this));
+
+    // 11. If element's opened in popover mode is "auto" or "hint":
+    if (rare_data.opened_in_popover_mode.has_value() && rare_data.opened_in_popover_mode->is_one_of(u"auto"sv, u"hint"sv)) {
+        // 1. If hintPopoverListContainsElement is true, then run hide popover stack until given document, element,
+        //    Hint, focusPreviousElement, and fireEvents.
+        if (hint_popover_list_contains_element)
+            hide_popover_stack_until(document, this, PopoverStackType::Hint, focus_previous_element, fire_events);
+
+        // 2. If element is document's hint stack parent, then run hide popover stack until given document, null,
+        //    Hint, focusPreviousElement, and fireEvents.
+        //    NB: If the document's hint stack parent is being hidden, then all hint popovers are hidden.
+        if (document->hint_stack_parent().ptr() == this)
+            hide_popover_stack_until(document, nullptr, PopoverStackType::Hint, focus_previous_element, fire_events);
+
+        // 3. If autoPopoverListContainsElement is true, then run hide popover stack until given document, element,
+        //    Auto, focusPreviousElement, and fireEvents.
+        if (auto_popover_list_contains_element)
+            hide_popover_stack_until(document, this, PopoverStackType::Auto, focus_previous_element, fire_events);
+
+        // 4. Set validityResult to the result of running check popover validity given element, true, and document.
+        // 5. If validityResult is not true, then run cleanupSteps, throw it if throwExceptions is true and return.
+        if (!TRY(run_validity_check()))
+            return {};
+    }
+
+    // 12. If fireEvents is true:
     if (fire_events == FireEvents::Yes) {
         // 1. Fire an event named beforetoggle, using ToggleEvent, with the oldState attribute initialized to "open",
         //    the newState attribute initialized to "closed", and the source attribute set to source at element.
@@ -2088,71 +2096,49 @@ WebIDL::ExceptionOr<void> HTMLElement::hide_popover(FocusPreviousElement focus_p
         event_init.source = GC::make_root<DOM::Element>(source.ptr());
         dispatch_event(ToggleEvent::create(HTML::EventNames::beforetoggle, move(event_init), HighResolutionTime::current_high_resolution_time(relevant_global_object(*this))));
 
-        // 2. If autoPopoverListContainsElement is true and document's showing auto popover list's last item is not
-        //    element, then run hide all popovers until given element, focusPreviousElement, and false.
-        if (auto_popover_list_contains_element && (showing_popovers.is_empty() || showing_popovers.last().ptr() != this))
-            hide_all_popovers_until(GC::Ptr(this), focus_previous_element, FireEvents::No);
-
-        // 3. If the result of running check popover validity given element, true, throwExceptions, null, and
-        //    ignoreDomState is false, then run cleanupSteps and return.
-        if (!TRY(check_popover_validity(ExpectedToBeShowing::Yes, throw_exceptions, nullptr, ignore_dom_state))) {
-            cleanup_steps();
+        // 2. Set validityResult to the result of running check popover validity given element, true, and document.
+        // 3. If validityResult is not true, then run cleanupSteps, throw it if throwExceptions is true and return.
+        if (!TRY(run_validity_check()))
             return {};
-        }
-        // 9.4. Request an element to be removed from the top layer given element.
-        document.request_an_element_to_be_remove_from_the_top_layer(*this);
 
-        // 9.5. Set element's implicit anchor element to null.
+        // 4. Request an element to be removed from the top layer given element.
+        document->request_an_element_to_be_remove_from_the_top_layer(*this);
+
+        // 5. Set element's implicit anchor element to null.
         set_implicit_anchor_element(nullptr);
     }
-    // 10. Otherwise, remove an element from the top layer immediately given element.
+    // 13. Otherwise, remove an element from the top layer immediately given element.
     else {
-        document.remove_an_element_from_the_top_layer_immediately(*this);
+        document->remove_an_element_from_the_top_layer_immediately(*this);
         set_implicit_anchor_element(nullptr);
     }
 
-    // AD-HOC: The following block of code is all ad-hoc.
-    // Spec issue: https://github.com/whatwg/html/issues/11007
-
-    // If element's opened in popover mode is "auto" or "hint":
-    if (rare_data.opened_in_popover_mode.has_value() && rare_data.opened_in_popover_mode->is_one_of(u"auto"sv, u"hint"sv)) {
-        // If document's showing hint popover list's last item is element:
-        auto& hint_popovers = document.showing_hint_popover_list();
-        if (!hint_popovers.is_empty() && hint_popovers.last().ptr() == this) {
-            // Assert: element's opened in popover mode is "hint".
-            VERIFY(rare_data.opened_in_popover_mode == u"hint"sv);
-
-            // Remove the last item from document's showing hint popover list.
-            hint_popovers.remove(hint_popovers.size() - 1);
-        }
-        // Otherwise:
-        else {
-            // Assert: document's showing auto popover list's last item is element.
-            auto& auto_popovers = document.showing_auto_popover_list();
-            VERIFY(!auto_popovers.is_empty() && auto_popovers.last().ptr() == this);
-
-            // Remove the last item from document's showing auto popover list.
-            auto_popovers.remove(auto_popovers.size() - 1);
-        }
-    }
-
-    // 11. Set element's popover trigger to null.
+    // 14. Set element's popover trigger to null.
     rare_data.popover_trigger = nullptr;
 
-    // 12. Set element's opened in popover mode to null.
+    // 15. Set element's opened in popover mode to null.
     rare_data.opened_in_popover_mode = {};
 
-    // 13. Set element's popover visibility state to hidden.
+    // NB: An element whose opened in popover mode is null is no longer in either showing popover list.
+    document->showing_auto_popover_list().remove_first_matching([this](auto const& popover) { return popover.ptr() == this; });
+    document->showing_hint_popover_list().remove_first_matching([this](auto const& popover) { return popover.ptr() == this; });
+
+    // 16. Set element's popover visibility state to hidden.
     set_popover_visibility_state(PopoverVisibilityState::Hidden);
 
-    // 14. If fireEvents is true, then queue a popover toggle event task given element, "open", "closed", and source.
+    // 17. If element is document's hint stack parent, or document's showing hint popover list is empty, then set
+    //     document's hint stack parent to null.
+    if (document->hint_stack_parent().ptr() == this || document->showing_hint_popover_list().is_empty())
+        document->set_hint_stack_parent(nullptr);
+
+    // 18. If fireEvents is true, then queue a popover toggle event task given element, "open", "closed", and source.
     if (fire_events == FireEvents::Yes)
         queue_a_popover_toggle_event_task("open"_utf16_fly_string, "closed"_utf16_fly_string, source);
 
-    // 15. Let previouslyFocusedElement be element's previously focused element.
+    // 19. Let previouslyFocusedElement be element's previously focused element.
     auto previously_focused_element = rare_data.previously_focused_element;
 
-    // 16. If previouslyFocusedElement is not null, then:
+    // 20. If previouslyFocusedElement is not null:
     if (previously_focused_element) {
         // 1. Set element's previously focused element to null.
         rare_data.previously_focused_element = nullptr;
@@ -2160,12 +2146,20 @@ WebIDL::ExceptionOr<void> HTMLElement::hide_popover(FocusPreviousElement focus_p
         // 2. If focusPreviousElement is true and document's focused area of the document's DOM anchor is a
         //    shadow-including inclusive descendant of element, then run the focusing steps for
         //    previouslyFocusedElement; the viewport should not be scrolled by doing this step.
-        auto focused_element = document.focused_area();
+        auto focused_element = document->focused_area();
         if (focus_previous_element == FocusPreviousElement::Yes && focused_element && focused_element->is_shadow_including_inclusive_descendant_of(*this))
             run_focusing_steps(previously_focused_element, nullptr, FocusTrigger::Other, ScrollIntoView::No);
     }
 
-    // 17. Run cleanupSteps.
+    // 21. If element's popover close watcher is not null:
+    if (rare_data.popover_close_watcher) {
+        // 1. Destroy element's popover close watcher.
+        rare_data.popover_close_watcher->destroy();
+        // 2. Set element's popover close watcher to null.
+        rare_data.popover_close_watcher = nullptr;
+    }
+
+    // 22. Run cleanupSteps.
     cleanup_steps();
 
     return {};
@@ -2208,140 +2202,102 @@ WebIDL::ExceptionOr<bool> HTMLElement::toggle_popover(TogglePopoverOptionsOrForc
     return popover_visibility_state() == PopoverVisibilityState::Showing;
 }
 
-// AD-HOC: This implementation checks "opened in popover mode" instead of the current popover state.
-// Spec issue: https://github.com/whatwg/html/issues/10996.
-// https://html.spec.whatwg.org/multipage/popover.html#hide-all-popovers-until
-void HTMLElement::hide_all_popovers_until(Variant<GC::Ptr<HTMLElement>, GC::Ptr<DOM::Document>> endpoint, FocusPreviousElement focus_previous_element, FireEvents fire_events)
+// https://html.spec.whatwg.org/multipage/popover.html#hide-popovers-until
+void HTMLElement::hide_popovers_until(DOM::Document& document, GC::Ptr<HTMLElement> endpoint, FocusPreviousElement focus_previous_element, FireEvents fire_events)
 {
-    // To hide all popovers until, given an HTML element or Document endpoint, a boolean focusPreviousElement, and a boolean fireEvents:
+    // To hide popovers until, given a Document document, an HTML element or null endpoint, a boolean
+    // focusPreviousElement, and a boolean fireEvents:
 
-    // 1. If endpoint is an HTML element and endpoint is not in the popover showing state, then return.
-    if (endpoint.has<GC::Ptr<HTMLElement>>() && endpoint.get<GC::Ptr<HTMLElement>>()->popover_visibility_state() != PopoverVisibilityState::Showing)
-        return;
+    // 1. Let endpointIsHint be true if document's showing hint popover list contains endpoint; otherwise false.
+    bool endpoint_is_hint = endpoint && document.showing_hint_popover_list().contains_slow(GC::Ref(*endpoint));
 
-    // 2. Let document be endpoint's node document.
-    auto const* document = endpoint.visit([](auto endpoint) { return &endpoint->document(); });
+    // 2. Run hide popover stack until given document, endpoint, Hint, focusPreviousElement, and fireEvents.
+    hide_popover_stack_until(document, endpoint, PopoverStackType::Hint, focus_previous_element, fire_events);
 
-    // 3. Assert: endpoint is a Document or endpoint's popover visibility state is showing.
-    VERIFY(endpoint.has<GC::Ptr<DOM::Document>>() || endpoint.get<GC::Ptr<HTMLElement>>()->popover_visibility_state() == PopoverVisibilityState::Showing);
+    // 3. Let autoEndpoint be endpoint.
+    auto auto_endpoint = endpoint;
 
-    // 4. Assert: endpoint is a Document or endpoint's popover attribute is in the auto state or endpoint's popover attribute is in the hint state.
-    VERIFY(endpoint.has<GC::Ptr<DOM::Document>>() || endpoint.get<GC::Ptr<HTMLElement>>()->opened_in_popover_mode()->is_one_of(u"auto"sv, u"hint"sv));
+    // 4. If endpointIsHint is true, then set autoEndpoint to document's hint stack parent.
+    //    NB: This means, if endpoint is a hint popover, auto popovers are closed, except those that are parent to that
+    //        hint popover.
+    if (endpoint_is_hint)
+        auto_endpoint = document.hint_stack_parent();
 
-    // 5. If endpoint is a Document:
-    if (endpoint.has<GC::Ptr<DOM::Document>>()) {
-        // 1. Run close entire popover list given document's showing hint popover list, focusPreviousElement, and fireEvents.
-        close_entire_popover_list(document->showing_hint_popover_list(), focus_previous_element, fire_events);
-
-        // 2. Run close entire popover list given document's showing auto popover list, focusPreviousElement, and fireEvents.
-        close_entire_popover_list(document->showing_auto_popover_list(), focus_previous_element, fire_events);
-
-        // 3. Return.
-        return;
-    }
-
-    // 6. If document's showing hint popover list contains endpoint:
-    auto endpoint_element = endpoint.get<GC::Ptr<HTMLElement>>();
-    if (document->showing_hint_popover_list().contains_slow(GC::Ref(*endpoint_element))) {
-        // 1. Assert: endpoint's popover attribute is in the hint state.
-        VERIFY(endpoint_element->opened_in_popover_mode() == u"hint"sv);
-
-        // 2. Run hide popover stack until given endpoint, document's showing hint popover list, focusPreviousElement, and fireEvents.
-        endpoint_element->hide_popover_stack_until(document->showing_hint_popover_list(), focus_previous_element, fire_events);
-
-        // 3. Return.
-        return;
-    }
-
-    // 7. Run close entire popover list given document's showing hint popover list, focusPreviousElement, and fireEvents.
-    close_entire_popover_list(document->showing_hint_popover_list(), focus_previous_element, fire_events);
-
-    // 8. If document's showing auto popover list does not contain endpoint, then return.
-    if (!document->showing_auto_popover_list().contains_slow(GC::Ref(*endpoint_element)))
-        return;
-
-    // 9. Run hide popover stack until given endpoint, document's showing auto popover list, focusPreviousElement, and fireEvents.
-    endpoint_element->hide_popover_stack_until(document->showing_auto_popover_list(), focus_previous_element, fire_events);
+    // 5. Run hide popover stack until given document, autoEndpoint, Auto, focusPreviousElement, and fireEvents.
+    hide_popover_stack_until(document, auto_endpoint, PopoverStackType::Auto, focus_previous_element, fire_events);
 }
 
 // https://html.spec.whatwg.org/multipage/popover.html#hide-popover-stack-until
-void HTMLElement::hide_popover_stack_until(Vector<GC::Ref<HTMLElement>> const& popover_list, FocusPreviousElement focus_previous_element, FireEvents fire_events)
+void HTMLElement::hide_popover_stack_until(DOM::Document& document, GC::Ptr<HTMLElement> endpoint, PopoverStackType stack_type, FocusPreviousElement focus_previous_element, FireEvents fire_events)
 {
-    // To hide popover stack until, given an HTML element endpoint, a list popoverList, a boolean focusPreviousElement, and a boolean fireEvents:
+    // To hide popover stack until, given a Document document, an HTML element or null endpoint, an Auto or Hint
+    // stackType, a boolean focusPreviousElement, and a boolean fireEvents:
 
-    // 1. Let repeatingHide be false.
-    bool repeating_hide = false;
+    auto popover_list_for = [&]() -> Vector<GC::Ref<HTMLElement>> const& {
+        return stack_type == PopoverStackType::Auto ? document.showing_auto_popover_list() : document.showing_hint_popover_list();
+    };
 
-    // 2. Perform the following steps at least once:
-    do {
-        // 1. Let lastToHide be null.
-        GC::Ptr<HTMLElement> last_to_hide;
+    // 1. Let popoverList be document's showing auto popover list if stackType is Auto; otherwise document's showing
+    //    hint popover list.
+    auto const& popover_list = popover_list_for();
 
-        // 2. For each popover in popoverList:
-        // AD-HOC: This needs to be iterated in reverse because step 4 hides items in reverse.
-        for (auto const& popover : popover_list.in_reverse()) {
-            // 1. If popover is endpoint, then break.
-            if (popover.ptr() == this)
-                break;
+    // 2. Let lastHideIndex be 0 if popoverList does not contain endpoint; otherwise the index of endpoint in
+    //    popoverList plus 1.
+    size_t last_hide_index = 0;
+    if (endpoint) {
+        if (auto index = popover_list.find_first_index(GC::Ref(*endpoint)); index.has_value())
+            last_hide_index = index.value() + 1;
+    }
 
-            // 2. Set lastToHide to popover.
-            last_to_hide = popover;
-        }
+    // 3. Let toHide be a slice of popoverList from lastHideIndex, in reverse order.
+    GC::RootVector<GC::Ref<HTMLElement>> to_hide;
+    for (size_t i = popover_list.size(); i > last_hide_index; --i)
+        to_hide.append(popover_list[i - 1]);
 
-        // 3. If lastToHide is null, then return.
-        if (!last_to_hide)
-            return;
+    // 4. Let toRemain be a slice of popoverList from 0 to lastHideIndex.
+    GC::RootVector<GC::Ref<HTMLElement>> to_remain;
+    for (size_t i = 0; i < last_hide_index; ++i)
+        to_remain.append(popover_list[i]);
 
-        // 4. While lastToHide's popover visibility state is showing:
-        while (last_to_hide->popover_visibility_state() == PopoverVisibilityState::Showing) {
-            // 1. Assert: popoverList is not empty.
-            VERIFY(!popover_list.is_empty());
+    // 5. For each popover of toHide: run the hide popover algorithm given popover, focusPreviousElement, fireEvents,
+    //    false, and null.
+    for (auto const& popover : to_hide)
+        MUST(popover->hide_popover(focus_previous_element, fire_events, ThrowExceptions::No, IgnoreDomState::No, nullptr));
 
-            // 2. Run the hide popover algorithm given the last item in popoverList, focusPreviousElement, fireEvents, false, and null.
-            MUST(popover_list.last()->hide_popover(focus_previous_element, fire_events, ThrowExceptions::No, IgnoreDomState::No, nullptr));
-        }
+    // 6. Let newPopoverList be document's showing auto popover list if stackType is Auto; otherwise document's showing
+    //    hint popover list.
+    // 7. Let toCheck be newPopoverList in reverse order.
+    GC::RootVector<GC::Ref<HTMLElement>> to_check;
+    for (auto const& popover : popover_list_for().in_reverse())
+        to_check.append(popover);
 
-        // 5. Assert: repeatingHide is false or popoverList's last item is endpoint.
-        VERIFY(!repeating_hide || popover_list.last().ptr() == this);
+    // 8. For each popover of toCheck:
+    for (auto const& popover : to_check) {
+        // 1. If toRemain contains popover, then continue.
+        if (to_remain.contains_slow(popover))
+            continue;
 
-        // 6. Set repeatingHide to true if popoverList contains endpoint and popoverList's last item is not endpoint, otherwise false.
-        repeating_hide = popover_list.contains_slow(GC::Ref(*this)) && popover_list.last().ptr() != this;
-
-        // 7. If repeatingHide is true, then set fireEvents to false.
-        if (repeating_hide)
-            fire_events = FireEvents::No;
-
-    } while (repeating_hide);
-    // and keep performing them while repeatingHide is true.
-}
-
-// https://html.spec.whatwg.org/multipage/popover.html#close-entire-popover-list
-void HTMLElement::close_entire_popover_list(Vector<GC::Ref<HTMLElement>> const& popover_list, FocusPreviousElement focus_previous_element, FireEvents fire_events)
-{
-    // To close entire popover list given a list popoverList, a boolean focusPreviousElement, and a boolean fireEvents:
-
-    // FIXME: If an event handler opens a new popover then this could be an infinite loop.
-    // 1. While popoverList is not empty:
-    while (!popover_list.is_empty()) {
-        // 1. Run the hide popover algorithm given popoverList's last item, focusPreviousElement, fireEvents, false, and null.
-        MUST(popover_list.last()->hide_popover(focus_previous_element, fire_events, ThrowExceptions::No, IgnoreDomState::No, nullptr));
+        // 2. Run the hide popover algorithm given popover, focusPreviousElement, false, false, and null.
+        //    NB: This happens if popovers are shown whilst hiding popovers, for example in beforetoggle events. In this
+        //        additional hiding phase, fireEvents is ignored, and false is used instead.
+        MUST(popover->hide_popover(focus_previous_element, FireEvents::No, ThrowExceptions::No, IgnoreDomState::No, nullptr));
     }
 }
 
 // https://html.spec.whatwg.org/multipage/popover.html#topmost-popover-ancestor
-GC::Ptr<HTMLElement> HTMLElement::topmost_popover_ancestor(GC::Ptr<DOM::Node> new_popover_or_top_layer_element, Vector<GC::Ref<HTMLElement>> const& popover_list, GC::Ptr<HTMLElement> source, IsPopover is_popover)
+GC::Ptr<HTMLElement> HTMLElement::topmost_popover_ancestor(GC::Ref<DOM::Node> new_popover_or_top_layer_element, GC::Ptr<HTMLElement> source, IsPopover is_popover)
 {
-    // To find the topmost popover ancestor, given a Node newPopoverOrTopLayerElement, a list popoverList, an HTML
-    // element or null source, and a boolean isPopover, perform the following steps. They return an HTML element or null.
+    // To find the topmost popover ancestor, given a Node newPopoverOrTopLayerElement, an HTML element or null source,
+    // and a boolean isPopover, perform the following steps. They return an HTML element or null.
 
     // 1. If isPopover is true:
-    auto* new_popover = as_if<HTML::HTMLElement>(*new_popover_or_top_layer_element);
     if (is_popover == IsPopover::Yes) {
         // 1. Assert: newPopoverOrTopLayerElement is an HTML element.
+        auto* new_popover = as_if<HTMLElement>(*new_popover_or_top_layer_element);
         VERIFY(new_popover);
 
-        // 2. Assert: newPopoverOrTopLayerElement's popover attribute is not in the No Popover state or the manual state.
-        VERIFY(!new_popover->popover().has_value() || new_popover->popover().value() != u"manual"sv);
+        // 2. Assert: newPopoverOrTopLayerElement's popover attribute is not in the No Popover State or the Manual state.
+        VERIFY(new_popover->popover().has_value() && new_popover->popover().value() != u"manual"sv);
 
         // 3. Assert: newPopoverOrTopLayerElement's popover visibility state is not in the popover showing state.
         VERIFY(new_popover->popover_visibility_state() != PopoverVisibilityState::Showing);
@@ -2352,80 +2308,49 @@ GC::Ptr<HTMLElement> HTMLElement::topmost_popover_ancestor(GC::Ptr<DOM::Node> ne
         VERIFY(!source);
     }
 
-    // 3. Let popoverPositions be an empty ordered map.
-    GC::OrderedRootHashMap<GC::Ref<HTMLElement>, int> popover_positions;
+    // 3. Let document be newPopoverOrTopLayerElement's node document.
+    auto& document = new_popover_or_top_layer_element->document();
 
-    // 4. Let index be 0.
-    int index = 0;
+    // 4. Let combinedPopovers be document's showing auto popover list extended with document's showing hint popover list.
+    GC::RootVector<GC::Ref<HTMLElement>> combined_popovers;
+    combined_popovers.extend(document.showing_auto_popover_list());
+    combined_popovers.extend(document.showing_hint_popover_list());
 
-    // 5. For each popover of popoverList:
-    for (auto const& popover : popover_list) {
-        // 1. Set popoverPositions[popover] to index.
-        popover_positions.set(*popover, index);
-
-        // 2. Increment index by 1.
-        index++;
-    }
-
-    // 6. If isPopover is true, then set popoverPositions[newPopoverOrTopLayerElement] to index.
-    if (is_popover == IsPopover::Yes)
-        popover_positions.set(*new_popover, index);
-
-    // 7. Increment index by 1.
-    index++;
-
-    // 8. Let topmostPopoverAncestor be null.
-    GC::Ptr<HTMLElement> topmost_popover_ancestor;
-
-    // 9. Let checkAncestor be an algorithm which performs the following steps given candidate:
-    auto check_ancestor = [&](auto candidate) {
-        // 1. If candidate is null, then return.
-        if (!candidate)
-            return;
-
-        // 2. Let okNesting be false.
-        bool ok_nesting = false;
-
-        // 3. Let candidateAncestor be null.
-        GC::Ptr<HTMLElement> candidate_ancestor;
-
-        // 4. While okNesting is false:
-        while (!ok_nesting) {
-            // 1. Set candidateAncestor to the result of running nearest inclusive open popover given candidate.
-            candidate_ancestor = candidate->nearest_inclusive_open_popover();
-
-            // 2. If candidateAncestor is null or popoverPositions does not contain candidateAncestor, then return.
-            if (!candidate_ancestor || !popover_positions.contains(*candidate_ancestor))
-                return;
-
-            // 3. Assert: candidateAncestor's popover attribute is not in the manual or none state.
-            VERIFY(!candidate_ancestor->popover().has_value() || candidate_ancestor->popover().value() != u"manual"sv);
-
-            // 4. Set okNesting to true if isPopover is false, newPopoverOrTopLayerElement's popover attribute is in the hint state, or candidateAncestor's popover attribute is in the auto state.
-            if (is_popover == IsPopover::No || new_popover->popover() == u"hint"sv || candidate_ancestor->popover() == u"auto"sv)
-                ok_nesting = true;
-
-            // 5. If okNesting is false, then set candidate to candidateAncestor's parent in the flat tree.
-            if (!ok_nesting)
-                candidate = candidate_ancestor->first_flat_tree_ancestor_of_type<HTMLElement>();
+    auto last_index_of_flat_tree_ancestor = [&](DOM::Node& node) -> ssize_t {
+        // NB: The node itself counts: a source that is itself a showing popover makes that popover the ancestor,
+        //     and a new popover is never in combinedPopovers because it is not showing yet.
+        HashTable<DOM::Node const*> flat_tree_ancestors;
+        flat_tree_ancestors.set(&node);
+        for (auto* ancestor = node.flat_tree_parent(); ancestor; ancestor = ancestor->flat_tree_parent())
+            flat_tree_ancestors.set(ancestor);
+        for (ssize_t index = static_cast<ssize_t>(combined_popovers.size()) - 1; index >= 0; --index) {
+            if (flat_tree_ancestors.contains(combined_popovers[index].ptr()))
+                return index;
         }
-
-        // 5. Let candidatePosition be popoverPositions[candidateAncestor].
-        auto candidate_position = popover_positions.get(*candidate_ancestor).value();
-
-        // 6. If topmostPopoverAncestor is null or popoverPositions[topmostPopoverAncestor] is less than candidatePosition, then set topmostPopoverAncestor to candidateAncestor.
-        if (!topmost_popover_ancestor || popover_positions.get(*topmost_popover_ancestor).value() < candidate_position)
-            topmost_popover_ancestor = candidate_ancestor;
+        return -1;
     };
 
-    // 10. Run checkAncestor given newPopoverOrTopLayerElement's parent node within the flat tree.
-    check_ancestor(new_popover_or_top_layer_element->first_flat_tree_ancestor_of_type<HTMLElement>());
+    // 5. Let popoverAncestorIndex be the index of the last item in combinedPopovers of which
+    //    newPopoverOrTopLayerElement is a flat tree descendant, otherwise -1.
+    auto popover_ancestor_index = last_index_of_flat_tree_ancestor(*new_popover_or_top_layer_element);
 
-    // 11. Run checkAncestor given source.
-    check_ancestor(source.ptr());
+    // 6. Let sourceAncestorIndex be -1.
+    ssize_t source_ancestor_index = -1;
 
-    // 12. Return topmostPopoverAncestor.
-    return topmost_popover_ancestor;
+    // 7. If source is not null, then set sourceAncestorIndex to the index of the last item in combinedPopovers of
+    //    which source is a flat tree descendant, otherwise -1.
+    if (source)
+        source_ancestor_index = last_index_of_flat_tree_ancestor(*source);
+
+    // 8. Let ancestorIndex be the maximum of popoverAncestorIndex and sourceAncestorIndex.
+    auto ancestor_index = max(popover_ancestor_index, source_ancestor_index);
+
+    // 9. If ancestorIndex is -1, then return null.
+    if (ancestor_index == -1)
+        return {};
+
+    // 10. Return combinedPopovers[ancestorIndex].
+    return combined_popovers[ancestor_index].ptr();
 }
 
 // https://html.spec.whatwg.org/multipage/popover.html#nearest-inclusive-open-popover
@@ -2438,8 +2363,9 @@ GC::Ptr<HTMLElement> HTMLElement::nearest_inclusive_open_popover()
 
     // 2. While currentNode is not null:
     while (current_node) {
-        // 1. If currentNode's popover attribute is in the Auto state or the Hint state, and currentNode's popover visibility state is showing, then return currentNode.
-        if (current_node->popover().has_value() && current_node->popover().value().is_one_of(u"auto"sv, u"hint"sv) && current_node->popover_visibility_state() == PopoverVisibilityState::Showing)
+        // 1. If currentNode's opened in popover mode is "auto" or "hint", and currentNode's popover visibility state is showing, then return currentNode.
+        auto opened_mode = current_node->opened_in_popover_mode();
+        if (opened_mode.has_value() && opened_mode->is_one_of(u"auto"sv, u"hint"sv) && current_node->popover_visibility_state() == PopoverVisibilityState::Showing)
             return current_node;
 
         // 2. Set currentNode to currentNode's parent in the flat tree.
@@ -2553,14 +2479,12 @@ void HTMLElement::light_dismiss_open_popovers(UIEvents::PointerEvent const& even
         // 3. Set document's popover pointerdown target to null.
         document.set_popover_pointerdown_target({});
 
-        // 4. If ancestor is null, then set ancestor to document.
-        Variant<GC::Ptr<HTMLElement>, GC::Ptr<DOM::Document>> ancestor_or_document = ancestor;
-        if (!ancestor)
-            ancestor_or_document = GC::Ptr(document);
+        // 4. If sameTarget is false, then return.
+        if (!same_target)
+            return;
 
-        // 5. If sameTarget is true, then run hide all popovers until given ancestor, false, and true.
-        if (same_target)
-            hide_all_popovers_until(ancestor_or_document, FocusPreviousElement::No, FireEvents::Yes);
+        // 5. Run hide popovers until given document, ancestor, false, and true.
+        hide_popovers_until(document, ancestor, FocusPreviousElement::No, FireEvents::Yes);
     }
 }
 

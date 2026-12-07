@@ -34,6 +34,20 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   JIT stress mode (9,262 pass), the JIT IR tests, the Rust workspace tests, the WebAssembly spec tests and the 144
   WebAssembly tests of test-web.
 
+### HTML: popover="hint" follows the current specification
+- Showing and hiding popovers now uses the algorithms of the current HTML standard: the topmost popover ancestor looks
+  at the auto and hint popovers together, the document remembers the auto popover a hint stack belongs to (hint stack
+  parent), and "hide popovers until" and "hide popover stack until" close exactly the popovers that are not related to
+  the one being shown, clicked or hidden.
+- Opening a hint no longer closes unrelated auto popovers, an auto popover opened from inside a hint is shown as a hint
+  instead of closing the hint, clicking outside closes both kinds consistently, and hiding an auto popover closes only
+  its own child popovers. Dialogs and fullscreen use the same steps.
+- A popover can no longer be shown while another one is being shown or hidden (the specification's "showing popover"
+  flag and "hiding popover nesting count"), which also ends the loops event handlers could cause before.
+- New WPT tests: popover-hint-hierarchy, popover-light-dismiss-hint, popover-top-layer-nesting-hints,
+  popover-types-with-hints, popover-invoking-attribute-hint and two crash tests; all popover, dialog, fullscreen,
+  top layer, select and anchor tests still pass.
+
 ### Canvas: reading a canvas right after the browser starts
 - A page that loads while the browser decides at start-up how its Compositor paints draws its canvases into a journal
   until the Compositor is up. Reading such a canvas back in that moment (`getImageData()`, `toDataURL()`, `toBlob()`,

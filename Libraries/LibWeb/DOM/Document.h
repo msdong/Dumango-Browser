@@ -1646,6 +1646,19 @@ public:
     void set_popover_pointerdown_target(GC::Ptr<HTML::HTMLElement> target) { m_popover_pointerdown_target = target; }
     GC::Ptr<HTML::HTMLElement> popover_pointerdown_target() { return m_popover_pointerdown_target; }
 
+    // https://html.spec.whatwg.org/multipage/popover.html#hint-stack-parent
+    GC::Ptr<HTML::HTMLElement> hint_stack_parent() const { return m_hint_stack_parent; }
+    void set_hint_stack_parent(GC::Ptr<HTML::HTMLElement> parent) { m_hint_stack_parent = parent; }
+
+    // https://html.spec.whatwg.org/multipage/popover.html#showing-popover
+    bool showing_popover() const { return m_showing_popover; }
+    void set_showing_popover(bool showing) { m_showing_popover = showing; }
+
+    // https://html.spec.whatwg.org/multipage/popover.html#hiding-popover-nesting-count
+    u32 hiding_popover_nesting_count() const { return m_hiding_popover_nesting_count; }
+    void increment_hiding_popover_nesting_count() { ++m_hiding_popover_nesting_count; }
+    void decrement_hiding_popover_nesting_count() { VERIFY(m_hiding_popover_nesting_count > 0); --m_hiding_popover_nesting_count; }
+
     Vector<GC::Ref<HTML::HTMLDialogElement>>& open_dialogs_list() { return m_open_dialogs_list; }
 
     void set_dialog_pointerdown_target(GC::Ptr<HTML::HTMLDialogElement> target) { m_dialog_pointerdown_target = target; }
@@ -2628,6 +2641,9 @@ private:
     Vector<GC::Ref<HTML::HTMLElement>> m_showing_hint_popover_list;
 
     GC::Ptr<HTML::HTMLElement> m_popover_pointerdown_target;
+    GC::Ptr<HTML::HTMLElement> m_hint_stack_parent;
+    bool m_showing_popover { false };
+    u32 m_hiding_popover_nesting_count { 0 };
 
     Vector<GC::Ref<HTML::HTMLDialogElement>> m_open_dialogs_list;
     GC::Ptr<HTML::HTMLDialogElement> m_dialog_pointerdown_target;
