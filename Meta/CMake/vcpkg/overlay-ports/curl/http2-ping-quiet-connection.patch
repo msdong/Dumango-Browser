@@ -1,0 +1,109 @@
+Check whether a quiet HTTP/2 connection still lives before a new request waits on it.
+
+--- a/lib/http2.c
++++ b/lib/http2.c
+@@ -85,6 +85,16 @@
+ #define HTTP2_HUGE_WINDOW_SIZE (100 * H2_STREAM_WINDOW_SIZE_MAX)
+ 
+ #define H2_SETTINGS_IV_LEN 3
++
++/* A connection that has been quiet for this long may have died silently, as
++ * one does that a NAT or a firewall along the path forgot. A new request on it
++ * then sends a PING along, as Chromium does for a connection "at risk of loss",
++ * see RFC 9113, section 6.7. */
++#define H2_IDLE_PING_MS         (10 * 1000)
++/* If no input at all arrives this long after that PING, the connection is
++ * dead. Its requests fail with CURLE_HTTP2, so that the application can send
++ * them again on a new connection. Firefox waits as long for its PING. */
++#define H2_PING_TIMEOUT_MS      (8 * 1000)
+ #define H2_BINSETTINGS_LEN 80
+ 
+ struct cf_h2_ctx {
+@@ -104,7 +114,10 @@
+   uint32_t goaway_error;        /* goaway error code from server */
+   int32_t remote_max_sid;       /* max id processed by server */
+   int32_t local_max_sid;        /* max id processed by us */
++  struct curltime last_recv;    /* last time network input arrived */
++  struct curltime ping_sent;    /* when the PING for a quiet connection left */
+   BIT(initialized);
++  BIT(ping_pending);            /* waiting for any input after that PING */
+   BIT(via_h1_upgrade);
+   BIT(conn_closed);
+   BIT(rcvd_goaway);
+@@ -183,6 +196,7 @@
+   Curl_u32_ptrset_init(&ctx->streams, h2_stream_hash_free);
+   ctx->remote_max_sid = INT32_MAX;
+   ctx->via_h1_upgrade = via_h1_upgrade;
++  ctx->last_recv = curlx_now();
+   ctx->initialized = TRUE;
+ }
+ 
+@@ -1938,6 +1952,9 @@
+     }
+     else {
+       CURL_TRC_CF(data, cf, "[0] ingress: read %zu bytes", nread);
++      /* Any input shows that the connection is alive. */
++      ctx->last_recv = curlx_now();
++      ctx->ping_pending = FALSE;
+       data_max_bytes = (data_max_bytes > nread) ? (data_max_bytes - nread) : 0;
+     }
+ 
+@@ -1954,6 +1971,18 @@
+     connclose(cf->conn);
+   }
+ 
++  /* Only after reading all input there is, so that an answer that has
++   * arrived in the meantime counts. */
++  if(ctx->ping_pending && !ctx->conn_closed &&
++     curlx_timediff_ms(curlx_now(), ctx->ping_sent) >= H2_PING_TIMEOUT_MS) {
++    failf(data, "HTTP/2 connection idle for %d ms did not answer a PING "
++          "within %d ms, it is considered dead", H2_IDLE_PING_MS,
++          H2_PING_TIMEOUT_MS);
++    ctx->conn_closed = TRUE;
++    connclose(cf->conn);
++    return CURLE_HTTP2;
++  }
++
+   CURL_TRC_CF(data, cf, "[0] ingress: done");
+   return CURLE_OK;
+ }
+@@ -2079,6 +2108,30 @@
+   return CURLE_OK;
+ }
+ 
++/* A request on a connection that has been quiet for a while sends a PING
++ * along, and wakes up when it is due, to find out whether the connection
++ * still lives. */
++static void h2_check_quiet_connection(struct Curl_cfilter *cf,
++                                      struct Curl_easy *data)
++{
++  struct cf_h2_ctx *ctx = cf->ctx;
++  struct curltime now = curlx_now();
++  timediff_t waited;
++
++  if(!ctx->ping_pending) {
++    if(curlx_timediff_ms(now, ctx->last_recv) < H2_IDLE_PING_MS)
++      return;
++    if(nghttp2_submit_ping(ctx->h2, 0, ZERO_NULL))
++      return;
++    CURL_TRC_CF(data, cf, "[0] connection quiet, sending PING");
++    ctx->ping_pending = TRUE;
++    ctx->ping_sent = now;
++  }
++  waited = curlx_timediff_ms(now, ctx->ping_sent);
++  Curl_expire(data, (waited < H2_PING_TIMEOUT_MS) ?
++              (H2_PING_TIMEOUT_MS - waited) : 1, EXPIRE_SERVER_RESPONSE);
++}
++
+ static CURLcode h2_submit(struct h2_stream_ctx **pstream,
+                           struct Curl_cfilter *cf, struct Curl_easy *data,
+                           const uint8_t *buf, size_t len,
+@@ -2165,6 +2218,8 @@
+     goto out;
+   }
+ 
++  h2_check_quiet_connection(cf, data);
++
+ #ifdef CURLVERBOSE
+ #define MAX_ACC 60000  /* <64KB to account for some overhead */
+   if(Curl_trc_is_verbose(data)) {

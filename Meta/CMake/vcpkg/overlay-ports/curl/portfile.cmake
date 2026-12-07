@@ -2,8 +2,10 @@
 #        when it is missing.
 # FIXME: Drop poll-idle-connection-input.patch once curl is updated past 8.23.0: It backports curl/curl@ef6b17cf12d4, which
 #        keeps an HTTP/1.1 connection with stray input pending from being reused.
-# NB: This is vcpkg's own curl port with two more patches. To update curl, update the version in vcpkg.json here.
-set(ladybird_curl_patches "${CMAKE_CURRENT_LIST_DIR}/wake-all-pending-transfers.patch" "${CMAKE_CURRENT_LIST_DIR}/poll-idle-connection-input.patch")
+# FIXME: Send http2-ping-quiet-connection.patch upstream. A request on an HTTP/2 connection that died silently would
+#        otherwise wait for the TCP timeout, as a search on a long open page does.
+# NB: This is vcpkg's own curl port with three more patches. To update curl, update the version in vcpkg.json here.
+set(ladybird_curl_patches "${CMAKE_CURRENT_LIST_DIR}/wake-all-pending-transfers.patch" "${CMAKE_CURRENT_LIST_DIR}/poll-idle-connection-input.patch" "${CMAKE_CURRENT_LIST_DIR}/http2-ping-quiet-connection.patch")
 set(CURRENT_PORT_DIR "${VCPKG_ROOT_DIR}/ports/curl")
 
 macro(vcpkg_from_github)
