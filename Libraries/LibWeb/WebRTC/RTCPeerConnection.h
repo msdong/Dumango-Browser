@@ -28,6 +28,8 @@
 namespace Web::WebRTC {
 
 class RTCDataChannel;
+class RTCDtlsTransport;
+class RTCIceTransport;
 class RTCRtpReceiver;
 class RTCRtpSender;
 class RTCRtpTransceiver;
@@ -66,6 +68,11 @@ public:
 
     GC::RootVector<GC::Ref<RTCRtpTransceiver>> collect_transceivers() const;
     void update_negotiation_needed_flag();
+    // Records a change to the transceivers that the next offer or answer has to describe, then updates the
+    // negotiation-needed flag.
+    void note_media_negotiation_needed();
+    // Runs once the SCTP association of the connection's data channels is established.
+    void sctp_transport_connected();
 
     GC::Ref<WebIDL::Promise> create_offer(RTCOfferOptions const&);
     GC::Ref<WebIDL::Promise> create_an_offer();
@@ -178,6 +185,27 @@ private:
     bool m_is_closed { false };
     // [[SctpTransport]]
     GC::Ptr<RTCSctpTransport> m_sctp;
+    // The connection bundles everything on one transport, so all senders, receivers and the SCTP transport share it.
+    GC::Ptr<RTCDtlsTransport> m_dtls_transport;
+    GC::Ptr<RTCIceTransport> m_ice_transport;
+    GC::Ref<RTCDtlsTransport> ensure_dtls_transport();
+    void update_sctp_transport_for_answer();
+
+    // [[NegotiationNeeded]]
+    bool m_negotiation_needed { false };
+    // [[UpdateNegotiationNeededFlagOnEmptyChain]]
+    bool m_update_negotiation_needed_flag_on_empty_chain { false };
+    // Number of operations in [[Operations]] that have not settled yet.
+    size_t m_pending_operations { 0 };
+    bool check_if_negotiation_is_needed() const;
+    // Transceiver changes are counted; an offer or answer describes the changes counted when it was created, and the
+    // connection has negotiated them once that description is part of a completed offer/answer exchange.
+    u64 m_media_change_count { 0 };
+    u64 m_negotiated_media_change_count { 0 };
+    u64 m_local_description_media_change_count { 0 };
+    u64 m_last_created_offer_media_change_count { 0 };
+    u64 m_last_created_answer_media_change_count { 0 };
+    HashMap<u64, u64> m_media_change_count_by_request;
     // [[Transceivers]]
     Vector<GC::Ref<RTCRtpTransceiver>> m_transceivers;
     // [[DataChannels]]

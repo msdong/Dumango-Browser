@@ -41,6 +41,8 @@
 #include <LibWeb/WebRTC/RTCRtpScriptTransform.h>
 #include <LibWeb/WebRTC/RTCRtpSender.h>
 #include <LibWeb/WebRTC/RTCRtpTransceiver.h>
+#include <LibWeb/WebRTC/RTCDtlsTransport.h>
+#include <LibWeb/WebRTC/RTCIceTransport.h>
 #include <LibWeb/WebRTC/RTCSctpTransport.h>
 #include <LibWeb/WebRTC/RTCSessionDescription.h>
 #include <LibWeb/WebRTC/RTCStatsReport.h>
@@ -131,6 +133,8 @@ void RTCPeerConnection::visit_edges(JS::Cell::Visitor& visitor)
     Base::visit_edges(visitor);
     visitor.visit(m_global_object);
     visitor.visit(m_sctp);
+    visitor.visit(m_dtls_transport);
+    visitor.visit(m_ice_transport);
     visitor.visit(m_last_operation);
     visitor.visit(m_transceivers);
     visitor.visit(m_data_channels);
@@ -157,6 +161,21 @@ GC::Ref<WebIDL::Promise> RTCPeerConnection::chain_operation(GC::Ref<WebIDL::Reac
     if (!previous)
         previous = WebIDL::create_resolved_promise(relevant_realm(), JS::js_undefined());
     m_last_operation = WebIDL::react_to_promise(*previous, operation, operation);
+
+    // https://w3c.github.io/webrtc-pc/#dfn-chain-an-operation
+    // When an operation settles and the chain is empty afterwards, update the negotiation-needed flag if that was
+    // asked for while the chain was busy.
+    ++m_pending_operations;
+    auto settled = GC::create_function(heap(), GC::captures(*this), [](auto& self, JS::Value) -> WebIDL::ExceptionOr<JS::Value> {
+        VERIFY(self.m_pending_operations > 0);
+        --self.m_pending_operations;
+        if (self.m_is_closed || self.m_pending_operations != 0 || !self.m_update_negotiation_needed_flag_on_empty_chain)
+            return JS::js_undefined();
+        self.m_update_negotiation_needed_flag_on_empty_chain = false;
+        self.update_negotiation_needed_flag();
+        return JS::js_undefined();
+    });
+    WebIDL::react_to_promise(*m_last_operation, settled, settled);
     return *m_last_operation;
 }
 
@@ -237,11 +256,18 @@ void RTCPeerConnection::close_the_connection_algorithm(bool disappear)
     agent.unregister_peer_connection(m_pc_id);
     // 6. If connection.[[SctpTransport]] is not null...
     if (m_sctp) {
-        // TODO: 6. ...tear down the underlying SCTP association by sending an SCTP ABORT chunk and set the [[SctpTransportState]] to "closed".
+        // 6. ...tear down the underlying SCTP association by sending an SCTP ABORT chunk and set the [[SctpTransportState]] to "closed".
+        //    (The helper tears the association down as it closes the connection.)
+        m_sctp->set_closed();
     }
-    // TODO: 7. Set the [[DtlsTransportState]] slot of each of connection's RTCDtlsTransports to "closed".
-    // TODO: 8. Destroy connection's ICE Agent, abruptly ending any active ICE processing and releasing any relevant resources (e.g. TURN permissions).
-    // TODO: 9. Set the [[IceTransportState]] slot of each of connection's RTCIceTransports to "closed".
+    // 7. Set the [[DtlsTransportState]] slot of each of connection's RTCDtlsTransports to "closed".
+    if (m_dtls_transport)
+        m_dtls_transport->set_closed();
+    // 8. Destroy connection's ICE Agent, abruptly ending any active ICE processing and releasing any relevant resources (e.g. TURN permissions).
+    //    (Done by the helper as it closes the connection.)
+    // 9. Set the [[IceTransportState]] slot of each of connection's RTCIceTransports to "closed".
+    if (m_ice_transport)
+        m_ice_transport->set_closed();
     // 10. Set connection.[[IceConnectionState]] to "closed". This does not fire any event.
     m_ice_connection_state = Bindings::RTCIceConnectionState::Closed;
     // 11. Set connection.[[ConnectionState]] to "closed". This does not fire any event.
@@ -289,6 +315,7 @@ GC::Ref<WebIDL::Promise> RTCPeerConnection::create_an_offer()
     auto& agent = WebRTCAgent::the();
     auto request_id = agent.next_request_id();
     m_pending_description_requests.set(request_id, p);
+    m_media_change_count_by_request.set(request_id, m_media_change_count);
     if (auto* client = agent.client())
         client->async_create_offer(m_pc_id, request_id, m_restart_ice);
     // 4. Return p.
@@ -335,6 +362,7 @@ GC::Ref<WebIDL::Promise> RTCPeerConnection::create_an_answer()
     auto& agent = WebRTCAgent::the();
     auto request_id = agent.next_request_id();
     m_pending_description_requests.set(request_id, p);
+    m_media_change_count_by_request.set(request_id, m_media_change_count);
     if (auto* client = agent.client())
         client->async_create_answer(m_pc_id, request_id);
     // 4. Return p.
@@ -627,7 +655,7 @@ WebIDL::ExceptionOr<GC::Ref<RTCRtpSender>> RTCPeerConnection::add_track(GC::Ref<
     }
     // FIXME: 10. A track could have contents that are inaccessible to the application. ... Silence (audio), black frames (video) or equivalently absent content is sent in place of track content.
     // 11. Update the negotiation-needed flag for connection.
-    update_negotiation_needed_flag();
+    note_media_negotiation_needed();
     // 12. Return sender.
     return GC::Ref { *sender };
 }
@@ -694,7 +722,7 @@ WebIDL::ExceptionOr<GC::Ref<RTCRtpTransceiver>> RTCPeerConnection::add_transceiv
     }
     sender->set_track(track);
     // 15. Update the negotiation-needed flag for connection.
-    update_negotiation_needed_flag();
+    note_media_negotiation_needed();
     // 16. Return transceiver.
     return transceiver;
 }
@@ -767,6 +795,7 @@ WebIDL::ExceptionOr<GC::Ref<RTCDataChannel>> RTCPeerConnection::create_data_chan
     if (m_data_channels.is_empty())
         update_negotiation_needed_flag();
     // 21. Append channel to connection.[[DataChannels]].
+    channel->set_connection(*this);
     m_data_channels.append(channel);
     // 22. Return channel and continue the following steps in parallel.
     // 23. Create channel's associated underlying data transport and configure it according to the relevant properties of channel.
@@ -807,11 +836,76 @@ void RTCPeerConnection::restart_ice()
     update_negotiation_needed_flag();
 }
 
+void RTCPeerConnection::note_media_negotiation_needed()
+{
+    ++m_media_change_count;
+    update_negotiation_needed_flag();
+}
+
+// https://w3c.github.io/webrtc-pc/#dfn-check-if-negotiation-is-needed
+bool RTCPeerConnection::check_if_negotiation_is_needed() const
+{
+    // 1. If any implementation-specific negotiation is required, as described at the start of this section, return true.
+    // 2. If connection.[[LocalIceCredentialsToReplace]] is not empty, return true.
+    if (m_restart_ice)
+        return true;
+    // 3. Let description be connection.[[CurrentLocalDescription]].
+    // 4. If connection has created any RTCDataChannels, and no m= section in description has been negotiated yet for
+    //    data, return true.
+    if (!m_data_channels.is_empty()) {
+        if (!m_current_local_description)
+            return true;
+        auto sdp = m_current_local_description->sdp().to_utf8();
+        if (!sdp.contains("\nm=application"sv) && !sdp.starts_with_bytes("m=application"sv))
+            return true;
+    }
+    // 5. For each transceiver in connection's set of transceivers: ...
+    //    The transceiver steps compare each transceiver with the descriptions. The transceivers changed since the last
+    //    completed offer/answer exchange are counted instead, which needs negotiation in the same cases.
+    if (m_media_change_count > m_negotiated_media_change_count)
+        return true;
+    // 6. If all the preceding checks were performed and true was not returned, nothing remains to be negotiated;
+    //    return false.
+    return false;
+}
+
+// https://w3c.github.io/webrtc-pc/#dfn-update-the-negotiation-needed-flag
 void RTCPeerConnection::update_negotiation_needed_flag()
 {
+    // 1. If the length of connection.[[Operations]] is not 0, then set
+    //    connection.[[UpdateNegotiationNeededFlagOnEmptyChain]] to true, and abort these steps.
+    if (m_pending_operations != 0) {
+        m_update_negotiation_needed_flag_on_empty_chain = true;
+        return;
+    }
+    // 2. Queue a task to run the following steps:
     HTML::queue_a_task(HTML::Task::Source::Networking, nullptr, nullptr, GC::create_function(heap(), GC::captures(*this), [](auto& self) {
-        if (!self.m_is_closed && self.m_signaling_state == Bindings::RTCSignalingState::Stable)
-            self.on_negotiation_needed_received();
+        // 1. If connection.[[IsClosed]] is true, abort these steps.
+        if (self.m_is_closed)
+            return;
+        // 2. If the length of connection.[[Operations]] is not 0, then set
+        //    connection.[[UpdateNegotiationNeededFlagOnEmptyChain]] to true, and abort these steps.
+        if (self.m_pending_operations != 0) {
+            self.m_update_negotiation_needed_flag_on_empty_chain = true;
+            return;
+        }
+        // 3. If connection's signaling state is not "stable", abort these steps.
+        if (self.m_signaling_state != Bindings::RTCSignalingState::Stable)
+            return;
+        // 4. If the result of checking if negotiation is needed is false, clear the negotiation-needed flag by setting
+        //    connection.[[NegotiationNeeded]] to false, and abort these steps.
+        if (!self.check_if_negotiation_is_needed()) {
+            self.m_negotiation_needed = false;
+            return;
+        }
+        // 5. If connection.[[NegotiationNeeded]] is already true, abort these steps.
+        if (self.m_negotiation_needed)
+            return;
+        // 6. Set connection.[[NegotiationNeeded]] to true.
+        self.m_negotiation_needed = true;
+        // 7. Fire an event named negotiationneeded at connection.
+        HTML::TemporaryExecutionContext context(self.relevant_realm());
+        self.dispatch_event(DOM::Event::create(self.relevant_global_object(), HTML::EventNames::negotiationneeded));
     }));
 }
 
@@ -944,6 +1038,22 @@ void RTCPeerConnection::on_connection_state_event(String state)
     if (m_is_closed)
         return;
     if (auto parsed = parse_connection_state(state); parsed.has_value()) {
+        // The connection state follows the DTLS transport, whose own state changes first.
+        if (m_dtls_transport) {
+            switch (*parsed) {
+            case Bindings::RTCPeerConnectionState::Connecting:
+                m_dtls_transport->update_state(Bindings::RTCDtlsTransportState::Connecting);
+                break;
+            case Bindings::RTCPeerConnectionState::Connected:
+                m_dtls_transport->update_state(Bindings::RTCDtlsTransportState::Connected);
+                break;
+            case Bindings::RTCPeerConnectionState::Failed:
+                m_dtls_transport->update_state(Bindings::RTCDtlsTransportState::Failed);
+                break;
+            default:
+                break;
+            }
+        }
         m_connection_state = *parsed;
         HTML::TemporaryExecutionContext context(relevant_realm());
         dispatch_event(DOM::Event::create(relevant_global_object(), HTML::EventNames::connectionstatechange));
@@ -960,6 +1070,19 @@ void RTCPeerConnection::on_ice_gathering_state_event(String state)
         return;
     }
     if (auto parsed = parse_ice_gathering(state); parsed.has_value()) {
+        if (m_ice_transport) {
+            switch (*parsed) {
+            case Bindings::RTCIceGatheringState::New:
+                m_ice_transport->update_gathering_state(Bindings::RTCIceGathererState::New);
+                break;
+            case Bindings::RTCIceGatheringState::Gathering:
+                m_ice_transport->update_gathering_state(Bindings::RTCIceGathererState::Gathering);
+                break;
+            case Bindings::RTCIceGatheringState::Complete:
+                m_ice_transport->update_gathering_state(Bindings::RTCIceGathererState::Complete);
+                break;
+            }
+        }
         m_ice_gathering_state = *parsed;
         HTML::TemporaryExecutionContext context(relevant_realm());
         dispatch_event(DOM::Event::create(relevant_global_object(), HTML::EventNames::icegatheringstatechange));
@@ -971,6 +1094,30 @@ void RTCPeerConnection::on_ice_connection_state_event(String state)
     if (m_is_closed)
         return;
     if (auto parsed = parse_ice_connection(state); parsed.has_value()) {
+        if (m_ice_transport) {
+            switch (*parsed) {
+            case Bindings::RTCIceConnectionState::New:
+                m_ice_transport->update_state(Bindings::RTCIceTransportState::New);
+                break;
+            case Bindings::RTCIceConnectionState::Checking:
+                m_ice_transport->update_state(Bindings::RTCIceTransportState::Checking);
+                break;
+            case Bindings::RTCIceConnectionState::Connected:
+                m_ice_transport->update_state(Bindings::RTCIceTransportState::Connected);
+                break;
+            case Bindings::RTCIceConnectionState::Completed:
+                m_ice_transport->update_state(Bindings::RTCIceTransportState::Completed);
+                break;
+            case Bindings::RTCIceConnectionState::Disconnected:
+                m_ice_transport->update_state(Bindings::RTCIceTransportState::Disconnected);
+                break;
+            case Bindings::RTCIceConnectionState::Failed:
+                m_ice_transport->update_state(Bindings::RTCIceTransportState::Failed);
+                break;
+            case Bindings::RTCIceConnectionState::Closed:
+                break;
+            }
+        }
         m_ice_connection_state = *parsed;
         HTML::TemporaryExecutionContext context(relevant_realm());
         dispatch_event(DOM::Event::create(relevant_global_object(), HTML::EventNames::iceconnectionstatechange));
@@ -1014,10 +1161,56 @@ void RTCPeerConnection::on_ice_candidate_error_received(Optional<String>, Option
 
 void RTCPeerConnection::on_negotiation_needed_received()
 {
+    // The helper's library tracks negotiation on its own; whether the page has to negotiate is still decided here, so
+    // its notice only updates the flag and cannot fire the event a second time.
     if (m_is_closed)
         return;
-    HTML::TemporaryExecutionContext context(relevant_realm());
-    dispatch_event(DOM::Event::create(relevant_global_object(), HTML::EventNames::negotiationneeded));
+    update_negotiation_needed_flag();
+}
+
+GC::Ref<RTCDtlsTransport> RTCPeerConnection::ensure_dtls_transport()
+{
+    if (!m_ice_transport)
+        m_ice_transport = RTCIceTransport::create(m_global_object);
+    if (!m_dtls_transport)
+        m_dtls_transport = RTCDtlsTransport::create(m_global_object, *m_ice_transport);
+    return *m_dtls_transport;
+}
+
+// https://w3c.github.io/webrtc-pc/#set-description (the steps for an answer that negotiates SCTP)
+void RTCPeerConnection::update_sctp_transport_for_answer()
+{
+    if (!m_current_remote_description || !m_current_local_description)
+        return;
+    auto remote_sdp = m_current_remote_description->sdp().to_utf8();
+    auto has_sctp_section = [](StringView sdp) {
+        for (auto line : sdp.lines()) {
+            if (line.starts_with("m=application"sv) && line.contains("SCTP"sv))
+                return true;
+        }
+        return false;
+    };
+    if (!has_sctp_section(remote_sdp))
+        return;
+    // If description negotiates the establishment of a new SCTP association, as defined in [RFC8841], create an
+    // RTCSctpTransport with an initial state of "connecting" and assign the result to the [[SctpTransport]] slot.
+    if (!m_sctp)
+        m_sctp = RTCSctpTransport::create(m_global_object, ensure_dtls_transport());
+    // Otherwise, if an SCTP association is established, but the max-message-size SDP attribute is updated, update the
+    // data max message size of connection.[[SctpTransport]].
+    // (A new association also starts out with the size the descriptions negotiated.)
+    m_sctp->update_the_data_max_message_size(remote_sdp);
+}
+
+// https://w3c.github.io/webrtc-pc/#sctp-transport-connected
+void RTCPeerConnection::sctp_transport_connected()
+{
+    if (m_is_closed || !m_sctp)
+        return;
+    // SCTP runs over DTLS, so the DTLS transport is connected by the time the association is.
+    m_sctp->transport()->update_state(Bindings::RTCDtlsTransportState::Connected);
+    // The helper's SCTP association offers the most streams the protocol allows in both directions.
+    m_sctp->set_connected(65535);
 }
 
 namespace {
@@ -1313,7 +1506,7 @@ WebIDL::ExceptionOr<void> RTCPeerConnection::remove_track(GC::Ref<RTCRtpSender> 
         else if (transceiver->direction() == Bindings::RTCRtpTransceiverDirection::Sendonly)
             transceiver->set_direction(Bindings::RTCRtpTransceiverDirection::Inactive);
     }
-    update_negotiation_needed_flag();
+    note_media_negotiation_needed();
     return {};
 }
 
@@ -1773,6 +1966,7 @@ static Bindings::RTCSdpType parse_sdp_type(StringView s)
 void RTCPeerConnection::on_create_offer_result_received(u64 request_id, bool ok, String sdp_type, String sdp, String, String error_message)
 {
     auto promise = m_pending_description_requests.take(request_id);
+    auto media_change_count = m_media_change_count_by_request.take(request_id);
     if (!promise.has_value())
         return;
     auto& realm = relevant_realm();
@@ -1783,6 +1977,7 @@ void RTCPeerConnection::on_create_offer_result_received(u64 request_id, bool ok,
         return;
     }
     m_last_created_offer = Utf16String::from_utf8(sdp);
+    m_last_created_offer_media_change_count = media_change_count.value_or(m_media_change_count);
     auto init = JS::Object::create(realm, realm.intrinsics().object_prototype());
     MUST(init->create_data_property("type"_utf16_fly_string, JS::PrimitiveString::create(realm.vm(), idl_enum_to_string(parse_sdp_type(sdp_type)))));
     MUST(init->create_data_property("sdp"_utf16_fly_string, JS::PrimitiveString::create(realm.vm(), Utf16String::from_utf8(sdp))));
@@ -1792,6 +1987,7 @@ void RTCPeerConnection::on_create_offer_result_received(u64 request_id, bool ok,
 void RTCPeerConnection::on_create_answer_result_received(u64 request_id, bool ok, String sdp_type, String sdp, String, String error_message)
 {
     auto promise = m_pending_description_requests.take(request_id);
+    auto media_change_count = m_media_change_count_by_request.take(request_id);
     if (!promise.has_value())
         return;
     auto& realm = relevant_realm();
@@ -1802,6 +1998,7 @@ void RTCPeerConnection::on_create_answer_result_received(u64 request_id, bool ok
         return;
     }
     m_last_created_answer = Utf16String::from_utf8(sdp);
+    m_last_created_answer_media_change_count = media_change_count.value_or(m_media_change_count);
     auto init = JS::Object::create(realm, realm.intrinsics().object_prototype());
     MUST(init->create_data_property("type"_utf16_fly_string, JS::PrimitiveString::create(realm.vm(), idl_enum_to_string(parse_sdp_type(sdp_type)))));
     MUST(init->create_data_property("sdp"_utf16_fly_string, JS::PrimitiveString::create(realm.vm(), Utf16String::from_utf8(sdp))));
@@ -1843,6 +2040,9 @@ void RTCPeerConnection::settle_local_description(u64 request_id, bool ok, String
         auto description = RTCSessionDescription::create(RTCSessionDescriptionInit { .sdp = payload->sdp, .type = payload->type });
         switch (payload->type) {
         case Bindings::RTCSdpType::Offer:
+            m_pending_local_description = description;
+            m_local_description_media_change_count = m_last_created_offer_media_change_count;
+            break;
         case Bindings::RTCSdpType::Pranswer:
             m_pending_local_description = description;
             break;
@@ -1852,6 +2052,11 @@ void RTCPeerConnection::settle_local_description(u64 request_id, bool ok, String
             m_pending_local_description = nullptr;
             m_pending_remote_description = nullptr;
             m_restart_ice = false;
+            m_negotiated_media_change_count = max(m_negotiated_media_change_count, m_last_created_answer_media_change_count);
+            update_sctp_transport_for_answer();
+            // The connection is stable again, so the flag is worked out anew once the operations chain is empty.
+            m_negotiation_needed = false;
+            update_negotiation_needed_flag();
             break;
         case Bindings::RTCSdpType::Rollback:
             m_pending_local_description = nullptr;
@@ -1888,6 +2093,11 @@ void RTCPeerConnection::on_set_remote_description_result_received(u64 request_id
             m_pending_local_description = nullptr;
             m_pending_remote_description = nullptr;
             m_restart_ice = false;
+            m_negotiated_media_change_count = max(m_negotiated_media_change_count, m_local_description_media_change_count);
+            update_sctp_transport_for_answer();
+            // The connection is stable again, so the flag is worked out anew once the operations chain is empty.
+            m_negotiation_needed = false;
+            update_negotiation_needed_flag();
             break;
         case Bindings::RTCSdpType::Rollback:
             m_pending_local_description = nullptr;
@@ -1926,6 +2136,9 @@ void RTCPeerConnection::on_remote_data_channel_received(u64 channel_id, String l
     channel->set_protocol(Utf16String::from_utf8(protocol));
     channel->set_negotiated(negotiated);
     channel->set_id(id);
+    channel->set_connection(*this);
+    // A channel the peer opened arrives over an established SCTP association.
+    sctp_transport_connected();
     channel->set_ready_state(Bindings::RTCDataChannelState::Open);
     m_data_channels.append(channel);
     m_data_channels_by_id.set(channel_id, channel);

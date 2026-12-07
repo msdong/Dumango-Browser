@@ -4,9 +4,9 @@
 [Exposed=Window]
 interface RTCIceTransport : EventTarget {
     [FIXME] readonly attribute RTCIceRole role;
-    [FIXME] readonly attribute RTCIceComponent component;
-    [FIXME] readonly attribute RTCIceTransportState state;
-    [FIXME] readonly attribute RTCIceGathererState gatheringState;
+    readonly attribute RTCIceComponent component;
+    readonly attribute RTCIceTransportState state;
+    readonly attribute RTCIceGathererState gatheringState;
     [FIXME] sequence<RTCIceCandidate> getLocalCandidates();
     [FIXME] sequence<RTCIceCandidate> getRemoteCandidates();
     [FIXME] RTCIceCandidatePair? getSelectedCandidatePair();

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<script src="../include.js"></script>
+<script>
+// A pre-negotiated channel and a page that reads pc.sctp once the channel is open, as messenger web clients do when
+// they hand their signalling over to WebRTC.
+asyncTest(async done => {
+    await internals.setPermission("microphone", "granted");
+    const a = new RTCPeerConnection();
+    const b = new RTCPeerConnection();
+    a.onicecandidate = event => event.candidate && b.addIceCandidate(event.candidate).catch(() => {});
+    b.onicecandidate = event => event.candidate && a.addIceCandidate(event.candidate).catch(() => {});
+    const options = { id: 0, negotiated: true, ordered: true, protocol: "v1.example" };
+    let negotiationNeededCount = 0;
+    try {
+        println(`sctp before negotiation: ${a.sctp}`);
+        const negotiated = new Promise((resolve, reject) => {
+            a.onnegotiationneeded = async () => {
+                ++negotiationNeededCount;
+                try {
+                    const offer = await a.createOffer();
+                    await a.setLocalDescription(offer);
+                    await b.setRemoteDescription(offer);
+                    b.createDataChannel("signalling", options);
+                    const answer = await b.createAnswer();
+                    await b.setLocalDescription(answer);
+                    await a.setRemoteDescription(answer);
+                    resolve();
+                } catch (error) {
+                    reject(error);
+                }
+            };
+        });
+        const channel = a.createDataChannel("signalling", options);
+        channel.binaryType = "arraybuffer";
+        const opened = new Promise(resolve => channel.onopen = resolve);
+        await negotiated;
+        println(`sctp after answer: ${a.sctp instanceof RTCSctpTransport} ${b.sctp instanceof RTCSctpTransport}`);
+        println(`sctp transport: ${a.sctp.transport instanceof RTCDtlsTransport} ${a.sctp.transport.iceTransport instanceof RTCIceTransport}`);
+        println(`same transport object: ${a.sctp.transport === a.sctp.transport && a.sctp.transport.iceTransport === a.sctp.transport.iceTransport}`);
+        await opened;
+        println(`sctp state when open: ${a.sctp.state}`);
+        println(`maxMessageSize: ${a.sctp.maxMessageSize}`);
+        println(`maxChannels: ${a.sctp.maxChannels > 0}`);
+        println(`dtls state when open: ${a.sctp.transport.state}`);
+        println(`ice component: ${a.sctp.transport.iceTransport.component}`);
+        try {
+            channel.send(new Uint8Array(a.sctp.maxMessageSize + 1));
+            println("oversized message: sent");
+        } catch (error) {
+            println(`oversized message: ${error.name}`);
+        }
+        println(`bufferedAmount after refused send: ${channel.bufferedAmount}`);
+        await new Promise(resolve => setTimeout(resolve, 200));
+        println(`negotiationneeded events: ${negotiationNeededCount}`);
+        const sctp = a.sctp;
+        a.close();
+        println(`sctp state after close: ${sctp.state}`);
+    } catch (error) {
+        println(`FAIL: ${error.name}: ${error.message}`);
+    } finally {
+        a.close(); b.close(); done();
+    }
+});
+</script>

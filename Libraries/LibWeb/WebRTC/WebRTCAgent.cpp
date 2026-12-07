@@ -162,6 +162,9 @@ void WebRTCAgent::wire_event_handlers()
     m_client->on_data_channel_open_event = [this](u64 channel_id) {
         if (auto channel = m_data_channels.get(channel_id); channel.has_value()) {
             HTML::TemporaryExecutionContext context((*channel)->relevant_realm());
+            // The association is established before its channels announce that they are open.
+            if (auto connection = (*channel)->connection())
+                connection->sctp_transport_connected();
             (*channel)->set_ready_state(Bindings::RTCDataChannelState::Open);
             (*channel)->dispatch_event(DOM::Event::create((*channel)->relevant_global_object(), HTML::EventNames::open));
         }

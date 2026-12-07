@@ -3,6 +3,24 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### WebRTC: Threema Web and other data channel apps connect again
+- Threema Web stopped at 60 % after the QR code was scanned with the Android app. Once its signalling data channel was
+  open it read `RTCPeerConnection.sctp.maxMessageSize`, but `sctp` was always `null`, so handing the connection over to
+  WebRTC threw and never finished.
+- `RTCPeerConnection.sctp` is now an `RTCSctpTransport` once an answer negotiates data channels, with `state`
+  ("connecting", "connected", "closed"), `maxChannels`, `transport` and `maxMessageSize` worked out from the peer's
+  `max-message-size` as the specification describes (64 KiB unless both sides allow more). `send()` refuses a larger
+  message with a TypeError instead of letting the helper close the channel.
+- `RTCDtlsTransport` has `state` and `iceTransport`, `RTCIceTransport` has `state`, `gatheringState` and `component`,
+  each with its `statechange` events.
+- `negotiationneeded` follows the negotiation-needed flag of the specification: it fires once, only when the operations
+  chain is empty and the connection is stable, and again only when something is left to negotiate. Before, the first
+  data channel fired it twice, so pages started two offers at once and one of them failed.
+- Checked with a loopback of the handshake Threema Web uses (pre-negotiated channel, offer from the page), a new
+  LibWeb test and the existing WebRTC tests.
+
 ## 2026.48.186 – 2026-12-07
 
 ### Benchmarks against Firefox and Brave

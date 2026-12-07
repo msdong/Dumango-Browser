@@ -40,6 +40,8 @@ using RTCDataChannelSendData = Variant<
 
 using Bindings::RTCDataChannelInit;
 
+class RTCPeerConnection;
+
 class RTCDataChannel final : public DOM::EventTarget {
     WEB_WRAPPABLE(RTCDataChannel, DOM::EventTarget);
     GC_DECLARE_ALLOCATOR(RTCDataChannel);
@@ -61,6 +63,8 @@ public:
     void set_id(Optional<u16> v) { m_id = v; }
     void set_channel_id(u64 v) { m_channel_id = v; }
     void set_ready_state(Bindings::RTCDataChannelState v) { m_ready_state = v; }
+    void set_connection(RTCPeerConnection& connection) { m_connection = connection; }
+    GC::Ptr<RTCPeerConnection> connection() const { return m_connection; }
 
     Utf16String const& label() const { return m_label; }
     bool ordered() const { return m_ordered; }
@@ -79,6 +83,7 @@ public:
     void set_buffered_amount_low_threshold(WebIDL::UnsignedLong v) { m_buffered_amount_low_threshold = v; }
 
     WebIDL::ExceptionOr<void> send(RTCDataChannelSendData const&);
+    bool exceeds_max_message_size(size_t byte_size) const;
 
     void set_onopen(WebIDL::CallbackType*);
     WebIDL::CallbackType* onopen();
@@ -100,6 +105,8 @@ private:
     // The global this channel was created for; used to recover the realm when
     // dispatching IPC-driven events.
     GC::Ref<DOM::EventTarget> m_global_object;
+    // The connection that created this channel.
+    GC::Ptr<RTCPeerConnection> m_connection;
 
     // [[DataChannelLabel]]
     Utf16String m_label;

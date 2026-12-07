@@ -155,7 +155,7 @@ Nach Bereichen gruppiert, jeder Bereich in eigener Farbe.
 > **Webplattform**
 >
 > - **Service Worker**: Web-Apps laufen offline, mit Cache Storage, Navigation Preload, Push-Nachrichten und Benachrichtigungen; Nachrichten zwischen Seite und Worker kommen als `ExtendableMessageEvent` an, Fenster sind `WindowClient`-Objekte mit `navigate()` und `focus()`. Geprüft mit den Web Platform Tests und großen Websites.
-> - **WebRTC**: `RTCRtpSender.getCapabilities()` und `RTCRtpReceiver.getCapabilities()` nennen die unterstützten Codecs.
+> - **WebRTC**: `RTCRtpSender.getCapabilities()` und `RTCRtpReceiver.getCapabilities()` nennen die unterstützten Codecs; Datenkanäle haben einen `RTCSctpTransport` mit `maxMessageSize` und Zustandsereignissen, sodass Web-Apps wie Threema Web ihre Verbindung an WebRTC übergeben können.
 > - **Schnelleres JavaScript**: Private Felder und Methoden (`#x`) laufen im JIT so schnell wie normale Eigenschaften; JetStream raytrace mit privaten Feldern braucht 59 % weniger Zeit, reguläre Ausdrücke (OfflineAssembler) 37 % weniger, Promise-Ketten (doxbee-promise) 28 % weniger; `putImageData()` auf kleinen Canvas-Flächen ist dreimal so schnell.
 > - **Benchmark-Vergleich**: `Meta/browser-benchmarks.py` misst Speedometer, JetStream und MotionMark in Dumango, Firefox und Brave mit frischen Profilen und mehreren Wiederholungen, mit Median und Streuung je Release.
 > - **Speicher**: IndexedDB und das private Dateisystem OPFS bleiben im Profil, pro Website getrennt.

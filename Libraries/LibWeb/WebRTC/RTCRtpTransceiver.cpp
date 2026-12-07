@@ -48,7 +48,7 @@ void RTCRtpTransceiver::set_direction(Bindings::RTCRtpTransceiverDirection direc
     m_direction = direction;
     if (auto* client = WebRTCAgent::the().existing_client())
         client->async_set_transceiver_direction(m_connection->pc_id(), m_sender->sender_id(), idl_enum_to_string(direction).to_utf8());
-    m_connection->update_negotiation_needed_flag();
+    m_connection->note_media_negotiation_needed();
 }
 
 // https://www.w3.org/TR/webrtc/#dom-rtcrtptransceiver-stop
@@ -66,7 +66,7 @@ WebIDL::ExceptionOr<void> RTCRtpTransceiver::stop_method()
     // 5. Stop sending and receiving with transceiver.
     stop_sending_and_receiving();
     // 6. Update the negotiation-needed flag for connection.
-    connection.update_negotiation_needed_flag();
+    connection.note_media_negotiation_needed();
     return {};
 }
 

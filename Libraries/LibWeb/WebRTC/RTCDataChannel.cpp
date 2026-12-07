@@ -13,6 +13,8 @@
 #include <LibWeb/WebIDL/Buffers.h>
 #include <LibWeb/WebIDL/DOMException.h>
 #include <LibWeb/WebRTC/RTCDataChannel.h>
+#include <LibWeb/WebRTC/RTCPeerConnection.h>
+#include <LibWeb/WebRTC/RTCSctpTransport.h>
 #include <LibWeb/WebRTC/WebRTCAgent.h>
 #include <LibWebRTCClient/Client.h>
 
@@ -37,6 +39,7 @@ void RTCDataChannel::visit_edges(JS::Cell::Visitor& visitor)
 {
     Base::visit_edges(visitor);
     visitor.visit(m_global_object);
+    visitor.visit(m_connection);
 }
 
 JS::Realm& RTCDataChannel::relevant_realm() const
@@ -73,6 +76,14 @@ void RTCDataChannel::close()
         m_ready_state = Bindings::RTCDataChannelState::Closed;
 }
 
+bool RTCDataChannel::exceeds_max_message_size(size_t byte_size) const
+{
+    if (!m_connection)
+        return false;
+    auto transport = m_connection->sctp();
+    return transport && static_cast<double>(byte_size) > transport->max_message_size();
+}
+
 // https://www.w3.org/TR/webrtc/#dom-rtcdatachannel-send
 WebIDL::ExceptionOr<void> RTCDataChannel::send(RTCDataChannelSendData const& data)
 {
@@ -92,7 +103,9 @@ WebIDL::ExceptionOr<void> RTCDataChannel::send(RTCDataChannelSendData const& dat
             // string object: Let data be a byte buffer that represents the result of encoding the method's argument as UTF-8.
             auto encoded_string = string.to_utf8();
             byte_size = encoded_string.bytes().size();
-            // FIXME: 5. If the byte size of data exceeds the value of maxMessageSize on channel's associated RTCSctpTransport, throw a TypeError.
+            // 5. If the byte size of data exceeds the value of maxMessageSize on channel's associated RTCSctpTransport, throw a TypeError.
+            if (exceeds_max_message_size(byte_size))
+                return;
             // 6. Queue data for transmission on channel's underlying data transport.
             if (client)
                 client->async_data_channel_send_text(m_channel_id, encoded_string);
@@ -101,7 +114,9 @@ WebIDL::ExceptionOr<void> RTCDataChannel::send(RTCDataChannelSendData const& dat
             // Blob object: Let data be the raw data represented by the Blob object.
             auto bytes = blob->raw_bytes();
             byte_size = bytes.size();
-            // FIXME: 5. If the byte size of data exceeds the value of maxMessageSize on channel's associated RTCSctpTransport, throw a TypeError.
+            // 5. If the byte size of data exceeds the value of maxMessageSize on channel's associated RTCSctpTransport, throw a TypeError.
+            if (exceeds_max_message_size(byte_size))
+                return;
             // 6. Queue data for transmission on channel's underlying data transport.
             if (client)
                 client->async_data_channel_send_binary(m_channel_id, bytes);
@@ -118,11 +133,15 @@ WebIDL::ExceptionOr<void> RTCDataChannel::send(RTCDataChannelSendData const& dat
                 bytes = buffer_storage;
             }
             byte_size = bytes.size();
-            // FIXME: 5. If the byte size of data exceeds the value of maxMessageSize on channel's associated RTCSctpTransport, throw a TypeError.
+            // 5. If the byte size of data exceeds the value of maxMessageSize on channel's associated RTCSctpTransport, throw a TypeError.
+            if (exceeds_max_message_size(byte_size))
+                return;
             // 6. Queue data for transmission on channel's underlying data transport.
             if (client)
                 client->async_data_channel_send_binary(m_channel_id, bytes);
         });
+    if (exceeds_max_message_size(byte_size))
+        return WebIDL::SimpleException { WebIDL::SimpleExceptionType::TypeError, "RTCDataChannel message exceeds maxMessageSize"_utf16 };
     // FIXME: 6. ...If queuing data is not possible because not enough buffer space is available, throw an OperationError.
     // 7. Increase the value of the [[BufferedAmount]] slot by the byte size of data.
     m_buffered_amount += byte_size;

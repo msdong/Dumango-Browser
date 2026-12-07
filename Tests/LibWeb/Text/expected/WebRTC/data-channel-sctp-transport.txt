@@ -1,0 +1,13 @@
+sctp before negotiation: null
+sctp after answer: true true
+sctp transport: true true
+same transport object: true
+sctp state when open: connected
+maxMessageSize: 65536
+maxChannels: true
+dtls state when open: connected
+ice component: rtp
+oversized message: TypeError
+bufferedAmount after refused send: 0
+negotiationneeded events: 1
+sctp state after close: closed
