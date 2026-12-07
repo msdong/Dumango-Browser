@@ -95,13 +95,19 @@ void FetchEvent::settle_preload_response(ServiceWorkerFetchResponse outcome)
 
     // 2. Let preloadResponseObject be the result of creating a Response object, given navigationPreloadResponse,
     //    "immutable", and fetchController's realm.
-    auto response = Fetch::Infrastructure::Response::create();
-    response->set_type(outcome.type);
+    bool is_opaque_redirect = outcome.type == Fetch::Infrastructure::Response::Type::OpaqueRedirect;
+    NonnullRefPtr<Fetch::Infrastructure::Response> response = Fetch::Infrastructure::Response::create();
+    response->set_type(is_opaque_redirect ? Fetch::Infrastructure::Response::Type::Basic : outcome.type);
     response->set_status(outcome.status);
     response->set_status_message(move(outcome.status_message));
     response->set_header_list(HTTP::HeaderList::create(move(outcome.headers)));
     response->set_url_list(move(outcome.url_list));
-    response->set_body(Fetch::Infrastructure::byte_sequence_as_response_body(outcome.body));
+    if (!is_opaque_redirect)
+        response->set_body(Fetch::Infrastructure::byte_sequence_as_response_body(outcome.body));
+    // NB: A redirect of the navigation reaches the worker as an opaque-redirect filtered response, as fetch() would
+    //     give it for a request whose redirect mode is "manual"; the redirect itself stays inside it.
+    if (is_opaque_redirect)
+        response = Fetch::Infrastructure::OpaqueRedirectFilteredResponse::create(response);
     auto response_object = Fetch::Response::create(Fetch::Infrastructure::ResponseView::create(realm, response), Fetch::Headers::Guard::Immutable);
 
     // 3. Resolve preloadResponse with preloadResponseObject.

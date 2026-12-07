@@ -1894,6 +1894,18 @@ static NonnullRefPtr<NavigationPreload> start_navigation_preload(JS::Realm& real
             if (bytes)
                 response->set_body(Infrastructure::byte_sequence_as_response_body(bytes->bytes()));
             for_navigation = move(response);
+
+            // AD-HOC: A navigation's redirect mode is "manual". Fetch hands a navigation's redirect to the navigation
+            //         itself rather than filtering it, but the worker sees the preload's redirect as fetch() shows it
+            //         to a page for that redirect mode: as an opaque-redirect filtered response, as in other browsers
+            //         and as WPT's navigation-preload/redirect.https.html expects. Answering with it still lets the
+            //         navigation follow the redirect.
+            if (Infrastructure::is_redirect_status(view->status())) {
+                // NB: The worker keeps the redirect's status and headers inside the filtered response, so that a
+                //     navigation answered with it can still follow the redirect.
+                for_worker.type = Infrastructure::Response::Type::OpaqueRedirect;
+                for_worker.body = {};
+            }
         }
 
         // https://w3c.github.io/ServiceWorker/#handle-fetch (step 23.4.2): resolve preloadResponse with the response.
