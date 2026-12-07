@@ -2074,6 +2074,13 @@ impl<'a, I: Input> Vm<'a, I> {
                 Instruction::Split { prefer, other } => {
                     let prefer = *prefer;
                     let other = *other;
+                    // OPTIMIZATION: A preferred branch that cannot match the current character fails before anything
+                    //               it does is seen (backtracking undoes its saves), so it continues with the other one
+                    //               without a backtrack state, as for the alternatives of /a|b|c/.
+                    if self.branch_fails_at_current_character(prefer) {
+                        self.pc = other;
+                        continue;
+                    }
                     let pos = self.pos;
                     self.push_backtrack(other, pos);
                     self.pc = prefer;
@@ -3206,6 +3213,43 @@ impl<'a, I: Input> Vm<'a, I> {
             true
         } else {
             false
+        }
+    }
+
+    /// Whether the branch at `pc` fails at once: after saves of capture registers, it starts by matching the current
+    /// character, which does not match (or there is none).
+    #[inline(always)]
+    fn branch_fails_at_current_character(&self, pc: u32) -> bool {
+        let instructions = &self.program.instructions;
+        let mut pc = pc as usize;
+        loop {
+            let Some(instruction) = instructions.get(pc) else {
+                return false;
+            };
+            let matches = |vm: &Self, matcher: &dyn Fn(&Self, u32) -> bool| match vm.current_code_point() {
+                Some(cp) => matcher(vm, cp),
+                None => false,
+            };
+            return match instruction {
+                Instruction::Save(_) => {
+                    pc += 1;
+                    continue;
+                }
+                Instruction::Char(c) => !matches(self, &|vm, cp| vm.match_simple(cp, &SimpleMatch::Char(*c))),
+                Instruction::CharClass { ranges, negated } => !matches(self, &|vm, cp| {
+                    match_char_class(
+                        cp,
+                        ranges,
+                        vm.modifiers.ignore_case,
+                        vm.program.unicode,
+                        vm.program.unicode_sets,
+                    ) != *negated
+                }),
+                Instruction::GreedyLoop { matcher, min, .. } if *min >= 1 => {
+                    !matches(self, &|vm, cp| vm.match_simple(cp, matcher))
+                }
+                _ => false,
+            };
         }
     }
 

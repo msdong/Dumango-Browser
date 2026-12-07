@@ -1061,7 +1061,22 @@ impl RegExpPrototype {
         // 17. If unicodeSets is true, append the code unit 0x0076 (LATIN SMALL LETTER V) as the last code unit of result.
         // 18. Let sticky be ToBoolean(? Get(R, "sticky")).
         // 19. If sticky is true, append the code unit 0x0079 (LATIN SMALL LETTER Y) as the last code unit of result.
-        Self::append_truthy_flags(vm, regexp_object, &mut builder)?;
+        // OPTIMIZATION: On an unmodified RegExp, each Get runs the intrinsic getter of the flag, which answers from
+        //               [[OriginalFlags]], and nothing of the object's own shadows it, so the flags come from there.
+        //               @@match, @@matchAll, @@replace and @@split read this getter on every call.
+        let realm = vm.current_realm().expect("a builtin runs in a realm");
+        if Self::is_unmodified_regexp_instance(vm, realm, &regexp_object)
+            && let Some(typed_regexp_object) = regexp_object.downcast::<RegExpObject>()
+        {
+            let flag_bits = typed_regexp_object.flag_bits();
+            for (flag, flag_character) in REGEXP_FLAGS_WITH_CHARACTERS {
+                if flag_bits.has(flag) {
+                    builder.append_code_unit(u16::from(flag_character));
+                }
+            }
+        } else {
+            Self::append_truthy_flags(vm, regexp_object, &mut builder)?;
+        }
 
         // 20. Return result.
         Ok(Value::from_string(PrimitiveString::create(

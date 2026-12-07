@@ -21,6 +21,15 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - Checked with the class tests of test262 (9,695 tests, the same results in five JIT modes including stress exits and
   deep inlining), the JIT test matrix (9,262 LibJS results, 0 mismatches) and two new JIT regression programs.
 
+### Regular expressions: fewer detours
+- `RegExp.prototype.flags` answers from the pattern's own flags when the RegExp and `RegExp.prototype` are unmodified,
+  instead of calling eight getters. `match()`, `matchAll()`, `replace()` and `split()` read it on every call.
+- The regular expression engine skips an alternative that cannot match the current character without making a
+  backtrack state, as in `/[a-c]{2,4}|[d-f]{2,4}|…/`.
+- JetStream 3 in the `js` shell, median: OfflineAssembler 4.65 s → 2.93 s (−37 %), UniPoker 2.20 s → 1.61 s (−27 %).
+- Checked with 2,520 test262 tests of RegExp and the String methods that use it (the same results as before), the
+  LibRegex tests and the LibJS tests.
+
 ## 2026.48.185 – 2026-12-07
 
 ### Windows: renderers in an AppContainer of their own, network service confined on its own
