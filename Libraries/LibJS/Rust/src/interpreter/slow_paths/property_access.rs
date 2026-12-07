@@ -898,10 +898,10 @@ pub fn get_private_by_id(
         return SlowPathControl::continue_at(pc + op::GetPrivateById::LENGTH);
     }
 
-    let private_environment = running_private_environment(vm);
-    let private_name =
-        private_environment.resolve_private_identifier(vm.current_executable().get_identifier(&instruction.property));
-    let result = asm_try!(vm, pc, base_value.as_object().private_get(vm, &private_name));
+    let executable = vm.current_executable();
+    let private_name = running_private_environment(vm).resolve_private_identifier(executable.get_identifier(&instruction.property));
+    let cache = executable.property_lookup_cache(instruction.cache as usize);
+    let result = asm_try!(vm, pc, private_get_with_cache(vm, base_value.as_object(), &private_name, cache));
     values.dst = result;
     SlowPathControl::continue_at(pc + op::GetPrivateById::LENGTH)
 }
@@ -927,11 +927,78 @@ pub fn put_private_by_id(
         return SlowPathControl::continue_at(pc + op::PutPrivateById::LENGTH);
     }
 
-    let private_environment = running_private_environment(vm);
-    let private_name =
-        private_environment.resolve_private_identifier(vm.current_executable().get_identifier(&instruction.property));
-    asm_try!(vm, pc, base_value.as_object().private_set(vm, &private_name, value));
+    let executable = vm.current_executable();
+    let private_name = running_private_environment(vm).resolve_private_identifier(executable.get_identifier(&instruction.property));
+    let object = base_value.as_object();
+    let cache = executable.property_lookup_cache(instruction.cache as usize);
+    let cache_key = Value::from_symbol(private_name.symbol).0;
+    if !try_put_by_property_lookup_cache(vm, object, value, cache, cache_key, None) {
+        asm_try!(vm, pc, private_set_filling_cache(vm, object, &private_name, value, cache, cache_key));
+    }
     SlowPathControl::continue_at(pc + op::PutPrivateById::LENGTH)
+}
+
+/// PrivateGet ( O, P ), https://tc39.es/ecma262/#sec-privateget, through the instruction's property lookup cache.
+/// A private element is a property the object keeps under the private name's symbol (see Object::private_element_find),
+/// so the cache remembers, under the symbol as the key, where objects of a shape keep it, as for a keyed access. Only
+/// own fields and methods are remembered: a private name is never looked up in the prototype chain, and an accessor's
+/// getter is called by the uncached path.
+fn private_get_with_cache(
+    vm: &Vm,
+    object: Gc<Object>,
+    private_name: &PrivateName,
+    cache: &PropertyLookupCache,
+) -> ThrowCompletionOr<Value> {
+    let cache_key = Value::from_symbol(private_name.symbol).0;
+    if let Some(value) = property_access::cached_property_slot(object, cache, cache_key)
+        && !value.is_accessor()
+    {
+        return Ok(value);
+    }
+    if let Some(entry) = object.private_element_find(private_name)
+        && !entry.value.is_accessor()
+        && let Some(offset) = entry.property_offset
+        && private_element_is_cacheable(vm, object, cache)
+    {
+        cache.update(PropertyLookupCacheEntryType::GetOwnProperty, |cache_entry| {
+            cache_entry.key = cache_key;
+            cache_entry.shape = Some(ShapeKey::of(object.shape()));
+            cache_entry.property_offset = offset;
+        });
+    }
+    object.private_get(vm, private_name)
+}
+
+/// PrivateSet ( O, P, value ), https://tc39.es/ecma262/#sec-privateset, which remembers where objects of the shape
+/// keep a private field, for try_put_by_property_lookup_cache() to write it next time.
+fn private_set_filling_cache(
+    vm: &Vm,
+    object: Gc<Object>,
+    private_name: &PrivateName,
+    value: Value,
+    cache: &PropertyLookupCache,
+    cache_key: u64,
+) -> ThrowCompletionOr<()> {
+    if let Some(entry) = object.private_element_find(private_name)
+        && entry.attributes.is_writable()
+        && !entry.value.is_accessor()
+        && let Some(offset) = entry.property_offset
+        && private_element_is_cacheable(vm, object, cache)
+    {
+        cache.update(PropertyLookupCacheEntryType::ChangeOwnProperty, |cache_entry| {
+            cache_entry.key = cache_key;
+            cache_entry.shape = Some(ShapeKey::of(object.shape()));
+            cache_entry.property_offset = offset;
+            cache_entry.writes_data_property = true;
+        });
+    }
+    object.private_set(vm, private_name, value)
+}
+
+/// Whether the cache may remember a private element of the object: the caches shared by the realms of a VM only take
+/// objects that look the same in all of them, as for other property accesses.
+fn private_element_is_cacheable(vm: &Vm, object: Gc<Object>, cache: &PropertyLookupCache) -> bool {
+    !vm.is_static_property_lookup_cache(cache) || object.is_cacheable_across_realms()
 }
 
 /// What a fast for-in snapshot is built from.

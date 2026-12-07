@@ -2214,7 +2214,8 @@ impl Generator<'_> {
         self.release_temporaries_from(first_temporary);
         let dst = self.temporary();
         let property = intern_private_name(self, name);
-        self.put_with_destination(op::GetPrivateById { dst, base, property }, dst);
+        let cache = self.next_property_lookup_cache();
+        self.put_with_destination(op::GetPrivateById { dst, base, property, cache }, dst);
         self.push_value(dst, first_temporary);
     }
 
@@ -2222,10 +2223,12 @@ impl Generator<'_> {
         let (base, first_temporary) = self.pop_operand();
         let callee = self.temporary();
         let property = intern_private_name(self, name);
+        let cache = self.next_property_lookup_cache();
         self.put(op::GetPrivateById {
             dst: callee,
             base,
             property,
+            cache,
         });
         self.push_callee(callee, base, first_temporary);
     }
@@ -3221,10 +3224,12 @@ impl Generator<'_> {
             }
             ValKind::PrivateTarget => {
                 let property = intern_private_name(self, Name(target.name));
+                let cache = self.next_property_lookup_cache();
                 self.put(op::PutPrivateById {
                     base: target.a,
                     property,
                     src: value,
+                    cache,
                 });
             }
             ValKind::InvalidTarget => {}
@@ -3352,10 +3357,12 @@ impl Generator<'_> {
             ValKind::PrivateTarget => {
                 let dst = self.temporary();
                 let property = intern_private_name(self, Name(target.name));
+                let cache = self.next_property_lookup_cache();
                 self.put(op::GetPrivateById {
                     dst,
                     base: target.a,
                     property,
+                    cache,
                 });
                 self.push_value(dst, first_temporary);
             }

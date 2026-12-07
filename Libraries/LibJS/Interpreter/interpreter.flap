@@ -4856,14 +4856,18 @@ handler ResolveThisBinding() {
     dispatch_next;
 }
 
+# NB: The cache remembers where objects of a shape keep the private element, under the private name's symbol as its
+#     key, as the cache of a keyed access does (see PropertyLookupCacheEntry::key).
 handler GetPrivateById(
     dst: out Operand,
     base: Operand,
-    property: IdentifierTableIndex
+    property: IdentifierTableIndex,
+    cache: PropertyLookupCacheIndex
 ) @cold = call_slow_path(get_private_by_id);
 
 handler PutPrivateById(
     base: Operand,
     property: IdentifierTableIndex,
-    src: Operand
+    src: Operand,
+    cache: PropertyLookupCacheIndex
 ) @cold = call_slow_path(put_private_by_id);
