@@ -3,7 +3,12 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
-## Unreleased
+## 2026.48.186 – 2026-12-07
+
+### Benchmarks against Firefox and Brave
+- Five runs each of Speedometer 3.1, JetStream 3 and MotionMark 1.3.1 in Dumango 2026.48.185, Firefox and Brave with
+  fresh profiles are evaluated in Documentation/Performance.md, with medians, spread and the subtests furthest behind.
+  The changes below go after the largest gaps.
 
 ### JavaScript: class fields as fast as ordinary properties
 - Compiled code reads and writes private fields and calls private methods (`this.#x`) through the property caches like

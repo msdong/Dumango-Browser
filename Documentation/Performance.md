@@ -82,6 +82,45 @@ in WebDriver, sampling the main threads of WebContent and the Compositor with `e
 - **MotionMark Multiply** (thousands of rotating, recoloured elements) spends its time in inline style changes, style
   updates and layout on parallel threads; also nothing to change without a deeper rework of the engine.
 
+## Dumango, Firefox and Brave compared (2026.48.185)
+
+`Meta/browser-benchmarks.py --runs 5` ran Speedometer 3.1, JetStream 3 and MotionMark 1.3.1 five times in each browser
+with a fresh profile every time, on cores 0–15 of a 24-thread x86_64 machine (Fedora 45, Firefox 161, Brave 1.100),
+Dumango 2026.48.185 from a release build. Medians, with the spread as the coefficient of variation:
+
+| Suite | Dumango | Firefox | Brave |
+| --- | --- | --- | --- |
+| Speedometer 3.1 | 8.44 (6.4 %) | 18.41 (14.0 %) | 27.58 (6.2 %) |
+| JetStream 3.0 | 64.0 (4.1 %) | 156.7 (15.3 %) | 251.4 (4.1 %) |
+| MotionMark 1.3.1 | 799 (14.5 %) | 556 (7.7 %) | 1716 (4.8 %) |
+
+Dumango reaches 46 % of Firefox in Speedometer, 41 % in JetStream and 144 % in MotionMark. The subtests furthest
+behind the best other browser: JetStream raytrace-private-class-fields (2 %), doxbee-promise, async-fs and
+doxbee-async (3 % each), raytrace-public-class-fields, OfflineAssembler and UniPoker (7 % each); MotionMark Images
+(9 %); in Speedometer all TodoMVC tests alike at 24–29 %.
+
+What 2026.48.186 changed for them, measured in the `js` shell (JetStream workloads, medians of alternating runs on
+cores the benchmark did not use) and in the browser:
+
+| What | 2026.48.185 | 2026.48.186 |
+| --- | --- | --- |
+| raytrace-private-class-fields | 8.3 s | 3.4 s |
+| raytrace-public-class-fields | 1.93 s | 1.21 s |
+| OfflineAssembler | 4.65 s | 2.93 s |
+| UniPoker | 2.20 s | 1.61 s |
+| doxbee-promise | 5.66 s | 4.05 s |
+| async-fs | 4.43 s | 4.17 s |
+| 12,000 `putImageData()` on 50 × 50 canvases | 370 ms | 121 ms |
+
+Still open, with their causes found:
+
+- **richards-wasm** (8 % of Firefox) calls a tiny WebAssembly export millions of times. A call from JavaScript costs
+  55–90 ns; most of it is entering the WebAssembly engine through its interpreter's entry code before the compiled
+  function runs. Calling compiled WebAssembly directly from compiled JavaScript is a larger change of its own.
+- **MotionMark Images** waits for `getImageData()`: each call asks the Compositor for the pixels and waits while it is
+  busy drawing the frame. Serving it without that round trip needs the page process to keep the pixels itself.
+- **Speedometer** spreads its time over JavaScript, DOM changes, style and layout without a single hot spot.
+
 ## Not changed
 
 - A canvas that draws before its page process is connected to the Compositor loses what it drew until it draws again
