@@ -93,7 +93,10 @@ def run_test(webdriver_binary):
             # The user picks the first address after focusing a field of the form.
             call("POST", "ladybird/browser-ui-command", {"command": "password-prompt-answer", "choice": 0})
             call("POST", "url", {"url": f"{origin}/order"})
-            script("document.querySelector('#plz').value = '99999'; document.querySelector('#vorname').focus();")
+            # NB: The browser offers the saved entries only when the user turns to a field, not when a script focuses it.
+            script("document.querySelector('#plz').value = '99999';")
+            field = call("POST", "element", {"using": "css selector", "value": "#vorname"})
+            call("POST", f"element/{list(field.values())[0]}/click", {})
             values = "return ['vorname', 'nachname', 'strasse', 'plz', 'ort', 'mail', 'note'].map(id => document.getElementById(id).value);"
             wait_for(lambda: script(values)[0] != "", "the filled address")
             assert script(values) == ["Anna Maria", "Muster", "Hauptstraße 1", "99999", "Berlin", "anna@example.org", ""], script(values)

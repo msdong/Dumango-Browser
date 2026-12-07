@@ -3785,11 +3785,16 @@ Optional<Painting::CaretPosition> EventHandler::prepare_mouse_selection(DOM::Doc
 
     if (focus_candidate) {
         // NB: A sign-in field that had the focus already, as one with autofocus does once the page loads, offers the
-        //     saved sign-ins again when clicked, as focusing it again would not.
-        auto* already_focused_input = document.focused_area() == focus_candidate ? as_if<HTML::HTMLInputElement>(focus_candidate.ptr()) : nullptr;
+        //     saved sign-ins again when clicked, as focusing it again would not. The click lands on the text inside the
+        //     field's shadow tree, so the candidate is the field itself or a node in it.
+        GC::Ptr<DOM::Node> focused_before = document.focused_area();
         HTML::run_focusing_steps(focus_candidate, nullptr, HTML::FocusTrigger::Click);
-        if (already_focused_input && document.focused_area().ptr() == already_focused_input)
-            document.page().did_click_focused_login_field(*already_focused_input);
+        if (auto* focused_input = as_if<HTML::HTMLInputElement>(document.focused_area().ptr());
+            focused_input && focused_before.ptr() == focused_input && focus_candidate->is_shadow_including_inclusive_descendant_of(*focused_input)) {
+            document.page().did_click_focused_login_field(*focused_input);
+            if (HTML::is_text_like_login_field(*focused_input))
+                document.page().did_focus_address_field(*focused_input);
+        }
     } else {
         // INTEROP: For clicks without a focusable target, focus the clicked document's viewport.
         HTML::run_focusing_steps(&document);

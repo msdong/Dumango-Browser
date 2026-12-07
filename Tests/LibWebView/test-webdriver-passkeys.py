@@ -215,7 +215,9 @@ def run_test(webdriver_binary):
             assert call("POST", "execute/sync", {"script": "return window.conditionalResult;", "args": []}) is None
             password_answer(0)
             answer(0)
-            call("POST", "execute/sync", {"script": "document.getElementById('user').focus();", "args": []})
+            # NB: The browser offers the passkeys only when the user turns to the field, not when a script focuses it.
+            field = call("POST", "element", {"using": "css selector", "value": "#user"})
+            call("POST", f"element/{list(field.values())[0]}/click", {})
             assert conditional_result() == {"userHandle": "user-1"}
 
             # A prompt the page asks for itself ends a waiting conditional request.

@@ -186,7 +186,8 @@ def run_test(webdriver_binary):
             # With two sign-ins for the site, a click into the account field that had the focus already offers them.
             call("POST", "url", {"url": f"{origin}/user/login?redirect_to=%2fanna"})
             wait_for(lambda: script("return document.activeElement && document.activeElement.id;") == "user_name", "the focused account field")
-            answer(1)
+            # NB: The sign-in saved or used last comes first: the one of the script sign-in.
+            answer(0)
             field = call("POST", "element", {"using": "css selector", "value": "#user_name"})
             call("POST", f"element/{list(field.values())[0]}/click", {})
             wait_for(lambda: script(autofocus_filled) == ["dora", "Geheimnis 4"], "the chosen sign-in")
@@ -281,17 +282,22 @@ def run_test(webdriver_binary):
             assert call("POST", "ladybird/browser-ui-command", {"command": "lock-secrets"}) is True
             wait_for(lambda: "Geheimnis" not in script(f"return {row}.textContent;"), "the password to be hidden")
 
+            # NB: The browser offers entries only when the user turns to a field, not when a script focuses it.
+            def click_field(selector):
+                field = call("POST", "element", {"using": "css selector", "value": selector})
+                call("POST", f"element/{list(field.values())[0]}/click", {})
+
             # A field for a new password gets a strong one offered, which fills it and its confirmation.
             answer(0)
             call("POST", "url", {"url": f"{origin}/signup"})
-            script("document.querySelector('#new-password').focus();")
+            click_field("#new-password")
             generated = "return [document.querySelector('#new-password').value, document.querySelector('#confirm-password').value];"
             wait_for(lambda: script(generated)[0] != "", "the suggested password")
             first, confirmation = script(generated)
             assert first == confirmation and len(first) == 20, (first, confirmation)
             assert any(c.islower() for c in first) and any(c.isupper() for c in first) and any(c.isdigit() for c in first), first
             call("POST", "url", {"url": f"{origin}/signup"})
-            script("document.querySelector('#new-password').focus();")
+            click_field("#new-password")
             wait_for(lambda: script(generated)[0] != "", "a second suggested password")
             assert script(generated)[0] != first, "the browser suggested the same password twice"
 
