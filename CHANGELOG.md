@@ -3,6 +3,73 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## 2026.48.185 – 2026-12-07
+
+### Windows: renderers in an AppContainer of their own, network service confined on its own
+- Page processes and the image decoder now also run in an AppContainer of their own, without capabilities, as
+  Chromium's renderers do (lowbox token on top of the restricted token at low integrity). A test on a real Windows 11
+  showed that the restricted token alone still let a renderer open TCP connections, also to the loopback interface;
+  in the AppContainer a renderer reaches neither the network nor services of the machine. Each renderer gets its own
+  package SID, so renderers cannot open each other's objects. The browser's own folders get read access for
+  application packages; in Program Files they already have it.
+- A renderer that does not run in its AppContainer refuses to start, like one without the restricted token or the job.
+- Pipes between the processes: a process in an AppContainer may not create named pipes, so it now makes unnamed pipes,
+  as `CreatePipe()` does, overlapped and duplex as before. The privilege check no longer asks the local security
+  authority, which an AppContainer cannot reach.
+- The network service starts with its own token at medium integrity at most, without privileges and administrator
+  groups, inside a job that keeps it from starting processes and from the clipboard. It never falls back to an
+  unconfined start.
+- New test `TestWindowsSandbox` starts a probe confined exactly like a renderer and like the network service and checks
+  from outside what it could still do: a renderer can neither read nor write the user's files, start processes, read
+  the clipboard, write the user's registry nor connect to the network; the network service can reach the network but
+  start no process. Both pass on Windows 11.
+
+### Passkeys and Credential Management
+- `navigator.credentials.get()` and `create()` follow the order of checks of Credential Management Level 1: an aborted
+  signal rejects with its reason first, unknown or combined credential types with `NotSupportedError`, and a document of
+  an opaque origin (a sandboxed frame, a `data:` URL) with `SecurityError`. The promise settles in a task, so an abort
+  that comes after the call still wins.
+- Passkey ceremonies can be canceled with `AbortSignal`: the passkey dialog or the security key prompt closes, and the
+  promise rejects with the signal's reason.
+- `PublicKeyCredential.getClientCapabilities()` lists its keys in lexicographic order; `parseCreationOptionsFromJSON()`
+  and `parseRequestOptionsFromJSON()` fill in the defaults and convert the base64url values of the extensions
+  (`credBlob`, `largeBlob.write`, `prf`).
+- New `PublicKeyCredential.signalUnknownCredential()`, `signalAllAcceptedCredentials()` and
+  `signalCurrentUserDetails()`: they check the base64url values (`TypeError`) and that the RP ID belongs to the page's
+  site (`SecurityError`).
+- `navigator.credentials.create()` makes `PasswordCredential` and `FederatedCredential` objects for the page, as their
+  constructors do; nothing is stored. `store()` rejects with `NotSupportedError`, as WebAuthn says for public key
+  credentials. Credential descriptors are converted before any other step, so a `SharedArrayBuffer` in
+  `excludeCredentials` or `allowCredentials` always gives a `TypeError`.
+- Web Platform Tests (webauthn, credential-management, navigation preload): 2318 of 2495 passed before, 2468 of 2573
+  now.
+
+### Autofill
+- A click into a login or address field that already has the focus opens the suggestions again. Before, the check
+  compared the field with the text node inside it and missed the click. The suggestions still only appear after a
+  user action, not after a focus by script.
+
+### Service worker navigation preload
+- A navigation preload that is redirected now gives the service worker an opaque-redirect response, as the Fetch
+  standard has it, instead of following the redirect itself.
+
+### WebRTC
+- New `RTCRtpSender.getCapabilities()` and `RTCRtpReceiver.getCapabilities()` for "audio" and "video": the codecs the
+  browser can send and receive (Opus, VP8, VP9) and the header extensions (MID and RTP stream IDs). Codecs it cannot
+  decode are left out, so a page never picks one of them.
+
+### JavaScript
+- `Date.parse()` understands the output of `Date.prototype.toString()` again when the time zone name in brackets holds
+  letters beyond ASCII, as German names do ("Mitteleuropäische Normalzeit"). JetStream's validatorjs test failed on it
+  and the whole JetStream run stopped there; it now runs to the end.
+- Private class fields (`this.#x`) use an inline cache, like ordinary properties: about 20 % faster in a loop that reads
+  and writes them. Compiled code still calls into the interpreter for them; that remains to do.
+
+### Benchmarks
+- New `Meta/browser-benchmarks.py` runs Speedometer 3.1, JetStream 3 and MotionMark 1.3.1 in Dumango Browser, Firefox
+  and Brave on the same machine, each run with a fresh, empty profile that is deleted afterwards, several times, and
+  writes median and spread per browser and suite for every release.
+
 ## 2026.48.184 – 2026-12-07
 
 ### Private window: the private session ends with the last private window
