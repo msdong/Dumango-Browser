@@ -48,6 +48,13 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   test `test-webdriver-service-worker-navigation-preload.py` now covers the broken body, the redirect without a target
   and the resource timing, so the CI keeps them working.
 
+### Content blocker: the filter list CI test passes again
+- `test-webdriver-content-blockers.py` failed on every run since the cookie banner setting with its "Mehr erfahren"
+  link came first on the "Inhaltsblockierung" page: the test took the first disclosure link of the page, which is
+  12 px by design, for the language list's link, which is 13 px. It now checks each of them by its own role.
+- Checked with the real built-in lists as well: EasyList, EasyPrivacy, EasyList Germany and the five uBlock Origin lists
+  download and load without an error (more than 150,000 rules), and the four other content blocker tests pass.
+
 ### HTML: popover="hint" follows the current specification
 - Showing and hiding popovers now uses the algorithms of the current HTML standard: the topmost popover ancestor looks
   at the auto and hint popovers together, the document remembers the auto popover a hint stack belongs to (hint stack

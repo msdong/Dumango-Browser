@@ -158,8 +158,11 @@ with tempfile.TemporaryDirectory() as directory:
                     && heading.getBoundingClientRect().left === lists.getBoundingClientRect().left
                     && getComputedStyle(details).fontSize === '13px' && !details.textContent.includes('easylist.to')
                     && form.hidden
-                    && ['label', 'summary', 'textarea'].every(selector =>
-                        getComputedStyle(panel.querySelector(selector)).fontSize === '13px');
+                    && ['label', '.expandable-list > summary', 'textarea'].every(selector =>
+                        getComputedStyle(panel.querySelector(selector)).fontSize === '13px')
+                    // NB: "Mehr erfahren" below a setting is a size smaller, as everywhere in Settings.
+                    && [...panel.querySelectorAll('.more-info > summary')].every(summary =>
+                        getComputedStyle(summary).fontSize === '12px');
             """,
                 "args": [],
             },
