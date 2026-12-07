@@ -1,0 +1,18 @@
+sender audio: audio/opus/48000/2 minptime=10;useinbandfec=1
+  headerExtensions: urn:ietf:params:rtp-hdrext:sdes:mid urn:ietf:params:rtp-hdrext:sdes:rtp-stream-id urn:ietf:params:rtp-hdrext:sdes:repaired-rtp-stream-id
+  fresh object: true
+receiver audio: audio/opus/48000/2 minptime=10;useinbandfec=1
+  headerExtensions: urn:ietf:params:rtp-hdrext:sdes:mid urn:ietf:params:rtp-hdrext:sdes:rtp-stream-id urn:ietf:params:rtp-hdrext:sdes:repaired-rtp-stream-id http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01
+  fresh object: true
+sender video: video/VP8/90000
+  headerExtensions: urn:ietf:params:rtp-hdrext:sdes:mid urn:ietf:params:rtp-hdrext:sdes:rtp-stream-id urn:ietf:params:rtp-hdrext:sdes:repaired-rtp-stream-id
+  fresh object: true
+receiver video: video/VP8/90000, video/VP9/90000 profile-id=0
+  headerExtensions: urn:ietf:params:rtp-hdrext:sdes:mid urn:ietf:params:rtp-hdrext:sdes:rtp-stream-id urn:ietf:params:rtp-hdrext:sdes:repaired-rtp-stream-id http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01
+  fresh object: true
+sender data: null
+receiver data: null
+sender AUDIO: null
+receiver AUDIO: null
+sender (empty): null
+receiver (empty): null

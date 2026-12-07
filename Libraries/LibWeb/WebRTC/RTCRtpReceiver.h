@@ -9,6 +9,7 @@
 #include <LibWeb/Bindings/MediaStreamTrack.h>
 #include <LibWeb/Bindings/Wrappable.h>
 #include <LibWeb/Forward.h>
+#include <LibWeb/WebRTC/RTCRtpParameters.h>
 
 namespace Web::WebRTC {
 
@@ -23,6 +24,8 @@ public:
     virtual ~RTCRtpReceiver() override;
 
     GC::Ref<MediaCapture::MediaStreamTrack> track() const;
+
+    static Optional<RTCRtpCapabilities> get_capabilities(Utf16View kind);
 
     RTCRtpReceiverTransform transform() const;
     WebIDL::ExceptionOr<void> set_transform(RTCRtpReceiverTransform);

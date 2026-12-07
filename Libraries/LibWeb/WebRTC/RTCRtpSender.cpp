@@ -13,6 +13,7 @@
 #include <LibWeb/WebRTC/RTCPeerConnection.h>
 #include <LibWeb/WebRTC/RTCRtpReceiver.h>
 #include <LibWeb/WebRTC/RTCRtpScriptTransform.h>
+#include <LibWeb/WebRTC/RTCRtpCapabilities.h>
 #include <LibWeb/WebRTC/RTCRtpSender.h>
 #include <LibWeb/WebRTC/RTCRtpTransceiver.h>
 #include <LibWeb/WebRTC/RTCSFrameSenderTransform.h>
@@ -183,6 +184,12 @@ GC::Ref<WebIDL::Promise> RTCRtpSender::set_parameters(RTCRtpSendParameters const
 }
 
 // https://w3c.github.io/webrtc-pc/#dom-rtcrtpsender-getparameters
+// https://w3c.github.io/webrtc-pc/#dom-rtcrtpsender-getcapabilities
+Optional<RTCRtpCapabilities> RTCRtpSender::get_capabilities(Utf16View kind)
+{
+    return rtp_capabilities(kind, RtpDirection::Send);
+}
+
 RTCRtpSendParameters RTCRtpSender::get_parameters()
 {
     // Applications can read encodings immediately after addTrack, before the

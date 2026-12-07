@@ -956,6 +956,7 @@ set(SOURCES
     WebRTC/RTCRtpReceiver.cpp
     WebRTC/RTCRtpScriptTransform.cpp
     WebRTC/RTCRtpScriptTransformer.cpp
+    WebRTC/RTCRtpCapabilities.cpp
     WebRTC/RTCRtpSender.cpp
     WebRTC/RTCRtpTransceiver.cpp
     WebRTC/RTCSctpTransport.cpp

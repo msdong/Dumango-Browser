@@ -35,6 +35,7 @@ public:
 
     GC::Ref<WebIDL::Promise> replace_track(GC::Ptr<MediaCapture::MediaStreamTrack> with_track);
     RTCRtpSendParameters get_parameters();
+    static Optional<RTCRtpCapabilities> get_capabilities(Utf16View kind);
     GC::Ref<WebIDL::Promise> set_parameters(RTCRtpSendParameters const&, RTCSetParameterOptions const&);
 
     u64 sender_id() const { return m_sender_id; }

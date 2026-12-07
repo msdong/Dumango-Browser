@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+    test(() => {
+        for (const kind of ["audio", "video", "data", "AUDIO", ""]) {
+            for (const [name, cls] of [["sender", RTCRtpSender], ["receiver", RTCRtpReceiver]]) {
+                const capabilities = cls.getCapabilities(kind);
+                if (capabilities === null) {
+                    println(`${name} ${kind || "(empty)"}: null`);
+                    continue;
+                }
+                const codecs = capabilities.codecs.map(c => `${c.mimeType}/${c.clockRate}${c.channels ? "/" + c.channels : ""}${c.sdpFmtpLine ? " " + c.sdpFmtpLine : ""}`);
+                println(`${name} ${kind}: ${codecs.join(", ")}`);
+                println(`  headerExtensions: ${capabilities.headerExtensions.map(e => e.uri).join(" ")}`);
+                println(`  fresh object: ${cls.getCapabilities(kind) !== capabilities}`);
+            }
+        }
+    });
+</script>
