@@ -142,6 +142,29 @@ each), WSL (9 %); MotionMark Images (12 %); in Speedometer the TodoMVC tests at 
 A first attempt of this comparison ran while another test suite and a Windows build kept the machine busy; its
 results were 20–85 % lower for Dumango and were discarded. Comparisons only mean something on an otherwise idle machine.
 
+## Dumango after the promise work (2026.48.189)
+
+Speedometer 3.1 and JetStream 3 with three runs each, from a build of the changes for 2026.48.189 (RelWithDebInfo), on
+cores 8–23 with nothing else running. Firefox and Brave as in the comparison above.
+
+| Suite | 2026.48.187 | 2026.48.189 |
+| --- | --- | --- |
+| Speedometer 3.1 | 9.01 (4.7 %) | 8.94 (2.9 %) |
+| JetStream 3.0 | 66.7 (1.0 %) | 66.8 (0.5 %) |
+
+The totals stay within their spread, while the subtests the work aimed at rose: doxbee-promise from 21.3 to 33.2
+(+55 %), async-fs from 17.8 to 24.0 (+35 %), doxbee-async from 55.3 to 64.5 (+16 %). Other subtests moved within their
+usual spread (Babylon, for example, ranges from 216 to 321 between runs). These three subtests are 3 of 64 in
+JetStream, so the total barely moves; closing the gap needs larger changes, ordered by benefit for the effort:
+
+1. **Style and layout invalidation** by class, id and attribute and only for the subtrees concerned, and a faster path
+   for parsing `innerHTML` fragments (47 % of TodoMVC-jQuery). All TodoMVC tests sit at 24–32 % of Firefox.
+2. **A generational garbage collector** with a nursery for short-lived objects. Today every collection marks and
+   sweeps the whole heap, and sweeping misses the cache on every dead cell. The write barrier hook already exists.
+3. **Inlining and escape analysis** in the optimizing JIT, with fuzzing of deoptimization before every release.
+4. **Calls between compiled JavaScript and compiled WebAssembly** without the interpreter's entry code (richards-wasm),
+   and JSPI.
+
 ## Not changed
 
 - A canvas that draws before its page process is connected to the Compositor loses what it drew until it draws again

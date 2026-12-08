@@ -13,6 +13,9 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   outside Latin-1 are faster.
 - Promise jobs in web pages cost half as much: JetStream doxbee-promise runs a round in 92 ms instead of 194 ms in the
   browser.
+- `Documentation/Performance.md` has the new measurements: in the browser doxbee-promise rose by 55 %, async-fs by 35 %
+  and doxbee-async by 16 %, while the totals of Speedometer and JetStream stay within their spread, and it lists the
+  larger engine changes that the remaining gap to Firefox needs.
 
 ### Web pages: cheaper promise jobs
 - In a page, every promise job went through the HTML event loop as a new microtask object, and every promise reaction
