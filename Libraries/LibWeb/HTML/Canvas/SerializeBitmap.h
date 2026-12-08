@@ -17,6 +17,7 @@ namespace Web::HTML {
 enum class SerializedBitmapMimeType {
     PNG,
     JPEG,
+    WebP,
 };
 
 struct SerializeBitmapResult {

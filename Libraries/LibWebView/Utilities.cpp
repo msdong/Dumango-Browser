@@ -14,7 +14,9 @@
 #include <LibCore/File.h>
 #include <LibCore/System.h>
 #include <LibFileSystem/FileSystem.h>
+#include <LibURL/URL.h>
 #include <LibWebCommon/HTML/SelectedFile.h>
+#include <LibWebView/BrowsingSession.h>
 #include <LibWebView/Utilities.h>
 
 #if defined(AK_OS_WINDOWS)
@@ -143,6 +145,16 @@ void use_standard_system_bus_address()
         return;
     }
 #endif
+}
+
+ByteString sleep_inhibition_reason(StringView activity, URL::URL const& url, IsPrivate is_private)
+{
+    if (is_private == IsPrivate::Yes || !url.host().has_value())
+        return activity;
+    auto host = url.serialized_host();
+    if (host.is_empty())
+        return activity;
+    return ByteString::formatted("{} ({})", activity, host);
 }
 
 }

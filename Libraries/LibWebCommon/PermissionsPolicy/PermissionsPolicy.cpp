@@ -40,6 +40,8 @@ StringView policy_controlled_feature_token(PolicyControlledFeature feature)
         return "window-management"sv;
     case PolicyControlledFeature::DisplayCapture:
         return "display-capture"sv;
+    case PolicyControlledFeature::ScreenWakeLock:
+        return "screen-wake-lock"sv;
     }
     VERIFY_NOT_REACHED();
 }
@@ -75,6 +77,8 @@ DefaultAllowlist default_allowlist(PolicyControlledFeature feature)
     case PolicyControlledFeature::WindowManagement:
     // https://w3c.github.io/mediacapture-screen-share/#permissions-policy-integration
     case PolicyControlledFeature::DisplayCapture:
+    // https://w3c.github.io/screen-wake-lock/#policy-control
+    case PolicyControlledFeature::ScreenWakeLock:
         return DefaultAllowlist::Self;
     // https://html.spec.whatwg.org/multipage/infrastructure.html#focus-without-user-activation-feature
     // AD-HOC: Allow cross-origin script focus as in Chromium and Firefox; the specification's default is "self".

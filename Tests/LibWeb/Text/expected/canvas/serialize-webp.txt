@@ -1,0 +1,7 @@
+toDataURL type: data:image/webp
+lossless decodes at width 8: red true, half blue true
+lossy type: data:image/webp, red true
+case-insensitive type: data:image/webp
+unknown type falls back to PNG: data:image/png
+toBlob type: image/webp, RIFF RIFF, WEBP
+OffscreenCanvas type: image/webp

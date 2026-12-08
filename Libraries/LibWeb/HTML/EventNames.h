@@ -51,6 +51,7 @@ namespace Web::HTML::EventNames {
     __ENUMERATE_HTML_EVENT(cuechange)                   \
     __ENUMERATE_HTML_EVENT(currententrychange)          \
     __ENUMERATE_HTML_EVENT(cut)                         \
+    __ENUMERATE_HTML_EVENT(dataavailable)               \
     __ENUMERATE_HTML_EVENT(datachannel)                 \
     __ENUMERATE_HTML_EVENT(devicechange)                \
     __ENUMERATE_HTML_EVENT(dispose)                     \
@@ -122,6 +123,7 @@ namespace Web::HTML::EventNames {
     __ENUMERATE_HTML_EVENT(ratechange)                  \
     __ENUMERATE_HTML_EVENT(readystatechange)            \
     __ENUMERATE_HTML_EVENT(rejectionhandled)            \
+    __ENUMERATE_HTML_EVENT(release)                     \
     __ENUMERATE_HTML_EVENT(remove)                      \
     __ENUMERATE_HTML_EVENT(removetrack)                 \
     __ENUMERATE_HTML_EVENT(repeatEvent)                 \
@@ -148,6 +150,7 @@ namespace Web::HTML::EventNames {
     __ENUMERATE_HTML_EVENT(stalled)                     \
     __ENUMERATE_HTML_EVENT(start)                       \
     __ENUMERATE_HTML_EVENT(statechange)                 \
+    __ENUMERATE_HTML_EVENT(stop)                        \
     __ENUMERATE_HTML_EVENT(storage)                     \
     __ENUMERATE_HTML_EVENT(submit)                      \
     __ENUMERATE_HTML_EVENT(success)                     \

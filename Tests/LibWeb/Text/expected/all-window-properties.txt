@@ -38,6 +38,7 @@ BigInt64Array
 BigUint64Array
 BiquadFilterNode
 Blob
+BlobEvent
 Boolean
 BroadcastChannel
 BufferedChangeEvent
@@ -331,6 +332,7 @@ MediaList
 MediaMetadata
 MediaQueryList
 MediaQueryListEvent
+MediaRecorder
 MediaSession
 MediaSource
 MediaSourceHandle
@@ -638,6 +640,8 @@ ViewTimeline
 ViewTransition
 VisibilityStateEntry
 VisualViewport
+WakeLock
+WakeLockSentinel
 WaveShaperNode
 WeakMap
 WeakRef

@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+    promiseTest(async () => {
+        println(`wakeLock in navigator: ${"wakeLock" in navigator}`);
+        println(`WakeLockSentinel exposed: ${typeof WakeLockSentinel}`);
+        try {
+            await navigator.wakeLock.request("other");
+        } catch (e) {
+            println(`invalid type: ${e.name}`);
+        }
+        const lock = await navigator.wakeLock.request("screen");
+        println(`type: ${lock.type}, released: ${lock.released}`);
+        let events = 0;
+        lock.onrelease = (e) => { events++; println(`release event: ${e.type}, released: ${lock.released}`); };
+        await lock.release();
+        await lock.release();
+        println(`released: ${lock.released}, events: ${events}`);
+        const second = await navigator.wakeLock.request();
+        println(`default type: ${second.type}`);
+        await second.release();
+    });
+</script>

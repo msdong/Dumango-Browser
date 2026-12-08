@@ -1,0 +1,22 @@
+isTypeSupported(""): true
+isTypeSupported("audio/webm"): true
+isTypeSupported("audio/webm;codecs=opus"): true
+isTypeSupported("audio/webm; codecs=\"opus\""): true
+isTypeSupported("audio/ogg"): false
+isTypeSupported("audio/webm;codecs=vorbis"): false
+isTypeSupported("video/mp4"): false
+isTypeSupported("text/plain"): false
+isTypeSupported("nonsense"): false
+unsupported type: NotSupportedError
+state before start: inactive, mimeType: audio/webm
+pause while inactive: InvalidStateError
+state after start: recording
+second start: InvalidStateError
+state after pause: paused
+state after stop: inactive
+events: start (audio/webm;codecs=opus), dataavailable, pause, resume, stop
+blob type: audio/webm;codecs=opus, several chunks: true
+starts with EBML: true
+webm with Opus: true
+decodes to about the recorded time: true
+not silent: true

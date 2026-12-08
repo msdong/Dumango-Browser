@@ -667,6 +667,9 @@ set(SOURCES
     MediaCapture/VideoCaptureSession.cpp
     MediaCapture/MediaStreamTrackEvent.cpp
     MediaCapture/OverconstrainedError.cpp
+    MediaRecorder/BlobEvent.cpp
+    MediaRecorder/MediaRecorder.cpp
+    MediaRecorder/WebMWriter.cpp
     MediaSession/ActiveMediaSessionTracker.cpp
     MediaSession/ChapterInformation.cpp
     MediaSession/MediaMetadata.cpp
@@ -727,6 +730,8 @@ set(SOURCES
     ResizeObserver/ResizeObserverEntry.cpp
     ResizeObserver/ResizeObserverSize.cpp
     ResourceTiming/PerformanceResourceTiming.cpp
+    ScreenWakeLock/WakeLock.cpp
+    ScreenWakeLock/WakeLockSentinel.cpp
     Selection/Selection.cpp
     Selection/CaretNavigation.cpp
     Selection/SelectionModifier.cpp

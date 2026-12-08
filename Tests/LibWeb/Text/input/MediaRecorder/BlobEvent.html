@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+    test(() => {
+        const blob = new Blob(["abc"], { type: "text/plain" });
+        const event = new BlobEvent("dataavailable", { data: blob, timecode: 12.5 });
+        println(`type: ${event.type}, same blob: ${event.data === blob}, timecode: ${event.timecode}`);
+        println(`default timecode: ${new BlobEvent("x", { data: blob }).timecode}`);
+        try {
+            new BlobEvent("x", {});
+        } catch (error) {
+            println(`missing data: ${error.name}`);
+        }
+        println(`is an Event: ${event instanceof Event}`);
+    });
+</script>

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+    function sleep(ms) {
+        return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    asyncTest(async done => {
+        for (const type of ["", "audio/webm", "audio/webm;codecs=opus", "audio/webm; codecs=\"opus\"", "audio/ogg", "audio/webm;codecs=vorbis", "video/mp4", "text/plain", "nonsense"])
+            println(`isTypeSupported(${JSON.stringify(type)}): ${MediaRecorder.isTypeSupported(type)}`);
+
+        const context = new AudioContext();
+        const oscillator = context.createOscillator();
+        const destination = context.createMediaStreamDestination();
+        oscillator.connect(destination);
+        oscillator.start();
+
+        try {
+            new MediaRecorder(destination.stream, { mimeType: "audio/ogg" });
+        } catch (error) {
+            println(`unsupported type: ${error.name}`);
+        }
+
+        const recorder = new MediaRecorder(destination.stream, { mimeType: "audio/webm" });
+        println(`state before start: ${recorder.state}, mimeType: ${recorder.mimeType}`);
+        try {
+            recorder.pause();
+        } catch (error) {
+            println(`pause while inactive: ${error.name}`);
+        }
+
+        const events = [];
+        const chunks = [];
+        recorder.onstart = () => events.push(`start (${recorder.mimeType})`);
+        recorder.onpause = () => events.push("pause");
+        recorder.onresume = () => events.push("resume");
+        recorder.ondataavailable = event => {
+            chunks.push(event.data);
+            if (!events.includes("dataavailable"))
+                events.push("dataavailable");
+        };
+        const stopped = new Promise(resolve => recorder.onstop = () => {
+            events.push("stop");
+            resolve();
+        });
+
+        recorder.start(100);
+        println(`state after start: ${recorder.state}`);
+        try {
+            recorder.start();
+        } catch (error) {
+            println(`second start: ${error.name}`);
+        }
+        await sleep(400);
+        recorder.pause();
+        println(`state after pause: ${recorder.state}`);
+        await sleep(100);
+        recorder.resume();
+        await sleep(400);
+        recorder.stop();
+        println(`state after stop: ${recorder.state}`);
+        await stopped;
+        oscillator.stop();
+
+        println(`events: ${events.join(", ")}`);
+        const blob = new Blob(chunks, { type: chunks[0].type });
+        println(`blob type: ${blob.type}, several chunks: ${chunks.length > 1}`);
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        println(`starts with EBML: ${bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3}`);
+        const text = new TextDecoder("latin1").decode(bytes.slice(0, 400));
+        println(`webm with Opus: ${text.includes("webm") && text.includes("A_OPUS") && text.includes("OpusHead")}`);
+
+        const decoded = await context.decodeAudioData(await blob.arrayBuffer());
+        println(`decodes to about the recorded time: ${decoded.duration > 0.5 && decoded.duration < 1.5}`);
+        println(`not silent: ${decoded.getChannelData(0).some(sample => Math.abs(sample) > 0.1)}`);
+        await context.close();
+        done();
+    });
+</script>

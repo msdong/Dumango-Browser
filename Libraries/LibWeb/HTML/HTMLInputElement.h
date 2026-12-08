@@ -321,6 +321,9 @@ public:
     virtual bool is_devolvable_widget() const override;
     bool is_allowed_to_be_readonly() const;
 
+    // https://html.spec.whatwg.org/multipage/input.html#have-range-limitations
+    bool has_range_limitations() const { return min().has_value() || max().has_value(); }
+
 private:
     HTMLInputElement(DOM::Document&, DOM::QualifiedName);
 

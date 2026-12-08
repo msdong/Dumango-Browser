@@ -33,6 +33,10 @@ public:
     ~FFmpegAudioEncoder();
 
     int frame_size() const;
+    // The codec's setup bytes, such as the OpusHead of Opus, which a container carries ahead of the packets.
+    ReadonlyBytes extradata() const;
+    // How many samples the decoder discards at the start (the pre-skip of Opus).
+    int initial_padding() const;
 
     DecoderErrorOr<void> receive_pcm_data(AK::Duration timestamp, AudioBlock const& block);
     DecoderErrorOr<bool> write_next_packet(Packet& out);

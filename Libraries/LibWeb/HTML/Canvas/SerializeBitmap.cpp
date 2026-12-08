@@ -10,6 +10,7 @@
 #include <LibGfx/DecodedImageFrame.h>
 #include <LibGfx/ImageFormats/JPEGWriter.h>
 #include <LibGfx/ImageFormats/PNGWriter.h>
+#include <LibGfx/ImageFormats/WebPWriter.h>
 #include <LibWeb/Fingerprinting/Farbling.h>
 #include <LibWeb/HTML/Canvas/SerializeBitmap.h>
 
@@ -22,6 +23,8 @@ StringView serialized_bitmap_mime_type_to_byte_string(SerializedBitmapMimeType m
         return "image/png"sv;
     case SerializedBitmapMimeType::JPEG:
         return "image/jpeg"sv;
+    case SerializedBitmapMimeType::WebP:
+        return "image/webp"sv;
     }
     VERIFY_NOT_REACHED();
 }
@@ -33,6 +36,8 @@ Utf16View serialized_bitmap_mime_type_to_utf16_view(SerializedBitmapMimeType mim
         return u"image/png"sv;
     case SerializedBitmapMimeType::JPEG:
         return u"image/jpeg"sv;
+    case SerializedBitmapMimeType::WebP:
+        return u"image/webp"sv;
     }
     VERIFY_NOT_REACHED();
 }
@@ -42,11 +47,16 @@ static bool type_is_jpeg(Utf16View type)
     return type.equals_ignoring_ascii_case(u"image/jpeg"sv);
 }
 
+static bool type_is_webp(Utf16View type)
+{
+    return type.equals_ignoring_ascii_case(u"image/webp"sv);
+}
+
 bool serialization_of_the_bitmap_supports_color_profiles(Utf16View type)
 {
-    // NB: The color space of a canvas is described by coding-independent code points, which PNG can carry and JPEG
-    //     cannot. Every type that is not JPEG is serialized as PNG.
-    return !type_is_jpeg(type);
+    // NB: The color space of a canvas is described by coding-independent code points, which PNG can carry and JPEG and
+    //     WebP cannot. Every other type is serialized as PNG.
+    return !type_is_jpeg(type) && !type_is_webp(type);
 }
 
 // https://html.spec.whatwg.org/multipage/canvas.html#a-serialisation-of-the-bitmap-as-a-file
@@ -86,6 +96,15 @@ ErrorOr<SerializeBitmapResult> serialize_bitmap(Gfx::DecodedImageFrame const& fr
             jpeg_options.quality = static_cast<int>(quality.value() * 100);
         TRY(Gfx::JPEGWriter::encode(file, *bitmap, jpeg_options));
         return SerializeBitmapResult { TRY(file.read_until_eof()), SerializedBitmapMimeType::JPEG };
+    }
+
+    if (type_is_webp(type)) {
+        VERIFY(!cicp.has_value());
+        Gfx::WebPWriter::Options webp_options;
+        webp_options.icc_data = icc_data;
+        if (valid_quality)
+            webp_options.quality = static_cast<u8>(quality.value() * 100);
+        return SerializeBitmapResult { TRY(Gfx::WebPWriter::encode(*bitmap, webp_options)), SerializedBitmapMimeType::WebP };
     }
 
     // User agents must support PNG ("image/png"). User agents may support other types.

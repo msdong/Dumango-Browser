@@ -17,6 +17,37 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   in the same test, so it is not fixed by this change.
 - Checked with a new LibWeb test and the imported WPT `permissions/all-permissions.html` (two more passes).
 
+### Web platform: recording, WebP export, form range selectors, persistent storage, screen wake lock
+- Checked the browser with html5test (545 of 588 points before), the caniuse feature tests, CreepJS, bot.sannysoft
+  and the Ladybird results on wpt.fyi, each in a separate test profile, and ranked the gaps by how many real sites
+  use them. The user agent is unchanged.
+- `MediaRecorder` and `BlobEvent` (MediaStream Recording): records audio as WebM with Opus and, where the browser has
+  libvpx, video with VP8, from the microphone, the camera, screen sharing and Web Audio
+  (`MediaStreamAudioDestinationNode`). `start(timeslice)`, `requestData()`, `pause()`, `resume()` and `stop()` with
+  the events of the specification; `isTypeSupported()` answers `audio/webm`, `video/webm` and their codecs. The
+  recording is written as a live WebM stream, so every `dataavailable` blob can be appended to the ones before it.
+  A track added to or removed from the stream stops the recording with an `InvalidModificationError`, as specified.
+  Voice messages in web messengers and recordings in meeting and learning sites now work instead of failing on a
+  missing constructor.
+- Canvas exports WebP: `toDataURL("image/webp", quality)`, `toBlob()` and `OffscreenCanvas.convertToBlob()` encode
+  with libwebp, lossless at quality 1 and lossy below, with the canvas's color profile. Before, they fell back to PNG,
+  which sites that pick WebP for smaller uploads did not expect.
+- `:in-range` and `:out-of-range` match number, range, date and time inputs with a `min` or `max`, also for reversed
+  time ranges, and are updated when the value, the limits or the type change (from upstream Ladybird, ported to this
+  tree, with the WPT tests).
+- `navigator.storage.persist()` and `persisted()` (Storage standard, from upstream Ladybird with the WPT tests).
+- Screen Wake Lock API: `navigator.wakeLock.request("screen")` returns a `WakeLockSentinel` with `release()`,
+  `released`, `type` and the `release` event. A lock is refused while the page is hidden, in a document that is not
+  fully active and where Permissions Policy (`screen-wake-lock`, default `self`) forbids it, and all locks of a page
+  are released when it is hidden or unloaded.
+- The screen now really stays on: keeping the screen awake for a playing video did nothing on Linux and Windows. It
+  now uses the `org.freedesktop.ScreenSaver` and `org.freedesktop.PowerManagement` inhibitors over D-Bus (or the
+  desktop portal) on Linux and power requests on Windows, and while a page plays sound the computer does not go to sleep. A video in a background tab no
+  longer keeps the screen on, unless it plays picture-in-picture (from upstream Ladybird, with German reasons shown
+  by the system).
+- Checked with new LibWeb tests for `MediaRecorder` (Web Audio recorded, paused, resumed, decoded again with the
+  right length), `BlobEvent`, WebP export and the wake lock, the imported WPT tests and the full LibWeb test suite.
+
 ## 2026.48.191 – 2026-12-08
 
 ### WebRTC: Threema Web connects after the QR code scan

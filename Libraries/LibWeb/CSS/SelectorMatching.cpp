@@ -278,6 +278,12 @@ CSS::PseudoClassBitmap element_states(DOM::Element const& element, ElementStateQ
             set(CSS::PseudoClass::Valid, validity == ValidityState::Valid);
             set(CSS::PseudoClass::Invalid, validity == ValidityState::Invalid);
         }
+
+        if (ask_validity == AskValidity::Yes && is<HTML::HTMLInputElement>(element)) {
+            auto range = element_range_state(element);
+            set(CSS::PseudoClass::InRange, range == RangeState::InRange);
+            set(CSS::PseudoClass::OutOfRange, range == RangeState::OutOfRange);
+        }
     }
 
     if (has_flag(questions, ElementStateQuestions::Media)) {
@@ -328,6 +334,8 @@ bool element_matches_state(DOM::Element const& element, CSS::PseudoClass pseudo_
         return element.matches_focus_within_pseudo_class();
     case CSS::PseudoClass::Hover:
         return matches_hover_pseudo_class(element);
+    case CSS::PseudoClass::InRange:
+        return element_range_state(element) == RangeState::InRange;
     case CSS::PseudoClass::Invalid:
         return element_validity_state(element) == ValidityState::Invalid;
     case CSS::PseudoClass::Link:
@@ -336,6 +344,8 @@ bool element_matches_state(DOM::Element const& element, CSS::PseudoClass pseudo_
         return element.matches_local_link_pseudo_class();
     case CSS::PseudoClass::Optional:
         return element_required_state(element) == RequiredState::Optional;
+    case CSS::PseudoClass::OutOfRange:
+        return element_range_state(element) == RangeState::OutOfRange;
     case CSS::PseudoClass::ReadOnly:
         return !matches_read_write_pseudo_class(element);
     case CSS::PseudoClass::ReadWrite:
@@ -385,6 +395,26 @@ bool element_matches_state(DOM::Element const& element, CSS::PseudoClass pseudo_
         return false;
     }
     VERIFY_NOT_REACHED();
+}
+
+// https://html.spec.whatwg.org/multipage/semantics-other.html#selector-in-range
+// https://html.spec.whatwg.org/multipage/semantics-other.html#selector-out-of-range
+RangeState element_range_state(DOM::Element const& target)
+{
+    // The :in-range pseudo-class must match all elements that are candidates for constraint validation, have range
+    // limitations, and that are neither suffering from an underflow nor suffering from an overflow.
+    // The :out-of-range pseudo-class must match all elements that are candidates for constraint validation, have range
+    // limitations, and that are either suffering from an underflow or suffering from an overflow.
+    auto const* input = as_if<HTML::HTMLInputElement>(target);
+    if (!input || !input->is_candidate_for_constraint_validation())
+        return RangeState::NotApplicable;
+    // If an element has a minimum or a maximum, it has range limitations.
+    // https://html.spec.whatwg.org/multipage/input.html#have-range-limitations
+    if (!input->value_as_number_applies() || !input->has_range_limitations())
+        return RangeState::NotApplicable;
+    if (input->suffering_from_an_underflow() || input->suffering_from_an_overflow())
+        return RangeState::OutOfRange;
+    return RangeState::InRange;
 }
 
 ValidityState element_validity_state(DOM::Element const& target)

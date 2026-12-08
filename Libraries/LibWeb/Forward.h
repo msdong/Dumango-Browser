@@ -166,6 +166,13 @@ enum class XMLHttpRequestResponseType : u8;
 
 }
 
+namespace Web::MediaRecorder {
+
+class BlobEvent;
+class MediaRecorder;
+
+}
+
 namespace Web::MediaCapture {
 
 class MediaStream;
@@ -1046,6 +1053,13 @@ using ObservedBox = Bindings::ResizeObserverBoxOptions;
 namespace Web::ResourceTiming {
 
 class PerformanceResourceTiming;
+
+}
+
+namespace Web::ScreenWakeLock {
+
+class WakeLock;
+class WakeLockSentinel;
 
 }
 

@@ -163,6 +163,7 @@ set(TEST_SOURCES
     TestSessionHistoryTraversalQueue.cpp
     TestSiteCompatibilityDataLoading.cpp
     TestMemorySaverSettings.cpp
+    TestSleepInhibitionReason.cpp
     TestStartupSettings.cpp
     TestStorageAreaRegistry.cpp
     TestBankingSites.cpp

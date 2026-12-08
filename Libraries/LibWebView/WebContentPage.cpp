@@ -7,6 +7,7 @@
 #include <AK/Random.h>
 #include <AK/Base64.h>
 #include <AK/Debug.h>
+#include <AK/HashMap.h>
 #include <AK/JsonArray.h>
 #include <AK/JsonObject.h>
 #include <LibCore/ElapsedTimer.h>
@@ -17,6 +18,7 @@
 #include <LibCrypto/Hash/Hash.h>
 #include <LibHTTP/Cookie/ParsedCookie.h>
 #include <LibURL/PublicSuffixData.h>
+#include <LibWakeLock/SystemSleepInhibitor.h>
 #include <LibWebCommon/Geolocation/GeolocationPositionErrorCode.h>
 #include <LibWebCommon/HTML/BrowsingContext.h>
 #include <LibWebCommon/Page/InputEvent.h>
@@ -66,6 +68,39 @@
 #include <LibWebView/WorkerAgentManager.h>
 
 namespace WebView {
+
+// Audible pages with the same reason share an inhibition, so that the desktop lists each site once.
+class SharedSystemSleepInhibitor : public RefCounted<SharedSystemSleepInhibitor> {
+public:
+    AK_ALLOC_WITH_KMALLOC;
+
+    static NonnullRefPtr<SharedSystemSleepInhibitor> for_reason(ByteString const& reason)
+    {
+        if (auto existing = inhibitors().get(reason); existing.has_value())
+            return *existing.value();
+        auto shared = adopt_ref(*new SharedSystemSleepInhibitor(reason));
+        inhibitors().set(reason, shared.ptr());
+        return shared;
+    }
+
+    ~SharedSystemSleepInhibitor() { inhibitors().remove(m_reason); }
+
+private:
+    explicit SharedSystemSleepInhibitor(ByteString const& reason)
+        : m_reason(reason)
+        , m_inhibitor(WakeLock::SystemSleepInhibitor::create(reason))
+    {
+    }
+
+    static HashMap<ByteString, SharedSystemSleepInhibitor*>& inhibitors()
+    {
+        static auto* inhibitors = new HashMap<ByteString, SharedSystemSleepInhibitor*>;
+        return *inhibitors;
+    }
+
+    ByteString m_reason;
+    WakeLock::SystemSleepInhibitor m_inhibitor;
+};
 
 static JsonObject parse_json(StringView json, StringView name)
 {
@@ -2862,10 +2897,30 @@ void WebContentPage::set_audibility(Audio::Audibility audibility)
     if (m_audibility == audibility)
         return;
     m_audibility = audibility;
+    update_system_sleep_inhibitor();
     if (m_traversable) {
         if (auto view = m_traversable->view(); view.has_value())
             view->update_audibility({});
     }
+}
+
+// The AudioServer judges audibility from what the page actually plays, so the page's own process has no say in it.
+void WebContentPage::update_system_sleep_inhibitor()
+{
+    if (m_audibility == Audio::Audibility::Inaudible || Application::browser_options().headless_mode.has_value()) {
+        m_system_sleep_inhibitor = nullptr;
+        return;
+    }
+    if (m_system_sleep_inhibitor)
+        return;
+
+    // The reason names the tab's site rather than the page's, which may be an isolated iframe.
+    ByteString reason = "Ton wird abgespielt"sv;
+    if (m_traversable) {
+        if (auto view = m_traversable->view(); view.has_value())
+            reason = sleep_inhibition_reason("Ton wird abgespielt"sv, view->url(), view->is_private());
+    }
+    m_system_sleep_inhibitor = SharedSystemSleepInhibitor::for_reason(reason);
 }
 
 void WebContentPage::set_capturing_audio(bool capturing)

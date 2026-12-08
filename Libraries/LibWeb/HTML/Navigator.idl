@@ -43,6 +43,9 @@ interface Navigator {
 
     // https://w3c.github.io/permissions/#navigator-and-workernavigator-extension
     [SameObject] readonly attribute Permissions permissions;
+
+    // https://w3c.github.io/screen-wake-lock/#extensions-to-the-navigator-interface
+    [SecureContext, SameObject] readonly attribute WakeLock wakeLock;
 };
 
 // NOTE: As NavigatorContentUtils, NavigatorCookies, NavigatorPlugins, and NavigatorAutomationInformation

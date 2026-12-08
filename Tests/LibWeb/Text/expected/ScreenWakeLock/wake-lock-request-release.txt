@@ -1,0 +1,7 @@
+wakeLock in navigator: true
+WakeLockSentinel exposed: function
+invalid type: TypeError
+type: screen, released: false
+release event: release, released: true
+released: true, events: 1
+default type: screen

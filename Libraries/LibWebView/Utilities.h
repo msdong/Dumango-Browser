@@ -13,6 +13,7 @@
 #include <AK/Types.h>
 #include <AK/Vector.h>
 #include <LibIPC/File.h>
+#include <LibURL/Forward.h>
 #include <LibWebCommon/Forward.h>
 #include <LibWebCommon/WebView/Utilities.h>
 #include <LibWebView/Forward.h>
@@ -36,6 +37,10 @@ WEBVIEW_API ErrorOr<OpenedLocalFile> open_local_file_for_renderer(ByteString con
 WEBVIEW_API ErrorOr<OpenedLocalFile> open_local_file_the_user_chose(ByteString const& path);
 
 WEBVIEW_API ErrorOr<JsonObject> read_json_file(ByteString const& path);
+
+// Shown by the desktop for an inhibition of sleep, as "Playing audio on example.com". Any application can read it, so
+// private pages leave their site out.
+WEBVIEW_API ByteString sleep_inhibition_reason(StringView activity, URL::URL const&, IsPrivate);
 WEBVIEW_API ErrorOr<void> write_json_file(ByteString const& path, JsonValue const& value);
 
 // The libdbus the browser ships on Linux knows the system bus only by the path it was built under, which no user's

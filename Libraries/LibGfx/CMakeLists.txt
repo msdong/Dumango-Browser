@@ -29,6 +29,7 @@ set(SOURCES
     RustProcessState.cpp
     ImageFormats/JPEGWriter.cpp
     ImageFormats/PNGWriter.cpp
+    ImageFormats/WebPWriter.cpp
     Palette.cpp
     PathData.cpp
     Point.cpp
@@ -73,7 +74,7 @@ ladybird_lib(LibGfx gfx)
 
 target_link_libraries(LibGfx PRIVATE LibCompress LibCore LibCrypto LibFileSystem LibTextCodec LibIPC LibUnicode)
 
-target_link_libraries(LibGfx PRIVATE PkgConfig::WOFF2 JPEG::JPEG PNG::PNG harfbuzz)
+target_link_libraries(LibGfx PRIVATE PkgConfig::WOFF2 JPEG::JPEG PNG::PNG WebP::webp WebP::libwebpmux harfbuzz)
 
 import_rust_crate(
     MANIFEST_PATH Rust/Cargo.toml

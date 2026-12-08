@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+    function loadImage(url) {
+        return new Promise((resolve, reject) => {
+            const image = new Image();
+            image.onload = () => resolve(image);
+            image.onerror = () => reject(new Error("image did not load"));
+            image.src = url;
+        });
+    }
+
+    function near(a, b, tolerance) {
+        return a.every((value, i) => Math.abs(value - b[i]) <= tolerance);
+    }
+
+    function source() {
+        const canvas = document.createElement("canvas");
+        canvas.width = 8;
+        canvas.height = 8;
+        const context = canvas.getContext("2d");
+        context.fillStyle = "rgb(255, 0, 0)";
+        context.fillRect(0, 0, 4, 8);
+        context.fillStyle = "rgba(0, 0, 255, 0.5)";
+        context.fillRect(4, 0, 4, 8);
+        return canvas;
+    }
+
+    async function pixels(url) {
+        const image = await loadImage(url);
+        const canvas = document.createElement("canvas");
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const context = canvas.getContext("2d");
+        context.drawImage(image, 0, 0);
+        return [Array.from(context.getImageData(1, 1, 1, 1).data), Array.from(context.getImageData(6, 6, 1, 1).data), image.width];
+    }
+
+    asyncTest(async done => {
+        const canvas = source();
+
+        const lossless = canvas.toDataURL("image/webp", 1);
+        println(`toDataURL type: ${lossless.slice(0, 15)}`);
+        const [red, blue, width] = await pixels(lossless);
+        println(`lossless decodes at width ${width}: red ${near(red, [255, 0, 0, 255], 3)}, half blue ${near(blue, [0, 0, 255, 128], 3)}`);
+
+        const lossy = canvas.toDataURL("image/webp", 0.5);
+        const [lossyRed] = await pixels(lossy);
+        println(`lossy type: ${lossy.slice(0, 15)}, red ${near(lossyRed, [255, 0, 0, 255], 24)}`);
+
+        println(`case-insensitive type: ${canvas.toDataURL("IMAGE/WEBP").slice(0, 15)}`);
+        println(`unknown type falls back to PNG: ${canvas.toDataURL("image/x-unknown").slice(0, 14)}`);
+
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/webp"));
+        const header = new Uint8Array(await blob.arrayBuffer()).slice(0, 12);
+        println(`toBlob type: ${blob.type}, RIFF ${String.fromCharCode(...header.slice(0, 4))}, ${String.fromCharCode(...header.slice(8, 12))}`);
+
+        const offscreen = new OffscreenCanvas(4, 4);
+        offscreen.getContext("2d").fillRect(0, 0, 4, 4);
+        const offscreenBlob = await offscreen.convertToBlob({ type: "image/webp" });
+        println(`OffscreenCanvas type: ${offscreenBlob.type}`);
+        done();
+    });
+</script>

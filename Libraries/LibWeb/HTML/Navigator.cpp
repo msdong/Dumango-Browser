@@ -22,6 +22,7 @@
 #include <LibWeb/MediaSession/MediaSession.h>
 #include <LibWeb/Page/Page.h>
 #include <LibWeb/PermissionsAPI/Permissions.h>
+#include <LibWeb/ScreenWakeLock/WakeLock.h>
 #include <LibWeb/ServiceWorker/ServiceWorkerContainer.h>
 #include <LibWeb/WebIDL/AbstractOperations.h>
 #include <LibWeb/WebIDL/CallbackType.h>
@@ -86,6 +87,7 @@ void Navigator::visit_edges(GC::Cell::Visitor& visitor)
     visitor.visit(m_service_worker_container);
     visitor.visit(m_media_capabilities);
     visitor.visit(m_media_session);
+    visitor.visit(m_wake_lock);
     visitor.visit(m_media_devices);
     visitor.visit(m_credentials);
     visitor.visit(m_permissions);
@@ -168,6 +170,14 @@ GC::Ref<MediaSession::MediaSession> Navigator::media_session()
     if (!m_media_session)
         m_media_session = MediaSession::MediaSession::create(*m_window);
     return *m_media_session;
+}
+
+// https://w3c.github.io/screen-wake-lock/#extensions-to-the-navigator-interface
+GC::Ref<ScreenWakeLock::WakeLock> Navigator::wake_lock()
+{
+    if (!m_wake_lock)
+        m_wake_lock = ScreenWakeLock::WakeLock::create(*m_window);
+    return *m_wake_lock;
 }
 
 GC::Ref<MediaCapture::MediaDevices> Navigator::media_devices()
