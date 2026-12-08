@@ -3,7 +3,7 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
-## Unreleased
+## 2026.48.190 – 2026-12-08
 
 ### In short
 - Phishing protection works from the first start: the browser brings the lists of Phishing.Database and URLhaus as of
