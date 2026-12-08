@@ -36,6 +36,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - Checked with a proxy that silently stops forwarding an open connection: the suggestion's search loads within a few
   seconds. The change is a patch of the bundled curl and works the same on Linux and Windows.
 
+### Benchmarks of 2026.48.187 against Firefox and Brave
+- Three runs each of Speedometer 3.1, JetStream 3 and MotionMark 1.3.1 with fresh profiles on an idle machine:
+  Dumango 2026.48.187 reaches 46 % of Firefox in Speedometer (9.01), 42 % in JetStream (66.7) and 138 % in MotionMark
+  (765); against 2026.48.185 that is 7 % more in Speedometer and 4 % more in JetStream. Details and the subtests
+  furthest behind are in Documentation/Performance.md.
+
 ## 2026.48.187 – 2026-12-07
 
 ### In short

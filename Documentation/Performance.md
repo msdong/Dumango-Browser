@@ -121,6 +121,27 @@ Still open, with their causes found:
   busy drawing the frame. Serving it without that round trip needs the page process to keep the pixels itself.
 - **Speedometer** spreads its time over JavaScript, DOM changes, style and layout without a single hot spot.
 
+## Dumango, Firefox and Brave compared (2026.48.187)
+
+The same comparison with three runs per browser and suite, Dumango 2026.48.187 from its release build, Firefox 161 and
+Brave 1.100, on cores 0–15 with nothing else running. Medians, with the spread as the coefficient of variation:
+
+| Suite | Dumango | Firefox | Brave |
+| --- | --- | --- | --- |
+| Speedometer 3.1 | 9.01 (4.7 %) | 19.79 (10.2 %) | 26.73 (4.3 %) |
+| JetStream 3.0 | 66.7 (1.0 %) | 159.1 (1.8 %) | 245.8 (4.5 %) |
+| MotionMark 1.3.1 | 765 (18.9 %) | 554 (19.3 %) | 1742 (2.0 %) |
+
+Against 2026.48.185, Dumango gained 7 % in Speedometer (8.44 → 9.01) and 4 % in JetStream (64.0 → 66.7); MotionMark
+stays within its spread. Relative to Firefox that is 46 % in Speedometer, 42 % in JetStream and 138 % in MotionMark.
+raytrace-private-class-fields rose from 2 % to 4 % of the best other browser, raytrace-public-class-fields from 7 % to
+10 %, MotionMark Images from 9 % to 12 %, and OfflineAssembler and UniPoker left the list of the subtests furthest
+behind. Still furthest behind: doxbee-promise (3 %), async-fs, doxbee-async and raytrace-private-class-fields (4 %
+each), WSL (9 %); MotionMark Images (12 %); in Speedometer the TodoMVC tests at 24–32 %.
+
+A first attempt of this comparison ran while another test suite and a Windows build kept the machine busy; its
+results were 20–85 % lower for Dumango and were discarded. Comparisons only mean something on an otherwise idle machine.
+
 ## Not changed
 
 - A canvas that draws before its page process is connected to the Compositor loses what it drew until it draws again
