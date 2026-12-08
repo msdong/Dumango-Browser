@@ -111,7 +111,7 @@ Grouped by area, each area in its own color.
 > - **Content blocker**: EasyList and the uBlock Origin lists with scriptlets, placeholders and procedural filters; "Element blockieren…" hides elements for good, and a counter shows what was blocked.
 > - **Reject cookie banners automatically**: With the built-in Consent-O-Matic rules for more than 200 providers, nothing loaded later.
 > - **Per-site settings**: JavaScript, cookies, pop-ups, notifications, location, camera, microphone, autoplay and dark mode per website, right in the site menu.
-> - **Camera and screen sharing**: Only with permission, with an icon in the tab, revocable at any time; screen sharing only after a click and with a prompt every time. Video calls with VP8 and VP9.
+> - **Camera and screen sharing**: Only with permission, with an icon in the tab, revocable at any time; screen sharing only after a click and with a prompt every time. Pages can read the state with `navigator.permissions.query` (also `push` and `display-capture`). Video calls with VP8 and VP9.
 > - **Manage site data and clear on exit**: View and delete cookies and storage per website; on request the browser clears cookies, cache and history on exit, with exceptions per website.
 > - **Connection security and certificates**: The site menu shows certificate details; Certificate Transparency as in Chrome; devices in the home network can be trusted on purpose.
 > - **Fingerprinting and tracking protection**: Noise for canvas, WebGL and audio, Global Privacy Control, tracking parameters removed from links, storage of embedded websites partitioned per website.

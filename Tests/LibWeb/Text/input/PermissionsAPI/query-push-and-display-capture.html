@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+    asyncTest(async done => {
+        const query = async descriptor => {
+            try {
+                const status = await navigator.permissions.query(descriptor);
+                return `${status.name} ${status.state}`;
+            } catch (error) {
+                return error.name;
+            }
+        };
+
+        const notificationState = { default: "prompt", granted: "granted", denied: "denied" }[Notification.permission];
+        println(`push follows notifications: ${(await query({ name: "push" })) === `push ${notificationState}`}`);
+        println(`push with userVisibleOnly: ${(await query({ name: "push", userVisibleOnly: true })) === `push ${notificationState}`}`);
+        println(`display-capture: ${await query({ name: "display-capture" })}`);
+        println(`unknown name: ${await query({ name: "no-such-feature" })}`);
+
+        const childSource = `<!DOCTYPE html><script>
+            navigator.permissions.query({ name: "display-capture" })
+                .then(status => parent.postMessage(status.state, "*"), error => parent.postMessage(error.name, "*"));
+        <\/script>`;
+        const iframe = document.createElement("iframe");
+        iframe.setAttribute("allow", "display-capture 'none'");
+        iframe.srcdoc = childSource;
+        const result = await new Promise(resolve => {
+            addEventListener("message", event => resolve(event.data), { once: true });
+            document.body.appendChild(iframe);
+        });
+        println(`display-capture in a frame without the feature: ${result}`);
+
+        done();
+    });
+</script>

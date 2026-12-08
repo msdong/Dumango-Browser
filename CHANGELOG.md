@@ -3,6 +3,20 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### Permissions API: "push" and "display-capture" can be queried
+- `navigator.permissions.query()` knew only `geolocation`, `camera`, `microphone` and `notifications` and rejected
+  every other name with a TypeError, also for features the browser has. It now also answers `push` (the state of the
+  notifications permission, as `PushManager.permissionState()` reports it, Push API) and `display-capture` (`prompt`,
+  or `denied` outside a secure context or where Permissions Policy forbids the feature, Screen Capture spec: screen
+  sharing asks every time and never stays granted). Change events of a `push` status follow the notifications
+  permission.
+- Found while checking the PLZ field of DHL's parcel tracking, whose scripts query many permission names. The PLZ
+  check itself is refused by DHL's server for Dumango and also for a fresh Firefox profile; only Chromium got through
+  in the same test, so it is not fixed by this change.
+- Checked with a new LibWeb test and the imported WPT `permissions/all-permissions.html` (two more passes).
+
 ## 2026.48.191 – 2026-12-08
 
 ### WebRTC: Threema Web connects after the QR code scan

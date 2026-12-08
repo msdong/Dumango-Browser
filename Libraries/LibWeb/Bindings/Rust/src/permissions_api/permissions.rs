@@ -30,6 +30,7 @@ use crate::permissions_api::permission_status::{PermissionState, PermissionStatu
 
 unsafe extern "C" {
     fn web_permissions_api_permission_state(settings_object: *mut c_void, name: u8) -> u8;
+    fn web_permissions_api_display_capture_permission_state(settings_object: *mut c_void) -> u8;
     fn web_permissions_api_request_permission_to_use(
         settings_object: *mut c_void,
         name: u8,
@@ -59,6 +60,46 @@ impl PermissionName {
             return Some(Self::Camera);
         }
         None
+    }
+}
+
+/// A powerful feature that query() supports: one the permission store keeps a state for, or one whose state follows
+/// from another feature or from the document alone.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum QueryName {
+    Stored(PermissionName),
+    // https://w3c.github.io/push-api/#permission
+    Push,
+    // https://w3c.github.io/mediacapture-screen-share/#permissions-integration
+    DisplayCapture,
+}
+
+impl QueryName {
+    pub(crate) fn from_name(name: &Utf16String) -> Option<Self> {
+        if let Some(name) = PermissionName::from_name(name) {
+            return Some(Self::Stored(name));
+        }
+        if *name == "push" {
+            return Some(Self::Push);
+        }
+        if *name == "display-capture" {
+            return Some(Self::DisplayCapture);
+        }
+        None
+    }
+}
+
+/// The permission state of the feature, https://w3c.github.io/permissions/#dfn-permission-state
+pub(crate) fn query_name_state(name: QueryName, settings: &CppEnvironmentSettingsObject) -> PermissionState {
+    match name {
+        QueryName::Stored(name) => permission_state(name, settings),
+        // NB: A push subscription shows notifications, so it is allowed exactly when notifications are, as
+        //     PushManager.permissionState() reports it too.
+        QueryName::Push => permission_state(PermissionName::Notifications, settings),
+        // SAFETY: The settings object is live.
+        QueryName::DisplayCapture => {
+            permission_state_from(unsafe { web_permissions_api_display_capture_permission_state(settings.as_ptr()) })
+        }
     }
 }
 
@@ -221,7 +262,7 @@ impl Permissions {
         };
 
         // 4. If rootDesc["name"] is not supported, return a promise rejected with a TypeError.
-        if PermissionName::from_name(&root_desc.name).is_none() {
+        if QueryName::from_name(&root_desc.name).is_none() {
             let Err(error) = vm.throw_completion::<()>(
                 ErrorKind::TypeError,
                 ErrorType::InvalidEnumerationValue,
@@ -282,6 +323,6 @@ pub(crate) fn permission_query_algorithm(
     settings: &CppEnvironmentSettingsObject,
 ) {
     // 1. Set status's state to permissionDesc's permission state.
-    let name = PermissionName::from_name(&permission_desc.name).expect("the name is supported");
-    status.set_state(permission_state(name, settings));
+    let name = QueryName::from_name(&permission_desc.name).expect("the name is supported");
+    status.set_state(query_name_state(name, settings));
 }

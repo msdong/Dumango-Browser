@@ -1,0 +1,5 @@
+push follows notifications: true
+push with userVisibleOnly: true
+display-capture: display-capture prompt
+unknown name: TypeError
+display-capture in a frame without the feature: denied

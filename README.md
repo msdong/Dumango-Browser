@@ -114,7 +114,7 @@ Nach Bereichen gruppiert, jeder Bereich in eigener Farbe.
 > - **Inhaltsblocker**: EasyList und die Listen von uBlock Origin mit Scriptlets, Platzhaltern und prozeduralen Filtern; „Element blockieren…“ blendet Elemente dauerhaft aus, ein Zähler zeigt, was blockiert wurde.
 > - **Cookie-Banner automatisch ablehnen**: Mit den eingebauten Regeln von Consent-O-Matic für über 200 Anbieter, ohne Nachladen.
 > - **Einstellungen pro Website**: JavaScript, Cookies, Pop-ups, Benachrichtigungen, Standort, Kamera, Mikrofon, Wiedergabe und Dunkelmodus je Website, direkt im Website-Menü.
-> - **Kamera und Bildschirmfreigabe**: Nur mit Erlaubnis, mit Symbol im Tab, jederzeit widerrufbar; Bildschirmfreigabe nur nach Klick und jedes Mal mit Rückfrage. Videoanrufe mit VP8 und VP9.
+> - **Kamera und Bildschirmfreigabe**: Nur mit Erlaubnis, mit Symbol im Tab, jederzeit widerrufbar; Bildschirmfreigabe nur nach Klick und jedes Mal mit Rückfrage. Seiten können den Stand über `navigator.permissions.query` abfragen (auch `push` und `display-capture`). Videoanrufe mit VP8 und VP9.
 > - **Website-Daten verwalten und beim Beenden löschen**: Cookies und Speicher je Website ansehen und löschen; auf Wunsch löscht der Browser beim Beenden Cookies, Cache und Verlauf, mit Ausnahmen je Website.
 > - **Verbindungssicherheit und Zertifikate**: Das Website-Menü zeigt Zertifikatsdetails; Certificate Transparency wie in Chrome; Geräten im Heimnetz lässt sich gezielt vertrauen.
 > - **Schutz vor Fingerprinting und Tracking**: Rauschen für Canvas, WebGL und Audio, Global Privacy Control, Tracking-Parameter werden aus Links entfernt, Speicher eingebetteter Websites ist pro Website getrennt.

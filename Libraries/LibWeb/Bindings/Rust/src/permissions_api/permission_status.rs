@@ -20,9 +20,10 @@ use crate::bindings::global_object::window_from_global_object;
 use crate::bindings::interface::{Ref, Wrappable, allocate};
 use crate::bindings::promise::{TaskSource, queue_a_global_task};
 use crate::bindings::{CallContext, WebIdlResult};
-use crate::permissions::permissions::PermissionName;
 use crate::permissions_api::permission_store::register_status;
-use crate::permissions_api::permissions::{PermissionDescriptor, permission_query_algorithm, permission_state};
+use crate::permissions_api::permissions::{
+    PermissionDescriptor, QueryName, permission_query_algorithm, query_name_state,
+};
 
 unsafe extern "C" {
     fn web_html_window_or_worker_global_scope_register_permission_status(
@@ -49,7 +50,7 @@ pub(crate) struct PermissionStatus {
     #[gc(untraced)]
     name: Utf16String,
     #[gc(untraced)]
-    permission_name: PermissionName,
+    permission_name: QueryName,
     #[gc(untraced)]
     state: Cell<PermissionState>,
 
@@ -81,7 +82,7 @@ impl PermissionStatus {
         let name = permission_desc.name.clone();
 
         // 2. Assert: The feature identified by name is supported by the user agent.
-        let permission_name = PermissionName::from_name(&name).expect("the name is supported");
+        let permission_name = QueryName::from_name(&name).expect("the name is supported");
 
         // 3. Let status be a new instance of the permission result type identified by name:
         // FIXME: A permission result type is a PermissionStatus or one of its subtypes.
@@ -146,7 +147,7 @@ impl PermissionStatus {
 
         // NB: The store tells every status of a change, and only those whose state it moved run these steps.
         let settings = relevant_settings_object(global);
-        if permission_state(this.permission_name, &settings) == this.state.get() {
+        if query_name_state(this.permission_name, &settings) == this.state.get() {
             return;
         }
 

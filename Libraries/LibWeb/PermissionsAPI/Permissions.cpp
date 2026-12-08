@@ -160,9 +160,32 @@ PermissionState permission_state(Web::Permissions::PermissionName name, Optional
     return permission_state_from(PermissionStore::the().state_for(feature, key, page));
 }
 
+// https://w3c.github.io/mediacapture-screen-share/#permissions-integration
+static PermissionState display_capture_permission_state(HTML::EnvironmentSettingsObject& settings)
+{
+    // NB: The steps of https://w3c.github.io/permissions/#dfn-permission-state, for "display-capture".
+    // 2. If settings is a non-secure context, return "denied".
+    if (!HTML::is_secure_context(settings))
+        return PermissionState::Denied;
+
+    // NB: getDisplayMedia() exists only in a Window.
+    auto* window = HTML::window_from_global_object(settings.global_object());
+    if (!window)
+        return PermissionState::Denied;
+
+    // 4. If document is not allowed to use feature, return "denied".
+    if (!window->associated_document().is_allowed_to_use_feature(PermissionsPolicy::PolicyControlledFeature::DisplayCapture))
+        return PermissionState::Denied;
+
+    // 8. Return the permission state of feature, taking its constraints into account: The user agent must not persist a
+    //    "granted" state for "display-capture", so every capture asks the user and the state stays "prompt".
+    return PermissionState::Prompt;
+}
+
 extern "C" {
 Permissions* web_rust_permissions_api_create_permissions(JSVM*);
 u8 web_permissions_api_permission_state(HTML::EnvironmentSettingsObject*, u8 name);
+u8 web_permissions_api_display_capture_permission_state(HTML::EnvironmentSettingsObject*);
 void web_permissions_api_request_permission_to_use(HTML::EnvironmentSettingsObject*, u8 name, GC::Cell* cell, void (*steps)(JSVM*, void*, u8));
 }
 
@@ -182,6 +205,11 @@ GC::Ref<Permissions> Permissions::create()
 u8 web_permissions_api_permission_state(HTML::EnvironmentSettingsObject* settings, u8 name)
 {
     return to_underlying(permission_state(static_cast<Web::Permissions::PermissionName>(name), *settings));
+}
+
+u8 web_permissions_api_display_capture_permission_state(HTML::EnvironmentSettingsObject* settings)
+{
+    return to_underlying(display_capture_permission_state(*settings));
 }
 
 void web_permissions_api_request_permission_to_use(HTML::EnvironmentSettingsObject* settings, u8 name, GC::Cell* cell, void (*steps)(JSVM*, void*, u8))
