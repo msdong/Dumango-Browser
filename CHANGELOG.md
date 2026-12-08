@@ -16,6 +16,17 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   channel uses, or one past `maxChannels`, throws an OperationError.
 - Checked with a loopback of Threema Web's handshake and a new LibWeb test.
 
+### WebRTC: TURN over TCP and TLS no longer fails every other time
+- On mobile data Threema Web often stayed at 60 % when it reconnected by itself, until a fresh session was started.
+  ICE asks every TURN server for a server reflexive address too, from another socket than its TURN client, and the
+  bridge to a TURN server over TCP or TLS answered whichever socket came first. When the binding request won, the TURN
+  client's allocation was never passed on, so the connection got no relay candidate, and on mobile data no way to the
+  phone. The answer also gave a server reflexive candidate with the address of the TCP connection, which no peer could
+  reach over UDP.
+- The bridge now waits for the TURN client's first allocation and leaves binding requests unanswered.
+- Checked with Threema Web reconnecting after the phone switched from Wi-Fi to mobile data, eight gatherings in a row
+  that each got both relay candidates (before, about every other one got none) and the unit test of the bridge.
+
 ## 2026.48.190 – 2026-12-08
 
 ### In short

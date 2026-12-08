@@ -76,6 +76,13 @@ impl TurnStreams {
     }
 }
 
+/// RFC 8656, section 7.1: a STUN message of the Allocate method and the request class.
+fn is_allocate_request(message: &[u8]) -> bool {
+    const ALLOCATE_REQUEST: u16 = 0x0003;
+    const MAGIC_COOKIE: [u8; 4] = [0x21, 0x12, 0xA4, 0x42];
+    message.len() >= 20 && u16::from_be_bytes([message[0], message[1]]) == ALLOCATE_REQUEST && message[4..8] == MAGIC_COOKIE
+}
+
 /// Stops its bridge, and closes its stream, when dropped with the connection it belongs to.
 pub(crate) struct TurnBridge {
     task: tokio::task::JoinHandle<()>,
@@ -153,6 +160,12 @@ async fn run_bridge(
                 if !from.ip().is_loopback() || peer.is_some_and(|peer| peer != from) {
                     continue;
                 }
+                // ICE also asks every TURN server for its server reflexive address, from another socket than its TURN
+                // client's. Over TCP that address isn't one the peer could send UDP to, so those requests go
+                // unanswered, and the bridge waits for the TURN client's first allocation.
+                if peer.is_none() && !is_allocate_request(&buffer[..size]) {
+                    continue;
+                }
                 peer = Some(from);
                 let message = buffer[..size].to_vec();
                 if !guard.opened {
@@ -213,6 +226,13 @@ mod tests {
     use super::*;
     use crate::ipc::{ClientMessage, create_paired_transports, to_string};
 
+    fn stun_message(message_type: u16) -> Vec<u8> {
+        let mut message = vec![0u8; 20];
+        message[..2].copy_from_slice(&message_type.to_be_bytes());
+        message[4..8].copy_from_slice(&[0x21, 0x12, 0xA4, 0x42]);
+        message
+    }
+
     fn next_message(renderer: &Transport) -> ClientMessage {
         let (bytes, attachments) = renderer.receive().expect("the bridge hung up").into_parts();
         ClientMessage::decode(bytes.as_ref(), attachments).expect("a message for the renderer")
@@ -231,10 +251,20 @@ mod tests {
 
         let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
         socket.connect((Ipv4Addr::LOCALHOST, port)).await.unwrap();
-        socket.send(b"first").await.unwrap();
-        socket.send(b"second").await.unwrap();
+        // A binding request, as ICE sends for a server reflexive address, opens nothing.
+        let binding = stun_message(0x0001);
+        socket.send(&binding).await.unwrap();
+        let first = stun_message(0x0003);
+        let second = [stun_message(0x0003), b"more".to_vec()].concat();
+        // Another socket can't take the bridge over once the TURN client has it.
+        let other = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        other.connect((Ipv4Addr::LOCALHOST, port)).await.unwrap();
+        socket.send(&first).await.unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        other.send(&stun_message(0x0003)).await.unwrap();
+        socket.send(&second).await.unwrap();
 
-        // The stream opens with the first message, which waits for it with the next.
+        // The stream opens with the first allocation, which waits for it with the next.
         let reader = renderer.clone();
         let opened = tokio::task::spawn_blocking(move || next_message(&reader)).await.unwrap();
         let ClientMessage::OpenTurnStream(open) = opened else {
@@ -246,7 +276,7 @@ mod tests {
         // Wait until the bridge has read both datagrams before the stream connects.
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
         streams.connected(open.stream_id);
-        for expected in [&b"first"[..], &b"second"[..]] {
+        for expected in [&first[..], &second[..]] {
             let reader = renderer.clone();
             let ClientMessage::TurnStreamSend(sent) = tokio::task::spawn_blocking(move || next_message(&reader))
                 .await
