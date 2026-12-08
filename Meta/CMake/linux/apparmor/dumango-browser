@@ -1,0 +1,12 @@
+# Lets Dumango Browser start its renderer, image decoder, video decoder and network service in user namespaces of
+# their own, a layer of its sandbox, on systems that restrict unprivileged user namespaces with AppArmor, such as
+# Ubuntu 24.04 and later. The browser stays unconfined otherwise, as with the profiles Ubuntu ships for other browsers.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile dumango-browser /opt/dumango-browser/{bin/Ladybird,bin/WebDriver,libexec/Hub} flags=(unconfined) {
+  userns,
+
+  # Site-specific additions and overrides. See local/README for details.
+  include if exists <local/dumango-browser>
+}

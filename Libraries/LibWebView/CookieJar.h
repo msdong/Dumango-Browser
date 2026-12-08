@@ -87,6 +87,8 @@ public:
     // Deletes the cookies of every host of the site, the site being a registrable domain or a host of its own, along
     // with the cookies other sites set while embedded in it. Returns how many were deleted.
     size_t delete_cookies_for_site(StringView site);
+    // https://w3c.github.io/webappsec-clear-site-data/#clear-cookies
+    size_t delete_cookies_for_registered_domain(StringView registered_domain);
     // The cookies of each site, keyed by the site of the cookie's domain. A partitioned cookie counts for the site that
     // set it; deleting the site its partition belongs to removes it too.
     HashMap<String, CookieSiteUsage> usage_by_site() const;

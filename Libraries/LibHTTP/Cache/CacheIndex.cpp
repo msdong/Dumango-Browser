@@ -175,6 +175,11 @@ ErrorOr<CacheIndex> CacheIndex::create(Database::Database& database, LexicalPath
         WHERE last_access_time < ?
         RETURNING cache_key, vary_key, MAX(data_size, 0) + OCTET_LENGTH(request_headers) + OCTET_LENGTH(response_headers);
     )#"sv));
+    statements.remove_entries_with_url_prefix = TRY(database.prepare_statement(R"#(
+        DELETE FROM CacheIndex
+        WHERE substr(url, 1, length(?1)) = ?1
+        RETURNING cache_key, vary_key, MAX(data_size, 0) + OCTET_LENGTH(request_headers) + OCTET_LENGTH(response_headers);
+    )#"sv));
     statements.remove_all_entries = TRY(database.prepare_statement(R"#(
         DELETE FROM CacheIndex
         RETURNING cache_key, vary_key;
@@ -474,6 +479,31 @@ void CacheIndex::remove_entries_accessed_before(UnixDateTime before, OnEntryRemo
             return {};
         },
         before);
+    if (result.is_error())
+        dbgln_if(HTTP_DISK_CACHE_DEBUG, "\033[36m[disk]\033[0m \033[31;1m{}:\033[0m {}", "Unable to remove cache entries"sv, result.error());
+}
+
+void CacheIndex::remove_entries_with_url_prefix(StringView prefix, OnEntryRemoved on_entry_removed)
+{
+    if (prefix.is_empty())
+        return;
+
+    auto result = m_database->try_execute_statement(
+        m_statements.remove_entries_with_url_prefix,
+        [&](auto statement_id) -> ErrorOr<void> {
+            auto cache_key = decode_cache_key_from_database(m_database->result_column<ByteBuffer>(statement_id, 0));
+            auto vary_key = decode_cache_key_from_database(m_database->result_column<ByteBuffer>(statement_id, 1));
+            auto removed_size = m_database->result_column<i64>(statement_id, 2);
+            adjust_total_estimated_size(-removed_size);
+            if (!cache_key.has_value() || !vary_key.has_value())
+                return {};
+            delete_entry(*cache_key, *vary_key);
+
+            if (on_entry_removed)
+                on_entry_removed(*cache_key, *vary_key);
+            return {};
+        },
+        MUST(String::from_utf8(prefix)));
     if (result.is_error())
         dbgln_if(HTTP_DISK_CACHE_DEBUG, "\033[36m[disk]\033[0m \033[31;1m{}:\033[0m {}", "Unable to remove cache entries"sv, result.error());
 }

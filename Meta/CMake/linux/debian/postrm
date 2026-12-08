@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+
+# Unload the AppArmor profile once the package and its profile are gone.
+if [ "$1" = "remove" ] || [ "$1" = "purge" ]; then
+    if command -v apparmor_parser >/dev/null 2>&1 && [ -d /sys/kernel/security/apparmor ] && [ ! -e /etc/apparmor.d/dumango-browser ]; then
+        echo "profile dumango-browser {}" | apparmor_parser --remove >/dev/null 2>&1 || true
+    fi
+fi
+
+exit 0

@@ -23,6 +23,8 @@ enum class SafeBrowsingThreat : u8 {
     Phishing,
     Malware,
     ReportedByUser,
+    // A host an online threat list names, without saying whether for phishing or malware.
+    Dangerous,
 };
 
 struct SafeBrowsingFeed {
@@ -44,6 +46,8 @@ struct SafeBrowsingMatch {
     SafeBrowsingThreat threat;
     // The feed that lists the page, or none for a page the user reported.
     Optional<StringView> feed_name;
+    // Whether an online check found the page, rather than a list kept on this device.
+    bool online { false };
 };
 
 // Protection from phishing and malware pages, with lists of known pages that are kept on this device: nothing about the

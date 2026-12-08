@@ -90,6 +90,8 @@ public:
     HashMap<String, u64> usage_by_site() const;
     // Removes the file systems of every storage key of the site. Returns how many there were.
     size_t remove_for_site(StringView site);
+    // The files of the origin, in every partition they are kept in.
+    size_t remove_for_origin(StringView serialized_origin);
     void remove_accessed_since(UnixDateTime);
     u64 size_accessed_since(UnixDateTime) const;
 

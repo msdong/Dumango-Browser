@@ -14,6 +14,7 @@
 #include <LibFileSystem/FileSystem.h>
 #include <LibHTTP/Cache/DiskCache.h>
 #include <LibHTTP/Cache/Utilities.h>
+#include <LibHTTP/ClearSiteData.h>
 #include <LibIPC/Transport.h>
 #include <LibTest/TestCase.h>
 #include <LibURL/Parser.h>
@@ -1128,6 +1129,27 @@ TEST_CASE(cookie_fields_stay_in_the_network_process)
 
     EXPECT(http_server.received_request().contains("X-Sent: yes"sv));
     EXPECT(!http_server.received_request().contains("forged"sv));
+}
+
+// https://w3c.github.io/webappsec-clear-site-data/#fetch-integration
+TEST_CASE(clear_site_data_reaches_the_ui_process_before_the_response)
+{
+    TestServer server;
+    TestControlConnection control { server };
+    TestConnection connection { server };
+    SetCookieServer http_server { "HTTP/1.1 200 OK\r\nClear-Site-Data: \"cookies\"\r\nClear-Site-Data: \"storage\", \"unknown\"\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"sv };
+
+    connection.start_request(0, http_server.url(), "GET"sv, {});
+    auto cookie_request = control.take_cookie_request();
+    control.retrieve_http_cookie(connection.client_id(), 0, RequestServer::RequestType::Fetch, cookie_request->cookie_request_id());
+
+    // A loopback address is potentially trustworthy, so the types of both fields are acted on.
+    auto storage_request = control.wait_for_storage_request(server.event_loop);
+    EXPECT(storage_request->cookies().is_empty());
+    EXPECT_EQ(storage_request->clear_site_data_types(), to_underlying(HTTP::ClearSiteDataTypes::Cookies | HTTP::ClearSiteDataTypes::Storage));
+    control.stored_response_cookies_and_hsts_policy(connection.client_id(), 0, storage_request->store_request_id());
+
+    (void)connection.take_client_message<Messages::RequestClient::HeadersBecameAvailable>(server.event_loop);
 }
 
 TEST_CASE(cookie_fields_reach_clients_of_tests_and_webdriver)

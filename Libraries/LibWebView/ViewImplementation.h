@@ -651,6 +651,8 @@ public:
     void debug_request(ByteString const& request, ByteString const& argument = {});
     // Clears what the documents of the site keep in Cache Storage, in every process of the tab.
     void clear_cache_storage_for_site(StringView site);
+    // https://w3c.github.io/webappsec-clear-site-data/#clear-dom
+    void clear_storage_for_origin(URL::Origin const&);
     void forget_service_workers();
 
     void run_javascript(String const&);

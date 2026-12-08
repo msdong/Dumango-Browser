@@ -14,6 +14,7 @@
 #include <LibCore/System.h>
 #include <LibDatabase/Database.h>
 #include <LibFileSystem/FileSystem.h>
+#include <LibWebCommon/StorageAPI/StorageKey.h>
 #include <LibWebView/FileSystemStore.h>
 #include <LibWebView/StorageJar.h>
 
@@ -743,6 +744,20 @@ size_t FileSystemStore::remove_for_site(StringView site)
     Vector<String> storage_keys;
     for (auto const& [storage_key, root] : m_roots) {
         if (storage_key_belongs_to_site(storage_key, site))
+            storage_keys.append(storage_key);
+    }
+    for (auto const& storage_key : storage_keys)
+        remove_storage_key(storage_key);
+    return storage_keys.size();
+}
+
+size_t FileSystemStore::remove_for_origin(StringView serialized_origin)
+{
+    if (serialized_origin.is_empty())
+        return 0;
+    Vector<String> storage_keys;
+    for (auto const& [storage_key, root] : m_roots) {
+        if (Web::StorageAPI::parts_of_storage_key_string(storage_key).origin == serialized_origin)
             storage_keys.append(storage_key);
     }
     for (auto const& storage_key : storage_keys)

@@ -67,10 +67,23 @@ struct ProcessSpawnOptions {
     // of other processes and the clipboard, and with the exploit mitigations of a renderer. It keeps medium integrity,
     // as it writes the disk cache in the profile. The spawn fails rather than start it unconfined.
     bool confine_as_network_service { false };
+    // On Linux, start the process in new namespaces of its own, as a sandbox layer below the one it applies itself: a
+    // user namespace, in which it holds no capabilities once it runs, a PID namespace, in which it sees no other
+    // process, and, for a process that needs no network, a network namespace without any network. Where the system
+    // allows no user namespaces, as Ubuntu without a profile for the browser, the process starts without them.
+    enum class LinuxNamespaces : u8 {
+        None,
+        UserAndPID,
+        UserPIDAndNetwork,
+    };
+    LinuxNamespaces linux_namespaces { LinuxNamespaces::None };
     // The folders that a process confined like a renderer reads from: its program and its resources. Its token only
     // reads what the users of the machine may read, so these get read access for it where they lack it.
     Vector<ByteString> folders_a_confined_process_reads {};
 };
+
+// Whether processes started with LinuxNamespaces run in namespaces of their own, or the system refused them.
+CORE_API bool linux_namespaces_are_available();
 
 class CORE_API Process {
     AK_MAKE_NONCOPYABLE(Process);

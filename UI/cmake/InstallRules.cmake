@@ -388,6 +388,12 @@ if (LINUX)
         COMPONENT dumango_SystemIntegration
         EXCLUDE_FROM_ALL
     )
+    # Lets the browser give its helpers user namespaces of their own where AppArmor restricts them, as on Ubuntu.
+    install(FILES "${LADYBIRD_SOURCE_DIR}/Meta/CMake/linux/apparmor/dumango-browser"
+        DESTINATION /etc/apparmor.d
+        COMPONENT dumango_SystemIntegration
+        EXCLUDE_FROM_ALL
+    )
     install(FILES "${FREEDESKTOP_RESOURCE_DIR}/org.ladybird.Ladybird.svg"
         DESTINATION /usr/share/icons/hicolor/scalable/apps
         COMPONENT dumango_SystemIntegration

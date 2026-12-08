@@ -63,6 +63,12 @@ private:
     virtual void retrieve_cache_access_profile(u64 access_profile_request_id, AK::Duration granularity) override;
     virtual void remove_cache_entries_accessed_before(UnixDateTime before) override;
 
+public:
+    // https://w3c.github.io/webappsec-clear-site-data/#clear-cache
+    void remove_cache_entries_for_origin(URL::Origin const&);
+
+private:
+
     virtual void retrieved_http_cookie(int client_id, u64 request_id, RequestType request_type, u64 cookie_request_id, String cookie) override;
     virtual void stored_response_cookies_and_hsts_policy(int client_id, u64 request_id, u64 store_request_id) override;
 

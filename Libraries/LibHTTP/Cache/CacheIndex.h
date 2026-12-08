@@ -54,6 +54,8 @@ public:
     void remove_variants_exceeding_limit(CacheDigest const& cache_key, CacheDigest const& vary_key_to_keep, OnEntryRemoved on_entry_removed);
     void remove_entries_accessed_since(UnixDateTime, OnEntryRemoved on_entry_removed);
     void remove_entries_accessed_before(UnixDateTime, OnEntryRemoved on_entry_removed);
+    // Removes the entries whose URL starts with the prefix, such as "https://example.com/" for all of an origin.
+    void remove_entries_with_url_prefix(StringView, OnEntryRemoved on_entry_removed);
     void remove_entries_for_cache_key(CacheDigest const& cache_key, OnEntryRemoved on_entry_removed);
 
     Optional<Entry const&> find_entry(CacheDigest const& cache_key, HeaderList const& request_headers);
@@ -78,6 +80,7 @@ private:
         Database::StatementID remove_entries_exceeding_cache_limit { 0 };
         Database::StatementID remove_entries_accessed_since { 0 };
         Database::StatementID remove_entries_accessed_before { 0 };
+        Database::StatementID remove_entries_with_url_prefix { 0 };
         Database::StatementID remove_all_entries { 0 };
         Database::StatementID select_entries { 0 };
         Database::StatementID update_response_headers { 0 };

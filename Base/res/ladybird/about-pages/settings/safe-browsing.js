@@ -1,6 +1,9 @@
 import { registerDialogDeepLink } from "./dialog-deep-link.js";
 
 const toggle = document.querySelector("#safe-browsing-toggle");
+const reputationToggle = document.querySelector("#reputation-check-toggle");
+// Lists older than this are shown as outdated: the browser updates them twice a day while it may.
+const STALE_AFTER_MS = 3 * 24 * 60 * 60 * 1000;
 const status = document.querySelector("#safe-browsing-status");
 const updateButton = document.querySelector("#safe-browsing-update");
 const progress = document.querySelector("#safe-browsing-progress");
@@ -150,6 +153,9 @@ function requestUpdate() {
 
 function render(data) {
     toggle.checked = data.enabled;
+    reputationToggle.checked = !!data.reputationCheck;
+    reputationToggle.disabled = !data.enabled;
+    status.classList.remove("warning");
     updateButton.disabled = !data.enabled || data.updating;
     updateButton.classList.toggle("checking", !!data.updating);
     updateButton.textContent = data.updating ? "Wird aktualisiert…" : "Jetzt aktualisieren";
@@ -163,6 +169,12 @@ function render(data) {
         status.textContent = data.lastUpdate
             ? `${count}, zuletzt aktualisiert am ${dateFormatter.format(new Date(data.lastUpdate))}`
             : count;
+        if (data.oldestUpdate && Date.now() - data.oldestUpdate > STALE_AFTER_MS) {
+            status.classList.add("warning");
+            status.textContent += `. Achtung: Mindestens eine Liste ist veraltet (Stand ${dayFormatter.format(new Date(data.oldestUpdate))}). Bitte „Jetzt aktualisieren“ wählen oder die Internetverbindung prüfen.`;
+        } else if (data.fromSnapshot) {
+            status.textContent += " (mitgelieferter Stand, wird automatisch aktualisiert)";
+        }
     } else {
         status.textContent = "Noch keine Listen geladen. Sie kommen automatisch, solange automatische Dienstverbindungen erlaubt sind, oder mit „Jetzt aktualisieren“.";
     }
@@ -211,6 +223,7 @@ registerDialogDeepLink({
 });
 
 toggle.addEventListener("change", () => ladybird.sendMessage("setSafeBrowsingEnabled", toggle.checked));
+reputationToggle.addEventListener("change", () => ladybird.sendMessage("setReputationCheckEnabled", reputationToggle.checked));
 updateButton.addEventListener("click", requestUpdate);
 // The key is sent once and never shown again; the field empties right away.
 googleSave.addEventListener("click", saveGoogleKey);

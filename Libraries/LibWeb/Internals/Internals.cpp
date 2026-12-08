@@ -106,6 +106,7 @@
 #include <LibWeb/HighResolutionTime/TimeOrigin.h>
 #include <LibWeb/Infra/SerializedURL.h>
 #include <LibWeb/Internals/InternalGamepad.h>
+#include <AK/Random.h>
 #include <LibWeb/Internals/Internals.h>
 #include <LibWeb/Layout/NodeArena.h>
 #include <LibWeb/Layout/TreeBuilderRustFFI.h>
@@ -2484,7 +2485,10 @@ void Internals::crash_remote_frame_processes()
 
 i32 Internals::web_content_process_id()
 {
-    return Core::System::getpid();
+    // NB: A WebContent process on Linux runs in a PID namespace of its own, where getpid() gives 1 in every one of
+    //     them. Tests only compare these ids, so a random one per process tells processes apart everywhere.
+    static i32 const id = static_cast<i32>(get_random<u32>() >> 1) | 1;
+    return id;
 }
 
 Vector<String> Internals::documents_in_this_process()

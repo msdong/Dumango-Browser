@@ -70,6 +70,7 @@ public:
 
     CacheDigest const& cache_key() const { return m_cache_key; }
     u64 body_size() const { return m_cache_footer.data_size; }
+    String const& url() const { return m_url; }
 
     void remove();
 

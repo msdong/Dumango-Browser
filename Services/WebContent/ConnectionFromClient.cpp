@@ -354,6 +354,12 @@ void ConnectionFromClient::cancel_navigation_params_creation(Web::PageId page_id
         page->cancel_navigation_params_creation(navigable_id, navigation_id);
 }
 
+void ConnectionFromClient::answer_online_navigation_redirect_check(Web::PageId page_id, u64 check_id, bool stop)
+{
+    if (auto page = this->page(page_id); page.has_value())
+        page->answer_online_navigation_redirect_check(check_id, stop);
+}
+
 void ConnectionFromClient::deliver_posted_message(Web::PageId page_id, Web::HTML::CrossProcessId navigable_id, Web::HTML::MessageDescriptor message)
 {
     if (auto page = this->page(page_id); page.has_value())
@@ -1492,6 +1498,38 @@ void ConnectionFromClient::debug_request(Web::PageId page_id, ByteString request
             auto belongs_to_site = site == "*"sv || host == site
                 || (host.bytes_as_string_view().ends_with(site) && host.bytes().size() > site.length() && host.bytes()[host.bytes().size() - site.length() - 1] == '.');
             if (!belongs_to_site)
+                continue;
+            document->window()->caches()->delete_all_caches();
+            // NB: The site's workers stop and its registrations go now, not only once the browser starts anew.
+            Web::ServiceWorker::forget_service_workers_for_deleted_site_data(document->relevant_settings_object());
+            // NB: The session storage of an open tab and its IndexedDB databases live in this process, so they go here,
+            //     as the browser process takes the cookies and the local storage.
+            if (auto session_storage = document->window()->session_storage(); !session_storage.is_error())
+                session_storage.value()->clear_for_site_data_deletion();
+            Web::IndexedDB::close_all_database_connections(Web::HTML::relevant_realm(*document));
+            Function<bool(URL::URL const&)> matches_document = [origin = document->origin()](URL::URL const& url) {
+                return url.origin().is_same_origin(origin);
+            };
+            for (auto const& storage_host : Web::IndexedDB::inspect_indexed_database_storage(*document)) {
+                for (auto const& database : storage_host.databases)
+                    (void)Web::IndexedDB::delete_indexed_database_for_inspection(*document, matches_document, database.name);
+            }
+        }
+        return;
+    }
+
+    if (request == "clear-origin-storage") {
+        // https://w3c.github.io/webappsec-clear-site-data/#clear-dom
+        // NB: A response of the origin asked for its storage to be cleared, so only documents of that very origin take part.
+        auto serialized_origin = argument.view();
+        if (serialized_origin.is_empty())
+            return;
+        for (auto const& navigable : page->page().hosted_navigables()) {
+            auto document = navigable->active_document();
+            if (!document || !document->window())
+                continue;
+            auto const& origin = document->origin();
+            if (origin.is_opaque() || origin.serialize() != serialized_origin)
                 continue;
             document->window()->caches()->delete_all_caches();
             // NB: The site's workers stop and its registrations go now, not only once the browser starts anew.

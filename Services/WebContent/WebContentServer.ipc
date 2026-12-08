@@ -151,6 +151,8 @@ endpoint WebContentServer routed by Web::PageId page_id
     update_nonchanging_navigable_history_state(Web::PageId page_id, Web::HTML::CrossProcessId operation_id, Web::HTML::CrossProcessId navigable_id, u64 script_history_length, u64 script_history_index) =|
     history_step_applied(Web::PageId page_id, Web::HTML::CrossProcessId operation_id, Web::HTML::HistoryStepResult result) =|
     reject_navigation_api_traversal(Web::PageId page_id, Web::HTML::CrossProcessId operation_id) =|
+    // The answer to did_request_online_navigation_redirect_check().
+    answer_online_navigation_redirect_check(Web::PageId page_id, u64 check_id, bool stop) =|
     complete_history_operation(Web::PageId page_id, Web::HTML::CrossProcessId operation_id, Optional<i32> target_entry_step, u64 session_history_entry_count) =|
 
     set_viewport(Web::PageId page_id, Web::DevicePixelSize size, double device_pixel_ratio, Web::ViewportIsFullscreen is_fullscreen) =|

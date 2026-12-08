@@ -324,6 +324,27 @@ void DiskCache::remove_entries_accessed_before(UnixDateTime before)
     });
 }
 
+// https://w3c.github.io/webappsec-clear-site-data/#clear-cache
+void DiskCache::remove_entries_for_origin(URL::Origin const& origin)
+{
+    if (origin.is_opaque())
+        return;
+    // NB: Every URL of the origin serializes as the origin followed by its path, which starts with a slash.
+    auto prefix = ByteString::formatted("{}/", origin.serialize());
+
+    // Entries being written have no index row yet.
+    for (auto const& [cache_key, open_entries] : m_open_cache_entries) {
+        for (auto const& [open_entry, _] : open_entries) {
+            if (is<CacheEntryWriter>(*open_entry) && open_entry->url().starts_with_bytes(prefix))
+                open_entry->mark_for_deletion({});
+        }
+    }
+
+    m_index.remove_entries_with_url_prefix(prefix, [&](auto const& cache_key, auto const& vary_key) {
+        delete_entry(cache_key, vary_key);
+    });
+}
+
 // https://httpwg.org/specs/rfc9111.html#invalidation
 void DiskCache::invalidate(Utf16String const& partition, URL::URL const& url)
 {

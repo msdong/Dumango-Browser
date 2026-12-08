@@ -185,6 +185,8 @@ public:
     // Sends the UI process what changed in the accessibility tree since the last tree sent, or the whole tree.
     void publish_accessibility_tree(bool whole_tree_requested);
 
+    void answer_online_navigation_redirect_check(u64 check_id, bool stop);
+
 private:
     struct PendingDOMMutation {
         GC::Ref<Web::DOM::Node> target;
@@ -391,7 +393,7 @@ private:
     virtual void page_did_request_date_picker(Utf16String input_type, Utf16String value, Utf16String minimum, Utf16String maximum) override;
     virtual void page_did_request_file_picker(Web::HTML::FileFilter const& accepted_file_types, Web::HTML::AllowMultipleFiles) override;
     virtual void page_did_submit_login_form(String const& origin, String const& username, String const& password) override;
-    virtual bool page_should_stop_navigation_redirect(URL::URL const&) override;
+    virtual void page_check_navigation_redirect(URL::URL const&, GC::Ref<GC::Function<void(bool stop)>> on_answer) override;
     virtual void page_did_focus_login_field(Web::HTML::CrossProcessId local_root_id, String const& origin, Web::CSSPixelPoint content_position, bool automatic, bool new_password) override;
     virtual void page_did_focus_address_field(Web::HTML::CrossProcessId local_root_id, String const& origin, Web::CSSPixelPoint content_position) override;
     virtual void page_did_request_select_dropdown(Web::HTML::CrossProcessId local_root_id, Web::CSSPixelPoint content_position, Web::CSSPixels minimum_width, Vector<Web::HTML::SelectItem> items) override;
@@ -518,6 +520,8 @@ private:
     Web::PageId m_id { 0 };
     u64 m_next_delete_all_cookies_request_id { 1 };
     u64 m_next_text_fragment_generation_id { 1 };
+    u64 m_next_online_redirect_check_id { 1 };
+    HashMap<u64, GC::Root<GC::Function<void(bool)>>> m_online_redirect_checks;
     HashMap<u64, GC::Ref<Web::DOM::Range>> m_pending_text_fragment_generation_ranges;
     HashMap<u64, GC::Ref<Web::WebIDL::Promise>> m_pending_delete_all_cookies_promises;
     HashMap<Web::HTML::CrossProcessId, GC::Ref<GC::Function<void(Web::HTML::CheckIfUnloadingIsCanceledResult)>>> m_pending_unload_checks;

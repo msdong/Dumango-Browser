@@ -298,6 +298,12 @@ void ControlConnectionFromClient::remove_cache_entries_accessed_before(UnixDateT
         m_disk_cache->remove_entries_accessed_before(before);
 }
 
+void ControlConnectionFromClient::remove_cache_entries_for_origin(URL::Origin const& origin)
+{
+    if (m_disk_cache.has_value())
+        m_disk_cache->remove_entries_for_origin(origin);
+}
+
 void ControlConnectionFromClient::resolve_host_with_system_resolver(ByteString const& host, Core::Socket::AddressFamily family, Function<void(DNS::Resolver::SystemResolution)> on_resolved)
 {
     VERIFY(family != Core::Socket::AddressFamily::Unspecified);

@@ -758,6 +758,11 @@ void SettingsUI::register_interfaces()
             Application::the().set_safe_browsing_enabled(data.as_bool());
         load_safe_browsing();
     });
+    register_interface("setReputationCheckEnabled"sv, [this](auto const& data) {
+        if (data.is_bool())
+            Application::the().set_reputation_check_enabled(data.as_bool());
+        load_safe_browsing();
+    });
     register_interface("updateSafeBrowsingLists"sv, [this](auto const&) {
         Application::the().start_safe_browsing_update(true);
         load_safe_browsing();
@@ -1491,6 +1496,10 @@ void SettingsUI::load_safe_browsing()
     result.set("googleKeyKept"sv, application.google_safe_browsing_key_kept());
     if (auto last_update = application.safe_browsing_last_update(); last_update.has_value())
         result.set("lastUpdate"sv, last_update->milliseconds_since_epoch());
+    if (auto oldest_update = application.safe_browsing_oldest_update(); oldest_update.has_value())
+        result.set("oldestUpdate"sv, oldest_update->milliseconds_since_epoch());
+    result.set("fromSnapshot"sv, application.safe_browsing_lists_from_snapshot());
+    result.set("reputationCheck"sv, application.reputation_check_setting());
     JsonArray reported;
     for (auto const& host : application.reported_phishing_hosts())
         reported.must_append(host);

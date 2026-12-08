@@ -2312,6 +2312,59 @@ static GC::Ref<NavigationParams> create_navigation_params_from_a_srcdoc_resource
         user_involvement);
 }
 
+static void perform_navigation_params_fetch(JS::Realm& realm, GC::Ref<NavigationParamsFetchStateHolder> state_holder, GC::Ref<GC::Function<void(GC::Ref<InternalNavigationResult>)>> top_level_completion_steps, GC::Ref<GC::Function<void()>> fetch_completion_steps);
+
+// https://html.spec.whatwg.org/multipage/browsing-the-web.html#create-navigation-params-by-fetching
+// Steps 21.17 to 21.22, which follow a redirect once it may be followed.
+static void continue_navigation_params_fetch_after_redirect(JS::Realm& realm, GC::Ref<NavigationParamsFetchStateHolder> state_holder, GC::Ref<GC::Function<void(GC::Ref<InternalNavigationResult>)>> top_level_completion_steps, GC::Ref<GC::Function<void()>> fetch_completion_steps)
+{
+    // 17. Set entry's classic history API state to StructuredSerializeForStorage(null).
+    state_holder->redirect_classic_history_api_state = MUST(structured_serialize_for_storage(realm.vm(), JS::js_null()));
+
+    // 18. Let oldDocState be entry's document state.
+
+    // 19. Set entry's document state to a new document state, with
+    // history policy container: a clone of the oldDocState's history policy container if it is non-null; null otherwise
+    // request referrer: oldDocState's request referrer
+    // request referrer policy: oldDocState's request referrer policy
+    // origin: oldDocState's origin
+    // resource: oldDocState's resource
+    // ever populated: oldDocState's ever populated
+    // navigable target name: oldDocState's navigable target name
+    auto new_doc_state = DocumentState::create(state_holder->navigable->page().client().allocate_cross_process_id());
+    new_doc_state->set_history_policy_container(state_holder->history_policy_container);
+    new_doc_state->set_request_referrer(state_holder->request_referrer);
+    new_doc_state->set_request_referrer_policy(state_holder->request_referrer_policy);
+    new_doc_state->set_origin(state_holder->origin);
+    new_doc_state->set_resource(state_holder->resource);
+    new_doc_state->set_ever_populated(state_holder->ever_populated);
+    new_doc_state->set_navigable_target_name(state_holder->navigable_target_name);
+    // NB: Not one of the spec's document state fields. It's kept across the redirect so a traversal back to the
+    //     entry still sends Sec-Fetch-Site:none for a URL the user agent supplied.
+    new_doc_state->set_user_agent_initiated(state_holder->user_agent_initiated);
+    state_holder->replacement_document_state = new_doc_state;
+    state_holder->initiator_origin = {};
+    state_holder->about_base_url = {};
+
+    // 20. If locationURL's scheme is not an HTTP(S) scheme, then:
+    if (!Fetch::Infrastructure::is_http_or_https_scheme(state_holder->location_url.value()->scheme())) {
+        // 1. Set entry's document state's resource to null.
+        state_holder->replacement_document_state->set_resource(Empty {});
+
+        // 2. Break.
+        fetch_completion_steps->function()();
+        return;
+    }
+
+    // 21. Set currentURL to locationURL.
+    state_holder->current_url = state_holder->location_url.value().value();
+
+    // 22. Set entry's URL to currentURL.
+    state_holder->redirected_url = state_holder->current_url;
+
+    perform_navigation_params_fetch(realm, state_holder, top_level_completion_steps, fetch_completion_steps);
+}
+
 static void perform_navigation_params_fetch(JS::Realm& realm, GC::Ref<NavigationParamsFetchStateHolder> state_holder, GC::Ref<GC::Function<void(GC::Ref<InternalNavigationResult>)>> top_level_completion_steps, GC::Ref<GC::Function<void()>> fetch_completion_steps)
 {
     // 21. While true:
@@ -2551,58 +2604,23 @@ static void perform_navigation_params_fetch(JS::Realm& realm, GC::Ref<Navigation
         // 16. Assert: locationURL is a URL.
 
         // AD-HOC: A redirect of a top-level page to an address that the protection from phishing lists is not
-        //         followed: the browser shows its warning in place of the page instead.
-        if (state_holder->navigable->is_top_level_traversable()
-            && state_holder->navigable->page().client().page_should_stop_navigation_redirect(*state_holder->location_url.value())) {
-            fetch_completion_steps->function()();
+        //         followed: the browser shows its warning in place of the page instead. The browser may ask online
+        //         services first, as the banking window does, so the answer comes back later.
+        if (state_holder->navigable->is_top_level_traversable()) {
+            auto& heap = realm.heap();
+            GC::Ref<JS::Realm> realm_ref = realm;
+            state_holder->navigable->page().client().page_check_navigation_redirect(*state_holder->location_url.value(),
+                GC::create_function<void(bool)>(heap, GC::captures(realm_ref, state_holder, top_level_completion_steps, fetch_completion_steps), [](auto& realm_ref, auto& state_holder, auto& top_level_completion_steps, auto& fetch_completion_steps, bool stop) {
+                    if (stop || state_holder->navigable->has_been_destroyed()) {
+                        fetch_completion_steps->function()();
+                        return;
+                    }
+                    continue_navigation_params_fetch_after_redirect(*realm_ref, state_holder, top_level_completion_steps, fetch_completion_steps);
+                }));
             return;
         }
 
-        // 17. Set entry's classic history API state to StructuredSerializeForStorage(null).
-        state_holder->redirect_classic_history_api_state = MUST(structured_serialize_for_storage(realm.vm(), JS::js_null()));
-
-        // 18. Let oldDocState be entry's document state.
-
-        // 19. Set entry's document state to a new document state, with
-        // history policy container: a clone of the oldDocState's history policy container if it is non-null; null otherwise
-        // request referrer: oldDocState's request referrer
-        // request referrer policy: oldDocState's request referrer policy
-        // origin: oldDocState's origin
-        // resource: oldDocState's resource
-        // ever populated: oldDocState's ever populated
-        // navigable target name: oldDocState's navigable target name
-        auto new_doc_state = DocumentState::create(state_holder->navigable->page().client().allocate_cross_process_id());
-        new_doc_state->set_history_policy_container(state_holder->history_policy_container);
-        new_doc_state->set_request_referrer(state_holder->request_referrer);
-        new_doc_state->set_request_referrer_policy(state_holder->request_referrer_policy);
-        new_doc_state->set_origin(state_holder->origin);
-        new_doc_state->set_resource(state_holder->resource);
-        new_doc_state->set_ever_populated(state_holder->ever_populated);
-        new_doc_state->set_navigable_target_name(state_holder->navigable_target_name);
-        // NB: Not one of the spec's document state fields. It's kept across the redirect so a traversal back to the
-        //     entry still sends Sec-Fetch-Site:none for a URL the user agent supplied.
-        new_doc_state->set_user_agent_initiated(state_holder->user_agent_initiated);
-        state_holder->replacement_document_state = new_doc_state;
-        state_holder->initiator_origin = {};
-        state_holder->about_base_url = {};
-
-        // 20. If locationURL's scheme is not an HTTP(S) scheme, then:
-        if (!Fetch::Infrastructure::is_http_or_https_scheme(state_holder->location_url.value()->scheme())) {
-            // 1. Set entry's document state's resource to null.
-            state_holder->replacement_document_state->set_resource(Empty {});
-
-            // 2. Break.
-            fetch_completion_steps->function()();
-            return;
-        }
-
-        // 21. Set currentURL to locationURL.
-        state_holder->current_url = state_holder->location_url.value().value();
-
-        // 22. Set entry's URL to currentURL.
-        state_holder->redirected_url = state_holder->current_url;
-
-        perform_navigation_params_fetch(realm, state_holder, top_level_completion_steps, fetch_completion_steps);
+        continue_navigation_params_fetch_after_redirect(realm, state_holder, top_level_completion_steps, fetch_completion_steps);
     });
 }
 

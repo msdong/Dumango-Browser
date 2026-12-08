@@ -24,6 +24,7 @@
 #include <LibHTTP/Cookie/Cookie.h>
 #include <LibHTTP/Cookie/IncludeCredentials.h>
 #include <LibHTTP/Cookie/ParsedCookie.h>
+#include <LibHTTP/ClearSiteData.h>
 #include <LibHTTP/HSTS/ParsedHSTSPolicy.h>
 #include <LibHTTP/HeaderList.h>
 #include <LibHTTP/NetworkIsolationKey.h>
@@ -322,6 +323,7 @@ private:
     struct PendingResponseStorage {
         Vector<HTTP::Cookie::ParsedCookie> cookies;
         Optional<HTTP::HSTS::ParsedHSTSPolicy> hsts_policy;
+        HTTP::ClearSiteDataTypes clear_site_data { HTTP::ClearSiteDataTypes::None };
     };
     Optional<PendingResponseStorage> m_pending_response_storage;
     RequestType m_type { RequestType::Fetch };

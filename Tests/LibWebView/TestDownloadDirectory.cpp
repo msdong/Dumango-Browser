@@ -44,13 +44,19 @@ private:
 
 }
 
+// NB: Windows takes either separator, and the policy gives the folder with forward slashes.
+static ByteString with_forward_slashes(ByteString const& path)
+{
+    return path.replace("\\"sv, "/"sv);
+}
+
 TEST_CASE(accepts_a_folder_of_the_user)
 {
     TestHome home;
     auto policy = home.policy();
 
-    EXPECT_EQ(TRY_OR_FAIL(policy.check(home.join("Downloads"sv))), home.join("Downloads"sv));
-    EXPECT_EQ(TRY_OR_FAIL(policy.check(home.join("Downloads/Projekt/"sv))), home.join("Downloads/Projekt"sv));
+    EXPECT_EQ(with_forward_slashes(TRY_OR_FAIL(policy.check(home.join("Downloads"sv)))), with_forward_slashes(home.join("Downloads"sv)));
+    EXPECT_EQ(with_forward_slashes(TRY_OR_FAIL(policy.check(home.join("Downloads/Projekt/"sv)))), with_forward_slashes(home.join("Downloads/Projekt"sv)));
     EXPECT(policy.is_usable(home.join("Downloads"sv)));
 
     // The probe that shows the folder takes files is gone again.

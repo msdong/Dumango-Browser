@@ -3669,6 +3669,22 @@ void ViewImplementation::clear_cache_storage_for_site(StringView site)
     });
 }
 
+void ViewImplementation::clear_storage_for_origin(URL::Origin const& origin)
+{
+    if (origin.is_opaque())
+        return;
+    auto argument = origin.serialize();
+    page().async_debug_request("clear-origin-storage"sv, argument);
+    if (!page().has_traversable())
+        return;
+
+    page().traversable().for_each_in_subtree([&](CanonicalNavigable& child_frame) {
+        if (child_frame.has_remote_host())
+            child_frame.remote_host().async_debug_request("clear-origin-storage"sv, argument);
+        return IterationDecision::Continue;
+    });
+}
+
 void ViewImplementation::forget_service_workers()
 {
     page().async_debug_request("forget-service-workers"sv, ByteString {});

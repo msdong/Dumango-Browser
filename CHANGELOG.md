@@ -3,6 +3,72 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### In short
+- Phishing protection works from the first start: the browser brings the lists of Phishing.Database and URLhaus as of
+  its build, and a new profile is protected before the first update. The settings show how old the lists are and warn
+  when they are older than three days.
+- A free online check of Quad9 (Switzerland, no key, no account) asks for the host name of each page and of every
+  redirect to another host, on by default and to be turned off in the settings; it stays off in profiles whose
+  automatic connections were turned off, as in the installer. The banking window waits for the answer before it
+  follows a redirect.
+- `Clear-Site-Data` works: `"cookies"`, `"storage"`, `"cache"` and `"*"` clear what the standard names, before the page
+  sees the response.
+- On Linux, the renderers, the image and video decoders run in user, PID and network namespaces of their own, the
+  network service in user and PID namespaces, on top of seccomp and Landlock.
+- A security gate: `Meta/security-gate.py` runs the tests of the sandboxes, the phishing protection, the banking window
+  and Clear-Site-Data, and `sign_releases.py` adds no release without its record for Linux, and for Windows when the
+  release brings a Windows installer.
+
+### Phishing protection from the first start
+- The build downloads the lists of Phishing.Database (MIT) and URLhaus (CC0) and ships them with the browser, with the
+  time they were taken. At its start the browser copies them into a profile whose own lists are missing or older; the
+  next update replaces them as before. OpenPhish is not shipped, as its terms allow no redistribution.
+- The settings show the time of the oldest list, mark lists that came with the browser, and warn when a list is older
+  than three days. Outdated lists still protect.
+
+### Online check without a key
+- Quad9 answers a DNS query for a blocked host with NXDOMAIN and no authority records. The browser asks over
+  DNS-over-HTTPS (RFC 8484) for the host name alone, without path, query, cookies or other credentials, and caches the
+  answers (blocked for an hour, harmless for half an hour). IP addresses, `localhost`, single labels and local names
+  (`.local`, `.internal`, `.lan`, `.home.arpa`, `.test`) are never sent.
+- The check runs beside the local lists and, with a key of one's own, Google Safe Browsing; the warning page names the
+  source that found the page. Without an answer from Quad9 pages load as the local lists allow.
+- The banking window checks a redirect to another host online before it fetches it, and stops on a match. Normal
+  windows check such a redirect while the page loads and show the warning when the answer comes.
+- The check is on by default. A profile whose automatic connections were turned off, as the privacy page of the
+  Windows installer offers, has it off until it is turned on; the installer's page now names it.
+
+### Clear-Site-Data
+- The network service reads `Clear-Site-Data` (as a structured field list, RFC 9651) on responses from potentially
+  trustworthy URLs that were fetched with credentials, after it stored their cookies. `"cache"` removes the entries of
+  the origin from the disk cache and the memory caches of its pages, `"cookies"` the cookies of the registrable domain,
+  `"storage"` local and session storage, IndexedDB, Cache Storage, service workers and the origin private file system
+  of the origin. `"executionContexts"` is not supported, as in Firefox and Chrome.
+- A response that a page of another site fetches clears no cookies and no storage: with storage partitioning it speaks
+  for its partition only, and the browser clears by origin. WPT `clear-site-data` (over HTTPS): 97 of 115 subtests
+  instead of 49 of 111.
+
+### Linux: namespaces for the helper processes
+- WebContent, ImageDecoder and VideoDecoderServer start in new user, PID and network namespaces: they see no other
+  process and have no network device but loopback. RequestServer starts in new user and PID namespaces and keeps the
+  network. Where a system forbids unprivileged user namespaces, they start as before with seccomp and Landlock alone.
+- The Hub is not dumpable, to keep other programs out of its memory, so a child sharing its memory could not write the
+  maps of its user namespace. A child that gets namespaces starts with a copy of the memory instead, makes only that
+  copy dumpable and reports a failure through a pipe that closes on exec().
+- The DEB and RPM packages install an AppArmor profile for Ubuntu 24.04 and later, which allows the browser user
+  namespaces without other restrictions.
+
+### Security gate for releases
+- `test-webdriver-security-gate.py` checks with fresh profiles that the shipped lists protect without network, that
+  outdated lists are shown and still block, that the online check blocks what it names, sends only the host and can be
+  turned off, that pages load when it does not answer, that Clear-Site-Data removes cookies and storage, and on Linux
+  that renderer and network service run under seccomp without capabilities in their own namespaces.
+- `Meta/security-gate.py --build-dir … --version …` runs it together with the sandbox tests (`TestLibSandbox`,
+  `TestResourceMapSandbox`, on Windows `TestWindowsSandbox`), `TestSafeBrowsing`, `TestBankingSites`,
+  `TestClearSiteData`, `TestCookieResponses` and the WebDriver tests of phishing protection and banking window.
+
 ## 2026.48.189 – 2026-12-08
 
 ### In short

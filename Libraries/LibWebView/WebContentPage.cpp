@@ -4257,16 +4257,16 @@ void WebContentPage::did_complete_navigation_unload_check(Web::HTML::CrossProces
     if (!checking || ongoing_navigation->worker() != this)
         return;
 
-    // The banking window waits for Google Safe Browsing before it fetches a page: the answer belongs to this navigation,
+    // The banking window waits for the online checks before it fetches a page: the answer belongs to this navigation,
     // which goes on only once it came, and is stopped by the warning if the page is listed. Without an answer, the page
     // loads after the local lists let it through, and the log says why.
     auto& application = Application::the();
-    if (navigable->is_top_level_traversable() && displays_tab() && application.is_banking_profile() && application.google_safe_browsing_enabled()
+    if (navigable->is_top_level_traversable() && displays_tab() && application.is_banking_profile() && application.online_check_enabled()
         && !m_navigations_checked_online.remove(navigation_id)) {
         auto url = checking->start_request.url;
         NonnullRefPtr page = *this;
         auto found = make_ref_counted<RefCountedFlag>();
-        application.check_url_with_google_safe_browsing(
+        application.check_url_online(
             url,
             [page, url, found](SafeBrowsingMatch match) {
                 found->value = true;
@@ -4277,7 +4277,7 @@ void WebContentPage::did_complete_navigation_unload_check(Web::HTML::CrossProces
                 if (found->value)
                     return;
                 if (!answered)
-                    dbgln("WebContentPage: Google Safe Browsing did not answer for a page of the banking window; the local lists let it through");
+                    dbgln("WebContentPage: no online check answered for a page of the banking window; the local lists let it through");
                 page->m_navigations_checked_online.set(navigation_id);
                 page->did_complete_navigation_unload_check(navigable_id, navigation_id);
             });
@@ -4300,13 +4300,13 @@ void WebContentPage::did_complete_navigation_unload_check(Web::HTML::CrossProces
         }
     }
 
-    // NB: The check with Google Safe Browsing runs beside the load, which it stops with the warning if the page is listed.
-    //     The banking window asked before the load instead.
-    if (navigable->is_top_level_traversable() && displays_tab() && Application::the().google_safe_browsing_enabled() && !Application::the().is_banking_profile()) {
+    // NB: The online checks run beside the load, which they stop with the warning if the page is listed. The banking
+    //     window asked before the load instead.
+    if (navigable->is_top_level_traversable() && displays_tab() && Application::the().online_check_enabled() && !Application::the().is_banking_profile()) {
         auto url = population_request.history_entry.url;
         // The answer belongs to this navigation: it stops the page the navigation committed, or the navigation while it
         // still loads, but no other navigation the tab started meanwhile.
-        Application::the().check_url_with_google_safe_browsing(url, [page = NonnullRefPtr<WebContentPage>(*this), url, navigation_id](SafeBrowsingMatch match) {
+        Application::the().check_url_online(url, [page = NonnullRefPtr<WebContentPage>(*this), url, navigation_id](SafeBrowsingMatch match) {
             if (!page->displays_tab())
                 return;
             auto& view = page->view();
@@ -4331,19 +4331,48 @@ void WebContentPage::did_complete_navigation_unload_check(Web::HTML::CrossProces
 }
 
 // NB: The renderer asks before it follows a redirect of a top-level page, so the listed page is not even fetched.
-bool WebContentPage::should_stop_navigation_redirect(URL::URL const& url)
+WebContentPage::NavigationRedirectCheck WebContentPage::check_navigation_redirect(URL::URL const& url)
 {
-    if (!displays_tab() || !Application::the().safe_browsing_enabled())
-        return false;
+    auto& application = Application::the();
+    if (!displays_tab() || !application.safe_browsing_enabled())
+        return {};
     auto match = Application::safe_browsing().check(url);
-    if (!match.has_value())
-        return false;
+    if (!match.has_value()) {
+        // The banking window asks online services about every address a redirect leads to before it fetches it, as
+        // it does for the address the navigation started with.
+        return { .stop = false, .check_online = application.is_banking_profile() && application.online_check_enabled() };
+    }
     // NB: The warning replaces the navigation once this answer is on its way.
     Core::deferred_invoke([page = NonnullRefPtr { *this }, url, match = *match] {
         if (page->is_open() && page->displays_tab())
             page->view().show_safe_browsing_warning(url, match);
     });
-    return true;
+    return { .stop = true, .check_online = false };
+}
+
+void WebContentPage::did_request_online_navigation_redirect_check(u64 check_id, URL::URL url)
+{
+    auto& application = Application::the();
+    // NB: Only the banking window waits for these answers; a renderer asking for others gets the redirect followed.
+    if (!displays_tab() || !application.is_banking_profile() || !application.online_check_enabled()) {
+        client().async_answer_online_navigation_redirect_check(routed_page_id(), check_id, false);
+        return;
+    }
+    NonnullRefPtr page = *this;
+    auto found = make_ref_counted<RefCountedFlag>();
+    application.check_url_online(
+        url,
+        [page, url, found](SafeBrowsingMatch match) {
+            found->value = true;
+            if (page->is_open() && page->displays_tab())
+                page->view().show_safe_browsing_warning(url, match);
+        },
+        [page, check_id, found](bool answered) {
+            if (!answered && !found->value)
+                dbgln("WebContentPage: no online check answered for a redirect of the banking window; the local lists let it through");
+            if (page->is_open())
+                page->client().async_answer_online_navigation_redirect_check(page->routed_page_id(), check_id, found->value);
+        });
 }
 
 void WebContentPage::did_finish_navigation_params_creation(Web::HTML::CrossProcessId navigable_id, Utf16String navigation_id, Optional<Web::HTML::NavigationPopulationResult> result)
@@ -4390,6 +4419,21 @@ void WebContentPage::did_finish_navigation_params_creation(Web::HTML::CrossProce
             view().show_safe_browsing_warning(url, *match);
             return;
         }
+    }
+
+    // NB: Where a redirect led to another host, the online checks ask about that one too, beside the load, as for the
+    //     address the navigation started with. The banking window asked before each redirect was followed.
+    if (navigable->is_top_level_traversable() && displays_tab() && Application::the().online_check_enabled() && !Application::the().is_banking_profile()
+        && result->redirected_url.has_value() && (!ongoing_navigation->history_entry || result->redirected_url->host() != ongoing_navigation->history_entry->url.host())) {
+        auto url = *result->redirected_url;
+        Application::the().check_url_online(url, [page = NonnullRefPtr<WebContentPage>(*this), url, navigation_id](SafeBrowsingMatch match) {
+            if (!page->displays_tab())
+                return;
+            auto& view = page->view();
+            auto pending = view.traversable().uncommitted_navigation();
+            if (pending ? pending->navigation_id == navigation_id : view.url() == url)
+                view.show_safe_browsing_warning(url, match);
+        });
     }
 
     // Steps 1-4 have produced final navigation params. Keep the pending entry in

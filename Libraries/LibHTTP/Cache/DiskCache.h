@@ -16,6 +16,7 @@
 #include <LibDatabase/Database.h>
 #include <LibHTTP/Cache/CacheEntry.h>
 #include <LibHTTP/Cache/CacheIndex.h>
+#include <LibURL/Origin.h>
 #include <LibHTTP/Cache/CacheMode.h>
 #include <LibHTTP/Cache/Utilities.h>
 #include <LibURL/Forward.h>
@@ -62,6 +63,8 @@ public:
     // Supports least-recently-used eviction across disk caches sharing one size limit.
     Vector<Requests::CacheAccessBucket> access_profile(AK::Duration granularity) { return m_index.access_profile(granularity); }
     void remove_entries_accessed_before(UnixDateTime before);
+    // https://w3c.github.io/webappsec-clear-site-data/#clear-cache
+    void remove_entries_for_origin(URL::Origin const&);
     u64 estimated_size() const { return m_index.total_estimated_size(); }
     void set_on_estimated_size_change(Function<void()> callback) { m_index.on_total_estimated_size_change = move(callback); }
 

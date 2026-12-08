@@ -37,8 +37,11 @@ extern "C" {
 }
 #endif
 #if defined(AK_OS_LINUX)
+#    include <AK/Atomic.h>
 #    include <AK/QuickSort.h>
 #    include <pthread.h>
+#    include <stdio.h>
+#    include <string.h>
 #    include <sched.h>
 #    include <sys/mman.h>
 #    include <sys/prctl.h>
@@ -273,9 +276,39 @@ struct SpawnedChildContext {
     sigset_t parent_signal_mask;
     sigset_t child_signal_mask;
 
+    // The namespaces the child starts in, and the identity maps it writes for its user namespace.
+    int namespace_flags { 0 };
+    char uid_map[48] {};
+    char gid_map[48] {};
+
     // Written by the child, which shares our memory until it calls exec().
     int child_errno { 0 };
+    bool namespace_setup_failed { false };
+
+    // A child in namespaces of its own has a copy of our memory instead, and reports through this pipe, which closes
+    // when it calls exec().
+    int error_pipe { -1 };
 };
+
+struct NamespaceChildReport {
+    int error { 0 };
+    bool namespace_setup_failed { false };
+};
+
+// Writes a short file with system calls only, as a child that shares our memory may.
+static int write_small_file_in_child(char const* path, char const* data)
+{
+    auto fd = static_cast<int>(syscall(SYS_openat, AT_FDCWD, path, O_WRONLY | O_CLOEXEC));
+    if (fd < 0)
+        return errno;
+    size_t length = 0;
+    while (data[length] != '\0')
+        ++length;
+    auto written = syscall(SYS_write, fd, data, length);
+    auto error = written == static_cast<long>(length) ? 0 : (written < 0 ? errno : EIO);
+    (void)syscall(SYS_close, fd);
+    return error;
+}
 
 // The child shares our memory but has its own stack until exec(), while the spawning thread waits.
 // Like a vfork() child, it may only make system calls: allocating could corrupt our heap.
@@ -284,6 +317,10 @@ NO_SANITIZE_ADDRESS static int spawned_child_main(void* argument)
     auto& context = *static_cast<SpawnedChildContext*>(argument);
     auto report_errno_and_exit = [&](int error) {
         context.child_errno = error;
+        if (context.error_pipe >= 0) {
+            NamespaceChildReport report { error, context.namespace_setup_failed };
+            (void)syscall(SYS_write, context.error_pipe, &report, sizeof(report));
+        }
         _exit(127);
     };
 
@@ -305,10 +342,32 @@ NO_SANITIZE_ADDRESS static int spawned_child_main(void* argument)
         (void)syscall(SYS_rt_sigaction, signal_number, &default_action, nullptr, kernel_signal_set_size);
     }
 
+    // https://man7.org/linux/man-pages/man7/user_namespaces.7.html
+    // The process maps its own user and group to themselves, so files look the same to it. It may do so only after
+    // giving up setgroups(). Once it runs the helper, which is not root in the namespace, it keeps no capabilities.
+    if (context.namespace_flags & CLONE_NEWUSER) {
+        // NB: A process that is not dumpable, as the Hub is to keep other programs out of its memory, has its files in
+        //     /proc owned by root, so it could not write its maps. The child has a copy of our memory, so making that
+        //     dumpable changes nothing for us; exec() decides anew for the helper.
+        (void)prctl(PR_SET_DUMPABLE, 1, 0, 0, 0);
+        auto fail_namespace_setup = [&](int error) {
+            context.namespace_setup_failed = true;
+            report_errno_and_exit(error);
+        };
+        if (auto error = write_small_file_in_child("/proc/self/setgroups", "deny"); error != 0)
+            fail_namespace_setup(error);
+        if (auto error = write_small_file_in_child("/proc/self/uid_map", context.uid_map); error != 0)
+            fail_namespace_setup(error);
+        if (auto error = write_small_file_in_child("/proc/self/gid_map", context.gid_map); error != 0)
+            fail_namespace_setup(error);
+    }
+
     if (context.options.die_with_parent) {
         if (prctl(PR_SET_PDEATHSIG, SIGKILL) < 0)
             report_errno_and_exit(errno);
-        if (getppid() != context.parent_pid)
+        // NB: In a PID namespace of its own, the parent lies outside it and shows as 0.
+        auto parent = getppid();
+        if (parent != context.parent_pid && !((context.namespace_flags & CLONE_NEWPID) && parent == 0))
             _exit(127);
     }
 
@@ -332,11 +391,40 @@ NO_SANITIZE_ADDRESS static int spawned_child_main(void* argument)
     return 127;
 }
 
+#    ifndef HAS_THREAD_SANITIZER
+static Atomic<bool> s_linux_namespaces_refused { false };
+#    endif
+
 // Share memory until exec(), as posix_spawn() does, to avoid fork()'s page-table copying and copy-on-write setup.
 static ErrorOr<pid_t> fork_and_exec(ProcessSpawnOptions const& options, Span<char const*> arguments)
 {
     auto environment = environment_for_child(options);
     auto descriptors_to_keep = declared_descriptors(options.file_actions);
+
+#    ifndef HAS_THREAD_SANITIZER
+    // A child in namespaces of its own does not share our memory (see spawned_child_main()), so it reports a failure
+    // through a pipe. Its end lies above every descriptor the file actions may name, and closes on exec().
+    int error_pipe[2] { -1, -1 };
+    ScopeGuard close_error_pipe = [&] {
+        for (auto fd : error_pipe) {
+            if (fd >= 0)
+                (void)close(fd);
+        }
+    };
+    if (options.linux_namespaces != ProcessSpawnOptions::LinuxNamespaces::None && linux_namespaces_are_available()) {
+        if (pipe2(error_pipe, O_CLOEXEC) < 0)
+            return Error::from_syscall("pipe2"sv, errno);
+        int highest_declared = 0;
+        for (auto fd : descriptors_to_keep)
+            highest_declared = max(highest_declared, fd);
+        auto moved = fcntl(error_pipe[1], F_DUPFD_CLOEXEC, max(highest_declared + 1, 512));
+        if (moved < 0)
+            return Error::from_syscall("fcntl"sv, errno);
+        (void)close(error_pipe[1]);
+        error_pipe[1] = moved;
+        TRY(descriptors_to_keep.try_append(moved));
+    }
+#    endif
     quick_sort(descriptors_to_keep);
 
     SpawnedChildContext context {
@@ -388,9 +476,60 @@ static ErrorOr<pid_t> fork_and_exec(ProcessSpawnOptions const& options, Span<cha
     if (pid == 0)
         _exit(spawned_child_main(&context));
 #    else
-    auto pid = clone(spawned_child_main, child_stack_top, CLONE_VM | CLONE_VFORK | SIGCHLD, &context);
+    auto spawn_flags = CLONE_VM | CLONE_VFORK | SIGCHLD;
+    if (options.linux_namespaces != ProcessSpawnOptions::LinuxNamespaces::None && linux_namespaces_are_available()) {
+        context.namespace_flags = CLONE_NEWUSER | CLONE_NEWPID;
+        if (options.linux_namespaces == ProcessSpawnOptions::LinuxNamespaces::UserPIDAndNetwork)
+            context.namespace_flags |= CLONE_NEWNET;
+        auto uid = getuid();
+        auto gid = getgid();
+        (void)snprintf(context.uid_map, sizeof(context.uid_map), "%u %u 1\n", uid, uid);
+        (void)snprintf(context.gid_map, sizeof(context.gid_map), "%u %u 1\n", gid, gid);
+    }
+    auto pid = -1;
+    auto saved_errno = 0;
+    if (context.namespace_flags != 0 && error_pipe[1] >= 0) {
+        // NB: Without CLONE_VM the child gets a copy of our memory, its stack included, and we do not wait for exec().
+        context.error_pipe = error_pipe[1];
+        pid = clone(spawned_child_main, child_stack_top, SIGCHLD | context.namespace_flags, &context);
+        saved_errno = errno;
+        context.error_pipe = -1;
+        (void)close(error_pipe[1]);
+        error_pipe[1] = -1;
+        if (pid >= 0) {
+            NamespaceChildReport report {};
+            ssize_t received = 0;
+            do {
+                received = read(error_pipe[0], &report, sizeof(report));
+            } while (received < 0 && errno == EINTR);
+            if (received == static_cast<ssize_t>(sizeof(report))) {
+                context.child_errno = report.error;
+                context.namespace_setup_failed = report.namespace_setup_failed;
+            }
+        }
+    } else {
+        context.namespace_flags = 0;
+        pid = clone(spawned_child_main, child_stack_top, spawn_flags, &context);
+        saved_errno = errno;
+    }
+
+    // NB: The system may refuse new namespaces, as with kernel.unprivileged_userns_clone=0, a limit of user namespaces,
+    //     or Ubuntu's AppArmor restriction of unprivileged user namespaces, which lets the namespace be made but not
+    //     set up. The process then starts without them, as before, and later ones do not try again.
+    if (context.namespace_flags != 0 && (pid < 0 || context.namespace_setup_failed)) {
+        if (pid >= 0) {
+            int status = 0;
+            (void)waitpid(pid, &status, 0);
+        }
+        dbgln("Starting helper processes without namespaces of their own, as the system refuses them: {}", strerror(pid < 0 ? saved_errno : context.child_errno));
+        s_linux_namespaces_refused = true;
+        context.namespace_flags = 0;
+        context.child_errno = 0;
+        context.namespace_setup_failed = false;
+        pid = clone(spawned_child_main, child_stack_top, spawn_flags, &context);
+        saved_errno = errno;
+    }
 #    endif
-    auto saved_errno = errno;
 
     (void)pthread_sigmask(SIG_SETMASK, &context.parent_signal_mask, nullptr);
 
@@ -406,6 +545,17 @@ static ErrorOr<pid_t> fork_and_exec(ProcessSpawnOptions const& options, Span<cha
     return pid;
 }
 #endif
+
+bool linux_namespaces_are_available()
+{
+#if defined(AK_OS_LINUX) && !defined(HAS_THREAD_SANITIZER)
+    // NB: Tests of the sandbox compare runs with and without them.
+    static bool const disabled = Environment::has("LADYBIRD_NO_HELPER_NAMESPACES"sv);
+    return !disabled && !s_linux_namespaces_refused.load();
+#else
+    return false;
+#endif
+}
 
 ErrorOr<Process> Process::spawn(ProcessSpawnOptions const& options)
 {
@@ -534,6 +684,19 @@ void Process::terminate_immediately(int status)
 
 ErrorOr<void> Process::terminate_process(pid_t pid, TerminationMode mode)
 {
+#if defined(AK_OS_LINUX)
+    // NB: A helper started in a PID namespace of its own is its init process, which the kernel shields from every
+    //     signal it has no handler for but SIGKILL, so it gets that one.
+    if (mode == TerminationMode::Graceful) {
+        char own_namespace[64] {};
+        char their_namespace[64] {};
+        auto their_path = ByteString::formatted("/proc/{}/ns/pid", pid);
+        auto own_length = readlink("/proc/self/ns/pid", own_namespace, sizeof(own_namespace) - 1);
+        auto their_length = readlink(their_path.characters(), their_namespace, sizeof(their_namespace) - 1);
+        if (own_length > 0 && their_length > 0 && StringView { own_namespace, static_cast<size_t>(own_length) } != StringView { their_namespace, static_cast<size_t>(their_length) })
+            mode = TerminationMode::Forceful;
+    }
+#endif
     return System::kill(pid, mode == TerminationMode::Graceful ? SIGTERM : SIGKILL);
 }
 

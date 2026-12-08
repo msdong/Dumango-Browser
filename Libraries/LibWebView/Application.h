@@ -49,6 +49,7 @@
 #include <LibWebCommon/Page/InputEvent.h>
 #include <LibWebCommon/Page/PageId.h>
 #include <LibWebCommon/WebDriver/Response.h>
+#include <LibHTTP/ClearSiteData.h>
 #include <LibWebView/BlobURLStore.h>
 #include <LibWebView/BrowserProcess.h>
 #include <LibWebView/BrowsingSession.h>
@@ -191,6 +192,20 @@ public:
     void set_google_safe_browsing_key(Optional<String>);
     // The finished callback says whether Google answered, after any match was reported.
     void check_url_with_google_safe_browsing(URL::URL const&, Function<void(SafeBrowsingMatch)> on_match, Function<void(bool answered)> on_finished = {});
+    // The check of a page's host with the threat blocking of Quad9, which needs no key: only the host goes out, over
+    // DNS over HTTPS, to a resolver that keeps no IP addresses. It is on unless the user turns it off.
+    bool reputation_check_setting() const { return m_reputation_check_enabled; }
+    bool reputation_check_enabled() const;
+    void set_reputation_check_enabled(bool);
+    void check_url_with_quad9(URL::URL const&, Function<void(SafeBrowsingMatch)> on_match, Function<void(bool answered)> on_finished = {});
+    // Whether pages are checked online at all, with Quad9 or with Google Safe Browsing.
+    bool online_check_enabled() const { return reputation_check_enabled() || google_safe_browsing_enabled(); }
+    // Asks every online check there is at once. A match is reported once; the finished callback comes after all of
+    // them, and says whether any answered.
+    void check_url_online(URL::URL const&, Function<void(SafeBrowsingMatch)> on_match, Function<void(bool answered)> on_finished = {});
+    // When the oldest list was updated, and whether the lists are still those that came with the browser.
+    Optional<UnixDateTime> safe_browsing_oldest_update() const;
+    bool safe_browsing_lists_from_snapshot() const { return m_safe_browsing_lists_from_snapshot; }
     // How a view with no user to ask, as in headless mode, answers passkey prompts: WebDriver tests choose an account.
     // Without a choice it declines.
     Optional<u32> passkey_prompt_answer_for_testing() const { return m_passkey_prompt_answer_for_testing; }
@@ -577,6 +592,8 @@ public:
     };
     // Deletes the cookies and stored data of the site in the session, and what its open documents keep in Cache Storage.
     static SiteDataDeletion delete_site_data(BrowsingSession&, StringView site);
+    // https://w3c.github.io/webappsec-clear-site-data/#clear-response
+    static void clear_site_data_for_response(BrowsingSession&, URL::URL const&, HTTP::ClearSiteDataTypes);
 
     // Deletes what the user chose to have deleted when the browser quits (see ClearOnExitSettings): on quitting, and
     // again on the next start, before any page loads, for a run that ended without quitting. The history lives with
@@ -899,6 +916,16 @@ private:
     HashMap<u32, GoogleSafeBrowsingCacheEntry> m_google_safe_browsing_cache;
     HashMap<u64, NonnullRefPtr<Requests::Request>> m_google_safe_browsing_requests;
     u64 m_next_google_safe_browsing_request_id { 1 };
+    void seed_safe_browsing_lists_from_snapshot();
+    bool m_safe_browsing_lists_from_snapshot { false };
+    bool m_reputation_check_enabled { true };
+    struct ReputationCacheEntry {
+        UnixDateTime expires_at;
+        bool blocked { false };
+    };
+    HashMap<String, ReputationCacheEntry> m_reputation_cache;
+    HashMap<u64, NonnullRefPtr<Requests::Request>> m_reputation_requests;
+    u64 m_next_reputation_request_id { 1 };
     OwnPtr<BrowserProcess> m_browser_process;
     bool m_should_exit_after_profile_coordination { false };
     bool m_browser_is_unresponsive { false };

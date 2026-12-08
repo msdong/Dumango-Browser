@@ -1144,10 +1144,26 @@ Optional<u64> PageClient::page_did_start_download(Web::HTML::CrossProcessId navi
     return response->download_id();
 }
 
-bool PageClient::page_should_stop_navigation_redirect(URL::URL const& url)
+void PageClient::page_check_navigation_redirect(URL::URL const& url, GC::Ref<GC::Function<void(bool stop)>> on_answer)
 {
     auto response = client().send_sync_but_allow_failure<Messages::WebContentClient::DidRequestNavigationRedirectCheck>(m_id, url);
-    return response && response->stop();
+    if (!response || response->stop() || !response->check_online()) {
+        on_answer->function()(response && response->stop());
+        return;
+    }
+
+    // NB: The browser asks online services before the redirect is followed, and answers once they did.
+    auto check_id = m_next_online_redirect_check_id++;
+    m_online_redirect_checks.set(check_id, GC::Root { on_answer });
+    client().async_did_request_online_navigation_redirect_check(m_id, check_id, url);
+}
+
+void PageClient::answer_online_navigation_redirect_check(u64 check_id, bool stop)
+{
+    auto on_answer = m_online_redirect_checks.take(check_id);
+    if (!on_answer.has_value())
+        return;
+    (*on_answer)->function()(stop);
 }
 
 Optional<u64> PageClient::page_did_start_download(URL::URL const& url, ByteString const& suggested_filename, Optional<u64> total_size)

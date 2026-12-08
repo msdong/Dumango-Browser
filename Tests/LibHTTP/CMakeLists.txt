@@ -3,6 +3,7 @@ ladybird_test_suite(LibHTTP)
 set(TEST_SOURCES
     TestCacheIndex.cpp
     TestCacheUtilities.cpp
+    TestClearSiteData.cpp
     TestDiskCache.cpp
     TestHSTSPolicy.cpp
     TestHSTSPreloadData.cpp

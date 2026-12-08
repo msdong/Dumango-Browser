@@ -14,6 +14,8 @@
 #include <LibTest/TestCase.h>
 #include <LibWebView/BrowserImport.h>
 
+// NB: The profiles lie where Firefox and Brave keep them on Linux; on Windows the import looks in AppData instead.
+#if !defined(AK_OS_WINDOWS)
 static ByteString home()
 {
     return LexicalPath::join(Core::StandardPaths::tempfile_directory(), ByteString::formatted("test-browser-import-{}", Core::System::getpid())).string();
@@ -107,6 +109,8 @@ TEST_CASE(firefox_and_chromium_bookmarks_and_history_are_read)
 
     remove_home();
 }
+
+#endif
 
 TEST_CASE(exported_passwords_are_read_from_csv)
 {

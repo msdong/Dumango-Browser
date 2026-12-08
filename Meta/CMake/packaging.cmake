@@ -52,6 +52,8 @@ set(CPACK_DEBIAN_BROWSER_DESCRIPTION "${CPACK_PACKAGE_DESCRIPTION}")
 set(CPACK_DEBIAN_BROWSER_PACKAGE_SHLIBDEPS ON)
 # NB: The update helper checks the signature of the release list with the openssl command.
 set(CPACK_DEBIAN_BROWSER_PACKAGE_DEPENDS "fonts-liberation2, openssl")
+# The scripts load the AppArmor profile that lets the browser give its helpers user namespaces of their own.
+set(CPACK_DEBIAN_BROWSER_PACKAGE_CONTROL_EXTRA "${CMAKE_SOURCE_DIR}/Meta/CMake/linux/debian/postinst;${CMAKE_SOURCE_DIR}/Meta/CMake/linux/debian/postrm")
 # NB: pkexec asks for the password when the browser installs an update itself; Ubuntu no longer installs it by default.
 set(CPACK_DEBIAN_BROWSER_PACKAGE_RECOMMENDS "libavcodec63 | libavcodec62 | libavcodec61 | libavcodec60, libfido2-1, qt6-ffmpeg-multimedia-plugin, pkexec")
 set(CPACK_DEBIAN_DEBUGSYMBOLS_PACKAGE_NAME dumango-browser-dbgsym)
@@ -96,6 +98,8 @@ if (LINUX AND LADYBIRD_INSTALLS_VCPKG_LIBRARIES)
 endif()
 set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION /opt /usr/lib/debug /usr/lib/debug/.build-id /usr/share/applications
     /usr/share/dbus-1 /usr/share/dbus-1/services /usr/share/polkit-1 /usr/share/polkit-1/actions /usr/share/icons /usr/share/icons/hicolor
-    /usr/share/icons/hicolor/scalable /usr/share/icons/hicolor/scalable/apps /usr/share/metainfo)
+    /usr/share/icons/hicolor/scalable /usr/share/icons/hicolor/scalable/apps /usr/share/metainfo /etc/apparmor.d)
+# A profile the administrator changed stays as it is on updates.
+set(CPACK_RPM_BROWSER_USER_FILELIST "%config(noreplace) /etc/apparmor.d/dumango-browser")
 
 include(CPack)

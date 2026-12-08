@@ -70,6 +70,11 @@ def package_download(path, version):
 
 
 
+def security_gate_record(version, system):
+    base = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
+    return base / "dumango" / "security-gate" / f"{version}-{system.lower()}.json"
+
+
 def version_key(version):
     return tuple(int(part) if part.isdigit() else 0 for part in version.split("."))
 
@@ -81,10 +86,20 @@ def main():
     parser.add_argument("--days", type=int, default=90, help="How many days the signed feed stays valid")
     parser.add_argument("--release", help="A version to add at the top of the feed, with the source archive of its tag")
     parser.add_argument("--package", action="append", default=[], help="A package of the release that the browser installs itself, uploaded to the release of that version")
+    parser.add_argument("--skip-security-gate", action="store_true", help="Sign without the records of security-gate.py, for a feed that adds no release")
     parser.add_argument("--keep-packages", type=int, default=4, help="How many of the newest releases keep their packages in the feed; Codeberg keeps only theirs (see prune_codeberg_releases.py)")
     arguments = parser.parse_args()
     if not arguments.key:
         parser.error("the signing key is needed: --key or DUMANGO_RELEASE_KEY")
+
+    # A release enters the feed only after security-gate.py passed with its version, on Linux, and on Windows too when
+    # it brings a Windows installer.
+    if arguments.release and not arguments.skip_security_gate:
+        systems = ["Linux"] + (["Windows"] if any(Path(package).suffix == ".exe" for package in arguments.package) else [])
+        for system in systems:
+            record = security_gate_record(arguments.release, system)
+            if not record.is_file() or json.loads(record.read_text()).get("version") != arguments.release:
+                parser.error(f"the security gate has not passed for {arguments.release} on {system}: run Meta/security-gate.py there and copy {record.name} to {record.parent}")
 
     feed = json.loads(FEED.read_text())
     if arguments.release and not any(release.get("version") == arguments.release for release in feed.get("releases", [])):

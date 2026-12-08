@@ -739,6 +739,23 @@ size_t CookieJar::delete_cookies_for_site(StringView site)
     return deleted;
 }
 
+// https://w3c.github.io/webappsec-clear-site-data/#clear-cookies
+size_t CookieJar::delete_cookies_for_registered_domain(StringView registered_domain)
+{
+    if (registered_domain.is_empty())
+        return 0;
+
+    // 2. Let cookie list be the set of cookies from the cookie store whose domain attribute is a domain-match with
+    //    registered.
+    // 3. For each cookie in cookie list: Remove cookie from the cookie store.
+    size_t deleted = 0;
+    for (auto const& cookie : get_all_cookies()) {
+        if (host_belongs_to_site(cookie.domain, registered_domain) && delete_cookie({ cookie.name, cookie.domain, cookie.host_only, cookie.path, cookie.partition_key }))
+            ++deleted;
+    }
+    return deleted;
+}
+
 void CookieJar::expire_cookies_accessed_since(UnixDateTime since)
 {
     m_transient_storage.expire_and_purge_cookies_accessed_since(since);

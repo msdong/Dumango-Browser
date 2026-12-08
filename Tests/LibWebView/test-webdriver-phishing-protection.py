@@ -86,7 +86,7 @@ def run_test(webdriver_binary):
         # A host the user reported before is blocked as well.
         (lists / "State.json").write_text(json.dumps({"enabled": True, "reportedHosts": ["127.0.0.1"]}))
 
-        environment = dict(os.environ, LADYBIRD_GOOGLE_SAFE_BROWSING_ENDPOINT=f"http://127.0.0.1:{server.server_address[1]}/v5/hashes:search")
+        environment = dict(os.environ, LADYBIRD_GOOGLE_SAFE_BROWSING_ENDPOINT=f"http://127.0.0.1:{server.server_address[1]}/v5/hashes:search", LADYBIRD_NO_SAFE_BROWSING_SNAPSHOT="1")
         process, port = helpers["launch_webdriver"](webdriver_binary, "--headless", "--profile-path", directory, env=environment)
         session = None
         try:

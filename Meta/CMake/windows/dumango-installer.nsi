@@ -172,9 +172,9 @@ Function PrivacyPage
   ${If} $PrivacyDialog == error
     Abort
   ${EndIf}
-  ${NSD_CreateLabel} 0 0 100% 96u "${PRODUCT} sendet keine Nutzungsdaten, keine Telemetrie und keinen Verlauf an Dritte. Von sich aus verbindet sich der Browser nur, um nach Updates zu suchen (git.dumango.com, Codeberg) und um eingeschaltete Filter- und Schutzlisten gegen Werbung, Tracker, Schadsoftware und Phishing zu aktualisieren; geprüft wird dabei nur auf deinem Gerät. Absturzberichte gehen nur nach deiner Zustimmung hinaus, Synchronisation nur zu einem Server, den du selbst einrichtest.$\r$\n$\r$\nDiese Verbindungen lassen sich jederzeit unter Einstellungen → Datenschutz und Sicherheit → Automatische Verbindungen ändern."
+  ${NSD_CreateLabel} 0 0 100% 96u "${PRODUCT} sendet keine Nutzungsdaten, keine Telemetrie und keinen Verlauf an Dritte. Von sich aus verbindet sich der Browser nur, um nach Updates zu suchen (git.dumango.com, Codeberg), um eingeschaltete Filter- und Schutzlisten gegen Werbung, Tracker, Schadsoftware und Phishing zu aktualisieren, die auf deinem Gerät prüfen, und um den Namen jeder besuchten Website ohne Pfad und ohne Cookies bei Quad9 (Schweiz) auf Phishing und Schadsoftware zu prüfen. Absturzberichte gehen nur nach deiner Zustimmung hinaus, Synchronisation nur zu einem Server, den du selbst einrichtest.$\r$\n$\r$\nDiese Verbindungen lassen sich jederzeit unter Einstellungen → Datenschutz und Sicherheit → Automatische Verbindungen ändern."
   Pop $0
-  ${NSD_CreateCheckbox} 0 104u 100% 24u "Automatische Verbindungen erlauben (Update-Prüfung, Filter- und Schutzlisten)"
+  ${NSD_CreateCheckbox} 0 104u 100% 24u "Automatische Verbindungen erlauben (Update-Prüfung, Filter- und Schutzlisten, Prüfung bei Quad9)"
   Pop $BackgroundNetworkingCheckbox
   ${If} $BackgroundNetworking == 0
     ${NSD_Uncheck} $BackgroundNetworkingCheckbox

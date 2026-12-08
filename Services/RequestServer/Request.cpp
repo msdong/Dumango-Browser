@@ -15,6 +15,8 @@
 #include <LibCore/Notifier.h>
 #include <LibCore/System.h>
 #include <LibHTTP/Cache/DiskCache.h>
+#include <LibHTTP/ClearSiteData.h>
+#include <LibURL/Site.h>
 #include <LibHTTP/Cache/Utilities.h>
 #include <LibHTTP/Cookie/ParsedCookie.h>
 #include <LibHTTP/HSTS/ParsedHSTSPolicy.h>
@@ -663,6 +665,14 @@ bool Request::notify_retrieved_http_cookie(Badge<ControlConnectionFromClient>, u
     return true;
 }
 
+// https://w3c.github.io/webappsec-secure-contexts/#is-url-trustworthy
+static bool url_is_potentially_trustworthy(URL::URL const& url)
+{
+    if (url.scheme().is_one_of("https"sv, "wss"sv))
+        return true;
+    return url.host().has_value() && url.host()->is_loopback_or_localhost();
+}
+
 bool Request::defer_until_response_cookies_and_hsts_policy_are_stored(Function<void()> continuation)
 {
     // Background responses still affect cookies and HSTS.
@@ -714,16 +724,51 @@ bool Request::defer_until_response_cookies_and_hsts_policy_are_stored(Function<v
         }
     }
 
-    if (cookies.is_empty() && !hsts_policy.has_value())
-        return false;
+    // https://w3c.github.io/webappsec-clear-site-data/#fetch-integration
+    // If credentials flag is set, and response's header list contains a header named `Clear-Site-Data`, then execute
+    // "Clear data for response" on response. It acts only on responses from a potentially trustworthy URL.
+    // NB: This runs after the response's cookies are taken, so a "cookies" type removes those as well, and before the
+    //     response reaches the page, so its scripts already see the data gone.
+    auto clear_site_data = HTTP::ClearSiteDataTypes::None;
+    if (m_include_credentials == HTTP::Cookie::IncludeCredentials::Yes && url_is_potentially_trustworthy(m_url)) {
+        StringBuilder header_value;
+        for (auto const& [name, value] : *m_response_headers) {
+            if (!name.equals_ignoring_ascii_case("Clear-Site-Data"sv))
+                continue;
+            if (!header_value.is_empty())
+                header_value.append(", "sv);
+            header_value.append(value);
+        }
+        if (!header_value.is_empty())
+            clear_site_data = HTTP::parse_clear_site_data_header(header_value.string_view());
+
+        // AD-HOC: Storage partitioning, https://privacycg.github.io/storage-partitioning/. A response that a page of
+        //         another site fetches speaks for the partition of that site only, as in Firefox and Chrome. The
+        //         cookies and the storage the browser keeps are cleared by origin, not by partition, so such a
+        //         response clears neither, and leaves the data of its origin as a first party untouched.
+        if (clear_site_data != HTTP::ClearSiteDataTypes::None && m_network_isolation_key.has_value()) {
+            auto response_site = URL::Site::serialize_for_partitioning(m_url.origin());
+            if (!response_site.has_value() || *response_site != m_network_isolation_key->top_level_site || m_network_isolation_key->has_cross_site_ancestor)
+                clear_site_data &= ~(HTTP::ClearSiteDataTypes::Cookies | HTTP::ClearSiteDataTypes::Storage);
+        }
+    }
 
     auto connection = ControlConnectionFromClient::the();
+
+    // https://w3c.github.io/webappsec-clear-site-data/#clear-cache
+    // NB: The disk cache belongs to this process, so it is cleared here; the browser clears what it keeps.
+    if (has_flag(clear_site_data, HTTP::ClearSiteDataTypes::Cache) && connection.has_value())
+        connection->remove_cache_entries_for_origin(m_url.origin());
+
+    if (cookies.is_empty() && !hsts_policy.has_value() && clear_site_data == HTTP::ClearSiteDataTypes::None)
+        return false;
+
     if (!connection.has_value())
         return false;
 
     m_response_storage_state = ResponseStorageState::Pending;
     m_response_storage_continuation = move(continuation);
-    m_pending_response_storage = PendingResponseStorage { .cookies = move(cookies), .hsts_policy = move(hsts_policy) };
+    m_pending_response_storage = PendingResponseStorage { .cookies = move(cookies), .hsts_policy = move(hsts_policy), .clear_site_data = clear_site_data };
     request_response_storage(*connection);
     return true;
 }
@@ -736,7 +781,7 @@ void Request::request_response_storage(ControlConnectionFromClient& connection)
     static u64 s_next_response_storage_request_id = 0;
     m_response_storage_request_id = s_next_response_storage_request_id++;
 
-    connection.async_store_response_cookies_and_hsts_policy(m_client->client_id(), m_request_id, *m_response_storage_request_id, m_url, cookie_partition_context(), m_same_site_context, m_pending_response_storage->cookies, m_pending_response_storage->hsts_policy);
+    connection.async_store_response_cookies_and_hsts_policy(m_client->client_id(), m_request_id, *m_response_storage_request_id, m_url, cookie_partition_context(), m_same_site_context, m_pending_response_storage->cookies, m_pending_response_storage->hsts_policy, to_underlying(m_pending_response_storage->clear_site_data));
 }
 
 bool Request::notify_stored_response_cookies_and_hsts_policy(Badge<ControlConnectionFromClient>, u64 store_request_id)

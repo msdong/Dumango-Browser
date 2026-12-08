@@ -1059,7 +1059,8 @@ public:
         return {};
     }
     // Whether a top-level navigation stops before it follows a redirect to this address.
-    virtual bool page_should_stop_navigation_redirect(URL::URL const&) { return false; }
+    // Whether a top-level navigation may follow a redirect to the URL; the answer may come later.
+    virtual void page_check_navigation_redirect(URL::URL const&, GC::Ref<GC::Function<void(bool stop)>> on_answer) { on_answer->function()(false); }
     virtual Optional<u64> page_did_start_download(URL::URL const&, ByteString const& suggested_filename, Optional<u64> total_size)
     {
         (void)suggested_filename;

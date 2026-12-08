@@ -2809,7 +2809,7 @@ ErrorOr<void> Application::launch_request_server()
 
 void Application::configure_request_server_control_client(Requests::RequestControlClient& control_client)
 {
-    control_client.on_store_response_cookies_and_hsts_policy = [](int client_id, URL::URL const& url, Optional<HTTP::Cookie::PartitionContext> const& partition_context, HTTP::Cookie::SameSiteContext same_site_context, Vector<HTTP::Cookie::ParsedCookie> const& cookies, Optional<HTTP::HSTS::ParsedHSTSPolicy> const& hsts_policy) {
+    control_client.on_store_response_cookies_and_hsts_policy = [](int client_id, URL::URL const& url, Optional<HTTP::Cookie::PartitionContext> const& partition_context, HTTP::Cookie::SameSiteContext same_site_context, Vector<HTTP::Cookie::ParsedCookie> const& cookies, Optional<HTTP::HSTS::ParsedHSTSPolicy> const& hsts_policy, HTTP::ClearSiteDataTypes clear_site_data_types) {
         auto session = the().session_for_request_server_client(client_id);
         if (!session)
             return;
@@ -2821,6 +2821,11 @@ void Application::configure_request_server_control_client(Requests::RequestContr
 
         if (hsts_policy.has_value() && url.host().has_value() && url.host()->is_domain())
             session->hsts_store->store_policy(url.host()->get<String>(), *hsts_policy);
+
+        // NB: RequestServer sends these types only for a potentially trustworthy URL of a request with credentials, and
+        //     the response waits until they are cleared, after the cookies it sets were stored.
+        if (clear_site_data_types != HTTP::ClearSiteDataTypes::None)
+            clear_site_data_for_response(*session, url, clear_site_data_types);
     };
 
     control_client.on_retrieve_http_cookie = [](int client_id, URL::URL const& url, Optional<HTTP::Cookie::PartitionContext> const& partition_context, HTTP::Cookie::SameSiteContext same_site_context) -> String {
@@ -3487,6 +3492,50 @@ Application::SiteDataDeletion Application::delete_site_data(BrowsingSession& ses
     return deletion;
 }
 
+// https://w3c.github.io/webappsec-clear-site-data/#clear-response
+void Application::clear_site_data_for_response(BrowsingSession& session, URL::URL const& url, HTTP::ClearSiteDataTypes types)
+{
+    // 2. Let origin be response's url's origin.
+    auto origin = url.origin();
+    if (origin.is_opaque() || !url.host().has_value())
+        return;
+
+    // https://w3c.github.io/webappsec-clear-site-data/#clear-cookies
+    if (has_flag(types, HTTP::ClearSiteDataTypes::Cookies)) {
+        // 1. Let registered be the registered domain of origin's host.
+        // NB: An address, or a name with no registrable domain such as localhost, is a registered domain of its own.
+        auto registered = url.host()->registrable_domain();
+        if (!registered.has_value())
+            registered = MUST(String::from_utf8(url.serialized_host()));
+        session.cookie_jar->delete_cookies_for_registered_domain(*registered);
+    }
+
+    // https://w3c.github.io/webappsec-clear-site-data/#clear-dom
+    // Local and session storage, IndexedDB, the Cache API, the origin private file system and the registrations of
+    // service workers of the origin go. The browser keeps local storage and the files; open pages keep the rest.
+    if (has_flag(types, HTTP::ClearSiteDataTypes::Storage)) {
+        auto serialized_origin = origin.serialize();
+        session.storage_jar->remove_items_for_origin(serialized_origin);
+        if (session.file_system_store)
+            session.file_system_store->remove_for_origin(serialized_origin);
+    }
+
+    ViewImplementation::for_each_view([&](ViewImplementation& view) {
+        if (&view.session() != &session)
+            return IterationDecision::Continue;
+        if (has_flag(types, HTTP::ClearSiteDataTypes::Storage))
+            view.clear_storage_for_origin(origin);
+        // https://w3c.github.io/webappsec-clear-site-data/#clear-cache
+        // NB: RequestServer already removed the origin's entries from its disk cache; the caches of the pages go here.
+        if (has_flag(types, HTTP::ClearSiteDataTypes::Cache))
+            view.debug_request("clear-cache"sv);
+        return IterationDecision::Continue;
+    });
+
+    // NB: "executionContexts" is not acted on, as in other browsers: reloading the pages of the origin would reload
+    //     the page whose response asked for it again and again.
+}
+
 static constexpr auto google_safe_browsing_key_name = "google-safe-browsing-key"sv;
 
 void Application::load_google_safe_browsing_key()
@@ -3530,7 +3579,7 @@ Optional<SafeBrowsingMatch> Application::match_cached_google_safe_browsing_hashe
             continue;
         for (auto const& cached : entry->full_hashes) {
             if (cached.hash == full_hash)
-                return SafeBrowsingMatch { cached.threat, "Google Safe Browsing"sv };
+                return SafeBrowsingMatch { cached.threat, "Google Safe Browsing"sv, true };
         }
     }
     return {};
@@ -3704,8 +3753,12 @@ ByteString Application::safe_browsing_path(StringView file) const
 
 void Application::load_safe_browsing_state()
 {
+    // NB: The online check is on by default. Who turned off the connections the browser makes by itself, as the
+    //     installer offers, has it off too until they turn it on.
+    m_reputation_check_enabled = m_settings->background_networking_enabled();
     if (auto state = read_json_file(safe_browsing_path("State.json"sv)); !state.is_error()) {
         m_safe_browsing_enabled = state.value().get_bool("enabled"sv).value_or(true);
+        m_reputation_check_enabled = state.value().get_bool("reputationCheck"sv).value_or(m_reputation_check_enabled);
         if (auto hosts = state.value().get_array("reportedHosts"sv); hosts.has_value()) {
             hosts->for_each([&](JsonValue const& host) {
                 if (host.is_string())
@@ -3719,6 +3772,8 @@ void Application::load_safe_browsing_state()
             });
         }
     }
+
+    seed_safe_browsing_lists_from_snapshot();
 
     // OPTIMIZATION: Each list is kept beside an index of its entries, made when it is saved, which loads without parsing
     //               the list. A missing, damaged or outdated index falls back to the list, and is made again from it.
@@ -3746,10 +3801,248 @@ void Application::load_safe_browsing_state()
     m_safe_browsing->set_reported_hosts(m_reported_phishing_hosts);
 }
 
+// The browser comes with the lists as they were when it was built, so that a new profile is protected from its first
+// page on, before any list could be downloaded, and a profile whose lists are older than those of an update gets the
+// newer ones. The regular update replaces them as soon as it may.
+void Application::seed_safe_browsing_lists_from_snapshot()
+{
+    // NB: A temporary profile, as tests use, starts without lists, unless a test asks for those of a new profile.
+    if (profile().is_temporary() && !Core::Environment::get("LADYBIRD_SAFE_BROWSING_SNAPSHOT_IN_TESTS"sv).has_value())
+        return;
+    // NB: Tests that bring lists of their own keep them alone.
+    if (Core::Environment::has("LADYBIRD_NO_SAFE_BROWSING_SNAPSHOT"sv))
+        return;
+    auto snapshot_directory = LexicalPath::join(WebView::s_ladybird_resource_root, "ladybird"sv, "safe-browsing"sv).string();
+    auto snapshot_info = read_json_file(LexicalPath::join(snapshot_directory, "snapshot.json"sv).string());
+    if (snapshot_info.is_error())
+        return;
+    auto created_at_ms = snapshot_info.value().get_integer<i64>("createdAt"sv);
+    if (!created_at_ms.has_value())
+        return;
+    auto created_at = UnixDateTime::from_milliseconds_since_epoch(*created_at_ms);
+
+    bool seeded_any = false;
+    bool all_from_snapshot = true;
+    for (auto const& feed : SafeBrowsing::feeds()) {
+        auto feed_name = MUST(String::from_utf8(feed.identifier));
+        auto list_path = safe_browsing_path(ByteString::formatted("{}.txt", feed.identifier));
+        auto updated_at = m_safe_browsing_updated_at.get(feed_name);
+        bool has_list = !Core::System::stat(list_path).is_error();
+        if (has_list && updated_at.has_value() && *updated_at >= created_at) {
+            all_from_snapshot = all_from_snapshot && *updated_at == created_at;
+            continue;
+        }
+
+        auto snapshot_path = LexicalPath::join(snapshot_directory, ByteString::formatted("{}.txt", feed.identifier)).string();
+        auto snapshot_file = Core::File::open(snapshot_path, Core::File::OpenMode::Read);
+        if (snapshot_file.is_error()) {
+            all_from_snapshot = false;
+            continue;
+        }
+        auto contents = snapshot_file.value()->read_until_eof();
+        if (contents.is_error() || contents.value().is_empty()) {
+            all_from_snapshot = false;
+            continue;
+        }
+
+        if (Core::Directory::create(LexicalPath { safe_browsing_path(""sv) }, Core::Directory::CreateDirectories::Yes).is_error())
+            return;
+        // NB: The list is written beside its place and moved there, so a crash leaves either list whole.
+        auto temporary_path = ByteString::formatted("{}.new", list_path);
+        auto file = Core::File::open(temporary_path, Core::File::OpenMode::Write | Core::File::OpenMode::Truncate);
+        if (file.is_error() || file.value()->write_until_depleted(contents.value().bytes()).is_error()) {
+            (void)Core::System::unlink(temporary_path);
+            all_from_snapshot = false;
+            continue;
+        }
+        file.value()->close();
+        if (Core::System::rename(temporary_path, list_path).is_error()) {
+            (void)Core::System::unlink(temporary_path);
+            all_from_snapshot = false;
+            continue;
+        }
+        (void)Core::System::unlink(safe_browsing_index_path(feed.identifier));
+        m_safe_browsing_updated_at.set(feed_name, created_at);
+        seeded_any = true;
+    }
+
+    m_safe_browsing_lists_from_snapshot = all_from_snapshot;
+    if (seeded_any)
+        persist_safe_browsing_state();
+}
+
+Optional<UnixDateTime> Application::safe_browsing_oldest_update() const
+{
+    Optional<UnixDateTime> oldest;
+    for (auto const& feed : SafeBrowsing::feeds()) {
+        auto updated_at = m_safe_browsing_updated_at.get(MUST(String::from_utf8(feed.identifier)));
+        if (!updated_at.has_value())
+            return {};
+        if (!oldest.has_value() || *updated_at < *oldest)
+            oldest = *updated_at;
+    }
+    return oldest;
+}
+
+bool Application::reputation_check_enabled() const
+{
+    if (!m_safe_browsing_enabled || !m_reputation_check_enabled)
+        return false;
+    // NB: A temporary profile, as tests use, asks no outside service, unless a test points the check at its own server.
+    return !profile().is_temporary() || Core::Environment::get("LADYBIRD_REPUTATION_CHECK_ENDPOINT"sv).has_value();
+}
+
+void Application::set_reputation_check_enabled(bool enabled)
+{
+    if (m_reputation_check_enabled == enabled)
+        return;
+    m_reputation_check_enabled = enabled;
+    m_reputation_cache.clear();
+    persist_safe_browsing_state();
+}
+
+// https://www.rfc-editor.org/rfc/rfc1035#section-4.1
+static Optional<ByteBuffer> dns_query_for_host(StringView host)
+{
+    host = host.trim("."sv, TrimMode::Right);
+    if (host.is_empty() || host.length() > 253)
+        return {};
+    ByteBuffer query;
+    // NB: The ID is 0, as DNS over HTTPS asks for cache-friendliness (RFC 8484, section 4.1). Recursion desired.
+    u8 header[12] = { 0, 0, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0 };
+    query.append(header, sizeof(header));
+    for (auto label : host.split_view('.', SplitBehavior::KeepEmpty)) {
+        if (label.is_empty() || label.length() > 63)
+            return {};
+        query.append(static_cast<u8>(label.length()));
+        query.append(label.bytes());
+    }
+    // The root, then QTYPE A and QCLASS IN.
+    u8 question_end[5] = { 0, 0, 1, 0, 1 };
+    query.append(question_end, sizeof(question_end));
+    return query;
+}
+
+// https://docs.quad9.net/FAQs/#identifying-a-quad9-block
+// Quad9 answers a host it blocks for a threat with NXDOMAIN and no authority records; a host that does not exist gets
+// NXDOMAIN with the SOA record of its zone.
+void Application::check_url_with_quad9(URL::URL const& url, Function<void(SafeBrowsingMatch)> on_match, Function<void(bool answered)> on_finished)
+{
+    auto finish = [&](bool answered) {
+        if (on_finished)
+            on_finished(answered);
+    };
+    if (!reputation_check_enabled() || !url.scheme().is_one_of("http"sv, "https"sv) || !url.host().has_value() || !url.host()->is_domain()) {
+        finish(false);
+        return;
+    }
+    // NB: Names that never reach a public resolver, such as localhost or a name on the local network, are not asked.
+    auto host = url.host()->get<String>().to_ascii_lowercase();
+    auto host_view = host.bytes_as_string_view();
+    if (url.host()->is_loopback_or_localhost() || !host_view.contains('.') || host_view.ends_with(".local"sv) || host_view.ends_with(".internal"sv)
+        || host_view.ends_with(".lan"sv) || host_view.ends_with(".home.arpa"sv) || host_view.ends_with(".test"sv)) {
+        if (!Core::Environment::get("LADYBIRD_REPUTATION_CHECK_ENDPOINT"sv).has_value()) {
+            finish(false);
+            return;
+        }
+    }
+
+    auto make_match = [] { return SafeBrowsingMatch { SafeBrowsingThreat::Dangerous, "Quad9"sv, true }; };
+    if (auto cached = m_reputation_cache.get(host); cached.has_value() && cached->expires_at > UnixDateTime::now()) {
+        if (cached->blocked)
+            on_match(make_match());
+        finish(true);
+        return;
+    }
+
+    auto query = dns_query_for_host(host_view);
+    auto client = request_server_client();
+    if (!query.has_value() || client.is_error()) {
+        finish(false);
+        return;
+    }
+    auto encoded = MUST(encode_base64url(query->bytes(), AK::OmitPadding::Yes));
+    // NB: Tests point the check at a server of their own.
+    auto endpoint = Core::Environment::get("LADYBIRD_REPUTATION_CHECK_ENDPOINT"sv).value_or("https://dns.quad9.net/dns-query"sv);
+    auto parsed = URL::Parser::basic_parse(ByteString::formatted("{}?dns={}", endpoint, encoded));
+    if (!parsed.has_value()) {
+        finish(false);
+        return;
+    }
+
+    auto request_headers = HTTP::HeaderList::create();
+    request_headers->set({ "Accept"sv, "application/dns-message"sv });
+    request_headers->set({ "User-Agent"sv, Web::default_user_agent });
+    auto request = client.value()->start_request("GET"sv, *parsed, {}, *request_headers, {}, HTTP::CacheMode::NoStore, HTTP::Cookie::IncludeCredentials::No);
+    if (!request) {
+        finish(false);
+        return;
+    }
+
+    auto request_id = m_next_reputation_request_id++;
+    m_reputation_requests.set(request_id, *request);
+    request->set_buffered_request_finished_callback(
+        [this, request_id, host = move(host), make_match, on_match = move(on_match), on_finished = move(on_finished)](u64, Requests::RequestTimingInfo const&, Optional<Requests::NetworkError> const& network_error, NonnullRefPtr<HTTP::HeaderList>, Optional<u32> response_code, Optional<String>, Requests::CacheState, Core::ImmutableBytes payload_bytes) mutable {
+            auto payload = payload_bytes.bytes();
+            Core::deferred_invoke([this, request_id] { m_reputation_requests.remove(request_id); });
+            auto finish = [&](bool answered) {
+                if (on_finished)
+                    on_finished(answered);
+            };
+            if (network_error.has_value() || response_code != 200u || payload.size() < 12 || (payload[2] & 0x80) == 0)
+                return finish(false);
+            auto response_code_in_dns = payload[3] & 0x0f;
+            auto authority_count = (static_cast<u16>(payload[8]) << 8) | payload[9];
+            // NB: SERVFAIL and the like say nothing about the host.
+            if (response_code_in_dns != 0 && response_code_in_dns != 3)
+                return finish(false);
+            bool blocked = response_code_in_dns == 3 && authority_count == 0;
+            // NB: A host found harmless is asked again after a while, as threat lists change by the hour.
+            m_reputation_cache.set(host, { UnixDateTime::now() + AK::Duration::from_seconds(blocked ? 60 * 60 : 30 * 60), blocked });
+            if (m_reputation_cache.size() > 10000)
+                m_reputation_cache.clear();
+            if (blocked)
+                on_match(make_match());
+            finish(true);
+        });
+}
+
+void Application::check_url_online(URL::URL const& url, Function<void(SafeBrowsingMatch)> on_match, Function<void(bool answered)> on_finished)
+{
+    struct State : RefCounted<State> {
+        Function<void(SafeBrowsingMatch)> on_match;
+        Function<void(bool answered)> on_finished;
+        int pending { 2 };
+        bool matched { false };
+        bool answered { false };
+    };
+    auto state = make_ref_counted<State>();
+    state->on_match = move(on_match);
+    state->on_finished = move(on_finished);
+    auto report = [state] {
+        return [state](SafeBrowsingMatch match) {
+            if (exchange(state->matched, true))
+                return;
+            if (state->on_match)
+                state->on_match(match);
+        };
+    };
+    auto done = [state] {
+        return [state](bool answered) {
+            state->answered = state->answered || answered;
+            if (--state->pending == 0 && state->on_finished)
+                state->on_finished(state->answered);
+        };
+    };
+    check_url_with_quad9(url, report(), done());
+    check_url_with_google_safe_browsing(url, report(), done());
+}
+
 void Application::persist_safe_browsing_state() const
 {
     JsonObject state;
     state.set("enabled"sv, m_safe_browsing_enabled);
+    state.set("reputationCheck"sv, m_reputation_check_enabled);
     JsonArray hosts;
     for (auto const& host : m_reported_phishing_hosts)
         hosts.must_append(host);

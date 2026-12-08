@@ -47,6 +47,8 @@ static StringView threat_name(SafeBrowsingThreat threat)
         return "malware"sv;
     case SafeBrowsingThreat::ReportedByUser:
         return "reported"sv;
+    case SafeBrowsingThreat::Dangerous:
+        return "dangerous"sv;
     }
     VERIFY_NOT_REACHED();
 }
@@ -68,6 +70,7 @@ void SafeBrowsingUI::load_safe_browsing_warning()
     object.set("banking"sv, Application::the().is_banking_profile());
     if (warning.match.feed_name.has_value())
         object.set("source"sv, MUST(String::from_utf8(*warning.match.feed_name)));
+    object.set("online"sv, warning.match.online);
     async_send_message("loadSafeBrowsingWarning"sv, move(object));
 }
 

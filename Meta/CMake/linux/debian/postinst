@@ -1,0 +1,9 @@
+#!/bin/sh
+set -e
+
+# Load the AppArmor profile that lets the browser use user namespaces for its sandbox, where AppArmor runs.
+if [ "$1" = "configure" ] && command -v apparmor_parser >/dev/null 2>&1 && [ -d /sys/kernel/security/apparmor ]; then
+    apparmor_parser --replace --write-cache /etc/apparmor.d/dumango-browser || true
+fi
+
+exit 0

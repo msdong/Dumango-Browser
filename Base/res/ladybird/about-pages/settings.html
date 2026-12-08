@@ -1248,6 +1248,11 @@
                 background: color-mix(in srgb, #e69500 14%, transparent);
             }
 
+            .description.warning {
+                color: #b26b00;
+                font-weight: 600;
+            }
+
             .ct-result svg {
                 flex: none;
                 width: 12px;
@@ -2808,10 +2813,15 @@
                             <input id="safe-browsing-toggle" type="checkbox" switch />
                             <details class="more-info">
                                 <summary>Mehr erfahren</summary>
-                                <p>Die Listen (Phishing.Database, OpenPhish, URLhaus) liegen auf deinem Gerät. Über die besuchten Seiten wird nichts gesendet.</p>
+                                <p>Die Listen (Phishing.Database, OpenPhish, URLhaus) liegen auf deinem Gerät. Über die besuchten Seiten wird nichts gesendet. Der Browser bringt einen aktuellen Stand der Listen mit, damit du schon ab dem ersten Start geschützt bist.</p>
                             </details>
                         </div>
                         <div class="card-group inline-container control-row">
+                            <label for="reputation-check-toggle">
+                                Zusätzlich online prüfen (Quad9)
+                                <p class="description">Fragt bei jeder Website den Bedrohungsfilter von Quad9. Übertragen wird nur der Name der Website, verschlüsselt per DNS-over-HTTPS. Quad9 ist eine gemeinnützige Stiftung in der Schweiz und speichert keine IP-Adressen. Kein Konto und kein Schlüssel nötig.</p>
+                            </label>
+                            <input id="reputation-check-toggle" type="checkbox" switch />
                             <label for="safe-browsing-update">
                                 Listen
                                 <p class="description" id="safe-browsing-status"></p>

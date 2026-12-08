@@ -194,6 +194,11 @@
                     explanation: host =>
                         `Über diese Adresse wird bekannte Schadsoftware verteilt, die deinen Rechner angreifen oder Daten stehlen kann. Dumango Browser hat ${host} deshalb nicht geladen.`,
                 },
+                dangerous: {
+                    title: host => `${host} ist als gefährlich bekannt`,
+                    explanation: host =>
+                        `Diese Adresse steht auf einer Liste von Seiten, die Phishing betreiben oder Schadsoftware verteilen. Dumango Browser hat ${host} deshalb nicht geladen.`,
+                },
                 reported: {
                     title: host => `Du hast ${host} als Phishing gemeldet`,
                     explanation: host =>
@@ -216,9 +221,13 @@
                 const texts = TEXTS[warning.threat] ?? TEXTS.phishing;
                 document.getElementById("title").textContent = texts.title(warning.host);
                 document.getElementById("explanation").textContent = texts.explanation(warning.host);
-                document.getElementById("source").textContent = warning.source
-                    ? `Gefunden in der lokal gespeicherten Liste „${warning.source}“. Die Prüfung findet auf deinem Gerät statt; nichts über die Seiten, die du besuchst, wird übertragen.`
-                    : "";
+                document.getElementById("source").textContent = !warning.source
+                    ? ""
+                    : warning.online
+                      ? warning.source === "Quad9"
+                          ? "Gefunden bei der Online-Prüfung durch Quad9. Dafür wurde nur der Name der Website verschlüsselt übertragen, nicht die ganze Adresse."
+                          : `Gefunden bei der Online-Prüfung durch ${warning.source}. Dafür wurden nur kurze Teile von Prüfsummen der Adresse übertragen.`
+                      : `Gefunden in der lokal gespeicherten Liste „${warning.source}“. Die Prüfung findet auf deinem Gerät statt; nichts über die Seiten, die du besuchst, wird übertragen.`;
                 document.getElementById("url").textContent = warning.url;
                 // The banking window never opens such a page.
                 document.getElementById("open-anyway").hidden = !!warning.banking;

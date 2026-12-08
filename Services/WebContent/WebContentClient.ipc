@@ -118,7 +118,9 @@ endpoint WebContentClient routed by Web::PageId page_id
     did_finish_loading(Web::PageId page_id, Web::HTML::CrossProcessId navigable_id, Web::HTML::CrossProcessId document_id) =|
     // Whether the navigation of a top-level page stops before it follows a redirect to this address, which the
     // protection from phishing lists.
-    [NotRouted] did_request_navigation_redirect_check(Web::PageId page_id, URL::URL url) => (bool stop)
+    // check_online: the answer is not yet known, as online services are asked first; ask with the call below.
+    [NotRouted] did_request_navigation_redirect_check(Web::PageId page_id, URL::URL url) => (bool stop, bool check_online)
+    did_request_online_navigation_redirect_check(Web::PageId page_id, u64 check_id, URL::URL url) =|
     [NotRouted] did_start_download_without_request(Web::PageId page_id, URL::URL url, ByteString suggested_filename, Optional<u64> total_size) => (Optional<u64> download_id)
     [NotRouted] did_start_download(Web::PageId page_id, Web::HTML::CrossProcessId navigable_id, Optional<Utf16String> navigation_id, URL::URL url, ByteString suggested_filename, Optional<u64> total_size, HTTP::Cookie::SameSiteContext same_site_context, int request_server_client_id, u64 request_server_request_id, ByteBuffer initial_data, JsonValue network_response) => (Optional<u64> download_id)
     did_receive_download_data(Web::PageId page_id, u64 download_id, ByteBuffer data) =|

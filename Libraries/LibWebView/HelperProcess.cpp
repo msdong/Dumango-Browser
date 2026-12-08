@@ -231,6 +231,18 @@ static ErrorOr<ChildIdentity> launch_helper_process(StringView server_name, Vect
             options.folders_a_confined_process_reads = { LexicalPath::dirname(path), s_ladybird_resource_root };
 #endif
 
+#if defined(AK_OS_LINUX)
+        // The renderer and the image decoder, which parse what websites send, and the video decoder start in user, PID
+        // and network namespaces of their own: they hold no capabilities, see no other process and have no network at
+        // all. The network service gets the user and PID namespaces, as it needs the network.
+        if (browser_options.disable_sandbox == DisableSandbox::No) {
+            if (first_is_one_of(process_type, ProcessType::WebContent, ProcessType::ImageDecoder, ProcessType::VideoDecoderServer))
+                options.linux_namespaces = Core::ProcessSpawnOptions::LinuxNamespaces::UserPIDAndNetwork;
+            else if (process_type == ProcessType::RequestServer)
+                options.linux_namespaces = Core::ProcessSpawnOptions::LinuxNamespaces::UserAndPID;
+        }
+#endif
+
         OwnPtr<CrashReport> crash_report;
         OwnPtr<Core::File> crash_report_child_file;
 #if defined(AK_OS_MACOS) || defined(AK_OS_LINUX)

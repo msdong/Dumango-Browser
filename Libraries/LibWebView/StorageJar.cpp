@@ -250,6 +250,26 @@ size_t StorageJar::remove_items_for_site(StringView site)
     return removed;
 }
 
+size_t StorageJar::remove_items_for_origin(StringView serialized_origin)
+{
+    if (serialized_origin.is_empty())
+        return 0;
+
+    auto bottles = m_persisted_storage.has_value() ? m_persisted_storage->bottles() : m_transient_storage.bottles();
+    size_t removed = 0;
+    for (auto const& bottle : bottles) {
+        if (Web::StorageAPI::parts_of_storage_key_string(bottle.storage_key).origin != serialized_origin)
+            continue;
+        if (m_persisted_storage.has_value())
+            m_persisted_storage->clear(bottle.storage_endpoint, bottle.storage_key);
+        else
+            m_transient_storage.clear(bottle.storage_endpoint, bottle.storage_key);
+        notify({ StorageChange::Type::Cleared, bottle.storage_endpoint, bottle.storage_key, {}, {}, {} });
+        ++removed;
+    }
+    return removed;
+}
+
 HashMap<String, StorageSiteUsage> StorageJar::usage_by_site()
 {
     HashMap<String, StorageSiteUsage> usage;
