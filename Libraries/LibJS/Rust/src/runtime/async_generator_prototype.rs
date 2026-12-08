@@ -12,7 +12,6 @@ use crate::interpreter::vm::Vm;
 use crate::layout::cell::Gc;
 use crate::layout::object::Object;
 use crate::layout::value::Value;
-use crate::runtime::abstract_operations::call_function_object;
 use crate::runtime::async_generator::{AsyncGenerator, AsyncGeneratorState};
 use crate::runtime::completion::{Completion, CompletionType, Must, ThrowCompletionOr};
 use crate::runtime::error::ErrorKind;
@@ -21,7 +20,8 @@ use crate::runtime::iterator::create_iterator_result_object;
 use crate::runtime::native_function::raw_native;
 use crate::runtime::object::{MayInterfereWithIndexedPropertyAccess, ORDINARY_OBJECT_METHODS, define_object_class};
 use crate::runtime::primitive_string::PrimitiveString;
-use crate::runtime::promise_capability::{new_promise_capability, try_or_reject};
+use crate::runtime::promise::Promise;
+use crate::runtime::promise_capability::{PromiseCapability, try_or_reject};
 use crate::runtime::property_attributes::{Attribute, PropertyAttributes};
 use crate::runtime::property_key::PropertyKey;
 use crate::runtime::realm::Realm;
@@ -135,8 +135,9 @@ impl AsyncGeneratorPrototype {
         let generator_this_value = vm.this_value();
 
         // 2. Let promiseCapability be ! NewPromiseCapability(%Promise%).
+        // OPTIMIZATION: The resolving functions of the intrinsic Promise would never reach any script here.
         let promise_capability =
-            new_promise_capability(vm, Value::from_object(realm.intrinsics().promise_constructor(vm))).must();
+            PromiseCapability::create_for_promise_without_resolving_functions(vm, realm, Promise::create(vm, realm));
 
         // 3. Let result be Completion(AsyncGeneratorValidate(generator, empty)).
         // 4. IfAbruptRejectPromise(result, promiseCapability).
@@ -155,13 +156,9 @@ impl AsyncGeneratorPrototype {
             let iterator_result = create_iterator_result_object(vm, realm, Value::UNDEFINED, true);
 
             // b. Perform ! Call(promiseCapability.[[Resolve]], undefined, « iteratorResult »).
-            call_function_object(
-                vm,
-                promise_capability.resolve(),
-                Value::UNDEFINED,
-                &[Value::from_object(iterator_result)],
-            )
-            .must();
+            promise_capability
+                .call_resolve(vm, Value::from_object(iterator_result))
+                .must();
 
             // c. Return promiseCapability.[[Promise]].
             return Ok(Value::from_object(promise_capability.promise()));
@@ -196,8 +193,9 @@ impl AsyncGeneratorPrototype {
         let generator_this_value = vm.this_value();
 
         // 2. Let promiseCapability be ! NewPromiseCapability(%Promise%).
+        // OPTIMIZATION: The resolving functions of the intrinsic Promise would never reach any script here.
         let promise_capability =
-            new_promise_capability(vm, Value::from_object(realm.intrinsics().promise_constructor(vm))).must();
+            PromiseCapability::create_for_promise_without_resolving_functions(vm, realm, Promise::create(vm, realm));
 
         // 3. Let result be Completion(AsyncGeneratorValidate(gen, empty)).
         // 4. IfAbruptRejectPromise(result, promiseCapability).
@@ -249,8 +247,9 @@ impl AsyncGeneratorPrototype {
         let generator_this_value = vm.this_value();
 
         // 2. Let promiseCapability be ! NewPromiseCapability(%Promise%).
+        // OPTIMIZATION: The resolving functions of the intrinsic Promise would never reach any script here.
         let promise_capability =
-            new_promise_capability(vm, Value::from_object(realm.intrinsics().promise_constructor(vm))).must();
+            PromiseCapability::create_for_promise_without_resolving_functions(vm, realm, Promise::create(vm, realm));
 
         // 3. Let result be Completion(AsyncGeneratorValidate(generator, empty)).
         // 4. IfAbruptRejectPromise(result, promiseCapability).
@@ -275,7 +274,7 @@ impl AsyncGeneratorPrototype {
         // 7. If state is completed, then
         if state == AsyncGeneratorState::Completed {
             // a. Perform ! Call(promiseCapability.[[Reject]], undefined, « exception »).
-            call_function_object(vm, promise_capability.reject(), Value::UNDEFINED, &[exception]).must();
+            promise_capability.call_reject(vm, exception).must();
 
             // b. Return promiseCapability.[[Promise]].
             return Ok(Value::from_object(promise_capability.promise()));

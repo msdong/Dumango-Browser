@@ -39,6 +39,24 @@ fn find_subslice<T: Copy + PartialEq>(
     None
 }
 
+/// find_subslice() for a haystack and a needle that store their code units differently.
+fn find_mixed_subslice<H: Copy + Into<u16>, N: Copy + Into<u16>>(
+    haystack: &[H],
+    needle: &[N],
+    start_offset: usize,
+) -> Option<usize> {
+    let (&first, rest) = needle.split_first().expect("the needle is not empty");
+    let first: u16 = first.into();
+    let last_possible_offset = haystack.len() - needle.len();
+    (start_offset..=last_possible_offset).find(|&offset| {
+        haystack[offset].into() == first
+            && haystack[offset + 1..offset + needle.len()]
+                .iter()
+                .zip(rest)
+                .all(|(&haystack_unit, &needle_unit)| haystack_unit.into() == needle_unit.into())
+    })
+}
+
 /// Mirrors AK::Utf16View: a borrowed run of UTF-16 code units, stored either as Latin-1 bytes or as UTF-16.
 #[derive(Clone, Copy, Debug)]
 pub enum Utf16View<'a> {
@@ -265,7 +283,6 @@ impl<'a> Utf16View<'a> {
             return Some(start_offset);
         }
 
-        let last_possible_offset = self.length_in_code_units() - needle_length;
         match (self, needle) {
             (Self::Ascii(haystack) | Self::Latin1(haystack), Utf16View::Ascii(needle) | Utf16View::Latin1(needle)) => {
                 find_subslice(haystack, needle, start_offset, |candidates, first_byte| {
@@ -277,8 +294,19 @@ impl<'a> Utf16View<'a> {
                     candidates.iter().position(|&code_unit| code_unit == first_code_unit)
                 })
             }
-            _ => (start_offset..=last_possible_offset)
-                .find(|&offset| self.substring_view(offset, needle_length) == needle),
+            // OPTIMIZATION: Compare the two encodings code unit by code unit instead of creating and comparing a
+            //               substring view at every offset. Templates are often UTF-16 and the placeholders in them
+            //               ASCII.
+            (Self::Utf16(haystack), Utf16View::Ascii(needle) | Utf16View::Latin1(needle)) => {
+                find_mixed_subslice(haystack, needle, start_offset)
+            }
+            (Self::Ascii(haystack) | Self::Latin1(haystack), Utf16View::Utf16(needle)) => {
+                // NB: A needle with a code unit above U+00FF never occurs in one byte per code unit.
+                if needle.iter().any(|&code_unit| code_unit > 0xFF) {
+                    return None;
+                }
+                find_mixed_subslice(haystack, needle, start_offset)
+            }
         }
     }
 

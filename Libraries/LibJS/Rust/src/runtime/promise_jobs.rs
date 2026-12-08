@@ -8,12 +8,14 @@ use crate::gc::heap_function::{HeapFunction, create_heap_function};
 use crate::interpreter::vm::Vm;
 use crate::layout::cell::Gc;
 use crate::layout::value::Value;
-use crate::runtime::abstract_operations::{call_function_object, get_function_realm};
+use crate::runtime::abstract_operations::{call_function_object, get_function_realm, species_constructor};
 use crate::runtime::completion::{Completion, CompletionType, ThrowCompletionOr};
 use crate::runtime::error::InternalError;
 use crate::runtime::function_object::FunctionObject;
 use crate::runtime::job_callback::JobCallback;
 use crate::runtime::promise::Promise;
+use crate::runtime::promise_capability::{PromiseCapability, new_promise_capability};
+use crate::runtime::promise_prototype::PromisePrototype;
 use crate::runtime::promise_reaction::{PromiseReaction, PromiseReactionType};
 use crate::runtime::realm::Realm;
 
@@ -86,6 +88,8 @@ fn run_reaction_job(vm: &Vm, reaction: Gc<PromiseReaction>, argument: Value) -> 
         if vm.current_realm() == Some(realm) && !may_reject_without_handler {
             if handler_result.is_abrupt() {
                 promise.reject(vm, handler_result.value());
+            } else if promise_capability.resolves_locked_promise() {
+                promise.resolve_locked(vm, handler_result.value());
             } else {
                 promise.resolve(vm, handler_result.value());
             }
@@ -148,6 +152,13 @@ pub fn create_promise_reaction_job(vm: &Vm, reaction: Gc<PromiseReaction>, argum
 
         // d. NOTE: handlerRealm is never null unless the handler is undefined. When the handler is a revoked Proxy and no ECMAScript code runs, handlerRealm is used to create error objects.
     }
+    // NB: A capability that stands in for the resolving functions of PerformPromiseResolveThenable stands in for the
+    //     handlers too, which are those functions, so the job runs in their realm.
+    else if let Some(capability) = reaction.capability()
+        && capability.resolves_locked_promise()
+    {
+        handler_realm = capability.realm_without_resolving_functions();
+    }
 
     // 4. Return the Record { [[Job]]: job, [[Realm]]: handlerRealm }.
     PromiseJob {
@@ -169,6 +180,14 @@ pub fn perform_promise_resolve_thenable(
     thenable: Value,
     then: ThenAction,
 ) -> ThrowCompletionOr<Value> {
+    // OPTIMIZATION: Calling the intrinsic Promise.prototype.then of a Promise whose species is the intrinsic Promise only
+    //               appends reactions that call the resolving functions, and creates a promise that nothing can reach.
+    //               Those resolving functions never reach any script either, so let the reactions settle
+    //               promiseToResolve directly, as the reactions of Promise.prototype.then settle its own result.
+    if let Some(result) = try_perform_promise_resolve_native_thenable(vm, promise_to_resolve, thenable, then) {
+        return result;
+    }
+
     // 1. Let resolvingFunctions be CreateResolvingFunctions(promiseToResolve).
     let resolving_functions = promise_to_resolve.create_resolving_functions(vm);
 
@@ -193,6 +212,71 @@ pub fn perform_promise_resolve_thenable(
 
     // 5. Return ! thenCallResult.
     then_call_result
+}
+
+/// PerformPromiseResolveThenable for a Promise whose `then` is the intrinsic Promise.prototype.then of the current
+/// realm, which performs the steps of that function with the resolving functions in their place. None for any other
+/// thenable, before anything happened.
+fn try_perform_promise_resolve_native_thenable(
+    vm: &Vm,
+    promise_to_resolve: Gc<Promise>,
+    thenable: Value,
+    then: ThenAction,
+) -> Option<ThrowCompletionOr<Value>> {
+    if !thenable.is_object() {
+        return None;
+    }
+    let promise = thenable.as_object().downcast::<Promise>()?;
+    let then_function = match then {
+        ThenAction::Function(function) => function,
+        ThenAction::JobCallback(job_callback) => job_callback.callback(),
+    };
+    let realm = vm.current_realm()?;
+    if !PromisePrototype::is_original_then_function(vm, Value::from_object(then_function))
+        || then_function.realm() != Some(realm)
+    {
+        return None;
+    }
+
+    // NB: These are the steps of Promise.prototype.then ( onFulfilled, onRejected ), with promise as the this value.
+    // 3. Let C be ? SpeciesConstructor(promise, %Promise%).
+    let promise_constructor = realm.intrinsics().promise_constructor(vm).upcast();
+    let constructor = species_constructor(vm, &promise, promise_constructor);
+
+    // 4. Let resultCapability be ? NewPromiseCapability(C).
+    // 5. Return PerformPromiseThen(promise, onFulfilled, onRejected, resultCapability).
+    let result = match constructor {
+        Ok(constructor) if constructor == promise_constructor => {
+            // NB: The result capability always fulfills with undefined, as the resolving functions return that and
+            //     never throw, so leaving it out is not observable. The reactions take the place of the handlers.
+            let capability =
+                PromiseCapability::create_for_locked_promise_without_resolving_functions(vm, realm, promise_to_resolve);
+            promise.perform_then(vm, Value::UNDEFINED, Value::UNDEFINED, Some(capability));
+            return Some(Ok(Value::UNDEFINED));
+        }
+        Ok(constructor) => new_promise_capability(vm, Value::from_object(constructor)).map(Some),
+        Err(throw) => Err(throw),
+    };
+
+    // NB: Without the shortcut, the steps continue with the resolving functions as in PerformPromiseResolveThenable.
+    // 1. Let resolvingFunctions be CreateResolvingFunctions(promiseToResolve).
+    let resolving_functions = promise_to_resolve.create_resolving_functions(vm);
+    match result {
+        Ok(result_capability) => Some(Ok(promise.perform_then(
+            vm,
+            Value::from_object(resolving_functions.resolve),
+            Value::from_object(resolving_functions.reject),
+            result_capability,
+        ))),
+        // 4. If thenCallResult is an abrupt completion, then
+        //     a. Return ! Call(resolvingFunctions.[[Reject]], undefined, « thenCallResult.[[Value]] »).
+        Err(throw) => Some(call_function_object(
+            vm,
+            resolving_functions.reject,
+            Value::UNDEFINED,
+            &[throw.value()],
+        )),
+    }
 }
 
 // NewPromiseResolveThenableJob ( promiseToResolve, thenable, then ), https://tc39.es/proposal-thenable-curtailment/#sec-newpromiseresolvethenablejob

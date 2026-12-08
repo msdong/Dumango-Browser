@@ -3,6 +3,38 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### In short
+- Promise-heavy and async code is faster: resolving a promise with another promise, as every `.then()` callback that
+  returns a promise does, takes 21 % less time in JetStream doxbee-promise; async generators (`for await`) 8 % less in
+  async-fs.
+- Pages that create many documents, such as with `DOMParser`, and string replacements in templates with characters
+  outside Latin-1 are faster.
+
+### JavaScript: promises resolved with promises
+- When a promise is resolved with a native promise whose `then` is the original `Promise.prototype.then`, the engine no
+  longer calls `then` through its full steps. Those steps would create two resolving functions, two job callbacks and
+  a result promise that nothing can ever see, since the resolving functions return `undefined` and never throw. The
+  reactions now settle the waiting promise directly, in the realm the resolving functions would have had, and fall
+  back to creating the functions where a rejection could reach the host's tracking of unhandled rejections. The order
+  of jobs, the species lookup of `constructor` and `Symbol.species` (with any getters) and every error stay as the
+  standard and the thenable-curtailment proposal describe.
+- `AsyncGenerator.prototype.next`, `return` and `throw` no longer create resolving functions for the promise they
+  return; the generator settles it directly where that cannot run code, and creates the functions otherwise.
+- Checked with the test262 tests of Promise, async functions, async generators, `for await` and AsyncFromSyncIterator
+  (3285 tests, same results as before) and own tests of the job order against Node.js. Measured in the `js` shell,
+  alternating runs: doxbee-promise 7.7 s to 6.1 s, async-fs 11.1 s to 10.1 s.
+
+### Web: documents and string search
+- Every new document parsed an empty style sheet for view transitions in its constructor. The sheet is now created
+  when a view transition first needs it, which makes `DOMParser.parseFromString()` with small templates about 10 %
+  faster (Speedometer's TodoMVC spends a quarter of its time there). The view transition tests pass unchanged.
+- `indexOf`, `includes`, `replace` and the other string searches compared a needle stored as one byte per character
+  with a text stored as UTF-16 (or the other way round) by building a substring at every position. They now compare
+  the code units directly: replacing `{{placeholders}}` in a template with a character such as `❯` takes 13 % less
+  time. test262 String tests unchanged (1337 passed).
+
 ## 2026.48.188 – 2026-12-08
 
 ### In short

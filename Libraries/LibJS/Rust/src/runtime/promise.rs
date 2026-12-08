@@ -419,6 +419,27 @@ impl Promise {
         self.perform_promise_resolution(vm, resolution, ThenCallTiming::Sync);
     }
 
+    /// Resolves the promise with `resolution` like a resolve function would, for a capability that settles the promise
+    /// in place of resolving functions that it never created, and that nothing else resolves.
+    pub fn resolve_from_capability(&self, vm: &Vm, resolution: Value) {
+        assert!(self.state.get() == PromiseState::Pending);
+        self.has_resolver.set(true);
+        self.perform_promise_resolution(vm, resolution, ThenCallTiming::Sync);
+    }
+
+    /// Resolves the promise with `resolution` like the resolve function of the resolving functions that
+    /// PerformPromiseResolveThenable creates would, for a promise that an earlier resolve function locked in and that a
+    /// capability without resolving functions settles in their place.
+    ///
+    /// OPTIMIZATION: Nothing can call those resolving functions, which were never created, so resolving the promise
+    ///               directly is the same as creating them and calling the resolve function, which finds alreadyResolved
+    ///               false.
+    pub fn resolve_locked(&self, vm: &Vm, resolution: Value) {
+        assert!(self.has_resolver.get(), "a locked promise has had resolving functions");
+        assert!(self.state.get() == PromiseState::Pending);
+        self.perform_promise_resolution(vm, resolution, ThenCallTiming::Sync);
+    }
+
     // PerformPromiseResolution ( promise, resolution, thenCallTiming ), https://tc39.es/proposal-thenable-curtailment/#sec-perform-promise-resolution
     pub fn perform_promise_resolution(&self, vm: &Vm, resolution: Value, then_call_timing: ThenCallTiming) {
         let realm = vm.current_realm().expect("there is a current realm");

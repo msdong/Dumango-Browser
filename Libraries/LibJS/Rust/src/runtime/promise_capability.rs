@@ -14,7 +14,7 @@ use crate::layout::cell::{CellHeader, Gc};
 use crate::layout::member::{Member, NullableMember};
 use crate::layout::object::Object;
 use crate::layout::value::Value;
-use crate::runtime::abstract_operations::{construct, ordinary_create_from_constructor_of};
+use crate::runtime::abstract_operations::{call_function_object, construct, ordinary_create_from_constructor_of};
 use crate::runtime::completion::ThrowCompletionOr;
 use crate::runtime::error::ErrorKind;
 use crate::runtime::error_types::ErrorType;
@@ -22,6 +22,7 @@ use crate::runtime::function_object::FunctionObject;
 use crate::runtime::native_function::NativeFunction;
 use crate::runtime::promise::Promise;
 use crate::runtime::realm::Realm;
+use crate::runtime::special_property_cache::{self, SpecialPropertyKey};
 
 // 27.2.1.1 PromiseCapability Records, https://tc39.es/ecma262/#sec-promisecapability-records
 #[repr(C)]
@@ -33,9 +34,17 @@ pub struct PromiseCapability {
     reject: NullableMember<FunctionObject>,
     /// The realm of the resolving functions, for a capability that has not created them.
     realm: NullableMember<Realm>,
+    /// RESOLVES_LOCKED_PROMISE and ALREADY_RESOLVED, for a capability that has not created the resolving functions.
     #[gc(untraced)]
-    padding: u32,
+    flags: Cell<u32>,
 }
+
+/// `promise` is already resolved: PerformPromiseResolveThenable creates the resolving functions in place of which the
+/// capability settles it, for a promise that the first resolving functions locked in.
+const RESOLVES_LOCKED_PROMISE: u32 = 1 << 0;
+/// The capability, which has no resolving functions, has resolved or rejected its promise, which makes the
+/// alreadyResolved record its resolving functions would share true.
+const ALREADY_RESOLVED: u32 = 1 << 1;
 
 const _: () = assert!(size_of::<PromiseCapability>() == 32);
 
@@ -54,7 +63,7 @@ impl PromiseCapability {
             resolve: NullableMember::new(Some(resolve)),
             reject: NullableMember::new(Some(reject)),
             realm: NullableMember::new(None),
-            padding: 0,
+            flags: Cell::new(0),
         })
     }
 
@@ -72,8 +81,108 @@ impl PromiseCapability {
             resolve: NullableMember::new(None),
             reject: NullableMember::new(None),
             realm: NullableMember::new(Some(realm)),
-            padding: 0,
+            flags: Cell::new(0),
         })
+    }
+
+    /// OPTIMIZATION: Like create_for_promise_without_resolving_functions(), for the resolving functions that
+    ///               PerformPromiseResolveThenable creates for `promise`, which an earlier resolve function already
+    ///               resolved (locked in) without settling it. Nothing but this capability settles `promise` any more.
+    pub fn create_for_locked_promise_without_resolving_functions(
+        vm: &Vm,
+        realm: Gc<Realm>,
+        promise: Gc<Promise>,
+    ) -> Gc<PromiseCapability> {
+        vm.heap().allocate(|_| PromiseCapability {
+            header: CellHeader::for_class(Self::CLASS),
+            promise: Member::new(promise.upcast()),
+            resolve: NullableMember::new(None),
+            reject: NullableMember::new(None),
+            realm: NullableMember::new(Some(realm)),
+            flags: Cell::new(RESOLVES_LOCKED_PROMISE),
+        })
+    }
+
+    /// Whether this capability, which has no resolving functions, settles a promise that is already locked in.
+    pub fn resolves_locked_promise(&self) -> bool {
+        self.flags.get() & RESOLVES_LOCKED_PROMISE != 0
+    }
+
+    /// Call(capability.[[Resolve]], undefined, « resolution »), also for a capability without resolving functions.
+    pub fn call_resolve(&self, vm: &Vm, resolution: Value) -> ThrowCompletionOr<Value> {
+        if let Some(resolve) = self.resolve.get() {
+            return call_function_object(vm, resolve, Value::UNDEFINED, &[resolution]);
+        }
+        self.settle_without_resolving_functions(vm, resolution, false)
+    }
+
+    /// Call(capability.[[Reject]], undefined, « reason »), also for a capability without resolving functions.
+    pub fn call_reject(&self, vm: &Vm, reason: Value) -> ThrowCompletionOr<Value> {
+        if let Some(reject) = self.reject.get() {
+            return call_function_object(vm, reject, Value::UNDEFINED, &[reason]);
+        }
+        self.settle_without_resolving_functions(vm, reason, true)
+    }
+
+    /// What calling the resolving function would do, for a capability that has not created them.
+    ///
+    /// OPTIMIZATION: Settling the promise directly does the same where the steps can neither run code nor tell the host
+    ///               about a rejection without a handler, which looks at the running execution context, that of the
+    ///               resolving function. Elsewhere, create the functions in their realm, which nothing could reach
+    ///               before, and call them.
+    fn settle_without_resolving_functions(&self, vm: &Vm, value: Value, reject: bool) -> ThrowCompletionOr<Value> {
+        let realm = self
+            .realm
+            .get()
+            .expect("a capability without resolving functions knows their realm");
+        let promise = self
+            .promise()
+            .downcast::<Promise>()
+            .expect("a capability without resolving functions has a Promise");
+
+        if reject {
+            // NB: An exception that rejects a promise is no longer thrown, even when the promise is already resolved.
+            vm.forget_throw_site_of(value);
+        }
+
+        // Promise Resolve Functions and Promise Reject Functions:
+        // 4. Let alreadyResolved be F.[[AlreadyResolved]].
+        // 5. If alreadyResolved.[[Value]] is true, return undefined.
+        let flags = self.flags.get();
+        if flags & ALREADY_RESOLVED != 0 {
+            return Ok(Value::UNDEFINED);
+        }
+
+        let settles_directly = vm.current_realm() == Some(realm)
+            && (promise.is_handled()
+                || (!reject
+                    && (!value.is_object()
+                        || special_property_cache::known(&value.as_object(), SpecialPropertyKey::Then).is_some())));
+        if !settles_directly {
+            let resolving_functions = promise.create_resolving_functions_in_realm(vm, realm);
+            // NB: The new functions share an alreadyResolved record of their own, which takes over from this one.
+            self.flags.set(flags | ALREADY_RESOLVED);
+            let function = if reject {
+                resolving_functions.reject
+            } else {
+                resolving_functions.resolve
+            };
+            return call_function_object(vm, function, Value::UNDEFINED, &[value]);
+        }
+
+        // 6. Set alreadyResolved.[[Value]] to true.
+        self.flags.set(flags | ALREADY_RESOLVED);
+
+        if reject {
+            // 7. Perform RejectPromise(promise, reason).
+            promise.reject(vm, value);
+        } else {
+            // 7.-16. Perform PerformPromiseResolution(promise, resolution, sync).
+            promise.resolve_from_capability(vm, value);
+        }
+
+        // 8. Return undefined.
+        Ok(Value::UNDEFINED)
     }
 
     /// The realm to settle the promise from, for a capability that has no resolving functions.
@@ -104,12 +213,7 @@ macro_rules! try_or_reject {
             Err(throw) => {
                 let throw: $crate::runtime::completion::Throw = throw;
                 // a. Perform ? Call(capability.[[Reject]], undefined, « value.[[Value]] »).
-                $crate::runtime::abstract_operations::call_function_object(
-                    $vm,
-                    $capability.reject(),
-                    $crate::layout::value::Value::UNDEFINED,
-                    &[throw.value()],
-                )?;
+                $capability.call_reject($vm, throw.value())?;
 
                 // b. Return capability.[[Promise]].
                 return Ok($crate::layout::value::Value::from_object($capability.promise()));
@@ -130,12 +234,7 @@ macro_rules! try_or_must_reject {
             Err(throw) => {
                 let throw: $crate::runtime::completion::Throw = throw;
                 // a. Perform ? Call(capability.[[Reject]], undefined, « value.[[Value]] »).
-                $crate::runtime::completion::Must::must($crate::runtime::abstract_operations::call_function_object(
-                    $vm,
-                    $capability.reject(),
-                    $crate::layout::value::Value::UNDEFINED,
-                    &[throw.value()],
-                ));
+                $crate::runtime::completion::Must::must($capability.call_reject($vm, throw.value()));
 
                 // b. Return capability.[[Promise]].
                 return $capability.promise();

@@ -852,7 +852,6 @@ Document::Document(Page& page, GC::Ref<EventTarget> relevant_global_event_target
     , m_fonts(CSS::FontFaceSet::create(relevant_settings_object()))
     , m_temporary_document_for_fragment_parsing(temporary_document_for_fragment_parsing == TemporaryDocumentForFragmentParsing::Yes)
     , m_editing_host_manager(EditingHostManager::create(*this))
-    , m_dynamic_view_transition_style_sheet(parse_css_stylesheet(CSS::Parser::ParsingParams {}, ""sv, {}))
     , m_style_scope(*this)
 {
     m_rust_custom_property_registry = CSS::ComputedValuesFFI::rust_custom_property_registry_create();
@@ -10652,6 +10651,19 @@ void Document::for_each_active_css_style_sheet(Function<void(CSS::StyleSheetStat
     if (m_dynamic_view_transition_style_sheet) {
         callback(*m_dynamic_view_transition_style_sheet);
     }
+}
+
+// https://drafts.csswg.org/css-view-transitions-1/#document-dynamic-view-transition-style-sheet
+CSS::StyleSheetState* Document::dynamic_view_transition_style_sheet()
+{
+    // NB: The sheet starts empty and only view transitions add rules to it, so it is created when one first needs it,
+    //     not for every document (DOMParser and createHTMLDocument() create many). An empty sheet matches nothing, so
+    //     the style caches built without it stay valid; they are rebuilt with it all the same.
+    if (!m_dynamic_view_transition_style_sheet) {
+        m_dynamic_view_transition_style_sheet = parse_css_stylesheet(CSS::Parser::ParsingParams {}, ""sv, {});
+        m_style_scope.invalidate_style_cache();
+    }
+    return m_dynamic_view_transition_style_sheet.ptr();
 }
 
 static Optional<CSS::StyleSheetState&> find_style_sheet_with_url(Utf16View url, CSS::StyleSheetState& style_sheet)
