@@ -3,7 +3,7 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
-## Unreleased
+## 2026.48.192 – 2026-12-08
 
 ### Permissions API: "push" and "display-capture" can be queried
 - `navigator.permissions.query()` knew only `geolocation`, `camera`, `microphone` and `notifications` and rejected
