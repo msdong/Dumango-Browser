@@ -33,7 +33,11 @@ class PageHandler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         PageHandler.requested_paths.append(self.path)
         headers = {"Content-Type": "text/html"}
-        if self.path.startswith("/clear"):
+        if self.path.startswith("/clear-all"):
+            headers["Clear-Site-Data"] = '"*"'
+            body = b"cleared"
+            headers["Content-Type"] = "text/plain"
+        elif self.path.startswith("/clear"):
             headers["Clear-Site-Data"] = '"cookies", "storage"'
             body = b"cleared"
             headers["Content-Type"] = "text/plain"
@@ -245,23 +249,58 @@ def check_online_check_default(webdriver_binary, directory):
     print("PASS: the online check is off when the browser makes no connections by itself")
 
 
+POPULATE = """
+const done = arguments[0];
+localStorage.setItem('kept', 'yes');
+sessionStorage.setItem('kept', 'yes');
+document.cookie = 'session=1; path=/';
+const open = indexedDB.open('kept', 1);
+open.onupgradeneeded = () => open.result.createObjectStore('store');
+open.onsuccess = () => {
+    const transaction = open.result.transaction('store', 'readwrite');
+    transaction.objectStore('store').put('yes', 'key');
+    transaction.oncomplete = () => { open.result.close(); done(true); };
+};
+open.onerror = () => done(false);
+"""
+
+READ = """
+const done = arguments[0];
+const result = { local: localStorage.getItem('kept'), session: sessionStorage.getItem('kept'), cookie: document.cookie };
+indexedDB.databases().then(databases => { result.indexedDB = databases.some(database => database.name === 'kept'); done(result); }, () => { result.indexedDB = null; done(result); });
+"""
+
+
 def check_clear_site_data(webdriver_binary, directory, page_port):
-    profile = new_profile(directory, "clear-site-data")
-    environment = dict(os.environ, LADYBIRD_NO_SAFE_BROWSING_SNAPSHOT="1")
-    browser = Browser(webdriver_binary, profile, environment)
-    try:
-        origin = f"http://localhost:{page_port}"
-        browser.call("POST", "url", {"url": f"{origin}/start"})
-        browser.script("localStorage.setItem('kept', 'yes'); document.cookie = 'session=1; path=/';")
-        assert browser.script("return localStorage.getItem('kept');") == "yes"
-        assert "session=1" in browser.script("return document.cookie;")
-        browser.call("POST", "execute/async", {"script": "const done = arguments[0]; fetch('/clear').then(response => response.text()).then(done, () => done('failed'));", "args": []})
-        browser.wait_for(lambda: browser.script("return document.cookie;") == "", "the cookies to be cleared")
-        browser.call("POST", "url", {"url": f"{origin}/start?again"})
-        browser.wait_for(lambda: browser.script("return localStorage.getItem('kept');") is None, "the local storage to be cleared")
-        print("PASS: Clear-Site-Data removes the cookies and the storage of the origin")
-    finally:
-        browser.close()
+    # The data of the origin goes, also in a tab of it that stays open and reads it from its own process, and after a
+    # reload: local and session storage, IndexedDB and cookies, with "storage" and "cookies" as with "*".
+    for clear_path in ("/clear", "/clear-all"):
+        profile = new_profile(directory, "clear-site-data" + clear_path.replace("/", "-"))
+        environment = dict(os.environ, LADYBIRD_NO_SAFE_BROWSING_SNAPSHOT="1")
+        browser = Browser(webdriver_binary, profile, environment)
+        try:
+            origin = f"http://localhost:{page_port}"
+            browser.call("POST", "url", {"url": f"{origin}/start"})
+            assert browser.call("POST", "execute/async", {"script": POPULATE, "args": []}) is True
+            before = browser.call("POST", "execute/async", {"script": READ, "args": []})
+            assert before == {"local": "yes", "session": "yes", "cookie": "session=1", "indexedDB": True}, before
+            first_tab = browser.call("GET", "window")
+
+            # A second tab of the origin receives the header; the first stays open.
+            second_tab = browser.call("POST", "window/new", {"type": "tab"})["handle"]
+            browser.call("POST", "window", {"handle": second_tab})
+            browser.call("POST", "url", {"url": f"{origin}/start?second"})
+            browser.call("POST", "execute/async", {"script": f"const done = arguments[0]; fetch('{clear_path}').then(response => response.text()).then(done, () => done('failed'));", "args": []})
+
+            browser.call("POST", "window", {"handle": first_tab})
+            empty = {"local": None, "session": None, "cookie": "", "indexedDB": False}
+            browser.wait_for(lambda: browser.call("POST", "execute/async", {"script": READ, "args": []}) == empty, f"the open tab to see the data gone ({clear_path})")
+            browser.call("POST", "url", {"url": f"{origin}/start?again"})
+            after = browser.call("POST", "execute/async", {"script": READ, "args": []})
+            assert after == empty, after
+        finally:
+            browser.close()
+    print("PASS: Clear-Site-Data removes local and session storage, IndexedDB and cookies of the origin, in open tabs too")
 
 
 def namespace_of(pid, kind):
