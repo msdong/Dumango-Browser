@@ -3,7 +3,12 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
-## Unreleased
+## 2026.48.188 – 2026-12-08
+
+### In short
+- Clicks in a tab no longer stop working after the release of a mouse button never reached the page, as could happen
+  when signing in on Amazon: the tab no longer stays in a hidden drag that swallows every click, even after a reload.
+- A search or link on a page that was open for a while no longer waits for a silently dead HTTP/2 connection.
 
 ### Clicks keep working when a mouse release never reaches the page
 - After signing in on Amazon, no link in that tab reacted to clicks any more, while a new tab worked. One way a tab
