@@ -3,7 +3,7 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
-## Unreleased
+## 2026.48.191 – 2026-12-08
 
 ### WebRTC: Threema Web connects after the QR code scan
 - Threema Web still stopped at 60 % after the QR code was scanned with the Android app. Once the connection was
