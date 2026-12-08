@@ -1,0 +1,10 @@
+negative rate: NotSupportedError
+tracks: 1, kind: video, state: live
+CanvasCaptureMediaStreamTrack: true, MediaStreamTrack: true
+canvas: true
+settings: 64x48 at 30
+clone is CanvasCaptureMediaStreamTrack: true, same canvas: true
+rate 0 requestFrame: undefined
+video size: 64x48
+recorded webm with VP8: true
+stopped: ended

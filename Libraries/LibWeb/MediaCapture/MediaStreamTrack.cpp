@@ -95,6 +95,23 @@ GC::Ref<MediaStreamTrack> MediaStreamTrack::create(MediaStreamTrackKind kind, Op
     // https://w3c.github.io/mediacapture-main/#dfn-create-a-mediastreamtrack
     // 1. Let track be a new object of type source's MediaStreamTrack source type.
     auto track = GC::Heap::the().allocate<MediaStreamTrack>();
+    initialize_new_track(*track, kind, move(label), muted);
+
+    // FIXME: 2. If mediaDevicesToTieSourceTo is not null, tie track source to MediaDevices with source and mediaDevicesToTieSourceTo.
+    // FIXME: 3. Run source's MediaStreamTrack source-specific construction steps with track as parameter.
+
+    // 4. Return track.
+    return track;
+}
+
+GC::Ref<MediaStreamTrack> MediaStreamTrack::allocate_clone() const
+{
+    return GC::Heap::the().allocate<MediaStreamTrack>();
+}
+
+void MediaStreamTrack::initialize_new_track(MediaStreamTrack& track_object, MediaStreamTrackKind kind, Optional<Utf16String> label, bool muted)
+{
+    auto* track = &track_object;
 
     // Initialize track with the following internal slots.
     // FIXME: [[Source]], initialized to source.
@@ -121,12 +138,6 @@ GC::Ref<MediaStreamTrack> MediaStreamTrack::create(MediaStreamTrackKind kind, Op
     // [[Capabilities]], [[Constraints]], and [[Settings]], all initialized as specified in the ConstrainablePattern.
     // [[Restrictable]], initialized to false.
     track->m_provider_id = s_next_provider_id.fetch_add(1, AK::MemoryOrder::memory_order_relaxed);
-
-    // FIXME: 2. If mediaDevicesToTieSourceTo is not null, tie track source to MediaDevices with source and mediaDevicesToTieSourceTo.
-    // FIXME: 3. Run source's MediaStreamTrack source-specific construction steps with track as parameter.
-
-    // 4. Return track.
-    return track;
 }
 
 void MediaStreamTrack::set_settings(MediaTrackSettings settings)
@@ -187,7 +198,8 @@ GC::Ref<MediaStreamTrack> MediaStreamTrack::clone() const
     // FIXME: 2. Let source be track's [[Source]].
 
     // 3. Let trackClone be the result of creating a MediaStreamTrack with source and null.
-    auto track_clone = create(m_kind, m_label, m_muted);
+    auto track_clone = allocate_clone();
+    initialize_new_track(*track_clone, m_kind, m_label, m_muted);
 
     // 4. Set trackClone's [[ReadyState]] to track's [[ReadyState]] value.
     track_clone->m_state = m_state;

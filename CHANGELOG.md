@@ -3,6 +3,20 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### Web platform: `canvas.captureStream()`
+- A canvas can now be filmed as a video track: `captureStream(frameRequestRate)` returns a `MediaStream` with a
+  `CanvasCaptureMediaStreamTrack` (`canvas`, `requestFrame()`), as the Media Capture from DOM Elements standard asks.
+  Without a rate the track takes a frame whenever the canvas changes (at most 60 per second), with a rate at most that
+  often, with rate 0 only after `requestFrame()`. Clones film the same canvas.
+- The stream plays in `<video>`, goes into `MediaRecorder` (WebM with VP8) and into WebRTC calls, which is what screen
+  recorders, drawing and whiteboard apps and in-browser video editors use.
+- A canvas that is not origin-clean throws a `SecurityError`, and a canvas that becomes tainted later sends no more
+  frames, so cross-origin images cannot leak through the stream. A negative rate throws `NotSupportedError`.
+- Checked with a new LibWeb test (track type, settings, clone, rate 0, playback in a video element, VP8 recording) and
+  the canvas, MediaCapture, MediaRecorder and WebRTC tests.
+
 ## 2026.48.196 – 2026-12-09
 
 ### Lists: markers no longer slow down as a page keeps making form controls

@@ -91,7 +91,7 @@ private:
 };
 
 // Spec: https://w3c.github.io/mediacapture-main/#mediastreamtrack
-class MediaStreamTrack final : public DOM::EventTarget {
+class MediaStreamTrack : public DOM::EventTarget {
     WEB_WRAPPABLE(MediaStreamTrack, DOM::EventTarget);
     GC_DECLARE_ALLOCATOR(MediaStreamTrack);
 
@@ -159,11 +159,19 @@ public:
     void video_frame_arrived(Badge<VideoCaptureSession>);
     void video_source_ended(Badge<VideoCaptureSession>);
 
-private:
+protected:
     explicit MediaStreamTrack();
+
+    // https://w3c.github.io/mediacapture-main/#dfn-create-a-mediastreamtrack
+    static void initialize_new_track(MediaStreamTrack&, MediaStreamTrackKind, Optional<Utf16String> label, bool muted);
+
+    // A new object of the track's source type, for clone().
+    virtual GC::Ref<MediaStreamTrack> allocate_clone() const;
 
     virtual void finalize() override;
     virtual void visit_edges(Cell::Visitor&) override;
+
+private:
 
     void notify_video_frame_observers();
     void stop_video_capture();

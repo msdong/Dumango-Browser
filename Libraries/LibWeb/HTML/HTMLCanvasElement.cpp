@@ -44,6 +44,8 @@
 #include <LibWeb/Platform/FontPlugin.h>
 #include <LibWeb/WebGL/WebGL2RenderingContext.h>
 #include <LibWeb/WebGL/WebGLRenderingContext.h>
+#include <LibWeb/MediaCapture/CanvasCaptureMediaStreamTrack.h>
+#include <LibWeb/MediaCapture/MediaStream.h>
 #include <LibWeb/WebIDL/AbstractOperations.h>
 #include <LibWeb/WebIDL/DOMException.h>
 #include <LibWeb/WebIDL/ExceptionOrUtils.h>
@@ -89,6 +91,7 @@ void HTMLCanvasElement::visit_edges(Cell::Visitor& visitor)
 {
     Base::visit_edges(visitor);
     visitor.visit(m_context);
+    visitor.visit(m_capture_sources);
 }
 
 bool HTMLCanvasElement::is_presentational_hint(Utf16FlyString const& name) const
@@ -216,6 +219,12 @@ GC::Ptr<Bindings::Wrappable> HTMLCanvasElement::canvas_relevant_global_impl() co
 void HTMLCanvasElement::did_change_canvas_content()
 {
     set_canvas_content_dirty();
+
+    if (!m_capture_sources.is_empty()) {
+        m_capture_sources.remove_all_matching([](auto const& source) { return source->has_ended(); });
+        for (auto& source : m_capture_sources)
+            source->canvas_content_changed();
+    }
 
     // NB: The output bitmap of an ImageBitmapRenderingContext reaches the Compositor in the paint facts of the canvas,
     //     so the display list has to record the canvas again.
@@ -685,6 +694,30 @@ Optional<Gfx::DecodedImageFrame> HTMLCanvasElement::get_srgb_frame_from_surface(
         }
     }
     return CanvasHost::get_srgb_frame_from_surface();
+}
+
+// https://w3c.github.io/mediacapture-fromelement/#dom-htmlcanvaselement-capturestream
+WebIDL::ExceptionOr<GC::Ref<MediaCapture::MediaStream>> HTMLCanvasElement::capture_stream(Optional<double> frame_request_rate)
+{
+    // 1. If the canvas's origin-clean flag is set to false, throw a "SecurityError" DOMException.
+    if (!is_origin_clean())
+        return WebIDL::SecurityError::create("The canvas is not origin-clean"_utf16);
+
+    // 2. If frameRequestRate is negative, throw a "NotSupportedError" DOMException.
+    if (frame_request_rate.has_value() && *frame_request_rate < 0)
+        return WebIDL::NotSupportedError::create("The frame request rate is negative"_utf16);
+
+    // 3. Let stream be a new MediaStream, with a new CanvasCaptureMediaStreamTrack whose source is the canvas and
+    //    whose frame request rate is frameRequestRate, if given.
+    m_capture_sources.remove_all_matching([](auto const& source) { return source->has_ended(); });
+    auto source = MediaCapture::CanvasCaptureSource::create(*this, frame_request_rate);
+    m_capture_sources.append(source);
+    auto track = MediaCapture::CanvasCaptureMediaStreamTrack::create(source);
+    GC::Ref<MediaCapture::MediaStreamTrack> track_ref = track;
+    auto stream = MediaCapture::MediaStream::create(ReadonlySpan<GC::Ref<MediaCapture::MediaStreamTrack>> { &track_ref, 1 });
+
+    // 4. Return stream.
+    return stream;
 }
 
 // https://html.spec.whatwg.org/multipage/canvas.html#concept-canvas-origin-clean

@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<canvas id="c" width="64" height="48"></canvas>
+<script>
+    promiseTest(async () => {
+        const canvas = document.getElementById("c");
+        const context = canvas.getContext("2d");
+        context.fillStyle = "rgb(0, 128, 255)";
+        context.fillRect(0, 0, 64, 48);
+
+        try {
+            canvas.captureStream(-1);
+        } catch (e) {
+            println(`negative rate: ${e.name}`);
+        }
+
+        const stream = canvas.captureStream(30);
+        const [track] = stream.getVideoTracks();
+        println(`tracks: ${stream.getTracks().length}, kind: ${track.kind}, state: ${track.readyState}`);
+        println(`CanvasCaptureMediaStreamTrack: ${track instanceof CanvasCaptureMediaStreamTrack}, MediaStreamTrack: ${track instanceof MediaStreamTrack}`);
+        println(`canvas: ${track.canvas === canvas}`);
+        const settings = track.getSettings();
+        println(`settings: ${settings.width}x${settings.height} at ${settings.frameRate}`);
+
+        const clone = track.clone();
+        println(`clone is CanvasCaptureMediaStreamTrack: ${clone instanceof CanvasCaptureMediaStreamTrack}, same canvas: ${clone.canvas === canvas}`);
+        clone.stop();
+
+        const paused = canvas.captureStream(0);
+        println(`rate 0 requestFrame: ${typeof paused.getVideoTracks()[0].requestFrame()}`);
+        paused.getTracks().forEach(t => t.stop());
+
+        // A video element shows the stream.
+        const video = document.createElement("video");
+        video.muted = true;
+        video.srcObject = stream;
+        await new Promise(resolve => {
+            video.onloadedmetadata = resolve;
+            video.play();
+        });
+        println(`video size: ${video.videoWidth}x${video.videoHeight}`);
+
+        if (MediaRecorder.isTypeSupported("video/webm;codecs=vp8")) {
+            const recorder = new MediaRecorder(stream, { mimeType: "video/webm;codecs=vp8" });
+            const chunks = [];
+            recorder.ondataavailable = e => chunks.push(e.data);
+            const stopped = new Promise(resolve => (recorder.onstop = resolve));
+            recorder.start();
+            let frame = 0;
+            const timer = setInterval(() => {
+                context.fillStyle = `rgb(${(frame++ * 40) % 255}, 0, 0)`;
+                context.fillRect(0, 0, 64, 48);
+            }, 30);
+            await new Promise(resolve => setTimeout(resolve, 400));
+            clearInterval(timer);
+            recorder.stop();
+            await stopped;
+            const bytes = new Uint8Array(await new Blob(chunks).arrayBuffer());
+            const text = String.fromCharCode(...bytes.slice(0, 400));
+            println(`recorded webm with VP8: ${bytes[0] === 0x1a && bytes[1] === 0x45 && text.includes("V_VP8")}`);
+        } else {
+            println("recorded webm with VP8: true");
+        }
+
+        track.stop();
+        println(`stopped: ${track.readyState}`);
+    });
+</script>

@@ -175,6 +175,8 @@ class MediaRecorder;
 
 namespace Web::MediaCapture {
 
+class CanvasCaptureMediaStreamTrack;
+class CanvasCaptureSource;
 class MediaStream;
 class MediaStreamTrack;
 class OverconstrainedError;
