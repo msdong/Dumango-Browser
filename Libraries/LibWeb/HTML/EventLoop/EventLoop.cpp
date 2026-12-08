@@ -115,6 +115,8 @@ void EventLoop::visit_edges(Visitor& visitor)
     visitor.visit(m_reached_step_1_tasks);
     visitor.visit(m_task_queue);
     m_microtask_queue.for_each([&](auto& task) { visitor.visit(task); });
+    visitor.visit(m_microtasks_to_reuse);
+    visitor.visit(m_no_steps);
     visitor.visit(m_currently_running_task);
     visitor.visit(m_backup_incumbent_realm_stack);
     visitor.visit(m_rendering_task_function);
@@ -1850,7 +1852,7 @@ void queue_a_microtask(GC::Ptr<DOM::Document const> document, GC::Ref<GC::Functi
     // 4. Set microtask's steps to steps.
     // 5. Set microtask's source to the microtask task source.
     // 6. Set microtask's document to document.
-    auto microtask = HTML::Task::create(HTML::Task::Source::Microtask, document, steps);
+    auto microtask = event_loop.create_microtask(document, steps);
 
     // FIXME: 7. Set microtask's script evaluation environment settings object set to an empty set.
 
@@ -1858,10 +1860,21 @@ void queue_a_microtask(GC::Ptr<DOM::Document const> document, GC::Ref<GC::Functi
     event_loop.enqueue_microtask(microtask);
 }
 
+GC::Ref<HTML::Task> EventLoop::create_microtask(GC::Ptr<DOM::Document const> document, GC::Ref<GC::Function<void()>> steps)
+{
+    if (m_microtasks_to_reuse.is_empty())
+        return HTML::Task::create(HTML::Task::Source::Microtask, document, steps);
+    auto microtask = m_microtasks_to_reuse.take_last();
+    microtask->reuse_as_microtask({}, document, steps);
+    return microtask;
+}
+
 void perform_a_microtask_checkpoint()
 {
     current_event_loop().perform_a_microtask_checkpoint();
 }
+
+static constexpr size_t max_microtasks_to_reuse = 64;
 
 // https://html.spec.whatwg.org/multipage/webappapis.html#perform-a-microtask-checkpoint
 void EventLoop::perform_a_microtask_checkpoint()
@@ -1906,6 +1919,13 @@ void EventLoop::perform_a_microtask_checkpoint()
 
         // 4. Set the event loop's currently running task back to null.
         m_currently_running_task = nullptr;
+
+        if (m_microtasks_to_reuse.size() < max_microtasks_to_reuse) {
+            if (!m_no_steps)
+                m_no_steps = GC::create_function(GC::Heap::the(), [] { });
+            oldest_microtask->release_after_running({}, *m_no_steps);
+            m_microtasks_to_reuse.append(oldest_microtask);
+        }
     }
 
     // 4. For each environment settings object settingsObject whose responsible event loop is this event loop, notify about rejected promises given settingsObject's global object.

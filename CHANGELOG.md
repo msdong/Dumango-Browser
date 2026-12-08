@@ -11,6 +11,16 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   async-fs.
 - Pages that create many documents, such as with `DOMParser`, and string replacements in templates with characters
   outside Latin-1 are faster.
+- Promise jobs in web pages cost half as much: JetStream doxbee-promise runs a round in 92 ms instead of 194 ms in the
+  browser.
+
+### Web pages: cheaper promise jobs
+- In a page, every promise job went through the HTML event loop as a new microtask object, and every promise reaction
+  made a new record of the incumbent settings object and the active script for its callback. These records never
+  change after they are made, so callbacks with the same incumbent settings object and active script now share one,
+  and the event loop reuses the microtask objects that ran instead of allocating new ones (the next one gets a new task
+  id, as before). Together with the engine changes above, a round of JetStream doxbee-promise in the browser takes
+  92 ms instead of 194 ms with 2026.48.188.
 
 ### JavaScript: promises resolved with promises
 - When a promise is resolved with a native promise whose `then` is the original `Promise.prototype.then`, the engine no

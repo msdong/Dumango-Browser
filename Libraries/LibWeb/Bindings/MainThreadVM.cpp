@@ -555,7 +555,18 @@ void initialize_agent(HTML::AgentType type)
 
         // 5. Return the JobCallback Record { [[Callback]]: callable, [[HostDefined]]: { [[IncumbentSettings]]: incumbent settings, [[ActiveScriptContext]]: script execution context } }.
         auto& vm = JS::VM::the();
-        auto host_defined = vm.heap().allocate<WebEngineCustomJobCallbackData>(incumbent_settings, script_realm, script_or_module);
+        // OPTIMIZATION: The [[HostDefined]] record never changes, so callbacks made with the same incumbent settings
+        //               object and active script share one. Promise reactions make one callback each.
+        GC::Ptr<WebEngineCustomJobCallbackData> host_defined;
+        if (auto cached = incumbent_settings.cached_job_callback_data()) {
+            auto& cached_data = as<WebEngineCustomJobCallbackData>(*cached);
+            if (cached_data.active_script_realm == script_realm && cached_data.active_script_or_module == script_or_module)
+                host_defined = &cached_data;
+        }
+        if (!host_defined) {
+            host_defined = vm.heap().allocate<WebEngineCustomJobCallbackData>(incumbent_settings, script_realm, script_or_module);
+            incumbent_settings.set_cached_job_callback_data(host_defined);
+        }
         return JS::JobCallback::create(vm, callable, host_defined);
     };
 

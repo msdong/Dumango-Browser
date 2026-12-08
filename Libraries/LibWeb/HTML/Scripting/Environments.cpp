@@ -92,6 +92,7 @@ void EnvironmentSettingsObject::visit_edges(Cell::Visitor& visitor)
 {
     Base::visit_edges(visitor);
     visitor.visit(m_responsible_event_loop);
+    visitor.visit(m_cached_job_callback_data);
     visitor.visit(m_module_map);
     m_realm_execution_context->visit_edges(visitor);
     visitor.visit(m_storage_manager);

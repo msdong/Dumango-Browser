@@ -163,6 +163,11 @@ public:
         return object.has_value() ? object->ptr() : nullptr;
     }
 
+    // The [[HostDefined]] data that HostMakeJobCallback last made with this as the incumbent settings object, which it
+    // shares with the next callback that has the same active script.
+    GC::Ptr<JS::Cell> cached_job_callback_data() const { return m_cached_job_callback_data; }
+    void set_cached_job_callback_data(GC::Ptr<JS::Cell> data) { m_cached_job_callback_data = data; }
+
     [[nodiscard]] bool discarded() const { return m_discarded; }
     void set_discarded(bool b) { m_discarded = b; }
 
@@ -201,6 +206,8 @@ private:
     GC::Ptr<ModuleMap> m_module_map;
 
     GC::Ptr<EventLoop> m_responsible_event_loop;
+
+    GC::Ptr<JS::Cell> m_cached_job_callback_data;
 
     // https://fetch.spec.whatwg.org/#concept-fetch-record
     // A fetch group holds an ordered list of fetch records

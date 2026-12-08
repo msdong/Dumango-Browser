@@ -49,6 +49,26 @@ Task::Task(Source source, GC::Ptr<DOM::Document const> document, GC::Ref<GC::Fun
 
 Task::~Task() = default;
 
+void Task::reuse_as_microtask(Badge<EventLoop>, GC::Ptr<DOM::Document const> document, GC::Ref<GC::Function<void()>> steps)
+{
+    VERIFY(!m_task_queue_node.is_in_list());
+    m_id = allocate_task_id();
+    m_source = Source::Microtask;
+    m_priority = Priority::Normal;
+    m_timer_nesting_level = 0;
+    m_steps = steps;
+    m_discard_steps = nullptr;
+    m_document = document;
+}
+
+// Lets go of everything the task referenced, as it waits to be reused.
+void Task::release_after_running(Badge<EventLoop>, GC::Ref<GC::Function<void()>> no_steps)
+{
+    m_steps = no_steps;
+    m_discard_steps = nullptr;
+    m_document = nullptr;
+}
+
 void Task::visit_edges(Visitor& visitor)
 {
     Base::visit_edges(visitor);

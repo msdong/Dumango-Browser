@@ -122,6 +122,11 @@ public:
     Priority priority() const { return m_priority; }
 
     // https://html.spec.whatwg.org/multipage/timers-and-user-prompts.html#timer-nesting-level
+    // OPTIMIZATION: A microtask is referenced by nothing once it ran, so its event loop gives the cell to the next one
+    //               instead of allocating a new one for every promise job.
+    void reuse_as_microtask(Badge<EventLoop>, GC::Ptr<DOM::Document const>, GC::Ref<GC::Function<void()>> steps);
+    void release_after_running(Badge<EventLoop>, GC::Ref<GC::Function<void()>> no_steps);
+
     u32 timer_nesting_level() const { return m_timer_nesting_level; }
     void set_timer_nesting_level(u32 nesting_level) { m_timer_nesting_level = nesting_level; }
 

@@ -114,6 +114,7 @@ public:
 
     bool microtask_queue_empty() const { return m_microtask_queue.is_empty(); }
     void enqueue_microtask(GC::Ref<HTML::Task> task) { m_microtask_queue.enqueue(task); }
+    GC::Ref<HTML::Task> create_microtask(GC::Ptr<DOM::Document const>, GC::Ref<GC::Function<void()>> steps);
 
     void spin_until(GC::Ref<GC::Function<bool()>> goal_condition);
     void process();
@@ -291,6 +292,10 @@ private:
 
     GC::Ptr<TaskQueue> m_task_queue;
     Queue<GC::Ref<HTML::Task>> m_microtask_queue;
+
+    // Microtasks that ran, which create_microtask() reuses, and the steps they have meanwhile.
+    Vector<GC::Ref<HTML::Task>> m_microtasks_to_reuse;
+    GC::Ptr<GC::Function<void()>> m_no_steps;
 
     // https://html.spec.whatwg.org/multipage/webappapis.html#currently-running-task
     GC::Ptr<Task> m_currently_running_task { nullptr };
