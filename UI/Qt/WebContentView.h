@@ -354,6 +354,7 @@ private:
     QPointer<ScreenshotSelectionOverlay> m_screenshot_selection_overlay;
     Optional<CompositorLayerPicker> m_compositor_layer_picker;
     bool m_swallows_mouse_release_after_compositor_layer_pick { false };
+    Qt::MouseButtons m_pressed_mouse_buttons { Qt::MouseButton::NoButton };
     size_t m_frame_notification_interest { 0 };
     QPointer<ScreenshotViewer> m_screenshot_viewer;
     struct FloatingSurface {

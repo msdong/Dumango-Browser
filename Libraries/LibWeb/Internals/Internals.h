@@ -119,7 +119,7 @@ public:
     // Low-level mouse primitives
     void mouse_down(double x, double y, WebIDL::UnsignedShort click_count, WebIDL::UnsignedShort button, WebIDL::UnsignedShort modifiers, Optional<WebIDL::UnsignedShort> buttons = {});
     void mouse_up(double x, double y, WebIDL::UnsignedShort button, WebIDL::UnsignedShort modifiers, WebIDL::UnsignedShort buttons = 0);
-    void mouse_move(double x, double y, WebIDL::UnsignedShort modifiers, WebIDL::UnsignedShort buttons = 0);
+    void mouse_move(double x, double y, WebIDL::UnsignedShort modifiers, Optional<WebIDL::UnsignedShort> buttons = {});
     void mouse_leave();
     void mouse_cancel();
 
@@ -409,6 +409,10 @@ private:
 
     GC::Root<JS::Cell> m_actions_executor;
     bool m_actions_running { false };
+
+    // The buttons that a simulated press holds until its release, as a move a test simulates without naming any
+    // holds them as a real mouse's would.
+    u32 m_pressed_mouse_buttons { 0 };
     Optional<Utf16String> m_pending_action_test_result;
 
     struct DisplayListDumpForChanges {

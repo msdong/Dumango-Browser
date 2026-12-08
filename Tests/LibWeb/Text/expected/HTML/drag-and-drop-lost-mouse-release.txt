@@ -1,0 +1,8 @@
+-- move without the button held after a press whose release went missing
+events: mousedown button, click button
+-- press after a drag whose release went missing
+events: dragstart, dragend dropEffect=none, mousedown button, click button
+-- move without the button held during a drag whose release went missing
+events: dragstart, dragend dropEffect=none, mousedown button, click button
+-- move without the button held while a pointer capture is set
+events: gotpointercapture, lostpointercapture, mousedown button, click button

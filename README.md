@@ -132,7 +132,7 @@ Nach Bereichen gruppiert, jeder Bereich in eigener Farbe.
 > - **Downloads**: about:downloads mit Suche, Fortschritt, Geschwindigkeit und Restzeit; eigener Einstellungsbereich für den Speicherort.
 > - **Geordnete Einstellungen**: Feste Reihenfolge, farbige Symbole, kurze Beschreibung zu jeder Einstellung, mit Suche.
 > - **Tabs**: Tabgruppen, zuletzt geschlossene Tabs im Verlauf-Menü, schneller Start mit angehefteten Tabs (im Hintergrund nur bei genug Arbeitsspeicher), Wiederherstellen nach einem Absturz.
-> - **Speichersparmodus**: Entlädt lange nicht angesehene Tabs in vier Stufen wie bei Chrome; Tabs mit Ton, Downloads oder Eingaben bleiben geladen.
+> - **Speichersparmodus**: Entlädt lange nicht angesehene Tabs in vier Stufen wie bei Chrome; Tabs mit Ton, Downloads oder Eingaben bleiben geladen; Klicks bleiben in jedem Tab verlässlich, auch wenn das Loslassen einer Maustaste die Seite nie erreicht (Tabwechsel, Pop-up, Kontextmenü), und eine schnelle Prüfung per HTTP/2-PING erkennt lange ruhende, tote Verbindungen, sodass ein Klick nicht hängen bleibt.
 > - **Zurück ohne Wartezeit**: Die zuletzt verlassenen Seiten erscheinen beim Zurückgehen sofort.
 > - **Profile**: Eigene Profile mit Name und Farbe, gelöschte lassen sich wiederherstellen.
 > - **Automatische Wiedergabe**: Videos und Ton starten erst nach einem Klick in die Seite, mit Ausnahmen je Website.

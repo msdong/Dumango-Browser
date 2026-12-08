@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<style>
+    body { margin: 0; }
+    div, button { display: block; width: 100px; height: 100px; margin: 0; border: 0; padding: 0; }
+</style>
+<div id="source" draggable="true"></div>
+<button id="button"></button>
+<div id="capturer"></div>
+<script>
+    // The release of a mouse press may never reach the page: a popup, another window or a hidden tab can take it. A
+    // drag must not begin from such a press once the button is no longer held, and a drag that began before the release
+    // went missing ends with the next press, so the page does not swallow every click from then on.
+    test(() => {
+        const source = document.getElementById("source");
+        const button = document.getElementById("button");
+        const events = [];
+        source.addEventListener("dragstart", event => {
+            event.dataTransfer.setData("text/plain", "x");
+            events.push("dragstart");
+        });
+        source.addEventListener("dragend", event => events.push(`dragend dropEffect=${event.dataTransfer.dropEffect}`));
+        button.addEventListener("mousedown", () => events.push("mousedown button"));
+        button.addEventListener("click", () => events.push("click button"));
+
+        println("-- move without the button held after a press whose release went missing");
+        internals.mouseDown(50, 50);
+        internals.mouseMove(50, 80, 0, 0);
+        internals.mouseMove(50, 150, 0, 0);
+        internals.click(50, 150);
+        println(`events: ${events.join(", ") || "none"}`);
+
+        println("-- press after a drag whose release went missing");
+        events.length = 0;
+        internals.mouseDown(50, 50);
+        internals.mouseMove(50, 80);
+        internals.click(50, 150);
+        println(`events: ${events.join(", ") || "none"}`);
+
+        println("-- move without the button held during a drag whose release went missing");
+        events.length = 0;
+        internals.mouseDown(50, 50);
+        internals.mouseMove(50, 80);
+        internals.mouseMove(50, 150, 0, 0);
+        internals.click(50, 150);
+        println(`events: ${events.join(", ") || "none"}`);
+
+        println("-- move without the button held while a pointer capture is set");
+        events.length = 0;
+        const capturer = document.getElementById("capturer");
+        capturer.addEventListener("pointerdown", event => capturer.setPointerCapture(event.pointerId));
+        capturer.addEventListener("gotpointercapture", () => events.push("gotpointercapture"));
+        capturer.addEventListener("lostpointercapture", () => events.push("lostpointercapture"));
+        capturer.addEventListener("click", () => events.push("click capturer"));
+        internals.mouseDown(50, 250);
+        internals.mouseMove(50, 240);
+        internals.mouseMove(50, 150, 0, 0);
+        internals.click(50, 150);
+        println(`events: ${events.join(", ") || "none"}`);
+    });
+</script>

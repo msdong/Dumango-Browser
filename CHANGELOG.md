@@ -3,6 +3,34 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### Clicks keep working when a mouse release never reaches the page
+- After signing in on Amazon, no link in that tab reacted to clicks any more, while a new tab worked. One way a tab
+  gets into that state: the release of a mouse press never reaches the page, because a popup, a context menu, another
+  window or a tab switch took it. The page then still thought the button was held. The next move of the mouse began a
+  drag-and-drop of the link or text under it, and while a drag runs, the HTML standard suppresses mouse input, so
+  clicks were swallowed; a pointer capture or a text selection could stay stuck the same way.
+- Now, as in Chrome and Firefox, a drag only begins while the primary button is held. A move with no button held ends a
+  press whose release went missing: a drag it began is cancelled (`dragend` with `dropEffect` "none"), a pointer
+  capture is released implicitly (`lostpointercapture`), and the selection stops following the pointer. A new press
+  of the primary button always ends a drag that is still running and then goes to the page as a normal click, so no
+  state can swallow every click of a tab.
+- A tab that is hidden while a button is held (switched, closed or put to sleep) cancels that press (`pointercancel`),
+  instead of leaving the page waiting for its release.
+- Checked with the new LibWeb test `HTML/drag-and-drop-lost-mouse-release.html`, a real window on X11 (press on a
+  link, switch tabs while holding it, release, return, click) and the full LibWeb test suite. The code is shared by
+  Linux and Windows.
+
+### Network: a search on a long open page no longer waits for a dead connection
+- A request on an HTTP/2 connection that has received nothing for 10 seconds now sends a PING with it (RFC 9113,
+  section 6.7), as Chrome and Firefox check a quiet connection. If nothing at all comes back within 8 seconds, the
+  connection counts as dead, and the network process sends the request again on a new connection. Before, a click on
+  an Amazon search suggestion after a while of reading could wait for the operating system's TCP timeout, because
+  the connection had died without notice on the way, for example in a router.
+- Checked with a proxy that silently stops forwarding an open connection: the suggestion's search loads within a few
+  seconds. The change is a patch of the bundled curl and works the same on Linux and Windows.
+
 ## 2026.48.187 – 2026-12-07
 
 ### In short

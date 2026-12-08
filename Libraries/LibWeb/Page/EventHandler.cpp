@@ -415,8 +415,16 @@ static GC::Ptr<DOM::Element const> link_reached_by_click(DOM::Node const& click_
 
 EventResult EventHandler::handle_mousedown(CSSPixelPoint visual_viewport_position, CSSPixelPoint screen_position, u32 button, u32 buttons, u32 modifiers, int click_count, Optional<Web::ScrollbarDraggedByCompositor> const& scrollbar_dragged_by_compositor, Optional<RemoteInputEventTarget>* remote_target)
 {
-    if (should_ignore_device_input_event())
-        return EventResult::Dropped;
+    if (should_ignore_device_input_event()) {
+        // A new press of the primary button means the user released it since the drag began, even if that release
+        // never reached the page (a popup, another window or a hidden tab took it). The drag is over then, and the
+        // press is the user's next action: it must not be swallowed, nor every press after it.
+        if (button != UIEvents::MouseButton::Primary && (buttons & UIEvents::MouseButton::Primary))
+            return EventResult::Dropped;
+        end_drag_whose_release_was_lost(modifiers);
+        if (should_ignore_device_input_event())
+            return EventResult::Dropped;
+    }
 
     auto document = m_navigable->active_document();
     if (!document)
@@ -565,6 +573,18 @@ EventResult EventHandler::handle_mousedown(CSSPixelPoint visual_viewport_positio
 EventResult EventHandler::handle_mousemove(CSSPixelPoint visual_viewport_position, CSSPixelPoint screen_position, u32 buttons, u32 modifiers, Optional<RemoteInputEventTarget>* remote_target)
 {
     record_last_known_mouse_position(visual_viewport_position, screen_position, buttons, modifiers);
+
+    // A move without the primary button held means its release never reached the page. A drag that release should have
+    // ended is cancelled, and no new drag starts from the press: a drag only begins while the button is held.
+    if (m_mousedown_target_is_drag_candidate && !(buttons & UIEvents::MouseButton::Primary)) {
+        if (should_ignore_device_input_event())
+            end_drag_whose_release_was_lost(modifiers);
+        m_mousedown_target_is_drag_candidate = false;
+    }
+    // Likewise, once no button is held at all, the press is over: a pointer capture needs a held button, and a selection
+    // follows the pointer only while the button that began it is held.
+    if (buttons == 0 && m_mouse_pointer.buttons != 0)
+        forget_press_whose_release_was_lost();
 
     if (should_ignore_device_input_event()) {
         if (m_mousedown_target_is_drag_candidate)
@@ -2591,6 +2611,21 @@ EventResult EventHandler::cancel_drag_and_drop_event(CSSPixelPoint visual_viewpo
     clear_mousedown_tracking();
     stop_updating_selection();
     return result;
+}
+
+// The release that ends a drag never reached the page. The drag is cancelled, as the user ended it where the page cannot
+// tell, and the press that began it is over.
+void EventHandler::end_drag_whose_release_was_lost(u32 modifiers)
+{
+    if (!should_ignore_device_input_event())
+        return;
+    cancel_drag_and_drop_event(m_last_known_mouse_visual_viewport_position.value_or({}), m_last_known_mouse_screen_position, UIEvents::MouseButton::Primary, UIEvents::MouseButton::None, modifiers);
+    // NB: The drag may have ended without the handler, as a page that removed its document did, so the operation is
+    //     reset either way: input must never stay suppressed.
+    if (should_ignore_device_input_event())
+        m_drag_and_drop_event_handler->reset();
+    clear_mousedown_tracking();
+    stop_updating_selection();
 }
 
 bool EventHandler::should_ignore_device_input_event() const
@@ -5571,12 +5606,17 @@ EventResult EventHandler::handle_pointer_event(Web::MouseEvent const& input, CSS
 
 void EventHandler::reset_mouse_input_tracking(Badge<Page>)
 {
+    m_wheel_event_target_latch.clear();
+    // The press ended in another document, so no pointerup here releases a capture it set.
+    forget_press_whose_release_was_lost();
+}
+
+// No pointerup comes for the press the mouse made, so nothing else releases a capture it set, and the mouse holds no
+// button that a capture needs.
+void EventHandler::forget_press_whose_release_was_lost()
+{
     clear_mousedown_tracking();
     stop_updating_selection();
-    m_wheel_event_target_latch.clear();
-
-    // The press ended in another document, so no pointerup here releases a capture it set, and the mouse holds no
-    // button that a capture needs.
     m_mouse_pointer.buttons = 0;
     if (auto document = m_navigable->active_document(); document && (m_mouse_pointer.pending_capture_target.ptr() || m_mouse_pointer.capture_target.ptr())) {
         Layout::ForcedReadScope read { *document };

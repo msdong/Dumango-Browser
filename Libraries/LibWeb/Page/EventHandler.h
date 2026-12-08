@@ -185,6 +185,8 @@ public:
 
 private:
     bool should_ignore_device_input_event() const;
+    void end_drag_whose_release_was_lost(u32 modifiers);
+    void forget_press_whose_release_was_lost();
     void record_input_routing(InputRoutingDecision, Optional<AsyncScrollNodeStableID> scroller = {}, GC::Ptr<DOM::Node const> target = {}, InputTraceStage = InputTraceStage::WebContent);
     GC::Ptr<DOM::Node> scroll_target_for_key_input() const;
     int page_scroll_distance_for_key_input() const;

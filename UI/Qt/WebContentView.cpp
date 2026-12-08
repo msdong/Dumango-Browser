@@ -994,6 +994,7 @@ void WebContentView::mousePressEvent(QMouseEvent* event)
     m_last_click_timestamp = event->timestamp();
     m_last_click_position = event->position();
 
+    m_pressed_mouse_buttons = event->buttons();
     enqueue_native_event(Web::MouseEvent::Type::MouseDown, *event);
 }
 
@@ -1010,6 +1011,7 @@ void WebContentView::mouseReleaseEvent(QMouseEvent* event)
         return;
     }
 
+    m_pressed_mouse_buttons = event->buttons();
     enqueue_native_event(Web::MouseEvent::Type::MouseUp, *event);
 }
 
@@ -2275,6 +2277,12 @@ void WebContentView::hideEvent(QHideEvent* event)
     if (m_page_surface)
         hide_page_surface();
 #endif
+
+    // A view hidden while a button is held (a tab closed, switched or put to sleep with the keyboard, e.g.) gets no
+    // release for it. So, the press is cancelled: otherwise, the page goes on waiting for that release, and a drag it
+    // began would swallow every later click.
+    if (AK::exchange(m_pressed_mouse_buttons, Qt::MouseButton::NoButton) != Qt::MouseButton::NoButton)
+        cancel_mouse_press();
 
     // Qt sends no Leave to a view hidden under the pointer (a tab switched away from with the keyboard, e.g.). So, tell
     // WebContent the pointer left. Otherwise, it keeps hovering the link under the pointer — and won't report the hover

@@ -958,21 +958,23 @@ void Internals::mouse_down(double x, double y, WebIDL::UnsignedShort click_count
     auto& page = this->page();
     auto position = page.css_to_device_point({ x, y });
     auto pressed_button = button_from_unsigned_short(button);
-    page.handle_mousedown(position, position, pressed_button, buttons.value_or(pressed_button), modifiers, click_count);
+    m_pressed_mouse_buttons = buttons.value_or(pressed_button);
+    page.handle_mousedown(position, position, pressed_button, m_pressed_mouse_buttons, modifiers, click_count);
 }
 
 void Internals::mouse_up(double x, double y, WebIDL::UnsignedShort button, WebIDL::UnsignedShort modifiers, WebIDL::UnsignedShort buttons)
 {
     auto& page = this->page();
     auto position = page.css_to_device_point({ x, y });
+    m_pressed_mouse_buttons = buttons;
     page.handle_mouseup(position, position, button_from_unsigned_short(button), buttons, modifiers);
 }
 
-void Internals::mouse_move(double x, double y, WebIDL::UnsignedShort modifiers, WebIDL::UnsignedShort buttons)
+void Internals::mouse_move(double x, double y, WebIDL::UnsignedShort modifiers, Optional<WebIDL::UnsignedShort> buttons)
 {
     auto& page = this->page();
     auto position = page.css_to_device_point({ x, y });
-    page.handle_mousemove(position, position, buttons, modifiers);
+    page.handle_mousemove(position, position, buttons.value_or(m_pressed_mouse_buttons), modifiers);
 }
 
 void Internals::mouse_leave()
@@ -982,6 +984,7 @@ void Internals::mouse_leave()
 
 void Internals::mouse_cancel()
 {
+    m_pressed_mouse_buttons = 0;
     this->page().handle_mousecancel();
 }
 
@@ -996,6 +999,7 @@ void Internals::click_and_hold(double x, double y, WebIDL::UnsignedShort click_c
     auto& page = this->page();
     auto position = page.css_to_device_point({ x, y });
     auto mouse_button = button_from_unsigned_short(button);
+    m_pressed_mouse_buttons = mouse_button;
     page.handle_mousedown(position, position, mouse_button, mouse_button, modifiers, click_count);
 }
 
