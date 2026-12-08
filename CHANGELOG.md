@@ -3,7 +3,7 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
-## Unreleased
+## 2026.48.189 – 2026-12-08
 
 ### In short
 - Promise-heavy and async code is faster: resolving a promise with another promise, as every `.then()` callback that
