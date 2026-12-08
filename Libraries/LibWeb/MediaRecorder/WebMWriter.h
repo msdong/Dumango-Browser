@@ -55,7 +55,6 @@ private:
     Optional<VideoTrack> m_video;
     ByteBuffer m_output;
     Optional<i64> m_cluster_timestamp_ms;
-    i64 m_last_video_keyframe_cluster_ms { 0 };
 };
 
 }
