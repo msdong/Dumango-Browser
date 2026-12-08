@@ -73,6 +73,8 @@ public:
     void note_media_negotiation_needed();
     // Runs once the SCTP association of the connection's data channels is established.
     void sctp_transport_connected();
+    // Runs when a channel's underlying data transport opens, with the SCTP stream it uses.
+    void data_channel_opened(RTCDataChannel&, u16 stream_id);
 
     GC::Ref<WebIDL::Promise> create_offer(RTCOfferOptions const&);
     GC::Ref<WebIDL::Promise> create_an_offer();
@@ -189,7 +191,17 @@ private:
     GC::Ptr<RTCDtlsTransport> m_dtls_transport;
     GC::Ptr<RTCIceTransport> m_ice_transport;
     GC::Ref<RTCDtlsTransport> ensure_dtls_transport();
-    void update_sctp_transport_for_answer();
+    void update_sctp_transport_for_answer(bool answer_is_local);
+
+    // The DTLS role the last answer gave this side, which decides the SCTP stream ids it may pick (RFC 8832, section 6).
+    enum class DtlsRole {
+        Client,
+        Server,
+    };
+    Optional<DtlsRole> m_dtls_role;
+    // The stream ids the helper will not pick for a new channel.
+    HashTable<u16> m_unavailable_data_channel_ids;
+    Optional<u16> generate_data_channel_id();
 
     // [[NegotiationNeeded]]
     bool m_negotiation_needed { false };

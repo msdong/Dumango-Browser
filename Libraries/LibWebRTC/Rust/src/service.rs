@@ -1350,10 +1350,14 @@ async fn fail_data_channel(state: &State, channel_id: u64, dc: &Arc<RTCDataChann
 
 async fn wire_data_channel_events(state: &Arc<State>, channel_id: u64, dc: &Arc<RTCDataChannel>) {
     let writer = state.writer.clone();
+    // The channel holds its handlers, so they must not hold it.
+    let opened = Arc::downgrade(dc);
     dc.on_open(Box::new(move || {
         let writer = writer.clone();
+        // A channel the page opened picks its stream as it opens.
+        let stream_id = opened.upgrade().map_or(0, |dc| dc.id());
         Box::pin(async move {
-            let _ = send(&writer, &Client::OnDataChannelOpen { channel_id });
+            let _ = send(&writer, &Client::OnDataChannelOpen { channel_id, stream_id });
         })
     }));
 

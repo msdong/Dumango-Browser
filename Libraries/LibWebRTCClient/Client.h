@@ -47,7 +47,7 @@ public:
     Function<void(u64 pc_id, u64 request_id, bool ok, String error_kind, String error_message)> on_add_ice_candidate_completion;
 
     Function<void(u64 pc_id, u64 channel_id, String label, bool ordered, Optional<u16> max_packet_life_time, Optional<u16> max_retransmits, String protocol, bool negotiated, Optional<u16> id)> on_data_channel_event;
-    Function<void(u64 channel_id)> on_data_channel_open_event;
+    Function<void(u64 channel_id, u16 stream_id)> on_data_channel_open_event;
     Function<void(u64 channel_id, String data)> on_data_channel_message_text_event;
     Function<void(u64 channel_id, ByteBuffer data)> on_data_channel_message_binary_event;
     Function<void(u64 channel_id)> on_data_channel_closing_event;
@@ -84,7 +84,7 @@ private:
     virtual void on_add_ice_candidate_result(u64 pc_id, u64 request_id, bool ok, String error_kind, String error_message) override;
 
     virtual void on_data_channel(u64 pc_id, u64 channel_id, String label, bool ordered, Optional<u16> max_packet_life_time, Optional<u16> max_retransmits, String protocol, bool negotiated, Optional<u16> id) override;
-    virtual void on_data_channel_open(u64 channel_id) override;
+    virtual void on_data_channel_open(u64 channel_id, u16 stream_id) override;
     virtual void on_data_channel_message_text(u64 channel_id, String data) override;
     virtual void on_data_channel_message_binary(u64 channel_id, ByteBuffer data) override;
     virtual void on_data_channel_closing(u64 channel_id) override;

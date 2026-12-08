@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<script src="../include.js"></script>
+<script>
+// Messenger web clients such as Threema Web key the encryption of a channel to its id as soon as they create it, so
+// the id has to be the stream the channel opens on.
+asyncTest(async done => {
+    await internals.setPermission("microphone", "granted");
+    const a = new RTCPeerConnection();
+    const b = new RTCPeerConnection();
+    a.onicecandidate = event => event.candidate && b.addIceCandidate(event.candidate).catch(() => {});
+    b.onicecandidate = event => event.candidate && a.addIceCandidate(event.candidate).catch(() => {});
+    const opened = channel => new Promise((resolve, reject) => {
+        if (channel.readyState === "open")
+            return resolve();
+        channel.onopen = () => resolve();
+        setTimeout(() => reject(new Error(`${channel.label} did not open`)), 10000);
+    });
+    try {
+        const early = a.createDataChannel("early");
+        println(`id before negotiation: ${early.id}`);
+        const signalling = a.createDataChannel("signalling", { id: 0, negotiated: true });
+        b.createDataChannel("signalling", { id: 0, negotiated: true });
+        const offer = await a.createOffer();
+        await a.setLocalDescription(offer);
+        await b.setRemoteDescription(offer);
+        const answer = await b.createAnswer();
+        await b.setLocalDescription(answer);
+        await a.setRemoteDescription(answer);
+        await opened(signalling);
+        await opened(early);
+        // The answerer is the DTLS client, so the offerer opens its channels on odd streams.
+        println(`id once open: ${early.id}`);
+
+        const late = a.createDataChannel("late");
+        const idAtCreation = late.id;
+        println(`id at creation is odd: ${idAtCreation % 2 === 1}`);
+        println(`id differs from the others: ${idAtCreation !== early.id && idAtCreation !== 0}`);
+        await opened(late);
+        println(`same id once open: ${late.id === idAtCreation}`);
+
+        const another = b.createDataChannel("another");
+        println(`answerer id at creation is even: ${another.id % 2 === 0}`);
+        const idOnB = another.id;
+        await opened(another);
+        println(`answerer keeps its id: ${another.id === idOnB}`);
+
+        try {
+            a.createDataChannel("duplicate", { id: 0, negotiated: true });
+            println("duplicate id: no exception");
+        } catch (error) {
+            println(`duplicate id: ${error.name}`);
+        }
+    } catch (error) {
+        println(`FAIL: ${error}`);
+    }
+    a.close();
+    b.close();
+    done();
+});
+</script>

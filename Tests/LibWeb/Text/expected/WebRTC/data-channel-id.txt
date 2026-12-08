@@ -1,0 +1,8 @@
+id before negotiation: null
+id once open: 1
+id at creation is odd: true
+id differs from the others: true
+same id once open: true
+answerer id at creation is even: true
+answerer keeps its id: true
+duplicate id: OperationError

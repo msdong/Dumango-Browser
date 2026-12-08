@@ -3,6 +3,19 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### WebRTC: Threema Web connects after the QR code scan
+- Threema Web still stopped at 60 % after the QR code was scanned with the Android app. Once the connection was
+  handed over to WebRTC it creates its data channel and keys the encryption of that channel to `RTCDataChannel.id`
+  right away. That id was `null` until the channel opened, so the browser encrypted for a different channel than the
+  phone and the phone could not read the first message.
+- `createDataChannel()` now gives a channel its id as soon as the DTLS role is negotiated (RFC 8832, section 6: even
+  ids for the DTLS client, odd ones for the server), as the specification asks, and it is the stream the channel opens
+  on. Channels created before that get their id when the association opens them. A negotiated id that another open
+  channel uses, or one past `maxChannels`, throws an OperationError.
+- Checked with a loopback of Threema Web's handshake and a new LibWeb test.
+
 ## 2026.48.190 – 2026-12-08
 
 ### In short

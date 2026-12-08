@@ -140,10 +140,10 @@ void Client::on_data_channel(u64 pc_id, u64 channel_id, String label, bool order
         on_data_channel_event(pc_id, channel_id, move(label), ordered, max_packet_life_time, max_retransmits, move(protocol), negotiated, id);
 }
 
-void Client::on_data_channel_open(u64 channel_id)
+void Client::on_data_channel_open(u64 channel_id, u16 stream_id)
 {
     if (on_data_channel_open_event)
-        on_data_channel_open_event(channel_id);
+        on_data_channel_open_event(channel_id, stream_id);
 }
 
 void Client::on_data_channel_message_text(u64 channel_id, String data)

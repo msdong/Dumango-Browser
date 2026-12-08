@@ -205,12 +205,17 @@ void WebRTCAgent::wire_event_handlers()
     ROUTE_PC_EVENT(on_add_ice_candidate_completion, on_add_ice_candidate_result_received);
     ROUTE_PC_EVENT(on_data_channel_event, on_remote_data_channel_received);
 
-    m_client->on_data_channel_open_event = [this](u64 channel_id) {
+    m_client->on_data_channel_open_event = [this](u64 channel_id, u16 stream_id) {
         if (auto channel = m_data_channels.get(channel_id); channel.has_value()) {
+            // A channel the peer opened arrives open, with its id; it is still announced as open.
+            bool opened_by_page = (*channel)->ready_state() == Bindings::RTCDataChannelState::Connecting;
             HTML::TemporaryExecutionContext context((*channel)->relevant_realm());
             // The association is established before its channels announce that they are open.
-            if (auto connection = (*channel)->connection())
+            if (auto connection = (*channel)->connection()) {
                 connection->sctp_transport_connected();
+                if (opened_by_page)
+                    connection->data_channel_opened(**channel, stream_id);
+            }
             (*channel)->set_ready_state(Bindings::RTCDataChannelState::Open);
             (*channel)->dispatch_event(DOM::Event::create((*channel)->relevant_global_object(), HTML::EventNames::open));
         }
