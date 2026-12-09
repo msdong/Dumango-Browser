@@ -14,6 +14,7 @@ use libjs_runtime_macros::Trace;
 use crate::bytecode::executable::Executable;
 use crate::gc::class::{Finalize, GcCell, define_cell};
 use crate::gc::gc_ref_cell::GcRefCell;
+use crate::gc::heap_function::{HeapFunction, create_heap_function};
 use crate::interpreter::execution_context::OwnedExecutionContext;
 use crate::interpreter::vm::Vm;
 use crate::layout::cell::Gc;
@@ -29,6 +30,8 @@ use crate::runtime::native_function::NativeFunction;
 use crate::runtime::object::MayInterfereWithIndexedPropertyAccess;
 use crate::runtime::promise::{Promise, promise_resolve};
 use crate::runtime::promise_capability::PromiseCapability;
+use crate::runtime::promise_jobs::PromiseJob;
+use crate::runtime::promise_reaction::{PromiseReaction, PromiseReactionType};
 use crate::runtime::realm::Realm;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Trace)]
@@ -53,6 +56,14 @@ pub struct AsyncGenerator {
     generating_executable: Cell<Gc<Executable>>,
     yield_continuation: Cell<u32>,
     current_promise: Cell<Option<Gc<Promise>>>,
+    /// The job that resumes the generator after an await, which every await enqueues again.
+    resume_job: Cell<Option<Gc<HeapFunction>>>,
+    /// The fulfill and reject reactions with which the generator awaits a promise that is still pending.
+    await_fulfill_reaction: Cell<Option<Gc<PromiseReaction>>>,
+    await_reject_reaction: Cell<Option<Gc<PromiseReaction>>>,
+    /// What the resume job resumes the generator with, while it is enqueued.
+    resume_value: Cell<Value>,
+    resume_is_fulfilled: Cell<bool>,
     pending_completion_value: Cell<Value>,
     #[gc(untraced)]
     pending_completion_type: Cell<CompletionType>,
@@ -108,6 +119,11 @@ impl AsyncGenerator {
             generating_executable: Cell::new(generating_executable),
             yield_continuation: Cell::new(yield_continuation),
             current_promise: Cell::new(None),
+            resume_job: Cell::new(None),
+            await_fulfill_reaction: Cell::new(None),
+            await_reject_reaction: Cell::new(None),
+            resume_value: Cell::new(Value::UNDEFINED),
+            resume_is_fulfilled: Cell::new(false),
             pending_completion_value: Cell::new(Value::UNDEFINED),
             pending_completion_type: Cell::new(CompletionType::Normal),
         })
@@ -200,81 +216,42 @@ impl AsyncGenerator {
         // NB: That is the generator's own context, which execute() runs in.
         debug_assert!(vm.running_execution_context() == Some(self.async_generator_context()));
 
-        // 2. Let promise be ? PromiseResolve(%Promise%, value).
-        let promise_object = promise_resolve(vm, realm.intrinsics().promise_constructor(vm).upcast(), value)?;
+        // OPTIMIZATION: PromiseResolve wraps a primitive in a new resolved promise, and PerformPromiseThen attaches
+        //               reactions to it that enqueue a job. A primitive is never thenable, so enqueue the job that
+        //               resumes the generator right away.
+        if !value.is_object() {
+            let job = self.resume_job(vm, value, true);
+            vm.host_enqueue_promise_job()(vm, job.job, job.realm);
+        } else {
+            // 2. Let promise be ? PromiseResolve(%Promise%, value).
+            let promise_object = promise_resolve(vm, realm.intrinsics().promise_constructor(vm).upcast(), value)?;
+            let promise = promise_object
+                .downcast::<Promise>()
+                .expect("PromiseResolve of %Promise% returns a Promise");
 
-        // 3. Let fulfilledClosure be a new Abstract Closure with parameters (v) that captures asyncContext and performs the
-        //    following steps when called:
-        // 4. Let onFulfilled be CreateBuiltinFunction(fulfilledClosure, 1, "", « »).
-        let on_fulfilled = NativeFunction::create_anonymous(
-            vm,
-            self.as_gc(),
-            |vm, &generator: &Gc<AsyncGenerator>| {
-                let value = vm.argument(0);
-
-                // a. Let prevContext be the running execution context.
-                let prev_context = vm.running_execution_context();
-
-                // b. Suspend prevContext.
-                // c. Push asyncContext onto the execution context stack; asyncContext is now the running execution context.
-                vm.push_resumed_execution_context_checking_stack_space(generator.async_generator_context())?;
-
-                // d. Resume the suspended evaluation of asyncContext using NormalCompletion(value) as the result of the operation that
-                //    suspended it.
-                generator.execute(vm, Completion::normal(value));
-
-                // e. Assert: When we reach this step, asyncContext has already been removed from the execution context stack and
-                //    prevContext is the currently running execution context.
-                assert!(vm.running_execution_context() == prev_context);
-
-                // f. Return undefined.
-                Ok(Value::UNDEFINED)
-            },
-            1,
-        );
-
-        // 5. Let rejectedClosure be a new Abstract Closure with parameters (reason) that captures asyncContext and performs the
-        //    following steps when called:
-        // 6. Let onRejected be CreateBuiltinFunction(rejectedClosure, 1, "", « »).
-        let on_rejected = NativeFunction::create_anonymous(
-            vm,
-            self.as_gc(),
-            |vm, &generator: &Gc<AsyncGenerator>| {
-                let reason = vm.argument(0);
-
-                // a. Let prevContext be the running execution context.
-                let prev_context = vm.running_execution_context();
-
-                // b. Suspend prevContext.
-                // c. Push asyncContext onto the execution context stack; asyncContext is now the running execution context.
-                vm.push_resumed_execution_context_checking_stack_space(generator.async_generator_context())?;
-
-                // d. Resume the suspended evaluation of asyncContext using ThrowCompletion(reason) as the result of the operation that
-                //    suspended it.
-                crate::embedding::completion::log_exception_if_enabled(vm, reason);
-                generator.execute(vm, Completion::new(CompletionType::Throw, reason));
-
-                // e. Assert: When we reach this step, asyncContext has already been removed from the execution context stack and
-                //    prevContext is the currently running execution context.
-                assert!(vm.running_execution_context() == prev_context);
-
-                // f. Return undefined.
-                Ok(Value::UNDEFINED)
-            },
-            1,
-        );
-
-        // 7. Perform PerformPromiseThen(promise, onFulfilled, onRejected).
-        let current_promise = promise_object
-            .downcast::<Promise>()
-            .expect("PromiseResolve of %Promise% returns a Promise");
-        self.current_promise.set(Some(current_promise));
-        current_promise.perform_then(
-            vm,
-            Value::from_object(on_fulfilled),
-            Value::from_object(on_rejected),
-            None,
-        );
+            // 3. Let fulfilledClosure be a new Abstract Closure with parameters (v) that captures asyncContext and
+            //    performs the following steps when called:
+            //     a. Let prevContext be the running execution context.
+            //     b. Suspend prevContext.
+            //     c. Push asyncContext onto the execution context stack; asyncContext is now the running execution
+            //        context.
+            //     d. Resume the suspended evaluation of asyncContext using NormalCompletion(v) as the result of the
+            //        operation that suspended it.
+            //     e. Assert: When we reach this step, asyncContext has already been removed from the execution context
+            //        stack and prevContext is the currently running execution context.
+            //     f. Return undefined.
+            // 4. Let onFulfilled be CreateBuiltinFunction(fulfilledClosure, 1, "", « »).
+            // 5. Let rejectedClosure be a new Abstract Closure with parameters (reason) that captures asyncContext and
+            //    performs the following steps when called:
+            //     (the same steps, resuming with ThrowCompletion(reason))
+            // 6. Let onRejected be CreateBuiltinFunction(rejectedClosure, 1, "", « »).
+            // 7. Perform PerformPromiseThen(promise, onFulfilled, onRejected).
+            // OPTIMIZATION: Nothing but the reaction jobs can reach onFulfilled and onRejected, which only resume the
+            //               generator. Its reactions of Await stand in for both: their job is the resume job, which
+            //               does what the closures do.
+            let (fulfill_reaction, reject_reaction) = self.await_reactions(vm);
+            promise.perform_then_with_await_reactions(vm, fulfill_reaction, reject_reaction);
+        }
 
         // 8. Remove asyncContext from the execution context stack and restore the execution context that is at the top of the
         //    execution context stack as the running execution context.
@@ -286,6 +263,70 @@ impl AsyncGenerator {
         // 11. Assert: If control reaches here, then asyncContext is the running execution context again.
         // 12. Return completion.
         Ok(())
+    }
+
+    /// The reactions of Await of the generator, made the first time it awaits a pending promise.
+    fn await_reactions(&self, vm: &Vm) -> (Gc<PromiseReaction>, Gc<PromiseReaction>) {
+        if let (Some(fulfill_reaction), Some(reject_reaction)) =
+            (self.await_fulfill_reaction.get(), self.await_reject_reaction.get())
+        {
+            return (fulfill_reaction, reject_reaction);
+        }
+        let this = self.as_gc().upcast();
+        let fulfill_reaction = PromiseReaction::create_await(vm, PromiseReactionType::Fulfill, this);
+        let reject_reaction = PromiseReaction::create_await(vm, PromiseReactionType::Reject, this);
+        self.await_fulfill_reaction.set(Some(fulfill_reaction));
+        self.await_reject_reaction.set(Some(reject_reaction));
+        (fulfill_reaction, reject_reaction)
+    }
+
+    /// The job of a reaction of Await of the generator to its promise settling with `value`, which resumes it with a
+    /// normal completion if `is_fulfilled` and with a throw completion otherwise.
+    ///
+    /// OPTIMIZATION: The generator has at most one such job enqueued, since it awaits again only after it ran. So
+    ///               every await enqueues the same job, which takes what it resumes with from the generator.
+    pub(crate) fn resume_job(&self, vm: &Vm, value: Value, is_fulfilled: bool) -> PromiseJob {
+        self.resume_value.set(value);
+        self.resume_is_fulfilled.set(is_fulfilled);
+        let job = match self.resume_job.get() {
+            Some(job) => job,
+            None => {
+                let job = create_heap_function(vm, self.as_gc(), |vm, &generator: &Gc<AsyncGenerator>| {
+                    let value = generator.resume_value.replace(Value::UNDEFINED);
+                    let is_fulfilled = generator.resume_is_fulfilled.get();
+
+                    // a. Let prevContext be the running execution context.
+                    let prev_context = vm.running_execution_context();
+
+                    // b. Suspend prevContext.
+                    // c. Push asyncContext onto the execution context stack; asyncContext is now the running execution context.
+                    vm.push_resumed_execution_context_checking_stack_space(generator.async_generator_context())?;
+
+                    // d. Resume the suspended evaluation of asyncContext using NormalCompletion(value) or
+                    //    ThrowCompletion(reason) as the result of the operation that suspended it.
+                    if is_fulfilled {
+                        generator.execute(vm, Completion::normal(value));
+                    } else {
+                        crate::embedding::completion::log_exception_if_enabled(vm, value);
+                        generator.execute(vm, Completion::new(CompletionType::Throw, value));
+                    }
+
+                    // e. Assert: When we reach this step, asyncContext has already been removed from the execution context stack and
+                    //    prevContext is the currently running execution context.
+                    assert!(vm.running_execution_context() == prev_context);
+
+                    // f. Return undefined.
+                    Ok(Value::UNDEFINED)
+                });
+                self.resume_job.set(Some(job));
+                job
+            }
+        };
+        // NB: The realm of the closures is that of the generator's function, which is the generator's own.
+        PromiseJob {
+            job,
+            realm: Some(self.shape().realm()),
+        }
     }
 
     fn execute(&self, vm: &Vm, mut completion: Completion) {
