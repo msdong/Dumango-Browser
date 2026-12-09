@@ -5,6 +5,22 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Lists: markers no longer slow down as a page keeps making form controls
+- Every `<input>`, `<textarea>`, `<select>` and media element brings its own hidden shadow tree, and the layout kept the
+  counter styles of every such tree it had ever seen, also after the element was gone. Each list marker counted all of
+  them before drawing its bullet or number. A page that keeps replacing list items with form controls, as to-do lists
+  and mail or shop front ends do with `innerHTML`, therefore got slower with every update and kept the memory: in a
+  test that redraws a list of 100 items with two inputs each 300 times, one round took 2.2 s at first and 4.3 s after
+  five rounds in 2026.48.195, and kept growing.
+- The layout now keeps a running count of the registered counter styles, so a marker costs the same however many
+  shadow trees a page made, and forgets the counter styles of shadow trees that were collected. It looks for them only
+  once the number of noted trees has doubled, so the clean-up costs a constant share per tree. The same test now takes
+  the same time in every round.
+- `innerHTML` itself was measured too: the markup of 100 such list items is built in about 0.25 ms, and what remains
+  is creating the elements, the attribute steps the HTML standard asks for, and garbage collection.
+- Checked with a new LibWeb reference test (markers of the document and of a live shadow tree keep their counter
+  styles after hundreds of shadow trees were collected), a new unit test, the LibWeb test suite and the Rust tests.
+
 ### Navigation: a document replaced while it loads fires no load event
 - A frame whose document starts a navigation while it is still being parsed, for example with an inline
   `location.href = …`, fired the load event of that old document before the new one arrived. The task that aborts the

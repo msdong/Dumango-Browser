@@ -176,6 +176,8 @@ pub(crate) enum LayoutChange {
         tree_scope: u32,
         scope: crate::css::counter_representation::CounterStyleScope,
     },
+    /// The shadow root that numbered the tree scope is gone, and with it what the scope registers.
+    ForgetCounterStyles { tree_scope: u32 },
 }
 
 impl LayoutChange {
@@ -220,7 +222,8 @@ impl LayoutChange {
             | Self::SetBoxPresenceHost(_)
             | Self::BeginLayoutTrace { .. }
             | Self::NameLayoutTraceOwners(_)
-            | Self::CounterStyles { .. } => RowWrite::Rows,
+            | Self::CounterStyles { .. }
+            | Self::ForgetCounterStyles { .. } => RowWrite::Rows,
         }
     }
 
@@ -362,6 +365,7 @@ impl LayoutChange {
             Self::BeginLayoutTrace { tree_builds } => arena.layout_trace.begin(tree_builds),
             Self::NameLayoutTraceOwners(names) => arena.name_layout_trace_owners(names),
             Self::CounterStyles { tree_scope, scope } => arena.publish_counter_styles(tree_scope, scope),
+            Self::ForgetCounterStyles { tree_scope } => arena.forget_counter_styles(tree_scope),
         }
     }
 }

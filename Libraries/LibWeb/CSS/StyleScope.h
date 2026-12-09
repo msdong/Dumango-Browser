@@ -178,6 +178,8 @@ public:
     // scope a name it does not register is looked for in next.
     mutable Optional<u64> m_published_counter_style_environment_identity;
     mutable Optional<TreeScopeID> m_published_parent_counter_style_scope;
+    // The tree scope under which the document's style computer last noted this shadow root's published counter styles.
+    mutable Optional<TreeScopeID> m_noted_published_counter_style_tree_scope;
     // The counter styles this scope registers, which Rust holds; null when it registers none.
     Parser::ValueParserFFI::RegisteredCounterStyles const* m_counter_styles { nullptr };
 

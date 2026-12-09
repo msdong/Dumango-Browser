@@ -277,6 +277,9 @@ public:
     [[nodiscard]] TreeScopeID allocate_tree_scope(DOM::ShadowRoot&);
     // The shadow root a scope numbers, while it lives and still belongs to this document.
     [[nodiscard]] DOM::ShadowRoot* shadow_root_for_tree_scope(TreeScopeID) const;
+    // Notes that a shadow root's scope published its counter styles to the layout node arena, which keeps them until
+    // told the root is gone.
+    void note_published_counter_style_scope(TreeScopeID);
     // Each shadow root a scope numbers, while it lives and still belongs to this document.
     template<typename Callback>
     void for_each_shadow_root(Callback&& callback) const
@@ -333,6 +336,10 @@ private:
     HashTable<StyleNodeID> m_style_nodes_retired_beside_lanes;
     // The root each scope numbers, by scope minus one.
     Vector<GC::Weak<DOM::ShadowRoot>> m_shadow_roots_by_tree_scope;
+    // The shadow root scopes whose counter styles the layout node arena holds, and how many there may be before the
+    // next look for roots that are gone.
+    Vector<TreeScopeID> m_published_counter_style_scopes;
+    size_t m_published_counter_style_scopes_sweep_threshold { 64 };
     Vector<NonAuthorStyleSheet> m_non_author_style_sheets;
     Optional<NonAuthorStyleSheetsKey> m_non_author_style_sheets_key;
     HashMap<RefPtr<StyleSheetState const>, SheetID> m_constructed_sheet_ids;

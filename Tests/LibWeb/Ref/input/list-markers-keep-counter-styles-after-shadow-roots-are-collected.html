@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<link rel="match" href="../expected/list-markers-keep-counter-styles-after-shadow-roots-are-collected-ref.html">
+<style>
+    @counter-style arrows {
+        system: cyclic;
+        symbols: ">";
+        suffix: " ";
+    }
+    li {
+        list-style-type: arrows;
+    }
+</style>
+<ul id="churn"></ul>
+<div id="host"></div>
+<script>
+    // Each form control brings a shadow root whose counter style scope the layout node arena holds. Make and drop
+    // enough of them that the arena forgets the scopes of the collected roots, and check that the markers of the
+    // scopes still alive, the document's and a live shadow root's, keep the counter styles they name.
+    const churn = document.getElementById("churn");
+    for (let round = 0; round < 6; ++round) {
+        churn.innerHTML = "<li><input><input type=checkbox><textarea></textarea></li>".repeat(40);
+        document.body.offsetHeight;
+        churn.innerHTML = "";
+        internals.gc();
+    }
+    churn.innerHTML = "<li>a</li><li>b</li>";
+
+    const shadow = document.getElementById("host").attachShadow({ mode: "open" });
+    shadow.innerHTML = `<style>
+        @counter-style inner { system: cyclic; symbols: "~"; suffix: " "; }
+        li { list-style-type: inner; }
+    </style><ul><li>c</li><li>d</li></ul>`;
+    document.body.offsetHeight;
+    for (let round = 0; round < 3; ++round) {
+        churn.insertAdjacentHTML("beforeend", "<li><input></li>".repeat(40));
+        document.body.offsetHeight;
+        for (const item of [...churn.children].slice(2))
+            item.remove();
+        internals.gc();
+    }
+    document.body.offsetHeight;
+</script>

@@ -363,3 +363,56 @@ fn a_marker_that_leaves_values_to_the_fallback_depends_on_the_value() {
         },
     )));
 }
+
+#[test]
+fn the_style_count_follows_published_and_forgotten_scopes() {
+    let cyclic = |name: &str| {
+        style(
+            name,
+            Algorithm::Generic {
+                system: GenericSystem::Cyclic,
+                symbols: symbols(&["x"]),
+            },
+        )
+    };
+    let mut registry = registry_with(vec![cyclic("a"), cyclic("b")]);
+    assert_eq!(registry.style_count(), 2);
+
+    // A shadow root that registers none still holds its place in the chain.
+    registry.publish_scope(
+        3,
+        CounterStyleScope {
+            parent: Some(0),
+            styles: Arc::default(),
+        },
+    );
+    assert_eq!(registry.style_count(), 2);
+    assert!(registry.lookup(3, &symbol("a")).is_some());
+
+    // Publishing a scope again replaces what it registered rather than adding to it.
+    registry.publish_scope(
+        3,
+        CounterStyleScope {
+            parent: Some(0),
+            styles: registered(vec![cyclic("c")]),
+        },
+    );
+    assert_eq!(registry.style_count(), 3);
+    registry.publish_scope(
+        3,
+        CounterStyleScope {
+            parent: Some(0),
+            styles: registered(vec![cyclic("d")]),
+        },
+    );
+    assert_eq!(registry.style_count(), 3);
+
+    registry.forget_scope(3);
+    assert_eq!(registry.style_count(), 2);
+    assert!(registry.lookup(3, &symbol("a")).is_none());
+    // Forgetting a scope twice, or one never published, changes nothing.
+    registry.forget_scope(3);
+    registry.forget_scope(42);
+    assert_eq!(registry.style_count(), 2);
+    assert_eq!(generate(&registry, &cyclic("a"), 5), "x");
+}

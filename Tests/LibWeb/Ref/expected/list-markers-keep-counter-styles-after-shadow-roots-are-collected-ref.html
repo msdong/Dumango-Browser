@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<style>
+    @counter-style arrows {
+        system: cyclic;
+        symbols: ">";
+        suffix: " ";
+    }
+    li {
+        list-style-type: arrows;
+    }
+</style>
+<ul id="churn"><li>a</li><li>b</li></ul>
+<div id="host"></div>
+<script>
+    const shadow = document.getElementById("host").attachShadow({ mode: "open" });
+    shadow.innerHTML = `<style>
+        @counter-style inner { system: cyclic; symbols: "~"; suffix: " "; }
+        li { list-style-type: inner; }
+    </style><ul><li>c</li><li>d</li></ul>`;
+</script>

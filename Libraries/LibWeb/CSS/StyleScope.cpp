@@ -788,6 +788,11 @@ void StyleScope::publish_counter_styles_if_changed() const
         parent_tree_scope.has_value() ? parent_tree_scope->value() : 0,
         parent_tree_scope.has_value(),
         m_counter_styles);
+    // NB: An adopted root is numbered again by the document it moved to, and is noted there under its new number.
+    if (m_node->is_shadow_root() && m_noted_published_counter_style_tree_scope != style_engine_tree_scope()) {
+        m_noted_published_counter_style_tree_scope = style_engine_tree_scope();
+        document().style_computer().note_published_counter_style_scope(style_engine_tree_scope());
+    }
     m_published_counter_style_environment_identity = m_counter_style_environment_identity;
     m_published_parent_counter_style_scope = parent_tree_scope;
 }

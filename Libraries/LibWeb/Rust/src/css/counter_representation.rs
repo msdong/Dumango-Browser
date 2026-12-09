@@ -108,11 +108,30 @@ pub(crate) struct CounterStyleScope {
 #[derive(Clone, Default)]
 pub(crate) struct CounterStyleRegistry {
     scopes: HashMap<u32, CounterStyleScope>,
+    /// How many counter styles the scopes register together, kept up to date as scopes are published and forgotten,
+    /// so that bounding a fallback chain costs nothing per counter value however many scopes the document has made.
+    style_count: usize,
 }
 
 impl CounterStyleRegistry {
     pub(crate) fn publish_scope(&mut self, tree_scope: u32, scope: CounterStyleScope) {
-        self.scopes.insert(tree_scope, scope);
+        self.style_count += scope.styles.0.len();
+        if let Some(previous) = self.scopes.insert(tree_scope, scope) {
+            self.style_count -= previous.styles.0.len();
+        }
+    }
+
+    /// Drops what a tree scope registered, once the shadow root that numbered it is gone. Its number is never given
+    /// out again, so no later lookup can mean it.
+    pub(crate) fn forget_scope(&mut self, tree_scope: u32) {
+        if let Some(previous) = self.scopes.remove(&tree_scope) {
+            self.style_count -= previous.styles.0.len();
+        }
+    }
+
+    /// How many counter styles all scopes register together.
+    pub(crate) fn style_count(&self) -> usize {
+        self.style_count
     }
 
     /// The style a name resolves to from `tree_scope`: this scope's own registration, else the
@@ -868,13 +887,7 @@ pub(crate) fn generate_a_counter_representation<'a>(
     // Each hop either lands on `decimal`, which represents every value and so is the last one, or
     // on a style whose name the history does not hold yet, so the chain is bounded by the registry.
     // The bound is a backstop for a registry that changed under a chain, not a rule of the algorithm.
-    for _ in 0..=registry
-        .scopes
-        .values()
-        .map(|scope| scope.styles.0.len())
-        .sum::<usize>()
-        + 2
-    {
+    for _ in 0..=registry.style_count() + 2 {
         let mut fall_back_to = |style: &'a CounterStyle| -> &'a CounterStyle {
             let Some(fallback_name) = style.fallback.as_deref() else {
                 return decimal();
@@ -1051,6 +1064,18 @@ pub unsafe extern "C" fn render_state_publish_counter_styles(
     };
     host.queue_change(crate::render_state::ArenaChange::Layout(
         crate::layout::layout_changes::LayoutChange::CounterStyles { tree_scope, scope },
+    ));
+}
+
+/// Forgets what a tree scope registered, for a shadow root that is gone.
+///
+/// # Safety
+///
+/// `host` must be a live document host, on its document's thread.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn render_state_forget_counter_styles(host: &crate::render_state::DocumentHost, tree_scope: u32) {
+    host.queue_change(crate::render_state::ArenaChange::Layout(
+        crate::layout::layout_changes::LayoutChange::ForgetCounterStyles { tree_scope },
     ));
 }
 

@@ -310,6 +310,25 @@ DOM::ShadowRoot* StyleComputer::shadow_root_for_tree_scope(TreeScopeID tree_scop
     return shadow_root.ptr();
 }
 
+void StyleComputer::note_published_counter_style_scope(TreeScopeID tree_scope)
+{
+    m_published_counter_style_scopes.append(tree_scope);
+    if (m_published_counter_style_scopes.size() < m_published_counter_style_scopes_sweep_threshold)
+        return;
+
+    // A shadow root is made for every form control and every media element, so a page that keeps replacing its
+    // content makes scopes without end. The arena drops what a gone root's scope registers here, and looks again only
+    // once the scopes have doubled, so each publication pays a constant share of the looking.
+    auto* host = document().layout_node_arena().host();
+    m_published_counter_style_scopes.remove_all_matching([&](TreeScopeID scope) {
+        if (shadow_root_for_tree_scope(scope))
+            return false;
+        Parser::ValueParserFFI::render_state_forget_counter_styles(host, scope.value());
+        return true;
+    });
+    m_published_counter_style_scopes_sweep_threshold = max<size_t>(64, m_published_counter_style_scopes.size() * 2);
+}
+
 void StyleComputer::prepare_elements_for_style_computation()
 {
     for (;;) {

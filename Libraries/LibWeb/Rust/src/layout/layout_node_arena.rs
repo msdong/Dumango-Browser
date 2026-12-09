@@ -3504,6 +3504,11 @@ impl LayoutNodeArena {
         self.counter_styles.publish_scope(tree_scope, scope);
     }
 
+    /// Drops what a tree scope whose shadow root is gone registered.
+    pub(crate) fn forget_counter_styles(&mut self, tree_scope: u32) {
+        self.counter_styles.forget_scope(tree_scope);
+    }
+
     pub(crate) fn generated_content(&self) -> &super::generated_content::GeneratedContent {
         &self.style_node_tables.generated_content
     }
