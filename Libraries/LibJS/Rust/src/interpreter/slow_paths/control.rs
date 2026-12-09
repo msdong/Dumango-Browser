@@ -45,6 +45,7 @@ use crate::runtime::property_key::PropertyKey;
 use crate::runtime::realm::Realm;
 use crate::runtime::realm_watchpoints;
 use crate::runtime::regexp_object::RegExpObject;
+use crate::runtime::regexp_prototype::get_or_compile_regex;
 use crate::runtime::set::Set;
 use crate::runtime::set_iterator::set_iteration_is_unobservable;
 use crate::utf16::{Utf16Display, Utf16View};
@@ -351,14 +352,24 @@ pub fn get_template_object(
 pub fn new_regexp(vm: &Vm, pc: u32, instruction: &op::NewRegExp, values: &mut op::NewRegExpValues) -> SlowPathControl {
     let realm = current_realm(vm);
     let executable = vm.current_executable();
+    let bytecode = executable.bytecode();
+    let pattern_index = instruction.source_index.index_in(bytecode);
+    let flags_index = instruction.flags_index.index_in(bytecode);
     let regexp_object = RegExpObject::create_with_pattern_and_flags(
         vm,
         realm,
-        Utf16String::from(executable.get_string(&instruction.source_index)),
-        Utf16String::from(executable.get_string(&instruction.flags_index)),
+        Utf16String::from(executable.string_at(pattern_index)),
+        Utf16String::from(executable.string_at(flags_index)),
     );
     regexp_object.set_realm(realm);
     regexp_object.set_legacy_features_enabled(true);
+    // NB: The object would find the same regex in the VM's regex cache when it first needs it.
+    if let Some(regex) =
+        executable.literal_regex(pattern_index, flags_index, || get_or_compile_regex(vm, &regexp_object))
+        && regexp_object.cached_regex().is_none()
+    {
+        regexp_object.set_cached_regex(Some(regex));
+    }
     values.dst = Value::from_object(regexp_object);
     SlowPathControl::continue_at(pc + op::NewRegExp::LENGTH)
 }

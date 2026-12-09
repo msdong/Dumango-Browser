@@ -170,33 +170,7 @@ impl ExecutionContext {
     ) {
         // SAFETY: The caller passes memory for the context and its slots.
         unsafe {
-            context.write(ExecutionContext {
-                function: Cell::new(None),
-                realm_without_function: Cell::new(None),
-                script_or_module_without_function: ScriptOrModuleSlot::new(ScriptOrModule::Empty),
-                lexical_environment: Cell::new(None),
-                variable_environment_in_frame: Cell::new(None),
-                private_environment_in_frame: Cell::new(None),
-                frame_id: Cell::new(0),
-                program_counter: Cell::new(0),
-                yield_continuation: Cell::new(ExecutionContext::NO_YIELD_CONTINUATION),
-                yield_is_await: Cell::new(false),
-                yield_value_is_iterator_result: Cell::new(false),
-                caller_is_construct: Cell::new(false),
-                frame_initialized: Cell::new(false),
-                this_value: Cell::new(Value::EMPTY),
-                executable: Cell::new(None),
-                caller_frame: Cell::new(core::ptr::null_mut()),
-                passed_argument_count: Cell::new(0),
-                caller_return_pc: Cell::new(0),
-                caller_dst_raw: Cell::new(0),
-                registers_and_constants_and_locals_and_arguments_count: Cell::new(slot_count),
-                argument_count: Cell::new(argument_count),
-                returns_to_native_caller: Cell::new(false),
-                runs_jit_code: Cell::new(false),
-                caller_is_derived_construct: Cell::new(false),
-                new_target: Cell::new(Value::UNDEFINED),
-            });
+            context.write(Self::new_with_slot_count(slot_count, argument_count));
             // NB: Enter initializes the remaining registers, locals, and constants.
             for slot in (*context)
                 .slots()
@@ -205,6 +179,38 @@ impl ExecutionContext {
             {
                 slot.set(Value::EMPTY);
             }
+        }
+    }
+
+    /// A context for a frame of `slot_count` slots, the last `argument_count` of which hold arguments, which its owner
+    /// keeps right after it.
+    fn new_with_slot_count(slot_count: u32, argument_count: u32) -> ExecutionContext {
+        ExecutionContext {
+            function: Cell::new(None),
+            realm_without_function: Cell::new(None),
+            script_or_module_without_function: ScriptOrModuleSlot::new(ScriptOrModule::Empty),
+            lexical_environment: Cell::new(None),
+            variable_environment_in_frame: Cell::new(None),
+            private_environment_in_frame: Cell::new(None),
+            frame_id: Cell::new(0),
+            program_counter: Cell::new(0),
+            yield_continuation: Cell::new(ExecutionContext::NO_YIELD_CONTINUATION),
+            yield_is_await: Cell::new(false),
+            yield_value_is_iterator_result: Cell::new(false),
+            caller_is_construct: Cell::new(false),
+            frame_initialized: Cell::new(false),
+            this_value: Cell::new(Value::EMPTY),
+            executable: Cell::new(None),
+            caller_frame: Cell::new(core::ptr::null_mut()),
+            passed_argument_count: Cell::new(0),
+            caller_return_pc: Cell::new(0),
+            caller_dst_raw: Cell::new(0),
+            registers_and_constants_and_locals_and_arguments_count: Cell::new(slot_count),
+            argument_count: Cell::new(argument_count),
+            returns_to_native_caller: Cell::new(false),
+            runs_jit_code: Cell::new(false),
+            caller_is_derived_construct: Cell::new(false),
+            new_target: Cell::new(Value::UNDEFINED),
         }
     }
 
@@ -271,12 +277,10 @@ impl ExecutionContext {
         copy
     }
 
-    /// A copy of the context that runs nothing: an uninitialized frame of the same function, realm, script and
-    /// environments, whose slots hold no values. It keeps none of the values the context's frame held alive.
-    pub fn copy_without_values(&self) -> OwnedExecutionContext {
-        let slot_count = self.registers_and_constants_and_locals_and_arguments_count.get();
-        let argument_count = self.argument_count.get();
-        let copy = OwnedExecutionContext::create(slot_count - argument_count, 0, argument_count);
+    /// Makes `copy` a copy of the context that runs nothing: an uninitialized frame of the same function, realm, script
+    /// and environments, whose slots hold no values. It keeps none of the values the context's frame held alive.
+    pub fn copy_without_values_to(&self, copy: &SettlingContext) {
+        let copy = &copy.context;
         copy.function.set(self.function.get());
         copy.realm_without_function.set(self.realm_without_function.get());
         copy.script_or_module_without_function
@@ -294,12 +298,47 @@ impl ExecutionContext {
         copy.this_value.set(self.this_value.get());
         copy.new_target.set(self.new_target.get());
         copy.executable.set(self.executable.get());
-        // NB: An uninitialized frame holds values only in its reserved registers, which the new context starts with
-        //     empty, and its arguments.
-        for argument in copy.arguments() {
-            argument.set(Value::EMPTY);
+    }
+}
+
+/// An execution context that runs no code of its frame, only native steps in the realm, script and environments of
+/// a function, such as those that settle what an async function awaits. It has its reserved registers and no other
+/// slots, and lives inline in the cell that owns it, which must keep it alive while it is on the execution context
+/// stack.
+#[repr(C)]
+pub struct SettlingContext {
+    context: ExecutionContext,
+    reserved_registers: [Cell<Value>; RESERVED_REGISTER_COUNT as usize],
+}
+
+impl Default for SettlingContext {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl SettlingContext {
+    pub fn new() -> Self {
+        SettlingContext {
+            context: ExecutionContext::new_with_slot_count(RESERVED_REGISTER_COUNT, 0),
+            reserved_registers: core::array::from_fn(|_| Cell::new(Value::EMPTY)),
         }
-        copy
+    }
+
+    /// Whether copy_without_values_to() made it a copy of a context yet.
+    pub fn is_copy(&self) -> bool {
+        self.context.function.get().is_some() || self.context.executable.get().is_some()
+    }
+
+    pub fn as_non_null(&self) -> NonNull<ExecutionContext> {
+        NonNull::from(&self.context)
+    }
+}
+
+// SAFETY: Visits what the context reaches, whose slots are its reserved registers.
+unsafe impl Trace for SettlingContext {
+    fn trace(&self, visitor: &mut Visitor) {
+        self.context.trace(visitor);
     }
 }
 

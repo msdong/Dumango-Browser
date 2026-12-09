@@ -38,8 +38,6 @@ use crate::runtime::value::same_value;
 
 // 27.2.4.7.1 PromiseResolve ( C, x ), https://tc39.es/ecma262/#sec-promise-resolve
 pub fn promise_resolve(vm: &Vm, constructor: Gc<Object>, value: Value) -> ThrowCompletionOr<Gc<Object>> {
-    let realm = vm.current_realm().expect("there is a current realm");
-
     // 1. If IsPromise(x) is true, then
     if value.is_object()
         && let Some(promise) = value.as_object().downcast::<Promise>()
@@ -53,11 +51,27 @@ pub fn promise_resolve(vm: &Vm, constructor: Gc<Object>, value: Value) -> ThrowC
         }
     }
 
-    // OPTIMIZATION: Resolving an intrinsic Promise with a primitive cannot invoke user code, and the capability's resolving
-    //               functions do not escape. Create and fulfill the Promise directly instead of allocating those functions.
-    if constructor == realm.intrinsics().promise_constructor(vm).upcast() && !value.is_object() {
+    promise_resolve_with_new_promise(vm, constructor, value)
+}
+
+/// Steps 2 to 4 of PromiseResolve ( C, x ), for when step 1 does not return `x` itself.
+pub fn promise_resolve_with_new_promise(
+    vm: &Vm,
+    constructor: Gc<Object>,
+    value: Value,
+) -> ThrowCompletionOr<Gc<Object>> {
+    let realm = vm.current_realm().expect("there is a current realm");
+
+    // OPTIMIZATION: Creating an intrinsic Promise cannot invoke user code, and the capability's resolving functions do
+    //               not escape. Create the Promise and resolve it directly instead of allocating those functions,
+    //               which does what calling the resolve function that nothing called yet does.
+    if constructor == realm.intrinsics().promise_constructor(vm).upcast() {
         let promise = Promise::create(vm, realm);
-        promise.fulfill(vm, value);
+        if value.is_object() {
+            promise.resolve(vm, value);
+        } else {
+            promise.fulfill(vm, value);
+        }
         return Ok(promise.upcast());
     }
 
@@ -624,6 +638,17 @@ impl Promise {
         // 2. Return unused.
     }
 
+    /// Steps 9 to 12 of PerformPromiseThen ( promise, onFulfilled, onRejected [ , resultCapability ] ) with the
+    /// reactions of Await ( value ), which the async function made once and awaits with every time.
+    pub fn perform_then_with_await_reactions(
+        &self,
+        vm: &Vm,
+        fulfill_reaction: Gc<PromiseReaction>,
+        reject_reaction: Gc<PromiseReaction>,
+    ) {
+        self.append_or_enqueue_reactions(vm, || fulfill_reaction, || reject_reaction);
+    }
+
     // 27.2.5.4.1 PerformPromiseThen ( promise, onFulfilled, onRejected [ , resultCapability ] ), https://tc39.es/ecma262/#sec-performpromisethen
     pub fn perform_then(
         &self,
@@ -674,6 +699,27 @@ impl Promise {
             )
         };
 
+        self.append_or_enqueue_reactions(vm, create_fulfill_reaction, create_reject_reaction);
+
+        // 13. If resultCapability is undefined, then
+        let Some(result_capability) = result_capability else {
+            // a. Return undefined.
+            return Value::UNDEFINED;
+        };
+
+        // 14. Else,
+        //     a. Return resultCapability.[[Promise]].
+        Value::from_object(result_capability.promise())
+    }
+
+    /// Steps 9 to 12 of PerformPromiseThen, which create only the reactions that the state of the promise needs.
+    #[inline(always)]
+    fn append_or_enqueue_reactions(
+        &self,
+        vm: &Vm,
+        create_fulfill_reaction: impl FnOnce() -> Gc<PromiseReaction>,
+        create_reject_reaction: impl FnOnce() -> Gc<PromiseReaction>,
+    ) {
         match self.state.get() {
             // 9. If promise.[[PromiseState]] is pending, then
             PromiseState::Pending => {
@@ -724,15 +770,5 @@ impl Promise {
 
         // 12. Set promise.[[PromiseIsHandled]] to true.
         self.is_handled.set(true);
-
-        // 13. If resultCapability is undefined, then
-        let Some(result_capability) = result_capability else {
-            // a. Return undefined.
-            return Value::UNDEFINED;
-        };
-
-        // 14. Else,
-        //     a. Return resultCapability.[[Promise]].
-        Value::from_object(result_capability.promise())
     }
 }

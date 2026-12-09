@@ -9,6 +9,8 @@ use crate::interpreter::vm::Vm;
 use crate::layout::cell::Gc;
 use crate::layout::value::Value;
 use crate::runtime::abstract_operations::{call_function_object, get_function_realm, species_constructor};
+use crate::runtime::async_function_driver_wrapper::AsyncFunctionDriverWrapper;
+use crate::runtime::async_generator::AsyncGenerator;
 use crate::runtime::completion::{Completion, CompletionType, ThrowCompletionOr};
 use crate::runtime::error::InternalError;
 use crate::runtime::function_object::FunctionObject;
@@ -129,6 +131,18 @@ fn run_reaction_job(vm: &Vm, reaction: Gc<PromiseReaction>, argument: Value) -> 
 
 // 27.2.2.1 NewPromiseReactionJob ( reaction, argument ), https://tc39.es/ecma262/#sec-newpromisereactionjob
 pub fn create_promise_reaction_job(vm: &Vm, reaction: Gc<PromiseReaction>, argument: Value) -> PromiseJob {
+    // NB: The job of a reaction of Await resumes the async function or generator, as the job of its closures would.
+    if let Some(awaiter) = reaction.awaiter() {
+        let is_fulfilled = reaction.reaction_type() == PromiseReactionType::Fulfill;
+        if let Some(wrapper) = awaiter.downcast::<AsyncFunctionDriverWrapper>() {
+            return AsyncFunctionDriverWrapper::resume_job(wrapper, vm, argument, is_fulfilled);
+        }
+        let generator = awaiter
+            .downcast::<AsyncGenerator>()
+            .expect("an awaiter is an async function or an async generator");
+        return generator.resume_job(vm, argument, is_fulfilled);
+    }
+
     // 1. Let job be a new Job Abstract Closure with no parameters that captures reaction and argument and performs the following steps when called:
     //    See run_reaction_job for "the following steps".
     let job = create_heap_function(vm, (reaction, argument), |vm, &(reaction, argument)| {

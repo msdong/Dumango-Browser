@@ -54,6 +54,7 @@ use crate::layout::value::Value;
 use crate::layout_forward::FlyStringSlot;
 use crate::runtime::array::Array;
 use crate::runtime::big_int::{BigInt, SignedBigInteger};
+use crate::runtime::ecmascript_regex::EcmaScriptRegex;
 use crate::runtime::environment_shape::{EnvironmentShape, EnvironmentShapeCache};
 use crate::runtime::primitive_string::PrimitiveString;
 use crate::runtime::property_key::PropertyKey;
@@ -1326,6 +1327,9 @@ struct ExecutableRareData {
     object_property_iterator_caches: ThinSlice<ObjectPropertyIteratorCache>,
     class_blueprints: ThinSlice<ClassBlueprint>,
     environment_shape_caches: ThinSlice<NullableMember<EnvironmentShape>>,
+    /// The compiled patterns of the regular expression literals that ran, by the string table indices of their
+    /// pattern and flags (see literal_regex()), or None for a pattern the regex engine cannot compile.
+    literal_regexes: RefCell<Vec<(u64, Option<Rc<EcmaScriptRegex>>)>>,
     /// Whether LIBJS_JIT=dump-feedback printed the executable's feedback already.
     has_dumped_feedback: Cell<bool>,
 }
@@ -1471,6 +1475,11 @@ impl Executable {
     /// The string that `index`, a field of an instruction of this executable, refers to.
     pub fn get_string(&self, index: &StringTableIndex) -> &Utf16FlyString {
         &self.code.string_table()[index.index_in(self.bytecode())]
+    }
+
+    /// The string at `index` in the string table, an index that a field of an instruction holds.
+    pub fn string_at(&self, index: usize) -> &Utf16FlyString {
+        &self.code.string_table()[index]
     }
 
     /// Forgets the cells the inline caches remember that died in this collection.
@@ -1940,6 +1949,33 @@ impl Executable {
 
     fn rare_data(&self) -> &ExecutableRareData {
         self.rare_data.get_or_init(Box::default)
+    }
+
+    /// The compiled pattern of the regular expression literal whose pattern and flags are the strings at
+    /// `pattern_index` and `flags_index`, computed by `compile` the first time a RegExp object of the literal needs it.
+    ///
+    /// OPTIMIZATION: A regular expression literal creates a new RegExp object every time it is evaluated, which then
+    ///               looks up its pattern in the VM's regex cache. The literal's pattern and flags never change, so
+    ///               its objects share the regex it compiled to.
+    pub fn literal_regex(
+        &self,
+        pattern_index: usize,
+        flags_index: usize,
+        compile: impl FnOnce() -> Option<Rc<EcmaScriptRegex>>,
+    ) -> Option<Rc<EcmaScriptRegex>> {
+        let key = ((pattern_index as u64) << 32) | flags_index as u64;
+        let rare_data = self.rare_data();
+        if let Some((_, regex)) = rare_data
+            .literal_regexes
+            .borrow()
+            .iter()
+            .find(|(entry_key, _)| *entry_key == key)
+        {
+            return regex.clone();
+        }
+        let regex = compile();
+        rare_data.literal_regexes.borrow_mut().push((key, regex.clone()));
+        regex
     }
 
     pub fn add_debugger_breakpoint(&self, bytecode_offset: u32, breakpoint_id: BreakpointID) {
