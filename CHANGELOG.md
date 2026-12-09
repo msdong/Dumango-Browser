@@ -3,7 +3,7 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
-## Unreleased
+## 2026.48.194 – 2026-12-09
 
 ### Memory: freed memory goes back to the system, text caches are let go when idle
 - On Linux the memory allocator (mimalloc) handed freed pages back with `MADV_FREE`. The kernel takes such pages only
