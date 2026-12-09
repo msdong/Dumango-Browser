@@ -13,9 +13,9 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   JIT, WebAssembly) are optimized across crate boundaries as well. New build options `LADYBIRD_PGO` (`GENERATE`,
   `USE`) and `LADYBIRD_PGO_DIR`, and `Meta/pgo-train.py` records the profile. Only the instrumented build, which is
   never shipped, can start its helper processes without sandbox, which it needs to write the profile; the shipped
-  build is unchanged in that respect. The Debian and Windows packages use link-time optimization only: the compiler of
-  the Debian build is another GCC version that cannot read the profile, and a Windows profile would have to be
-  recorded on Windows itself.
+  build is unchanged in that respect. The Debian package uses link-time optimization only, as the compiler of the
+  Debian build is another GCC version that cannot read the profile. The Windows package is built as before: with
+  link-time optimization the linker leaves out template functions that the DLLs export, which needs a fix of its own.
 - JetStream 3 in the browser (two alternating runs each, same machine): 65.2 for 2026.48.192, 67.9 for 2026.48.193
   (+4 %); async-fs +77 %, richards-wasm +40 %, doxbee-async +30 %, raytrace-private-class-fields +22 %,
   OfflineAssembler +17 %. Speedometer 3.1 (one run each): 8.96 → 9.27.
