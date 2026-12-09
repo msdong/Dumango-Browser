@@ -961,6 +961,7 @@ impl Vm {
         &self.head.interpreter_stack
     }
 
+    #[inline]
     pub fn running_execution_context(&self) -> Option<NonNull<ExecutionContext>> {
         NonNull::new(self.head.running_execution_context.get())
     }
@@ -2323,6 +2324,7 @@ impl Vm {
         unsafe { &*capi::gc_cell_heap_context(core::ptr::from_ref(cell).cast()).cast::<Vm>() }
     }
 
+    #[inline]
     pub(crate) fn running_execution_context_ref(&self) -> &ExecutionContext {
         self.running_execution_context_if_any()
             .expect("there is a running execution context")
@@ -2332,6 +2334,7 @@ impl Vm {
     ///
     /// NB: Callers that deallocate the running frame keep using running_execution_context(), since the reference
     ///     would outlive the frame.
+    #[inline]
     pub(crate) fn running_execution_context_if_any(&self) -> Option<&ExecutionContext> {
         // SAFETY: The running execution context is live while it runs, which outlasts any use of this reference by
         // the code running in it.
@@ -2340,10 +2343,12 @@ impl Vm {
     }
 
     /// The number of arguments the running execution context has slots for.
+    #[inline]
     pub fn argument_count(&self) -> usize {
         self.running_execution_context_ref().argument_count.get() as usize
     }
 
+    #[inline]
     pub fn argument(&self, index: usize) -> Value {
         self.running_execution_context_ref().argument(index)
     }

@@ -135,8 +135,7 @@ fn call_an_exported_function(vm: &Vm, function: &ExportedFunction) -> ThrowCompl
     if function.use_stack_slots {
         let mut argument_slots = [0; STACK_SLOT_CAPACITY];
         for (i, &ty) in parameters.iter().enumerate() {
-            let value = to_webassembly_value(vm, vm.argument(i), ty)?;
-            argument_slots[parameters.len() - i - 1] = value.to_slots().0[0];
+            argument_slots[parameters.len() - i - 1] = numeric_argument_slot(vm, vm.argument(i), ty)?;
         }
         let mut result_slots = [0; STACK_SLOT_CAPACITY];
         Agent::the(vm)
@@ -147,6 +146,13 @@ fn call_an_exported_function(vm: &Vm, function: &ExportedFunction) -> ThrowCompl
                 &mut result_slots[..results.len()],
             )
             .map_err(|trap| throw_of_trap(vm, trap))?;
+        // OPTIMIZATION: Most exports return one number or nothing, which need no list of values.
+        match results.as_slice() {
+            [] => return Ok(Value::UNDEFINED),
+            [ValType::I32] => return Ok(Value::from_i32(result_slots[0] as u32 as i32)),
+            [ValType::F64] => return Ok(Value::from_f64(f64::from_bits(result_slots[0]))),
+            _ => {}
+        }
         let mut values = [WasmValue::I32(0); STACK_SLOT_CAPACITY];
         for (i, &ty) in results.iter().enumerate() {
             values[i] = WasmValue::from_slots(ty, &result_slots[results.len() - i - 1..]);
@@ -212,6 +218,18 @@ fn call_an_exported_function(vm: &Vm, function: &ExportedFunction) -> ThrowCompl
     // NB: Using the Gc after the conversion keeps the results where the conservative scan finds them until it is done.
     core::hint::black_box(ret);
     result
+}
+
+/// The slot of ToWebAssemblyValue(value, ty) for a numeric type, as the operand stack holds it.
+#[inline(always)]
+fn numeric_argument_slot(vm: &Vm, value: Value, ty: ValType) -> ThrowCompletionOr<u64> {
+    // OPTIMIZATION: Numbers convert without the generic conversion, which may run JavaScript for other values.
+    match ty {
+        ValType::I32 => Ok(u64::from(value.to_i32(vm)? as u32)),
+        ValType::F64 if value.is_number() => Ok(value.as_f64().to_bits()),
+        ValType::F32 if value.is_number() => Ok(u64::from((value.as_f64() as f32).to_bits())),
+        _ => Ok(to_webassembly_value(vm, value, ty)?.to_slots().0[0]),
+    }
 }
 
 /// The steps of a host function that a JavaScript function becomes, and the index of the host function.

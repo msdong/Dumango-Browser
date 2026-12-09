@@ -1,0 +1,15 @@
+results: true
+reentrant calls: true
+division by zero: RuntimeError
+integer overflow: RuntimeError
+out of bounds load: RuntimeError
+stack exhaustion: InternalError
+call after traps: 21
+exception from import: from import
+exception from second import: from g
+WebAssembly exception: true
+converted arguments: 42 ab
+missing arguments: NaN
+number conversions: 3 2.5
+i64 needs a BigInt: true
+call after exceptions: 31
