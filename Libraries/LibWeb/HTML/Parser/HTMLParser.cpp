@@ -850,6 +850,19 @@ void HTMLParserEndState::schedule_progress_check()
     }));
 }
 
+// INTEROP: A navigation that started while this document was still loading replaces it, and the task that aborts
+//          the document waits for the navigation's checks, which here include a round trip to the UI process. Gecko
+//          and Blink stop the old document's load as the navigation starts, so its load event, and the load event its
+//          iframe container fires for it, never come. Keep waiting while such a navigation is ongoing: the abort then
+//          ends this document's load, and a navigation that is dropped or refused stops delaying it.
+static bool navigation_will_replace_document(DOM::Document const& document)
+{
+    auto navigable = document.navigable();
+    if (!navigable || navigable->active_document().ptr() != &document)
+        return false;
+    return navigable->is_delaying_load_events() && navigable->ongoing_navigation().has<Utf16String>();
+}
+
 static bool navigable_container_is_rendered(DOM::Document& document)
 {
     auto navigable = document.navigable();
@@ -926,7 +939,7 @@ void HTMLParserEndState::check_progress()
 
     case Phase::WaitingForLoadEventDelay:
         // 8. Spin the event loop until there is nothing that delays the load event in the Document.
-        if (m_document->anything_is_delaying_the_load_event())
+        if (m_document->anything_is_delaying_the_load_event() || navigation_will_replace_document(*m_document))
             return;
 
         m_phase = Phase::Completed;
@@ -1060,7 +1073,7 @@ void HTMLParserEndState::complete()
         // INTEROP: Gecko also flushes layout before firing the load event — so lazily-started font loads hold it back.
         if (document->is_fully_active() && navigable_container_is_rendered(*document))
             document->update_layout(DOM::UpdateLayoutReason::DocumentReadinessComplete);
-        if (document->is_fully_active() && document->anything_is_delaying_the_load_event()) {
+        if (document->is_fully_active() && (document->anything_is_delaying_the_load_event() || navigation_will_replace_document(*document))) {
             state->m_phase = Phase::WaitingForLoadEventDelay;
             state->schedule_progress_check();
             return;

@@ -3,6 +3,27 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### Navigation: a document replaced while it loads fires no load event
+- A frame whose document starts a navigation while it is still being parsed, for example with an inline
+  `location.href = …`, fired the load event of that old document before the new one arrived. The task that aborts the
+  old document waits for the navigation's checks, which include a round trip to the browser process, and the small
+  document finished loading first. Gecko and Blink stop the old document as the navigation starts, so its frame fires
+  only one load event, for the new document. Dumango now keeps the old document's load waiting while such a navigation
+  is ongoing and fires no load event for a document whose load was aborted; a navigation that is dropped or refused
+  lets the old document finish loading as before.
+- Found with browseraudit.com, whose CSP tests ask the server for the result as soon as the frame loads: three tests
+  that allow inline script and `eval` were reported as failed although the browser behaved correctly.
+- Violation reports sent to a CSP `report-uri` named the blocked address `blocked_uri` instead of `blocked-uri` as CSP
+  Level 3 defines it, so collectors that read the standard field got none.
+- Checked with a new LibWeb test, the LibWeb test suite and browseraudit.com in Dumango and a fresh Firefox profile:
+  431 tests in about 100 seconds in both browsers. The remaining warnings there are outdated test expectations that
+  Firefox misses as well (`Content-Length` is a CORS-safelisted header today, old Referrer-Policy results, a manifest
+  that no browser fetches without installing). The CSP `report-to` directive stays without delivery on purpose: like
+  Brave, Dumango does not implement the Reporting API, which sends reports about the page and the browser to
+  endpoints the site names; `report-uri` keeps working.
+
 ## 2026.48.195 – 2026-12-09
 
 ### Faster `#x in obj` and promise jobs without allocations
