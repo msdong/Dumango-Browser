@@ -115,6 +115,7 @@ public:
     bool microtask_queue_empty() const { return m_microtask_queue.is_empty(); }
     void enqueue_microtask(GC::Ref<HTML::Task> task) { m_microtask_queue.enqueue(task); }
     GC::Ref<HTML::Task> create_microtask(GC::Ptr<DOM::Document const>, GC::Ref<GC::Function<void()>> steps);
+    GC::Ref<HTML::Task> create_promise_job_microtask(GC::Ptr<DOM::Document const>, Task::PromiseJobSteps);
 
     void spin_until(GC::Ref<GC::Function<bool()>> goal_condition);
     void process();
@@ -291,7 +292,50 @@ private:
     Vector<GC::Ref<GC::Function<void()>>> m_reached_step_1_tasks;
 
     GC::Ptr<TaskQueue> m_task_queue;
-    Queue<GC::Ref<HTML::Task>> m_microtask_queue;
+    // OPTIMIZATION: The microtask queue is a ring buffer that only grows, so queueing and dequeueing a microtask
+    //               allocates nothing once it has held as many microtasks as a checkpoint ever finds queued.
+    class MicrotaskQueue {
+    public:
+        bool is_empty() const { return m_size == 0; }
+        void enqueue(GC::Ref<HTML::Task> task)
+        {
+            if (m_size == m_slots.size())
+                grow();
+            m_slots[(m_head + m_size) & (m_slots.size() - 1)] = task;
+            ++m_size;
+        }
+        GC::Ref<HTML::Task> dequeue()
+        {
+            VERIFY(m_size > 0);
+            auto task = exchange(m_slots[m_head], nullptr);
+            m_head = (m_head + 1) & (m_slots.size() - 1);
+            --m_size;
+            return *task;
+        }
+        template<typename Callback>
+        void for_each(Callback callback) const
+        {
+            for (size_t i = 0; i < m_size; ++i)
+                callback(*m_slots[(m_head + i) & (m_slots.size() - 1)]);
+        }
+
+    private:
+        void grow()
+        {
+            // NB: The capacity stays a power of two, so an index wraps with a mask.
+            Vector<GC::Ptr<HTML::Task>> slots;
+            slots.resize(max<size_t>(64, m_slots.size() * 2));
+            for (size_t i = 0; i < m_size; ++i)
+                slots[i] = m_slots[(m_head + i) & (m_slots.size() - 1)];
+            m_slots = move(slots);
+            m_head = 0;
+        }
+
+        Vector<GC::Ptr<HTML::Task>> m_slots;
+        size_t m_head { 0 };
+        size_t m_size { 0 };
+    };
+    MicrotaskQueue m_microtask_queue;
 
     // Microtasks that ran, which create_microtask() reuses, and the steps they have meanwhile.
     Vector<GC::Ref<HTML::Task>> m_microtasks_to_reuse;
@@ -400,6 +444,8 @@ WEB_API void run_when_event_loop_reaches_step_1(GC::Ref<GC::Function<void()>> st
 WEB_API TaskID queue_a_task(HTML::Task::Source, GC::Ptr<EventLoop>, GC::Ptr<DOM::Document>, GC::Ref<GC::Function<void()>> steps, Task::Priority = Task::Priority::Normal, GC::Ptr<GC::Function<void()>> discard_steps = {});
 WEB_API TaskID queue_global_task(HTML::Task::Source, JS::Object&, GC::Ref<GC::Function<void()>> steps, Task::Priority = Task::Priority::Normal, GC::Ptr<GC::Function<void()>> discard_steps = {});
 WEB_API void queue_a_microtask(GC::Ptr<DOM::Document const>, GC::Ref<GC::Function<void()>> steps);
+// Queues the microtask of HostEnqueuePromiseJob, whose steps run the job.
+WEB_API void queue_a_promise_job_microtask(GC::Ptr<DOM::Document const>, Task::PromiseJobSteps);
 void perform_a_microtask_checkpoint();
 
 }

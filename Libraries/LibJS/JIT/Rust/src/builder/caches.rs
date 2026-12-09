@@ -66,6 +66,9 @@ pub(super) enum Action {
     /// Reads `undefined`: neither the object nor its prototype chain
     /// (checked with the validity cell, if there is one) has the property.
     GetMissing { prototype_chain: Option<(CellId, bool)> },
+    /// Tells that the object lacks the own property, whatever its
+    /// prototypes have (the private element of a `HasPrivateId`).
+    MissingOwn,
 }
 
 /// One cache entry: its guards and its action.
@@ -154,6 +157,7 @@ impl CacheEntry {
                         .map(|validity| (validity, entry.prototype_chain_valid)),
                 },
             ),
+            PropertyCacheEntryType::MissingOwnProperty => (entry.shape?, Action::MissingOwn),
             PropertyCacheEntryType::AddOwnProperty => (
                 entry.shape?,
                 Action::Add {

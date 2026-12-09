@@ -25,9 +25,10 @@ pub enum PropertyLookupCacheEntryType {
     ChangePropertyInPrototypeChain,
     GetPropertyInPrototypeChain,
     GetMissingProperty,
-    /// Only in the VM's keyed property lookup cache: objects of the shape whose own string-keyed properties are those
-    /// of the shape have no own property of the name, whatever their prototypes have. Own property checks
-    /// (`hasOwnProperty`, `in`) look for these; property gets ignore them.
+    /// In the VM's keyed property lookup cache: objects of the shape whose own string-keyed properties are those of
+    /// the shape have no own property of the name, whatever their prototypes have. Own property checks
+    /// (`hasOwnProperty`, `in`) look for these; property gets ignore them. In the cache of a `HasPrivateId`
+    /// instruction: objects of the shape lack the private element whose symbol is the key.
     MissingOwnProperty,
 }
 

@@ -118,7 +118,9 @@ impl GraphBuilder<'_, '_> {
                     Action::Set { offset, .. } => {
                         builder.store_named_holding(object, offset, value, entry.property_holds_data);
                     }
-                    Action::Get { .. } | Action::GetMissing { .. } => unreachable!("additions only add and set"),
+                    Action::Get { .. } | Action::GetMissing { .. } | Action::MissingOwn => {
+                        unreachable!("additions only add and set")
+                    }
                 }
                 None
             },

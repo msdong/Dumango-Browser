@@ -12,6 +12,8 @@
 #include <AK/kmalloc.h>
 #include <LibGC/CellAllocator.h>
 #include <LibJS/Heap/Cell.h>
+#include <LibJS/Runtime/ExecutionContext.h>
+#include <LibJS/Runtime/PromiseJob.h>
 #include <LibWeb/Export.h>
 #include <LibWeb/Forward.h>
 
@@ -125,6 +127,15 @@ public:
     // OPTIMIZATION: A microtask is referenced by nothing once it ran, so its event loop gives the cell to the next one
     //               instead of allocating a new one for every promise job.
     void reuse_as_microtask(Badge<EventLoop>, GC::Ptr<DOM::Document const>, GC::Ref<GC::Function<void()>> steps);
+
+    // OPTIMIZATION: The microtask of a promise job keeps what HostEnqueuePromiseJob's steps need in the task itself,
+    //               and runs them in execute(), instead of capturing them in a GC function for every job.
+    struct PromiseJobSteps {
+        JS::PromiseJob job;
+        GC::Ptr<EnvironmentSettingsObject> job_settings;
+        JS::ScriptOrModule script_or_module;
+    };
+    void set_promise_job_steps(Badge<EventLoop>, PromiseJobSteps);
     void release_after_running(Badge<EventLoop>, GC::Ref<GC::Function<void()>> no_steps);
 
     u32 timer_nesting_level() const { return m_timer_nesting_level; }
@@ -150,6 +161,7 @@ private:
     GC::Ref<GC::Function<void()>> m_steps;
     GC::Ptr<GC::Function<void()>> m_discard_steps;
     GC::Ptr<DOM::Document const> m_document;
+    Optional<PromiseJobSteps> m_promise_job_steps;
 
     IntrusiveListNode<Task> m_task_queue_node;
 

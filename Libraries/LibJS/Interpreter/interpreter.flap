@@ -2485,10 +2485,13 @@ handler VerifyEnvironmentCoordinate(
     mode: EnvironmentMode
 ) @cold = call_slow_path(verify_environment_coordinate);
 
+# NB: The cache remembers, under the private name's symbol as its key, which shapes have the private element and which
+#     lack it: objects keep private elements in their shape, and never inherit them.
 handler HasPrivateId(
     dst: out Operand,
     base: Operand,
-    property: IdentifierTableIndex
+    property: IdentifierTableIndex,
+    cache: PropertyLookupCacheIndex
 ) @cold = call_slow_path(has_private_id);
 
 handler SetFunctionName(

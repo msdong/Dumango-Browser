@@ -3,6 +3,24 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### Faster `#x in obj` and promise jobs without allocations
+- `#x in obj` (the check whether an object has a private field or method) now has an inline cache like reading and
+  writing private fields: the interpreter remembers per shape whether objects have the element, and the JIT answers
+  with a constant after one shape check. Private elements live in the object's shape and are never inherited, so the
+  shape alone decides; objects of other shapes, other evaluations of the class and primitives still take the full path
+  (TypeError for primitives as before). A loop of 20 million checks takes 45 ms instead of 397 ms.
+- The microtask queue of web pages is a ring buffer that only grows, so queueing and running a microtask allocates
+  nothing once it reached its size (before: a new 1000-entry segment every 1000 microtasks). A promise job no longer
+  wraps its steps in an extra GC function: the reused microtask keeps the job, its settings object and the active
+  script itself and runs the steps of HostEnqueuePromiseJob directly. A job without settings object that throws no
+  longer crashes when its exception is reported.
+- Checked: style invalidation already works per class, id, attribute and subtree with an ancestor Bloom filter;
+  profiling Speedometer TodoMVC-jQuery shows style updates at about 3 % of the time and `innerHTML` fragment parsing
+  at 31 %, so the style engine was not changed. `await` already resumes directly without a wrapper promise, also for
+  promises that are already settled.
+
 ## 2026.48.194 – 2026-12-09
 
 ### Memory: freed memory goes back to the system, text caches are let go when idle

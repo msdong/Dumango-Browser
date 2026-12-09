@@ -471,54 +471,9 @@ void initialize_agent(HTML::AgentType type)
         // Do note that "implied document" from the spec is handwavy and the spec authors are trying to get rid of it: https://github.com/whatwg/html/issues/4980
         auto* script = active_script();
 
-        HTML::queue_a_microtask(script ? script->settings_object().responsible_document().ptr() : nullptr, GC::create_function(GC::Heap::the(), GC::captures(job_settings, move(job), move(script_or_module)), [](auto& job_settings, auto& job, auto& script_or_module) {
-            auto& vm = JS::VM::the();
-
-            // The dummy execution context has to be kept up here to keep it alive for the duration of the function.
-            OwnPtr<JS::ExecutionContext> dummy_execution_context;
-
-            if (job_settings) {
-                // 1. If job settings is not null, then prepare to run script with job settings.
-                HTML::prepare_to_run_script(*job_settings);
-
-                // IMPLEMENTATION DEFINED: Additionally to preparing to run a script, we also prepare to run a callback here. This matches WebIDL's
-                //                         invoke_callback() / call_user_object_operation() functions, and prevents a crash in host_make_job_callback()
-                //                         when getting the incumbent settings object.
-                HTML::prepare_to_run_callback(*job_settings);
-
-                // IMPLEMENTATION DEFINED: Per the previous "implementation defined" comment, we must now make the script or module the active script or module.
-                //                         Since the only active execution context currently is the realm execution context of job settings, lets attach it here.
-                job_settings->realm_execution_context().set_script_or_module(script_or_module);
-            } else {
-                // FIXME: We need to setup a dummy execution context in case a JS::NativeFunction is called when processing the job.
-                //        This is because JS::NativeFunction::call excepts something to be on the execution context stack to be able to get the caller context to initialize the environment.
-                //        Do note that the JS spec gives _no_ guarantee that the execution context stack has something on it if HostEnqueuePromiseJob was called with a null realm: https://tc39.es/ecma262/#job-preparedtoevaluatecode
-                dummy_execution_context = JS::ExecutionContext::create(0, ReadonlySpan<JS::Value> {}, 0);
-                dummy_execution_context->set_script_or_module(script_or_module);
-                vm.push_execution_context(*dummy_execution_context);
-            }
-
-            // 2. Let result be job().
-            auto result = job.run();
-
-            // 3. If job settings is not null, then clean up after running script with job settings.
-            if (job_settings) {
-                // IMPLEMENTATION DEFINED: Disassociate the realm execution context from the script or module.
-                job_settings->realm_execution_context().set_script_or_module(Empty {});
-
-                // IMPLEMENTATION DEFINED: See comment above, we need to clean up the non-standard prepare_to_run_callback() call.
-                HTML::clean_up_after_running_callback(*job_settings);
-
-                HTML::clean_up_after_running_script(*job_settings);
-            } else {
-                // Pop off the dummy execution context. See the above FIXME block about why this is done.
-                vm.pop_execution_context();
-            }
-
-            // 4. If result is an abrupt completion, then report the exception given by result.[[Value]].
-            if (result.is_error())
-                HTML::report_exception(result, job_settings->realm());
-        }));
+        // NB: The microtask keeps job, job settings and the script or module, and runs the steps in Task::execute().
+        HTML::queue_a_promise_job_microtask(script ? script->settings_object().responsible_document().ptr() : nullptr,
+            HTML::Task::PromiseJobSteps { move(job), job_settings, move(script_or_module) });
     };
 
     vm.host_promise_job_queue_is_empty = []() -> bool {

@@ -496,8 +496,10 @@ impl SnapshotBuilder<'_> {
                 continue;
             }
             let entry_type = match entry.entry_type {
-                // NB: Only the VM's keyed property lookup cache has entries for missing own properties.
-                PropertyLookupCacheEntryType::Empty | PropertyLookupCacheEntryType::MissingOwnProperty => continue,
+                PropertyLookupCacheEntryType::Empty => continue,
+                // NB: Of the caches of instructions, only those of `HasPrivateId` have entries for missing own
+                //     properties.
+                PropertyLookupCacheEntryType::MissingOwnProperty => PropertyCacheEntryType::MissingOwnProperty,
                 PropertyLookupCacheEntryType::AddOwnProperty => PropertyCacheEntryType::AddOwnProperty,
                 PropertyLookupCacheEntryType::ChangeOwnProperty => PropertyCacheEntryType::ChangeOwnProperty,
                 PropertyLookupCacheEntryType::GetOwnProperty => PropertyCacheEntryType::GetOwnProperty,

@@ -47,6 +47,7 @@ use crate::runtime::property_attributes::{Attribute, DEFAULT_ATTRIBUTES, Propert
 use crate::runtime::property_key::{NonSymbolPropertyKey, PropertyKey};
 use crate::runtime::reference::Reference;
 use crate::runtime::shape::ShapeKey;
+use crate::runtime::symbol::Symbol;
 use crate::runtime::typed_array::{Kind, is_valid_integer_index, typed_array_of_object};
 
 pub(crate) fn put_kind_from_operand(kind: u8) -> PutKind {
@@ -868,11 +869,56 @@ pub fn has_private_id(
         return throw_type_error(vm, pc, ErrorType::InOperatorWithObject);
     }
 
+    let executable = vm.current_executable();
     let private_environment = running_private_environment(vm);
-    let private_name =
-        private_environment.resolve_private_identifier(vm.current_executable().get_identifier(&instruction.property));
-    values.dst = Value::from_bool(base.as_object().private_element_find(&private_name).is_some());
+    let symbol = private_environment.resolve_private_symbol(executable.get_identifier(&instruction.property));
+    let cache = executable.property_lookup_cache(instruction.cache as usize);
+    values.dst = Value::from_bool(private_element_exists_with_cache(vm, base.as_object(), symbol, cache));
     SlowPathControl::continue_at(pc + op::HasPrivateId::LENGTH)
+}
+
+/// Whether PrivateElementFind ( O, P ) finds an element, https://tc39.es/ecma262/#sec-privateelementfind, through the
+/// instruction's property lookup cache. Objects keep their private elements in their shape under the private name's
+/// symbol and never inherit them, so the shape alone answers the question: the cache remembers shapes that have the
+/// element as own properties and shapes that lack it as missing own properties, under the symbol as the key.
+fn private_element_exists_with_cache(
+    vm: &Vm,
+    object: Gc<Object>,
+    symbol: Gc<Symbol>,
+    cache: &PropertyLookupCache,
+) -> bool {
+    let shape = object.shape();
+    let cache_key = Value::from_symbol(symbol).0;
+    for entry in cache.entry_slots_for_shape(shape, cache_key) {
+        if entry.key.get() != cache_key || entry.shape_key() != Some(ShapeKey::of(shape)) {
+            continue;
+        }
+        match entry.entry_type.get() {
+            PropertyLookupCacheEntryType::GetOwnProperty => return true,
+            PropertyLookupCacheEntryType::MissingOwnProperty => return false,
+            _ => {}
+        }
+    }
+    let property_key = PropertyKey::from_symbol(symbol);
+    let metadata = shape.lookup(&property_key);
+    let exists = metadata.is_some();
+    // NB: An object the caches shared by the realms of a VM may not take is not remembered (see
+    //     private_element_is_cacheable()).
+    if private_element_is_cacheable(vm, object, cache) {
+        let entry_type = if exists {
+            PropertyLookupCacheEntryType::GetOwnProperty
+        } else {
+            PropertyLookupCacheEntryType::MissingOwnProperty
+        };
+        cache.update(entry_type, |cache_entry| {
+            cache_entry.key = cache_key;
+            cache_entry.shape = Some(ShapeKey::of(shape));
+            if let Some(metadata) = metadata {
+                cache_entry.property_offset = metadata.offset;
+            }
+        });
+    }
+    exists
 }
 
 pub fn add_private_name(vm: &Vm, pc: u32, instruction: &op::AddPrivateName) -> SlowPathControl {

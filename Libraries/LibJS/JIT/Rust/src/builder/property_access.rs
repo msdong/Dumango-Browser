@@ -795,6 +795,70 @@ impl<'a, 'z> GraphBuilder<'a, 'z> {
         }
     }
 
+    /// Builds `HasPrivateId` (`#name in base`) from its cache: objects keep their private elements in their shape and
+    /// never inherit them, so the shape tells whether an object has the element. The code resolves the identifier in
+    /// the function's private environment and checks that it is the symbol of the entries, then answers with a
+    /// constant for each shape. Objects of other shapes exit, as do values that are no objects, for which the
+    /// interpreter throws the TypeError. Returns false, having built nothing that matters, if it cannot speculate.
+    pub(super) fn try_build_private_in(
+        &mut self,
+        dst: Operand,
+        base: Operand,
+        identifier: u32,
+        cache: u32,
+    ) -> Result<bool, CompileFailure> {
+        let Some(entries) = self.cache_entries(cache) else {
+            return Ok(false);
+        };
+        let Some((key_value, key_cell)) = entries[0].key else {
+            return Ok(false);
+        };
+        let speculatable = entries.iter().all(|entry| {
+            entry.key.is_some_and(|(value, _)| value == key_value)
+                && match entry.action {
+                    Action::Get {
+                        holder: Holder::Receiver,
+                        ..
+                    } => true,
+                    Action::MissingOwn => true,
+                    _ => false,
+                }
+        });
+        if !speculatable
+            || !self.may_speculate(ExitKind::UnexpectedValue)
+            || !self.may_speculate(ExitKind::NotObject)
+            || !self.may_speculate(ExitKind::BadShape)
+        {
+            return Ok(false);
+        }
+        let Some(identity) = self.snapshot[self.function.executable.identifiers]
+            .get(identifier as usize)
+            .copied()
+        else {
+            return Ok(false);
+        };
+        let Some(environment) = self.private_environment_for_names()? else {
+            return Ok(false);
+        };
+        let identifier = self.typed_constant(identity, Repr::Pointer);
+        let symbol = self.emit(Op::ResolvePrivateSymbol, &[environment, identifier], Some(Repr::Tagged));
+        self.check_key(Some(KeyCheck {
+            key: symbol,
+            expected: key_value,
+            cell: key_cell,
+        }));
+        let object = self.read(base)?;
+        let object = self.check_object(object);
+        let result = self
+            .translate_entries(object, entries, |builder, entry, _| {
+                let found = matches!(entry.action, Action::Get { .. });
+                Some(builder.constant(if found { value::TRUE } else { value::FALSE }))
+            })
+            .expect("every case answers");
+        self.write(dst, result)?;
+        Ok(true)
+    }
+
     /// Checks that a key that is not a constant is the one speculated on.
     fn check_key(&mut self, check: Option<KeyCheck>) {
         let Some(check) = check else {

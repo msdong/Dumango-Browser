@@ -759,6 +759,9 @@ pub enum PropertyCacheEntryType {
     ChangePropertyInPrototypeChain,
     GetPropertyInPrototypeChain,
     GetMissingProperty,
+    /// Objects of the shape lack the own property, whatever their prototypes have: the entries of `HasPrivateId`
+    /// caches for shapes without the private element.
+    MissingOwnProperty,
 }
 
 /// One `PropertyLookupCache::Entry`.

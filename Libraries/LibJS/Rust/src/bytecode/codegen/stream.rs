@@ -2204,7 +2204,8 @@ impl Generator<'_> {
         self.release_temporaries_from(first_temporary);
         let dst = self.temporary();
         let property = intern_private_name(self, name);
-        self.put_with_destination(op::HasPrivateId { dst, base, property }, dst);
+        let cache = self.next_property_lookup_cache();
+        self.put_with_destination(op::HasPrivateId { dst, base, property, cache }, dst);
         self.push_value(dst, first_temporary);
     }
 

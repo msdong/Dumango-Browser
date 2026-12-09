@@ -114,7 +114,7 @@ void EventLoop::visit_edges(Visitor& visitor)
     Base::visit_edges(visitor);
     visitor.visit(m_reached_step_1_tasks);
     visitor.visit(m_task_queue);
-    m_microtask_queue.for_each([&](auto& task) { visitor.visit(task); });
+    m_microtask_queue.for_each([&](HTML::Task& task) { visitor.visit(task); });
     visitor.visit(m_microtasks_to_reuse);
     visitor.visit(m_no_steps);
     visitor.visit(m_currently_running_task);
@@ -1887,6 +1887,22 @@ GC::Ref<HTML::Task> EventLoop::create_microtask(GC::Ptr<DOM::Document const> doc
     auto microtask = m_microtasks_to_reuse.take_last();
     microtask->reuse_as_microtask({}, document, steps);
     return microtask;
+}
+
+GC::Ref<HTML::Task> EventLoop::create_promise_job_microtask(GC::Ptr<DOM::Document const> document, Task::PromiseJobSteps steps)
+{
+    if (!m_no_steps)
+        m_no_steps = GC::create_function(GC::Heap::the(), [] { });
+    auto microtask = create_microtask(document, *m_no_steps);
+    microtask->set_promise_job_steps({}, move(steps));
+    return microtask;
+}
+
+// The "queue a microtask" of HostEnqueuePromiseJob ( job, realm ), whose steps the microtask keeps as a promise job.
+void queue_a_promise_job_microtask(GC::Ptr<DOM::Document const> document, Task::PromiseJobSteps steps)
+{
+    auto& event_loop = HTML::current_event_loop();
+    event_loop.enqueue_microtask(event_loop.create_promise_job_microtask(document, move(steps)));
 }
 
 void perform_a_microtask_checkpoint()
