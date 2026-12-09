@@ -936,6 +936,12 @@ void LocalNavigable::set_delaying_load_events(bool value)
         VERIFY(parent() && !is<LocalNavigable>(*parent()));
     }
     report_state_to_remote_container();
+
+    // NB: The active document's own load waits while a navigation that will replace it is ongoing.
+    if (!value) {
+        if (auto document = active_document())
+            document->schedule_html_parser_end_check();
+    }
 }
 
 // AD-HOC: The spec leaves "is delaying load events" alone when a superseded navigation is dropped; we clear it there so

@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<!-- A document that navigates its iframe away while it is still being parsed is aborted by that navigation:
+     the iframe fires its load event only for the document that replaces it, as in Gecko and Blink. -->
+<script>
+asyncTest(done => {
+    const iframe = document.createElement("iframe");
+    const events = [];
+    window.addEventListener("message", event => events.push(`message: ${event.data}`));
+    iframe.onload = () => {
+        events.push("load");
+        if (events.filter(e => e === "load").length !== 1)
+            return;
+        setTimeout(() => {
+            for (const e of events)
+                println(e);
+            done();
+        }, 300);
+    };
+    iframe.src = "../../data/iframe-navigates-itself-while-parsing.html";
+    document.body.appendChild(iframe);
+});
+</script>

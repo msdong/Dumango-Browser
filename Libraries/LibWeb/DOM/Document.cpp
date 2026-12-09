@@ -7157,6 +7157,13 @@ void Document::abort()
 
         // 3. Make document unsalvageable given document and "parser-aborted".
         make_unsalvageable("parser-aborted"_utf16);
+
+        // INTEROP: An aborted parser that was already waiting in "the end" for the load event does not finish loading
+        //          its document either: Gecko and Blink fire no load event for a document whose load was stopped.
+        if (m_html_parser_end_state) {
+            m_html_parser_end_state->cancel();
+            m_html_parser_end_state = nullptr;
+        }
     }
 
     // NB: Stopped fetches discard their completion tasks, so their elements cannot release rendering themselves.

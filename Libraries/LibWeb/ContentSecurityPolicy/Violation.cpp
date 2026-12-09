@@ -214,7 +214,7 @@ ByteBuffer Violation::obtain_the_deprecated_serialization(JS::Realm& realm) cons
 
     // "blocked-uri"
     //    The result of executing § 5.2 Obtain the blockedURI of a violation’s resource on violation’s resource.
-    body.value.set("blocked_uri"_string, Infra::JSONValue { obtain_the_blocked_uri_of_resource() });
+    body.value.set("blocked-uri"_string, Infra::JSONValue { obtain_the_blocked_uri_of_resource() });
 
     // "effective-directive"
     //    violation's effective directive
