@@ -326,10 +326,22 @@ pub struct EntryRecord {
     pub context: *mut ExecutionContext,
     /// The `TRAP_*` code the call ended with.
     pub trap: u32,
-    pub padding: u32,
+    /// `ENTRY_KIND_INTERPRETER` for an entry into the interpreter, or `ENTRY_KIND_NATIVE` for a call of compiled code
+    /// through the entry trampoline without one, which traps return to (see `native_call` and `landing`).
+    pub kind: u32,
     pub saved_entry_fp: u64,
     pub saved_entry_record: *mut EntryRecord,
+    /// For a native entry, the trampoline's `NativeCall`, whose frame field has the trampoline's fp once it runs.
+    pub native_call: u64,
+    /// For a native entry, where the trap exit continues in the trampoline, with fp the trampoline's.
+    pub landing: u64,
 }
+
+/// An entry into the interpreter, which traps leave through the interpreter's frames.
+pub const ENTRY_KIND_INTERPRETER: u32 = 0;
+/// A call of compiled code through the entry trampoline that the runtime made without entering the interpreter. The
+/// trap exit stores the trap in the record and continues at its `landing`, which returns from the trampoline.
+pub const ENTRY_KIND_NATIVE: u32 = 1;
 
 /// The layout constants of everything above, in the format flapc reads.
 pub fn layout_constants() -> String {

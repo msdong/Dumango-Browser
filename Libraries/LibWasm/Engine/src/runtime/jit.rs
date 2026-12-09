@@ -9,9 +9,11 @@
 //!
 //! - A function with compiled code has `FUNCTION_KIND_COMPILED` and its code at `native_entry`. Every other function
 //!   has the runtime adapter there, through which compiled code calls it (`call_from_native`). The interpreter calls
-//!   compiled functions through the entry trampoline (`call_compiled`).
+//!   compiled functions through the entry trampoline (`call_compiled`), and so does the runtime, without entering the
+//!   interpreter (`call_direct`).
 //! - Compiled code traps through the trap exit, which leaves the interpreter's innermost entry like a trap in the
-//!   interpreter does. A memory access of compiled code that faults goes to the trap exit too.
+//!   interpreter does, or returns from the trampoline of a direct call if that is the innermost entry. A memory access
+//!   of compiled code that faults goes to the trap exit too.
 //! - Compiled code handles the exceptions of its own handlers itself. An exception that leaves a compiled function,
 //!   or comes out of a call through the runtime adapter, is unwound here over the compiled frames, to the first
 //!   call that handles exceptions (an exception site) or to the entry trampoline, which continue as if the call had
@@ -536,6 +538,24 @@ fn slot_bits(ty: libwasm_jit::ir::Type, word: u64) -> u64 {
     }
 }
 
+/// Whether the runtime calls compiled functions directly through the entry trampoline (see `native::call_direct()`),
+/// which takes the trap exit's support for native entries, which only the x86-64 stubs have.
+pub const DIRECT_ENTRY: bool = cfg!(all(wasm_interpreter, target_arch = "x86_64"));
+
+/// Calls the compiled function `address` without entering the interpreter (see `native::call_direct()`).
+///
+/// # Safety
+///
+/// As for `native::call_direct()`.
+pub unsafe fn call_direct(
+    store: &mut Store,
+    address: FunctionAddress,
+    arguments: &[u64],
+    results: &mut [u64],
+) -> Result<(), Trap> {
+    unsafe { native::call_direct(store, address, arguments, results) }
+}
+
 /// How many of the thread's large call images are in use, which the runtime notes when it enters the interpreter and
 /// restores when the entry returns, so that the images of calls a trap skipped are free again.
 pub fn large_images_in_use(store: &Store) -> usize {
@@ -564,6 +584,7 @@ unsafe fn call_compiled(context: *mut ExecutionContext) -> u64 {
             native::Ran::Threw(exception) => {
                 rethrow_in_interpreter(context, store_of(context), exception, frame, return_ip - 1)
             }
+            native::Ran::Trapped(_) => unreachable!("traps of calls from the interpreter leave through it"),
             native::Ran::TailCalled => {
                 let parameter_slots = (*(header as *const FunctionInstance)).header.param_slots;
                 native::pass_tail_call(store_of(context), context);
@@ -673,7 +694,7 @@ unsafe fn call_from_native(context: *mut ExecutionContext) -> u64 {
 #[cfg(wasm_interpreter)]
 mod native {
     use super::{CODE_RANGES, CallShape, shapes, slot_bits};
-    use crate::abi::{ExecutionContext, FUNCTION_KIND_COMPILED, FunctionHeader, OPCODE_TRAP_FROM_NATIVE};
+    use crate::abi::{EntryRecord, ExecutionContext, FUNCTION_KIND_COMPILED, FunctionHeader, OPCODE_TRAP_FROM_NATIVE};
     use crate::module::Module;
     use crate::runtime::{FunctionAddress, FunctionInstance, FunctionKind, InstanceAddress, Store, helpers};
     use libwasm_jit::convention::Place;
@@ -689,6 +710,8 @@ mod native {
         pub entry: u64,
         /// Where the entry trampoline's call of compiled code returns to.
         pub entry_return: u64,
+        /// Where the trap exit continues the entry trampoline of a native entry (see `call_direct()`).
+        pub entry_trap_landing: u64,
         pub adapter: u64,
         pub runtime: RuntimeInfo,
     }
@@ -733,7 +756,7 @@ mod native {
             allocate_exception: runtime_function_address(super::wasm_runtime_allocate_exception),
             throw: runtime_function_address(super::wasm_runtime_throw_from_native),
         };
-        let (trampoline, return_offset) = libwasm_jit::stubs::entry_trampoline();
+        let (trampoline, return_offset, trap_landing_offset) = libwasm_jit::stubs::entry_trampoline();
         let entry = chunk.add(&trampoline)?;
         let adapter_code = libwasm_jit::stubs::runtime_adapter(
             runtime_function_address(super::wasm_runtime_call_from_native),
@@ -772,6 +795,7 @@ mod native {
             trap_exit,
             entry,
             entry_return: entry + return_offset as u64,
+            entry_trap_landing: entry + trap_landing_offset as u64,
             adapter,
             runtime,
         })
@@ -1690,8 +1714,90 @@ mod native {
                 shape,
                 |_, param| stack.add(parameter_slots - param.home - param.slots).cast_const(),
                 stack.add(parameter_slots),
+                std::ptr::null_mut(),
             )
         }
+    }
+
+    /// Calls the compiled function `address` from the runtime with the slots of its arguments as the operand stack
+    /// holds them, and stores its results' slots the same way in `results`, through the entry trampoline but without
+    /// entering the interpreter: the call is a native entry (`ENTRY_KIND_NATIVE`), whose record the trap exit finds
+    /// as the innermost one and returns from the trampoline with the trap. Exceptions come back through the
+    /// trampoline, as for calls from the interpreter, and so does a tail call of a function that does not run
+    /// compiled, which this makes in the function's place.
+    ///
+    /// # Safety
+    ///
+    /// The function must have compiled code, `arguments` its parameter slots and `results` room for its result slots,
+    /// and the store's context must be set up for a call (see `Store::prepare_entry()`).
+    #[cfg(target_arch = "x86_64")]
+    pub unsafe fn call_direct(
+        store: &mut Store,
+        address: FunctionAddress,
+        arguments: &[u64],
+        results: &mut [u64],
+    ) -> Result<(), super::Trap> {
+        unsafe {
+            let function = address.get();
+            let shape = &shapes(function).call;
+            let parameter_slots = arguments.len();
+            let context: *mut ExecutionContext = &raw mut *store.context;
+            let mut record = EntryRecord {
+                function: &raw const function.header,
+                arguments: arguments.as_ptr(),
+                results: results.as_mut_ptr(),
+                context,
+                trap: crate::abi::TRAP_NONE,
+                kind: crate::abi::ENTRY_KIND_NATIVE,
+                saved_entry_fp: (*context).entry_fp,
+                saved_entry_record: (*context).entry_record,
+                native_call: 0,
+                landing: stubs().entry_trap_landing,
+            };
+            (*context).entry_record = &raw mut record;
+            let arguments_pointer = arguments.as_ptr();
+            let ran = run(
+                function,
+                function.header.native_entry,
+                shape,
+                |_, param| arguments_pointer.add(parameter_slots - param.home - param.slots),
+                results.as_mut_ptr().add(results.len()),
+                &raw mut record,
+            );
+            (*context).entry_record = record.saved_entry_record;
+            match ran {
+                Ran::Returned(_) => Ok(()),
+                Ran::Threw(exception) => Err(super::Trap::UncaughtException(exception)),
+                Ran::Trapped(code) => Err(super::Trap::from_code(code, store.pending_trap.take())),
+                Ran::TailCalled => {
+                    // NB: The callee returns the results of the function it replaces, which tail calls check.
+                    let jit = store.jit.as_mut().expect("compiled code ran");
+                    let callee = jit.tail_call.take().expect("compiled code tail called");
+                    const SMALL: usize = 32;
+                    let mut small_arguments = [0u64; SMALL];
+                    let mut large_arguments = Vec::new();
+                    let count = jit.tail_call_arguments.len();
+                    let callee_arguments: &[u64] = if count <= SMALL {
+                        small_arguments[..count].copy_from_slice(&jit.tail_call_arguments);
+                        &small_arguments[..count]
+                    } else {
+                        large_arguments.extend_from_slice(&jit.tail_call_arguments);
+                        &large_arguments
+                    };
+                    store.invoke_slots(callee, callee_arguments, results)
+                }
+            }
+        }
+    }
+
+    #[cfg(not(target_arch = "x86_64"))]
+    pub unsafe fn call_direct(
+        _store: &mut Store,
+        _address: FunctionAddress,
+        _arguments: &[u64],
+        _results: &mut [u64],
+    ) -> Result<(), super::Trap> {
+        unreachable!("only x86-64 makes native entries (see `DIRECT_ENTRY`)")
     }
 
     /// The images of calls whose image does not fit on the stack, one per call in progress, and how many calls use one.
@@ -1728,19 +1834,24 @@ mod native {
         /// It tail called a function that does not run compiled, which the interpreter calls in its place (see
         /// `defer_tail_call()`).
         TailCalled,
+        /// It trapped with this code, which the trap exit stored in the record of the native entry the call was made
+        /// for (see `call_direct()`).
+        Trapped(u32),
     }
 
     /// Calls `entry`, compiled code of `function` whose values `shape` describes, with the `index`th argument at
     /// `argument(index, param)`. Stores the function's results on an operand stack ending at `end`.
     ///
     /// NB: A trap leaves through the compiled code and does not return, skipping this frame and its callers' up to
-    ///     the interpreter, so none of them may own anything that needs dropping.
+    ///     the interpreter, so none of them may own anything that needs dropping. Where `record` is the record of a
+    ///     native entry, the innermost one, a trap returns from the trampoline instead (`Ran::Trapped`).
     unsafe fn run(
         function: &FunctionInstance,
         entry: u64,
         shape: &CallShape,
         argument: impl Fn(usize, &super::ValueShape) -> *const u64,
         end: *mut u64,
+        record: *mut EntryRecord,
     ) -> Ran {
         unsafe {
             let header_data: &FunctionHeader = &function.header;
@@ -1769,14 +1880,17 @@ mod native {
                 }
                 images.buffers[index].as_mut_ptr()
             } else {
-                // Initialize only the part the trampoline copies, including any alignment padding.
-                let image = small_image.as_mut_ptr().cast::<u64>();
-                std::ptr::write_bytes(image, 0, shape.image_slots);
-                image
+                // OPTIMIZATION: The image is not cleared: the loop below writes every home slot, the callee writes the
+                //               result area, and the trampoline the result area pointer. Nothing reads the rest.
+                small_image.as_mut_ptr().cast::<u64>()
             };
             for (index, param) in shape.params.iter().enumerate() {
                 let source = argument(index, param);
-                std::ptr::copy_nonoverlapping(source, image.add(param.home), param.slots);
+                // NB: A value takes one slot or two, which a call of memcpy() would cost more than copying.
+                *image.add(param.home) = *source;
+                if param.slots == 2 {
+                    *image.add(param.home + 1) = *source.add(1);
+                }
                 if let Place::Register(_) = param.place {
                     if param.ty.uses_xmm() {
                         call.xmms[param.register] = [*source, if param.slots == 2 { *source.add(1) } else { 0 }];
@@ -1791,6 +1905,9 @@ mod native {
             }
             call.image = image as u64;
             call.image_slots = shape.image_slots as u64;
+            if !record.is_null() {
+                (*record).native_call = &raw mut call as u64;
+            }
             #[cfg(not(all(target_arch = "x86_64", windows)))]
             let trampoline: extern "C" fn(*mut NativeCall) = std::mem::transmute(stubs().entry as usize);
             // NB: Compiled code uses the System V calling convention on Windows too. Calling it with that convention
@@ -1801,6 +1918,9 @@ mod native {
             let context = (*header_data.instance).context;
             if large {
                 super::store_of(context).jit.as_mut().expect("compiled code ran").large_images.in_use -= 1;
+            }
+            if !record.is_null() && (*record).trap != crate::abi::TRAP_NONE {
+                return Ran::Trapped((*record).trap);
             }
             if (*context).exception != 0 {
                 return Ran::Threw(std::mem::take(&mut (*context).exception));
@@ -1879,10 +1999,18 @@ mod native {
             }
             let entry = jit.entry(key).expect("the loop is compiled");
             let base = (frame as *mut u8).sub(crate::abi::FRAME_HEADER_SIZE).cast::<u64>();
-            match run(function, entry, &shapes(function).osr, |_, _| &raw const frame, base) {
+            match run(
+                function,
+                entry,
+                &shapes(function).osr,
+                |_, _| &raw const frame,
+                base,
+                std::ptr::null_mut(),
+            ) {
                 Ran::Returned(top) => LoopEntry::Ran(top),
                 Ran::Threw(exception) => LoopEntry::Threw(exception),
                 Ran::TailCalled => LoopEntry::TailCalled,
+                Ran::Trapped(_) => unreachable!("traps of interpreter frames leave through the interpreter"),
             }
         }
     }
@@ -1909,6 +2037,15 @@ mod native {
 
     pub fn try_stubs() -> Option<&'static Stubs> {
         None
+    }
+
+    pub unsafe fn call_direct(
+        _store: &mut Store,
+        _address: crate::runtime::FunctionAddress,
+        _arguments: &[u64],
+        _results: &mut [u64],
+    ) -> Result<(), crate::runtime::Trap> {
+        unreachable!("the JIT is off where it has no code generator")
     }
 
     pub fn forget_dead_modules(_jit: &mut StoreJit) {}
@@ -1938,6 +2075,7 @@ mod native {
         Returned(u64),
         Threw(u64),
         TailCalled,
+        Trapped(u32),
     }
 
     pub unsafe fn defer_tail_call(

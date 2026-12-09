@@ -287,8 +287,9 @@ fn copy_words(asm: &mut Assembler, from: Gpr, to: Gpr, count: Gpr, temp: Gpr) {
 /// The entry trampoline, `extern "C" fn(*mut NativeCall)`, and the offset of the address its call of compiled code
 /// returns to, where an exception the compiled code does not handle continues (see `RuntimeInfo::throw`). It keeps
 /// the record in x19, which compiled code never uses, and saves nothing else: compiled code uses only the registers
-/// the host ABI does not preserve (see `convention`).
-pub fn entry_trampoline() -> (Vec<u8>, usize) {
+/// the host ABI does not preserve (see `convention`). The third value would be the offset of a trap landing for
+/// native entries (see the x86-64 stubs), which this target does not make: it is 0.
+pub fn entry_trampoline() -> (Vec<u8>, usize, usize) {
     let mut memory = crate::CodeMemory::new();
     let mut asm = Assembler::new(&mut memory.code, &memory.work);
     let record = Gpr(19);
@@ -409,6 +410,7 @@ pub fn entry_trampoline() -> (Vec<u8>, usize) {
     (
         asm.finish().expect("stubs have no unbound labels").to_vec(),
         return_offset,
+        0,
     )
 }
 

@@ -44,7 +44,7 @@ pub mod memory;
 pub mod ranges;
 
 use crate::abi::{
-    EntryRecord, ExecutionContext, FRAME_HEADER_SIZE, FUNCTION_KIND_HOST, FUNCTION_KIND_WASM,
+    EntryRecord, ExecutionContext, FRAME_HEADER_SIZE, FUNCTION_KIND_COMPILED, FUNCTION_KIND_HOST, FUNCTION_KIND_WASM,
     FUNCTION_KIND_WASM_VECTOR, FunctionHeader, InstanceData, SPILL_AREA_SIZE, STACK_LIMIT_INTERRUPTED, Segment,
     TableData,
 };
@@ -1259,6 +1259,40 @@ impl Store {
         debug_assert_eq!(argument_slots.len(), function.header.param_slots as usize);
         debug_assert_eq!(result_slots.len(), function.header.result_slots as usize);
         let header: *const FunctionHeader = &raw const function.header;
+        // OPTIMIZATION: Compiled code runs without an entry into the interpreter, whose frames and dispatch took most
+        //               of a call from JavaScript of a small function.
+        let compiled = function.header.kind == FUNCTION_KIND_COMPILED;
+        self.prepare_entry();
+        let large_images = jit::large_images_in_use(self);
+        if compiled && jit::DIRECT_ENTRY {
+            let result = unsafe { jit::call_direct(self, address, argument_slots, result_slots) };
+            jit::release_large_images(self, large_images);
+            return result;
+        }
+        let mut record = EntryRecord {
+            function: header,
+            arguments: argument_slots.as_ptr(),
+            results: result_slots.as_mut_ptr(),
+            context: &raw mut *self.context,
+            trap: 0,
+            kind: crate::abi::ENTRY_KIND_INTERPRETER,
+            saved_entry_fp: 0,
+            saved_entry_record: std::ptr::null_mut(),
+            native_call: 0,
+            landing: 0,
+        };
+        unsafe { interpreter::enter(&mut record) };
+        // NB: A trap may have skipped calls into compiled code that held large images.
+        jit::release_large_images(self, large_images);
+        if record.trap != crate::abi::TRAP_NONE {
+            return Err(Trap::from_code(record.trap, self.pending_trap.take()));
+        }
+        Ok(())
+    }
+
+    /// Sets up the context for a call into WebAssembly code: the stack limit of the store's thread if no call is in
+    /// progress, and the store the runtime functions find through the context.
+    fn prepare_entry(&mut self) {
         let is_outermost = self.context.entry_record.is_null();
         if is_outermost {
             // NB: The limit is the one thing another thread writes, and an interrupt must stick.
@@ -1272,33 +1306,19 @@ impl Store {
                             .unwrap_or_else(|| interpreter::stack_limit(STACK_RESERVE))
                     }
                 };
-                let _ = self.context.stack_limit.compare_exchange(
-                    limit,
-                    thread_limit,
-                    Ordering::Relaxed,
-                    Ordering::Relaxed,
-                );
+                // OPTIMIZATION: The limit stays the thread's from one call to the next, and a locked exchange would
+                //               cost every call from JavaScript as much as a small function takes.
+                if limit != thread_limit {
+                    let _ = self.context.stack_limit.compare_exchange(
+                        limit,
+                        thread_limit,
+                        Ordering::Relaxed,
+                        Ordering::Relaxed,
+                    );
+                }
             }
         }
-        let large_images = jit::large_images_in_use(self);
         self.context.store = (self as *mut Store).cast();
-        let mut record = EntryRecord {
-            function: header,
-            arguments: argument_slots.as_ptr(),
-            results: result_slots.as_mut_ptr(),
-            context: &raw mut *self.context,
-            trap: 0,
-            padding: 0,
-            saved_entry_fp: 0,
-            saved_entry_record: std::ptr::null_mut(),
-        };
-        unsafe { interpreter::enter(&mut record) };
-        // NB: A trap may have skipped calls into compiled code that held large images.
-        jit::release_large_images(self, large_images);
-        if record.trap != crate::abi::TRAP_NONE {
-            return Err(Trap::from_code(record.trap, self.pending_trap.take()));
-        }
-        Ok(())
     }
 
     fn call_host(&mut self, address: FunctionAddress, arguments: &[Value]) -> Result<Vec<Value>, Trap> {

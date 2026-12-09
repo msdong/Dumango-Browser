@@ -7,7 +7,8 @@
 //! Code around compiled functions, which the runtime makes once per process:
 //!
 //! - The trap exit, which compiled code jumps to with a TRAP_* code in edi. It leaves the code through the
-//!   interpreter's TrapFromNative handler, which returns from the interpreter's innermost entry with the trap.
+//!   interpreter's TrapFromNative handler, which returns from the interpreter's innermost entry with the trap, or
+//!   where the innermost entry is a native one (`ENTRY_KIND_NATIVE`), returns from the entry trampoline of that entry.
 //! - The entry trampoline, through which the runtime calls compiled code: a function of a `NativeCall`, with the System
 //!   V calling convention on every x86-64 target, whose registers and home slot image it loads.
 //! - The runtime adapter, the native entry of functions that run in the runtime (interpreted and host functions):
@@ -22,7 +23,9 @@ use crate::asm::x86_64::{Assembler, Cond, Precision, VexMap, VexOpcode, VexOpera
 use crate::asm::{Address, Fpr, Gpr, Width};
 use crate::convention::{self, Place, Register};
 use crate::ir::Type;
-use libwasm_module::abi::{ExecutionContext, FRAME_CONTEXT, InstanceData, TRAP_RUNTIME, TRAP_STACK_EXHAUSTED};
+use libwasm_module::abi::{
+    ENTRY_KIND_NATIVE, EntryRecord, ExecutionContext, FRAME_CONTEXT, InstanceData, TRAP_RUNTIME, TRAP_STACK_EXHAUSTED,
+};
 use std::mem::offset_of;
 
 const VMOVUPS_LOAD: VexOpcode = VexOpcode::new(VexPrefix::None, VexMap::Map0F, 0x10);
@@ -213,6 +216,9 @@ pub struct NativeCall {
     pub result_xmms: [[u64; 2]; 2],
     /// Where the trampoline keeps its stack pointer during the call.
     pub saved_sp: u64,
+    /// The trampoline's fp during the call, where the trap exit continues it for a native entry (see
+    /// `EntryRecord::landing`).
+    pub frame: u64,
 }
 
 /// The size of the area the runtime adapter saves the argument registers in: the six integer ones, then the eight
@@ -229,11 +235,15 @@ fn field(offset: usize) -> i32 {
 }
 
 /// The trap exit: stores the code in edi as the context's first argument, and the context in the frame that
-/// trapped, and continues at the interpreter's TrapFromNative handler at `handler`.
+/// trapped, and continues at the interpreter's TrapFromNative handler at `handler`. If the innermost entry is a native
+/// one, it stores the code in the entry's record instead and continues at the record's landing in the entry
+/// trampoline, with fp the trampoline's, which returns from it.
 pub fn trap_exit(handler: u64) -> Vec<u8> {
     let mut memory = crate::CodeMemory::new();
     let mut asm = Assembler::for_host(&mut memory.code, &memory.work);
     let context = gpr(convention::RAX);
+    let record = gpr(convention::RCX);
+    let temp = gpr(convention::RDX);
     asm.mov_rm(Width::W64, context, &Address::new(FP, convention::FRAME_INSTANCE));
     asm.mov_rm(
         Width::W64,
@@ -246,6 +256,38 @@ pub fn trap_exit(handler: u64) -> Vec<u8> {
         &Address::new(context, field(offset_of!(ExecutionContext, arguments))),
         gpr(convention::RDI),
     );
+    let interpreter = asm.new_label();
+    asm.mov_rm(
+        Width::W64,
+        record,
+        &Address::new(context, field(offset_of!(ExecutionContext, entry_record))),
+    );
+    asm.test_rr(Width::W64, record, record);
+    asm.jcc(Cond::Equal, interpreter);
+    asm.mov_rm(
+        Width::W32,
+        temp,
+        &Address::new(record, field(offset_of!(EntryRecord, kind))),
+    );
+    asm.cmp_ri(Width::W32, temp, ENTRY_KIND_NATIVE as i32);
+    asm.jcc(Cond::NotEqual, interpreter);
+    asm.mov_mr(
+        Width::W32,
+        &Address::new(record, field(offset_of!(EntryRecord, trap))),
+        gpr(convention::RDI),
+    );
+    asm.mov_rm(
+        Width::W64,
+        temp,
+        &Address::new(record, field(offset_of!(EntryRecord, native_call))),
+    );
+    asm.mov_rm(
+        Width::W64,
+        FP,
+        &Address::new(temp, field(offset_of!(NativeCall, frame))),
+    );
+    asm.jmp_m(&Address::new(record, field(offset_of!(EntryRecord, landing))));
+    asm.bind(interpreter);
     asm.mov_ri(SCRATCH, handler);
     asm.jmp_r(SCRATCH);
     asm.finish().expect("stubs have no unbound labels").to_vec()
@@ -276,9 +318,11 @@ fn copy_words(asm: &mut Assembler, from: Gpr, to: Gpr, count: Gpr, temp: Gpr) {
     asm.bind(done);
 }
 
-/// The entry trampoline, a System V `fn(*mut NativeCall)`, and the offset of the address its call of compiled code
-/// returns to, where an exception the compiled code does not handle continues (see `RuntimeInfo::throw`).
-pub fn entry_trampoline() -> (Vec<u8>, usize) {
+/// The entry trampoline, a System V `fn(*mut NativeCall)`, the offset of the address its call of compiled code
+/// returns to, where an exception the compiled code does not handle continues (see `RuntimeInfo::throw`), and the
+/// offset of its trap landing, where the trap exit continues it with fp its own for a native entry. The landing
+/// returns from the trampoline without results, skipping the frames of the compiled code.
+pub fn entry_trampoline() -> (Vec<u8>, usize, usize) {
     let mut memory = crate::CodeMemory::new();
     let mut asm = Assembler::for_host(&mut memory.code, &memory.work);
     let record = gpr(convention::R11);
@@ -309,6 +353,7 @@ pub fn entry_trampoline() -> (Vec<u8>, usize) {
     // NB: Six pushes after the return address leave rsp 16-byte aligned. The record is the sixth.
     asm.push(rdi);
     asm.mov_rr(Width::W64, record, rdi);
+    asm.mov_mr(Width::W64, &call_field(offset_of!(NativeCall, frame)), FP);
     asm.mov_rm(Width::W64, rcx, &call_field(offset_of!(NativeCall, image_slots)));
     asm.mov_rr(Width::W64, rax, rcx);
     asm.shl_ri(Width::W64, rax, 3);
@@ -372,6 +417,7 @@ pub fn entry_trampoline() -> (Vec<u8>, usize) {
     asm.mov_rm(Width::W64, rdi, &call_field(offset_of!(NativeCall, image)));
     asm.mov_rr(Width::W64, rsi, SP);
     copy_words(&mut asm, rsi, rdi, rcx, rdx);
+    let trap_landing = asm.offset();
     asm.lea(Width::W64, SP, &Address::new(FP, lowest_saved_register));
     for register in saved_registers.into_iter().rev() {
         asm.pop(gpr(register));
@@ -381,6 +427,7 @@ pub fn entry_trampoline() -> (Vec<u8>, usize) {
     (
         asm.finish().expect("stubs have no unbound labels").to_vec(),
         return_offset,
+        trap_landing,
     )
 }
 
