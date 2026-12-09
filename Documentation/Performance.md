@@ -188,6 +188,26 @@ inline caches beyond the existing monomorphic, polymorphic and megamorphic ones 
 behind show few cache misses; their time goes to the regular expression engine, generators and iterators, and the
 garbage collector), and the items listed under 2026.48.189.
 
+## `#x in obj`, microtasks without allocations, and where style time goes (2026.48.195)
+
+Release builds (link-time and profile-guided optimization) of 2026.48.194 and 2026.48.195 on cores 0–15 of an otherwise
+idle machine:
+
+| Suite | 2026.48.194 | 2026.48.195 |
+| --- | --- | --- |
+| Speedometer 3.1 (2 runs each) | 9.32, 9.62 | 9.83, 9.83 |
+| JetStream 3.0 (1 run each) | 68.0 | 67.3 |
+
+JetStream moves within its spread: the subtests that fell most in the single run (UniPoker, validatorjs, web-ssr,
+json-parse-inspector, gaussian-blur) gave the same results for both versions in two more runs each, while
+doxbee-promise rose in every run (42.1 and 42.2 against 49.9 and 47.9, +15 %), from promise jobs that no longer
+allocate a GC function each. In the js shell, 20 million `#x in obj` checks on two shapes take 45 ms instead of 397 ms.
+
+Style was looked at first: a sampling profile of Speedometer's TodoMVC-jQuery with the development build shows style
+updates at about 3 % of the time (style invalidation already works by class, id, attribute and subtree, with an
+ancestor Bloom filter for selector matching), layout at about 4 %, and parsing `innerHTML` fragments at 31 %. Over all
+of Speedometer, style updates take 2–3 %. A faster path for fragment parsing is the larger lever for TodoMVC.
+
 ## Not changed
 
 - A canvas that draws before its page process is connected to the Compositor loses what it drew until it draws again

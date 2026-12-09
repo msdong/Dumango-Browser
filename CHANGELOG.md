@@ -20,6 +20,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   profiling Speedometer TodoMVC-jQuery shows style updates at about 3 % of the time and `innerHTML` fragment parsing
   at 31 %, so the style engine was not changed. `await` already resumes directly without a wrapper promise, also for
   promises that are already settled.
+- Measured with the release builds: Speedometer 3.1 9.83 and 9.83 instead of 9.32 and 9.62 (+4 %), JetStream 3
+  unchanged within its spread, doxbee-promise +15 % in every run. The full LibWeb test suite passes (20,513 tests),
+  as do the JIT test matrix, the LibJS tests and test262's private-name tests as before. A cold start with 36 pinned
+  tabs and the update from 2026.48.194 work.
 
 ## 2026.48.194 – 2026-12-09
 
