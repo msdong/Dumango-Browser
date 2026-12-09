@@ -399,6 +399,12 @@ function(_rust_crate_common_setup)
         list(APPEND cargo_env "CARGO_PROFILE_RELEASE_DEBUG=line-tables-only")
     endif()
 
+    # Link-time optimization across the crates of each library, which also lets small functions of dependencies such as
+    # the shared bytecode and GC crates be inlined into the interpreter and the JIT.
+    if (LADYBIRD_ENABLE_LTO AND NOT build_type_upper STREQUAL "DEBUG")
+        list(APPEND cargo_env "CARGO_PROFILE_RELEASE_LTO=fat" "CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1")
+    endif()
+
     if (RUSTC_WRAPPER)
         list(APPEND cargo_env
             "RUSTC_WRAPPER=${RUSTC_WRAPPER}"

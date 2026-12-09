@@ -330,6 +330,49 @@ if (LADYBIRD_ENABLE_LTO)
     endif()
 endif()
 
+# Profile-guided optimization in two builds in the same build folder: GENERATE builds instrumented binaries, which record
+# where the time goes while Meta/pgo-train.py runs typical workloads with them; USE then builds with that profile, so
+# the compiler lays out hot code together, inlines along the paths actually taken and keeps cold code small.
+if (NOT LADYBIRD_PGO STREQUAL "OFF")
+    if (LADYBIRD_PGO_DIR)
+        set(pgo_dir "${LADYBIRD_PGO_DIR}")
+    else()
+        set(pgo_dir "${CMAKE_BINARY_DIR}/pgo-profile")
+    endif()
+    file(MAKE_DIRECTORY "${pgo_dir}")
+    if (LADYBIRD_PGO STREQUAL "GENERATE")
+        if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+            # The profile files are named after the object files relative to the build folder, so that the profile
+            # also fits a build of the same sources in another folder.
+            add_cxx_compile_options(-fprofile-generate=${pgo_dir} -fprofile-prefix-path=${CMAKE_BINARY_DIR} -fprofile-update=prefer-atomic)
+            add_cxx_link_options(-fprofile-generate=${pgo_dir})
+        elseif (CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND NOT MSVC)
+            add_cxx_compile_options(-fprofile-generate=${pgo_dir} -fprofile-update=atomic)
+            add_cxx_link_options(-fprofile-generate=${pgo_dir})
+        else()
+            message(FATAL_ERROR "LADYBIRD_PGO=GENERATE is supported with GCC and Clang only")
+        endif()
+    elseif (LADYBIRD_PGO STREQUAL "USE")
+        if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+            # Partial training keeps code that the training did not run optimized for speed as usual instead of size.
+            add_cxx_compile_options(-fprofile-use=${pgo_dir} -fprofile-prefix-path=${CMAKE_BINARY_DIR}
+                -fprofile-partial-training -fprofile-correction -Wno-missing-profile -Wno-coverage-mismatch)
+        elseif (CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+            # Clang reads one merged profile: llvm-profdata merge -output=default.profdata *.profraw
+            if (MSVC)
+                add_cxx_compile_options(/clang:-fprofile-use=${pgo_dir}/default.profdata)
+            else()
+                add_cxx_compile_options(-fprofile-use=${pgo_dir}/default.profdata)
+            endif()
+            add_cxx_compile_options(-Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date -Wno-backend-plugin)
+        else()
+            message(FATAL_ERROR "LADYBIRD_PGO=USE is supported with GCC and Clang only")
+        endif()
+    else()
+        message(FATAL_ERROR "LADYBIRD_PGO must be OFF, GENERATE or USE")
+    endif()
+endif()
+
 if (ENABLE_LAGOM_COVERAGE_COLLECTION)
     if (CMAKE_CXX_COMPILER_ID MATCHES "Clang$" AND NOT ENABLE_FUZZERS)
         add_cxx_compile_options(-fprofile-instr-generate -fcoverage-mapping)

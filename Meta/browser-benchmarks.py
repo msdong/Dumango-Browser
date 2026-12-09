@@ -336,9 +336,11 @@ class Brave(Browser):
 class Dumango(Browser):
     name = "Dumango"
 
-    def __init__(self, display, workdir, webdriver):
+    def __init__(self, display, workdir, webdriver, disable_sandbox=False, exit_wait=0):
         super().__init__(display, workdir)
         self.webdriver = webdriver
+        self.disable_sandbox = disable_sandbox
+        self.exit_wait = exit_wait
 
     def request(self, method, path, body=None):
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=600)
@@ -357,7 +359,8 @@ class Dumango(Browser):
         (profile / "config" / "Settings.json").write_text(json.dumps({"firstRunComplete": True}))
         self.port = free_port()
         self.process = subprocess.Popen(
-            [self.webdriver, "--profile-path", str(profile), "-l", "127.0.0.1", "-p", str(self.port)],
+            [self.webdriver, "--profile-path", str(profile), "-l", "127.0.0.1", "-p", str(self.port)]
+            + (["--disable-sandbox"] if self.disable_sandbox else []),
             env=self.environment(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         wait_for_port(self.port)
         value = self.request("POST", "/session", {"capabilities": {"alwaysMatch": {"ladybird:headless": False}}})
@@ -369,7 +372,25 @@ class Dumango(Browser):
             self.request("DELETE", f"/session/{self.session}")
         except Exception:
             pass
+        # Instrumented builds (Meta/pgo-train.py) write their profile only when a process exits on its own, so give the
+        # browser and its helper processes time to quit before the process group is ended.
+        deadline = time.monotonic() + self.exit_wait
+        while self.process and time.monotonic() < deadline and self.other_processes_in_group():
+            time.sleep(0.5)
         super().stop()
+
+    def other_processes_in_group(self):
+        group = self.process.pid
+        for entry in Path("/proc").iterdir():
+            if not entry.name.isdigit() or int(entry.name) == group:
+                continue
+            try:
+                fields = (entry / "stat").read_text().rsplit(")", 1)[1].split()
+            except OSError:
+                continue
+            if int(fields[2]) == group and fields[0] != "Z":
+                return True
+        return False
 
     def version(self):
         browser = Path(self.webdriver).with_name("Ladybird")
@@ -503,6 +524,8 @@ def main():
     parser.add_argument("--display", help="Use this X display instead of an own Xvfb")
     parser.add_argument("--summary-only", action="store_true", help="Only write the summary of the runs recorded for --label")
     parser.add_argument("--jetstream-tests", help="Run only these JetStream subtests, separated by commas, to profile them")
+    parser.add_argument("--dumango-disable-sandbox", action="store_true", help="Run Dumango's helper processes without sandbox (profile recording only)")
+    parser.add_argument("--dumango-exit-wait", type=float, default=0, help="Seconds to wait for Dumango's processes to quit after each run")
     args = parser.parse_args()
 
     # A run that is stopped still quits its browsers and removes their profiles.
@@ -521,7 +544,8 @@ def main():
                 for browser_name in browsers:
                     for suite_name in suites:
                         workdir = tempfile.mkdtemp(prefix="bench-")
-                        browser = {"dumango": lambda: Dumango(display, workdir, args.dumango_webdriver),
+                        browser = {"dumango": lambda: Dumango(display, workdir, args.dumango_webdriver,
+                                                                     args.dumango_disable_sandbox, args.dumango_exit_wait),
                                    "firefox": lambda: Firefox(display, workdir),
                                    "brave": lambda: Brave(display, workdir)}[browser_name]()
                         record = {"label": args.label, "time": datetime.datetime.now().isoformat(timespec="seconds"),
