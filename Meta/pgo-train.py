@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 # Records the profile for a profile-guided build (LADYBIRD_PGO, see Meta/CMake/compile_options.cmake).
 #
-#   cmake ... -DLADYBIRD_PGO=GENERATE -DLADYBIRD_PGO_DIR=<profile folder> -B Build-pgo && ninja -C Build-pgo
+#   cmake ... -DLADYBIRD_PGO=GENERATE -DLADYBIRD_PGO_DIR=<profile folder> -DLADYBIRD_ALLOW_SANDBOX_DISABLE=ON -B Build-pgo
+#   ninja -C Build-pgo
 #   Meta/pgo-train.py --build-dir Build-pgo --profile-dir <profile folder>
 #   cmake ... -DLADYBIRD_PGO=USE -DLADYBIRD_PGO_DIR=<profile folder> -DLADYBIRD_ENABLE_LTO=ON -B Build && ninja -C Build
 #
 # The instrumented browser runs Speedometer 3.1, JetStream 3 and MotionMark 1.3.1 once each (through
 # Meta/browser-benchmarks.py, in its own Xvfb display and with a fresh profile), which covers JavaScript, WebAssembly,
 # DOM, style, layout, painting and canvas the way typical pages use them. The helper processes run without sandbox
-# during the recording only, because the sandbox does not let them write their profile; the builds themselves are
-# unchanged by that. GCC writes one .gcda file per object file, Clang .profraw files that are merged here into the
-# default.profdata that the USE build reads.
+# during the recording only, because the sandbox does not let them write their profile; only the instrumented build,
+# which is never shipped, contains the switch for that (LADYBIRD_ALLOW_SANDBOX_DISABLE). GCC writes one .gcda file
+# per object file, Clang .profraw files that are merged here into the default.profdata that the USE build reads.
 
 import argparse
 import shutil

@@ -676,8 +676,24 @@ ErrorOr<Process> Process::spawn(StringView path, ReadonlySpan<StringView> argume
     return process;
 }
 
+#if defined(LADYBIRD_PGO_INSTRUMENTED)
+#    if defined(__clang__)
+extern "C" int __llvm_profile_write_file(void);
+#    else
+extern "C" void __gcov_dump(void);
+#    endif
+#endif
+
 void Process::terminate_immediately(int status)
 {
+#if defined(LADYBIRD_PGO_INSTRUMENTED)
+    // NB: An instrumented build for profile-guided optimization writes its profile at exit(), which _exit() skips.
+#    if defined(__clang__)
+    (void)__llvm_profile_write_file();
+#    else
+    __gcov_dump();
+#    endif
+#endif
     _exit(status);
     VERIFY_NOT_REACHED();
 }

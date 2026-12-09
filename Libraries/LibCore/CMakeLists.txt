@@ -68,6 +68,11 @@ else()
     )
 endif()
 
+# An instrumented build for profile-guided optimization writes its profile before _exit() as well.
+if (LADYBIRD_PGO STREQUAL "GENERATE")
+    set_source_files_properties(Process.cpp PROPERTIES COMPILE_DEFINITIONS LADYBIRD_PGO_INSTRUMENTED)
+endif()
+
 include(CheckIncludeFile)
 
 check_include_file(sys/inotify.h HAVE_INOTIFY)
