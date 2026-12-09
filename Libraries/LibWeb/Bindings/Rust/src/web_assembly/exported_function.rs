@@ -222,18 +222,23 @@ struct HostFunctionSteps {
     use_stack_arguments: bool,
 }
 
-impl HostFunction for HostFunctionSteps {
+impl HostFunctionSteps {
     // https://webassembly.github.io/spec/js-api/#create-a-host-function
     // NB: The store the engine passes is the agent's. The JavaScript function reaches it through the agent as well,
     //     and may call back into WebAssembly, so the steps reach it the same way and never through both at once.
-    fn call(&self, _: &mut Store, arguments: &[WasmValue]) -> Result<Vec<WasmValue>, Trap> {
+    fn run_with_arguments(&self, arguments: &[WasmValue], results: &mut [WasmValue]) -> Result<(), Trap> {
         let agent = Agent::current();
         let vm = agent.vm();
         // FIXME: The settings steps around the call.
-        let result = run_a_host_function(vm, self.function, &self.ty, arguments, self.use_stack_arguments);
-
-        let throw = match result {
-            Ok(results) => return Ok(results),
+        let throw = match run_a_host_function(
+            vm,
+            self.function,
+            &self.ty,
+            arguments,
+            results,
+            self.use_stack_arguments,
+        ) {
+            Ok(()) => return Ok(()),
             Err(throw) => throw,
         };
         let value = throw.value();
@@ -252,6 +257,19 @@ impl HostFunction for HostFunctionSteps {
             agent.store().allocate_exception_with_values(agent.js_tag(), &[payload]),
         ))
     }
+}
+
+impl HostFunction for HostFunctionSteps {
+    fn call(&self, _: &mut Store, arguments: &[WasmValue]) -> Result<Vec<WasmValue>, Trap> {
+        let mut results: Vec<WasmValue> = self.ty.results.iter().map(|&ty| WasmValue::default_for(ty)).collect();
+        self.run_with_arguments(arguments, &mut results)?;
+        Ok(results)
+    }
+
+    // OPTIMIZATION: Calls from WebAssembly code get their results without a vector.
+    fn call_into(&self, _: &mut Store, arguments: &[WasmValue], results: &mut [WasmValue]) -> Result<(), Trap> {
+        self.run_with_arguments(arguments, results)
+    }
 
     fn visit_edges(&self, visitor: &StoreVisitor) {
         // SAFETY: The visitor is live while it visits, and the function is a cell of its heap.
@@ -263,14 +281,16 @@ impl HostFunction for HostFunctionSteps {
     }
 }
 
-/// https://webassembly.github.io/spec/js-api/#run-a-host-function
+/// https://webassembly.github.io/spec/js-api/#run-a-host-function, which stores the results it returns in `out`, one for
+/// each result type.
 fn run_a_host_function(
     vm: &Vm,
     function: Gc<FunctionObject>,
     functype: &FuncType,
     arguments: &[WasmValue],
+    out: &mut [WasmValue],
     use_stack_arguments: bool,
-) -> ThrowCompletionOr<Vec<WasmValue>> {
+) -> ThrowCompletionOr<()> {
     // 1. Let func parameters → results be the expansion of functype.
     let FuncType {
         params: parameters,
@@ -317,14 +337,14 @@ fn run_a_host_function(
     // 6. Let resultsSize be results's size.
     // 7. If resultsSize is 0, return « ».
     if results.is_empty() {
-        return Ok(Vec::new());
+        return Ok(());
     }
 
     // 8. Otherwise, if resultsSize is 1, return « ? ToWebAssemblyValue(ret, results[0]) ».
     if results.len() == 1 {
-        let value = to_webassembly_value(vm, ret, results[0])?;
         // OPTIMIZATION: No further conversion or GC allocation can occur before the engine receives this value.
-        return Ok(vec![value]);
+        out[0] = to_webassembly_value(vm, ret, results[0])?;
+        return Ok(());
     }
 
     // NB: Converting subsequent results can collect garbage, so keep earlier reference results in a traced cell.
@@ -374,7 +394,9 @@ fn run_a_host_function(
 
         // 7. Return wasmValues.
     }
-    Ok(converted.take())
+    // NB: Nothing collects garbage between here and the engine receiving the values.
+    out.copy_from_slice(&converted.take());
+    Ok(())
 }
 
 /// https://webassembly.github.io/spec/js-api/#create-a-host-function

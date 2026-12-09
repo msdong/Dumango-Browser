@@ -219,6 +219,19 @@ pub trait HostFunction {
     /// Get the arguments and return the results, in the function type's order.
     fn call(&self, store: &mut Store, arguments: &[Value]) -> Result<Vec<Value>, Trap>;
 
+    /// Like `call()`, but store the results in `results`, which has room for one per result type. The runtime calls
+    /// this for calls from WebAssembly code, which then need no vector of results.
+    fn call_into(&self, store: &mut Store, arguments: &[Value], results: &mut [Value]) -> Result<(), Trap> {
+        let values = self.call(store, arguments)?;
+        if values.len() != results.len() {
+            return Err(Trap::Host(
+                "a host function returned results that do not match its type".to_string(),
+            ));
+        }
+        results.copy_from_slice(&values);
+        Ok(())
+    }
+
     /// Visit the cells the function refers to, which its function keeps alive.
     fn visit_edges(&self, _visitor: &heap::Visitor) {}
 
@@ -1336,6 +1349,27 @@ impl Store {
         Ok(values)
     }
 
+    fn call_host_into(
+        &mut self,
+        address: FunctionAddress,
+        arguments: &[Value],
+        results: &mut [Value],
+    ) -> Result<(), Trap> {
+        let FunctionKind::Host(callback) = &self.function(address).kind else {
+            unreachable!("only host functions are called through call_host_into")
+        };
+        // NB: The callback gets the store, so it cannot stay borrowed from it.
+        let callback = callback.clone();
+        callback.call_into(self, arguments, results)?;
+        // NB: Code reads the results as the function's type says they are, and they must fit where they go.
+        if !values_match(results, &self.function(address).ty.results) {
+            return Err(Trap::Host(
+                "a host function returned results that do not match its type".to_string(),
+            ));
+        }
+        Ok(())
+    }
+
     /// Calls the host function at `address` with the arguments in `arguments`, its parameter slots in operand stack
     /// order (the first argument in the highest slots), and writes its result slots in that order to `results`.
     ///
@@ -1368,9 +1402,18 @@ impl Store {
             slot -= ty.slot_count() as usize;
             *value = Value::from_slots(ty, &slots[slot..]);
         }
-        let values = self.call_host(address, values)?;
+        let result_count = function.ty.results.len();
+        let mut small_results = [Value::I32(0); 8];
+        let mut large_results = Vec::new();
+        let result_values = if result_count <= small_results.len() {
+            &mut small_results[..result_count]
+        } else {
+            large_results.resize(result_count, Value::I32(0));
+            &mut large_results
+        };
+        self.call_host_into(address, values, result_values)?;
         let mut next = results;
-        for value in values.iter().rev() {
+        for value in result_values.iter().rev() {
             let (value, count) = value.to_slots();
             unsafe {
                 next.copy_from_nonoverlapping(value.as_ptr(), count);
