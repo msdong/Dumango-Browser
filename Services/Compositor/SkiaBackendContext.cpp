@@ -19,6 +19,7 @@
 #include <Compositor/SkiaBackendContext.h>
 
 #include <core/SkData.h>
+#include <core/SkGraphics.h>
 #include <core/SkMilestone.h>
 #include <core/SkString.h>
 #include <core/SkSurface.h>
@@ -162,6 +163,10 @@ static constexpr auto skia_deferred_cleanup_interval = AK::Duration::from_second
 static constexpr auto skia_aggressive_cleanup_interval = AK::Duration::from_seconds(5);
 static constexpr auto skia_deferred_cleanup_resource_age = std::chrono::seconds(5);
 static constexpr auto skia_idle_cleanup_delay = AK::Duration::from_seconds(6);
+// The glyphs that Skia rasterized for text, and the fonts it opened for them, stay cached after the pages that drew them
+// are gone, and every new site adds its own. A compositor that drew nothing for a minute lets all of that go, together
+// with the GPU resources that nothing holds; the next frame rasterizes again what it draws.
+static constexpr auto skia_long_idle_cleanup_delay = AK::Duration::from_seconds(60);
 static constexpr auto skia_resource_cache_high_watermark = 384 * MiB;
 static constexpr auto skia_resource_cache_critical_watermark = 512 * MiB;
 
@@ -277,6 +282,16 @@ void SkiaBackendContext::perform_post_flush_cleanup()
         });
     }
     m_idle_cleanup_timer->restart();
+
+    if (!m_long_idle_cleanup_timer) {
+        m_long_idle_cleanup_timer = Core::Timer::create_single_shot(skia_long_idle_cleanup_delay, [this] {
+            auto& context = *sk_context();
+            context.checkAsyncWorkCompletion();
+            context.freeGpuResources();
+            SkGraphics::PurgeFontCache();
+        });
+    }
+    m_long_idle_cleanup_timer->restart();
 
     size_t resource_bytes = 0;
     context->getResourceCacheUsage(nullptr, &resource_bytes);

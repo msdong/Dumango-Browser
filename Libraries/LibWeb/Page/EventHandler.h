@@ -183,6 +183,9 @@ public:
     void clear_per_test_input_state();
     void clear_hover_for_next_test();
 
+    // Whether a drag-and-drop operation holds the mouse, during which the page takes no device input.
+    bool is_drag_in_progress() const { return should_ignore_device_input_event(); }
+
 private:
     bool should_ignore_device_input_event() const;
     void end_drag_whose_release_was_lost(u32 modifiers);

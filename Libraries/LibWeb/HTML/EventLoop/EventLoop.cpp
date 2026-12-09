@@ -645,6 +645,26 @@ void EventLoop::process_input_events() const
                 continue;
             }
 
+            // A press or release of the primary button that the page drops leaves a click that does nothing. It is rare
+            // and hard to reproduce afterwards, so the journal says so, at most a few times a minute.
+            if (auto const* mouse_event = event.event.get_pointer<Web::MouseEvent>(); mouse_event && result == EventResult::Dropped
+                && first_is_one_of(mouse_event->type, Web::MouseEvent::Type::MouseDown, Web::MouseEvent::Type::MouseUp)
+                && mouse_event->button == UIEvents::MouseButton::Primary) {
+                static MonotonicTime s_window_start = MonotonicTime::now_coarse();
+                static u32 s_reports_in_window = 0;
+                auto now = MonotonicTime::now_coarse();
+                if (now - s_window_start > AK::Duration::from_seconds(60)) {
+                    s_window_start = now;
+                    s_reports_in_window = 0;
+                }
+                if (++s_reports_in_window <= 5) {
+                    auto& handler = root->event_handler();
+                    dbgln("Input: page dropped primary mouse {} at {} (drag in progress: {}, outdated: {})",
+                        mouse_event->type == Web::MouseEvent::Type::MouseDown ? "press"sv : "release"sv,
+                        mouse_event->position, handler.is_drag_in_progress(), input_is_outdated);
+                }
+            }
+
             page_client.did_handle_input_event(event.page_id, event.event);
             finish_handling_input_event(input_event_id(event.event), result, input_routing_decision_for_finished_input_event(result));
         }

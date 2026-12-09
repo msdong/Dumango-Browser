@@ -107,8 +107,12 @@ static struct MimallocConfiguration {
         // Keep mimalloc allocations separate from IOAccelerator, which uses mimalloc's default tag of 100.
         mi_option_set_default(mi_option_os_tag, VM_MEMORY_APPLICATION_SPECIFIC_1);
 #        else
-        // mimalloc otherwise purges with MADV_DONTNEED, and every later reuse of a purged page takes a page fault.
-        mi_option_set_default(mi_option_purge_decommits, 0);
+        // Memory that mimalloc purges goes back to the system with MADV_DONTNEED. MADV_FREE would keep it counted in the
+        // process until the system runs short of memory, so that a long session looks hundreds of megabytes bigger than
+        // what it uses, and the system swaps before it takes those pages back. A purge waits a second, which keeps the
+        // pages that a busy process frees and takes again, so that it takes no page fault for them.
+        mi_option_set_default(mi_option_purge_decommits, 1);
+        mi_option_set_default(mi_option_purge_delay, 1000);
 #        endif
     }
 } s_mimalloc_configuration;
@@ -185,28 +189,13 @@ void ak_kmalloc_collect()
     mi_collect(true);
 }
 
-// MADV_FREE leaves the pages in this process until the system runs short of memory. That pays off when they get reused
-// soon, which is not what happens to the memory of a thread that ended. mimalloc reads this option each time it purges.
-// NB: A thread that starts while another ends can leave the wrong value behind, until the next one of them. All that
-//     costs is the choice between two ways to purge.
-#    ifdef AK_OS_LINUX
-static AK::Atomic<size_t> s_short_lived_thread_count { 0 };
-#    endif
-
+// NB: Every purge returns its pages to the system, also for a thread that ends, so a short-lived thread needs nothing.
 extern "C" void ladybird_did_start_short_lived_thread()
 {
-#    ifdef AK_OS_LINUX
-    if (s_short_lived_thread_count.fetch_add(1) == 0)
-        mi_option_set(mi_option_purge_decommits, 1);
-#    endif
 }
 
 extern "C" void ladybird_did_end_short_lived_thread()
 {
-#    ifdef AK_OS_LINUX
-    if (s_short_lived_thread_count.fetch_sub(1) == 1)
-        mi_option_set(mi_option_purge_decommits, 0);
-#    endif
 }
 
 #endif

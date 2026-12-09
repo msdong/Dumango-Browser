@@ -1224,6 +1224,8 @@ protected:
         Optional<MonotonicTime> paste_shortcut_time {};
     };
     Vector<PendingInputEvent> m_pending_input_events;
+    MonotonicTime m_dropped_click_report_window_start { MonotonicTime::now_coarse() };
+    u32 m_dropped_click_reports_in_window { 0 };
 
     struct ClipboardWrite {
         URL::Origin writer;

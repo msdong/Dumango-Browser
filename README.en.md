@@ -129,7 +129,7 @@ Grouped by area, each area in its own color.
 > - **Downloads**: about:downloads with search, progress, speed and time left; its own settings section for the download folder.
 > - **Ordered settings**: Fixed order, colored icons, a short description for every setting, with search.
 > - **Tabs**: Tab groups, recently closed tabs in the history menu, fast start with pinned tabs (background loading only while memory allows), restore after a crash.
-> - **Memory saver**: Unloads tabs you have not looked at for a while in four levels as in Chrome; tabs playing sound, downloading or holding input stay loaded; clicks stay reliable in every tab, even when the release of a mouse button never reaches the page (tab switch, popup, context menu), and a quick HTTP/2 PING detects dead connections that have been quiet for long, so a click does not hang.
+> - **Memory saver**: Unloads tabs you have not looked at for a while in four levels as in Chrome; tabs playing sound, downloading or holding input stay loaded; clicks stay reliable in every tab, even when the release of a mouse button never reaches the page (tab switch, popup, context menu), and a quick HTTP/2 PING detects dead connections that have been quiet for long, so a click does not hang. Freed memory really goes back to the system after a second, and the Compositor lets go of text caches and unused GPU buffers after a minute without drawing, so long sessions stay lean.
 > - **Back without waiting**: Recently left pages appear at once when you go back.
 > - **Profiles**: Your own profiles with name and color; deleted ones can be restored.
 > - **Autoplay**: Videos and sound start only after a click in the page, with exceptions per website.

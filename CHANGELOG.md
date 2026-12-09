@@ -3,6 +3,28 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### Memory: freed memory goes back to the system, text caches are let go when idle
+- On Linux the memory allocator (mimalloc) handed freed pages back with `MADV_FREE`. The kernel takes such pages only
+  when the system runs short, so until then they keep counting in every process: in a browser that had been open for
+  two hours they made up 688 MB of 4.4 GB, and in the Compositor up to 40 % of its memory. The system swaps before it
+  takes them back, and the process lists look much bigger than what the browser uses. Freed pages now go back with
+  `MADV_DONTNEED` after a second, which keeps the pages that a busy process frees and takes again at once, like the
+  decay of jemalloc in Firefox. Windows already gave memory back this way.
+- The Compositor keeps the glyphs that Skia rasterized for text, the fonts it opened for them and GPU resources that
+  nothing holds any more. Every new site adds to them. When the Compositor has drawn nothing for a minute it now lets
+  all of that go; the next frame rasterizes again what it draws.
+- Checked with a soak test of 8 tabs on 20 sites with tabs unloaded and restored: the Compositor stayed at 249 MB
+  instead of 337 MB after 24 minutes, with no memory left that is only marked as reclaimable. Heaptrack on the
+  Compositor found no leak in the browser's own code, only these caches. Speedometer 3.1 and JetStream 3 are unchanged
+  within the measurement spread.
+
+### Diagnostics: dropped clicks leave a line in the journal
+- A press or release of the primary mouse button that the page drops, so that a click does nothing, is now logged by
+  the page process and the browser, with whether a drag held the mouse, at most five times a minute. It is rare and
+  could not be reproduced after a restart, so the next time leaves evidence.
+
 ## 2026.48.193 – 2026-12-09
 
 ### Faster JavaScript and WebAssembly: profile-guided build, direct WebAssembly calls, faster await

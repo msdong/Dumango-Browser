@@ -2057,6 +2057,20 @@ void ViewImplementation::did_finish_handling_input_event(Badge<WebContentPage>, 
     if (auto const* mouse_event = event.get_pointer<Web::MouseEvent>()) {
         if (mouse_event->pointer_data.ptr())
             return;
+        // A click that does nothing is hard to trace once the browser restarted, so the journal notes a press or
+        // release of the primary button that ended dropped, by a page or on its way to one, at most a few times a
+        // minute.
+        if (event_result == Web::EventResult::Dropped && mouse_event->button == Web::UIEvents::MouseButton::Primary
+            && first_is_one_of(mouse_event->type, Web::MouseEvent::Type::MouseDown, Web::MouseEvent::Type::MouseUp)) {
+            auto now = MonotonicTime::now_coarse();
+            if (now - m_dropped_click_report_window_start > AK::Duration::from_seconds(60)) {
+                m_dropped_click_report_window_start = now;
+                m_dropped_click_reports_in_window = 0;
+            }
+            if (++m_dropped_click_reports_in_window <= 5)
+                dbgln("Input: primary mouse {} at {} was dropped ({} more input events pending)",
+                    mouse_event->type == Web::MouseEvent::Type::MouseDown ? "press"sv : "release"sv, mouse_event->position, m_pending_input_events.size());
+        }
         if (on_finish_handling_mouse_event)
             on_finish_handling_mouse_event(*mouse_event, event_result);
 
