@@ -3,7 +3,7 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
-## Unreleased
+## 2026.48.195 – 2026-12-09
 
 ### Faster `#x in obj` and promise jobs without allocations
 - `#x in obj` (the check whether an object has a private field or method) now has an inline cache like reading and
