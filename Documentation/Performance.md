@@ -165,6 +165,29 @@ JetStream, so the total barely moves; closing the gap needs larger changes, orde
 4. **Calls between compiled JavaScript and compiled WebAssembly** without the interpreter's entry code (richards-wasm),
    and JSPI.
 
+## Profile-guided build, direct WebAssembly calls and faster await (2026.48.193)
+
+JetStream 3 in the browser, alternating runs of the release builds of 2026.48.192 and 2026.48.193 on cores 0–15 of an
+otherwise idle machine; 2026.48.193 is the first release built with link-time and profile-guided optimization
+(`LADYBIRD_PGO`, `Meta/pgo-train.py`):
+
+| Suite | 2026.48.192 | 2026.48.193 |
+| --- | --- | --- |
+| JetStream 3.0 (2 runs each) | 64.7, 65.7 | 67.4, 68.5 |
+| Speedometer 3.1 (1 run each) | 8.96 | 9.27 |
+
+The subtests the work aimed at rose most: async-fs +77 %, richards-wasm +40 %, doxbee-async +30 %,
+raytrace-private-class-fields +22 %, OfflineAssembler +17 %, regexp-octane +11 %. The other subtests moved within
+their usual spread (±9 % between two runs). Most of JetStream's time is spent in code the JIT generates, which the
+profile-guided build of the C++ code does not change; it helps the engine's own code (DOM, style, layout, the
+interpreter and the runtime functions). In the js shell, a call from JavaScript into a compiled WebAssembly function
+takes about 40 ns instead of 66–71 ns.
+
+Still open: JSPI (needs separate native stacks scanned by the garbage collector while suspended, on Linux and Windows),
+inline caches beyond the existing monomorphic, polymorphic and megamorphic ones (profiles of the workloads furthest
+behind show few cache misses; their time goes to the regular expression engine, generators and iterators, and the
+garbage collector), and the items listed under 2026.48.189.
+
 ## Not changed
 
 - A canvas that draws before its page process is connected to the Compositor loses what it drew until it draws again

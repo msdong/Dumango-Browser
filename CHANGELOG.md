@@ -3,6 +3,41 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## 2026.48.193 – 2026-12-09
+
+### Faster JavaScript and WebAssembly: profile-guided build, direct WebAssembly calls, faster await
+- The RPM package is now built with link-time optimization and profile-guided optimization. An instrumented build
+  first runs Speedometer 3.1, JetStream 3 and MotionMark 1.3.1 once and records where the time goes in every process
+  (browser, page processes, Compositor); the release build then uses that profile to keep hot code together, inline
+  along the paths actually taken and keep rarely used code small. The Rust parts (bytecode compiler, interpreter,
+  JIT, WebAssembly) are optimized across crate boundaries as well. New build options `LADYBIRD_PGO` (`GENERATE`,
+  `USE`) and `LADYBIRD_PGO_DIR`, and `Meta/pgo-train.py` records the profile. Only the instrumented build, which is
+  never shipped, can start its helper processes without sandbox, which it needs to write the profile; the shipped
+  build is unchanged in that respect. The Debian and Windows packages use link-time optimization only: the compiler of
+  the Debian build is another GCC version that cannot read the profile, and a Windows profile would have to be
+  recorded on Windows itself.
+- JetStream 3 in the browser (two alternating runs each, same machine): 65.2 for 2026.48.192, 67.9 for 2026.48.193
+  (+4 %); async-fs +77 %, richards-wasm +40 %, doxbee-async +30 %, raytrace-private-class-fields +22 %,
+  OfflineAssembler +17 %. Speedometer 3.1 (one run each): 8.96 → 9.27.
+- Calls from JavaScript into compiled WebAssembly no longer enter the WebAssembly interpreter first: they jump straight
+  into the compiled function through a lean entry, with fast conversions for `i32`, `f32` and `f64` arguments and
+  results, and imported JavaScript functions return their results without a temporary list. A call from JavaScript
+  takes about 40 ns instead of 66–71 ns, an import call about 84 ns instead of 106–112 ns, and JetStream richards-wasm
+  runs about 22 % faster in the js shell. Traps, exceptions, stack overflow checks, re-entrancy, `BigInt` for `i64` and
+  multiple results behave as before (new tests for each).
+- `await` resumes the waiting async function or async generator directly from its promise reaction: no closures and no
+  new reaction records per `await`, the saved execution context lives in the function itself, and a value that is
+  already settled resumes it with a single job, exactly in the order the specification gives. In the js shell
+  async-fs takes 35 % less time and doxbee-async 26 % less. Error stacks no longer end in two `<unknown>` frames
+  that came from the internal functions of the old `await`.
+- Classes with private methods or accessors now also use the cached shape transitions for their instance fields
+  (raytrace with private class fields 18 % less time), and regular expression literals keep their compiled pattern in
+  the compiled script instead of looking it up on every evaluation (OfflineAssembler 5 % less).
+- JavaScript Promise Integration for WebAssembly (JSPI) is not part of this release: it needs separate native stacks
+  that the garbage collector scans while they are suspended, on Linux and Windows, which is a larger change of its own.
+- Checked with test262 (no change against the previous release in 52,224 tests), test-js, test-wasm, the LibWeb tests
+  and JetStream before and after (see Documentation/Performance.md).
+
 ## 2026.48.192 – 2026-12-08
 
 ### Permissions API: "push" and "display-capture" can be queried
