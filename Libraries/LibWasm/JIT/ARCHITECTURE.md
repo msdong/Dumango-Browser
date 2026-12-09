@@ -380,6 +380,14 @@ the interpreter and the host. The JIT is on by default; `LIBWASM_JIT` configures
   runtime helper `wasm_runtime_call_compiled`, which reads the arguments off the operand stack and
   calls the code through the entry trampoline (a `NativeCall`: registers, and an image of the home
   slots and result area), then puts the results where the arguments were.
+- **Runtime to compiled.** On x86-64, `Store::invoke_slots` calls a compiled function through the
+  entry trampoline directly, without entering the interpreter (`call_direct`): the call is a native
+  entry, whose `EntryRecord` (kind `ENTRY_KIND_NATIVE`) it links into the context as the innermost
+  entry. The trampoline stores its fp in the `NativeCall`, and the trap exit, finding a native
+  record innermost, stores the trap in it and continues at the record's landing in the trampoline
+  with that fp, which returns from the trampoline. Exceptions come back through the trampoline as
+  for calls from the interpreter, and a tail call of a function that does not run compiled is made
+  by `call_direct` in the function's place.
 - **Compiled to the rest.** Every other function's native entry is the runtime adapter, which saves
   the argument registers and calls `wasm_runtime_call_from_native`. That runs the callee through
   `Store::invoke` (a nested interpreter entry, or the host function) and puts the results into the
@@ -392,7 +400,8 @@ the interpreter and the host. The JIT is on by default; `LIBWASM_JIT` configures
 - **Traps.** The trap exit stores the code in the context's first argument and the context in the
   trapping frame's header, then continues at the interpreter's TrapFromNative pseudo-instruction
   (opcode 0xEF), which traps like the interpreter does: out of the innermost interpreter entry,
-  past the compiled frames and the helpers' frames. Memory faults in compiled code go to the trap
+  past the compiled frames and the helpers' frames. Where the innermost entry is a native one, it
+  returns from that entry's trampoline instead (see "Runtime to compiled"). Memory faults in compiled code go to the trap
   exit too: the fault handler knows the code spaces from a lock-free range set (`CODE_RANGES`).
 
 ## 11. Testing

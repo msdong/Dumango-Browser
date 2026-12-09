@@ -44,7 +44,7 @@ pub mod memory;
 pub mod ranges;
 
 use crate::abi::{
-    EntryRecord, ExecutionContext, FRAME_HEADER_SIZE, FUNCTION_KIND_HOST, FUNCTION_KIND_WASM,
+    EntryRecord, ExecutionContext, FRAME_HEADER_SIZE, FUNCTION_KIND_COMPILED, FUNCTION_KIND_HOST, FUNCTION_KIND_WASM,
     FUNCTION_KIND_WASM_VECTOR, FunctionHeader, InstanceData, SPILL_AREA_SIZE, STACK_LIMIT_INTERRUPTED, Segment,
     TableData,
 };
@@ -218,6 +218,19 @@ pub struct TagInstance {
 pub trait HostFunction {
     /// Get the arguments and return the results, in the function type's order.
     fn call(&self, store: &mut Store, arguments: &[Value]) -> Result<Vec<Value>, Trap>;
+
+    /// Like `call()`, but store the results in `results`, which has room for one per result type. The runtime calls
+    /// this for calls from WebAssembly code, which then need no vector of results.
+    fn call_into(&self, store: &mut Store, arguments: &[Value], results: &mut [Value]) -> Result<(), Trap> {
+        let values = self.call(store, arguments)?;
+        if values.len() != results.len() {
+            return Err(Trap::Host(
+                "a host function returned results that do not match its type".to_string(),
+            ));
+        }
+        results.copy_from_slice(&values);
+        Ok(())
+    }
 
     /// Visit the cells the function refers to, which its function keeps alive.
     fn visit_edges(&self, _visitor: &heap::Visitor) {}
@@ -1259,6 +1272,40 @@ impl Store {
         debug_assert_eq!(argument_slots.len(), function.header.param_slots as usize);
         debug_assert_eq!(result_slots.len(), function.header.result_slots as usize);
         let header: *const FunctionHeader = &raw const function.header;
+        // OPTIMIZATION: Compiled code runs without an entry into the interpreter, whose frames and dispatch took most
+        //               of a call from JavaScript of a small function.
+        let compiled = function.header.kind == FUNCTION_KIND_COMPILED;
+        self.prepare_entry();
+        let large_images = jit::large_images_in_use(self);
+        if compiled && jit::DIRECT_ENTRY {
+            let result = unsafe { jit::call_direct(self, address, argument_slots, result_slots) };
+            jit::release_large_images(self, large_images);
+            return result;
+        }
+        let mut record = EntryRecord {
+            function: header,
+            arguments: argument_slots.as_ptr(),
+            results: result_slots.as_mut_ptr(),
+            context: &raw mut *self.context,
+            trap: 0,
+            kind: crate::abi::ENTRY_KIND_INTERPRETER,
+            saved_entry_fp: 0,
+            saved_entry_record: std::ptr::null_mut(),
+            native_call: 0,
+            landing: 0,
+        };
+        unsafe { interpreter::enter(&mut record) };
+        // NB: A trap may have skipped calls into compiled code that held large images.
+        jit::release_large_images(self, large_images);
+        if record.trap != crate::abi::TRAP_NONE {
+            return Err(Trap::from_code(record.trap, self.pending_trap.take()));
+        }
+        Ok(())
+    }
+
+    /// Sets up the context for a call into WebAssembly code: the stack limit of the store's thread if no call is in
+    /// progress, and the store the runtime functions find through the context.
+    fn prepare_entry(&mut self) {
         let is_outermost = self.context.entry_record.is_null();
         if is_outermost {
             // NB: The limit is the one thing another thread writes, and an interrupt must stick.
@@ -1272,33 +1319,19 @@ impl Store {
                             .unwrap_or_else(|| interpreter::stack_limit(STACK_RESERVE))
                     }
                 };
-                let _ = self.context.stack_limit.compare_exchange(
-                    limit,
-                    thread_limit,
-                    Ordering::Relaxed,
-                    Ordering::Relaxed,
-                );
+                // OPTIMIZATION: The limit stays the thread's from one call to the next, and a locked exchange would
+                //               cost every call from JavaScript as much as a small function takes.
+                if limit != thread_limit {
+                    let _ = self.context.stack_limit.compare_exchange(
+                        limit,
+                        thread_limit,
+                        Ordering::Relaxed,
+                        Ordering::Relaxed,
+                    );
+                }
             }
         }
-        let large_images = jit::large_images_in_use(self);
         self.context.store = (self as *mut Store).cast();
-        let mut record = EntryRecord {
-            function: header,
-            arguments: argument_slots.as_ptr(),
-            results: result_slots.as_mut_ptr(),
-            context: &raw mut *self.context,
-            trap: 0,
-            padding: 0,
-            saved_entry_fp: 0,
-            saved_entry_record: std::ptr::null_mut(),
-        };
-        unsafe { interpreter::enter(&mut record) };
-        // NB: A trap may have skipped calls into compiled code that held large images.
-        jit::release_large_images(self, large_images);
-        if record.trap != crate::abi::TRAP_NONE {
-            return Err(Trap::from_code(record.trap, self.pending_trap.take()));
-        }
-        Ok(())
     }
 
     fn call_host(&mut self, address: FunctionAddress, arguments: &[Value]) -> Result<Vec<Value>, Trap> {
@@ -1314,6 +1347,27 @@ impl Store {
             ));
         }
         Ok(values)
+    }
+
+    fn call_host_into(
+        &mut self,
+        address: FunctionAddress,
+        arguments: &[Value],
+        results: &mut [Value],
+    ) -> Result<(), Trap> {
+        let FunctionKind::Host(callback) = &self.function(address).kind else {
+            unreachable!("only host functions are called through call_host_into")
+        };
+        // NB: The callback gets the store, so it cannot stay borrowed from it.
+        let callback = callback.clone();
+        callback.call_into(self, arguments, results)?;
+        // NB: Code reads the results as the function's type says they are, and they must fit where they go.
+        if !values_match(results, &self.function(address).ty.results) {
+            return Err(Trap::Host(
+                "a host function returned results that do not match its type".to_string(),
+            ));
+        }
+        Ok(())
     }
 
     /// Calls the host function at `address` with the arguments in `arguments`, its parameter slots in operand stack
@@ -1348,9 +1402,18 @@ impl Store {
             slot -= ty.slot_count() as usize;
             *value = Value::from_slots(ty, &slots[slot..]);
         }
-        let values = self.call_host(address, values)?;
+        let result_count = function.ty.results.len();
+        let mut small_results = [Value::I32(0); 8];
+        let mut large_results = Vec::new();
+        let result_values = if result_count <= small_results.len() {
+            &mut small_results[..result_count]
+        } else {
+            large_results.resize(result_count, Value::I32(0));
+            &mut large_results
+        };
+        self.call_host_into(address, values, result_values)?;
         let mut next = results;
-        for value in values.iter().rev() {
+        for value in result_values.iter().rev() {
             let (value, count) = value.to_slots();
             unsafe {
                 next.copy_from_nonoverlapping(value.as_ptr(), count);

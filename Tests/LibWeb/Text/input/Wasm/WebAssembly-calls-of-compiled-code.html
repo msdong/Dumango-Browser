@@ -1,0 +1,146 @@
+<!doctype html>
+<script src="../include.js"></script>
+<script>
+    // Calls between JavaScript and compiled WebAssembly code. The JIT compiles a function once it has been called a
+    // few hundred times, so every function is called often before the checks.
+    const section = (id, bytes) => [id, ...leb(bytes.length), ...bytes];
+    const string = value => [value.length, ...Array.from(value, c => c.charCodeAt(0))];
+    function leb(value) {
+        const bytes = [];
+        do {
+            let byte = value & 0x7f;
+            value >>>= 7;
+            if (value)
+                byte |= 0x80;
+            bytes.push(byte);
+        } while (value);
+        return bytes;
+    }
+    const i32 = 0x7f, i64 = 0x7e, f64 = 0x7c;
+    const body = (locals, code) => {
+        const bytes = [...locals, ...code, 0x0b];
+        return [...leb(bytes.length), ...bytes];
+    };
+
+    // Types: 0 (i32, i32) -> i32, 1 (f64, f64) -> f64, 2 (i64) -> i64, 3 (i32) -> (i32, f64, i64), 4 (i32) -> i32,
+    // 5 (i32) -> ().
+    // Imports: m.f (i32) -> i32 (func 0), m.g (i32) -> () (func 1).
+    // Functions: 2 div, 3 fadd, 4 neg64, 5 multi, 6 load, 7 recurse, 8 callf, 9 throws, 10 tail, 11 interpreted.
+    const types = [6,
+        0x60, 2, i32, i32, 1, i32,
+        0x60, 2, f64, f64, 1, f64,
+        0x60, 1, i64, 1, i64,
+        0x60, 1, i32, 3, i32, f64, i64,
+        0x60, 1, i32, 1, i32,
+        0x60, 1, i32, 0];
+    const imports = [2, ...string("m"), ...string("f"), 0, 4, ...string("m"), ...string("g"), 0, 5];
+    const functions = [10, 0, 1, 2, 3, 4, 4, 4, 4, 4, 4];
+    const memory = [1, 0, 1];
+    const tags = [1, 0, 5];
+    const exports = [10,
+        ...string("div"), 0, 2, ...string("fadd"), 0, 3, ...string("neg64"), 0, 4, ...string("multi"), 0, 5,
+        ...string("load"), 0, 6, ...string("recurse"), 0, 7, ...string("callf"), 0, 8, ...string("throws"), 0, 9,
+        ...string("tail"), 0, 10, ...string("interpreted"), 0, 11];
+    const code = [10,
+        // div: i32.div_s
+        ...body([0], [0x20, 0, 0x20, 1, 0x6d]),
+        // fadd
+        ...body([0], [0x20, 0, 0x20, 1, 0xa0]),
+        // neg64: 0 - x
+        ...body([0], [0x42, 0, 0x20, 0, 0x7d]),
+        // multi: x, f64.convert_i32_s(x) / 2, i64.extend_i32_s(x) * 3
+        ...body([0], [0x20, 0, 0x20, 0, 0xb7, 0x44, 0, 0, 0, 0, 0, 0, 0, 0x40, 0xa3, 0x20, 0, 0xac, 0x42, 3, 0x7e]),
+        // load: i32.load (x)
+        ...body([0], [0x20, 0, 0x28, 2, 0]),
+        // recurse: x == 0 ? 0 : recurse(x - 1) + 1
+        ...body([0], [0x20, 0, 0x45, 0x04, i32, 0x41, 0, 0x05, 0x20, 0, 0x41, 1, 0x6b, 0x10, 7, 0x41, 1, 0x6a, 0x0b]),
+        // callf: f(x) + 1
+        ...body([0], [0x20, 0, 0x10, 0, 0x41, 1, 0x6a]),
+        // throws: x == 0 ? throw tag 0 (7) : g(x), x
+        ...body([0], [0x20, 0, 0x45, 0x04, 0x40, 0x41, 7, 0x08, 0, 0x0b, 0x20, 0, 0x10, 1, 0x20, 0]),
+        // tail: return_call interpreted(x)
+        ...body([0], [0x20, 0, 0x12, 11]),
+        // interpreted: x * 2
+        ...body([0], [0x20, 0, 0x41, 2, 0x6c]),
+    ];
+    const bytes = new Uint8Array([
+        0, 97, 115, 109, 1, 0, 0, 0,
+        ...section(1, types), ...section(2, imports), ...section(3, functions), ...section(5, memory),
+        ...section(13, tags), ...section(7, exports), ...section(10, code),
+    ]);
+
+    test(() => {
+        let reentered = 0;
+        let exports;
+        const instance = new WebAssembly.Instance(new WebAssembly.Module(bytes), {
+            m: {
+                f: x => {
+                    if (x === -1)
+                        throw new Error("from import");
+                    if (x > 0 && x % 1000 === 0)
+                        reentered += exports.div(x, 1000);
+                    return x * 3;
+                },
+                g: x => {
+                    if (x === -1)
+                        throw "from g";
+                },
+            },
+        });
+        exports = instance.exports;
+
+        let correct = true;
+        for (let i = 1; i < 20000; ++i) {
+            correct &&= exports.div(i * 7, 7) === i;
+            correct &&= exports.fadd(i, 0.5) === i + 0.5;
+            correct &&= exports.neg64(BigInt(i)) === -BigInt(i);
+            correct &&= exports.load(4) === 0;
+            correct &&= exports.recurse(10) === 10;
+            correct &&= exports.callf(i) === i * 3 + 1;
+            correct &&= exports.throws(i) === i;
+            correct &&= exports.tail(i) === i * 2;
+            const [a, b, c] = exports.multi(i);
+            correct &&= a === i && b === i / 2 && c === BigInt(i) * 3n;
+        }
+        println(`results: ${correct}`);
+        println(`reentrant calls: ${reentered === 19 * 20 / 2}`);
+
+        const trap = (name, f) => {
+            try {
+                f();
+                println(`${name}: no trap`);
+            } catch (e) {
+                println(`${name}: ${e.constructor.name}`);
+            }
+        };
+        trap("division by zero", () => exports.div(1, 0));
+        trap("integer overflow", () => exports.div(-2147483648, -1));
+        trap("out of bounds load", () => exports.load(65536));
+        trap("stack exhaustion", () => exports.recurse(100000000));
+        println(`call after traps: ${exports.div(42, 2)}`);
+
+        try {
+            exports.callf(-1);
+        } catch (e) {
+            println(`exception from import: ${e.message}`);
+        }
+        try {
+            exports.throws(-1);
+        } catch (e) {
+            println(`exception from second import: ${e}`);
+        }
+        try {
+            exports.throws(0);
+        } catch (e) {
+            println(`WebAssembly exception: ${e instanceof WebAssembly.Exception}`);
+        }
+
+        const order = [];
+        const argument = (value, name) => ({ valueOf() { order.push(name); return value; } });
+        println(`converted arguments: ${exports.div(argument(84, "a"), argument(2, "b"))} ${order.join("")}`);
+        println(`missing arguments: ${exports.fadd(1)}`);
+        println(`number conversions: ${exports.div(2 ** 32 + 9, 3.9)} ${exports.fadd("1.5", true)}`);
+        println(`i64 needs a BigInt: ${(() => { try { exports.neg64(1); } catch (e) { return e instanceof TypeError; } })()}`);
+        println(`call after exceptions: ${exports.callf(10)}`);
+    });
+</script>
