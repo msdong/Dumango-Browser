@@ -8,7 +8,14 @@ interface ImageBitmap {
 
 
 // https://html.spec.whatwg.org/multipage/imagebitmap-and-animations.html#imagebitmapsource
-typedef (CanvasImageSource or
+// NB: createImageBitmap() is implemented in C++, which does not take a VideoFrame yet, so the members of
+//     CanvasImageSource are listed here without it.
+typedef (HTMLImageElement or
+         SVGImageElement or
+         HTMLVideoElement or
+         HTMLCanvasElement or
+         ImageBitmap or
+         OffscreenCanvas or
          Blob or
          ImageData) ImageBitmapSource;
 

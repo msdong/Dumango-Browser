@@ -505,6 +505,8 @@ def write_dictionary_from_js(out: TextIO, context: GenerationContext, dictionary
             }};
 """
         )
+    # NB: A dictionary with no members of its own only checks here that the value is an object.
+    object_binding = "object" if dictionary.members else "_object"
     fields = ", ".join(
         parent_field
         + [f"{rust_identifier(member.name)}: {rust_local_name(member.name)}" for member in dictionary.members]
@@ -526,7 +528,7 @@ def write_dictionary_from_js(out: TextIO, context: GenerationContext, dictionary
     /// whose struct keeps the sequences of its members alive for as long as the reference to the VM lives.
     impl<'vm> {path}<'vm> {{
         pub(crate) fn from_js(vm: &'vm Vm, value: Value) -> ThrowCompletionOr<Self> {{
-{"".join(keys)}            let object = dictionary_object(vm, value, "{dictionary.name}")?;
+{"".join(keys)}            let {object_binding} = dictionary_object(vm, value, "{dictionary.name}")?;
 {parent_conversion}{"".join(conversions)}            Ok(Self {{ {fields} }})
         }}
 {empty}    }}
@@ -538,7 +540,7 @@ def write_dictionary_from_js(out: TextIO, context: GenerationContext, dictionary
     /// The conversion of a JS value to the dictionary {dictionary.name}, https://webidl.spec.whatwg.org/#js-dictionary
     impl FromJs for {path} {{
         fn from_js(vm: &Vm, value: Value) -> ThrowCompletionOr<Self> {{
-{"".join(keys)}            let object = dictionary_object(vm, value, "{dictionary.name}")?;
+{"".join(keys)}            let {object_binding} = dictionary_object(vm, value, "{dictionary.name}")?;
 {parent_conversion}{"".join(conversions)}            Ok(Self {{ {fields} }})
         }}
     }}

@@ -430,13 +430,13 @@ pub(crate) fn to_unsigned_long_clamping(vm: &Vm, value: Value) -> ThrowCompletio
     Ok(to_integer_clamping(vm, value, 0.0, f64::from(u32::MAX))? as u32)
 }
 
-/// The number that https://webidl.spec.whatwg.org/#abstract-opdef-converttoint has after step 10 for a bit length of
-/// 64, as WebIDL::convert_to_int() of the C++ bindings computes it.
+/// Steps 4, 5 and 8 to 10 of ConvertToInt(V, 64, signedness), https://webidl.spec.whatwg.org/#abstract-opdef-converttoint
+/// with x modulo 2^64 as the 64 bits of an unsigned long long, which a long long reads as two's complement for step 11.
 ///
-/// FIXME: The C++ bindings do the arithmetic in doubles, which cannot represent most integers near 2^64, so a
-///        negative number does not wrap around to the integer the spec asks for: -1 becomes 2^64. The Rust bindings
-///        do the same, so that an interface behaves the same in either language, until both are corrected together.
-fn to_number_modulo_two_to_the_64(vm: &Vm, value: Value) -> ThrowCompletionOr<f64> {
+/// A double cannot hold most integers near 2^64, so a negative x would round when 2^64 is added to it. The remainder
+/// of the division keeps the sign of x and is exact, and its magnitude fits in 64 bits, whose arithmetic wraps around
+/// as the modulo does.
+fn to_number_modulo_two_to_the_64(vm: &Vm, value: Value) -> ThrowCompletionOr<u64> {
     const TWO_TO_THE_64: f64 = 18_446_744_073_709_551_616.0;
 
     // 4. Let x be ? ToNumber(V).
@@ -445,7 +445,7 @@ fn to_number_modulo_two_to_the_64(vm: &Vm, value: Value) -> ThrowCompletionOr<f6
 
     // 8. If x is NaN, +0, +∞, or −∞, then return +0.
     if x.is_nan() || x == 0.0 || x.is_infinite() {
-        return Ok(0.0);
+        return Ok(0);
     }
 
     // 9. Set x to IntegerPart(x).
@@ -453,45 +453,32 @@ fn to_number_modulo_two_to_the_64(vm: &Vm, value: Value) -> ThrowCompletionOr<f6
 
     // 10. Set x to x modulo 2^bitLength.
     let remainder = x % TWO_TO_THE_64;
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "the remainder is an integer of a magnitude below 2^64"
+    )]
     Ok(if remainder < 0.0 {
-        remainder + TWO_TO_THE_64
+        0_u64.wrapping_sub((-remainder) as u64)
     } else {
-        remainder
+        remainder as u64
     })
 }
 
 /// A JS value converted to a long long, https://webidl.spec.whatwg.org/#js-long-long
 pub(crate) fn to_long_long(vm: &Vm, value: Value) -> ThrowCompletionOr<i64> {
-    const TWO_TO_THE_63: f64 = 9_223_372_036_854_775_808.0;
-    const TWO_TO_THE_64: f64 = 18_446_744_073_709_551_616.0;
-
     // 1. Let x be ? ConvertToInt(V, 64, "signed").
-    let x = to_number_modulo_two_to_the_64(vm, value)?;
-
     // 11. If signedness is "signed" and x ≥ 2^(bitLength − 1), then return x − 2^(bitLength).
-    // NB: The C++ bindings compare with the largest long long, which is 2^63 as a double, and with greater than.
-    let x = if x > TWO_TO_THE_63 { x - TWO_TO_THE_64 } else { x };
-
     // 2. Return the IDL long long value that represents the same numeric value as x.
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "x is an integer of at most 2^63, which saturates"
-    )]
-    Ok(x as i64)
+    #[allow(clippy::cast_possible_wrap, reason = "two's complement gives x − 2^64 for x ≥ 2^63")]
+    Ok(to_number_modulo_two_to_the_64(vm, value)? as i64)
 }
 
 /// A JS value converted to an unsigned long long, https://webidl.spec.whatwg.org/#js-unsigned-long-long
 pub(crate) fn to_unsigned_long_long(vm: &Vm, value: Value) -> ThrowCompletionOr<u64> {
     // 1. Let x be ? ConvertToInt(V, 64, "unsigned").
-    let x = to_number_modulo_two_to_the_64(vm, value)?;
-
     // 2. Return the IDL unsigned long long value that represents the same numeric value as x.
-    #[allow(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "x is an integer from 0 to 2^64, which saturates"
-    )]
-    Ok(x as u64)
+    to_number_modulo_two_to_the_64(vm, value)
 }
 
 /// A JS value converted to a float, https://webidl.spec.whatwg.org/#js-float

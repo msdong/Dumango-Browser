@@ -16,6 +16,7 @@ Audio
 AudioBuffer
 AudioBufferSourceNode
 AudioContext
+AudioData
 AudioDestinationNode
 AudioListener
 AudioNode
@@ -638,6 +639,7 @@ VTTCue
 VTTRegion
 ValidityState
 VideoColorSpace
+VideoFrame
 VideoPlaybackQuality
 VideoTrack
 VideoTrackList

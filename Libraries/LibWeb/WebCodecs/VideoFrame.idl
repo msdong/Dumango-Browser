@@ -1,0 +1,131 @@
+
+// https://w3c.github.io/webcodecs/#videoframe-interface
+[Exposed=(Window,DedicatedWorker), ImplementedIn=Rust]
+interface VideoFrame {
+    [ImplementedAs=construct_from_image] constructor(CanvasImageSource image, optional VideoFrameInit init = {});
+    [ImplementedAs=construct_from_buffer] constructor(AllowSharedBufferSource data, VideoFrameBufferInit init);
+
+    readonly attribute VideoPixelFormat? format;
+    readonly attribute unsigned long codedWidth;
+    readonly attribute unsigned long codedHeight;
+    readonly attribute DOMRectReadOnly? codedRect;
+    readonly attribute DOMRectReadOnly? visibleRect;
+    readonly attribute double rotation;
+    readonly attribute boolean flip;
+    readonly attribute unsigned long displayWidth;
+    readonly attribute unsigned long displayHeight;
+    readonly attribute unsigned long long? duration;
+    readonly attribute long long timestamp;
+    readonly attribute VideoColorSpace colorSpace;
+
+    VideoFrameMetadata metadata();
+
+    unsigned long allocationSize(optional VideoFrameCopyToOptions options = {});
+    Promise<sequence<PlaneLayout>> copyTo(AllowSharedBufferSource destination, optional VideoFrameCopyToOptions options = {});
+    VideoFrame clone();
+    undefined close();
+};
+
+// https://w3c.github.io/webcodecs/#dictdef-videoframeinit
+dictionary VideoFrameInit {
+    unsigned long long duration;
+    long long timestamp;
+    AlphaOption alpha = "keep";
+
+    DOMRectInit visibleRect;
+
+    double rotation = 0;
+    boolean flip = false;
+
+    [EnforceRange] unsigned long displayWidth;
+    [EnforceRange] unsigned long displayHeight;
+
+    VideoFrameMetadata metadata;
+};
+
+// https://w3c.github.io/webcodecs/#dictdef-videoframebufferinit
+dictionary VideoFrameBufferInit {
+    required VideoPixelFormat format;
+    [EnforceRange] required unsigned long codedWidth;
+    [EnforceRange] required unsigned long codedHeight;
+    [EnforceRange] required long long timestamp;
+    [EnforceRange] unsigned long long duration;
+
+    sequence<PlaneLayout> layout;
+
+    DOMRectInit visibleRect;
+
+    double rotation = 0;
+    boolean flip = false;
+
+    [EnforceRange] unsigned long displayWidth;
+    [EnforceRange] unsigned long displayHeight;
+
+    VideoColorSpaceInit colorSpace;
+
+    sequence<ArrayBuffer> transfer = [];
+
+    VideoFrameMetadata metadata;
+};
+
+// https://w3c.github.io/webcodecs/#dictdef-videoframemetadata
+dictionary VideoFrameMetadata {
+};
+
+// https://w3c.github.io/webcodecs/#dictdef-videoframecopytooptions
+dictionary VideoFrameCopyToOptions {
+    DOMRectInit rect;
+    sequence<PlaneLayout> layout;
+    VideoPixelFormat format;
+    PredefinedColorSpace colorSpace;
+};
+
+// https://w3c.github.io/webcodecs/#dictdef-planelayout
+dictionary PlaneLayout {
+    [EnforceRange] required unsigned long offset;
+    [EnforceRange] required unsigned long stride;
+};
+
+// https://w3c.github.io/webcodecs/#enumdef-alphaoption
+enum AlphaOption {
+    "keep",
+    "discard",
+};
+
+// https://w3c.github.io/webcodecs/#enumdef-videopixelformat
+enum VideoPixelFormat {
+    // 4:2:0 Y, U, V
+    "I420",
+    "I420P10",
+    "I420P12",
+    // 4:2:0 Y, U, V, A
+    "I420A",
+    "I420AP10",
+    "I420AP12",
+    // 4:2:2 Y, U, V
+    "I422",
+    "I422P10",
+    "I422P12",
+    // 4:2:2 Y, U, V, A
+    "I422A",
+    "I422AP10",
+    "I422AP12",
+    // 4:4:4 Y, U, V
+    "I444",
+    "I444P10",
+    "I444P12",
+    // 4:4:4 Y, U, V, A
+    "I444A",
+    "I444AP10",
+    "I444AP12",
+    // 4:2:0 Y, UV
+    "NV12",
+    // 4:4:4 RGBA
+    "RGBA",
+    // 4:4:4 RGBX (opaque)
+    "RGBX",
+    // 4:4:4 BGRA
+    "BGRA",
+    // 4:4:4 BGRX (opaque)
+    "BGRX",
+};

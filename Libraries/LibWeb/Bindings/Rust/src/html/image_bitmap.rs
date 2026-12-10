@@ -13,7 +13,7 @@ use std::borrow::Cow;
 
 use ak::Utf16String;
 use libgfx_rust::image_frame::ImageFrameHandle;
-use libjs_rust::api::{RawNativeFunctionResult, Trace, Vm};
+use libjs_rust::api::{Gc, RawNativeFunctionResult, Realm, Trace, Vm};
 
 use crate::bindings::interface::{Ref, Wrappable, allocate};
 use crate::bindings::structured_data::{
@@ -166,7 +166,7 @@ fn frame_color_space(frame: &ImageFrameHandle) -> FrameColorSpace {
 
 /// The pixels of the frame in rows `minimum_pitch()` bytes apart, so that what is written does not depend on how far
 /// apart the memory of this machine places them. They borrow from the frame unless its rows are farther apart.
-fn tightly_packed_frame_bytes(frame: &ImageFrameHandle) -> Cow<'_, [u8]> {
+pub(crate) fn tightly_packed_frame_bytes(frame: &ImageFrameHandle) -> Cow<'_, [u8]> {
     // SAFETY: The handle keeps the pixels mapped, and nothing writes to the pixels of a frame.
     let bytes = unsafe { ak::slice_from_raw_parts(frame.pixels().as_ptr(), frame.size_in_bytes()) };
     let row_size = frame.minimum_pitch();
@@ -179,6 +179,36 @@ fn tightly_packed_frame_bytes(frame: &ImageFrameHandle) -> Cow<'_, [u8]> {
         tightly_packed_bytes.extend_from_slice(&row[..row_size]);
     }
     Cow::Owned(tightly_packed_bytes)
+}
+
+/// A new frame of sRGB pixels with unpremultiplied alpha, four bytes each, in rows `width * 4` bytes apart, which the
+/// frame copies. The pixels are in the order red, green, blue, alpha, or blue, green, red, alpha if `bgra` is true.
+pub(crate) fn create_frame_from_pixels(
+    realm: Gc<Realm>,
+    width: u32,
+    height: u32,
+    bgra: bool,
+    data: &[u8],
+) -> WebIdlResult<ImageFrameHandle> {
+    let pixels = FramePixels {
+        width: i32::try_from(width).map_err(|_| Exception::range_error("The frame is too wide"))?,
+        height: i32::try_from(height).map_err(|_| Exception::range_error("The frame is too tall"))?,
+        pitch: u64::from(width) * 4,
+        // Gfx::BitmapFormat::BGRA8888 and RGBA8888.
+        format: if bgra { 2 } else { 4 },
+        // Gfx::AlphaType::Unpremultiplied.
+        alpha_type: 1,
+        data: data.as_ptr(),
+        data_size: data.len(),
+        color_space: FrameColorSpace::SRGB,
+    };
+    let mut frame = core::ptr::null_mut();
+    // SAFETY: The realm is live, and the call borrows the bytes.
+    unsafe { web_image_bitmap_create_frame(realm.as_ptr().cast(), &pixels, &mut frame) }.into_completion()?;
+    // SAFETY: C++ hands over the frame it created.
+    unsafe { BitmapData::from_handed_over_frame(frame) }
+        .map(|bitmap| bitmap.frame)
+        .ok_or_else(|| Exception::type_error("The frame could not be created"))
 }
 
 /// Writes a copy of the bitmap data of the frame, or that there is none.

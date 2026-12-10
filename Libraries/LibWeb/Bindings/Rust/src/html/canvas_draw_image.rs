@@ -18,6 +18,7 @@ use crate::bindings::{CallContext, Exception, WebIdlResult};
 use crate::canvas_2d::canvas::{CanvasImageSourceKind, Usability, capture_video_frame};
 use crate::canvas_2d::context::{CanvasKind, ContextState, RenderingContext2D};
 use crate::canvas_2d::float;
+use crate::web_codecs::video_frame::VideoFrame;
 
 /// The union CanvasImageSource of HTML/Canvas/CanvasDrawImage.idl, whose members the bindings convert.
 #[derive(Clone, Copy)]
@@ -28,6 +29,7 @@ pub(crate) enum CanvasImageSource {
     HTMLCanvasElement(CppInterface),
     ImageBitmap(Ref<ImageBitmap>),
     OffscreenCanvas(CppInterface),
+    VideoFrame(Ref<VideoFrame>),
 }
 
 impl CanvasImageSource {
@@ -39,7 +41,7 @@ impl CanvasImageSource {
             Self::HTMLVideoElement(source) => Some((source, CanvasImageSourceKind::HTMLVideoElement)),
             Self::HTMLCanvasElement(source) => Some((source, CanvasImageSourceKind::HTMLCanvasElement)),
             Self::OffscreenCanvas(source) => Some((source, CanvasImageSourceKind::OffscreenCanvas)),
-            Self::ImageBitmap(_) => None,
+            Self::ImageBitmap(_) | Self::VideoFrame(_) => None,
         }
     }
 
@@ -49,10 +51,19 @@ impl CanvasImageSource {
         let usability = match self.cpp_source() {
             Some((source, kind)) => kind.check_usability(source),
             None => {
-                let Self::ImageBitmap(image_bitmap) = self else {
-                    unreachable!("an image source that is not implemented in C++ is an ImageBitmap");
+                let image_bitmap = match self {
+                    Self::ImageBitmap(image_bitmap) => image_bitmap,
+                    // VideoFrame: If image's [[Detached]] internal slot value is set to true, then throw an
+                    //             "InvalidStateError" DOMException.
+                    Self::VideoFrame(video_frame) if video_frame.is_closed() => {
+                        return Err(Exception::Dom(
+                            "InvalidStateError",
+                            Utf16String::from_ascii(b"The VideoFrame is closed"),
+                        ));
+                    },
+                    Self::VideoFrame(_) => return Ok(true),
+                    _ => unreachable!("an image source that is not implemented in C++ is an ImageBitmap or a VideoFrame"),
                 };
-                // FIXME: VideoFrame
                 if image_bitmap.is_detached() {
                     Usability::InvalidState(Utf16String::from_ascii(b"Image bitmap is detached"))
                 } else {
@@ -73,8 +84,11 @@ impl CanvasImageSource {
         match self.cpp_source() {
             Some((source, kind)) => kind.size(source, default_object_size),
             None => {
-                let Self::ImageBitmap(image_bitmap) = self else {
-                    unreachable!("an image source that is not implemented in C++ is an ImageBitmap");
+                let image_bitmap = match self {
+                    Self::ImageBitmap(image_bitmap) => image_bitmap,
+                    // The natural size of a VideoFrame is its display size.
+                    Self::VideoFrame(video_frame) => return video_frame.display_size(),
+                    _ => unreachable!("an image source that is not implemented in C++ is an ImageBitmap or a VideoFrame"),
                 };
                 match image_bitmap.frame() {
                     Some(frame) => (frame.width(), frame.height()),
@@ -92,8 +106,11 @@ impl CanvasImageSource {
         match self.cpp_source() {
             Some((source, kind)) => kind.is_not_origin_clean(source),
             None => {
-                let Self::ImageBitmap(image_bitmap) = self else {
-                    unreachable!("an image source that is not implemented in C++ is an ImageBitmap");
+                let image_bitmap = match self {
+                    Self::ImageBitmap(image_bitmap) => image_bitmap,
+                    // A VideoFrame is made only of origin-clean images.
+                    Self::VideoFrame(_) => return false,
+                    _ => unreachable!("an image source that is not implemented in C++ is an ImageBitmap or a VideoFrame"),
                 };
                 // image's bitmap's origin-clean flag is false.
                 !image_bitmap.origin_clean()
@@ -106,6 +123,7 @@ impl CanvasImageSource {
     pub(crate) fn frame(self) -> Option<ImageFrameHandle> {
         match self {
             Self::ImageBitmap(image_bitmap) => image_bitmap.frame(),
+            Self::VideoFrame(video_frame) => video_frame.image_frame(),
             Self::HTMLVideoElement(_) => unreachable!("a video is drawn by its frames, which it holds"),
             _ => {
                 let (source, kind) = self.cpp_source().expect("the image source is implemented in C++");
@@ -123,6 +141,20 @@ impl CanvasImageSource {
         transform: AffineTransform,
         canvas_size: IntSize,
     ) -> Option<(ImageFrameHandle, FloatRect)> {
+        if let Self::VideoFrame(video_frame) = self {
+            // The source rectangle is in the display size of the frame, which its pixels may be scaled to.
+            let frame = video_frame.image_frame()?;
+            let (display_width, display_height) = video_frame.display_size();
+            let scale_x = frame.width() as f32 / display_width.max(1) as f32;
+            let scale_y = frame.height() as f32 / display_height.max(1) as f32;
+            let source_rect = FloatRect {
+                x: source_rect.x * scale_x,
+                y: source_rect.y * scale_y,
+                width: source_rect.width * scale_x,
+                height: source_rect.height * scale_y,
+            };
+            return Some((frame, source_rect));
+        }
         let (Self::HTMLImageElement(source) | Self::SVGImageElement(source)) = self else {
             return self.frame().map(|frame| (frame, source_rect));
         };

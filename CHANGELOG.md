@@ -11,6 +11,26 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   media that the video and audio decoders of WebCodecs, which follow, take and give back.
 - Checked with the Web Platform Tests of these interfaces, in a page and in a worker.
 
+### Web platform: WebCodecs VideoFrame and AudioData
+- `VideoFrame` is there: a frame can be made from an image, a canvas, an `ImageBitmap`, a video at its current
+  position, another frame, or from raw pixels in any of the 23 pixel formats of the standard (I420, I422, I444 with
+  10 and 12 bit and alpha variants, NV12, RGBA, RGBX, BGRA, BGRX), with a visible rectangle, display size, rotation
+  and mirroring. `copyTo()` and `allocationSize()` hand the planes out in their own layout or converted to RGB, also
+  into Display P3; `clone()` and `close()` work as the standard says.
+- A `VideoFrame` can be drawn onto a canvas with `drawImage()` and used for `createPattern()`, turned and mirrored as
+  its rotation and flip say. `createImageBitmap()` does not take one yet.
+- Checked with twelve imported Web Platform Test files (853 of 856 checks pass; the rest need `createImageBitmap()`
+  from a frame or a CSS image value).
+- `AudioData` is there too: raw audio in the eight sample formats of the standard (8, 16 and 32 bit integers and
+  32 bit floats, interleaved or one plane per channel), with `copyTo()` that hands out one channel or all of them and
+  converts between every pair of formats, `allocationSize()`, `clone()` and `close()`. Checked with the Web Platform
+  Tests of `AudioData`; sending a `VideoFrame` or `AudioData` to a worker with `postMessage()` follows next.
+
+### Fix: negative 64-bit integers given to web interfaces
+- A negative number passed where a web interface takes a 64-bit integer (`long long`, such as a media timestamp)
+  became 0, and one passed as an unsigned 64-bit integer became the largest value, because the conversion rounded on
+  the way. Both now wrap around exactly as the Web IDL standard says, in every interface.
+
 ## 2026.48.197 – 2026-12-10
 
 ### Web platform: Navigation API focus and trusted events

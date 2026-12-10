@@ -590,6 +590,17 @@ JS::ThrowCompletionOr<T> convert_to_int(JS::VM& vm, JS::Value value, EnforceRang
 
     // 10. Set x to x modulo 2^bitLength.
     auto constexpr two_pow_bitlength = NumericLimits<MakeUnsigned<T>>::max() + 1.0;
+    if constexpr (sizeof(T) == 8) {
+        // NB: A double cannot hold most integers near 2^64, so a negative x would round when 2^64 is added to it
+        //     (-10 would become 2^64, and so 0). The remainder of the division keeps the sign of x and is exact, and
+        //     its magnitude fits in 64 bits, whose arithmetic wraps around as the modulo does.
+        // 11. If signedness is "signed" and x ≥ 2^(bitLength − 1), then return x − 2^(bitLength).
+        // 12. Otherwise, return x.
+        auto remainder = fmod(x, two_pow_bitlength);
+        if (remainder < 0)
+            return static_cast<T>(static_cast<u64>(0) - static_cast<u64>(-remainder));
+        return static_cast<T>(static_cast<u64>(remainder));
+    }
     x = JS::modulo(x, two_pow_bitlength);
 
     // 11. If signedness is "signed" and x ≥ 2^(bitLength − 1), then return x − 2^(bitLength).

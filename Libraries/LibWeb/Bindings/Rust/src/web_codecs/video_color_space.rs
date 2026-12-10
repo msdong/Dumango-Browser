@@ -72,6 +72,10 @@ impl VideoColorSpace {
         Ok(Self { init })
     }
 
+    /// A VideoColorSpace with the members of the init.
+    pub(crate) fn from_init(init: VideoColorSpaceInit) -> Self {
+        Self { init }
+    }
 
     // https://w3c.github.io/webcodecs/#dom-videocolorspace-primaries
     pub(crate) fn primaries(&self, _: &mut CallContext) -> WebIdlResult<Option<VideoColorPrimaries>> {
