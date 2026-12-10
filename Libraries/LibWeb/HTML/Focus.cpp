@@ -567,7 +567,7 @@ static GC::Ptr<DOM::Node> get_focusable_area(DOM::Node& focus_target, FocusTrigg
 static bool is_sequentially_focusable(DOM::Node const&);
 
 // https://html.spec.whatwg.org/multipage/interaction.html#autofocus-delegate
-static GC::Ptr<DOM::Node> autofocus_delegate(DOM::Node& focus_target, FocusTrigger focus_trigger)
+GC::Ptr<DOM::Node> autofocus_delegate(DOM::Node& focus_target, FocusTrigger focus_trigger)
 {
     // 1. For each descendant descendant of focus target, in tree order:
     for (auto* descendant = focus_target.first_child(); descendant; descendant = descendant->next_in_pre_order(&focus_target)) {

@@ -5,6 +5,17 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Web platform: Navigation API focus and trusted events
+- After a navigation that a page intercepted with `navigation.intercept()` finishes, the browser now moves the focus
+  to the first element with `autofocus` in the new content, as the standard asks, and only falls back to the page
+  body when there is none; Tab then continues from there. Single-page apps that rely on it (a search field that
+  should have the cursor after switching views, for one) now behave as in Chrome.
+- The `currententrychange`, `navigatesuccess`, `navigateerror` and `dispose` events the browser fires now report
+  `isTrusted: true`, as events the browser fires do, so scripts that ignore untrusted events no longer drop them.
+- Checked with seven newly imported Web Platform Tests on focus reset and one on the `currententrychange` event's
+  properties, plus all Navigation API tests; on wpt.live every test of the `currententrychange-event`,
+  `per-entry-events` and `updateCurrentEntry-method` folders that ran passes.
+
 ### Web platform: Storage Access API
 - Cookies of a website embedded in another are kept apart per top-level site, so an embedded login, comment box or
   video player did not know the user there, and nothing let the user change that. Now a frame can call

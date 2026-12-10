@@ -1,0 +1,13 @@
+Harness status: OK
+
+Found 8 tests
+
+8 Pass
+Pass	Invalid values for focusReset throw
+Pass	Does not reset the focus when no navigate handler is present
+Pass	Resets the focus when no focusReset option is provided
+Pass	Resets the focus when focusReset is explicitly set to undefined
+Pass	Resets the focus when no focusReset option is provided (nontrivial fulfilled promise)
+Pass	Resets the focus when no focusReset option is provided (rejected promise)
+Pass	Resets the focus when focusReset is explicitly set to 'after-transition'
+Pass	Does not reset the focus when focusReset is set to 'manual'

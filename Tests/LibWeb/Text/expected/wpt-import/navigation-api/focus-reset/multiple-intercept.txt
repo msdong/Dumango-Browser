@@ -1,0 +1,11 @@
+Harness status: OK
+
+Found 6 tests
+
+6 Pass
+Pass	(not provided) + after-transition
+Pass	(not provided) + manual
+Pass	after-transition + manual
+Pass	after-transition + (not provided)
+Pass	manual + after-transition
+Pass	manual + (not provided)

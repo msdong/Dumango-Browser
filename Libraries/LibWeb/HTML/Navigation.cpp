@@ -39,6 +39,14 @@
 
 namespace Web::HTML {
 
+// https://dom.spec.whatwg.org/#concept-event-fire
+// NB: An event the user agent fires is trusted, unlike one a script dispatches.
+static void fire_event(DOM::EventTarget& target, GC::Ref<DOM::Event> event)
+{
+    event->set_is_trusted(true);
+    target.dispatch_event(event);
+}
+
 GC_DEFINE_ALLOCATOR(Navigation);
 GC_DEFINE_ALLOCATOR(NavigationAPIMethodTracker);
 
@@ -183,7 +191,7 @@ WebIDL::ExceptionOr<void> Navigation::update_current_entry(NavigationUpdateCurre
     // 5. Fire an event named currententrychange at this using NavigationCurrentEntryChangeEvent,
     //    with its navigationType attribute initialized to null and its from initialized to current.
     NavigationCurrentEntryChangeEventInit event_init { {}, *current, {} };
-    dispatch_event(HTML::NavigationCurrentEntryChangeEvent::create(HTML::EventNames::currententrychange, event_init, HighResolutionTime::current_high_resolution_time(HTML::relevant_global_object(window()))));
+    fire_event(*this, HTML::NavigationCurrentEntryChangeEvent::create(HTML::EventNames::currententrychange, event_init, HighResolutionTime::current_high_resolution_time(HTML::relevant_global_object(window()))));
 
     return {};
 }
@@ -833,7 +841,7 @@ void Navigation::abort_a_navigate_event(GC::Ref<NavigateEvent> event, JS::Value 
     event_init.colno = error_info.colno;
     event_init.error = error_info.error;
 
-    dispatch_event(ErrorEvent::create(EventNames::navigateerror, event_init, HighResolutionTime::current_high_resolution_time(realm.global_object())));
+    fire_event(*this, ErrorEvent::create(EventNames::navigateerror, event_init, HighResolutionTime::current_high_resolution_time(realm.global_object())));
 
     // 7. If navigation's transition is null, then return.
     if (!m_transition)
@@ -988,9 +996,8 @@ void Navigation::run_the_navigate_event_intercept_commit_handler_steps(GC::Ref<N
             // 5. Finish event given true.
             event->finish(true);
 
-            // FIXME: Implement https://dom.spec.whatwg.org/#concept-event-fire somewhere
             // 7. Fire an event named navigatesuccess at navigation.
-            self.dispatch_event(DOM::Event::create(
+            fire_event(self, DOM::Event::create(
                 EventNames::navigatesuccess,
                 HighResolutionTime::current_high_resolution_time(relevant_global_object(window))));
 
@@ -1717,12 +1724,12 @@ void Navigation::update_the_navigation_api_entries_for_a_same_document_navigatio
     // 12. Fire an event named currententrychange at navigation using NavigationCurrentEntryChangeEvent,
     //     with its navigationType attribute initialized to navigationType and its from initialized to oldCurrentNHE.
     NavigationCurrentEntryChangeEventInit event_init { {}, *old_current_nhe, navigation_type };
-    dispatch_event(NavigationCurrentEntryChangeEvent::create(EventNames::currententrychange, event_init, HighResolutionTime::current_high_resolution_time(realm.global_object())));
+    fire_event(*this, NavigationCurrentEntryChangeEvent::create(EventNames::currententrychange, event_init, HighResolutionTime::current_high_resolution_time(realm.global_object())));
 
     // 13. For each disposedNHE of disposedNHEs:
     for (auto& disposed_nhe : disposed_nhes) {
         // 1. Fire an event named dispose at disposedNHE.
-        disposed_nhe->dispatch_event(DOM::Event::create(
+        fire_event(*disposed_nhe, DOM::Event::create(
             EventNames::dispose,
             {},
             HighResolutionTime::current_high_resolution_time(relevant_global_object(window()))));

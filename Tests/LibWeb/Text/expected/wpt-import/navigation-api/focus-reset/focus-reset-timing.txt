@@ -1,0 +1,7 @@
+Harness status: OK
+
+Found 2 tests
+
+2 Pass
+Pass	Focus should be reset before navigatesuccess
+Pass	Focus should be reset before navigateerror

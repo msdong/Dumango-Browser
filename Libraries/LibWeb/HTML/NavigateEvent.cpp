@@ -344,8 +344,8 @@ void NavigateEvent::potentially_reset_the_focus()
     // 7. Let document be event's relevant global object's associated Document.
     auto& document = window.associated_document();
 
-    // 8. FIXME: Let focusTarget be the autofocus delegate for document.
-    GC::Ptr<DOM::Node> focus_target = nullptr;
+    // 8. Let focusTarget be the autofocus delegate for document.
+    GC::Ptr<DOM::Node> focus_target = autofocus_delegate(document);
 
     // 9. If focusTarget is null, then set focusTarget to document's body element.
     if (focus_target == nullptr)
@@ -358,7 +358,8 @@ void NavigateEvent::potentially_reset_the_focus()
     // 11. Run the focusing steps for focusTarget, with document's viewport as the fallback target.
     run_focusing_steps(focus_target, &document);
 
-    // FIXME: 12. Move the sequential focus navigation starting point to focusTarget.
+    // 12. Move the sequential focus navigation starting point to focusTarget.
+    document.move_sequential_focus_navigation_starting_point_to(focus_target);
 }
 
 // https://html.spec.whatwg.org/multipage/nav-history-apis.html#navigateevent-finish
