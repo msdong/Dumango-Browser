@@ -767,7 +767,10 @@ Optional<StyleProperty> CSSStyleProperties::get_direct_property(PropertyNameAndI
                 // it would have for this read alone; a read it answers with none has no value.
                 auto& style_computer = abstract_element.document().style_computer();
                 if (auto pseudo_element = abstract_element.pseudo_element(); pseudo_element.has_value()) {
-                    auto highlight_name = abstract_element.is_custom_highlight() ? style_computer.style_engine().intern_atom(abstract_element.highlight_name()) : StyleAtomID {};
+                    // NB: The name a ::highlight() or a named view transition pseudo-element is read with picks the rules
+                    //     that style it.
+                    auto names_its_pseudo_element = abstract_element.is_custom_highlight() || (!abstract_element.highlight_name().is_empty() && first_is_one_of(*pseudo_element, PseudoElement::ViewTransitionGroup, PseudoElement::ViewTransitionImagePair, PseudoElement::ViewTransitionOld, PseudoElement::ViewTransitionNew));
+                    auto highlight_name = names_its_pseudo_element ? style_computer.style_engine().intern_atom(abstract_element.highlight_name()) : StyleAtomID {};
                     if (auto demanded_pseudo_element = StyleEngine::demanded_pseudo_element(*pseudo_element); demanded_pseudo_element.has_value())
                         transient_style = style_computer.engine_transient_pseudo_element_style(read, abstract_element.element(), *demanded_pseudo_element, highlight_name);
                 }

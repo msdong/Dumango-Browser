@@ -1323,6 +1323,57 @@ impl<'a> Selector<'a> {
         }
     }
 
+    fn target_named_view_transition_pseudo_element(self) -> Option<PseudoElementSelector<'a>> {
+        if !matches!(
+            self.target_pseudo_element(),
+            Some(
+                PseudoElementType::ViewTransitionGroup
+                    | PseudoElementType::ViewTransitionImagePair
+                    | PseudoElementType::ViewTransitionOld
+                    | PseudoElementType::ViewTransitionNew
+            )
+        ) {
+            return None;
+        }
+        match self.first_compound().simple_selectors.first()? {
+            SimpleSelector::PseudoElement(selector) => Some(selector),
+            _ => None,
+        }
+    }
+
+    /// Whether a named view transition pseudo-element selector matches the pseudo-element of the view transition name
+    /// `name`.
+    /// https://drafts.csswg.org/css-view-transitions-1/#named-view-transition-pseudo
+    #[must_use]
+    pub fn targets_view_transition_name(self, name: StyleAtomID) -> bool {
+        let Some(selector) = self.target_named_view_transition_pseudo_element() else {
+            return true;
+        };
+        let PseudoElementValue::TransitionName(argument) = selector.value else {
+            return true;
+        };
+        // FIXME: Match the <pt-class-selector> against view-transition-class; until then, a selector naming classes
+        //        styles no pseudo-element rather than every one.
+        if !argument.classes.is_empty() {
+            return false;
+        }
+        match argument.name {
+            Some(TransitionNameSelector::Universal) | None => true,
+            Some(TransitionNameSelector::Name(_)) => selector.identifier_identities.first() == Some(&name),
+        }
+    }
+
+    #[must_use]
+    pub fn target_view_transition_name_text(self) -> Option<&'a [u16]> {
+        match self.target_named_view_transition_pseudo_element()?.value {
+            PseudoElementValue::TransitionName(TransitionNameAndClassSelector {
+                name: Some(TransitionNameSelector::Name(name)),
+                ..
+            }) => Some(name),
+            _ => None,
+        }
+    }
+
     #[must_use]
     pub fn target_highlight_name_text(self) -> Option<&'a [u16]> {
         match self.target_highlight()?.value {

@@ -189,6 +189,7 @@ WEB_API void prepare_non_author_stylesheets(DOM::Document&);
 
 // Called once a sheet has taken its place in the sheet list, so its successor is known.
 WEB_API void record_stylesheet_attached(StyleSheetState&, DOM::Node& document_or_shadow_root, StyleSheetState* before);
+WEB_API void record_dynamic_view_transition_style_sheet_attached(StyleSheetState&, DOM::Document&);
 
 WEB_API TreeScopeID style_engine_tree_scope_for(DOM::Node&);
 

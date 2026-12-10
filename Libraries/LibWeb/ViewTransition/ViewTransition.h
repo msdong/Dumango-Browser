@@ -61,6 +61,8 @@ struct CapturedElement : public JS::Cell {
     CSSPixelRect old_rect {};
     // The image of the new element as the last frame captured it.
     Optional<Gfx::DecodedImageFrame> new_image {};
+    // The declarations the group styles rule was last written with.
+    Utf16String group_styles_declarations;
     CSSPixels old_width = 0;
     CSSPixels old_height = 0;
     CSS::RustStyleValueHandle old_transform = make_translation_transform(0, 0);

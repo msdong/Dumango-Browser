@@ -1,0 +1,6 @@
+::view-transition-group(root): name=-ua-view-transition-group-anim-root duration=0.25s width=800px transform=translate(0px, 0px) isolation=auto
+::view-transition-old(root): name=-ua-view-transition-fade-out, -ua-mix-blend-mode-plus-lighter duration=0.7s width=100% transform=none isolation=auto
+::view-transition-group(box): name=-ua-view-transition-group-anim-box duration=1.5s width=100px transform=translate(16px, 8px) isolation=auto
+::view-transition-old(box): name=-ua-view-transition-fade-out, -ua-mix-blend-mode-plus-lighter width=100% transform=none isolation=auto
+::view-transition-new(box): name=none width=100% transform=none isolation=auto
+::view-transition-image-pair(box): name=none width=auto transform=none isolation=isolate

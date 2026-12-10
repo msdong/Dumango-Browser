@@ -10668,6 +10668,9 @@ CSS::StyleSheetState* Document::dynamic_view_transition_style_sheet()
     //     the style caches built without it stay valid; they are rebuilt with it all the same.
     if (!m_dynamic_view_transition_style_sheet) {
         m_dynamic_view_transition_style_sheet = parse_css_stylesheet(CSS::Parser::ParsingParams {}, ""sv, {});
+        // NB: The document owns the sheet, so that the rules a view transition inserts and edits reach its style.
+        m_dynamic_view_transition_style_sheet->add_owning_document_or_shadow_root(*this);
+        CSS::record_dynamic_view_transition_style_sheet_attached(*m_dynamic_view_transition_style_sheet, *this);
         m_style_scope.invalidate_style_cache();
     }
     return m_dynamic_view_transition_style_sheet.ptr();

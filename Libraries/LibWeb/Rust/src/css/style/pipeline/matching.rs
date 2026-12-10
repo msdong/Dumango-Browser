@@ -38,9 +38,25 @@ pub(super) struct ElementMatch {
 
 impl ElementMatch {
     pub(super) fn styles(&self, index: &RuleIndex, target: super::PseudoElementTarget) -> bool {
-        self.pseudo_kind == target.kind
-            && (target.kind != super::super::publication::pseudo_kind::HIGHLIGHT
-                || index.entry_styles_custom_highlight(self.entry, target.highlight_name))
+        use crate::css::selector::PseudoElementType;
+        if self.pseudo_kind != target.kind {
+            return false;
+        }
+        if target.kind == super::super::publication::pseudo_kind::HIGHLIGHT {
+            return index.entry_styles_custom_highlight(self.entry, target.highlight_name);
+        }
+        // A read of a named view transition pseudo-element names the view transition name it is of; one that names
+        // none is answered with what styles every name.
+        let named_view_transition = [
+            PseudoElementType::ViewTransitionGroup as u8,
+            PseudoElementType::ViewTransitionImagePair as u8,
+            PseudoElementType::ViewTransitionOld as u8,
+            PseudoElementType::ViewTransitionNew as u8,
+        ];
+        if named_view_transition.contains(&target.kind) && !target.highlight_name.is_none() {
+            return index.entry_styles_view_transition_name(self.entry, target.highlight_name);
+        }
+        true
     }
 
     /// Whether the entry styles a pseudo-element.

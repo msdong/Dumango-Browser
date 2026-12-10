@@ -449,6 +449,13 @@ ErrorOr<void> ViewTransition::capture_the_new_state()
     return {};
 }
 
+// The size and the place in the snapshot containing block a ::view-transition-group() is given, as declarations.
+static Utf16String group_styles_declarations(CSSPixels width, CSSPixels height, CSSPixelPoint translation)
+{
+    return Utf16String::formatted("width: {}px; height: {}px; transform: translate({}px, {}px);",
+        width.to_double(), height.to_double(), translation.x().to_double(), translation.y().to_double());
+}
+
 // https://drafts.csswg.org/css-view-transitions-1/#setup-transition-pseudo-elements
 void ViewTransition::setup_transition_pseudo_elements()
 {
@@ -568,19 +575,16 @@ void ViewTransition::setup_transition_pseudo_elements()
             //       }
             //     }
             //    NOTE: The above code example contains variables to be replaced.
+            // FIXME: Animate backdrop-filter from the old one too.
             unsigned index = MUST(stylesheet->insert_rule(Utf16String::formatted(R"(
                 @keyframes -ua-view-transition-group-anim-{} {{
                     from {{
-                        transform: {};
-                        width: {};
-                        height: {};
-                        backdrop-filter: {};
+                        {}
                     }}
                 }}
             )",
-                                                              transition_name, "transform", width, height, "backdrop_filter"),
+                                                              transition_name, group_styles_declarations(width, height, captured_element->old_rect.location())),
                 stylesheet->native_rules().size()));
-            // FIXME: all the strings above should be the identically named variables, serialized somehow.
             captured_element->group_keyframes = as<CSS::CSSKeyframesRule>(stylesheet->css_rules()->item(index));
 
             // 6. Set capturedElement’s group animation name rule to a new CSSStyleRule representing the
@@ -864,6 +868,8 @@ ErrorOr<void> ViewTransition::update_pseudo_element_styles()
         Optional<CSSPixels> width = {};
         Optional<CSSPixels> height = {};
         CSS::RustStyleValueHandle transform;
+        // NB: The translation transform is, which the group styles rule is written with.
+        CSSPixelPoint translation;
         Optional<CSS::WritingMode> writing_mode = {};
         Optional<CSS::Direction> direction = {};
         // FIXME: Implement this once we have text-orientation.
@@ -881,6 +887,7 @@ ErrorOr<void> ViewTransition::update_pseudo_element_styles()
 
             // 3. Set transform to capturedElement’s old transform.
             transform = captured_element->old_transform;
+            translation = captured_element->old_rect.location();
 
             // 4. Set writingMode to capturedElement’s old writing-mode.
             writing_mode = captured_element->old_writing_mode;
@@ -941,6 +948,7 @@ ErrorOr<void> ViewTransition::update_pseudo_element_styles()
             //    to its current visual position.
             auto offset = new_rect.location() - captured_element->new_element->navigable()->snapshot_containing_block().location();
             transform = make_translation_transform(offset.x(), offset.y());
+            translation = { offset.x(), offset.y() };
 
             // 6. Set writingMode to the computed value of writing-mode on capturedElement’s new element.
             writing_mode = captured_element->new_element->layout_node(read)->writing_mode();
@@ -979,23 +987,16 @@ ErrorOr<void> ViewTransition::update_pseudo_element_styles()
             //   color-scheme: colorScheme;
             // }
             // NOTE: The above code example contains variables to be replaced.
+            // FIXME: Write writing-mode, direction, text-orientation, mix-blend-mode, backdrop-filter and color-scheme too.
             auto stylesheet = document().dynamic_view_transition_style_sheet();
             unsigned index = MUST(stylesheet->insert_rule(Utf16String::formatted(R"(
                 :root::view-transition-group({}) {{
-                    width: {};
-                    height: {};
-                    transform: {};
-                    writing-mode: {};
-                    direction: {};
-                    text-orientation: {};
-                    mix-blend-mode: {};
-                    backdrop-filter: {};
-                    color-scheme: {};
+                    {}
                 }}
             )",
-                                                              transition_name, width, height, "transform", "writing_mode", "direction", "text_orientation", "mix_blend_mode", "backdrop_filter", "color_scheme"),
+                                                              transition_name, group_styles_declarations(width.value_or(0), height.value_or(0), translation)),
                 stylesheet->native_rules().size()));
-            // FIXME: all the strings above should be the identically named variables, serialized somehow.
+            captured_element->group_styles_declarations = group_styles_declarations(width.value_or(0), height.value_or(0), translation);
             captured_element->group_styles_rule = as<CSS::CSSStyleRule>(stylesheet->css_rules()->item(index));
         }
         // Otherwise, update capturedElement’s group styles rule to match the following CSS:
@@ -1011,8 +1012,10 @@ ErrorOr<void> ViewTransition::update_pseudo_element_styles()
         //   color-scheme: colorScheme;
         // }
         // NOTE: The above code example contains variables to be replaced.
-        else {
-            captured_element->group_styles_rule->set_selector_text(Utf16String::formatted(":root::view-transition-group({0})", transition_name));
+        else if (auto declarations = group_styles_declarations(width.value_or(0), height.value_or(0), translation); declarations != captured_element->group_styles_declarations) {
+            // NB: The rule is written again only where the element moved or resized, as each write restyles.
+            MUST(captured_element->group_styles_rule->style()->set_css_text(declarations));
+            captured_element->group_styles_declarations = move(declarations);
         }
 
         // 5. If capturedElement’s new element is not null, then:

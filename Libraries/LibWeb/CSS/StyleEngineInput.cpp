@@ -3207,6 +3207,31 @@ bool non_author_stylesheets_are_recorded(DOM::Document const& document)
     return mutable_document.style_computer().non_author_style_sheets_key() == non_author_style_sheets_key(mutable_document);
 }
 
+// https://drafts.csswg.org/css-view-transitions-1/#document-dynamic-view-transition-style-sheet
+// The rules a view transition writes for its pseudo-elements cascade below every author rule, so that a page's own
+// animations and styles for those pseudo-elements win over them. The sheet is the document's own, so it is compiled for
+// it alone, as a user sheet is, and placed ahead of the author sheets.
+// NB: The engine takes user agent rules only from the sheets the process shares, so the sheet cascades in the user
+//     origin, which sits below the author origin just the same.
+void record_dynamic_view_transition_style_sheet_attached(StyleSheetState& sheet, DOM::Document& document)
+{
+    auto& style_computer = document.style_computer();
+    auto& style_engine = style_computer.style_engine();
+    publish_document_kind(document);
+    SheetID first_author_sheet;
+    for (auto const& author_sheet : document.style_scope().style_sheets()) {
+        if (author_sheet->style_engine_sheet_id() != 0) {
+            first_author_sheet = author_sheet->style_engine_sheet_id();
+            break;
+        }
+    }
+    auto sheet_id = style_engine.add_sheet(StyleEngineFFI::FfiCascadeOrigin::User);
+    style_computer.set_style_engine_sheet_id_for(sheet, sheet_id);
+    StyleEngineFFI::style_engine_attach_sheet(style_engine.host(), sheet_id, document_tree_scope, first_author_sheet);
+    RuleCompilationContext context { style_engine, sheet_id, 0, document, style_computer };
+    compile_rules_into(context, sheet);
+}
+
 void record_non_author_stylesheets(DOM::Document& document)
 {
     auto& style_computer = document.style_computer();

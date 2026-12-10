@@ -27,6 +27,16 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   animations on the pseudo-elements (`animation: none`, own keyframes and durations),
   `mix-blend-mode: plus-lighter`, and parts of an element outside the viewport, which a capture still leaves out.
 
+### Web platform: View Transitions, stage 3a (styles of the pseudo-elements)
+- A rule for `::view-transition-group(name)`, `-image-pair()`, `-old()` or `-new()` now styles the pseudo-elements of
+  that view transition name only; before, every such rule applied to the pseudo-elements of every name, so one
+  element's `animation: none` or duration reached all others. `getComputedStyle()` reads them by name as well.
+- The rules a view transition writes for its pseudo-elements now reach the cascade: the document's dynamic view
+  transition style sheet was never handed to the style engine. Each group gets its size and place, the default
+  group, fade and blend animations are named on the right pseudo-elements, and the page's own rules win over them.
+- The group rules and keyframes are written with valid values (`width`, `height` in px, `transform: translate()`)
+  instead of placeholder words, and a group's rule is written again only where its element moved or resized.
+
 ## 2026.48.199 – 2026-12-10
 
 ### Faster JavaScript: class fields set up in the constructor's own code
