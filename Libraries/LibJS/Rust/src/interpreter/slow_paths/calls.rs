@@ -8,7 +8,7 @@
 
 use ak::ScopeGuard;
 use core::ops::Deref;
-use libjs_abi::{ArgumentsKind, FunctionNamePrefix};
+use libjs_abi::{ArgumentsKind, FunctionNamePrefix, register};
 
 use super::strict_at;
 use crate::bytecode::encoding::OptionalOperand;
@@ -610,7 +610,8 @@ pub fn call_construct(
         && callee.is_constructor()
         && vm.is_in_current_realm(function.as_function_object_gc())
         && function.constructor_kind() == ConstructorKind::Base
-        && !function.has_class_data()
+        // NB: A class constructor with instance elements initializes them in its bytecode.
+        && (!function.has_class_data() || function.shared_data().initializes_instance_elements())
         // NB: Taken before anything allocates: a collection could flush the code of the function otherwise, which this
         //     local keeps from happening (see `bytecode::flushing`).
         && let Some(executable) = function.bytecode_executable()
@@ -924,6 +925,39 @@ fn construct_for_super_call(
     // 6. Let result be ? Construct(superCtor, argList, newTarget).
     internal_construct(vm, function, callee_context, new_target.as_function())
         .map_err(|throw| handle_asm_exception(vm, pc, throw.value()))
+}
+
+/// Step 6.b of [[Construct]] of the running base class constructor, whose bytecode does it before its parameters (see
+/// SharedFunctionInstanceData::initializes_instance_elements).
+pub fn initialize_instance_elements(vm: &Vm, pc: u32) -> SlowPathControl {
+    let frame = running_execution_context(vm);
+    let function = frame
+        .function
+        .get()
+        .and_then(as_ecmascript_function_object)
+        .expect("InitializeInstanceElements runs in a class constructor");
+    // 6. If kind is base, then
+    //    a. Perform OrdinaryCallBindThis(F, calleeContext, thisArgument).
+    // NB: The construct binds `this` before the bytecode runs, and its frame retains the thisArgument.
+    let mut this_value = frame.this_value.get();
+    if !this_value.is_object() {
+        this_value = frame.register(register::THIS_VALUE).get();
+    }
+    let this_value = if !this_value.is_object() {
+        match vm.resolve_this_binding() {
+            Ok(value) => value,
+            Err(throw) => return handle_asm_exception(vm, pc, throw.value()),
+        }
+    } else {
+        this_value
+    };
+    //    b. Let initializeResult be Completion(InitializeInstanceElements(thisArgument, F)).
+    //    c. If initializeResult is an abrupt completion, then
+    //       ii. Return ? initializeResult.
+    if let Err(throw) = this_value.as_object().initialize_instance_elements(vm, function) {
+        return handle_asm_exception(vm, pc, throw.value());
+    }
+    SlowPathControl::continue_at(pc + op::InitializeInstanceElements::LENGTH)
 }
 
 /// Steps 7 to 12 of the evaluation of `super(...)` for `result`, what the super constructor returned. Returns the

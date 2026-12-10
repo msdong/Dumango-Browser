@@ -2077,7 +2077,7 @@ impl<'a, 'z> GraphBuilder<'a, 'z> {
     /// "prototype", which must still be the one it was at compile time,
     /// with the `fields` of the base constructor (see
     /// `ExecutableSnapshot::literal_instance_fields`).
-    fn construct_this(&mut self, function: CellId, construct: &ConstructTarget, fields: &[(u32, u64)]) -> NodeId {
+    fn construct_this(&mut self, function: CellId, construct: &ConstructTarget, fields: &[(u32, u64, CellId)]) -> NodeId {
         // 10.1.13 OrdinaryCreateFromConstructor ( constructor, intrinsicDefaultProto [ , internalSlotsList ] ), https://tc39.es/ecma262/#sec-ordinarycreatefromconstructor
         let constructor = self.boxed_object(function);
         let constructor = self.constant(constructor);
@@ -2090,7 +2090,7 @@ impl<'a, 'z> GraphBuilder<'a, 'z> {
         );
         self.load_constant_named(constructor, construct.prototype_offset, construct.prototype);
         self.embed(construct.this_shape);
-        let property_count = fields.iter().map(|(offset, _)| offset + 1).max().unwrap_or(0);
+        let property_count = fields.iter().map(|(offset, _, _)| offset + 1).max().unwrap_or(0);
         let this = self.emit(
             Op::AllocateObject {
                 shape: construct.this_shape,
@@ -2102,12 +2102,28 @@ impl<'a, 'z> GraphBuilder<'a, 'z> {
         );
         // 10.2.2 [[Construct]] ( argumentsList, newTarget ), https://tc39.es/ecma262/#sec-ecmascript-function-objects-construct-argumentslist-newtarget
         // 6.b. Let initializeResult be Completion(InitializeInstanceElements(thisArgument, F)).
-        // NB: The fields have literal values, so this cannot throw, and `this` has their shape already.
-        for &(offset, value) in fields {
+        // NB: The fields have literal values and the private methods are the functions of the class, so this cannot
+        //     throw, and `this` has their shape already. The code keeps the methods where they are (see
+        //     `JitCode::embedded_cells`).
+        for &(offset, value, cell) in fields {
+            if cell != CellId::default() {
+                self.embed(cell);
+            }
             let value = self.constant(value);
             self.emit(Op::InitializeNamed { offset }, &[this, value], None);
         }
         this
+    }
+
+    /// Whether the function being walked is an inlined construct of a base constructor whose `this` construct_this()
+    /// allocated with the literal fields and private methods of its class (see
+    /// `ExecutableSnapshot::literal_instance_fields`), so that its InitializeInstanceElements does nothing.
+    pub(super) fn instance_elements_initialized_by_construct(&self) -> bool {
+        self.function
+            .inline
+            .as_ref()
+            .is_some_and(|call| call.construct && call.derived_construct.is_none())
+            && self.function.executable.literal_instance_fields.is_some()
     }
 
     /// The value of `value` for an inlined call.
@@ -2274,8 +2290,15 @@ impl<'a, 'z> GraphBuilder<'a, 'z> {
         let qualifies = match kind {
             InlinedCallKind::Call => true,
             InlinedCallKind::Construct => {
+                // NB: A base constructor with instance elements that are not literal initializes them in its
+                //     bytecode, through InitializeInstanceElements.
                 returns_no_object(&callee_function)
-                    && (!callee_executable.has_instance_elements || callee_executable.literal_instance_fields.is_some())
+                    && (!callee_executable.has_instance_elements
+                        || callee_executable.literal_instance_fields.is_some()
+                        || callee_function
+                            .instructions
+                            .iter()
+                            .any(|instruction| instruction.instruction.opcode() == OpCode::InitializeInstanceElements))
             }
             InlinedCallKind::DerivedConstruct => calls_super_once_before_returning(&callee_function, self.work),
         };

@@ -770,8 +770,12 @@ impl EcmascriptFunctionObject {
             }
 
             // b. Let initializeResult be Completion(InitializeInstanceElements(thisArgument, F)).
-            let initialize_result =
-                this_argument.initialize_instance_elements(vm, function.as_ecmascript_function_gc());
+            // NB: The bytecode of a class constructor with instance elements does this itself, before its parameters.
+            let initialize_result = if function.shared_data().initializes_instance_elements() {
+                Ok(())
+            } else {
+                this_argument.initialize_instance_elements(vm, function.as_ecmascript_function_gc())
+            };
 
             // c. If initializeResult is an abrupt completion, then
             if let Err(throw) = initialize_result {

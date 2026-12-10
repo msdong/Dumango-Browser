@@ -75,6 +75,40 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   became 0, and one passed as an unsigned 64-bit integer became the largest value, because the conversion rounded on
   the way. Both now wrap around exactly as the Web IDL standard says, in every interface.
 
+### Faster JavaScript: class fields set up in the constructor's own code
+- Classes without a base class whose instances get fields or private methods now set them up as the first step of
+  the constructor's bytecode instead of in a separate runtime step before it. The JIT can then inline such
+  constructors and create the object with all its fields at once, also for classes with private methods. JetStream
+  raytrace with private fields takes about 40 % less time in the js shell (160 → 93 ms per iteration), with public
+  fields about 23 % less (66 → 51 ms).
+- Checked with test262 (classes, `super`, `new.target`, `Reflect.construct`, `new`) in seven JIT modes, the LibJS
+  runtime, bytecode and JIT tests: no differences to before.
+
+### Faster JavaScript: `String.prototype.match` with a regular expression
+- `str.match(re)` with an unchanged RegExp now goes straight to the matcher instead of calling
+  `RegExp.prototype[Symbol.match]` as a function and building the flags string first. A failed match costs about
+  a third of before; JetStream OfflineAssembler, whose lexer calls `match()` for every token, takes 34 % less time in
+  the js shell (149 → 99 ms per iteration), UniPoker 8 % less.
+- Pages that change `exec`, the flag getters or `Symbol.match` still get exactly the steps of the standard; checked
+  with test262 (`RegExp`, `String.prototype.match`, `matchAll`, `replace`, `split`, Annex B) and the LibJS tests.
+- The arrays that `exec()` and `match()` return keep `index`, `input`, `groups` and `indices` in their own memory
+  instead of a separate block, one allocation less per match (successful `exec()` calls about 12 % faster).
+- `for (x of generator)`, spreading and destructuring a generator no longer call `Iterator.prototype[Symbol.iterator]`
+  as a function, since it only returns the generator itself.
+
+### Faster regular expressions: `test()` with `g` or `y`, and the first character
+- `re.test(str)` on an unchanged RegExp with the `g` or `y` flag no longer builds the match result array that it throws
+  away; `lastIndex` is still read and written as the standard says.
+- Every regular expression that is not case-insensitive learns which characters a match can start with, also across
+  alternatives like `--|\+\+|=>|\??\.`, and skips start positions (and sticky attempts) whose character cannot start a
+  match, without starting the matcher. A failing sticky `test()` of the JavaScript tokenizer in JetStream js-tokens
+  costs 94 instead of 238 ns; js-tokens takes 17 % less time in the js shell (97 → 81 ms per iteration).
+- Checked with test262 (`RegExp`, regular expression literals, `match`, `matchAll`, `replace`, `replaceAll`,
+  `search`, `split`, Annex B), the LibJS tests, and about 100,000 random patterns with random inputs, flags and
+  `lastIndex` values, whose results are identical to before.
+- `Map` and `Set` hash string keys four characters at a time: lookups with longer string keys take about 20 % less
+  time.
+
 ## 2026.48.197 – 2026-12-10
 
 ### Web platform: Navigation API focus and trusted events

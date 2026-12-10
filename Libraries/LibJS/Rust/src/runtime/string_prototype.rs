@@ -806,6 +806,11 @@ impl StringPrototype {
 
             // b. If matcher is not undefined, then
             if let Some(matcher) = matcher {
+                // OPTIMIZATION: The common case of RegExp.prototype[@@match], which converts O to a string first.
+                if matcher.builtin() == Some(Builtin::RegExpPrototypeMatch) && matcher.realm() == vm.current_realm() {
+                    let string = this_object.to_primitive_string(vm)?;
+                    return RegExpPrototype::symbol_match_impl(vm, regexp.as_object(), string);
+                }
                 // i. Return ? Call(matcher, regexp, « O »).
                 return call_function_object(vm, matcher, regexp, &[this_object]);
             }

@@ -9,20 +9,60 @@
 use core::hash::{BuildHasher, Hash, Hasher};
 
 use crate::layout::value::Value;
+use crate::utf16::Utf16View;
 use crate::runtime::value::same_value;
 
 /// A value as a hash key: hashed by its contents and compared with SameValue.
 #[derive(Clone, Copy)]
 pub struct ValueTraitsKey(pub Value);
 
+/// Hashes the code units of a string four at a time, as the little-endian word of four UTF-16 code units, so that equal
+/// strings hash the same whether they are kept as Latin-1 or as UTF-16.
+fn hash_code_units<H: Hasher>(view: Utf16View<'_>, state: &mut H) {
+    match view {
+        Utf16View::Ascii(units) | Utf16View::Latin1(units) => {
+            state.write_usize(units.len());
+            let mut chunks = units.chunks_exact(4);
+            for chunk in &mut chunks {
+                state.write_u64(
+                    u64::from(chunk[0])
+                        | u64::from(chunk[1]) << 16
+                        | u64::from(chunk[2]) << 32
+                        | u64::from(chunk[3]) << 48,
+                );
+            }
+            let mut tail = 0u64;
+            for (index, &unit) in chunks.remainder().iter().enumerate() {
+                tail |= u64::from(unit) << (16 * index);
+            }
+            state.write_u64(tail);
+        }
+        Utf16View::Utf16(units) => {
+            state.write_usize(units.len());
+            let mut chunks = units.chunks_exact(4);
+            for chunk in &mut chunks {
+                state.write_u64(
+                    u64::from(chunk[0])
+                        | u64::from(chunk[1]) << 16
+                        | u64::from(chunk[2]) << 32
+                        | u64::from(chunk[3]) << 48,
+                );
+            }
+            let mut tail = 0u64;
+            for (index, &unit) in chunks.remainder().iter().enumerate() {
+                tail |= u64::from(unit) << (16 * index);
+            }
+            state.write_u64(tail);
+        }
+    }
+}
+
 impl Hash for ValueTraitsKey {
     fn hash<H: Hasher>(&self, state: &mut H) {
         let mut value = self.0;
         assert!(!value.is_empty());
         if value.is_string() {
-            for code_unit in value.as_string().utf16_string_view().code_units() {
-                state.write_u16(code_unit);
-            }
+            hash_code_units(value.as_string().utf16_string_view(), state);
             return;
         }
 

@@ -1505,6 +1505,15 @@ impl<'a, 'z> GraphBuilder<'a, 'z> {
     // Instructions.
 
     fn build_instruction(&mut self) -> Result<Flow, CompileFailure> {
+        // NB: An inlined construct that allocated `this` with the literal fields and private methods of its class has
+        //     initialized the instance elements already. Nothing may exit here, where the interpreter would do it
+        //     again.
+        if self.function.instructions[self.function.instruction_index].instruction.opcode()
+            == OpCode::InitializeInstanceElements
+            && self.instance_elements_initialized_by_construct()
+        {
+            return Ok(Flow::Continue);
+        }
         // NB: An instruction that never ran exits, unless that already happened here.
         let has_run = self.instruction_has_run(self.function.pc);
         if !has_run && self.may_speculate(ExitKind::NoFeedback) {

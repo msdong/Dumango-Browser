@@ -388,12 +388,19 @@ pub(crate) fn regexp_builtin_exec_running_no_code(vm: &Vm, value: Value, string:
     regexp_builtin_exec(vm, regexp_object, string).ok()
 }
 
-fn regexp_builtin_exec(
+/// What RegExpBuiltinExec found, before it makes the match result array.
+struct BuiltinMatch {
+    compiled_regex: Rc<EcmaScriptRegex>,
+    match_index: usize,
+    end_index: usize,
+}
+
+/// RegExpBuiltinExec(R, S) up to the match result array: everything it reads and writes on R, and the match, if any.
+fn regexp_builtin_match(
     vm: &Vm,
     regexp_object: Gc<RegExpObject>,
     string: Gc<PrimitiveString>,
-) -> ThrowCompletionOr<Value> {
-    let realm = vm.current_realm().expect("RegExpBuiltinExec runs in a realm");
+) -> ThrowCompletionOr<Option<BuiltinMatch>> {
     let regexp_as_object: Gc<Object> = regexp_object.upcast();
 
     let last_index_value = regexp_as_object.get_with_cache(
@@ -407,7 +414,6 @@ fn regexp_builtin_exec(
 
     let global = flag_bits.has(RegExpFlags::GLOBAL);
     let sticky = flag_bits.has(RegExpFlags::STICKY);
-    let has_indices = flag_bits.has(RegExpFlags::HAS_INDICES);
     if !global && !sticky {
         last_index = 0;
     }
@@ -421,12 +427,12 @@ fn regexp_builtin_exec(
                 cache(vm, CacheSite::RegExpBuiltinExecResetLastIndexPastEnd),
             )?;
         }
-        return Ok(Value::NULL);
+        return Ok(None);
     }
     let last_index = last_index as usize;
 
     let Some(compiled_regex) = get_or_compile_regex(vm, &regexp_object) else {
-        return Ok(Value::NULL);
+        return Ok(None);
     };
 
     let unicode_mode = flag_bits.has(RegExpFlags::UNICODE) || flag_bits.has(RegExpFlags::UNICODE_SETS);
@@ -454,7 +460,7 @@ fn regexp_builtin_exec(
                 cache(vm, CacheSite::RegExpBuiltinExecResetLastIndexNoMatch),
             )?;
         }
-        return Ok(Value::NULL);
+        return Ok(None);
     }
 
     // Group 0 is the full match -- read directly from internal capture buffer.
@@ -472,11 +478,65 @@ fn regexp_builtin_exec(
         )?;
     }
 
+    Ok(Some(BuiltinMatch {
+        compiled_regex,
+        match_index,
+        end_index,
+    }))
+}
+
+/// RegExpBuiltinExec(R, S) is not null: the steps of RegExpBuiltinExec without making the match result array, which
+/// nothing would see.
+pub(crate) fn regexp_builtin_test(
+    vm: &Vm,
+    regexp_object: Gc<RegExpObject>,
+    string: Gc<PrimitiveString>,
+) -> ThrowCompletionOr<bool> {
+    let Some(BuiltinMatch {
+        compiled_regex,
+        match_index,
+        end_index,
+    }) = regexp_builtin_match(vm, regexp_object, string)?
+    else {
+        return Ok(false);
+    };
+    let realm = vm.current_realm().expect("RegExpBuiltinExec runs in a realm");
+    if regexp_object.legacy_features_enabled() && realm == regexp_object.realm() {
+        let legacy_captures = legacy_capture_slots(&compiled_regex, compiled_regex.capture_count());
+        update_legacy_regexp_static_properties_lazy(
+            vm,
+            realm.intrinsics().regexp_constructor(vm),
+            string,
+            match_index,
+            end_index,
+            &legacy_captures,
+        );
+    } else if realm == regexp_object.realm() {
+        invalidate_legacy_regexp_static_properties(realm.intrinsics().regexp_constructor(vm));
+    }
+    Ok(true)
+}
+
+fn regexp_builtin_exec(
+    vm: &Vm,
+    regexp_object: Gc<RegExpObject>,
+    string: Gc<PrimitiveString>,
+) -> ThrowCompletionOr<Value> {
+    let realm = vm.current_realm().expect("RegExpBuiltinExec runs in a realm");
+    let Some(BuiltinMatch {
+        compiled_regex,
+        match_index,
+        end_index,
+    }) = regexp_builtin_match(vm, regexp_object, string)?
+    else {
+        return Ok(Value::NULL);
+    };
+    let has_indices = regexp_object.flag_bits().has(RegExpFlags::HAS_INDICES);
+
     let n_capture_groups = compiled_regex.capture_count();
     let named_groups = compiled_regex.named_groups();
 
-    let array = Array::create(vm, realm, 0, None).must();
-    array.unsafe_set_shape(realm.intrinsics().regexp_builtin_exec_array_shape());
+    let array = Array::create_with_inline_named_storage(vm, realm.intrinsics().regexp_builtin_exec_array_shape());
     // OPTIMIZATION: The match and the captures are consecutive default data properties, so they are written into
     //               packed indexed storage of the final length directly.
     array.set_indexed_property_elements_to_undefined(n_capture_groups + 1);
@@ -835,7 +895,7 @@ impl RegExpPrototype {
             raw_native!(RegExpPrototype::symbol_match),
             1,
             attributes,
-            None,
+            Some(Builtin::RegExpPrototypeMatch),
         );
         object.define_native_function(
             vm,
@@ -1087,8 +1147,6 @@ impl RegExpPrototype {
 
     // 22.2.6.8 RegExp.prototype [ @@match ] ( string ), https://tc39.es/ecma262/#sec-regexp.prototype-@@match
     fn symbol_match(vm: &Vm) -> ThrowCompletionOr<Value> {
-        let realm = vm.current_realm().expect("a builtin runs in a realm");
-
         // 1. Let rx be the this value.
         // 2. If Type(rx) is not Object, throw a TypeError exception.
         let regexp_object = this_object(vm)?;
@@ -1096,23 +1154,54 @@ impl RegExpPrototype {
         // 3. Let S be ? ToString(string).
         let string = vm.argument(0).to_primitive_string(vm)?;
 
-        // 4. Let flags be ? ToString(? Get(rx, "flags")).
-        let flags_value = regexp_object.get_with_cache(
-            vm,
-            &vm.names.flags,
-            cache(vm, CacheSite::RegExpPrototypeSymbolMatchFlags),
-        )?;
-        let flags = flags_value.to_utf16_string(vm)?;
+        Self::symbol_match_impl(vm, regexp_object, string)
+    }
 
-        // 5. If flags does not contain "g", then
-        if !contains_code_unit(&flags, b'g') {
-            // a. Return ? RegExpExec(rx, S).
-            return regexp_exec(vm, &regexp_object, string);
-        }
+    /// RegExp.prototype[@@match] from step 4 on, with rx and S as steps 1 to 3 give them. String.prototype.match calls it
+    /// directly when @@match of the regexp is the intrinsic of the current realm.
+    pub(crate) fn symbol_match_impl(
+        vm: &Vm,
+        regexp_object: Gc<Object>,
+        string: Gc<PrimitiveString>,
+    ) -> ThrowCompletionOr<Value> {
+        let realm = vm.current_realm().expect("a builtin runs in a realm");
 
-        // 6. Else,
-        // a. If flags contains "u" or flags contains "v", let fullUnicode be true. Otherwise, let fullUnicode be false.
-        let full_unicode = contains_code_unit(&flags, b'u') || contains_code_unit(&flags, b'v');
+        // OPTIMIZATION: On an unmodified RegExp, Get(rx, "flags") runs the intrinsic getter, which answers from
+        //               [[OriginalFlags]] without running code, and RegExpExec finds the intrinsic exec of this realm, so
+        //               a pattern without g goes straight to RegExpBuiltinExec without making the flags string.
+        let fast_flags = if Self::is_unmodified_regexp_instance(vm, realm, &regexp_object)
+            && let Some(typed_regexp_object) = regexp_object.downcast::<RegExpObject>()
+        {
+            let flag_bits = typed_regexp_object.flag_bits();
+            if !flag_bits.has(RegExpFlags::GLOBAL) {
+                return regexp_builtin_exec(vm, typed_regexp_object, string);
+            }
+            Some(flag_bits.has(RegExpFlags::UNICODE) || flag_bits.has(RegExpFlags::UNICODE_SETS))
+        } else {
+            None
+        };
+
+        let full_unicode = if let Some(full_unicode) = fast_flags {
+            full_unicode
+        } else {
+            // 4. Let flags be ? ToString(? Get(rx, "flags")).
+            let flags_value = regexp_object.get_with_cache(
+                vm,
+                &vm.names.flags,
+                cache(vm, CacheSite::RegExpPrototypeSymbolMatchFlags),
+            )?;
+            let flags = flags_value.to_utf16_string(vm)?;
+
+            // 5. If flags does not contain "g", then
+            if !contains_code_unit(&flags, b'g') {
+                // a. Return ? RegExpExec(rx, S).
+                return regexp_exec(vm, &regexp_object, string);
+            }
+
+            // 6. Else,
+            // a. If flags contains "u" or flags contains "v", let fullUnicode be true. Otherwise, let fullUnicode be false.
+            contains_code_unit(&flags, b'u') || contains_code_unit(&flags, b'v')
+        };
 
         // b. Perform ? Set(rx, "lastIndex", +0𝔽, true).
         regexp_object.set_with_cache(
@@ -2501,6 +2590,15 @@ impl RegExpPrototype {
                 }
                 return Ok(Value::from_bool(matched));
             }
+        }
+
+        // OPTIMIZATION: On an unmodified RegExp, RegExpExec runs RegExpBuiltinExec, whose result only matters here for
+        //               being null or not, so the match result array is not made. That covers global and sticky
+        //               patterns, whose lastIndex RegExpBuiltinExec still reads and writes as the standard says.
+        if Self::is_unmodified_regexp_instance(vm, realm, &regexp_object)
+            && let Some(typed_regexp) = regexp_object.downcast::<RegExpObject>()
+        {
+            return Ok(Value::from_bool(regexp_builtin_test(vm, typed_regexp, string)?));
         }
 
         // 4. Let match be ? RegExpExec(R, string).

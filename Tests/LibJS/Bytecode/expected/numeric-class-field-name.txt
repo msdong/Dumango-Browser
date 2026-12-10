@@ -21,7 +21,7 @@ block0:
   [  4d] End value:reg5
 
 
-C$16234245
+C$264eaae2 numeric-class-field-name.js:1:1
   Registers: 5
   Blocks:    1
   Constants:
@@ -29,7 +29,8 @@ C$16234245
 
 block0:
   [   0] Enter
-  [   1] End value:Undefined
+  [   1] InitializeInstanceElements
+  [   2] End value:Undefined
 
 
 field$6f83c0ce numeric-class-field-name.js:2:10

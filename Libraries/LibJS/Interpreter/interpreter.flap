@@ -4631,6 +4631,10 @@ handler BindThisFromSuperCall(
     result: Operand
 ) @cold = call_slow_path(bind_this_from_super_call);
 
+# Step 6.b of [[Construct]] of a base class constructor with instance elements, which its bytecode starts with (see
+# SharedFunctionInstanceData::initializes_instance_elements).
+handler InitializeInstanceElements() @cold = call_slow_path(initialize_instance_elements);
+
 handler NewObject(
     dst: out Operand,
     cache: ObjectShapeCacheIndex

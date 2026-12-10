@@ -208,6 +208,30 @@ updates at about 3 % of the time (style invalidation already works by class, id,
 ancestor Bloom filter for selector matching), layout at about 4 %, and parsing `innerHTML` fragments at 31 %. Over all
 of Speedometer, style updates take 2–3 %. A faster path for fragment parsing is the larger lever for TodoMVC.
 
+## Class fields in the constructor's bytecode (perf-engine)
+
+js shell, JetStream subtests run standalone (40 iterations, average without the first, cores pinned):
+
+| Subtest | Before | After |
+| --- | --- | --- |
+| raytrace-private-class-fields | 160 ms | 93 ms |
+| raytrace-public-class-fields | 66 ms | 51 ms |
+
+The constructor of a class without a base class now runs `InitializeInstanceElements` as its first instruction, so the
+JIT inlines it like any other function and allocates the object with its fields and private methods in one step.
+
+`String.prototype.match` with an unchanged RegExp skips the call of `RegExp.prototype[Symbol.match]` and the flags
+string: 200,000 failed matches take 13 ms instead of 34 ms, and JetStream OfflineAssembler 99 ms instead of 149 ms per
+iteration (UniPoker 39.5 instead of 42.7 ms).
+Match results keep their named properties in the array's cell (an array size class with room for four values), which
+saves the storage allocation of every successful match: 200,000 hits of `/^x/.exec()` take about 12 % less time
+(measured on a loaded machine against the previous build).
+
+Regular expressions get the set of characters a match can start with (through alternatives, optional parts and loops),
+and `test()` with `g` or `y` no longer makes a result array. One million failing sticky `test()` calls of the js-tokens
+punctuator pattern take 94 ms instead of 238 ms (V8: 19 ms); JetStream js-tokens takes 81 ms instead of 97 ms per
+iteration in the js shell.
+
 ## Not changed
 
 - A canvas that draws before its page process is connected to the Compositor loses what it drew until it draws again

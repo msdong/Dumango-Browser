@@ -654,6 +654,7 @@ impl SyntaxTree<'_> {
                         uses_this_from_environment: flags & function_flag::INSIGHT_THIS_FROM_ENVIRONMENT != 0,
                         contains_direct_call_to_eval: flags & function_flag::DIRECT_EVAL != 0,
                         might_need_arguments_object: flags & function_flag::MIGHT_NEED_ARGUMENTS != 0,
+                        initializes_instance_elements: flags & function_flag::INITIALIZES_INSTANCE_ELEMENTS != 0,
                     },
                 }
             }
@@ -676,6 +677,9 @@ impl SyntaxTree<'_> {
                 );
                 // NB: A default constructor reads neither `this` nor `super` through an environment.
                 function.parsing_insights.uses_this_from_environment = false;
+                let row = self.extra(extra + 5) as usize;
+                function.parsing_insights.initializes_instance_elements = row != NONE as usize
+                    && self.script.index.flags[row] & function_flag::INITIALIZES_INSTANCE_ELEMENTS != 0;
                 function
             }
             FunctionSource::ClassFieldInitializer => {
@@ -982,6 +986,8 @@ pub struct FunctionParsingInsights {
     pub uses_this_from_environment: bool,
     pub contains_direct_call_to_eval: bool,
     pub might_need_arguments_object: bool,
+    /// See `function_flag::INITIALIZES_INSTANCE_ELEMENTS`.
+    pub initializes_instance_elements: bool,
 }
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]

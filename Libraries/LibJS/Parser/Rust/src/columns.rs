@@ -513,4 +513,7 @@ pub mod function_flag {
     pub const READS_ARGUMENTS_INDEX: u32 = 1 << 28;
     /// Something in the function may write a binding of the name of one of its parameters.
     pub const MAY_WRITE_PARAMETERS: u32 = 1 << 29;
+    /// The constructor of a class without a superclass that has instance fields or private methods, whose bytecode
+    /// starts with InitializeInstanceElements.
+    pub const INITIALIZES_INSTANCE_ELEMENTS: u32 = 1 << 30;
 }

@@ -102,6 +102,8 @@ define_builtins! {
     StringFromCharCode,
     StringPrototypeCharCodeAt,
     StringPrototypeCharAt,
+    RegExpPrototypeMatch,
+    IteratorPrototypeSymbolIterator,
 }
 
 /// How a property is being set.

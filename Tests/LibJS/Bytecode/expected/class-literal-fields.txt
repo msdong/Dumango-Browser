@@ -53,7 +53,7 @@ block0:
   [  37] Return value:reg5
 
 
-A$5e284e97
+A$0f939927 class-literal-fields.js:2:5
   Registers: 5
   Blocks:    1
   Constants:
@@ -61,7 +61,8 @@ A$5e284e97
 
 block0:
   [   0] Enter
-  [   1] End value:Undefined
+  [   1] InitializeInstanceElements
+  [   2] End value:Undefined
 
 
 field$a1a4da9a class-literal-fields.js:8:22

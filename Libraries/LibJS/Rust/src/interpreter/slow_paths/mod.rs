@@ -1445,6 +1445,15 @@ impl RuntimeFunctions for Runtime {
         calls::bind_this_from_super_call(vm, pc, values)
     }
 
+    fn initialize_instance_elements(
+        vm: &Vm,
+        pc: u32,
+        _instruction: &op::InitializeInstanceElements,
+        _values: &mut op::InitializeInstanceElementsValues,
+    ) -> SlowPathControl {
+        calls::initialize_instance_elements(vm, pc)
+    }
+
     fn super_call_with_argument_array(
         vm: &Vm,
         pc: u32,

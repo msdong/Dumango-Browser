@@ -508,6 +508,16 @@ fn next_candidate_start<I: Input>(program: &Program, input: I, hints: &PatternHi
             }
         }
 
+        if let Some(ref first_set) = hints.first_set {
+            if pos >= input.len() {
+                return None;
+            }
+            if !first_set_matches(program, input, pos, first_set) {
+                pos += 1;
+                continue;
+            }
+        }
+
         return Some(pos);
     }
 
@@ -538,6 +548,11 @@ pub fn execute_anchored_into_with_scratch<I: Input>(
     scratch: &mut VmScratch,
 ) -> VmResult {
     if fails_trailing_literal_hint(input, hints) {
+        return VmResult::NoMatch;
+    }
+    if let Some(ref first_set) = hints.first_set
+        && !first_set_matches(program, input, start_pos, first_set)
+    {
         return VmResult::NoMatch;
     }
     let mut vm = Vm::new(program, input, start_pos, scratch);
@@ -1017,6 +1032,9 @@ pub struct PatternHints {
     anchor_multiline: bool,
     /// Literal suffix immediately before a non-multiline end anchor.
     trailing_literal: Option<Vec<u16>>,
+    /// The characters (code points in Unicode mode, code units otherwise) that every match starts with, when the
+    /// pattern starts with characters, classes or alternatives of them and is not case-insensitive.
+    first_set: Option<CharRanges>,
     /// Literal substring that every match must contain.
     required_literal: Option<RequiredLiteralHint>,
     /// Simple pattern: just a single matcher (Save(0) + matcher + Save(1) + Match).
@@ -1082,6 +1100,71 @@ fn find_common_first_char(instructions: &[Instruction], start: u32) -> Option<(u
             }
         }
     }
+}
+
+/// Adds to `ranges` the characters that a match continuing at `pc` must consume first. False if such a match may
+/// start differently: with an assertion, a lookaround, a backreference, modifiers, or without consuming anything.
+fn collect_first_set(instructions: &[Instruction], pc: usize, depth: u32, ranges: &mut Vec<CharRange>) -> bool {
+    const MAX_DEPTH: u32 = 32;
+    const MAX_RANGES: usize = 256;
+    if depth > MAX_DEPTH || ranges.len() > MAX_RANGES {
+        return false;
+    }
+    let add_matcher = |matcher: &SimpleMatch, ranges: &mut Vec<CharRange>| match matcher {
+        SimpleMatch::Char(c) => {
+            ranges.push(CharRange { start: *c, end: *c });
+            true
+        }
+        SimpleMatch::CharClass {
+            ranges: class_ranges,
+            negated: false,
+        } => {
+            ranges.extend(class_ranges.iter().cloned());
+            true
+        }
+        _ => false,
+    };
+    match instructions.get(pc) {
+        Some(Instruction::Save(_) | Instruction::ClearRegister(_) | Instruction::Nop) => {
+            collect_first_set(instructions, pc + 1, depth + 1, ranges)
+        }
+        Some(Instruction::Char(c)) => add_matcher(&SimpleMatch::Char(*c), ranges),
+        Some(Instruction::CharClass {
+            ranges: class_ranges,
+            negated: false,
+        }) => {
+            ranges.extend(class_ranges.iter().cloned());
+            true
+        }
+        Some(Instruction::GreedyLoop { matcher, min, .. } | Instruction::LazyLoop { matcher, min, .. }) => {
+            // NB: A loop that may match nothing lets the match start with whatever follows it.
+            add_matcher(matcher, ranges) && (*min >= 1 || collect_first_set(instructions, pc + 1, depth + 1, ranges))
+        }
+        Some(Instruction::Split { prefer, other }) => {
+            collect_first_set(instructions, *prefer as usize, depth + 1, ranges)
+                && collect_first_set(instructions, *other as usize, depth + 1, ranges)
+        }
+        Some(Instruction::Jump(target)) => collect_first_set(instructions, *target as usize, depth + 1, ranges),
+        _ => false,
+    }
+}
+
+/// Whether the character at `pos` can start a match whose first characters are `first_set`, as the VM reads it: a
+/// code point in Unicode mode, where a lone surrogate stands for itself, and a code unit otherwise.
+#[inline(always)]
+fn first_set_matches<I: Input>(program: &Program, input: I, pos: usize, first_set: &CharRanges) -> bool {
+    if pos >= input.len() {
+        return false;
+    }
+    let code_unit = input.code_unit(pos);
+    if program.unicode && is_high_surrogate(code_unit) && pos + 1 < input.len() {
+        let low = input.code_unit(pos + 1);
+        if is_low_surrogate(low) {
+            let code_point = 0x10000 + ((u32::from(code_unit) - 0xD800) << 10) + (u32::from(low) - 0xDC00);
+            return first_set.contains(code_point);
+        }
+    }
+    first_set.contains(u32::from(code_unit))
 }
 
 /// Get the first character-matching instruction at a given position.
@@ -1298,6 +1381,23 @@ pub(crate) fn analyze_pattern(program: &Program, ast_required_literal: Option<Re
         None
     };
 
+    let first_set = if program.ignore_case {
+        None
+    } else {
+        let mut ranges = Vec::new();
+        collect_first_set(&program.instructions, skip, 0, &mut ranges).then(|| {
+            ranges.sort_by_key(|range| range.start);
+            let mut merged: Vec<CharRange> = Vec::with_capacity(ranges.len());
+            for range in ranges {
+                match merged.last_mut() {
+                    Some(last) if range.start <= last.end.saturating_add(1) => last.end = last.end.max(range.end),
+                    _ => merged.push(range),
+                }
+            }
+            CharRanges::new(merged)
+        })
+    };
+
     PatternHints {
         first_char,
         first_filter,
@@ -1305,6 +1405,7 @@ pub(crate) fn analyze_pattern(program: &Program, ast_required_literal: Option<Re
         starts_with_anchor,
         anchor_multiline,
         trailing_literal,
+        first_set,
         required_literal,
         simple_scan,
     }

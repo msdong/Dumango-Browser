@@ -61,6 +61,7 @@ use crate::runtime::math_object;
 use crate::runtime::native_javascript_backed_function::NativeJavaScriptBackedFunction;
 use crate::runtime::object_constructor::ObjectConstructor;
 use crate::runtime::object_prototype;
+use crate::runtime::object::{MAX_TRANSITIONS_BEFORE_CONVERTING_TO_DICTIONARY, PrivateElementKind};
 use crate::runtime::property_attributes::DEFAULT_ATTRIBUTES;
 use crate::runtime::property_attributes::{Attribute, PropertyAttributes};
 use crate::runtime::property_key::PropertyKey;
@@ -145,8 +146,9 @@ struct SnapshotBuilder<'vm> {
 /// property, if asked for (see `SnapshotBuilder::literal_field_definitions()`).
 type FieldDefinition = (u32, u64, Option<CellId>);
 
-/// The values of literal fields, by property offset (see `ExecutableSnapshot::literal_instance_fields`).
-type LiteralFieldValues = List<(u32, u64)>;
+/// The values of literal fields and private methods, by property offset, with the cell of a value that is one (see
+/// `ExecutableSnapshot::literal_instance_fields`).
+type LiteralFieldValues = List<(u32, u64, CellId)>;
 
 /// The number of bytecode instructions of an executable, counted up to one past `limit`.
 fn instruction_count(executable: &Executable, limit: u32) -> u32 {
@@ -907,9 +909,6 @@ impl SnapshotBuilder<'_> {
         //     BindThisFromSuperCall.
         let inlinable = |constructor: Gc<EcmascriptFunctionObject>| {
             constructor.has_constructor()
-                && (constructor.constructor_kind() == ConstructorKind::Derived
-                    || !constructor.has_class_data()
-                    || constructor.private_methods_count() == 0)
                 && !constructor.allocates_function_environment()
                 && !constructor.contains_direct_call_to_eval()
                 && constructor.realm() == Some(caller.realm)
@@ -977,8 +976,12 @@ impl SnapshotBuilder<'_> {
             .get(chain.len() - 1)
             .expect("the chain ends with a base constructor");
         let (this_shape, literal_fields) = if base.has_class_data() {
-            let (shape, fields) = self.literal_instance_fields(base, this_shape)?;
-            (shape, Some(fields))
+            match self.literal_instance_fields(base, this_shape) {
+                Some((shape, fields)) => (shape, Some(fields)),
+                // NB: The bytecode of the constructor initializes the other instance elements of `this` itself.
+                None if base.shared_data().initializes_instance_elements() => (this_shape, None),
+                None => return None,
+            }
         } else {
             (this_shape, None)
         };
@@ -1032,8 +1035,35 @@ impl SnapshotBuilder<'_> {
         constructor: Gc<EcmascriptFunctionObject>,
         shape: Gc<Shape>,
     ) -> Option<(Gc<Shape>, LiteralFieldValues)> {
+        let mut shape = shape;
+        let mut values = Vec::new();
+        // 7.3.34 InitializeInstanceElements ( O, constructor ), https://tc39.es/ecma262/#sec-initializeinstanceelements
+        // 2. For each PrivateElement method of methods, do
+        for index in 0..constructor.private_methods_count() {
+            let method = constructor.private_method(index);
+            // NB: Accessors are left to the runtime.
+            if method.kind != PrivateElementKind::Method || !method.value.is_object() {
+                return None;
+            }
+            // a. Perform ? PrivateMethodOrAccessorAdd(O, method).
+            // NB: The object is the ordinary object the base constructor just created, so HostEnsureCanAddPrivateElement
+            //     succeeds and PrivateElementFind finds nothing, and the method becomes a property under the symbol of
+            //     its private name like Object::private_method_or_accessor_add() adds it, which ordinary objects need
+            //     not preserve the identity for.
+            let key = method.key.property_key();
+            if shape.lookup(&key).is_some()
+                || shape.is_dictionary()
+                || shape.property_count() >= MAX_TRANSITIONS_BEFORE_CONVERTING_TO_DICTIONARY
+            {
+                return None;
+            }
+            shape = shape.create_put_transition(self.vm, &key, PropertyAttributes::default());
+            let cell = self.cell(method.value.as_object());
+            values.push((shape.property_count() - 1, self.value_bits(method.value), cell));
+        }
         let (shape, fields) = self.literal_field_definitions(constructor, shape, false)?;
-        let values = self.list(fields.into_iter().map(|(offset, value, _)| (offset, value)));
+        values.extend(fields.into_iter().map(|(offset, value, _)| (offset, value, CellId::default())));
+        let values = self.list(values.into_iter());
         Some((shape, values))
     }
 
@@ -1071,7 +1101,8 @@ impl SnapshotBuilder<'_> {
         shape: Gc<Shape>,
         with_shapes: bool,
     ) -> Option<(Gc<Shape>, Vec<FieldDefinition>)> {
-        if constructor.private_methods_count() != 0 {
+        // NB: literal_instance_fields() adds the private methods of base constructors itself.
+        if with_shapes && constructor.private_methods_count() != 0 {
             return None;
         }
         let mut shape = shape;
