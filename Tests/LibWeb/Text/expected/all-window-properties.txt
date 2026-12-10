@@ -32,6 +32,7 @@ AuthenticatorAttestationResponse
 AuthenticatorResponse
 BarProp
 BaseAudioContext
+BatteryManager
 BeforeUnloadEvent
 BigInt
 BigInt64Array
@@ -107,6 +108,7 @@ CSSUnparsedValue
 CSSVariableReferenceValue
 Cache
 CacheStorage
+CanvasCaptureMediaStreamTrack
 CanvasGradient
 CanvasPattern
 CanvasRenderingContext2D

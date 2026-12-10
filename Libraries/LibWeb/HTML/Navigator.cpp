@@ -10,6 +10,7 @@
 #include <LibGC/Heap.h>
 #include <LibJS/HostClassBuilder.h>
 #include <LibWeb/Bindings/Wrappable.h>
+#include <LibWeb/Bindings/WrapperWorld.h>
 #include <LibWeb/Clipboard/Clipboard.h>
 #include <LibWeb/CredentialManagement/CredentialsContainer.h>
 #include <LibWeb/DOM/Document.h>
@@ -23,6 +24,7 @@
 #include <LibWeb/Page/Page.h>
 #include <LibWeb/PermissionsAPI/Permissions.h>
 #include <LibWeb/ScreenWakeLock/WakeLock.h>
+#include <LibWeb/BatteryStatus/BatteryManager.h>
 #include <LibWeb/ServiceWorker/ServiceWorkerContainer.h>
 #include <LibWeb/WebIDL/AbstractOperations.h>
 #include <LibWeb/WebIDL/CallbackType.h>
@@ -88,6 +90,7 @@ void Navigator::visit_edges(GC::Cell::Visitor& visitor)
     visitor.visit(m_media_capabilities);
     visitor.visit(m_media_session);
     visitor.visit(m_wake_lock);
+    visitor.visit(m_battery_manager);
     visitor.visit(m_media_devices);
     visitor.visit(m_credentials);
     visitor.visit(m_permissions);
@@ -180,6 +183,43 @@ GC::Ref<ScreenWakeLock::WakeLock> Navigator::wake_lock()
     return *m_wake_lock;
 }
 
+// https://w3c.github.io/battery/#the-getbattery-method
+GC::Ref<WebIDL::Promise> Navigator::get_battery()
+{
+    // 1. If this.[[BatteryPromise]] is not null, return this.[[BatteryPromise]].
+    if (m_battery_promise)
+        return *m_battery_promise;
+
+    // 2. Let promise be a new promise.
+    auto promise = WebIDL::create_promise_for(*m_window);
+
+    // 3. Set this.[[BatteryPromise]] to promise.
+    m_battery_promise = promise;
+
+    // 4. Let document be this's relevant global object's associated Document.
+    auto& document = m_window->associated_document();
+
+    // 5. If document is not allowed to use the policy-controlled feature named "battery", reject this.[[BatteryPromise]]
+    //    with a "NotAllowedError" DOMException.
+    if (!document.is_allowed_to_use_feature(DOM::PolicyControlledFeature::Battery)) {
+        WebIDL::reject_promise(promise, WebIDL::NotAllowedError::create("The battery status is not allowed by the permissions policy"_utf16));
+        return promise;
+    }
+
+    // 6. Otherwise:
+    //    1. If this.[[BatteryManager]] is null, then set this.[[BatteryManager]] to the result of creating a new
+    //       BatteryManager in this's relevant realm.
+    if (!m_battery_manager)
+        m_battery_manager = BatteryStatus::BatteryManager::create(*m_window);
+
+    //    2. Resolve this.[[BatteryPromise]] with this.[[BatteryManager]].
+    auto& realm = HTML::relevant_realm(*promise->promise());
+    WebIDL::resolve_promise(promise, Bindings::wrap(Bindings::host_defined_wrapper_world(realm), realm, GC::Ref { *m_battery_manager }));
+
+    // 7. Return this.[[BatteryPromise]].
+    return promise;
+}
+
 GC::Ref<MediaCapture::MediaDevices> Navigator::media_devices()
 {
     if (!m_media_devices)
@@ -214,34 +254,6 @@ void Navigator::webkit_get_user_media(MediaCapture::MediaStreamConstraints const
     });
 
     WebIDL::react_to_promise(promise, on_fulfilled, on_rejected);
-}
-
-// https://w3c.github.io/battery/#the-getbattery-method
-GC::Ref<WebIDL::Promise> Navigator::get_battery()
-{
-    // 1. If this.[[BatteryPromise]] is null, then set it to a new promise in this's relevant realm.
-    if (!m_battery_promise) {
-        m_battery_promise = WebIDL::create_promise_for(*m_window);
-        start_get_battery_steps(*m_battery_promise);
-    }
-
-    // 4. Return this.[[BatteryPromise]].
-    return *m_battery_promise;
-}
-
-void Navigator::start_get_battery_steps(GC::Ref<WebIDL::Promise> promise)
-{
-    // 2. If this's relevant global object's associated Document is not allowed to use the "battery" policy-controlled
-    //    feature, then reject this.[[BatteryPromise]] with a "NotAllowedError" DOMException.
-    if (true) {
-        WebIDL::reject_promise(promise, WebIDL::NotAllowedError::create("Battery Status API is not yet implemented"_utf16));
-    }
-    // 3. Otherwise:
-    else {
-        // FIXME: 1. If this.[[BatteryManager]] is null, then set it to the result of creating a new BatteryManager in this's
-        //           relevant realm.
-        // FIXME: 2. Resolve this.[[BatteryPromise]] with this.[[BatteryManager]].
-    }
 }
 
 GC::Ref<PermissionsAPI::Permissions> Navigator::permissions()

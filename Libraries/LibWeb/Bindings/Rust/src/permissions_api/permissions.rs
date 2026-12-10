@@ -31,6 +31,7 @@ use crate::permissions_api::permission_status::{PermissionState, PermissionStatu
 unsafe extern "C" {
     fn web_permissions_api_permission_state(settings_object: *mut c_void, name: u8) -> u8;
     fn web_permissions_api_display_capture_permission_state(settings_object: *mut c_void) -> u8;
+    fn web_permissions_api_feature_permission_state(settings_object: *mut c_void, feature: u8) -> u8;
     fn web_permissions_api_request_permission_to_use(
         settings_object: *mut c_void,
         name: u8,
@@ -72,6 +73,10 @@ pub(crate) enum QueryName {
     Push,
     // https://w3c.github.io/mediacapture-screen-share/#permissions-integration
     DisplayCapture,
+    // https://w3c.github.io/screen-wake-lock/#the-screen-wake-lock-powerful-feature
+    ScreenWakeLock,
+    // https://storage.spec.whatwg.org/#persistence
+    PersistentStorage,
 }
 
 impl QueryName {
@@ -84,6 +89,12 @@ impl QueryName {
         }
         if *name == "display-capture" {
             return Some(Self::DisplayCapture);
+        }
+        if *name == "screen-wake-lock" {
+            return Some(Self::ScreenWakeLock);
+        }
+        if *name == "persistent-storage" {
+            return Some(Self::PersistentStorage);
         }
         None
     }
@@ -99,6 +110,14 @@ pub(crate) fn query_name_state(name: QueryName, settings: &CppEnvironmentSetting
         // SAFETY: The settings object is live.
         QueryName::DisplayCapture => {
             permission_state_from(unsafe { web_permissions_api_display_capture_permission_state(settings.as_ptr()) })
+        }
+        // SAFETY: The settings object is live.
+        QueryName::ScreenWakeLock => {
+            permission_state_from(unsafe { web_permissions_api_feature_permission_state(settings.as_ptr(), 0) })
+        }
+        // SAFETY: The settings object is live.
+        QueryName::PersistentStorage => {
+            permission_state_from(unsafe { web_permissions_api_feature_permission_state(settings.as_ptr(), 1) })
         }
     }
 }

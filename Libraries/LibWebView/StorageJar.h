@@ -167,7 +167,7 @@ private:
     struct PersistedStorage {
         Optional<Utf16String> get_item(StorageLocation const& key);
         Vector<StorageItem> get_items(StorageEndpointType storage_endpoint, String const& storage_key);
-        StorageSetResult set_item(StorageLocation const& key, Utf16String const& value);
+        StorageSetResult set_item(StorageLocation const& key, Utf16String const& value, bool report_old_value = true);
         void delete_item(StorageLocation const& key);
         // Returns the bottles that lost at least one item.
         Vector<StorageBottleLocation> delete_items_accessed_since(UnixDateTime);

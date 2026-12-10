@@ -733,6 +733,7 @@ set(SOURCES
     ResourceTiming/PerformanceResourceTiming.cpp
     ScreenWakeLock/WakeLock.cpp
     ScreenWakeLock/WakeLockSentinel.cpp
+    BatteryStatus/BatteryManager.cpp
     Selection/Selection.cpp
     Selection/CaretNavigation.cpp
     Selection/SelectionModifier.cpp

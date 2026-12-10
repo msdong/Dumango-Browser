@@ -15,6 +15,8 @@
         println(`push follows notifications: ${(await query({ name: "push" })) === `push ${notificationState}`}`);
         println(`push with userVisibleOnly: ${(await query({ name: "push", userVisibleOnly: true })) === `push ${notificationState}`}`);
         println(`display-capture: ${await query({ name: "display-capture" })}`);
+        println(`screen-wake-lock: ${await query({ name: "screen-wake-lock" })}`);
+        println(`persistent-storage: ${await query({ name: "persistent-storage" })}`);
         println(`unknown name: ${await query({ name: "no-such-feature" })}`);
 
         const childSource = `<!DOCTYPE html><script>

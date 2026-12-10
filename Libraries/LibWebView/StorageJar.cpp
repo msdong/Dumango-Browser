@@ -141,8 +141,11 @@ StorageSetResult StorageJar::set_item(StorageEndpointType storage_endpoint, Stri
         }
     }
 
+    // NB: No one reads the old value of a cache entry: the mirrors of Cache Storage only take the new one, and a stored
+    //     response can be tens of megabytes, which reading back would cost the browser's main thread on every write.
+    auto report_old_value = storage_endpoint != StorageEndpointType::Caches;
     auto result = m_persisted_storage.has_value()
-        ? m_persisted_storage->set_item(storage_location, bottle_value)
+        ? m_persisted_storage->set_item(storage_location, bottle_value, report_old_value)
         : m_transient_storage.set_item(storage_location, bottle_value);
 
     // A refused write and a write of the value already there change nothing, so neither is reported.
@@ -506,9 +509,11 @@ Vector<StorageItem> StorageJar::PersistedStorage::get_items(StorageEndpointType 
     return items;
 }
 
-StorageSetResult StorageJar::PersistedStorage::set_item(StorageLocation const& key, Utf16String const& value)
+StorageSetResult StorageJar::PersistedStorage::set_item(StorageLocation const& key, Utf16String const& value, bool report_old_value)
 {
-    auto old_value = get_item(key);
+    Optional<Utf16String> old_value;
+    if (report_old_value)
+        old_value = get_item(key);
 
     size_t current_size = 0;
     database->execute_statement(

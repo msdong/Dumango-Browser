@@ -182,8 +182,33 @@ static PermissionState display_capture_permission_state(HTML::EnvironmentSetting
     return PermissionState::Prompt;
 }
 
+// https://w3c.github.io/screen-wake-lock/#the-screen-wake-lock-powerful-feature
+static PermissionState screen_wake_lock_permission_state(HTML::EnvironmentSettingsObject& settings)
+{
+    if (!HTML::is_secure_context(settings))
+        return PermissionState::Denied;
+    // NB: WakeLock exists only in a Window.
+    auto* window = HTML::window_from_global_object(settings.global_object());
+    if (!window)
+        return PermissionState::Denied;
+    if (!window->associated_document().is_allowed_to_use_feature(PermissionsPolicy::PolicyControlledFeature::ScreenWakeLock))
+        return PermissionState::Denied;
+    // NB: request() takes the lock without asking, as in other browsers, as the lock ends once the page is hidden.
+    return PermissionState::Granted;
+}
+
+// https://storage.spec.whatwg.org/#persistence
+static PermissionState persistent_storage_permission_state(HTML::EnvironmentSettingsObject& settings)
+{
+    if (!HTML::is_secure_context(settings))
+        return PermissionState::Denied;
+    // NB: persist() does not grant persistence yet, so the user agent would still have to ask.
+    return PermissionState::Prompt;
+}
+
 extern "C" {
 Permissions* web_rust_permissions_api_create_permissions(JSVM*);
+u8 web_permissions_api_feature_permission_state(HTML::EnvironmentSettingsObject*, u8 feature);
 u8 web_permissions_api_permission_state(HTML::EnvironmentSettingsObject*, u8 name);
 u8 web_permissions_api_display_capture_permission_state(HTML::EnvironmentSettingsObject*);
 void web_permissions_api_request_permission_to_use(HTML::EnvironmentSettingsObject*, u8 name, GC::Cell* cell, void (*steps)(JSVM*, void*, u8));
@@ -210,6 +235,19 @@ u8 web_permissions_api_permission_state(HTML::EnvironmentSettingsObject* setting
 u8 web_permissions_api_display_capture_permission_state(HTML::EnvironmentSettingsObject* settings)
 {
     return to_underlying(display_capture_permission_state(*settings));
+}
+
+// The features whose state follows from the document alone: 0 is "screen-wake-lock", 1 is "persistent-storage".
+u8 web_permissions_api_feature_permission_state(HTML::EnvironmentSettingsObject* settings, u8 feature)
+{
+    switch (feature) {
+    case 0:
+        return to_underlying(screen_wake_lock_permission_state(*settings));
+    case 1:
+        return to_underlying(persistent_storage_permission_state(*settings));
+    default:
+        VERIFY_NOT_REACHED();
+    }
 }
 
 void web_permissions_api_request_permission_to_use(HTML::EnvironmentSettingsObject* settings, u8 name, GC::Cell* cell, void (*steps)(JSVM*, void*, u8))

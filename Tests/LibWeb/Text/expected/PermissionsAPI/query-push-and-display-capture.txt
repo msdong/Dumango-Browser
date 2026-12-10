@@ -1,5 +1,7 @@
 push follows notifications: true
 push with userVisibleOnly: true
 display-capture: display-capture prompt
+screen-wake-lock: screen-wake-lock granted
+persistent-storage: persistent-storage prompt
 unknown name: TypeError
 display-capture in a frame without the feature: denied

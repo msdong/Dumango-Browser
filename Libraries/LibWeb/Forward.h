@@ -113,6 +113,12 @@ enum class StateAndProperties;
 
 }
 
+namespace Web::BatteryStatus {
+
+class BatteryManager;
+
+}
+
 namespace Web::Bindings {
 
 class Intrinsics;

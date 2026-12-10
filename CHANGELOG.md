@@ -5,6 +5,24 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Web platform: battery status and more permission queries
+- `navigator.getBattery()` (Battery Status API) now answers with a `BatteryManager` instead of an error. To keep the
+  battery from identifying a user across sites, every page sees a fully charged battery on mains power, which is
+  what the standard asks of a browser that does not report the real state, and Brave does the same. Frames get it only
+  where the `battery` permissions policy allows it.
+- `navigator.permissions.query()` now knows `screen-wake-lock` (granted where the page may take a wake lock, as
+  `navigator.wakeLock.request()` takes it without asking) and `persistent-storage` (prompt). Before, both threw a
+  `TypeError`, which bot checks of shops and parcel services log as a sign of a fake browser. Two more Web Platform
+  Tests pass.
+- Checked with a new LibWeb test for the Battery Status API, the extended permission query test, the Permissions API
+  and Web Platform permission tests; the list of window properties now names `BatteryManager` and
+  `CanvasCaptureMediaStreamTrack`.
+
+### Cache Storage: writing a large entry no longer reads the old one back
+- When a site stored a response in Cache Storage, the browser first read the entry it replaced from the profile
+  database on its main thread, only to compare it, although no one uses that value for caches. A replaced response of
+  tens of megabytes cost that much reading on every write; now the browser writes only.
+
 ### Service workers: answers stream to the page
 - A response a service worker answered a fetch with reached the page only once the worker had read its whole body.
   A body that never ends never arrived at all: server-sent events (`EventSource`), long polling and live feeds that a

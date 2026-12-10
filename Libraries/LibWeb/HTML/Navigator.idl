@@ -38,14 +38,14 @@ interface Navigator {
     // https://w3c.github.io/webappsec-credential-management/#framework-credential-management
     [SecureContext, SameObject] readonly attribute CredentialsContainer credentials;
 
-    // https://w3c.github.io/battery/
-    [SecureContext, Experimental] Promise<BatteryManager> getBattery();
-
     // https://w3c.github.io/permissions/#navigator-and-workernavigator-extension
     [SameObject] readonly attribute Permissions permissions;
 
     // https://w3c.github.io/screen-wake-lock/#extensions-to-the-navigator-interface
     [SecureContext, SameObject] readonly attribute WakeLock wakeLock;
+
+    // https://w3c.github.io/battery/#extensions-to-the-navigator-interface
+    [SecureContext] Promise<BatteryManager> getBattery();
 };
 
 // NOTE: As NavigatorContentUtils, NavigatorCookies, NavigatorPlugins, and NavigatorAutomationInformation

@@ -1,0 +1,6 @@
+same promise: true
+BatteryManager: true, EventTarget: true
+charging: true, chargingTime: 0, dischargingTime: Infinity, level: 1
+same manager: true
+handlers: true
+frame without the feature: NotAllowedError
