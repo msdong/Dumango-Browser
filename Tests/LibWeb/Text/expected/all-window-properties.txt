@@ -168,6 +168,8 @@ DragEvent
 DynamicsCompressorNode
 Element
 ElementInternals
+EncodedAudioChunk
+EncodedVideoChunk
 Error
 ErrorEvent
 EvalError
@@ -635,6 +637,7 @@ UserActivation
 VTTCue
 VTTRegion
 ValidityState
+VideoColorSpace
 VideoPlaybackQuality
 VideoTrack
 VideoTrackList

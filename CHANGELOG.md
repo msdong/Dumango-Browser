@@ -3,6 +3,14 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### Web platform: WebCodecs, first building blocks
+- `EncodedVideoChunk`, `EncodedAudioChunk` and `VideoColorSpace` from the WebCodecs standard are there, in pages and
+  in dedicated workers, with the transfer list that hands a buffer over without a copy. They are the parts of encoded
+  media that the video and audio decoders of WebCodecs, which follow, take and give back.
+- Checked with the Web Platform Tests of these interfaces, in a page and in a worker.
+
 ## 2026.48.197 – 2026-12-10
 
 ### Web platform: Navigation API focus and trusted events

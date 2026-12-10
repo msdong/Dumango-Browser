@@ -1,0 +1,50 @@
+// https://w3c.github.io/webcodecs/#videocolorspace
+[Exposed=(Window,DedicatedWorker), ImplementedIn=Rust]
+interface VideoColorSpace {
+    constructor(optional VideoColorSpaceInit init = {});
+
+    readonly attribute VideoColorPrimaries? primaries;
+    readonly attribute VideoTransferCharacteristics? transfer;
+    readonly attribute VideoMatrixCoefficients? matrix;
+    readonly attribute boolean? fullRange;
+
+    // NB: The specification declares it as returning VideoColorSpaceInit, which is the object the default toJSON()
+    //     steps build from the attributes.
+    [Default] object toJSON();
+};
+
+// https://w3c.github.io/webcodecs/#dictdef-videocolorspaceinit
+dictionary VideoColorSpaceInit {
+    VideoColorPrimaries? primaries = null;
+    VideoTransferCharacteristics? transfer = null;
+    VideoMatrixCoefficients? matrix = null;
+    boolean? fullRange = null;
+};
+
+// https://w3c.github.io/webcodecs/#enumdef-videocolorprimaries
+enum VideoColorPrimaries {
+    "bt709",
+    "bt470bg",
+    "smpte170m",
+    "bt2020",
+    "smpte432",
+};
+
+// https://w3c.github.io/webcodecs/#enumdef-videotransfercharacteristics
+enum VideoTransferCharacteristics {
+    "bt709",
+    "smpte170m",
+    "iec61966-2-1",
+    "linear",
+    "pq",
+    "hlg",
+};
+
+// https://w3c.github.io/webcodecs/#enumdef-videomatrixcoefficients
+enum VideoMatrixCoefficients {
+    "rgb",
+    "bt709",
+    "bt470bg",
+    "smpte170m",
+    "bt2020-ncl",
+};

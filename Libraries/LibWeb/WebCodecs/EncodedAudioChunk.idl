@@ -1,0 +1,26 @@
+// https://w3c.github.io/webcodecs/#encodedaudiochunk-interface
+[Exposed=(Window,DedicatedWorker), ImplementedIn=Rust]
+interface EncodedAudioChunk {
+    constructor(EncodedAudioChunkInit init);
+    readonly attribute EncodedAudioChunkType type;
+    readonly attribute long long timestamp;
+    readonly attribute unsigned long long? duration;
+    readonly attribute unsigned long byteLength;
+
+    undefined copyTo(AllowSharedBufferSource destination);
+};
+
+// https://w3c.github.io/webcodecs/#dictdef-encodedaudiochunkinit
+dictionary EncodedAudioChunkInit {
+    required EncodedAudioChunkType type;
+    [EnforceRange] required long long timestamp;
+    [EnforceRange] unsigned long long duration;
+    required AllowSharedBufferSource data;
+    sequence<ArrayBuffer> transfer = [];
+};
+
+// https://w3c.github.io/webcodecs/#enumdef-encodedaudiochunktype
+enum EncodedAudioChunkType {
+    "key",
+    "delta",
+};
