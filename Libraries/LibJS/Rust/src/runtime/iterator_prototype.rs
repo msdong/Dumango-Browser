@@ -10,6 +10,7 @@ use std::collections::VecDeque;
 use ak::Utf16String;
 use libjs_runtime_macros::Trace;
 
+use libjs_abi::Builtin;
 use crate::gc::class::{Finalize, GcCell, define_cell};
 use crate::gc::gc_ref_cell::GcRefCell;
 use crate::gc::root::MarkedVec;
@@ -94,10 +95,14 @@ impl IteratorPrototype {
         let define = |property_key: &PropertyKey, function, length| {
             object.define_native_function(vm, realm, property_key, function, length, attr, None);
         };
-        define(
+        object.define_native_function(
+            vm,
+            realm,
             &PropertyKey::from(vm.well_known_symbols().iterator),
             raw_native!(IteratorPrototype::symbol_iterator),
             0,
+            attr,
+            Some(Builtin::IteratorPrototypeSymbolIterator),
         );
         define(&names.chunks, raw_native!(IteratorPrototype::chunks), 1);
         define(&names.drop, raw_native!(IteratorPrototype::drop), 1);

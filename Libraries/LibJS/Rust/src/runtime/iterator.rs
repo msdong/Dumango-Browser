@@ -11,6 +11,7 @@ use core::ops::Deref;
 
 use libjs_runtime_macros::Trace;
 
+use libjs_abi::Builtin;
 use crate::bytecode::executable::{PropertyLookupCache, StaticPropertyLookupCacheSite};
 use crate::gc::class::{GcCell, define_cell};
 use crate::gc::root::MarkedVec;
@@ -240,7 +241,13 @@ pub fn get_iterator_from_method_impl(
     method: Gc<FunctionObject>,
 ) -> ThrowCompletionOr<IteratorRecordImpl> {
     // 1. Let iterator be ? Call(method, obj).
-    let iterator = call_function_object(vm, method, object, &[])?;
+    // OPTIMIZATION: %Iterator.prototype%[@@iterator], which generators and the iterators of the language inherit,
+    //               returns its this value, so calling it is skipped for an object.
+    let iterator = if object.is_object() && method.builtin() == Some(Builtin::IteratorPrototypeSymbolIterator) {
+        object
+    } else {
+        call_function_object(vm, method, object, &[])?
+    };
 
     // 2. If iterator is not an Object, throw a TypeError exception.
     if !iterator.is_object() {
