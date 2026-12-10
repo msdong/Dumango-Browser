@@ -9,8 +9,11 @@
 use libjs_rust::api::{ArrayBuffer, Gc, MarkedVec, Trace};
 
 use crate::bindings::interface::Wrappable;
+use crate::bindings::structured_data::{Serializable, SerializationReader, SerializationWriter};
 use crate::bindings::{CallContext, WebIdlResult};
-use crate::web_codecs::encoded_chunk::{copy_chunk_data_to, take_chunk_data};
+use crate::web_codecs::encoded_chunk::{
+    SerializedChunkRef, copy_chunk_data_to, deserialize_chunk, serialize_chunk, take_chunk_data,
+};
 use crate::webidl::buffers::AllowSharedBufferSource;
 
 /// The enumeration EncodedAudioChunkType of WebCodecs/EncodedAudioChunk.idl.
@@ -89,5 +92,37 @@ impl EncodedAudioChunk {
     // https://w3c.github.io/webcodecs/#dom-encodedaudiochunk-copyto
     pub(crate) fn copy_to(&self, _: &mut CallContext, destination: AllowSharedBufferSource) -> WebIdlResult<()> {
         copy_chunk_data_to(&self.data, destination)
+    }
+}
+
+impl Serializable for EncodedAudioChunk {
+    /// https://w3c.github.io/webcodecs/#encodedaudiochunk-transfer-serialization
+    fn serialization_steps(
+        &self,
+        _: &mut CallContext,
+        serialized: &mut SerializationWriter,
+        for_storage: bool,
+    ) -> WebIdlResult<()> {
+        serialize_chunk(
+            serialized,
+            for_storage,
+            SerializedChunkRef {
+                is_delta: self.r#type == EncodedAudioChunkType::Delta,
+                timestamp: self.timestamp,
+                duration: self.duration,
+                data: &self.data,
+            },
+        )
+    }
+
+    /// https://w3c.github.io/webcodecs/#encodedaudiochunk-transfer-serialization
+    fn deserialization_steps(_: &mut CallContext, serialized: &mut SerializationReader) -> WebIdlResult<Self> {
+        let chunk = deserialize_chunk(serialized)?;
+        Ok(Self {
+            r#type: if chunk.is_delta { EncodedAudioChunkType::Delta } else { EncodedAudioChunkType::Key },
+            timestamp: chunk.timestamp,
+            duration: chunk.duration,
+            data: chunk.data,
+        })
     }
 }

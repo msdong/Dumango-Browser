@@ -11,10 +11,12 @@ use ak::Utf16String;
 use libjs_rust::api::{ArrayBuffer, Gc, MarkedVec, Vm, detach_array_buffer};
 
 use crate::bindings::conversions::BufferSource;
+use crate::bindings::structured_data::{SerializationReader, SerializationWriter};
+use crate::web_codecs::byte_codec::{ByteReader, ByteWriter};
 use crate::bindings::{Exception, WebIdlResult};
 use crate::webidl::buffers::AllowSharedBufferSource;
 
-fn data_clone_error(message: &str) -> Exception {
+pub(crate) fn data_clone_error(message: &str) -> Exception {
     Exception::Dom("DataCloneError", Utf16String::from_utf8(message))
 }
 
@@ -87,4 +89,68 @@ pub(crate) fn copy_chunk_data_to(data: &[u8], destination: AllowSharedBufferSour
         }
     }
     Ok(())
+}
+
+/// The internal slots of an encoded chunk, as its serialization steps write them: [[type]] as 0 for "key" and 1 for
+/// "delta", [[timestamp]], [[duration]] and [[internal data]].
+pub(crate) struct SerializedChunk {
+    pub(crate) is_delta: bool,
+    pub(crate) timestamp: i64,
+    pub(crate) duration: Option<u64>,
+    pub(crate) data: Box<[u8]>,
+}
+
+/// https://w3c.github.io/webcodecs/#encodedvideochunk-transfer-serialization
+pub(crate) fn serialize_chunk(
+    serialized: &mut SerializationWriter,
+    for_storage: bool,
+    chunk: SerializedChunkRef<'_>,
+) -> WebIdlResult<()> {
+    // 1. If forStorage is true, throw a DataCloneError.
+    if for_storage {
+        return Err(data_clone_error("An encoded chunk cannot be stored"));
+    }
+    // 2. For each EncodedVideoChunk internal slot in value, assign the value of each internal slot to a field in
+    //    serialized with the same name as the internal slot.
+    let mut writer = ByteWriter::default();
+    writer.u8(u8::from(chunk.is_delta));
+    writer.i64(chunk.timestamp);
+    writer.u8(u8::from(chunk.duration.is_some()));
+    writer.u64(chunk.duration.unwrap_or(0));
+    writer.bytes(chunk.data);
+    serialized.write_bytes(&writer.bytes);
+    Ok(())
+}
+
+/// The internal slots of a chunk that is serialized.
+pub(crate) struct SerializedChunkRef<'a> {
+    pub(crate) is_delta: bool,
+    pub(crate) timestamp: i64,
+    pub(crate) duration: Option<u64>,
+    pub(crate) data: &'a [u8],
+}
+
+/// https://w3c.github.io/webcodecs/#encodedvideochunk-transfer-serialization
+pub(crate) fn deserialize_chunk(serialized: &mut SerializationReader) -> WebIdlResult<SerializedChunk> {
+    // 1. For all named fields in serialized, assign the value of each named field to the EncodedVideoChunk internal
+    //    slot in value with the same name as the named field.
+    let bytes = serialized.read_bytes()?;
+    let mut reader = ByteReader::new(&bytes);
+    let chunk = (|| {
+        let is_delta = match reader.u8()? {
+            0 => false,
+            1 => true,
+            _ => return None,
+        };
+        let timestamp = reader.i64()?;
+        let has_duration = reader.u8()? != 0;
+        let duration = reader.u64()?;
+        Some(SerializedChunk {
+            is_delta,
+            timestamp,
+            duration: has_duration.then_some(duration),
+            data: Box::from(reader.bytes()?),
+        })
+    })();
+    chunk.ok_or_else(|| data_clone_error("The encoded chunk cannot be read"))
 }

@@ -42,6 +42,68 @@ pub(crate) enum VideoMatrixCoefficients {
     Bt2020Ncl,
 }
 
+const PRIMARIES: [VideoColorPrimaries; 5] = [
+    VideoColorPrimaries::Bt709,
+    VideoColorPrimaries::Bt470bg,
+    VideoColorPrimaries::Smpte170m,
+    VideoColorPrimaries::Bt2020,
+    VideoColorPrimaries::Smpte432,
+];
+
+const TRANSFERS: [VideoTransferCharacteristics; 6] = [
+    VideoTransferCharacteristics::Bt709,
+    VideoTransferCharacteristics::Smpte170m,
+    VideoTransferCharacteristics::Iec6196621,
+    VideoTransferCharacteristics::Linear,
+    VideoTransferCharacteristics::Pq,
+    VideoTransferCharacteristics::Hlg,
+];
+
+const MATRICES: [VideoMatrixCoefficients; 5] = [
+    VideoMatrixCoefficients::Rgb,
+    VideoMatrixCoefficients::Bt709,
+    VideoMatrixCoefficients::Bt470bg,
+    VideoMatrixCoefficients::Smpte170m,
+    VideoMatrixCoefficients::Bt2020Ncl,
+];
+
+/// The index of the member in the list, plus one, or 0 for none.
+fn encode_member<T: PartialEq + Copy>(members: &[T], value: Option<T>) -> u8 {
+    value.map_or(0, |value| {
+        members.iter().position(|member| *member == value).map_or(0, |index| index as u8 + 1)
+    })
+}
+
+/// The member that encode_member() gave the byte for, or None for a byte that names no member.
+fn decode_member<T: Copy>(members: &[T], byte: u8) -> Option<Option<T>> {
+    match byte {
+        0 => Some(None),
+        _ => members.get(usize::from(byte) - 1).map(|member| Some(*member)),
+    }
+}
+
+impl VideoColorSpaceInit {
+    /// The members as four bytes, as a frame that is serialized or transferred keeps them.
+    pub(crate) fn encode(&self) -> [u8; 4] {
+        [
+            encode_member(&PRIMARIES, self.primaries),
+            encode_member(&TRANSFERS, self.transfer),
+            encode_member(&MATRICES, self.matrix),
+            encode_member(&[false, true], self.full_range),
+        ]
+    }
+
+    /// The members that encode() gave the bytes for, or None for bytes that it does not give.
+    pub(crate) fn decode(bytes: [u8; 4]) -> Option<Self> {
+        Some(Self {
+            primaries: decode_member(&PRIMARIES, bytes[0])?,
+            transfer: decode_member(&TRANSFERS, bytes[1])?,
+            matrix: decode_member(&MATRICES, bytes[2])?,
+            full_range: decode_member(&[false, true], bytes[3])?,
+        })
+    }
+}
+
 /// The dictionary VideoColorSpaceInit of WebCodecs/VideoColorSpace.idl, whose members the bindings convert.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub(crate) struct VideoColorSpaceInit {

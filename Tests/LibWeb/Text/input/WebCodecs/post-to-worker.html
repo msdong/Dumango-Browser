@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+asyncTest(async done => {
+    const source = `onmessage = async e => {
+        const { frame, audio, chunk } = e.data;
+        const pixels = new Uint8Array(frame.allocationSize());
+        await frame.copyTo(pixels);
+        const samples = new Float32Array(audio.numberOfFrames * audio.numberOfChannels);
+        audio.copyTo(samples, { planeIndex: 0 });
+        const bytes = new Uint8Array(chunk.byteLength);
+        chunk.copyTo(bytes);
+        postMessage({ frame, summary: [frame.format, frame.codedWidth, frame.codedHeight, frame.timestamp, frame.rotation, frame.flip, Array.from(pixels).join(","), audio.format, audio.sampleRate, audio.timestamp, Array.from(samples).join(","), chunk.type, chunk.timestamp, chunk.duration, Array.from(bytes).join(",")].join(" ") }, [frame]);
+    };`;
+    const worker = new Worker(URL.createObjectURL(new Blob([source], { type: "text/javascript" })));
+    const frame = new VideoFrame(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]), { format: "RGBA", codedWidth: 2, codedHeight: 2, timestamp: -7, rotation: 90, flip: true });
+    const audio = new AudioData({ format: "f32", sampleRate: 8000, numberOfFrames: 2, numberOfChannels: 2, timestamp: 42, data: new Float32Array([0.5, -0.5, 0.25, -0.25]) });
+    const chunk = new EncodedVideoChunk({ type: "delta", timestamp: 3, duration: 9, data: new Uint8Array([9, 8, 7]) });
+    worker.onmessage = e => {
+        println(e.data.summary);
+        println(`returned frame: ${e.data.frame.codedWidth}x${e.data.frame.codedHeight}, display ${e.data.frame.displayWidth}x${e.data.frame.displayHeight}`);
+        println(`after transfer: frame ${frame.format}, audio ${audio.format}, chunk still ${chunk.byteLength}`);
+        e.data.frame.close();
+        worker.terminate();
+        done();
+    };
+    worker.postMessage({ frame, audio, chunk }, [frame, audio]);
+    try {
+        structuredClone(frame);
+    } catch (error) {
+        println(`closed frame: ${error.name}`);
+    }
+    try {
+        history.pushState({ chunk }, "");
+    } catch (error) {
+        println(`stored chunk: ${error.name}`);
+    }
+});
+</script>

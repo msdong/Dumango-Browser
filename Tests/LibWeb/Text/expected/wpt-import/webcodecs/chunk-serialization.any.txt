@@ -1,0 +1,8 @@
+Harness status: OK
+
+Found 3 tests
+
+3 Pass
+Pass	Verify EncodedAudioChunk is serializable.
+Pass	Verify EncodedVideoChunk is serializable.
+Pass	Verify EncodedVideoChunk cannot be stored

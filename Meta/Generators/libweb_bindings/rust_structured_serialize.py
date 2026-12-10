@@ -33,6 +33,10 @@ STORAGE_IDENTIFIERS = (
     "QuotaExceededError",
 )
 
+# The serializable interfaces that can be posted to another realm, but whose serialization steps refuse storage, so they
+# have no storage identifier.
+IPC_ONLY_IDENTIFIERS = ("AudioData", "EncodedAudioChunk", "EncodedVideoChunk", "RTCEncodedAudioFrame", "VideoFrame")
+
 # The serializable interfaces implemented in C++ whose steps run in Rust.
 CPP_INTERFACES_WITH_RUST_STEPS = ("DOMException", "QuotaExceededError", "RTCEncodedAudioFrame")
 
@@ -127,7 +131,8 @@ pub(crate) mod serializable_objects {
     }}
 
     pub(crate) fn is_ipc_interface(interface_name: u16) -> bool {{
-        interface_name == {values["RTCEncodedAudioFrame"]} || serializable_interface_storage_identifier(interface_name).is_some()
+        [{", ".join(str(values[name]) for name in IPC_ONLY_IDENTIFIERS)}].contains(&interface_name)
+            || serializable_interface_storage_identifier(interface_name).is_some()
     }}
 
     pub(crate) fn serializable_steps(interface_name: u16) -> SerializableSteps {{

@@ -24,7 +24,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - `AudioData` is there too: raw audio in the eight sample formats of the standard (8, 16 and 32 bit integers and
   32 bit floats, interleaved or one plane per channel), with `copyTo()` that hands out one channel or all of them and
   converts between every pair of formats, `allocationSize()`, `clone()` and `close()`. Checked with the Web Platform
-  Tests of `AudioData`; sending a `VideoFrame` or `AudioData` to a worker with `postMessage()` follows next.
+  Tests of `AudioData`.
+- `VideoFrame`, `AudioData`, `EncodedVideoChunk` and `EncodedAudioChunk` can be sent to a worker or another window
+  with `postMessage()` or copied with `structuredClone()`; frames and audio can also be handed over in the transfer
+  list, which closes them on the sending side. Like in the standard, none of them can be put into storage such as
+  `history.pushState()`. Data that arrives damaged is rejected instead of being read past its end.
 
 ### Fix: negative 64-bit integers given to web interfaces
 - A negative number passed where a web interface takes a 64-bit integer (`long long`, such as a media timestamp)

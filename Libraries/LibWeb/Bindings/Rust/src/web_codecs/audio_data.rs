@@ -6,7 +6,7 @@
 
 //! AudioData, https://w3c.github.io/webcodecs/#audiodata-interface
 
-use core::cell::RefCell;
+use core::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use ak::Utf16String;
@@ -14,8 +14,12 @@ use libjs_rust::api::{ArrayBuffer, Gc, MarkedVec, Trace};
 
 use crate::bindings::conversions::BufferSource;
 use crate::bindings::interface::{Ref, Wrappable, allocate};
+use crate::bindings::structured_data::{
+    Serializable, SerializationReader, SerializationWriter, TransferDataReader, TransferDataWriter, Transferable,
+};
 use crate::bindings::{CallContext, Exception, WebIdlResult};
-use crate::web_codecs::encoded_chunk::take_chunk_data;
+use crate::web_codecs::byte_codec::{ByteReader, ByteWriter};
+use crate::web_codecs::encoded_chunk::{data_clone_error, take_chunk_data};
 use crate::webidl::buffers::AllowSharedBufferSource;
 
 /// The enumeration AudioSampleFormat of WebCodecs/AudioData.idl.
@@ -114,6 +118,9 @@ struct AudioState {
 pub(crate) struct AudioData {
     #[gc(untraced)]
     state: RefCell<AudioState>,
+    /// [[Detached]], which close() and a transfer set.
+    #[gc(untraced)]
+    detached: Cell<bool>,
 }
 
 impl Wrappable for AudioData {}
@@ -151,6 +158,13 @@ fn is_valid_audio_data_init(init: &AudioDataInit<'_>) -> bool {
 }
 
 impl AudioData {
+    fn from_state(state: AudioState) -> Self {
+        Self {
+            state: RefCell::new(state),
+            detached: Cell::new(false),
+        }
+    }
+
     /// The internal slots of an open AudioData, or an InvalidStateError for a closed one.
     fn open_state(&self) -> WebIdlResult<AudioState> {
         let state = self.state.borrow();
@@ -183,16 +197,14 @@ impl AudioData {
         //     6. Assign init.timestamp to [[timestamp]].
         //     9.-10. Assign a reference to resource to [[resource reference]].
         // 6. Return frame.
-        Ok(Self {
-            state: RefCell::new(AudioState {
+        Ok(Self::from_state(AudioState {
                 resource: Some(data.into()),
                 format: Some(init.format),
                 sample_rate: init.sample_rate,
                 number_of_frames: init.number_of_frames,
                 number_of_channels: init.number_of_channels,
                 timestamp: init.timestamp,
-            }),
-        })
+            }))
     }
 
     // https://w3c.github.io/webcodecs/#dom-audiodata-format
@@ -372,16 +384,20 @@ impl AudioData {
         // 1. If [[Detached]] is true, throw an InvalidStateError DOMException.
         let state = self.open_state()?;
         // 2. Return the result of running the Clone AudioData algorithm with this.
-        Ok(allocate(cx.vm(), |_| Self {
-            state: RefCell::new(state),
-        }))
+        Ok(allocate(cx.vm(), |_| Self::from_state(state)))
     }
 
     // https://w3c.github.io/webcodecs/#dom-audiodata-close
     pub(crate) fn close(&self, _: &mut CallContext) -> WebIdlResult<()> {
-        // https://w3c.github.io/webcodecs/#close-audiodata
+        self.close_data();
+        Ok(())
+    }
+
+    /// https://w3c.github.io/webcodecs/#close-audiodata
+    fn close_data(&self) {
         let mut state = self.state.borrow_mut();
         // 1. Assign true to data's [[Detached]] internal slot.
+        self.detached.set(true);
         // 2. Assign null to data's [[resource reference]].
         state.resource = None;
         // 3. Assign 0 to data's [[sample rate]].
@@ -392,7 +408,6 @@ impl AudioData {
         state.number_of_channels = 0;
         // 6. Assign null to data's [[format]].
         state.format = None;
-        Ok(())
     }
 }
 
@@ -406,4 +421,114 @@ fn same_sample_type(first: AudioSampleFormat, second: AudioSampleFormat) -> bool
         F32 | F32Planar => 3,
     };
     kind(first) == kind(second)
+}
+
+const SAMPLE_FORMATS: [AudioSampleFormat; 8] = [
+    AudioSampleFormat::U8,
+    AudioSampleFormat::S16,
+    AudioSampleFormat::S32,
+    AudioSampleFormat::F32,
+    AudioSampleFormat::U8Planar,
+    AudioSampleFormat::S16Planar,
+    AudioSampleFormat::S32Planar,
+    AudioSampleFormat::F32Planar,
+];
+
+
+impl AudioState {
+    /// The internal slots of an open AudioData and its samples, as it is serialized or transferred.
+    fn encode(&self) -> Vec<u8> {
+        let format = self.format.expect("an open AudioData has a format");
+        let mut writer = ByteWriter::default();
+        writer.u8(SAMPLE_FORMATS.iter().position(|member| *member == format).unwrap_or(0) as u8);
+        writer.f32(self.sample_rate);
+        writer.u32(self.number_of_frames);
+        writer.u32(self.number_of_channels);
+        writer.i64(self.timestamp);
+        writer.bytes(self.resource.as_deref().expect("an open AudioData has a resource"));
+        writer.bytes
+    }
+
+    /// The internal slots that encode() gave the bytes for, or None for bytes that do not describe an AudioData.
+    fn decode(bytes: &[u8]) -> Option<Self> {
+        let mut reader = ByteReader::new(bytes);
+        let format = *SAMPLE_FORMATS.get(usize::from(reader.u8()?))?;
+        let sample_rate = reader.f32()?;
+        let number_of_frames = reader.u32()?;
+        let number_of_channels = reader.u32()?;
+        let timestamp = reader.i64()?;
+        let samples = reader.bytes()?;
+        // The samples are those of every channel in every frame, which copyTo() reads.
+        let size = number_of_frames as usize * number_of_channels as usize * format.bytes_per_sample();
+        if !(sample_rate > 0.0) || samples.len() != size {
+            return None;
+        }
+        Some(Self {
+            resource: Some(Rc::from(samples)),
+            format: Some(format),
+            sample_rate,
+            number_of_frames,
+            number_of_channels,
+            timestamp,
+        })
+    }
+}
+
+impl Serializable for AudioData {
+    /// https://w3c.github.io/webcodecs/#audiodata-transfer-serialization
+    fn serialization_steps(
+        &self,
+        _: &mut CallContext,
+        serialized: &mut SerializationWriter,
+        for_storage: bool,
+    ) -> WebIdlResult<()> {
+        // 1. If value's [[Detached]] is true, throw a DataCloneError DOMException.
+        if self.state.borrow().resource.is_none() {
+            return Err(data_clone_error("A closed AudioData cannot be serialized"));
+        }
+        // 2. If forStorage is true, throw a DataCloneError.
+        if for_storage {
+            return Err(data_clone_error("An AudioData cannot be stored"));
+        }
+        // 3.-6. Assign a new reference to the resource and the remaining internal slots of value to serialized.
+        // NB: The samples are copied, since the serialized AudioData may be read in another process.
+        serialized.write_bytes(&self.state.borrow().encode());
+        Ok(())
+    }
+
+    /// https://w3c.github.io/webcodecs/#audiodata-transfer-serialization
+    fn deserialization_steps(_: &mut CallContext, serialized: &mut SerializationReader) -> WebIdlResult<Self> {
+        let bytes = serialized.read_bytes()?;
+        let state = AudioState::decode(&bytes).ok_or_else(|| data_clone_error("The AudioData cannot be read"))?;
+        Ok(Self::from_state(state))
+    }
+}
+
+impl Transferable for AudioData {
+    fn detached(&self) -> &Cell<bool> {
+        &self.detached
+    }
+
+    /// https://w3c.github.io/webcodecs/#audiodata-transfer-serialization
+    fn transfer_steps(this: &Ref<Self>, _: &mut CallContext, data_holder: &mut TransferDataWriter) -> WebIdlResult<()> {
+        // 1. If value's [[Detached]] is true, throw a DataCloneError DOMException.
+        if this.state.borrow().resource.is_none() {
+            return Err(data_clone_error("A closed AudioData cannot be transferred"));
+        }
+        // 2. For all AudioData internal slots in value, assign the value of each internal slot to a field in
+        //    dataHolder with the same name as the internal slot.
+        data_holder.write(&*this.state.borrow().encode());
+        // 3. Run the Close AudioData algorithm with value.
+        this.close_data();
+        Ok(())
+    }
+
+    /// https://w3c.github.io/webcodecs/#audiodata-transfer-serialization
+    fn transfer_receiving_steps(cx: &mut CallContext, data_holder: &mut TransferDataReader) -> WebIdlResult<Ref<Self>> {
+        // 1. For all named fields in dataHolder, assign the value of each named field to the AudioData internal slot
+        //    in value with the same name as the named field.
+        let bytes = data_holder.read_bytes()?;
+        let state = AudioState::decode(bytes).ok_or_else(|| data_clone_error("The AudioData cannot be read"))?;
+        Ok(allocate(cx.vm(), |_| Self::from_state(state)))
+    }
 }

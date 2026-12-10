@@ -6,7 +6,7 @@
 
 //! VideoFrame, https://w3c.github.io/webcodecs/#videoframe-interface
 
-use core::cell::RefCell;
+use core::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use ak::Utf16String;
@@ -16,6 +16,9 @@ use libjs_rust::api::{ArrayBuffer, Gc, GcRefCell, MarkedVec, Realm, Trace};
 
 use crate::bindings::conversions::{BufferSource, ToJs, sequence_to_js};
 use crate::bindings::interface::{Ref, Wrappable, allocate};
+use crate::bindings::structured_data::{
+    Serializable, SerializationReader, SerializationWriter, TransferDataReader, TransferDataWriter, Transferable,
+};
 use crate::bindings::promise::{WebIdlPromise, create_rejected_promise_from_exception, create_resolved_promise};
 use crate::bindings::{CallContext, Exception, WebIdlResult};
 use crate::geometry::dom_rect_read_only::{DOMRectInit, DOMRectReadOnly};
@@ -23,7 +26,8 @@ use crate::html::canvas_draw_image::CanvasImageSource;
 use crate::html::canvas_pattern::read_back_current_video_frame;
 use crate::html::image_bitmap::{create_frame_from_pixels, tightly_packed_frame_bytes};
 use crate::html::predefined_color_space::PredefinedColorSpace;
-use crate::web_codecs::encoded_chunk::take_chunk_data;
+use crate::web_codecs::byte_codec::{ByteReader, ByteWriter};
+use crate::web_codecs::encoded_chunk::{data_clone_error, take_chunk_data};
 use crate::web_codecs::video_color_space::{
     VideoColorPrimaries, VideoColorSpace, VideoColorSpaceInit, VideoMatrixCoefficients, VideoTransferCharacteristics,
 };
@@ -64,6 +68,14 @@ pub(crate) enum VideoPixelFormat {
     BGRA,
     BGRX,
 }
+
+const PIXEL_FORMATS: [VideoPixelFormat; 23] = {
+    use VideoPixelFormat::*;
+    [
+        I420, I420P10, I420P12, I420A, I420AP10, I420AP12, I422, I422P10, I422P12, I422A, I422AP10, I422AP12, I444,
+        I444P10, I444P12, I444A, I444AP10, I444AP12, NV12, RGBA, RGBX, BGRA, BGRX,
+    ]
+};
 
 /// A plane of a pixel format: the bytes of each sample, including every component stored at its position, and its
 /// horizontal and vertical sub-sampling factors.
@@ -439,6 +451,9 @@ fn srgb_to_display_p3(red: u8, green: u8, blue: u8) -> (u8, u8, u8) {
 pub(crate) struct VideoFrame {
     #[gc(untraced)]
     state: RefCell<FrameState>,
+    /// [[Detached]], which close() and a transfer set.
+    #[gc(untraced)]
+    detached: Cell<bool>,
     /// [[color space]] as an object, made when it is first asked for.
     color_space: GcRefCell<Option<Ref<VideoColorSpace>>>,
 }
@@ -823,6 +838,7 @@ impl VideoFrame {
     fn from_state(state: FrameState) -> Self {
         Self {
             state: RefCell::new(state),
+            detached: Cell::new(false),
             color_space: GcRefCell::new(None),
         }
     }
@@ -1508,6 +1524,7 @@ impl VideoFrame {
         // 1. Assign null to frame's [[resource reference]].
         // 2. Assign true to frame's [[Detached]].
         state.resource = None;
+        self.detached.set(true);
         state.image = None;
         // 3. Assign null to frame's format.
         state.format = None;
@@ -1522,5 +1539,189 @@ impl VideoFrame {
         // 5. Assign false to frame's [[flip]].
         state.flip = false;
         // 6. Assign a new VideoFrameMetadata to frame.[[metadata]].
+    }
+}
+
+
+impl FrameState {
+    /// The internal slots of an open frame and the pixels of its resource, as it is serialized or transferred.
+    fn encode(&self) -> Vec<u8> {
+        let resource = self.resource.as_ref().expect("an open frame has a resource");
+        let mut writer = ByteWriter::default();
+        let format_index = |format: VideoPixelFormat| {
+            PIXEL_FORMATS.iter().position(|member| *member == format).map_or(255, |index| index as u8)
+        };
+        writer.u8(self.format.map_or(255, format_index));
+        writer.u32(self.coded_width);
+        writer.u32(self.coded_height);
+        for value in [self.visible_rect.x, self.visible_rect.y, self.visible_rect.width, self.visible_rect.height] {
+            writer.f64(value);
+        }
+        writer.f64(self.rotation);
+        writer.u8(u8::from(self.flip));
+        writer.u32(self.display_width);
+        writer.u32(self.display_height);
+        writer.u8(u8::from(self.duration.is_some()));
+        writer.u64(self.duration.unwrap_or(0));
+        writer.i64(self.timestamp);
+        self.color_space.encode().into_iter().for_each(|byte| writer.u8(byte));
+        writer.u8(format_index(resource.format));
+        writer.u32(resource.coded_width);
+        writer.u32(resource.coded_height);
+        resource.color_space.encode().into_iter().for_each(|byte| writer.u8(byte));
+        writer.u32(resource.planes.len() as u32);
+        for plane in &resource.planes {
+            writer.bytes(plane);
+        }
+        writer.bytes
+    }
+
+    /// The internal slots that encode() gave the bytes for, without the frame that a canvas draws, or None for bytes
+    /// that do not describe a frame.
+    fn decode(bytes: &[u8]) -> Option<Self> {
+        let mut reader = ByteReader::new(bytes);
+        let format = match reader.u8()? {
+            255 => None,
+            index => Some(*PIXEL_FORMATS.get(usize::from(index))?),
+        };
+        let coded_width = reader.u32()?;
+        let coded_height = reader.u32()?;
+        let visible_rect = PixelRect {
+            x: reader.f64()?,
+            y: reader.f64()?,
+            width: reader.f64()?,
+            height: reader.f64()?,
+        };
+        let rotation = reader.f64()?;
+        let flip = reader.u8()? != 0;
+        let display_width = reader.u32()?;
+        let display_height = reader.u32()?;
+        let has_duration = reader.u8()? != 0;
+        let duration = reader.u64()?;
+        let timestamp = reader.i64()?;
+        let color_space = VideoColorSpaceInit::decode(reader.four_bytes()?)?;
+        let resource_format = *PIXEL_FORMATS.get(usize::from(reader.u8()?))?;
+        let resource = MediaResource {
+            format: resource_format,
+            coded_width: reader.u32()?,
+            coded_height: reader.u32()?,
+            color_space: VideoColorSpaceInit::decode(reader.four_bytes()?)?,
+            planes: Vec::new(),
+        };
+        let plane_count = reader.u32()? as usize;
+        if plane_count != resource_format.planes().len() {
+            return None;
+        }
+        let mut planes = Vec::with_capacity(plane_count);
+        for plane_index in 0..plane_count {
+            let plane = reader.bytes()?;
+            // A plane holds every row of its samples, which the conversions read.
+            if Some(plane.len()) != resource.stride(plane_index).checked_mul(resource.rows(plane_index)) {
+                return None;
+            }
+            planes.push(Box::from(plane));
+        }
+        // The visible rectangle lies within the resource.
+        if visible_rect.has_negative_or_non_finite_attribute()
+            || visible_rect.width < 1.0
+            || visible_rect.height < 1.0
+            || visible_rect.x + visible_rect.width > f64::from(resource.coded_width)
+            || visible_rect.y + visible_rect.height > f64::from(resource.coded_height)
+            || ![0.0, 90.0, 180.0, 270.0].contains(&rotation)
+            || display_width == 0
+            || display_height == 0
+        {
+            return None;
+        }
+        Some(Self {
+            resource: Some(Rc::new(MediaResource { planes, ..resource })),
+            format,
+            coded_width,
+            coded_height,
+            visible_rect,
+            rotation,
+            flip,
+            display_width,
+            display_height,
+            duration: has_duration.then_some(duration),
+            timestamp,
+            color_space,
+            metadata: VideoFrameMetadata::default(),
+            image: None,
+        })
+    }
+}
+
+impl VideoFrame {
+    /// A frame of the internal slots that FrameState::encode() gave the bytes for.
+    fn from_encoded(cx: &CallContext, bytes: &[u8]) -> WebIdlResult<Self> {
+        let mut state = FrameState::decode(bytes).ok_or_else(|| data_clone_error("The VideoFrame cannot be read"))?;
+        state.image = Some(Self::oriented_image_frame(cx.realm(), &state)?);
+        Ok(Self::from_state(state))
+    }
+}
+
+impl Serializable for VideoFrame {
+    /// https://w3c.github.io/webcodecs/#videoframe-transfer-serialization
+    fn serialization_steps(
+        &self,
+        _: &mut CallContext,
+        serialized: &mut SerializationWriter,
+        for_storage: bool,
+    ) -> WebIdlResult<()> {
+        // 1. If value's [[Detached]] is true, throw a DataCloneError DOMException.
+        if self.is_closed() {
+            return Err(data_clone_error("A closed VideoFrame cannot be serialized"));
+        }
+        // 2. If forStorage is true, throw a DataCloneError.
+        if for_storage {
+            return Err(data_clone_error("A VideoFrame cannot be stored"));
+        }
+        // 3.-5. Assign a new reference to the resource of value to serialized.resource reference.
+        // 6. For all remaining VideoFrame internal slots (excluding [[resource reference]]) in value, assign the value
+        //    of each internal slot to a field in serialized with the same name as the internal slot.
+        // NB: The resource is copied, since the serialized frame may be read in another process.
+        serialized.write_bytes(&self.state.borrow().encode());
+        Ok(())
+    }
+
+    /// https://w3c.github.io/webcodecs/#videoframe-transfer-serialization
+    fn deserialization_steps(cx: &mut CallContext, serialized: &mut SerializationReader) -> WebIdlResult<Self> {
+        // 1. If forStorage is true, throw a DataCloneError.
+        // 2. Let resource be the media resource referenced by serialized.resource reference.
+        // 3.-4. Assign a new reference to resource to value's [[resource reference]].
+        // 5. For all remaining named fields in serialized, assign the value of each named field to the VideoFrame
+        //    internal slot in value with the same name as the named field.
+        let bytes = serialized.read_bytes()?;
+        Self::from_encoded(cx, &bytes)
+    }
+}
+
+impl Transferable for VideoFrame {
+    fn detached(&self) -> &Cell<bool> {
+        &self.detached
+    }
+
+    /// https://w3c.github.io/webcodecs/#videoframe-transfer-serialization
+    fn transfer_steps(this: &Ref<Self>, _: &mut CallContext, data_holder: &mut TransferDataWriter) -> WebIdlResult<()> {
+        // 1. If value's [[Detached]] is true, throw a DataCloneError DOMException.
+        if this.is_closed() {
+            return Err(data_clone_error("A closed VideoFrame cannot be transferred"));
+        }
+        // 2. For all VideoFrame internal slots in value, assign the value of each internal slot to a field in
+        //    dataHolder with the same name as the internal slot.
+        data_holder.write(&*this.state.borrow().encode());
+        // 3. Run the Close VideoFrame algorithm with value.
+        this.close_frame();
+        Ok(())
+    }
+
+    /// https://w3c.github.io/webcodecs/#videoframe-transfer-serialization
+    fn transfer_receiving_steps(cx: &mut CallContext, data_holder: &mut TransferDataReader) -> WebIdlResult<Ref<Self>> {
+        // 1. For all named fields in dataHolder, assign the value of each named field to the VideoFrame internal slot
+        //    in value with the same name as the named field.
+        let bytes = data_holder.read_bytes()?;
+        let frame = Self::from_encoded(cx, bytes)?;
+        Ok(allocate(cx.vm(), |_| frame))
     }
 }

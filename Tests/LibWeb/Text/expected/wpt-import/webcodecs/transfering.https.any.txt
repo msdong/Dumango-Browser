@@ -1,0 +1,20 @@
+Harness status: OK
+
+Found 14 tests
+
+10 Pass
+4 Fail
+Pass	Test transfering ArrayBuffer to VideoFrame
+Pass	Test transfering buffers to VideoFrame with uneven samples
+Pass	Test transfering detached buffer to VideoFrame
+Pass	Test transfering view of an ArrayBuffer to VideoFrame
+Pass	Test transfering same array buffer twice to VideoFrame
+Pass	Test transfering ArrayBuffer to EncodedAudioChunk
+Pass	Test transfering ArrayBuffer to EncodedVideoChunk
+Pass	Test transfering ArrayBuffer to AudioData
+Fail	Encoding from AudioData with transferred buffer
+Fail	Test transfering ArrayBuffer to ImageDecoder.
+Fail	Test transfering same array buffer twice to ImageDecoder
+Pass	Test throwing AudioData constructor does not detach transfer buffers
+Fail	Test throwing ImageDecoder constructor does not detach transfer buffers
+Pass	Test throwing VideoFrame constructor does not detach transfer buffers

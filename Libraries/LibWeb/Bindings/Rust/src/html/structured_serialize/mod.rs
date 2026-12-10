@@ -39,6 +39,8 @@ use crate::bindings::structured_data::{
 };
 use crate::bindings::{CallContext, Exception, WebIdlResult};
 use crate::html::image_bitmap::ImageBitmap;
+use crate::web_codecs::audio_data::AudioData;
+use crate::web_codecs::video_frame::VideoFrame;
 use crate::html::message_port::MessagePort;
 use crate::html::offscreen_canvas;
 use crate::html::structured_serialize::cpp::{
@@ -141,6 +143,8 @@ enum TransferType {
     TransformStream = 6,
     ImageBitmap = 7,
     OffscreenCanvas = 8,
+    VideoFrame = 9,
+    AudioData = 10,
 }
 
 impl TransferType {
@@ -154,6 +158,8 @@ impl TransferType {
             6 => Self::TransformStream,
             7 => Self::ImageBitmap,
             8 => Self::OffscreenCanvas,
+            9 => Self::VideoFrame,
+            10 => Self::AudioData,
             _ => return None,
         })
     }
@@ -167,6 +173,8 @@ enum TransferablePlatformObject {
     WritableStream(Ref<WritableStream>),
     TransformStream(Ref<TransformStream>),
     ImageBitmap(Ref<ImageBitmap>),
+    VideoFrame(Ref<VideoFrame>),
+    AudioData(Ref<AudioData>),
     OffscreenCanvas(Gc<Object>),
 }
 
@@ -187,6 +195,12 @@ impl TransferablePlatformObject {
         if let Some(image_bitmap) = implementation_if_wrapper(object) {
             return Some(Self::ImageBitmap(image_bitmap));
         }
+        if let Some(frame) = implementation_if_wrapper(object) {
+            return Some(Self::VideoFrame(frame));
+        }
+        if let Some(data) = implementation_if_wrapper(object) {
+            return Some(Self::AudioData(data));
+        }
         offscreen_canvas::is_offscreen_canvas(object).then_some(Self::OffscreenCanvas(object))
     }
 
@@ -198,6 +212,8 @@ impl TransferablePlatformObject {
             Self::WritableStream(_) => TransferType::WritableStream,
             Self::TransformStream(_) => TransferType::TransformStream,
             Self::ImageBitmap(_) => TransferType::ImageBitmap,
+            Self::VideoFrame(_) => TransferType::VideoFrame,
+            Self::AudioData(_) => TransferType::AudioData,
             Self::OffscreenCanvas(_) => TransferType::OffscreenCanvas,
         }
     }
@@ -210,6 +226,8 @@ impl TransferablePlatformObject {
             Self::WritableStream(stream) => stream.detached().get(),
             Self::TransformStream(stream) => stream.detached().get(),
             Self::ImageBitmap(image_bitmap) => image_bitmap.detached().get(),
+            Self::VideoFrame(frame) => frame.detached().get(),
+            Self::AudioData(data) => data.detached().get(),
             Self::OffscreenCanvas(object) => offscreen_canvas::is_detached(object),
         }
     }
@@ -221,6 +239,8 @@ impl TransferablePlatformObject {
             Self::WritableStream(stream) => stream.detached().set(true),
             Self::TransformStream(stream) => stream.detached().set(true),
             Self::ImageBitmap(image_bitmap) => image_bitmap.detached().set(true),
+            Self::VideoFrame(frame) => frame.detached().set(true),
+            Self::AudioData(data) => data.detached().set(true),
             // NB: The [[Detached]] internal slot of an OffscreenCanvas is its detached context mode, which its transfer
             //     steps set.
             Self::OffscreenCanvas(_) => {}
@@ -235,6 +255,8 @@ impl TransferablePlatformObject {
             Self::WritableStream(stream) => WritableStream::transfer_steps(&stream, cx, data_holder),
             Self::TransformStream(stream) => TransformStream::transfer_steps(&stream, cx, data_holder),
             Self::ImageBitmap(image_bitmap) => ImageBitmap::transfer_steps(&image_bitmap, cx, data_holder),
+            Self::VideoFrame(frame) => VideoFrame::transfer_steps(&frame, cx, data_holder),
+            Self::AudioData(data) => AudioData::transfer_steps(&data, cx, data_holder),
             Self::OffscreenCanvas(object) => offscreen_canvas::transfer_steps(object, data_holder),
         }
     }
@@ -248,6 +270,8 @@ fn transferable_interface_name(transfer_type: TransferType) -> Option<u16> {
         TransferType::WritableStream => WritableStream::INTERFACE_NAME,
         TransferType::TransformStream => TransformStream::INTERFACE_NAME,
         TransferType::ImageBitmap => ImageBitmap::INTERFACE_NAME,
+        TransferType::VideoFrame => VideoFrame::INTERFACE_NAME,
+        TransferType::AudioData => AudioData::INTERFACE_NAME,
         TransferType::OffscreenCanvas => offscreen_canvas::interface_name(),
         TransferType::ArrayBuffer | TransferType::ResizableArrayBuffer => return None,
     })
@@ -1968,6 +1992,8 @@ pub(crate) fn structured_deserialize_with_transfer_internal(
             TransferType::WritableStream => receive_transferred::<WritableStream>(cx, data_holder)?,
             TransferType::TransformStream => receive_transferred::<TransformStream>(cx, data_holder)?,
             TransferType::ImageBitmap => receive_transferred::<ImageBitmap>(cx, data_holder)?,
+            TransferType::VideoFrame => receive_transferred::<VideoFrame>(cx, data_holder)?,
+            TransferType::AudioData => receive_transferred::<AudioData>(cx, data_holder)?,
             TransferType::OffscreenCanvas => offscreen_canvas::create_from_transfer(data_holder)?,
             TransferType::ArrayBuffer | TransferType::ResizableArrayBuffer => {
                 unreachable!("the type names an interface")
