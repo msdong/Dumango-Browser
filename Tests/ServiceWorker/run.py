@@ -26,7 +26,6 @@ SUITES = [
 # Tests that fail for something not implemented yet. They are reported but don't fail the run; one that passes is noted,
 # so that it can leave this list.
 KNOWN_FAILURES = {
-    "fetch.stream_open_first_chunk",  # Streamed responses of a worker (audit M4).
 }
 
 WD = None

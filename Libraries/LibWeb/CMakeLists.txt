@@ -757,6 +757,7 @@ set(SOURCES
     ServiceWorker/NameToCacheMap.cpp
     ServiceWorker/Registration.cpp
     ServiceWorker/ServiceWorker.cpp
+    ServiceWorker/ServiceWorkerBodyPipe.cpp
     ServiceWorker/ServiceWorkerContainer.cpp
     ServiceWorker/ServiceWorkerGlobalScope.cpp
     ServiceWorker/ServiceWorkerRecord.cpp

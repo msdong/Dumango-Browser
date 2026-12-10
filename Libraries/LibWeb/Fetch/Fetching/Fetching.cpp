@@ -2164,8 +2164,15 @@ static GC::Ptr<PendingResponse> handle_fetch_with_service_worker(JS::Realm& real
     auto pending_response = PendingResponse::create(fetch_params);
     auto protected_fetch_params = NonnullRefPtr<Infrastructure::FetchParams const> { fetch_params };
     worker.agent->dispatch_service_worker_fetch(move(worker_request), [realm = GC::Root { realm }, pending_response = GC::Root { pending_response }, fetch_params = move(protected_fetch_params), make_cors_preflight, navigation_preload = move(navigation_preload)](ServiceWorker::ServiceWorkerFetchOutcome outcome) {
-        if (pending_response->is_resolved())
+        // NB: The body of a worker's answer that is not used stops streaming, so that the worker stops reading it.
+        auto cancel_unused_body = [&outcome] {
+            if (outcome.has_value() && outcome->body_pipe)
+                outcome->body_pipe->cancel();
+        };
+        if (pending_response->is_resolved()) {
+            cancel_unused_body();
             return;
+        }
 
         // 4. If response is null, the request goes to the network.
         if (!outcome.has_value()) {
@@ -2213,7 +2220,10 @@ static GC::Ptr<PendingResponse> handle_fetch_with_service_worker(JS::Realm& real
         internal_response->set_status_message(move(outcome->status_message));
         internal_response->set_header_list(HTTP::HeaderList::create(move(outcome->headers)));
         internal_response->set_url_list(outcome->url_list.is_empty() ? Vector<URL::URL> { fetch_params->request()->current_url() } : move(outcome->url_list));
-        internal_response->set_body(Infrastructure::byte_sequence_as_response_body(outcome->body));
+        if (outcome->body_channel)
+            internal_response->set_body(Infrastructure::ResponseBody { outcome->body_channel.release_nonnull(), {} });
+        else
+            internal_response->set_body(Infrastructure::byte_sequence_as_response_body(outcome->body));
         NonnullRefPtr<Infrastructure::Response> response = [&]() -> NonnullRefPtr<Infrastructure::Response> {
             switch (outcome->type) {
             case Infrastructure::Response::Type::Basic:
@@ -2246,6 +2256,7 @@ static GC::Ptr<PendingResponse> handle_fetch_with_service_worker(JS::Realm& real
             || (request.mode() != Infrastructure::Request::Mode::NoCORS && response->type() == Infrastructure::Response::Type::Opaque)
             || (request.redirect_mode() != Infrastructure::Request::RedirectMode::Manual && response->type() == Infrastructure::Response::Type::OpaqueRedirect)
             || (request.redirect_mode() != Infrastructure::Request::RedirectMode::Follow && response->url_list().size() > 1)) {
+            cancel_unused_body();
             pending_response->resolve(Infrastructure::Response::network_error("Invalid request/response state combination"_string));
             return;
         }
@@ -2253,7 +2264,7 @@ static GC::Ptr<PendingResponse> handle_fetch_with_service_worker(JS::Realm& real
         if (outcome->from_cache_storage && service_worker_answer_needs_network(request, *response)) {
             fetch_params->request()->set_service_workers_mode(Infrastructure::Request::ServiceWorkersMode::None);
             auto network_response = http_fetch(*realm, fetch_params, make_cors_preflight);
-            network_response->when_loaded(GC::create_function(realm->heap(), GC::captures(GC::Ref { *pending_response }, response), [](auto& pending_response, auto& stored_response, NonnullRefPtr<Infrastructure::Response> network_response) {
+            network_response->when_loaded(GC::create_function(realm->heap(), GC::captures(GC::Ref { *pending_response }, response, outcome->body_pipe), [](auto& pending_response, auto& stored_response, auto& body_pipe, NonnullRefPtr<Infrastructure::Response> network_response) {
                 if (pending_response->is_resolved())
                     return;
                 // NB: Without a network, the worker's answer serves.
@@ -2261,6 +2272,8 @@ static GC::Ptr<PendingResponse> handle_fetch_with_service_worker(JS::Realm& real
                     pending_response->resolve(stored_response);
                     return;
                 }
+                if (body_pipe)
+                    body_pipe->cancel();
                 pending_response->resolve(move(network_response));
             }));
             return;

@@ -67,6 +67,7 @@ self.addEventListener('fetch', e => {
     case 'stream': return e.respondWith(new Response(new ReadableStream({ start(c) { let i = 0; const t = setInterval(() => { c.enqueue(enc.encode('chunk' + i + ';')); if (++i == 5) { clearInterval(t); c.close(); } }, 50); } })));
     case 'streamopen': return e.respondWith(new Response(new ReadableStream({ start(c) { c.enqueue(enc.encode('first;')); } })));
     case 'streamerror': return e.respondWith(new Response(new ReadableStream({ start(c) { c.enqueue(enc.encode('a;')); setTimeout(() => c.error(new Error('x')), 50); } })));
+    case 'ssepass': return e.respondWith(fetch('/sse'));
     case 'big': return e.respondWith(new Response(new Uint8Array(64 * 1024 * 1024)));
     case 'double': { e.respondWith(new Response('one')); try { e.respondWith(new Response('two')); } catch (x) {} return; }
     case 'late': setTimeout(() => { try { e.respondWith(new Response('late')); } catch (x) {} }, 10); return;

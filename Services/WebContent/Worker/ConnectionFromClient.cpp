@@ -53,6 +53,7 @@
 #include <LibWeb/ServiceWorker/ExtendableEvent.h>
 #include <LibWeb/ServiceWorker/ExtendableMessageEvent.h>
 #include <LibWeb/ServiceWorker/FetchEvent.h>
+#include <LibWeb/Streams/ReadableStreamDefaultReader.h>
 #include <LibWeb/WebRTC/RTCEncodedAudioFrame.h>
 #include <LibWeb/WebRTC/RTCRtpScriptTransformer.h>
 #include <LibWeb/WebRTC/RTCTransformEvent.h>
@@ -560,6 +561,31 @@ static Web::ServiceWorker::ServiceWorkerFetchResponse service_worker_network_err
     return response;
 }
 
+// The body of a worker's response that the client reads while the worker still reads it. A body the worker never
+// finishes, as when the worker goes away, fails for the client.
+struct StreamingServiceWorkerBody : RefCounted<StreamingServiceWorkerBody> {
+    // NB: The reader is held by a root, not as an edge of a cell.
+    GC_HOLDS_NO_CELL_EDGES;
+    RefPtr<Web::ServiceWorker::ServiceWorkerBodyPipe> pipe;
+    GC::Root<Web::Streams::ReadableStreamDefaultReader> reader;
+    GC::Root<JS::Realm> realm;
+
+    ~StreamingServiceWorkerBody()
+    {
+        if (pipe)
+            pipe->fail("The service worker went away before its response body ended"sv);
+    }
+
+    void cancel_reading()
+    {
+        auto reader_to_cancel = move(reader);
+        if (!reader_to_cancel)
+            return;
+        Web::HTML::TemporaryExecutionContext context(*realm, Web::HTML::TemporaryExecutionContext::CallbacksEnabled::Yes);
+        (void)reader_to_cancel->cancel(JS::js_undefined());
+    }
+};
+
 // The answer to a fetch event that waits for the worker's own fetch of the same page.
 struct WaitingForOwnFetch : RefCounted<WaitingForOwnFetch> {
     GC_HOLDS_NO_CELL_EDGES;
@@ -589,20 +615,53 @@ static void send_service_worker_response(JS::Realm& realm, Function<void(Web::Se
         return;
     }
 
-    // NB: The body is read in full, as it goes to the other thread in one piece.
-    auto pending = adopt_ref(*new PendingServiceWorkerResponse);
-    pending->response = move(result);
-    pending->on_done = move(on_done);
-    auto process_body = GC::create_function(realm.heap(), GC::captures(pending), [](auto& pending, ByteBuffer bytes) {
-        pending->response.body = move(bytes);
-        if (auto on_done = move(pending->on_done))
-            on_done(move(pending->response));
+    // NB: A body whose bytes are all known goes to the other thread in one piece.
+    if (body->source().has_value()) {
+        auto pending = adopt_ref(*new PendingServiceWorkerResponse);
+        pending->response = move(result);
+        pending->on_done = move(on_done);
+        auto process_body = GC::create_function(realm.heap(), GC::captures(pending), [](auto& pending, ByteBuffer bytes) {
+            pending->response.body = move(bytes);
+            if (auto on_done = move(pending->on_done))
+                on_done(move(pending->response));
+        });
+        auto process_body_error = GC::create_function(realm.heap(), GC::captures(pending), [](auto& pending, JS::Value) {
+            if (auto on_done = move(pending->on_done))
+                on_done(service_worker_network_error());
+        });
+        body->fully_read(realm, process_body, process_body_error, GC::Ref { realm.global_object() });
+        return;
+    }
+
+    // Any other body, such as that of a fetch() the worker made, streams to the client as the worker reads it: the client
+    // gets the status and headers at once, so that server-sent events, long polling and large downloads work through
+    // the worker as without it.
+    auto streaming = adopt_ref(*new StreamingServiceWorkerBody);
+    streaming->pipe = Web::ServiceWorker::ServiceWorkerBodyPipe::create();
+    streaming->realm = realm;
+    result.body_pipe = streaming->pipe;
+    result.body_channel = streaming->pipe->channel();
+    auto process_chunk = GC::create_function(realm.heap(), GC::captures(streaming), [](auto& streaming, ByteBuffer bytes) {
+        if (streaming->pipe->is_cancelled()) {
+            streaming->cancel_reading();
+            return;
+        }
+        streaming->pipe->push(move(bytes));
     });
-    auto process_body_error = GC::create_function(realm.heap(), GC::captures(pending), [](auto& pending, JS::Value) {
-        if (auto on_done = move(pending->on_done))
-            on_done(service_worker_network_error());
+    auto process_end = GC::create_function(realm.heap(), GC::captures(streaming), [](auto& streaming) {
+        streaming->pipe->finish();
+        streaming->reader = nullptr;
     });
-    body->fully_read(realm, process_body, process_body_error, GC::Ref { realm.global_object() });
+    auto process_error = GC::create_function(realm.heap(), GC::captures(streaming), [](auto& streaming, JS::Value) {
+        streaming->pipe->fail("The service worker's response body failed"sv);
+        streaming->reader = nullptr;
+    });
+    {
+        // NB: Reading the stream may run its pull steps, which need a running execution context.
+        Web::HTML::TemporaryExecutionContext context(realm, Web::HTML::TemporaryExecutionContext::CallbacksEnabled::Yes);
+        streaming->reader = body->incrementally_read(realm, process_chunk, process_end, process_error, GC::Ref { realm.global_object() });
+    }
+    on_done(move(result));
 }
 
 // https://w3c.github.io/ServiceWorker/#fire-fetch-event

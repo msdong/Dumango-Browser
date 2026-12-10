@@ -5,6 +5,20 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Service workers: answers stream to the page
+- A response a service worker answered a fetch with reached the page only once the worker had read its whole body.
+  A body that never ends never arrived at all: server-sent events (`EventSource`), long polling and live feeds that a
+  worker passes on with `respondWith(fetch(event.request))` hung, and large downloads and media through a worker
+  started only after the last byte.
+- The page now gets the status and headers at once and the bytes as the worker reads them, with the same flow control
+  as a response from the network (the worker reads ahead at most 1 MiB beyond what the page took). A page that stops
+  reading, or a response the browser does not use, stops the worker's reading too. A body the worker had in memory
+  already, such as one from Cache Storage, still goes over in one piece.
+- A worker that goes away while it streams a body now ends that body with an error instead of leaving the page waiting.
+- Checked with three new service worker tests (an open stream from the worker, server-sent events through `fetch()`
+  and through `EventSource`), the whole service worker suite (207 tests, no failures, the former known failure for
+  streamed answers passes) and the LibWeb Fetch, Streams and ServiceWorker tests.
+
 ### Web platform: `canvas.captureStream()`
 - A canvas can now be filmed as a video track: `captureStream(frameRequestRate)` returns a `MediaStream` with a
   `CanvasCaptureMediaStreamTrack` (`canvas`, `requestFrame()`), as the Media Capture from DOM Elements standard asks.

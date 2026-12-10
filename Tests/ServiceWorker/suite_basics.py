@@ -49,6 +49,10 @@ def run(b, T, O1, O2, which, Browser):
         T(b, "fetch.stream", None, f"return await f('{base}stream');", lambda r: "chunk4;" in str(r))
         T(b, "fetch.stream_open_first_chunk", None,
           f"const r = await withTimeout(fetch('{base}streamopen'), 8000); if (r === 'TIMEOUT') return 'TIMEOUT-headers'; const rd = r.body.getReader(); const c = await withTimeout(rd.read(), 5000); rd.cancel(); return c === 'TIMEOUT' ? 'TIMEOUT-chunk' : new TextDecoder().decode(c.value);", "first;")
+        T(b, "fetch.stream_passthrough_open", None,
+          f"const r = await withTimeout(fetch('{base}ssepass'), 8000); if (r === 'TIMEOUT') return 'TIMEOUT-headers'; const rd = r.body.getReader(); const c = await withTimeout(rd.read(), 5000); rd.cancel(); return c === 'TIMEOUT' ? 'TIMEOUT-chunk' : new TextDecoder().decode(c.value);", "data: one\n\n")
+        T(b, "fetch.event_source_through_sw", None,
+          f"const es = new EventSource('{base}ssepass'); const d = await withTimeout(new Promise(r => es.onmessage = e => r(e.data)), 8000); es.close(); return d;", "one")
         T(b, "fetch.stream_error", None, f"return await f('{base}streamerror');", lambda r: str(r).startswith("ERR") or "TIMEOUT" not in str(r))
         T(b, "fetch.hang_does_not_freeze_page", None, f"const t0 = performance.now(); const p = fetch('{base}hang').catch(e => 'ERR'); await sleep(300); const t1 = performance.now(); return [Math.round(t1 - t0) < 2000, document.title];", lambda r: r == [True, "t"])
         T(b, "SEC fetch.set_cookie_filtered", None, f"await f('{base}setcookie'); return document.cookie.includes('swcookie') ? 'LEAK' : 'ok';", "ok")

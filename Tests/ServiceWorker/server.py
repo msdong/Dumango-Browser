@@ -109,6 +109,22 @@ class H(http.server.BaseHTTPRequestHandler):
             except OSError:
                 pass
             return
+        if p == "/sse":
+            # Server-sent events: one event at once, then the connection stays open, as a live feed does.
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            try:
+                self.wfile.write(b"data: one\n\n")
+                self.wfile.flush()
+                for _ in range(100):
+                    time.sleep(0.1)
+                    self.wfile.write(b": keepalive\n\n")
+                    self.wfile.flush()
+            except OSError:
+                pass
+            return
         if p == "/chunked":
             mb = int(q.get("mb", ["1"])[0])
             self.send_response(200)

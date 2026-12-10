@@ -19,6 +19,7 @@
 #include <LibWeb/Fetch/Infrastructure/FetchTimingInfo.h>
 #include <LibWeb/Fetch/Infrastructure/HTTP/Requests.h>
 #include <LibWeb/Fetch/Infrastructure/HTTP/Responses.h>
+#include <LibWeb/ServiceWorker/ServiceWorkerBodyPipe.h>
 
 namespace Web::ServiceWorker {
 
@@ -49,6 +50,10 @@ struct ServiceWorkerFetchResponse {
     ByteString status_message;
     Vector<HTTP::Header> headers;
     ByteBuffer body;
+    // A body the worker still reads comes through this pipe instead of in body.
+    RefPtr<ServiceWorkerBodyPipe> body_pipe;
+    // The channel of that pipe: the pipe lets go of it once the body ended, which may be before the client takes it.
+    RefPtr<Fetch::Engine::FetchByteChannel> body_channel;
     Vector<URL::URL> url_list;
     // Whether the worker answered with a response its Cache Storage holds.
     bool from_cache_storage { false };
