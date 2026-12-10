@@ -152,6 +152,8 @@
 #include <LibWeb/Namespace.h>
 #include <LibWeb/Page/Page.h>
 #include <LibWeb/Page/PageHoverLink.h>
+#include <LibWeb/Compositor/CompositorHost.h>
+#include <LibWeb/HTML/PaintConfig.h>
 #include <LibWeb/Painting/BoxViews.h>
 #include <LibWeb/PictureInPicture/PictureInPictureController.h>
 #include <LibWeb/Platform/EventLoopPlugin.h>
@@ -6830,10 +6832,58 @@ Optional<Utf16FlyString> Element::document_scoped_view_transition_name()
 
 // https://drafts.csswg.org/css-view-transitions-1/#capture-the-image
 // To capture the image given an element element, perform the following steps. They return an image.
-Optional<Gfx::DecodedImageFrame> Element::capture_the_image()
+// https://drafts.csswg.org/css-view-transitions-1/#capture-the-image
+Optional<Gfx::DecodedImageFrame> Element::capture_the_image(Layout::BegunRead const& read)
 {
-    // FIXME: Actually implement this.
-    auto bitmap = MUST(Gfx::Bitmap::create(Gfx::BitmapFormat::BGRA8888, Gfx::AlphaType::Premultiplied, Gfx::IntSize(1, 1)));
+    // To capture the image given an element element, perform the following steps. They return an image.
+    auto& document = this->document();
+    auto navigable = document.navigable();
+    if (!navigable || !document.page().has_compositor_host() || !document.has_committed_viewport_box())
+        return {};
+    auto const* layout_node = this->layout_node(read);
+    if (!layout_node || !Painting::has_committed_box(*layout_node))
+        return {};
+
+    HTML::PaintConfig config;
+    Gfx::IntRect capture_rect { {}, navigable->viewport_size_in_device_pixels() };
+    if (!is_document_element()) {
+        // 2. Otherwise: Render element and its descendants, at the same size it appears in its node document, over an
+        //    infinite transparent canvas, following the capture rendering characteristics. Return the portion of the
+        //    canvas that includes element's ink overflow rectangle.
+        // NB: The element is drawn as the stacking context its view transition name makes it, where it lies in the
+        //     viewport, and the rectangle it shows in there is kept.
+        config.isolated_stacking_context = layout_node;
+        auto device_rect = document.page().css_to_device_rect(bounding_client_rect_assuming_layout_clean()).to_type<int>();
+        capture_rect = capture_rect.intersected(device_rect);
+    }
+    // 1. If element is the document element, then: Render the region of the current page that intersects the snapshot
+    //    containing block, on a transparent canvas the size of the snapshot containing block, following the capture
+    //    rendering characteristics, and return it.
+    // FIXME: The rendering spans the viewport, which is the snapshot containing block where no scrollbar or virtual
+    //        keyboard takes room away, and an element is cut to the part of it that is inside the viewport.
+    if (capture_rect.is_empty())
+        return {};
+
+    auto full = Gfx::Bitmap::create_shareable(Gfx::BitmapFormat::BGRA8888, Gfx::AlphaType::Premultiplied, navigable->viewport_size_in_device_pixels());
+    if (full.is_error())
+        return {};
+    // NB: A top-level document's canvas colour is the surface the compositor clears to, not part of its display list,
+    //     so the capture of the page paints it as what the user sees does; text is then smoothed against it alike.
+    if (is_document_element() && navigable->is_top_level_traversable())
+        config.paint_opaque_canvas = true;
+    if (!document.record_display_list(read, config, Painting::PaintCommandCacheMode::ReadOnly))
+        return {};
+    auto* host = document.layout_node_arena().host();
+    if (!document.page().compositor_host().rasterize_last_recording(*host, read, full.value()))
+        return {};
+
+    auto bitmap = full.value();
+    if (capture_rect != bitmap->rect()) {
+        auto cropped = bitmap->cropped(capture_rect, Gfx::Color::Transparent);
+        if (cropped.is_error())
+            return {};
+        bitmap = cropped.release_value();
+    }
     auto frame = Gfx::DecodedImageFrame::create(*bitmap);
     if (frame.is_error())
         return {};

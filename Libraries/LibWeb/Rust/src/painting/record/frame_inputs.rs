@@ -28,6 +28,8 @@ pub(crate) struct FrameInputs {
     pub(crate) has_non_viewport_wheel_scroll_target_candidate: bool,
     // The default selection colors come from the system palette, which changes with the system's highlight color.
     pub(crate) selection_colors: SelectionColors,
+    // A recording that left out the boxes a view transition captured is not copied from once it captures others.
+    view_transition_skipped_hash: u64,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -60,6 +62,12 @@ impl FrameInputs {
                 inactive_light: inputs.inactive_selection_background_light,
                 inactive_dark: inputs.inactive_selection_background_dark,
                 palette_is_dark: inputs.palette_is_dark,
+            },
+            view_transition_skipped_hash: {
+                use std::hash::{Hash, Hasher};
+                let mut hasher = std::collections::hash_map::DefaultHasher::new();
+                inputs.view_transition_skipped.hash(&mut hasher);
+                hasher.finish()
             },
         }
     }

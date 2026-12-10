@@ -51,6 +51,7 @@
 #include <LibWeb/Painting/ImagePaint.h>
 #include <LibWeb/Painting/PaintFacts.h>
 #include <LibWeb/Painting/PaintingRustBridge.h>
+#include <LibWeb/ViewTransition/ViewTransition.h>
 #include <LibWeb/Painting/ResizeHandle.h>
 #include <LibWeb/Painting/ScrollSnap.h>
 #include <LibWeb/Painting/Scrolling.h>
@@ -633,7 +634,27 @@ Optional<DisplayListRecording> start_rust_display_list_recording(Layout::BegunRe
         // otherwise skip that paintable's outline phase as empty.
         auto const* accessibility_focus_target = document.accessibility_focus_target();
         inputs.accessibility_focus_target = Layout::Node::slot_id(accessibility_focus_target ? accessibility_focus_target->layout_node(read) : nullptr);
+        inputs.isolated_stacking_context = Layout::Node::slot_id(config.isolated_stacking_context);
     }
+    // https://drafts.csswg.org/css-view-transitions-1/#view-transition-pseudos
+    Vector<Compositing::RustFFI::NodeSlotId> view_transition_skipped;
+    Vector<Layout::RustFFI::FfiViewTransitionLayer> view_transition_layers;
+    if (auto transition = document.active_view_transition()) {
+        Vector<Layout::Node const*> skipped_boxes;
+        Vector<ViewTransition::ViewTransition::PaintLayer> layers;
+        transition->collect_paint_inputs(read, skipped_boxes, layers);
+        for (auto const* box : skipped_boxes)
+            view_transition_skipped.append(Layout::Node::slot_id(box));
+        // A capture of one element paints none of the transition's pseudo-elements.
+        if (!config.isolated_stacking_context) {
+            for (auto const& layer : layers)
+                view_transition_layers.append({ .image_frame = layer.image, .rect = layer.rect, .opacity = layer.opacity });
+        }
+    }
+    inputs.view_transition_skipped = view_transition_skipped.data();
+    inputs.view_transition_skipped_count = view_transition_skipped.size();
+    inputs.view_transition_layers = view_transition_layers.data();
+    inputs.view_transition_layer_count = view_transition_layers.size();
     inputs.caret = resolve_document_caret_paint(read, document);
     inputs.focused_text_control = resolve_focused_text_control_selection(read, document);
     inputs.focused_area_outline = resolve_focused_area_outline(read, document);
@@ -656,7 +677,7 @@ Optional<DisplayListRecording> start_rust_display_list_recording(Layout::BegunRe
         }
         inputs.canvas_fill_rect = config.canvas_fill_rect;
         inputs.canvas_color = CSS::SystemColor::canvas(color_scheme);
-        inputs.opaque_canvas = opaque_canvas;
+        inputs.opaque_canvas = opaque_canvas || config.paint_opaque_canvas;
         Gfx::IntRect bitmap_rect { {}, device_viewport_rect.size() };
         inputs.bitmap_rect = bitmap_rect;
         inputs.background_color = document.background_color(read);

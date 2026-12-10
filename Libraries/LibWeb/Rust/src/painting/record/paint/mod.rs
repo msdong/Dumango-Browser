@@ -28,6 +28,7 @@ pub mod table_backgrounds;
 pub mod table_borders;
 pub mod text;
 pub mod text_decoration;
+pub mod view_transition;
 
 use crate::css::computed_value_views::ComputedValuesView;
 use crate::css::css_pixels::{CssPixelRect, CssPixels};

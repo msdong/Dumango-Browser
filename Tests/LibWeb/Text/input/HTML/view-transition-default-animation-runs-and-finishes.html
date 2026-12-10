@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<style>
+#box { view-transition-name: box; width: 100px; height: 80px; background: rgb(255, 0, 0); margin: 50px; }
+</style>
+<div id="box"></div>
+<script src="../include.js"></script>
+<script>
+asyncTest(async done => {
+    // Two transitions in a row: each must capture, animate for the default duration, and finish on its own.
+    for (const color of ["rgb(0, 128, 0)", "rgb(0, 0, 255)"]) {
+        const transition = document.startViewTransition(() => { document.getElementById("box").style.background = color; });
+        await transition.ready;
+        const start = performance.now();
+        println("ready");
+        await transition.finished;
+        println(`finished after the default animation: ${performance.now() - start > 150}`);
+    }
+    done();
+});
+</script>

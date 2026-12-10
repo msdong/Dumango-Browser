@@ -93,6 +93,7 @@ void ViewTransition::visit_edges(GC::Cell::Visitor& visitor)
     visitor.visit(m_update_callback_done_promise);
     visitor.visit(m_finished_promise);
     visitor.visit(m_transition_root_pseudo_element);
+    visitor.visit(m_elements_being_captured);
 }
 
 void CapturedElement::visit_edges(Cell::Visitor& visitor)
@@ -227,6 +228,8 @@ void ViewTransition::activate_view_transition()
 
     // 8. Set transition’s phase to "animating".
     m_phase = Phase::Animating;
+    m_animation_start_time = MonotonicTime::now();
+    document.view_transition_needs_another_frame();
 
     // 9. Resolve transition’s ready promise.
     WebIDL::resolve_promise(m_ready_promise);
@@ -311,13 +314,18 @@ ErrorOr<void> ViewTransition::capture_the_old_state()
     if (result == TraversalDecision::Break)
         return Error::from_string_literal("Cannot include multiple elements with the same view-transition-name in a view transition.");
 
+    // NB: The image of each element leaves out the other elements it captures, which paint as their own pseudo-elements.
+    for (auto& element : capture_elements)
+        m_elements_being_captured.append(element);
+    ScopeGuard forget_elements_being_captured = [&] { m_elements_being_captured.clear(); };
+
     // 8. For each element in captureElements:
     for (DOM::Element& element : capture_elements) {
         // 1. Let capture be a new captured element struct.
         auto capture = GC::Heap::the().allocate<CapturedElement>();
 
         // 2. Set capture’s old image to the result of capturing the image of element.
-        capture->old_image = element.capture_the_image();
+        capture->old_image = element.capture_the_image(read);
 
         // 3. Let originalRect be snapshot containing block if element is the document element, otherwise, the
         //    element's border box.
@@ -333,8 +341,12 @@ ErrorOr<void> ViewTransition::capture_the_old_state()
 
         // 6. Set capture’s old transform to a <transform-function> that would map element’s border box from the
         //    snapshot containing block origin to its current visual position.
-        // FIXME: Actually compute the right transform here.
-        capture->old_transform = make_translation_transform(0, 0);
+        // NB: Transforms of the element and its ancestors are not taken apart yet: its image is of the rectangle it shows
+        //     in the viewport, which the transform moves to its place.
+        capture->old_rect = element.is_document_element()
+            ? CSSPixelRect { {}, snapshot_containing_block.size() }
+            : element.bounding_client_rect_assuming_layout_clean();
+        capture->old_transform = make_translation_transform(capture->old_rect.x(), capture->old_rect.y());
 
         // 7. Set capture’s old writing-mode to the computed value of writing-mode on element.
         capture->old_writing_mode = element.layout_node(read)->writing_mode();
@@ -778,6 +790,10 @@ void ViewTransition::handle_transition_frame()
     bool has_active_animations = false;
 
     // 3. For each element of transition’s transition root pseudo-element’s inclusive descendants:
+    // FIXME: Run the CSS animations of the pseudo-elements. Until then, they play the user agent's default animations,
+    //        which last as long as default_animation_duration.
+    if (m_animation_start_time.has_value() && MonotonicTime::now() - *m_animation_start_time < default_animation_duration)
+        has_active_animations = true;
     m_transition_root_pseudo_element->for_each_in_inclusive_subtree([&](DOM::SyntheticPseudoElementTreeNode&) {
         // For each animation whose timeline is a document timeline associated with document, and contains at
         // least one associated effect whose effect target is element, set hasActiveAnimations to true if any of the
@@ -829,6 +845,8 @@ void ViewTransition::handle_transition_frame()
         // and return.
         return;
     }
+
+    document.view_transition_needs_another_frame();
 }
 
 // https://drafts.csswg.org/css-view-transitions-1/#update-pseudo-element-styles
@@ -1000,7 +1018,7 @@ ErrorOr<void> ViewTransition::update_pseudo_element_styles()
         // 5. If capturedElement’s new element is not null, then:
         if (captured_element->new_element) {
             // 1. Let new be the ::view-transition-new() with the view transition name transitionName.
-            ReplacedNamedViewTransitionPseudoElement* new_;
+            ReplacedNamedViewTransitionPseudoElement* new_ = nullptr;
             m_transition_root_pseudo_element->for_each_in_inclusive_subtree_of_type<ReplacedNamedViewTransitionPseudoElement>([&](auto& element) {
                 if (element.type() == CSS::PseudoElement::ViewTransitionNew && element.m_view_transition_name == transition_name) {
                     new_ = &element;
@@ -1011,7 +1029,13 @@ ErrorOr<void> ViewTransition::update_pseudo_element_styles()
 
             // 2. Set new’s replaced element content to the result of capturing the image of capturedElement’s
             //    new element.
-            new_->m_content = captured_element->new_element->capture_the_image();
+            // NB: The document element's new image is the live page, which is painted as it is under the pseudo-
+            //     elements, so it is not rasterised again on every frame of the transition.
+            if (captured_element->new_element->is_document_element())
+                continue;
+            captured_element->new_image = captured_element->new_element->capture_the_image(read);
+            if (new_)
+                new_->m_content = captured_element->new_image;
         }
     }
     return {};
@@ -1064,6 +1088,99 @@ void ViewTransition::clear_view_transition()
 
     // 5. Set document’s active view transition to null.
     document.set_active_view_transition(nullptr);
+
+    // NB: The document paints its captured elements where they are again, without the pseudo-elements.
+    document.view_transition_needs_another_frame();
+}
+
+// https://drafts.csswg.org/css-easing-1/#cubic-bezier-easing-functions
+// The output of the `ease` timing function, cubic-bezier(0.25, 0.1, 0.25, 1), at input progress x.
+static double ease(double x)
+{
+    if (x <= 0)
+        return 0;
+    if (x >= 1)
+        return 1;
+    constexpr double x1 = 0.25, y1 = 0.1, x2 = 0.25, y2 = 1.0;
+    auto bezier = [](double t, double p1, double p2) {
+        auto u = 1 - t;
+        return 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t;
+    };
+    // The curve's x grows with t, so bisection finds the t at x.
+    double low = 0, high = 1, t = x;
+    for (int i = 0; i < 40; ++i) {
+        t = (low + high) / 2;
+        if (bezier(t, x1, x2) < x)
+            low = t;
+        else
+            high = t;
+    }
+    return bezier(t, y1, y2);
+}
+
+static CSSPixelRect interpolate_rect(CSSPixelRect const& from, CSSPixelRect const& to, double progress)
+{
+    auto mix = [&](CSSPixels a, CSSPixels b) { return CSSPixels::nearest_value_for(a.to_double() + (b - a).to_double() * progress); };
+    return { mix(from.x(), to.x()), mix(from.y(), to.y()), mix(from.width(), to.width()), mix(from.height(), to.height()) };
+}
+
+// https://drafts.csswg.org/css-view-transitions-1/#ua-styles
+// The images of ::view-transition-old() and ::view-transition-new() are as wide as their group, starting at its top,
+// with the height their aspect ratio gives them.
+static CSSPixelRect image_rect_in_group(CSSPixelRect const& group, Gfx::DecodedImageFrame const& image)
+{
+    auto size = image.size();
+    if (size.width() <= 0)
+        return group;
+    return { group.x(), group.y(), group.width(), group.width() * size.height() / size.width() };
+}
+
+void ViewTransition::collect_paint_inputs(Layout::BegunRead const& read, Vector<Layout::Node const*>& skipped_boxes, Vector<PaintLayer>& layers) const
+{
+    auto skip = [&](DOM::Element const& element) {
+        if (element.is_document_element())
+            return;
+        if (auto const* layout_node = element.layout_node(read))
+            skipped_boxes.append(layout_node);
+    };
+    for (auto const& element : m_elements_being_captured)
+        skip(*element);
+    for (auto const& entry : m_named_elements) {
+        if (entry.value->new_element)
+            skip(*entry.value->new_element);
+    }
+
+    if (m_phase != Phase::Animating || !m_animation_start_time.has_value())
+        return;
+
+    // FIXME: These are the user agent's default animations: the group moves and resizes from the old to the new
+    //        rectangle, and the old image fades out over the new one. Author animations are not run yet.
+    auto elapsed = (MonotonicTime::now() - *m_animation_start_time).to_nanoseconds();
+    auto linear = clamp(static_cast<double>(elapsed) / default_animation_duration.to_nanoseconds(), 0.0, 1.0);
+    auto progress = ease(linear);
+    auto viewport = CSSPixelRect { {}, m_initial_snapshot_containing_block_size.value_or({}) };
+    for (auto const& entry : m_named_elements) {
+        auto const& captured = *entry.value;
+        auto new_element = captured.new_element;
+        bool is_root = new_element ? new_element->is_document_element() : captured.old_rect == viewport;
+        Optional<CSSPixelRect> new_rect;
+        if (new_element)
+            new_rect = new_element->is_document_element() ? viewport : new_element->bounding_client_rect_assuming_layout_clean();
+        bool has_old = captured.old_image.has_value();
+        auto group = has_old && new_rect.has_value() ? interpolate_rect(captured.old_rect, *new_rect, progress)
+            : has_old                                ? captured.old_rect
+                                                     : new_rect.value_or(captured.old_rect);
+
+        // The document shows its new state below the root's old image, as its new image would.
+        if (!is_root && new_element && captured.new_image.has_value()) {
+            // NB: The new image paints whole below the fading old one, which mixes the two as a cross-fade does where
+            //     the images are opaque.
+            float opacity = has_old ? 1.0f : static_cast<float>(progress);
+            layers.append({ &*captured.new_image, image_rect_in_group(group, *captured.new_image), opacity });
+        }
+        if (has_old)
+            layers.append({ &*captured.old_image, image_rect_in_group(group, *captured.old_image), static_cast<float>(1 - progress) });
+    }
 }
 
 }

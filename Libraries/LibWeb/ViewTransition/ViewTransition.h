@@ -7,6 +7,7 @@
 #pragma once
 
 #include <AK/HashMap.h>
+#include <AK/Time.h>
 #include <AK/Optional.h>
 #include <LibGfx/DecodedImageFrame.h>
 #include <LibGfx/Forward.h>
@@ -56,6 +57,10 @@ struct CapturedElement : public JS::Cell {
     GC_DECLARE_ALLOCATOR(CapturedElement);
 
     Optional<Gfx::DecodedImageFrame> old_image {};
+    // Where the element showed in the viewport when its old image was captured.
+    CSSPixelRect old_rect {};
+    // The image of the new element as the last frame captured it.
+    Optional<Gfx::DecodedImageFrame> new_image {};
     CSSPixels old_width = 0;
     CSSPixels old_height = 0;
     CSS::RustStyleValueHandle old_transform = make_translation_transform(0, 0);
@@ -132,6 +137,16 @@ public:
     // https://drafts.csswg.org/css-view-transitions-1/#clear-view-transition
     void clear_view_transition();
 
+    // An image of a ::view-transition-old() or ::view-transition-new() pseudo-element, as it paints in this frame.
+    struct PaintLayer {
+        Gfx::DecodedImageFrame const* image { nullptr };
+        CSSPixelRect rect;
+        float opacity { 1 };
+    };
+    // The elements the transition captures, which paint as its pseudo-elements and not where they are, and the images
+    // of the pseudo-elements in paint order, as the transition shows them in this frame.
+    void collect_paint_inputs(Layout::BegunRead const&, Vector<Layout::Node const*>& skipped_boxes, Vector<PaintLayer>& layers) const;
+
     // https://drafts.csswg.org/css-view-transitions-1/#viewtransition-phase
     enum class Phase : u8 {
         PendingCapture,
@@ -152,7 +167,16 @@ private:
     GC::Ref<DOM::Document> m_document;
 
     // https://drafts.csswg.org/css-view-transitions-1/#viewtransition-named-elements
-    HashMap<Utf16FlyString, GC::Ptr<CapturedElement>> m_named_elements = {};
+    OrderedHashMap<Utf16FlyString, GC::Ptr<CapturedElement>> m_named_elements = {};
+
+    // The elements capture the old state captures, while it captures their images.
+    Vector<GC::Ref<DOM::Element>> m_elements_being_captured;
+
+    // How long the user agent's default animations of the pseudo-elements last.
+    static constexpr AK::Duration default_animation_duration = AK::Duration::from_milliseconds(250);
+
+    // When the transition's pseudo-elements began to animate.
+    Optional<MonotonicTime> m_animation_start_time;
 
     // https://drafts.csswg.org/css-view-transitions-1/#viewtransition-phase
     Phase m_phase = Phase::PendingCapture;

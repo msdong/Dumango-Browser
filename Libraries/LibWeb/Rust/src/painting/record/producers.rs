@@ -169,6 +169,12 @@ impl<O: Observer> AssemblyHost for PaintRecorder<'_, O> {
         let plan = PaintScopePlan::build(self.source, scope, self.inputs.should_paint_overlay);
         let active = !plan.establishes_stacking_context
             || crate::painting::hit_test::walk::stacking_context_paints(self.source, scope.owner);
+        // https://drafts.csswg.org/css-view-transitions-1/#captured-in-a-view-transition
+        // A box a view transition captured paints as its pseudo-elements instead, but where its own capture records it.
+        let active = active
+            && !(plan.establishes_stacking_context
+                && self.inputs.isolated_stacking_context != Some(scope.owner)
+                && self.inputs.view_transition_skipped.contains(&scope.owner));
         ScopePlan {
             active,
             items: if active { plan.items } else { SmallVec::new() },

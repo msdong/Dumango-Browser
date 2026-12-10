@@ -9,6 +9,10 @@
 #include <AK/Optional.h>
 #include <LibGfx/Rect.h>
 
+namespace Web::Layout {
+class Node;
+}
+
 namespace Web::HTML {
 
 // Chrome's shipped thresholds, matching ForceDarkSettings::default() on the Rust side; tests vary them through
@@ -33,6 +37,11 @@ struct PaintConfig {
     i32 force_dark_foreground_threshold { default_force_dark_foreground_threshold };
     i32 force_dark_background_threshold { default_force_dark_background_threshold };
     Optional<Gfx::IntRect> canvas_fill_rect {};
+    // https://drafts.csswg.org/css-view-transitions-1/#capture-the-image
+    // Records only the stacking context of this box, without the canvas, as a view transition captures an element.
+    Layout::Node const* isolated_stacking_context { nullptr };
+    // Whether the canvas colour is painted under the page even where the compositor would clear the surface to it.
+    bool paint_opaque_canvas { false };
 
     bool operator==(PaintConfig const& other) const = default;
 };
