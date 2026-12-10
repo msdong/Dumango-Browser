@@ -11783,6 +11783,12 @@ RenderingStats& Document::ensure_rendering_stats() const
     return *m_rendering_stats;
 }
 
+void Document::view_transition_needs_another_frame()
+{
+    set_needs_repaint(InvalidateDisplayList::PaintCommands);
+    request_frame_for_pending_repaint();
+}
+
 void Document::request_frame_for_pending_repaint()
 {
     auto navigable = this->navigable();
@@ -12387,6 +12393,10 @@ GC::Ptr<ViewTransition::ViewTransition> Document::start_view_transition(GC::Ptr<
 
     // 6. Set document’s active view transition to transition.
     m_active_view_transition = transition;
+
+    // NB: The next rendering update captures the old state, which a document with nothing else to render must still
+    //     have.
+    view_transition_needs_another_frame();
 
     // 7. Return transition.
     return transition;

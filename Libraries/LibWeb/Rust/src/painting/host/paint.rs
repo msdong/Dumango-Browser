@@ -51,6 +51,13 @@ pub struct FfiRecordingInputs {
     pub image_fallback_color_scheme: u8,
     pub records_without_visual_contexts: bool,
     pub accessibility_focus_target: crate::layout::node_data::NodeSlotId,
+    /// The box whose stacking context alone the recording records, as a view transition captures it, or an invalid
+    /// slot for a recording of the whole document.
+    pub isolated_stacking_context: crate::layout::node_data::NodeSlotId,
+    pub view_transition_skipped: *const crate::layout::node_data::NodeSlotId,
+    pub view_transition_skipped_count: usize,
+    pub view_transition_layers: *const FfiViewTransitionLayer,
+    pub view_transition_layer_count: usize,
     pub has_inspector_highlight: bool,
     pub inspector_highlight_paintable: crate::layout::node_data::NodeSlotId,
     pub tooltip_color: Color,
@@ -75,6 +82,16 @@ pub struct FfiRecordingInputs {
     pub surface_clear_color: OptionalColor,
     pub has_async_scrolling_metadata: bool,
     pub async_scrolling_metadata: FfiAsyncScrollingMetadata,
+}
+
+/// An image of a view transition pseudo-element: a `Gfx::DecodedImageFrame`, where it paints in CSS pixels of the
+/// viewport, and its opacity.
+#[derive(Clone, Copy, Debug)]
+#[repr(C)]
+pub struct FfiViewTransitionLayer {
+    pub image_frame: *const std::ffi::c_void,
+    pub rect: used_values::FfiCssPixelRect,
+    pub opacity: f32,
 }
 
 /// What a recording's display list is stamped with for async scrolling, as the host knows it where the recording begins:
@@ -142,6 +159,23 @@ impl FfiRecordingInputs {
                 ak::slice_from_raw_parts(self.text_fragment_indications, self.text_fragment_indication_count),
             )
         };
+        // SAFETY: The caller lends these arrays, and the image frames they name, for this call.
+        let (view_transition_skipped, view_transition_layers) = unsafe {
+            (
+                ak::slice_from_raw_parts(self.view_transition_skipped, self.view_transition_skipped_count),
+                ak::slice_from_raw_parts(self.view_transition_layers, self.view_transition_layer_count),
+            )
+        };
+        let view_transition_layers = view_transition_layers
+            .iter()
+            .filter(|layer| !layer.image_frame.is_null())
+            .map(|layer| crate::painting::record::inputs::ViewTransitionLayer {
+                // SAFETY: As above.
+                image: unsafe { libgfx_rust::image_frame::ImageFrameHandle::retain(layer.image_frame) },
+                rect: layer.rect.into(),
+                opacity: layer.opacity,
+            })
+            .collect();
         let caret = self.caret;
         let caret_target = match caret.kind {
             FfiCaretPaintKind::None => None,
@@ -205,6 +239,10 @@ impl FfiRecordingInputs {
             records_without_visual_contexts: self.records_without_visual_contexts,
             accessibility_focus_target: (!self.accessibility_focus_target.is_invalid())
                 .then_some(self.accessibility_focus_target),
+            isolated_stacking_context: (!self.isolated_stacking_context.is_invalid())
+                .then_some(self.isolated_stacking_context),
+            view_transition_skipped: view_transition_skipped.into(),
+            view_transition_layers,
             inspector_highlight: self.has_inspector_highlight.then(|| {
                 // SAFETY: The caller lends the label bytes and supplies live fonts for this overlay.
                 let (text, fonts) = unsafe {

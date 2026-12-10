@@ -81,7 +81,8 @@ fn record_display_list_impl<O: Observer>(
     let source_is_usable = source_recording.as_ref().is_some_and(|published| {
         published.frame_inputs == frame_inputs && !source.frame().everything_paints_anew_since(published.recorded_as_of)
     });
-    let source_recording = source_recording.filter(|_| source_is_usable);
+    let isolated_stacking_context = inputs.isolated_stacking_context;
+    let source_recording = source_recording.filter(|_| source_is_usable && isolated_stacking_context.is_none());
     let window_focus_changed = source_recording
         .as_ref()
         .is_some_and(|frame| frame.window_is_focused != inputs.window_is_focused);
@@ -92,8 +93,9 @@ fn record_display_list_impl<O: Observer>(
         .and_then(|frame| frame.accumulated_scales)
         .is_some_and(|published_scales| accumulated_scales_of(paint_state) != Some(published_scales));
     let force_dark_settings = inputs.force_dark_enabled.then_some(inputs.force_dark_settings);
-    // A recording of a frame without a visual context tree holds all of it.
-    let window = window.filter(|_| paint_state.visual_context_tree.is_some());
+    // A recording of a frame without a visual context tree holds all of it, as does the recording of one box's
+    // stacking context.
+    let window = window.filter(|_| paint_state.visual_context_tree.is_some() && isolated_stacking_context.is_none());
     // The published recording left out what this one leaves out where it was made for the same window and every space
     // places what it holds where it did then.
     let published_holds_what_this_holds = |window: &RecordedWindow, published: &RecordingOutput| {
@@ -144,14 +146,20 @@ fn record_display_list_impl<O: Observer>(
     if inputs.notes_record_origins {
         recorder.recorder.note_record_origins();
     }
-    let root_group_color = recorder.record_canvas();
+    // The capture of one box's stacking context paints nothing of the canvas below it.
+    let root_group_color = match isolated_stacking_context {
+        Some(_) => libgfx_rust::Color::TRANSPARENT,
+        None => recorder.record_canvas(),
+    };
     let prologue = recorder.take_run_chunk();
     let prologue_id = prologue.as_ref().map(|chunk| chunk.recorded().id);
-    let has_inspector_overlays = inputs.inspector_highlight.is_some()
-        || inputs.grid_overlays.is_some()
-        || !inputs.flex_overlays.is_empty()
-        || inputs.caret_debug_rect.is_some();
-    let root_scope = PaintScope::stacking_context(viewport);
+    let has_view_transition_layers = isolated_stacking_context.is_none() && !inputs.view_transition_layers.is_empty();
+    let has_inspector_overlays = isolated_stacking_context.is_none()
+        && (inputs.inspector_highlight.is_some()
+            || inputs.grid_overlays.is_some()
+            || !inputs.flex_overlays.is_empty()
+            || inputs.caret_debug_rect.is_some());
+    let root_scope = PaintScope::stacking_context(isolated_stacking_context.unwrap_or(viewport));
     // The scopes the published recording walked, where it can be reused from.
     let published_root = recorder
         .source_recording
@@ -174,6 +182,7 @@ fn record_display_list_impl<O: Observer>(
                 accumulated_scales_changed,
                 coverage,
             ) && !has_inspector_overlays
+                && !has_view_transition_layers
                 && frame.prologue_id == prologue_id
         })
         .map(|(frame, root)| {
@@ -209,6 +218,13 @@ fn record_display_list_impl<O: Observer>(
             .assemble_root(root_scope, published_root.as_ref());
             let mut chunks: Vec<Arc<RecordedChunk>> = prologue.into_iter().collect();
             recorded_root.for_each_chunk(&mut |chunk| chunks.push(Arc::clone(chunk)));
+            if has_view_transition_layers {
+                recorder.trace_paint(
+                    Operation::Named(None, "view-transition"),
+                    crate::painting::record::paint::view_transition::record_view_transition_layers,
+                );
+                chunks.extend(recorder.take_run_chunk());
+            }
             if has_inspector_overlays {
                 recorder.trace_paint(
                     Operation::Named(None, "inspector-overlays"),

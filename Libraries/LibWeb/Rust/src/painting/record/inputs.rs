@@ -51,6 +51,15 @@ impl UnframedRecordingInputs {
     }
 }
 
+/// An image of a `::view-transition-old()` or `::view-transition-new()` pseudo-element as it paints in a frame.
+#[derive(Clone)]
+pub(crate) struct ViewTransitionLayer {
+    pub image: libgfx_rust::image_frame::ImageFrameHandle,
+    /// Where the image paints, in CSS pixels of the viewport.
+    pub rect: CssPixelRect,
+    pub opacity: f32,
+}
+
 /// The inputs of one recording, which own what they read, so that the recording may outlive the
 /// call that started it. Recording results retain their own resources and never borrow these inputs.
 #[derive(Clone)]
@@ -101,6 +110,15 @@ pub(crate) struct RecordingInputs {
     pub records_without_visual_contexts: bool,
     // The paintable the assistive technology's browse-mode focus is on, which paints the AT focus ring.
     pub accessibility_focus_target: Option<NodeSlotId>,
+    // https://drafts.csswg.org/css-view-transitions-1/#capture-the-image
+    // The box whose stacking context alone the recording records, without the canvas and what paints around it, as a
+    // view transition captures an element. Such a recording is never reused from.
+    pub isolated_stacking_context: Option<NodeSlotId>,
+    // https://drafts.csswg.org/css-view-transitions-1/#captured-in-a-view-transition
+    // The boxes an active view transition captures, which paint as its pseudo-elements and not where they are.
+    pub view_transition_skipped: Box<[NodeSlotId]>,
+    // The images of the pseudo-elements of an active view transition, painted above the document in paint order.
+    pub view_transition_layers: Box<[ViewTransitionLayer]>,
     pub inspector_highlight: Option<InspectorHighlight>,
     pub tooltip_color: Color,
     pub tooltip_text_color: Color,

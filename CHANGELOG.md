@@ -3,6 +3,30 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### Web platform: View Transitions, stage 1 (captures)
+- `document.startViewTransition()` now captures real images of the old and the new state: the root as the viewport
+  shows it, and an element with a `view-transition-name` alone, as its own stacking context without what paints around
+  it, instead of a 1×1 placeholder. The recording of one stacking context is a new mode of the display list recorder
+  that leaves out the canvas, the overlays and the reuse of the last frame, and the compositor rasterizes it.
+- Fixes a read of an uninitialized pointer where a `::view-transition-new()` pseudo-element was not found.
+
+### Web platform: View Transitions, stage 2 (visible transitions)
+- Same-document view transitions are now drawn: above the page, each named element's group moves and resizes from its
+  old place to its new one, its old image fades out and its new image fades in, and the page's old image fades over
+  the live new page, with the default 0.25 s ease of the user agent stylesheet. The elements being captured are hidden
+  meanwhile, as their pseudo-elements show them.
+- A transition started on a page with nothing else to render now runs: starting one asks for a rendering update, and
+  each frame of it asks for the next, so `ready` and `finished` no longer wait for some other change on the page.
+- Captures are drawn scrolled as the page is: the compositor rasterizes them with the document's scroll offsets
+  instead of unscrolled, which showed the top of a scrolled page and cut elements at the wrong place.
+- The capture of the page includes its canvas colour, so its text is smoothed as on screen instead of against a
+  transparent surface; the live page is not captured again on every frame.
+- The API stays behind the experimental interfaces switch until author animations work. Still open: author
+  animations on the pseudo-elements (`animation: none`, own keyframes and durations),
+  `mix-blend-mode: plus-lighter`, and parts of an element outside the viewport, which a capture still leaves out.
+
 ## 2026.48.198 – 2026-12-10
 
 ### Web platform: WebCodecs, first building blocks

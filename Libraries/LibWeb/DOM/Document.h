@@ -1783,6 +1783,8 @@ public:
     void view_transition_page_visibility_change_steps();
 
     GC::Ptr<ViewTransition::ViewTransition> active_view_transition() const { return m_active_view_transition; }
+    // Paints the next frame of the active view transition's pseudo-elements.
+    void view_transition_needs_another_frame();
     bool has_active_view_transition() const { return !!m_active_view_transition; }
     void set_active_view_transition(GC::Ptr<ViewTransition::ViewTransition> view_transition) { m_active_view_transition = view_transition; }
     static constexpr size_t active_view_transition_offset() { return offsetof(Document, m_active_view_transition); }

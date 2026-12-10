@@ -8,6 +8,7 @@
 //! list that draws the image, which the compositor rasterizes into the bitmap.
 
 use crate::paint_stage::CompositorPoster;
+use libgfx_rust::FloatPoint;
 use crate::painting::display_list::builder::RecordedDisplayList;
 use crate::painting::display_list::chunks::{Chunk, chunks_of};
 use crate::painting::display_list::commands::{DisplayListCommandRun, DisplayListResourceId, ImageFrameResourceId};
@@ -145,6 +146,7 @@ fn rasterize(
     tree: Arc<VisualContextTree>,
     root_group_color: libgfx_rust::Color,
     resources: &DisplayListResources,
+    scroll_offsets: Vec<FloatPoint>,
     target_bitmap: *const c_void,
 ) -> RasterizationOutcome {
     let display_list = display_list_holding_vector_image_records(display_list, &resources.vector_images);
@@ -189,6 +191,7 @@ fn rasterize(
         token,
         display_list,
         visual_context_tree: tree,
+        scroll_offsets,
     }) {
         Some(response) if response.success => RasterizationOutcome::Rasterized,
         Some(_) => RasterizationOutcome::NotRasterized,
@@ -224,6 +227,7 @@ pub unsafe extern "C" fn render_state_rasterize_image(
         Arc::new(VisualContextTree::create_identity()),
         libgfx_rust::Color::TRANSPARENT,
         &resources,
+        Vec::new(),
         target_bitmap,
     )
 }
@@ -263,6 +267,8 @@ pub unsafe extern "C" fn render_state_rasterize_last_recording(
         tree,
         recording.root_group_color,
         &recording.resources,
+        // The list is drawn scrolled as the document is, as a capture of what the user sees must be.
+        host.scroll_state().device_offsets().to_vec(),
         target_bitmap,
     )
 }
