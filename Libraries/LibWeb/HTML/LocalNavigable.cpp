@@ -4286,6 +4286,30 @@ bool LocalNavigable::resume_navigation_params_creation(Utf16String const& naviga
 // https://html.spec.whatwg.org/multipage/browsing-the-web.html#navigate-fragid
 void LocalNavigable::navigate_to_a_fragment(URL::URL const& url, HistoryHandlingBehavior history_handling, UserNavigationInvolvement user_involvement, GC::Ptr<DOM::Element> source_element, Optional<StorageSerializationRecord> navigation_api_state, Utf16String navigation_id, GC::Ptr<NavigationAPIMethodTracker> api_method_tracker, Optional<URL::Origin> initiator_origin)
 {
+    // AD-HOC: Applying a history step activates a new document and only then queues "update document for history step
+    //         application" for it, which gives it its latest entry and its navigation API entries. A script that the
+    //         UI runs in the document between the two (or anything else that reaches here first) would update a
+    //         document that the update below takes for a new one, and that has no navigation API entries yet. So the
+    //         fragment navigation waits for that queued update: it is on the same task source, so it runs first.
+    //         An initial about:blank never gets that update, and is handled below.
+    if (auto document = active_document(); document && !document->latest_entry() && !document->is_initial_about_blank()) {
+        // NB: The record is only bytes, which a capture holds as such.
+        Optional<ByteBuffer> navigation_api_state_data;
+        if (navigation_api_state.has_value())
+            navigation_api_state_data = move(navigation_api_state->data);
+        queue_global_task(Task::Source::NavigationAndTraversal, relevant_global_object(*document),
+            GC::create_function(heap(), GC::captures(GC::Ref { *this }, GC::Ref { *document }, url, history_handling, user_involvement, source_element, move(navigation_api_state_data), move(navigation_id), api_method_tracker, move(initiator_origin)), [](auto& navigable, auto& document, auto& url, auto& history_handling, auto& user_involvement, auto& source_element, auto& navigation_api_state_data, auto& navigation_id, auto& api_method_tracker, auto& initiator_origin) {
+                // NB: Nothing to do once the document is no longer the active one, or if it still has no entry.
+                if (navigable->active_document().ptr() != document.ptr() || !document->latest_entry())
+                    return;
+                Optional<StorageSerializationRecord> navigation_api_state;
+                if (navigation_api_state_data.has_value())
+                    navigation_api_state = StorageSerializationRecord { move(*navigation_api_state_data) };
+                navigable->navigate_to_a_fragment(url, history_handling, user_involvement, source_element, move(navigation_api_state), move(navigation_id), api_method_tracker, move(initiator_origin));
+            }));
+        return;
+    }
+
     // https://wicg.github.io/scroll-to-text-fragment/#extracting-the-fragment-directive
     auto directive_state = active_session_history_entry()->directive_state();
     auto stripped_url = url;

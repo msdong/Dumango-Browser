@@ -5,6 +5,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Fix: crash on a fragment navigation right after a page loads
+- A fragment navigation (for example `location.hash = 'x'`) that reached a freshly loaded page in the short moment
+  between its activation and the queued update of its session history could crash the page's process. It now waits
+  for that update, which runs first on the same task source. Seen once in five runs of the view-source test under
+  full load; with the fix, 25 runs under load and the full LibWeb test suite (20,602 tests) pass.
+
 ### Web platform: View Transitions, stage 1 (captures)
 - `document.startViewTransition()` now captures real images of the old and the new state: the root as the viewport
   shows it, and an element with a `view-transition-name` alone, as its own stacking context without what paints around
