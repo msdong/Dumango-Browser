@@ -227,6 +227,11 @@ Match results keep their named properties in the array's cell (an array size cla
 saves the storage allocation of every successful match: 200,000 hits of `/^x/.exec()` take about 12 % less time
 (measured on a loaded machine against the previous build).
 
+Regular expressions get the set of characters a match can start with (through alternatives, optional parts and loops),
+and `test()` with `g` or `y` no longer makes a result array. One million failing sticky `test()` calls of the js-tokens
+punctuator pattern take 94 ms instead of 238 ms (V8: 19 ms); JetStream js-tokens takes 81 ms instead of 97 ms per
+iteration in the js shell.
+
 ## Not changed
 
 - A canvas that draws before its page process is connected to the Compositor loses what it drew until it draws again

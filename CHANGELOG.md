@@ -80,6 +80,17 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - `for (x of generator)`, spreading and destructuring a generator no longer call `Iterator.prototype[Symbol.iterator]`
   as a function, since it only returns the generator itself.
 
+### Faster regular expressions: `test()` with `g` or `y`, and the first character
+- `re.test(str)` on an unchanged RegExp with the `g` or `y` flag no longer builds the match result array that it throws
+  away; `lastIndex` is still read and written as the standard says.
+- Every regular expression that is not case-insensitive learns which characters a match can start with, also across
+  alternatives like `--|\+\+|=>|\??\.`, and skips start positions (and sticky attempts) whose character cannot start a
+  match, without starting the matcher. A failing sticky `test()` of the JavaScript tokenizer in JetStream js-tokens
+  costs 94 instead of 238 ns; js-tokens takes 17 % less time in the js shell (97 → 81 ms per iteration).
+- Checked with test262 (`RegExp`, regular expression literals, `match`, `matchAll`, `replace`, `replaceAll`,
+  `search`, `split`, Annex B), the LibJS tests, and about 100,000 random patterns with random inputs, flags and
+  `lastIndex` values, whose results are identical to before.
+
 ## 2026.48.197 – 2026-12-10
 
 ### Web platform: Navigation API focus and trusted events
