@@ -3,7 +3,7 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
-## Unreleased
+## 2026.48.200 – 2026-12-10
 
 ### Fix: crash on a fragment navigation right after a page loads
 - A fragment navigation (for example `location.hash = 'x'`) that reached a freshly loaded page in the short moment
