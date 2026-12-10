@@ -835,7 +835,7 @@ impl RegExpPrototype {
             raw_native!(RegExpPrototype::symbol_match),
             1,
             attributes,
-            None,
+            Some(Builtin::RegExpPrototypeMatch),
         );
         object.define_native_function(
             vm,
@@ -1087,8 +1087,6 @@ impl RegExpPrototype {
 
     // 22.2.6.8 RegExp.prototype [ @@match ] ( string ), https://tc39.es/ecma262/#sec-regexp.prototype-@@match
     fn symbol_match(vm: &Vm) -> ThrowCompletionOr<Value> {
-        let realm = vm.current_realm().expect("a builtin runs in a realm");
-
         // 1. Let rx be the this value.
         // 2. If Type(rx) is not Object, throw a TypeError exception.
         let regexp_object = this_object(vm)?;
@@ -1096,23 +1094,54 @@ impl RegExpPrototype {
         // 3. Let S be ? ToString(string).
         let string = vm.argument(0).to_primitive_string(vm)?;
 
-        // 4. Let flags be ? ToString(? Get(rx, "flags")).
-        let flags_value = regexp_object.get_with_cache(
-            vm,
-            &vm.names.flags,
-            cache(vm, CacheSite::RegExpPrototypeSymbolMatchFlags),
-        )?;
-        let flags = flags_value.to_utf16_string(vm)?;
+        Self::symbol_match_impl(vm, regexp_object, string)
+    }
 
-        // 5. If flags does not contain "g", then
-        if !contains_code_unit(&flags, b'g') {
-            // a. Return ? RegExpExec(rx, S).
-            return regexp_exec(vm, &regexp_object, string);
-        }
+    /// RegExp.prototype[@@match] from step 4 on, with rx and S as steps 1 to 3 give them. String.prototype.match calls it
+    /// directly when @@match of the regexp is the intrinsic of the current realm.
+    pub(crate) fn symbol_match_impl(
+        vm: &Vm,
+        regexp_object: Gc<Object>,
+        string: Gc<PrimitiveString>,
+    ) -> ThrowCompletionOr<Value> {
+        let realm = vm.current_realm().expect("a builtin runs in a realm");
 
-        // 6. Else,
-        // a. If flags contains "u" or flags contains "v", let fullUnicode be true. Otherwise, let fullUnicode be false.
-        let full_unicode = contains_code_unit(&flags, b'u') || contains_code_unit(&flags, b'v');
+        // OPTIMIZATION: On an unmodified RegExp, Get(rx, "flags") runs the intrinsic getter, which answers from
+        //               [[OriginalFlags]] without running code, and RegExpExec finds the intrinsic exec of this realm, so
+        //               a pattern without g goes straight to RegExpBuiltinExec without making the flags string.
+        let fast_flags = if Self::is_unmodified_regexp_instance(vm, realm, &regexp_object)
+            && let Some(typed_regexp_object) = regexp_object.downcast::<RegExpObject>()
+        {
+            let flag_bits = typed_regexp_object.flag_bits();
+            if !flag_bits.has(RegExpFlags::GLOBAL) {
+                return regexp_builtin_exec(vm, typed_regexp_object, string);
+            }
+            Some(flag_bits.has(RegExpFlags::UNICODE) || flag_bits.has(RegExpFlags::UNICODE_SETS))
+        } else {
+            None
+        };
+
+        let full_unicode = if let Some(full_unicode) = fast_flags {
+            full_unicode
+        } else {
+            // 4. Let flags be ? ToString(? Get(rx, "flags")).
+            let flags_value = regexp_object.get_with_cache(
+                vm,
+                &vm.names.flags,
+                cache(vm, CacheSite::RegExpPrototypeSymbolMatchFlags),
+            )?;
+            let flags = flags_value.to_utf16_string(vm)?;
+
+            // 5. If flags does not contain "g", then
+            if !contains_code_unit(&flags, b'g') {
+                // a. Return ? RegExpExec(rx, S).
+                return regexp_exec(vm, &regexp_object, string);
+            }
+
+            // 6. Else,
+            // a. If flags contains "u" or flags contains "v", let fullUnicode be true. Otherwise, let fullUnicode be false.
+            contains_code_unit(&flags, b'u') || contains_code_unit(&flags, b'v')
+        };
 
         // b. Perform ? Set(rx, "lastIndex", +0𝔽, true).
         regexp_object.set_with_cache(

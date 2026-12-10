@@ -68,6 +68,14 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - Checked with test262 (classes, `super`, `new.target`, `Reflect.construct`, `new`) in seven JIT modes, the LibJS
   runtime, bytecode and JIT tests: no differences to before.
 
+### Faster JavaScript: `String.prototype.match` with a regular expression
+- `str.match(re)` with an unchanged RegExp now goes straight to the matcher instead of calling
+  `RegExp.prototype[Symbol.match]` as a function and building the flags string first. A failed match costs about
+  a third of before; JetStream OfflineAssembler, whose lexer calls `match()` for every token, takes 34 % less time in
+  the js shell (149 → 99 ms per iteration), UniPoker 8 % less.
+- Pages that change `exec`, the flag getters or `Symbol.match` still get exactly the steps of the standard; checked
+  with test262 (`RegExp`, `String.prototype.match`, `matchAll`, `replace`, `split`, Annex B) and the LibJS tests.
+
 ## 2026.48.197 – 2026-12-10
 
 ### Web platform: Navigation API focus and trusted events

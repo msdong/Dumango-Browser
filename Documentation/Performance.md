@@ -220,6 +220,10 @@ js shell, JetStream subtests run standalone (40 iterations, average without the 
 The constructor of a class without a base class now runs `InitializeInstanceElements` as its first instruction, so the
 JIT inlines it like any other function and allocates the object with its fields and private methods in one step.
 
+`String.prototype.match` with an unchanged RegExp skips the call of `RegExp.prototype[Symbol.match]` and the flags
+string: 200,000 failed matches take 13 ms instead of 34 ms, and JetStream OfflineAssembler 99 ms instead of 149 ms per
+iteration (UniPoker 39.5 instead of 42.7 ms).
+
 ## Not changed
 
 - A canvas that draws before its page process is connected to the Compositor loses what it drew until it draws again
