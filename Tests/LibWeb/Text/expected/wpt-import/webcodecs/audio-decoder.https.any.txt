@@ -1,0 +1,40 @@
+Harness status: OK
+
+Found 35 tests
+
+35 Pass
+Pass	Test that AudioDecoder.isConfigSupported() rejects invalid config: Missing codec
+Pass	Test that AudioDecoder.isConfigSupported() rejects invalid config: Empty codec
+Pass	Test that AudioDecoder.isConfigSupported() rejects invalid config: Missing sampleRate
+Pass	Test that AudioDecoder.isConfigSupported() rejects invalid config: Missing numberOfChannels
+Pass	Test that AudioDecoder.isConfigSupported() rejects invalid config: Zero sampleRate
+Pass	Test that AudioDecoder.isConfigSupported() rejects invalid config: Zero channels
+Pass	Test that AudioDecoder.isConfigSupported() rejects invalid config: Valid configuration except detached description
+Pass	Test that AudioDecoder.configure() rejects invalid config: Missing codec
+Pass	Test that AudioDecoder.configure() rejects invalid config: Empty codec
+Pass	Test that AudioDecoder.configure() rejects invalid config: Missing sampleRate
+Pass	Test that AudioDecoder.configure() rejects invalid config: Missing numberOfChannels
+Pass	Test that AudioDecoder.configure() rejects invalid config: Zero sampleRate
+Pass	Test that AudioDecoder.configure() rejects invalid config: Zero channels
+Pass	Test that AudioDecoder.configure() rejects invalid config: Valid configuration except detached description
+Pass	Test that AudioDecoder.isConfigSupported() doesn't support config: Unrecognized codec
+Pass	Test that AudioDecoder.isConfigSupported() doesn't support config: Video codec
+Pass	Test that AudioDecoder.isConfigSupported() doesn't support config: Ambiguous codec
+Pass	Test that AudioDecoder.isConfigSupported() doesn't support config: Codec with MIME type
+Pass	Test that AudioDecoder.isConfigSupported() doesn't support config: Possible future opus codec string
+Pass	Test that AudioDecoder.isConfigSupported() doesn't support config: Possible future aac codec string
+Pass	Test that AudioDecoder.isConfigSupported() doesn't support config: codec with spaces
+Pass	Test that AudioDecoder.configure() doesn't support config: Unrecognized codec
+Pass	Test that AudioDecoder.configure() doesn't support config: Video codec
+Pass	Test that AudioDecoder.configure() doesn't support config: Ambiguous codec
+Pass	Test that AudioDecoder.configure() doesn't support config: Codec with MIME type
+Pass	Test that AudioDecoder.configure() doesn't support config: Possible future opus codec string
+Pass	Test that AudioDecoder.configure() doesn't support config: Possible future aac codec string
+Pass	Test that AudioDecoder.configure() doesn't support config: codec with spaces
+Pass	Test that AudioDecoder.configure() doesn't support config: Opus with more than two channels and without description
+Pass	Test that AudioDecoder.configure() doesn't support config: Opus with more than two channels and with a description that is too short
+Pass	Test that AudioDecoder.configure() doesn't support config: vorbis requires a description
+Pass	Test that AudioDecoder.configure() doesn't support config: flac requires a description
+Pass	Test AudioDecoder construction
+Pass	Verify unconfigured AudioDecoder operations
+Pass	reset() aborts in-flight failing configure() and allows reconfiguration

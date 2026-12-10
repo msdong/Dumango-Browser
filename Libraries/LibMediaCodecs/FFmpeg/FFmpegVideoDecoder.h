@@ -11,6 +11,7 @@
 #include <LibMediaCodecs/DecoderCapabilities.h>
 #include <LibMediaCodecs/Export.h>
 #include <LibMediaCodecs/VideoDecoder.h>
+#include <LibMediaCodecs/VideoDecoderRegistry.h>
 #include <LibMediaCodecs/VideoFramePool.h>
 
 #include <LibMediaCodecs/FFmpeg/FFmpegForward.h>
@@ -24,8 +25,8 @@ public:
 
     static Optional<DecoderCapabilities> capabilities(FFmpegFunctions const&, ParsedCodec const&);
     static Optional<DecoderCapabilities> capabilities(ParsedCodec const&);
-    static DecoderErrorOr<NonnullOwnPtr<FFmpegVideoDecoder>> try_create(FFmpegFunctions const&, CodecID, ReadonlyBytes codec_initialization_data);
-    static DecoderErrorOr<NonnullOwnPtr<FFmpegVideoDecoder>> try_create(CodecID, ReadonlyBytes codec_initialization_data);
+    static DecoderErrorOr<NonnullOwnPtr<FFmpegVideoDecoder>> try_create(FFmpegFunctions const&, CodecID, ReadonlyBytes codec_initialization_data, VideoDecoderOptions = {});
+    static DecoderErrorOr<NonnullOwnPtr<FFmpegVideoDecoder>> try_create(CodecID, ReadonlyBytes codec_initialization_data, VideoDecoderOptions = {});
     FFmpegVideoDecoder(FFmpegFunctions const&, CodecID, ReadonlyBytes codec_initialization_data, AVCodecContext* codec_context, AVPacket* packet, AVFrame* frame, NonnullRefPtr<VideoFramePool> frame_pool);
     virtual ~FFmpegVideoDecoder() override;
 

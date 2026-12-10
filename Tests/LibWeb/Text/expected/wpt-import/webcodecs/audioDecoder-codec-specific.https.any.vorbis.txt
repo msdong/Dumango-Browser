@@ -1,0 +1,16 @@
+Harness status: OK
+
+Found 10 tests
+
+9 Pass
+1 Fail
+Pass	Test isConfigSupported()
+Pass	Test that AudioDecoder.isConfigSupported() returns a parsed configuration
+Pass	Test configure()
+Pass	Verify closed AudioDecoder operations
+Pass	Test decoding
+Pass	Test decoding a with a negative timestamp
+Fail	Test decoding a with a positive timestamp
+Pass	Test decoding after flush
+Pass	Test reset during flush
+Pass	AudioDecoder decodeQueueSize test

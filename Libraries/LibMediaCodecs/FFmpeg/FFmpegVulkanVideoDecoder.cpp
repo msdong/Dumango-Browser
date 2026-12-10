@@ -407,7 +407,7 @@ Optional<DecoderCapabilities> FFmpegVulkanVideoDecoder::capabilities(ParsedCodec
     return DecoderCapabilities { .smooth = true, .power_efficient = true };
 }
 
-DecoderErrorOr<NonnullOwnPtr<FFmpegVulkanVideoDecoder>> FFmpegVulkanVideoDecoder::try_create(CodecID codec_id, ReadonlyBytes codec_initialization_data)
+DecoderErrorOr<NonnullOwnPtr<FFmpegVulkanVideoDecoder>> FFmpegVulkanVideoDecoder::try_create(CodecID codec_id, ReadonlyBytes codec_initialization_data, VideoDecoderOptions options)
 {
     auto* device = VulkanVideoDevice::the();
     if (device == nullptr)
@@ -441,6 +441,7 @@ DecoderErrorOr<NonnullOwnPtr<FFmpegVulkanVideoDecoder>> FFmpegVulkanVideoDecoder
 
     memory_guard.disarm();
     auto decoder = DECODER_TRY_ALLOC(adopt_nonnull_own_or_enomem(new (nothrow) FFmpegVulkanVideoDecoder(functions, *device, codec_id, device_context, move(codec_configuration), packet, frame)));
+    decoder->m_options = options;
     decoder->m_codec_context = TRY(decoder->create_codec_context());
 
     decoder->m_completion_thread = DECODER_TRY_ALLOC(Threading::Thread::try_create("VulkanDecode"sv, [decoder = decoder.ptr()] -> intptr_t {
@@ -476,6 +477,9 @@ DecoderErrorOr<AVCodecContext*> FFmpegVulkanVideoDecoder::create_codec_context()
     TRY(set_codec_initialization_data(m_functions, *codec_context, m_codec_id, m_codec_configuration.span()));
     // The device already decodes several frames at a time, and frame threading would only hold frames back.
     VERIFY(m_functions.av_opt_set_int(codec_context, "threads", 1, 0) == 0);
+    // A low-latency decoder does not wait for later pictures to put them in presentation order.
+    if (m_options.low_latency)
+        codec_context->flags |= AV_CODEC_FLAG_LOW_DELAY;
     codec_context->max_pixels = MAX_VIDEO_FRAME_AREA;
     codec_context->hw_device_ctx = m_functions.av_buffer_ref(m_device_context);
     if (codec_context->hw_device_ctx == nullptr)

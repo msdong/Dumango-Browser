@@ -158,6 +158,30 @@ fn is_valid_audio_data_init(init: &AudioDataInit<'_>) -> bool {
 }
 
 impl AudioData {
+    /// An AudioData that an AudioDecoder output, of planar 32-bit float samples.
+    /// https://w3c.github.io/webcodecs/#create-audiodata
+    pub(crate) fn from_decoded(
+        timestamp: i64,
+        sample_rate: f32,
+        number_of_channels: u32,
+        number_of_frames: u32,
+        planar_samples: Vec<u8>,
+    ) -> Self {
+        Self::from_state(AudioState {
+            resource: Some(Rc::from(planar_samples)),
+            format: Some(AudioSampleFormat::F32Planar),
+            sample_rate,
+            number_of_frames,
+            number_of_channels,
+            timestamp,
+        })
+    }
+
+    /// Closes an AudioData that nobody took.
+    pub(crate) fn discard(&self) {
+        self.close_data();
+    }
+
     fn from_state(state: AudioState) -> Self {
         Self {
             state: RefCell::new(state),

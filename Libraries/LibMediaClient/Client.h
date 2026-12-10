@@ -77,6 +77,27 @@ public:
     // The callback runs on this event loop once the server answers, or at once with an error if it cannot be asked.
     void decode_audio_data(ReadonlyBytes, u32 output_sample_rate, DecodeAudioDataCallback);
 
+    // A decoder of WebCodecs' VideoDecoder or AudioDecoder in the server. The callbacks run on this event loop; once
+    // on_failed has run, or the decoder was destroyed, none runs again.
+    struct WebCodecsDecoderCallbacks {
+        Function<void(i64 timestamp_us, Optional<i64> duration_us, u32 width, u32 height, u8 bitmap_format, Core::AnonymousBuffer pixels)> on_video_frame;
+        Function<void(i64 timestamp_us, u32 sample_rate, u32 channel_count, u32 frame_count, Core::AnonymousBuffer planar_samples)> on_audio;
+        Function<void()> on_chunk_consumed;
+        Function<void(u64 flush_id)> on_flushed;
+        Function<void(bool is_not_supported, ByteString message)> on_failed;
+    };
+    struct RefCountedWebCodecsDecoderCallbacks : public RefCounted<RefCountedWebCodecsDecoderCallbacks> {
+        explicit RefCountedWebCodecsDecoderCallbacks(WebCodecsDecoderCallbacks callbacks)
+            : callbacks(move(callbacks))
+        {
+        }
+        WebCodecsDecoderCallbacks callbacks;
+    };
+    u64 create_webcodecs_decoder(bool is_video, StringView codec, ReadonlyBytes description, u32 sample_rate, u32 channel_count, bool low_latency, WebCodecsDecoderCallbacks);
+    void webcodecs_decode(u64 decoder_id, ReadonlyBytes data, i64 timestamp_us, Optional<i64> duration_us, bool is_key);
+    void webcodecs_flush(u64 decoder_id, u64 flush_id);
+    void destroy_webcodecs_decoder(u64 decoder_id);
+
     u64 allocate_id();
 
     void register_media_stream(Badge<RemoteMediaStream>, RemoteMediaStream&);
@@ -93,6 +114,11 @@ private:
     virtual void decoder_capabilities_reported(u64 request_id, Optional<Media::DecoderCapabilities> capabilities) override;
     virtual void audio_data_decoded(u64 request_id, u32 sample_rate, u32 channel_count, u64 frame_count, Core::AnonymousBuffer planar_samples) override;
     virtual void audio_data_decode_failed(u64 request_id, Media::DecoderError error) override;
+    virtual void webcodecs_video_frame_decoded(u64 decoder_id, i64 timestamp_us, Optional<i64> duration_us, u32 width, u32 height, u8 bitmap_format, Core::AnonymousBuffer pixels) override;
+    virtual void webcodecs_audio_decoded(u64 decoder_id, i64 timestamp_us, u32 sample_rate, u32 channel_count, u32 frame_count, Core::AnonymousBuffer planar_samples) override;
+    virtual void webcodecs_chunk_consumed(u64 decoder_id) override;
+    virtual void webcodecs_flushed(u64 decoder_id, u64 flush_id) override;
+    virtual void webcodecs_decoder_failed(u64 decoder_id, bool is_not_supported, ByteString message) override;
 
     virtual void media_stream_data_requested(u64 stream_id, Optional<u64> offset) override;
 
@@ -125,6 +151,8 @@ private:
     u64 m_next_id { 1 };
 
     HashMap<u64, DecodeAudioDataCallback> m_pending_audio_data_decodes;
+    // NB: Counted references keep the callbacks alive while one runs, which may destroy the decoder.
+    HashMap<u64, NonnullRefPtr<RefCountedWebCodecsDecoderCallbacks>> m_webcodecs_decoders;
     HashMap<u64, NonnullRefPtr<FileMediaSupportPromise>> m_pending_file_media_support_requests;
     HashMap<u64, NonnullRefPtr<DecoderCapabilitiesPromise>> m_pending_decoder_capabilities_requests;
     HashMap<u64, RemoteMediaStream*> m_media_streams;

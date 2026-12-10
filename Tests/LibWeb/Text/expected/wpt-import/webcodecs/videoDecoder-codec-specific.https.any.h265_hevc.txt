@@ -1,0 +1,29 @@
+Harness status: OK
+
+Found 24 tests
+
+24 Optional Feature Unsupported
+Optional Feature Unsupported	Test isConfigSupported()
+Optional Feature Unsupported	Test isConfigSupported() with 1080p crop
+Optional Feature Unsupported	Test that isConfigSupported() returns a parsed configuration
+Optional Feature Unsupported	Test invalid configs
+Optional Feature Unsupported	Test configure()
+Optional Feature Unsupported	Decode a key frame
+Optional Feature Unsupported	Test configure() outputs the frames of the chunks decoded before it
+Optional Feature Unsupported	Decode a non key frame first fails
+Optional Feature Unsupported	Decode a key frame marked as delta fails
+Optional Feature Unsupported	Verify reset() suppresses outputs
+Optional Feature Unsupported	Test unconfigured VideoDecoder operations
+Optional Feature Unsupported	Test closed VideoDecoder operations
+Optional Feature Unsupported	Decode empty frame
+Optional Feature Unsupported	Decode corrupt frame
+Optional Feature Unsupported	Close while decoding corrupt frame
+Optional Feature Unsupported	Test decoding after flush
+Optional Feature Unsupported	Test decoding a with negative timestamp
+Optional Feature Unsupported	Test reset during flush
+Optional Feature Unsupported	Test new flush after reset in a flush callback
+Optional Feature Unsupported	Test decoding a corrupt frame after reset in a flush callback
+Optional Feature Unsupported	Test low-latency decoding
+Optional Feature Unsupported	VideoDecoder decodeQueueSize test
+Optional Feature Unsupported	Test configure, reset, configure does not stall
+Optional Feature Unsupported	Test decoding chunks with duplicate timestamps preserves durations

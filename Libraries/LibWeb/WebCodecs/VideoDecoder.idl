@@ -1,0 +1,62 @@
+// https://w3c.github.io/webcodecs/#videodecoder-interface
+[Exposed=(Window,DedicatedWorker), SecureContext, ImplementedIn=Rust]
+interface VideoDecoder : EventTarget {
+    constructor(VideoDecoderInit init);
+
+    readonly attribute CodecState state;
+    readonly attribute unsigned long decodeQueueSize;
+    attribute EventHandler ondequeue;
+
+    undefined configure(VideoDecoderConfig config);
+    undefined decode(EncodedVideoChunk chunk);
+    Promise<undefined> flush();
+    undefined reset();
+    undefined close();
+
+    static Promise<VideoDecoderSupport> isConfigSupported(VideoDecoderConfig config);
+};
+
+dictionary VideoDecoderInit {
+    required VideoFrameOutputCallback output;
+    required WebCodecsErrorCallback error;
+};
+
+callback VideoFrameOutputCallback = undefined (VideoFrame output);
+
+// https://w3c.github.io/webcodecs/#video-decoder-support
+dictionary VideoDecoderSupport {
+    boolean supported;
+    VideoDecoderConfig config;
+};
+
+// https://w3c.github.io/webcodecs/#video-decoder-config
+dictionary VideoDecoderConfig {
+    required DOMString codec;
+    AllowSharedBufferSource description;
+    [EnforceRange] unsigned long codedWidth;
+    [EnforceRange] unsigned long codedHeight;
+    [EnforceRange] unsigned long displayAspectWidth;
+    [EnforceRange] unsigned long displayAspectHeight;
+    VideoColorSpaceInit colorSpace;
+    HardwareAcceleration hardwareAcceleration = "no-preference";
+    boolean optimizeForLatency;
+    double rotation = 0;
+    boolean flip = false;
+};
+
+// https://w3c.github.io/webcodecs/#hardware-acceleration
+enum HardwareAcceleration {
+    "no-preference",
+    "prefer-hardware",
+    "prefer-software",
+};
+
+// https://w3c.github.io/webcodecs/#codec-state
+enum CodecState {
+    "unconfigured",
+    "configured",
+    "closed"
+};
+
+// https://w3c.github.io/webcodecs/#callbackdef-webcodecserrorcallback
+callback WebCodecsErrorCallback = undefined (DOMException error);

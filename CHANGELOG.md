@@ -30,6 +30,30 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   list, which closes them on the sending side. Like in the standard, none of them can be put into storage such as
   `history.pushState()`. Data that arrives damaged is rejected instead of being read past its end.
 
+### Web platform: WebCodecs VideoDecoder and AudioDecoder
+- `VideoDecoder` and `AudioDecoder` are there, in pages and in dedicated workers: `configure()`, `decode()`,
+  `flush()`, `reset()`, `close()`, `decodeQueueSize` with the `dequeue` event, and `isConfigSupported()`, which says
+  whether a codec string of the WebCodecs codec registry decodes and hands back a copy of the configuration.
+- Video decodes VP8, VP9, AV1 and H.264 (where the system has a decoder for it) into `VideoFrame`s with the display
+  aspect, rotation and mirroring of the configuration; audio decodes AAC, MP3, Opus, Vorbis, FLAC, A-law, µ-law and
+  linear PCM into `AudioData` with 32-bit float samples, one `AudioData` for each chunk.
+- The decoding runs in the media server process, away from the page, each decoder on its own thread, with limits on
+  how many decoders a page opens and how much data it queues. A decoder that a page no longer reaches goes away with
+  its work.
+- Errors behave as the standard says: a delta chunk first is a `DataError`, an unknown codec closes the decoder with
+  `NotSupportedError`, damaged or empty data with `EncodingError`; `reset()` rejects waiting flushes with `AbortError`
+  and drops output and errors that were still queued. A new `configure()` first hands out what the earlier
+  configuration decoded.
+- `optimizeForLatency` makes every picture come out as soon as it is decoded, without the delay that decoding
+  pictures in parallel or in presentation order takes; the video decoders of the media server and of the hardware
+  decoding process take this option.
+- An H.264 codec string given to a decoder must name a known profile and level; one of a future profile is not
+  supported.
+- Checked with the Web Platform Tests of both decoders and with the codec-specific ones for every codec, against the
+  WPT media files (VP8, VP9 and AV1 pass completely). Still different from other browsers: the first timestamp of
+  Opus with a negative timestamp, of Vorbis with a positive one, and FLAC, whose decoder hands out audio only at the
+  end. Fedora's system H.264 decoder (OpenH264) holds back one picture even in low-latency mode.
+
 ### Fix: negative 64-bit integers given to web interfaces
 - A negative number passed where a web interface takes a 64-bit integer (`long long`, such as a media timestamp)
   became 0, and one passed as an unsigned 64-bit integer became the largest value, because the conversion rounded on

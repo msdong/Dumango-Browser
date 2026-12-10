@@ -1,0 +1,29 @@
+Harness status: OK
+
+Found 24 tests
+
+24 Pass
+Pass	Test isConfigSupported()
+Pass	Test isConfigSupported() with 1080p crop
+Pass	Test that isConfigSupported() returns a parsed configuration
+Pass	Test invalid configs
+Pass	Test configure()
+Pass	Decode a key frame
+Pass	Test configure() outputs the frames of the chunks decoded before it
+Pass	Decode a non key frame first fails
+Pass	Decode a key frame marked as delta fails
+Pass	Verify reset() suppresses outputs
+Pass	Test unconfigured VideoDecoder operations
+Pass	Test closed VideoDecoder operations
+Pass	Decode empty frame
+Pass	Decode corrupt frame
+Pass	Close while decoding corrupt frame
+Pass	Test decoding after flush
+Pass	Test decoding a with negative timestamp
+Pass	Test reset during flush
+Pass	Test new flush after reset in a flush callback
+Pass	Test decoding a corrupt frame after reset in a flush callback
+Pass	Test low-latency decoding
+Pass	VideoDecoder decodeQueueSize test
+Pass	Test configure, reset, configure does not stall
+Pass	Test decoding chunks with duplicate timestamps preserves durations

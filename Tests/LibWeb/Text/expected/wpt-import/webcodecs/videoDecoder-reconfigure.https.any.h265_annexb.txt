@@ -1,0 +1,7 @@
+Harness status: OK
+
+Found 2 tests
+
+2 Optional Feature Unsupported
+Optional Feature Unsupported	Test configure() between decode() calls outputs the frames decoded with the previous configuration
+Optional Feature Unsupported	Test reset() while configure() waits for the previous decoder discards its frames

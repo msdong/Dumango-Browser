@@ -28,6 +28,12 @@ endpoint MediaClient
     audio_data_decoded(u64 request_id, u32 sample_rate, u32 channel_count, u64 frame_count, Core::AnonymousBuffer planar_samples) =|
     audio_data_decode_failed(u64 request_id, Media::DecoderError error) =|
 
+    webcodecs_video_frame_decoded(u64 decoder_id, i64 timestamp_us, Optional<i64> duration_us, u32 width, u32 height, u8 bitmap_format, Core::AnonymousBuffer pixels) =|
+    webcodecs_audio_decoded(u64 decoder_id, i64 timestamp_us, u32 sample_rate, u32 channel_count, u32 frame_count, Core::AnonymousBuffer planar_samples) =|
+    webcodecs_chunk_consumed(u64 decoder_id) =|
+    webcodecs_flushed(u64 decoder_id, u64 flush_id) =|
+    webcodecs_decoder_failed(u64 decoder_id, bool is_not_supported, ByteString message) =|
+
     media_stream_data_requested(u64 stream_id, Optional<u64> offset) =|
 
     playback_session_clock_changed(u64 session_id, Media::MediaTimeReader time_reader) =|

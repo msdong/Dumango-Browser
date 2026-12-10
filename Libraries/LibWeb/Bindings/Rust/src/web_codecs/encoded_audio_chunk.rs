@@ -49,6 +49,23 @@ pub(crate) struct EncodedAudioChunk {
 impl Wrappable for EncodedAudioChunk {}
 
 impl EncodedAudioChunk {
+    /// [[internal data]], which a decoder decodes.
+    pub(crate) fn data(&self) -> &[u8] {
+        &self.data
+    }
+
+    pub(crate) fn timestamp_value(&self) -> i64 {
+        self.timestamp
+    }
+
+    pub(crate) fn duration_value(&self) -> Option<u64> {
+        self.duration
+    }
+
+    pub(crate) fn is_key(&self) -> bool {
+        self.r#type == EncodedAudioChunkType::Key
+    }
+
     // https://w3c.github.io/webcodecs/#dom-encodedaudiochunk-encodedaudiochunk
     pub(crate) fn construct(cx: &mut CallContext, init: EncodedAudioChunkInit<'_>) -> WebIdlResult<Self> {
         // 1.-2. and 4.-6. Check the transfer list, take the data, and detach the transferred buffers.

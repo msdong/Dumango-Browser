@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset=utf-8>
+<script>
+// NB: The variant of the test, which WPT runs as the query of the URL.
+history.replaceState(null, "", location.pathname + "?h265_annexb");
+</script>
+
+<script>
+self.GLOBAL = {
+  isWindow: function() { return true; },
+  isWorker: function() { return false; },
+  isShadowRealm: function() { return false; },
+};
+</script>
+<script src="../resources/testharness.js"></script>
+<script src="../resources/testharnessreport.js"></script>
+<script src="videoDecoder-codec-specific-setup.js"></script>
+<div id=log></div>
+<script src="../webcodecs/videoDecoder-reconfigure.https.any.js"></script>

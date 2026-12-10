@@ -16,6 +16,7 @@
 #include <LibMedia/Export.h>
 #include <LibMediaCodecs/CodecID.h>
 #include <LibMediaCodecs/CodecParameters.h>
+#include <LibMediaCodecs/VideoDecoderRegistry.h>
 #include <LibMediaCodecs/DecoderCapabilities.h>
 #include <LibMediaCodecs/VideoDecoder.h>
 
@@ -45,7 +46,7 @@ public:
     static void set_transport_requester(TransportRequester);
 
     static Optional<DecoderCapabilities> capabilities(ParsedCodec const&);
-    static DecoderErrorOr<NonnullOwnPtr<RemoteVideoDecoder>> try_create(CodecID, ReadonlyBytes codec_initialization_data);
+    static DecoderErrorOr<NonnullOwnPtr<RemoteVideoDecoder>> try_create(CodecID, ReadonlyBytes codec_initialization_data, VideoDecoderOptions = {});
 
     virtual ~RemoteVideoDecoder() override;
 
@@ -61,7 +62,7 @@ public:
     struct State;
 
 private:
-    RemoteVideoDecoder(CodecID, ByteBuffer codec_configuration, NonnullRefPtr<State>);
+    RemoteVideoDecoder(CodecID, ByteBuffer codec_configuration, VideoDecoderOptions, NonnullRefPtr<State>);
 
     DecoderErrorOr<void> start_server_decoder();
     DecoderErrorOr<u64> write_to_ring(ReadonlyBytes);
@@ -69,6 +70,7 @@ private:
 
     CodecID const m_codec_id;
     ByteBuffer m_codec_configuration;
+    VideoDecoderOptions const m_options;
     NonnullRefPtr<State> m_state;
 
     // Only the caller's thread uses these.

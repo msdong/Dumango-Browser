@@ -20,6 +20,7 @@
 #    include <LibMediaCodecs/FFmpeg/FFmpegFunctions.h>
 #    include <LibMediaCodecs/FFmpeg/VideoFramesAwaitingOutput.h>
 #    include <LibMediaCodecs/VideoDecoder.h>
+#    include <LibMediaCodecs/VideoDecoderRegistry.h>
 #    include <LibMediaCodecs/VideoFramePool.h>
 #    include <LibMediaCodecs/VideoSurface.h>
 #    include <LibMediaCodecs/Vulkan/VulkanVideoDevice.h>
@@ -35,7 +36,7 @@ public:
     AK_ALLOC_WITH_KMALLOC;
 
     static Optional<DecoderCapabilities> capabilities(ParsedCodec const&);
-    static DecoderErrorOr<NonnullOwnPtr<FFmpegVulkanVideoDecoder>> try_create(CodecID, ReadonlyBytes codec_initialization_data);
+    static DecoderErrorOr<NonnullOwnPtr<FFmpegVulkanVideoDecoder>> try_create(CodecID, ReadonlyBytes codec_initialization_data, VideoDecoderOptions = {});
     virtual ~FFmpegVulkanVideoDecoder() override;
 
     virtual void set_storage_freed_callback(Function<void()> callback) override { m_surface_budget->set_storage_freed_callback(move(callback)); }
@@ -108,6 +109,7 @@ private:
     FFmpegFunctions const& m_functions;
     VulkanVideoDevice& m_device;
     CodecID m_codec_id;
+    VideoDecoderOptions m_options;
     // The process keeps the device context alive.
     AVBufferRef* m_device_context { nullptr };
     AVCodecContext* m_codec_context { nullptr };

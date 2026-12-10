@@ -62,6 +62,11 @@ void Client::die()
     auto playback_managers = move(m_playback_managers);
     for (auto& [id, playback_manager] : playback_managers)
         playback_manager->connection_lost({});
+    auto webcodecs_decoders = move(m_webcodecs_decoders);
+    for (auto& [id, callbacks] : webcodecs_decoders) {
+        if (callbacks->callbacks.on_failed)
+            callbacks->callbacks.on_failed(false, "The media server is gone"sv);
+    }
     auto pending_audio_data_decodes = move(m_pending_audio_data_decodes);
     for (auto& [id, callback] : pending_audio_data_decodes)
         callback(Media::DecoderError::with_description(Media::DecoderErrorCategory::Unknown, "The media server is gone"sv));
@@ -235,6 +240,116 @@ void Client::audio_data_decode_failed(u64 request_id, Media::DecoderError error)
     (*callback)(move(error));
 }
 
+u64 Client::create_webcodecs_decoder(bool is_video, StringView codec, ReadonlyBytes description, u32 sample_rate, u32 channel_count, bool low_latency, WebCodecsDecoderCallbacks callbacks)
+{
+    auto decoder_id = allocate_id();
+    auto description_buffer = ByteBuffer::copy(description);
+    if (description_buffer.is_error() || !is_open()) {
+        if (callbacks.on_failed)
+            callbacks.on_failed(false, "The decoder cannot be handed to the media server"sv);
+        return decoder_id;
+    }
+    m_webcodecs_decoders.set(decoder_id, adopt_ref(*new RefCountedWebCodecsDecoderCallbacks(move(callbacks))));
+    update_idle_timer();
+    auto description_bytes = description_buffer.release_value();
+    async_create_webcodecs_decoder(decoder_id, is_video, codec, description_bytes, sample_rate, channel_count, low_latency);
+    return decoder_id;
+}
+
+void Client::webcodecs_decode(u64 decoder_id, ReadonlyBytes data, i64 timestamp_us, Optional<i64> duration_us, bool is_key)
+{
+    if (!m_webcodecs_decoders.contains(decoder_id))
+        return;
+    auto buffer = ByteBuffer::copy(data);
+    if (buffer.is_error()) {
+        webcodecs_decoder_failed(decoder_id, false, "The chunk cannot be handed to the media server"sv);
+        return;
+    }
+    auto bytes = buffer.release_value();
+    async_webcodecs_decode(decoder_id, bytes, timestamp_us, duration_us, is_key);
+}
+
+void Client::webcodecs_flush(u64 decoder_id, u64 flush_id)
+{
+    if (m_webcodecs_decoders.contains(decoder_id))
+        async_webcodecs_flush(decoder_id, flush_id);
+}
+
+void Client::destroy_webcodecs_decoder(u64 decoder_id)
+{
+    if (!m_webcodecs_decoders.remove(decoder_id))
+        return;
+    update_idle_timer();
+    if (is_open())
+        async_destroy_webcodecs_decoder(decoder_id);
+}
+
+void Client::webcodecs_video_frame_decoded(u64 decoder_id, i64 timestamp_us, Optional<i64> duration_us, u32 width, u32 height, u8 bitmap_format, Core::AnonymousBuffer pixels)
+{
+    auto found = m_webcodecs_decoders.get(decoder_id);
+    if (!found.has_value())
+        return;
+    NonnullRefPtr<RefCountedWebCodecsDecoderCallbacks> callbacks = **found;
+    Checked<size_t> size = width;
+    size *= height;
+    size *= 4;
+    if (width == 0 || height == 0 || size.has_overflow() || !pixels.is_valid() || pixels.size() < size.value()) {
+        webcodecs_decoder_failed(decoder_id, false, "The media server returned a malformed picture"sv);
+        return;
+    }
+    if (callbacks->callbacks.on_video_frame)
+        callbacks->callbacks.on_video_frame(timestamp_us, duration_us, width, height, bitmap_format, move(pixels));
+}
+
+void Client::webcodecs_audio_decoded(u64 decoder_id, i64 timestamp_us, u32 sample_rate, u32 channel_count, u32 frame_count, Core::AnonymousBuffer planar_samples)
+{
+    auto found = m_webcodecs_decoders.get(decoder_id);
+    if (!found.has_value())
+        return;
+    NonnullRefPtr<RefCountedWebCodecsDecoderCallbacks> callbacks = **found;
+    Checked<size_t> size = frame_count;
+    size *= channel_count;
+    size *= sizeof(float);
+    if (sample_rate == 0 || channel_count == 0 || frame_count == 0 || size.has_overflow() || !planar_samples.is_valid() || planar_samples.size() < size.value()) {
+        webcodecs_decoder_failed(decoder_id, false, "The media server returned malformed audio"sv);
+        return;
+    }
+    if (callbacks->callbacks.on_audio)
+        callbacks->callbacks.on_audio(timestamp_us, sample_rate, channel_count, frame_count, move(planar_samples));
+}
+
+void Client::webcodecs_chunk_consumed(u64 decoder_id)
+{
+    auto found = m_webcodecs_decoders.get(decoder_id);
+    if (!found.has_value())
+        return;
+    NonnullRefPtr<RefCountedWebCodecsDecoderCallbacks> callbacks = **found;
+    if (callbacks->callbacks.on_chunk_consumed)
+        callbacks->callbacks.on_chunk_consumed();
+}
+
+void Client::webcodecs_flushed(u64 decoder_id, u64 flush_id)
+{
+    auto found = m_webcodecs_decoders.get(decoder_id);
+    if (!found.has_value())
+        return;
+    NonnullRefPtr<RefCountedWebCodecsDecoderCallbacks> callbacks = **found;
+    if (callbacks->callbacks.on_flushed)
+        callbacks->callbacks.on_flushed(flush_id);
+}
+
+void Client::webcodecs_decoder_failed(u64 decoder_id, bool is_not_supported, ByteString message)
+{
+    auto callbacks = m_webcodecs_decoders.take(decoder_id);
+    if (!callbacks.has_value())
+        return;
+    update_idle_timer();
+    if (is_open())
+        async_destroy_webcodecs_decoder(decoder_id);
+    if ((*callbacks)->callbacks.on_failed)
+        (*callbacks)->callbacks.on_failed(is_not_supported, move(message));
+}
+
 void Client::register_media_stream(Badge<RemoteMediaStream>, RemoteMediaStream& stream)
 {
     m_media_streams.set(stream.id(), &stream);
@@ -264,7 +379,7 @@ void Client::update_idle_timer()
     auto is_idle = [&] {
         if (!m_media_streams.is_empty() || !m_playback_managers.is_empty())
             return false;
-        if (!m_pending_audio_data_decodes.is_empty())
+        if (!m_pending_audio_data_decodes.is_empty() || !m_webcodecs_decoders.is_empty())
             return false;
         return m_pending_file_media_support_requests.is_empty() && m_pending_decoder_capabilities_requests.is_empty();
     }();

@@ -22,6 +22,14 @@ endpoint MediaServer
 
     decode_audio_data(u64 request_id, Core::AnonymousBuffer data, u32 output_sample_rate) =|
 
+    // WebCodecs' VideoDecoder and AudioDecoder. Each configuration gets a decoder ID of its own, so that what an
+    // earlier one still answers can be told apart.
+    create_webcodecs_decoder(u64 decoder_id, bool is_video, ByteString codec, ByteBuffer description, u32 sample_rate, u32 channel_count, bool low_latency) =|
+    webcodecs_decode(u64 decoder_id, ByteBuffer data, i64 timestamp_us, Optional<i64> duration_us, bool is_key) =|
+    // A flush ID is never 0, which webcodecs_flushed() answers once the decoder was created.
+    webcodecs_flush(u64 decoder_id, u64 flush_id) =|
+    destroy_webcodecs_decoder(u64 decoder_id) =|
+
     create_media_stream(u64 stream_id) =|
     destroy_media_stream(u64 stream_id) =|
     add_media_stream_chunk(u64 stream_id, u64 offset, ByteBuffer data) =|

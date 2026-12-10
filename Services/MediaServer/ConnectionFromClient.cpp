@@ -21,6 +21,7 @@
 #include <LibThreading/ThreadPool.h>
 #include <MediaServer/ConnectionFromClient.h>
 #include <MediaServer/PlaybackSession.h>
+#include <MediaServer/WebCodecsDecoder.h>
 
 namespace MediaServer {
 
@@ -52,6 +53,9 @@ ConnectionFromClient::~ConnectionFromClient()
 
 void ConnectionFromClient::die()
 {
+    for (auto& [decoder_id, decoder] : m_webcodecs_decoders)
+        decoder->close();
+    m_webcodecs_decoders.clear();
     auto connection = s_connections->take(client_id());
     // A renderer can be connected while the previous one is going away, and the server must stay up for it.
     auto a_renderer_remains = any_of(*s_connections, [](auto const& entry) { return entry.value->m_role == Role::Renderer; });
@@ -272,6 +276,93 @@ void ConnectionFromClient::decode_audio_data(u64 request_id, Core::AnonymousBuff
             strong_this->async_audio_data_decoded(request_id, decoded.sample_rate, decoded.channel_count, decoded.frame_count, move(decoded.planar_samples));
         });
     });
+}
+
+// A page may keep this many WebCodecs decoders open, which bounds the threads it can make the server start.
+static constexpr size_t MAXIMUM_WEBCODECS_DECODERS = 64;
+// The largest codec description or chunk a page may hand over.
+static constexpr size_t MAXIMUM_WEBCODECS_DATA_SIZE = 64 * MiB;
+
+void ConnectionFromClient::create_webcodecs_decoder(u64 decoder_id, bool is_video, ByteString codec, ByteBuffer description, u32 sample_rate, u32 channel_count, bool low_latency)
+{
+    if (!verify_renderer_role())
+        return;
+    if (m_webcodecs_decoders.contains(decoder_id) || description.size() > MAXIMUM_WEBCODECS_DATA_SIZE) {
+        did_misbehave("Invalid WebCodecs decoder");
+        return;
+    }
+    if (m_webcodecs_decoders.size() >= MAXIMUM_WEBCODECS_DECODERS) {
+        async_webcodecs_decoder_failed(decoder_id, false, "Too many decoders are open"sv);
+        return;
+    }
+
+    WebCodecsDecoder::Configuration configuration;
+    configuration.kind = is_video ? WebCodecsDecoder::Kind::Video : WebCodecsDecoder::Kind::Audio;
+    configuration.low_latency = low_latency;
+    configuration.codec = move(codec);
+    configuration.description = move(description);
+    configuration.sample_rate = sample_rate;
+    configuration.channel_count = channel_count;
+
+    // NB: The decoder runs the callbacks on this thread, and close() drops them, which ends their hold on this connection.
+    WebCodecsDecoder::Callbacks callbacks;
+    callbacks.on_video_frame = [this, protector = NonnullRefPtr(*this), decoder_id](WebCodecsDecoder::DecodedVideoFrame frame) {
+        if (is_open())
+            async_webcodecs_video_frame_decoded(decoder_id, frame.timestamp_us, frame.duration_us, frame.width, frame.height, frame.bitmap_format, move(frame.pixels));
+    };
+    callbacks.on_audio = [this, protector = NonnullRefPtr(*this), decoder_id](WebCodecsDecoder::DecodedAudio audio) {
+        if (is_open())
+            async_webcodecs_audio_decoded(decoder_id, audio.timestamp_us, audio.sample_rate, audio.channel_count, audio.frame_count, move(audio.planar_samples));
+    };
+    callbacks.on_chunk_consumed = [this, protector = NonnullRefPtr(*this), decoder_id] {
+        if (is_open())
+            async_webcodecs_chunk_consumed(decoder_id);
+    };
+    callbacks.on_flushed = [this, protector = NonnullRefPtr(*this), decoder_id](u64 flush_id) {
+        if (is_open())
+            async_webcodecs_flushed(decoder_id, flush_id);
+    };
+    callbacks.on_error = [this, protector = NonnullRefPtr(*this), decoder_id](bool is_not_supported, ByteString message) {
+        if (is_open())
+            async_webcodecs_decoder_failed(decoder_id, is_not_supported, message);
+    };
+    m_webcodecs_decoders.set(decoder_id, WebCodecsDecoder::create(move(configuration), move(callbacks)));
+}
+
+void ConnectionFromClient::webcodecs_decode(u64 decoder_id, ByteBuffer data, i64 timestamp_us, Optional<i64> duration_us, bool is_key)
+{
+    if (!verify_renderer_role())
+        return;
+    if (data.size() > MAXIMUM_WEBCODECS_DATA_SIZE) {
+        did_misbehave("WebCodecs chunk is too large");
+        return;
+    }
+    // NB: A decoder that failed is destroyed by the page, which may have queued more work for it meanwhile.
+    auto decoder = m_webcodecs_decoders.get(decoder_id);
+    if (decoder.has_value())
+        (*decoder)->decode(move(data), timestamp_us, duration_us, is_key);
+}
+
+void ConnectionFromClient::webcodecs_flush(u64 decoder_id, u64 flush_id)
+{
+    if (!verify_renderer_role())
+        return;
+    if (flush_id == 0) {
+        did_misbehave("Invalid WebCodecs flush ID");
+        return;
+    }
+    auto decoder = m_webcodecs_decoders.get(decoder_id);
+    if (decoder.has_value())
+        (*decoder)->flush(flush_id);
+}
+
+void ConnectionFromClient::destroy_webcodecs_decoder(u64 decoder_id)
+{
+    if (!verify_renderer_role())
+        return;
+    auto decoder = m_webcodecs_decoders.take(decoder_id);
+    if (decoder.has_value())
+        (*decoder)->close();
 }
 
 Media::IncrementallyPopulatedStream* ConnectionFromClient::find_media_stream(u64 stream_id)

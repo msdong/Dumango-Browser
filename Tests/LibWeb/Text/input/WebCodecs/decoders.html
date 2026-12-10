@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+asyncTest(async done => {
+    const name = e => e ? e.name : "none";
+
+    // AudioDecoder: decodes PCM, keeps the order of outputs, and flush resolves after them.
+    const outputs = [];
+    let errors = 0;
+    const audio = new AudioDecoder({ output: d => outputs.push(d), error: () => errors++ });
+    println(`state ${audio.state} queue ${audio.decodeQueueSize}`);
+    audio.configure({ codec: "pcm-s16", sampleRate: 8000, numberOfChannels: 2 });
+    println(`state ${audio.state}`);
+    const samples = new Int16Array([16384, -16384, 8192, -8192, 0, 32767]);
+    for (let i = 0; i < 2; i++)
+        audio.decode(new EncodedAudioChunk({ type: "key", timestamp: i * 1000, data: samples }));
+    println(`queue after decode ${audio.decodeQueueSize}`);
+    await audio.flush();
+    println(`outputs ${outputs.length} errors ${errors} queue ${audio.decodeQueueSize}`);
+    for (const d of outputs) {
+        const plane = new Float32Array(d.numberOfFrames);
+        d.copyTo(plane, { planeIndex: 1, format: "f32-planar" });
+        println(`ts ${d.timestamp} rate ${d.sampleRate} ch ${d.numberOfChannels} frames ${d.numberOfFrames} format ${d.format} right ${Array.from(plane).join(",")}`);
+        d.close();
+    }
+
+    // Errors of the calls.
+    try { audio.configure({ codec: " ", sampleRate: 8000, numberOfChannels: 1 }); } catch (e) { println(`blank codec: ${e.name}`); }
+    try { audio.configure({ codec: "opus", sampleRate: 0, numberOfChannels: 1 }); } catch (e) { println(`zero rate: ${e.name}`); }
+    audio.configure({ codec: "pcm-s16", sampleRate: 8000, numberOfChannels: 1 });
+    try { audio.decode(new EncodedAudioChunk({ type: "delta", timestamp: 0, data: samples })); } catch (e) { println(`delta first: ${e.name}`); }
+    const pending = audio.flush();
+    audio.reset();
+    println(`after reset ${audio.state}`);
+    await pending.then(() => println("flush resolved"), e => println(`flush after reset: ${e.name}`));
+    try { audio.decode(new EncodedAudioChunk({ type: "key", timestamp: 0, data: samples })); } catch (e) { println(`decode unconfigured: ${e.name}`); }
+    await audio.flush().then(() => println("resolved"), e => println(`flush unconfigured: ${e.name}`));
+    audio.close();
+    println(`closed ${audio.state} errors ${errors}`);
+    try { audio.configure({ codec: "pcm-s16", sampleRate: 8000, numberOfChannels: 1 }); } catch (e) { println(`configure closed: ${e.name}`); }
+
+    // An unknown codec closes the decoder with a NotSupportedError through the error callback.
+    let error = null;
+    const unknown = new AudioDecoder({ output: () => {}, error: e => error = e });
+    unknown.configure({ codec: "bogus", sampleRate: 8000, numberOfChannels: 1 });
+    const unknownFlush = unknown.flush();
+    await unknownFlush.then(() => println("resolved"), e => println(`flush of unsupported: ${e.name}`));
+    println(`unsupported right after: ${name(error)} ${unknown.state}`);
+    await new Promise(r => setTimeout(r, 0));
+    println(`unsupported: ${name(error)} ${unknown.state}`);
+
+    // isConfigSupported.
+    for (const codec of ["pcm-s16", "opus", "vorbis", "flac", "bogus", "mp4a.40.2"]) {
+        const s = await AudioDecoder.isConfigSupported({ codec, sampleRate: 48000, numberOfChannels: 2 });
+        println(`audio ${codec}: ${s.supported} ${s.config.codec} ${s.config.sampleRate}`);
+    }
+    await AudioDecoder.isConfigSupported({ codec: "", sampleRate: 48000, numberOfChannels: 2 }).catch(e => println(`empty codec: ${e.name}`));
+    const description = new Uint8Array([1, 2, 3]);
+    const cloned = await AudioDecoder.isConfigSupported({ codec: "opus", sampleRate: 48000, numberOfChannels: 2, description });
+    println(`description cloned: ${cloned.config.description !== description} ${new Uint8Array(cloned.config.description).join(",")}`);
+    for (const codec of ["vp8", "vp09.00.10.08", "av01.0.04M.08", "avc1.42001E", "vp9", "bogus"]) {
+        const s = await VideoDecoder.isConfigSupported({ codec });
+        println(`video ${codec}: ${s.supported}`);
+    }
+    for (const config of [{ codec: "vp8", codedWidth: 10 }, { codec: "vp8", codedWidth: 0, codedHeight: 10 }, { codec: "vp8", displayAspectWidth: 1 }]) {
+        await VideoDecoder.isConfigSupported(config).catch(e => println(`invalid video config: ${e.name}`));
+    }
+    const video = new VideoDecoder({ output: () => {}, error: () => {} });
+    let dequeues = 0;
+    video.ondequeue = () => dequeues++;
+    try { video.configure({ codec: "" }); } catch (e) { println(`video empty codec: ${e.name}`); }
+    video.configure({ codec: "vp8" });
+    try { video.decode(new EncodedVideoChunk({ type: "delta", timestamp: 0, data: new Uint8Array(4) })); } catch (e) { println(`video delta first: ${e.name}`); }
+    video.close();
+    println(`video closed ${video.state}`);
+    done();
+});
+</script>

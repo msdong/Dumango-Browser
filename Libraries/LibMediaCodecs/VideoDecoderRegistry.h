@@ -19,7 +19,14 @@
 
 namespace Media {
 
-using VideoDecoderFactory = DecoderErrorOr<NonnullOwnPtr<VideoDecoder>> (*)(CodecID, ReadonlyBytes);
+// What the user of a decoder asks of it beyond the codec.
+struct VideoDecoderOptions {
+    // Each picture comes out as soon as it is decoded, without the delay that decoding pictures in parallel takes,
+    // for real-time uses as WebCodecs' optimizeForLatency asks.
+    bool low_latency { false };
+};
+
+using VideoDecoderFactory = DecoderErrorOr<NonnullOwnPtr<VideoDecoder>> (*)(CodecID, ReadonlyBytes, VideoDecoderOptions);
 
 struct VideoDecoderRegistration {
     DecoderCapabilitiesFunction capabilities;
@@ -34,6 +41,6 @@ MEDIACODECS_API Optional<DecoderCapabilities> video_decoder_capabilities(ParsedC
 // Identifies the highest-priority decoder after the optionally-provided selection that can handle this codec.
 MEDIACODECS_API VideoDecoderSelection select_video_decoder(ParsedCodec const&, VideoDecoderSelection after = {});
 
-MEDIACODECS_API DecoderErrorOr<NonnullOwnPtr<VideoDecoder>> create_video_decoder(VideoDecoderSelection, CodecID, ReadonlyBytes codec_initialization_data);
+MEDIACODECS_API DecoderErrorOr<NonnullOwnPtr<VideoDecoder>> create_video_decoder(VideoDecoderSelection, CodecID, ReadonlyBytes codec_initialization_data, VideoDecoderOptions = {});
 
 }

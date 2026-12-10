@@ -24,6 +24,8 @@ from Generators.libweb_bindings.rust_types import rust_enumeration_variant
 from Generators.libweb_bindings.rust_types import rust_type
 from Generators.libweb_bindings.rust_types import rust_union_path
 from Generators.libweb_bindings.rust_types import rust_union_variant
+from Generators.libweb_bindings.rust_types import runtime_union_type
+from Generators.libweb_bindings.rust_types import union_member_types
 from Utils.webidl_parser import Dictionary
 from Utils.webidl_parser import Enumeration
 from Utils.webidl_parser import IDLParameterizedType
@@ -112,9 +114,11 @@ def write_union_to_js(out: TextIO, context: GenerationContext, union_type: IDLUn
     what = f"the union {union_type}"
     path = rust_union_path(union_type, context, what)
     arms = "".join(
-        f"""                Self::{rust_union_variant(member_type)}(value) => {rust_to_js_value(member_type, "value", "cx", context, what)},
+        f"""                Self::{runtime_union_type(member_type, context) or rust_union_variant(member_type)}(value) => {rust_to_js_value(member_type, "value", "cx", context, what)},
 """
-        for member_type in union_type.flattened_member_types()
+        # NB: A member that the bindings runtime has a type for, as ArrayBufferView, converts as one, and its variant
+        #     has the name of that type.
+        for member_type in union_member_types(union_type, context)
     )
     out.write(
         f"""

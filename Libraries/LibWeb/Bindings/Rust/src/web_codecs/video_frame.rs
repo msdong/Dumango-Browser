@@ -835,6 +835,79 @@ fn byte_length(source: &BufferSource) -> usize {
 }
 
 impl VideoFrame {
+    /// A frame that a VideoDecoder output, of tightly packed 4-byte pixels in the format, with the orientation and
+    /// display aspect of the decoder's configuration.
+    /// https://w3c.github.io/webcodecs/#create-a-videoframe
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn from_decoded(
+        realm: Gc<Realm>,
+        format: VideoPixelFormat,
+        width: u32,
+        height: u32,
+        pixels: Vec<u8>,
+        timestamp: i64,
+        duration: Option<u64>,
+        display_aspect: Option<(u32, u32)>,
+        rotation: f64,
+        flip: bool,
+    ) -> WebIdlResult<Self> {
+        debug_assert!(format.is_rgb());
+        let mut resource = MediaResource {
+            format,
+            coded_width: width,
+            coded_height: height,
+            planes: vec![pixels.into_boxed_slice()],
+            color_space: VideoColorSpaceInit::default(),
+        };
+        // 1. Let frame be a new VideoFrame, constructed as follows:
+        //     1.-4. Assign false to [[Detached]], output to [[resource reference]], and the coded and visible size of
+        //           output to [[coded width]], [[coded height]], [[visible left]], [[visible top]], [[visible width]]
+        //           and [[visible height]].
+        let visible_rect = PixelRect::coded(width, height);
+        //     5. If displayAspectWidth and displayAspectHeight exist in the [[active decoder config]], assign the
+        //        display size that keeps the visible height and has that aspect ratio; otherwise the visible size.
+        let (mut display_width, mut display_height) = match display_aspect {
+            Some((aspect_width, aspect_height)) if aspect_width > 0 && aspect_height > 0 => {
+                let scaled = (f64::from(height) * f64::from(aspect_width) / f64::from(aspect_height)).round();
+                ((scaled as u32).max(1), height)
+            }
+            _ => (width, height),
+        };
+        //     6. Assign rotation and flip of the [[active decoder config]] to [[rotation]] and [[flip]], where a
+        //        rotation of 90 or 270 swaps the display size.
+        let rotation = parse_rotation(rotation);
+        if rotation == 90.0 || rotation == 270.0 {
+            core::mem::swap(&mut display_width, &mut display_height);
+        }
+        //     7. Assign timestamp and duration to [[timestamp]] and [[duration]].
+        //     8.-9. Assign the format and the color space of the frame, which the decoder hands out as sRGB.
+        let color_space = pick_color_space(None, format);
+        resource.color_space = color_space;
+        let mut state = FrameState {
+            resource: Some(Rc::new(resource)),
+            format: Some(format),
+            coded_width: width,
+            coded_height: height,
+            visible_rect,
+            rotation,
+            flip,
+            display_width,
+            display_height,
+            duration,
+            timestamp,
+            color_space,
+            metadata: VideoFrameMetadata::default(),
+            image: None,
+        };
+        state.image = Some(Self::oriented_image_frame(realm, &state)?);
+        Ok(Self::from_state(state))
+    }
+
+    /// Closes a frame that nobody took.
+    pub(crate) fn discard(&self) {
+        self.close_frame();
+    }
+
     fn from_state(state: FrameState) -> Self {
         Self {
             state: RefCell::new(state),
