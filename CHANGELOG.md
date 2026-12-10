@@ -90,6 +90,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - Checked with test262 (`RegExp`, regular expression literals, `match`, `matchAll`, `replace`, `replaceAll`,
   `search`, `split`, Annex B), the LibJS tests, and about 100,000 random patterns with random inputs, flags and
   `lastIndex` values, whose results are identical to before.
+- `Map` and `Set` hash string keys four characters at a time: lookups with longer string keys take about 20 % less
+  time.
 
 ## 2026.48.197 – 2026-12-10
 
