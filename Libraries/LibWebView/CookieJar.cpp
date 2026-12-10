@@ -40,23 +40,45 @@ static CookieStorageKey storage_key_for_cookie(HTTP::Cookie::Cookie const& cooki
     return { cookie.name, cookie.domain, cookie.host_only, cookie.path, cookie.partition_key };
 }
 
-// AD-HOC: The partition of the cookies that a context uses for url. See HTTP::Cookie::Cookie::partition_key.
-static Utf16String partition_key_for(URL::URL const& url, Optional<HTTP::Cookie::PartitionContext> const& context)
+// NB: A WebSocket handshake is an HTTP request of the corresponding scheme.
+static URL::URL http_url_for(URL::URL const& url)
 {
-    if (!context.has_value())
-        return {};
-
-    // NB: A WebSocket handshake is an HTTP request of the corresponding scheme.
     auto http_url = url;
     if (url.scheme() == "ws"sv)
         http_url.set_scheme("http"_string);
     else if (url.scheme() == "wss"sv)
         http_url.set_scheme("https"_string);
+    return http_url;
+}
+
+// AD-HOC: The partition of the cookies that a context uses for url. See HTTP::Cookie::Cookie::partition_key.
+static Utf16String base_partition_key_for(URL::URL const& url, Optional<HTTP::Cookie::PartitionContext> const& context)
+{
+    if (!context.has_value())
+        return {};
+
+    auto http_url = http_url_for(url);
 
     // NB: Like Chrome, a context with an ancestor of another site is third-party even under its own site.
     if (!context->has_cross_site_ancestor && URL::Site::serialize_for_partitioning(http_url.origin()) == context->top_level_site)
         return {};
     return context->top_level_site;
+}
+
+// https://privacycg.github.io/storage-access/
+// NB: A site the user let use its own cookies under the top-level site gets them, rather than its partition.
+Utf16String CookieJar::partition_key_for(URL::URL const& url, Optional<HTTP::Cookie::PartitionContext> const& context) const
+{
+    auto partition_key = base_partition_key_for(url, context);
+    if (partition_key.is_empty() || m_storage_access_grants.is_empty())
+        return partition_key;
+
+    auto embedded_site = URL::Site::serialize_for_partitioning(http_url_for(url).origin());
+    if (!embedded_site.has_value())
+        return partition_key;
+    if (has_storage_access(partition_key.to_utf8(), embedded_site->to_utf8()))
+        return {};
+    return partition_key;
 }
 
 ErrorOr<Database::MigrationOutcome> CookieJar::migrate_schema(Database::Database& database, Database::MigrationMode mode)
@@ -154,6 +176,14 @@ ErrorOr<NonnullOwnPtr<CookieJar>> CookieJar::create(Database::Database& database
     statements.select_all_cookies = TRY(database.prepare_statement("SELECT name, value, same_site, creation_time, last_access_time, expiry_time, domain, path, secure, http_only, host_only, persistent, partition_key FROM Cookies;"sv));
     statements.delete_session_cookies = TRY(database.prepare_statement("DELETE FROM Cookies WHERE persistent = 0;"sv));
 
+    // NB: The grants live in a table of their own, outside the versioned Cookies schema, so an earlier version of the
+    //     browser opens the database as it is and simply ignores them.
+    auto create_grants_table = TRY(database.prepare_statement("CREATE TABLE IF NOT EXISTS StorageAccessGrants (top_level_site TEXT, embedded_site TEXT, granted_at INTEGER, expiry_time INTEGER, PRIMARY KEY(top_level_site, embedded_site));"sv));
+    database.execute_statement(create_grants_table, {});
+    statements.insert_storage_access_grant = TRY(database.prepare_statement("INSERT OR REPLACE INTO StorageAccessGrants (top_level_site, embedded_site, granted_at, expiry_time) VALUES (?, ?, ?, ?);"sv));
+    statements.delete_storage_access_grant = TRY(database.prepare_statement("DELETE FROM StorageAccessGrants WHERE top_level_site = ? AND embedded_site = ?;"sv));
+    statements.select_storage_access_grants = TRY(database.prepare_statement("SELECT top_level_site, embedded_site, granted_at, expiry_time FROM StorageAccessGrants;"sv));
+
     return adopt_own(*new CookieJar { PersistedStorage { database, statements, {}, keep_session_cookies, move(value_key), {} }, IsPrivate::No });
 }
 
@@ -181,6 +211,23 @@ CookieJar::CookieJar(Optional<PersistedStorage> persisted_storage, IsPrivate is_
     for (auto const& cookie : m_persisted_storage->cookies_to_seal)
         m_persisted_storage->insert_cookie(cookie);
     m_persisted_storage->cookies_to_seal.clear();
+
+    auto now = UnixDateTime::now();
+    Vector<Array<String, 2>> expired_grant_sites;
+    auto& database = *m_persisted_storage->database;
+    database.execute_statement(m_persisted_storage->statements.select_storage_access_grants, [&](auto statement_id) -> ErrorOr<void> {
+        auto top_level_site = database.result_column<String>(statement_id, 0);
+        auto embedded_site = database.result_column<String>(statement_id, 1);
+        StorageAccessGrant grant { database.result_column<UnixDateTime>(statement_id, 2), database.result_column<UnixDateTime>(statement_id, 3), true };
+        if (grant.expiry <= now) {
+            expired_grant_sites.append({ move(top_level_site), move(embedded_site) });
+            return {};
+        }
+        m_storage_access_grants.set(storage_access_grant_key(top_level_site, embedded_site), grant);
+        return {};
+    });
+    for (auto const& sites : expired_grant_sites)
+        database.execute_statement(m_persisted_storage->statements.delete_storage_access_grant, {}, sites[0], sites[1]);
 
     m_persisted_storage->synchronization_timer = Core::Timer::create_repeating(
         DATABASE_SYNCHRONIZATION_TIMER,
@@ -220,7 +267,7 @@ static bool cookies_allowed_for(URL::URL const& url)
 // none, and a third party gets nothing to recognize the user by there.
 static bool is_third_party_in_banking_window(URL::URL const& url, Optional<HTTP::Cookie::PartitionContext> const& context)
 {
-    return Application::is_initialized() && Application::the().is_banking_profile() && !partition_key_for(url, context).is_empty();
+    return Application::is_initialized() && Application::the().is_banking_profile() && !base_partition_key_for(url, context).is_empty();
 }
 
 String CookieJar::get_cookie(URL::URL const& url, HTTP::Cookie::Source source, Optional<HTTP::Cookie::PartitionContext> const& context, HTTP::Cookie::SameSiteContext same_site_context)
@@ -736,6 +783,15 @@ size_t CookieJar::delete_cookies_for_site(StringView site)
         if (belongs_to_site && delete_cookie({ cookie.name, cookie.domain, cookie.host_only, cookie.path, cookie.partition_key }))
             ++deleted;
     }
+
+    // A site's data includes the grants it got and the grants it gave.
+    auto site_matches = [&](StringView serialized_site) {
+        auto url = URL::Parser::basic_parse(serialized_site);
+        return url.has_value() && url->host().has_value() && host_belongs_to_site(url->serialized_host(), site);
+    };
+    forget_storage_access_grants([&](StringView top_level_site, StringView embedded_site, auto const&) {
+        return site_matches(top_level_site) || site_matches(embedded_site);
+    });
     return deleted;
 }
 
@@ -759,6 +815,55 @@ size_t CookieJar::delete_cookies_for_registered_domain(StringView registered_dom
 void CookieJar::expire_cookies_accessed_since(UnixDateTime since)
 {
     m_transient_storage.expire_and_purge_cookies_accessed_since(since);
+    forget_storage_access_grants([&](auto, auto, StorageAccessGrant const& grant) { return grant.granted_at >= since; });
+}
+
+String CookieJar::storage_access_grant_key(StringView top_level_site, StringView embedded_site)
+{
+    return MUST(String::formatted("{}\n{}", top_level_site, embedded_site));
+}
+
+void CookieJar::grant_storage_access(String const& top_level_site, String const& embedded_site, StorageAccessGrantLasts lasts)
+{
+    if (top_level_site.is_empty() || embedded_site.is_empty() || top_level_site == embedded_site)
+        return;
+
+    auto now = UnixDateTime::now();
+    auto persistent = lasts == StorageAccessGrantLasts::Yes && m_persisted_storage.has_value();
+    StorageAccessGrant grant { now, now + STORAGE_ACCESS_GRANT_LIFETIME, persistent };
+
+    // NB: A grant that lasts does not turn into one that ends with the session because the site asked again.
+    auto key = storage_access_grant_key(top_level_site, embedded_site);
+    if (auto existing = m_storage_access_grants.get(key); existing.has_value() && existing->persistent && !persistent)
+        return;
+    m_storage_access_grants.set(key, grant);
+
+    if (persistent)
+        m_persisted_storage->database->execute_statement(m_persisted_storage->statements.insert_storage_access_grant, {}, top_level_site, embedded_site, grant.granted_at, grant.expiry);
+}
+
+bool CookieJar::has_storage_access(String const& top_level_site, String const& embedded_site) const
+{
+    auto grant = m_storage_access_grants.get(storage_access_grant_key(top_level_site, embedded_site));
+    return grant.has_value() && grant->expiry > UnixDateTime::now();
+}
+
+void CookieJar::forget_storage_access_grants(Function<bool(StringView top_level_site, StringView embedded_site, StorageAccessGrant const&)> const& should_forget)
+{
+    Vector<String> keys_to_forget;
+    for (auto const& [key, grant] : m_storage_access_grants) {
+        auto sites = key.bytes_as_string_view().split_view('\n');
+        if (sites.size() == 2 && should_forget(sites[0], sites[1], grant))
+            keys_to_forget.append(key);
+    }
+
+    for (auto const& key : keys_to_forget) {
+        auto grant = m_storage_access_grants.take(key);
+        if (!grant.has_value() || !grant->persistent || !m_persisted_storage.has_value())
+            continue;
+        auto sites = key.bytes_as_string_view().split_view('\n');
+        m_persisted_storage->database->execute_statement(m_persisted_storage->statements.delete_storage_access_grant, {}, MUST(String::from_utf8(sites[0])), MUST(String::from_utf8(sites[1])));
+    }
 }
 
 Requests::CacheSizes CookieJar::estimate_storage_size_accessed_since(UnixDateTime since) const

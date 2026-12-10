@@ -22,6 +22,10 @@ enum class PermissionName : u8 {
     Microphone,
     Notifications,
     Camera,
+    // https://privacycg.github.io/storage-access/
+    // NB: Only for the prompt: the cookie jar keeps its grants, for a pair of sites rather than a top-level origin, so
+    //     it's in no snapshot and has no global default. Hence it's neither in PERMISSION_NAMES nor parsed from a name.
+    StorageAccess,
 };
 
 constexpr inline Array PERMISSION_NAMES {

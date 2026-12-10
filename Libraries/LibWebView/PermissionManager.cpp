@@ -113,6 +113,9 @@ EffectiveState PermissionManager::global_default(PermissionName name) const
         return m_notifications_default;
     case PermissionName::Camera:
         return m_camera_default;
+    case PermissionName::StorageAccess:
+        // NB: The cookie jar decides storage access; no site has a default for it here.
+        return EffectiveState::Prompt;
     }
     VERIFY_NOT_REACHED();
 }
@@ -362,6 +365,8 @@ void PermissionManager::set_global_default(PermissionName name, EffectiveState s
             return m_notifications_default;
         case PermissionName::Camera:
             return m_camera_default;
+        case PermissionName::StorageAccess:
+            break;
         }
         VERIFY_NOT_REACHED();
     }();

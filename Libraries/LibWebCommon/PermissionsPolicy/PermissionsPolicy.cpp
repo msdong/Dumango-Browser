@@ -44,6 +44,8 @@ StringView policy_controlled_feature_token(PolicyControlledFeature feature)
         return "screen-wake-lock"sv;
     case PolicyControlledFeature::Battery:
         return "battery"sv;
+    case PolicyControlledFeature::StorageAccess:
+        return "storage-access"sv;
     }
     VERIFY_NOT_REACHED();
 }
@@ -91,6 +93,8 @@ DefaultAllowlist default_allowlist(PolicyControlledFeature feature)
     case PolicyControlledFeature::Gamepad:
     // https://w3c.github.io/picture-in-picture/#permissions-policy
     case PolicyControlledFeature::PictureInPicture:
+    // https://privacycg.github.io/storage-access/#permissions-policy-integration
+    case PolicyControlledFeature::StorageAccess:
         return DefaultAllowlist::Star;
     }
     VERIFY_NOT_REACHED();

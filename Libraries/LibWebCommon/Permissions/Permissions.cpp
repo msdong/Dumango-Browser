@@ -34,6 +34,8 @@ StringView to_string(PermissionName name)
         return "notifications"sv;
     case PermissionName::Camera:
         return "camera"sv;
+    case PermissionName::StorageAccess:
+        return "storage-access"sv;
     }
     VERIFY_NOT_REACHED();
 }

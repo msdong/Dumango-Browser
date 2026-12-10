@@ -1,0 +1,6 @@
+top-level hasStorageAccess: resolved false
+top-level requestStorageAccess: rejected NotAllowedError
+sandbox token supported: true
+same-origin frame hasStorageAccess: resolved false
+same-origin frame requestStorageAccess: rejected NotAllowedError
+detached document: rejected InvalidStateError

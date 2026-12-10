@@ -272,6 +272,7 @@ impl DOMTokenList {
                 b"allow-presentation",
                 b"allow-same-origin",
                 b"allow-scripts",
+                b"allow-storage-access-by-user-activation",
                 b"allow-top-navigation",
                 b"allow-top-navigation-by-user-activation",
                 b"allow-top-navigation-to-custom-protocols",

@@ -1930,6 +1930,11 @@ public:
 
     void exit_pointer_lock();
 
+    // https://privacycg.github.io/storage-access/#the-document-object
+    GC::Ref<WebIDL::Promise> has_storage_access();
+    GC::Ref<WebIDL::Promise> request_storage_access();
+    void grant_storage_access_for_bindings() { m_has_storage_access = true; }
+
     RefPtr<SelectorQuery const> selector_query_for(Utf16String const&) const;
     QuerySelectorResultCache& query_selector_result_cache();
 
@@ -1962,6 +1967,9 @@ private:
     bool script_edits_for_the_user() const;
 
     bool update_is_fully_active() const;
+
+    // https://privacycg.github.io/storage-access/#environment-has-storage-access
+    bool m_has_storage_access { false };
     bool compute_is_fully_active() const;
 
     void queue_a_new_visibility_state_entry(HTML::VisibilityState, HighResolutionTime::DOMHighResTimeStamp timestamp);

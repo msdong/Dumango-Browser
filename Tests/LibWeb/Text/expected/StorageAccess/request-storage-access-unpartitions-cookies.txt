@@ -1,0 +1,7 @@
+Cookie site as a top-level document: own cookie
+cookies before: no own cookie
+hasStorageAccess before: resolved false
+request without activation: rejected NotAllowedError
+request with activation: resolved undefined
+hasStorageAccess after: resolved true
+cookies after: own cookie

@@ -121,10 +121,14 @@ struct PermissionPromptRequest {
     bool is_file { false };
     bool show_os_hint { false };
     PermissionPromptKind kind { PermissionPromptKind::Question };
+    // For storage access: the origin of the embedded document that asks to use its cookies under the top-level origin.
+    Optional<URL::Origin> embedded_origin {};
 
     bool is_same_request_as(PermissionPromptRequest const& other) const
     {
-        return name == other.name && kind == other.kind && is_file == other.is_file && top_level_origin.is_same_origin(other.top_level_origin);
+        auto same_embedded_origin = embedded_origin.has_value() == other.embedded_origin.has_value()
+            && (!embedded_origin.has_value() || embedded_origin->is_same_origin(*other.embedded_origin));
+        return name == other.name && kind == other.kind && is_file == other.is_file && top_level_origin.is_same_origin(other.top_level_origin) && same_embedded_origin;
     }
 };
 

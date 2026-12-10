@@ -161,6 +161,8 @@ Web::Permissions::EffectiveState PermissionStore::state_for(Web::Permissions::Pe
             return m_notifications_default;
         case Web::Permissions::PermissionName::Camera:
             return m_camera_default;
+        case Web::Permissions::PermissionName::StorageAccess:
+            return Web::Permissions::EffectiveState::Prompt;
         }
         VERIFY_NOT_REACHED();
     };

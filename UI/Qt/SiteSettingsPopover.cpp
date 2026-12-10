@@ -119,6 +119,8 @@ static QString permission_label(Web::Permissions::PermissionName name)
         return QStringLiteral("Benachrichtigungen");
     case Web::Permissions::PermissionName::Camera:
         return QStringLiteral("Kamera");
+    case Web::Permissions::PermissionName::StorageAccess:
+        return QStringLiteral("Cookies eingebetteter Seiten");
     }
     VERIFY_NOT_REACHED();
 }
@@ -134,6 +136,8 @@ static ChromeIcon permission_icon(Web::Permissions::PermissionName name)
         return ChromeIcon::Notifications;
     case Web::Permissions::PermissionName::Camera:
         return ChromeIcon::Camera;
+    case Web::Permissions::PermissionName::StorageAccess:
+        return ChromeIcon::Globe;
     }
     VERIFY_NOT_REACHED();
 }
@@ -150,6 +154,8 @@ static QColor permission_color(Web::Permissions::PermissionName name)
         return QColor(0x7c, 0x4d, 0xdb);
     case Web::Permissions::PermissionName::Camera:
         return QColor(0x0f, 0x92, 0x8c);
+    case Web::Permissions::PermissionName::StorageAccess:
+        return QColor(0xb0, 0x6a, 0x1e);
     }
     VERIFY_NOT_REACHED();
 }

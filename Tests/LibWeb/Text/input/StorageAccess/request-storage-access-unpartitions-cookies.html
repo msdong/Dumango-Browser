@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+    // A frame of another site gets its partition of cookies under a top-level site. Once the user lets it use its
+    // own cookies there (which a test's prompt always does), its requests carry the cookies of its own site.
+    asyncTest(async done => {
+        // NB: A cookie for a frame of another site has SameSite=None, which needs Secure and so https.
+        const server = new HTTPTestServer(`https://127.0.0.1:${internals.getHttpsEchoServerPort()}`);
+        const runId = crypto.randomUUID();
+        const cookieSite = "localhost";
+        const topLevelSite = "127.0.0.1";
+        const onHost = (url, host) => {
+            const result = new URL(url);
+            result.hostname = host;
+            return result.href;
+        };
+
+        const setCookieURL = onHost(
+            await server.createEcho("GET", `/storage-access/${runId}/set-cookie`, {
+                status: 200,
+                headers: { "Set-Cookie": `own-${runId}=1; Path=/; SameSite=None; Secure`, "Cache-Control": "no-store" },
+            }),
+            cookieSite
+        );
+        const readCookiesURL = onHost(
+            await server.createEcho("GET", `/storage-access/${runId}/read-cookies`, {
+                status: 200,
+                headers: { "Cache-Control": "no-store" },
+                reflect_headers_in_body: true,
+            }),
+            cookieSite
+        );
+
+        const report = (name, script) => `(async () => {
+            const report = value => (window.opener ?? window.top.opener).postMessage({ name: ${JSON.stringify(name)}, value }, "*");
+            const cookies = async () => {
+                const headers = await (await fetch(${JSON.stringify(readCookiesURL)}, { credentials: "include" })).json();
+                const cookie = (headers["Cookie"] ?? headers["cookie"] ?? []).join("; ");
+                return cookie.includes(${JSON.stringify("own-" + runId + "=1")}) ? "own cookie" : "no own cookie";
+            };
+            const outcome = async promise => {
+                try {
+                    const value = await promise;
+                    return "resolved " + value;
+                } catch (error) {
+                    return "rejected " + error.name;
+                }
+            };
+            ${script}
+        })();`;
+
+        const page = async (name, host, body) =>
+            onHost(
+                await server.createEcho("GET", `/storage-access/${runId}/${name}.html`, {
+                    status: 200,
+                    headers: { "Content-Type": "text/html", "Cache-Control": "no-store" },
+                    body,
+                }),
+                host
+            );
+
+        const waitForReport = name =>
+            new Promise(resolve => {
+                window.addEventListener("message", function listener(event) {
+                    if (event.data?.name !== name)
+                        return;
+                    window.removeEventListener("message", listener);
+                    resolve(event.data.value);
+                });
+            });
+
+        // The cookie site sets its own cookie as a top-level document.
+        let result = waitForReport("top-level");
+        let popup = window.open(
+            await page("top-level", cookieSite, `<!DOCTYPE html><script>${report("top-level", `await fetch(${JSON.stringify(setCookieURL)}); report(await cookies());`)}<\/script>`)
+        );
+        println(`Cookie site as a top-level document: ${await result}`);
+        popup.close();
+
+        const frameScript = report(
+            "frame",
+            `const lines = [];
+            const push = line => lines.push(line);
+            push("cookies before: " + await cookies());
+            push("hasStorageAccess before: " + await outcome(document.hasStorageAccess()));
+            push("request without activation: " + await outcome(document.requestStorageAccess()));
+            internals.grantTransientActivation();
+            push("request with activation: " + await outcome(document.requestStorageAccess()));
+            push("hasStorageAccess after: " + await outcome(document.hasStorageAccess()));
+            push("cookies after: " + await cookies());
+            report(lines.join("\\n"));`
+        );
+        const frameURL = await page("frame", cookieSite, `<!DOCTYPE html><body><script>${frameScript}<\/script></body>`);
+        const topLevelURL = await page("embedder", topLevelSite, `<!DOCTYPE html><iframe src="${frameURL}"></iframe>`);
+
+        result = waitForReport("frame");
+        popup = window.open(topLevelURL);
+        println(await result);
+        popup.close();
+
+        done();
+    });
+</script>

@@ -112,6 +112,12 @@ static SandboxingFlagSet parse_sandboxing_directive_tokens(auto const& tokens)
     if (!contains_token(tokens, u"allow-top-navigation-to-custom-protocols"sv) && !contains_token(tokens, u"allow-popups"sv) && !contains_token(tokens, u"allow-top-navigation"sv))
         output |= SandboxingFlagSet::SandboxedCustomProtocols;
 
+    // https://privacycg.github.io/storage-access/#sandboxed-storage-access-by-user-activation-flag
+    // - The sandboxed storage access by user activation flag, unless tokens contains the
+    //   allow-storage-access-by-user-activation keyword.
+    if (!contains_token(tokens, u"allow-storage-access-by-user-activation"sv))
+        output |= SandboxingFlagSet::SandboxedStorageAccessByUserActivation;
+
     return output;
 }
 

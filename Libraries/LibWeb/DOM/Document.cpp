@@ -11393,6 +11393,155 @@ GC::Ref<WebIDL::Promise> Document::exit_picture_in_picture()
     return promise;
 }
 
+// NB: The UI process answers storage access requests: it keeps the grants, which the cookie jar honors, and asks the
+//     user. A "storage-access" request may prompt; a "storage-access-query" request only reports an existing grant.
+enum class StorageAccessRequest : u8 {
+    // hasStorageAccess(): reports a grant.
+    Query,
+    // requestStorageAccess() without transient activation: succeeds only with a grant, as no prompt may come up.
+    RequestWithoutPrompt,
+    // requestStorageAccess() with transient activation: asks the user when there is no grant.
+    Request,
+};
+
+static void ask_ui_process_for_storage_access(Document& document, GC::Ref<WebIDL::Promise> promise, StorageAccessRequest kind)
+{
+    auto settle = GC::create_function(document.heap(), GC::captures(GC::Ref(document), promise, kind), [](auto& document, auto& promise, auto& kind, Web::Permissions::EffectiveState state) {
+        auto granted = state == Web::Permissions::EffectiveState::Granted;
+        HTML::queue_global_task(HTML::Task::Source::Permissions, document->relevant_settings_object().global_object(), GC::create_function(document->heap(), GC::captures(document, promise, kind, granted), [](auto& document, auto& promise, auto& kind, auto& granted) {
+            auto& realm = HTML::relevant_realm(*document);
+            HTML::TemporaryExecutionContext execution_context { realm };
+            if (kind == StorageAccessRequest::Query) {
+                WebIDL::resolve_promise(realm, promise, JS::Value(granted));
+            } else if (granted) {
+                document->grant_storage_access_for_bindings();
+                WebIDL::resolve_promise(realm, promise, JS::js_undefined());
+            } else {
+                WebIDL::reject_promise(realm, promise, WebIDL::NotAllowedError::create(realm, "Storage access was denied"_utf16));
+            }
+        }));
+    });
+    document.page().request_permission(document.id(), kind == StorageAccessRequest::Request ? u"storage-access"_utf16 : u"storage-access-query"_utf16, settle);
+}
+
+// https://privacycg.github.io/storage-access/#dom-document-hasstorageaccess
+GC::Ref<WebIDL::Promise> Document::has_storage_access()
+{
+    auto& realm = HTML::relevant_realm(*this);
+
+    // 1. Let doc be this.
+    // 2. If doc is not fully active, then return a promise rejected with an "InvalidStateError" DOMException.
+    if (!is_fully_active())
+        return WebIDL::create_rejected_promise(realm, WebIDL::InvalidStateError::create("Document is not fully active"_utf16));
+
+    // 3. Let p be a new promise.
+    auto promise = WebIDL::create_promise(realm);
+
+    // 4. If doc's origin is an opaque origin, then resolve p with false and return p.
+    if (origin().is_opaque()) {
+        WebIDL::resolve_promise(realm, promise, JS::Value(false));
+        return promise;
+    }
+
+    // 5. Let global be doc's relevant global object.
+    // 6. If global is not a secure context, then resolve p with false and return p.
+    if (!HTML::is_secure_context(relevant_settings_object())) {
+        WebIDL::resolve_promise(realm, promise, JS::Value(false));
+        return promise;
+    }
+
+    // 7. If doc's node navigable is a top-level traversable, then resolve p with true and return p.
+    auto navigable = this->navigable();
+    auto const& top_level_origin = relevant_settings_object().top_level_origin;
+    if ((navigable && navigable->is_top_level_traversable()) || m_has_storage_access) {
+        WebIDL::resolve_promise(realm, promise, JS::Value(true));
+        return promise;
+    }
+
+    // 8. If the top-level origin of doc's relevant settings object is an opaque origin, then resolve p with false and return p.
+    if (!top_level_origin.has_value() || top_level_origin->is_opaque()) {
+        WebIDL::resolve_promise(realm, promise, JS::Value(false));
+        return promise;
+    }
+
+    // 9. If doc's origin is same origin with the top-level origin of doc's relevant settings object, then resolve p
+    //    with true and return p.
+    if (origin().is_same_origin(*top_level_origin) && !relevant_settings_object().has_cross_site_ancestor()) {
+        WebIDL::resolve_promise(realm, promise, JS::Value(true));
+        return promise;
+    }
+
+    // 10. Run these steps in parallel:
+    //     1. Let hasAccess be a new promise.
+    //     2. Determine the storage access policy with doc and hasAccess.
+    //     3. Queue a global task on the permissions task source given global to resolve p with the result of hasAccess.
+    ask_ui_process_for_storage_access(*this, promise, StorageAccessRequest::Query);
+    return promise;
+}
+
+// https://privacycg.github.io/storage-access/#dom-document-requeststorageaccess
+GC::Ref<WebIDL::Promise> Document::request_storage_access()
+{
+    auto& realm = HTML::relevant_realm(*this);
+    auto not_allowed = [&](Utf16String message) {
+        return WebIDL::create_rejected_promise(realm, WebIDL::NotAllowedError::create(realm, move(message)));
+    };
+
+    // 1. Let doc be this.
+    // 2. Let settings be doc's relevant settings object.
+    auto& settings = relevant_settings_object();
+
+    // 3. Let global be doc's relevant global object.
+    // 4. Let p be a new promise.
+    // 5. If doc is not fully active, then reject p with an "InvalidStateError" DOMException and return p.
+    if (!is_fully_active())
+        return WebIDL::create_rejected_promise(realm, WebIDL::InvalidStateError::create("Document is not fully active"_utf16));
+
+    // 6. If global's has storage access is true, resolve p with undefined and return p.
+    if (m_has_storage_access)
+        return WebIDL::create_resolved_promise(realm, JS::js_undefined());
+
+    // 7. If doc's origin is an opaque origin, reject p with a "NotAllowedError" DOMException and return p.
+    if (origin().is_opaque())
+        return not_allowed("Document has an opaque origin"_utf16);
+
+    // 8. If doc's node navigable is a top-level traversable, resolve p with undefined and return p.
+    if (auto navigable = this->navigable(); navigable && navigable->is_top_level_traversable())
+        return WebIDL::create_resolved_promise(realm, JS::js_undefined());
+
+    // 9. If doc's origin is same origin with settings's top-level origin, resolve p with undefined and return p.
+    auto const& top_level_origin = settings.top_level_origin;
+    if (top_level_origin.has_value() && origin().is_same_origin(*top_level_origin) && !settings.has_cross_site_ancestor())
+        return WebIDL::create_resolved_promise(realm, JS::js_undefined());
+
+    // 10. If doc's active sandboxing flag set has its sandbox storage access by user activation flag set, reject p
+    //     with a "NotAllowedError" DOMException and return p.
+    if (has_flag(active_sandboxing_flag_set(), HTML::SandboxingFlagSet::SandboxedStorageAccessByUserActivation))
+        return not_allowed("Storage access is sandboxed"_utf16);
+
+    // 11. If doc is not allowed to use "storage-access", reject p with a "NotAllowedError" DOMException and return p.
+    if (!is_allowed_to_use_feature(PolicyControlledFeature::StorageAccess))
+        return not_allowed("Storage access is not allowed by permissions policy"_utf16);
+
+    // NB: Storage access is a powerful feature, and like every other browser we only offer it to secure contexts.
+    if (!HTML::is_secure_context(settings) || !top_level_origin.has_value() || top_level_origin->is_opaque())
+        return not_allowed("Storage access requires a secure context"_utf16);
+
+    // 12. Let hasAccess be a new promise.
+    // 13. Determine the storage access policy with doc and hasAccess.
+    // 14. Queue a global task on the permissions task source given global to: resolve p with undefined and set global's
+    //     has storage access to true if hasAccess resolves; reject p with a "NotAllowedError" otherwise.
+    // NB: Determining the policy asks the user only if doc's window has transient activation; without one, only an
+    //     existing grant lets the request succeed. The UI process checks for a grant first, and before it asks, it also
+    //     consumes the activation it delivered itself, so a renderer that skipped this check gets no prompt. A page that
+    //     already holds a grant keeps its activation, so it may still open a popup, say, from the same click.
+    auto promise = WebIDL::create_promise(realm);
+    auto* window = HTML::window_from_global_object(settings.global_object());
+    auto kind = window && window->has_transient_activation() ? StorageAccessRequest::Request : StorageAccessRequest::RequestWithoutPrompt;
+    ask_ui_process_for_storage_access(*this, promise, kind);
+    return promise;
+}
+
 // https://fullscreen.spec.whatwg.org/#unfullscreen-an-element
 void Document::unfullscreen_element(GC::Ref<Element> element)
 {

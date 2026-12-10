@@ -60,6 +60,7 @@ struct WebView::PermissionPromptRequest {
     bool is_file;
     bool show_os_hint;
     WebView::PermissionPromptKind kind;
+    Optional<URL::Origin> embedded_origin;
 }
 
 [ExistingCpp]

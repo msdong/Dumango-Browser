@@ -5,6 +5,23 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Web platform: Storage Access API
+- Cookies of a website embedded in another are kept apart per top-level site, so an embedded login, comment box or
+  video player did not know the user there, and nothing let the user change that. Now a frame can call
+  `document.requestStorageAccess()` from a click or key press, and the browser asks: "Cookies einer eingebetteten
+  Seite erlauben?", naming both websites. Allowing lets that website use its own cookies under that one top-level
+  site, for 30 days or until the browser quits; refusing holds for the tab. `document.hasStorageAccess()` reports a
+  grant, and `navigator.permissions.query({ name: "storage-access" })` answers too.
+- Like Chrome, Firefox and Safari, the browser offers it only to secure pages that are neither opaque nor sandboxed
+  without `allow-storage-access-by-user-activation`, and only where the `storage-access` permissions policy allows it.
+  The browser process decides from what it knows of the asking frame, keeps the grants in the cookie database (a table
+  of their own, which an earlier version ignores), and holds a page to the user activation it delivered itself. A
+  frame without activation gets no prompt, only an existing grant. Deleting the data of either website ends a grant;
+  a private window's grants end with it, and the banking window grants none.
+- Checked with a unit test of the cookie jar (a grant, its storage across restarts, its end when site data is
+  deleted), two new LibWeb tests (the steps of both methods, and a frame of another site that gets its own cookies
+  only after the grant) and the permission, sandbox, cookie and permissions policy tests.
+
 ### Web platform: battery status and more permission queries
 - `navigator.getBattery()` (Battery Status API) now answers with a `BatteryManager` instead of an error. To keep the
   battery from identifying a user across sites, every page sees a fully charged battery on mains power, which is

@@ -35,6 +35,8 @@ enum class SandboxingFlagSet : u32 {
     SandboxedPresentation = 1u << 14u,
     SandboxedDownloads = 1u << 15u,
     SandboxedCustomProtocols = 1u << 16u,
+    // https://privacycg.github.io/storage-access/#sandboxed-storage-access-by-user-activation-flag
+    SandboxedStorageAccessByUserActivation = 1u << 17u,
 };
 
 AK_ENUM_BITWISE_OPERATORS(SandboxingFlagSet);

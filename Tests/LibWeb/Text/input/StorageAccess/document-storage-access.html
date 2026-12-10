@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+    async function outcome(promise) {
+        try {
+            const value = await promise;
+            return `resolved ${value}`;
+        } catch (error) {
+            return `rejected ${error.name}`;
+        }
+    }
+
+    function addFrame(attributes) {
+        return new Promise(resolve => {
+            const iframe = document.createElement("iframe");
+            for (const [name, value] of Object.entries(attributes))
+                iframe.setAttribute(name, value);
+            iframe.onload = () => resolve(iframe);
+            document.body.appendChild(iframe);
+        });
+    }
+
+    // NB: A file: document has an opaque origin, which never gets storage access.
+    asyncTest(async done => {
+        println(`top-level hasStorageAccess: ${await outcome(document.hasStorageAccess())}`);
+        println(`top-level requestStorageAccess: ${await outcome(document.requestStorageAccess())}`);
+
+        const sandbox = document.createElement("iframe");
+        println(`sandbox token supported: ${sandbox.sandbox.supports("allow-storage-access-by-user-activation")}`);
+
+        const sameOrigin = await addFrame({ allow: "storage-access 'none'" });
+        println(`same-origin frame hasStorageAccess: ${await outcome(sameOrigin.contentDocument.hasStorageAccess())}`);
+        println(`same-origin frame requestStorageAccess: ${await outcome(sameOrigin.contentDocument.requestStorageAccess())}`);
+
+        const detached = sameOrigin.contentDocument;
+        sameOrigin.remove();
+        println(`detached document: ${await outcome(detached.requestStorageAccess())}`);
+        done();
+    });
+</script>

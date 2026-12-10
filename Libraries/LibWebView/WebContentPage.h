@@ -371,6 +371,7 @@ private:
     virtual void did_request_video_capture_start(u64 capture_id, Web::HTML::CrossProcessId document_id, u8 source, ByteString device_id, u32 ideal_width, u32 ideal_height, u32 ideal_frame_rate) override;
     virtual void did_request_video_capture_stop(u64 capture_id) override;
     virtual void did_request_permission(u64 request_id, Web::HTML::CrossProcessId document_id, Utf16String name) override;
+    void did_request_storage_access(u64 request_id, Web::HTML::CrossProcessId document_id, bool may_prompt);
     virtual void did_block_autoplay(Web::HTML::CrossProcessId document_id) override;
     virtual void did_request_show_notification(u64 notification_id, Web::HTML::CrossProcessId document_id, Web::NotificationsAPI::NotificationData data, Optional<Gfx::ShareableBitmap> icon) override;
     virtual void did_request_close_notification(u64 notification_id) override;
@@ -577,6 +578,8 @@ private:
         Web::Permissions::PermissionName name;
     };
     Vector<FilePermissionGrant> m_file_permission_grants;
+    // The pairs of top-level and embedded sites whose storage access the user turned away in this tab.
+    Vector<Array<String, 2>> m_storage_access_denials;
 };
 
 }

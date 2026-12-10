@@ -77,6 +77,8 @@ pub(crate) enum QueryName {
     ScreenWakeLock,
     // https://storage.spec.whatwg.org/#persistence
     PersistentStorage,
+    // https://privacycg.github.io/storage-access/#permissions-integration
+    StorageAccess,
 }
 
 impl QueryName {
@@ -95,6 +97,9 @@ impl QueryName {
         }
         if *name == "persistent-storage" {
             return Some(Self::PersistentStorage);
+        }
+        if *name == "storage-access" {
+            return Some(Self::StorageAccess);
         }
         None
     }
@@ -118,6 +123,10 @@ pub(crate) fn query_name_state(name: QueryName, settings: &CppEnvironmentSetting
         // SAFETY: The settings object is live.
         QueryName::PersistentStorage => {
             permission_state_from(unsafe { web_permissions_api_feature_permission_state(settings.as_ptr(), 1) })
+        }
+        // SAFETY: The settings object is live.
+        QueryName::StorageAccess => {
+            permission_state_from(unsafe { web_permissions_api_feature_permission_state(settings.as_ptr(), 2) })
         }
     }
 }

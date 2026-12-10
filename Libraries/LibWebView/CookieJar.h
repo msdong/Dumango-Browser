@@ -95,13 +95,37 @@ public:
     void expire_cookies_accessed_since(UnixDateTime since);
     Requests::CacheSizes estimate_storage_size_accessed_since(UnixDateTime since) const;
 
+    // https://privacycg.github.io/storage-access/
+    // A site embedded in another that the user let use its own cookies there gets them, rather than its partition for
+    // the top-level site, until the grant ends. Both sites are serialized as for partitioning (scheme://site). A grant
+    // that does not last ends with the browsing session; one that lasts is kept for its time, which renews it.
+    enum class StorageAccessGrantLasts : bool {
+        No,
+        Yes,
+    };
+    void grant_storage_access(String const& top_level_site, String const& embedded_site, StorageAccessGrantLasts);
+    bool has_storage_access(String const& top_level_site, String const& embedded_site) const;
+    static constexpr AK::Duration STORAGE_ACCESS_GRANT_LIFETIME = AK::Duration::from_seconds(30ll * 24 * 60 * 60);
+
 private:
     struct Statements {
         Database::StatementID insert_cookie { 0 };
         Database::StatementID expire_cookie { 0 };
         Database::StatementID select_all_cookies { 0 };
         Database::StatementID delete_session_cookies { 0 };
+        Database::StatementID insert_storage_access_grant { 0 };
+        Database::StatementID delete_storage_access_grant { 0 };
+        Database::StatementID select_storage_access_grants { 0 };
     };
+
+    struct StorageAccessGrant {
+        UnixDateTime granted_at;
+        UnixDateTime expiry;
+        bool persistent { false };
+    };
+    static String storage_access_grant_key(StringView top_level_site, StringView embedded_site);
+    Utf16String partition_key_for(URL::URL const&, Optional<HTTP::Cookie::PartitionContext> const&) const;
+    void forget_storage_access_grants(Function<bool(StringView top_level_site, StringView embedded_site, StorageAccessGrant const&)> const&);
 
     class WEBVIEW_API TransientStorage {
     public:
@@ -210,6 +234,7 @@ private:
 
     Optional<PersistedStorage> m_persisted_storage;
     TransientStorage m_transient_storage;
+    HashMap<String, StorageAccessGrant> m_storage_access_grants;
 };
 
 }

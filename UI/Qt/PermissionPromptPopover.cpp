@@ -31,8 +31,19 @@ static constexpr int HEADER_SPACING = 14;
 static constexpr int TEXT_WIDTH = PERMISSION_PROMPT_WIDTH - 2 * CARD_MARGIN;
 static constexpr int HEADING_WIDTH = TEXT_WIDTH - SYMBOL_SIZE - HEADER_SPACING;
 
+static QString host_text(URL::Origin const& origin)
+{
+    auto host = qstring_from_ak_string(origin.host().serialize());
+    if (auto port = origin.port(); port.has_value())
+        host = QStringLiteral("%1:%2").arg(host).arg(*port);
+    return host;
+}
+
 static QString requester_text(WebView::PermissionPromptRequest const& request)
 {
+    // Storage access is asked for by the embedded site, for its cookies under the site the tab shows.
+    if (request.embedded_origin.has_value() && !request.embedded_origin->is_opaque())
+        return host_text(*request.embedded_origin);
     if (request.is_file)
         return QStringLiteral("Diese Datei");
     if (request.top_level_origin.is_opaque())
@@ -55,6 +66,8 @@ static QString feature_text(Web::Permissions::PermissionName name)
         return QStringLiteral("dir Benachrichtigungen senden");
     case Web::Permissions::PermissionName::Camera:
         return QStringLiteral("deine Kamera verwenden");
+    case Web::Permissions::PermissionName::StorageAccess:
+        return QStringLiteral("hier seine Cookies und gespeicherten Daten verwenden");
     }
     VERIFY_NOT_REACHED();
 }
@@ -71,6 +84,8 @@ static QString feature_question(Web::Permissions::PermissionName name)
         return QStringLiteral("Benachrichtigungen erlauben?");
     case Web::Permissions::PermissionName::Camera:
         return QStringLiteral("Kamera verwenden?");
+    case Web::Permissions::PermissionName::StorageAccess:
+        return QStringLiteral("Cookies einer eingebetteten Seite erlauben?");
     }
     VERIFY_NOT_REACHED();
 }
@@ -86,6 +101,8 @@ static QString feature_name(Web::Permissions::PermissionName name)
         return QStringLiteral("Benachrichtigungen");
     case Web::Permissions::PermissionName::Camera:
         return QStringLiteral("Kamera");
+    case Web::Permissions::PermissionName::StorageAccess:
+        return QStringLiteral("Cookies eingebetteter Seiten");
     }
     VERIFY_NOT_REACHED();
 }
@@ -100,6 +117,8 @@ static QString prompt_feature_text(WebView::PermissionPromptRequest const& reque
 {
     if (is_autoplay(request))
         return QStringLiteral("Videos und Audio mit Ton automatisch abspielen");
+    if (request.name == Web::Permissions::PermissionName::StorageAccess && !request.top_level_origin.is_opaque())
+        return QStringLiteral("auf %1 seine Cookies und gespeicherten Daten verwenden").arg(host_text(request.top_level_origin));
     return feature_text(request.name);
 }
 
@@ -135,6 +154,8 @@ static ChromeIcon feature_icon(Web::Permissions::PermissionName name)
         return ChromeIcon::Notifications;
     case Web::Permissions::PermissionName::Camera:
         return ChromeIcon::Camera;
+    case Web::Permissions::PermissionName::StorageAccess:
+        return ChromeIcon::Globe;
     }
     VERIFY_NOT_REACHED();
 }
@@ -156,6 +177,8 @@ static QColor feature_color(WebView::PermissionPromptRequest const& request)
         return QColor(0x7c, 0x4d, 0xdb);
     case Web::Permissions::PermissionName::Camera:
         return QColor(0x0f, 0x92, 0x8c);
+    case Web::Permissions::PermissionName::StorageAccess:
+        return QColor(0xb0, 0x6a, 0x1e);
     }
     VERIFY_NOT_REACHED();
 }
@@ -259,6 +282,14 @@ PermissionPromptPopover::PermissionPromptPopover(QWidget* parent, WebView::Permi
                 on_open_settings();
         });
         add_row({ not_now, open_settings });
+    } else if (request.name == Web::Permissions::PermissionName::StorageAccess) {
+        // A grant for a pair of sites lasts 30 days; turning it away holds for the tab, as other browsers do.
+        auto* always = make_button("LadybirdPermissionPromptAllowAlways", QStringLiteral("Für 30 Tage erlauben"), Web::Permissions::PromptOutcome::AllowAlways, true);
+        add_row({ always });
+        layout->addSpacing(8);
+        auto* once = make_button("LadybirdPermissionPromptAllowOnce", QStringLiteral("Nur bis zum Beenden"), Web::Permissions::PromptOutcome::AllowOnce, false);
+        auto* block = make_button("LadybirdPermissionPromptBlock", QStringLiteral("Ablehnen"), Web::Permissions::PromptOutcome::Block, false);
+        add_row({ once, block });
     } else if (!is_autoplay(request) && offers_one_time_grant(request.name)) {
         auto* always = make_button("LadybirdPermissionPromptAllowAlways", QStringLiteral("Immer erlauben"), Web::Permissions::PromptOutcome::AllowAlways, true);
         add_row({ always });
@@ -273,7 +304,10 @@ PermissionPromptPopover::PermissionPromptPopover(QWidget* parent, WebView::Permi
     }
 
     if (!is_notice) {
-        auto* footer = new QLabel(QStringLiteral("Du kannst das jederzeit in den Website-Einstellungen links in der Adressleiste ändern."), &card());
+        auto footer_text = request.name == Web::Permissions::PermissionName::StorageAccess
+            ? QStringLiteral("Damit kann die eingebettete Seite dich auf dieser Website wiedererkennen. Die Freigabe endet, wenn du die Daten einer der beiden Websites löschst.")
+            : QStringLiteral("Du kannst das jederzeit in den Website-Einstellungen links in der Adressleiste ändern.");
+        auto* footer = new QLabel(footer_text, &card());
         footer->setObjectName("LadybirdPermissionPromptFooter");
         footer->setWordWrap(true);
         footer->setFixedWidth(TEXT_WIDTH);

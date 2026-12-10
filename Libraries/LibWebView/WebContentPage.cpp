@@ -23,6 +23,7 @@
 #include <LibWebCommon/HTML/BrowsingContext.h>
 #include <LibWebCommon/Page/InputEvent.h>
 #include <LibWebCommon/SecureContexts/AbstractOperations.h>
+#include <LibURL/Site.h>
 #include <LibWebCommon/WebDriver/Error.h>
 #include <LibURL/Parser.h>
 #include <LibWebView/AddressStore.h>
@@ -2015,6 +2016,8 @@ static Optional<Web::PermissionsPolicy::PolicyControlledFeature> policy_controll
         return {};
     case Web::Permissions::PermissionName::Camera:
         return Web::PermissionsPolicy::PolicyControlledFeature::Camera;
+    case Web::Permissions::PermissionName::StorageAccess:
+        return Web::PermissionsPolicy::PolicyControlledFeature::StorageAccess;
     }
     VERIFY_NOT_REACHED();
 }
@@ -2333,8 +2336,119 @@ void WebContentPage::did_block_autoplay(Web::HTML::CrossProcessId document_id)
     });
 }
 
+// https://privacycg.github.io/storage-access/#determine-the-storage-access-policy
+// NB: The cookie jar keeps the grants, keyed by the pair of sites, and the UI process decides from what it knows of the
+//     requesting document, never from what the renderer says of it. A query only reports a grant; a request asks the
+//     user when there is none, holding the page to the user activation the UI process delivered itself.
+void WebContentPage::did_request_storage_access(u64 request_id, Web::HTML::CrossProcessId document_id, bool may_prompt)
+{
+    auto answer = [&](Web::Permissions::EffectiveState state) { async_permission_request_completed(request_id, state); };
+    auto deny = [&] { answer(Web::Permissions::EffectiveState::Denied); };
+
+    // The banking window keeps no cookies of an embedded site at all, so it has none to grant.
+    if (Application::the().is_banking_profile()) {
+        deny();
+        return;
+    }
+
+    auto document = hosted_document_with_id(document_id);
+    if (!document || document->is_top_level()) {
+        deny();
+        return;
+    }
+    auto top_level_origin = document->top_level_origin();
+    auto const& origin = document->origin();
+    if (!top_level_origin.has_value() || top_level_origin->is_opaque() || origin.is_opaque()) {
+        deny();
+        return;
+    }
+
+    auto is_trustworthy = [](URL::Origin const& candidate) {
+        return Web::SecureContexts::is_origin_potentially_trustworthy(candidate) == Web::SecureContexts::Trustworthiness::PotentiallyTrustworthy;
+    };
+    if (!is_trustworthy(*top_level_origin) || !is_trustworthy(origin) || !document->is_allowed_to_use(Web::PermissionsPolicy::PolicyControlledFeature::StorageAccess)) {
+        deny();
+        return;
+    }
+
+    auto top_level_site = URL::Site::serialize_for_partitioning(*top_level_origin);
+    auto embedded_site = URL::Site::serialize_for_partitioning(origin);
+    if (!top_level_site.has_value() || !embedded_site.has_value()) {
+        deny();
+        return;
+    }
+    // A document of the top-level site needs no grant; one nested in a frame of another site gets none, as its cookies
+    // then are the top-level site's partition anyway.
+    if (*top_level_site == *embedded_site) {
+        answer(Web::Permissions::EffectiveState::Granted);
+        return;
+    }
+
+    auto& cookie_jar = *view().session().cookie_jar;
+    auto top_level_site_string = top_level_site->to_utf8();
+    auto embedded_site_string = embedded_site->to_utf8();
+    if (cookie_jar.has_storage_access(top_level_site_string, embedded_site_string)) {
+        answer(Web::Permissions::EffectiveState::Granted);
+        return;
+    }
+    if (!may_prompt) {
+        answer(Web::Permissions::EffectiveState::Prompt);
+        return;
+    }
+
+    // A site the user turned away in this tab is not asked about again there.
+    if (m_storage_access_denials.contains_slow(Array { top_level_site_string, embedded_site_string })) {
+        deny();
+        return;
+    }
+    if (!consume_transient_user_activation()) {
+        deny();
+        return;
+    }
+
+    PermissionPromptRequest request {
+        .name = Web::Permissions::PermissionName::StorageAccess,
+        .top_level_origin = *top_level_origin,
+        .embedded_origin = origin,
+    };
+    view().request_permission_prompt(move(request), [page = NonnullRefPtr(*this), request_id, document_id, top_level_site = move(top_level_site_string), embedded_site = move(embedded_site_string)](Web::Permissions::PromptOutcome outcome) {
+        if (!page->is_open())
+            return;
+
+        auto state = Web::Permissions::EffectiveState::Prompt;
+        auto& cookie_jar = *page->view().session().cookie_jar;
+        switch (outcome) {
+        case Web::Permissions::PromptOutcome::AllowAlways:
+        case Web::Permissions::PromptOutcome::AllowOnce: {
+            // A private window's grants end with it, as its cookies do; "allow once" ends with the browsing session.
+            auto lasts = outcome == Web::Permissions::PromptOutcome::AllowAlways && page->view().session().is_private() == IsPrivate::No
+                ? CookieJar::StorageAccessGrantLasts::Yes
+                : CookieJar::StorageAccessGrantLasts::No;
+            cookie_jar.grant_storage_access(top_level_site, embedded_site, lasts);
+            state = Web::Permissions::EffectiveState::Granted;
+            break;
+        }
+        case Web::Permissions::PromptOutcome::Block:
+            page->m_storage_access_denials.append({ top_level_site, embedded_site });
+            state = Web::Permissions::EffectiveState::Denied;
+            break;
+        default:
+            break;
+        }
+
+        if (!page->hosted_document_with_id(document_id))
+            return;
+        page->async_permission_request_completed(request_id, state);
+    });
+}
+
 void WebContentPage::did_request_permission(u64 request_id, Web::HTML::CrossProcessId document_id, Utf16String name)
 {
+    if (name == u"storage-access"sv || name == u"storage-access-query"sv) {
+        did_request_storage_access(request_id, document_id, name == u"storage-access"sv);
+        return;
+    }
+
     auto permission_name = permission_name_from(name);
     if (!permission_name.has_value()) {
         client().did_misbehave("did_request_permission"sv, "unknown permission name"sv);
@@ -2425,6 +2539,7 @@ void WebContentPage::did_request_permission(u64 request_id, Web::HTML::CrossProc
         case Web::Permissions::PermissionName::Microphone:
             return view().microphone_authorization() == MicrophoneAuthorization::NotDetermined;
         case Web::Permissions::PermissionName::Camera:
+        case Web::Permissions::PermissionName::StorageAccess:
             return false;
         }
         VERIFY_NOT_REACHED();

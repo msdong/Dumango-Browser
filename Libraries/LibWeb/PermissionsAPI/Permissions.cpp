@@ -42,6 +42,8 @@ static Optional<PermissionsPolicy::PolicyControlledFeature> policy_controlled_fe
         return {};
     case Web::Permissions::PermissionName::Camera:
         return PermissionsPolicy::PolicyControlledFeature::Camera;
+    case Web::Permissions::PermissionName::StorageAccess:
+        return PermissionsPolicy::PolicyControlledFeature::StorageAccess;
     }
     VERIFY_NOT_REACHED();
 }
@@ -238,6 +240,25 @@ u8 web_permissions_api_display_capture_permission_state(HTML::EnvironmentSetting
 }
 
 // The features whose state follows from the document alone: 0 is "screen-wake-lock", 1 is "persistent-storage".
+// https://privacycg.github.io/storage-access/#permissions-integration
+// NB: The UI process keeps the grants, for the pair of the top-level and the embedded site, so a query only tells a
+//     document that needs none from one that may ask. hasStorageAccess() reports a grant.
+static PermissionState storage_access_permission_state(HTML::EnvironmentSettingsObject& settings)
+{
+    if (!HTML::is_secure_context(settings))
+        return PermissionState::Denied;
+    auto* window = HTML::window_from_global_object(settings.global_object());
+    if (!window)
+        return PermissionState::Denied;
+    auto& document = window->associated_document();
+    if (!document.is_allowed_to_use_feature(PermissionsPolicy::PolicyControlledFeature::StorageAccess))
+        return PermissionState::Denied;
+    auto const& top_level_origin = settings.top_level_origin;
+    if (top_level_origin.has_value() && settings.origin().is_same_origin(*top_level_origin) && !settings.has_cross_site_ancestor())
+        return PermissionState::Granted;
+    return PermissionState::Prompt;
+}
+
 u8 web_permissions_api_feature_permission_state(HTML::EnvironmentSettingsObject* settings, u8 feature)
 {
     switch (feature) {
@@ -245,6 +266,8 @@ u8 web_permissions_api_feature_permission_state(HTML::EnvironmentSettingsObject*
         return to_underlying(screen_wake_lock_permission_state(*settings));
     case 1:
         return to_underlying(persistent_storage_permission_state(*settings));
+    case 2:
+        return to_underlying(storage_access_permission_state(*settings));
     default:
         VERIFY_NOT_REACHED();
     }

@@ -292,6 +292,62 @@ TEST_CASE(third_party_cookies_are_partitioned_by_top_level_site)
     }
 }
 
+TEST_CASE(storage_access_grant_lets_an_embedded_site_use_its_own_cookies)
+{
+    auto database = TRY_OR_FAIL(Database::Database::create_memory_backed());
+    EXPECT_EQ(TRY_OR_FAIL(WebView::CookieJar::migrate_schema(*database)), Database::MigrationOutcome::Success);
+
+    auto url = parse_url("https://widget.example/"sv);
+    Optional<HTTP::Cookie::PartitionContext> under_first { { "https://first.example"_utf16, false } };
+    Optional<HTTP::Cookie::PartitionContext> under_second { { "https://second.example"_utf16, false } };
+    auto set_cookie = [&](WebView::CookieJar& jar, StringView name, Optional<HTTP::Cookie::PartitionContext> const& partition_context) {
+        HTTP::Cookie::ParsedCookie cookie {
+            .name = MUST(String::from_utf8(name)),
+            .value = "1"_string,
+            .expiry_time_from_expires_attribute = UnixDateTime::now() + AK::Duration::from_seconds(3600),
+            .path = "/"_string,
+        };
+        jar.set_cookie(url, cookie, HTTP::Cookie::Source::Http, partition_context, HTTP::Cookie::SameSiteContext::same_site());
+    };
+    auto get_cookie = [&](WebView::CookieJar& jar, Optional<HTTP::Cookie::PartitionContext> const& partition_context) {
+        return jar.get_cookie(url, HTTP::Cookie::Source::Http, partition_context, HTTP::Cookie::SameSiteContext::same_site());
+    };
+
+    {
+        auto jar = TRY_OR_FAIL(WebView::CookieJar::create(*database));
+        set_cookie(*jar, "own"sv, {});
+        set_cookie(*jar, "partitioned"sv, under_first);
+        EXPECT_EQ(get_cookie(*jar, under_first), "partitioned=1"_string);
+
+        jar->grant_storage_access("https://first.example"_string, "https://widget.example"_string, WebView::CookieJar::StorageAccessGrantLasts::Yes);
+        EXPECT(jar->has_storage_access("https://first.example"_string, "https://widget.example"_string));
+        EXPECT(!jar->has_storage_access("https://second.example"_string, "https://widget.example"_string));
+
+        // The granted pair uses the widget's own cookies; another top-level site still gets its partition only.
+        EXPECT_EQ(get_cookie(*jar, under_first), "own=1"_string);
+        EXPECT_EQ(get_cookie(*jar, under_second), String {});
+
+        // A grant that ends with the session is not written down.
+        jar->grant_storage_access("https://second.example"_string, "https://widget.example"_string, WebView::CookieJar::StorageAccessGrantLasts::No);
+        EXPECT_EQ(get_cookie(*jar, under_second), "own=1"_string);
+    }
+
+    {
+        auto jar = TRY_OR_FAIL(WebView::CookieJar::create(*database));
+        EXPECT(jar->has_storage_access("https://first.example"_string, "https://widget.example"_string));
+        EXPECT(!jar->has_storage_access("https://second.example"_string, "https://widget.example"_string));
+
+        // Deleting either site's data ends the grant.
+        jar->delete_cookies_for_site("first.example"sv);
+        EXPECT(!jar->has_storage_access("https://first.example"_string, "https://widget.example"_string));
+    }
+
+    {
+        auto jar = TRY_OR_FAIL(WebView::CookieJar::create(*database));
+        EXPECT(!jar->has_storage_access("https://first.example"_string, "https://widget.example"_string));
+    }
+}
+
 TEST_CASE(host_only_cookie_is_stored_apart_from_domain_cookie_for_same_host)
 {
     auto database = TRY_OR_FAIL(Database::Database::create_memory_backed());
