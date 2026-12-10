@@ -208,6 +208,18 @@ updates at about 3 % of the time (style invalidation already works by class, id,
 ancestor Bloom filter for selector matching), layout at about 4 %, and parsing `innerHTML` fragments at 31 %. Over all
 of Speedometer, style updates take 2–3 %. A faster path for fragment parsing is the larger lever for TodoMVC.
 
+## Class fields in the constructor's bytecode (perf-engine)
+
+js shell, JetStream subtests run standalone (40 iterations, average without the first, cores pinned):
+
+| Subtest | Before | After |
+| --- | --- | --- |
+| raytrace-private-class-fields | 160 ms | 93 ms |
+| raytrace-public-class-fields | 66 ms | 51 ms |
+
+The constructor of a class without a base class now runs `InitializeInstanceElements` as its first instruction, so the
+JIT inlines it like any other function and allocates the object with its fields and private methods in one step.
+
 ## Not changed
 
 - A canvas that draws before its page process is connected to the Compositor loses what it drew until it draws again

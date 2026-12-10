@@ -134,7 +134,7 @@ pub fn handling(opcode: OpCode) -> Handling {
         | O::CallConstructWithArgumentArray
         | O::SuperCallWithArgumentArray
         | O::SuperCall => GENERIC_CALL,
-        O::BindThisFromSuperCall => GENERIC,
+        O::BindThisFromSuperCall | O::InitializeInstanceElements => GENERIC,
         O::CallDirectEval | O::CallDirectEvalWithArgumentArray | O::SuperCallWithForwardedArguments => {
             GENERIC_CALL_READS_WHOLE_FRAME
         }

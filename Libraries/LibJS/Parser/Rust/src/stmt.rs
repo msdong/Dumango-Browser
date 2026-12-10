@@ -1466,6 +1466,7 @@ impl<'a: 'k, 'k, U: Unit> Parser<'a, 'k, U> {
         let mark = self.scratch.len();
         let mut had_constructor = false;
         let mut constructor = 0;
+        let mut has_instance_elements = false;
         while self.tok != T::RBrace && self.tok != T::Eof {
             if self.eat(T::Semi) {
                 continue;
@@ -1475,6 +1476,7 @@ impl<'a: 'k, 'k, U: Unit> Parser<'a, 'k, U> {
             if had_constructor && !was_constructor {
                 constructor = self.ast.b[element as usize];
             }
+            has_instance_elements |= self.is_instance_element(element);
             // The constructor stays in the list, so that the list keeps the elements in source order.
             self.scratch.push(element);
         }
@@ -1495,6 +1497,17 @@ impl<'a: 'k, 'k, U: Unit> Parser<'a, 'k, U> {
             };
             self.class_function_row(start, start, function_flag::DEFAULT_CONSTRUCTOR | derived, name, NONE)
         };
+        // NB: The constructor of a base class initializes the instance elements in its bytecode, before its parameters
+        //     (see InitializeInstanceElements), which reads `this`.
+        if super_class == 0 && has_instance_elements && !self.is_reparsing() {
+            let row = if had_constructor {
+                self.ast.b[constructor as usize]
+            } else {
+                default_constructor_row
+            };
+            self.index.flags[row as usize] |=
+                function_flag::INITIALIZES_INSTANCE_ELEMENTS | function_flag::INSIGHT_USES_THIS;
+        }
         let extra = self.ast.extra.len() as u32;
         self.ast.extra.push(super_class);
         self.ast.extra.push(list);
@@ -1507,6 +1520,18 @@ impl<'a: 'k, 'k, U: Unit> Parser<'a, 'k, U> {
             return self.ast.push(tag::CLASS_DECL, start, node, 0);
         }
         node
+    }
+
+    /// Whether the class element `element` is an instance field or private method, which InitializeInstanceElements
+    /// adds to `this`.
+    fn is_instance_element(&self, element: u32) -> bool {
+        match self.ast.tag[element as usize] {
+            tag::CLASS_FIELD | tag::COMPUTED_CLASS_FIELD => true,
+            tag::METHOD | tag::GETTER | tag::SETTER => {
+                self.ast.tag[self.ast.a[element as usize] as usize] == tag::PRIVATE_NAME
+            }
+            _ => false,
+        }
     }
 
     fn exit_class_body(&mut self) {

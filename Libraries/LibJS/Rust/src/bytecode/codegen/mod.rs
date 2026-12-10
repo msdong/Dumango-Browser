@@ -77,6 +77,16 @@ pub fn compile_function(
     let function = NodeId(node);
     let flags = script.index.flags[row.0 as usize];
     use libjs_parser::columns::function_flag::*;
+    // 10.2.2 [[Construct]] ( argumentsList, newTarget ), https://tc39.es/ecma262/#sec-ecmascript-function-objects-construct-argumentslist-newtarget
+    // 6.b. Let initializeResult be Completion(InitializeInstanceElements(thisArgument, F)).
+    // NB: This comes before OrdinaryCallEvaluateBody, whose FunctionDeclarationInstantiation evaluates the parameters.
+    if flags & INITIALIZES_INSTANCE_ELEMENTS != 0 {
+        if flags & DEFAULT_CONSTRUCTOR != 0 {
+            generator.current_source_offset =
+                crate::bytecode::source_map::SourceOffset(script.index.start[row.0 as usize]);
+        }
+        generator.put(op::InitializeInstanceElements {});
+    }
     let swept = if flags & FIELD_INITIALIZER != 0 {
         generator.sweep_field_initializer(function)
     } else if flags & STATIC_BLOCK != 0 {

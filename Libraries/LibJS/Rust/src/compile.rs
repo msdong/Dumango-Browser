@@ -1219,6 +1219,8 @@ pub struct SharedFunctionDescription {
     pub source_text_length: u32,
     pub uses_this: bool,
     pub uses_this_from_environment: bool,
+    /// See `SharedFunctionInstanceData::initializes_instance_elements`.
+    pub initializes_instance_elements: bool,
     pub payload: Arc<FunctionPayload>,
 }
 
@@ -1263,6 +1265,7 @@ pub fn describe_shared_function(
         source_text_length: source_end - source_start,
         uses_this: function_data.parsing_insights.uses_this,
         uses_this_from_environment: function_data.parsing_insights.uses_this_from_environment,
+        initializes_instance_elements: function_data.parsing_insights.initializes_instance_elements,
         payload: Arc::new(FunctionPayload {
             script: tree.script.clone(),
             row: tree.function_row(function),
@@ -1302,6 +1305,7 @@ pub(crate) fn pending_function_of_row(
             source_text_length: end - start,
             uses_this: flags & function_flag::INSIGHT_USES_THIS != 0,
             uses_this_from_environment: flags & function_flag::INSIGHT_THIS_FROM_ENVIRONMENT != 0,
+            initializes_instance_elements: flags & function_flag::INITIALIZES_INSTANCE_ELEMENTS != 0,
             payload: Arc::new(FunctionPayload {
                 script: script.clone(),
                 row: crate::parser::FunctionRow(row),

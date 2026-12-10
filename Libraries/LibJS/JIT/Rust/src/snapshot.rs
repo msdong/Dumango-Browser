@@ -168,7 +168,7 @@ pub struct ExecutableSnapshot {
     /// fields give `this`, by property offset, in the order
     /// InitializeInstanceElements defines them. `this` is created with the
     /// shape it has after that (see `ConstructTarget::this_shape`).
-    pub literal_instance_fields: Option<List<(u32, u64)>>,
+    pub literal_instance_fields: Option<List<(u32, u64, CellId)>>,
     /// For a derived constructor with instance elements among the inlining
     /// candidates whose constructs JIT code can inline: its fields, if they
     /// can be added to `this` like literal fields of a base constructor,
@@ -1889,7 +1889,7 @@ rows! {
     lexical_environment_templates: Option<LexicalEnvironmentTemplateSnapshot>,
     environment_templates: EnvironmentTemplateSnapshot,
     global_caches: Option<GlobalCacheSnapshot>,
-    literal_fields: (u32, u64),
+    literal_fields: (u32, u64, CellId),
     derived_fields: (u32, u64, Option<CellId>),
     object_size_classes: ObjectSizeClass,
     storage_size_classes: StorageSizeClass,

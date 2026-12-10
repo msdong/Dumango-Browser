@@ -24,7 +24,7 @@ block0:
   [  52] End value:reg5
 
 
-C$16234245
+C$264eaae2 private-logical-assignment-register-order.js:1:1
   Registers: 5
   Blocks:    1
   Constants:
@@ -32,7 +32,8 @@ C$16234245
 
 block0:
   [   0] Enter
-  [   1] End value:Undefined
+  [   1] InitializeInstanceElements
+  [   2] End value:Undefined
 
 
 f$376a3025 private-logical-assignment-register-order.js:3:16

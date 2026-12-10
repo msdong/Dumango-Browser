@@ -270,7 +270,12 @@ fn push_construct_frame(
         vm.bind_this_in_inline_frame(function, callee_frame_ref, Value::from_object(this_argument));
 
         // b. Let initializeResult be Completion(InitializeInstanceElements(thisArgument, F)).
-        let initialize_result = this_argument.initialize_instance_elements(vm, function);
+        // NB: The bytecode of a class constructor with instance elements does this itself, before its parameters.
+        let initialize_result = if function.shared_data().initializes_instance_elements() {
+            Ok(())
+        } else {
+            this_argument.initialize_instance_elements(vm, function)
+        };
 
         // c. If initializeResult is an abrupt completion, then
         if let Err(throw) = initialize_result {
@@ -1183,8 +1188,12 @@ pub unsafe extern "C" fn libjs_jit_construct_this(
     // 2. Let kind be F.[[ConstructorKind]].
     // 3. If kind is base, then
     if function.constructor_kind() == ConstructorKind::Base {
-        // NB: InitializeInstanceElements runs in the constructor's frame, which the runtime pushes.
-        if function.has_class_data() && (function.private_methods_count() != 0 || function.fields_count() != 0) {
+        // NB: InitializeInstanceElements runs in the constructor's frame, which the runtime pushes, unless the
+        //     constructor's bytecode does it.
+        if function.has_class_data()
+            && (function.private_methods_count() != 0 || function.fields_count() != 0)
+            && !shared_data.initializes_instance_elements()
+        {
             return declined;
         }
         // a. Let thisArgument be ? OrdinaryCreateFromConstructor(newTarget, "%Object.prototype%").

@@ -59,6 +59,15 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   became 0, and one passed as an unsigned 64-bit integer became the largest value, because the conversion rounded on
   the way. Both now wrap around exactly as the Web IDL standard says, in every interface.
 
+### Faster JavaScript: class fields set up in the constructor's own code
+- Classes without a base class whose instances get fields or private methods now set them up as the first step of
+  the constructor's bytecode instead of in a separate runtime step before it. The JIT can then inline such
+  constructors and create the object with all its fields at once, also for classes with private methods. JetStream
+  raytrace with private fields takes about 40 % less time in the js shell (160 → 93 ms per iteration), with public
+  fields about 23 % less (66 → 51 ms).
+- Checked with test262 (classes, `super`, `new.target`, `Reflect.construct`, `new`) in seven JIT modes, the LibJS
+  runtime, bytecode and JIT tests: no differences to before.
+
 ## 2026.48.197 – 2026-12-10
 
 ### Web platform: Navigation API focus and trusted events

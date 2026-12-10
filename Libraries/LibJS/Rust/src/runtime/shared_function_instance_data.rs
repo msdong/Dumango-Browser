@@ -175,6 +175,8 @@ struct SharedFunctionInstanceDataRareData {
     recompile_counts: Cell<[u8; 2]>,
     /// Whether the JIT code of the function's executable was flushed since it was last compiled.
     jit_code_flushed: Cell<bool>,
+    /// See SharedFunctionInstanceData::initializes_instance_elements().
+    initializes_instance_elements: Cell<bool>,
 }
 
 /// What a flushed executable leaves for the next executable of its code, which nothing that code observes may tell
@@ -362,6 +364,15 @@ impl SharedFunctionInstanceData {
         }
     }
 
+    /// Whether the function is the constructor of a class without a superclass whose bytecode initializes the instance
+    /// elements (see `op::InitializeInstanceElements`), which [[Construct]] then leaves to it.
+    pub fn initializes_instance_elements(&self) -> bool {
+        self.storage
+            .rare_data
+            .get()
+            .is_some_and(|rare_data| rare_data.initializes_instance_elements.get())
+    }
+
     fn rare_data(&self) -> &SharedFunctionInstanceDataRareData {
         self.storage.rare_data.get_or_init(Box::default)
     }
@@ -416,6 +427,7 @@ impl SharedFunctionInstanceData {
             source_text_length,
             uses_this,
             uses_this_from_environment,
+            initializes_instance_elements,
             payload,
             ..
         } = description;
@@ -437,6 +449,9 @@ impl SharedFunctionInstanceData {
 
         // Set parsing insights that must be available before lazy compilation.
         shared.set_uses_this(uses_this);
+        if initializes_instance_elements {
+            shared.rare_data().initializes_instance_elements.set(true);
+        }
         shared.set_metadata_bit(
             asm_call_metadata::THIS_VALUE_NEEDS_ENVIRONMENT_RESOLUTION,
             uses_this_from_environment,
