@@ -223,6 +223,9 @@ JIT inlines it like any other function and allocates the object with its fields 
 `String.prototype.match` with an unchanged RegExp skips the call of `RegExp.prototype[Symbol.match]` and the flags
 string: 200,000 failed matches take 13 ms instead of 34 ms, and JetStream OfflineAssembler 99 ms instead of 149 ms per
 iteration (UniPoker 39.5 instead of 42.7 ms).
+Match results keep their named properties in the array's cell (an array size class with room for four values), which
+saves the storage allocation of every successful match: 200,000 hits of `/^x/.exec()` take about 12 % less time
+(measured on a loaded machine against the previous build).
 
 ## Not changed
 

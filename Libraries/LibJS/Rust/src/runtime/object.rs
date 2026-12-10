@@ -617,6 +617,16 @@ pub fn allocate_object_in<T: GcCell + Extends<Object>>(
     set_up_named_storage(vm.heap().allocate_in(allocator, build))
 }
 
+/// allocate_object() for an object in a size class of its class, whose cells have room for the object's
+/// inline_named_capacity() named property values after it.
+pub fn allocate_object_with_size_class<T: GcCell + Extends<Object>>(
+    vm: &Vm,
+    size_class: SizeClassAllocator,
+    build: impl FnOnce(&DeferGc<'_>) -> T,
+) -> Gc<T> {
+    set_up_named_storage(vm.heap().allocate_with_size_class(size_class, build, Value::UNDEFINED))
+}
+
 #[inline(always)]
 fn set_up_named_storage<T: GcCell + Extends<Object>>(cell: Gc<T>) -> Gc<T> {
     let object = cell.upcast::<Object>();

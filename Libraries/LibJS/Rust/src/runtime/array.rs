@@ -20,13 +20,14 @@ use crate::runtime::error_types::ErrorType;
 use crate::runtime::function_object::FunctionObject;
 use crate::runtime::object::{
     CacheableSetPropertyMetadata, IndexedStorageKind, MayInterfereWithIndexedPropertyAccess, ORDINARY_OBJECT_METHODS,
-    Object, ObjectMethods, PropertyLookupPhase, allocate_object,
+    Object, ObjectMethods, PropertyLookupPhase, allocate_object, allocate_object_with_size_class,
 };
 use crate::runtime::primitive_string::PrimitiveString;
 use crate::runtime::property_attributes::DEFAULT_ATTRIBUTES;
 use crate::runtime::property_descriptor::PropertyDescriptor;
 use crate::runtime::property_key::PropertyKey;
 use crate::runtime::realm::Realm;
+use crate::runtime::shape::Shape;
 use crate::runtime::value::{TriState, is_less_than};
 use crate::utf16::Utf16View;
 
@@ -39,6 +40,14 @@ pub struct Array {
 }
 
 const _: () = assert!(size_of::<Array>() == 32);
+
+/// How many named property values arrays made by create_with_inline_named_storage() hold in their cell: the index,
+/// input, groups and indices of a RegExp match result.
+const INLINE_NAMED_CAPACITY: u8 = 4;
+
+/// The one size class of arrays with inline named storage.
+const INLINE_NAMED_STORAGE_CELL_SIZES: [u32; 1] =
+    [(size_of::<Array>() + INLINE_NAMED_CAPACITY as usize * size_of::<Value>()) as u32];
 
 pub static ARRAY_OBJECT_METHODS: ObjectMethods = ObjectMethods {
     internal_get_own_property: Array::internal_get_own_property,
@@ -100,6 +109,20 @@ impl Array {
         let array = Self { base };
         array.base.set_has_magical_length_property();
         array
+    }
+
+    /// ArrayCreate(0) followed by giving the array `shape`, which has %Array.prototype% as its prototype and up to
+    /// INLINE_NAMED_CAPACITY named properties, all undefined.
+    /// OPTIMIZATION: The values of those properties live in the array's own cell, as for plain objects, so that an
+    ///               array with a few named properties, like a RegExp match result, needs no storage of its own for them.
+    pub fn create_with_inline_named_storage(vm: &Vm, shape: Gc<Shape>) -> Gc<Array> {
+        debug_assert!(shape.property_count() <= u32::from(INLINE_NAMED_CAPACITY));
+        let base = Object::new_with_shape(Self::CLASS, shape, MayInterfereWithIndexedPropertyAccess::No);
+        base.inline_named_capacity.set(INLINE_NAMED_CAPACITY);
+        let array = Self { base };
+        array.base.set_has_magical_length_property();
+        let size_class = vm.heap().size_classes(Self::CLASS, &INLINE_NAMED_STORAGE_CELL_SIZES)[0];
+        allocate_object_with_size_class(vm, size_class, |_| array)
     }
 
     // 10.4.2.2 ArrayCreate ( length [ , proto ] ), https://tc39.es/ecma262/#sec-arraycreate

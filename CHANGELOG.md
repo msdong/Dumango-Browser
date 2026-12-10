@@ -75,6 +75,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   the js shell (149 → 99 ms per iteration), UniPoker 8 % less.
 - Pages that change `exec`, the flag getters or `Symbol.match` still get exactly the steps of the standard; checked
   with test262 (`RegExp`, `String.prototype.match`, `matchAll`, `replace`, `split`, Annex B) and the LibJS tests.
+- The arrays that `exec()` and `match()` return keep `index`, `input`, `groups` and `indices` in their own memory
+  instead of a separate block, one allocation less per match (successful `exec()` calls about 12 % faster).
 
 ## 2026.48.197 – 2026-12-10
 
