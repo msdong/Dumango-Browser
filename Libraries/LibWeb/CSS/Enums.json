@@ -819,6 +819,10 @@
     "inside",
     "outside"
   ],
+  "mask-border-mode": [
+    "luminance",
+    "alpha"
+  ],
   "mask-type": [
     "luminance",
     "alpha"

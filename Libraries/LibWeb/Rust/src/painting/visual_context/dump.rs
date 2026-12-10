@@ -289,6 +289,7 @@ impl VisualContextTreeDump for VisualContextTree {
                     MaskLayerOrigin::CssMaskLayers => "css-mask-layers",
                     MaskLayerOrigin::SvgMask => "svg-mask",
                     MaskLayerOrigin::SvgClip => "svg-clip",
+                    MaskLayerOrigin::CssMaskBorder => "css-mask-border",
                 };
                 let _ = write!(
                     text,

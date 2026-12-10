@@ -54,6 +54,22 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   Opus with a negative timestamp, of Vorbis with a positive one, and FLAC, whose decoder hands out audio only at the
   end. Fedora's system H.264 decoder (OpenH264) holds back one picture even in low-latency mode.
 
+### Web platform: mask-border
+- `mask-border` and its longhands `mask-border-source`, `-slice`, `-width`, `-outset`, `-repeat` and `-mode` from
+  CSS Masking are there: an image cut into nine pieces, like `border-image`, masks the element and its descendants.
+  The middle piece lets everything through unless `fill` is given, what lies outside the mask border image area is
+  masked away, `luminance` takes the lightness of the image instead of its alpha, and an image that cannot be shown
+  does not mask the element. Raster images, SVG images and gradients work, also together with `mask-image`.
+- The `mask` shorthand resets `mask-border`, as the standard says, and `mask` serializes to the empty string while
+  `mask-border` is set.
+- Checked with the Web Platform Tests of the `mask` shorthand reset and of inheritance (all pass) and with new
+  reference tests, also for changes after the page is shown.
+
+### Tests: stored file system handles
+- The unit tests of the storage format now hold frozen records of `FileSystemHandle`, `FileSystemFileHandle` and
+  `FileSystemDirectoryHandle`, which a page can keep in IndexedDB, and check that they decode and encode to the same
+  bytes, so a later change of the format cannot lose stored handles unnoticed.
+
 ### Fix: negative 64-bit integers given to web interfaces
 - A negative number passed where a web interface takes a 64-bit integer (`long long`, such as a media timestamp)
   became 0, and one passed as an unsigned 64-bit integer became the largest value, because the conversion rounded on

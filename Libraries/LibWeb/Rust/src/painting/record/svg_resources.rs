@@ -121,7 +121,7 @@ impl<O: Observer> PaintRecorder<'_, O> {
                     .iter()
                     .filter_map(|effect| match &tree.effect_nodes[effect.0 as usize].data {
                         EffectNodeData::Mask(mask)
-                            if set == MaskLayerSet::CssAndSvg || mask.origin != MaskLayerOrigin::CssMaskLayers =>
+                            if set == MaskLayerSet::CssAndSvg || mask.origin.is_svg() =>
                         {
                             Some((*effect, *mask))
                         }
@@ -145,6 +145,12 @@ impl<O: Observer> PaintRecorder<'_, O> {
                     let area = crate::painting::paintable_geometry::absolute_border_box_rect(self.source, paintable);
                     self.trace_paint(Operation::Named(Some(paintable), "css-mask"), |this| {
                         this.paint_css_mask_layers(paintable, area);
+                    });
+                }
+                MaskLayerOrigin::CssMaskBorder => {
+                    let area = crate::painting::paintable_geometry::absolute_border_box_rect(self.source, paintable);
+                    self.trace_paint(Operation::Named(Some(paintable), "css-mask-border"), |this| {
+                        this.paint_css_mask_border(paintable, area);
                     });
                 }
                 MaskLayerOrigin::SvgMask | MaskLayerOrigin::SvgClip => {
@@ -185,7 +191,9 @@ impl<O: Observer> PaintRecorder<'_, O> {
         let (resource_kind, draws_clip_path_geometry, producer) = match origin {
             MaskLayerOrigin::SvgMask => (NodeKind::SVGMaskBox, false, "svg-mask"),
             MaskLayerOrigin::SvgClip => (NodeKind::SVGClipBox, true, "svg-clip"),
-            MaskLayerOrigin::CssMaskLayers => unreachable!("CSS mask layers are painted, not walked"),
+            MaskLayerOrigin::CssMaskLayers | MaskLayerOrigin::CssMaskBorder => {
+                unreachable!("CSS masks are painted, not walked")
+            }
         };
         let Some(resource_box) = self.first_child_paintable_of_kind(target, resource_kind) else {
             return;
@@ -243,6 +251,64 @@ impl<O: Observer> PaintRecorder<'_, O> {
         };
         crate::painting::record::paint::background::paint_resolved_background(self, paintable, &inputs);
         self.recorder.restore_force_dark(suspended_force_dark);
+    }
+
+    // https://drafts.csswg.org/css-masking-1/#masking-with-the-mask-border-image
+    fn paint_css_mask_border(&mut self, paintable: NodeSlotId, border_box: CssPixelRect) {
+        use crate::painting::record::paint::border_image::{NinePieceImageValues, paint_nine_piece_image};
+        let layout_arena = self.source;
+        let style = layout_arena
+            .node_style_if_live(paintable)
+            .expect("the mask recording target holds a live layout node");
+        let border_widths = [
+            style.border_top_width(),
+            style.border_right_width(),
+            style.border_bottom_width(),
+            style.border_left_width(),
+        ];
+        let suspended_force_dark = self.recorder.suspend_force_dark();
+        let painted = paint_nine_piece_image(
+            self,
+            paintable,
+            style,
+            NinePieceImageValues::mask_border(style),
+            border_widths,
+            crate::painting::record::paint::border::ALL_PIECE_EDGES,
+            border_box,
+        );
+        // The middle part without the fill keyword is fully opaque white: what it covers is not masked. An image that
+        // cannot be shown does not mask the element at all.
+        let opaque_area = match painted {
+            Some(painted) if painted.fill => None,
+            Some(painted) => Some(painted.middle),
+            None => Some(self.mask_border_area(paintable, style, border_widths, border_box)),
+        };
+        if let Some(area) = opaque_area {
+            let device_rect = self.converter.rounded_device_rect(area);
+            if !device_rect.is_empty() {
+                self.recorder.fill_rect(
+                    device_rect,
+                    libgfx_rust::Color::from_rgba(255, 255, 255, 255),
+                    crate::painting::force_dark::ForceDarkRole::Background,
+                );
+            }
+        }
+        self.recorder.restore_force_dark(suspended_force_dark);
+    }
+
+    fn mask_border_area(
+        &self,
+        _paintable: NodeSlotId,
+        style: crate::css::computed_value_views::ComputedValuesView<'_>,
+        border_widths: [crate::css::css_pixels::CssPixels; 4],
+        border_box: CssPixelRect,
+    ) -> CssPixelRect {
+        crate::painting::record::paint::border_image::nine_piece_image_area(
+            crate::painting::record::paint::border_image::NinePieceImageValues::mask_border(style),
+            border_box,
+            border_widths,
+            crate::painting::record::paint::border::ALL_PIECE_EDGES,
+        )
     }
 
     pub(crate) fn walk_svg_resource(
@@ -336,7 +402,7 @@ impl<O: Observer> PaintRecorder<'_, O> {
         for mask in facts
             .mask_layers
             .iter()
-            .filter(|layer| layer.origin != MaskLayerOrigin::CssMaskLayers)
+            .filter(|layer| layer.origin.is_svg())
         {
             let clip_depth = self.recorder.ambient_inline_clip_depth();
             self.recorder

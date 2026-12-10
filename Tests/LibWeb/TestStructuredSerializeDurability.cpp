@@ -496,6 +496,34 @@ TEST_CASE(file_api_serializables_round_trip)
     }
 }
 
+// https://fs.spec.whatwg.org/#ref-for-serialization-steps
+TEST_CASE(file_system_handles_decode_frozen_storage_bytes)
+{
+    Vector<u8> locator;
+    append_storage_ascii_utf16(locator, "dir/f.txt"sv);
+    Vector<u8> handle_body;
+    handle_body.append(1); // a directory
+    handle_body.extend(locator);
+
+    struct Case {
+        StringView identifier;
+        Vector<u8> const& body;
+        StringView kind;
+    };
+    for (auto const& [identifier, body, kind] : Array {
+             Case { "FileSystemFileHandle"sv, locator, "file"sv },
+             Case { "FileSystemDirectoryHandle"sv, locator, "directory"sv },
+             Case { "FileSystemHandle"sv, handle_body, "directory"sv },
+         }) {
+        auto record = serializable_storage_record(identifier, 1, body);
+        auto value = MUST(storage_deserialize(record));
+        expect_utf16_equals(string_property(value, "kind"sv), Utf16String::from_utf8(kind));
+        expect_utf16_equals(string_property(value, "name"sv), "f.txt"_utf16);
+        // Serializing the handle again writes the same bytes.
+        EXPECT_EQ(storage_serialize(value.as_object()).data.span(), record.data.span());
+    }
+}
+
 TEST_CASE(webidl_serializables_round_trip)
 {
     {
@@ -794,6 +822,9 @@ TEST_CASE(serializable_registry_completeness)
         "DOMRectReadOnly"sv,
         "File"sv,
         "FileList"sv,
+        "FileSystemDirectoryHandle"sv,
+        "FileSystemFileHandle"sv,
+        "FileSystemHandle"sv,
         "ImageBitmap"sv,
         "ImageData"sv,
         "Module"sv,

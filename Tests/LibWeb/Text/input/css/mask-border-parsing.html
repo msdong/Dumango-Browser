@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<div id="target"></div>
+<script>
+test(() => {
+    const target = document.getElementById("target");
+    const show = (property) => println(`${property}: "${target.style.getPropertyValue(property)}" computed "${getComputedStyle(target).getPropertyValue(property).replace(/url\("[^"]*\/([^"/]*)"\)/, 'url(".../$1")')}"`);
+    for (const value of [
+        "url(a.png) 10",
+        "url(a.png) 10% fill / 2px / 3 round space luminance",
+        "linear-gradient(red, blue) alpha",
+        "luminance none",
+        "url(a.png) / 2px",
+        "url(a.png) 1 / / 2px",
+        "url(a.png) 1 luminance alpha",
+    ]) {
+        target.removeAttribute("style");
+        target.style.maskBorder = value;
+        println(`mask-border: ${value} -> "${target.style.maskBorder}"`);
+    }
+    target.removeAttribute("style");
+    target.style.maskBorder = "url(a.png) 1 2 3 4 fill / 1px 2 auto 10% / 5px 1 repeat luminance";
+    for (const property of ["mask-border-source", "mask-border-slice", "mask-border-width", "mask-border-outset", "mask-border-repeat", "mask-border-mode"])
+        show(property);
+    target.style.mask = "none";
+    println(`after mask: "${target.style.maskBorder}" mode "${target.style.maskBorderMode}"`);
+    target.style.maskBorderMode = "luminance";
+    println(`mask with mask-border set: "${target.style.mask}"`);
+    target.removeAttribute("style");
+    println(`initial: "${getComputedStyle(target).maskBorderSource}" "${getComputedStyle(target).maskBorderSlice}" "${getComputedStyle(target).maskBorderWidth}" "${getComputedStyle(target).maskBorderOutset}" "${getComputedStyle(target).maskBorderRepeat}" "${getComputedStyle(target).maskBorderMode}"`);
+    println(`supports: ${CSS.supports("mask-border", "url(a.png) 30 round")} ${CSS.supports("mask-border-mode", "alpha")} ${CSS.supports("mask-border-mode", "match-source")}`);
+});
+</script>

@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<style>
+    .m { mask-border: linear-gradient(red, blue) 10 fill / 1e9px / 1e9px round space luminance; }
+    .z { mask-border: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='0' height='0'/>") 100% / 0; }
+    .p { mask-border: linear-gradient(red, blue) 200% / 300% / 5 repeat; }
+</style>
+<span class="m">inline <b class="z">text</b> across<br>lines</span>
+<svg width="50" height="50"><rect class="m" width="50" height="50"/><g class="p"><circle r="5"/></g></svg>
+<table class="p"><tr><td class="z">cell</td></tr></table>
+<div class="m" style="width: 0; height: 0"></div>
+<div class="p" style="display: contents"><div class="z">contents child</div></div>
+<div class="p" style="columns: 2">column text column text column text</div>
+<script>
+    document.body.offsetWidth;
+    for (const element of document.querySelectorAll(".m, .p, .z"))
+        element.style.maskBorderOutset = "3";
+</script>

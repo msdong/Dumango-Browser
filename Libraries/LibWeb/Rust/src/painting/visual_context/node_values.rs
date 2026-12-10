@@ -1021,6 +1021,40 @@ pub(super) fn mask_layer_presence(layout_arena: &impl PaintRead, slot: NodeSlotI
             kind: libgfx_rust::MaskKind::Alpha,
         });
     }
+    if let Some(style) = layout_arena.node_style_if_live(slot)
+        && style_queries::mask_border_has_image(style.mask())
+        && layout_arena
+            .node_kind_if_live(slot)
+            .is_some_and(node_facts::kind_is_box)
+        && style_queries::establishes_stacking_context(layout_arena, slot)
+    {
+        // https://drafts.csswg.org/css-masking-1/#the-mask-border-mode
+        let is_luminance = matches!(
+            style_queries::handle_value(&style.mask().mask_border_mode),
+            Some(crate::css::style_value::StyleValueData::Keyword { keyword })
+                if *keyword == crate::css::css_enums::keyword::LUMINANCE
+        );
+        let border_widths = [
+            style.border_top_width(),
+            style.border_right_width(),
+            style.border_bottom_width(),
+            style.border_left_width(),
+        ];
+        layers.push(MaskLayerPresenceEntry {
+            origin: MaskLayerOrigin::CssMaskBorder,
+            area: crate::painting::record::paint::border_image::nine_piece_image_area(
+                crate::painting::record::paint::border_image::NinePieceImageValues::mask_border(style),
+                paintable_geometry::absolute_border_box_rect(layout_arena, slot),
+                border_widths,
+                crate::painting::record::paint::border::ALL_PIECE_EDGES,
+            ),
+            kind: if is_luminance {
+                libgfx_rust::MaskKind::Luminance
+            } else {
+                libgfx_rust::MaskKind::Alpha
+            },
+        });
+    }
     if layout_arena
         .node_kind_if_live(slot)
         .is_some_and(node_painting::supports_svg_masking)

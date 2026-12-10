@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html class="reftest-wait">
+<link rel="match" href="../../expected/css/mask-border-dynamic-change-ref.html" />
+<style>
+    body { margin: 0; }
+    div { position: absolute; width: 100px; height: 100px; background: green; }
+    #add { left: 10px; top: 10px; }
+    #remove { left: 130px; top: 10px; mask-border: linear-gradient(transparent, transparent) 10 fill; }
+    #mode { left: 250px; top: 10px; mask-border: linear-gradient(black, black) 10 fill; }
+    #outset { left: 10px; top: 130px; mask-border: linear-gradient(black, black) 1 / 10px; box-shadow: 0 0 0 10px green; }
+</style>
+<div id="add"></div>
+<div id="remove"></div>
+<div id="mode"></div>
+<div id="outset"></div>
+<script>
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+        document.getElementById("add").style.maskBorder = "linear-gradient(transparent, transparent) 30 / 20px";
+        document.getElementById("remove").style.maskBorder = "none";
+        document.getElementById("mode").style.maskBorderMode = "luminance";
+        document.getElementById("outset").style.maskBorderOutset = "10px";
+        requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.remove("reftest-wait")));
+    }));
+</script>
+</html>

@@ -3410,6 +3410,28 @@ fn serialize_shorthand(
         }
         return;
     }
+    if shorthand_property == property_id::MASK_BORDER {
+        for (index, (id, separator)) in [
+            (property_id::MASK_BORDER_SOURCE, ""),
+            (property_id::MASK_BORDER_SLICE, " "),
+            (property_id::MASK_BORDER_WIDTH, " / "),
+            (property_id::MASK_BORDER_OUTSET, " / "),
+            (property_id::MASK_BORDER_REPEAT, " "),
+            (property_id::MASK_BORDER_MODE, " "),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if index > 0 {
+                sink.push_ascii(separator);
+            }
+            let Some(value) = longhand(id) else {
+                unreachable!("Shorthand style values must have valid value graphs");
+            };
+            serialize_style_value(sink, value, mode);
+        }
+        return;
+    }
     if shorthand_property == property_id::BORDER_IMAGE {
         for (index, (id, separator)) in [
             (property_id::BORDER_IMAGE_SOURCE, ""),

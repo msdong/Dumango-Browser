@@ -153,6 +153,15 @@ pub enum MaskLayerOrigin {
     CssMaskLayers,
     SvgMask,
     SvgClip,
+    /// The nine-piece image of `mask-border`, which masks the element on top of its mask layers.
+    CssMaskBorder,
+}
+
+impl MaskLayerOrigin {
+    /// Whether the mask comes from an SVG `mask` or `clip-path` reference rather than from CSS mask properties.
+    pub fn is_svg(self) -> bool {
+        matches!(self, Self::SvgMask | Self::SvgClip)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Encode, Decode)]

@@ -219,6 +219,7 @@ fn property_uses_special_keyword_parser(property: u16) -> bool {
             | property_id::BORDER_END_END_RADIUS
             | property_id::BORDER_END_START_RADIUS
             | property_id::BORDER_IMAGE_SLICE
+            | property_id::MASK_BORDER_SLICE
             | property_id::BORDER_START_END_RADIUS
             | property_id::BORDER_START_START_RADIUS
             | property_id::BORDER_TOP_LEFT_RADIUS
@@ -4968,16 +4969,60 @@ fn parse_text_decoration_shorthand(context: &ParseContext, values: &[ComponentVa
     )))
 }
 
+/// The longhands of `border-image`, or of `mask-border`, which has the same grammar and a mode besides.
+/// https://drafts.csswg.org/css-masking-1/#the-mask-border
+struct NinePieceImageShorthand {
+    shorthand: u16,
+    source: u16,
+    slice: u16,
+    width: u16,
+    outset: u16,
+    repeat: u16,
+    mode: Option<u16>,
+}
+
+const BORDER_IMAGE_SHORTHAND: NinePieceImageShorthand = NinePieceImageShorthand {
+    shorthand: property_id::BORDER_IMAGE,
+    source: property_id::BORDER_IMAGE_SOURCE,
+    slice: property_id::BORDER_IMAGE_SLICE,
+    width: property_id::BORDER_IMAGE_WIDTH,
+    outset: property_id::BORDER_IMAGE_OUTSET,
+    repeat: property_id::BORDER_IMAGE_REPEAT,
+    mode: None,
+};
+
+const MASK_BORDER_SHORTHAND: NinePieceImageShorthand = NinePieceImageShorthand {
+    shorthand: property_id::MASK_BORDER,
+    source: property_id::MASK_BORDER_SOURCE,
+    slice: property_id::MASK_BORDER_SLICE,
+    width: property_id::MASK_BORDER_WIDTH,
+    outset: property_id::MASK_BORDER_OUTSET,
+    repeat: property_id::MASK_BORDER_REPEAT,
+    mode: Some(property_id::MASK_BORDER_MODE),
+};
+
+// The parsed longhands, in the order source, slice, width, outset, repeat, mode.
+type NinePieceImageParts = [Option<StyleValueData>; 6];
+
 fn assign_border_image_outer_components(
     context: &ParseContext,
+    shorthand: &NinePieceImageShorthand,
     components: &[ComponentValue],
-    parsed: &mut [Option<StyleValueData>; 5],
+    parsed: &mut NinePieceImageParts,
 ) -> bool {
-    let properties = [
-        property_id::BORDER_IMAGE_SOURCE,
-        property_id::BORDER_IMAGE_REPEAT,
-        property_id::BORDER_IMAGE_SLICE,
-    ];
+    if let Some(mode) = shorthand.mode {
+        let properties = [shorthand.source, shorthand.repeat, shorthand.slice, mode];
+        let mut outer = [parsed[0].clone(), parsed[4].clone(), parsed[1].clone(), parsed[5].clone()];
+        if !assign_shorthand_components(context, components, &properties, 0, &mut outer) {
+            return false;
+        }
+        parsed[0] = outer[0].take();
+        parsed[4] = outer[1].take();
+        parsed[1] = outer[2].take();
+        parsed[5] = outer[3].take();
+        return true;
+    }
+    let properties = [shorthand.source, shorthand.repeat, shorthand.slice];
     let mut outer = [parsed[0].clone(), parsed[4].clone(), parsed[1].clone()];
     if !assign_shorthand_components(context, components, &properties, 0, &mut outer) {
         return false;
@@ -4988,7 +5033,12 @@ fn assign_border_image_outer_components(
     true
 }
 
-fn parse_border_image_shorthand(context: &ParseContext, values: &[ComponentValue]) -> ParseOutcome {
+// https://drafts.csswg.org/css-backgrounds-3/#border-image
+fn parse_border_image_shorthand(
+    context: &ParseContext,
+    shorthand: &NinePieceImageShorthand,
+    values: &[ComponentValue],
+) -> ParseOutcome {
     let mut sections = Vec::new();
     let mut current = Vec::new();
     for value in values.iter().filter(|value| !value.is_whitespace()) {
@@ -5004,8 +5054,8 @@ fn parse_border_image_shorthand(context: &ParseContext, values: &[ComponentValue
         return ParseOutcome::Invalid;
     }
 
-    let mut base = [None, None, None, None, None];
-    if !assign_border_image_outer_components(context, &sections[0], &mut base)
+    let mut base: NinePieceImageParts = Default::default();
+    if !assign_border_image_outer_components(context, shorthand, &sections[0], &mut base)
         || sections.len() > 1 && base[1].is_none()
     {
         return ParseOutcome::Invalid;
@@ -5020,14 +5070,13 @@ fn parse_border_image_shorthand(context: &ParseContext, values: &[ComponentValue
     for width_end in width_ends {
         let mut parsed = base.clone();
         if width_end > 0 {
-            let Some(width) =
-                parse_slice_for_property(context, property_id::BORDER_IMAGE_WIDTH, &sections[1][..width_end])
-            else {
+            let Some(width) = parse_slice_for_property(context, shorthand.width, &sections[1][..width_end]) else {
                 continue;
             };
             parsed[2] = Some(width);
         }
-        if sections.len() > 1 && !assign_border_image_outer_components(context, &sections[1][width_end..], &mut parsed)
+        if sections.len() > 1
+            && !assign_border_image_outer_components(context, shorthand, &sections[1][width_end..], &mut parsed)
         {
             continue;
         }
@@ -5039,19 +5088,18 @@ fn parse_border_image_shorthand(context: &ParseContext, values: &[ComponentValue
         for outset_end in outset_ends {
             let mut candidate = parsed.clone();
             if outset_end > 0 {
-                let Some(outset) =
-                    parse_slice_for_property(context, property_id::BORDER_IMAGE_OUTSET, &sections[2][..outset_end])
+                let Some(outset) = parse_slice_for_property(context, shorthand.outset, &sections[2][..outset_end])
                 else {
                     continue;
                 };
                 candidate[3] = Some(outset);
             }
             if sections.len() == 3
-                && !assign_border_image_outer_components(context, &sections[2][outset_end..], &mut candidate)
+                && !assign_border_image_outer_components(context, shorthand, &sections[2][outset_end..], &mut candidate)
             {
                 continue;
             }
-            let longhands = longhands_for_shorthand(property_id::BORDER_IMAGE);
+            let longhands = longhands_for_shorthand(shorthand.shorthand);
             let Some(output) = candidate
                 .into_iter()
                 .zip(longhands)
@@ -5061,7 +5109,7 @@ fn parse_border_image_shorthand(context: &ParseContext, values: &[ComponentValue
                 return ParseOutcome::Invalid;
             };
             return ParseOutcome::Parsed(shared_style_value(shorthand_value(
-                property_id::BORDER_IMAGE,
+                shorthand.shorthand,
                 longhands.to_vec(),
                 output,
             )));
@@ -5757,11 +5805,16 @@ fn parse_mask_shorthand(context: &ParseContext, values: &[ComponentValue]) -> Pa
             }
         })
         .collect();
-    ParseOutcome::Parsed(shared_style_value(shorthand_value(
-        property_id::MASK,
-        output_order.to_vec(),
-        output,
-    )))
+    // https://drafts.csswg.org/css-masking-1/#the-mask
+    // The mask shorthand also resets mask-border to its initial value.
+    let Some(mask_border) = shorthand_with_initial_longhands(context, property_id::MASK_BORDER) else {
+        return ParseOutcome::Invalid;
+    };
+    let mut output: Vec<StyleValueData> = output;
+    output.push(mask_border);
+    let mut sub_properties = output_order.to_vec();
+    sub_properties.push(property_id::MASK_BORDER);
+    ParseOutcome::Parsed(shared_style_value(shorthand_value(property_id::MASK, sub_properties, output)))
 }
 
 fn coordinating_initial_item(_: &ParseContext, property: u16) -> Option<StyleValueData> {
@@ -6159,7 +6212,10 @@ fn parse_css_value_after_substitution_scan(
             return parse_text_decoration_shorthand(context, values);
         }
         if property_id == property_id::BORDER_IMAGE {
-            return parse_border_image_shorthand(context, values);
+            return parse_border_image_shorthand(context, &BORDER_IMAGE_SHORTHAND, values);
+        }
+        if property_id == property_id::MASK_BORDER {
+            return parse_border_image_shorthand(context, &MASK_BORDER_SHORTHAND, values);
         }
         if property_id == property_id::FONT_SYNTHESIS {
             return parse_font_synthesis_shorthand(values);
@@ -6303,7 +6359,7 @@ fn parse_css_value_after_substitution_scan(
     if matches!(property_id, property_id::BACKGROUND_SIZE | property_id::MASK_SIZE) {
         return parse_background_size_property(context, property_id, values);
     }
-    if property_id == property_id::BORDER_IMAGE_SLICE {
+    if matches!(property_id, property_id::BORDER_IMAGE_SLICE | property_id::MASK_BORDER_SLICE) {
         return parse_border_image_slice_property(context, property_id, values);
     }
     if matches!(property_id, property_id::BOX_SHADOW | property_id::TEXT_SHADOW) {
@@ -7082,13 +7138,16 @@ mod tests {
                 "none, linear-gradient(red, blue) center / 20px 30px",
                 8,
             ),
-            (property_id::MASK, "none", 8),
+            // NB: The mask shorthand also resets mask-border.
+            (property_id::MASK, "none", 9),
             (
                 property_id::MASK,
                 "url(mask.png) center / contain no-repeat border-box no-clip add luminance",
-                8,
+                9,
             ),
-            (property_id::MASK, "none, linear-gradient(black, transparent)", 8),
+            (property_id::MASK, "none, linear-gradient(black, transparent)", 9),
+            (property_id::MASK_BORDER, "url(a.png) 10", 6),
+            (property_id::MASK_BORDER, "luminance url(a.png) 1 2 fill / 3px / 4 round", 6),
         ] {
             let ParseOutcome::Parsed(value) = parse(property, source) else {
                 panic!("shorthand should parse: {source}");
@@ -7104,6 +7163,8 @@ mod tests {
             (property_id::BACKGROUND, "center /"),
             (property_id::MASK, "center /"),
             (property_id::MASK, "none,"),
+            (property_id::MASK_BORDER, "url(a.png) / 2px"),
+            (property_id::MASK_BORDER, "url(a.png) 1 alpha luminance"),
         ] {
             assert!(matches!(parse(property, source), ParseOutcome::Invalid), "{source}");
         }

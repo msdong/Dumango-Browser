@@ -368,6 +368,11 @@ Optional<URL> ComputedValues::MaskValues::clip_path_value() const
     return {};
 }
 
+RefPtr<AbstractImageStyleValue const> ComputedValues::MaskValues::mask_border_source_value() const
+{
+    return abstract_image_value(static_cast<StyleValueFFI::StyleValueData const*>(mask_border_source.pointer));
+}
+
 Vector<RefPtr<AbstractImageStyleValue const>> ComputedValues::MaskValues::mask_images_value() const
 {
     return abstract_image_items(mask_image);

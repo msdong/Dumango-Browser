@@ -155,6 +155,12 @@ fn mask_image_is_image(mask: &MaskValues) -> bool {
     first.unwrap_or(false)
 }
 
+/// Whether `mask-border-source` names an image, which makes the border box mask the element.
+/// https://drafts.csswg.org/css-masking-1/#the-mask-border-source
+pub(crate) fn mask_border_has_image(mask: &MaskValues) -> bool {
+    handle_value(&mask.mask_border_source).is_some_and(|value| value.is_image())
+}
+
 pub(crate) fn mask_layers_have_image(mask: &MaskValues) -> bool {
     let Some(value) = handle_value(&mask.mask_image) else {
         return false;
@@ -496,6 +502,7 @@ fn used_transform_style_is_preserve_3d(arena: &impl PaintRead, node: NodeSlotId)
         || effects.isolation == isolation::ISOLATE
         || mask_references_url(mask_values)
         || mask_layers_have_image(mask_values)
+        || mask_border_has_image(mask_values)
         || effects.mix_blend_mode != mix_blend_mode::NORMAL
         || filter_has_filters(&effects.backdrop_filter);
     if has_transform_style_grouping_property {
@@ -777,6 +784,7 @@ pub(crate) fn establishes_stacking_context(arena: &impl PaintRead, node: NodeSlo
     if mask_references_url(mask_values)
         || clip_path_has_value(mask_values)
         || mask_image_is_image(mask_values)
+        || mask_border_has_image(mask_values)
         || will_change(b"mask")
         || will_change(b"clip-path")
         || will_change(b"mask-image")

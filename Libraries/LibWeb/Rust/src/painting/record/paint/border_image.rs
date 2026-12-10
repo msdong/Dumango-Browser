@@ -8,6 +8,7 @@ use crate::css::style_value::BorderImageSlicePayload;
 use crate::painting::paint_read::PaintRead;
 use crate::painting::record::trace::Observer;
 
+use crate::css::computed_value_types::ComputedStyleValueHandle;
 use crate::css::computed_value_views::{ComputedValuesView, LengthPercentageRef};
 use crate::css::css_enums::border_image_repeat;
 use crate::css::css_pixels::{CssPixelFraction, CssPixels};
@@ -515,8 +516,57 @@ fn sides_present(present_edges: u8) -> [bool; 4] {
     [PIECE_EDGE_TOP, PIECE_EDGE_RIGHT, PIECE_EDGE_BOTTOM, PIECE_EDGE_LEFT].map(|edge| present_edges & edge != 0)
 }
 
+/// The properties that draw a nine-piece image over the border box: those of `border-image`, or those of
+/// `mask-border`, whose syntax and drawing are the same.
+/// https://drafts.csswg.org/css-masking-1/#the-mask-border
+#[derive(Clone, Copy)]
+pub(crate) struct NinePieceImageValues<'a> {
+    source: &'a ComputedStyleValueHandle,
+    slice: &'a ComputedStyleValueHandle,
+    width: &'a ComputedStyleValueHandle,
+    outset: &'a ComputedStyleValueHandle,
+    repeat: &'a ComputedStyleValueHandle,
+    list: FfiLayerImageList,
+}
+
+impl<'a> NinePieceImageValues<'a> {
+    pub(crate) fn border_image(style: ComputedValuesView<'a>) -> Self {
+        let border = style.border();
+        Self {
+            source: &border.border_image_source,
+            slice: &border.border_image_slice,
+            width: &border.border_image_width,
+            outset: &border.border_image_outset,
+            repeat: &border.border_image_repeat,
+            list: FfiLayerImageList::BorderImageSource,
+        }
+    }
+
+    pub(crate) fn mask_border(style: ComputedValuesView<'a>) -> Self {
+        let mask = style.mask();
+        Self {
+            source: &mask.mask_border_source,
+            slice: &mask.mask_border_slice,
+            width: &mask.mask_border_width,
+            outset: &mask.mask_border_outset,
+            repeat: &mask.mask_border_repeat,
+            list: FfiLayerImageList::MaskBorderSource,
+        }
+    }
+
+    pub(crate) fn has_image(self) -> bool {
+        style_queries::handle_value(self.source).is_some_and(|source| source.is_image())
+    }
+}
+
+/// What drawing a nine-piece image covered: the image area, and the middle part within it.
+pub(crate) struct PaintedNinePieceImage {
+    pub middle: CssPixelRect,
+    pub fill: bool,
+}
+
 pub(crate) fn paints_border_image(style: ComputedValuesView<'_>) -> bool {
-    style_queries::handle_value(&style.border().border_image_source).is_some_and(|source| source.is_image())
+    NinePieceImageValues::border_image(style).has_image()
 }
 
 pub(crate) fn border_image_outsets(
@@ -524,8 +574,15 @@ pub(crate) fn border_image_outsets(
     border_widths: [CssPixels; 4],
     present_edges: u8,
 ) -> [CssPixels; 4] {
-    let outset_value = style_queries::handle_value(&style.border().border_image_outset)
-        .expect("computed border-image-outset lost its style value");
+    nine_piece_image_outsets(NinePieceImageValues::border_image(style), border_widths, present_edges)
+}
+
+pub(crate) fn nine_piece_image_outsets(
+    values: NinePieceImageValues<'_>,
+    border_widths: [CssPixels; 4],
+    present_edges: u8,
+) -> [CssPixels; 4] {
+    let outset_value = style_queries::handle_value(values.outset).expect("a computed outset lost its style value");
     let outset_items = component_items(outset_value);
     let side_is_present = sides_present(present_edges);
     std::array::from_fn(|side| {
@@ -538,13 +595,13 @@ pub(crate) fn border_image_outsets(
 }
 
 // https://drafts.csswg.org/css-backgrounds-3/#border-image-area
-fn border_image_area(
-    style: ComputedValuesView<'_>,
+pub(crate) fn nine_piece_image_area(
+    values: NinePieceImageValues<'_>,
     border_box_rect: CssPixelRect,
     border_width: [CssPixels; 4],
     present_edges: u8,
 ) -> CssPixelRect {
-    let resolved_outset = border_image_outsets(style, border_width, present_edges);
+    let resolved_outset = nine_piece_image_outsets(values, border_width, present_edges);
     let mut border_image_rect = border_box_rect;
     border_image_rect.inflate(
         resolved_outset[0],
@@ -631,20 +688,37 @@ pub(crate) fn paint_border_image<O: Observer>(
     let Some(style) = layout_arena.node_style_if_live(paintable) else {
         return false;
     };
-    let border = style.border();
-    let Some(source) = style_queries::handle_value(&border.border_image_source) else {
-        return false;
-    };
+    paint_nine_piece_image(
+        recorder,
+        paintable,
+        style,
+        NinePieceImageValues::border_image(style),
+        css_border_widths,
+        present_edges,
+        border_box_rect,
+    )
+    .is_some()
+}
+
+// https://drafts.csswg.org/css-backgrounds-3/#border-images
+pub(crate) fn paint_nine_piece_image<O: Observer>(
+    recorder: &mut PaintRecorder<'_, O>,
+    paintable: NodeSlotId,
+    style: ComputedValuesView<'_>,
+    values: NinePieceImageValues<'_>,
+    css_border_widths: [CssPixels; 4],
+    present_edges: u8,
+    border_box_rect: CssPixelRect,
+) -> Option<PaintedNinePieceImage> {
+    let source = style_queries::handle_value(values.source)?;
     let image_rendering = style.image_rendering();
-    let facts = recorder
-        .source
-        .layer_image_paint_facts(paintable, FfiLayerImageList::BorderImageSource, 0);
+    let facts = recorder.source.layer_image_paint_facts(paintable, values.list, 0);
     let source = if let StyleValueData::ImageSet(payload) = source {
         let Some(index) = facts.as_ref().and_then(|facts| facts.image_set_selected_option_index) else {
-            return false;
+            return None;
         };
         let Some(option) = payload.options.as_slice().get(index as usize) else {
-            return false;
+            return None;
         };
         option.values()[0].data()
     } else {
@@ -657,8 +731,7 @@ pub(crate) fn paint_border_image<O: Observer>(
             | StyleValueData::ConicGradient { .. }
     );
 
-    let slice_value = style_queries::handle_value(&border.border_image_slice)
-        .expect("computed border-image-slice lost its style value");
+    let slice_value = style_queries::handle_value(values.slice).expect("a computed slice lost its style value");
     let (slice_values, fill) = match slice_value {
         StyleValueData::BorderImageSlice(border_image_slice_payload) => {
             let BorderImageSlicePayload {
@@ -677,10 +750,8 @@ pub(crate) fn paint_border_image<O: Observer>(
         | StyleValueData::Calculated { .. } => ([slice_value; 4], false),
         _ => unreachable!("computed border-image-slice holds a slice or numeric value"),
     };
-    let width_value = style_queries::handle_value(&border.border_image_width)
-        .expect("computed border-image-width lost its style value");
-    let repeat_value = style_queries::handle_value(&border.border_image_repeat)
-        .expect("computed border-image-repeat lost its style value");
+    let width_value = style_queries::handle_value(values.width).expect("a computed width lost its style value");
+    let repeat_value = style_queries::handle_value(values.repeat).expect("a computed repeat lost its style value");
     let repeat_items = component_items(repeat_value);
     let repeat_keyword = |item: &StyleValueData| {
         let StyleValueData::Keyword { keyword } = item else {
@@ -691,13 +762,13 @@ pub(crate) fn paint_border_image<O: Observer>(
     let repeat_x = repeat_keyword(repeat_items[0]);
     let repeat_y = repeat_keyword(repeat_items[1 % repeat_items.len()]);
 
-    let border_image_rect = border_image_area(style, border_box_rect, css_border_widths, present_edges);
+    let border_image_rect = nine_piece_image_area(values, border_box_rect, css_border_widths, present_edges);
     let (content, source_size) = if is_gradient {
         // https://drafts.csswg.org/css-backgrounds-3/#border-image-slice
         // Gradients have no natural size, so their concrete size is the border image area.
         let size = CssPixelSize::new(border_image_rect.width, border_image_rect.height);
         if size.width <= CssPixels::default() || size.height <= CssPixels::default() {
-            return false;
+            return None;
         }
         (
             BorderImageContent::Gradient(resolve_gradient_paint(style, source, size)),
@@ -705,7 +776,7 @@ pub(crate) fn paint_border_image<O: Observer>(
         )
     } else {
         let Some(facts) = facts else {
-            return false;
+            return None;
         };
         match facts.content {
             ImageContent::Raster(Some(frame)) => (
@@ -726,13 +797,13 @@ pub(crate) fn paint_border_image<O: Observer>(
                     facts.natural.height.unwrap_or(border_image_rect.height),
                 );
                 if size.width <= CssPixels::default() || size.height <= CssPixels::default() {
-                    return false;
+                    return None;
                 }
                 (
                     BorderImageContent::Vector(VectorBorderImage {
                         source: VectorImageSource::Layer {
                             owner: paintable,
-                            list: FfiLayerImageList::BorderImageSource,
+                            list: values.list,
                             computed_index: 0,
                         },
                         content_identity,
@@ -743,7 +814,7 @@ pub(crate) fn paint_border_image<O: Observer>(
                     size,
                 )
             }
-            ImageContent::None | ImageContent::Raster(None) => return false,
+            ImageContent::None | ImageContent::Raster(None) => return None,
         }
     };
     // Numeric gradient slices use CSS coordinates; the generated image and percentage slices already include zoom.
@@ -857,5 +928,13 @@ pub(crate) fn paint_border_image<O: Observer>(
             }
         }
     }
-    true
+    Some(PaintedNinePieceImage {
+        middle: CssPixelRect::new(
+            destination_columns.track_start(Track::Center),
+            destination_rows.track_start(Track::Center),
+            destination_columns.track_size(Track::Center),
+            destination_rows.track_size(Track::Center),
+        ),
+        fill,
+    })
 }

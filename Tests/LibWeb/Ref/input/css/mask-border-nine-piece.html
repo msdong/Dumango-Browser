@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<link rel="match" href="../../expected/css/mask-border-nine-piece-ref.html" />
+<style>
+    body { margin: 0; }
+    div { position: absolute; width: 100px; height: 100px; background: green; }
+    /* Transparent pieces, and the middle that shows without fill. */
+    #middle { left: 10px; top: 10px; mask-border: linear-gradient(transparent, transparent) 30 / 20px; }
+    /* With fill, the transparent middle hides everything. */
+    #fill { left: 130px; top: 10px; mask-border: linear-gradient(transparent, transparent) 30 fill / 20px; }
+    /* Opaque pieces mask nothing; a shadow outside the mask border image area is masked away. */
+    #opaque { left: 250px; top: 10px; box-shadow: 0 0 0 10px red; mask-border-source: linear-gradient(blue, blue); mask-border-slice: 10 fill; }
+    /* Black is transparent as a luminance mask, white is opaque. */
+    #luminance-black { left: 10px; top: 130px; mask-border: linear-gradient(black, black) 10 fill luminance; }
+    #luminance-white { left: 130px; top: 130px; mask-border: linear-gradient(white, white) 10 fill luminance; }
+    /* The outset grows the mask border image area past the border box. */
+    #outset { left: 270px; top: 150px; width: 60px; height: 60px; box-shadow: 0 0 0 20px green;
+              mask-border: linear-gradient(black, black) 1 fill / 20px / 20px; }
+    /* An image that cannot be shown does not mask the element. */
+    /* A raster image: opaque pieces around a transparent middle leave a ring. */
+    #raster { left: 130px; top: 250px; mask-border: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAMAAAADCAYAAABWKLW/AAAAE0lEQVR4nGNgYGD4j4QhBDIHjAGPlwf5SLp4yQAAAABJRU5ErkJggg==) 1 fill / 20px; }
+    /* An SVG image: an opaque frame of 10 image units around a transparent middle. */
+    #svg { left: 250px; top: 250px;
+           mask-border: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='30' height='30'><path d='M0 0H30V30H0Z M10 10V20H20V10Z' fill-rule='evenodd'/></svg>") 10 fill / 20px; }
+    /* mask-image and mask-border both mask: the left half of the image, inside the opaque middle. */
+    #both { left: 10px; top: 370px; mask-image: linear-gradient(to right, black 50%, transparent 50%);
+            mask-border: linear-gradient(transparent, transparent) 30 / 20px; }
+    #broken { left: 10px; top: 250px; mask-border: url(does-not-exist.png) 10 fill; }
+</style>
+<div id="middle"></div>
+<div id="fill"></div>
+<div id="opaque"></div>
+<div id="luminance-black"></div>
+<div id="luminance-white"></div>
+<div id="outset"></div>
+<div id="broken"></div>
+<div id="raster"></div>
+<div id="svg"></div>
+<div id="both"></div>

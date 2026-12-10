@@ -195,7 +195,14 @@ impl StylePropertyMapReadOnly {
         let name = to_rust_string(&property.name);
         let is_border_image_value = matches!(
             name.as_str(),
-            "border-image-width" | "border-image-outset" | "border-image-slice" | "border-image-repeat"
+            "border-image-width"
+                | "border-image-outset"
+                | "border-image-slice"
+                | "border-image-repeat"
+                | "mask-border-width"
+                | "mask-border-outset"
+                | "mask-border-slice"
+                | "mask-border-repeat"
         );
         if is_computed && is_border_image_value {
             return AnyCSSStyleValue::CSSStyleValue(CSSStyleValue::create(

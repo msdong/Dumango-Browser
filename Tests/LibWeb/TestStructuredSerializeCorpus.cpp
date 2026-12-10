@@ -234,6 +234,18 @@ static Vector<CorpusEntry> build_corpus_entries()
         add("serializable-FileList"_string, serializable_storage_record("FileList"sv, 1, list_body));
     }
     {
+        // https://fs.spec.whatwg.org/#ref-for-serialization-steps
+        Vector<u8> handle_body;
+        handle_body.append(0); // a file
+        append_storage_ascii_utf16(handle_body, "dir/f.txt"sv);
+        add("serializable-FileSystemHandle"_string, serializable_storage_record("FileSystemHandle"sv, 1, handle_body));
+
+        Vector<u8> locator_body;
+        append_storage_ascii_utf16(locator_body, "dir/f.txt"sv);
+        add("serializable-FileSystemFileHandle"_string, serializable_storage_record("FileSystemFileHandle"sv, 1, locator_body));
+        add("serializable-FileSystemDirectoryHandle"_string, serializable_storage_record("FileSystemDirectoryHandle"sv, 1, locator_body));
+    }
+    {
         Vector<u8> body;
         append_storage_string(body, "AbortError"sv);
         append_storage_ascii_utf16(body, "stop"sv);

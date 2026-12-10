@@ -94,7 +94,7 @@ impl BoxFacts {
     pub(crate) fn is_hidden_by_empty_svg_mask_or_clip(&self) -> bool {
         self.mask_layers
             .iter()
-            .any(|mask| mask.origin != super::MaskLayerOrigin::CssMaskLayers && mask.rect.is_empty())
+            .any(|mask| mask.origin.is_svg() && mask.rect.is_empty())
     }
 
     /// Whether the box's effects layer sits under its transform, clip and mask nodes, rather than above them: for a

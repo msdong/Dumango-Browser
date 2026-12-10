@@ -420,6 +420,14 @@ pub(super) fn serialize(
         }
         property_id::BACKGROUND | property_id::MASK => {
             let background = property == property_id::BACKGROUND;
+            // https://drafts.csswg.org/css-masking-1/#the-mask
+            // The mask shorthand resets mask-border, so it cannot stand for a mask-border other than the initial one.
+            if !background
+                && !text(get(property_id::MASK_BORDER), mode)
+                    .content_equals(&text(&initial(property_id::MASK_BORDER), mode))
+            {
+                return;
+            }
             let ids = if background {
                 &[
                     property_id::BACKGROUND_COLOR,
