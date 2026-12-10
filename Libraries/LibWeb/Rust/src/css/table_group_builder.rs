@@ -1370,6 +1370,92 @@ pub extern "C" fn rust_transform_list_to_abstract_matrix(
     true
 }
 
+/// The matrix of a declared `transform` value on a box of `width` by `height` CSS pixels, row by row, for a box that
+/// has no layout node to resolve it on, such as a view transition pseudo-element. A percentage of a translation
+/// resolves against the box; `None` where a function needs more than the box to resolve, such as a font.
+pub(crate) fn transform_list_to_matrix_on_box(value: &StyleValueData, width: f64, height: f64) -> Option<[f32; 16]> {
+    use crate::css::serialize::transform_function as functions;
+
+    let transform_list = match value {
+        StyleValueData::ValueList { values, .. } => values.as_slice(),
+        _ => &[],
+    };
+    let single_function = matches!(value, StyleValueData::Transformation { .. }).then_some(value);
+    let mut matrix = libgfx_rust::FloatMatrix4x4::identity();
+    for function in transform_list
+        .iter()
+        .map(|function| function.data())
+        .chain(single_function)
+    {
+        let StyleValueData::Transformation(transformation_payload) = function else {
+            return None;
+        };
+        let TransformationPayload {
+            transform_function,
+            values,
+            matrix_values,
+            ..
+        } = &**transformation_payload;
+        let values = if matrix_values.as_slice().is_empty() {
+            values.as_slice()
+        } else {
+            matrix_values.as_slice()
+        };
+        let translation_axis = |value: &StyleValueData, reference: f64| -> Option<f64> {
+            match value {
+                StyleValueData::Percentage { value } => Some(reference * value / 100.0),
+                StyleValueData::Length { value, unit } => crate::css::style_compute::absolute_length_to_px(*value, *unit),
+                StyleValueData::Number { value } if *value == 0.0 => Some(0.0),
+                _ => None,
+            }
+        };
+        let is_translation = matches!(
+            *transform_function,
+            functions::TRANSLATE | functions::TRANSLATE_X | functions::TRANSLATE_Y
+        );
+        let function_matrix = if is_translation
+            && values
+                .iter()
+                .any(|value| matches!(value.data(), StyleValueData::Percentage { .. }))
+        {
+            let first = translation_axis(values.first()?.data(), if *transform_function == functions::TRANSLATE_Y { height } else { width })?;
+            let (x, y) = match *transform_function {
+                functions::TRANSLATE_X => (first, 0.0),
+                functions::TRANSLATE_Y => (0.0, first),
+                _ => (
+                    first,
+                    match values.get(1) {
+                        Some(value) => translation_axis(value.data(), height)?,
+                        None => 0.0,
+                    },
+                ),
+            };
+            [
+                1.0, 0.0, 0.0, x as f32, //
+                0.0, 1.0, 0.0, y as f32, //
+                0.0, 0.0, 1.0, 0.0, //
+                0.0, 0.0, 0.0, 1.0,
+            ]
+        } else {
+            let parameters = crate::css::serialize::TRANSFORM_FUNCTION_PARAMETER_TYPES[*transform_function as usize];
+            if !values
+                .iter()
+                .zip(parameters)
+                .all(|(value, &parameter)| resolves_without_a_box(parameter, value.data()))
+            {
+                return None;
+            }
+            transformation_to_matrix(*transform_function, values)
+        };
+        matrix = matrix.multiplied(libgfx_rust::FloatMatrix4x4 {
+            elements: std::array::from_fn(|row| std::array::from_fn(|column| function_matrix[row * 4 + column])),
+        });
+    }
+    let mut out = [0.0f32; 16];
+    out.copy_from_slice(matrix.elements.as_flattened());
+    Some(out)
+}
+
 fn resolves_without_a_box(parameter: u8, value: &StyleValueData) -> bool {
     match value {
         StyleValueData::Length { value, unit } => {

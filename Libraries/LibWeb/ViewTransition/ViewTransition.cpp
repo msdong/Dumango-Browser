@@ -6,7 +6,10 @@
 
 #include <LibGC/Heap.h>
 #include <LibGfx/DecodedImageFrame.h>
+#include <LibWeb/Animations/RustFFI.h>
 #include <LibWeb/CSS/CSSKeyframesRule.h>
+#include <LibWeb/CSS/CSSStyleProperties.h>
+#include <LibWeb/CSS/StyleScope.h>
 #include <LibWeb/CSS/CSSStyleRule.h>
 #include <LibWeb/CSS/PropertyID.h>
 #include <LibWeb/CSS/StyleSheetState.h>
@@ -228,6 +231,7 @@ void ViewTransition::activate_view_transition()
 
     // 8. Set transition’s phase to "animating".
     m_phase = Phase::Animating;
+    read_pseudo_element_animations();
     m_animation_start_time = MonotonicTime::now();
     document.view_transition_needs_another_frame();
 
@@ -794,10 +798,13 @@ void ViewTransition::handle_transition_frame()
     bool has_active_animations = false;
 
     // 3. For each element of transition’s transition root pseudo-element’s inclusive descendants:
-    // FIXME: Run the CSS animations of the pseudo-elements. Until then, they play the user agent's default animations,
-    //        which last as long as default_animation_duration.
-    if (m_animation_start_time.has_value() && MonotonicTime::now() - *m_animation_start_time < default_animation_duration)
-        has_active_animations = true;
+    // FIXME: Run the CSS animations of the pseudo-elements as animations of the document. Until then, the transition
+    //        samples the animations their style named as they began to animate, which run until the last one ends.
+    if (m_animation_start_time.has_value()) {
+        auto elapsed_ms = static_cast<double>((MonotonicTime::now() - *m_animation_start_time).to_nanoseconds()) / 1'000'000.0;
+        if (elapsed_ms < m_animations_end_time_ms)
+            has_active_animations = true;
+    }
     m_transition_root_pseudo_element->for_each_in_inclusive_subtree([&](DOM::SyntheticPseudoElementTreeNode&) {
         // For each animation whose timeline is a document timeline associated with document, and contains at
         // least one associated effect whose effect target is element, set hasActiveAnimations to true if any of the
@@ -1096,29 +1103,250 @@ void ViewTransition::clear_view_transition()
     document.view_transition_needs_another_frame();
 }
 
-// https://drafts.csswg.org/css-easing-1/#cubic-bezier-easing-functions
-// The output of the `ease` timing function, cubic-bezier(0.25, 0.1, 0.25, 1), at input progress x.
-static double ease(double x)
+// The items of a comma-separated serialization of a list, without splitting at the commas of a function's arguments.
+static Vector<ByteString> split_list(Utf16String const& serialization)
 {
-    if (x <= 0)
-        return 0;
-    if (x >= 1)
-        return 1;
-    constexpr double x1 = 0.25, y1 = 0.1, x2 = 0.25, y2 = 1.0;
-    auto bezier = [](double t, double p1, double p2) {
-        auto u = 1 - t;
-        return 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t;
-    };
-    // The curve's x grows with t, so bisection finds the t at x.
-    double low = 0, high = 1, t = x;
-    for (int i = 0; i < 40; ++i) {
-        t = (low + high) / 2;
-        if (bezier(t, x1, x2) < x)
-            low = t;
-        else
-            high = t;
+    auto text = MUST(serialization.utf16_view().to_byte_string());
+    Vector<ByteString> items;
+    size_t depth = 0;
+    size_t start = 0;
+    for (size_t index = 0; index <= text.length(); ++index) {
+        auto character = index < text.length() ? text[index] : ',';
+        if (character == '(')
+            ++depth;
+        else if (character == ')' && depth > 0)
+            --depth;
+        else if (character == ',' && depth == 0) {
+            items.append(text.substring_view(start, index - start).trim_whitespace());
+            start = index + 1;
+        }
     }
-    return bezier(t, y1, y2);
+    return items;
+}
+
+// A <time> as a computed value serializes, in milliseconds; auto and anything else is zero.
+static double time_in_milliseconds(StringView text)
+{
+    if (text.ends_with("ms"sv))
+        return max(0.0, text.substring_view(0, text.length() - 2).to_number<double>().value_or(0));
+    if (text.ends_with("s"sv))
+        return text.substring_view(0, text.length() - 1).to_number<double>().value_or(0) * 1000;
+    return 0;
+}
+
+template<typename T>
+static T const& cyclic_item(Vector<T> const& list, size_t index, T const& fallback)
+{
+    return list.is_empty() ? fallback : list[index % list.size()];
+}
+
+// https://drafts.csswg.org/css-animations-1/#animation-name
+// The animations a view transition pseudo-element's style names: an entry of each animation-* list for each name of
+// animation-name other than none, the lists repeated as needed.
+static Vector<PseudoElementAnimation> read_animations(DOM::Document& document, CSS::PseudoElement pseudo_element, Utf16FlyString const& name)
+{
+    auto style = CSS::CSSStyleProperties::create_resolved_style(DOM::AbstractElement { *document.document_element(), pseudo_element, name });
+    auto read = [&](StringView property) { return split_list(style->get_property_value(Utf16FlyString::from_utf8_without_validation(property))); };
+    auto names = read("animation-name"sv);
+    auto durations = read("animation-duration"sv);
+    auto delays = read("animation-delay"sv);
+    auto iteration_counts = read("animation-iteration-count"sv);
+    auto directions = read("animation-direction"sv);
+    auto fill_modes = read("animation-fill-mode"sv);
+    auto timing_functions = read("animation-timing-function"sv);
+    ByteString const none = "none"sv;
+    ByteString const empty;
+
+    Vector<PseudoElementAnimation> animations;
+    for (size_t index = 0; index < names.size(); ++index) {
+        if (names[index] == none || names[index].is_empty())
+            continue;
+        PseudoElementAnimation animation;
+        animation.name = Utf16FlyString::from_utf8_without_validation(names[index]);
+        animation.duration_ms = time_in_milliseconds(cyclic_item(durations, index, empty));
+        animation.delay_ms = time_in_milliseconds(cyclic_item(delays, index, empty));
+        auto const& iteration_count = cyclic_item(iteration_counts, index, empty);
+        animation.iteration_count = iteration_count == "infinite"sv ? AK::Infinity<double> : max(0.0, iteration_count.to_number<double>().value_or(1));
+        auto const& direction = cyclic_item(directions, index, empty);
+        animation.reverse = direction == "reverse"sv || direction == "alternate-reverse"sv;
+        animation.alternate = direction.starts_with("alternate"sv);
+        auto const& fill_mode = cyclic_item(fill_modes, index, empty);
+        animation.fills_backwards = fill_mode == "backwards"sv || fill_mode == "both"sv;
+        animation.fills_forwards = fill_mode == "forwards"sv || fill_mode == "both"sv;
+        auto const& timing_function = cyclic_item(timing_functions, index, empty);
+        animation.easing = CSS::EasingFunction::parse(Utf16String::from_utf8(timing_function));
+        if (!animation.name.to_utf16_string().starts_with("-ua-"sv)) {
+            if (auto keyframes = document.style_scope().rule_cache().rules_by_animation_keyframes.get(animation.name); keyframes.has_value())
+                animation.keyframes = *keyframes;
+        }
+        animations.append(move(animation));
+    }
+    return animations;
+}
+
+static double read_opacity(DOM::Document& document, CSS::PseudoElement pseudo_element, Utf16FlyString const& name)
+{
+    auto style = CSS::CSSStyleProperties::create_resolved_style(DOM::AbstractElement { *document.document_element(), pseudo_element, name });
+    auto value = style->get_property_value("opacity"_utf16_fly_string);
+    auto text = MUST(value.utf16_view().to_byte_string());
+    return clamp(text.to_number<double>().value_or(1), 0.0, 1.0);
+}
+
+void ViewTransition::read_pseudo_element_animations()
+{
+    auto& document = this->document();
+    m_animations_end_time_ms = 0;
+    for (auto const& entry : m_named_elements) {
+        auto& captured = *entry.value;
+        captured.group_animations = read_animations(document, CSS::PseudoElement::ViewTransitionGroup, entry.key);
+        captured.old_animations = read_animations(document, CSS::PseudoElement::ViewTransitionOld, entry.key);
+        captured.new_animations = read_animations(document, CSS::PseudoElement::ViewTransitionNew, entry.key);
+        captured.old_opacity = read_opacity(document, CSS::PseudoElement::ViewTransitionOld, entry.key);
+        captured.new_opacity = read_opacity(document, CSS::PseudoElement::ViewTransitionNew, entry.key);
+
+        // https://drafts.csswg.org/css-view-transitions-1/#ua-styles
+        // FIXME: ::view-transition-image-pair(), -old() and -new() inherit the animation timing of their group, but
+        //        the style engine has them inherit from the document element. Until it does, an image animation whose
+        //        timing its own style left at the initial values takes its group's.
+        auto inherit_timing = [&](Vector<PseudoElementAnimation>& animations) {
+            if (captured.group_animations.is_empty())
+                return;
+            auto const& group = captured.group_animations.first();
+            for (auto& animation : animations) {
+                if (animation.duration_ms != 0 || animation.delay_ms != 0)
+                    continue;
+                animation.duration_ms = group.duration_ms;
+                animation.delay_ms = group.delay_ms;
+                animation.iteration_count = group.iteration_count;
+                animation.reverse = group.reverse;
+                animation.alternate = group.alternate;
+                animation.fills_backwards = group.fills_backwards;
+                animation.fills_forwards = group.fills_forwards;
+                animation.easing = group.easing;
+            }
+        };
+        inherit_timing(captured.old_animations);
+        inherit_timing(captured.new_animations);
+
+        for (auto const* animations : { &captured.group_animations, &captured.old_animations, &captured.new_animations }) {
+            for (auto const& animation : *animations)
+                m_animations_end_time_ms = max(m_animations_end_time_ms, animation.end_time_ms());
+        }
+    }
+}
+
+// https://drafts.csswg.org/web-animations-1/#calculating-the-transformed-progress
+// The progress through its keyframes an animation shows at a time after the pseudo-elements began to animate, eased by
+// its timing function where `eased`, or none where the animation has no effect then.
+static Optional<double> iteration_progress(PseudoElementAnimation const& animation, double elapsed_ms, bool eased)
+{
+    auto active_time = elapsed_ms - animation.delay_ms;
+    auto active_duration = animation.duration_ms * animation.iteration_count;
+    double overall_progress;
+    if (active_time < 0) {
+        if (!animation.fills_backwards)
+            return {};
+        overall_progress = 0;
+    } else if (active_time >= active_duration) {
+        if (!animation.fills_forwards)
+            return {};
+        overall_progress = animation.iteration_count;
+    } else {
+        overall_progress = animation.duration_ms > 0 ? active_time / animation.duration_ms : 0;
+    }
+    auto iteration_index = floor(overall_progress);
+    auto progress = overall_progress - iteration_index;
+    // An animation that ends at the end of an iteration shows that iteration's end.
+    if (progress == 0 && overall_progress > 0 && overall_progress >= animation.iteration_count) {
+        progress = 1;
+        iteration_index -= 1;
+    }
+    bool reversed = animation.reverse;
+    if (animation.alternate && fmod(iteration_index, 2) != 0)
+        reversed = !reversed;
+    if (reversed)
+        progress = 1 - progress;
+    if (!eased || !animation.easing.has_value())
+        return progress;
+    auto descriptor = animation.easing->descriptor();
+    return Compositing::RustFFI::compositing_evaluate_easing(&descriptor, progress);
+}
+
+// The opacity and the transform matrix, row by row, of an animated pseudo-element.
+struct PseudoElementSample {
+    double opacity { 1 };
+    Array<float, 16> matrix { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+
+    bool has_transform() const
+    {
+        return matrix != Array<float, 16> { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+    }
+};
+
+// Samples the animations of a ::view-transition-old() or ::view-transition-new() whose image shows at `size`: the user
+// agent's fades, and the keyframes of the page's own animations, each over what the ones before it gave.
+static PseudoElementSample sample_image_animations(Vector<PseudoElementAnimation> const& animations, double opacity, CSSPixelSize size, double elapsed_ms)
+{
+    PseudoElementSample sample;
+    sample.opacity = opacity;
+    for (auto const& animation : animations) {
+        auto name = animation.name.to_utf16_string();
+        if (name == "-ua-view-transition-fade-out"sv || name == "-ua-view-transition-fade-in"sv) {
+            auto progress = iteration_progress(animation, elapsed_ms, true);
+            if (!progress.has_value())
+                continue;
+            sample.opacity = name == "-ua-view-transition-fade-out"sv ? 1 - *progress : *progress;
+            continue;
+        }
+        // FIXME: Blend the images with mix-blend-mode: plus-lighter.
+        if (!animation.keyframes)
+            continue;
+        auto progress = iteration_progress(animation, elapsed_ms, false);
+        if (!progress.has_value())
+            continue;
+        Animations::RustFFI::FfiViewTransitionSample ffi_sample {};
+        ffi_sample.opacity = sample.opacity;
+        for (size_t index = 0; index < 16; ++index)
+            ffi_sample.matrix[index] = sample.matrix[index];
+        auto descriptor = animation.easing.has_value() ? animation.easing->descriptor() : CSS::EasingFunction::linear().descriptor();
+        Animations::RustFFI::animations_keyframe_set_sample_for_view_transition(animation.keyframes.ptr(), *progress, &descriptor, size.width().to_double(), size.height().to_double(), &ffi_sample);
+        sample.opacity = ffi_sample.opacity;
+        for (size_t index = 0; index < 16; ++index)
+            sample.matrix[index] = ffi_sample.matrix[index];
+    }
+    return sample;
+}
+
+// https://drafts.csswg.org/css-transforms-1/#transform-rendering
+// The rectangle a box shows in after its transform, about its centre, as the transform-origin of the pseudo-elements
+// is.
+// FIXME: A rotation or skew shows the bounds of the transformed box, without turning the image.
+static CSSPixelRect transformed_rect(CSSPixelRect const& rect, PseudoElementSample const& sample)
+{
+    if (!sample.has_transform())
+        return rect;
+    auto const& m = sample.matrix;
+    auto origin_x = rect.x().to_double() + rect.width().to_double() / 2;
+    auto origin_y = rect.y().to_double() + rect.height().to_double() / 2;
+    double min_x = AK::Infinity<double>, min_y = AK::Infinity<double>, max_x = -AK::Infinity<double>, max_y = -AK::Infinity<double>;
+    for (auto corner_x : { rect.x().to_double(), (rect.x() + rect.width()).to_double() }) {
+        for (auto corner_y : { rect.y().to_double(), (rect.y() + rect.height()).to_double() }) {
+            auto x = corner_x - origin_x;
+            auto y = corner_y - origin_y;
+            auto mapped_x = m[0] * x + m[1] * y + m[3] + origin_x;
+            auto mapped_y = m[4] * x + m[5] * y + m[7] + origin_y;
+            min_x = min(min_x, mapped_x);
+            min_y = min(min_y, mapped_y);
+            max_x = max(max_x, mapped_x);
+            max_y = max(max_y, mapped_y);
+        }
+    }
+    return {
+        CSSPixels::nearest_value_for(min_x),
+        CSSPixels::nearest_value_for(min_y),
+        CSSPixels::nearest_value_for(max_x - min_x),
+        CSSPixels::nearest_value_for(max_y - min_y),
+    };
 }
 
 static CSSPixelRect interpolate_rect(CSSPixelRect const& from, CSSPixelRect const& to, double progress)
@@ -1156,11 +1384,7 @@ void ViewTransition::collect_paint_inputs(Layout::BegunRead const& read, Vector<
     if (m_phase != Phase::Animating || !m_animation_start_time.has_value())
         return;
 
-    // FIXME: These are the user agent's default animations: the group moves and resizes from the old to the new
-    //        rectangle, and the old image fades out over the new one. Author animations are not run yet.
-    auto elapsed = (MonotonicTime::now() - *m_animation_start_time).to_nanoseconds();
-    auto linear = clamp(static_cast<double>(elapsed) / default_animation_duration.to_nanoseconds(), 0.0, 1.0);
-    auto progress = ease(linear);
+    auto elapsed_ms = static_cast<double>((MonotonicTime::now() - *m_animation_start_time).to_nanoseconds()) / 1'000'000.0;
     auto viewport = CSSPixelRect { {}, m_initial_snapshot_containing_block_size.value_or({}) };
     for (auto const& entry : m_named_elements) {
         auto const& captured = *entry.value;
@@ -1170,19 +1394,36 @@ void ViewTransition::collect_paint_inputs(Layout::BegunRead const& read, Vector<
         if (new_element)
             new_rect = new_element->is_document_element() ? viewport : new_element->bounding_client_rect_assuming_layout_clean();
         bool has_old = captured.old_image.has_value();
-        auto group = has_old && new_rect.has_value() ? interpolate_rect(captured.old_rect, *new_rect, progress)
-            : has_old                                ? captured.old_rect
-                                                     : new_rect.value_or(captured.old_rect);
+
+        // The group shows where its group styles rule places it, the new element's place, unless its animations move
+        // it: the user agent's moves and resizes it from the old place, and the page's own transform it.
+        auto group = new_rect.value_or(captured.old_rect);
+        PseudoElementSample group_sample;
+        for (auto const& animation : captured.group_animations) {
+            if (animation.name.to_utf16_string().starts_with("-ua-view-transition-group-anim-"sv)) {
+                auto progress = iteration_progress(animation, elapsed_ms, true);
+                if (progress.has_value() && has_old)
+                    group = new_rect.has_value() ? interpolate_rect(captured.old_rect, *new_rect, *progress) : captured.old_rect;
+                continue;
+            }
+            if (!animation.keyframes)
+                continue;
+            group_sample = sample_image_animations({ animation }, group_sample.opacity, group.size(), elapsed_ms);
+        }
+        group = transformed_rect(group, group_sample);
+        auto group_opacity = group_sample.opacity;
 
         // The document shows its new state below the root's old image, as its new image would.
         if (!is_root && new_element && captured.new_image.has_value()) {
-            // NB: The new image paints whole below the fading old one, which mixes the two as a cross-fade does where
-            //     the images are opaque.
-            float opacity = has_old ? 1.0f : static_cast<float>(progress);
-            layers.append({ &*captured.new_image, image_rect_in_group(group, *captured.new_image), opacity });
+            auto rect = image_rect_in_group(group, *captured.new_image);
+            auto sample = sample_image_animations(captured.new_animations, captured.new_opacity, rect.size(), elapsed_ms);
+            layers.append({ &*captured.new_image, transformed_rect(rect, sample), static_cast<float>(sample.opacity * group_opacity) });
         }
-        if (has_old)
-            layers.append({ &*captured.old_image, image_rect_in_group(group, *captured.old_image), static_cast<float>(1 - progress) });
+        if (has_old) {
+            auto rect = image_rect_in_group(group, *captured.old_image);
+            auto sample = sample_image_animations(captured.old_animations, captured.old_opacity, rect.size(), elapsed_ms);
+            layers.append({ &*captured.old_image, transformed_rect(rect, sample), static_cast<float>(sample.opacity * group_opacity) });
+        }
     }
 }
 

@@ -101,6 +101,7 @@
 #include <LibWeb/DOM/CommitMessages.h>
 #include <LibWeb/DOM/CustomEvent.h>
 #include <LibWeb/DOM/DOMImplementation.h>
+#include <LibWeb/Bindings/ViewTransition.h>
 #include <LibWeb/DOM/Document.h>
 #include <LibWeb/StorageAPI/FileSystemClient.h>
 #include <LibWeb/Fetch/Infrastructure/FetchParams.h>
@@ -13162,8 +13163,18 @@ WebIDL::ExceptionOr<void> writeln(DOM::Document& document, Vector<TrustedTypes::
     return document.writeln(TRY(document_write_compliant_string(document, text, TrustedTypes::InjectionSink::Document_writeln)));
 }
 
-GC::Ptr<ViewTransition::ViewTransition> start_view_transition(DOM::Document& document, GC::Ptr<WebIDL::CallbackType> update_callback)
+// https://drafts.csswg.org/css-view-transitions-2/#dom-document-startviewtransition
+GC::Ptr<ViewTransition::ViewTransition> start_view_transition(DOM::Document& document, Variant<GC::Ref<WebIDL::CallbackType>, StartViewTransitionOptions> const& callback_options)
 {
+    // 1. Let updateCallback be null.
+    GC::Ptr<WebIDL::CallbackType> update_callback;
+    // 2. If callbackOptions is a ViewTransitionUpdateCallback, set updateCallback to callbackOptions.
+    // 3. Otherwise, if callbackOptions is a StartViewTransitionOptions, then set updateCallback to callbackOptions's
+    //    update.
+    // FIXME: Keep callbackOptions's types as the transition's active types, for :active-view-transition-type().
+    callback_options.visit(
+        [&](GC::Ref<WebIDL::CallbackType> const& callback) { update_callback = callback; },
+        [&](StartViewTransitionOptions const& options) { update_callback = options.update; });
     return document.start_view_transition(
         update_callback,
         WebIDL::create_promise_for(document),

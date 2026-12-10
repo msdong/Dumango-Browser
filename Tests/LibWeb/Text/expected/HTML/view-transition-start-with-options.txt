@@ -1,0 +1,2 @@
+update callbacks: options, callback
+a number: TypeError

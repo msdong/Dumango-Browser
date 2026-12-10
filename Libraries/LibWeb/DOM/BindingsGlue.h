@@ -38,6 +38,7 @@ namespace Web::Bindings {
 struct ParseHTMLUnsafeOptions;
 struct SetHTMLOptions;
 struct SetHTMLUnsafeOptions;
+struct StartViewTransitionOptions;
 
 WEB_API JS::ThrowCompletionOr<DOM::NodeFilter::Result> accept_node(JS::Realm&, DOM::NodeFilter&, DOM::Node&);
 WEB_API JS::Value filter(DOM::NodeIterator&);
@@ -79,7 +80,7 @@ inline WebIDL::ExceptionOr<GC::Root<DOM::Document>> parse_html(JS::Realm& realm,
 }
 WEB_API WebIDL::ExceptionOr<void> write(DOM::Document&, Vector<TrustedTypes::TrustedHTMLOrString> const&);
 WEB_API WebIDL::ExceptionOr<void> writeln(DOM::Document&, Vector<TrustedTypes::TrustedHTMLOrString> const&);
-WEB_API GC::Ptr<ViewTransition::ViewTransition> start_view_transition(DOM::Document&, GC::Ptr<WebIDL::CallbackType> update_callback);
+WEB_API GC::Ptr<ViewTransition::ViewTransition> start_view_transition(DOM::Document&, Variant<GC::Ref<WebIDL::CallbackType>, StartViewTransitionOptions> const& callback_options);
 WEB_API JS::Value document_named_item_value(WrapperWorld&, JS::Realm&, DOM::Document const&, Utf16FlyString const& name);
 
 WEB_API WebIDL::ExceptionOr<TrustedTypes::TrustedHTMLOrString> inner_html(DOM::ShadowRoot&);

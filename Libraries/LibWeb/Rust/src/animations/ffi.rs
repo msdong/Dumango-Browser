@@ -21,7 +21,8 @@ use super::element_animations::{AnimationOwnerSlot, ElementAnimations, StyleEngi
 use super::host_effects::{HostEffectKind, HostEffects, PlaybackEventType};
 use super::host_timing::FfiAnimationKind;
 use super::keyframes::{
-    CompositeOperationOrAuto, KeyframeProperty, KeyframeSet, ProcessedKeyframe, ResourceContext, key_of_offset,
+    CompositeOperationOrAuto, KeyframeEasing, KeyframeProperty, KeyframeSet, ProcessedKeyframe, ResourceContext,
+    key_of_offset, offset_of_key,
 };
 use super::pending_animation_events::{
     FfiPendingAnimationEvent, PendingAnimationEvent, PendingAnimationEventKind, TimeEventType,
@@ -438,6 +439,121 @@ pub unsafe extern "C" fn animations_keyframe_set_facts(set: *const KeyframeSet) 
         target_custom_property_count: set.target_custom_properties().len(),
         animates_what_a_tick_cannot: set.animates_what_a_tick_cannot(),
         animates_an_inherited_property: set.animates_an_inherited_property(),
+    }
+}
+
+/// The opacity and the transform of a view transition pseudo-element, as its style gives them and as an animation of
+/// it shows them.
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct FfiViewTransitionSample {
+    pub opacity: f64,
+    /// The transform's matrix, row by row.
+    pub matrix: [f32; 16],
+}
+
+/// Samples the opacity and the transform the keyframes of `set` animate at `iteration_progress`, for a view transition
+/// pseudo-element, which has no layout node the style engine could animate. `sample` holds the pseudo-element's own
+/// values, which keyframes that declare none take, and is replaced with the animated ones. The transform resolves
+/// against a box of `width` by `height` CSS pixels. Each interval between two keyframes runs the easing its first
+/// keyframe declares, or `easing`, the animation's.
+///
+/// https://drafts.csswg.org/web-animations-1/#the-effect-value-of-a-keyframe-animation-effect
+///
+/// # Safety
+/// `set` must be a keyframe set the host holds a reference to, and a linear `easing` must point at its points.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn animations_keyframe_set_sample_for_view_transition(
+    set: *const KeyframeSet,
+    iteration_progress: f64,
+    easing: &FfiEasingDescriptor,
+    width: f64,
+    height: f64,
+    sample: &mut FfiViewTransitionSample,
+) {
+    use crate::css::property_metadata::property_id;
+    use libcompositing_rust::easing::evaluate_easing_descriptor;
+
+    // SAFETY: Guaranteed by the caller.
+    let set = unsafe { borrowed_keyframe_set(set) };
+    let underlying = *sample;
+
+    // The keyframes that give the property a value, by offset, with the easing of the interval each begins.
+    let frames_of = |property: u16| {
+        let mut frames: Vec<(f64, Option<&StyleValueData>, FfiEasingDescriptor)> = Vec::new();
+        for keyframe in set.keyframes() {
+            let Some(declaration) = set
+                .declarations_of(keyframe)
+                .iter()
+                .find(|declaration| declaration.property_id == property)
+            else {
+                continue;
+            };
+            #[expect(clippy::cast_precision_loss)]
+            let offset = offset_of_key(keyframe.key as f64);
+            let keyframe_easing = match &keyframe.easing {
+                KeyframeEasing::Easing(keyframe_easing) => keyframe_easing.descriptor(),
+                _ => *easing,
+            };
+            frames.push((offset, declaration.value.declared().map(|value| value.data()), keyframe_easing));
+        }
+        frames
+    };
+    // The interval progress falls in, and how far into it, eased.
+    let locate = |frames: &[(f64, Option<&StyleValueData>, FfiEasingDescriptor)]| -> Option<(usize, usize, f64)> {
+        if frames.is_empty() {
+            return None;
+        }
+        if frames.len() == 1 {
+            return Some((0, 0, 0.0));
+        }
+        let mut start = 0;
+        for (index, frame) in frames.iter().enumerate().take(frames.len() - 1) {
+            if frame.0 <= iteration_progress {
+                start = index;
+            }
+        }
+        let end = start + 1;
+        let span = frames[end].0 - frames[start].0;
+        let local = if span > 0.0 {
+            (iteration_progress - frames[start].0) / span
+        } else {
+            1.0
+        };
+        let eased = evaluate_easing_descriptor(&frames[start].2, local, false);
+        Some((start, end, eased))
+    };
+
+    fn number_of(value: &StyleValueData) -> Option<f64> {
+        match value {
+            StyleValueData::Number { value } => Some(*value),
+            StyleValueData::Percentage { value } => Some(value / 100.0),
+            StyleValueData::OpacityValue { value } => number_of(value.data()),
+            _ => None,
+        }
+    }
+    let opacity_of = |value: Option<&StyleValueData>| -> f64 { value.and_then(number_of).unwrap_or(underlying.opacity) };
+    let opacity_frames = frames_of(property_id::OPACITY);
+    if let Some((start, end, eased)) = locate(&opacity_frames) {
+        let from = opacity_of(opacity_frames[start].1);
+        let to = opacity_of(opacity_frames[end].1);
+        sample.opacity = (from + (to - from) * eased).clamp(0.0, 1.0);
+    }
+
+    let matrix_of = |value: Option<&StyleValueData>| -> [f32; 16] {
+        value
+            .and_then(|value| crate::css::table_group_builder::transform_list_to_matrix_on_box(value, width, height))
+            .unwrap_or(underlying.matrix)
+    };
+    let transform_frames = frames_of(property_id::TRANSFORM);
+    if let Some((start, end, eased)) = locate(&transform_frames) {
+        let from = matrix_of(transform_frames[start].1);
+        let to = matrix_of(transform_frames[end].1);
+        // FIXME: Interpolate the decomposed matrices, as rotations need. Entry by entry is exact for translations and
+        //        scales, which are what view transitions mostly animate.
+        #[expect(clippy::cast_possible_truncation)]
+        let eased = eased as f32;
+        sample.matrix = std::array::from_fn(|index| from[index] + (to[index] - from[index]) * eased);
     }
 }
 

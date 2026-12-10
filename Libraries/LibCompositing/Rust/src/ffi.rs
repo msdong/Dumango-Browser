@@ -188,3 +188,15 @@ pub fn recorded_display_list_blocks_wheel_event_at(
     let (scroll_tree, visual_context_tree, _) = recorded_scroll_tree_of(display_list, visual_context_tree, snapshot, 0);
     scroll_tree.blocks_wheel_event_at_position(&visual_context_tree, position)
 }
+
+/// The output progress of an easing function at an input progress, for WebContent code that runs a timing of its own.
+///
+/// # Safety
+/// A linear `descriptor` must point at its points for the duration of the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn compositing_evaluate_easing(
+    descriptor: &crate::easing::FfiEasingDescriptor,
+    input_progress: f64,
+) -> f64 {
+    crate::easing::evaluate_easing_descriptor(descriptor, input_progress, false)
+}

@@ -1,0 +1,3 @@
+slow: finished in the expected time: true
+delayed: finished in the expected time: true
+none: finished in the expected time: true

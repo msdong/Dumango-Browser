@@ -11,7 +11,9 @@
 #include <AK/Optional.h>
 #include <LibGfx/DecodedImageFrame.h>
 #include <LibGfx/Forward.h>
+#include <LibWeb/Animations/KeyframeSetHandle.h>
 #include <LibWeb/Bindings/Wrappable.h>
+#include <LibWeb/CSS/EasingFunction.h>
 #include <LibWeb/CSS/StyleValues/RustStyleValueHandle.h>
 #include <LibWeb/DOM/PseudoElement.h>
 #include <LibWeb/Export.h>
@@ -52,6 +54,25 @@ class ReplacedNamedViewTransitionPseudoElement
 };
 
 // https://drafts.csswg.org/css-view-transitions-1/#captured-element
+// https://drafts.csswg.org/css-animations-1/#animations
+// One of the CSS animations a view transition pseudo-element names, as its style gave it when the transition began to
+// animate.
+struct PseudoElementAnimation {
+    Utf16FlyString name;
+    double delay_ms { 0 };
+    double duration_ms { 0 };
+    double iteration_count { 1 };
+    bool reverse { false };
+    bool alternate { false };
+    bool fills_backwards { false };
+    bool fills_forwards { false };
+    Optional<CSS::EasingFunction> easing;
+    // The keyframes of an animation the page defines, which the transition samples where its own are not named.
+    Animations::KeyframeSetHandle keyframes;
+
+    double end_time_ms() const { return delay_ms + duration_ms * iteration_count; }
+};
+
 struct CapturedElement : public JS::Cell {
     GC_CELL(CapturedElement, JS::Cell)
     GC_DECLARE_ALLOCATOR(CapturedElement);
@@ -73,6 +94,14 @@ struct CapturedElement : public JS::Cell {
     CSS::RustStyleValueHandle old_backdrop_filter {};
     Optional<CSS::PreferredColorScheme> old_color_scheme {};
     GC::Ptr<DOM::Element> new_element {};
+
+    // The animations of the ::view-transition-group(), ::view-transition-old() and ::view-transition-new() of the name.
+    Vector<PseudoElementAnimation> group_animations;
+    Vector<PseudoElementAnimation> old_animations;
+    Vector<PseudoElementAnimation> new_animations;
+    // The opacities the style of ::view-transition-old() and ::view-transition-new() give them.
+    double old_opacity { 1 };
+    double new_opacity { 1 };
 
     GC::Ptr<CSS::CSSKeyframesRule> group_keyframes {};
     GC::Ptr<CSS::CSSStyleRule> group_animation_name_rule {};
@@ -174,8 +203,11 @@ private:
     // The elements capture the old state captures, while it captures their images.
     Vector<GC::Ref<DOM::Element>> m_elements_being_captured;
 
-    // How long the user agent's default animations of the pseudo-elements last.
-    static constexpr AK::Duration default_animation_duration = AK::Duration::from_milliseconds(250);
+    // Reads the animations of the pseudo-elements from their style, as they begin to animate.
+    void read_pseudo_element_animations();
+
+    // When the last of the animations of the pseudo-elements ends, in milliseconds after they began.
+    double m_animations_end_time_ms { 0 };
 
     // When the transition's pseudo-elements began to animate.
     Optional<MonotonicTime> m_animation_start_time;

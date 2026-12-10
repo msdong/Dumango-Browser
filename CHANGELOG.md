@@ -43,6 +43,21 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - The group rules and keyframes are written with valid values (`width`, `height` in px, `transform: translate()`)
   instead of placeholder words, and a group's rule is written again only where its element moved or resized.
 
+### Web platform: View Transitions, stage 3b (the page's own animations), now on by default
+- `document.startViewTransition()` and `document.activeViewTransition` are exposed to pages, no longer only behind the
+  experimental interfaces switch. The Level 2 form `startViewTransition({ update, types })` is accepted as well; the
+  types are not kept yet.
+- The animations the style of `::view-transition-group()`, `-old()` and `-new()` names are run as the transition is
+  drawn: their duration, delay, timing function, iteration count, direction and fill mode, `animation: none`, and the
+  page's own `@keyframes` for `opacity` and `transform` (translations, also in percent of the image, and scales),
+  each interval with the easing its keyframe declares. The transition lasts until the last of these animations ends,
+  instead of a fixed 0.25 s.
+- Images keep the opacity their style gives them.
+- Still open: rotations and skews (an image shows the bounds of its turned box), `mix-blend-mode: plus-lighter`, the
+  transition types and `:active-view-transition-type()`, and the image pair and images inheriting their group's
+  animation timing in the style engine itself (until then, an image animation whose own timing is left at the initial
+  values takes its group's).
+
 ## 2026.48.199 – 2026-12-10
 
 ### Faster JavaScript: class fields set up in the constructor's own code

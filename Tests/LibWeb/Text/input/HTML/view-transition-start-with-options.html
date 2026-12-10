@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+asyncTest(async done => {
+    // startViewTransition() takes an update callback, or a dictionary with one and the transition's types.
+    let calls = [];
+    let transition = document.startViewTransition({ update: () => calls.push("options"), types: ["slide"] });
+    await transition.finished;
+    transition = document.startViewTransition(() => calls.push("callback"));
+    await transition.finished;
+    transition = document.startViewTransition({});
+    await transition.finished;
+    transition = document.startViewTransition();
+    await transition.finished;
+    println(`update callbacks: ${calls.join(", ")}`);
+    try {
+        document.startViewTransition(42);
+        println("FAIL: a number is accepted");
+    } catch (e) {
+        println(`a number: ${e.name}`);
+    }
+    done();
+});
+</script>

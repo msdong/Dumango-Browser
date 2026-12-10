@@ -10,15 +10,14 @@ interface ViewTransition {
     undefined skipTransition();
 };
 
-// https://drafts.csswg.org/css-view-transitions-1/#additions-to-document-api
-partial interface Document {
-    [ImplementedInBindings, Experimental] ViewTransition startViewTransition(optional ViewTransitionUpdateCallback updateCallback);
+// https://drafts.csswg.org/css-view-transitions-2/#dictdef-startviewtransitionoptions
+dictionary StartViewTransitionOptions {
+    ViewTransitionUpdateCallback? update = null;
+    sequence<DOMString>? types = null;
 };
 
 // https://drafts.csswg.org/css-view-transitions-2/#additions-to-document-api
 partial interface Document {
-    // FIXME: ViewTransition startViewTransition(
-    //     optional (ViewTransitionUpdateCallback or StartViewTransitionOptions) callbackOptions = {}
-    // );
-    [DirectGetter, Experimental] readonly attribute ViewTransition? activeViewTransition;
+    [ImplementedInBindings] ViewTransition startViewTransition(optional (ViewTransitionUpdateCallback or StartViewTransitionOptions) callbackOptions = {});
+    [DirectGetter] readonly attribute ViewTransition? activeViewTransition;
 };
