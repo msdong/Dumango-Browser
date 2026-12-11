@@ -5,6 +5,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Web platform: createImageBitmap() of a VideoFrame
+- `createImageBitmap()` takes a `VideoFrame`: the bitmap is a copy of its visible pixels at its display size, which
+  the source rectangle and the resize options are given in. A closed frame is rejected with `InvalidStateError`.
+- WebCodecs WPT: `videoFrame-createImageBitmap` 3 of 3 (the variant that needs a VP9 encoder still fails) and
+  `videoFrame-alpha` 2 of 2 now pass. The full LibWeb test suite (20,611 tests) passes.
+
 ### Web platform: View Transitions, stage 4 (between documents)
 - New `@view-transition { navigation: auto; types: … }` rule, also inside matching `@media` and `@supports`, exposed
   in the CSSOM as `CSSViewTransitionRule` with `navigation` and `types`. Invalid preludes and values are dropped.

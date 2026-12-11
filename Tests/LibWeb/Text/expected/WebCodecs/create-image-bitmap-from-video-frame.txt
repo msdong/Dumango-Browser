@@ -1,0 +1,5 @@
+whole: 4x2, left 255,0,0,255, right 0,0,255,255
+cropped: 2x2, 0,0,255,255
+resized: 8x4, 0,0,255,255
+display size: 8x2, left 255,0,0,255, right 0,0,255,255, crop of right half 4x2 0,0,255,255
+closed: InvalidStateError

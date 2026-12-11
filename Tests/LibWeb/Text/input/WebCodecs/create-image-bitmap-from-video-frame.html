@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+    // createImageBitmap() takes a VideoFrame: the bitmap is a copy of its visible pixels, cropped and resized as asked,
+    // and a closed frame is rejected.
+    asyncTest(async done => {
+        const source = new OffscreenCanvas(4, 2);
+        const context = source.getContext("2d");
+        context.fillStyle = "rgb(255, 0, 0)";
+        context.fillRect(0, 0, 2, 2);
+        context.fillStyle = "rgb(0, 0, 255)";
+        context.fillRect(2, 0, 2, 2);
+        const frame = new VideoFrame(source, { timestamp: 0 });
+
+        const pixel = (bitmap, x, y) => {
+            const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+            const context = canvas.getContext("2d");
+            context.drawImage(bitmap, 0, 0);
+            return Array.from(context.getImageData(x, y, 1, 1).data).join(",");
+        };
+
+        const whole = await createImageBitmap(frame);
+        println(`whole: ${whole.width}x${whole.height}, left ${pixel(whole, 0, 0)}, right ${pixel(whole, 3, 1)}`);
+
+        const cropped = await createImageBitmap(frame, 2, 0, 2, 2);
+        println(`cropped: ${cropped.width}x${cropped.height}, ${pixel(cropped, 0, 0)}`);
+
+        const resized = await createImageBitmap(frame, { resizeWidth: 8, resizeHeight: 4, resizeQuality: "pixelated" });
+        println(`resized: ${resized.width}x${resized.height}, ${pixel(resized, 7, 3)}`);
+
+        // The natural size of a frame is its display size.
+        const wide = new VideoFrame(source, { timestamp: 0, displayWidth: 8, displayHeight: 2 });
+        const stretched = await createImageBitmap(wide);
+        const stretchedCrop = await createImageBitmap(wide, 4, 0, 4, 2);
+        println(`display size: ${stretched.width}x${stretched.height}, left ${pixel(stretched, 1, 0)}, right ${pixel(stretched, 6, 1)}, crop of right half ${stretchedCrop.width}x${stretchedCrop.height} ${pixel(stretchedCrop, 1, 1)}`);
+        wide.close();
+
+        frame.close();
+        try {
+            await createImageBitmap(frame);
+            println("closed: resolved");
+        } catch (error) {
+            println(`closed: ${error.name}`);
+        }
+        done();
+    });
+</script>

@@ -76,6 +76,7 @@
 #include <LibWeb/TrustedTypes/TrustedScript.h>
 #include <LibWeb/TrustedTypes/TrustedTypePolicy.h>
 #include <LibWeb/TrustedTypes/TrustedTypePolicyFactory.h>
+#include <LibWeb/WebCodecs/VideoFrame.h>
 #include <LibWeb/WebIDL/AbstractOperations.h>
 #include <LibWeb/WebIDL/DOMException.h>
 #include <LibWeb/WebIDL/ExceptionOr.h>
@@ -523,6 +524,15 @@ void WindowOrWorkerGlobalScopeMixin::create_image_bitmap_impl(JS::Realm& realm, 
         [](GC::Ref<ImageData>) -> bool {
             return {};
         },
+        // https://html.spec.whatwg.org/multipage/canvas.html#check-the-usability-of-the-image-argument
+        // VideoFrame: If image's [[Detached]] internal slot value is set to true, then throw an "InvalidStateError"
+        //             DOMException.
+        [&](GC::Ref<WebCodecs::VideoFrame> video_frame) -> bool {
+            if (!video_frame->is_closed())
+                return false;
+            WebIDL::reject_promise(p, WebIDL::InvalidStateError::create("The VideoFrame is closed"_utf16));
+            return true;
+        },
         [&](auto& canvas_image_source) -> bool {
             // Note: "Check the usability of the image argument" is only defined for CanvasImageSource
             if (auto usability = check_usability_of_image(canvas_image_source); usability.is_error() or usability.value() == CanvasImageSourceUsability::Bad) {
@@ -646,6 +656,47 @@ void WindowOrWorkerGlobalScopeMixin::create_image_bitmap_impl(JS::Realm& realm, 
             auto image_bitmap = ImageBitmap::create(cropped_bitmap_or_error.release_value());
 
             // 4. Queue a global task, using the bitmap task source, to resolve promise with imageBitmap.
+            queue_global_task(Task::Source::BitmapTask, realm.global_object(), GC::create_function(GC::Heap::the(), GC::captures(p, image_bitmap), [](auto& p, auto& image_bitmap) {
+                auto& realm = WebIDL::promise_realm(*p);
+                TemporaryExecutionContext const context { realm, TemporaryExecutionContext::CallbacksEnabled::Yes };
+                Bindings::resolve_image_bitmap_promise(realm, *p, image_bitmap);
+            }));
+        },
+        // -> VideoFrame
+        [&](GC::Ref<WebCodecs::VideoFrame> video_frame) {
+            // 1. Set imageBitmap's bitmap data to a copy of image's visible pixel data, cropped to the source
+            //    rectangle with formatting.
+            auto frame = video_frame->image();
+            if (!frame.has_value()) {
+                WebIDL::reject_promise(*p, WebIDL::InvalidStateError::create("The VideoFrame has no pixels"_utf16));
+                return;
+            }
+            // NB: The natural size of a VideoFrame is its display size, which the source rectangle and the resize
+            //     options are given in, so its visible pixels are first scaled to it.
+            auto display_size = video_frame->display_size();
+            if (!display_size.is_empty() && display_size != frame->size()) {
+                ImageBitmapOptions scale_to_display_size;
+                scale_to_display_size.resize_width = display_size.width();
+                scale_to_display_size.resize_height = display_size.height();
+                scale_to_display_size.resize_quality = ResizeQuality::High;
+                auto scaled_or_error = crop_to_the_source_rectangle_with_formatting(compositor_host_for(realm.global_object()), *frame->bitmap_sharing_pixels(), frame->color_space(), {}, {}, {}, {}, scale_to_display_size);
+                if (scaled_or_error.is_error()) {
+                    WebIDL::reject_promise(*p, WebIDL::InvalidStateError::create("Image size is invalid"_utf16));
+                    return;
+                }
+                frame = scaled_or_error.release_value();
+            }
+            auto cropped_bitmap_or_error = crop_to_the_source_rectangle_with_formatting(compositor_host_for(realm.global_object()), *frame->bitmap_sharing_pixels(), frame->color_space(), sx, sy, sw, sh, options);
+            // AD-HOC: Reject promise with an "InvalidStateError" DOMException on allocation failure
+            // Spec issue: https://github.com/whatwg/html/issues/3323
+            if (cropped_bitmap_or_error.is_error()) {
+                WebIDL::reject_promise(*p, WebIDL::InvalidStateError::create("Image size is invalid"_utf16));
+                return;
+            }
+            // NB: A VideoFrame is made only of origin-clean images, so the bitmap is origin-clean.
+            auto image_bitmap = ImageBitmap::create(cropped_bitmap_or_error.release_value());
+
+            // 2. Queue a global task, using the bitmap task source, to resolve promise with imageBitmap.
             queue_global_task(Task::Source::BitmapTask, realm.global_object(), GC::create_function(GC::Heap::the(), GC::captures(p, image_bitmap), [](auto& p, auto& image_bitmap) {
                 auto& realm = WebIDL::promise_realm(*p);
                 TemporaryExecutionContext const context { realm, TemporaryExecutionContext::CallbacksEnabled::Yes };

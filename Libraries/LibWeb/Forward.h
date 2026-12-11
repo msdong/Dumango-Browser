@@ -1250,6 +1250,12 @@ class PeriodicWave;
 
 }
 
+namespace Web::WebCodecs {
+
+class VideoFrame;
+
+}
+
 namespace Web::WebGL {
 
 class WebGL2RenderingContext;

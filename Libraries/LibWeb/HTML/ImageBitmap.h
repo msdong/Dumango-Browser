@@ -22,7 +22,7 @@
 
 namespace Web::HTML {
 
-using ImageBitmapSource = FlattenVariant<CanvasImageSource, Variant<GC::Ref<FileAPI::Blob>, GC::Ref<ImageData>>>;
+using ImageBitmapSource = FlattenVariant<CanvasImageSource, Variant<GC::Ref<WebCodecs::VideoFrame>, GC::Ref<FileAPI::Blob>, GC::Ref<ImageData>>>;
 
 using ResizeQuality = Bindings::ResizeQuality;
 

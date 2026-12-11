@@ -7,6 +7,7 @@
 //! VideoFrame, https://w3c.github.io/webcodecs/#videoframe-interface
 
 use core::cell::{Cell, RefCell};
+use core::ffi::c_void;
 use std::rc::Rc;
 
 use ak::Utf16String;
@@ -16,10 +17,10 @@ use libjs_rust::api::{ArrayBuffer, Gc, GcRefCell, MarkedVec, Realm, Trace};
 
 use crate::bindings::conversions::{BufferSource, ToJs, sequence_to_js};
 use crate::bindings::interface::{Ref, Wrappable, allocate};
+use crate::bindings::promise::{WebIdlPromise, create_rejected_promise_from_exception, create_resolved_promise};
 use crate::bindings::structured_data::{
     Serializable, SerializationReader, SerializationWriter, TransferDataReader, TransferDataWriter, Transferable,
 };
-use crate::bindings::promise::{WebIdlPromise, create_rejected_promise_from_exception, create_resolved_promise};
 use crate::bindings::{CallContext, Exception, WebIdlResult};
 use crate::geometry::dom_rect_read_only::{DOMRectInit, DOMRectReadOnly};
 use crate::html::canvas_draw_image::CanvasImageSource;
@@ -485,7 +486,10 @@ const REC709_COLOR_SPACE: VideoColorSpaceInit = VideoColorSpaceInit {
 };
 
 /// https://w3c.github.io/webcodecs/#videoframe-pick-color-space
-fn pick_color_space(override_color_space: Option<VideoColorSpaceInit>, format: VideoPixelFormat) -> VideoColorSpaceInit {
+fn pick_color_space(
+    override_color_space: Option<VideoColorSpaceInit>,
+    format: VideoPixelFormat,
+) -> VideoColorSpaceInit {
     // 1. If overrideColorSpace is provided, return a new VideoColorSpace constructed with overrideColorSpace.
     if let Some(color_space) = override_color_space {
         return color_space;
@@ -507,9 +511,10 @@ fn verify_rect_offset_alignment(format: Option<VideoPixelFormat>, rect: PixelRec
     // 2.-4. For each plane of format, if rect.x is not a multiple of its horizontal sub-sampling factor, or rect.y not
     //       one of its vertical one, return false.
     // 5. Return true.
-    format.planes().iter().all(|plane| {
-        rect.x % f64::from(plane.sample_width) == 0.0 && rect.y % f64::from(plane.sample_height) == 0.0
-    })
+    format
+        .planes()
+        .iter()
+        .all(|plane| rect.x % f64::from(plane.sample_width) == 0.0 && rect.y % f64::from(plane.sample_height) == 0.0)
 }
 
 /// https://w3c.github.io/webcodecs/#videoframe-parse-visible-rect
@@ -526,7 +531,9 @@ fn parse_visible_rect(
     if let Some(override_rect) = override_rect {
         // 1. If any attribute of overrideRect is negative or not finite, return a TypeError.
         if override_rect.has_negative_or_non_finite_attribute() {
-            return Err(Exception::type_error("The rectangle has a negative or non-finite attribute"));
+            return Err(Exception::type_error(
+                "The rectangle has a negative or non-finite attribute",
+            ));
         }
         // 2. If either of overrideRect.width or height is 0, return a TypeError.
         if override_rect.width == 0.0 || override_rect.height == 0.0 {
@@ -546,7 +553,9 @@ fn parse_visible_rect(
     //    sourceRect.
     // 4. If validAlignment is false, throw a TypeError.
     if !verify_rect_offset_alignment(format, source_rect) {
-        return Err(Exception::type_error("The rectangle is not aligned to the sub-sampling of the format"));
+        return Err(Exception::type_error(
+            "The rectangle is not aligned to the sub-sampling of the format",
+        ));
     }
     // 5. Return sourceRect.
     Ok(source_rect)
@@ -564,7 +573,9 @@ fn compute_layout_and_allocation_size(
     let planes = format.planes();
     // 2. If layout is not undefined and its length does not equal numPlanes, throw a TypeError.
     if layout.is_some_and(|layout| layout.len() != planes.len()) {
-        return Err(Exception::type_error("The layout does not have one entry for each plane"));
+        return Err(Exception::type_error(
+            "The layout does not have one entry for each plane",
+        ));
     }
     // 3. Let minAllocationSize be 0.
     let mut min_allocation_size: u64 = 0;
@@ -598,7 +609,9 @@ fn compute_layout_and_allocation_size(
             let plane_layout = layout[plane_index];
             //     2. If planeLayout.stride is less than computedLayout's sourceWidthBytes, return a TypeError.
             if plane_layout.stride < source_width_bytes {
-                return Err(Exception::type_error("A stride of the layout is smaller than a row of its plane"));
+                return Err(Exception::type_error(
+                    "A stride of the layout is smaller than a row of its plane",
+                ));
             }
             //     3. Assign planeLayout.offset to computedLayout's destinationOffset.
             //     4. Assign planeLayout.stride to computedLayout's destinationStride.
@@ -764,7 +777,9 @@ fn initialize_visible_rect_orientation_and_display_size(
         let init_visible_rect = PixelRect::from_init(init_visible_rect);
         // 1. If any attribute of init.visibleRect is negative or not finite, throw a TypeError.
         if init_visible_rect.has_negative_or_non_finite_attribute() {
-            return Err(Exception::type_error("The visible rectangle has a negative or non-finite attribute"));
+            return Err(Exception::type_error(
+                "The visible rectangle has a negative or non-finite attribute",
+            ));
         }
         // 2. Assign init.visibleRect to visibleRect.
         visible_rect = init_visible_rect;
@@ -1235,10 +1250,12 @@ impl VideoFrame {
             let stride = resource.stride(plane_index);
             let rows = resource.rows(plane_index);
             let top = visible_rect.y as usize / plane_format.sample_height as usize;
-            let left_bytes = visible_rect.x as usize / plane_format.sample_width as usize * plane_format.sample_bytes as usize;
+            let left_bytes =
+                visible_rect.x as usize / plane_format.sample_width as usize * plane_format.sample_bytes as usize;
             let mut plane = vec![0_u8; stride * rows];
             for row in 0..rows {
-                let from = layout.destination_offset as usize + (top + row) * layout.destination_stride as usize + left_bytes;
+                let from =
+                    layout.destination_offset as usize + (top + row) * layout.destination_stride as usize + left_bytes;
                 if let Some(source_row) = bytes.get(from..from + stride) {
                     plane[row * stride..(row + 1) * stride].copy_from_slice(source_row);
                 }
@@ -1341,7 +1358,9 @@ impl VideoFrame {
         // 2. Let rect be a new DOMRectReadOnly at (0, 0) with [[coded width]] and [[coded height]].
         // 3. Return rect.
         let (width, height) = (f64::from(state.coded_width), f64::from(state.coded_height));
-        Ok(Some(allocate(cx.vm(), |_| DOMRectReadOnly::new(0.0, 0.0, width, height))))
+        Ok(Some(allocate(cx.vm(), |_| {
+            DOMRectReadOnly::new(0.0, 0.0, width, height)
+        })))
     }
 
     // https://w3c.github.io/webcodecs/#dom-videoframe-visiblerect
@@ -1429,7 +1448,9 @@ impl VideoFrame {
         // 8.-10. Let format be [[format]], or options.format if it is one of RGBA, RGBX, BGRA and BGRX; otherwise
         //        return NotSupportedError.
         let format = match options.format {
-            None => state.format.ok_or_else(|| not_supported_error("The frame has no recognized format"))?,
+            None => state
+                .format
+                .ok_or_else(|| not_supported_error("The frame has no recognized format"))?,
             Some(format) if format.is_rgb() => format,
             Some(_) => return Err(not_supported_error("A frame can only be converted to an RGB format")),
         };
@@ -1467,7 +1488,7 @@ impl VideoFrame {
                 // NB: The planes are copied before copyTo() returns, so the promise is resolved at once.
                 let layouts = sequence_to_js(cx, plane_layouts, |layout| layout.to_js(cx))?;
                 Ok(create_resolved_promise(cx.vm(), cx.realm(), layouts))
-            },
+            }
             Err(exception) => Ok(create_rejected_promise_from_exception(cx.vm(), cx.realm(), exception)),
         }
     }
@@ -1615,19 +1636,26 @@ impl VideoFrame {
     }
 }
 
-
 impl FrameState {
     /// The internal slots of an open frame and the pixels of its resource, as it is serialized or transferred.
     fn encode(&self) -> Vec<u8> {
         let resource = self.resource.as_ref().expect("an open frame has a resource");
         let mut writer = ByteWriter::default();
         let format_index = |format: VideoPixelFormat| {
-            PIXEL_FORMATS.iter().position(|member| *member == format).map_or(255, |index| index as u8)
+            PIXEL_FORMATS
+                .iter()
+                .position(|member| *member == format)
+                .map_or(255, |index| index as u8)
         };
         writer.u8(self.format.map_or(255, format_index));
         writer.u32(self.coded_width);
         writer.u32(self.coded_height);
-        for value in [self.visible_rect.x, self.visible_rect.y, self.visible_rect.width, self.visible_rect.height] {
+        for value in [
+            self.visible_rect.x,
+            self.visible_rect.y,
+            self.visible_rect.width,
+            self.visible_rect.height,
+        ] {
             writer.f64(value);
         }
         writer.f64(self.rotation);
@@ -1641,7 +1669,11 @@ impl FrameState {
         writer.u8(format_index(resource.format));
         writer.u32(resource.coded_width);
         writer.u32(resource.coded_height);
-        resource.color_space.encode().into_iter().for_each(|byte| writer.u8(byte));
+        resource
+            .color_space
+            .encode()
+            .into_iter()
+            .for_each(|byte| writer.u8(byte));
         writer.u32(resource.planes.len() as u32);
         for plane in &resource.planes {
             writer.bytes(plane);
@@ -1796,5 +1828,74 @@ impl Transferable for VideoFrame {
         let bytes = data_holder.read_bytes()?;
         let frame = Self::from_encoded(cx, bytes)?;
         Ok(allocate(cx.vm(), |_| frame))
+    }
+}
+
+unsafe extern "C" {
+    /// Sets the Optional<Gfx::DecodedImageFrame> to a copy of the frame, which is lent for the call.
+    fn web_canvas_2d_set_video_frame_copy(out_frame: *mut c_void, frame: *const c_void);
+}
+
+/// The VideoFrame whose cell C++ lends for the call.
+///
+/// # Safety
+///
+/// `cell` must be the live cell of a VideoFrame.
+unsafe fn video_frame_from_abi<'a>(cell: *const c_void) -> &'a VideoFrame {
+    // SAFETY: The caller passes a live cell of a VideoFrame.
+    let object: Ref<VideoFrame> = unsafe { crate::bindings::interface::cell_from_abi(cell.cast_mut()) };
+    // SAFETY: The caller keeps the cell alive for the call.
+    unsafe { &*object.as_ptr() }
+}
+
+/// Whether the VideoFrame is closed, for createImageBitmap().
+///
+/// # Safety
+///
+/// `video_frame` must be the live cell of a VideoFrame.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn web_codecs_video_frame_is_closed(video_frame: *const c_void) -> bool {
+    // SAFETY: The caller passes a live cell of a VideoFrame.
+    unsafe { video_frame_from_abi(video_frame) }.is_closed()
+}
+
+/// Sets the Optional<Gfx::DecodedImageFrame> to a copy of the visible pixels of the VideoFrame, for createImageBitmap(),
+/// and returns whether the frame has them, which a closed one does not.
+///
+/// # Safety
+///
+/// `video_frame` must be the live cell of a VideoFrame, and `out_frame` an Optional<Gfx::DecodedImageFrame>.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn web_codecs_video_frame_read_back(video_frame: *const c_void, out_frame: *mut c_void) -> bool {
+    // SAFETY: The caller passes a live cell of a VideoFrame.
+    let video_frame = unsafe { video_frame_from_abi(video_frame) };
+    if video_frame.is_closed() {
+        return false;
+    }
+    let Some(frame) = video_frame.image_frame() else {
+        return false;
+    };
+    // SAFETY: The handle keeps the frame alive for the call, and the caller passes the optional.
+    unsafe { web_canvas_2d_set_video_frame_copy(out_frame, frame.as_raw()) };
+    true
+}
+
+/// Writes the display size of the VideoFrame, for createImageBitmap().
+///
+/// # Safety
+///
+/// `video_frame` must be the live cell of a VideoFrame, and `width` and `height` writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn web_codecs_video_frame_display_size(
+    video_frame: *const c_void,
+    width: *mut i32,
+    height: *mut i32,
+) {
+    // SAFETY: The caller passes a live cell of a VideoFrame.
+    let (display_width, display_height) = unsafe { video_frame_from_abi(video_frame) }.display_size();
+    // SAFETY: The caller passes writable integers.
+    unsafe {
+        *width = display_width;
+        *height = display_height;
     }
 }
