@@ -326,8 +326,10 @@ fn collect_query_names(selectors: &[crate::css::selector::SelectorRef]) -> Query
                     SimpleSelector::Id(name) | SimpleSelector::Class(name) => Some(name.name),
                     SimpleSelector::Attribute(attribute) => Some(attribute.qualified_name.name),
                     SimpleSelector::PseudoClass(pseudo_class)
-                        if matches!(pseudo_class.pseudo_class, PseudoClassType::Dir | PseudoClassType::State)
-                            && !pseudo_class.identifier_identity.is_none() =>
+                        if matches!(
+                            pseudo_class.pseudo_class,
+                            PseudoClassType::Dir | PseudoClassType::State | PseudoClassType::ActiveViewTransitionType
+                        ) && !pseudo_class.identifier_identity.is_none() =>
                     {
                         Some(pseudo_class.identifier_identity)
                     }
@@ -647,9 +649,11 @@ fn reads_only_local_facts(selector: crate::css::selector::Selector<'_>) -> bool 
                                 .all(|simple| simple_is_local(&simple))
                     })
                 }
-                PseudoClassType::Dir | PseudoClassType::Lang | PseudoClassType::Heading | PseudoClassType::State => {
-                    true
-                }
+                PseudoClassType::Dir
+                | PseudoClassType::Lang
+                | PseudoClassType::Heading
+                | PseudoClassType::State
+                | PseudoClassType::ActiveViewTransitionType => true,
                 kind => crate::css::style::component_matching::names_a_state(kind),
             },
             _ => false,

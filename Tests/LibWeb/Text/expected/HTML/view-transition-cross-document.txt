@@ -1,13 +1,22 @@
 old: pagereveal viewTransition null
 old: loaded
 old: pageswap viewTransition set
+old: pageswap activation push from old.html to new.html
 new: pagereveal viewTransition set
 new: activeViewTransition is it true
+new: :active-view-transition true, type(slide) true, type(other) false, box rgb(0, 0, 255)
 new: ready, ::view-transition-group(box) animation -ua-view-transition-group-anim-box
-new: finished, activeViewTransition null
+new: finished, activeViewTransition null, :active-view-transition false, box rgb(0, 128, 0)
 done
 old: pagereveal viewTransition set
 old: loaded
 old: pageswap viewTransition set
+old: pageswap activation push from old.html?again to plain.html
 plain: pagereveal viewTransition null
+done
+old: pagereveal viewTransition null
+old: loaded
+old: pageswap viewTransition null
+old: pageswap activation null
+new: pagereveal viewTransition null
 done

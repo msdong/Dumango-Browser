@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <LibURL/Origin.h>
 #include <LibWeb/DOM/Document.h>
 #include <LibWeb/HTML/BrowsingContext.h>
 #include <LibWeb/HTML/DocumentState.h>
@@ -13,11 +14,10 @@
 #include <LibWeb/HTML/LocalNavigable.h>
 #include <LibWeb/HTML/LocalTraversableNavigable.h>
 #include <LibWeb/HTML/Navigation.h>
-#include <LibWeb/HTML/PageSwapEvent.h>
-#include <LibWeb/HighResolutionTime/TimeOrigin.h>
-#include <LibWeb/ViewTransition/ViewTransition.h>
-#include <LibURL/Origin.h>
+#include <LibWeb/HTML/NavigationActivation.h>
+#include <LibWeb/HTML/NavigationHistoryEntry.h>
 #include <LibWeb/HTML/NavigationParamsDescriptor.h>
+#include <LibWeb/HTML/PageSwapEvent.h>
 #include <LibWeb/HTML/RemoteNavigable.h>
 #include <LibWeb/HTML/SameDocumentNavigationEntry.h>
 #include <LibWeb/HTML/Scripting/Environments.h>
@@ -25,7 +25,9 @@
 #include <LibWeb/HTML/SourceSnapshotParams.h>
 #include <LibWeb/HTML/StructuredSerialize.h>
 #include <LibWeb/HTML/Window.h>
+#include <LibWeb/HighResolutionTime/TimeOrigin.h>
 #include <LibWeb/Page/Page.h>
+#include <LibWeb/ViewTransition/ViewTransition.h>
 
 namespace Web::HTML {
 
@@ -822,20 +824,68 @@ static void fire_page_swap_steps(DOM::Document& old_document, ChangingNavigableC
     // NB: A traversal or reload started from the browser's UI does not trigger one. newDocument is not created yet;
     //     its origin is known from what it is created from.
     Optional<URL::Origin> new_document_origin;
-    if (continuation.target_document)
+    // https://html.spec.whatwg.org/multipage/browsing-the-web.html#was-created-via-cross-origin-redirects
+    // NB: A document created via cross-origin redirects, whose latest entry is null as it is not created yet, must not
+    //     learn about the document it replaces, nor that one about it.
+    auto has_cross_origin_redirects = false;
+    if (continuation.target_document) {
         new_document_origin = continuation.target_document->origin();
-    else if (continuation.target_document_to_create)
+        has_cross_origin_redirects = continuation.target_document->was_created_via_cross_origin_redirects() && !continuation.target_document->latest_entry();
+    } else if (continuation.target_document_to_create) {
         new_document_origin = continuation.target_document_to_create->origin();
+        has_cross_origin_redirects = continuation.target_document_to_create->was_created_via_cross_origin_redirects();
+    }
     auto navigation_type = continuation.navigation_type.value_or(Bindings::NavigationType::Push);
     auto is_traverse_or_reload = navigation_type == Bindings::NavigationType::Traverse || navigation_type == Bindings::NavigationType::Reload;
-    if (new_document_origin.has_value() && old_document.origin().is_same_origin(*new_document_origin) && !(is_traverse_or_reload && is_browser_ui_navigation))
+    auto is_same_origin_without_redirects = new_document_origin.has_value() && old_document.origin().is_same_origin(*new_document_origin) && !has_cross_origin_redirects;
+    if (is_same_origin_without_redirects && !(is_traverse_or_reload && is_browser_ui_navigation))
         potentially_trigger_view_transition = true;
 
+    // https://html.spec.whatwg.org/multipage/browsing-the-web.html#fire-the-pageswap-event
     auto fire_pageswap = [&](GC::Ptr<ViewTransition::ViewTransition> view_transition) {
-        // FIXME: The event's activation is the navigation activation of the navigation.
-        PageSwapEventInit event_init {};
-        event_init.view_transition = view_transition;
+        // 2. Let navigation be oldDocument's relevant global object's navigation API.
         auto& window = relevant_window(old_document);
+        auto navigation = window.navigation();
+
+        // 3. Let activation be null.
+        GC::Ptr<NavigationActivation> activation;
+
+        // 4. If all of the following are true:
+        //    - destinationEntry's document state's origin is same origin with oldDocument's origin; and
+        //    - destinationEntry's document's was created via cross-origin redirects is false, or destinationEntry's
+        //      document's latest entry is not null,
+        //    then:
+        // NB: A navigation with entries and events disabled, or whose entries are not there yet, has no current entry to
+        //     come from, and gets no activation.
+        auto current_entry = navigation->current_entry_if_any();
+        if (is_same_origin_without_redirects && continuation.target_entry && current_entry) {
+            // 1. Let destinationNHE be the NavigationHistoryEntry in navigation's entry list whose session history
+            //    entry is destinationEntry; or, if there is none, a new NavigationHistoryEntry in oldDocument's
+            //    relevant realm with its session history entry set to destinationEntry.
+            GC::Ptr<NavigationHistoryEntry> destination_entry;
+            if (navigation_type == Bindings::NavigationType::Reload) {
+                destination_entry = current_entry;
+            } else if (navigation_type == Bindings::NavigationType::Traverse) {
+                for (auto& entry : navigation->entry_list()) {
+                    if (&entry->session_history_entry() == continuation.target_entry.ptr()) {
+                        destination_entry = entry;
+                        break;
+                    }
+                }
+            }
+            if (!destination_entry)
+                destination_entry = NavigationHistoryEntry::create(window, *continuation.target_entry);
+
+            // 2. Set activation to a new NavigationActivation created in oldDocument's relevant realm, whose old entry
+            //    is navigation's current entry, new entry is destinationNHE, and navigation type is navigationType.
+            activation = NavigationActivation::create(current_entry, *destination_entry, navigation_type);
+        }
+
+        // 5. Fire an event named pageswap at oldDocument's relevant global object, using PageSwapEvent with its
+        //    activation set to activation, and its viewTransition set to viewTransition.
+        PageSwapEventInit event_init {};
+        event_init.activation = activation;
+        event_init.view_transition = view_transition;
         auto event = PageSwapEvent::create(EventNames::pageswap, event_init, HighResolutionTime::current_high_resolution_time(relevant_global_object(old_document)));
         event->set_is_trusted(true);
         window.dispatch_event(event);

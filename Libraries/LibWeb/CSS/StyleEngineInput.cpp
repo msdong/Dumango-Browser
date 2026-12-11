@@ -1319,6 +1319,9 @@ static void publish_element_selector_features(StyleEngine& style_engine, DOM::El
         for (auto const& state : states->states())
             atoms.append(style_engine.intern_atom(state).value());
     }
+    SelectorMatching::for_each_active_view_transition_type_state(element, [&](auto const& state) {
+        atoms.append(style_engine.intern_atom(state).value());
+    });
     auto custom_state_count = atoms.size() - atoms_before;
     for (auto const& class_name : element.class_names())
         atoms.append(intern_id_or_class_atom(style_engine, element, class_name).value());
@@ -2423,6 +2426,9 @@ void record_element_custom_states_changed(DOM::Element& element)
         for (auto const& state : states->states())
             atoms.append(style_engine->intern_atom(state));
     }
+    SelectorMatching::for_each_active_view_transition_type_state(element, [&](auto const& state) {
+        atoms.append(style_engine->intern_atom(state));
+    });
     StyleEngineFFI::style_engine_set_element_custom_states(style_engine->host(), element.style_node_id(), atoms);
 }
 

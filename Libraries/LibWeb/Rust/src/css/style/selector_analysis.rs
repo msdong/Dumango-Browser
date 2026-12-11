@@ -70,7 +70,9 @@ pub(crate) fn never_matches(compound: &CompoundRef<'_>) -> bool {
             PseudoClassType::Has | PseudoClassType::Is | PseudoClassType::Where => {
                 pseudo_class.argument_selector_list.is_empty()
             }
-            PseudoClassType::State => pseudo_class.identifier_identity.is_none(),
+            PseudoClassType::State | PseudoClassType::ActiveViewTransitionType => {
+                pseudo_class.identifier_identity.is_none()
+            }
             _ => false,
         },
         SimpleSelector::Invalid(_) => true,
@@ -261,7 +263,9 @@ fn simple_dispatch_keys(simple: &SimpleSelector<'_>) -> Option<SmallVec<[Dispatc
                 .argument_selector_list
                 .single()
                 .and_then(|argument| compound_dispatch_keys(&argument.first_compound())),
-            PseudoClassType::State if !pseudo_class.identifier_identity.is_none() => {
+            PseudoClassType::State | PseudoClassType::ActiveViewTransitionType
+                if !pseudo_class.identifier_identity.is_none() =>
+            {
                 Some(smallvec::smallvec![DispatchKey::CustomState(
                     pseudo_class.identifier_identity
                 )])
@@ -418,7 +422,9 @@ impl SelectorSummary {
                 let list = pseudo_class.argument_selector_list;
                 match pseudo_class.pseudo_class {
                     PseudoClassType::Has => self.add_list(list, true),
-                    PseudoClassType::State if !pseudo_class.identifier_identity.is_none() => {
+                    PseudoClassType::State | PseudoClassType::ActiveViewTransitionType
+                        if !pseudo_class.identifier_identity.is_none() =>
+                    {
                         self.arrival_key(in_argument, DispatchKey::CustomState(pseudo_class.identifier_identity));
                     }
                     PseudoClassType::Lang => self.arrival_key(in_argument, DispatchKey::Language),

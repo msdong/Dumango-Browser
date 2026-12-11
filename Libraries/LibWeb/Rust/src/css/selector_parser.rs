@@ -68,6 +68,11 @@ fn lowercase(value: &[u16]) -> SelectorString {
         .into()
 }
 
+/// The prefix of the name under which the document element carries an active type of its document's active view
+/// transition as a custom state. Only a custom element has custom states of its own, and a page that names one so
+/// matches nothing but its own selectors with it.
+pub(crate) const ACTIVE_VIEW_TRANSITION_TYPE_PREFIX: &str = "\u{1}view-transition-type:";
+
 fn pseudo_class_selector(pseudo_class: PseudoClassType) -> PseudoClassSelector {
     PseudoClassSelector {
         pseudo_class,
@@ -933,7 +938,21 @@ impl<'a> SelectorParser<'a> {
                 } else {
                     Direction::Other
                 });
-                selector.identifier_identity = self.name(&ident);
+                selector.identifier_identity = if selector.pseudo_class == PseudoClassType::ActiveViewTransitionType {
+                    // https://drafts.csswg.org/css-view-transitions-2/#the-active-view-transition-type-pseudo
+                    // The argument is a <custom-ident>.
+                    if ["initial", "inherit", "unset", "revert", "revert-layer", "default"]
+                        .iter()
+                        .any(|keyword| ascii_eq(&ident, keyword))
+                    {
+                        return Err(());
+                    }
+                    let mut name: Vec<u16> = ACTIVE_VIEW_TRANSITION_TYPE_PREFIX.encode_utf16().collect();
+                    name.extend_from_slice(&ident);
+                    self.name(&name)
+                } else {
+                    self.name(&ident)
+                };
                 selector.identifier = Some(ident.as_slice().into());
             }
             PseudoClassParameterType::LanguageRanges => {

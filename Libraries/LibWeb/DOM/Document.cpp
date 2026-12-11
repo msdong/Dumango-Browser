@@ -12399,7 +12399,7 @@ GC::Ptr<ViewTransition::ViewTransition> Document::start_view_transition(GC::Ptr<
         document.m_active_view_transition->skip_the_view_transition(WebIDL::AbortError::create("Document.startViewTransition() was called"_utf16));
 
     // 6. Set document’s active view transition to transition.
-    m_active_view_transition = transition;
+    set_active_view_transition(transition);
 
     // NB: The next rendering update captures the old state, which a document with nothing else to render must still
     //     have.
@@ -12407,6 +12407,23 @@ GC::Ptr<ViewTransition::ViewTransition> Document::start_view_transition(GC::Ptr<
 
     // 7. Return transition.
     return transition;
+}
+
+void Document::set_active_view_transition(GC::Ptr<ViewTransition::ViewTransition> view_transition)
+{
+    if (m_active_view_transition == view_transition)
+        return;
+    m_active_view_transition = view_transition;
+    did_change_active_view_transition();
+}
+
+void Document::did_change_active_view_transition()
+{
+    auto element = document_element();
+    if (!element)
+        return;
+    CSS::record_element_state_changed(*element, CSS::PseudoClass::ActiveViewTransition, !!m_active_view_transition);
+    CSS::record_element_custom_states_changed(*element);
 }
 
 // https://html.spec.whatwg.org/multipage/browsing-the-web.html#reveal
@@ -13214,15 +13231,25 @@ GC::Ptr<ViewTransition::ViewTransition> start_view_transition(DOM::Document& doc
     // 2. If callbackOptions is a ViewTransitionUpdateCallback, set updateCallback to callbackOptions.
     // 3. Otherwise, if callbackOptions is a StartViewTransitionOptions, then set updateCallback to callbackOptions's
     //    update.
-    // FIXME: Keep callbackOptions's types as the transition's active types, for :active-view-transition-type().
+    Vector<String> types;
     callback_options.visit(
         [&](GC::Ref<WebIDL::CallbackType> const& callback) { update_callback = callback; },
-        [&](StartViewTransitionOptions const& options) { update_callback = options.update; });
-    return document.start_view_transition(
+        [&](StartViewTransitionOptions const& options) {
+            update_callback = options.update;
+            // 4. If callbackOptions's types is not null, set transition's active types to a clone of types as a set.
+            if (options.types.has_value()) {
+                for (auto const& type : *options.types)
+                    types.append(type.to_utf8());
+            }
+        });
+    auto transition = document.start_view_transition(
         update_callback,
         WebIDL::create_promise_for(document),
         WebIDL::create_promise_for(document),
         WebIDL::create_promise_for(document));
+    if (transition && !types.is_empty())
+        transition->set_active_types(move(types));
+    return transition;
 }
 
 // https://html.spec.whatwg.org/multipage/dom.html#dom-document-nameditem

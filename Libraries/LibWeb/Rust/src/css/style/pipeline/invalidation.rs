@@ -694,7 +694,11 @@ fn own_triggers(simple: &SimpleSelector<'_>, names: &mut AcquiredNames) -> Small
                 PseudoClassType::Lang => smallvec::smallvec![Trigger::Language],
                 PseudoClassType::Heading => smallvec::smallvec![Trigger::Heading],
                 PseudoClassType::Empty => smallvec::smallvec![Trigger::Emptiness],
-                PseudoClassType::State if !pseudo_class.identifier_identity.is_none() => {
+                // NB: The active types of a view transition reach the document element as custom states under a name
+                //     no custom state can have.
+                PseudoClassType::State | PseudoClassType::ActiveViewTransitionType
+                    if !pseudo_class.identifier_identity.is_none() =>
+                {
                     smallvec::smallvec![Trigger::CustomState(pseudo_class.identifier_identity)]
                 }
                 _ => SmallVec::new(),

@@ -89,6 +89,8 @@ public:
     // IDL properties and methods
     ReadonlySpan<GC::Ref<NavigationHistoryEntry>> entries() const;
     GC::Ptr<NavigationHistoryEntry> current_entry() const;
+    // The current entry, or null where there is none yet, as while the entries are being reconstructed.
+    GC::Ptr<NavigationHistoryEntry> current_entry_if_any() const;
     WebIDL::ExceptionOr<void> update_current_entry(NavigationUpdateCurrentEntryOptions);
 
     // https://html.spec.whatwg.org/multipage/nav-history-apis.html#dom-navigation-transition

@@ -1270,7 +1270,10 @@ impl<S: SelectorSubject> SelectorEvaluator<S> {
                 let row = self.subject.row(node)?;
                 Ok(self.subject.directionality_is(row, keyword))
             }
-            Pc::State => {
+            // https://drafts.csswg.org/css-view-transitions-2/#the-active-view-transition-type-pseudo
+            // NB: The document element carries the active types of its document's active view transition as custom
+            //     states under a name no custom state can have, which the parser gives the argument.
+            Pc::State | Pc::ActiveViewTransitionType => {
                 let row = self.subject.row(node)?;
                 Ok(!pseudo_class.identifier_identity.is_none()
                     && self.subject.has_custom_state(row, pseudo_class.identifier_identity))

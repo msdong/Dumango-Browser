@@ -6,6 +6,13 @@
     "argument": "",
     "style-engine-state": true
   },
+  "active-view-transition": {
+    "argument": "",
+    "style-engine-state": true
+  },
+  "active-view-transition-type": {
+    "argument": "<ident>"
+  },
   "any-link": {
     "argument": "",
     "style-engine-state": true

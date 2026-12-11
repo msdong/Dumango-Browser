@@ -1496,6 +1496,7 @@ public:
     bool has_deferred_parser_start() const { return !!m_deferred_parser_start; }
 
     RefPtr<HTML::SessionHistoryEntry> latest_entry() const { return m_latest_entry; }
+    bool was_created_via_cross_origin_redirects() const { return m_was_created_via_cross_origin_redirects; }
     void set_latest_entry(RefPtr<HTML::SessionHistoryEntry>);
 
     void subtree_was_moved(Badge<DOM::Node>, DOM::Node& subtree, DOM::Node& old_root);
@@ -1794,7 +1795,9 @@ public:
     // Paints the next frame of the active view transition's pseudo-elements.
     void view_transition_needs_another_frame();
     bool has_active_view_transition() const { return !!m_active_view_transition; }
-    void set_active_view_transition(GC::Ptr<ViewTransition::ViewTransition> view_transition) { m_active_view_transition = view_transition; }
+    void set_active_view_transition(GC::Ptr<ViewTransition::ViewTransition>);
+    // Publishes :active-view-transition and :active-view-transition-type() of the document element anew.
+    void did_change_active_view_transition();
     static constexpr size_t active_view_transition_offset() { return offsetof(Document, m_active_view_transition); }
     bool rendering_suppression_for_view_transitions() const { return m_rendering_suppression_for_view_transitions; }
     void set_rendering_suppression_for_view_transitions(bool);

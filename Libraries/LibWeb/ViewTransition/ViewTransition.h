@@ -212,6 +212,10 @@ public:
     static GC::Ptr<ViewTransition> resolve_inbound_cross_document_view_transition(DOM::Document&);
 
     bool has_outbound_post_capture_steps() const { return !!m_outbound_post_capture_steps; }
+
+    // https://drafts.csswg.org/css-view-transitions-2/#viewtransition-active-types
+    Vector<String> const& active_types() const { return m_active_types; }
+    void set_active_types(Vector<String>);
     // https://drafts.csswg.org/css-view-transitions-2/#proceed-with-cross-document-view-transition-after-capturing-old-state
     void run_outbound_capture();
 

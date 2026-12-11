@@ -28,6 +28,7 @@
 #include <LibWeb/HTML/HTMLTextAreaElement.h>
 #include <LibWeb/MathML/MathMLAnchorElement.h>
 #include <LibWeb/SVG/SVGAElement.h>
+#include <LibWeb/ViewTransition/ViewTransition.h>
 
 namespace Web::SelectorMatching {
 
@@ -140,6 +141,24 @@ static bool element_is_modal(DOM::Element const& element)
     return dialog_element && dialog_element->is_modal();
 }
 
+// https://drafts.csswg.org/css-view-transitions-2/#the-active-view-transition-pseudo
+static bool element_has_active_view_transition(DOM::Element const& element)
+{
+    // The :active-view-transition pseudo-class applies to the root element of the document, if it has an active view
+    // transition.
+    auto const& document = element.document();
+    return document.document_element() == &element && document.active_view_transition();
+}
+
+void for_each_active_view_transition_type_state(DOM::Element const& element, Function<void(Utf16FlyString const&)> const& callback)
+{
+    if (!element_has_active_view_transition(element))
+        return;
+    for (auto const& type : element.document().active_view_transition()->active_types()) {
+        callback(Utf16FlyString { Utf16String::formatted("\x01view-transition-type:{}", type) });
+    }
+}
+
 static bool element_popover_is_open(DOM::Element const& element)
 {
     auto const* html_element = as_if<HTML::HTMLElement>(element);
@@ -152,6 +171,7 @@ static bool element_popover_is_open(DOM::Element const& element)
 // cannot disagree; the states that share a question are written out once in each.
 #define ENUMERATE_ELEMENT_STATES(X)                                          \
     X(Active, element.is_being_activated())                                  \
+    X(ActiveViewTransition, element_has_active_view_transition(element))     \
     X(Defined, element.is_defined())                                         \
     X(Focus, element.is_focused())                                           \
     X(FocusVisible, element.is_focused() && element.should_indicate_focus()) \
@@ -368,6 +388,7 @@ bool element_matches_state(DOM::Element const& element, CSS::PseudoClass pseudo_
 
     // The rest are operators over other selectors, positions, or the tree rather than facts the
     // element carries, so none of them is a state to publish.
+    case CSS::PseudoClass::ActiveViewTransitionType:
     case CSS::PseudoClass::Current:
     case CSS::PseudoClass::Dir:
     case CSS::PseudoClass::Empty:

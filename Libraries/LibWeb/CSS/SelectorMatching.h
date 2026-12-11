@@ -102,4 +102,9 @@ WEB_API CSS::PseudoClassBitmap element_states(DOM::Element const&, ElementStateQ
 // Whether `:valid`, `:invalid`, `:user-valid` or `:user-invalid` can hold of the element.
 WEB_API bool element_can_have_validity(DOM::Element const&);
 
+// https://drafts.csswg.org/css-view-transitions-2/#the-active-view-transition-type-pseudo
+// The document element carries each active type of its document's active view transition as a custom state, under the
+// name the selector parser gives the argument of `:active-view-transition-type()`.
+WEB_API void for_each_active_view_transition_type_state(DOM::Element const&, Function<void(Utf16FlyString const&)> const&);
+
 }

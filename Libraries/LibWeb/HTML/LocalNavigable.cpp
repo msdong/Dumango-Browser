@@ -3194,6 +3194,16 @@ URL::Origin DocumentToCreate::origin() const
 }
 
 // https://html.spec.whatwg.org/multipage/document-lifecycle.html#initialise-the-document-object
+bool DocumentToCreate::was_created_via_cross_origin_redirects() const
+{
+    // 18. Set document's was created via cross-origin redirects to true if navigationParams's response's redirect
+    //     taint is not "same-origin".
+    if (!m_navigation_params || !m_navigation_params->response)
+        return false;
+    return m_navigation_params->response->redirect_taint() != Fetch::Infrastructure::RedirectTaint::SameOrigin;
+}
+
+// https://html.spec.whatwg.org/multipage/document-lifecycle.html#initialise-the-document-object
 URL::URL DocumentToCreate::url() const
 {
     // 3. Let creationURL be navigationParams's response's URL.

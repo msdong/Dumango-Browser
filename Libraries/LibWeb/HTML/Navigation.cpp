@@ -165,6 +165,13 @@ GC::Ptr<NavigationHistoryEntry> Navigation::current_entry() const
     return m_entry_list[m_current_entry_index];
 }
 
+GC::Ptr<NavigationHistoryEntry> Navigation::current_entry_if_any() const
+{
+    if (has_entries_and_events_disabled() || m_current_entry_index < 0 || static_cast<size_t>(m_current_entry_index) >= m_entry_list.size())
+        return nullptr;
+    return m_entry_list[m_current_entry_index];
+}
+
 // https://html.spec.whatwg.org/multipage/nav-history-apis.html#dom-navigation-updatecurrententry
 WebIDL::ExceptionOr<void> Navigation::update_current_entry(NavigationUpdateCurrentEntryOptions options)
 {

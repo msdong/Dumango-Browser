@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<style>
+    html:active-view-transition #box { width: 20px; }
+    html:active-view-transition-type(grow) #box { height: 30px; }
+    #box { width: 10px; height: 10px; }
+</style>
+<div id="box"></div>
+<script>
+    // :active-view-transition matches the document element while its document has an active view transition, and
+    // :active-view-transition-type() while that transition has one of the given types.
+    asyncTest(async done => {
+        const root = document.documentElement;
+        const state = label => {
+            const style = getComputedStyle(box);
+            println(`${label}: :active-view-transition ${root.matches(":active-view-transition")}, type(grow) ${root.matches(":active-view-transition-type(grow)")}, type(shrink) ${root.matches(":active-view-transition-type(shrink)")}, box ${style.width} x ${style.height}, query ${document.querySelector(":active-view-transition-type(grow)") === root}`);
+        };
+
+        for (const selector of [":active-view-transition", ":active-view-transition-type(grow)", ":active-view-transition-type(default)", ":active-view-transition-type()", ":active-view-transition()"])
+            println(`supports ${selector}: ${CSS.supports(`selector(${selector})`)}`);
+        println(`body matches :active-view-transition-type(grow): ${document.body.matches(":active-view-transition-type(grow)")}`);
+
+        state("before");
+        const transition = document.startViewTransition({ update: () => state("update"), types: ["grow", "grow", "slide"] });
+        await transition.ready;
+        state("ready");
+        await transition.finished;
+        state("finished");
+
+        const plain = document.startViewTransition(() => state("plain update"));
+        await plain.finished;
+        state("plain finished");
+        done();
+    });
+</script>

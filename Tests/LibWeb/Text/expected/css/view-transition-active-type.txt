@@ -1,0 +1,12 @@
+supports :active-view-transition: true
+supports :active-view-transition-type(grow): true
+supports :active-view-transition-type(default): false
+supports :active-view-transition-type(): false
+supports :active-view-transition(): false
+body matches :active-view-transition-type(grow): false
+before: :active-view-transition false, type(grow) false, type(shrink) false, box 10px x 10px, query false
+update: :active-view-transition true, type(grow) true, type(shrink) false, box 20px x 30px, query true
+ready: :active-view-transition true, type(grow) true, type(shrink) false, box 20px x 30px, query true
+finished: :active-view-transition false, type(grow) false, type(shrink) false, box 10px x 10px, query false
+plain update: :active-view-transition true, type(grow) false, type(shrink) false, box 20px x 10px, query false
+plain finished: :active-view-transition false, type(grow) false, type(shrink) false, box 10px x 10px, query false

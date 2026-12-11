@@ -17,9 +17,22 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   own `::view-transition-*` styles apply. Traversals and reloads started from the browser UI, cross-origin
   navigations, hidden documents and documents that do not opt in get no transition. A capture that does not happen
   within 4 seconds is skipped so that the navigation never waits for it.
-- Still missing: `NavigationActivation` in `pageswap`, `:active-view-transition-type()`, and checking redirects.
 - Tested with new tests for the rule and for navigations in a frame (16 of 16 runs) and in the browser; the full
   LibWeb test suite (20,607 tests) and the Rust workspace tests pass.
+
+### Web platform: View Transitions, active types, activation and redirects
+- New `:active-view-transition`, which matches the document element while its document has an active view transition,
+  and `:active-view-transition-type(<custom-ident>)`, which matches it while that transition has the type. The types
+  come from `startViewTransition({ types })`, which kept them nowhere until now, or from the `types` of
+  `@view-transition`. Selectors that use them are invalidated when the transition starts and ends. The form with a
+  list of types, `:active-view-transition-type(a, b)`, is not parsed yet.
+- `pageswap` now carries the `activation` of a same-origin navigation: its navigation type, the entry it leaves and the
+  entry it goes to.
+- A navigation that went through another origin on its way, through redirects, gets no view transition and no
+  `activation`, so neither document learns about the other. Both the outgoing and the incoming document check it.
+- Tested with new tests for the pseudo-classes, the activation and a navigation through a cross-origin redirect (160
+  of 160 runs); the full LibWeb test suite (20,608 tests) and the Rust workspace tests pass. The suite also found a
+  crash where a document without a current entry yet would have been asked for one, fixed before it was committed.
 
 ## 2026.48.200 – 2026-12-10
 

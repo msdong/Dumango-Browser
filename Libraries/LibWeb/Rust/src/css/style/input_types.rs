@@ -54,6 +54,7 @@ impl StateFact {
         matches!(
             self,
             Self::Active
+                | Self::ActiveViewTransition
                 | Self::Focus
                 | Self::FocusVisible
                 | Self::FocusWithin

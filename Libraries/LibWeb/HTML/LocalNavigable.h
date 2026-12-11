@@ -820,6 +820,8 @@ public:
     static GC::Ref<DocumentToCreate> create(GC::Ref<NavigationParams>, GC::Ref<LoadSteps>, Optional<URL::Origin> origin = {});
 
     URL::Origin origin() const;
+    // https://html.spec.whatwg.org/multipage/browsers.html#was-created-via-cross-origin-redirects
+    bool was_created_via_cross_origin_redirects() const;
     bool replaces_response_origin() const { return m_replaces_response_origin; }
     URL::URL url() const;
     CrossProcessId id() const;

@@ -1563,7 +1563,7 @@ GC::Ptr<ViewTransition> ViewTransition::setup_cross_document_view_transition(DOM
     WebIDL::mark_promise_as_handled(outbound_transition->m_ready_promise);
 
     // 7. Set outboundTransition's active types to transitionTypesFromRule.
-    outbound_transition->m_active_types = transition_types_from_rule.release_value();
+    outbound_transition->set_active_types(transition_types_from_rule.release_value());
 
     // 8. Set outboundTransition's outbound post-capture steps to the following steps given a view transition params
     //    -or-null params:
@@ -1604,6 +1604,18 @@ GC::Ptr<ViewTransition> ViewTransition::setup_cross_document_view_transition(DOM
 }
 
 // https://drafts.csswg.org/css-view-transitions-2/#proceed-with-cross-document-view-transition-after-capturing-old-state
+void ViewTransition::set_active_types(Vector<String> types)
+{
+    // NB: A set holds each type once.
+    m_active_types.clear();
+    for (auto& type : types) {
+        if (!m_active_types.contains_slow(type))
+            m_active_types.append(move(type));
+    }
+    if (m_document->active_view_transition().ptr() == this)
+        m_document->did_change_active_view_transition();
+}
+
 void ViewTransition::run_outbound_capture()
 {
     auto& document = this->document();
@@ -1669,7 +1681,10 @@ GC::Ptr<ViewTransition> ViewTransition::resolve_inbound_cross_document_view_tran
             auto index = pending.find_first_index_if([&](auto const& entry) { return entry.navigable.ptr() == GC::Ptr<HTML::Navigable> { navigable.ptr() }; });
             if (index.has_value()) {
                 auto entry = pending.take(*index);
-                if (entry.old_document.ptr() != GC::Ptr<DOM::Document> { &document } && document.origin().is_same_origin(entry.origin))
+                // NB: A document reached through cross-origin redirects gets nothing of the document it replaces. Its
+                //     latest entry is set by the time it is revealed, so only the redirects are asked.
+                auto reached_through_cross_origin_redirects = document.was_created_via_cross_origin_redirects();
+                if (entry.old_document.ptr() != GC::Ptr<DOM::Document> { &document } && document.origin().is_same_origin(entry.origin) && !reached_through_cross_origin_redirects)
                     document.set_inbound_view_transition_params(entry.params.ptr());
             }
         }
@@ -1728,7 +1743,7 @@ GC::Ptr<ViewTransition> ViewTransition::resolve_inbound_cross_document_view_tran
     transition->m_phase = Phase::UpdateCallbackCalled;
 
     // 10. Set transition's active types to resolvedRule.
-    transition->m_active_types = resolved_rule.release_value();
+    transition->set_active_types(resolved_rule.release_value());
 
     // 11. Return transition.
     return transition;

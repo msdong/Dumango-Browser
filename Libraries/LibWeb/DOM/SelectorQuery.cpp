@@ -259,8 +259,15 @@ constexpr CSS::SelectorFFI::FfiDomSelectorCallbacks dom_selector_callbacks {
         return heading ? heading->heading_level() : 0;
     },
     .has_custom_state = [](void const* element, uintptr_t state) {
+        auto name = Utf16FlyString::from_raw(state);
         auto states = element_from_ffi(element).custom_state_set();
-        return states && states->has_state(Utf16FlyString::from_raw(state)); },
+        if (states && states->has_state(name))
+            return true;
+        auto has_type = false;
+        SelectorMatching::for_each_active_view_transition_type_state(element_from_ffi(element), [&](auto const& type_state) {
+            has_type |= type_state == name;
+        });
+        return has_type; },
     .is_empty = [](void const* pointer) {
         // An element is never its own child, so ignoring itself ignores nothing.
         auto const& element = element_from_ffi(pointer);
