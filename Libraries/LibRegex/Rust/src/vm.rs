@@ -516,7 +516,7 @@ fn first_filter_matches<I: Input>(program: &Program, input: I, pos: usize, filte
         SimpleMatch::CharNoCase(lo, _hi) => case_fold_eq(cp, *lo, program.unicode),
         SimpleMatch::UnicodeProperty(data) => {
             let matched =
-                match_unicode_property_resolved(cp, &data.name, data.value.as_deref(), data.resolved.as_ref());
+                data.matches_resolved(cp);
             matched != data.negated
         }
         SimpleMatch::Union(lhs, rhs) => {
@@ -971,7 +971,7 @@ fn match_simple_with_modifiers(matcher: &SimpleMatch, cp: u32, modifiers: &Activ
         SimpleMatch::BuiltinClass(class) => match_builtin_class(cp, *class, false),
         SimpleMatch::UnicodeProperty(data) => {
             let matched =
-                match_unicode_property_resolved(cp, &data.name, data.value.as_deref(), data.resolved.as_ref());
+                data.matches_resolved(cp);
             matched != data.negated
         }
         SimpleMatch::Union(lhs, rhs) => {
@@ -991,7 +991,7 @@ fn match_simple_match(matcher: &SimpleMatch, cp: u32) -> bool {
         SimpleMatch::BuiltinClass(class) => match_builtin_class(cp, *class, false),
         SimpleMatch::UnicodeProperty(data) => {
             let matched =
-                match_unicode_property_resolved(cp, &data.name, data.value.as_deref(), data.resolved.as_ref());
+                data.matches_resolved(cp);
             matched != data.negated
         }
         SimpleMatch::Union(lhs, rhs) => match_simple_match(lhs, cp) || match_simple_match(rhs, cp),
@@ -1825,12 +1825,7 @@ impl<'a, I: Input> Vm<'a, I> {
                         // NB: run_fast is only entered when !unicode, so the
                         // case-insensitive Unicode path never applies here.
                         let result = {
-                            let matched = match_unicode_property_resolved(
-                                cp,
-                                &data.name,
-                                data.value.as_deref(),
-                                data.resolved.as_ref(),
-                            );
+                            let matched = data.matches_resolved(cp);
                             if data.negated { !matched } else { matched }
                         };
                         if result {
@@ -2199,12 +2194,7 @@ impl<'a, I: Input> Vm<'a, I> {
                                 if data.negated { !matched } else { matched }
                             }
                         } else {
-                            let matched = match_unicode_property_resolved(
-                                cp,
-                                &data.name,
-                                data.value.as_deref(),
-                                data.resolved.as_ref(),
-                            );
+                            let matched = data.matches_resolved(cp);
                             if data.negated { !matched } else { matched }
                         };
                         if result {
@@ -2717,12 +2707,7 @@ impl<'a, I: Input> Vm<'a, I> {
 
         // Fall back to single-codepoint property match.
         if let Some(cp) = self.current_code_point() {
-            let result = match_unicode_property_resolved(
-                cp,
-                &property.name,
-                property.value.as_deref(),
-                property.resolved.as_ref(),
-            );
+            let result = property.matches_resolved(cp);
             if result {
                 self.advance_char();
                 self.pc += 1;
@@ -3443,7 +3428,7 @@ impl<'a, I: Input> Vm<'a, I> {
                     }
                 } else {
                     let matched =
-                        match_unicode_property_resolved(cp, &data.name, data.value.as_deref(), data.resolved.as_ref());
+                        data.matches_resolved(cp);
                     matched != data.negated
                 }
             }
@@ -3582,7 +3567,7 @@ impl<'a, I: Input> Vm<'a, I> {
                 while *pos < len && count < limit {
                     let cp = input.code_unit(*pos) as u32;
                     let matched =
-                        match_unicode_property_resolved(cp, &data.name, data.value.as_deref(), data.resolved.as_ref());
+                        data.matches_resolved(cp);
                     if matched == data.negated {
                         break;
                     }

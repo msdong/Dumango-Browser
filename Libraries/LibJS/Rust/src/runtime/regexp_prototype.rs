@@ -395,6 +395,31 @@ struct BuiltinMatch {
     end_index: usize,
 }
 
+/// Whether `object` has the shape regular expression literals start with, whose only property, "lastIndex", is an own
+/// writable data property in slot NEW_REGEXP_OBJECT_LAST_INDEX_OFFSET. Get and Set of "lastIndex" on such an object
+/// read and write that slot and nothing else.
+fn has_plain_last_index(vm: &Vm, object: Gc<Object>) -> bool {
+    vm.current_realm()
+        .is_some_and(|realm| object.shape() == realm.intrinsics().new_regexp_object_shape(vm))
+}
+
+/// Get(R, "lastIndex"), reading the slot directly where the object has the plain shape.
+fn get_last_index(vm: &Vm, object: Gc<Object>, site: CacheSite) -> ThrowCompletionOr<Value> {
+    if has_plain_last_index(vm, object) {
+        return Ok(object.get_direct(NEW_REGEXP_OBJECT_LAST_INDEX_OFFSET));
+    }
+    object.get_with_cache(vm, &vm.names.lastIndex, cache(vm, site))
+}
+
+/// Set(R, "lastIndex", value, true), writing the slot directly where the object has the plain shape.
+fn set_last_index(vm: &Vm, object: Gc<Object>, value: Value, site: CacheSite) -> ThrowCompletionOr<()> {
+    if has_plain_last_index(vm, object) {
+        object.replace_direct(vm, NEW_REGEXP_OBJECT_LAST_INDEX_OFFSET, value);
+        return Ok(());
+    }
+    object.set_with_cache(vm, &vm.names.lastIndex, value, cache(vm, site))
+}
+
 /// RegExpBuiltinExec(R, S) up to the match result array: everything it reads and writes on R, and the match, if any.
 fn regexp_builtin_match(
     vm: &Vm,
@@ -403,11 +428,7 @@ fn regexp_builtin_match(
 ) -> ThrowCompletionOr<Option<BuiltinMatch>> {
     let regexp_as_object: Gc<Object> = regexp_object.upcast();
 
-    let last_index_value = regexp_as_object.get_with_cache(
-        vm,
-        &vm.names.lastIndex,
-        cache(vm, CacheSite::RegExpBuiltinExecGetLastIndex),
-    )?;
+    let last_index_value = get_last_index(vm, regexp_as_object, CacheSite::RegExpBuiltinExecGetLastIndex)?;
     let mut last_index = last_index_value.to_length(vm)?;
 
     let flag_bits = regexp_object.flag_bits();
@@ -420,12 +441,7 @@ fn regexp_builtin_match(
 
     if last_index > string.length_in_utf16_code_units() as u64 {
         if sticky || global {
-            regexp_as_object.set_with_cache(
-                vm,
-                &vm.names.lastIndex,
-                Value::from_i32(0),
-                cache(vm, CacheSite::RegExpBuiltinExecResetLastIndexPastEnd),
-            )?;
+            set_last_index(vm, regexp_as_object, Value::from_i32(0), CacheSite::RegExpBuiltinExecResetLastIndexPastEnd)?;
         }
         return Ok(None);
     }
@@ -453,12 +469,7 @@ fn regexp_builtin_match(
 
     if !matched {
         if sticky || global {
-            regexp_as_object.set_with_cache(
-                vm,
-                &vm.names.lastIndex,
-                Value::from_i32(0),
-                cache(vm, CacheSite::RegExpBuiltinExecResetLastIndexNoMatch),
-            )?;
+            set_last_index(vm, regexp_as_object, Value::from_i32(0), CacheSite::RegExpBuiltinExecResetLastIndexNoMatch)?;
         }
         return Ok(None);
     }
@@ -470,12 +481,7 @@ fn regexp_builtin_match(
     // In Unicode mode, match_index and end_index are already in code unit indices from the VM.
     // Update lastIndex.
     if global || sticky {
-        regexp_as_object.set_with_cache(
-            vm,
-            &vm.names.lastIndex,
-            index_value(end_index),
-            cache(vm, CacheSite::RegExpBuiltinExecSetLastIndex),
-        )?;
+        set_last_index(vm, regexp_as_object, index_value(end_index), CacheSite::RegExpBuiltinExecSetLastIndex)?;
     }
 
     Ok(Some(BuiltinMatch {

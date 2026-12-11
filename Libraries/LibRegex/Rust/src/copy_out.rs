@@ -144,12 +144,12 @@ fn char_ranges(ranges: &[CodePointRange]) -> CharRanges {
 /// The data of a Unicode property match, with the property resolved to an ICU enum ID. This allows O(1) trie lookups
 /// at match time instead of string-based resolution.
 fn unicode_property(property: &UnicodeProperty<'_>) -> Box<UnicodePropertyData> {
-    Box::new(UnicodePropertyData {
-        negated: property.negated,
-        name: property.name.to_string(),
-        value: property.value.map(str::to_string),
-        resolved: compiler::resolve_property(property.name, property.value),
-    })
+    Box::new(UnicodePropertyData::new(
+        property.negated,
+        property.name.to_string(),
+        property.value.map(str::to_string),
+        compiler::resolve_property(property.name, property.value),
+    ))
 }
 
 pub(crate) fn required_literal_hint(hint: &RequiredLiteral<'_>) -> vm::RequiredLiteralHint {

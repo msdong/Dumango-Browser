@@ -197,6 +197,41 @@ pub struct UnicodePropertyData {
     pub value: Option<String>,
     /// Resolved property for fast O(1) ICU trie lookups at match time.
     pub resolved: Option<ResolvedProperty>,
+    /// For a resolved property, which ASCII characters have it, which spares most characters of most inputs the
+    /// lookup.
+    pub ascii: Option<[u64; 2]>,
+}
+
+impl UnicodePropertyData {
+    pub fn new(negated: bool, name: String, value: Option<String>, resolved: Option<ResolvedProperty>) -> Self {
+        let ascii = resolved.map(|resolved| {
+            let mut ascii = [0u64; 2];
+            for code_point in 0..0x80u32 {
+                if libunicode_rust::character_types::resolved_property_matches(code_point, resolved) {
+                    ascii[(code_point / 64) as usize] |= 1 << (code_point % 64);
+                }
+            }
+            ascii
+        });
+        Self {
+            negated,
+            name,
+            value,
+            resolved,
+            ascii,
+        }
+    }
+
+    /// Whether `cp` has the property, ignoring `negated`, as `vm::match_unicode_property_resolved()` tells.
+    #[inline(always)]
+    pub fn matches_resolved(&self, cp: u32) -> bool {
+        if cp < 0x80
+            && let Some(ascii) = &self.ascii
+        {
+            return ascii[(cp / 64) as usize] & (1 << (cp % 64)) != 0;
+        }
+        crate::vm::match_unicode_property_resolved(cp, &self.name, self.value.as_deref(), self.resolved.as_ref())
+    }
 }
 
 /// A simple character matcher for optimized greedy/lazy loops.

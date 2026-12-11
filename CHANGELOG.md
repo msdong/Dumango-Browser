@@ -5,6 +5,16 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Faster tokenizers with regular expressions
+- `exec()` and `test()` of regular expressions read and write `lastIndex` in its slot where the object still has the
+  shape every regular expression literal starts with, instead of a property lookup through a cache. Others take the
+  usual way, so a `lastIndex` made read-only or a frozen expression still throws.
+- Unicode properties like `\p{ID_Continue}` answer for ASCII characters from a bitmap made when the expression is
+  compiled, without asking ICU.
+- js-tokens, a lexer built from sticky expressions, runs 16 % faster (81.9 ms to 68.5 ms per iteration). Checked with
+  test262 (RegExp, String, Symbol, Annex B), the LibJS tests, the regex unit tests and comparisons with V8, also for
+  read-only, frozen and `valueOf` cases of `lastIndex`.
+
 ### Faster searches for alternatives of literal strings
 - Regular expressions like `/foo|bar|baz/` jump from one occurrence of a first character of an alternative to the next
   (with memchr for up to three distinct characters in Latin-1 strings) instead of trying every alternative at every
