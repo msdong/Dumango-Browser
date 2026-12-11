@@ -5,6 +5,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Faster searches for alternatives of literal strings
+- Regular expressions like `/foo|bar|baz/` jump from one occurrence of a first character of an alternative to the next
+  (with memchr for up to three distinct characters in Latin-1 strings) instead of trying every alternative at every
+  position. Such a search over a 240,000-character string is 1.8 times as fast (222 ms to 124 ms for 500 searches).
+  Checked with test262 (RegExp, String, Annex B), the LibJS tests, the regex unit tests and a comparison with V8.
+
 ### Faster private class fields
 - Compiled code that reads, writes or tests private fields (`this.#x`, `#x in o`) no longer calls into the runtime to
   resolve the private name each time. It checks that the frame's private environment is the one the function had

@@ -76,6 +76,16 @@ pub trait Input: Copy {
         self.find_code_unit(start_pos, self.len(), ch16)
     }
 
+    /// The first position in `start..end` that holds one of `code_units`.
+    #[inline(always)]
+    fn find_any_code_unit(self, start: usize, end: usize, code_units: &[u16]) -> Option<usize> {
+        match code_units {
+            [] => None,
+            [only] => self.find_code_unit(start, end, *only),
+            _ => (start..end).find(|&pos| code_units.contains(&self.code_unit(pos))),
+        }
+    }
+
     #[inline(always)]
     fn matches_u16_at(self, pos: usize, needle: &[u16]) -> bool {
         if pos + needle.len() > self.len() {
@@ -129,6 +139,21 @@ impl Input for &[u16] {
     }
 
     #[inline(always)]
+    fn find_any_code_unit(self, start: usize, end: usize, code_units: &[u16]) -> Option<usize> {
+        let haystack = self.get(start..end)?;
+        let offset = match *code_units {
+            [] => return None,
+            [only] => haystack.iter().position(|&c| c == only)?,
+            [first, second] => haystack.iter().position(|&c| (c == first) | (c == second))?,
+            [first, second, third] => haystack
+                .iter()
+                .position(|&c| (c == first) | (c == second) | (c == third))?,
+            _ => haystack.iter().position(|c| code_units.contains(c))?,
+        };
+        Some(start + offset)
+    }
+
+    #[inline(always)]
     fn matches_u16_at(self, pos: usize, needle: &[u16]) -> bool {
         self.get(pos..pos + needle.len()) == Some(needle)
     }
@@ -159,6 +184,36 @@ impl Input for &[u8] {
     fn find_code_unit(self, start: usize, end: usize, ch16: u16) -> Option<usize> {
         let byte = u8::try_from(ch16).ok()?;
         let offset = memchr::memchr(byte, self.get(start..end)?)?;
+        Some(start + offset)
+    }
+
+    #[inline(always)]
+    fn find_any_code_unit(self, start: usize, end: usize, code_units: &[u16]) -> Option<usize> {
+        // NB: Code units above 0xFF never occur in Latin-1 input.
+        let mut bytes = [0u8; 3];
+        let mut count = 0;
+        for code_unit in code_units {
+            let Ok(byte) = u8::try_from(*code_unit) else {
+                continue;
+            };
+            if count == bytes.len() {
+                let haystack = self.get(start..end)?;
+                let offset = haystack
+                    .iter()
+                    .position(|&c| code_units.contains(&u16::from(c)))?;
+                return Some(start + offset);
+            }
+            bytes[count] = byte;
+            count += 1;
+        }
+        let haystack = self.get(start..end)?;
+        let offset = match bytes[..count] {
+            [] => return None,
+            [only] => memchr::memchr(only, haystack)?,
+            [first, second] => memchr::memchr2(first, second, haystack)?,
+            [first, second, third] => memchr::memchr3(first, second, third, haystack)?,
+            _ => unreachable!("at most three bytes are collected"),
+        };
         Some(start + offset)
     }
 
@@ -1246,14 +1301,9 @@ fn next_literal_start_from_hint<I: Input>(input: I, start: usize, hint: &StartPo
 
     match hint.literal_code_units.as_slice() {
         [literal] => input.next_literal_start(start, *literal),
-        [first, second] => {
-            // Scan once for either literal. Searching the remaining suffix separately
-            // for each literal would repeatedly rescan it when one literal is absent.
-            (start..input.len()).find(|&pos| {
-                let code_unit = input.code_unit(pos);
-                code_unit == *first || code_unit == *second
-            })
-        }
+        // NB: Scan once for either literal. Searching the remaining suffix separately for each literal would
+        //     repeatedly rescan it when one literal is absent.
+        literals @ [_, _] => input.find_any_code_unit(start, input.len(), literals),
         _ => None,
     }
 }

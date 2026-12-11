@@ -335,24 +335,34 @@ impl Regex {
             return Self::literal_alt_search_ascii_ignore_case(input, start, alts, out);
         }
 
-        for pos in start..input.len() {
-            let first_ch = input.code_unit(pos);
+        // NB: Jump from one position holding the first code unit of an alternative to the next, which memchr finds
+        //     for up to three distinct code units in Latin-1 input, instead of trying every alternative everywhere.
+        let mut first_code_units: Vec<u16> = Vec::with_capacity(alts.len());
+        for alt in alts {
+            if !first_code_units.contains(&alt[0]) {
+                first_code_units.push(alt[0]);
+            }
+        }
+        let mut pos = start;
+        while let Some(candidate) = input.find_any_code_unit(pos, input.len(), &first_code_units) {
+            let first_ch = input.code_unit(candidate);
             for alt in alts {
                 if alt[0] != first_ch {
                     continue;
                 }
                 let alt_len = alt.len();
-                if pos + alt_len > input.len() {
+                if candidate + alt_len > input.len() {
                     continue;
                 }
-                if input.matches_u16_at(pos, alt) {
+                if input.matches_u16_at(candidate, alt) {
                     if out.len() >= 2 {
-                        out[0] = pos as i32;
-                        out[1] = (pos + alt_len) as i32;
+                        out[0] = candidate as i32;
+                        out[1] = (candidate + alt_len) as i32;
                     }
                     return true;
                 }
             }
+            pos = candidate + 1;
         }
         false
     }
