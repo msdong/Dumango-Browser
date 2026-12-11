@@ -5,6 +5,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Faster hash and crypto arithmetic in compiled code
+- `(h + 0x9e3779b9) | 0`, `((a >>> 0) + b) | 0` and other sums of int32 and uint32 values with integer constants up
+  to 2^32 that end in ToInt32 now compile to wrapping int32 additions instead of double arithmetic with a conversion
+  at the end. A hash loop of this kind runs 4.4 times as fast (135 ms to 31 ms, V8 19 ms). Checked with test262, the
+  LibJS tests, the JIT test matrix and the IR tests, with a new IR test.
+
 ### Faster `Map` and `Set` lookups
 - Collections with more than eight entries compare keys other than strings and BigInts by their bits when they look
   them up, and compare strings by identity before their contents. `map.get()` with number keys takes 14 % less time,
