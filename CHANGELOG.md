@@ -5,6 +5,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Faster `indexOf()` on arrays of objects
+- `Array.prototype.indexOf()` on packed arrays compare objects, symbols, booleans,
+  `undefined` and `null` by identity in one step instead of the full strict-equality check per element. JetStream
+  ai-astar, which searches its open and closed lists this way, takes 38 % less time (27.1 ms to 16.7 ms per
+  iteration in the js shell). Checked with the test262 Array and TypedArray suites and the LibJS tests.
+
 ### Faster garbage collection: dead cells freed without a call per cell
 - The sweep that follows a collection now frees dead cells itself: it runs the destructor, if the type has one, and
   marks the cell dead, instead of calling into the C++ allocator for every cell. The check that a cell is freed only

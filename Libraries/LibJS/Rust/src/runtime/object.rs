@@ -4875,10 +4875,15 @@ impl Object {
         }
         // SAFETY: The count is within the elements buffer, and IsStrictlyEqual runs no code that could write it.
         let elements = unsafe { ak::slice_from_raw_parts(self.indexed_elements.get(), count as usize) };
-        elements[start as usize..]
-            .iter()
-            .position(|element| is_strictly_equal(value, *element))
-            .map(|offset| start + offset as u32)
+        let elements = &elements[start as usize..];
+        // OPTIMIZATION: An object, a symbol, a boolean, undefined and null are strictly equal only to a value with the
+        //               same bits, so those are searched for by their bits (ai-astar searches arrays of objects).
+        let position = if value.is_number() || value.is_string() || value.is_bigint() {
+            elements.iter().position(|element| is_strictly_equal(value, *element))
+        } else {
+            elements.iter().position(|element| element.0 == value.0)
+        };
+        position.map(|offset| start + offset as u32)
     }
 
     /// Copies the first elements of packed storage into `destination`.
