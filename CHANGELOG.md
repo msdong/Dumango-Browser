@@ -3,7 +3,7 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
-## Unreleased
+## 2026.48.202 – 2026-12-11
 
 ### Crash reports of sandboxed helpers name the signal
 - A sandboxed helper process (ImageDecoder, RequestServer and others) is the first process of its own PID namespace,
