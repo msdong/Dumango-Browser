@@ -5,6 +5,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Faster `Map` and `Set` lookups
+- Collections with more than eight entries compare keys other than strings and BigInts by their bits when they look
+  them up, and compare strings by identity before their contents. `map.get()` with number keys takes 14 % less time,
+  with string keys 15 % less. Checked with the test262 Map, Set, WeakMap and WeakSet suites and the LibJS tests.
+
 ### Faster calls of closures: inlined behind a closure check
 - A call site that calls many closures of one function (a table of handlers made by one function expression, event
   callbacks created in a loop, functions returned by a factory) now inlines that function in compiled code and only

@@ -86,9 +86,15 @@ impl Indices {
     }
 
     fn find<V: StoredValue>(&self, entries: &[StoredEntry<V>], key: Value) -> Option<usize> {
+        // OPTIMIZATION: Keys with the same bits are the same value, and only strings and BigInts can be the same value
+        //               with different bits (see `Storage::index_of()`), so other keys are compared by their bits.
+        let compares_contents = key.is_string() || key.is_bigint();
         let key = ValueTraitsKey(key);
         self.positions
-            .find(self.hash(key.0), |&index| ValueTraitsKey(entries[index].key) == key)
+            .find(self.hash(key.0), |&index| {
+                let candidate = entries[index].key;
+                candidate.0 == key.0.0 || (compares_contents && ValueTraitsKey(candidate) == key)
+            })
             .copied()
     }
 
