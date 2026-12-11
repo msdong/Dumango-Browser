@@ -108,6 +108,7 @@ CSSTranslate
 CSSUnitValue
 CSSUnparsedValue
 CSSVariableReferenceValue
+CSSViewTransitionRule
 Cache
 CacheStorage
 CanvasCaptureMediaStreamTrack
@@ -381,6 +382,7 @@ Option
 Origin
 OscillatorNode
 OverconstrainedError
+PageRevealEvent
 PageSwapEvent
 PageTransitionEvent
 PannerNode

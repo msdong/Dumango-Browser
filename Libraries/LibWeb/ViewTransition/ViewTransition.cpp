@@ -15,6 +15,11 @@
 #include <LibWeb/CSS/StyleSheetState.h>
 #include <LibWeb/CSS/TransformFunctions.h>
 #include <LibWeb/CSS/Units.h>
+#include <LibWeb/CSS/Descriptor.h>
+#include <LibWeb/CSS/RustDescriptorBlock.h>
+#include <LibWeb/CSS/RustRule.h>
+#include <LibURL/Origin.h>
+#include <LibWeb/Platform/Timer.h>
 #include <LibWeb/DOM/Document.h>
 #include <LibWeb/HTML/EventLoop/EventLoop.h>
 #include <LibWeb/HTML/LocalNavigable.h>
@@ -53,6 +58,7 @@ GC_DEFINE_ALLOCATOR(NamedViewTransitionPseudoElement);
 GC_DEFINE_ALLOCATOR(ReplacedNamedViewTransitionPseudoElement);
 GC_DEFINE_ALLOCATOR(CapturedElement);
 GC_DEFINE_ALLOCATOR(ViewTransition);
+GC_DEFINE_ALLOCATOR(ViewTransitionParams);
 
 NamedViewTransitionPseudoElement::NamedViewTransitionPseudoElement(CSS::PseudoElement type, Utf16FlyString view_transition_name)
     : DOM::SyntheticPseudoElementTreeNode(type)
@@ -97,6 +103,15 @@ void ViewTransition::visit_edges(GC::Cell::Visitor& visitor)
     visitor.visit(m_finished_promise);
     visitor.visit(m_transition_root_pseudo_element);
     visitor.visit(m_elements_being_captured);
+    visitor.visit(m_outbound_post_capture_steps);
+    visitor.visit(m_outbound_capture_timeout);
+}
+
+void ViewTransitionParams::visit_edges(Cell::Visitor& visitor)
+{
+    Base::visit_edges(visitor);
+    for (auto& captured_element : named_elements)
+        visitor.visit(captured_element.value);
 }
 
 void CapturedElement::visit_edges(Cell::Visitor& visitor)
@@ -778,6 +793,18 @@ void ViewTransition::skip_the_view_transition(JS::Value reason)
     // 8. Resolve transition’s finished promise with the result of reacting to transition’s update callback done promise:
     //    - If the promise was fulfilled, then return undefined.
     WebIDL::resolve_promise(m_finished_promise, WebIDL::react_to_promise(m_update_callback_done_promise, GC::create_function(GC::Heap::the(), [](JS::Value) -> WebIDL::ExceptionOr<JS::Value> { return JS::js_undefined(); }), nullptr)->promise());
+
+    // https://drafts.csswg.org/css-view-transitions-2/#proceed-with-navigation-if-view-transition-is-skipped
+    // 9. If transition's outbound post-capture steps is not null, then run transition's outbound post-capture steps
+    //    with null.
+    if (auto steps = m_outbound_post_capture_steps) {
+        m_outbound_post_capture_steps = nullptr;
+        if (m_outbound_capture_timeout) {
+            m_outbound_capture_timeout->stop();
+            m_outbound_capture_timeout = nullptr;
+        }
+        steps->function()(nullptr);
+    }
 }
 
 void ViewTransition::skip_the_view_transition(GC::Ref<WebIDL::DOMException> reason)
@@ -1425,6 +1452,286 @@ void ViewTransition::collect_paint_inputs(Layout::BegunRead const& read, Vector<
             layers.append({ &*captured.old_image, transformed_rect(rect, sample), static_cast<float>(sample.opacity * group_opacity) });
         }
     }
+}
+
+}
+
+namespace Web::ViewTransition {
+
+// https://drafts.csswg.org/css-view-transitions-2/#resolve-view-transition-rule
+Optional<Vector<String>> ViewTransition::resolve_view_transition_rule(DOM::Document& document)
+{
+    // 1. If document's visibility state is "hidden", then return "skip transition".
+    if (document.visibility_state() == HTML::VisibilityState::Hidden)
+        return {};
+
+    // 2. Let matchingRule be the last @view-transition rule in document.
+    // NB: The rules of a sheet or a conditional group rule that does not apply are not in effect.
+    Optional<Utf16String> navigation;
+    Optional<Utf16String> types;
+    bool found = false;
+    document.for_each_active_css_style_sheet([&](CSS::StyleSheetState& sheet) {
+        if (!sheet.native_media_list().matches())
+            return;
+        sheet.for_each_effective_rule_data(TraversalOrder::Preorder, [&](CSS::RustRuleView const& rule, Utf16View) {
+            if (rule.type() != CSS::RustRule::Type::ViewTransition)
+                return;
+            found = true;
+            auto descriptors = rule.descriptors();
+            auto navigation_value = descriptors.property_value(CSS::DescriptorNameAndID::from_id(CSS::DescriptorID::Navigation));
+            auto types_value = descriptors.property_value(CSS::DescriptorNameAndID::from_id(CSS::DescriptorID::Types));
+            navigation = navigation_value;
+            types = types_value;
+        });
+    });
+
+    // 3. If matchingRule is not found, then return "skip transition".
+    if (!found)
+        return {};
+
+    // 4. If matchingRule's navigation descriptor's computed value is none, then return "skip transition".
+    if (!navigation.has_value() || !navigation->equals_ignoring_ascii_case("auto"_utf16))
+        return {};
+
+    // 5. Assert: matchingRule's navigation descriptor's computed value is auto.
+    // 6. Let typesDescriptor be matchingRule's types descriptor.
+    // 7. If typesDescriptor's computed value is none, then return a set « ».
+    // 8. Return a set of strings corresponding to typesDescriptor's computed value.
+    Vector<String> result;
+    if (types.has_value() && !types->is_empty() && !types->equals_ignoring_ascii_case("none"_utf16)) {
+        auto types_utf8 = types->to_utf8();
+        for (auto part : types_utf8.bytes_as_string_view().split_view(' ')) {
+            if (!part.is_empty())
+                result.append(MUST(String::from_utf8(part)));
+        }
+    }
+    return result;
+}
+
+// AD-HOC: The params of an outbound transition wait here for the document that the navigation creates.
+struct PendingInboundViewTransition {
+    GC::Root<ViewTransitionParams> params;
+    GC::Weak<HTML::Navigable> navigable;
+    GC::Weak<DOM::Document> old_document;
+    URL::Origin origin;
+    MonotonicTime handed_over;
+};
+
+static Vector<PendingInboundViewTransition>& pending_inbound_view_transitions()
+{
+    static Vector<PendingInboundViewTransition> pending;
+    return pending;
+}
+
+// How long the params of a capture wait for the new document before they are dropped.
+static constexpr auto pending_inbound_view_transition_lifetime = AK::Duration::from_seconds(10);
+
+// How long the old document may take to capture its state before the navigation proceeds without a transition.
+static constexpr auto outbound_capture_timeout = AK::Duration::from_milliseconds(4000);
+
+// https://drafts.csswg.org/css-view-transitions-2/#setup-cross-document-view-transition
+GC::Ptr<ViewTransition> ViewTransition::setup_cross_document_view_transition(DOM::Document& old_document, HTML::Navigable& navigable, URL::Origin const& new_document_origin, GC::Ref<GC::Function<void()>> proceed_with_navigation)
+{
+    // 1. Assert: These steps are running as part of a task queued on oldDocument.
+
+    // NB: Only a same-origin navigation can show the old document's state to the new one.
+    if (!old_document.origin().is_same_origin(new_document_origin))
+        return nullptr;
+
+    // 2. If oldDocument's can initiate outbound view transition is false, then return null.
+    if (!old_document.has_been_revealed())
+        return nullptr;
+
+    // 3. Let transitionTypesFromRule be the result of resolving the @view-transition rule for oldDocument.
+    auto transition_types_from_rule = resolve_view_transition_rule(old_document);
+
+    // 4. Assert: transitionTypesFromRule is not "skip transition".
+    // NB: The rule may have changed since the opt-in state was last updated, so skip the transition instead.
+    if (!transition_types_from_rule.has_value())
+        return nullptr;
+
+    HTML::TemporaryExecutionContext context(old_document.relevant_settings_object(), HTML::TemporaryExecutionContext::CallbacksEnabled::Yes);
+
+    // 5. If oldDocument's active view transition is not null, then skip oldDocument's active view transition with an
+    //    "AbortError" DOMException in oldDocument's relevant Realm.
+    if (auto active = old_document.active_view_transition())
+        active->skip_the_view_transition(WebIDL::AbortError::create("Navigating to another document"_utf16));
+
+    // 6. Let outboundTransition be a new ViewTransition object in oldDocument's relevant Realm.
+    auto& realm = old_document.relevant_settings_object().realm();
+    auto outbound_transition = create(old_document, WebIDL::create_promise(realm), WebIDL::create_promise(realm), WebIDL::create_promise(realm));
+    WebIDL::mark_promise_as_handled(outbound_transition->m_ready_promise);
+
+    // 7. Set outboundTransition's active types to transitionTypesFromRule.
+    outbound_transition->m_active_types = transition_types_from_rule.release_value();
+
+    // 8. Set outboundTransition's outbound post-capture steps to the following steps given a view transition params
+    //    -or-null params:
+    outbound_transition->m_outbound_post_capture_steps = GC::create_function<void(GC::Ptr<ViewTransitionParams>)>(GC::Heap::the(),
+        GC::captures(GC::Weak<HTML::Navigable> { navigable }, GC::Weak<DOM::Document> { old_document }, URL::Origin { old_document.origin() }, proceed_with_navigation),
+        [](auto& navigable, auto& old_document, auto& origin, auto& proceed_with_navigation, GC::Ptr<ViewTransitionParams> params) {
+            // 1. Set newDocument's inbound view transition params to params.
+            auto& pending = pending_inbound_view_transitions();
+            pending.remove_all_matching([&](auto const& entry) { return !entry.navigable || entry.navigable.ptr() == navigable.ptr(); });
+            if (params && navigable)
+                pending.append({ GC::Root { *params }, navigable, old_document, origin, MonotonicTime::now() });
+
+            // 2. Call proceedWithNavigation.
+            proceed_with_navigation->function()();
+        });
+
+    // 9. Set oldDocument's active view transition to outboundTransition.
+    old_document.set_active_view_transition(outbound_transition);
+
+    // NB: The process continues in perform pending transition operations, at the next rendering update.
+    old_document.view_transition_needs_another_frame();
+
+    // 10. The user agent should display the currently displayed frame until either:
+    //     - The page-visibility change steps skip the transition, or
+    //     - the outbound post-capture steps are called.
+    // NB: A document that is not rendered again would hold the navigation forever, so it gives up after a while.
+    outbound_transition->m_outbound_capture_timeout = Platform::Timer::create_single_shot(GC::Heap::the(), outbound_capture_timeout,
+        GC::create_function(GC::Heap::the(), GC::captures(GC::Weak<ViewTransition> { *outbound_transition }), [](auto& transition) {
+            if (!transition || !transition->m_outbound_post_capture_steps || transition->m_phase == Phase::Done)
+                return;
+            HTML::TemporaryExecutionContext context(transition->document().relevant_settings_object());
+            transition->skip_the_view_transition(WebIDL::TimeoutError::create("Capturing the old state took too long"_utf16));
+        }));
+    outbound_transition->m_outbound_capture_timeout->start();
+
+    // 11. Return outboundTransition.
+    return outbound_transition;
+}
+
+// https://drafts.csswg.org/css-view-transitions-2/#proceed-with-cross-document-view-transition-after-capturing-old-state
+void ViewTransition::run_outbound_capture()
+{
+    auto& document = this->document();
+
+    // 1. Assert: document's active view transition's phase is "pending-capture".
+    VERIFY(m_phase == Phase::PendingCapture);
+
+    if (m_outbound_capture_timeout) {
+        m_outbound_capture_timeout->stop();
+        m_outbound_capture_timeout = nullptr;
+    }
+
+    // 2. Let viewTransitionParams be null;
+    GC::Ptr<ViewTransitionParams> view_transition_params;
+
+    // 3. Set document's rendering suppression for view transitions to true.
+    document.set_rendering_suppression_for_view_transitions(true);
+
+    // 4. Capture the old state for transition.
+    auto result = capture_the_old_state();
+
+    // 5. If this succeeded, then set viewTransitionParams to a new view transition params whose named elements is a
+    //    clone of transition's named elements, and whose initial snapshot containing block size is transition's
+    //    initial snapshot containing block size.
+    if (!result.is_error()) {
+        view_transition_params = GC::Heap::the().allocate<ViewTransitionParams>();
+        for (auto& [name, captured_element] : m_named_elements)
+            view_transition_params->named_elements.set(name, captured_element);
+        view_transition_params->initial_snapshot_containing_block_size = m_initial_snapshot_containing_block_size;
+    }
+
+    // 6. Set document's rendering suppression for view transitions to false.
+    document.set_rendering_suppression_for_view_transitions(false);
+
+    // 7. Call transition's outbound post-capture steps given viewTransitionParams.
+    // NB: The outbound transition has done its work in this document. It ends here, so that a document that comes back
+    //     from the back/forward cache does not find it.
+    auto steps = m_outbound_post_capture_steps;
+    m_outbound_post_capture_steps = nullptr;
+    if (document.active_view_transition() == GC::Ref { *this })
+        document.set_active_view_transition(nullptr);
+    m_named_elements.clear();
+    m_phase = Phase::Done;
+    {
+        HTML::TemporaryExecutionContext context(document.relevant_settings_object(), HTML::TemporaryExecutionContext::CallbacksEnabled::Yes);
+        WebIDL::resolve_promise(m_update_callback_done_promise, JS::js_undefined());
+        WebIDL::resolve_promise(m_finished_promise, JS::js_undefined());
+    }
+    steps->function()(view_transition_params);
+}
+
+// https://drafts.csswg.org/css-view-transitions-2/#resolve-inbound-cross-document-view-transition
+GC::Ptr<ViewTransition> ViewTransition::resolve_inbound_cross_document_view_transition(DOM::Document& document)
+{
+    // AD-HOC: Take the params that the outbound transition of the document this one replaces handed over.
+    auto& pending = pending_inbound_view_transitions();
+    auto now = MonotonicTime::now();
+    pending.remove_all_matching([&](auto const& entry) {
+        return !entry.navigable || now - entry.handed_over > pending_inbound_view_transition_lifetime;
+    });
+    if (!document.inbound_view_transition_params()) {
+        if (auto navigable = document.navigable()) {
+            auto index = pending.find_first_index_if([&](auto const& entry) { return entry.navigable.ptr() == GC::Ptr<HTML::Navigable> { navigable.ptr() }; });
+            if (index.has_value()) {
+                auto entry = pending.take(*index);
+                if (entry.old_document.ptr() != GC::Ptr<DOM::Document> { &document } && document.origin().is_same_origin(entry.origin))
+                    document.set_inbound_view_transition_params(entry.params.ptr());
+            }
+        }
+    }
+
+    // 1. Assert: document's has been revealed is false.
+
+    // 2. If document's inbound view transition params is null, then return null.
+    auto params = document.inbound_view_transition_params();
+    if (!params)
+        return nullptr;
+    document.set_inbound_view_transition_params(nullptr);
+
+    // 3. Assert: document's active view transition is null.
+    if (document.active_view_transition())
+        return nullptr;
+
+    // 4. Let resolvedRule be the result of resolving the @view-transition rule for document.
+    auto resolved_rule = resolve_view_transition_rule(document);
+
+    // 5. If resolvedRule is "skip transition", then return null.
+    if (!resolved_rule.has_value())
+        return nullptr;
+
+    // 6. Let transition be a new ViewTransition in document's relevant Realm, whose named elements is params's named
+    //    elements, and initial snapshot containing block size is params's initial snapshot containing block size.
+    // NB: Only what the old document captured is taken over: the rules and new elements belong to this document.
+    auto& realm = document.relevant_settings_object().realm();
+    HTML::TemporaryExecutionContext context(realm, HTML::TemporaryExecutionContext::CallbacksEnabled::Yes);
+    auto transition = create(document, WebIDL::create_promise(realm), WebIDL::create_promise(realm), WebIDL::create_promise(realm));
+    for (auto& [name, old_capture] : params->named_elements) {
+        if (!old_capture)
+            continue;
+        auto capture = GC::Heap::the().allocate<CapturedElement>();
+        capture->old_image = old_capture->old_image;
+        capture->old_rect = old_capture->old_rect;
+        capture->old_width = old_capture->old_width;
+        capture->old_height = old_capture->old_height;
+        capture->old_transform = old_capture->old_transform;
+        capture->old_writing_mode = old_capture->old_writing_mode;
+        capture->old_direction = old_capture->old_direction;
+        capture->old_mix_blend_mode = old_capture->old_mix_blend_mode;
+        capture->old_backdrop_filter = old_capture->old_backdrop_filter;
+        capture->old_color_scheme = old_capture->old_color_scheme;
+        transition->m_named_elements.set(name, capture);
+    }
+    transition->m_initial_snapshot_containing_block_size = params->initial_snapshot_containing_block_size;
+
+    // 7. Set document's active view transition to transition.
+    document.set_active_view_transition(transition);
+
+    // 8. Resolve transition's update callback done promise with undefined.
+    WebIDL::resolve_promise(transition->m_update_callback_done_promise, JS::js_undefined());
+
+    // 9. Set transition's phase to "update-callback-called".
+    transition->m_phase = Phase::UpdateCallbackCalled;
+
+    // 10. Set transition's active types to resolvedRule.
+    transition->m_active_types = resolved_rule.release_value();
+
+    // 11. Return transition.
+    return transition;
 }
 
 }

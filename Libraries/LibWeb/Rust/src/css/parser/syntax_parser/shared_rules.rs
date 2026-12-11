@@ -217,6 +217,7 @@ impl ParsedRule {
             ParsedRuleKind::Margin => NativeRuleType::Margin,
             ParsedRuleKind::PositionTry => NativeRuleType::PositionTry,
             ParsedRuleKind::FontFace => NativeRuleType::FontFace,
+            ParsedRuleKind::ViewTransition => NativeRuleType::ViewTransition,
             ParsedRuleKind::FontFeatureValues => NativeRuleType::FontFeatureValues,
             ParsedRuleKind::Keyframes => NativeRuleType::Keyframes,
             ParsedRuleKind::Namespace => NativeRuleType::Namespace,

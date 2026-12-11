@@ -296,6 +296,7 @@
 #include <LibWeb/UIEvents/TextEvent.h>
 #include <LibWeb/UIEvents/TouchEvent.h>
 #include <LibWeb/ViewTransition/ViewTransition.h>
+#include <LibWeb/HTML/PageRevealEvent.h>
 #include <LibWeb/WebDriver/BiDi/BiDi.h>
 #include <LibWeb/WebIDL/AbstractOperations.h>
 #include <LibWeb/WebIDL/DOMException.h>
@@ -1183,6 +1184,7 @@ void Document::visit_edges(Cell::Visitor& visitor)
     visitor.visit(m_script_blocking_style_sheet_set);
 
     visitor.visit(m_active_view_transition);
+    visitor.visit(m_inbound_view_transition_params);
     visitor.visit(m_dynamic_view_transition_style_sheet);
 
     for (auto& view_transition : m_update_callback_queue)
@@ -6940,7 +6942,8 @@ void Document::reactivate(NonnullRefPtr<HTML::SessionHistoryEntry> reactivated_e
         // 1. Set document's page showing to true.
         m_page_showing = true;
 
-        // FIXME: 2. Set document's has been revealed to false.
+        // 2. Set document's has been revealed to false.
+        m_has_been_revealed = false;
 
         // 3. Update the visibility state of document to "visible".
         update_the_visibility_state(HTML::VisibilityState::Visible);
@@ -12406,10 +12409,50 @@ GC::Ptr<ViewTransition::ViewTransition> Document::start_view_transition(GC::Ptr<
     return transition;
 }
 
+// https://html.spec.whatwg.org/multipage/browsing-the-web.html#reveal
+void Document::reveal()
+{
+    // 1. If document's has been revealed is true, then return.
+    if (m_has_been_revealed)
+        return;
+
+    // 2. Set document's has been revealed to true.
+    m_has_been_revealed = true;
+
+    // 3. Let transition be the result of resolving inbound cross-document view-transition for document.
+    auto transition = ViewTransition::ViewTransition::resolve_inbound_cross_document_view_transition(*this);
+
+    // 4. Fire an event named pagereveal at document's relevant global object, using PageRevealEvent with its
+    //    viewTransition set to transition.
+    auto& window = HTML::relevant_window(*this);
+    HTML::PageRevealEventInit event_init {};
+    event_init.view_transition = transition;
+    auto event = HTML::PageRevealEvent::create(HTML::EventNames::pagereveal, event_init, HighResolutionTime::current_high_resolution_time(HTML::relevant_global_object(*this)));
+    event->set_is_trusted(true);
+    window.dispatch_event(event);
+
+    // 5. If transition is not null, then:
+    if (transition) {
+        // 1. Prepare to run script given document's relevant settings object.
+        // 2. Activate transition.
+        // 3. Clean up after running script given document's relevant settings object.
+        HTML::TemporaryExecutionContext context(relevant_settings_object(), HTML::TemporaryExecutionContext::CallbacksEnabled::Yes);
+        transition->activate_view_transition();
+    }
+}
+
 // https://drafts.csswg.org/css-view-transitions-1/#perform-pending-transition-operations
 void Document::perform_pending_transition_operations()
 {
     // To perform pending transition operations given a Document document, perform the following steps:
+
+    // https://drafts.csswg.org/css-view-transitions-2/#proceed-with-cross-document-view-transition-after-capturing-old-state
+    // 1. If document's active view transition is not null and its outbound post-capture steps is not null, then
+    //    capture the old state for the outbound transition and hand it over to the new document.
+    if (m_active_view_transition && m_active_view_transition->has_outbound_post_capture_steps()) {
+        m_active_view_transition->run_outbound_capture();
+        return;
+    }
 
     // 1. If document’s active view transition is not null, then:
     if (m_active_view_transition) {

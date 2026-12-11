@@ -281,5 +281,24 @@
         "<'custom'>"
       ]
     }
+  },
+  "view-transition": {
+    "spec": "https://drafts.csswg.org/css-view-transitions-2/#view-transition-rule",
+    "descriptors": {
+      "navigation": {
+        "initial": "none",
+        "syntax": [
+          "auto",
+          "none"
+        ]
+      },
+      "types": {
+        "initial": "none",
+        "syntax": [
+          "none",
+          "<custom-ident>+"
+        ]
+      }
+    }
   }
 }

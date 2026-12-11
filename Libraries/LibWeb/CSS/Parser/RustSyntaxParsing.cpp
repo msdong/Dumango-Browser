@@ -38,7 +38,7 @@ static void report_diagnostics(RustStyleSheetParse const& parse)
 {
     rust_css_syntax_visit_diagnostics(parse.handle(), [](u16 const* values, size_t value_count, FfiSyntaxDiagnostic const* diagnostic_pointer) {
         auto const& diagnostic = *diagnostic_pointer;
-        VERIFY(to_underlying(diagnostic.code) <= to_underlying(FfiSyntaxDiagnosticCode::InvalidRuleContext));
+        VERIFY(to_underlying(diagnostic.code) <= to_underlying(FfiSyntaxDiagnosticCode::ViewTransitionPreludeNotAllowed));
         auto required_value = [&](size_t offset, size_t length) {
             VERIFY(offset != NumericLimits<size_t>::max());
             return utf16_value(values, value_count, offset, length);
@@ -108,6 +108,7 @@ static void report_diagnostics(RustStyleSheetParse const& parse)
         case FfiSyntaxDiagnosticCode::PageMustBeBlock:
         case FfiSyntaxDiagnosticCode::MarginMustBeBlock:
         case FfiSyntaxDiagnosticCode::PositionTryMustBeBlock:
+        case FfiSyntaxDiagnosticCode::ViewTransitionMustBeBlock:
             report_invalid_rule("Must be a block, not a statement."_string);
             break;
         case FfiSyntaxDiagnosticCode::SupportsClauseInvalid:
@@ -121,6 +122,7 @@ static void report_diagnostics(RustStyleSheetParse const& parse)
             break;
         case FfiSyntaxDiagnosticCode::FontFacePreludeNotAllowed:
         case FfiSyntaxDiagnosticCode::MarginPreludeNotAllowed:
+        case FfiSyntaxDiagnosticCode::ViewTransitionPreludeNotAllowed:
             report_invalid_rule("Prelude is not allowed."_string);
             break;
         case FfiSyntaxDiagnosticCode::InvalidRuleLocation:
@@ -260,6 +262,8 @@ RustDescriptorBlock Parser::parse_as_descriptor_declaration_block(Utf16View sour
             // NB: We don't actually have a `CSSDescriptors` for `@counter-style` so this function shouldn't ever be
             //     called with `AtRuleID::CounterStyle`.
             VERIFY_NOT_REACHED();
+        case AtRuleID::ViewTransition:
+            return RuleContext::AtViewTransition;
         }
         VERIFY_NOT_REACHED();
     }();

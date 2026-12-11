@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<style>
+@view-transition { navigation: auto; types: slide forwards; }
+@view-transition { navigation: none; }
+@view-transition { navigation: bogus; types: none; }
+@view-transition foo { navigation: auto; }
+@view-transition { types: none slide; }
+@media all { @view-transition { navigation: auto; } }
+</style>
+<script src="../include.js"></script>
+<script>
+test(() => {
+    const rules = document.styleSheets[0].cssRules;
+    println(`rule count: ${rules.length}`);
+    for (const rule of rules) {
+        const inner = rule instanceof CSSMediaRule ? rule.cssRules[0] : rule;
+        println(`${inner.constructor.name} type=${inner.type} navigation="${inner.navigation}" types=${JSON.stringify(inner.types)}`);
+        println(`  cssText: ${inner.cssText}`);
+    }
+    println(`interface exposed: ${typeof CSSViewTransitionRule}`);
+    println(`supports at-rule: ${CSS.supports("at-rule(@view-transition)")}`);
+});
+</script>

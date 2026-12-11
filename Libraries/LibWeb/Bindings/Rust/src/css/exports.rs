@@ -32,6 +32,7 @@ use super::css_namespace_rule::CSSNamespaceRule;
 use super::css_nested_declarations::CSSNestedDeclarations;
 use super::css_page_rule::CSSPageRule;
 use super::css_position_try_rule::CSSPositionTryRule;
+use super::css_view_transition_rule::CSSViewTransitionRule;
 use super::css_property_rule::CSSPropertyRule;
 use super::css_rule::AnyCSSRule;
 use super::css_rule_list::CSSRuleList;
@@ -449,6 +450,7 @@ pub(crate) unsafe fn rule_from_abi(cell: *mut c_void) -> AnyCSSRule {
         CSSFunctionRule,
         CSSFunctionDeclarations,
         CSSPositionTryRule,
+        CSSViewTransitionRule,
     );
     unreachable!("nothing creates an object of an interface that only others inherit from")
 }

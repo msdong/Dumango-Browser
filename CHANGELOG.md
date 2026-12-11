@@ -3,6 +3,24 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### Web platform: View Transitions, stage 4 (between documents)
+- New `@view-transition { navigation: auto; types: … }` rule, also inside matching `@media` and `@supports`, exposed
+  in the CSSOM as `CSSViewTransitionRule` with `navigation` and `types`. Invalid preludes and values are dropped.
+- New `pagereveal` event (`PageRevealEvent`), fired at a document's first rendering update and again when it comes back
+  from the back/forward cache, and `pageswap`, fired at the old document before a navigation replaces it.
+- When a same-origin navigation goes from a revealed document to another one and both opt in with
+  `navigation: auto`, the old document captures its state at its next rendering update, the navigation continues, and
+  the new document runs the transition from those captures: `pageswap.viewTransition` and
+  `pagereveal.viewTransition` are the two transitions, `document.activeViewTransition` is the new one, and the page's
+  own `::view-transition-*` styles apply. Traversals and reloads started from the browser UI, cross-origin
+  navigations, hidden documents and documents that do not opt in get no transition. A capture that does not happen
+  within 4 seconds is skipped so that the navigation never waits for it.
+- Still missing: `NavigationActivation` in `pageswap`, `:active-view-transition-type()`, and checking redirects.
+- Tested with new tests for the rule and for navigations in a frame (16 of 16 runs) and in the browser; the full
+  LibWeb test suite (20,607 tests) and the Rust workspace tests pass.
+
 ## 2026.48.200 – 2026-12-10
 
 ### Fix: crash on a fragment navigation right after a page loads

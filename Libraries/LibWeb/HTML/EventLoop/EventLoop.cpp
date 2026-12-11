@@ -1085,7 +1085,9 @@ void EventLoop::update_the_rendering()
         return false;
     });
 
-    // FIXME: 6. For each doc of docs, reveal doc.
+    // 6. For each doc of docs, reveal doc.
+    for (auto& document : docs)
+        document->reveal();
 
     // 7. For each doc of docs, flush autofocus candidates for doc if its node navigable is a top-level traversable.
     for (auto& document : docs) {

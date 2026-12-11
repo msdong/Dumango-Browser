@@ -100,6 +100,7 @@ pub(crate) enum RuleContext {
     AtPage,
     Margin,
     AtPositionTry,
+    AtViewTransition,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -134,6 +135,7 @@ enum ParsedRuleKind {
     Property,
     Scope,
     Supports,
+    ViewTransition,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1148,7 +1150,9 @@ where
         (Rule::At(rule), ParsedRuleKind::PositionTry) => parse_single_name(&rule.prelude, |name| {
             name.starts_with(&[u16::from(b'-'), u16::from(b'-')]) && name.len() > 2
         }),
-        (Rule::At(rule), ParsedRuleKind::FontFace | ParsedRuleKind::Margin) => {
+        // https://drafts.csswg.org/css-view-transitions-2/#view-transition-rule
+        // @view-transition { <declaration-list> }
+        (Rule::At(rule), ParsedRuleKind::FontFace | ParsedRuleKind::Margin | ParsedRuleKind::ViewTransition) => {
             if non_whitespace(&rule.prelude).is_empty() {
                 ParsedRulePrelude::Empty
             } else {
@@ -1205,6 +1209,7 @@ fn context_rule_name(context: RuleContext) -> Option<ParserString> {
         RuleContext::AtPage => b"@page",
         RuleContext::Margin => b"@margin",
         RuleContext::AtPositionTry => b"@position-try",
+        RuleContext::AtViewTransition => b"@view-transition",
     };
     Some(utf16_from_ascii(name))
 }
@@ -1360,6 +1365,8 @@ fn at_rule_kind(name: &[u16]) -> ParsedRuleKind {
         ParsedRuleKind::Scope
     } else if equals_ascii_case_insensitive(name, b"supports") {
         ParsedRuleKind::Supports
+    } else if equals_ascii_case_insensitive(name, b"view-transition") {
+        ParsedRuleKind::ViewTransition
     } else {
         ParsedRuleKind::Unknown
     }
@@ -1429,6 +1436,8 @@ fn context_for_at_rule(name: &[u16]) -> RuleContext {
         RuleContext::AtSupports
     } else if is_margin_rule_name(name) {
         RuleContext::Margin
+    } else if equals_ascii_case_insensitive(name, b"view-transition") {
+        RuleContext::AtViewTransition
     } else {
         RuleContext::Unknown
     }
@@ -1604,6 +1613,8 @@ pub enum FfiSyntaxDiagnosticCode {
     MisplacedImport,
     MisplacedNamespace,
     InvalidRuleContext,
+    ViewTransitionMustBeBlock,
+    ViewTransitionPreludeNotAllowed,
 }
 
 #[derive(Clone, Copy)]
@@ -1683,6 +1694,7 @@ enum ParsedRulePayload {
     Layer(Arc<LayerNames>),
     Page(Box<PagePayload>),
     FontFace(Arc<DescriptorBlockData>),
+    ViewTransition(Arc<DescriptorBlockData>),
     FontFeatureValues(Arc<FontFeatureValuesData>),
     /// A block of `@font-feature-values`, such as `@swash`, which its parent reads.
     FontFeatureValuesRule(FontFeatureValuesRuleKind),
@@ -1810,10 +1822,10 @@ impl ParsedRule {
         }
     }
 
-    /// The descriptors of a rule that holds them: `@font-face`, `@page` and `@counter-style`.
+    /// The descriptors of a rule that holds them: `@font-face`, `@view-transition`, `@page` and `@counter-style`.
     fn descriptor_block(&self) -> Option<&Arc<DescriptorBlockData>> {
         match &self.payload {
-            ParsedRulePayload::FontFace(descriptors) => Some(descriptors),
+            ParsedRulePayload::FontFace(descriptors) | ParsedRulePayload::ViewTransition(descriptors) => Some(descriptors),
             ParsedRulePayload::Page(payload) => Some(&payload.descriptors),
             ParsedRulePayload::CounterStyle(counter_style) => Some(&counter_style.descriptors),
             _ => None,
@@ -2208,6 +2220,9 @@ impl ParsedStyleSheet {
             NativeRuleType::FontFace => RulePayload::FontFace(Box::new(FfiDescriptorBlock::new(
                 rule.descriptor_block().unwrap().clone(),
             ))),
+            NativeRuleType::ViewTransition => RulePayload::ViewTransition(Box::new(FfiDescriptorBlock::new(
+                rule.descriptor_block().unwrap().clone(),
+            ))),
             NativeRuleType::FontFeatureValues => RulePayload::FontFeatureValues(Box::new(FontFeatureValuesRule::new(
                 rule.font_feature_values().unwrap().clone(),
             ))),
@@ -2329,6 +2344,7 @@ fn descriptor_at_rule(rule_context: RuleContext) -> Option<u8> {
         RuleContext::AtProperty => Some(2),
         RuleContext::AtCounterStyle => Some(3),
         RuleContext::AtFunction => Some(4),
+        RuleContext::AtViewTransition => Some(5),
         _ => None,
     }
 }
@@ -2514,6 +2530,15 @@ fn structural_validation_code(
                 Some(FfiSyntaxDiagnosticCode::FontFaceMustBeBlock)
             } else if !matches!(parsed_prelude, ParsedRulePrelude::Empty) {
                 Some(FfiSyntaxDiagnosticCode::FontFacePreludeNotAllowed)
+            } else {
+                None
+            }
+        }
+        (Rule::At(rule), ParsedRuleKind::ViewTransition) => {
+            if !rule.has_block {
+                Some(FfiSyntaxDiagnosticCode::ViewTransitionMustBeBlock)
+            } else if !matches!(parsed_prelude, ParsedRulePrelude::Empty) {
+                Some(FfiSyntaxDiagnosticCode::ViewTransitionPreludeNotAllowed)
             } else {
                 None
             }
@@ -3263,7 +3288,10 @@ impl<'a> SyntaxParseBuilder<'a> {
         if data.as_ref().is_none_or(|data| data.descriptors.is_empty())
             && !matches!(
                 kind,
-                ParsedRuleKind::FontFace | ParsedRuleKind::Page | ParsedRuleKind::CounterStyle
+                ParsedRuleKind::FontFace
+                    | ParsedRuleKind::Page
+                    | ParsedRuleKind::CounterStyle
+                    | ParsedRuleKind::ViewTransition
             )
         {
             return None;
@@ -3709,6 +3737,8 @@ impl<'a> SyntaxParseBuilder<'a> {
             }))
         } else if rule_kind == ParsedRuleKind::FontFace {
             ParsedRulePayload::FontFace(descriptor_block.expect("a font-face rule has descriptors"))
+        } else if rule_kind == ParsedRuleKind::ViewTransition {
+            ParsedRulePayload::ViewTransition(descriptor_block.expect("a view-transition rule has descriptors"))
         } else if rule_kind == ParsedRuleKind::FontFeatureValuesRule {
             ParsedRulePayload::FontFeatureValuesRule(font_feature_values_rule(name).unwrap().0)
         } else if let Some(values) = font_feature_values {
@@ -3862,7 +3892,7 @@ pub(crate) fn parse_stylesheet_uncached(
 }
 
 /// Every rule context, at the index of its discriminant.
-const RULE_CONTEXTS: [RuleContext; RuleContext::AtPositionTry as usize + 1] = {
+const RULE_CONTEXTS: [RuleContext; RuleContext::AtViewTransition as usize + 1] = {
     use RuleContext::*;
     let contexts = [
         Unknown,
@@ -3884,6 +3914,7 @@ const RULE_CONTEXTS: [RuleContext; RuleContext::AtPositionTry as usize + 1] = {
         AtPage,
         Margin,
         AtPositionTry,
+        AtViewTransition,
     ];
     let mut index = 0;
     while index < contexts.len() {

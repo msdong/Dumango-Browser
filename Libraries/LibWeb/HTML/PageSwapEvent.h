@@ -38,6 +38,7 @@ class PageSwapEvent final : public DOM::Event {
 public:
     [[nodiscard]] static GC::Ref<PageSwapEvent> create(FlyString const& event_name, PageSwapEventInit const&, HighResolutionTime::DOMHighResTimeStamp);
     [[nodiscard]] static GC::Ref<PageSwapEvent> create(Utf16String const& event_name, PageSwapEventInit const&, HighResolutionTime::DOMHighResTimeStamp);
+    [[nodiscard]] static GC::Ref<PageSwapEvent> create(Utf16FlyString const& event_name, PageSwapEventInit const&, HighResolutionTime::DOMHighResTimeStamp);
 
     virtual ~PageSwapEvent() override;
 

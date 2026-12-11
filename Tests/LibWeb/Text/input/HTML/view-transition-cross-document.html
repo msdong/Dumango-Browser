@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+    // A same-origin navigation between two documents that opt in with @view-transition runs a view transition: the old
+    // document gets it in pageswap, the new one in pagereveal, and it animates from what the old document captured.
+    asyncTest(async done => {
+        const server = httpTestServer();
+        const page = (name, optIn, script) => server.createEcho("GET", `/view-transition-cross-document/${name}.html`, {
+            status: 200,
+            headers: { "Content-Type": "text/html", "Cache-Control": "no-store" },
+            body: `<!DOCTYPE html><style>${optIn ? "@view-transition { navigation: auto; types: slide; }" : ""}
+                #box { view-transition-name: box; width: 50px; height: 50px; background: green; }
+                ::view-transition-group(*) { animation-duration: 50ms; }</style>
+                <div id="box"></div><script>${script}<\/script>`,
+        });
+
+        const report = "(message) => parent.postMessage(message, '*')";
+        const newURL = await page("new", true, `
+            const report = ${report};
+            addEventListener("pagereveal", async event => {
+                const transition = event.viewTransition;
+                report("new: pagereveal viewTransition " + (transition ? "set" : "null"));
+                if (!transition) return;
+                report("new: activeViewTransition is it " + (document.activeViewTransition === transition));
+                await transition.ready;
+                report("new: ready, ::view-transition-group(box) animation " + getComputedStyle(document.documentElement, "::view-transition-group(box)").animationName);
+                await transition.finished;
+                report("new: finished, activeViewTransition " + document.activeViewTransition);
+                report("done");
+            });`);
+        const plainURL = await page("plain", false, `
+            const report = ${report};
+            addEventListener("pagereveal", event => {
+                report("plain: pagereveal viewTransition " + (event.viewTransition ? "set" : "null"));
+                report("done");
+            });`);
+        const oldURL = await page("old", true, `
+            const report = ${report};
+            addEventListener("pagereveal", event => report("old: pagereveal viewTransition " + (event.viewTransition ? "set" : "null")));
+            addEventListener("pageswap", event => {
+                report("old: pageswap viewTransition " + (event.viewTransition ? "set" : "null"));
+            });
+            addEventListener("message", event => {
+                requestAnimationFrame(() => requestAnimationFrame(() => location.href = event.data));
+            });
+            addEventListener("load", () => report("old: loaded"));`);
+
+        const frame = document.createElement("iframe");
+        frame.style.width = "200px";
+        frame.style.height = "200px";
+        let targets = [newURL, oldURL + "?again", plainURL];
+        let index = 0;
+        addEventListener("message", event => {
+            println(event.data);
+            if (event.data === "old: loaded")
+                frame.contentWindow.postMessage(targets[index++], "*");
+            if (event.data === "done") {
+                if (index >= targets.length) {
+                    done();
+                    return;
+                }
+                frame.src = targets[index++];
+            }
+        });
+        frame.src = oldURL;
+        document.body.appendChild(frame);
+    });
+</script>

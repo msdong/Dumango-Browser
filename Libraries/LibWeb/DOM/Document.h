@@ -1783,6 +1783,14 @@ public:
     void view_transition_page_visibility_change_steps();
 
     GC::Ptr<ViewTransition::ViewTransition> active_view_transition() const { return m_active_view_transition; }
+
+    // https://html.spec.whatwg.org/multipage/browsing-the-web.html#has-been-revealed
+    bool has_been_revealed() const { return m_has_been_revealed; }
+    // https://html.spec.whatwg.org/multipage/browsing-the-web.html#reveal
+    void reveal();
+    // https://drafts.csswg.org/css-view-transitions-2/#document-inbound-view-transition-params
+    GC::Ptr<ViewTransition::ViewTransitionParams> inbound_view_transition_params() const { return m_inbound_view_transition_params; }
+    void set_inbound_view_transition_params(GC::Ptr<ViewTransition::ViewTransitionParams> params) { m_inbound_view_transition_params = params; }
     // Paints the next frame of the active view transition's pseudo-elements.
     void view_transition_needs_another_frame();
     bool has_active_view_transition() const { return !!m_active_view_transition; }
@@ -2721,6 +2729,8 @@ private:
 
     // https://drafts.csswg.org/css-view-transitions-1/#document-active-view-transition
     GC::Ptr<ViewTransition::ViewTransition> m_active_view_transition;
+    GC::Ptr<ViewTransition::ViewTransitionParams> m_inbound_view_transition_params;
+    bool m_has_been_revealed { false };
 
     // https://drafts.csswg.org/css-view-transitions-1/#document-rendering-suppression-for-view-transitions
     bool m_rendering_suppression_for_view_transitions { false };

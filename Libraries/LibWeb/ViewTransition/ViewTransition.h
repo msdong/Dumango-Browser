@@ -114,6 +114,18 @@ private:
 };
 
 // https://drafts.csswg.org/css-view-transitions-1/#callbackdef-viewtransitionupdatecallback
+// https://drafts.csswg.org/css-view-transitions-2/#view-transition-params
+struct ViewTransitionParams : public JS::Cell {
+    GC_CELL(ViewTransitionParams, JS::Cell)
+    GC_DECLARE_ALLOCATOR(ViewTransitionParams);
+
+    OrderedHashMap<Utf16FlyString, GC::Ptr<CapturedElement>> named_elements;
+    Optional<CSSPixelSize> initial_snapshot_containing_block_size;
+
+private:
+    virtual void visit_edges(JS::Cell::Visitor&) override;
+};
+
 using ViewTransitionUpdateCallback = GC::Ptr<WebIDL::CallbackType>;
 
 class ViewTransition final : public Bindings::GCAllocatedWrappable {
@@ -188,6 +200,21 @@ public:
     Phase phase() const { return m_phase; }
     void set_update_callback(ViewTransitionUpdateCallback callback) { m_update_callback = callback; }
 
+    // https://drafts.csswg.org/css-view-transitions-2/#resolve-view-transition-rule
+    // The types of the document's @view-transition rule, or nothing to skip the transition.
+    static Optional<Vector<String>> resolve_view_transition_rule(DOM::Document&);
+
+    // https://drafts.csswg.org/css-view-transitions-2/#setup-cross-document-view-transition
+    // AD-HOC: newDocument is created once oldDocument is unloaded, so the params are handed over through the navigable.
+    static GC::Ptr<ViewTransition> setup_cross_document_view_transition(DOM::Document& old_document, HTML::Navigable& navigable, URL::Origin const& new_document_origin, GC::Ref<GC::Function<void()>> proceed_with_navigation);
+
+    // https://drafts.csswg.org/css-view-transitions-2/#resolve-inbound-cross-document-view-transition
+    static GC::Ptr<ViewTransition> resolve_inbound_cross_document_view_transition(DOM::Document&);
+
+    bool has_outbound_post_capture_steps() const { return !!m_outbound_post_capture_steps; }
+    // https://drafts.csswg.org/css-view-transitions-2/#proceed-with-cross-document-view-transition-after-capturing-old-state
+    void run_outbound_capture();
+
 private:
     ViewTransition(GC::Ref<DOM::Document>, GC::Ref<WebIDL::Promise>, GC::Ref<WebIDL::Promise>, GC::Ref<WebIDL::Promise>);
 
@@ -232,6 +259,13 @@ private:
 
     // https://drafts.csswg.org/css-view-transitions-1/#viewtransition-initial-snapshot-containing-block-size
     Optional<CSSPixelSize> m_initial_snapshot_containing_block_size;
+
+    // https://drafts.csswg.org/css-view-transitions-2/#viewtransition-active-types
+    Vector<String> m_active_types;
+
+    // https://drafts.csswg.org/css-view-transitions-2/#viewtransition-outbound-post-capture-steps
+    GC::Ptr<GC::Function<void(GC::Ptr<ViewTransitionParams>)>> m_outbound_post_capture_steps;
+    GC::Ptr<Platform::Timer> m_outbound_capture_timeout;
 };
 
 }

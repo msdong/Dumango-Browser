@@ -1,0 +1,13 @@
+rule count: 5
+CSSViewTransitionRule type=0 navigation="auto" types=["slide","forwards"]
+  cssText: @view-transition { navigation: auto; types: slide forwards; }
+CSSViewTransitionRule type=0 navigation="none" types=[]
+  cssText: @view-transition { navigation: none; }
+CSSViewTransitionRule type=0 navigation="" types=[]
+  cssText: @view-transition { types: none; }
+CSSViewTransitionRule type=0 navigation="" types=[]
+  cssText: @view-transition { }
+CSSViewTransitionRule type=0 navigation="auto" types=[]
+  cssText: @view-transition { navigation: auto; }
+interface exposed: function
+supports at-rule: true

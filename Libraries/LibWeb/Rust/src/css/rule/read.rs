@@ -263,6 +263,7 @@ impl<'a> RuleRef<'a> {
             | NativeRuleType::LayerStatement
             | NativeRuleType::Keyframes
             | NativeRuleType::FontFace
+            | NativeRuleType::ViewTransition
             | NativeRuleType::Function
             | NativeRuleType::CounterStyle
             | NativeRuleType::FontFeatureValues => false,
@@ -284,6 +285,7 @@ impl<'a> RuleRef<'a> {
         match self {
             Self::Materialized(rule) => match &rule.payload {
                 RulePayload::FontFace(block)
+                | RulePayload::ViewTransition(block)
                 | RulePayload::FunctionDeclarations(block)
                 | RulePayload::Page { descriptors: block, .. } => Some(block.data()),
                 RulePayload::CounterStyle(rule) => Some(rule.descriptors()),

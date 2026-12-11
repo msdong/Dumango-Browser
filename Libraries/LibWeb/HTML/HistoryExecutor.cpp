@@ -13,6 +13,10 @@
 #include <LibWeb/HTML/LocalNavigable.h>
 #include <LibWeb/HTML/LocalTraversableNavigable.h>
 #include <LibWeb/HTML/Navigation.h>
+#include <LibWeb/HTML/PageSwapEvent.h>
+#include <LibWeb/HighResolutionTime/TimeOrigin.h>
+#include <LibWeb/ViewTransition/ViewTransition.h>
+#include <LibURL/Origin.h>
 #include <LibWeb/HTML/NavigationParamsDescriptor.h>
 #include <LibWeb/HTML/RemoteNavigable.h>
 #include <LibWeb/HTML/SameDocumentNavigationEntry.h>
@@ -804,6 +808,72 @@ void HistoryExecutor::apply_ui_changing_navigable_continuation(CrossProcessId op
     queue_apply_history_step_task(*navigable, dequeued->after_potential_unloads);
 }
 
+// https://html.spec.whatwg.org/multipage/browsing-the-web.html#deactivate-a-document-for-a-cross-document-navigation
+static void fire_page_swap_steps(DOM::Document& old_document, ChangingNavigableContinuationState& continuation, GC::Ref<GC::Function<void()>> proceed)
+{
+    // 3. Let potentiallyTriggerViewTransition be false.
+    auto potentially_trigger_view_transition = false;
+
+    // 4. Let isBrowserUINavigation be true if userNavigationInvolvement is "browser UI"; otherwise false.
+    auto is_browser_ui_navigation = continuation.user_involvement == UserNavigationInvolvement::BrowserUI;
+
+    // 5. Set potentiallyTriggerViewTransition to the result of calling can navigation trigger a cross-document
+    //    view-transition? given oldDocument, newDocument, navigationType, and isBrowserUINavigation.
+    // NB: A traversal or reload started from the browser's UI does not trigger one. newDocument is not created yet;
+    //     its origin is known from what it is created from.
+    Optional<URL::Origin> new_document_origin;
+    if (continuation.target_document)
+        new_document_origin = continuation.target_document->origin();
+    else if (continuation.target_document_to_create)
+        new_document_origin = continuation.target_document_to_create->origin();
+    auto navigation_type = continuation.navigation_type.value_or(Bindings::NavigationType::Push);
+    auto is_traverse_or_reload = navigation_type == Bindings::NavigationType::Traverse || navigation_type == Bindings::NavigationType::Reload;
+    if (new_document_origin.has_value() && old_document.origin().is_same_origin(*new_document_origin) && !(is_traverse_or_reload && is_browser_ui_navigation))
+        potentially_trigger_view_transition = true;
+
+    auto fire_pageswap = [&](GC::Ptr<ViewTransition::ViewTransition> view_transition) {
+        // FIXME: The event's activation is the navigation activation of the navigation.
+        PageSwapEventInit event_init {};
+        event_init.view_transition = view_transition;
+        auto& window = relevant_window(old_document);
+        auto event = PageSwapEvent::create(EventNames::pageswap, event_init, HighResolutionTime::current_high_resolution_time(relevant_global_object(old_document)));
+        event->set_is_trusted(true);
+        window.dispatch_event(event);
+    };
+
+    // 6. If potentiallyTriggerViewTransition is false, then:
+    if (!potentially_trigger_view_transition) {
+        // 1. Fire the pageswap event given oldDocument, newDocument, navigationType, and null.
+        fire_pageswap(nullptr);
+        // 2. Run proceedWithNavigationAfterViewTransitionCapture.
+        proceed->function()();
+        return;
+    }
+
+    // 7. Otherwise:
+    //    1. Let proceedWithNavigationAfterViewTransitionCapture be the steps of the navigation, queued as a task once the
+    //       old state is captured.
+    // NB: The capture runs while the old document is rendered, which must not unload it right away.
+    auto proceed_after_capture = GC::create_function(GC::Heap::the(), GC::captures(proceed), [](auto& proceed) {
+        queue_a_task(Task::Source::NavigationAndTraversal, nullptr, nullptr, GC::create_function(GC::Heap::the(), GC::captures(proceed), [](auto& proceed) {
+            proceed->function()();
+        }));
+    });
+
+    //    2. Let viewTransition be the result of setting up a cross-document view-transition given oldDocument,
+    //       newDocument, navigationType, and proceedWithNavigationAfterViewTransitionCapture.
+    GC::Ptr<ViewTransition::ViewTransition> view_transition;
+    if (auto navigable = old_document.navigable())
+        view_transition = ViewTransition::ViewTransition::setup_cross_document_view_transition(old_document, *navigable, *new_document_origin, proceed_after_capture);
+
+    //    3. Fire the pageswap event given oldDocument, newDocument, navigationType, and viewTransition.
+    fire_pageswap(view_transition);
+
+    //    4. If viewTransition is null, then run proceedWithNavigationAfterViewTransitionCapture.
+    if (!view_transition)
+        proceed->function()();
+}
+
 // 11. Otherwise:
 //     2. Deactivate displayedDocument, given userInvolvement, targetEntry, navigationType, and afterPotentialUnloads.
 // NB: The UI process has unloaded every descendant subtree of displayedDocument. This is the task that unload a document
@@ -819,31 +889,36 @@ void HistoryExecutor::unload_displayed_document_and_apply_ui_changing_navigable_
     // 6. Queue a global task on the navigation and traversal task source given document's relevant global object to
     //    perform the following steps:
     // NB: Use a null document so this remains runnable after displayedDocument becomes non-fully-active.
+    // NB: The steps after firePageSwapSteps wait for the old state to be captured when a cross-document view transition
+    //     is set up.
+    auto unload_steps = GC::create_function(heap(), GC::captures(GC::Ref { *dequeued->continuation->displayed_document }, dequeued->continuation, dequeued->after_potential_unloads), [](auto& displayed_document, auto& continuation, auto& after_potential_unloads) {
+        // NB: A document that a push or traversal replaces with another document of this process may enter the
+        //     back/forward cache. One whose entry a reload or replace reuses, or whose window the new document
+        //     takes over, cannot come back.
+        auto navigation_type = continuation->navigation_type;
+        auto keeps_entry = navigation_type.has_value() && (*navigation_type == Bindings::NavigationType::Push || *navigation_type == Bindings::NavigationType::Traverse);
+        auto document_to_create = continuation->target_document_to_create;
+        if (keeps_entry && (continuation->target_document || document_to_create) && !(document_to_create && document_to_create->takes_over_window_of(displayed_document)))
+            displayed_document->set_may_enter_back_forward_cache();
+
+        // 2. Unload document, passing along newDocument if it is not null.
+        // AD-HOC: newDocument is created once document is unloaded.
+        if (document_to_create) {
+            if (document_to_create->takes_over_window_of(displayed_document))
+                displayed_document->set_window_is_taken_over_after_unload();
+            displayed_document->unload({}, &continuation->unload_of_replaced_document);
+        } else {
+            displayed_document->unload(continuation->target_document);
+        }
+
+        // 3. If afterAllUnloads was given, then run it.
+        after_potential_unloads->function()();
+    });
+
     queue_a_task(Task::Source::NavigationAndTraversal, nullptr, nullptr,
-        GC::create_function(heap(), GC::captures(GC::Ref { *dequeued->continuation->displayed_document }, dequeued->continuation, dequeued->after_potential_unloads), [](auto& displayed_document, auto& continuation, auto& after_potential_unloads) {
-            // FIXME: 1. If firePageSwapSteps is given, then run firePageSwapSteps.
-
-            // NB: A document that a push or traversal replaces with another document of this process may enter the
-            //     back/forward cache. One whose entry a reload or replace reuses, or whose window the new document
-            //     takes over, cannot come back.
-            auto navigation_type = continuation->navigation_type;
-            auto keeps_entry = navigation_type.has_value() && (*navigation_type == Bindings::NavigationType::Push || *navigation_type == Bindings::NavigationType::Traverse);
-            auto document_to_create = continuation->target_document_to_create;
-            if (keeps_entry && (continuation->target_document || document_to_create) && !(document_to_create && document_to_create->takes_over_window_of(displayed_document)))
-                displayed_document->set_may_enter_back_forward_cache();
-
-            // 2. Unload document, passing along newDocument if it is not null.
-            // AD-HOC: newDocument is created once document is unloaded.
-            if (document_to_create) {
-                if (document_to_create->takes_over_window_of(displayed_document))
-                    displayed_document->set_window_is_taken_over_after_unload();
-                displayed_document->unload({}, &continuation->unload_of_replaced_document);
-            } else {
-                displayed_document->unload(continuation->target_document);
-            }
-
-            // 3. If afterAllUnloads was given, then run it.
-            after_potential_unloads->function()();
+        GC::create_function(heap(), GC::captures(GC::Ref { *dequeued->continuation->displayed_document }, dequeued->continuation, unload_steps), [](auto& displayed_document, auto& continuation, auto& unload_steps) {
+            // 1. If firePageSwapSteps is given, then run firePageSwapSteps.
+            fire_page_swap_steps(*displayed_document, *continuation, unload_steps);
         }));
 }
 

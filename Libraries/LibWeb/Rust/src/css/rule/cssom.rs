@@ -161,6 +161,7 @@ impl NativeRule {
     pub fn has_no_declarations(&self) -> bool {
         match &self.payload {
             RulePayload::FontFace(block)
+            | RulePayload::ViewTransition(block)
             | RulePayload::FunctionDeclarations(block)
             | RulePayload::Page { descriptors: block, .. } => block.data().descriptors.is_empty(),
             _ => self.declaration_block().is_none_or(|block| block.data().is_empty()),
@@ -170,6 +171,7 @@ impl NativeRule {
     fn descriptor_block(&self) -> &FfiDescriptorBlock {
         match &self.payload {
             RulePayload::FontFace(block)
+            | RulePayload::ViewTransition(block)
             | RulePayload::FunctionDeclarations(block)
             | RulePayload::Page { descriptors: block, .. } => block,
             RulePayload::CounterStyle(rule) => rule.descriptor_block(),

@@ -49,6 +49,7 @@ pub(crate) mod css_page_rule;
 pub(crate) mod css_perspective;
 pub(crate) mod css_position_try_descriptors;
 pub(crate) mod css_position_try_rule;
+pub(crate) mod css_view_transition_rule;
 pub(crate) mod css_property_rule;
 pub(crate) mod css_rotate;
 pub(crate) mod css_rule;

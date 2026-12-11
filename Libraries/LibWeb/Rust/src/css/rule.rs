@@ -73,6 +73,7 @@ pub enum NativeRuleType {
     Container = 106,
     Scope = 107,
     PositionTry = 108,
+    ViewTransition = 109,
 }
 
 // Borrowed payload handles used when creating or inspecting a document-local
@@ -112,6 +113,7 @@ pub(crate) enum RulePayload {
         list: MediaList,
     },
     FontFace(Box<FfiDescriptorBlock>),
+    ViewTransition(Box<FfiDescriptorBlock>),
     Page {
         selectors: RefCell<Arc<PageSelectorList>>,
         descriptors: Box<FfiDescriptorBlock>,
@@ -1043,9 +1045,10 @@ pub extern "C" fn rust_rule_declarations(rule: &NativeRule) -> *mut DeclarationB
 
 fn rule_external_memory_size(rule: &NativeRule) -> usize {
     let payload_size = match &rule.payload {
-        RulePayload::FontFace(_) | RulePayload::Page { .. } | RulePayload::FunctionDeclarations(_) => {
-            size_of::<FfiDescriptorBlock>()
-        }
+        RulePayload::FontFace(_)
+        | RulePayload::ViewTransition(_)
+        | RulePayload::Page { .. }
+        | RulePayload::FunctionDeclarations(_) => size_of::<FfiDescriptorBlock>(),
         RulePayload::Keyframes(name) => {
             let mut size = size_of_val(name.borrow().units());
             let _ = rule.child_rules().unwrap().visit_rules(&mut |frame| {
@@ -1089,7 +1092,9 @@ pub unsafe extern "C" fn rust_rule_payload(rule: &NativeRule) -> FfiRulePayload<
             result.scope = scope.as_ref().map_or(std::ptr::null(), Arc::as_ptr);
         }
         RulePayload::Media { list, .. } => result.media = std::ptr::from_ref(list),
-        RulePayload::FontFace(data) | RulePayload::FunctionDeclarations(data) => result.descriptors = &raw const **data,
+        RulePayload::FontFace(data) | RulePayload::ViewTransition(data) | RulePayload::FunctionDeclarations(data) => {
+            result.descriptors = &raw const **data
+        }
         RulePayload::Page { selectors, descriptors } => {
             result.page_selectors = Arc::as_ptr(&selectors.borrow());
             result.descriptors = &raw const **descriptors;

@@ -360,6 +360,19 @@ fn parse_value_type(
                 .collect::<Option<Vec<_>>>()?;
             (!symbols.is_empty()).then(|| value_list(symbols, 0, false))
         }
+        // https://drafts.csswg.org/css-view-transitions-2/#descdef-view-transition-types
+        DescriptorValueType::CustomIdents => {
+            let identifiers = non_whitespace(values)
+                .into_iter()
+                .map(|value| {
+                    let identifier = value.ident()?;
+                    is_valid_custom_ident(identifier, &["none"]).then(|| StyleValueData::CustomIdent {
+                        custom_ident: CssString::from_utf16(identifier),
+                    })
+                })
+                .collect::<Option<Vec<_>>>()?;
+            (!identifiers.is_empty()).then(|| value_list(identifiers, 0, false))
+        }
         DescriptorValueType::CounterStyleName => parse_counter_style_name(context, single_non_whitespace(values)?),
         DescriptorValueType::CounterStyleNegative => {
             let values = non_whitespace(values);

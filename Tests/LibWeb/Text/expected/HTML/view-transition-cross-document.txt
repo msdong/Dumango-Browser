@@ -1,0 +1,13 @@
+old: pagereveal viewTransition null
+old: loaded
+old: pageswap viewTransition set
+new: pagereveal viewTransition set
+new: activeViewTransition is it true
+new: ready, ::view-transition-group(box) animation -ua-view-transition-group-anim-box
+new: finished, activeViewTransition null
+done
+old: pagereveal viewTransition set
+old: loaded
+old: pageswap viewTransition set
+plain: pagereveal viewTransition null
+done
