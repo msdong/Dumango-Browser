@@ -1,6 +1,94 @@
 {
   "releases": [
     {
+      "version": "2026.48.202",
+      "published": "2026-12-11T15:55:24Z",
+      "downloads": [
+        {
+          "platform": "source",
+          "name": "Dumango_Browser-2026.48.202.tar.gz",
+          "url": "https://git.dumango.com/msdong/Dumango_Browser/archive/2026.48.202.tar.gz"
+        },
+        {
+          "platform": "Linux",
+          "format": "rpm",
+          "architecture": "x86_64",
+          "systems": [
+            {
+              "id": "fedora",
+              "version_id": "45"
+            }
+          ],
+          "name": "dumango-browser-2026.48.202-1.fc45.x86_64.rpm",
+          "url": "https://git.dumango.com/msdong/Dumango_Browser/releases/download/2026.48.202/dumango-browser-2026.48.202-1.fc45.x86_64.rpm",
+          "size": 77186009,
+          "sha256": "182366c9048d69b7e09514c553946ad8c84ce518332e9b679dc563371c18dab4"
+        },
+        {
+          "platform": "Linux",
+          "format": "rpm",
+          "architecture": "x86_64",
+          "systems": [
+            {
+              "id": "fedora",
+              "version_id": "45"
+            }
+          ],
+          "name": "dumango-browser-2026.48.202-1.fc45.x86_64.rpm",
+          "url": "https://codeberg.org/msdong/Dumango_Browser/releases/download/2026.48.202/dumango-browser-2026.48.202-1.fc45.x86_64.rpm",
+          "size": 77186009,
+          "sha256": "182366c9048d69b7e09514c553946ad8c84ce518332e9b679dc563371c18dab4"
+        },
+        {
+          "platform": "Linux",
+          "format": "deb",
+          "architecture": "amd64",
+          "systems": [
+            {
+              "id": "ubuntu",
+              "min_version_id": "26.04"
+            },
+            {
+              "id": "linuxmint",
+              "min_version_id": "23"
+            },
+            {
+              "id": "debian",
+              "min_version_id": "14"
+            }
+          ],
+          "name": "dumango-browser_2026.48.202-1~ubuntu26.04_amd64.deb",
+          "url": "https://git.dumango.com/msdong/Dumango_Browser/releases/download/2026.48.202/dumango-browser_2026.48.202-1~ubuntu26.04_amd64.deb",
+          "size": 78301692,
+          "sha256": "28eddf7445775ec2d2eb8bb9ecdcea8d4aaa3237ad85a8a2e6add7634fb2ae17"
+        },
+        {
+          "platform": "Linux",
+          "format": "deb",
+          "architecture": "amd64",
+          "systems": [
+            {
+              "id": "ubuntu",
+              "min_version_id": "26.04"
+            },
+            {
+              "id": "linuxmint",
+              "min_version_id": "23"
+            },
+            {
+              "id": "debian",
+              "min_version_id": "14"
+            }
+          ],
+          "name": "dumango-browser_2026.48.202-1~ubuntu26.04_amd64.deb",
+          "url": "https://codeberg.org/msdong/Dumango_Browser/releases/download/2026.48.202/dumango-browser_2026.48.202-1~ubuntu26.04_amd64.deb",
+          "size": 78301692,
+          "sha256": "28eddf7445775ec2d2eb8bb9ecdcea8d4aaa3237ad85a8a2e6add7634fb2ae17"
+        }
+      ],
+      "repositories": {}
+    },
+    {
       "version": "2026.48.201",
       "published": "2026-12-11T08:24:22Z",
       "downloads": [
@@ -272,82 +360,6 @@
           "platform": "source",
           "name": "Dumango_Browser-2026.48.198.tar.gz",
           "url": "https://git.dumango.com/msdong/Dumango_Browser/archive/2026.48.198.tar.gz"
-        },
-        {
-          "platform": "Linux",
-          "format": "rpm",
-          "architecture": "x86_64",
-          "systems": [
-            {
-              "id": "fedora",
-              "version_id": "45"
-            }
-          ],
-          "name": "dumango-browser-2026.48.198-1.fc45.x86_64.rpm",
-          "url": "https://git.dumango.com/msdong/Dumango_Browser/releases/download/2026.48.198/dumango-browser-2026.48.198-1.fc45.x86_64.rpm",
-          "size": 77049605,
-          "sha256": "3e7135dbaa7a1e25bc5b3d642e686e896e0dde4d88b36727b0684e08f695c9f7"
-        },
-        {
-          "platform": "Linux",
-          "format": "rpm",
-          "architecture": "x86_64",
-          "systems": [
-            {
-              "id": "fedora",
-              "version_id": "45"
-            }
-          ],
-          "name": "dumango-browser-2026.48.198-1.fc45.x86_64.rpm",
-          "url": "https://codeberg.org/msdong/Dumango_Browser/releases/download/2026.48.198/dumango-browser-2026.48.198-1.fc45.x86_64.rpm",
-          "size": 77049605,
-          "sha256": "3e7135dbaa7a1e25bc5b3d642e686e896e0dde4d88b36727b0684e08f695c9f7"
-        },
-        {
-          "platform": "Linux",
-          "format": "deb",
-          "architecture": "amd64",
-          "systems": [
-            {
-              "id": "ubuntu",
-              "min_version_id": "26.04"
-            },
-            {
-              "id": "linuxmint",
-              "min_version_id": "23"
-            },
-            {
-              "id": "debian",
-              "min_version_id": "14"
-            }
-          ],
-          "name": "dumango-browser_2026.48.198-1~ubuntu26.04_amd64.deb",
-          "url": "https://git.dumango.com/msdong/Dumango_Browser/releases/download/2026.48.198/dumango-browser_2026.48.198-1~ubuntu26.04_amd64.deb",
-          "size": 78153580,
-          "sha256": "dcf3450587016c8ccb704932f8597f8cdb48a5ce3d2470c4caf7b00d51009f09"
-        },
-        {
-          "platform": "Linux",
-          "format": "deb",
-          "architecture": "amd64",
-          "systems": [
-            {
-              "id": "ubuntu",
-              "min_version_id": "26.04"
-            },
-            {
-              "id": "linuxmint",
-              "min_version_id": "23"
-            },
-            {
-              "id": "debian",
-              "min_version_id": "14"
-            }
-          ],
-          "name": "dumango-browser_2026.48.198-1~ubuntu26.04_amd64.deb",
-          "url": "https://codeberg.org/msdong/Dumango_Browser/releases/download/2026.48.198/dumango-browser_2026.48.198-1~ubuntu26.04_amd64.deb",
-          "size": 78153580,
-          "sha256": "dcf3450587016c8ccb704932f8597f8cdb48a5ce3d2470c4caf7b00d51009f09"
         }
       ],
       "repositories": {}
@@ -1950,6 +1962,6 @@
       "repositories": {}
     }
   ],
-  "serial": 138,
-  "expires": "2027-03-11T08:24:22Z"
+  "serial": 139,
+  "expires": "2027-03-11T15:55:24Z"
 }
