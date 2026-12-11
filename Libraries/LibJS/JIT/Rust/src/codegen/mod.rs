@@ -1858,7 +1858,7 @@ impl<'a, M: PortableMacroAssembler> Codegen<'a, '_, M> {
                 self.masm.jump(exit_stub);
             }
             Op::Unreachable => self.masm.unreachable(),
-            Op::CheckValue { expected, .. } => {
+            Op::CheckValue { expected, .. } | Op::CheckPointer { expected, .. } => {
                 let exit = self.exit_site(node_id);
                 let scratch = self.pinned.scratch;
                 self.masm.move_imm64(scratch, *expected);

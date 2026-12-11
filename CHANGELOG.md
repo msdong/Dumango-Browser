@@ -5,6 +5,16 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Faster private class fields
+- Compiled code that reads, writes or tests private fields (`this.#x`, `#x in o`) no longer calls into the runtime to
+  resolve the private name each time. It checks that the frame's private environment is the one the function had
+  when it was compiled, which fixes the symbol, and exits to the interpreter for other closures of the function.
+  raytrace with private fields runs 17 % faster (72.6 ms to 60.4 ms per iteration). Checked with test262 (also with
+  every function compiled at once for the class tests), the LibJS tests, the JIT test matrix and a new IR test.
+- The unit tests of the garbage collector's allocator build again after the change that frees dead cells directly.
+- The interpreter assembly snapshot test expects the InitializeInstanceElements handler that the interpreter has had
+  since 2026.48.151.
+
 ### Faster hash and crypto arithmetic in compiled code
 - `(h + 0x9e3779b9) | 0`, `((a >>> 0) + b) | 0` and other sums of int32 and uint32 values with integer constants up
   to 2^32 that end in ToInt32 now compile to wrapping int32 additions instead of double arithmetic with a conversion

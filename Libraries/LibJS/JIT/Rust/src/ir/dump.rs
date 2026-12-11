@@ -351,6 +351,7 @@ fn write_op(f: &mut fmt::Formatter<'_>, layout: &FrameLayout, op: &Op, inputs: &
         Op::InitializeElement { index } => inputs.after(f, format_args!("InitializeElement [{index}]")),
         Op::CheckObject => inputs.after(f, format_args!("CheckObject")),
         Op::CheckValue { expected, .. } => inputs.after(f, format_args!("CheckValue {expected:#x}")),
+        Op::CheckPointer { expected, .. } => inputs.after(f, format_args!("CheckPointer {expected:#x}")),
         Op::CheckClosure { shared_data } => inputs.after(f, format_args!("CheckClosure {:#x}", shared_data.0)),
         Op::LoadFunctionEnvironment { private: true } => {
             inputs.after(f, format_args!("LoadFunctionEnvironment private"))

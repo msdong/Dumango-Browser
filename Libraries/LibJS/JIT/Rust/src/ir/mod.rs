@@ -885,6 +885,11 @@ define_ops! {
             expected: u64,
             kind: ExitKind,
         },
+        /// Exits with `kind` unless the `Repr::Pointer` input 0 is `expected`.
+        CheckPointer {
+            expected: u64,
+            kind: ExitKind,
+        },
         /// Input 0, with the empty value replaced by `undefined`.
         EmptyToUndefined,
         /// `typeof` of input 0: one of the strings of `TypeofStrings`.

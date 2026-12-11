@@ -423,7 +423,7 @@ pub fn lowering_info(node: &Node) -> LoweringInfo {
         Op::CheckObject => plain,
         // The function object.
         Op::CheckClosure { .. } => plain.with_temps(1),
-        Op::LoadFunctionEnvironment { .. } | Op::CheckValue { .. } => plain,
+        Op::LoadFunctionEnvironment { .. } | Op::CheckValue { .. } | Op::CheckPointer { .. } => plain,
         Op::EmptyToUndefined | Op::Typeof | Op::TypeofIs { .. } => plain,
         Op::CheckShape { .. } | Op::CheckPrototypeChainValid { .. } => plain,
         // The object whose prototype comes next.

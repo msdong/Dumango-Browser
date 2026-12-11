@@ -416,6 +416,7 @@ impl Op<'_> {
             Op::CheckClosure { .. } => OpInfo::check(ExitKind::BadCallTarget, I::TAGGED),
             Op::LoadFunctionEnvironment { .. } => OpInfo::pure(I::POINTER),
             Op::CheckValue { kind, .. } => OpInfo::check(*kind, I::TAGGED),
+            Op::CheckPointer { kind, .. } => OpInfo::check(*kind, I::POINTER),
             Op::EmptyToUndefined | Op::Typeof => OpInfo::pure(I::TAGGED).never_empty(),
             Op::TypeofIs { .. } => OpInfo::pure(I::TAGGED),
             Op::CheckShape { .. } => {

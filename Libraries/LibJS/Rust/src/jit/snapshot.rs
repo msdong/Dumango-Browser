@@ -40,7 +40,7 @@ use crate::gc::defer_gc::{DeferGc, Deferred};
 use crate::gc::root::MarkedVec;
 use crate::interpreter::vm::Vm;
 use crate::layout::cell::{CellHeader, Gc};
-use crate::layout::environment::DeclarativeEnvironment;
+use crate::layout::environment::{DeclarativeEnvironment, PrivateEnvironment};
 use crate::layout::execution_context::ScriptOrModuleSlot;
 use crate::layout::function_object::{
     DirectGetterFunction, EcmascriptFunctionObject, FunctionObject, NativeFunction, RawNativeFunction,
@@ -1448,6 +1448,13 @@ impl SnapshotBuilder<'_> {
             captured_bindings: arguments_function
                 .map(|function| self.captured_bindings(function, executable, realm))
                 .unwrap_or_default(),
+            private_environment: arguments_function
+                .and_then(|function| function.private_environment())
+                .map(|environment| self.cell(environment)),
+            private_symbols: arguments_function
+                .and_then(|function| function.private_environment())
+                .map(|environment| self.private_symbols(environment))
+                .unwrap_or_default(),
             mutable_bindings: arguments_function
                 .map(|function| mutable_bindings(&mut self.snapshot, function, executable))
                 .unwrap_or_default(),
@@ -1495,6 +1502,25 @@ impl SnapshotBuilder<'_> {
                 }
             })),
         }
+    }
+
+    /// The private names that resolve in `environment` (see `ExecutableSnapshot::private_symbols`), innermost
+    /// first, each identifier once, like `PrivateEnvironment::resolve_private_symbol_by_identity()` finds them.
+    fn private_symbols(&mut self, environment: Gc<PrivateEnvironment>) -> List<(u64, u64)> {
+        let rows = self.snapshot.begin::<(u64, u64)>();
+        let mut current = Some(environment);
+        while let Some(environment) = current {
+            for (identity, symbol) in environment.declared_private_symbols() {
+                let identity = identity as u64;
+                if self.snapshot.rows_of(&rows).iter().any(|(known, _)| *known == identity) {
+                    continue;
+                }
+                let bits = self.value_bits(Value::from_symbol(symbol));
+                self.snapshot.push((identity, bits));
+            }
+            current = environment.outer.get();
+        }
+        self.snapshot.end(rows)
     }
 
     /// Object values of captured bindings of functions whose lexical environment is always their closure's

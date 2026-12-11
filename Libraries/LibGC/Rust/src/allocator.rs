@@ -798,6 +798,8 @@ mod tests {
 
     unsafe extern "C" fn initialize_block(_: *mut c_void, _: *mut c_void) {}
 
+    unsafe extern "C" fn test_destroying_cells(_: *mut c_void, _: bool) {}
+
     unsafe extern "C" fn free_cell(context: *mut c_void, cell: *mut c_void, destroy: bool) {
         // SAFETY: The tests pass their heap as the context.
         let heap = unsafe { &*(context as *const TestHeap) };
@@ -837,6 +839,13 @@ mod tests {
                 context: &raw mut *heap as *mut c_void,
                 initialize_block,
                 free_cell,
+                // NB: The tests watch which cells the allocator frees through free_cell().
+                frees_directly: false,
+                destroy: None,
+                destroying_cells: test_destroying_cells,
+                cell_state_offset: 0,
+                cell_state_live: 0,
+                cell_state_dead: 0,
             };
             // SAFETY: The config describes this heap, which outlives the allocator.
             heap.allocator = unsafe { rust_gc_allocator_create(&config) };

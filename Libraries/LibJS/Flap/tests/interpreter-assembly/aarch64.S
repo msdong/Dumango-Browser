@@ -168,6 +168,7 @@ asm_dispatch_table:
     .quad asm_handler_SuperCall
     .quad asm_handler_SuperCallWithForwardedArguments
     .quad asm_handler_BindThisFromSuperCall
+    .quad asm_handler_InitializeInstanceElements
     .quad asm_handler_NewObject
     .quad asm_handler_NewObjectWithNoPrototype
     .quad asm_handler_CacheObjectShape
@@ -246,7 +247,6 @@ asm_dispatch_table:
     .quad asm_handler_JumpStrictlyInequalsLoopRhsInt32
     .quad asm_handler_JumpLooselyEqualsLoopRhsInt32
     .quad asm_handler_JumpLooselyInequalsLoopRhsInt32
-    .quad asm_handler_fallback
     .quad asm_handler_fallback
     .quad asm_handler_fallback
     .quad asm_handler_fallback
@@ -1153,6 +1153,10 @@ CSYM(js_interpreter_handler_ranges):
     .quad asm_handler_BindThisFromSuperCall_hot_end
     .quad asm_handler_BindThisFromSuperCall_cold
     .quad asm_handler_BindThisFromSuperCall_cold_end
+    .quad asm_handler_InitializeInstanceElements
+    .quad asm_handler_InitializeInstanceElements_hot_end
+    .quad asm_handler_InitializeInstanceElements_cold
+    .quad asm_handler_InitializeInstanceElements_cold_end
     .quad asm_handler_NewObject
     .quad asm_handler_NewObject_hot_end
     .quad asm_handler_NewObject_cold
@@ -1465,10 +1469,6 @@ CSYM(js_interpreter_handler_ranges):
     .quad asm_handler_JumpLooselyInequalsLoopRhsInt32_hot_end
     .quad asm_handler_JumpLooselyInequalsLoopRhsInt32_cold
     .quad asm_handler_JumpLooselyInequalsLoopRhsInt32_cold_end
-    .quad asm_handler_fallback
-    .quad asm_handler_fallback_hot_end
-    .quad asm_handler_fallback_cold
-    .quad asm_handler_fallback_cold_end
     .quad asm_handler_fallback
     .quad asm_handler_fallback_hot_end
     .quad asm_handler_fallback_cold
@@ -17034,6 +17034,43 @@ asm_handler_BindThisFromSuperCall:
 asm_handler_BindThisFromSuperCall_hot_end:
 asm_handler_BindThisFromSuperCall_cold:
 asm_handler_BindThisFromSuperCall_cold_end:
+
+.p2align 4
+asm_handler_InitializeInstanceElements:
+    mov x0, x20
+    sub w1, w21, w26
+    str w1, [x28, #64]
+    mov x0, x20
+    sub w1, w21, w26
+    mov x2, x21
+    bl CSYM(asm_slow_path_initialize_instance_elements)
+    tbnz x0, #63, .Lasm_InitializeInstanceElements.scalar_result_done_0
+    tbz x0, #32, .Lasm_InitializeInstanceElements.scalar_result_done_0
+    add x21, x26, w0, uxtw
+    ldrb w9, [x21]
+    ldr x10, [x19, x9, lsl #3]
+    br x10
+.Lasm_InitializeInstanceElements.scalar_result_done_0:
+    tbz x0, #63, 1f
+    b .Lexit
+1:
+    tbz x0, #32, .Lasm_InitializeInstanceElements.slow_path_transfer_1
+    add x21, x26, w0, uxtw
+    ldrb w9, [x21]
+    ldr x10, [x19, x9, lsl #3]
+    br x10
+.Lasm_InitializeInstanceElements.slow_path_transfer_1:
+    ldr x28, [x20]
+    ldr x9, [x28, #88]
+    ldr x26, [x9, #40]
+    add x27, x28, #136
+    add x21, x26, w0, uxtw
+    ldrb w9, [x21]
+    ldr x10, [x19, x9, lsl #3]
+    br x10
+asm_handler_InitializeInstanceElements_hot_end:
+asm_handler_InitializeInstanceElements_cold:
+asm_handler_InitializeInstanceElements_cold_end:
 
 .p2align 4
 asm_handler_NewObject:

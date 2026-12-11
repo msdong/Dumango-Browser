@@ -106,6 +106,16 @@ pub struct ExecutableSnapshot {
     /// check the value before using it as a constant, since bindings and
     /// the environments of other closures sharing the executable may differ.
     pub captured_bindings: List<(EnvironmentCoordinate, GlobalValueSnapshot)>,
+    /// The `[[PrivateEnvironment]]` of the function whose frames run the
+    /// executable at compile time, if it has one, which stays the same for
+    /// the function's lifetime.
+    pub private_environment: Option<CellId>,
+    /// The private names that resolve in `private_environment`: the
+    /// identities of their identifiers (see
+    /// `Utf16FlyString::raw_identity()`) and the values of their symbols,
+    /// innermost first. Code that checks that a frame has that environment
+    /// knows the symbols without resolving them.
+    pub private_symbols: List<(u64, u64)>,
     /// The captured bindings that stores of the executable store to, which
     /// are mutable in every environment of their scope, so that the stores
     /// need not check that.
@@ -1887,6 +1897,7 @@ rows! {
     call_feedback: CallFeedbackSnapshot,
     keyed_feedback: KeyedFeedbackSnapshot,
     captured_bindings: (EnvironmentCoordinate, GlobalValueSnapshot),
+    private_symbols: (u64, u64),
     mutable_bindings: EnvironmentCoordinate,
     object_shape_caches: Option<ObjectShapeCacheSnapshot>,
     closure_templates: Option<ClosureTemplateSnapshot>,

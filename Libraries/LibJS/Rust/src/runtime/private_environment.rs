@@ -123,6 +123,18 @@ impl PrivateEnvironment {
         self.resolve_private_symbol_by_identity(identifier.raw_identity())
     }
 
+    /// The identities of the identifiers of the names this environment declares (see
+    /// `Utf16FlyString::raw_identity()`) with their symbols, in declaration order, without those of outer
+    /// environments.
+    pub fn declared_private_symbols(&self) -> Vec<(usize, Gc<Symbol>)> {
+        self.storage
+            .private_names
+            .borrow()
+            .iter()
+            .map(|private_name| (private_name.description.raw_identity(), private_name.symbol))
+            .collect()
+    }
+
     fn find_private_symbol_by_identity(&self, identity: usize) -> Option<Gc<Symbol>> {
         self.storage
             .private_names

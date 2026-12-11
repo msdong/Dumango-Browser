@@ -781,13 +781,7 @@ impl<'a, 'z> GraphBuilder<'a, 'z> {
         let Some(environment) = self.private_environment_for_names()? else {
             return Ok(false);
         };
-        let identifier = self.typed_constant(identity, Repr::Pointer);
-        let symbol = self.emit(Op::ResolvePrivateSymbol, &[environment, identifier], Some(Repr::Tagged));
-        let key_check = Some(KeyCheck {
-            key: symbol,
-            expected: key_value,
-            cell: key_cell,
-        });
+        let key_check = self.private_key_check(environment, identity, key_value, key_cell);
         match *instruction {
             Instruction::GetPrivateById { dst, base, .. } => self.build_get(dst, base, entries, key_check),
             Instruction::PutPrivateById { base, src, .. } => self.build_put(base, src, entries, key_check),
@@ -840,13 +834,8 @@ impl<'a, 'z> GraphBuilder<'a, 'z> {
         let Some(environment) = self.private_environment_for_names()? else {
             return Ok(false);
         };
-        let identifier = self.typed_constant(identity, Repr::Pointer);
-        let symbol = self.emit(Op::ResolvePrivateSymbol, &[environment, identifier], Some(Repr::Tagged));
-        self.check_key(Some(KeyCheck {
-            key: symbol,
-            expected: key_value,
-            cell: key_cell,
-        }));
+        let key_check = self.private_key_check(environment, identity, key_value, key_cell);
+        self.check_key(key_check);
         let object = self.read(base)?;
         let object = self.check_object(object);
         let result = self
@@ -857,6 +846,49 @@ impl<'a, 'z> GraphBuilder<'a, 'z> {
             .expect("every case answers");
         self.write(dst, result)?;
         Ok(true)
+    }
+
+    /// The check that the private identifier with the identity `identity` resolves to the symbol `key_value` (whose
+    /// cell is `key_cell`) in the private environment `environment`. Where the snapshot knows that the private
+    /// environment of the function at compile time resolves it to that symbol, the code checks that `environment` is
+    /// that one instead, a comparison that leaves no key to check (`None`), and exits for other closures of the
+    /// function. Otherwise it resolves the identifier, which calls into the runtime, and the key is to be checked.
+    fn private_key_check(
+        &mut self,
+        environment: NodeId,
+        identity: u64,
+        key_value: u64,
+        key_cell: CellId,
+    ) -> Option<KeyCheck> {
+        let executable = self.function.executable;
+        if let Some(known) = executable.private_environment
+            && self.snapshot[executable.private_symbols]
+                .iter()
+                .find(|(known_identity, _)| *known_identity == identity)
+                .is_some_and(|(_, symbol)| *symbol == key_value)
+            && self.may_speculate(ExitKind::BadCallTarget)
+        {
+            // NB: The code keeps the environment alive, so no other environment can take its address, and with it
+            //     the symbol, which the shapes the code checks for hold the elements under.
+            self.embed(known);
+            self.embed(key_cell);
+            self.emit_checked(
+                Op::CheckPointer {
+                    expected: known.0,
+                    kind: ExitKind::BadCallTarget,
+                },
+                &[environment],
+                None,
+            );
+            return None;
+        }
+        let identifier = self.typed_constant(identity, Repr::Pointer);
+        let symbol = self.emit(Op::ResolvePrivateSymbol, &[environment, identifier], Some(Repr::Tagged));
+        Some(KeyCheck {
+            key: symbol,
+            expected: key_value,
+            cell: key_cell,
+        })
     }
 
     /// Checks that a key that is not a constant is the one speculated on.
