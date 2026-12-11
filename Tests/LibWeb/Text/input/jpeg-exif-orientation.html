@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<script src="include.js"></script>
+<img id="photo" src="jpeg-exif-orientation-6.jpg">
+<script>
+    // The file is 16x8, red on the left and blue on the right, with Exif orientation 6 (turn 90 degrees clockwise).
+    function color(data) {
+        const [r, g, b] = data;
+        return r > 200 && b < 60 ? "red" : b > 200 && r < 60 ? "blue" : `${r},${g},${b}`;
+    }
+
+    asyncTest(async done => {
+        const image = document.getElementById("photo");
+        await image.decode();
+        println(`natural size: ${image.naturalWidth}x${image.naturalHeight}`);
+        println(`layout size: ${image.getBoundingClientRect().width}x${image.getBoundingClientRect().height}`);
+        const context = new OffscreenCanvas(8, 16).getContext("2d");
+        context.drawImage(image, 0, 0);
+        println(`top: ${color(context.getImageData(4, 2, 1, 1).data)}, bottom: ${color(context.getImageData(4, 13, 1, 1).data)}`);
+        const bitmap = await createImageBitmap(await (await fetch("jpeg-exif-orientation-6.jpg")).blob());
+        println(`createImageBitmap size: ${bitmap.width}x${bitmap.height}`);
+        const blob = await (await fetch("jpeg-exif-orientation-6.jpg")).blob();
+        for (const source of [blob, image]) {
+            const stored = await createImageBitmap(source, { imageOrientation: "none" });
+            const storedContext = new OffscreenCanvas(16, 8).getContext("2d");
+            storedContext.drawImage(stored, 0, 0);
+            println(`${source === blob ? "blob" : "img"} with imageOrientation none: ${stored.width}x${stored.height}, left: ${color(storedContext.getImageData(2, 4, 1, 1).data)}, right: ${color(storedContext.getImageData(13, 4, 1, 1).data)}`);
+            const flipped = await createImageBitmap(source, { imageOrientation: "flipY" });
+            println(`${source === blob ? "blob" : "img"} with imageOrientation flipY: ${flipped.width}x${flipped.height}`);
+        }
+        done();
+    });
+</script>

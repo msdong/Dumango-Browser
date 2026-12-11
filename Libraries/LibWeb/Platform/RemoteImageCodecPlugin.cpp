@@ -123,6 +123,7 @@ NonnullRefPtr<Core::Promise<DecodedImage>> RemoteImageCodecPlugin::decode_image(
             decoded_image.loop_count = result.loop_count;
             decoded_image.frame_count = result.frame_count;
             decoded_image.session_id = result.session_id;
+            decoded_image.exif_orientation = result.exif_orientation;
             decoded_image.all_durations = move(result.all_durations);
             for (auto& frame : result.frames) {
                 decoded_image.frames.empend(move(frame.bitmap), frame.duration);

@@ -47,6 +47,10 @@ public:
     [[nodiscard]] bool is_cors_cross_origin() const { return m_is_cors_cross_origin; }
     void set_is_cors_cross_origin(bool value) { m_is_cors_cross_origin = value; }
 
+    // The Exif orientation (1 to 8) that the frames were turned by when they were decoded.
+    [[nodiscard]] u8 exif_orientation() const { return m_exif_orientation; }
+    void set_exif_orientation(u8 value) { m_exif_orientation = value; }
+
     virtual Optional<Painting::ImagePaint> image_paint(Painting::ImagePaintRequest const&) const = 0;
 
     virtual Optional<Gfx::DecodedImageFrame> default_frame(Gfx::IntSize = {}) const = 0;
@@ -73,6 +77,7 @@ protected:
 private:
     HashTable<Client*> m_clients;
     bool m_is_cors_cross_origin { false };
+    u8 m_exif_orientation { 1 };
 };
 
 }

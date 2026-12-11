@@ -47,6 +47,8 @@ public:
         Gfx::BitmapSequence bitmaps;
         Vector<u32> durations;
         Gfx::ColorSpace color_profile;
+        // The Exif orientation (1 to 8) that the decoder turned the bitmaps by, so that pages can ask for them as stored.
+        u8 exif_orientation = 1;
 
         // Non-null for streaming animated sessions:
         RefPtr<Gfx::ImageDecoder> decoder;

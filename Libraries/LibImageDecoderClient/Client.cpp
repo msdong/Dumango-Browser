@@ -81,7 +81,7 @@ ErrorOr<DecodedFirstFrame> Client::decode_first_frame_synchronously(ReadonlyByte
     return DecodedFirstFrame { bitmaps[0].release_nonnull(), response.take_color_profile() };
 }
 
-void Client::did_decode_image(i64 request_id, bool is_animated, u32 loop_count, Gfx::BitmapSequence bitmap_sequence, Vector<u32> durations, Gfx::FloatPoint scale, Gfx::ColorSpace color_space, i64 session_id)
+void Client::did_decode_image(i64 request_id, bool is_animated, u32 loop_count, Gfx::BitmapSequence bitmap_sequence, Vector<u32> durations, Gfx::FloatPoint scale, Gfx::ColorSpace color_space, i64 session_id, u8 exif_orientation)
 {
     verify_event_loop();
     auto bitmaps = move(bitmap_sequence.bitmaps);
@@ -120,6 +120,8 @@ void Client::did_decode_image(i64 request_id, bool is_animated, u32 loop_count, 
     image.loop_count = loop_count;
     image.session_id = session_id;
     image.scale = scale;
+    // NB: The value comes from the sandboxed decoder, so anything but an Exif orientation is taken as none.
+    image.exif_orientation = exif_orientation >= 1 && exif_orientation <= 8 ? exif_orientation : 1;
     image.frames.ensure_capacity(bitmaps.size());
     image.color_space = move(color_space);
 

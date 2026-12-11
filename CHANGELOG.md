@@ -5,6 +5,17 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Fixed: JPEG photos are shown the right way up
+- JPEG images now follow the orientation in their Exif data, as PNG images already did and as CSS
+  `image-orientation: from-image` asks by default: photos from phones and cameras that were stored sideways or upside
+  down are shown, laid out, drawn onto canvases and decoded by `createImageBitmap()` and `ImageDecoder` turned the right
+  way. Broken Exif data only loses the orientation, never the image.
+- The sandboxed ImageDecoder process reports the orientation it applied, so `createImageBitmap(image, {
+  imageOrientation: "none" })` gives the pixels as stored in the file, as in other browsers.
+- WebCodecs WPT: `image-decoder` 32 of 47 (was 18) and `image-decoder-image-orientation-none` 16 of 16 (was 2);
+  `createImageBitmap-exif-orientation_none` keeps passing 8 of 8. New test for an `<img>`, `drawImage()` and
+  `createImageBitmap()` of a turned photo; the full LibWeb test suite (20,622 tests) passes.
+
 ### Fixed: PNG export of translucent canvas pixels
 - `toDataURL()`, `toBlob()` and `convertToBlob()` wrote the premultiplied colors of a canvas into PNG files, so every
   translucent pixel came out too dark (half-transparent blue was stored as dark blue). PNG files now hold the

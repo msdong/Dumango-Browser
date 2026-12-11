@@ -5,7 +5,10 @@
  */
 
 #include <LibGfx/CMYKBitmap.h>
+#include <LibGfx/ImageFormats/ExifOrientedBitmap.h>
+#include <LibGfx/ImageFormats/ExifReader.h>
 #include <LibGfx/ImageFormats/JPEGLoader.h>
+#include <LibGfx/ImageFormats/TIFFMetadata.h>
 #include <jpeglib.h>
 #include <setjmp.h>
 
@@ -27,6 +30,8 @@ struct JPEGLoadingContext {
 
     ReadonlyBytes data;
     Vector<u8> icc_data;
+    Vector<u8> exif_data;
+    OwnPtr<ExifMetadata> exif_metadata;
 
     JPEGLoadingContext(ReadonlyBytes data)
         : data(data)
@@ -34,6 +39,7 @@ struct JPEGLoadingContext {
     }
 
     ErrorOr<void> decode();
+    ErrorOr<void> apply_exif_orientation();
 };
 
 struct JPEGErrorManager : jpeg_error_mgr {
@@ -79,9 +85,22 @@ ErrorOr<void> JPEGLoadingContext::decode()
 
     cinfo.src = &source_manager;
 
+    jpeg_save_markers(&cinfo, JPEG_APP0 + 1, 0xFFFF);
     jpeg_save_markers(&cinfo, JPEG_APP0 + 2, 0xFFFF);
     if (jpeg_read_header(&cinfo, TRUE) != JPEG_HEADER_OK)
         return Error::from_string_literal("Failed to read JPEG header");
+
+    // The Exif data of a photo is an APP1 segment that starts with "Exif\0\0", followed by a TIFF structure.
+    static constexpr u8 exif_signature[] = { 'E', 'x', 'i', 'f', 0, 0 };
+    for (auto* marker = cinfo.marker_list; marker; marker = marker->next) {
+        if (marker->marker != JPEG_APP0 + 1 || marker->data_length <= sizeof(exif_signature))
+            continue;
+        if (memcmp(marker->data, exif_signature, sizeof(exif_signature)) != 0)
+            continue;
+        exif_data.clear();
+        exif_data.append(marker->data + sizeof(exif_signature), marker->data_length - sizeof(exif_signature));
+        break;
+    }
 
     if (cinfo.jpeg_color_space == JCS_CMYK) {
         cinfo.out_color_space = JCS_CMYK;
@@ -211,6 +230,32 @@ ErrorOr<void> JPEGLoadingContext::decode()
     if (cmyk_bitmap && !rgb_bitmap)
         rgb_bitmap = TRY(cmyk_bitmap->to_low_quality_rgb());
 
+    // Photos from phones and cameras are stored as the sensor saw them and say in their Exif data how to turn them, which
+    // images follow by default (CSS image-orientation: from-image), as PNG images already do.
+    if (!exif_data.is_empty()) {
+        // NB: Broken Exif data only loses the orientation, never the image.
+        if (auto metadata = TIFF::read_exif_metadata(exif_data); !metadata.is_error()) {
+            exif_metadata = metadata.release_value();
+            TRY(apply_exif_orientation());
+        }
+    }
+
+    return {};
+}
+
+ErrorOr<void> JPEGLoadingContext::apply_exif_orientation()
+{
+    auto orientation = exif_metadata->orientation().value_or(TIFF::Orientation::Default);
+    if (orientation == TIFF::Orientation::Default || !rgb_bitmap)
+        return {};
+    auto& source = *rgb_bitmap;
+    auto oriented = TRY(ExifOrientedBitmap::create(orientation, source.size(), source.format()));
+    for (int y = 0; y < source.height(); ++y) {
+        auto const* row = source.scanline(y);
+        for (int x = 0; x < source.width(); ++x)
+            oriented.set_pixel(x, y, row[x]);
+    }
+    rgb_bitmap = oriented.bitmap();
     return {};
 }
 
@@ -270,6 +315,11 @@ ErrorOr<ImageFrameDescriptor> JPEGImageDecoderPlugin::frame(size_t index, Option
 
 Optional<Metadata const&> JPEGImageDecoderPlugin::metadata()
 {
+    if (m_context->state == JPEGLoadingContext::State::NotDecoded)
+        (void)frame(0);
+
+    if (m_context->exif_metadata)
+        return *m_context->exif_metadata;
     return OptionalNone {};
 }
 

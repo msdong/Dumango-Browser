@@ -2,25 +2,25 @@ Harness status: OK
 
 Found 47 tests
 
-18 Pass
-29 Fail
+32 Pass
+15 Fail
 Pass	Test JPEG image decoding.
 Pass	Test JPEG w/ EXIF orientation top-left.
-Fail	Test JPEG w/ EXIF orientation top-right.
-Fail	Test JPEG w/ EXIF orientation bottom-right.
-Fail	Test JPEG w/ EXIF orientation bottom-left.
-Fail	Test JPEG w/ EXIF orientation left-top.
-Fail	Test JPEG w/ EXIF orientation right-top.
-Fail	Test JPEG w/ EXIF orientation right-bottom.
-Fail	Test JPEG w/ EXIF orientation left-bottom.
+Pass	Test JPEG w/ EXIF orientation top-right.
+Pass	Test JPEG w/ EXIF orientation bottom-right.
+Pass	Test JPEG w/ EXIF orientation bottom-left.
+Pass	Test JPEG w/ EXIF orientation left-top.
+Pass	Test JPEG w/ EXIF orientation right-top.
+Pass	Test JPEG w/ EXIF orientation right-bottom.
+Pass	Test JPEG w/ EXIF orientation left-bottom.
 Pass	Test 4:2:0 JPEG w/ EXIF orientation top-left.
-Fail	Test 4:2:0 JPEG w/ EXIF orientation top-right.
-Fail	Test 4:2:0 JPEG w/ EXIF orientation bottom-right.
-Fail	Test 4:2:0 JPEG w/ EXIF orientation bottom-left.
-Fail	Test 4:2:0 JPEG w/ EXIF orientation left-top.
-Fail	Test 4:2:0 JPEG w/ EXIF orientation right-top.
-Fail	Test 4:2:0 JPEG w/ EXIF orientation right-bottom.
-Fail	Test 4:2:0 JPEG w/ EXIF orientation left-bottom.
+Pass	Test 4:2:0 JPEG w/ EXIF orientation top-right.
+Pass	Test 4:2:0 JPEG w/ EXIF orientation bottom-right.
+Pass	Test 4:2:0 JPEG w/ EXIF orientation bottom-left.
+Pass	Test 4:2:0 JPEG w/ EXIF orientation left-top.
+Pass	Test 4:2:0 JPEG w/ EXIF orientation right-top.
+Pass	Test 4:2:0 JPEG w/ EXIF orientation right-bottom.
+Pass	Test 4:2:0 JPEG w/ EXIF orientation left-bottom.
 Pass	Test PNG image decoding.
 Pass	Test AVIF image decoding.
 Pass	Test high bit depth HDR AVIF image decoding.

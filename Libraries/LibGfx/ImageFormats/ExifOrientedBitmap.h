@@ -20,6 +20,22 @@ public:
         return ExifOrientedBitmap(move(bitmap), size, orientation);
     }
 
+    // Turns a bitmap that was turned by orientation back into the bitmap as stored in the file.
+    static ErrorOr<NonnullRefPtr<Bitmap>> as_stored(Bitmap const& oriented, TIFF::Orientation orientation)
+    {
+        auto stored_size = oriented_size(oriented.size(), orientation);
+        auto stored = TRY(Bitmap::create(oriented.format(), oriented.alpha_type(), stored_size));
+        ExifOrientedBitmap mapping(stored, stored_size, orientation);
+        for (int y = 0; y < stored_size.height(); ++y) {
+            auto* row = stored->scanline(y);
+            for (int x = 0; x < stored_size.width(); ++x) {
+                auto position = mapping.oriented_position({ x, y });
+                row[x] = oriented.scanline(position.y())[position.x()];
+            }
+        }
+        return stored;
+    }
+
     void set_pixel(u32 x, u32 y, RawPixel color)
     {
         auto const new_position = oriented_position(IntPoint(x, y));

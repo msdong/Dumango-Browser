@@ -1,0 +1,8 @@
+natural size: 8x16
+layout size: 8x16
+top: red, bottom: blue
+createImageBitmap size: 8x16
+blob with imageOrientation none: 16x8, left: red, right: blue
+blob with imageOrientation flipY: 8x16
+img with imageOrientation none: 16x8, left: red, right: blue
+img with imageOrientation flipY: 8x16

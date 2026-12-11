@@ -30,6 +30,8 @@ struct DecodedImage {
     Vector<u32> all_durations;
     Gfx::ColorSpace color_space;
     i64 session_id { 0 };
+    // The Exif orientation (1 to 8) the frames were turned by.
+    u8 exif_orientation { 1 };
 };
 
 struct DecodedFirstFrame {

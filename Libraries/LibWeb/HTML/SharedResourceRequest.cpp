@@ -377,6 +377,7 @@ void SharedResourceRequest::handle_successful_fetch(URL::URL const& url_string, 
             strong_this->m_image_data = BitmapDecodedImageData::create(move(frames), result.loop_count, result.is_animated, move(*encoded_data)).release_value_but_fixme_should_propagate_errors();
         }
         strong_this->m_image_data->set_is_cors_cross_origin(image_data_is_cors_cross_origin);
+        strong_this->m_image_data->set_exif_orientation(result.exif_orientation);
         strong_this->handle_successful_resource_load();
         return {};
     };

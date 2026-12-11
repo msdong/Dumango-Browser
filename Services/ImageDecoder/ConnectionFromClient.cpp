@@ -147,6 +147,13 @@ static ErrorOr<ConnectionFromClient::DecodeResult> decode_image_to_details(Core:
     if (bitmaps.is_empty())
         return Error::from_string_literal("Could not decode image");
 
+    // NB: Only the PNG and JPEG decoders give Exif metadata, and both turn their bitmaps by its orientation.
+    if (auto maybe_metadata = decoder->metadata(); maybe_metadata.has_value() && is<Gfx::ExifMetadata>(*maybe_metadata)) {
+        auto orientation = static_cast<Gfx::ExifMetadata const&>(maybe_metadata.value()).orientation();
+        if (orientation.has_value() && to_underlying(*orientation) >= 1 && to_underlying(*orientation) <= 8)
+            result.exif_orientation = static_cast<u8>(to_underlying(*orientation));
+    }
+
     result.bitmaps = Gfx::BitmapSequence { move(bitmaps) };
 
     return result;
@@ -190,7 +197,7 @@ NonnullRefPtr<ConnectionFromClient::PendingJob> ConnectionFromClient::start_deco
                     strong_this->m_group->animation_sessions.set(session_id, move(session));
                 }
 
-                strong_this->async_did_decode_image(request_id, result_value.is_animated, result_value.loop_count, move(result_value.bitmaps), move(result_value.durations), result_value.scale, move(result_value.color_profile), session_id);
+                strong_this->async_did_decode_image(request_id, result_value.is_animated, result_value.loop_count, move(result_value.bitmaps), move(result_value.durations), result_value.scale, move(result_value.color_profile), session_id, result_value.exif_orientation);
                 strong_this->m_pending_jobs.remove(request_id);
             });
         });

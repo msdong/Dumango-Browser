@@ -39,6 +39,8 @@
 #include <LibWeb/Fetch/FetchMethod.h>
 #include <LibWeb/HTML/CanvasRenderingContext2D.h>
 #include <LibWeb/HTML/EventLoop/EventLoop.h>
+#include <LibGfx/ImageFormats/ExifOrientedBitmap.h>
+#include <LibGfx/ImageFormats/TIFFMetadata.h>
 #include <LibWeb/HTML/HTMLImageElement.h>
 #include <LibWeb/HTML/ImageData.h>
 #include <LibWeb/HTML/LocalNavigable.h>
@@ -269,6 +271,17 @@ enum class ImageIsImageElementOrBlob : u8 {
 };
 
 // https://html.spec.whatwg.org/multipage/imagebitmap-and-animations.html#cropped-to-the-source-rectangle-with-formatting
+// AD-HOC: imageOrientation "none" was renamed to "from-image" in the standard, which will add it back meaning that
+//         orientation metadata is ignored. Browsers already treat it so, and WPT tests it, so an image decoded from a
+//         file that was turned by its Exif orientation is turned back.
+//         https://html.spec.whatwg.org/multipage/imagebitmap-and-animations.html#dom-imagebitmapoptions-imageorientation
+static ErrorOr<NonnullRefPtr<Gfx::Bitmap const>> bitmap_honoring_image_orientation(Gfx::Bitmap const& bitmap, u8 exif_orientation, ImageBitmapOptions const& options)
+{
+    if (options.image_orientation != Bindings::ImageOrientation::None || exif_orientation <= 1 || exif_orientation > 8)
+        return NonnullRefPtr<Gfx::Bitmap const> { bitmap };
+    return TRY(Gfx::ExifOrientedBitmap::as_stored(bitmap, static_cast<Gfx::TIFF::Orientation>(exif_orientation)));
+}
+
 static ErrorOr<Gfx::DecodedImageFrame> crop_to_the_source_rectangle_with_formatting(Compositor::CompositorHost const* compositor_host, Gfx::Bitmap const& input, Gfx::ColorSpace const& input_color_space, Optional<WebIDL::Long> sx, Optional<WebIDL::Long> sy, Optional<WebIDL::Long> sw, Optional<WebIDL::Long> sh, ImageBitmapOptions const& options, ImageIsImageElementOrBlob image_is_image_element_or_blob = ImageIsImageElementOrBlob::No)
 {
     // 1. Let input be the bitmap data being transformed.
@@ -596,7 +609,10 @@ void WindowOrWorkerGlobalScopeMixin::create_image_bitmap_impl(JS::Realm& realm, 
                     // If this is an animated image, imageBitmap's bitmap data must only be taken from the default image
                     // of the animation (the one that the format defines is to be used when animation is not supported
                     // or is disabled), or, if there is no such image, the first frame of the animation.
-                    auto cropped_bitmap_or_error = crop_to_the_source_rectangle_with_formatting(compositor_host_for(WebIDL::promise_realm(*p).global_object()), *result.frames.take_first().bitmap, result.color_space, sx, sy, sw, sh, options, ImageIsImageElementOrBlob::Yes);
+                    auto cropped_bitmap_or_error = [&]() -> ErrorOr<Gfx::DecodedImageFrame> {
+                        auto bitmap = TRY(bitmap_honoring_image_orientation(*result.frames.take_first().bitmap, result.exif_orientation, options));
+                        return crop_to_the_source_rectangle_with_formatting(compositor_host_for(WebIDL::promise_realm(*p).global_object()), *bitmap, result.color_space, sx, sy, sw, sh, options, ImageIsImageElementOrBlob::Yes);
+                    }();
                     // AD-HOC: Reject promise with an "InvalidStateError" DOMException on allocation failure
                     // Spec issue: https://github.com/whatwg/html/issues/3323
                     if (cropped_bitmap_or_error.is_error()) {
@@ -825,6 +841,7 @@ void WindowOrWorkerGlobalScopeMixin::create_image_bitmap_impl(JS::Realm& realm, 
                     //    animation is not supported or is disabled), or, if there is no such image, the first frame of
                     //    the animation.
                     Optional<Gfx::DecodedImageFrame> decoded_frame;
+                    u8 exif_orientation = 1;
                     if (has_natural_dimensions) {
                         Gfx::IntSize natural_size { *image_element->intrinsic_width(), *image_element->intrinsic_height() };
                         if (auto raster = rasterize_vector_image_for_resize(*image_element, natural_size, sx, sy, sw, sh, options); raster.has_value()) {
@@ -836,6 +853,8 @@ void WindowOrWorkerGlobalScopeMixin::create_image_bitmap_impl(JS::Realm& realm, 
                             options = raster->options;
                         } else {
                             decoded_frame = image_element->default_image_frame(natural_size);
+                            if (auto image_data = image_element->decoded_image_data())
+                                exif_orientation = image_data->exif_orientation();
                         }
                     } else {
                         decoded_frame = image_element->default_image_frame(Gfx::IntSize { *options.resize_width, *options.resize_height });
@@ -844,7 +863,10 @@ void WindowOrWorkerGlobalScopeMixin::create_image_bitmap_impl(JS::Realm& realm, 
                         WebIDL::reject_promise(*p, WebIDL::InvalidStateError::create("Image could not be rendered"_utf16));
                         return;
                     }
-                    auto cropped_bitmap_or_error = crop_to_the_source_rectangle_with_formatting(compositor_host_for(realm.global_object()), *decoded_frame->bitmap_sharing_pixels(), decoded_frame->color_space(), sx, sy, sw, sh, options, ImageIsImageElementOrBlob::Yes);
+                    auto cropped_bitmap_or_error = [&]() -> ErrorOr<Gfx::DecodedImageFrame> {
+                        auto bitmap = TRY(bitmap_honoring_image_orientation(*decoded_frame->bitmap_sharing_pixels(), exif_orientation, options));
+                        return crop_to_the_source_rectangle_with_formatting(compositor_host_for(realm.global_object()), *bitmap, decoded_frame->color_space(), sx, sy, sw, sh, options, ImageIsImageElementOrBlob::Yes);
+                    }();
                     // AD-HOC: Reject promise with an "InvalidStateError" DOMException on allocation failure
                     // Spec issue: https://github.com/whatwg/html/issues/3323
                     if (cropped_bitmap_or_error.is_error()) {
