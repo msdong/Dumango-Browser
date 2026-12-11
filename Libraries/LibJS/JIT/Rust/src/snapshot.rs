@@ -494,6 +494,10 @@ pub struct CallFeedbackSnapshot {
     /// The index in `Snapshot::executables` of `target`'s executable, if it is
     /// an inlining candidate.
     pub inline_executable: Option<u32>,
+    /// The index in `Snapshot::executables` of the executable of `target`, if the site called several closures of
+    /// one ECMAScript function and nothing else, and that function is an inlining candidate. Inlined calls check that
+    /// the callee is a closure of it.
+    pub closure_inline_executable: Option<u32>,
     /// `target`, if JIT code can call it directly.
     pub direct_call: Option<DirectCallTarget>,
     /// `target`, if it is a raw native function. JIT code can call it directly if it has an `entry`, and can replace

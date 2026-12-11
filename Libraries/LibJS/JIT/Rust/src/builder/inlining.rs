@@ -1047,6 +1047,25 @@ impl<'a, 'z> GraphBuilder<'a, 'z> {
             };
             return self.inline_call(call);
         }
+        if let Some(index) = feedback.closure_inline_executable
+            && self.may_speculate(ExitKind::BadCallTarget)
+        {
+            let closure = self.read(*callee)?;
+            let call = InlinedCallSite {
+                closure: Some(closure),
+                check_closure: true,
+                ..InlinedCallSite::new(
+                    index,
+                    InlineValue::Operand(*this_value),
+                    self.inline_operands(arguments),
+                    *argument_count,
+                    *dst,
+                )
+            };
+            if let Some(flow) = self.inline_call(call)? {
+                return Ok(Some(flow));
+            }
+        }
         if feedback.forwarded.is_none()
             && let Some(flow) = self.try_inline_constant_callee(instruction)?
         {

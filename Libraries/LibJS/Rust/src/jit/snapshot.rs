@@ -1223,6 +1223,13 @@ impl SnapshotBuilder<'_> {
                 snapshot.forwarded = self.forwarded_call(call, entry);
             }
         }
+        // OPTIMIZATION: A site that calls many closures of one function, like a table of handlers made by one
+        //               function expression, can inline that function behind a check of the closure.
+        else if flags & (call_feedback_flags::OTHER_FUNCTIONS | call_feedback_flags::SAW_NATIVE) == 0
+            && let Some(function) = self.inlining_candidate(target, entry.realm)
+        {
+            snapshot.closure_inline_executable = self.inlined_function_index(function, entry);
+        }
         // NB: The environment of a direct call's function environment is the target's, so closures with their own
         //     environments are only called directly if they need no function environment.
         if let Some((function, closures)) = direct_call_target(call)

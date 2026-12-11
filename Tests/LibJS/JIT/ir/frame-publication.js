@@ -19,7 +19,8 @@ function callOut(f) {
     return f() + 1;
 }
 jit.prepare(callOut);
-for (let i = 0; i < 10; ++i) callOut(() => i);
+// NB: Two functions, as calls of closures of a single one are inlined.
+for (let i = 0; i < 10; ++i) callOut(i % 2 ? () => i : () => -i);
 jit.compile(callOut);
 
 // CHECK-FUNCTION: callOut

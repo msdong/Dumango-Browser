@@ -5,6 +5,14 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Faster calls of closures: inlined behind a closure check
+- A call site that calls many closures of one function (a table of handlers made by one function expression, event
+  callbacks created in a loop, functions returned by a factory) now inlines that function in compiled code and only
+  checks that the callee is one of its closures, instead of building a frame for every call. Such calls run about
+  4.4 times as fast (20 million calls: 132 ms to 30 ms, V8 22 ms). Sites that call different functions keep the
+  generic call. Checked with test262, the LibJS tests, the JIT test matrix (eager, warm and exit stress modes) and
+  the JIT IR tests, with a new IR test for the inlined call.
+
 ### Faster `indexOf()` on arrays of objects
 - `Array.prototype.indexOf()` on packed arrays compare objects, symbols, booleans,
   `undefined` and `null` by identity in one step instead of the full strict-equality check per element. JetStream
