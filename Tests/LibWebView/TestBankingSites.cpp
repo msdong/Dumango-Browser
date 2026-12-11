@@ -61,7 +61,7 @@ TEST_CASE(banking_site_patterns_catch_regional_banks_by_their_registrable_domain
 // leave ordinary sites alone.
 TEST_CASE(the_shipped_list_recognizes_well_known_banks_and_payment_services)
 {
-    auto path = LexicalPath::join(LexicalPath(__FILE__).dirname(), "../../Base/res/ladybird/BankingSites.json"sv).string();
+    auto path = ByteString { BANKING_SITES_LIST };
     auto file = MUST(Core::File::open(path, Core::File::OpenMode::Read));
     auto json = JsonValue::from_string(MUST(file->read_until_eof())).release_value();
     auto sites = WebView::parse_banking_sites(json);
@@ -99,7 +99,7 @@ TEST_CASE(the_shipped_list_recognizes_well_known_banks_and_payment_services)
 // the engine's domain among the user's banks. A bank's own site on the same domain, such as Google Pay, still counts.
 TEST_CASE(search_engines_are_never_taken_for_a_bank)
 {
-    auto path = LexicalPath::join(LexicalPath(__FILE__).dirname(), "../../Base/res/ladybird/BankingSites.json"sv).string();
+    auto path = ByteString { BANKING_SITES_LIST };
     auto file = MUST(Core::File::open(path, Core::File::OpenMode::Read));
     auto json = JsonValue::from_string(MUST(file->read_until_eof())).release_value();
     auto sites = WebView::parse_banking_sites(json);

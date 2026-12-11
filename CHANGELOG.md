@@ -5,6 +5,17 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Crash reports of sandboxed helpers name the signal
+- A sandboxed helper process (ImageDecoder, RequestServer and others) is the first process of its own PID namespace,
+  where the kernel does not let a process die of a signal it sends itself. Its crash handler then ends it with exit
+  code 128 plus the signal. The crash report now reports that exit as the termination by the signal it caught,
+  instead of "Exit code: 139". The crash report tests of all helpers pass again.
+- The banking-site test of TestLibWebView finds the shipped list by its path in the source tree instead of a path
+  relative to the compiled file, which a build with ccache rewrites.
+- Meta/browser-benchmarks.py can run single Speedometer suites (`--speedometer-suites`) with more iterations
+  (`--speedometer-iterations`) for profiling, and records for each suite the time of its steps and the time until the
+  page has rendered them.
+
 ### Faster tokenizers with regular expressions
 - `exec()` and `test()` of regular expressions read and write `lastIndex` in its slot where the object still has the
   shape every regular expression literal starts with, instead of a property lookup through a cache. Others take the

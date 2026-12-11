@@ -45,7 +45,16 @@ SUITES = {
             for (const m of Object.values(benchmarkClient.metrics))
                 if (!m.name.startsWith('Iteration-') && !m.name.includes('/') && m.name !== 'Total' && m.name !== 'Geomean' && m.name !== 'Score')
                     parts[m.name] = m.mean;
-            return JSON.stringify({score: r.mean, parts});
+            // The time each suite spends in its test steps (Sync) and until the page has rendered them (Async).
+            const phases = {};
+            for (const m of Object.values(benchmarkClient.metrics)) {
+                const names = m.name.split('/');
+                if (names.length === 3 && (names[2] === 'Sync' || names[2] === 'Async')) {
+                    phases[names[0]] ??= {Sync: 0, Async: 0};
+                    phases[names[0]][names[2]] += m.mean;
+                }
+            }
+            return JSON.stringify({score: r.mean, parts, phases});
         })()""",
         "timeout": 1800,
     },
@@ -524,6 +533,8 @@ def main():
     parser.add_argument("--display", help="Use this X display instead of an own Xvfb")
     parser.add_argument("--summary-only", action="store_true", help="Only write the summary of the runs recorded for --label")
     parser.add_argument("--jetstream-tests", help="Run only these JetStream subtests, separated by commas, to profile them")
+    parser.add_argument("--speedometer-suites", help="Run only these Speedometer suites, separated by commas, to profile them")
+    parser.add_argument("--speedometer-iterations", type=int, help="Iterations of each Speedometer run (default 10)")
     parser.add_argument("--dumango-disable-sandbox", action="store_true", help="Run Dumango's helper processes without sandbox (profile recording only)")
     parser.add_argument("--dumango-exit-wait", type=float, default=0, help="Seconds to wait for Dumango's processes to quit after each run")
     args = parser.parse_args()
@@ -553,9 +564,16 @@ def main():
                         try:
                             record["version"] = browser.version()
                             browser.start()
-                            query = f"&test={urllib.parse.quote(args.jetstream_tests)}" if suite_name == "jetstream" and args.jetstream_tests else ""
-                            if query:
+                            query = ""
+                            if suite_name == "jetstream" and args.jetstream_tests:
+                                query = f"&test={urllib.parse.quote(args.jetstream_tests)}"
                                 record["subset"] = args.jetstream_tests
+                            if suite_name == "speedometer" and args.speedometer_suites:
+                                query += f"&suites={urllib.parse.quote(args.speedometer_suites)}"
+                                record["subset"] = args.speedometer_suites
+                            if suite_name == "speedometer" and args.speedometer_iterations:
+                                query += f"&iterationCount={args.speedometer_iterations}"
+                                record["iterations"] = args.speedometer_iterations
                             record.update(run_suite(browser, SUITES[suite_name], query))
                             if not isinstance(record.get("score"), (int, float)):
                                 record.pop("score", None)

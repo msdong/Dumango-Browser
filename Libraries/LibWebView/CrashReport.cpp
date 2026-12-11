@@ -182,13 +182,19 @@ ErrorOr<void> CrashReport::save(int wait_status, ByteString const& path, Optiona
         builder.append("Platform features: []\n"sv);
     else
         builder.append(m_platform_features_description);
-    if (WIFSIGNALED(wait_status))
-        builder.appendff("Termination signal: {}\nTermination signal number: {}\n", signal_name(WTERMSIG(wait_status)), WTERMSIG(wait_status));
-    else if (WIFEXITED(wait_status))
-        builder.appendff("Exit code: {}\n", WEXITSTATUS(wait_status));
-
     ReportHeader header;
     auto has_header = pread(fd(), &header, sizeof(header), 0) == sizeof(header) && header.magic == report_magic;
+
+    // A sandboxed helper is the first process of its own PID namespace, and the kernel does not let such a process die
+    // of a signal it sends itself. Its crash handler then ends it with 128 plus the signal it caught, as a shell
+    // reports a death by that signal, so that exit is reported as the termination by the signal.
+    auto termination_signal = WIFSIGNALED(wait_status) ? WTERMSIG(wait_status) : 0;
+    if (WIFEXITED(wait_status) && has_header && header.signal > 0 && WEXITSTATUS(wait_status) == 128 + header.signal)
+        termination_signal = header.signal;
+    if (termination_signal != 0)
+        builder.appendff("Termination signal: {}\nTermination signal number: {}\n", signal_name(termination_signal), termination_signal);
+    else if (WIFEXITED(wait_status))
+        builder.appendff("Exit code: {}\n", WEXITSTATUS(wait_status));
     if (has_header) {
         if (header.signal)
             builder.appendff("Captured signal: {}\nCaptured signal number: {}\nSignal code: {}\n", signal_name(header.signal), header.signal, header.code);

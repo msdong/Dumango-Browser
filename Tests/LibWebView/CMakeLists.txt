@@ -114,6 +114,7 @@ ladybird_test_suite(LibWebView)
 add_dependencies(TestLibWebView Compositor ImageDecoder RequestServer SystemProbe WebContent)
 # NB: The build rewrites the paths in __FILE__, so the signed log list the test checks is found by this one.
 target_compile_definitions(TestLibWebView PRIVATE CERTIFICATE_TRANSPARENCY_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/CertificateTransparency")
+target_compile_definitions(TestLibWebView PRIVATE BANKING_SITES_LIST="${LADYBIRD_SOURCE_DIR}/Base/res/ladybird/BankingSites.json")
 
 set(TEST_SOURCES
     TestAccessibilityTreeManager.cpp
