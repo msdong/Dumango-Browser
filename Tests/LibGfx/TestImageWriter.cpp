@@ -69,7 +69,8 @@ static ErrorOr<void> test_roundtrip(Gfx::Bitmap const& bitmap)
 
 static ErrorOr<AK::NonnullRefPtr<Gfx::Bitmap>> create_test_rgb_bitmap()
 {
-    auto bitmap = TRY(Gfx::Bitmap::create(Gfx::BitmapFormat::BGRA8888, { 47, 33 }));
+    // NB: The colors are set as they are, so the bitmap holds unpremultiplied colors, as the decoders give them.
+    auto bitmap = TRY(Gfx::Bitmap::create(Gfx::BitmapFormat::BGRA8888, Gfx::AlphaType::Unpremultiplied, { 47, 33 }));
 
     for (int y = 0; y < bitmap->height(); ++y)
         for (int x = 0; x < bitmap->width(); ++x)
@@ -156,4 +157,27 @@ TEST_CASE(test_png)
 {
     TRY_OR_FAIL((test_roundtrip<Gfx::PNGWriter, Gfx::PNGImageDecoderPlugin>(TRY_OR_FAIL(create_test_rgb_bitmap()))));
     TRY_OR_FAIL((test_roundtrip<Gfx::PNGWriter, Gfx::PNGImageDecoderPlugin>(TRY_OR_FAIL(create_test_rgba_bitmap()))));
+}
+
+TEST_CASE(test_png_unpremultiplies_premultiplied_bitmaps)
+{
+    // A canvas holds premultiplied colors, which a PNG file stores unpremultiplied.
+    auto bitmap = TRY_OR_FAIL(Gfx::Bitmap::create(Gfx::BitmapFormat::BGRA8888, Gfx::AlphaType::Premultiplied, { 2, 1 }));
+    bitmap->scanline(0)[0] = 0x80000080; // Blue at half opacity, premultiplied.
+    bitmap->scanline(0)[1] = 0x00000000;
+    auto encoded = TRY_OR_FAIL(Gfx::PNGWriter::encode(*bitmap));
+    auto decoded = TRY_OR_FAIL(expect_single_frame_of_size(*TRY_OR_FAIL(Gfx::PNGImageDecoderPlugin::create(encoded)), { 2, 1 }));
+    EXPECT_EQ(decoded->alpha_type(), Gfx::AlphaType::Unpremultiplied);
+    EXPECT_EQ(decoded->get_pixel(0, 0), Gfx::Color(0, 0, 255, 128));
+    EXPECT_EQ(decoded->get_pixel(1, 0).alpha(), 0);
+}
+
+TEST_CASE(test_png_of_an_opaque_format_is_opaque)
+{
+    // The padding byte of a format without alpha must not become the alpha of the file.
+    auto bitmap = TRY_OR_FAIL(Gfx::Bitmap::create(Gfx::BitmapFormat::BGRx8888, { 1, 1 }));
+    bitmap->scanline(0)[0] = 0x000a141e;
+    auto encoded = TRY_OR_FAIL(Gfx::PNGWriter::encode(*bitmap));
+    auto decoded = TRY_OR_FAIL(expect_single_frame_of_size(*TRY_OR_FAIL(Gfx::PNGImageDecoderPlugin::create(encoded)), { 1, 1 }));
+    EXPECT_EQ(decoded->get_pixel(0, 0), Gfx::Color(10, 20, 30, 255));
 }

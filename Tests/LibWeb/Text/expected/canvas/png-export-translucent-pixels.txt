@@ -1,0 +1,4 @@
+canvas: 0,0,255,128,199,100,52,64
+convertToBlob png: 0,0,255,128
+toDataURL png: 0,0,255,128
+opaque canvas png: 10,20,30,255

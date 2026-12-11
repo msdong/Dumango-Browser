@@ -19,6 +19,7 @@ struct WriterContext {
 
     Vector<u8*> row_pointers;
     ByteBuffer png_data;
+    RefPtr<Bitmap> converted;
 };
 
 ErrorOr<ByteBuffer> PNGWriter::encode(Gfx::Bitmap const& bitmap, Options options)
@@ -26,6 +27,17 @@ ErrorOr<ByteBuffer> PNGWriter::encode(Gfx::Bitmap const& bitmap, Options options
     auto context = make<WriterContext>();
     int width = bitmap.width();
     int height = bitmap.height();
+
+    // PNG stores unpremultiplied color. A bitmap whose color is premultiplied, which is what a canvas holds, would
+    // otherwise come out too dark wherever it is translucent. A format without alpha is written without it, so that its
+    // padding byte does not end up as the alpha of the file.
+    Bitmap const* source = &bitmap;
+    bool has_alpha = bitmap.has_alpha_channel();
+    if (has_alpha && bitmap.alpha_type() == AlphaType::Premultiplied) {
+        context->converted = TRY(bitmap.clone());
+        context->converted->set_alpha_type_destructive(AlphaType::Unpremultiplied);
+        source = context->converted.ptr();
+    }
 
     png_structp png_ptr = png_create_write_struct(PNG_LIBPNG_VER_STRING, nullptr, nullptr, nullptr);
     if (!png_ptr) {
@@ -60,7 +72,7 @@ ErrorOr<ByteBuffer> PNGWriter::encode(Gfx::Bitmap const& bitmap, Options options
         auto* buffer = reinterpret_cast<ByteBuffer*>(png_get_io_ptr(png_ptr));
         buffer->append(data, length); }, nullptr);
 
-    png_set_IHDR(png_ptr, info_ptr, width, height, 8, PNG_COLOR_TYPE_RGBA, PNG_INTERLACE_NONE, PNG_COMPRESSION_TYPE_DEFAULT, PNG_FILTER_TYPE_DEFAULT);
+    png_set_IHDR(png_ptr, info_ptr, width, height, 8, has_alpha ? PNG_COLOR_TYPE_RGBA : PNG_COLOR_TYPE_RGB, PNG_INTERLACE_NONE, PNG_COMPRESSION_TYPE_DEFAULT, PNG_FILTER_TYPE_DEFAULT);
 
     if (options.compression == PNGCompression::Fast) {
         // NB: Trying every filter on each row and compressing with zlib's default level dominate the encoding time.
@@ -71,11 +83,11 @@ ErrorOr<ByteBuffer> PNGWriter::encode(Gfx::Bitmap const& bitmap, Options options
 
     context->row_pointers.resize(height);
     for (int y = 0; y < height; ++y) {
-        context->row_pointers[y] = const_cast<u8*>(bitmap.scanline_u8(y));
+        context->row_pointers[y] = const_cast<u8*>(source->scanline_u8(y));
     }
 
     png_set_rows(png_ptr, info_ptr, context->row_pointers.data());
-    png_write_png(png_ptr, info_ptr, PNG_TRANSFORM_IDENTITY, nullptr);
+    png_write_png(png_ptr, info_ptr, has_alpha ? PNG_TRANSFORM_IDENTITY : PNG_TRANSFORM_STRIP_FILLER_AFTER, nullptr);
 
     png_destroy_write_struct(&png_ptr, &info_ptr);
 

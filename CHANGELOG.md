@@ -5,6 +5,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Fixed: PNG export of translucent canvas pixels
+- `toDataURL()`, `toBlob()` and `convertToBlob()` wrote the premultiplied colors of a canvas into PNG files, so every
+  translucent pixel came out too dark (half-transparent blue was stored as dark blue). PNG files now hold the
+  unpremultiplied colors, as in other browsers, and a bitmap without alpha is written as an opaque RGB image. New
+  canvas test and LibGfx tests; the full LibWeb test suite (20,621 tests) passes.
+
 ### Web platform: WebCodecs ImageDecoder
 - New `ImageDecoder`, `ImageTrackList` and `ImageTrack` (window and dedicated workers): scripts decode PNG, APNG,
   JPEG, GIF, WebP, AVIF, JPEG XL, BMP and ICO images from a buffer or a `ReadableStream` into `VideoFrame`s, frame by

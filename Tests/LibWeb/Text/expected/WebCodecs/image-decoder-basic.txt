@@ -9,7 +9,7 @@ desiredWidth alone: TypeError
 transfer twice: DataCloneError
 transferred buffer detached: true, type: image/png, complete: true
 frame: 4x2, format BGRA, timestamp 0, duration null, complete true
-left pixel: 0,0,255,255, right pixel: 128,0,0,128
+left pixel: 0,0,255,255, right pixel: 255,0,0,128
 tracks: 1, selectedIndex 0, animated false, frameCount 1, repetitionCount 0
 frame 1 of a still image: rejected RangeError
 after unselecting: selectedIndex -1, decode rejected InvalidStateError

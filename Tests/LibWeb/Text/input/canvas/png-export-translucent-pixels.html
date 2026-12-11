@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+    async function roundTrip(blob) {
+        const bitmap = await createImageBitmap(blob);
+        const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d");
+        context.drawImage(bitmap, 0, 0);
+        return Array.from(context.getImageData(0, 0, 1, 1).data).join(",");
+    }
+
+    asyncTest(async done => {
+        const canvas = new OffscreenCanvas(2, 1);
+        const context = canvas.getContext("2d");
+        context.putImageData(new ImageData(new Uint8ClampedArray([0, 0, 255, 128, 200, 100, 50, 64]), 2, 1), 0, 0);
+        println(`canvas: ${Array.from(context.getImageData(0, 0, 2, 1).data).join(",")}`);
+        const png = await canvas.convertToBlob({ type: "image/png" });
+        println(`convertToBlob png: ${await roundTrip(png)}`);
+
+        const element = document.createElement("canvas");
+        element.width = 2;
+        element.height = 1;
+        element.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray([0, 0, 255, 128, 200, 100, 50, 64]), 2, 1), 0, 0);
+        const dataURL = element.toDataURL("image/png");
+        const fromDataURL = await (await fetch(dataURL)).blob();
+        println(`toDataURL png: ${await roundTrip(fromDataURL)}`);
+
+        const opaque = new OffscreenCanvas(1, 1);
+        const opaqueContext = opaque.getContext("2d", { alpha: false });
+        opaqueContext.fillStyle = "rgb(10, 20, 30)";
+        opaqueContext.fillRect(0, 0, 1, 1);
+        println(`opaque canvas png: ${await roundTrip(await opaque.convertToBlob({ type: "image/png" }))}`);
+        done();
+    });
+</script>
