@@ -17,6 +17,9 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   4.4 times as fast (20 million calls: 132 ms to 30 ms, V8 22 ms). Sites that call different functions keep the
   generic call. Checked with test262, the LibJS tests, the JIT test matrix (eager, warm and exit stress modes) and
   the JIT IR tests, with a new IR test for the inlined call.
+- The inlined function reads its environment from the checked closure, so that nothing reads it before the check: a
+  site in a loop whose callee was sometimes `undefined` crashed the tab in the full JetStream run (Basic, after 63
+  other benchmarks). Checked with a full JetStream run in the browser.
 
 ### Faster `indexOf()` on arrays of objects
 - `Array.prototype.indexOf()` on packed arrays compare objects, symbols, booleans,

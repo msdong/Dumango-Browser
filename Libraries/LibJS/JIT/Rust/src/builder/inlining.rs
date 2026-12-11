@@ -2406,18 +2406,21 @@ impl<'a, 'z> GraphBuilder<'a, 'z> {
         };
 
         self.embed(function.function);
-        if let Some(closure) = closure
-            && check_closure
-        {
-            self.embed(function.shared_data);
-            self.emit_checked(
-                Op::CheckClosure {
-                    shared_data: function.shared_data,
-                },
-                &[closure],
-                None,
-            );
-        }
+        // NB: What the callee reads from its closure, like its environment, depends on the check, so it reads it from
+        //     the check's value, which nothing can move above the check.
+        let closure = match closure {
+            Some(closure) if check_closure => {
+                self.embed(function.shared_data);
+                Some(self.emit_checked(
+                    Op::CheckClosure {
+                        shared_data: function.shared_data,
+                    },
+                    &[closure],
+                    None,
+                ))
+            }
+            closure => closure,
+        };
         let expected_callee = expected_callee.unwrap_or(function.function);
         self.embed(expected_callee);
         // NB: A callee folded to this function (a method from a prototype)
