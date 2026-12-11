@@ -109,6 +109,15 @@ void CellAllocator::free_cell(void* context, void* address, bool destroy)
 #endif
 }
 
+void CellAllocator::destroying_cells(void* context, bool starting)
+{
+    auto& allocator = *static_cast<CellAllocator*>(context);
+    if (starting)
+        allocator.m_heap.will_destroy_swept_cell({});
+    else
+        allocator.m_heap.did_destroy_swept_cell({});
+}
+
 CellAllocator::CellAllocator(Heap& heap, CellAllocatorDescriptorBase& descriptor)
     : m_descriptor(descriptor)
     , m_block_allocator(descriptor.block_allocator())
@@ -128,6 +137,17 @@ CellAllocator::CellAllocator(Heap& heap, CellAllocatorDescriptorBase& descriptor
         .context = this,
         .initialize_block = initialize_block,
         .free_cell = free_cell,
+#ifdef HAS_ADDRESS_SANITIZER
+        // NB: free_cell() poisons each dead cell for the sanitizer.
+        .frees_directly = false,
+#else
+        .frees_directly = true,
+#endif
+        .destroy = reinterpret_cast<void (*)(void*)>(type_info().destroy),
+        .destroying_cells = destroying_cells,
+        .cell_state_offset = static_cast<u32>(Cell::state_offset()),
+        .cell_state_live = to_underlying(Cell::State::Live),
+        .cell_state_dead = to_underlying(Cell::State::Dead),
     };
     m_allocator = FFI::rust_gc_allocator_create(&config);
 }

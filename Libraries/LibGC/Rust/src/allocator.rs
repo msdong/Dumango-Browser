@@ -60,6 +60,18 @@ pub struct AllocatorConfig {
     pub context: *mut c_void,
     pub initialize_block: InitializeBlock,
     pub free_cell: FreeCell,
+    /// Whether the sweep may free dead cells of this type itself instead of calling free_cell for each: it runs
+    /// `destroy` if there is one and sets the state to dead, which is all free_cell does unless a sanitizer is on.
+    pub frees_directly: bool,
+    /// The destructor of a cell of this type, if it has one.
+    pub destroy: Option<unsafe extern "C" fn(cell: *mut c_void)>,
+    /// Called with true before the sweep runs destructors of a block itself, and with false after, as free_cell does
+    /// around each destructor.
+    pub destroying_cells: unsafe extern "C" fn(context: *mut c_void, starting: bool),
+    /// Where the state of a cell is, a u8 that is cell_state_live while the cell is live and cell_state_dead after.
+    pub cell_state_offset: u32,
+    pub cell_state_live: u8,
+    pub cell_state_dead: u8,
 }
 
 /// What sweeping blocks did, which the sweeps add to what the caller passes in.
@@ -402,6 +414,9 @@ impl Allocator {
         }
         let kept = self.lists.borrow().kept_by_pins.get(&block).copied();
         let mut kept_cell_died = false;
+        if self.config.frees_directly {
+            kept_cell_died = self.free_dead_cells_directly(block, kept.as_ref(), stats);
+        }
         for word in 0..CELL_BITMAP_WORDS {
             loop {
                 // NB: Read again after each destructor, which may have allocated or freed cells elsewhere.
@@ -442,6 +457,52 @@ impl Allocator {
         if live < self.cell_count && self.lists.borrow().local_block != block {
             self.make_usable(block);
         }
+    }
+
+    /// Frees the dead cells of `block` the way free_cell does, without calling it for each cell, see
+    /// AllocatorConfig::frees_directly. Returns whether a cell that pins kept died.
+    fn free_dead_cells_directly(&self, block: usize, kept: Option<&CellBits>, stats: &mut SweepStats) -> bool {
+        let state_offset = self.config.cell_state_offset as usize;
+        let destroy = self.config.destroy;
+        let mut kept_cell_died = false;
+        if destroy.is_some() {
+            // SAFETY: The context is the C++ allocator, which outlives this.
+            unsafe { (self.config.destroying_cells)(self.config.context, true) };
+        }
+        for word in 0..CELL_BITMAP_WORDS {
+            loop {
+                // NB: Read again after each destructor, which may have allocated or freed cells elsewhere.
+                let dead = self.allocated(block)[word] & !self.mark_word(block, word).load(Ordering::Relaxed);
+                if dead == 0 {
+                    break;
+                }
+                let index = word * 64 + dead.trailing_zeros() as usize;
+                kept_cell_died |= kept.is_some_and(|kept| bitmap::get(kept, index));
+                let cell = self.cell_address(block, index);
+                // NB: Cells are in the heap region, whose provenance rust_gc_heap_region_init() exposed.
+                let state = core::ptr::with_exposed_provenance_mut::<u8>(cell + state_offset);
+                // SAFETY: The cell is allocated and nothing marked it, so nothing reaches it any more. Its header, with
+                //         the state, is in its slot. As in sweep_block(), it stays allocated while its destructor runs.
+                unsafe {
+                    assert!(state.read() == self.config.cell_state_live, "a dead cell is freed once");
+                    let moved_since_hashed = has_moved_since_hashed(cell);
+                    if let Some(destroy) = destroy {
+                        destroy(cell as *mut c_void);
+                    }
+                    state.write(self.config.cell_state_dead);
+                    if moved_since_hashed {
+                        forget_identity_hash(self.config.heap, cell);
+                    }
+                }
+                bitmap::clear(self.allocated(block), index);
+                stats.collected_cells += 1;
+            }
+        }
+        if destroy.is_some() {
+            // SAFETY: As above.
+            unsafe { (self.config.destroying_cells)(self.config.context, false) };
+        }
+        kept_cell_died
     }
 
     fn clear_marks(&self, block: usize) {

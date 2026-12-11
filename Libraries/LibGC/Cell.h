@@ -114,6 +114,8 @@ public:
 
     State state() const { return m_state; }
     void set_state(State state) { m_state = state; }
+    // Where m_state is, for the sweep of cells that need no callback to be freed.
+    static size_t state_offset();
 
     virtual StringView class_name() const = 0;
 

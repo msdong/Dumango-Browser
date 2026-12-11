@@ -170,6 +170,7 @@ private:
     Cell* allocate_cell_slow(Heap&);
     static void initialize_block(void* context, void* block);
     static void free_cell(void* context, void* cell, bool destroy);
+    static void destroying_cells(void* context, bool starting);
 
     CellAllocatorDescriptorBase& m_descriptor;
     LocalFreeCells m_local;

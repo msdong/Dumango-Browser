@@ -13,6 +13,11 @@
 
 namespace GC {
 
+size_t Cell::state_offset()
+{
+    return offsetof(Cell, m_state);
+}
+
 StringView class_name_of(Cell const& cell)
 {
     if (cell.state() != Cell::State::Live)

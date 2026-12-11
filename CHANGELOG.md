@@ -3,6 +3,20 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### Faster garbage collection: dead cells freed without a call per cell
+- The sweep that follows a collection now frees dead cells itself: it runs the destructor, if the type has one, and
+  marks the cell dead, instead of calling into the C++ allocator for every cell. The check that a cell is freed only
+  once stays. JetStream splay, which keeps the collector busiest, takes about 3 % less time in the js shell; builds
+  with AddressSanitizer keep the old path, which poisons each dead cell.
+- Measured before the engine work (2026.48.201, one run each, fresh profiles): Speedometer 3.1 Dumango 8.85, Firefox
+  20.48, Brave 26.67; JetStream 3.0 Dumango 66.6, Firefox 157.0, Brave 179.7. In the js shell, splay is already
+  faster than V8; the gap lies in compiled code (delta-blue, ai-astar, Basic and gbemu take 4.5 to 5 times as long
+  as in V8), which the next steps address.
+- Checked with test262 (52,897 passed, as before), the LibJS tests, the GC unit tests and the full LibWeb test suite
+  (20,629 passed).
+
 ## 2026.48.201 – 2026-12-11
 
 ### Web platform: WebCodecs VideoEncoder and AudioEncoder
