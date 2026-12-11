@@ -5,6 +5,19 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Web platform: WebCodecs ImageDecoder
+- New `ImageDecoder`, `ImageTrackList` and `ImageTrack` (window and dedicated workers): scripts decode PNG, APNG,
+  JPEG, GIF, WebP, AVIF, JPEG XL, BMP and ICO images from a buffer or a `ReadableStream` into `VideoFrame`s, frame by
+  frame for animations, with the timestamp and duration of each frame, `frameCount` and `repetitionCount`,
+  `isTypeSupported()`, `reset()`, `close()`, track selection, `transfer` and the error cases of the standard. Data
+  from a stream is decoded as it arrives, so the tracks and early frames of an animation are known before the rest.
+- The images are decoded by the sandboxed ImageDecoder process, never in the page's process. The process can now
+  also decode further frames of an animation for the page itself, not only for the compositor.
+- WebCodecs WPT: `image-decoder` 18 of 47 in windows and in workers (the others need multiple AVIF tracks, YUV
+  output or JPEG EXIF orientation), `image-decoder-animated-zero-delay` 2 of 2, and the four ImageDecoder crash
+  tests pass; `transfering` now passes all three ImageDecoder checks. New test for the API, its error cases,
+  animated GIFs and streams. The full LibWeb test suite and the Rust workspace tests pass.
+
 ### Web platform: createImageBitmap() of a VideoFrame
 - `createImageBitmap()` takes a `VideoFrame`: the bitmap is a copy of its visible pixels at its display size, which
   the source rectangle and the resize options are given in. A closed frame is rejected with `InvalidStateError`.

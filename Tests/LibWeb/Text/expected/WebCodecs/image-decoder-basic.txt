@@ -1,0 +1,25 @@
+isTypeSupported(image/png): resolved true
+isTypeSupported(image/gif): resolved true
+isTypeSupported(image/svg+xml): resolved false
+isTypeSupported(text/plain): rejected TypeError
+isTypeSupported(bogus): rejected TypeError
+invalid type: TypeError
+empty data: TypeError
+desiredWidth alone: TypeError
+transfer twice: DataCloneError
+transferred buffer detached: true, type: image/png, complete: true
+frame: 4x2, format BGRA, timestamp 0, duration null, complete true
+left pixel: 0,0,255,255, right pixel: 128,0,0,128
+tracks: 1, selectedIndex 0, animated false, frameCount 1, repetitionCount 0
+frame 1 of a still image: rejected RangeError
+after unselecting: selectedIndex -1, decode rejected InvalidStateError
+decode then reset: rejected AbortError
+closed: type "", tracks 0, decode rejected InvalidStateError
+unsupported type: decode rejected NotSupportedError, ready rejected NotSupportedError
+undecodable data: ready rejected EncodingError
+gif: animated true, frameCount 2, repetitionCount Infinity
+gif frame 1: 320x240, timestamp 30000, duration 40000
+gif frame 0: 320x240, timestamp 0, duration 30000
+gif frame 2: rejected RangeError
+stream: complete false
+stream: complete true, frame 1 timestamp 30000, frameCount 2

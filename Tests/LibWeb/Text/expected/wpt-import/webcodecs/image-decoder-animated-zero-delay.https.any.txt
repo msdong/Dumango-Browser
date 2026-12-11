@@ -1,0 +1,7 @@
+Harness status: OK
+
+Found 2 tests
+
+2 Pass
+Pass	Test animated GIF with zero first-frame delay decodes all frames
+Pass	Test animated GIF with zero first-frame delay reports correct metadata

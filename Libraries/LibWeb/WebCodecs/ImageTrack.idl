@@ -1,0 +1,8 @@
+// https://w3c.github.io/webcodecs/#imagetrack-interface
+[Exposed=(Window,DedicatedWorker), SecureContext, ImplementedIn=Rust]
+interface ImageTrack {
+    readonly attribute boolean animated;
+    readonly attribute unsigned long frameCount;
+    readonly attribute unrestricted float repetitionCount;
+    attribute boolean selected;
+};

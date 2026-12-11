@@ -5,6 +5,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <LibCore/EventLoop.h>
 #include <LibCore/Timer.h>
 #include <LibGfx/Bitmap.h>
 #include <LibIPC/TransportHandle.h>
@@ -42,6 +43,21 @@ ImageDecoderClient::Client* RemoteImageCodecPlugin::ensure_client()
         m_client = nullptr;
         ++m_client_generation;
         m_idle_timer->stop();
+        fail_frame_requests();
+    };
+    m_client->on_animation_frames_decoded = [this](i64 session_id, Vector<NonnullRefPtr<Gfx::Bitmap>> bitmaps) {
+        auto request = m_frame_requests.take(session_id);
+        if (!request.has_value())
+            return;
+        request->on_decoded(move(bitmaps));
+        client_may_have_become_idle();
+    };
+    m_client->on_animation_decode_failed = [this](i64 session_id, String) {
+        auto request = m_frame_requests.take(session_id);
+        if (!request.has_value())
+            return;
+        request->on_failed();
+        client_may_have_become_idle();
     };
     return m_client;
 }
@@ -66,6 +82,20 @@ void RemoteImageCodecPlugin::disconnect_client()
 {
     if (auto client = m_client)
         client->shutdown();
+    // NB: The sessions went with the client, so nothing answers the requests for their frames any more.
+    fail_frame_requests();
+}
+
+// NB: The callbacks run later, as a caller that fails while it asks must not see its callback run within the request.
+void RemoteImageCodecPlugin::fail_frame_requests()
+{
+    if (m_frame_requests.is_empty())
+        return;
+    auto requests = move(m_frame_requests);
+    Core::deferred_invoke([requests = move(requests)]() mutable {
+        for (auto& it : requests)
+            it.value.on_failed();
+    });
 }
 
 RemoteImageCodecPlugin::~RemoteImageCodecPlugin() = default;
@@ -123,10 +153,24 @@ ErrorOr<DecodedFirstFrame> RemoteImageCodecPlugin::decode_first_frame_synchronou
 
 void RemoteImageCodecPlugin::stop_animation_decode(i64 session_id)
 {
+    // NB: A stopped session answers no request, and whoever stopped it no longer waits for one.
+    m_frame_requests.remove(session_id);
     if (!m_client)
         return;
     m_client->stop_animation_decode(session_id);
     client_may_have_become_idle();
+}
+
+void RemoteImageCodecPlugin::request_animation_frames(i64 session_id, u32 start_frame_index, u32 count, AnimationFramesDecoded on_decoded, AnimationFramesFailed on_failed)
+{
+    // NB: A session lives in the client that opened it, so with none there is no session to ask, and the decoder would
+    //     replace a request that is still in flight, which would leave its caller waiting.
+    if (!m_client || m_frame_requests.contains(session_id)) {
+        Core::deferred_invoke([on_failed = move(on_failed)] { on_failed(); });
+        return;
+    }
+    m_frame_requests.set(session_id, FrameRequest { move(on_decoded), move(on_failed) });
+    m_client->request_animation_frames(session_id, start_frame_index, count);
 }
 
 void RemoteImageCodecPlugin::connect_frame_client(IPC::TransportHandle handle)

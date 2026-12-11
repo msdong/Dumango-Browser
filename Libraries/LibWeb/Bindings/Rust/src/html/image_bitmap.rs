@@ -23,6 +23,13 @@ use crate::bindings::{CallContext, Exception, WebIdlResult};
 
 /// The Gfx::ColorSpace of a frame as Libraries/LibWeb/HTML/ImageBitmap.cpp hands it over and reads it, with the bytes
 /// of an ICC profile that borrow from the frame or from the caller.
+/// The enumeration ColorSpaceConversion of HTML/ImageBitmap.idl, https://html.spec.whatwg.org/#colorspaceconversion
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum ColorSpaceConversion {
+    None,
+    Default,
+}
+
 #[repr(C)]
 struct FrameColorSpace {
     kind: u8,

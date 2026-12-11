@@ -55,6 +55,12 @@ public:
 
     virtual void stop_animation_decode(i64 session_id) = 0;
 
+    // Decodes further frames of an animation session that decode_image() opened, for a caller in this process. Only one
+    // request of a session can be in flight. Exactly one of the callbacks runs, unless the session is stopped first.
+    using AnimationFramesDecoded = Function<void(Vector<NonnullRefPtr<Gfx::Bitmap>>)>;
+    using AnimationFramesFailed = Function<void()>;
+    virtual void request_animation_frames(i64 session_id, u32 start_frame_index, u32 count, AnimationFramesDecoded, AnimationFramesFailed) = 0;
+
     // Has the decoder take the other end of the channel as a client that can ask for frames of this client's animation
     // sessions.
     virtual void connect_frame_client(IPC::TransportHandle) = 0;

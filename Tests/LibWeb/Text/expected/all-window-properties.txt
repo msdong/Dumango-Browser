@@ -310,6 +310,9 @@ Image
 ImageBitmap
 ImageBitmapRenderingContext
 ImageData
+ImageDecoder
+ImageTrack
+ImageTrackList
 InputEvent
 Int16Array
 Int32Array

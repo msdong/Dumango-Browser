@@ -1,0 +1,42 @@
+// https://w3c.github.io/webcodecs/#imagedecoder-interface
+[Exposed=(Window,DedicatedWorker), SecureContext, ImplementedIn=Rust]
+interface ImageDecoder {
+    constructor(ImageDecoderInit init);
+
+    readonly attribute DOMString type;
+    readonly attribute boolean complete;
+    readonly attribute Promise<undefined> completed;
+    readonly attribute ImageTrackList tracks;
+
+    Promise<ImageDecodeResult> decode(optional ImageDecodeOptions options = {});
+    undefined reset();
+    undefined close();
+
+    static Promise<boolean> isTypeSupported(DOMString type);
+};
+
+// https://w3c.github.io/webcodecs/#typedefdef-imagebuffersource
+typedef (AllowSharedBufferSource or ReadableStream) ImageBufferSource;
+
+// https://w3c.github.io/webcodecs/#imagedecoderinit
+dictionary ImageDecoderInit {
+    required DOMString type;
+    required ImageBufferSource data;
+    ColorSpaceConversion colorSpaceConversion = "default";
+    [EnforceRange] unsigned long desiredWidth;
+    [EnforceRange] unsigned long desiredHeight;
+    boolean preferAnimation;
+    sequence<ArrayBuffer> transfer = [];
+};
+
+// https://w3c.github.io/webcodecs/#imagedecodeoptions
+dictionary ImageDecodeOptions {
+    [EnforceRange] unsigned long frameIndex = 0;
+    boolean completeFramesOnly = true;
+};
+
+// https://w3c.github.io/webcodecs/#imagedecoderesult
+dictionary ImageDecodeResult {
+    required VideoFrame image;
+    required boolean complete;
+};

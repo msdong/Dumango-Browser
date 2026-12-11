@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include <AK/HashMap.h>
 #include <AK/kmalloc.h>
 #include <LibImageDecoderClient/Client.h>
 #include <LibWeb/Export.h>
@@ -32,6 +33,7 @@ public:
     virtual ErrorOr<DecodedFirstFrame> decode_first_frame_synchronously(ReadonlyBytes) override;
 
     virtual void stop_animation_decode(i64 session_id) override;
+    virtual void request_animation_frames(i64 session_id, u32 start_frame_index, u32 count, AnimationFramesDecoded, AnimationFramesFailed) override;
     virtual void connect_frame_client(IPC::TransportHandle) override;
     virtual u64 client_generation() const override { return m_client_generation; }
 
@@ -42,12 +44,19 @@ private:
     ImageDecoderClient::Client* ensure_client();
     void client_may_have_become_idle();
     void release_idle_client();
+    void fail_frame_requests();
+
+    struct FrameRequest {
+        AnimationFramesDecoded on_decoded;
+        AnimationFramesFailed on_failed;
+    };
 
     ConnectToImageDecoder m_connect_to_image_decoder;
     ReleaseImageDecoder m_release_image_decoder;
     NonnullRefPtr<Core::Timer> m_idle_timer;
     RefPtr<ImageDecoderClient::Client> m_client;
     u64 m_client_generation { 0 };
+    HashMap<i64, FrameRequest> m_frame_requests;
 };
 
 }

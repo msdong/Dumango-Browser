@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+    async function outcome(promise) {
+        try {
+            const value = await promise;
+            return `resolved ${value}`;
+        } catch (e) {
+            return `rejected ${e.name}`;
+        }
+    }
+
+    function throws(steps) {
+        try {
+            steps();
+            return "no exception";
+        } catch (e) {
+            return e.name;
+        }
+    }
+
+    asyncTest(async done => {
+        println(`isTypeSupported(image/png): ${await outcome(ImageDecoder.isTypeSupported("image/png"))}`);
+        println(`isTypeSupported(image/gif): ${await outcome(ImageDecoder.isTypeSupported("image/gif"))}`);
+        println(`isTypeSupported(image/svg+xml): ${await outcome(ImageDecoder.isTypeSupported("image/svg+xml"))}`);
+        println(`isTypeSupported(text/plain): ${await outcome(ImageDecoder.isTypeSupported("text/plain"))}`);
+        println(`isTypeSupported(bogus): ${await outcome(ImageDecoder.isTypeSupported("bogus"))}`);
+
+        const canvas = new OffscreenCanvas(4, 2);
+        const context = canvas.getContext("2d");
+        context.fillStyle = "rgb(255, 0, 0)";
+        context.fillRect(0, 0, 2, 2);
+        context.fillStyle = "rgba(0, 0, 255, 0.5)";
+        context.fillRect(2, 0, 2, 2);
+        const png = await (await canvas.convertToBlob({ type: "image/png" })).arrayBuffer();
+
+        println(`invalid type: ${throws(() => new ImageDecoder({ data: png, type: "nonsense" }))}`);
+        println(`empty data: ${throws(() => new ImageDecoder({ data: new ArrayBuffer(0), type: "image/png" }))}`);
+        println(`desiredWidth alone: ${throws(() => new ImageDecoder({ data: png, type: "image/png", desiredWidth: 2 }))}`);
+        println(`transfer twice: ${throws(() => new ImageDecoder({ data: png, type: "image/png", transfer: [png, png] }))}`);
+
+        const copy = png.slice(0);
+        const decoder = new ImageDecoder({ data: copy, type: "image/png", transfer: [copy] });
+        println(`transferred buffer detached: ${copy.detached}, type: ${decoder.type}, complete: ${decoder.complete}`);
+        await decoder.completed;
+        const result = await decoder.decode();
+        const frame = result.image;
+        println(`frame: ${frame.codedWidth}x${frame.codedHeight}, format ${frame.format}, timestamp ${frame.timestamp}, duration ${frame.duration}, complete ${result.complete}`);
+        const pixels = new Uint8Array(frame.allocationSize());
+        await frame.copyTo(pixels);
+        const at = x => Array.from(pixels.slice(x * 4, x * 4 + 4)).join(",");
+        println(`left pixel: ${at(0)}, right pixel: ${at(2)}`);
+        frame.close();
+        const track = decoder.tracks.selectedTrack;
+        println(`tracks: ${decoder.tracks.length}, selectedIndex ${decoder.tracks.selectedIndex}, animated ${track.animated}, frameCount ${track.frameCount}, repetitionCount ${track.repetitionCount}`);
+        println(`frame 1 of a still image: ${await outcome(decoder.decode({ frameIndex: 1 }))}`);
+
+        track.selected = false;
+        println(`after unselecting: selectedIndex ${decoder.tracks.selectedIndex}, decode ${await outcome(decoder.decode())}`);
+        track.selected = true;
+
+        const pending = decoder.decode();
+        decoder.reset();
+        println(`decode then reset: ${await outcome(pending)}`);
+
+        decoder.close();
+        println(`closed: type "${decoder.type}", tracks ${decoder.tracks.length}, decode ${await outcome(decoder.decode())}`);
+
+        const svg = new ImageDecoder({ data: png, type: "image/svg+xml" });
+        println(`unsupported type: decode ${await outcome(svg.decode())}, ready ${await outcome(svg.tracks.ready)}`);
+
+        const garbage = new ImageDecoder({ data: new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]), type: "image/png" });
+        println(`undecodable data: ready ${await outcome(garbage.tracks.ready)}`);
+
+        const gif = await (await fetch("../wpt-import/webcodecs/four-colors-flip.gif")).arrayBuffer();
+        const animated = new ImageDecoder({ data: new Uint8Array(gif), type: "image/gif" });
+        await animated.tracks.ready;
+        const animatedTrack = animated.tracks.selectedTrack;
+        println(`gif: animated ${animatedTrack.animated}, frameCount ${animatedTrack.frameCount}, repetitionCount ${animatedTrack.repetitionCount}`);
+        for (const frameIndex of [1, 0]) {
+            const decoded = await animated.decode({ frameIndex });
+            println(`gif frame ${frameIndex}: ${decoded.image.displayWidth}x${decoded.image.displayHeight}, timestamp ${decoded.image.timestamp}, duration ${decoded.image.duration}`);
+            decoded.image.close();
+        }
+        println(`gif frame 2: ${await outcome(animated.decode({ frameIndex: 2 }))}`);
+
+        const stream = new ReadableStream({
+            start(controller) {
+                controller.enqueue(new Uint8Array(gif, 0, 100));
+                setTimeout(() => {
+                    controller.enqueue(new Uint8Array(gif, 100));
+                    controller.close();
+                }, 10);
+            },
+        });
+        const streamed = new ImageDecoder({ data: stream, type: "image/gif" });
+        println(`stream: complete ${streamed.complete}`);
+        const streamedFrame = await streamed.decode({ frameIndex: 1 });
+        await streamed.completed;
+        println(`stream: complete ${streamed.complete}, frame 1 timestamp ${streamedFrame.image.timestamp}, frameCount ${streamed.tracks.selectedTrack.frameCount}`);
+        streamedFrame.image.close();
+
+        done();
+    });
+</script>
