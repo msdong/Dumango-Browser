@@ -1,0 +1,17 @@
+Harness status: OK
+
+Found 12 tests
+
+12 Pass
+Pass	Test VideoEncoder construction
+Pass	Test successful configure(), encode(), and flush()
+Pass	encodeQueueSize test
+Pass	Test successful reset() and re-confiugre()
+Pass	Test successful encode() after re-configure().
+Pass	Verify closed VideoEncoder operations
+Pass	Verify unconfigured VideoEncoder operations
+Pass	Verify encoding closed frames throws.
+Pass	Encode video with negative timestamp
+Pass	Encode video preserves unset, zero, and duplicate-timestamp durations
+Pass	Reconfiguring VideoEncoder with unsupported config blocks subsequent encodes and closes encoder
+Pass	reset() cancels queued configure() error and allows subsequent configuration

@@ -5,6 +5,23 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Web platform: WebCodecs VideoEncoder and AudioEncoder
+- New `VideoEncoder` and `AudioEncoder` (windows and dedicated workers): scripts encode `VideoFrame`s to VP8 and VP9
+  (profile 0) and `AudioData` to Opus, with `configure()`, `encode()` (including forced key frames), `flush()`,
+  `reset()`, `close()`, `encodeQueueSize` with `dequeue` events, `isConfigSupported()` and the error cases of the
+  standard. The first output after each `configure()` carries the `decoderConfig` that a `VideoDecoder` or
+  `AudioDecoder` needs, with the OpusHead as its description. Bitrate, constant or variable bitrate, frame rate,
+  realtime latency and the Opus options (frame duration, complexity, packet loss, FEC, DTX, signal and application)
+  are honored; frames are scaled to the configured size and audio is resampled to the 48 kHz Opus works with.
+- Encoding runs in the sandboxed media server, never in the page's process; each process may hold at most 64
+  encoders and the server checks every size and count it is handed.
+- `AudioDecoder` now hands out interleaved `f32` audio as other browsers do (was `f32-planar`); `copyTo()` converts
+  to every format as before.
+- WebCodecs WPT: `video-encoder` 12 of 12 in windows and in workers, `video-encoder-config` 41 of 41,
+  `audio-encoder` 28 of 28 and `audio-encoder-config` 51 of 51. New test that encodes VP8, VP9 and Opus and decodes
+  them again with the colors and samples kept. `transfering` now passes 14 of 14 and `videoFrame-createImageBitmap`
+  1 of 1, which both encode first. The full LibWeb test suite (20,629 tests) and the Rust workspace tests pass.
+
 ### Fixed: JPEG photos are shown the right way up
 - JPEG images now follow the orientation in their Exif data, as PNG images already did and as CSS
   `image-orientation: from-image` asks by default: photos from phones and cameras that were stored sideways or upside

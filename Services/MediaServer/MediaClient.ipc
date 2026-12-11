@@ -33,6 +33,10 @@ endpoint MediaClient
     webcodecs_chunk_consumed(u64 decoder_id) =|
     webcodecs_flushed(u64 decoder_id, u64 flush_id) =|
     webcodecs_decoder_failed(u64 decoder_id, bool is_not_supported, ByteString message) =|
+    webcodecs_chunk_encoded(u64 encoder_id, ByteBuffer data, bool is_key, i64 timestamp_us, Optional<i64> duration_us, Optional<ByteBuffer> description) =|
+    webcodecs_encoder_input_consumed(u64 encoder_id) =|
+    webcodecs_encoder_flushed(u64 encoder_id, u64 flush_id) =|
+    webcodecs_encoder_failed(u64 encoder_id, bool is_not_supported, ByteString message) =|
 
     media_stream_data_requested(u64 stream_id, Optional<u64> offset) =|
 

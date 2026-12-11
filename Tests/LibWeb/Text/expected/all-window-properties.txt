@@ -19,6 +19,7 @@ AudioContext
 AudioData
 AudioDecoder
 AudioDestinationNode
+AudioEncoder
 AudioListener
 AudioNode
 AudioParam
@@ -646,6 +647,7 @@ VTTRegion
 ValidityState
 VideoColorSpace
 VideoDecoder
+VideoEncoder
 VideoFrame
 VideoPlaybackQuality
 VideoTrack

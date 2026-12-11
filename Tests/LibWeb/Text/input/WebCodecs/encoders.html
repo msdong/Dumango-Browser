@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+function makeData(ts, channels, rate, frames) {
+  const d = new Float32Array(channels * frames);
+  for (let c = 0; c < channels; c++) for (let i = 0; i < frames; i++) d[c * frames + i] = Math.sin(2 * Math.PI * 440 * i / rate) * 0.5;
+  return new AudioData({ timestamp: ts, data: d, numberOfChannels: channels, numberOfFrames: frames, sampleRate: rate, format: "f32-planar" });
+}
+asyncTest(async done => {
+  try {
+    let errs = [];
+    let outs = 0;
+    let enc = new AudioEncoder({ output: () => outs++, error: e => errs.push(e.name + ":" + e.message) });
+    enc.configure({ codec: "opus", sampleRate: 3000, numberOfChannels: 1, bitrate: 128000 });
+    enc.encode(makeData(0, 1, 3000, 300));
+    enc.encode(makeData(100000, 1, 3000, 300));
+    try { await enc.flush(); } catch (e) { println("flush1 " + e.name); }
+    println("3000 Hz: outputs " + (outs > 0) + " errors " + errs.length + " state " + enc.state);
+
+    let input = [], output = [];
+    let dec = new AudioDecoder({ output: d => output.push(d), error: e => println("dec err " + e.message) });
+    let enc2 = new AudioEncoder({ output: (c, m) => { if (m.decoderConfig) dec.configure(m.decoderConfig); dec.decode(c); }, error: e => println("enc err " + e.message) });
+    enc2.configure({ codec: "opus", sampleRate: 48000, numberOfChannels: 2, bitrate: 256000 });
+    let ts = 0;
+    for (let i = 0; i < 10; i++) { let d = makeData(ts, 2, 48000, 4800); input.push(d); enc2.encode(d); ts += 100000; }
+    await enc2.flush(); await dec.flush();
+    let total = 0; for (const o of output) total += o.numberOfFrames;
+    println("roundtrip: at least as long " + (total >= 48000) + " format " + output[0].format + " first ts " + output[0].timestamp);
+    let a = new Float32Array(output[0].numberOfFrames * 2); output[0].copyTo(a, { planeIndex: 0 });
+    let maxdiff = 0;
+    let inp = new Float32Array(4800); input[0].copyTo(inp, { planeIndex: 0 });
+    for (let i = 0; i < Math.min(4800, output[0].numberOfFrames); i += 10) maxdiff = Math.max(maxdiff, Math.abs(inp[i] - a[i * 2]));
+    println("roundtrip: close to the input " + (maxdiff < 0.1));
+
+    outs = 0; let fr;
+    const CONFIG = { codec: "opus", sampleRate: 48000, numberOfChannels: 2 };
+    const enc3 = new AudioEncoder({ output: () => { if (++outs == 1) { enc3.reset(); enc3.configure(CONFIG); fr = enc3.flush(); } }, error: e => println("enc3 err " + e.message) });
+    enc3.configure(CONFIG);
+    enc3.encode(makeData(0, 2, 48000, 960 * 20));
+    try { await enc3.flush(); println("flush resolved?"); } catch (e) { println("first flush " + e.name); }
+    await fr;
+    println("outputs " + outs);
+
+    for (const codec of ["vp8", "vp09.00.10.08"]) {
+      let chunks = [], cfg = null, frames = [];
+      const venc = new VideoEncoder({ output: (c, m) => { chunks.push(c); if (m.decoderConfig) cfg = m.decoderConfig; }, error: e => println("venc err " + e.message) });
+      venc.configure({ codec, width: 64, height: 48, displayWidth: 128, displayHeight: 96 });
+      const canvas = new OffscreenCanvas(32, 24);
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "rgb(200, 30, 40)"; ctx.fillRect(0, 0, 32, 24);
+      for (let i = 0; i < 3; i++) {
+        const f = new VideoFrame(canvas, { timestamp: i * 1000, duration: i == 1 ? undefined : 1000 });
+        venc.encode(f, { keyFrame: i == 2 });
+        f.close();
+      }
+      await venc.flush();
+      println(`${codec}: chunks ${chunks.length} types ${chunks.map(c => c.type).join(",")} ts ${chunks.map(c => c.timestamp).join(",")} durations ${chunks.map(c => c.duration).join(",")}`);
+      println(`${codec}: config ${cfg.codec} coded ${cfg.codedWidth}x${cfg.codedHeight} aspect ${cfg.displayAspectWidth}x${cfg.displayAspectHeight} matrix ${cfg.colorSpace.matrix}`);
+      const vdec = new VideoDecoder({ output: f => frames.push(f), error: e => println("vdec err " + e.message) });
+      vdec.configure(cfg);
+      for (const c of chunks) vdec.decode(c);
+      await vdec.flush();
+      const out = new OffscreenCanvas(64, 48).getContext("2d");
+      out.drawImage(frames[0], 0, 0);
+      const px = out.getImageData(32, 24, 1, 1).data;
+      const near = (a, b) => Math.abs(a - b) <= 12;
+      println(`${codec}: decoded ${frames.length} frames of ${frames[0].codedWidth}x${frames[0].codedHeight}, color kept ${near(px[0], 200) && near(px[1], 30) && near(px[2], 40)}`);
+      frames.forEach(f => f.close());
+    }
+  } catch (e) { println("EXC " + e); }
+  done();
+});
+</script>

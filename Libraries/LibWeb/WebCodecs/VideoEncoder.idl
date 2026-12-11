@@ -1,0 +1,88 @@
+// https://w3c.github.io/webcodecs/#videoencoder-interface
+[Exposed=(Window,DedicatedWorker), SecureContext, ImplementedIn=Rust]
+interface VideoEncoder : EventTarget {
+    constructor(VideoEncoderInit init);
+
+    readonly attribute CodecState state;
+    readonly attribute unsigned long encodeQueueSize;
+    attribute EventHandler ondequeue;
+
+    undefined configure(VideoEncoderConfig config);
+    undefined encode(VideoFrame frame, optional VideoEncoderEncodeOptions options = {});
+    Promise<undefined> flush();
+    undefined reset();
+    undefined close();
+
+    static Promise<VideoEncoderSupport> isConfigSupported(VideoEncoderConfig config);
+};
+
+dictionary VideoEncoderInit {
+    required EncodedVideoChunkOutputCallback output;
+    required WebCodecsErrorCallback error;
+};
+
+callback EncodedVideoChunkOutputCallback = undefined (EncodedVideoChunk chunk, optional EncodedVideoChunkMetadata metadata = {});
+
+// https://w3c.github.io/webcodecs/#encoded-video-chunk-metadata
+[GenerateToValue]
+dictionary EncodedVideoChunkMetadata {
+    VideoDecoderConfig decoderConfig;
+    SvcOutputMetadata svc;
+};
+
+dictionary SvcOutputMetadata {
+    unsigned long temporalLayerId;
+};
+
+// https://w3c.github.io/webcodecs/#video-encoder-support
+dictionary VideoEncoderSupport {
+    boolean supported;
+    VideoEncoderConfig config;
+};
+
+// https://w3c.github.io/webcodecs/#video-encoder-config
+dictionary VideoEncoderConfig {
+    required DOMString codec;
+    [EnforceRange] required unsigned long width;
+    [EnforceRange] required unsigned long height;
+    [EnforceRange] unsigned long displayWidth;
+    [EnforceRange] unsigned long displayHeight;
+    [EnforceRange] unsigned long long bitrate;
+    double framerate;
+    HardwareAcceleration hardwareAcceleration = "no-preference";
+    AlphaOption alpha = "discard";
+    DOMString scalabilityMode;
+    VideoEncoderBitrateMode bitrateMode = "variable";
+    LatencyMode latencyMode = "quality";
+    DOMString contentHint;
+    // https://w3c.github.io/webcodecs/avc_codec_registration.html#avc-encoder-config
+    AvcEncoderConfig avc;
+};
+
+// https://w3c.github.io/webcodecs/avc_codec_registration.html#avc-encoder-config
+dictionary AvcEncoderConfig {
+    AvcBitstreamFormat format = "avc";
+};
+
+enum AvcBitstreamFormat {
+    "annexb",
+    "avc",
+};
+
+// https://w3c.github.io/webcodecs/#enumdef-videoencoderbitratemode
+enum VideoEncoderBitrateMode {
+    "constant",
+    "variable",
+    "quantizer"
+};
+
+// https://w3c.github.io/webcodecs/#enumdef-latencymode
+enum LatencyMode {
+    "quality",
+    "realtime"
+};
+
+// https://w3c.github.io/webcodecs/#dictdef-videoencoderencodeoptions
+dictionary VideoEncoderEncodeOptions {
+    boolean keyFrame = false;
+};

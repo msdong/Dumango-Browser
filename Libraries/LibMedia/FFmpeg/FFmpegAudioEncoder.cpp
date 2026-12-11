@@ -13,7 +13,7 @@
 
 namespace Media::FFmpeg {
 
-DecoderErrorOr<NonnullOwnPtr<FFmpegAudioEncoder>> FFmpegAudioEncoder::try_create(CodecID codec_id, Audio::SampleSpecification const& sample_specification, int bitrate)
+DecoderErrorOr<NonnullOwnPtr<FFmpegAudioEncoder>> FFmpegAudioEncoder::try_create(CodecID codec_id, Audio::SampleSpecification const& sample_specification, int bitrate, Options const& options)
 {
     // The encoder fills in and reads the bundled FFmpeg's structs, so it only runs against that FFmpeg.
     auto const& functions = FFmpegFunctions::bundled();
@@ -50,6 +50,27 @@ DecoderErrorOr<NonnullOwnPtr<FFmpegAudioEncoder>> FFmpegAudioEncoder::try_create
             return DecoderError::format(DecoderErrorCategory::Invalid, channel_layout_result.error().string_literal());
         codec_context->ch_layout = channel_layout_result.release_value().leak_layout();
     }
+
+    if (options.compression_level.has_value())
+        codec_context->compression_level = *options.compression_level;
+    // NB: The options of a codec are its own, which the context holds as its child.
+    auto set_option = [&](char const* name, i64 value) -> DecoderErrorOr<void> {
+        if (functions.av_opt_set_int(codec_context, name, value, AV_OPT_SEARCH_CHILDREN) < 0)
+            return DecoderError::format(DecoderErrorCategory::Invalid, "The encoder has no option {}", name);
+        return {};
+    };
+    if (options.frame_duration_ms.has_value() && functions.av_opt_set_double(codec_context, "frame_duration", *options.frame_duration_ms, AV_OPT_SEARCH_CHILDREN) < 0)
+        return DecoderError::with_description(DecoderErrorCategory::Invalid, "The encoder has no frame duration"sv);
+    if (options.packet_loss_percentage.has_value())
+        TRY(set_option("packet_loss", *options.packet_loss_percentage));
+    if (options.in_band_fec.has_value())
+        TRY(set_option("fec", *options.in_band_fec ? 1 : 0));
+    if (options.discontinuous_transmission.has_value())
+        TRY(set_option("dtx", *options.discontinuous_transmission ? 1 : 0));
+    if (options.opus_application.has_value())
+        TRY(set_option("application", *options.opus_application));
+    if (options.constant_bitrate.has_value())
+        TRY(set_option("vbr", *options.constant_bitrate ? 0 : 1));
 
     if (functions.avcodec_open2(codec_context, codec, nullptr) < 0)
         return DecoderError::format(DecoderErrorCategory::Unknown, "Unknown error occurred when opening FFmpeg encoder {}", codec_id);
@@ -140,6 +161,31 @@ DecoderErrorOr<void> FFmpegAudioEncoder::receive_pcm_data(AK::Duration timestamp
     default:
         return DecoderError::format(DecoderErrorCategory::Unknown, "FFmpeg encoder reported error code {:x}", result);
     }
+}
+
+DecoderErrorOr<void> FFmpegAudioEncoder::receive_interleaved_pcm_data(AK::Duration timestamp, ReadonlySpan<float> samples, size_t frame_count)
+{
+    auto channel_count = static_cast<size_t>(m_codec_context->ch_layout.nb_channels);
+    if (channel_count == 0 || frame_count == 0 || frame_count > NumericLimits<int>::max() || samples.size() != frame_count * channel_count)
+        return DecoderError::with_description(DecoderErrorCategory::Invalid, "The audio does not match the encoder"sv);
+
+    m_functions.av_frame_unref(m_frame);
+    m_frame->nb_samples = static_cast<int>(frame_count);
+    m_frame->format = AV_SAMPLE_FMT_FLT;
+    m_frame->sample_rate = m_codec_context->sample_rate;
+    if (m_functions.av_channel_layout_copy(&m_frame->ch_layout, &m_codec_context->ch_layout) < 0)
+        return DecoderError::with_description(DecoderErrorCategory::Memory, "Failed to copy AVChannelLayout to encoder frame"sv);
+    m_frame->pts = m_functions.av_rescale_q(timestamp.to_microseconds(), AVRational { 1, 1'000'000 }, m_codec_context->time_base);
+    if (m_functions.av_frame_get_buffer(m_frame, 0) < 0)
+        return DecoderError::with_description(DecoderErrorCategory::Memory, "Failed to allocate encoder frame buffer"sv);
+    memcpy(m_frame->data[0], samples.data(), samples.size() * sizeof(float));
+
+    auto result = m_functions.avcodec_send_frame(m_codec_context, m_frame);
+    if (result == 0)
+        return {};
+    if (result == AVERROR(EAGAIN))
+        return DecoderError::with_description(DecoderErrorCategory::NeedsMoreInput, "FFmpeg encoder cannot accept more frames until packets have been retrieved"sv);
+    return DecoderError::format(DecoderErrorCategory::Unknown, "FFmpeg encoder reported error code {:x}", result);
 }
 
 DecoderErrorOr<bool> FFmpegAudioEncoder::write_next_packet(Packet& out)

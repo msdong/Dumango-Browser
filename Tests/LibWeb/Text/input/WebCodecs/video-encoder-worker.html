@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+asyncTest(done => {
+  const src = `
+    (async () => {
+      try {
+        let outs = [];
+        const enc = new VideoEncoder({ output: (c, m) => outs.push(c.type + (c.byteLength > 0 ? " with data" : " empty") + (m.decoderConfig ? " cfg " + m.decoderConfig.codec : "")), error: e => postMessage("err " + e.message) });
+        enc.configure({ codec: "vp8", width: 64, height: 48 });
+        const canvas = new OffscreenCanvas(64, 48);
+        const ctx = canvas.getContext("2d"); ctx.fillStyle = "red"; ctx.fillRect(0, 0, 64, 48);
+        const f = new VideoFrame(canvas, { timestamp: 0 });
+        enc.encode(f); f.close();
+        postMessage("queued");
+        await enc.flush();
+        postMessage("outs " + outs.length + " " + outs[0]);
+      } catch (e) { postMessage("exc " + e); }
+      postMessage("done");
+    })();`;
+  const w = new Worker(URL.createObjectURL(new Blob([src])));
+  const t = setTimeout(() => { println("timeout"); done(); }, 5000);
+  w.onmessage = e => { println(e.data); if (e.data == "done") { clearTimeout(t); done(); } };
+});
+</script>

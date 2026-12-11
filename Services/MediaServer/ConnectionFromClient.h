@@ -18,6 +18,7 @@
 #include <MediaServer/MediaClientEndpoint.h>
 #include <MediaServer/MediaServerEndpoint.h>
 #include <MediaServer/WebCodecsDecoder.h>
+#include <MediaServer/WebCodecsEncoder.h>
 
 namespace MediaServer {
 
@@ -59,6 +60,11 @@ private:
     virtual void webcodecs_decode(u64 decoder_id, ByteBuffer data, i64 timestamp_us, Optional<i64> duration_us, bool is_key) override;
     virtual void webcodecs_flush(u64 decoder_id, u64 flush_id) override;
     virtual void destroy_webcodecs_decoder(u64 decoder_id) override;
+    virtual void create_webcodecs_encoder(u64 encoder_id, bool is_video, ByteString codec, u64 bitrate, bool constant_bitrate, u32 width, u32 height, double framerate, bool realtime, u32 sample_rate, u32 channel_count, u32 opus_frame_duration_us, u32 opus_complexity, u32 opus_packet_loss_percentage, bool opus_in_band_fec, bool opus_discontinuous_transmission, u8 opus_application) override;
+    virtual void webcodecs_encode_video(u64 encoder_id, Core::AnonymousBuffer pixels, u32 width, u32 height, i64 timestamp_us, Optional<i64> duration_us, bool key_frame) override;
+    virtual void webcodecs_encode_audio(u64 encoder_id, ByteBuffer planar_samples, u32 sample_rate, u32 channel_count, u32 frame_count, i64 timestamp_us) override;
+    virtual void webcodecs_encoder_flush(u64 encoder_id, u64 flush_id) override;
+    virtual void destroy_webcodecs_encoder(u64 encoder_id) override;
 
     virtual void create_media_stream(u64 stream_id) override;
     virtual void destroy_media_stream(u64 stream_id) override;
@@ -119,6 +125,7 @@ private:
     HashMap<u64, NonnullRefPtr<Media::IncrementallyPopulatedStream>> m_media_streams;
     RefPtr<Media::VideoPresentationServerConnection> m_video_presentation_connection;
     HashMap<u64, NonnullRefPtr<WebCodecsDecoder>> m_webcodecs_decoders;
+    HashMap<u64, NonnullRefPtr<WebCodecsEncoder>> m_webcodecs_encoders;
 };
 
 }

@@ -56,6 +56,9 @@ void ConnectionFromClient::die()
     for (auto& [decoder_id, decoder] : m_webcodecs_decoders)
         decoder->close();
     m_webcodecs_decoders.clear();
+    for (auto& [encoder_id, encoder] : m_webcodecs_encoders)
+        encoder->close();
+    m_webcodecs_encoders.clear();
     auto connection = s_connections->take(client_id());
     // A renderer can be connected while the previous one is going away, and the server must stay up for it.
     auto a_renderer_remains = any_of(*s_connections, [](auto const& entry) { return entry.value->m_role == Role::Renderer; });
@@ -287,7 +290,7 @@ void ConnectionFromClient::create_webcodecs_decoder(u64 decoder_id, bool is_vide
 {
     if (!verify_renderer_role())
         return;
-    if (m_webcodecs_decoders.contains(decoder_id) || description.size() > MAXIMUM_WEBCODECS_DATA_SIZE) {
+    if (m_webcodecs_decoders.contains(decoder_id) || m_webcodecs_encoders.contains(decoder_id) || description.size() > MAXIMUM_WEBCODECS_DATA_SIZE) {
         did_misbehave("Invalid WebCodecs decoder");
         return;
     }
@@ -363,6 +366,112 @@ void ConnectionFromClient::destroy_webcodecs_decoder(u64 decoder_id)
     auto decoder = m_webcodecs_decoders.take(decoder_id);
     if (decoder.has_value())
         (*decoder)->close();
+}
+
+// A page may keep this many WebCodecs encoders open, which bounds the threads it can make the server start.
+static constexpr size_t MAXIMUM_WEBCODECS_ENCODERS = 64;
+// The largest picture of 4-byte pixels a page may hand over, as large as the encoders' largest picture.
+static constexpr size_t MAXIMUM_WEBCODECS_PICTURE_SIZE = 16384ull * 16384 * 4;
+
+void ConnectionFromClient::create_webcodecs_encoder(u64 encoder_id, bool is_video, ByteString codec, u64 bitrate, bool constant_bitrate, u32 width, u32 height, double framerate, bool realtime, u32 sample_rate, u32 channel_count, u32 opus_frame_duration_us, u32 opus_complexity, u32 opus_packet_loss_percentage, bool opus_in_band_fec, bool opus_discontinuous_transmission, u8 opus_application)
+{
+    if (!verify_renderer_role())
+        return;
+    if (m_webcodecs_encoders.contains(encoder_id) || m_webcodecs_decoders.contains(encoder_id)) {
+        did_misbehave("Invalid WebCodecs encoder");
+        return;
+    }
+    if (m_webcodecs_encoders.size() >= MAXIMUM_WEBCODECS_ENCODERS) {
+        async_webcodecs_encoder_failed(encoder_id, false, "Too many encoders are open"sv);
+        return;
+    }
+
+    WebCodecsEncoder::Configuration configuration;
+    configuration.kind = is_video ? WebCodecsEncoder::Kind::Video : WebCodecsEncoder::Kind::Audio;
+    configuration.codec = move(codec);
+    configuration.bitrate = bitrate;
+    configuration.bitrate_mode = constant_bitrate ? WebCodecsEncoder::BitrateMode::Constant : WebCodecsEncoder::BitrateMode::Variable;
+    configuration.width = width;
+    configuration.height = height;
+    configuration.framerate = framerate;
+    configuration.realtime = realtime;
+    configuration.sample_rate = sample_rate;
+    configuration.channel_count = channel_count;
+    configuration.opus_frame_duration_us = opus_frame_duration_us;
+    configuration.opus_complexity = opus_complexity;
+    configuration.opus_packet_loss_percentage = opus_packet_loss_percentage;
+    configuration.opus_in_band_fec = opus_in_band_fec;
+    configuration.opus_discontinuous_transmission = opus_discontinuous_transmission;
+    configuration.opus_application = opus_application;
+
+    // NB: The encoder runs the callbacks on this thread, and close() drops them, which ends their hold on this connection.
+    WebCodecsEncoder::Callbacks callbacks;
+    callbacks.on_chunk = [this, protector = NonnullRefPtr(*this), encoder_id](WebCodecsEncoder::EncodedChunk chunk) {
+        if (is_open())
+            async_webcodecs_chunk_encoded(encoder_id, chunk.data, chunk.is_key, chunk.timestamp_us, chunk.duration_us, chunk.description);
+    };
+    callbacks.on_input_consumed = [this, protector = NonnullRefPtr(*this), encoder_id] {
+        if (is_open())
+            async_webcodecs_encoder_input_consumed(encoder_id);
+    };
+    callbacks.on_flushed = [this, protector = NonnullRefPtr(*this), encoder_id](u64 flush_id) {
+        if (is_open())
+            async_webcodecs_encoder_flushed(encoder_id, flush_id);
+    };
+    callbacks.on_error = [this, protector = NonnullRefPtr(*this), encoder_id](bool is_not_supported, ByteString message) {
+        if (is_open())
+            async_webcodecs_encoder_failed(encoder_id, is_not_supported, message);
+    };
+    m_webcodecs_encoders.set(encoder_id, WebCodecsEncoder::create(move(configuration), move(callbacks)));
+}
+
+void ConnectionFromClient::webcodecs_encode_video(u64 encoder_id, Core::AnonymousBuffer pixels, u32 width, u32 height, i64 timestamp_us, Optional<i64> duration_us, bool key_frame)
+{
+    if (!verify_renderer_role())
+        return;
+    if (pixels.size() > MAXIMUM_WEBCODECS_PICTURE_SIZE) {
+        did_misbehave("WebCodecs picture is too large");
+        return;
+    }
+    // NB: An encoder that failed is destroyed by the page, which may have queued more work for it meanwhile.
+    auto encoder = m_webcodecs_encoders.get(encoder_id);
+    if (encoder.has_value())
+        (*encoder)->encode_video(move(pixels), width, height, timestamp_us, duration_us, key_frame);
+}
+
+void ConnectionFromClient::webcodecs_encode_audio(u64 encoder_id, ByteBuffer planar_samples, u32 sample_rate, u32 channel_count, u32 frame_count, i64 timestamp_us)
+{
+    if (!verify_renderer_role())
+        return;
+    if (planar_samples.size() > MAXIMUM_WEBCODECS_DATA_SIZE) {
+        did_misbehave("WebCodecs audio is too large");
+        return;
+    }
+    auto encoder = m_webcodecs_encoders.get(encoder_id);
+    if (encoder.has_value())
+        (*encoder)->encode_audio(move(planar_samples), sample_rate, channel_count, frame_count, timestamp_us);
+}
+
+void ConnectionFromClient::webcodecs_encoder_flush(u64 encoder_id, u64 flush_id)
+{
+    if (!verify_renderer_role())
+        return;
+    if (flush_id == 0) {
+        did_misbehave("Invalid WebCodecs flush ID");
+        return;
+    }
+    auto encoder = m_webcodecs_encoders.get(encoder_id);
+    if (encoder.has_value())
+        (*encoder)->flush(flush_id);
+}
+
+void ConnectionFromClient::destroy_webcodecs_encoder(u64 encoder_id)
+{
+    if (!verify_renderer_role())
+        return;
+    auto encoder = m_webcodecs_encoders.take(encoder_id);
+    if (encoder.has_value())
+        (*encoder)->close();
 }
 
 Media::IncrementallyPopulatedStream* ConnectionFromClient::find_media_stream(u64 stream_id)

@@ -2,6 +2,7 @@ set(SOURCES
     ConnectionFromClient.cpp
     PlaybackSession.cpp
     WebCodecsDecoder.cpp
+    WebCodecsEncoder.cpp
 )
 
 add_library(mediaserverservice STATIC ${SOURCES})
@@ -26,6 +27,17 @@ target_include_directories(mediaserverservice PRIVATE ${LADYBIRD_SOURCE_DIR}/Ser
 target_link_libraries(MediaServer PRIVATE mediaserverservice LibCore LibMain LibMedia LibSandbox)
 target_link_libraries(mediaserverservice PRIVATE LibAudio LibCore LibGfx LibIPC LibMedia LibMediaClient LibThreading)
 target_link_libraries(MediaServer PRIVATE LibThreading)
+
+# WebCodecs' VideoEncoder encodes VP8 and VP9 with the system's libvpx, as LibWeb's WebRTC does, where it has one.
+find_package(PkgConfig QUIET)
+if (PkgConfig_FOUND)
+    pkg_check_modules(MEDIASERVER_VPX QUIET IMPORTED_TARGET vpx)
+endif()
+if (MEDIASERVER_VPX_FOUND)
+    target_link_libraries(mediaserverservice PRIVATE PkgConfig::MEDIASERVER_VPX)
+    target_compile_definitions(mediaserverservice PRIVATE LADYBIRD_HAS_VPX=1)
+    target_link_libraries(MediaServer PRIVATE PkgConfig::MEDIASERVER_VPX)
+endif()
 
 if (WIN32)
     ladybird_windows_bin(MediaServer CONSOLE)

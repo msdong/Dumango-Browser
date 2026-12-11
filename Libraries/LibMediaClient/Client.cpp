@@ -67,6 +67,11 @@ void Client::die()
         if (callbacks->callbacks.on_failed)
             callbacks->callbacks.on_failed(false, "The media server is gone"sv);
     }
+    auto webcodecs_encoders = move(m_webcodecs_encoders);
+    for (auto& [id, callbacks] : webcodecs_encoders) {
+        if (callbacks->callbacks.on_failed)
+            callbacks->callbacks.on_failed(false, "The media server is gone"sv);
+    }
     auto pending_audio_data_decodes = move(m_pending_audio_data_decodes);
     for (auto& [id, callback] : pending_audio_data_decodes)
         callback(Media::DecoderError::with_description(Media::DecoderErrorCategory::Unknown, "The media server is gone"sv));
@@ -350,6 +355,106 @@ void Client::webcodecs_decoder_failed(u64 decoder_id, bool is_not_supported, Byt
         (*callbacks)->callbacks.on_failed(is_not_supported, move(message));
 }
 
+u64 Client::create_webcodecs_encoder(WebCodecsEncoderConfiguration const& configuration, WebCodecsEncoderCallbacks callbacks)
+{
+    auto encoder_id = allocate_id();
+    if (!is_open()) {
+        if (callbacks.on_failed)
+            callbacks.on_failed(false, "The encoder cannot be handed to the media server"sv);
+        return encoder_id;
+    }
+    m_webcodecs_encoders.set(encoder_id, adopt_ref(*new RefCountedWebCodecsEncoderCallbacks(move(callbacks))));
+    update_idle_timer();
+    async_create_webcodecs_encoder(encoder_id, configuration.is_video, configuration.codec, configuration.bitrate, configuration.constant_bitrate,
+        configuration.width, configuration.height, configuration.framerate, configuration.realtime, configuration.sample_rate, configuration.channel_count,
+        configuration.opus_frame_duration_us, configuration.opus_complexity, configuration.opus_packet_loss_percentage, configuration.opus_in_band_fec,
+        configuration.opus_discontinuous_transmission, configuration.opus_application);
+    return encoder_id;
+}
+
+void Client::webcodecs_encode_video(u64 encoder_id, ReadonlyBytes bgra_pixels, u32 width, u32 height, i64 timestamp_us, Optional<i64> duration_us, bool key_frame)
+{
+    if (!m_webcodecs_encoders.contains(encoder_id))
+        return;
+    auto buffer = Core::AnonymousBuffer::create_with_size(bgra_pixels.size());
+    if (buffer.is_error()) {
+        webcodecs_encoder_failed(encoder_id, false, "The picture cannot be handed to the media server"sv);
+        return;
+    }
+    memcpy(buffer.value().data<u8>(), bgra_pixels.data(), bgra_pixels.size());
+    async_webcodecs_encode_video(encoder_id, buffer.release_value(), width, height, timestamp_us, duration_us, key_frame);
+}
+
+void Client::webcodecs_encode_audio(u64 encoder_id, ReadonlyBytes planar_samples, u32 sample_rate, u32 channel_count, u32 frame_count, i64 timestamp_us)
+{
+    if (!m_webcodecs_encoders.contains(encoder_id))
+        return;
+    auto buffer = ByteBuffer::copy(planar_samples);
+    if (buffer.is_error()) {
+        webcodecs_encoder_failed(encoder_id, false, "The audio cannot be handed to the media server"sv);
+        return;
+    }
+    auto bytes = buffer.release_value();
+    async_webcodecs_encode_audio(encoder_id, bytes, sample_rate, channel_count, frame_count, timestamp_us);
+}
+
+void Client::webcodecs_encoder_flush(u64 encoder_id, u64 flush_id)
+{
+    if (m_webcodecs_encoders.contains(encoder_id))
+        async_webcodecs_encoder_flush(encoder_id, flush_id);
+}
+
+void Client::destroy_webcodecs_encoder(u64 encoder_id)
+{
+    if (!m_webcodecs_encoders.remove(encoder_id))
+        return;
+    update_idle_timer();
+    if (is_open())
+        async_destroy_webcodecs_encoder(encoder_id);
+}
+
+void Client::webcodecs_chunk_encoded(u64 encoder_id, ByteBuffer data, bool is_key, i64 timestamp_us, Optional<i64> duration_us, Optional<ByteBuffer> description)
+{
+    auto found = m_webcodecs_encoders.get(encoder_id);
+    if (!found.has_value())
+        return;
+    NonnullRefPtr<RefCountedWebCodecsEncoderCallbacks> callbacks = **found;
+    if (callbacks->callbacks.on_chunk)
+        callbacks->callbacks.on_chunk(move(data), is_key, timestamp_us, duration_us, move(description));
+}
+
+void Client::webcodecs_encoder_input_consumed(u64 encoder_id)
+{
+    auto found = m_webcodecs_encoders.get(encoder_id);
+    if (!found.has_value())
+        return;
+    NonnullRefPtr<RefCountedWebCodecsEncoderCallbacks> callbacks = **found;
+    if (callbacks->callbacks.on_input_consumed)
+        callbacks->callbacks.on_input_consumed();
+}
+
+void Client::webcodecs_encoder_flushed(u64 encoder_id, u64 flush_id)
+{
+    auto found = m_webcodecs_encoders.get(encoder_id);
+    if (!found.has_value())
+        return;
+    NonnullRefPtr<RefCountedWebCodecsEncoderCallbacks> callbacks = **found;
+    if (callbacks->callbacks.on_flushed)
+        callbacks->callbacks.on_flushed(flush_id);
+}
+
+void Client::webcodecs_encoder_failed(u64 encoder_id, bool is_not_supported, ByteString message)
+{
+    auto callbacks = m_webcodecs_encoders.take(encoder_id);
+    if (!callbacks.has_value())
+        return;
+    update_idle_timer();
+    if (is_open())
+        async_destroy_webcodecs_encoder(encoder_id);
+    if ((*callbacks)->callbacks.on_failed)
+        (*callbacks)->callbacks.on_failed(is_not_supported, move(message));
+}
+
 void Client::register_media_stream(Badge<RemoteMediaStream>, RemoteMediaStream& stream)
 {
     m_media_streams.set(stream.id(), &stream);
@@ -379,7 +484,7 @@ void Client::update_idle_timer()
     auto is_idle = [&] {
         if (!m_media_streams.is_empty() || !m_playback_managers.is_empty())
             return false;
-        if (!m_pending_audio_data_decodes.is_empty() || !m_webcodecs_decoders.is_empty())
+        if (!m_pending_audio_data_decodes.is_empty() || !m_webcodecs_decoders.is_empty() || !m_webcodecs_encoders.is_empty())
             return false;
         return m_pending_file_media_support_requests.is_empty() && m_pending_decoder_capabilities_requests.is_empty();
     }();

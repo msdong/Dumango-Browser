@@ -158,23 +158,51 @@ fn is_valid_audio_data_init(init: &AudioDataInit<'_>) -> bool {
 }
 
 impl AudioData {
-    /// An AudioData that an AudioDecoder output, of planar 32-bit float samples.
+    /// An AudioData that an AudioDecoder output, of interleaved 32-bit float samples ("f32"), as browsers hand
+    /// decoded audio out.
     /// https://w3c.github.io/webcodecs/#create-audiodata
     pub(crate) fn from_decoded(
         timestamp: i64,
         sample_rate: f32,
         number_of_channels: u32,
         number_of_frames: u32,
-        planar_samples: Vec<u8>,
+        interleaved_samples: Vec<u8>,
     ) -> Self {
         Self::from_state(AudioState {
-            resource: Some(Rc::from(planar_samples)),
-            format: Some(AudioSampleFormat::F32Planar),
+            resource: Some(Rc::from(interleaved_samples)),
+            format: Some(AudioSampleFormat::F32),
             sample_rate,
             number_of_frames,
             number_of_channels,
             timestamp,
         })
+    }
+
+    /// What an encoder takes of an open AudioData: its sample rate, channels, frames and timestamp, and its samples as
+    /// 32-bit floats, one channel after another.
+    pub(crate) fn encoder_input(&self) -> Option<(f32, u32, u32, i64, Vec<f32>)> {
+        let state = self.state.borrow();
+        let resource = state.resource.as_ref()?;
+        let format = state.format?;
+        let channels = state.number_of_channels as usize;
+        let frames = state.number_of_frames as usize;
+        let bytes_per_sample = format.bytes_per_sample();
+        let mut samples = Vec::with_capacity(channels * frames);
+        for channel in 0..channels {
+            for frame in 0..frames {
+                let index = if format.is_planar() {
+                    channel * frames + frame
+                } else {
+                    frame * channels + channel
+                };
+                let offset = index * bytes_per_sample;
+                if offset + bytes_per_sample > resource.len() {
+                    return None;
+                }
+                samples.push(format.read(resource, offset));
+            }
+        }
+        Some((state.sample_rate, state.number_of_channels, state.number_of_frames, state.timestamp, samples))
     }
 
     /// Closes an AudioData that nobody took.

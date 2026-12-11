@@ -917,6 +917,7 @@ set(SOURCES
     WebAudio/AudioContext.cpp
     WebAudio/BaseAudioContext.cpp
     WebCodecs/DecoderBridge.cpp
+    WebCodecs/EncoderBridge.cpp
     WebCodecs/ImageDecoderBridge.cpp
     WebCodecs/VideoFrame.cpp
     WebAudio/MediaElementAudioSourceNode.cpp

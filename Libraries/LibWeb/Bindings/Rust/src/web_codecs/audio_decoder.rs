@@ -259,7 +259,17 @@ pub unsafe extern "C" fn web_rust_codecs_decoder_audio(
         decoder::failed(decoder, vm, false);
         return;
     }
-    let data = AudioData::from_decoded(timestamp, sample_rate as f32, channel_count, frame_count, samples.to_vec());
+    // NB: The media server hands the channels one after another, which the AudioData interleaves.
+    let (channels, frames) = (channel_count as usize, frame_count as usize);
+    let mut interleaved = vec![0_u8; samples.len()];
+    for channel in 0..channels {
+        for frame in 0..frames {
+            let from = (channel * frames + frame) * 4;
+            let to = (frame * channels + channel) * 4;
+            interleaved[to..to + 4].copy_from_slice(&samples[from..from + 4]);
+        }
+    }
+    let data = AudioData::from_decoded(timestamp, sample_rate as f32, channel_count, frame_count, interleaved);
     let data = allocate(vm, |_| data);
     decoder::queue_output(decoder, vm, data);
 }

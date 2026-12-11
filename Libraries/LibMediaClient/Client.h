@@ -98,6 +98,44 @@ public:
     void webcodecs_flush(u64 decoder_id, u64 flush_id);
     void destroy_webcodecs_decoder(u64 decoder_id);
 
+    // An encoder of WebCodecs' VideoEncoder or AudioEncoder in the server, whose callbacks run as a decoder's do.
+    struct WebCodecsEncoderConfiguration {
+        bool is_video { true };
+        ByteString codec;
+        u64 bitrate { 0 };
+        bool constant_bitrate { false };
+        u32 width { 0 };
+        u32 height { 0 };
+        double framerate { 0 };
+        bool realtime { false };
+        u32 sample_rate { 0 };
+        u32 channel_count { 0 };
+        u32 opus_frame_duration_us { 20000 };
+        u32 opus_complexity { 9 };
+        u32 opus_packet_loss_percentage { 0 };
+        bool opus_in_band_fec { false };
+        bool opus_discontinuous_transmission { false };
+        u8 opus_application { 1 };
+    };
+    struct WebCodecsEncoderCallbacks {
+        Function<void(ByteBuffer data, bool is_key, i64 timestamp_us, Optional<i64> duration_us, Optional<ByteBuffer> description)> on_chunk;
+        Function<void()> on_input_consumed;
+        Function<void(u64 flush_id)> on_flushed;
+        Function<void(bool is_not_supported, ByteString message)> on_failed;
+    };
+    struct RefCountedWebCodecsEncoderCallbacks : public RefCounted<RefCountedWebCodecsEncoderCallbacks> {
+        explicit RefCountedWebCodecsEncoderCallbacks(WebCodecsEncoderCallbacks callbacks)
+            : callbacks(move(callbacks))
+        {
+        }
+        WebCodecsEncoderCallbacks callbacks;
+    };
+    u64 create_webcodecs_encoder(WebCodecsEncoderConfiguration const&, WebCodecsEncoderCallbacks);
+    void webcodecs_encode_video(u64 encoder_id, ReadonlyBytes bgra_pixels, u32 width, u32 height, i64 timestamp_us, Optional<i64> duration_us, bool key_frame);
+    void webcodecs_encode_audio(u64 encoder_id, ReadonlyBytes planar_samples, u32 sample_rate, u32 channel_count, u32 frame_count, i64 timestamp_us);
+    void webcodecs_encoder_flush(u64 encoder_id, u64 flush_id);
+    void destroy_webcodecs_encoder(u64 encoder_id);
+
     u64 allocate_id();
 
     void register_media_stream(Badge<RemoteMediaStream>, RemoteMediaStream&);
@@ -119,6 +157,10 @@ private:
     virtual void webcodecs_chunk_consumed(u64 decoder_id) override;
     virtual void webcodecs_flushed(u64 decoder_id, u64 flush_id) override;
     virtual void webcodecs_decoder_failed(u64 decoder_id, bool is_not_supported, ByteString message) override;
+    virtual void webcodecs_chunk_encoded(u64 encoder_id, ByteBuffer data, bool is_key, i64 timestamp_us, Optional<i64> duration_us, Optional<ByteBuffer> description) override;
+    virtual void webcodecs_encoder_input_consumed(u64 encoder_id) override;
+    virtual void webcodecs_encoder_flushed(u64 encoder_id, u64 flush_id) override;
+    virtual void webcodecs_encoder_failed(u64 encoder_id, bool is_not_supported, ByteString message) override;
 
     virtual void media_stream_data_requested(u64 stream_id, Optional<u64> offset) override;
 
@@ -153,6 +195,7 @@ private:
     HashMap<u64, DecodeAudioDataCallback> m_pending_audio_data_decodes;
     // NB: Counted references keep the callbacks alive while one runs, which may destroy the decoder.
     HashMap<u64, NonnullRefPtr<RefCountedWebCodecsDecoderCallbacks>> m_webcodecs_decoders;
+    HashMap<u64, NonnullRefPtr<RefCountedWebCodecsEncoderCallbacks>> m_webcodecs_encoders;
     HashMap<u64, NonnullRefPtr<FileMediaSupportPromise>> m_pending_file_media_support_requests;
     HashMap<u64, NonnullRefPtr<DecoderCapabilitiesPromise>> m_pending_decoder_capabilities_requests;
     HashMap<u64, RemoteMediaStream*> m_media_streams;

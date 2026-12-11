@@ -1,0 +1,76 @@
+// https://w3c.github.io/webcodecs/#audioencoder-interface
+[Exposed=(Window,DedicatedWorker), SecureContext, ImplementedIn=Rust]
+interface AudioEncoder : EventTarget {
+    constructor(AudioEncoderInit init);
+
+    readonly attribute CodecState state;
+    readonly attribute unsigned long encodeQueueSize;
+    attribute EventHandler ondequeue;
+
+    undefined configure(AudioEncoderConfig config);
+    undefined encode(AudioData data);
+    Promise<undefined> flush();
+    undefined reset();
+    undefined close();
+
+    static Promise<AudioEncoderSupport> isConfigSupported(AudioEncoderConfig config);
+};
+
+dictionary AudioEncoderInit {
+    required EncodedAudioChunkOutputCallback output;
+    required WebCodecsErrorCallback error;
+};
+
+callback EncodedAudioChunkOutputCallback = undefined (EncodedAudioChunk output, optional EncodedAudioChunkMetadata metadata = {});
+
+// https://w3c.github.io/webcodecs/#encoded-audio-chunk-metadata
+[GenerateToValue]
+dictionary EncodedAudioChunkMetadata {
+    AudioDecoderConfig decoderConfig;
+};
+
+// https://w3c.github.io/webcodecs/#audio-encoder-support
+dictionary AudioEncoderSupport {
+    boolean supported;
+    AudioEncoderConfig config;
+};
+
+// https://w3c.github.io/webcodecs/#audio-encoder-config
+dictionary AudioEncoderConfig {
+    required DOMString codec;
+    [EnforceRange] required unsigned long sampleRate;
+    [EnforceRange] required unsigned long numberOfChannels;
+    [EnforceRange] unsigned long long bitrate;
+    BitrateMode bitrateMode = "variable";
+    // https://w3c.github.io/webcodecs/opus_codec_registration.html#opus-encoder-config
+    OpusEncoderConfig opus;
+};
+
+// https://w3c.github.io/webcodecs/opus_codec_registration.html#opus-encoder-config
+dictionary OpusEncoderConfig {
+    OpusBitstreamFormat format = "opus";
+    OpusSignal signal = "auto";
+    OpusApplication application = "audio";
+    [EnforceRange] unsigned long long frameDuration = 20000;
+    [EnforceRange] unsigned long complexity;
+    [EnforceRange] unsigned long packetlossperc = 0;
+    boolean useinbandfec = false;
+    boolean usedtx = false;
+};
+
+enum OpusBitstreamFormat {
+    "opus",
+    "ogg",
+};
+
+enum OpusSignal {
+    "auto",
+    "music",
+    "voice",
+};
+
+enum OpusApplication {
+    "voip",
+    "audio",
+    "lowdelay",
+};

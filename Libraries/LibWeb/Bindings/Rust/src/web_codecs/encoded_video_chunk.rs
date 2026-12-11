@@ -62,6 +62,16 @@ impl EncodedVideoChunk {
         self.duration
     }
 
+    /// A chunk that an encoder output.
+    pub(crate) fn from_encoded(is_key: bool, timestamp: i64, duration: Option<u64>, data: Box<[u8]>) -> Self {
+        Self {
+            r#type: if is_key { EncodedVideoChunkType::Key } else { EncodedVideoChunkType::Delta },
+            timestamp,
+            duration,
+            data,
+        }
+    }
+
     pub(crate) fn is_key(&self) -> bool {
         self.r#type == EncodedVideoChunkType::Key
     }

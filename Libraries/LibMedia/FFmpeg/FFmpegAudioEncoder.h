@@ -8,6 +8,7 @@
 
 #include <AK/ByteBuffer.h>
 #include <AK/NonnullOwnPtr.h>
+#include <AK/Optional.h>
 #include <AK/Time.h>
 #include <LibMedia/Export.h>
 #include <LibMediaCodecs/AudioBlock.h>
@@ -28,7 +29,21 @@ public:
         AK::Duration duration;
     };
 
-    static DecoderErrorOr<NonnullOwnPtr<FFmpegAudioEncoder>> try_create(CodecID, Audio::SampleSpecification const&, int bitrate);
+    // Settings of the codec beyond the bitrate, each of which keeps the codec's default when unset.
+    struct Options {
+        // The length of a packet, for Opus.
+        Optional<double> frame_duration_ms;
+        Optional<int> compression_level;
+        // For Opus: the expected packet loss, in-band forward error correction and discontinuous transmission.
+        Optional<int> packet_loss_percentage;
+        Optional<bool> in_band_fec;
+        Optional<bool> discontinuous_transmission;
+        // For Opus: 2048 for voice over IP, 2049 for audio, and 2051 for low delay, as libopus numbers them.
+        Optional<int> opus_application;
+        Optional<bool> constant_bitrate;
+    };
+
+    static DecoderErrorOr<NonnullOwnPtr<FFmpegAudioEncoder>> try_create(CodecID, Audio::SampleSpecification const&, int bitrate, Options const& = {});
     FFmpegAudioEncoder(FFmpegFunctions const&, AVCodecContext*, AVPacket*, AVFrame*);
     ~FFmpegAudioEncoder();
 
@@ -39,6 +54,9 @@ public:
     int initial_padding() const;
 
     DecoderErrorOr<void> receive_pcm_data(AK::Duration timestamp, AudioBlock const& block);
+    // Audio of the encoder's sample specification as interleaved 32-bit floats, for frames beyond what an AudioBlock
+    // holds.
+    DecoderErrorOr<void> receive_interleaved_pcm_data(AK::Duration timestamp, ReadonlySpan<float> samples, size_t frame_count);
     DecoderErrorOr<bool> write_next_packet(Packet& out);
     void signal_end_of_stream();
     void flush();

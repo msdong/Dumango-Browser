@@ -30,6 +30,14 @@ endpoint MediaServer
     webcodecs_flush(u64 decoder_id, u64 flush_id) =|
     destroy_webcodecs_decoder(u64 decoder_id) =|
 
+    // WebCodecs' VideoEncoder and AudioEncoder, whose IDs share the space of the decoders'.
+    create_webcodecs_encoder(u64 encoder_id, bool is_video, ByteString codec, u64 bitrate, bool constant_bitrate, u32 width, u32 height, double framerate, bool realtime, u32 sample_rate, u32 channel_count, u32 opus_frame_duration_us, u32 opus_complexity, u32 opus_packet_loss_percentage, bool opus_in_band_fec, bool opus_discontinuous_transmission, u8 opus_application) =|
+    webcodecs_encode_video(u64 encoder_id, Core::AnonymousBuffer pixels, u32 width, u32 height, i64 timestamp_us, Optional<i64> duration_us, bool key_frame) =|
+    webcodecs_encode_audio(u64 encoder_id, ByteBuffer planar_samples, u32 sample_rate, u32 channel_count, u32 frame_count, i64 timestamp_us) =|
+    // A flush ID is never 0, which webcodecs_encoder_flushed() answers once the encoder was created.
+    webcodecs_encoder_flush(u64 encoder_id, u64 flush_id) =|
+    destroy_webcodecs_encoder(u64 encoder_id) =|
+
     create_media_stream(u64 stream_id) =|
     destroy_media_stream(u64 stream_id) =|
     add_media_stream_chunk(u64 stream_id, u64 offset, ByteBuffer data) =|

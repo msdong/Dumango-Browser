@@ -1315,6 +1315,16 @@ impl VideoFrame {
         Ok(Self::from_state(state))
     }
 
+    /// What an encoder takes of an open frame: the pixels of its visible rectangle as blue, green, red and alpha bytes,
+    /// in rows `width * 4` bytes apart, with its width, height, timestamp and duration.
+    pub(crate) fn encoder_input(&self) -> Option<(Vec<u8>, u32, u32, i64, Option<u64>)> {
+        let state = self.state.borrow();
+        let resource = state.resource.as_ref()?;
+        let rect = state.visible_rect;
+        let pixels = resource.rgb_pixels(rect, true, true);
+        Some((pixels, rect.width as u32, rect.height as u32, state.timestamp, state.duration))
+    }
+
     pub(crate) fn is_closed(&self) -> bool {
         self.state.borrow().resource.is_none()
     }

@@ -1,0 +1,33 @@
+Harness status: OK
+
+Found 28 tests
+
+28 Pass
+Pass	Simple audio encoding
+Pass	Test reset during flush
+Pass	Encode audio with negative timestamp
+Pass	Channel number variation: 1
+Pass	Channel number variation: 2
+Pass	Sample rate variation: 3000
+Pass	Sample rate variation: 13000
+Pass	Sample rate variation: 23000
+Pass	Sample rate variation: 33000
+Pass	Sample rate variation: 43000
+Pass	Sample rate variation: 53000
+Pass	Sample rate variation: 63000
+Pass	Sample rate variation: 73000
+Pass	Sample rate variation: 83000
+Pass	Sample rate variation: 93000
+Pass	Encoding and decoding
+Pass	Emit decoder config and extra data.
+Pass	encodeQueueSize test
+Pass	Test encoding Opus with additional parameters: Empty Opus config
+Pass	Test encoding Opus with additional parameters: Opus with frameDuration
+Pass	Test encoding Opus with additional parameters: Opus with complexity
+Pass	Test encoding Opus with additional parameters: Opus with useinbandfec
+Pass	Test encoding Opus with additional parameters: Opus with usedtx
+Pass	Test encoding Opus with additional parameters: Opus mixed parameters
+Pass	Reconfiguring AudioEncoder flushes buffered data and applies new Opus options
+Pass	Reconfiguring AudioEncoder with new sampleRate flushes buffered data from previous configuration
+Pass	reset() cancels queued configure() error and allows subsequent configuration
+Pass	no outputs from before reset() after reconfiguring in the output callback

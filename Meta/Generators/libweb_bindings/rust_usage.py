@@ -195,6 +195,17 @@ class DefinitionUsage:
             directions.from_js = directions.from_js or from_js
             directions.to_js = directions.to_js or to_js
             return
+        callback_function = self.context.callback_functions.get(idl_type.name)
+        if callback_function is not None:
+            # NB: An implementation in Rust invokes the callback functions it takes with the dictionaries marked
+            #     [GenerateToValue] that the bindings convert to JS values, as VideoEncoder hands its output callback
+            #     an EncodedVideoChunkMetadata.
+            if from_js:
+                for parameter in callback_function.parameters:
+                    dictionary = self.context.dictionaries.get(parameter.type.name)
+                    if dictionary is not None and "GenerateToValue" in dictionary.extended_attributes:
+                        self._name_for_rust(parameter.type, from_js=False, to_js=True)
+            return
         dictionary = self.context.dictionaries.get(idl_type.name)
         if dictionary is None:
             return

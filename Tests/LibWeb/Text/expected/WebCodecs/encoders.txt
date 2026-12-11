@@ -1,0 +1,11 @@
+3000 Hz: outputs true errors 0 state configured
+roundtrip: at least as long true format f32 first ts 0
+roundtrip: close to the input true
+first flush AbortError
+outputs 1
+vp8: chunks 3 types key,delta,key ts 0,1000,2000 durations 1000,,1000
+vp8: config vp8 coded 64x48 aspect 128x96 matrix bt709
+vp8: decoded 3 frames of 64x48, color kept true
+vp09.00.10.08: chunks 3 types key,delta,key ts 0,1000,2000 durations 1000,,1000
+vp09.00.10.08: config vp09.00.10.08 coded 64x48 aspect 128x96 matrix bt709
+vp09.00.10.08: decoded 3 frames of 64x48, color kept true

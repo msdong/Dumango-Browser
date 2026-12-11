@@ -2,5 +2,5 @@ Harness status: OK
 
 Found 1 tests
 
-1 Fail
-Fail	Create ImageBitmap for a VideoFrame from VP9 decoder.
+1 Pass
+Pass	Create ImageBitmap for a VideoFrame from VP9 decoder.
