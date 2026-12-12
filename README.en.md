@@ -97,7 +97,7 @@ Grouped by area, each area in its own color.
 > [!IMPORTANT]
 > **Security and privacy**
 >
-> - **Banking window**: A separate, sealed-off profile for online banking with a green frame: HTTPS only, no extensions, no history, cookies only in memory, every website in its own process. On Windows with its own Start menu entry and a full sandbox.
+> - **Banking window**: A separate, sealed-off profile for online banking with a green frame: HTTPS only, no extensions, no history, cookies only in memory, every website in its own process. On Windows with its own Start menu entry and a full sandbox. When a bank opens in a normal window, the browser asks whether it should open in the banking window, in a private window or in the tab.
 > - **Banking window hint**: When you open a bank or payment service in a normal tab, a bar offers the banking window; detection runs only on the device.
 > - **Bank site detection**: 145 banks, payment services, crypto exchanges and ELSTER plus savings and cooperative banks; look-alike addresses do not count as banks, and the dialog warns about them.
 > - **HTTPS only**: On by default; the browser asks before loading an unencrypted page.

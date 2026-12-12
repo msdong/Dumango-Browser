@@ -6,12 +6,15 @@
 
 #pragma once
 
+#include <QColor>
 #include <QDialog>
 #include <QString>
 
 class QHBoxLayout;
 class QLabel;
 class QPushButton;
+class QAbstractButton;
+class QLineEdit;
 class QVBoxLayout;
 
 namespace Ladybird {
@@ -29,6 +32,11 @@ public:
         Lock,
         SecurityKey,
         Phishing,
+        Bank,
+        BankingWindow,
+        PrivateWindow,
+        Continue,
+        Clock,
     };
 
     enum class ButtonRole {
@@ -51,6 +59,15 @@ public:
     // A bar that moves while the dialog waits for something.
     void add_busy_indicator();
     QPushButton* add_button(QString const&, ButtonRole);
+    // A large choice with its own symbol, a title and one line about it, which closes nothing by itself. The recommended
+    // one is framed in the dialog's color and says so.
+    QAbstractButton* add_option(Symbol, QString const& title, QString const& description, bool recommended = false);
+    // A quiet button that reads like a link, on the left of the buttons.
+    QPushButton* add_link_button(QString const&);
+    // A field for a password or PIN, with a key at its start and a button at its end that shows what was typed.
+    QLineEdit* add_secret_field(QString const& placeholder);
+    // A row with a small symbol, a label and a control, centered under the content.
+    void add_labeled_row(Symbol, QString const& label, QWidget* control);
 
 protected:
     virtual void paintEvent(QPaintEvent*) override;
@@ -58,6 +75,8 @@ protected:
 private:
     // A dialog that draws its own title bar has rounded corners, which it paints itself.
     bool m_rounded { false };
+    QColor m_accent;
+    QVBoxLayout* m_options { nullptr };
     QVBoxLayout* m_content { nullptr };
     QVBoxLayout* m_outer { nullptr };
     QVBoxLayout* m_body { nullptr };

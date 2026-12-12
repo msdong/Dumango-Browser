@@ -100,7 +100,7 @@ Nach Bereichen gruppiert, jeder Bereich in eigener Farbe.
 > [!IMPORTANT]
 > **Sicherheit und Datenschutz**
 >
-> - **Banking-Fenster**: Ein eigenes, abgeschottetes Profil fürs Onlinebanking mit grünem Rahmen: nur HTTPS, keine Erweiterungen, kein Verlauf, Cookies nur im Arbeitsspeicher, jede Website in einem eigenen Prozess. Unter Windows mit eigenem Startmenü-Eintrag und vollständiger Sandbox.
+> - **Banking-Fenster**: Ein eigenes, abgeschottetes Profil fürs Onlinebanking mit grünem Rahmen: nur HTTPS, keine Erweiterungen, kein Verlauf, Cookies nur im Arbeitsspeicher, jede Website in einem eigenen Prozess. Unter Windows mit eigenem Startmenü-Eintrag und vollständiger Sandbox. Beim Aufruf einer Bank im normalen Fenster fragt der Browser, ob die Seite im Banking-Fenster, in einem privaten Fenster oder im Tab öffnen soll.
 > - **Hinweis auf das Banking-Fenster**: Öffnest du eine Bank oder einen Bezahldienst im normalen Tab, bietet eine Leiste das Banking-Fenster an; die Erkennung läuft nur auf dem Gerät.
 > - **Bankseiten erkennen**: 145 Banken, Zahlungsdienste, Krypto-Börsen und ELSTER sowie Sparkassen und Volksbanken; nachgemachte Adressen gelten nicht als Bank, der Dialog warnt vor ihnen.
 > - **Nur HTTPS**: Standardmäßig an; vor einer unverschlüsselten Seite fragt der Browser nach.

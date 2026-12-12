@@ -5,6 +5,16 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### New look for the banking hint and the password unlock
+- The question before a bank's site opens in a normal window shows a green bank symbol and three choices as cards with
+  their own quiet symbols: the banking window (recommended for a known bank), a private window, which is new, and going
+  on in the tab. "Nicht mehr fragen für diese Seite" is a quiet link beside "Abbrechen". A site that only looks like a
+  bank shows the orange warning shield and suggests none of them.
+- Unlocking the passwords uses a calm indigo instead of the warning orange, a key at the start of the field, a button
+  with an eye that shows what was typed, a clock beside "Entsperrt lassen für" and a proper arrow on its list.
+- Both dialogs draw their own title bar with the browser's logo and rounded corners, in the light and the dark theme.
+  The symbols of all dialogs have a soft gradient and a faint ring.
+
 ### Windows: every helper process starts confined
 - On Windows the video decoder and the media server now start like the renderer: with a restricted token at low
   integrity, in an AppContainer without network and in a job that keeps them from starting processes, from the

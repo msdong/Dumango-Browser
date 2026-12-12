@@ -1774,25 +1774,37 @@ bool Tab::ask_about_banking_window(URL::URL const& url, Function<void()> continu
 
     // NB: A site that only looks like a bank by its name may be a look-alike, so the dialog says so.
     auto known = WebView::is_known_banking_site(url, Application::the().banking_settings_path());
+    auto escaped_site = site.toHtmlEscaped();
     auto text = known
-        ? QStringLiteral("%1 ist eine Bank- oder Finanzseite. Im abgeschotteten Banking-Fenster bist du sicherer: nur HTTPS, "
-                         "keine Erweiterungen, keine Cookies fremder Websites, nichts bleibt gespeichert.")
-        : QStringLiteral("%1 ist keine bekannte Bank, der Name ähnelt aber einer. Das kann eine gefälschte Seite sein: Prüfe die "
-                         "Adresse genau, bevor du dort Daten eingibst. Das Banking-Fenster kennzeichnet die Seite als unbekannt.");
-    auto* dialog = new ModernDialog(this, ModernDialog::Symbol::Lock, known ? QStringLiteral("Bank- oder Finanzseite") : QStringLiteral("Unbekannte Seite mit Banknamen"), text.arg(site.toHtmlEscaped()));
+        ? QStringLiteral("Wie möchtest du <b>%1</b> öffnen?").arg(escaped_site)
+        : QStringLiteral("<b>%1</b> ist keine bekannte Bank, der Name ähnelt aber einer. Das kann eine gefälschte Seite sein: "
+                         "Prüfe die Adresse genau, bevor du dort Daten eingibst.")
+              .arg(escaped_site);
+    auto* dialog = new ModernDialog(this, known ? ModernDialog::Symbol::Bank : ModernDialog::Symbol::Phishing,
+        known ? QStringLiteral("Bank- oder Finanzseite erkannt") : QStringLiteral("Unbekannte Seite mit Banknamen"), text);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
-    dialog->add_chip(site);
-    auto* never = dialog->add_button(QStringLiteral("Nicht mehr fragen für diese Seite"), ModernDialog::ButtonRole::Secondary);
-    auto* here = dialog->add_button(QStringLiteral("Hier fortfahren"), ModernDialog::ButtonRole::Secondary);
+    dialog->show_browser_header();
     // NB: Only a known bank gets the banking window as the suggested way; for a look-alike no answer is the obvious one.
-    auto* banking = dialog->add_button(QStringLiteral("Im Banking-Fenster öffnen"), known ? ModernDialog::ButtonRole::Primary : ModernDialog::ButtonRole::Secondary);
-    banking->setDefault(known);
+    auto* banking = dialog->add_option(ModernDialog::Symbol::BankingWindow, QStringLiteral("Im Banking-Fenster öffnen"),
+        known ? QStringLiteral("Nur HTTPS, keine Erweiterungen, nichts bleibt gespeichert")
+              : QStringLiteral("Markiert die Seite als unbekannt, nur HTTPS"),
+        known);
+    auto* private_window = dialog->add_option(ModernDialog::Symbol::PrivateWindow, QStringLiteral("Im privaten Fenster öffnen"),
+        QStringLiteral("Kein Verlauf, Website-Daten gehen beim Schließen"));
+    auto* here = dialog->add_option(ModernDialog::Symbol::Continue, QStringLiteral("Hier im Tab fortfahren"),
+        QStringLiteral("Mit deinem Profil, Erweiterungen und Cookies"));
+    auto* never = dialog->add_link_button(QStringLiteral("Nicht mehr fragen für diese Seite"));
+    auto* cancel = dialog->add_button(QStringLiteral("Abbrechen"), ModernDialog::ButtonRole::Secondary);
     auto shared_continue = std::make_shared<Function<void()>>(AK::move(continue_here));
-    QObject::connect(banking, &QPushButton::clicked, dialog, [this, dialog, url] {
+    QObject::connect(banking, &QAbstractButton::clicked, dialog, [this, dialog, url] {
         dialog->accept();
         open_in_banking_window(url);
     });
-    QObject::connect(here, &QPushButton::clicked, dialog, [this, dialog, site, shared_continue] {
+    QObject::connect(private_window, &QAbstractButton::clicked, dialog, [dialog, url] {
+        dialog->accept();
+        Application::the().new_window({ url }, {}, BrowserWindow::IsPopupWindow::No, WebView::IsPrivate::Yes);
+    });
+    QObject::connect(here, &QAbstractButton::clicked, dialog, [this, dialog, site, shared_continue] {
         dialog->accept();
         m_banking_window_hint_closed_for = site;
         (*shared_continue)();
@@ -1802,7 +1814,9 @@ bool Tab::ask_about_banking_window(URL::URL const& url, Function<void()> continu
         Application::settings().dismiss_banking_window_hint(ak_string_from_qstring(site));
         (*shared_continue)();
     });
+    QObject::connect(cancel, &QPushButton::clicked, dialog, &QDialog::reject);
     dialog->open();
+    (known ? banking : here)->setFocus();
     return true;
 }
 
@@ -2968,21 +2982,11 @@ void Tab::show_password_prompt(WebView::PasswordPromptRequest const& request, We
                : QStringLiteral("Gib dein Master-Passwort ein, um deine gespeicherten Passwörter und Passkeys zu entsperren."));
     dialog->setAttribute(Qt::WA_DeleteOnClose);
 
-    auto* secret = new QLineEdit(dialog);
-    secret->setEchoMode(QLineEdit::Password);
-    secret->setAccessibleName(is_pin ? QStringLiteral("PIN") : QStringLiteral("Master-Passwort"));
-    secret->setPlaceholderText(is_pin ? QStringLiteral("PIN") : QStringLiteral("Master-Passwort"));
-    secret->setMinimumWidth(300);
-    dialog->content().addWidget(secret, 0, Qt::AlignHCenter);
+    dialog->show_browser_header();
+    auto* secret = dialog->add_secret_field(is_pin ? QStringLiteral("PIN") : QStringLiteral("Master-Passwort"));
     // How long the passwords stay unlocked after their last use, remembered for the next time and in the settings.
     QComboBox* unlock_duration = nullptr;
     if (!is_pin && !Application::is_banking_window()) {
-        auto* row = new QHBoxLayout;
-        row->setSpacing(8);
-        auto* clock = new QLabel(dialog);
-        clock->setPixmap(create_chrome_icon(ChromeIcon::Lock, Theme::chrome_palette(*dialog), ChromeStyle::window_activity(*dialog), 16).pixmap(16, 16));
-        auto* label = new QLabel(QStringLiteral("Entsperrt lassen für"), dialog);
-        label->setObjectName("LadybirdDialogDetail");
         unlock_duration = new QComboBox(dialog);
         unlock_duration->setAccessibleName(QStringLiteral("Entsperrt lassen für"));
         for (auto [minutes, text] : { std::pair { 1, "1 Minute" }, { 15, "15 Minuten" }, { 60, "1 Stunde" }, { 240, "4 Stunden" }, { 0, "bis der Browser geschlossen wird" } })
@@ -2990,12 +2994,7 @@ void Tab::show_password_prompt(WebView::PasswordPromptRequest const& request, We
         auto current = Application::settings().config_variable_as_integer<u32>(WebView::ConfigVariableID::LockSecretsAfterMinutes);
         auto index = unlock_duration->findData(static_cast<int>(current));
         unlock_duration->setCurrentIndex(index >= 0 ? index : 1);
-        row->addStretch(1);
-        row->addWidget(clock);
-        row->addWidget(label);
-        row->addWidget(unlock_duration);
-        row->addStretch(1);
-        dialog->content().addLayout(row);
+        dialog->add_labeled_row(ModernDialog::Symbol::Clock, QStringLiteral("Entsperrt lassen für"), unlock_duration);
     }
     if (request.retry) {
         dialog->add_error(is_pin ? QStringLiteral("Die PIN war nicht richtig. Nach mehreren Fehlversuchen sperrt sich der Schlüssel.")
