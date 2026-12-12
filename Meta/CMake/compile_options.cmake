@@ -199,6 +199,11 @@ elseif (MSVC)
     add_cxx_link_options(/STACK:0x800000)
     # enable control flow protection
     add_cxx_link_options(/GUARD:CF)
+    # Hardware-enforced stack protection: on processors with shadow stacks, Windows keeps a copy of every return
+    # address that ordinary code cannot write for processes whose executable is marked compatible.
+    if (CMAKE_SYSTEM_PROCESSOR MATCHES "AMD64|x86_64")
+        add_cxx_link_options(/CETCOMPAT)
+    endif()
     add_cxx_link_option_if_supported(-prefetch-inputs)
 
     # Use ghash compressed debug info for build time and pdb size reduction

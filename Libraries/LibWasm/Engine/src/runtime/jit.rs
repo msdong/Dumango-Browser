@@ -394,6 +394,28 @@ pub unsafe fn redirect_fault(context: *mut libc::c_void) -> bool {
     }
 }
 
+/// The trap exit, where the continuation below jumps to. The fault handler stores it on the thread it redirects.
+#[cfg(all(windows, target_arch = "x86_64"))]
+static FAULT_CONTINUATION_TARGET: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+// With hardware-enforced stack protection, Windows continues a thread after an exception only at an address on its
+// shadow stack or in an image, so the fault handler continues in this image, which jumps on to the trap exit in
+// compiled code. Registering the trap exit as a dynamic continuation target fails in the sandboxed renderer.
+#[cfg(all(windows, target_arch = "x86_64"))]
+core::arch::global_asm!(
+    ".text",
+    ".globl dumango_wasm_fault_continuation",
+    "dumango_wasm_fault_continuation:",
+    "jmp qword ptr [rip + {target}]",
+    target = sym FAULT_CONTINUATION_TARGET,
+);
+
+#[cfg(all(windows, target_arch = "x86_64"))]
+unsafe extern "C" {
+    #[link_name = "dumango_wasm_fault_continuation"]
+    fn wasm_fault_continuation();
+}
+
 /// Redirects a memory fault in compiled code to the trap exit. `context` is the `CONTEXT` of the vectored exception
 /// handler.
 ///
@@ -414,7 +436,8 @@ pub unsafe fn redirect_fault(context: *mut libc::c_void) -> bool {
         if !CODE_RANGES.contains(*pc as usize) {
             return false;
         }
-        *pc = stubs.trap_exit;
+        FAULT_CONTINUATION_TARGET.store(stubs.trap_exit, core::sync::atomic::Ordering::Relaxed);
+        *pc = wasm_fault_continuation as *const () as u64;
         *context.add(CONTEXT_RDI_OFFSET).cast::<u64>() = u64::from(crate::abi::TRAP_MEMORY_OUT_OF_BOUNDS);
         true
     }

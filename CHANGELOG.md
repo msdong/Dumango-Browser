@@ -5,6 +5,15 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Security: hardware shadow stacks on Windows
+- All programs and libraries of the browser are now built with `/CETCOMPAT`, so on processors with shadow stacks
+  Windows runs the browser and every helper process (pages, network, images) with Hardware-enforced Stack Protection.
+- With it on, Windows continues a thread after an exception only at an address it trusts, which a memory access trap in
+  WebAssembly compiled code was not: the page's process ended where the trap should have thrown. The fault handler now
+  continues at a fixed point in the browser's own library, which jumps on to the trap exit.
+- WebAssembly (four JIT modes), JavaScript (also under JIT stress) and a page that traps 2000 times in compiled code
+  pass on Windows 11 with the protection on in every process.
+
 ### Security: hardware shadow stacks on Linux
 - On processors with shadow stacks (Intel CET, AMD Zen 3 and later) the browser and all its helper processes now run
   with one: a second copy of every return address that ordinary code cannot write, so a memory-safety bug that
