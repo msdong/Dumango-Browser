@@ -120,6 +120,20 @@ void HTMLObjectElement::form_associated_element_attribute_changed(Utf16FlyString
     }
 }
 
+void HTMLObjectElement::form_associated_element_was_inserted()
+{
+    Base::form_associated_element_was_inserted();
+
+    // https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-object-element
+    // Whenever one of the following conditions occur:
+    // - the element changes from being rendered to not being rendered, or vice versa,
+    // ...the user agent must queue an element task on the DOM manipulation task source given the object element to run
+    // the following steps to (re)determine what the object element represents.
+    // NB: An element that is inserted into a document can start being rendered.
+    if (is_connected())
+        queue_element_task_to_run_object_representation_steps();
+}
+
 void HTMLObjectElement::form_associated_element_was_removed(DOM::Node*)
 {
     destroy_the_child_navigable();
@@ -228,6 +242,12 @@ void HTMLObjectElement::queue_element_task_to_run_object_representation_steps()
     if (!document().is_fully_active())
         return;
 
+    // AD-HOC: An element that is not in a document shows its fallback content, as the steps below decide, and gets a task
+    //         once it is inserted into one (see form_associated_element_was_inserted()). Queueing one for it now would
+    //         keep it alive, with whatever tree it was parsed into, until the task runs, and delay the load event.
+    if (!is_connected())
+        return;
+
     // OPTIMIZATION: A queued task that has not started yet reads the element's state when it runs, so another task
     //               would only repeat its work. It would also fetch the resource a second time.
     // NB: A task queued before the element moved to another document stays with that document, which may never run
@@ -259,7 +279,7 @@ void HTMLObjectElement::queue_element_task_to_run_object_representation_steps()
         //    fallback.
         // FIXME: Handle the element being in the stack of open elements.
         // FIXME: Handle the element not being rendered.
-        if (!self.document().browsing_context() || !self.document().is_fully_active()) {
+        if (!self.is_connected() || !self.document().browsing_context() || !self.document().is_fully_active()) {
             self.run_object_representation_fallback_steps();
             return;
         }

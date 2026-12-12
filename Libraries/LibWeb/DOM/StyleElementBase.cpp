@@ -247,6 +247,13 @@ void StyleElementBase::finished_loading_critical_subresources(AnyFailed any_fail
     if (any_failed == AnyFailed::Yes)
         success = false;
 
+    // NB: A style element of a shadow tree that the user agent builds for an element, such as the one of details, is
+    //     out of reach of the page, so nothing can listen for its load or error event, and the parser did not create it,
+    //     so it blocks no scripts. The task would only hold the element, and with it the element its tree belongs to,
+    //     until it runs.
+    if (auto* shadow_root = as_if<ShadowRoot>(element.root()); shadow_root && shadow_root->is_user_agent_internal() && !element.contributes_a_script_blocking_style_sheet())
+        return;
+
     // 4. Queue an element task on the networking task source given element and the following steps:
     element.queue_an_element_task(HTML::Task::Source::Networking, GC::create_function<void()>(GC::Heap::the(), GC::captures(element, success, style_sheet_update_generation), [](Element& element, auto& success, auto& style_sheet_update_generation) {
         // AD-HOC: If the associated stylesheet has been replaced or removed since this task was queued, ignore it.

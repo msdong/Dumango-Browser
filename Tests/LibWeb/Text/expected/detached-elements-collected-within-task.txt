@@ -1,3 +1,5 @@
 lists left: true
 videos left: true
 audios left: true
+objects left: true
+details left: true

@@ -19,16 +19,26 @@
         const lists = liveCells("HTMLUListElement");
         const videos = liveCells("HTMLVideoElement");
         const audios = liveCells("HTMLAudioElement");
+        const objects = liveCells("HTMLObjectElement");
+        const details = liveCells("HTMLDetailsElement");
+        const host = document.createElement("div");
+        document.body.appendChild(host);
         for (let i = 0; i < 500; i++) {
             const ul = document.createElement("ul");
             for (let j = 0; j < 3; j++)
                 ul.appendChild(document.createElement("li"));
             const div = document.createElement("div");
-            div.innerHTML = "<video></video><audio></audio><ol><li>a</li><li>b</li></ol>";
+            div.innerHTML = "<video></video><audio></audio><ol><li>a</li><li>b</li></ol><object>x</object>";
+            const shown = document.createElement("div");
+            shown.innerHTML = "<details><summary>s</summary>x</details>";
+            host.replaceChildren(shown);
+            host.replaceChildren();
         }
         internals.gc();
         println(`lists left: ${liveCells("HTMLUListElement") - lists < 10}`);
         println(`videos left: ${liveCells("HTMLVideoElement") - videos < 10}`);
         println(`audios left: ${liveCells("HTMLAudioElement") - audios < 10}`);
+        println(`objects left: ${liveCells("HTMLObjectElement") - objects < 10}`);
+        println(`details left: ${liveCells("HTMLDetailsElement") - details < 10}`);
     });
 </script>

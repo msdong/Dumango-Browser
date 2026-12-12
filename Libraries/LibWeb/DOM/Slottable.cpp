@@ -400,6 +400,12 @@ void unassign_a_slot(Node& node)
 // https://dom.spec.whatwg.org/#signal-a-slot-change
 void signal_a_slot_change(GC::Ref<HTML::HTMLSlotElement> slottable)
 {
+    // NB: A slot of a shadow tree that the user agent builds for an element, such as the one of details, is out of
+    //     reach of the page, and the slotchange event, which is not composed, never leaves that tree. Signalling it
+    //     would only hold the slot, and with it the element and its tree, until the next microtask checkpoint.
+    if (auto* shadow_root = as_if<ShadowRoot>(slottable->root()); shadow_root && shadow_root->is_user_agent_internal())
+        return;
+
     // 1. Append slot to slot’s relevant agent’s signal slots.
     // NB: signal_slots is supposed to be a set, so ensure the slottable is not already there.
     auto& signal_slots = HTML::relevant_similar_origin_window_agent(slottable).signal_slots;

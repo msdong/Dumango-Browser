@@ -15,6 +15,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - The network process kept the rows of every disk cache entry it had looked up in memory, with all their headers, and
   grew by about 55 KB per visited page over a long session. It now keeps only the recently used ones at hand and reads
   the rest from the cache index again; after 600 page loads it stays at 71 MB instead of growing.
+- An `object` element outside the document no longer queues the task that decides what it shows; it gets one once it
+  is inserted, and only then may fetch its resource. A `details` element no longer holds its built-in shadow tree, and
+  itself, until the end of the script through a slot change signal and a load event task of its internal style sheet
+  that no page can observe. Loops building these grew by 150 to 800 MB per second; they now stay flat.
 
 ### scheduler.postTask() and scheduler.yield()
 - Pages and workers have the Prioritized Task Scheduling API that Chrome and Firefox have: `scheduler.postTask()` runs
