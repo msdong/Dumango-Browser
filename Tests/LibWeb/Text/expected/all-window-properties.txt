@@ -563,6 +563,7 @@ SVGUnitTypes
 SVGUseElement
 SVGViewElement
 Sanitizer
+Scheduler
 Screen
 ScreenOrientation
 ScriptProcessorNode

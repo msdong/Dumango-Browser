@@ -5,6 +5,15 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### scheduler.postTask() and scheduler.yield()
+- Pages and workers have the Prioritized Task Scheduling API that Chrome and Firefox have: `scheduler.postTask()` runs
+  a callback in a task of its own, user-blocking tasks before user-visible ones before background ones, each priority
+  in order, after a delay if asked, and takes it out again when its `AbortSignal` aborts. The promise gives what the
+  callback returns or throws.
+- `scheduler.yield()` lets a long script give way to input and rendering and go on before other user-visible work, as
+  frameworks such as React use it. `TaskController` and `TaskSignal`, which change priorities on the way, are not there
+  yet.
+
 ### Security policy
 - The security policy names response times (receipt within 3 working days, a severity within 7) and target times for a
   fixed release by severity, from 7 days for a critical issue to the next release for a minor one, and the supported

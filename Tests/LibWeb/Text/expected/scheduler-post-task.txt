@@ -1,0 +1,13 @@
+scheduler: object, postTask: function, yield: function
+user-blocking 1, user-blocking 2, user-visible 1, user-visible 2, background 1, background 2
+result: 42
+rejected: thrown
+aborted before: early
+aborted while queued: late
+aborted during delay: during delay
+waited the delay: true
+user-blocking task, continuation, user-visible task
+bad priority: TypeError
+bad callback: TypeError
+same object: true
+worker: object worker task

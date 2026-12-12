@@ -135,6 +135,7 @@ public:
     [[nodiscard]] GC::Ref<Crypto::Crypto> crypto();
     [[nodiscard]] GC::Ref<ServiceWorker::CacheStorage> caches();
     GC::Ref<IndexedDB::IDBFactory> indexed_db();
+    GC::Ref<Scheduling::Scheduler> scheduler();
     [[nodiscard]] GC::Ref<HighResolutionTime::Performance> performance();
     [[nodiscard]] GC::Ref<TrustedTypes::TrustedTypePolicyFactory> trusted_types();
 
@@ -185,6 +186,7 @@ private:
     Vector<GC::Weak<DOM::EventTarget>> m_permission_statuses;
 
     GC::Ptr<IndexedDB::IDBFactory> m_indexed_db;
+    GC::Ptr<Scheduling::Scheduler> m_scheduler;
 
     GC::Ptr<Crypto::Crypto> m_crypto;
 

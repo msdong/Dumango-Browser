@@ -732,6 +732,7 @@ set(SOURCES
     ResizeObserver/ResizeObserverEntry.cpp
     ResizeObserver/ResizeObserverSize.cpp
     ResourceTiming/PerformanceResourceTiming.cpp
+    Scheduling/Scheduler.cpp
     ScreenWakeLock/WakeLock.cpp
     ScreenWakeLock/WakeLockSentinel.cpp
     BatteryStatus/BatteryManager.cpp

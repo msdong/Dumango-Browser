@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<script src="include.js"></script>
+<script>
+    asyncTest(async done => {
+        println(`scheduler: ${typeof scheduler}, postTask: ${typeof scheduler.postTask}, yield: ${typeof scheduler.yield}`);
+
+        // Tasks run by priority, and in their order within a priority.
+        const order = [];
+        const tasks = [
+            scheduler.postTask(() => order.push("background 1"), { priority: "background" }),
+            scheduler.postTask(() => order.push("user-visible 1")),
+            scheduler.postTask(() => order.push("user-blocking 1"), { priority: "user-blocking" }),
+            scheduler.postTask(() => order.push("user-visible 2"), { priority: "user-visible" }),
+            scheduler.postTask(() => order.push("user-blocking 2"), { priority: "user-blocking" }),
+            scheduler.postTask(() => order.push("background 2"), { priority: "background" }),
+        ];
+        await Promise.all(tasks);
+        println(order.join(", "));
+
+        // The promise resolves with what the callback returns, and rejects with what it throws.
+        println(`result: ${await scheduler.postTask(() => 42)}`);
+        try {
+            await scheduler.postTask(() => { throw new Error("thrown"); });
+        } catch (error) {
+            println(`rejected: ${error.message}`);
+        }
+
+        // An aborted signal rejects at once; a signal aborted later takes the task out of its queue.
+        try {
+            await scheduler.postTask(() => println("FAIL"), { signal: AbortSignal.abort("early") });
+        } catch (reason) {
+            println(`aborted before: ${reason}`);
+        }
+        const controller = new AbortController();
+        const later = scheduler.postTask(() => println("FAIL"), { signal: controller.signal });
+        controller.abort("late");
+        try {
+            await later;
+        } catch (reason) {
+            println(`aborted while queued: ${reason}`);
+        }
+        const delayedController = new AbortController();
+        const delayed = scheduler.postTask(() => println("FAIL"), { signal: delayedController.signal, delay: 50 });
+        delayedController.abort("during delay");
+        try {
+            await delayed;
+        } catch (reason) {
+            println(`aborted during delay: ${reason}`);
+        }
+
+        // A delay waits at least that long.
+        const start = performance.now();
+        await scheduler.postTask(() => {}, { delay: 30 });
+        println(`waited the delay: ${performance.now() - start >= 29}`);
+
+        // The continuation of yield() comes before user-visible tasks posted before it, but after user-blocking ones.
+        const yieldOrder = [];
+        scheduler.postTask(() => yieldOrder.push("user-visible task"));
+        scheduler.postTask(() => yieldOrder.push("user-blocking task"), { priority: "user-blocking" });
+        await scheduler.yield();
+        yieldOrder.push("continuation");
+        await scheduler.postTask(() => {}, { priority: "background" });
+        println(yieldOrder.join(", "));
+
+        // Wrong priorities and callbacks reject, as the method returns a promise.
+        try {
+            await scheduler.postTask(() => {}, { priority: "urgent" });
+        } catch (error) {
+            println(`bad priority: ${error.name}`);
+        }
+        try {
+            await scheduler.postTask(42);
+        } catch (error) {
+            println(`bad callback: ${error.name}`);
+        }
+        println(`same object: ${self.scheduler === window.scheduler}`);
+
+        // Workers have a scheduler too.
+        const source = "scheduler.postTask(() => 'worker task', { priority: 'background' }).then(result => postMessage(typeof scheduler + ' ' + result));";
+        const worker = new Worker(URL.createObjectURL(new Blob([source], { type: "text/javascript" })));
+        worker.onmessage = event => {
+            println(`worker: ${event.data}`);
+            worker.terminate();
+            done();
+        };
+    });
+</script>

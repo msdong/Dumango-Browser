@@ -1064,6 +1064,13 @@ class PerformanceResourceTiming;
 
 }
 
+namespace Web::Scheduling {
+
+class Scheduler;
+class SchedulerTask;
+
+}
+
 namespace Web::ScreenWakeLock {
 
 class WakeLock;

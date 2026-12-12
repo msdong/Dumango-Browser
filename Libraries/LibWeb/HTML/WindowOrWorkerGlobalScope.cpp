@@ -57,6 +57,7 @@
 #include <LibWeb/HTML/VisibilityStateEntry.h>
 #include <LibWeb/HTML/Window.h>
 #include <LibWeb/HTML/WindowOrWorkerGlobalScope.h>
+#include <LibWeb/Scheduling/Scheduler.h>
 #include <LibWeb/HTML/WindowProxy.h>
 #include <LibWeb/HTML/WorkerGlobalScope.h>
 #include <LibWeb/HighResolutionTime/Performance.h>
@@ -122,6 +123,7 @@ void WindowOrWorkerGlobalScopeMixin::visit_edges(JS::Cell::Visitor& visitor)
             visitor.visit(*status);
     }
     visitor.visit(m_crypto);
+    visitor.visit(m_scheduler);
     visitor.visit(m_cache_storage);
     visitor.visit(m_trusted_type_policy_factory);
     visitor.visit(m_about_to_be_notified_rejected_promises_list);
@@ -1544,6 +1546,14 @@ GC::Ref<IndexedDB::IDBFactory> WindowOrWorkerGlobalScopeMixin::indexed_db()
     if (!m_indexed_db)
         m_indexed_db = IndexedDB::IDBFactory::create(relevant_realm(*this));
     return *m_indexed_db;
+}
+
+// https://wicg.github.io/scheduling-apis/#dom-windoworworkerglobalscope-scheduler
+GC::Ref<Scheduling::Scheduler> WindowOrWorkerGlobalScopeMixin::scheduler()
+{
+    if (!m_scheduler)
+        m_scheduler = Scheduling::Scheduler::create(this_impl());
+    return *m_scheduler;
 }
 
 // https://html.spec.whatwg.org/multipage/webappapis.html#dom-reporterror
