@@ -666,7 +666,13 @@ double Heap::next_growth_factor(size_t live_cell_bytes)
         return GC_MIN_GROWTH_FACTOR;
 
     auto live = static_cast<double>(live_cell_bytes);
-    auto cost_seconds = static_cast<double>(m_mark_duration_ns + m_sweep_duration_ns) / 1e9;
+    // NB: A sweep goes through the cells that marking found alive and those that died since the last collection, and
+    //     every cell dies once, so its time for dead cells is the same share of the running time with any budget. Only
+    //     the time for live cells comes with each collection, like marking. Counting all of it would grow the budget
+    //     with the garbage, whose sweep then takes longer, until the heap reached the largest budget allowed.
+    auto swept_bytes = static_cast<double>(live_cell_bytes) + static_cast<double>(m_bytes_allocated_in_last_cycle);
+    auto live_share_of_sweep = swept_bytes > 0 ? static_cast<double>(live_cell_bytes) / swept_bytes : 1.0;
+    auto cost_seconds = (static_cast<double>(m_mark_duration_ns) + static_cast<double>(m_sweep_duration_ns) * live_share_of_sweep) / 1e9;
     auto wanted_budget = m_allocation_bytes_per_second * cost_seconds * (1 - GC_TARGET_TIME_FRACTION) / GC_TARGET_TIME_FRACTION;
 
     // NB: Allocation rates swing from one cycle to the next, so keep an average that the clamp below does not touch.
@@ -1220,6 +1226,7 @@ void Heap::run_collection(ReadonlySpan<FlatPtr> callee_saved_registers, Collecti
         g_next_incremental_sweep_should_report = false;
 
     m_last_collection_end_ns = MonotonicTime::now().nanoseconds();
+    m_bytes_allocated_in_last_cycle = m_total_allocated_bytes - m_total_allocated_bytes_at_last_collection;
     m_total_allocated_bytes_at_last_collection = m_total_allocated_bytes;
     // NB: Whatever started this collection, what was allocated before it is no longer garbage that the idle timer or
     //     the allocation threshold should count.

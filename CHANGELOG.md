@@ -5,6 +5,15 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Memory: the garbage collector no longer lets the heap balloon
+- The collector picks how much may be allocated before the next collection from what a collection costs. It counted
+  the time to sweep the dead cells too, which grows with that very budget, so a script that allocated quickly drove
+  the budget up to its 256 MB ceiling while keeping only a few MB alive. Now only marking and sweeping the live cells,
+  which every collection repeats, decide the budget; the dead cells cost the same however often the heap is collected.
+- JavaScript that allocates many short-lived objects needs 40 to 80 % less memory (raytrace 576 to 107 MB,
+  earley-boyer 350 to 138 MB) and spends half as long in the kernel on fresh pages; raytrace runs 9 % faster, the
+  others as fast as before.
+
 ### DOM: creating elements and setting attributes costs less
 - Building lists of elements with `innerHTML`, `createElement()`, `className` and `setAttribute()`, as the
   Speedometer to-do apps do, runs about 6 % fewer instructions:
