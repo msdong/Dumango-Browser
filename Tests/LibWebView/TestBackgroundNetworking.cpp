@@ -33,13 +33,18 @@ static void write_settings_file(StringView contents)
 TEST_CASE(content_blocker_list_registry)
 {
     remove_settings_file();
-    auto settings = WebView::Settings::create(settings_path());
+    auto settings = WebView::Settings::create(settings_path(), { "de-DE"_string });
     auto const& definitions = settings.content_blocker_lists();
     EXPECT_EQ(definitions.size(), 34u);
 
+    // A new profile blocks ads and trackers, with the regional list of its language.
+    static constexpr Array enabled_by_default { "easyList"sv, "easyPrivacy"sv, "uBlockFilters"sv, "uBlockPrivacy"sv, "uBlockBadware"sv, "uBlockUnbreak"sv, "uBlockQuickFixes"sv, "easyListGermany"sv };
+    EXPECT(settings.content_blocker_enabled());
+    EXPECT(settings.filter_list_updates_enabled());
+
     for (size_t i = 0; i < definitions.size(); ++i) {
         auto const& definition = definitions[i];
-        EXPECT(!definition.enabled);
+        EXPECT_EQ(definition.enabled, enabled_by_default.contains_slow(definition.identifier.bytes_as_string_view()));
         EXPECT(!definition.identifier.is_empty());
         EXPECT(!definition.name.is_empty());
         EXPECT(!definition.description.is_empty());
@@ -57,6 +62,9 @@ TEST_CASE(feature_policy)
     remove_settings_file();
     auto settings = WebView::Settings::create(settings_path());
 
+    EXPECT(settings.automatic_filter_list_updates_allowed());
+
+    settings.set_filter_list_updates_enabled(false);
     EXPECT(!settings.automatic_filter_list_updates_allowed());
 
     settings.set_filter_list_updates_enabled(true);
@@ -128,8 +136,8 @@ TEST_CASE(content_blocker_list_settings_are_persistent)
     String local_identifier;
     {
         auto settings = WebView::Settings::create(settings_path());
-        EXPECT(!settings.content_blocker_list("easyList"sv)->enabled);
-        EXPECT(!settings.content_blocker_list("easyPrivacy"sv)->enabled);
+        EXPECT(settings.content_blocker_list("easyList"sv)->enabled);
+        EXPECT(settings.content_blocker_list("easyPrivacy"sv)->enabled);
 
         settings.set_content_blocker_list_enabled("easyList"sv, false);
         settings.set_content_blocker_list_enabled("easyPrivacy"sv, true);

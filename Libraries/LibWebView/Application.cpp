@@ -812,6 +812,14 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
         TRY(m_settings->complete_first_run());
         m_settings->set_background_networking_enabled(false);
         m_settings->set_content_blocker_enabled(true);
+        // NB: Tests start without the lists that a new profile subscribes to, which they would otherwise download.
+        Vector<String> built_in_lists;
+        for (auto const& list : m_settings->content_blocker_lists()) {
+            if (list.built_in && list.enabled)
+                built_in_lists.append(list.identifier);
+        }
+        for (auto const& identifier : built_in_lists)
+            m_settings->set_content_blocker_list_enabled(identifier, false);
     }
     // NB: A browser run by tests or automation never reaches the push service, which would subscribe for real.
     m_push_service = PushService::create(profile().paths().data, use_system_keystore, is_automated ? PushService::MayReachService::No : PushService::MayReachService::Yes);

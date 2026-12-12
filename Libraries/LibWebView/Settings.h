@@ -335,11 +335,11 @@ struct WEBVIEW_API SettingsData {
     CrashReportSending m_crash_report_sending { CrashReportSending::AskMe };
 
     bool m_background_networking_enabled { true };
-    bool m_filter_list_updates_enabled { false };
+    bool m_filter_list_updates_enabled { true };
 #if defined(LADYBIRD_HAS_UPDATE_CHECK)
     bool m_update_checks_enabled { true };
 #endif
-    bool m_content_blocker_enabled { false };
+    bool m_content_blocker_enabled { true };
     bool m_reject_cookie_banners { true };
     HashTable<String> m_content_blocker_disabled_sites;
     Vector<ContentBlockerList> m_content_blocker_lists;
@@ -643,6 +643,7 @@ private:
     explicit Settings(ByteString settings_path);
 
     void reset_to_defaults();
+    void enable_default_content_blocker_lists();
     void load_from_json(JsonValue const&);
 
     void persist_settings();

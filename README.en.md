@@ -108,7 +108,7 @@ Grouped by area, each area in its own color.
 > - **Unlock duration**: You choose how long passwords stay unlocked; screen lock and standby lock them at once, and on Linux they also unlock with a fingerprint.
 > - **Check passwords for breaches**: On request via Have I Been Pwned; only 5 characters of a hash leave the device.
 > - **Passkeys and security keys**: Passkeys encrypted in the profile, also offered right in the sign-in field; YubiKey and other FIDO keys with a PIN prompt on every website. Canceling with `AbortSignal`, the WebAuthn signal methods and the JSON helpers as the standard has them.
-> - **Content blocker**: EasyList and the uBlock Origin lists with scriptlets, placeholders and procedural filters; "Element blockieren…" hides elements for good, and a counter shows what was blocked.
+> - **Content blocker**: on from the first start; EasyList and the uBlock Origin lists with scriptlets, placeholders and procedural filters; "Element blockieren…" hides elements for good, and a counter shows what was blocked.
 > - **Reject cookie banners automatically**: With the built-in Consent-O-Matic rules for more than 200 providers, nothing loaded later.
 > - **Per-site settings**: JavaScript, cookies, pop-ups, notifications, location, camera, microphone, autoplay and dark mode per website, right in the site menu.
 > - **Camera and screen sharing**: Only with permission, with an icon in the tab, revocable at any time; screen sharing only after a click and with a prompt every time. Pages can read the state with `navigator.permissions.query` (also `push` and `display-capture`). Video calls with VP8 and VP9.

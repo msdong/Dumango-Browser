@@ -1053,6 +1053,7 @@ Settings Settings::create(ByteString settings_path, Vector<String> platform_lang
                 languages.append(move(language));
         }
         settings.m_languages = move(languages);
+        settings.enable_default_content_blocker_lists();
     }
 
     auto settings_json = read_json_file(settings.m_settings_path);
@@ -1130,6 +1131,74 @@ void Settings::reset_to_defaults()
     add_list("listeFR"sv, "Liste FR"sv, "Blockiert Werbung auf französischen Websites."sv, "https://easylist-downloads.adblockplus.org/liste_fr.txt"sv, ListCategory::Language);
     add_list("roList"sv, "ROList"sv, "Blockiert Werbung auf rumänischen Websites."sv, "https://zoso.ro/pages/rolist.txt"sv, ListCategory::Language);
     add_list("ruAdList"sv, "RU AdList"sv, "Blockiert Werbung auf russischen und ukrainischen Websites."sv, "https://easylist-downloads.adblockplus.org/ruadlist.txt"sv, ListCategory::Language);
+
+    enable_default_content_blocker_lists();
+}
+
+// A new profile blocks ads and trackers from the start, as Brave does: EasyList, EasyPrivacy, the lists of uBlock Origin
+// that complement them, and the regional list of each preferred language. A profile that was saved keeps its own choice.
+void Settings::enable_default_content_blocker_lists()
+{
+    static constexpr Array default_lists { "easyList"sv, "easyPrivacy"sv, "uBlockFilters"sv, "uBlockPrivacy"sv, "uBlockBadware"sv, "uBlockUnbreak"sv, "uBlockQuickFixes"sv };
+    struct RegionalList {
+        StringView language;
+        StringView identifier;
+    };
+    static constexpr Array regional_lists {
+        RegionalList { "de"sv, "easyListGermany"sv },
+        RegionalList { "nl"sv, "easyListDutch"sv },
+        RegionalList { "fr"sv, "listeFR"sv },
+        RegionalList { "it"sv, "easyListItaly"sv },
+        RegionalList { "es"sv, "easyListSpanish"sv },
+        RegionalList { "pt"sv, "easyListPortuguese"sv },
+        RegionalList { "pl"sv, "easyListPolish"sv },
+        RegionalList { "cs"sv, "easyListCzechAndSlovak"sv },
+        RegionalList { "sk"sv, "easyListCzechAndSlovak"sv },
+        RegionalList { "zh"sv, "easyListChina"sv },
+        RegionalList { "ru"sv, "ruAdList"sv },
+        RegionalList { "uk"sv, "ruAdList"sv },
+        RegionalList { "ko"sv, "koreanList"sv },
+        RegionalList { "ar"sv, "listeAR"sv },
+        RegionalList { "he"sv, "easyListHebrew"sv },
+        RegionalList { "lt"sv, "easyListLithuania"sv },
+        RegionalList { "lv"sv, "latvianList"sv },
+        RegionalList { "ro"sv, "roList"sv },
+        RegionalList { "bg"sv, "bulgarianList"sv },
+        RegionalList { "da"sv, "nordicFilters"sv },
+        RegionalList { "sv"sv, "nordicFilters"sv },
+        RegionalList { "nb"sv, "nordicFilters"sv },
+        RegionalList { "nn"sv, "nordicFilters"sv },
+        RegionalList { "no"sv, "nordicFilters"sv },
+        RegionalList { "fi"sv, "nordicFilters"sv },
+        RegionalList { "is"sv, "nordicFilters"sv },
+        RegionalList { "vi"sv, "abpvn"sv },
+        RegionalList { "id"sv, "abpindo"sv },
+        RegionalList { "ms"sv, "abpindo"sv },
+        RegionalList { "hi"sv, "indianList"sv },
+    };
+
+    auto primary_language = [](String const& language) {
+        auto view = language.bytes_as_string_view();
+        if (auto separator = view.find('-'); separator.has_value())
+            view = view.substring_view(0, *separator);
+        return view;
+    };
+
+    for (auto& list : m_content_blocker_lists) {
+        if (!list.built_in)
+            continue;
+        if (default_lists.contains_slow(list.identifier.bytes_as_string_view())) {
+            list.enabled = true;
+            continue;
+        }
+        if (!list.language_specific)
+            continue;
+        for (auto const& language : m_languages) {
+            auto code = primary_language(language);
+            if (any_of(regional_lists, [&](auto const& regional) { return regional.identifier == list.identifier.bytes_as_string_view() && code.equals_ignoring_ascii_case(regional.language); }))
+                list.enabled = true;
+        }
+    }
 }
 
 JsonValue Settings::serialize_json() const

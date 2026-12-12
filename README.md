@@ -111,7 +111,7 @@ Nach Bereichen gruppiert, jeder Bereich in eigener Farbe.
 > - **Entsperrdauer**: Du wählst, wie lange die Passwörter entsperrt bleiben; Bildschirmsperre und Standby sperren sofort, unter Linux geht das Entsperren auch per Fingerabdruck.
 > - **Passwörter auf Datenlecks prüfen**: Auf Wunsch über Have I Been Pwned; dabei verlassen nur 5 Zeichen einer Prüfsumme das Gerät.
 > - **Passkeys und Sicherheitsschlüssel**: Passkeys verschlüsselt im Profil, auch direkt im Anmeldefeld angeboten; YubiKey und andere FIDO-Schlüssel mit PIN-Abfrage auf jeder Website. Abbrechen per `AbortSignal`, die Signal-Methoden von WebAuthn und die JSON-Hilfen nach dem Standard.
-> - **Inhaltsblocker**: EasyList und die Listen von uBlock Origin mit Scriptlets, Platzhaltern und prozeduralen Filtern; „Element blockieren…“ blendet Elemente dauerhaft aus, ein Zähler zeigt, was blockiert wurde.
+> - **Inhaltsblocker**: ab dem ersten Start an; EasyList und die Listen von uBlock Origin mit Scriptlets, Platzhaltern und prozeduralen Filtern; „Element blockieren…“ blendet Elemente dauerhaft aus, ein Zähler zeigt, was blockiert wurde.
 > - **Cookie-Banner automatisch ablehnen**: Mit den eingebauten Regeln von Consent-O-Matic für über 200 Anbieter, ohne Nachladen.
 > - **Einstellungen pro Website**: JavaScript, Cookies, Pop-ups, Benachrichtigungen, Standort, Kamera, Mikrofon, Wiedergabe und Dunkelmodus je Website, direkt im Website-Menü.
 > - **Kamera und Bildschirmfreigabe**: Nur mit Erlaubnis, mit Symbol im Tab, jederzeit widerrufbar; Bildschirmfreigabe nur nach Klick und jedes Mal mit Rückfrage. Seiten können den Stand über `navigator.permissions.query` abfragen (auch `push` und `display-capture`). Videoanrufe mit VP8 und VP9.

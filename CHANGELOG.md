@@ -3,6 +3,16 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### Content blocker on from the start
+- A new profile blocks ads and trackers from its first start, as Brave does: the content blocker and the daily
+  update of its lists are on, with EasyList, EasyPrivacy, the uBlock Origin lists that complement them (ads, privacy,
+  badware, repairs, quick fixes) and the regional list of each preferred language, such as EasyList Germany. Before,
+  a new profile came with the content blocker off, and the welcome page only offered to turn it on; its switch is now
+  on, and turning it off there turns off the blocker and the list updates.
+- A profile that was already saved keeps what it chose. Tests, which run without network, start without the lists.
+
 ## 2026.48.202 – 2026-12-11
 
 ### Crash reports of sandboxed helpers name the signal

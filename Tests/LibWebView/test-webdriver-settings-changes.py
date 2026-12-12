@@ -36,7 +36,14 @@ def run_test(webdriver_binary):
     with tempfile.TemporaryDirectory() as directory:
         config = Path(directory) / "config"
         config.mkdir()
-        (config / "Settings.json").write_text(json.dumps({"contentBlockers": {"enabled": True}}))
+        # NB: The lists a new profile subscribes to are turned off, so that nothing is downloaded.
+        built_in_lists = ["easyList", "easyPrivacy", "uBlockFilters", "uBlockPrivacy", "uBlockBadware", "uBlockUnbreak",
+                          "uBlockQuickFixes", "easyListGermany", "easyListDutch", "listeFR", "easyListItaly",
+                          "easyListSpanish", "easyListPortuguese", "easyListPolish", "easyListCzechAndSlovak",
+                          "easyListChina", "ruAdList", "koreanList", "listeAR", "easyListHebrew", "easyListLithuania",
+                          "latvianList", "roList", "bulgarianList", "nordicFilters", "abpvn", "abpindo", "indianList"]
+        (config / "Settings.json").write_text(json.dumps({"contentBlockers": {"enabled": True, "builtInLists": {
+            identifier: False for identifier in built_in_lists}}}))
         process, port = helpers["launch_webdriver"](webdriver_binary, "--headless", "--profile-path", directory)
         session = None
         try:
