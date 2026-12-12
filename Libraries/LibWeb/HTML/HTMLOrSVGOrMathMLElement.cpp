@@ -169,8 +169,11 @@ void HTMLOrSVGOrMathMLElement<ElementBase>::inserted()
 
     // 2. If CSP list contains a header-delivered Content Security Policy, and element has a
     //    nonce content attribute whose value is not the empty string, then:
-    // OPTIMIZATION: Most elements have no nonce attribute, which is cheaper to rule out than to find the CSP list.
-    if (element.has_attribute(HTML::AttributeNames::nonce) && element.document().policy_container()->csp_list.contains_header_delivered_policy()) {
+    // OPTIMIZATION: Most elements have no nonce attribute, which is cheaper to rule out than to find the CSP list. The
+    //               element's name filter holds a bit for the local name of each attribute it ever had, so a clear bit
+    //               rules it out without reading the attributes.
+    static auto const nonce_filter_bit = DOM::Element::name_filter_bit(HTML::AttributeNames::nonce);
+    if ((element.subtree_name_filter() & nonce_filter_bit) && element.has_attribute(HTML::AttributeNames::nonce) && element.document().policy_container()->csp_list.contains_header_delivered_policy()) {
         // 2.1. Let nonce be element's [[CryptographicNonce]].
         auto nonce = this->nonce();
 

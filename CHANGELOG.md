@@ -7,13 +7,16 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ### DOM: creating elements and setting attributes costs less
 - Building lists of elements with `innerHTML`, `createElement()`, `className` and `setAttribute()`, as the
-  Speedometer to-do apps do, runs about 4 % fewer instructions:
+  Speedometer to-do apps do, runs about 6 % fewer instructions:
   - insertion and `contenteditable` changes register GC roots only when they need them;
   - names of elements and attributes and the wrapper classes of the JavaScript engine are found in small caches
     before the global tables;
   - the classes of a `class` value that many elements share are split once and reused;
   - keywords such as the `type` of an `input` are compared without decoding UTF-8;
   - lowercase attribute names are looked up without making a lowercase copy first.
+  - every DOM change marks the highlight pseudo-elements (`::selection`, `::search-text`, `::spelling-error`,
+    `::highlight()`) for a style update in one step instead of four;
+  - inserting an element rules out a `nonce` attribute from its name filter before reading its attributes.
 - Behaviour is unchanged; the full LibWeb test suite passes.
 
 ## 2026.48.203 – 2026-12-12

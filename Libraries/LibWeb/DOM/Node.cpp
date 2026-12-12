@@ -519,10 +519,8 @@ u64 Node::character_data_version() const
 void Node::bump_dom_tree_version()
 {
     // NB: Inserted or moved content can enter a selection without moving its boundary points.
-    document().set_needs_highlight_style_update(CSS::PseudoElement::Selection);
-    document().set_needs_highlight_style_update(CSS::PseudoElement::SearchText);
-    document().set_needs_highlight_style_update(CSS::PseudoElement::SpellingError);
-    document().set_needs_highlight_style_update(CSS::PseudoElement::Highlight);
+    // NB: This marks ::selection, ::search-text, ::spelling-error and ::highlight() at once.
+    document().set_needs_all_highlight_style_updates();
     if (auto* holder = tree_version_holder(*this))
         holder->m_dom_tree_version = ++s_last_tree_version;
 }

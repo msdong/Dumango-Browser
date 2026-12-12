@@ -393,6 +393,11 @@ public:
 
     GC::Ptr<Selection::Selection> get_selection() const;
     void set_needs_highlight_style_update(CSS::PseudoElement);
+    void set_needs_all_highlight_style_updates()
+    {
+        for (auto& state : m_highlight_style_observability)
+            state.needs_update = true;
+    }
     [[nodiscard]] bool needs_highlight_style_update() const;
     void update_highlight_style_observability();
 
