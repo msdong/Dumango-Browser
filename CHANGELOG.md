@@ -5,6 +5,14 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Security policy
+- The security policy names response times (receipt within 3 working days, a severity within 7) and target times for a
+  fixed release by severity, from 7 days for a critical issue to the next release for a minor one, and the supported
+  versions: the newest release for Fedora, Ubuntu and Windows.
+- Disclosure is coordinated with the usual 90 days instead of 30, shorter for issues that are already exploited. The
+  policy describes how the browser guards against issues and has an English summary.
+- `.well-known/security.txt` gives the contact and the policy machine-readably, as RFC 9116 describes.
+
 ### Faster Array.prototype.sort()
 - Without a comparator, numbers and other primitives are turned into their strings once per element rather than twice
   per comparison: sorting 200,000 numbers takes about a fifth of the time (1.6 s to 0.3 s for three runs). Objects and

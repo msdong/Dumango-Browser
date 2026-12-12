@@ -336,6 +336,7 @@ signature `.asc` next to the installer show that it is unchanged.
 Bug reports and improvements are welcome:
 
 - **Report bugs:** [Issues on Codeberg](https://codeberg.org/msdong/Dumango_Browser/issues)
+- **Security issues:** please privately, as described in the [security policy](SECURITY.md) (coordinated disclosure after 90 days at the latest, contact also in `.well-known/security.txt`)
 - **Source code:** [git.dumango.com](https://git.dumango.com/msdong/Dumango_Browser), mirrored to [Codeberg](https://codeberg.org/msdong/Dumango_Browser)
 - **Contribute code:** Pull requests on Codeberg
 

@@ -345,6 +345,7 @@ Der Installer ist noch nicht signiert, daher zeigt Windows beim Installieren „
 Fehlerberichte und Verbesserungen sind willkommen:
 
 - **Fehler melden:** [Issues auf Codeberg](https://codeberg.org/msdong/Dumango_Browser/issues)
+- **Sicherheitslücken:** bitte vertraulich, wie in der [Sicherheitsrichtlinie](SECURITY.md) beschrieben (koordinierte Veröffentlichung nach spätestens 90 Tagen, Kontakt auch in `.well-known/security.txt`)
 - **Quellcode:** [git.dumango.com](https://git.dumango.com/msdong/Dumango_Browser), gespiegelt nach [Codeberg](https://codeberg.org/msdong/Dumango_Browser)
 - **Code beitragen:** Pull Requests auf Codeberg
 

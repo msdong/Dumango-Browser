@@ -1,0 +1,6 @@
+# Dumango Browser, RFC 9116
+Contact: https://codeberg.org/msdong/Dumango_Browser/issues/new
+Expires: 2027-12-31T23:00:00.000Z
+Preferred-Languages: de, en
+Policy: https://codeberg.org/msdong/Dumango_Browser/src/branch/master/SECURITY.md
+Canonical: https://codeberg.org/msdong/Dumango_Browser/raw/branch/master/.well-known/security.txt
