@@ -5,6 +5,16 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Security: continuous fuzzing, first finding fixed
+- The 22 fuzzers (JavaScript, regular expressions, WebAssembly, CSS, XML, JSON, URL, cookies, images, fonts, video
+  containers, profile files and the messages renderers, workers and settings pages send the browser) now run every
+  night with AddressSanitizer against the published state of the code, and keep their corpus between nights.
+- First finding: a message from a compromised page or worker process could name four billion attachments in the data
+  of a posted message, and the browser process reserved room for all of them, more than 10 GB, before it noticed the
+  message had none. The count is now checked against the attachments the message carries; a test covers it.
+- The CSS parser fuzzer set up its JavaScript agent in a static constructor, before LibJS's error types existed, and
+  crashed on start: it now does so in `LLVMFuzzerInitialize`, which the standalone entry point calls as well.
+
 ### Security: hardware shadow stacks on Windows
 - All programs and libraries of the browser are now built with `/CETCOMPAT`, so on processors with shadow stacks
   Windows runs the browser and every helper process (pages, network, images) with Hardware-enforced Stack Protection.

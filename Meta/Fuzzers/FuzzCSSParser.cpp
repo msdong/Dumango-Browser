@@ -9,18 +9,12 @@
 #include <LibWeb/CSS/StyleSheetState.h>
 #include <LibWeb/Platform/EventLoopPlugin.h>
 
-namespace {
-
-struct Globals {
-    Globals();
-} globals;
-
-Globals::Globals()
+// NB: Not in a global's constructor: in a static fuzzer, LibJS's error types may not be constructed yet by then.
+extern "C" int LLVMFuzzerInitialize(int*, char***)
 {
     Web::Platform::EventLoopPlugin::install(*new Web::Platform::EventLoopPlugin);
     Web::Bindings::initialize_agent(Web::HTML::AgentType::SimilarOriginWindow);
-}
-
+    return 0;
 }
 
 extern "C" int LLVMFuzzerTestOneInput(uint8_t const* data, size_t size)

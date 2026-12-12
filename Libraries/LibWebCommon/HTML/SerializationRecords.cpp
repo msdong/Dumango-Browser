@@ -100,6 +100,9 @@ ErrorOr<Web::HTML::TransferDataEncoder> decode(Decoder& decoder)
 {
     auto data = TRY(decoder.decode<MessageDataType>());
     auto attachment_count = TRY(decoder.decode<u32>());
+    // NB: The count comes from the sender, which may be a compromised renderer: it may not name more than the message has.
+    if (attachment_count > decoder.attachments().size())
+        return Error::from_string_literal("IPC decode: Transfer data names more attachments than the message has");
 
     Vector<Attachment> attachments;
     TRY(attachments.try_ensure_capacity(attachment_count));

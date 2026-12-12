@@ -13,6 +13,8 @@
 #include <unistd.h>
 
 extern "C" int LLVMFuzzerTestOneInput(uint8_t const* data, size_t size);
+// Optional, as with libFuzzer: fuzzers that set up state once define it.
+extern "C" __attribute__((weak)) int LLVMFuzzerInitialize(int* argc, char*** argv);
 
 int fuzz_from_file(char const* filename)
 {
@@ -83,6 +85,8 @@ int fuzz_from_stdin()
 
 extern "C" int main(int argc, char** argv)
 {
+    if (LLVMFuzzerInitialize)
+        LLVMFuzzerInitialize(&argc, &argv);
     if (argc > 1)
         return fuzz_from_file(argv[1]);
 

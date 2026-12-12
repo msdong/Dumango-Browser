@@ -5,9 +5,12 @@
  */
 
 #include <AK/ByteBuffer.h>
+#include <AK/MemoryStream.h>
 #include <AK/Queue.h>
 #include <LibIPC/Attachment.h>
+#include <LibIPC/Decoder.h>
 #include <LibTest/TestCase.h>
+#include <LibWebCommon/HTML/SerializationRecords.h>
 #include <RequestServer/RequestServerEndpoint.h>
 #include <WebContent/WebContentClientEndpoint.h>
 #include <WebContent/WebUIClientEndpoint.h>
@@ -73,4 +76,23 @@ TEST_CASE(browser_decodes_any_message_from_a_settings_page)
 TEST_CASE(browser_decodes_any_message_from_a_worker)
 {
     decode_random_messages<WebWorkerClientEndpoint>(WebWorkerClientEndpoint::static_magic(), 128);
+}
+
+// Found by FuzzWebContentClientMessages: transfer data that names four billion attachments made the browser reserve
+// room for them, tens of gigabytes, before it noticed that the message had none.
+TEST_CASE(transfer_data_names_no_more_attachments_than_the_message_has)
+{
+    Vector<u8> bytes;
+    u32 data_size = 0;
+    u32 attachment_count = NumericLimits<u32>::max();
+    bytes.append(reinterpret_cast<u8 const*>(&data_size), sizeof(data_size));
+    bytes.append(reinterpret_cast<u8 const*>(&attachment_count), sizeof(attachment_count));
+
+    FixedMemoryStream stream { bytes.span() };
+    Queue<IPC::Attachment> attachments;
+    IPC::Decoder decoder { stream, attachments };
+    auto result = decoder.decode<Web::HTML::TransferDataEncoder>();
+    EXPECT(result.is_error());
+    // NB: Refused before it reserves anything, not when the allocation or the first attachment fails.
+    EXPECT(result.error().string_literal().contains("more attachments"sv));
 }
