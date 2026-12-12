@@ -5,6 +5,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## 2026.48.203 – 2026-12-12
 
+### Windows build without libvpx
+- The media server built only where libvpx is present: its VP8 and VP9 helpers are now left out where the encoder is,
+  so the Windows build, which has no libvpx, compiles again.
+
 ### Memory: long scripts no longer pile up detached lists and media
 - A list (`ul`, `ol`, `menu`) that a script fills outside the document was held until the next rendering update, with
   all of its items. A script that builds many such lists without returning to the event loop grew by about 400 MB per

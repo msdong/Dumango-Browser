@@ -52,6 +52,7 @@ struct WebCodecsEncoder::State {
     bool is_closed { false };
 };
 
+#ifdef LADYBIRD_HAS_VPX
 static bool is_vp8(StringView codec)
 {
     return codec == "vp8"sv;
@@ -62,6 +63,7 @@ static bool is_vp9_profile_0(StringView codec)
 {
     return codec.starts_with("vp09.00."sv);
 }
+#endif
 
 bool WebCodecsEncoder::supports_codec(StringView codec)
 {
@@ -169,6 +171,7 @@ namespace {
 
 using EmitChunk = Function<ErrorOr<void>(ReadonlyBytes data, bool is_key)>;
 
+#ifdef LADYBIRD_HAS_VPX
 // Scales tightly packed 4-byte pixels bilinearly, as browsers scale a frame of another size to the configured one.
 void scale_bgra(u8 const* source, u32 source_width, u32 source_height, u8* destination, u32 width, u32 height)
 {
@@ -202,7 +205,6 @@ void scale_bgra(u8 const* source, u32 source_width, u32 source_height, u8* desti
     }
 }
 
-#ifdef LADYBIRD_HAS_VPX
 u8 clamp_to_byte(int value)
 {
     return static_cast<u8>(clamp(value, 0, 255));
