@@ -1056,6 +1056,21 @@ impl<'a> Assembler<'a> {
         }
     }
 
+    /// `rdsspq reg`: the shadow stack pointer, or `reg` unchanged where no shadow stack is active (the instruction is
+    /// a NOP there, also on processors without CET).
+    pub fn rdsspq(&mut self, reg: Gpr) {
+        self.buffer.emit_u8(0xf3);
+        self.emit_rex(true, 0, &Rm::Reg(reg.0), ByteRegisters::No);
+        self.buffer.emit_bytes(&[0x0f, 0x1e, 0xc8 | (reg.0 & 7)]);
+    }
+
+    /// `incsspq reg`: pops the low 8 bits of `reg` entries off the shadow stack; a NOP where none is active.
+    pub fn incsspq(&mut self, reg: Gpr) {
+        self.buffer.emit_u8(0xf3);
+        self.emit_rex(true, 0, &Rm::Reg(reg.0), ByteRegisters::No);
+        self.buffer.emit_bytes(&[0x0f, 0xae, 0xe8 | (reg.0 & 7)]);
+    }
+
     pub fn int3(&mut self) {
         self.buffer.emit_u8(0xcc);
     }

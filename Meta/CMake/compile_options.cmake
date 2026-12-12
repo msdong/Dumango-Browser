@@ -225,6 +225,9 @@ if (LINUX)
     # Indirect branch tracking and shadow stacks on processors that have them, as in the distributions' own packages.
     if (CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
         add_cxx_compile_options(-fcf-protection=full)
+        # The Rust standard library and the hand-written assembly carry no marking, which would leave every library
+        # unmarked and the shadow stack off. Both only use ordinary calls and returns, so mark the output directly.
+        add_cxx_link_option_if_supported(LINKER:-z,shstk)
     endif()
     add_cxx_link_option_if_supported(LINKER:-z,relro)
     add_cxx_link_option_if_supported(LINKER:-z,now)

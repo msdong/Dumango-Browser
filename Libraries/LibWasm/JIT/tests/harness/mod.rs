@@ -174,7 +174,7 @@ unsafe extern "C" fn throw(context: *mut ExecutionContext) -> u64 {
                 let caller = read(callee - 16);
                 if session.exception_sites.contains(&return_address) {
                     (*context).exception = exception;
-                    (*context).resume = [callee, caller, return_address];
+                    (*context).resume = [callee, caller, return_address, 0];
                     break;
                 }
                 if !session
@@ -182,7 +182,7 @@ unsafe extern "C" fn throw(context: *mut ExecutionContext) -> u64 {
                     .iter()
                     .any(|(start, end)| (*start..*end).contains(&return_address))
                 {
-                    (*context).resume = [callee, callee, session.uncaught];
+                    (*context).resume = [callee, callee, session.uncaught, 0];
                     break;
                 }
                 callee = caller;

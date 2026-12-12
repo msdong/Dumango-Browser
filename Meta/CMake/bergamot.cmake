@@ -5,6 +5,16 @@ include(ExternalProject)
 
 set(BERGAMOT_COMMIT 9271618ebbdc5d21ac4dc4df9e72beb7ce644774)
 
+# The same control-flow protection as the browser, so that the helper can run with a hardware shadow stack.
+set(BERGAMOT_HARDENING_ARGS "")
+if (LINUX AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+    list(APPEND BERGAMOT_HARDENING_ARGS
+        -DCMAKE_C_FLAGS=-fcf-protection=full
+        -DCMAKE_CXX_FLAGS=-fcf-protection=full
+        -DCMAKE_EXE_LINKER_FLAGS=-Wl,-z,shstk
+    )
+endif()
+
 ExternalProject_Add(translation-server
     SOURCE_DIR "${LADYBIRD_SOURCE_DIR}/Services/TranslationServer"
     PREFIX "${CMAKE_BINARY_DIR}/TranslationServer"
@@ -23,6 +33,7 @@ ExternalProject_Add(translation-server
         -DCOMPILE_TESTS=OFF
         -DCOMPILE_UNIT_TESTS=OFF
         -DSSPLIT_USE_INTERNAL_PCRE2=OFF
+        ${BERGAMOT_HARDENING_ARGS}
     # NB: The helper builds again whenever its sources change, which its own build finds out quickly.
     BUILD_ALWAYS ON
     BUILD_BYPRODUCTS "${CMAKE_BINARY_DIR}/${IN_BUILD_PREFIX}${CMAKE_INSTALL_LIBEXECDIR}/TranslationServer"

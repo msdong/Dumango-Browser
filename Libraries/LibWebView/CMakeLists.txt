@@ -72,6 +72,7 @@ set(SOURCES
     Process.cpp
     ProcessManager.cpp
     ProcessSnapshot.cpp
+    ShadowStack.cpp
     TabDiscarder.cpp
     TabIndicators.cpp
     TabPerformanceStats.cpp

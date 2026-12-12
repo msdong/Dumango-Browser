@@ -1637,11 +1637,41 @@ mod native {
                         callee,
                         read(callee.wrapping_add_signed(crate::abi::FRAME_SAVED_FP as i64)),
                         return_address,
+                        shadow_stack_of_caller(callee, entry_return),
                     ];
                     return;
                 }
                 callee = read(callee.wrapping_add_signed(crate::abi::FRAME_SAVED_FP as i64));
             }
+        }
+    }
+
+    /// The shadow stack pointer in the caller of the compiled frame whose fp is `callee`, or 0 where no shadow stack is
+    /// active. Each frame of compiled code above the entry trampoline holds one return address on the shadow stack,
+    /// so it is the trampoline's, which it keeps in its `NativeCall`, less one entry for each frame in between.
+    #[cfg(not(target_arch = "x86_64"))]
+    unsafe fn shadow_stack_of_caller(_callee: u64, _entry_return: u64) -> u64 {
+        0
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    unsafe fn shadow_stack_of_caller(callee: u64, entry_return: u64) -> u64 {
+        unsafe {
+            let read = |address: u64| *(address as *const u64);
+            let mut frames_between = 0u64;
+            let mut frame = callee;
+            while read(frame.wrapping_add_signed(crate::abi::FRAME_RETURN_IP as i64)) != entry_return {
+                frame = read(frame.wrapping_add_signed(crate::abi::FRAME_SAVED_FP as i64));
+                frames_between += 1;
+            }
+            let trampoline = read(frame.wrapping_add_signed(crate::abi::FRAME_SAVED_FP as i64));
+            let call = read(trampoline.wrapping_add_signed(i64::from(libwasm_jit::stubs::ENTRY_RECORD_SLOT)))
+                as *const libwasm_jit::stubs::NativeCall;
+            let shadow_stack = (*call).shadow_stack;
+            if shadow_stack == 0 {
+                return 0;
+            }
+            shadow_stack - 8 * frames_between
         }
     }
 
@@ -1753,6 +1783,7 @@ mod native {
                 saved_entry_record: (*context).entry_record,
                 native_call: 0,
                 landing: stubs().entry_trap_landing,
+                shadow_stack: 0,
             };
             (*context).entry_record = &raw mut record;
             let arguments_pointer = arguments.as_ptr();

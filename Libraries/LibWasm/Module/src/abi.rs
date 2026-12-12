@@ -210,9 +210,9 @@ pub struct ExecutionContext {
     pub rtts: *const *const Rtt,
     /// The exception that compiled code handles where a call returns to it, or 0 (see `runtime/jit.rs`).
     pub exception: u64,
-    /// Where an exception continues in compiled code, or in the entry trampoline: rsp, rbp and the address the
-    /// resume stub jumps to.
-    pub resume: [u64; 3],
+    /// Where an exception continues in compiled code, or in the entry trampoline: rsp, rbp, the address the resume
+    /// stub jumps to, and the shadow stack pointer there, or 0 where no shadow stack is active.
+    pub resume: [u64; 4],
 }
 
 /// What the interpreter knows about a type at runtime: how to check subtyping against it, and how objects of it are
@@ -335,6 +335,9 @@ pub struct EntryRecord {
     pub native_call: u64,
     /// For a native entry, where the trap exit continues in the trampoline, with fp the trampoline's.
     pub landing: u64,
+    /// For an entry into the interpreter, the shadow stack pointer while the interpreter runs, or 0 where no shadow
+    /// stack is active: a trap in compiled code continues in the interpreter above the frames it skips.
+    pub shadow_stack: u64,
 }
 
 /// An entry into the interpreter, which traps leave through the interpreter's frames.

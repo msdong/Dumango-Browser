@@ -18,6 +18,7 @@
 #include <LibWebView/Application.h>
 #include <LibWebView/Process.h>
 #include <LibWebView/ProcessManager.h>
+#include <LibWebView/ShadowStack.h>
 
 #include <fcntl.h>
 
@@ -156,6 +157,8 @@ Vector<ByteString> Process::helper_process_environment(ProcessType type)
         if (is_allowed)
             environment.append(entry.full_entry);
     }
+    if (auto shadow_stack = shadow_stack_environment_entry(); shadow_stack.has_value())
+        environment.append(shadow_stack.release_value());
     return environment;
 }
 

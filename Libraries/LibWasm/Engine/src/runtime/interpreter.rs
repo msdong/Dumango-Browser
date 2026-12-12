@@ -43,6 +43,9 @@ unsafe extern "C" {
 pub unsafe fn enter(record: &mut EntryRecord) {
     #[cfg(wasm_interpreter)]
     unsafe {
+        // NB: The call below pushes one return address, which the interpreter runs above until it returns.
+        let shadow_stack = shadow_stack_pointer();
+        record.shadow_stack = if shadow_stack == 0 { 0 } else { shadow_stack - 8 };
         wasm_interpreter(ENTRY_CODE.as_ptr(), (record as *mut EntryRecord) as u64);
     }
     #[cfg(not(wasm_interpreter))]
@@ -50,6 +53,24 @@ pub unsafe fn enter(record: &mut EntryRecord) {
         let _ = &ENTRY_CODE;
         record.trap = crate::abi::TRAP_RUNTIME;
     }
+}
+
+/// The hardware shadow stack pointer of this frame, or 0 where no shadow stack is active.
+#[cfg(target_arch = "x86_64")]
+#[inline(always)]
+fn shadow_stack_pointer() -> u64 {
+    let mut pointer = 0u64;
+    // NB: rdsspq rax, spelled out so that no assembler feature is needed. It leaves rax 0 without a shadow stack.
+    unsafe {
+        core::arch::asm!(".byte 0xf3, 0x48, 0x0f, 0x1e, 0xc8", inout("rax") pointer, options(nomem, nostack, preserves_flags));
+    }
+    pointer
+}
+
+#[cfg(not(target_arch = "x86_64"))]
+#[inline(always)]
+fn shadow_stack_pointer() -> u64 {
+    0
 }
 
 #[cfg(wasm_interpreter)]

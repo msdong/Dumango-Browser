@@ -560,3 +560,11 @@ mod macro_assembler {
         assert_eq!(M::ALLOCATABLE_FPRS.len(), 15);
     }
 }
+
+#[test]
+fn shadow_stack_instructions() {
+    assert_eq!(bytes(|a| a.rdsspq(RAX)), [0xf3, 0x48, 0x0f, 0x1e, 0xc8]);
+    assert_eq!(bytes(|a| a.rdsspq(R11)), [0xf3, 0x49, 0x0f, 0x1e, 0xcb]);
+    assert_eq!(bytes(|a| a.incsspq(RCX)), [0xf3, 0x48, 0x0f, 0xae, 0xe9]);
+    assert_eq!(bytes(|a| a.incsspq(R10)), [0xf3, 0x49, 0x0f, 0xae, 0xea]);
+}

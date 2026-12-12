@@ -216,6 +216,8 @@ pub struct NativeCall {
     pub result_xmms: [[u64; 2]; 2],
     /// Where the trampoline keeps its stack pointer during the call.
     pub saved_sp: u64,
+    /// The trampoline's shadow stack pointer during the call, or 0 where no shadow stack is active.
+    pub shadow_stack: u64,
     /// The trampoline's fp during the call, where the trap exit continues it for a native entry (see
     /// `EntryRecord::landing`).
     pub frame: u64,
@@ -288,6 +290,17 @@ pub fn trap_exit(handler: u64) -> Vec<u8> {
     );
     asm.jmp_m(&Address::new(record, field(offset_of!(EntryRecord, landing))));
     asm.bind(interpreter);
+    // The interpreter continues above the frames of compiled code and of the runtime that the trap skips.
+    let no_record = asm.new_label();
+    asm.test_rr(Width::W64, record, record);
+    asm.jcc(Cond::Equal, no_record);
+    asm.mov_rm(
+        Width::W64,
+        record,
+        &Address::new(record, field(offset_of!(EntryRecord, shadow_stack))),
+    );
+    unwind_shadow_stack(&mut asm, record, temp);
+    asm.bind(no_record);
     asm.mov_ri(SCRATCH, handler);
     asm.jmp_r(SCRATCH);
     asm.finish().expect("stubs have no unbound labels").to_vec()
@@ -297,9 +310,37 @@ pub fn trap_exit(handler: u64) -> Vec<u8> {
 /// exception: loads rsp and rbp and jumps.
 pub fn resume(asm: &mut Assembler, context: Gpr) {
     let resume = field(offset_of!(ExecutionContext, resume));
+    let (target, temp) = (gpr(convention::RCX), gpr(convention::RDX));
+    asm.mov_rm(Width::W64, target, &Address::new(context, resume + 24));
+    unwind_shadow_stack(asm, target, temp);
     asm.mov_rm(Width::W64, SP, &Address::new(context, resume));
     asm.mov_rm(Width::W64, FP, &Address::new(context, resume + 8));
     asm.jmp_m(&Address::new(context, resume + 16));
+}
+
+/// Pops the shadow stack up to `target`, the shadow stack pointer of the frame that code continues in after skipping the
+/// frames above it, so that its returns match the hardware shadow stack (Intel CET, AMD shadow stack). Nothing happens
+/// where `target` is 0 or no shadow stack is active, where rdsspq leaves `temp` 0. Clobbers both.
+pub fn unwind_shadow_stack(asm: &mut Assembler, target: Gpr, temp: Gpr) {
+    let done = asm.new_label();
+    let again = asm.new_label();
+    asm.test_rr(Width::W64, target, target);
+    asm.jcc(Cond::Equal, done);
+    asm.xor_rr(Width::W32, temp, temp);
+    asm.rdsspq(temp);
+    asm.test_rr(Width::W64, temp, temp);
+    asm.jcc(Cond::Equal, done);
+    // The shadow stack grows down like the stack, so the frame continued in is at a higher address.
+    asm.sub_rr(Width::W64, target, temp);
+    asm.shr_ri(Width::W64, target, 3);
+    asm.test_rr(Width::W64, target, target);
+    asm.jcc(Cond::Equal, done);
+    asm.mov_ri32(temp, 1);
+    asm.bind(again);
+    asm.incsspq(temp);
+    asm.sub_ri(Width::W64, target, 1);
+    asm.jcc(Cond::NotEqual, again);
+    asm.bind(done);
 }
 
 /// Copies `count` 8-byte words from `from` up to `to` through `temp`, clobbering all four.
@@ -349,11 +390,15 @@ pub fn entry_trampoline() -> (Vec<u8>, usize, usize) {
         asm.push(gpr(register));
     }
     let lowest_saved_register = convention::FRAME_SAVED_FP - 8 * saved_registers.len() as i32;
-    let record_slot = lowest_saved_register - 8;
+    let record_slot = ENTRY_RECORD_SLOT;
+    debug_assert_eq!(record_slot, lowest_saved_register - 8);
     // NB: Six pushes after the return address leave rsp 16-byte aligned. The record is the sixth.
     asm.push(rdi);
     asm.mov_rr(Width::W64, record, rdi);
     asm.mov_mr(Width::W64, &call_field(offset_of!(NativeCall, frame)), FP);
+    asm.xor_rr(Width::W32, rax, rax);
+    asm.rdsspq(rax);
+    asm.mov_mr(Width::W64, &call_field(offset_of!(NativeCall, shadow_stack)), rax);
     asm.mov_rm(Width::W64, rcx, &call_field(offset_of!(NativeCall, image_slots)));
     asm.mov_rr(Width::W64, rax, rcx);
     asm.shl_ri(Width::W64, rax, 3);
@@ -418,6 +463,10 @@ pub fn entry_trampoline() -> (Vec<u8>, usize, usize) {
     asm.mov_rr(Width::W64, rsi, SP);
     copy_words(&mut asm, rsi, rdi, rcx, rdx);
     let trap_landing = asm.offset();
+    // NB: A trap lands here from the frame that trapped, above the frames of compiled code it skips.
+    asm.mov_rm(Width::W64, rcx, &Address::new(FP, record_slot));
+    asm.mov_rm(Width::W64, rcx, &Address::new(rcx, field(offset_of!(NativeCall, shadow_stack))));
+    unwind_shadow_stack(&mut asm, rcx, rdx);
     asm.lea(Width::W64, SP, &Address::new(FP, lowest_saved_register));
     for register in saved_registers.into_iter().rev() {
         asm.pop(gpr(register));
@@ -430,6 +479,9 @@ pub fn entry_trampoline() -> (Vec<u8>, usize, usize) {
         trap_landing,
     )
 }
+
+/// Where the entry trampoline keeps its `NativeCall`, relative to its fp: below the five registers it saves.
+pub const ENTRY_RECORD_SLOT: i32 = convention::FRAME_SAVED_FP - 8 * 5 - 8;
 
 /// What the runtime function of the adapter returns when the call threw an exception, which the runtime unwound: the
 /// adapter continues where the context's `resume` says.

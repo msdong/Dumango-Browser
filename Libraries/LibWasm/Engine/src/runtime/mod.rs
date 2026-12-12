@@ -455,7 +455,7 @@ impl Store {
                 arguments: [0; 6],
                 rtts: std::ptr::null(),
                 exception: 0,
-                resume: [0; 3],
+                resume: [0; 4],
             }),
             canonicalizer: TypeCanonicalizer::new(),
             types: Vec::new(),
@@ -1293,6 +1293,7 @@ impl Store {
             saved_entry_record: std::ptr::null_mut(),
             native_call: 0,
             landing: 0,
+            shadow_stack: 0,
         };
         unsafe { interpreter::enter(&mut record) };
         // NB: A trap may have skipped calls into compiled code that held large images.

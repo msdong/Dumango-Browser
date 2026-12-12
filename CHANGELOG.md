@@ -5,6 +5,20 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Security: hardware shadow stacks on Linux
+- On processors with shadow stacks (Intel CET, AMD Zen 3 and later) the browser and all its helper processes now run
+  with one: a second copy of every return address that ordinary code cannot write, so a memory-safety bug that
+  overwrites a return address crashes the process instead of handing over its control flow.
+- glibc switches the shadow stack on only when every library is marked compatible, which none were before. The
+  dependencies are now built with `-fcf-protection=full`, the browser's own libraries, whose Rust and generated
+  assembly code carry no marking, are marked by the linker, and libvpx comes hardened with the browser instead of from
+  the system. The helpers start with it on, and the browser through its desktop launcher; `LADYBIRD_SHADOW_STACK=off`
+  leaves it off to rule it out when looking into a crash.
+- The WebAssembly JIT skipped frames on exceptions, traps and tail calls without telling the shadow stack, which would
+  have crashed: it now pops the entries of the frames it skips.
+- JavaScript (three JIT stress modes), WebAssembly (six JIT modes) and all 20633 LibWeb tests pass with the shadow
+  stack on. It costs 2.6 % in Speedometer 3.1 and 3.7 % in JetStream 3, with the same memory.
+
 ### Cookie banner detection 15 times faster
 - Looking for cookie banners matched all 220 detector selectors against every element of a page, up to eight times
   per document, which took 3.6 % of the Speedometer run. A query with a long selector list now sorts its selectors by
