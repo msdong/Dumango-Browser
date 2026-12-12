@@ -30,7 +30,7 @@ use crate::bytecode::flushing::{CodeFlushing, CodeFlushingOptions};
 use crate::bytecode::property_access::Strict;
 use crate::debugger::Debugger;
 use crate::embedding::hooks::Embedder;
-use crate::embedding::host::registry::HostClassRegistry;
+use crate::embedding::host::registry::{HostClassRegistry, RecentHostClasses};
 use crate::gc::capi::{self, GCVisitor};
 use crate::gc::class::{GcCell, define_cell};
 use crate::gc::foreign::ForeignCellSlot;
@@ -693,6 +693,7 @@ pub struct Vm {
     /// the embedder's choice, since scripts read both to tell engines apart.
     saved_execution_context_stacks: RefCell<Vec<SavedExecutionContextStack>>,
     host_classes: RefCell<HostClassRegistry>,
+    recent_host_classes: Box<RecentHostClasses>,
     pub jit: JitState,
     pub code_flushing: CodeFlushing,
 }
@@ -862,6 +863,7 @@ impl Vm {
             agent: Cell::new(AgentRecord::default()),
             saved_execution_context_stacks: RefCell::new(Vec::new()),
             host_classes: RefCell::new(HashMap::default()),
+            recent_host_classes: Box::default(),
             jit: JitState::new(JitOptions::from_environment()),
             code_flushing: CodeFlushing::new(CodeFlushingOptions::from_environment()),
         };
@@ -1546,6 +1548,10 @@ impl Vm {
 
     pub fn host_classes(&self) -> &RefCell<HostClassRegistry> {
         &self.host_classes
+    }
+
+    pub fn recent_host_classes(&self) -> &RecentHostClasses {
+        &self.recent_host_classes
     }
 
     /// The realm vm.throw_completion() creates a TypeError in.

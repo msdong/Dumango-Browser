@@ -908,12 +908,13 @@ void Node::insert_before(GC::Ref<Node> node, GC::Ptr<Node> child, bool suppress_
         history->notify_dom_mutation();
 
     // 1. Let nodes be node’s children, if node is a DocumentFragment node; otherwise « node ».
-    // OPTIMIZATION: A single node needs no vector allocation. Keep fragment children in their original vector.
-    GC::RootVector<GC::Ref<Node>> fragment_children;
+    // OPTIMIZATION: A single node needs no vector, nor the roots one registers. Keep fragment children in their
+    //               original vector.
+    Optional<GC::RootVector<GC::Ref<Node>>> fragment_children;
     ReadonlySpan<GC::Ref<Node>> nodes;
     if (is<DocumentFragment>(*node)) {
         fragment_children = node->children_as_vector();
-        nodes = fragment_children;
+        nodes = *fragment_children;
     } else {
         nodes = { &node, 1 };
     }
@@ -943,7 +944,7 @@ void Node::insert_before(GC::Ref<Node> node, GC::Ptr<Node> child, bool suppress_
 
         // 2. Queue a tree mutation record for node with « », nodes, null, and null.
         // NOTE: This step intentionally does not pay attention to suppressObservers.
-        node->queue_tree_mutation_record({}, fragment_children, nullptr, nullptr);
+        node->queue_tree_mutation_record({}, *fragment_children, nullptr, nullptr);
     }
 
     insert_nodes_before(nodes, child, suppress_observers, node, affects_elements);

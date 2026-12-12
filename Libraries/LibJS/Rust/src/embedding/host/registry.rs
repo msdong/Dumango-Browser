@@ -10,6 +10,7 @@
 //! the root class of its kind for a table without a parent of its kind, so that Class::is_subclass_of() follows the
 //! chain of tables. Its name is the table's, and its internal methods come from the table's hooks.
 
+use core::cell::Cell;
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 
@@ -35,6 +36,41 @@ pub struct RegisteredHostClass {
 
 /// The classes of a VM, by the address of their JSHostClass.
 pub type HostClassRegistry = HashMap<usize, RegisteredHostClass, foldhash::fast::RandomState>;
+
+/// The class and allocator of the host classes a VM created cells of most recently, in a small table indexed by the
+/// address of their JSHostClass. Wrapping DOM objects creates cells of a few classes over and over, which then need
+/// neither the registry's borrow nor its hash lookup.
+pub struct RecentHostClasses {
+    entries: [Cell<Option<(usize, &'static Class, RuntimeClassAllocator)>>; RECENT_HOST_CLASSES],
+}
+
+const RECENT_HOST_CLASSES: usize = 32;
+
+impl Default for RecentHostClasses {
+    fn default() -> Self {
+        Self {
+            entries: core::array::from_fn(|_| Cell::new(None)),
+        }
+    }
+}
+
+impl RecentHostClasses {
+    fn slot(&self, identity: usize) -> &Cell<Option<(usize, &'static Class, RuntimeClassAllocator)>> {
+        // NB: Tables are statics of at least pointer alignment, so the low bits of their addresses carry nothing.
+        &self.entries[(identity >> 4) % RECENT_HOST_CLASSES]
+    }
+
+    fn get(&self, identity: usize) -> Option<(&'static Class, RuntimeClassAllocator)> {
+        match self.slot(identity).get() {
+            Some((entry_identity, class, allocator)) if entry_identity == identity => Some((class, allocator)),
+            _ => None,
+        }
+    }
+
+    fn set(&self, identity: usize, class: &'static Class, allocator: RuntimeClassAllocator) {
+        self.slot(identity).set(Some((identity, class, allocator)));
+    }
+}
 
 /// The classes derived for host class tables so far, by the address of their JSHostClass. A class lives as long as the
 /// process, and LibGC keeps the blocks of a type apart by its class, so each table must have one class in all VMs.
@@ -98,12 +134,16 @@ pub fn runtime_class_and_allocator_of_host_class(
         table.class_name(),
         table.kind
     );
+    if let Some(recent) = vm.recent_host_classes().get(table.identity()) {
+        return recent;
+    }
     let registered = vm.host_classes().borrow().get(&table.identity()).copied();
     if let Some(RegisteredHostClass {
         class,
         allocator: Some(allocator),
     }) = registered
     {
+        vm.recent_host_classes().set(table.identity(), class, allocator);
         return (class, allocator);
     }
 
@@ -120,5 +160,6 @@ pub fn runtime_class_and_allocator_of_host_class(
         .get_mut(&table.identity())
         .expect("the class was registered above")
         .allocator = Some(allocator);
+    vm.recent_host_classes().set(table.identity(), class, allocator);
     (class, allocator)
 }

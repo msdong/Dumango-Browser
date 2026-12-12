@@ -6,7 +6,9 @@
 
 #pragma once
 
+#include <AK/AllOf.h>
 #include <AK/ByteString.h>
+#include <AK/CharacterTypes.h>
 #include <AK/Error.h>
 #include <AK/Format.h>
 #include <AK/Forward.h>
@@ -361,6 +363,18 @@ public:
 
     [[nodiscard]] bool equals_ignoring_ascii_case(StringView other) const
     {
+        // OPTIMIZATION: An ASCII string, which almost every keyword compared against is, is equal ignoring ASCII case
+        //               only to a string of as many code units, which can be compared one by one without decoding.
+        if (all_of(other.bytes(), [](u8 byte) { return AK::is_ascii(byte); })) {
+            if (length_in_code_units() != other.length())
+                return false;
+            for (size_t i = 0; i < other.length(); ++i) {
+                if (AK::to_ascii_lowercase(code_unit_at(i)) != AK::to_ascii_lowercase(static_cast<char16_t>(other[i])))
+                    return false;
+            }
+            return true;
+        }
+
         Utf8View other_utf8 { other };
 
         auto this_it = begin();

@@ -13,6 +13,7 @@
 #include <AK/HashMap.h>
 #include <AK/IterationDecision.h>
 #include <AK/JsonObjectSerializer.h>
+#include <AK/NeverDestroyed.h>
 #include <AK/NumericLimits.h>
 #include <AK/QuickSort.h>
 #include <AK/SaturatingMath.h>
@@ -79,6 +80,7 @@
 #include <LibWeb/DOM/Range.h>
 #include <LibWeb/DOM/SelectorQuery.h>
 #include <LibWeb/DOM/ShadowRoot.h>
+#include <LibWeb/DOM/SplitClassAttribute.h>
 #include <LibWeb/DOM/Text.h>
 #include <LibWeb/Editing/EditingHistory.h>
 #include <LibWeb/Editing/SpellCheckController.h>
@@ -452,11 +454,20 @@ void Element::synchronize_all_attributes() const
     synchronize_style_attribute();
 }
 
+static bool contains_ascii_upper_alpha(Utf16View view)
+{
+    if (view.has_latin1_storage())
+        return any_of(view.latin1_span(), is_ascii_upper_alpha);
+    return any_of(view.utf16_span(), is_ascii_upper_alpha);
+}
+
 Optional<size_t> Element::find_attribute_index(Utf16FlyString const& qualified_name) const
 {
+    // OPTIMIZATION: Names are mostly lowercase already, which then are looked for as they are, without the reference
+    //               counting of a lowercase copy.
     Utf16FlyString const* effective_name = &qualified_name;
     Utf16FlyString lowercase_name;
-    if (namespace_uri() == Namespace::HTML && document().is_html_document()) {
+    if (contains_ascii_upper_alpha(qualified_name.view()) && namespace_uri() == Namespace::HTML && document().is_html_document()) {
         lowercase_name = qualified_name.to_ascii_lowercase();
         effective_name = &lowercase_name;
     }
@@ -6417,12 +6428,10 @@ void Element::attribute_changed(Utf16FlyString const& local_name, Optional<Utf16
         if (value_or_empty.is_empty()) {
             m_classes.clear();
         } else {
-            m_classes.clear();
-            for_each_ascii_whitespace_separated_token(value_or_empty, [&](auto new_class) {
-                m_classes.append(Utf16FlyString::from_utf16(new_class));
-                add_to_subtree_name_filter(name_filter_bit(m_classes.last()));
-                return IterationDecision::Continue;
-            });
+            auto const& split = split_class_attribute(value_or_empty);
+            m_classes = split.classes;
+            if (split.name_filter_bits)
+                add_to_subtree_name_filter(split.name_filter_bits);
         }
         if (auto* rare_data = element_rare_data(); rare_data && rare_data->class_list)
             rare_data->class_list->associated_attribute_changed(value);

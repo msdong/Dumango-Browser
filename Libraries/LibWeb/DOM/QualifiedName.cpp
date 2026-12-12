@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/Array.h>
 #include <AK/HashTable.h>
 #include <AK/NeverDestroyed.h>
 #include <AK/Utf16StringBuilder.h>
@@ -41,18 +42,33 @@ static HashTable<QualifiedName::Impl*, ImplTraits>& impls()
     return *impls;
 }
 
+// OPTIMIZATION: A page creates elements and attributes of a few names over and over, so the impl of a name is first
+//               looked for in a small table indexed by its hash, which the impl leaves when it is destroyed.
+static constexpr size_t recent_impls_size = 256;
+static Array<QualifiedName::Impl*, recent_impls_size> s_recent_impls {};
+
+static bool impl_has_name(QualifiedName::Impl const& impl, Utf16FlyString const& local_name, Optional<Utf16FlyString> const& prefix, Optional<Utf16FlyString> const& namespace_)
+{
+    return impl.local_name == local_name && impl.prefix == prefix && impl.namespace_ == namespace_;
+}
+
 static NonnullRefPtr<QualifiedName::Impl> ensure_impl(Utf16FlyString const& local_name, Optional<Utf16FlyString> const& prefix, Optional<Utf16FlyString> const& namespace_)
 {
     unsigned hash = hash_impl(local_name, prefix, namespace_);
+    auto*& recent_impl = s_recent_impls[hash % recent_impls_size];
+    if (recent_impl && impl_has_name(*recent_impl, local_name, prefix, namespace_))
+        return *recent_impl;
 
     auto it = impls().find(hash, [&](QualifiedName::Impl* entry) {
-        return entry->local_name == local_name
-            && entry->prefix == prefix
-            && entry->namespace_ == namespace_;
+        return impl_has_name(*entry, local_name, prefix, namespace_);
     });
-    if (it != impls().end())
+    if (it != impls().end()) {
+        recent_impl = *it;
         return *(*it);
-    return adopt_ref(*new QualifiedName::Impl(local_name, prefix, namespace_));
+    }
+    auto impl = adopt_ref(*new QualifiedName::Impl(local_name, prefix, namespace_));
+    recent_impl = impl.ptr();
+    return impl;
 }
 
 QualifiedName::QualifiedName(Utf16FlyString const& local_name, Optional<Utf16FlyString> const& prefix, Optional<Utf16FlyString> const& namespace_)
@@ -73,6 +89,9 @@ QualifiedName::Impl::Impl(Utf16FlyString const& a_local_name, Optional<Utf16FlyS
 QualifiedName::Impl::~Impl()
 {
     impls().remove(this);
+    auto& recent_impl = s_recent_impls[hash_impl(local_name, prefix, namespace_) % recent_impls_size];
+    if (recent_impl == this)
+        recent_impl = nullptr;
 }
 
 // https://dom.spec.whatwg.org/#concept-attribute-qualified-name

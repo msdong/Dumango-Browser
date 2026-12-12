@@ -227,6 +227,7 @@ set(SOURCES
     DOM/Range.cpp
     DOM/SelectorQuery.cpp
     DOM/ShadowRoot.cpp
+    DOM/SplitClassAttribute.cpp
     DOM/Slot.cpp
     DOM/SlotRegistry.cpp
     DOM/Slottable.cpp
