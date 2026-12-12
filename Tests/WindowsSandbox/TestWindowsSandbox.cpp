@@ -104,6 +104,8 @@ static int run_probe(StringView kind, UserData const& data, Listener const& list
     if (kind == "renderer"sv) {
         options.confine_as_renderer = true;
         options.folders_a_confined_process_reads = { LexicalPath::dirname(probe) };
+    } else if (kind == "gpu"sv) {
+        options.confine_as_gpu_service = true;
     } else {
         options.confine_as_network_service = true;
     }
@@ -141,6 +143,22 @@ TEST_CASE(network_service_is_confined)
     EXPECT_NE(result, 255);
     // The network service needs the network, and the profile to write its disk cache into.
     EXPECT_NE(result & ConnectToNetwork, 0);
+    EXPECT_EQ(result & StartProcess, 0);
+    if (clipboard_is_testable)
+        EXPECT_EQ(result & ReadClipboard, 0);
+    EXPECT_NE(result & CreatePipePair, 0);
+}
+
+// The compositor, the audio server and the WebRTC client keep medium integrity like the network service; the compositor
+// may use the browser's window, but neither starts processes nor reads the clipboard.
+TEST_CASE(gpu_service_is_confined)
+{
+    UserData data;
+    Listener listener;
+    bool clipboard_is_testable = put_text_on_clipboard();
+
+    auto result = run_probe("gpu"sv, data, listener);
+    EXPECT_NE(result, 255);
     EXPECT_EQ(result & StartProcess, 0);
     if (clipboard_is_testable)
         EXPECT_EQ(result & ReadClipboard, 0);

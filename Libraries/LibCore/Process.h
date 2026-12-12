@@ -67,6 +67,9 @@ struct ProcessSpawnOptions {
     // of other processes and the clipboard, and with the exploit mitigations of a renderer. It keeps medium integrity,
     // as it writes the disk cache in the profile. The spawn fails rather than start it unconfined.
     bool confine_as_network_service { false };
+    // On Windows, start the compositor like the network service, but in a job that leaves it the windows of other
+    // processes: it draws into the browser's window. The spawn fails rather than start it unconfined.
+    bool confine_as_gpu_service { false };
     // On Linux, start the process in new namespaces of its own, as a sandbox layer below the one it applies itself: a
     // user namespace, in which it holds no capabilities once it runs, a PID namespace, in which it sees no other
     // process, and, for a process that needs no network, a network namespace without any network. Where the system

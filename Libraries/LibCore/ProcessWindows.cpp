@@ -450,7 +450,12 @@ static bool restricted_renderers_can_read(HANDLE token, Vector<ByteString> const
 
 // The job keeps a renderer from starting processes, from the windows and USER objects of processes outside it, from the
 // clipboard, global atoms and system settings, and from logging the user off. The browser gives it what it needs.
-static ErrorOr<HANDLE> create_renderer_job()
+enum class MayUseWindowsOfOtherProcesses : u8 {
+    No,
+    Yes,
+};
+
+static ErrorOr<HANDLE> create_renderer_job(MayUseWindowsOfOtherProcesses may_use_windows_of_other_processes = MayUseWindowsOfOtherProcesses::No)
 {
     HANDLE job = CreateJobObjectW(nullptr, nullptr);
     if (!job)
@@ -472,6 +477,9 @@ static ErrorOr<HANDLE> create_renderer_job()
         | JOB_OBJECT_UILIMIT_READCLIPBOARD
         | JOB_OBJECT_UILIMIT_WRITECLIPBOARD
         | JOB_OBJECT_UILIMIT_SYSTEMPARAMETERS;
+    // NB: The compositor presents into the browser's window, which belongs to a process outside its job.
+    if (may_use_windows_of_other_processes == MayUseWindowsOfOtherProcesses::Yes)
+        ui_restrictions.UIRestrictionsClass &= ~JOB_OBJECT_UILIMIT_HANDLES;
     if (!SetInformationJobObject(job, JobObjectBasicUIRestrictions, &ui_restrictions, sizeof(ui_restrictions)))
         return Error::from_windows_error();
 
@@ -578,19 +586,19 @@ ErrorOr<Process> Process::spawn(ProcessSpawnOptions const& options)
     };
     // A renderer that could read the user's files is no longer confined, so one whose program cannot be read with the
     // restricted token does not start at all.
-    VERIFY(!(options.confine_as_renderer && options.confine_as_network_service));
-    bool const is_confined = options.confine_as_renderer || options.confine_as_network_service;
+    VERIFY(static_cast<int>(options.confine_as_renderer) + static_cast<int>(options.confine_as_network_service) + static_cast<int>(options.confine_as_gpu_service) <= 1);
+    bool const is_confined = options.confine_as_renderer || options.confine_as_network_service || options.confine_as_gpu_service;
     if (options.confine_as_renderer) {
         renderer_token = TRY(create_renderer_token());
         if (!restricted_renderers_can_read(renderer_token, options.folders_a_confined_process_reads)) {
             dbgln("Process::spawn: {} cannot read its program with a restricted token, so it does not start", options.executable);
             return Error::from_string_literal("The renderer's program cannot be read with its restricted token");
         }
-    } else if (options.confine_as_network_service) {
+    } else if (options.confine_as_network_service || options.confine_as_gpu_service) {
         renderer_token = TRY(create_network_service_token());
     }
     if (is_confined)
-        renderer_job = TRY(create_renderer_job());
+        renderer_job = TRY(create_renderer_job(options.confine_as_gpu_service ? MayUseWindowsOfOtherProcesses::Yes : MayUseWindowsOfOtherProcesses::No));
 
     DWORD64 mitigation_policy = renderer_mitigation_policy;
     DWORD child_process_policy = PROCESS_CREATION_CHILD_PROCESS_RESTRICTED;

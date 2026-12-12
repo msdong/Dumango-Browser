@@ -13,6 +13,7 @@
 #include <LibCore/System.h>
 #include <RequestServer/Sandbox.h>
 #include <Services/RendererSandbox.h>
+#include <Services/WindowsConfinement.h>
 
 #include <AK/Windows.h>
 #include <stdlib.h>
@@ -119,7 +120,7 @@ static bool can_write_user_registry()
 int main(int argc, char** argv)
 {
     if (argc != 5) {
-        warnln("Usage: WindowsSandboxProbe renderer|network <user file> <user folder> <port>");
+        warnln("Usage: WindowsSandboxProbe renderer|network|gpu <user file> <user folder> <port>");
         return 254;
     }
     StringView kind { argv[1], strlen(argv[1]) };
@@ -129,6 +130,8 @@ int main(int argc, char** argv)
         result = RendererSandbox::apply_sandbox({});
     else if (kind == "network"sv)
         result = RequestServer::apply_sandbox({}, {}, {}, {});
+    else if (kind == "gpu"sv)
+        result = WindowsConfinement::verify_medium_integrity_confinement();
     if (result.is_error()) {
         warnln("WindowsSandboxProbe: The sandbox could not be applied: {}", result.error());
         return 255;

@@ -203,4 +203,15 @@ bool token_is_app_container()
     return is_app_container != 0;
 }
 
+ErrorOr<void> verify_medium_integrity_confinement()
+{
+    TRY(remove_privileges());
+    TRY(enforce_image_load_mitigations());
+    if (TRY(integrity_level()) > SECURITY_MANDATORY_MEDIUM_RID)
+        return Error::from_string_literal("The helper runs above medium integrity");
+    TRY(verify_no_privileges_or_administrative_groups());
+    TRY(verify_cannot_start_processes());
+    return {};
+}
+
 }

@@ -220,13 +220,16 @@ static ErrorOr<ChildIdentity> launch_helper_process(StringView server_name, Vect
         }
 
 #if defined(AK_OS_WINDOWS)
-        // Windows has no way for a process to confine itself fully once it runs, so a renderer starts confined, and so
-        // does the image decoder, which parses images of any website as well. Process statistics do not change that:
-        // a confined process simply writes none. The network service starts confined too, keeping only what it needs
-        // to write the disk cache.
+        // Windows has no way for a process to confine itself fully once it runs, so every helper starts confined. The
+        // renderer, the image decoder, the video decoder and the media server, which parse what websites send and need
+        // nothing but their IPC connections, are confined like a renderer. Process statistics do not change that: a
+        // confined process simply writes none. The network service, the audio server, which plays to the sound device,
+        // and the WebRTC client, which reaches peers, keep medium integrity without privileges, and so does the
+        // compositor, which writes its GPU cache and draws into the browser's window.
         bool const sandbox_enabled = browser_options.disable_sandbox == DisableSandbox::No;
-        options.confine_as_renderer = (process_type == ProcessType::WebContent || process_type == ProcessType::ImageDecoder) && sandbox_enabled;
-        options.confine_as_network_service = process_type == ProcessType::RequestServer && sandbox_enabled;
+        options.confine_as_renderer = first_is_one_of(process_type, ProcessType::WebContent, ProcessType::ImageDecoder, ProcessType::VideoDecoderServer, ProcessType::MediaServer) && sandbox_enabled;
+        options.confine_as_network_service = first_is_one_of(process_type, ProcessType::RequestServer, ProcessType::AudioServer, ProcessType::WebRTCClient) && sandbox_enabled;
+        options.confine_as_gpu_service = process_type == ProcessType::Compositor && sandbox_enabled;
         if (options.confine_as_renderer)
             options.folders_a_confined_process_reads = { LexicalPath::dirname(path), s_ladybird_resource_root };
 #endif

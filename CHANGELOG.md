@@ -5,6 +5,17 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Windows: every helper process starts confined
+- On Windows the video decoder and the media server now start like the renderer: with a restricted token at low
+  integrity, in an AppContainer without network and in a job that keeps them from starting processes, from the
+  clipboard and from other windows. They decode what websites send and need nothing but their IPC connections.
+- The audio server, the WebRTC client and the compositor start like the network service: without privileges, with
+  administrative groups kept only to deny, at no more than medium integrity, in a job, and with the exploit mitigations
+  of the renderer. The compositor's job leaves it the browser's window, which it draws into.
+- Each of these helpers checks its confinement before it handles anything, and does not run where a part is missing.
+  Before, only the renderer, the image decoder and the network service were confined on Windows. The Windows sandbox
+  test covers the new kind of confinement.
+
 ### Content blocker on from the start
 - A new profile blocks ads and trackers from its first start, as Brave does: the content blocker and the daily
   update of its lists are on, with EasyList, EasyPrivacy, the uBlock Origin lists that complement them (ads, privacy,

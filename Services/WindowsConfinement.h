@@ -33,6 +33,11 @@ namespace WindowsConfinement {
 // low integrity, and fails where one of them is not on afterwards.
 [[nodiscard]] ErrorOr<void> enforce_image_load_mitigations();
 
+// The checks of a helper that keeps medium integrity, as the network service does: it removes its privileges, turns on
+// the image load mitigations, and fails where it runs above medium integrity, still holds a privilege or an
+// administrative group, or could start a process.
+[[nodiscard]] ErrorOr<void> verify_medium_integrity_confinement();
+
 [[nodiscard]] bool token_is_restricted();
 
 // Whether this process runs in an AppContainer, which keeps it from the network.
