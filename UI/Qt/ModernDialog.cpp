@@ -723,16 +723,26 @@ QLineEdit* ModernDialog::add_secret_field(QString const& placeholder)
     auto ratio = devicePixelRatioF();
     auto muted = ChromeStyle::chrome_muted_text(palette());
     field->addAction(glyph_icon(Symbol::Passkey, muted, 18, ratio), QLineEdit::LeadingPosition);
-    auto* reveal = field->addAction(eye_icon(muted, false, 18, ratio), QLineEdit::TrailingPosition);
-    reveal->setToolTip(QStringLiteral("Eingabe anzeigen"));
-    QObject::connect(reveal, &QAction::triggered, field, [field, reveal, muted, ratio] {
-        auto shows = field->echoMode() == QLineEdit::Normal;
-        field->setEchoMode(shows ? QLineEdit::Password : QLineEdit::Normal);
-        reveal->setIcon(eye_icon(muted, !shows, 18, ratio));
-        reveal->setToolTip(shows ? QStringLiteral("Eingabe anzeigen") : QStringLiteral("Eingabe verbergen"));
-    });
+    add_reveal_toggle(*field, muted, ratio);
     m_content->addWidget(field, 0, Qt::AlignHCenter);
     return field;
+}
+
+QIcon ModernDialog::symbol_icon(Symbol symbol, QColor const& color, int size, qreal device_pixel_ratio)
+{
+    return glyph_icon(symbol, color, size, device_pixel_ratio);
+}
+
+void ModernDialog::add_reveal_toggle(QLineEdit& field, QColor const& color, qreal ratio)
+{
+    auto* reveal = field.addAction(eye_icon(color, false, 18, ratio), QLineEdit::TrailingPosition);
+    reveal->setToolTip(QStringLiteral("Eingabe anzeigen"));
+    QObject::connect(reveal, &QAction::triggered, &field, [field = &field, reveal, color, ratio] {
+        auto shows = field->echoMode() == QLineEdit::Normal;
+        field->setEchoMode(shows ? QLineEdit::Password : QLineEdit::Normal);
+        reveal->setIcon(eye_icon(color, !shows, 18, ratio));
+        reveal->setToolTip(shows ? QStringLiteral("Eingabe anzeigen") : QStringLiteral("Eingabe verbergen"));
+    });
 }
 
 void ModernDialog::add_labeled_row(Symbol symbol, QString const& text, QWidget* control)

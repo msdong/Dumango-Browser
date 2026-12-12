@@ -170,10 +170,10 @@ void ConnectionFromUI::view_answer_permission_request(u64 view_id, u64 answer_id
     }
 }
 
-void ConnectionFromUI::view_answer_password_prompt(u64 view_id, u64 answer_id, Optional<u32> choice, String text)
+void ConnectionFromUI::view_answer_password_prompt(u64 view_id, u64 answer_id, Optional<u32> choice, String text, String secret)
 {
     if (auto* view = find_view(view_id))
-        view->did_get_password_answer(answer_id, { choice, move(text) });
+        view->did_get_password_answer(answer_id, { choice, move(text), move(secret) });
 }
 
 void ConnectionFromUI::view_answer_passkey_prompt(u64 view_id, u64 answer_id, Optional<u32> choice, bool user_verified)

@@ -61,6 +61,16 @@ LoginFields login_fields_of(HTMLFormElement& form)
     return login_fields_from(inputs);
 }
 
+LoginFields login_fields_in(DOM::Node& root)
+{
+    Vector<GC::Ref<HTMLInputElement>> inputs;
+    root.for_each_in_inclusive_subtree_of_type<HTMLInputElement>([&](auto& element) {
+        inputs.append(element);
+        return TraversalDecision::Continue;
+    });
+    return login_fields_from(inputs);
+}
+
 LoginFields login_fields_around(HTMLInputElement& input)
 {
     if (auto* form = input.form())

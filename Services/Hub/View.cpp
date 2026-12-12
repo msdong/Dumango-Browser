@@ -270,7 +270,7 @@ void View::forward_callbacks_to_ui(bool is_tab)
             auto answer_id = m_next_answer_id++;
             m_pending_password_answers.set(answer_id, move(on_answer));
             push_state_to_ui();
-            ui->async_view_request_password_prompt(view_id(), answer_id, to_underlying(request.kind), request.site, request.username, request.accounts, request.position, request.retry);
+            ui->async_view_request_password_prompt(view_id(), answer_id, to_underlying(request.kind), request.site, request.username, request.secret, request.accounts, request.position, request.retry);
         };
 
         on_dismiss_security_key_prompt = [this] {

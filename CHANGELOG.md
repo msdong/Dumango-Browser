@@ -5,6 +5,20 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Saving passwords as in Brave
+- The offer to save or update a password shows the account's name and the password, hidden behind an eye that shows
+  it, and both can be corrected before they are kept. A password is never saved empty.
+- With the passwords locked by a master password, a new account is offered at once and the master password is asked
+  only when the user saves it. Before, the unlock dialog came first, before the user even knew why.
+- "Später" puts the offer behind a key in the address bar, which opens it again until the tab leaves the site, as in
+  Brave. An update offers "Nein danke" and "Aktualisieren".
+- The strong password the browser suggests is saved by itself when the form is sent with it, and a notice says so,
+  with the way to the saved passwords. A site the user never saves passwords for, a private window and a banking
+  window without a master password get no suggestion they could not keep.
+- A page that signs in with script and no form is now noticed too: when it takes away the password field the user
+  typed into and left, the browser offers to save the password, unless the page only redrew the field with the same
+  password.
+
 ### New look for the banking hint and the password unlock
 - The question before a bank's site opens in a normal window shows a green bank symbol and three choices as cards with
   their own quiet symbols: the banking window (recommended for a known bank), a private window, which is new, and going

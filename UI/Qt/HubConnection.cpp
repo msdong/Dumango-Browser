@@ -273,24 +273,25 @@ void HubConnection::view_request_permission(u64 view_id, u64 answer_id, WebView:
     });
 }
 
-void HubConnection::view_request_password_prompt(u64 view_id, u64 answer_id, u8 kind, String site, String username, Vector<String> accounts, Gfx::IntPoint position, bool retry)
+void HubConnection::view_request_password_prompt(u64 view_id, u64 answer_id, u8 kind, String site, String username, String secret, Vector<String> accounts, Gfx::IntPoint position, bool retry)
 {
     auto* view = RemoteView::find(view_id);
-    if (!view || !view->on_request_password_prompt || kind > to_underlying(WebView::PasswordPromptKind::TouchSecurityKey)) {
-        async_view_answer_password_prompt(view_id, answer_id, Optional<u32> {}, String {});
+    if (!view || !view->on_request_password_prompt || kind > to_underlying(WebView::PasswordPromptKind::PasswordSaved)) {
+        async_view_answer_password_prompt(view_id, answer_id, Optional<u32> {}, String {}, String {});
         return;
     }
     WebView::PasswordPromptRequest request {
         .kind = static_cast<WebView::PasswordPromptKind>(kind),
         .site = move(site),
         .username = move(username),
+        .secret = move(secret),
         .accounts = move(accounts),
         .position = position,
         .retry = retry,
     };
     view->on_request_password_prompt(request, [view_id, answer_id](WebView::PasswordPromptAnswer answer) {
         if (auto* hub = HubConnection::the_if_connected())
-            hub->async_view_answer_password_prompt(view_id, answer_id, answer.choice, answer.text);
+            hub->async_view_answer_password_prompt(view_id, answer_id, answer.choice, answer.text, answer.secret);
     });
 }
 

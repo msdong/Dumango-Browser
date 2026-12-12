@@ -176,6 +176,9 @@ void Page::visit_edges(JS::Cell::Visitor& visitor)
     if (m_context_menu_request.has_value())
         visitor.visit(m_context_menu_request->target);
     visitor.visit(m_top_level_traversable);
+    if (m_removed_typed_password.has_value())
+        visitor.visit(m_removed_typed_password->document);
+    visitor.visit(m_removed_typed_password_timer);
     for (auto const& entry : m_back_forward_cache)
         visitor.visit(entry.document);
     visitor.visit(m_back_forward_cache_timer);
@@ -2036,6 +2039,38 @@ void Page::document_will_unload(DOM::Document& document)
         return;
     auto fields = HTML::login_fields_around(*typed_password);
     report_login(document, fields.username ? fields.username->value() : Utf16String {}, typed_password->value());
+}
+
+void Page::did_remove_typed_password(DOM::Document& document, Utf16String username, Utf16String password)
+{
+    if (!is_login_document(document))
+        return;
+    m_removed_typed_password = RemovedTypedPassword { document, move(username), move(password) };
+    if (!m_removed_typed_password_timer) {
+        m_removed_typed_password_timer = Platform::Timer::create_single_shot(heap(), AK::Duration::from_milliseconds(500), GC::create_function(heap(), GC::captures(*this), [](auto& page) {
+            page.report_removed_typed_password();
+        }));
+    }
+    m_removed_typed_password_timer->restart();
+}
+
+void Page::report_removed_typed_password()
+{
+    auto removed = m_removed_typed_password.release_value();
+    auto& document = *removed.document;
+    if (!document.is_fully_active() || !is_login_document(document))
+        return;
+    // NB: A page that only redraws its form puts the same password right back in a new field.
+    bool put_back = false;
+    document.for_each_in_inclusive_subtree_of_type<HTML::HTMLInputElement>([&](auto& input) {
+        if (input.type_state() == HTML::HTMLInputElement::TypeAttributeState::Password && input.value() == removed.password) {
+            put_back = true;
+            return TraversalDecision::Break;
+        }
+        return TraversalDecision::Continue;
+    });
+    if (!put_back)
+        report_login(document, removed.username, removed.password);
 }
 
 void Page::report_login(DOM::Document& document, Utf16String const& username, Utf16String const& password)

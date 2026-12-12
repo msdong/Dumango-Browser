@@ -81,6 +81,7 @@ enum class ChromeIcon {
     Delete,
     SelectAll,
     Link,
+    Key,
 };
 
 constexpr inline auto ICON_DEVICE_PIXEL_RATIOS = to_array({ 1, 2, 3 });

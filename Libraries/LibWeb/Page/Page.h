@@ -456,6 +456,9 @@ public:
     // A sign-in the page sends itself, such as with fetch(), leaves a password the user typed behind when the page
     // goes on; it counts as submitted then.
     void document_will_unload(DOM::Document&);
+    // A page that signs in with script and no form takes the sign-in fields away once it is done; a password the user
+    // typed and left counts as submitted then, unless the page puts it right back, as one that only redraws does.
+    void did_remove_typed_password(DOM::Document&, Utf16String username, Utf16String password);
     void did_focus_login_field(HTML::HTMLInputElement&);
     void did_click_focused_login_field(HTML::HTMLInputElement&);
     // A sign-in form in a page that finished loading, which the browser fills in by itself if the user saved exactly
@@ -831,6 +834,14 @@ private:
     GC::Weak<HTML::HTMLInputElement> m_focused_address_field;
     // NB: A sign-in is offered once, however many ways the page reports it.
     String m_last_reported_login;
+    struct RemovedTypedPassword {
+        GC::Ref<DOM::Document> document;
+        Utf16String username;
+        Utf16String password;
+    };
+    Optional<RemovedTypedPassword> m_removed_typed_password;
+    GC::Ptr<Platform::Timer> m_removed_typed_password_timer;
+    void report_removed_typed_password();
     void report_login(DOM::Document&, Utf16String const& username, Utf16String const& password);
     u64 m_next_webauthn_ceremony_id { 1 };
     u64 m_next_geolocation_request_id { 0 };

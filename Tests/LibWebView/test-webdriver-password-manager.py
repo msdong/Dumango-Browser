@@ -62,6 +62,38 @@ document.querySelector("#form").addEventListener("submit", async event => {
 </script>"""
 
 
+# A page that signs in with script and no form: a button sends the fields and the page takes them away when it is done.
+FORMLESS_LOGIN = b"""<!DOCTYPE html><title>Anmelden</title>
+<div id="login">
+    <input id="username" type="text" autocomplete="username">
+    <input id="password" type="password">
+    <button id="go">Anmelden</button>
+</div>
+<script>
+document.querySelector("#go").addEventListener("click", async () => {
+    await fetch("/api/login", { method: "POST", body: document.querySelector("#password").value });
+    document.querySelector("#login").remove();
+    document.title = "Willkommen";
+});
+</script>"""
+
+
+# A page that only redraws its fields: the new ones keep what was typed.
+REDRAW = b"""<!DOCTYPE html><title>Anmelden</title>
+<div id="login">
+    <input id="username" type="text" autocomplete="username">
+    <input id="password" type="password">
+</div>
+<button id="redraw">Neu zeichnen</button>
+<script>
+document.querySelector("#redraw").addEventListener("click", () => {
+    const old = document.querySelector("#login");
+    old.replaceWith(old.cloneNode(true));
+    document.title = "Neu gezeichnet";
+});
+</script>"""
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     def respond(self, body):
         self.send_response(200)
@@ -71,6 +103,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        if self.path.startswith("/redraw"):
+            self.respond(REDRAW)
+            return
+        if self.path.startswith("/formless"):
+            self.respond(FORMLESS_LOGIN)
+            return
         if self.path.startswith("/spa"):
             self.respond(SPA_LOGIN)
             return
@@ -102,6 +140,8 @@ def run_test(webdriver_binary):
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     origin = f"http://localhost:{server.server_address[1]}"
+    # NB: The user excludes the first origin from saving passwords on the way, so what saving needs takes another one.
+    other_origin = f"http://127.0.0.1:{server.server_address[1]}"
 
     with tempfile.TemporaryDirectory() as directory:
         config = Path(directory) / "config"
@@ -132,10 +172,12 @@ def run_test(webdriver_binary):
             def script(source, *args):
                 return call("POST", "execute/sync", {"script": source, "args": list(args)})
 
-            def answer(choice, text=None):
+            def answer(choice, text=None, secret=None):
                 command = {"command": "password-prompt-answer", "choice": choice}
                 if text is not None:
                     command["text"] = text
+                if secret is not None:
+                    command["secret"] = secret
                 return call("POST", "ladybird/browser-ui-command", command)
 
             def wait_for(condition, what):
@@ -289,17 +331,69 @@ def run_test(webdriver_binary):
 
             # A field for a new password gets a strong one offered, which fills it and its confirmation.
             answer(0)
-            call("POST", "url", {"url": f"{origin}/signup"})
+            call("POST", "url", {"url": f"{other_origin}/signup"})
             click_field("#new-password")
             generated = "return [document.querySelector('#new-password').value, document.querySelector('#confirm-password').value];"
             wait_for(lambda: script(generated)[0] != "", "the suggested password")
             first, confirmation = script(generated)
             assert first == confirmation and len(first) == 20, (first, confirmation)
             assert any(c.islower() for c in first) and any(c.isupper() for c in first) and any(c.isdigit() for c in first), first
-            call("POST", "url", {"url": f"{origin}/signup"})
+            call("POST", "url", {"url": f"{other_origin}/signup"})
             click_field("#new-password")
             wait_for(lambda: script(generated)[0] != "", "a second suggested password")
-            assert script(generated)[0] != first, "the browser suggested the same password twice"
+            suggested = script(generated)[0]
+            assert suggested != first, "the browser suggested the same password twice"
+
+            # The suggested password is saved as the form is sent with it, without the question, once the passwords are
+            # unlocked.
+            answer(0, "ein langes Master-Passwort")
+            script("document.querySelector('#new-username').value = 'erik'; document.querySelector('form').requestSubmit();")
+            wait_for(lambda: script("return document.title;") == "Willkommen", "the signed-up page")
+            wait_for(lambda: answer(0, "ein langes Master-Passwort")["passwords"] == 3, "the saved suggested password")
+            assert "erik" in (data / "Passwords.json").read_text()
+            assert suggested not in (data / "Passwords.json").read_text()
+
+            # A site with no suggestion to keep gets none: the excluded one.
+            answer(0)
+            call("POST", "url", {"url": f"{origin}/signup"})
+            click_field("#new-password")
+            time.sleep(0.5)
+            assert script(generated)[0] == "", "the browser suggested a password it would not keep"
+
+            # The user corrects the account's name and the password in the offer before saving.
+            answer(0, "frieda.k", "Geheimnis 6")
+            call("POST", "url", {"url": f"{other_origin}/login"})
+            script(SIGN_IN, "frieda", "Geheimnis 5")
+            wait_for(lambda: script("return document.title;") == "Willkommen", "the second site's signed-in page")
+            wait_for(lambda: answer(0, "frieda.k", "Geheimnis 6")["passwords"] == 4, "the corrected sign-in")
+            saved = (data / "Passwords.json").read_text()
+            assert "frieda.k" in saved and '"frieda"' not in saved, saved
+
+            # A page that signs in with no form is offered to save the password the user typed once it takes the fields
+            # away.
+            answer(0)
+            call("POST", "url", {"url": f"{other_origin}/formless"})
+            for selector, text in (("#username", "gerd"), ("#password", "Geheimnis 7")):
+                field = call("POST", "element", {"using": "css selector", "value": selector})
+                element = list(field.values())[0]
+                call("POST", f"element/{element}/clear", {})
+                call("POST", f"element/{element}/value", {"text": text})
+            button = call("POST", "element", {"using": "css selector", "value": "#go"})
+            call("POST", f"element/{list(button.values())[0]}/click", {})
+            wait_for(lambda: script("return document.title;") == "Willkommen", "the formless sign-in")
+            wait_for(lambda: answer(0)["passwords"] == 5, "the password of the formless sign-in")
+            assert "gerd" in (data / "Passwords.json").read_text()
+
+            # A page that only redraws the fields, with what was typed in them, is no sign-in.
+            call("POST", "url", {"url": f"{other_origin}/redraw"})
+            for selector, text in (("#username", "hanna"), ("#password", "Geheimnis 8")):
+                field = call("POST", "element", {"using": "css selector", "value": selector})
+                call("POST", f"element/{list(field.values())[0]}/value", {"text": text})
+            button = call("POST", "element", {"using": "css selector", "value": "#redraw"})
+            call("POST", f"element/{list(button.values())[0]}/click", {})
+            wait_for(lambda: script("return document.title;") == "Neu gezeichnet", "the redrawn fields")
+            time.sleep(1)
+            assert answer(0)["passwords"] == 5
 
             print("PASS: passwords are saved, filled in and protected by the master password")
         finally:

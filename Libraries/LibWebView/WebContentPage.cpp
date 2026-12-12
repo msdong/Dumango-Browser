@@ -3623,48 +3623,109 @@ void WebContentPage::with_unlocked_secrets(Function<void(bool unlocked)> on_done
     });
 }
 
+// Whether the browser may keep a password for the site: never in a private window, in the banking window only behind a
+// master password, and not for a site the user never wants it to save for.
+bool WebContentPage::may_save_passwords_for(StringView origin) const
+{
+    if (view().is_private() == IsPrivate::Yes)
+        return false;
+    if (Application::the().is_banking_profile() && !Application::master_password().is_set())
+        return false;
+    return !Application::password_store().is_never_saved(origin);
+}
+
 void WebContentPage::did_submit_login_form(String origin, String username, String password)
 {
-    // NB: A private window keeps nothing for good, and the banking window keeps passwords only behind a master password.
-    if (!displays_tab() || view().is_private() == IsPrivate::Yes || !view().on_request_password_prompt)
+    if (!displays_tab() || !view().on_request_password_prompt)
         return;
-    if (Application::the().is_banking_profile() && !Application::master_password().is_set())
+    if (password.is_empty() || !is_origin_of_displayed_site(origin) || !may_save_passwords_for(origin))
         return;
-    if (password.is_empty() || !is_origin_of_displayed_site(origin))
+
+    // The password the browser suggested for the site is saved without asking, as Brave and Chrome do, and the user is
+    // told so: it is the browser's own, and nobody remembers it otherwise.
+    if (m_accepted_suggested_password.has_value() && m_accepted_suggested_password->origin == origin && m_accepted_suggested_password->password == password) {
+        m_accepted_suggested_password.clear();
+        save_suggested_password(move(origin), move(username), move(password));
         return;
+    }
+
     auto& store = Application::password_store();
-    if (store.is_never_saved(origin))
+    // NB: The store knows the names of its accounts while it is locked, so a new account is offered at once, as in Brave,
+    //     and the passwords unlock only once the user saves it. A known account must be unlocked first, to tell whether
+    //     its password changed at all.
+    auto is_known_account = any_of(store.logins_for(origin), [&](auto const* login) { return login->username == username; });
+    if (Application::the().secrets_are_locked() && !is_known_account) {
+        offer_to_save_password(false, move(origin), move(username), move(password));
         return;
+    }
 
     NonnullRefPtr page = *this;
     with_unlocked_secrets([page, origin = move(origin), username = move(username), password = move(password)](bool unlocked) mutable {
         if (!unlocked || !page->is_open() || !page->displays_tab())
             return;
-        auto& store = Application::password_store();
-        auto result = store.would_save(origin, username, password);
+        auto result = Application::password_store().would_save(origin, username, password);
         if (result.is_error() || result.value() == PasswordStore::SaveResult::Unchanged)
             return;
+        page->offer_to_save_password(result.value() == PasswordStore::SaveResult::Updated, move(origin), move(username), move(password));
+    });
+}
 
-        PasswordPromptRequest request;
-        request.kind = result.value() == PasswordStore::SaveResult::Updated ? PasswordPromptKind::Update : PasswordPromptKind::Save;
-        request.site = origin;
-        request.username = username;
-        page->view().on_request_password_prompt(request, [page, origin = move(origin), username = move(username), password = move(password)](PasswordPromptAnswer answer) mutable {
-            auto& store = Application::password_store();
-            if (answer.choice == 1u) {
-                store.set_never_saved(move(origin), true);
+// Asks at the address bar whether to save or update the sign-in, with the account's name and the password shown for the
+// user to correct, as Brave does. The passwords unlock only when the user saves.
+void WebContentPage::offer_to_save_password(bool is_update, String origin, String username, String password)
+{
+    PasswordPromptRequest request;
+    request.kind = is_update ? PasswordPromptKind::Update : PasswordPromptKind::Save;
+    request.site = origin;
+    request.username = username;
+    request.secret = password;
+    NonnullRefPtr page = *this;
+    view().on_request_password_prompt(request, [page, origin = move(origin), username = move(username), password = move(password)](PasswordPromptAnswer answer) mutable {
+        if (answer.choice == 1u) {
+            Application::password_store().set_never_saved(move(origin), true);
+            return;
+        }
+        if (answer.choice != 0u || !page->is_open())
+            return;
+        // NB: The user may have corrected the account's name or the password before saving.
+        if (!answer.text.is_empty())
+            username = move(answer.text);
+        if (!answer.secret.is_empty())
+            password = move(answer.secret);
+        page->with_unlocked_secrets([page, origin = move(origin), username = move(username), password = move(password)](bool unlocked) mutable {
+            if (!unlocked)
                 return;
-            }
-            if (answer.choice != 0u)
-                return;
-            // NB: The user may have corrected the account's name before saving.
-            if (!answer.text.is_empty())
-                username = move(answer.text);
-            if (auto saved = store.save(move(origin), move(username), password); saved.is_error()) {
+            if (auto saved = Application::password_store().save(move(origin), move(username), password); saved.is_error()) {
                 warnln("Unable to save the password: {}", saved.error());
                 return;
             }
-            page->offer_master_password_once();
+            if (page->is_open())
+                page->offer_master_password_once();
+        });
+    });
+}
+
+void WebContentPage::save_suggested_password(String origin, String username, String password)
+{
+    NonnullRefPtr page = *this;
+    with_unlocked_secrets([page, origin = move(origin), username = move(username), password = move(password)](bool unlocked) mutable {
+        if (!unlocked)
+            return;
+        auto site = origin;
+        auto account = username;
+        if (auto saved = Application::password_store().save(move(origin), move(username), password); saved.is_error()) {
+            warnln("Unable to save the suggested password: {}", saved.error());
+            return;
+        }
+        if (!page->is_open() || !page->displays_tab() || !page->view().on_request_password_prompt)
+            return;
+        PasswordPromptRequest request;
+        request.kind = PasswordPromptKind::PasswordSaved;
+        request.site = move(site);
+        request.username = move(account);
+        page->view().on_request_password_prompt(request, [page](PasswordPromptAnswer) {
+            if (page->is_open())
+                page->offer_master_password_once();
         });
     });
 }
@@ -3714,7 +3775,7 @@ static String generate_strong_password()
     }
 }
 
-void WebContentPage::offer_strong_password(Web::HTML::CrossProcessId local_root_id, Gfx::IntPoint content_position)
+void WebContentPage::offer_strong_password(Web::HTML::CrossProcessId local_root_id, String origin, Gfx::IntPoint content_position)
 {
     auto target = view_position(local_root_id, content_position);
     if (!target.has_value())
@@ -3724,9 +3785,12 @@ void WebContentPage::offer_strong_password(Web::HTML::CrossProcessId local_root_
     request.position = target->position;
     request.username = generate_strong_password();
     NonnullRefPtr page = *this;
-    view().on_request_password_prompt(request, [page, password = request.username](PasswordPromptAnswer answer) {
-        if (answer.choice == 0u && page->is_open())
-            page->async_fill_login({}, password);
+    view().on_request_password_prompt(request, [page, origin = move(origin), password = request.username](PasswordPromptAnswer answer) mutable {
+        if (answer.choice != 0u || !page->is_open())
+            return;
+        // NB: The page keeps the password it filled in, to save it once the form is sent with it.
+        page->m_accepted_suggested_password = AcceptedSuggestedPassword { move(origin), password };
+        page->async_fill_login({}, password);
     });
 }
 
@@ -3791,10 +3855,10 @@ void WebContentPage::did_focus_login_field(Web::HTML::CrossProcessId local_root_
 {
     if (!displays_tab() || !view().on_request_password_prompt || !is_origin_of_displayed_site(origin))
         return;
-    // NB: A private window keeps no password it could offer to save, and so suggests none.
+    // NB: A window that keeps no password, or a site the user never saves for, gets no suggestion it could not keep.
     if (new_password) {
-        if (!automatic && view().is_private() == IsPrivate::No)
-            offer_strong_password(local_root_id, content_position);
+        if (!automatic && may_save_passwords_for(origin))
+            offer_strong_password(local_root_id, move(origin), content_position);
         return;
     }
     if (Application::the().is_banking_profile() && !Application::master_password().is_set())

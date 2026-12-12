@@ -203,7 +203,7 @@ void WebDriverBrowserConnection::run_browser_ui_command(u64 command_id, String w
     // So is the answer to the password manager's prompts.
     if (payload.is_object() && payload.as_object().get_string("command"sv) == "password-prompt-answer"sv) {
         auto const& object = payload.as_object();
-        Application::the().set_password_prompt_answer_for_testing({ object.get_u32("choice"sv), object.get_string("text"sv).value_or({}) });
+        Application::the().set_password_prompt_answer_for_testing({ object.get_u32("choice"sv), object.get_string("text"sv).value_or({}), object.get_string("secret"sv).value_or({}) });
         JsonObject result;
         result.set("passwords"sv, Application::password_store().logins().size());
         result.set("neverSaved"sv, Application::password_store().never_saved_origins().size());

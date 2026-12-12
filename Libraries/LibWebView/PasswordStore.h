@@ -51,12 +51,16 @@ enum class PasswordPromptKind : u8 {
     // A notice to plug in and touch the security key the site asks, with a button to stop; the browser closes it when
     // the key answers.
     TouchSecurityKey,
+    // A notice that the password the browser suggested was saved for the site, with the account the request carries.
+    PasswordSaved,
 };
 
 struct PasswordPromptRequest {
     PasswordPromptKind kind { PasswordPromptKind::Save };
     String site;
     String username;
+    // For Save and Update, the password the site was signed in with, which the user may look at and correct.
+    String secret;
     Vector<String> accounts;
     // Where the list of accounts opens, below the focused field.
     Gfx::IntPoint position;
@@ -65,10 +69,12 @@ struct PasswordPromptRequest {
 };
 
 // For Save, choice 0 saves and 1 never saves for the site; for Update, choice 0 updates; for Choose, the choice is the
-// account; for Unlock, choice 0 comes with the master password as text. No choice declines.
+// account; for Unlock, choice 0 comes with the master password as text. No choice declines. Saving and updating answer
+// with the account's name as text and the password as secret, as the user may have corrected them.
 struct PasswordPromptAnswer {
     Optional<u32> choice;
     String text;
+    String secret;
 };
 using PasswordPromptCallback = Function<void(PasswordPromptAnswer)>;
 

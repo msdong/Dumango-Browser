@@ -230,6 +230,8 @@ private:
     void show_report_phishing_dialog();
     void show_passkey_prompt(WebView::PasskeyPromptRequest const&, WebView::PasskeyPromptCallback);
     void show_password_prompt(WebView::PasswordPromptRequest const&, WebView::PasswordPromptCallback);
+    void open_password_offer();
+    void resolve_password_offer(WebView::PasswordPromptAnswer);
     void open_field_suggestions(QMenu&, QPoint global_position);
     void initialize(Optional<u64> hub_view_id);
     FindInPageWidget& ensure_find_in_page();
@@ -301,6 +303,15 @@ private:
     QPointer<QMenu> m_screenshot_menu;
     QPointer<QMenu> m_field_suggestions;
     QPointer<QDialog> m_security_key_dialog;
+    // The offer to save or update a password the user put off, which the key in the address bar opens again until the
+    // tab leaves the site, as in Brave.
+    struct PendingPasswordOffer {
+        WebView::PasswordPromptRequest request;
+        WebView::PasswordPromptCallback callback;
+        QString site;
+    };
+    Optional<PendingPasswordOffer> m_pending_password_offer;
+    QPointer<Popover> m_save_password_popover;
     QPointer<QDialog> m_passkey_dialog;
     QPointer<BookmarkPopover> m_bookmark_popover;
     QPointer<Tab> m_tab_to_activate_on_close;

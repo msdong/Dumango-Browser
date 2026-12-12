@@ -76,6 +76,10 @@ public:
     Function<void()> on_blocked_pop_ups_requested;
     QWidget& blocked_pop_ups_button() const;
     // Shows, while the page can be installed as an app, a button that installs it.
+    void set_password_offer_pending(bool);
+    Function<void()> on_password_offer_requested;
+    QWidget& password_offer_button() const;
+
     void set_can_install_web_app(bool);
     Function<void()> on_install_web_app_requested;
     // Shows, while the page uses the user's location, microphone or camera, a chip that says so.
@@ -145,6 +149,7 @@ private:
     void update_screenshot_button();
     void update_blocked_pop_ups_button();
     void update_install_app_button();
+    void update_password_offer_button();
     void update_editing_icon();
     void update_zoom_indicator();
     void update_translate_button();
@@ -181,6 +186,8 @@ private:
     QToolButton* m_screenshot_button { nullptr };
     QToolButton* m_blocked_pop_ups_button { nullptr };
     QToolButton* m_install_app_button { nullptr };
+    QToolButton* m_password_offer_button { nullptr };
+    bool m_password_offer_pending { false };
     bool m_can_install_web_app { false };
     u32 m_blocked_pop_ups { 0 };
     bool m_reader_view_available { false };

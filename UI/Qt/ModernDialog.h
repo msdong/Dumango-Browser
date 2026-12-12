@@ -66,6 +66,11 @@ public:
     QPushButton* add_link_button(QString const&);
     // A field for a password or PIN, with a key at its start and a button at its end that shows what was typed.
     QLineEdit* add_secret_field(QString const& placeholder);
+
+    // A symbol of the dialogs as a small icon, and an eye at the end of a password field that shows or hides it, for the
+    // browser's other prompts to look alike.
+    static QIcon symbol_icon(Symbol, QColor const&, int size, qreal device_pixel_ratio);
+    static void add_reveal_toggle(QLineEdit&, QColor const&, qreal device_pixel_ratio);
     // A row with a small symbol, a label and a control, centered under the content.
     void add_labeled_row(Symbol, QString const& label, QWidget* control);
 

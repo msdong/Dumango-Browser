@@ -436,6 +436,23 @@ LocationEdit::LocationEdit(QWidget* parent, WebView::Settings& settings, Nonnull
             on_install_web_app_requested();
     });
 
+    // A key that reopens the offer to save the password the user signed in with, after they put it off, as in Brave.
+    m_password_offer_button = new LocationActionButton(this);
+    m_password_offer_button->setObjectName("LadybirdLocationPasswordOffer");
+    m_password_offer_button->setToolButtonStyle(Qt::ToolButtonIconOnly);
+    m_password_offer_button->setIconSize({ 16, 16 });
+    m_password_offer_button->setFixedSize(LOCATION_TRAILING_ACTION_WIDTH, LOCATION_TRAILING_ACTION_HEIGHT);
+    m_password_offer_button->setAutoRaise(true);
+    m_password_offer_button->setFocusPolicy(Qt::NoFocus);
+    m_password_offer_button->setCursor(Qt::ArrowCursor);
+    m_password_offer_button->setToolTip(QStringLiteral("Passwort speichern"));
+    m_password_offer_button->setAccessibleName(QStringLiteral("Passwort speichern"));
+    m_password_offer_button->hide();
+    connect(m_password_offer_button, &QToolButton::clicked, this, [this] {
+        if (on_password_offer_requested)
+            on_password_offer_requested();
+    });
+
     m_blocked_pop_ups_button = new LocationActionButton(this);
     m_blocked_pop_ups_button->setObjectName("LadybirdLocationBlockedPopUps");
     m_blocked_pop_ups_button->setToolButtonStyle(Qt::ToolButtonIconOnly);
@@ -517,7 +534,7 @@ LocationEdit::LocationEdit(QWidget* parent, WebView::Settings& settings, Nonnull
     }
     update_in_use_chip_icons();
 
-    for (auto* button : { m_leading_icon_button, m_trailing_action_button, m_translate_button, m_reader_view_button, m_screenshot_button, m_blocked_pop_ups_button, m_install_app_button, m_zoom_indicator_button, static_cast<QToolButton*>(m_location_in_use_chip), static_cast<QToolButton*>(m_microphone_in_use_chip), static_cast<QToolButton*>(m_camera_in_use_chip), static_cast<QToolButton*>(m_screen_shared_chip) })
+    for (auto* button : { m_leading_icon_button, m_trailing_action_button, m_translate_button, m_reader_view_button, m_screenshot_button, m_blocked_pop_ups_button, m_install_app_button, m_password_offer_button, m_zoom_indicator_button, static_cast<QToolButton*>(m_location_in_use_chip), static_cast<QToolButton*>(m_microphone_in_use_chip), static_cast<QToolButton*>(m_camera_in_use_chip), static_cast<QToolButton*>(m_screen_shared_chip) })
         button->installEventFilter(this);
 
     update_text_margins();
@@ -709,6 +726,7 @@ void LocationEdit::update_trailing_action_visibility()
     update_screenshot_button();
     update_blocked_pop_ups_button();
     update_install_app_button();
+    update_password_offer_button();
     update_zoom_indicator();
     update_text_margins();
     update_trailing_item_positions();
@@ -810,6 +828,35 @@ void LocationEdit::update_install_app_button()
     if (m_install_app_button->isHidden() != visible)
         return;
     m_install_app_button->setVisible(visible);
+    update_text_margins();
+    update_trailing_item_positions();
+}
+
+void LocationEdit::set_password_offer_pending(bool pending)
+{
+    if (m_password_offer_pending == pending)
+        return;
+    m_password_offer_pending = pending;
+    update_password_offer_button();
+}
+
+QWidget& LocationEdit::password_offer_button() const
+{
+    return *m_password_offer_button;
+}
+
+// The key is about the page as well, and stands aside while the text is edited.
+void LocationEdit::update_password_offer_button()
+{
+    if (!m_password_offer_button)
+        return;
+
+    auto visible = m_password_offer_pending && !m_is_editing_location && !m_url_is_hidden;
+    m_password_offer_button->setIcon(create_chrome_icon(ChromeIcon::Key, Theme::chrome(*this).icon));
+
+    if (m_password_offer_button->isHidden() != visible)
+        return;
+    m_password_offer_button->setVisible(visible);
     update_text_margins();
     update_trailing_item_positions();
 }
@@ -1400,6 +1447,12 @@ void LocationEdit::update_trailing_item_positions()
     if (!m_install_app_button->isHidden())
         items_x -= install_app_button_size.width();
 
+    auto password_offer_button_size = m_password_offer_button->size();
+    m_password_offer_button->move(items_x - password_offer_button_size.width(), (height() - password_offer_button_size.height()) / 2);
+    m_password_offer_button->raise();
+    if (!m_password_offer_button->isHidden())
+        items_x -= password_offer_button_size.width();
+
     auto blocked_pop_ups_button_size = m_blocked_pop_ups_button->size();
     m_blocked_pop_ups_button->move(items_x - blocked_pop_ups_button_size.width(), (height() - blocked_pop_ups_button_size.height()) / 2);
     m_blocked_pop_ups_button->raise();
@@ -1463,6 +1516,8 @@ int LocationEdit::trailing_text_margin() const
         margin += m_blocked_pop_ups_button->width();
     if (m_install_app_button && !m_install_app_button->isHidden())
         margin += m_install_app_button->width();
+    if (m_password_offer_button && !m_password_offer_button->isHidden())
+        margin += m_password_offer_button->width();
     if (m_zoom_indicator_button && !m_zoom_indicator_button->isHidden())
         margin += m_zoom_indicator_button->width() + LOCATION_ZOOM_CHIP_GAP;
     for (auto* chip : { m_location_in_use_chip, m_microphone_in_use_chip, m_camera_in_use_chip, m_screen_shared_chip }) {
@@ -1490,6 +1545,7 @@ void LocationEdit::update_chrome_style()
     update_screenshot_button();
     update_blocked_pop_ups_button();
     update_install_app_button();
+    update_password_offer_button();
 }
 
 void LocationEdit::schedule_chrome_style_update()

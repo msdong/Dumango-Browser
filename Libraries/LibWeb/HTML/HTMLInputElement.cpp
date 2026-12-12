@@ -1823,6 +1823,7 @@ void HTMLInputElement::suggestions_source_element_did_change()
 
 void HTMLInputElement::did_receive_focus()
 {
+    m_focus_left_since_focused = false;
     if (!m_date_time_fields.is_empty()) {
         // NB: Keyboard focus starts at the first field; a click picks the field it lands on.
         if (document().last_focus_trigger() == FocusTrigger::Key)
@@ -1864,6 +1865,7 @@ void HTMLInputElement::did_receive_focus()
 
 void HTMLInputElement::did_lose_focus()
 {
+    m_focus_left_since_focused = true;
     reveal_cursor_if_pending();
 
     if (!m_date_time_fields.is_empty()) {
@@ -2688,6 +2690,27 @@ void HTMLInputElement::form_associated_element_was_removed(DOM::Node* old_parent
 {
     FormAssociatedElement::form_associated_element_was_removed(old_parent);
     update_radio_button_group_registration();
+}
+
+void HTMLInputElement::removed_from(IsSubtreeRoot is_subtree_root, DOM::Node* old_ancestor, DOM::Node& old_root)
+{
+    // NB: The form owner is taken from the field here, so the sign-in fields are looked for while it still has it.
+    auto* form = this->form();
+    HTMLElement::removed_from(is_subtree_root, old_ancestor, old_root);
+
+    // The browser's password manager takes a password the user typed and left as signed in with when a page takes it
+    // away, as one that signs in with script and no form does once it is done. A field the user is still in is only
+    // redrawn.
+    if (type_state() != TypeAttributeState::Password || !m_dirty_value || !m_focus_left_since_focused || m_value.is_empty())
+        return;
+    auto& document = this->document();
+    if (!document.navigable())
+        return;
+    // NB: The field is the root of what was taken away now, or inside it.
+    auto fields = form ? login_fields_of(*form) : login_fields_in(root());
+    if (!fields.username && old_ancestor && old_ancestor->is_connected())
+        fields.username = login_fields_in(document).username;
+    document.page().did_remove_typed_password(document, fields.username ? fields.username->value() : Utf16String {}, m_value);
 }
 
 void HTMLInputElement::form_associated_element_was_moved(GC::Ptr<DOM::Node> old_parent)

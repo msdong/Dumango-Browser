@@ -22,6 +22,8 @@ struct LoginFields {
 // The fields of the form the input belongs to, or of the inputs without a form in its document.
 LoginFields login_fields_around(HTMLInputElement&);
 LoginFields login_fields_of(HTMLFormElement&);
+// The sign-in fields inside a subtree, such as one a page took out of the document.
+LoginFields login_fields_in(DOM::Node&);
 
 bool is_text_like_login_field(HTMLInputElement const&);
 

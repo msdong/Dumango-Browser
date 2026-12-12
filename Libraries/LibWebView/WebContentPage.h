@@ -496,7 +496,17 @@ private:
     void offer_master_password_once();
     virtual void did_focus_login_field(Web::HTML::CrossProcessId local_root_id, String origin, Gfx::IntPoint content_position, bool automatic, bool new_password) override;
     virtual void did_focus_address_field(Web::HTML::CrossProcessId local_root_id, String origin, Gfx::IntPoint content_position) override;
-    void offer_strong_password(Web::HTML::CrossProcessId local_root_id, Gfx::IntPoint content_position);
+    void offer_strong_password(Web::HTML::CrossProcessId local_root_id, String origin, Gfx::IntPoint content_position);
+    bool may_save_passwords_for(StringView origin) const;
+    void offer_to_save_password(bool is_update, String origin, String username, String password);
+    void save_suggested_password(String origin, String username, String password);
+
+    // The strong password the user took from the browser's suggestion, until a form is sent with it.
+    struct AcceptedSuggestedPassword {
+        String origin;
+        String password;
+    };
+    Optional<AcceptedSuggestedPassword> m_accepted_suggested_password;
     virtual void did_request_select_dropdown(Web::HTML::CrossProcessId local_root_id, Gfx::IntPoint content_position, i32 minimum_width, Vector<Web::HTML::SelectItem> items) override;
     virtual void did_request_primary_paste() override;
     virtual void did_update_primary_selection(String text) override;

@@ -640,6 +640,16 @@ void Tab::initialize(Optional<u64> hub_view_id)
     view().on_url_change = [this](auto const& url) {
         m_location_edit->set_url(url);
         update_banking_site_bar(url);
+        // NB: An offer to save a password belongs to its site, and ends once the tab leaves it.
+        if (m_pending_password_offer.has_value()) {
+            auto offered_host = QUrl(qstring_from_ak_string(m_pending_password_offer->request.site)).host(QUrl::FullyEncoded);
+            auto host = url.host().has_value() ? qstring_from_ak_string(MUST(String::from_utf8(url.serialized_host()))) : QString {};
+            if (offered_host != host) {
+                if (m_save_password_popover)
+                    m_save_password_popover->close();
+                resolve_password_offer({});
+            }
+        }
     };
 
     m_location_edit->on_navigation = [this](auto input, auto fallback_url, auto destination_kind) {
@@ -910,6 +920,9 @@ void Tab::initialize(Optional<u64> hub_view_id)
     };
     m_location_edit->on_blocked_pop_ups_requested = [this] {
         show_blocked_pop_ups_menu();
+    };
+    m_location_edit->on_password_offer_requested = [this] {
+        open_password_offer();
     };
     m_location_edit->on_reader_view_requested = [this] {
         view().toggle_reader_view();
@@ -1544,6 +1557,9 @@ void Tab::create_tab_context_menu()
 // The window's toolbar can hold the address field while the tab goes away with the window.
 Tab::~Tab()
 {
+    // NB: The offer to save a password is answered while the tab still stands.
+    delete m_save_password_popover.data();
+    resolve_password_offer({});
     if (m_deferred_tab.has_value() && m_deferred_tab->discarded_tab_state_id.has_value())
         WebContentView::forget_state_of_discarded_tab(*m_deferred_tab->discarded_tab_state_id);
     delete m_location_edit;
@@ -2827,6 +2843,46 @@ void Tab::open_field_suggestions(QMenu& menu, QPoint global_position)
     menu.popup(global_position);
 }
 
+void Tab::open_password_offer()
+{
+    if (!m_pending_password_offer.has_value())
+        return;
+    if (m_save_password_popover)
+        m_save_password_popover->close();
+    QPointer<Tab> tab = this;
+    auto* popover = new SavePasswordPopover(this, m_pending_password_offer->request, m_pending_password_offer->site, [tab](WebView::PasswordPromptAnswer reply) {
+        if (!tab)
+            return;
+        // NB: Putting the offer off keeps it behind the key in the address bar.
+        if (!reply.choice.has_value()) {
+            if (tab->m_pending_password_offer.has_value() && tab->m_location_edit)
+                tab->m_location_edit->set_password_offer_pending(true);
+            return;
+        }
+        tab->resolve_password_offer(AK::move(reply));
+    });
+    popover->setAttribute(Qt::WA_DeleteOnClose);
+    m_save_password_popover = popover;
+    if (m_location_edit)
+        m_location_edit->set_password_offer_pending(false);
+    move_popover_below(*popover, site_settings_anchor(), PopoverAlignment::Leading);
+    popover->show();
+    move_popover_below(*popover, site_settings_anchor(), PopoverAlignment::Leading);
+    popover->raise();
+}
+
+// Answers the offer to save a password, which ends it: the key leaves the address bar.
+void Tab::resolve_password_offer(WebView::PasswordPromptAnswer reply)
+{
+    if (!m_pending_password_offer.has_value())
+        return;
+    auto offer = m_pending_password_offer.release_value();
+    if (m_location_edit)
+        m_location_edit->set_password_offer_pending(false);
+    if (offer.callback)
+        offer.callback(AK::move(reply));
+}
+
 void Tab::show_password_prompt(WebView::PasswordPromptRequest const& request, WebView::PasswordPromptCallback on_answer)
 {
     // NB: The callback is answered exactly once, whatever the user does.
@@ -2867,7 +2923,7 @@ void Tab::show_password_prompt(WebView::PasswordPromptRequest const& request, We
         action->setToolTip(qstring_from_ak_string(request.username));
         auto* preview = menu->addAction(qstring_from_ak_string(request.username));
         preview->setEnabled(false);
-        QObject::connect(action, &QAction::triggered, menu, [answer] { answer->send({ 0u, {} }); });
+        QObject::connect(action, &QAction::triggered, menu, [answer] { answer->send({ 0u, {}, {} }); });
         QObject::connect(menu, &QMenu::aboutToHide, menu, [answer] {
             // NB: The chosen action is triggered after the menu hides, so a choice is not answered as a dismissal.
             QTimer::singleShot(0, [answer] { answer->send({}); });
@@ -2884,7 +2940,7 @@ void Tab::show_password_prompt(WebView::PasswordPromptRequest const& request, We
         heading->setEnabled(false);
         for (size_t i = 0; i < request.accounts.size(); ++i) {
             auto* action = menu->addAction(qstring_from_ak_string(request.accounts[i]));
-            QObject::connect(action, &QAction::triggered, menu, [answer, i] { answer->send({ static_cast<u32>(i), {} }); });
+            QObject::connect(action, &QAction::triggered, menu, [answer, i] { answer->send({ static_cast<u32>(i), {}, {} }); });
         }
         menu->addSeparator();
         auto* manage = menu->addAction(QStringLiteral("Adressen verwalten…"));
@@ -2908,7 +2964,7 @@ void Tab::show_password_prompt(WebView::PasswordPromptRequest const& request, We
         for (size_t i = 0; i < request.accounts.size(); ++i) {
             auto name = qstring_from_ak_string(request.accounts[i]);
             auto* action = menu->addAction(name.isEmpty() ? QStringLiteral("Ohne Benutzername") : name);
-            QObject::connect(action, &QAction::triggered, menu, [answer, i] { answer->send({ static_cast<u32>(i), {} }); });
+            QObject::connect(action, &QAction::triggered, menu, [answer, i] { answer->send({ static_cast<u32>(i), {}, {} }); });
         }
         menu->addSeparator();
         auto* manage = menu->addAction(QStringLiteral("Passwörter verwalten…"));
@@ -2923,12 +2979,31 @@ void Tab::show_password_prompt(WebView::PasswordPromptRequest const& request, We
         return;
     }
 
-    // Saving and updating ask at the address bar, as other browsers do, with the account's name editable.
+    // Saving and updating ask at the address bar, as other browsers do, with the account's name and the password
+    // editable. An offer the user puts off stays behind the key in the address bar, and a newer one replaces it.
     if (request.kind == WebView::PasswordPromptKind::Save || request.kind == WebView::PasswordPromptKind::Update) {
-        auto* popover = new SavePasswordPopover(this, request, site, [answer](WebView::PasswordPromptAnswer reply) {
+        resolve_password_offer({});
+        m_pending_password_offer = PendingPasswordOffer {
+            .request = request,
+            .callback = [answer](WebView::PasswordPromptAnswer reply) { answer->send(AK::move(reply)); },
+            .site = site,
+        };
+        open_password_offer();
+        return;
+    }
+
+    // The password the browser suggested was kept: the address bar says so, with the way to the saved passwords.
+    if (request.kind == WebView::PasswordPromptKind::PasswordSaved) {
+        if (m_save_password_popover)
+            m_save_password_popover->close();
+        auto* popover = new SavePasswordPopover(this, request, site, [this, answer](WebView::PasswordPromptAnswer reply) {
+            if (reply.choice == 1u) {
+                m_window->new_tab_from_url(URL::Parser::basic_parse("about:settings#passwords"sv).release_value(), Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
+            }
             answer->send(AK::move(reply));
         });
         popover->setAttribute(Qt::WA_DeleteOnClose);
+        m_save_password_popover = popover;
         move_popover_below(*popover, site_settings_anchor(), PopoverAlignment::Leading);
         popover->show();
         move_popover_below(*popover, site_settings_anchor(), PopoverAlignment::Leading);
@@ -3005,7 +3080,7 @@ void Tab::show_password_prompt(WebView::PasswordPromptRequest const& request, We
     if (!is_pin && !Application::is_banking_window() && Application::settings().unlock_with_system()) {
         auto* system = dialog->add_button(QStringLiteral("Mit Fingerabdruck entsperren"), ModernDialog::ButtonRole::Secondary);
         QObject::connect(system, &QPushButton::clicked, dialog, [dialog, answer] {
-            answer->send({ 1u, {} });
+            answer->send({ 1u, {}, {} });
             dialog->accept();
         });
     }
@@ -3017,7 +3092,7 @@ void Tab::show_password_prompt(WebView::PasswordPromptRequest const& request, We
             if (minutes != Application::settings().config_variable_as_integer<u32>(WebView::ConfigVariableID::LockSecretsAfterMinutes))
                 Application::settings().set_config_variable(WebView::ConfigVariableID::LockSecretsAfterMinutes, JsonValue { minutes });
         }
-        answer->send({ 0u, ak_string_from_qstring(secret->text()) });
+        answer->send({ 0u, ak_string_from_qstring(secret->text()), {} });
         dialog->accept();
     });
     QObject::connect(secret, &QLineEdit::returnPressed, confirm, &QPushButton::click);

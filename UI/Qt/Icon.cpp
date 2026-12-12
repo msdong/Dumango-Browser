@@ -288,6 +288,7 @@ static constexpr auto DOWNLOAD_ICON_PATH = "M7.5 1.5v9M3.5 6.5l4 4 4-4M2.5 13.5h
 static constexpr auto AUDIO_ICON_PATH = "M1.5 5.5h2l4-3v10l-4-3h-2zM10.5 4.5c1.3.8 2 1.8 2 3s-.7 2.2-2 3"sv;
 static constexpr auto MUTED_ICON_PATH = "M1.5 5.5h2l4-3v10l-4-3h-2zM10.5 5.5l4 4M14.5 5.5l-4 4"sv;
 static constexpr auto WARNING_ICON_PATH = "M7.5 1.5l6.5 12H1zM7.5 5.5v4M7.5 11.5v.01"sv;
+static constexpr auto KEY_ICON_PATH = "M5 8a3 3 0 1 1 0 6a3 3 0 1 1 0-6zM7.25 9l6.25-6.25M11 5.25l1.75 1.75M9.25 7l1.25 1.25"sv;
 static constexpr auto LOCK_ICON_PATH = "M3.5 7.5h9v6h-9zM5.5 7.5V5a2.5 2.5 0 0 1 5 0v2.5M8 10v1"sv;
 static constexpr auto SEARCH_ICON_PATH = "M6.5 1.5a5 5 0 1 1 0 10a5 5 0 1 1 0-10zM10.5 10.5l4 4"sv;
 static constexpr auto ZOOM_OUT_ICON_PATH = "M2.5 7.5h10"sv;
@@ -449,6 +450,8 @@ static StringView chrome_icon_path(ChromeIcon icon)
         return SELECT_ALL_ICON_PATH;
     case ChromeIcon::Link:
         return LINK_ICON_PATH;
+    case ChromeIcon::Key:
+        return KEY_ICON_PATH;
     }
     VERIFY_NOT_REACHED();
 }
