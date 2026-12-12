@@ -591,6 +591,23 @@ Optional<CacheIndex::Entry const&> CacheIndex::find_entry(CacheDigest const& cac
 
 Vector<CacheIndex::Entry>& CacheIndex::entries_for_cache_key(CacheDigest const& cache_key)
 {
+    // NB: The database holds every entry, and the map only keeps the rows of recently used cache keys at hand, together
+    //     with their parsed headers. Without a bound, it grows with every URL that a long session looks up, and keeps a
+    //     copy of the headers of the whole disk cache in memory. Nothing refers to the entries of other cache keys while
+    //     a new key is added, so half of the map is let go once it is full, and read again when it is used.
+    static constexpr size_t maximum_cache_keys_in_memory = 4096;
+    if (m_entries.size() >= maximum_cache_keys_in_memory && !m_entries.contains(cache_key)) {
+        Vector<CacheDigest> keys_to_forget;
+        keys_to_forget.ensure_capacity(m_entries.size() / 2);
+        for (auto const& it : m_entries) {
+            if (keys_to_forget.size() >= m_entries.size() / 2)
+                break;
+            keys_to_forget.unchecked_append(it.key);
+        }
+        for (auto const& key : keys_to_forget)
+            m_entries.remove(key);
+    }
+
     return m_entries.ensure(cache_key, [&]() {
         Vector<Entry> entries;
 

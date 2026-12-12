@@ -5,6 +5,17 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Memory: long scripts no longer pile up detached lists and media
+- A list (`ul`, `ol`, `menu`) that a script fills outside the document was held until the next rendering update, with
+  all of its items. A script that builds many such lists without returning to the event loop grew by about 400 MB per
+  second; it now stays flat.
+- A `video` or `audio` element that `innerHTML` creates was held until the next microtask checkpoint, because moving
+  it out of the parsed fragment counted as removing it from the document. Such loops grew by up to 800 MB per second;
+  they now stay flat. Removing a media element from the document still pauses it as the standard asks.
+- The network process kept the rows of every disk cache entry it had looked up in memory, with all their headers, and
+  grew by about 55 KB per visited page over a long session. It now keeps only the recently used ones at hand and reads
+  the rest from the cache index again; after 600 page loads it stays at 71 MB instead of growing.
+
 ### scheduler.postTask() and scheduler.yield()
 - Pages and workers have the Prioritized Task Scheduling API that Chrome and Firefox have: `scheduler.postTask()` runs
   a callback in a task of its own, user-blocking tasks before user-visible ones before background ones, each priority

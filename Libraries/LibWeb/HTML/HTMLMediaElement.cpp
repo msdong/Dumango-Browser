@@ -469,6 +469,12 @@ void HTMLMediaElement::removed_from(IsSubtreeRoot is_subtree_root, DOM::Node* ol
     Base::removed_from(is_subtree_root, old_ancestor, old_root);
 
     // When a media element is removed from a Document, the user agent must run the following steps:
+    // NB: An element that moves out of a tree that is not connected, such as the fragment that innerHTML parses into,
+    //     was never in a document. The microtask would hold every such element alive until the next microtask
+    //     checkpoint, which a script that parses media in a loop pushes back for gigabytes. A shadow tree of a connected
+    //     host is connected, so removing an element from it still counts.
+    if (!old_root.is_connected())
+        return;
 
     // 1. Await a stable state, allowing the task that removed the media element from the Document to continue. The
     //    synchronous section consists of all the remaining steps of this algorithm. (Steps in the synchronous section

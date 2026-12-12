@@ -2999,6 +2999,11 @@ void Document::flush_deferred_style_change_event()
 
 void Document::schedule_list_item_renumber(Element& list_owner)
 {
+    // NB: A list that is not in the document has no rendered counters to renumber, and gets its layout tree built anew
+    //     once it is inserted. Holding it here until the next rendering update would keep the whole list alive, which
+    //     a script that builds many detached lists without returning to the event loop grows by gigabytes.
+    if (!list_owner.is_connected())
+        return;
     m_list_owners_pending_item_renumber.set(list_owner);
 }
 
