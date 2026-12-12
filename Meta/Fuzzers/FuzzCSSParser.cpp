@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/Utf8View.h>
 #include <LibWeb/Bindings/MainThreadVM.h>
 #include <LibWeb/CSS/Parser/Parser.h>
 #include <LibWeb/CSS/StyleSheetState.h>
@@ -21,6 +22,10 @@ extern "C" int LLVMFuzzerTestOneInput(uint8_t const* data, size_t size)
 {
     AK::set_debug_enabled(false);
 
-    (void)Web::parse_css_stylesheet(Web::CSS::Parser::ParsingParams {}, { data, size });
+    // NB: Style sheets reach the parser decoded, as valid text: invalid UTF-8 would only trip this entry point's check.
+    StringView css { data, size };
+    if (!Utf8View { css }.validate())
+        return 0;
+    (void)Web::parse_css_stylesheet(Web::CSS::Parser::ParsingParams {}, css);
     return 0;
 }

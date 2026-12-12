@@ -222,6 +222,12 @@ void StyleSheetImport::fetch()
     VERIFY(parent_style_sheet());
     auto& parent_style_sheet = *this->parent_style_sheet();
 
+    // AD-HOC: A sheet parsed with no document has no environment to fetch in, so its imports stay empty.
+    if (!m_document) {
+        set_loading_state(StyleSheetState::LoadingState::Loaded);
+        return;
+    }
+
     // 2. If rule has a <supports-condition>, and that condition is not true, return.
     if (auto supports = m_rule.supports(); supports.has_value() && !supports_condition_matches(*supports)) {
         set_loading_state(StyleSheetState::LoadingState::Loaded);

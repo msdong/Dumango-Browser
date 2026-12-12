@@ -14,6 +14,9 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   message had none. The count is now checked against the attachments the message carries; a test covers it.
 - The CSS parser fuzzer set up its JavaScript agent in a static constructor, before LibJS's error types existed, and
   crashed on start: it now does so in `LLVMFuzzerInitialize`, which the standalone entry point calls as well.
+- Second finding: an `@import` in a style sheet parsed without a document dereferenced the missing document when it
+  started its fetch. Such an import now stays empty. The CSS parser fuzzer also skips input that is not valid UTF-8,
+  which style sheets never are once decoded, instead of stopping at that entry point's check.
 
 ### Security: hardware shadow stacks on Windows
 - All programs and libraries of the browser are now built with `/CETCOMPAT`, so on processors with shadow stacks
