@@ -3,7 +3,7 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
-## Unreleased
+## 2026.48.203 – 2026-12-12
 
 ### Memory: long scripts no longer pile up detached lists and media
 - A list (`ul`, `ol`, `menu`) that a script fills outside the document was held until the next rendering update, with
