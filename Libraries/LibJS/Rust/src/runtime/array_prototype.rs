@@ -19,7 +19,7 @@ use crate::layout::object::{IndexedStorageKind, Object};
 use crate::layout::value::Value;
 use crate::layout_forward::RawNativeFunctionPointer;
 use crate::runtime::abstract_operations::{call_function_object, construct, get_function_realm, length_of_array_like};
-use crate::runtime::array::{ARRAY_OBJECT_METHODS, Array, Holes, compare_array_elements, sort_indexed_properties};
+use crate::runtime::array::{ARRAY_OBJECT_METHODS, Array, Holes, SortOrder, compare_array_elements, sort_indexed_properties};
 use crate::runtime::array_iterator::ArrayIterator;
 use crate::runtime::completion::{Must, ThrowCompletionOr};
 use crate::runtime::error::ErrorKind;
@@ -1107,7 +1107,8 @@ impl ArrayPrototype {
         };
 
         // 5. Let sortedList be ? SortIndexedProperties(obj, len, SortCompare, skip-holes).
-        let sorted_list = sort_indexed_properties(vm, &object, length, &sort_compare, Holes::SkipHoles)?;
+        let order = if comparefn_function.is_some() { SortOrder::Comparator } else { SortOrder::DefaultStringOrder };
+        let sorted_list = sort_indexed_properties(vm, &object, length, &sort_compare, Holes::SkipHoles, order)?;
 
         // 6. Let itemCount be the number of elements in sortedList.
         let item_count = sorted_list.len() as u64;
@@ -1509,7 +1510,8 @@ impl ArrayPrototype {
         };
 
         // 6. Let sortedList be ? SortIndexedProperties(obj, len, SortCompare, read-through-holes).
-        let sorted_list = sort_indexed_properties(vm, &object, length, &sort_compare, Holes::ReadThroughHoles)?;
+        let order = if comparefn_function.is_some() { SortOrder::Comparator } else { SortOrder::DefaultStringOrder };
+        let sorted_list = sort_indexed_properties(vm, &object, length, &sort_compare, Holes::ReadThroughHoles, order)?;
 
         // 7. Let j be 0.
         // 8. Repeat, while j < len,
@@ -1999,71 +2001,135 @@ fn flatten_into_array(
 }
 
 /// Sorts `arr_to_sort` in place with a stable merge sort, stopping at the first comparison that throws.
+///
+/// Short runs are sorted by binary insertion and then merged through one scratch list, and two runs that are already in
+/// order are not merged at all, as in TimSort: that keeps the calls of a comparator, which dominate, close to the minimum,
+/// and a sorted or nearly sorted array costs one comparison per run.
 pub fn array_merge_sort(
     vm: &Vm,
     compare_func: &dyn Fn(Value, Value) -> ThrowCompletionOr<f64>,
     arr_to_sort: &MarkedVec<'_, Value>,
 ) -> ThrowCompletionOr<()> {
-    // FIXME: it would probably be better to switch to insertion sort for small arrays for
-    // better performance
     let size = arr_to_sort.len();
     if size <= 1 {
         return Ok(());
     }
-
-    let left = MarkedVec::with_capacity(vm, size / 2);
-    let right = MarkedVec::with_capacity(vm, size / 2 + (size & 1));
-
-    for i in 0..size {
-        let value = arr_to_sort.get(i).expect("i is below the size");
-        if i < size / 2 {
-            left.push(value);
-        } else {
-            right.push(value);
+    // NB: An array that is in order already, or in strictly descending order, is found with one comparison per element,
+    //     as TimSort finds its runs; any other array gives up on this after a few elements.
+    let mut ascending_end = 1;
+    while ascending_end < size && compare_func(value_at(arr_to_sort, ascending_end), value_at(arr_to_sort, ascending_end - 1))? >= 0.0 {
+        ascending_end += 1;
+    }
+    if ascending_end == size {
+        return Ok(());
+    }
+    if ascending_end == 1 {
+        let mut descending_end = 1;
+        while descending_end < size && compare_func(value_at(arr_to_sort, descending_end), value_at(arr_to_sort, descending_end - 1))? < 0.0 {
+            descending_end += 1;
+        }
+        if descending_end == size {
+            // NB: Strictly descending, so no two elements are equal and reversing keeps the sort stable.
+            let values = arr_to_sort.to_vec();
+            for (index, value) in values.into_iter().rev().enumerate() {
+                arr_to_sort.set(index, value);
+            }
+            return Ok(());
         }
     }
+    // NB: The scratch list is marked, as a value of the left run lives only there while the runs merge.
+    let scratch = MarkedVec::with_capacity(vm, size / 2 + 1);
+    scratch.resize(size / 2 + 1, Value::UNDEFINED);
+    merge_sort_range(compare_func, arr_to_sort, &scratch, 0, size)
+}
 
-    array_merge_sort(vm, compare_func, &left)?;
-    array_merge_sort(vm, compare_func, &right)?;
+const INSERTION_SORT_THRESHOLD: usize = 12;
 
-    // NB: Every element is written back in order, so this overwrites arr_to_sort in place; a throwing comparison leaves
-    //     it half merged.
-    let mut sorted_count = 0;
-    let mut append = |value: Value| {
-        arr_to_sort.set(sorted_count, value);
-        sorted_count += 1;
-    };
+fn value_at(list: &MarkedVec<'_, Value>, index: usize) -> Value {
+    list.get(index).expect("the index is below the size")
+}
 
+fn merge_sort_range(
+    compare_func: &dyn Fn(Value, Value) -> ThrowCompletionOr<f64>,
+    list: &MarkedVec<'_, Value>,
+    scratch: &MarkedVec<'_, Value>,
+    low: usize,
+    high: usize,
+) -> ThrowCompletionOr<()> {
+    if high - low <= INSERTION_SORT_THRESHOLD {
+        return binary_insertion_sort(compare_func, list, low, high);
+    }
+    let middle = low + (high - low) / 2;
+    merge_sort_range(compare_func, list, scratch, low, middle)?;
+    merge_sort_range(compare_func, list, scratch, middle, high)?;
+
+    // INTEROP: The later element is passed as the first argument, and the earlier one stays first unless it compares
+    //          below it. Most other engines do the same, and server rendered pages depend on it when they sort with
+    //          an inconsistent comparator such as `() => 1`, which then has to leave the order unchanged.
+    // NB: Runs that are in order already stay as they are.
+    if compare_func(value_at(list, middle), value_at(list, middle - 1))? >= 0.0 {
+        return Ok(());
+    }
+
+    let left_length = middle - low;
+    for index in 0..left_length {
+        scratch.set(index, value_at(list, low + index));
+    }
+
+    // NB: The merged values are written behind the right run's next one, so no value is overwritten before it is read.
     let mut left_index = 0;
-    let mut right_index = 0;
-
-    while left_index < left.len() && right_index < right.len() {
-        let x = left.get(left_index).expect("the index is below the size");
-        let y = right.get(right_index).expect("the index is below the size");
-
-        // INTEROP: The later element is passed as the first argument, and the earlier one stays first unless it compares
-        //          below it. Most other engines do the same, and server rendered pages depend on it when they sort with
-        //          an inconsistent comparator such as `() => 1`, which then has to leave the order unchanged.
-        let comparison_result = compare_func(y, x)?;
-
-        if comparison_result < 0.0 {
-            append(y);
+    let mut right_index = middle;
+    let mut target = low;
+    while left_index < left_length && right_index < high {
+        let x = value_at(scratch, left_index);
+        let y = value_at(list, right_index);
+        if compare_func(y, x)? < 0.0 {
+            list.set(target, y);
             right_index += 1;
         } else {
-            append(x);
+            list.set(target, x);
             left_index += 1;
         }
+        target += 1;
     }
-
-    while left_index < left.len() {
-        append(left.get(left_index).expect("the index is below the size"));
+    while left_index < left_length {
+        list.set(target, value_at(scratch, left_index));
         left_index += 1;
+        target += 1;
     }
+    Ok(())
+}
 
-    while right_index < right.len() {
-        append(right.get(right_index).expect("the index is below the size"));
-        right_index += 1;
+// Inserts each element after every earlier one it does not compare below, found by binary search, which keeps equal
+// elements in their order.
+fn binary_insertion_sort(
+    compare_func: &dyn Fn(Value, Value) -> ThrowCompletionOr<f64>,
+    list: &MarkedVec<'_, Value>,
+    low: usize,
+    high: usize,
+) -> ThrowCompletionOr<()> {
+    for index in (low + 1)..high {
+        let value = value_at(list, index);
+        let mut left = low;
+        let mut right = index;
+        while left < right {
+            let middle = left + (right - left) / 2;
+            if compare_func(value, value_at(list, middle))? < 0.0 {
+                right = middle;
+            } else {
+                left = middle + 1;
+            }
+        }
+        if left == index {
+            continue;
+        }
+        // NB: Nothing collects while the values move: no comparison runs.
+        let mut position = index;
+        while position > left {
+            list.set(position, value_at(list, position - 1));
+            position -= 1;
+        }
+        list.set(left, value);
     }
-
     Ok(())
 }

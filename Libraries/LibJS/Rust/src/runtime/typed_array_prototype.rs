@@ -15,7 +15,7 @@ use crate::layout::object::Object;
 use crate::layout::value::Value;
 use crate::layout_forward::RawNativeFunctionPointer;
 use crate::runtime::abstract_operations::{call_function_object, checked_js_string_length_sum, species_constructor};
-use crate::runtime::array::{Holes, sort_indexed_properties};
+use crate::runtime::array::{Holes, SortOrder, sort_indexed_properties};
 use crate::runtime::array_buffer::{ElementType, Order, clone_array_buffer};
 use crate::runtime::array_iterator::ArrayIterator;
 use crate::runtime::canonical_index::{CanonicalIndex, CanonicalIndexType};
@@ -2205,7 +2205,7 @@ impl TypedArrayPrototype {
 
         // 7. Let sortedList be ? SortIndexedProperties(obj, len, SortCompare, read-through-holes).
         let sorted_list =
-            sort_indexed_properties(vm, &typed_array, length as u64, &sort_compare, Holes::ReadThroughHoles)?;
+            sort_indexed_properties(vm, &typed_array, length as u64, &sort_compare, Holes::ReadThroughHoles, SortOrder::Comparator)?;
 
         // 8. Let j be 0.
         // 9. Repeat, while j < len,
@@ -2484,7 +2484,7 @@ impl TypedArrayPrototype {
 
         // 8. Let sortedList be ? SortIndexedProperties(O, len, SortCompare, read-through-holes).
         let sorted_list =
-            sort_indexed_properties(vm, &typed_array, length as u64, &sort_compare, Holes::ReadThroughHoles)?;
+            sort_indexed_properties(vm, &typed_array, length as u64, &sort_compare, Holes::ReadThroughHoles, SortOrder::Comparator)?;
 
         // 9. Let j be 0.
         // 10. Repeat, while j < len,

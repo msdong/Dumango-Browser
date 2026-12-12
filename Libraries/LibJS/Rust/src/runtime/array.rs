@@ -548,6 +548,7 @@ pub fn sort_indexed_properties<'vm>(
     length: u64,
     sort_compare: &dyn Fn(Value, Value) -> ThrowCompletionOr<f64>,
     holes: Holes,
+    order: SortOrder,
 ) -> ThrowCompletionOr<MarkedVec<'vm, Value>> {
     // 1. Let items be a new empty List.
     let items = MarkedVec::new(vm);
@@ -591,10 +592,68 @@ pub fn sort_indexed_properties<'vm>(
     // to be stable. FIXME: when initially scanning through the array, maintain a flag
     // for if an unstable sort would be indistinguishable from a stable sort (such as just
     // just strings or numbers), and in that case use quick sort instead for better performance.
+    // OPTIMIZATION: Without a comparator, primitives compare by their strings, which are made once per element here
+    //               rather than twice per comparison. Making them is unobservable for primitives but symbols, which
+    //               throw, and objects, whose toString may run code, so those take the steps as written.
+    if order == SortOrder::DefaultStringOrder
+        && items.values().iter().all(|value| {
+            value.is_undefined()
+                || value.is_string()
+                || value.is_number()
+                || value.is_boolean()
+                || value.is_null()
+                || value.is_bigint()
+        })
+        && items.len() <= i32::MAX as usize
+    {
+        sort_primitives_by_their_strings(vm, &items)?;
+        return Ok(items);
+    }
+
     array_merge_sort(vm, sort_compare, &items)?;
 
     // 5. Return items.
     Ok(items)
+}
+
+/// Whether a sort compares with a comparator of the page, or in the default order of the strings of the elements.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum SortOrder {
+    Comparator,
+    DefaultStringOrder,
+}
+
+// Sorts primitives as CompareArrayElements without a comparator does: undefined last, the rest by the code units of
+// their strings, equal ones in their order.
+fn sort_primitives_by_their_strings(vm: &Vm, items: &MarkedVec<'_, Value>) -> ThrowCompletionOr<()> {
+    let length = items.len();
+    let keys = MarkedVec::with_capacity(vm, length);
+    let order = MarkedVec::with_capacity(vm, length);
+    for index in 0..length {
+        let value = items.get(index).expect("the index is below the length");
+        keys.push(if value.is_undefined() {
+            Value::UNDEFINED
+        } else {
+            Value::from_string(value.to_primitive_string(vm)?)
+        });
+        order.push(Value::from_i32(index as i32));
+    }
+    let compare_by_key = |x: Value, y: Value| -> ThrowCompletionOr<f64> {
+        let x_key = keys.get(x.as_i32() as usize).expect("the index is below the length");
+        let y_key = keys.get(y.as_i32() as usize).expect("the index is below the length");
+        Ok(match (x_key.is_undefined(), y_key.is_undefined()) {
+            (true, true) => 0.0,
+            (true, false) => 1.0,
+            (false, true) => -1.0,
+            (false, false) => compare_code_units(x_key.as_string().utf16_string_view(), y_key.as_string().utf16_string_view()),
+        })
+    };
+    array_merge_sort(vm, &compare_by_key, &order)?;
+    let originals = items.to_vec();
+    for (target, index) in order.values().iter().enumerate() {
+        items.set(target, originals[index.as_i32() as usize]);
+    }
+    Ok(())
 }
 
 /// AK::Utf16View::operator<=>: the code units in order, then the lengths.
