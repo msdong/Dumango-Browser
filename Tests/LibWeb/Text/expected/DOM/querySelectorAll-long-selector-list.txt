@@ -1,0 +1,11 @@
+combined 8, union 8
+same: true
+div matches: true
+section matches: true
+span matches: true
+custom-box matches: true
+p matches: true
+foreignObject matches: true
+li matches: true
+li matches: true
+closest: span

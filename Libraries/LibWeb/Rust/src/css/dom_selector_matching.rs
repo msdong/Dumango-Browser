@@ -19,6 +19,8 @@ use std::ffi::c_void;
 use smallvec::SmallVec;
 
 use super::css_tokenizer::TokenizerInput;
+use super::dom_selector_buckets::ElementNames;
+use super::dom_selector_buckets::SubjectBuckets;
 use super::ffi_support::FfiUtf16View;
 use super::selector::RustSelector;
 use super::selector::SimpleSelector;
@@ -274,6 +276,8 @@ pub struct DomSelectorProgram {
     descendant_lists: Box<[DescendantList]>,
     /// The id a query of one selector finds its matches by.
     id_lookup: FfiDomIdLookup,
+    /// The selectors of a long list by a name their subject requires.
+    buckets: Option<SubjectBuckets>,
     /// The selectors the query matches by, and the HTML namespace's atom.
     sources: Box<[crate::css::selector::SelectorRef]>,
     html_namespace: Option<crate::css::style::AtomLease>,
@@ -551,6 +555,7 @@ pub unsafe extern "C" fn rust_dom_selector_program_create(
         lone_match_repeats_questions,
         descendant_lists: descendant_lists.into_boxed_slice(),
         id_lookup,
+        buckets: SubjectBuckets::of(&selectors, raw_of),
         sources: selectors.into_boxed_slice(),
         html_namespace,
     }))
@@ -1209,6 +1214,9 @@ struct DomQuery<'q> {
     evaluator: SelectorEvaluator<DomSubject<'q>>,
     /// What the query's selectors match in, the same for every element.
     context: crate::css::style::component_matching::MatchContext<'q>,
+    /// For a walk of a tree with buckets, whether each selector can match in it: one that names a class or an attribute
+    /// the tree lacks cannot.
+    live_selectors: Option<Box<[bool]>>,
 }
 
 impl<'q> DomQuery<'q> {
@@ -1233,6 +1241,7 @@ impl<'q> DomQuery<'q> {
         Self {
             query: program,
             context,
+            live_selectors: None,
             evaluator: SelectorEvaluator {
                 subject: DomSubject {
                     dom: unsafe { &*query.callbacks },
@@ -1265,6 +1274,39 @@ impl<'q> DomQuery<'q> {
 
     fn matches(&mut self, element: DomNode) -> bool {
         let context = self.context;
+        // NB: Ids and classes compared ignoring case can be written in another case than the element's, which the
+        //     buckets would miss.
+        if let Some(buckets) = &self.query.buckets
+            && !self.evaluator.subject.ids_and_classes_ignore_case
+        {
+            let mut facts = FfiDomElement {
+                local_name: 0,
+                namespace_uri: 0,
+                id: 0,
+                classes: core::ptr::null(),
+                class_count: 0,
+                attribute_count: 0,
+            };
+            let dom = self.evaluator.subject.dom;
+            // SAFETY: The element is live, and no attributes are asked for.
+            unsafe { (dom.element)(element, core::ptr::null(), 0, core::ptr::null_mut(), 0, &mut facts) };
+            let classes = match facts.class_count {
+                0 => &[][..],
+                // SAFETY: The DOM lends the element's classes until it next changes, which it does not during a match.
+                count => unsafe { core::slice::from_raw_parts(facts.classes, count) },
+            };
+            let names = ElementNames { local_name: facts.local_name, id: facts.id, classes };
+            let sources = &self.query.sources;
+            let live = self.live_selectors.as_deref();
+            let evaluator = &mut self.evaluator;
+            return buckets.any_candidate(names, |index| {
+                if live.is_some_and(|live| !live[index]) {
+                    return false;
+                }
+                let Ok(matches) = evaluator.matches_selector(sources[index].view(), element, context);
+                matches
+            });
+        }
         // SAFETY: The selectors outlive the program.
         self.query.sources.iter().any(|selector| {
             let Ok(matches) = self.evaluator.matches_selector(selector.view(), element, context);
@@ -1329,12 +1371,18 @@ pub unsafe extern "C" fn rust_dom_selector_query_subtree(
     // case than the element's.
     let ignore_case = query_run.evaluator.subject.ids_and_classes_ignore_case;
     let tree_names = unsafe { (dom.tree_name_filter)(root) };
-    if query_run.query.names_in_the_tree.iter().all(|names| {
+    let lacks_a_name = |names: &SubjectNames| {
         names.iter().any(|&(is_class, name)| {
             !(is_class && ignore_case) && tree_names & unsafe { (dom.name_filter_bit)(name) } == 0
         })
-    }) {
+    };
+    if query_run.query.names_in_the_tree.iter().all(lacks_a_name) {
         return;
+    }
+    // OPTIMIZATION: A long list matched through buckets leaves out, for the whole walk, the selectors that cannot match
+    //               in this tree.
+    if query_run.query.buckets.is_some() {
+        query_run.live_selectors = Some(query_run.query.names_in_the_tree.iter().map(|names| !lacks_a_name(names)).collect());
     }
     // Only an element with the local name and the class every match has can match, and a subtree whose name filter
     // lacks an attribute name or a class each match carries holds no match.

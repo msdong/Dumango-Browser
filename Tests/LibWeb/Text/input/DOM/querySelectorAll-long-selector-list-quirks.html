@@ -1,0 +1,31 @@
+<script src="../include.js"></script>
+<div id="root">
+    <div id="banner" class="cc-window">a</div>
+    <section class="consent Other"><span data-testid="cookie">b</span></section>
+    <custom-box>c</custom-box>
+    <p class="x x y">d</p>
+    <svg><foreignObject class="fo"></foreignObject></svg>
+    <ul><li id="Mixed">e</li><li class="item">f</li></ul>
+</div>
+<script>
+    test(() => {
+        const selectors = [
+            "#banner", "#missing", "#mixed", "#Mixed", ".cc-window", ".consent", ".other", ".Other", ".x", ".y",
+            "custom-box", "CUSTOM-BOX", "li", "foreignObject", "foreignobject", "svg .fo", "[data-testid='cookie']",
+            "[class*='consen']", "ul > li:nth-child(2)", "section span", ":is(#banner)", "div.cc-window#banner",
+            "p:not(.z)", "*:empty",
+        ];
+        const root = document.getElementById("root");
+        const union = new Set();
+        for (const selector of selectors)
+            for (const element of root.querySelectorAll(selector))
+                union.add(element);
+        const combined = [...root.querySelectorAll(selectors.join(", "))];
+        const expected = [...root.querySelectorAll("*")].filter(element => union.has(element));
+        println(`combined ${combined.length}, union ${expected.length}`);
+        println(`same: ${combined.length === expected.length && combined.every((element, i) => element === expected[i])}`);
+        for (const element of expected)
+            println(`${element.localName} matches: ${element.matches(selectors.join(", "))}`);
+        println(`closest: ${root.querySelector("span").closest(selectors.join(", ")).localName}`);
+    });
+</script>

@@ -5,6 +5,14 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Cookie banner detection 15 times faster
+- Looking for cookie banners matched all 220 detector selectors against every element of a page, up to eight times
+  per document, which took 3.6 % of the Speedometer run. A query with a long selector list now sorts its selectors by
+  the id, class or tag name their subject requires and tries on an element only those it can match, and leaves out for
+  the whole walk the selectors naming a class or attribute the document lacks. The detector query runs about 15 times
+  faster; `querySelector()`, `matches()` and `closest()` with long selector lists benefit the same way.
+- Results are unchanged, which new tests compare against the single selectors in standards and quirks mode.
+
 ### Memory: the garbage collector no longer lets the heap balloon
 - The collector picks how much may be allocated before the next collection from what a collection costs. It counted
   the time to sweep the dead cells too, which grows with that very budget, so a script that allocated quickly drove
