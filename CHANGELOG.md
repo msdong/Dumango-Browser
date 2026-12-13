@@ -3,7 +3,7 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
-## Unreleased
+## 2026.48.204 – 2026-12-13
 
 ### Faster canvas: drawImage() keeps the pixels known
 - `drawImage()` of an image at its own size at whole pixels, without scaling, clip, shadow, filter or global alpha,
