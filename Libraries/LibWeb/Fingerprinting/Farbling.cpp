@@ -5,6 +5,7 @@
  */
 
 #include <AK/Atomic.h>
+#include <AK/Vector.h>
 #include <LibURL/Site.h>
 #include <LibWeb/Fingerprinting/Farbling.h>
 #include <LibWeb/HTML/Scripting/Environments.h>
@@ -52,19 +53,57 @@ Optional<u64> seed_for_current_realm()
     return seed_for(HTML::current_settings_object());
 }
 
-void farble_pixels(u8* pixels, size_t width, size_t height, size_t pitch, u64 seed)
+// The pixels that farbling may change depend only on the seed and their position, so the positions (and the component
+// each changes) are found once for a size and seed and reused for every readback of it.
+// OPTIMIZATION: A page that reads a canvas of the same size every frame otherwise hashes each of its pixels each time.
+struct FarbledPositions {
+    u64 seed { 0 };
+    size_t width { 0 };
+    size_t height { 0 };
+    // Each is the pixel's index in its row and column, and the component to change, packed as x | y << 24 | c << 48.
+    Vector<u64> positions;
+};
+
+static constexpr size_t max_pixels_of_remembered_positions = 4 * 1024 * 1024;
+
+static void find_farbled_positions(FarbledPositions& found, size_t width, size_t height, u64 seed)
 {
+    found.seed = seed;
+    found.width = width;
+    found.height = height;
+    found.positions.clear_with_capacity();
     for (size_t y = 0; y < height; ++y) {
-        auto* row = pixels + y * pitch;
         for (size_t x = 0; x < width; ++x) {
             auto noise = mix(seed ^ (static_cast<u64>(y) << 32 | x));
-            if ((noise & 31) != 0)
-                continue;
-            auto* pixel = row + x * 4;
-            // NB: Only opaque pixels change, so premultiplied colors stay at most as large as their alpha.
-            if (pixel[3] != 255)
-                continue;
-            pixel[(noise >> 8) % 3] ^= 1;
+            if ((noise & 31) == 0)
+                found.positions.append(static_cast<u64>(x) | static_cast<u64>(y) << 24 | ((noise >> 8) % 3) << 48);
+        }
+    }
+}
+
+void farble_pixels(u8* pixels, size_t width, size_t height, size_t pitch, u64 seed)
+{
+    // NB: Only opaque pixels change, so premultiplied colors stay at most as large as their alpha.
+    auto farble = [&](size_t x, size_t y, size_t component) {
+        auto* pixel = pixels + y * pitch + x * 4;
+        if (pixel[3] == 255)
+            pixel[component] ^= 1;
+    };
+
+    if (width * height <= max_pixels_of_remembered_positions && width < (1u << 24) && height < (1u << 24)) {
+        thread_local FarbledPositions found;
+        if (found.seed != seed || found.width != width || found.height != height)
+            find_farbled_positions(found, width, height, seed);
+        for (auto position : found.positions)
+            farble(position & 0xffffff, (position >> 24) & 0xffffff, position >> 48);
+        return;
+    }
+
+    for (size_t y = 0; y < height; ++y) {
+        for (size_t x = 0; x < width; ++x) {
+            auto noise = mix(seed ^ (static_cast<u64>(y) << 32 | x));
+            if ((noise & 31) == 0)
+                farble(x, y, (noise >> 8) % 3);
         }
     }
 }

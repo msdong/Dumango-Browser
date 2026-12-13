@@ -11,7 +11,7 @@ use super::builder::{append_record, for_each_command};
 use super::commands::*;
 use super::ffi_bytes::FfiBytes;
 use libgfx_rust::{
-    AffineTransform, CapStyle, Color, CompositingAndBlendingOperator, FloatPoint, FloatRect, IntPoint, JoinStyle,
+    AffineTransform, CapStyle, Color, CompositingAndBlendingOperator, FloatPoint, FloatRect, IntPoint, IntSize, JoinStyle,
     ScalingMode, WindingRule,
 };
 
@@ -369,6 +369,21 @@ impl TapeWriter {
     pub fn put_image_frame(&mut self, frame_id: ImageFrameResourceId, position: IntPoint) {
         self.append_plain(&Canvas2DPutImageFrame { frame_id, position });
     }
+
+    /// `pixels` are premultiplied BGRA8888, in rows of 4 × `size.width` bytes.
+    pub fn put_pixels(&mut self, pixels: &[u8], position: IntPoint, size: IntSize) {
+        // OPTIMIZATION: The pixels follow the command directly, so they are copied once, into the tape.
+        const _: () = assert!(std::mem::size_of::<Canvas2DPutPixels>() % std::mem::align_of::<u32>() == 0);
+        let command = Canvas2DPutPixels {
+            pixels: DisplayListDataSpan {
+                offset: u32::try_from(std::mem::size_of::<Canvas2DPutPixels>()).expect("canvas 2D record exceeds u32"),
+                size: u32::try_from(pixels.len()).expect("canvas 2D record exceeds u32"),
+            },
+            position,
+            size,
+        };
+        append_record(&mut self.bytes, &command, pixels);
+    }
 }
 
 /// Calls `play` with the type and the payload of each record of a tape that passed `validate_canvas_2d_tape`, in order.
@@ -498,6 +513,26 @@ mod tests {
             ]
         );
         assert_eq!(writer.bytes().len() % 8, 0);
+    }
+
+    #[test]
+    fn put_pixels_carry_their_pixels_and_must_match_their_size() {
+        let pixels: Vec<u8> = (0..24).collect();
+        let mut writer = TapeWriter::default();
+        writer.put_pixels(&pixels, IntPoint { x: 3, y: 4 }, IntSize { width: 3, height: 2 });
+        assert_eq!(validate_canvas_2d_tape(writer.bytes()), Ok(()));
+        let records = records(writer.bytes());
+        let (command_type, payload) = &records[0];
+        assert_eq!(*command_type, DisplayListCommandType::Canvas2DPutPixels);
+        let command = read_command::<Canvas2DPutPixels>(payload);
+        assert_eq!(span_bytes(payload, command.pixels), pixels.as_slice());
+        assert_eq!(command.position, IntPoint { x: 3, y: 4 });
+
+        for size in [IntSize { width: 2, height: 2 }, IntSize { width: -3, height: -2 }, IntSize { width: 0, height: 6 }] {
+            let mut writer = TapeWriter::default();
+            writer.put_pixels(&pixels, IntPoint { x: 0, y: 0 }, size);
+            assert!(validate_canvas_2d_tape(writer.bytes()).is_err());
+        }
     }
 
     #[test]

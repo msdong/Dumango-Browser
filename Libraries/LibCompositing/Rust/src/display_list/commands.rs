@@ -67,10 +67,11 @@ pub enum DisplayListCommandType {
     Canvas2DReset,
     Canvas2DClearCanvas,
     Canvas2DPutImageFrame,
+    Canvas2DPutPixels,
 }
 ffi_enum_bytes!(DisplayListCommandType as u8);
 
-pub const DISPLAY_LIST_COMMAND_TYPE_COUNT: usize = DisplayListCommandType::Canvas2DPutImageFrame as usize + 1;
+pub const DISPLAY_LIST_COMMAND_TYPE_COUNT: usize = DisplayListCommandType::Canvas2DPutPixels as usize + 1;
 
 impl DisplayListCommandType {
     pub fn from_u8(value: u8) -> Option<Self> {
@@ -128,6 +129,7 @@ impl DisplayListCommandType {
                 | Self::Canvas2DReset
                 | Self::Canvas2DClearCanvas
                 | Self::Canvas2DPutImageFrame
+                | Self::Canvas2DPutPixels
         )
     }
 
@@ -182,6 +184,7 @@ impl DisplayListCommandType {
             Self::Canvas2DReset => "Canvas2DReset",
             Self::Canvas2DClearCanvas => "Canvas2DClearCanvas",
             Self::Canvas2DPutImageFrame => "Canvas2DPutImageFrame",
+            Self::Canvas2DPutPixels => "Canvas2DPutPixels",
         }
     }
 }
@@ -770,6 +773,7 @@ pub fn command_bounding_rect_computed_from_payload(
         T::Canvas2DReset => of::<Canvas2DReset>(payload),
         T::Canvas2DClearCanvas => of::<Canvas2DClearCanvas>(payload),
         T::Canvas2DPutImageFrame => of::<Canvas2DPutImageFrame>(payload),
+        T::Canvas2DPutPixels => of::<Canvas2DPutPixels>(payload),
     }
 }
 
@@ -2089,6 +2093,22 @@ display_list_record_fields!(Canvas2DPutImageFrame { frame_id, position });
 
 impl DisplayListCommand for Canvas2DPutImageFrame {
     const COMMAND_TYPE: DisplayListCommandType = DisplayListCommandType::Canvas2DPutImageFrame;
+}
+
+// Sets the pixels of the canvas at the position to the premultiplied BGRA8888 pixels that the record carries, in rows
+// of 4 × `size.width` bytes and in the color space of the canvas, as putImageData() does with few pixels. Carrying them
+// costs less than sharing memory with the Compositor for a frame of their own.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[repr(C)]
+pub struct Canvas2DPutPixels {
+    pub pixels: DisplayListDataSpan,
+    pub position: IntPoint,
+    pub size: IntSize,
+}
+display_list_record_fields!(Canvas2DPutPixels { pixels, position, size });
+
+impl DisplayListCommand for Canvas2DPutPixels {
+    const COMMAND_TYPE: DisplayListCommandType = DisplayListCommandType::Canvas2DPutPixels;
 }
 
 /// How far from the origin the bounds of a record reach at most, so that the bounds of any two records unite into a rect

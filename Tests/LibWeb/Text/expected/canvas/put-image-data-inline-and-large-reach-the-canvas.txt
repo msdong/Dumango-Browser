@@ -1,0 +1,3 @@
+120x120: drawn pixels match what was read back: true
+3x3: drawn pixels match what was read back: true
+50x50: drawn pixels match what was read back: true

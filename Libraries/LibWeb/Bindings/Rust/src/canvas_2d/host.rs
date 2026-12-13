@@ -585,6 +585,13 @@ impl Transport for CompositorTransport {
         }
     }
 
+    fn pending_byte_count(&self) -> usize {
+        match &self.link {
+            Link::Compositor { stream, .. } => stream.borrow().pending_byte_count(),
+            Link::Pending(_) => 0,
+        }
+    }
+
     fn flush(&self) {
         if let Link::Compositor { stream, connection, .. } = &self.link {
             flush(stream, *connection);

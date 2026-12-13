@@ -14,6 +14,7 @@ set(TEST_SOURCES
     TestBlobBytes.cpp
     TestContentBlocker.cpp
     TestTrackingParameters.cpp
+    TestFarbling.cpp
     TestPrintPagination.cpp
     TestCSSDecodeBytes.cpp
     TestCSSIDSpeed.cpp

@@ -5,6 +5,21 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Faster canvas: putImageData() at Firefox speed for small blocks
+- Each `putImageData()` used to create a shared memory file of its own for the pixels the canvas keeps to read back.
+  These pixels now come from reused memory blocks, so a small `putImageData()` costs 0.7 µs instead of 20 µs.
+- Blocks of up to 32 KiB travel inside the command stream to the Compositor instead of in shared memory of their own,
+  in batches that stay below 48 KiB, so that each batch is one socket message.
+- Premultiplying and the exact round trip for reading back run on four pixels at a time with SSE2, or eight with AVX2
+  where the processor has it (detected at run time, since release builds only assume x86-64-v2), with one division for
+  every group of pixels. Unit tests check that both give exactly what the pixel-by-pixel conversion gives.
+- Fingerprinting noise on read-back pixels keeps its positions per seed and canvas size instead of computing a random
+  number for every pixel. The noise itself is unchanged; a new unit test compares it with the old computation.
+- In the MotionMark "Images" replica with 300 canvases, a frame now needs 19 ms instead of 34 to 48 ms after the
+  previous step (Firefox 161 on the same machine: 17 ms). `getImageData()` is faster than in Firefox (3.2 instead of
+  4.0 ms for 300 calls). All 603 canvas tests pass; a new test checks that small and large `putImageData()` blocks
+  reach the Compositor exactly.
+
 ### Faster canvas: pixels read back without asking the Compositor
 - `putImageData()` now premultiplies the pixels itself and `getImageData()` unpremultiplies them itself, with exact
   integer rounding, so the canvas knows which pixels it holds. Reading pixels right after putting them, also

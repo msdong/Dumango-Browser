@@ -137,7 +137,7 @@ fn piece_of_readback(readback: &CachedReadback, rect: IntRect) -> Option<ImageFr
     //         handle keeps mapped, and nothing changes a readback.
     unsafe {
         let first_row = NonNull::new_unchecked(pixels.pixels().as_ptr().add(offset));
-        super::canvas::image_frame_from_pixels(first_row, pixels.pitch(), rect.width, rect.height, readback.color_space)
+        super::canvas::local_image_frame_from_pixels(first_row, pixels.pitch(), rect.width, rect.height, readback.color_space)
     }
 }
 

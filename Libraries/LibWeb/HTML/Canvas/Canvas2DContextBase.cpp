@@ -182,7 +182,7 @@ CSS::StyleValue const* web_canvas_2d_parse_color(FlatPtr color);
 CSS::StyleValue const* web_canvas_2d_parse_length(FlatPtr length, FlatPtr* out_serialized);
 void web_canvas_2d_style_value_ref(CSS::StyleValue const*);
 void web_canvas_2d_style_value_unref(CSS::StyleValue const*);
-Gfx::DecodedImageFrame* web_canvas_2d_image_frame_from_pixels(u8 const* first_row, size_t pitch, i32 width, i32 height, u8 color_space, bool premultiplied_bgra);
+Gfx::DecodedImageFrame* web_canvas_2d_image_frame_from_pixels(u8 const* first_row, size_t pitch, i32 width, i32 height, u8 color_space, bool premultiplied_bgra, bool shared_with_compositor);
 u8 web_canvas_2d_check_usability_of_image(void* source_wrapper, CanvasImageSourceKind, FlatPtr* out_message);
 void web_canvas_2d_image_source_size(void* source_wrapper, CanvasImageSourceKind, i32 default_width, i32 default_height, i32* out_width, i32* out_height);
 bool web_canvas_2d_image_is_not_origin_clean(void* source_wrapper, CanvasImageSourceKind);
@@ -778,15 +778,13 @@ struct SmallFrameBlock {
     size_t used { 0 };
 };
 
-static Optional<Gfx::DecodedImageFrame> small_frame_from_pixels(u8 const* first_row, size_t pitch, i32 width, i32 height, Gfx::BitmapFormat format, Gfx::AlphaType alpha_type, Gfx::ColorSpace color_space)
+static Optional<Gfx::DecodedImageFrame> small_frame_from_pixels(SmallFrameBlock& block, u8 const* first_row, size_t pitch, i32 width, i32 height, Gfx::BitmapFormat format, Gfx::AlphaType alpha_type, Gfx::ColorSpace color_space)
 {
     auto destination_pitch = Gfx::Bitmap::minimum_pitch(width, format);
     auto size = Gfx::Bitmap::size_in_bytes(destination_pitch, height);
     if (size > small_frame_max_size)
         return {};
 
-    // NB: Each thread that draws, such as a worker with an OffscreenCanvas, has a block of its own.
-    thread_local SmallFrameBlock block;
     if (!block.buffer.has_value() || block.used + size > block.buffer->size()) {
         auto buffer = Core::AnonymousBuffer::create_with_size(small_frame_block_size);
         if (buffer.is_error())
@@ -808,17 +806,24 @@ static Optional<Gfx::DecodedImageFrame> small_frame_from_pixels(u8 const* first_
     return frame.release_value();
 }
 
-// NB: The pixels are unpremultiplied RGBA8888, or premultiplied BGRA8888, which putImageData() premultiplies itself.
-Gfx::DecodedImageFrame* web_canvas_2d_image_frame_from_pixels(u8 const* first_row, size_t pitch, i32 width, i32 height, u8 color_space, bool premultiplied_bgra)
+// NB: The pixels are unpremultiplied RGBA8888, or premultiplied BGRA8888, which putImageData() premultiplies itself. A
+//     frame that only WebContent reads, such as what a canvas keeps as its readback, is not shared with the Compositor.
+Gfx::DecodedImageFrame* web_canvas_2d_image_frame_from_pixels(u8 const* first_row, size_t pitch, i32 width, i32 height, u8 color_space, bool premultiplied_bgra, bool shared_with_compositor)
 {
     auto gfx_color_space = Compositing::gfx_color_space_for(predefined_color_space_from_underlying(color_space));
     auto format = premultiplied_bgra ? Gfx::BitmapFormat::BGRA8888 : Gfx::BitmapFormat::RGBA8888;
     auto alpha_type = premultiplied_bgra ? Gfx::AlphaType::Premultiplied : Gfx::AlphaType::Unpremultiplied;
-    if (auto frame = small_frame_from_pixels(first_row, pitch, width, height, format, alpha_type, gfx_color_space); frame.has_value())
+    // NB: Each thread that draws, such as a worker with an OffscreenCanvas, has blocks of its own. Frames that stay in
+    //     this process, such as the pixels a canvas keeps to read back, take blocks apart from those that the Compositor
+    //     maps, so that a kept frame holds no block that the Compositor maps, and no frame costs a memory file of its own.
+    thread_local SmallFrameBlock block_shared_with_compositor;
+    thread_local SmallFrameBlock local_block;
+    auto& block = shared_with_compositor ? block_shared_with_compositor : local_block;
+    if (auto frame = small_frame_from_pixels(block, first_row, pitch, width, height, format, alpha_type, gfx_color_space); frame.has_value())
         return new Gfx::DecodedImageFrame { frame.release_value() };
 
-    // NB: The bitmap is shareable, so that the frame shares its memory instead of copying the pixels again.
-    auto bitmap = Gfx::Bitmap::create_shareable(format, alpha_type, { width, height });
+    // NB: A shared bitmap is shareable, so that the frame shares its memory instead of copying the pixels again.
+    auto bitmap = shared_with_compositor ? Gfx::Bitmap::create_shareable(format, alpha_type, { width, height }) : Gfx::Bitmap::create(format, alpha_type, { width, height });
     if (bitmap.is_error())
         return nullptr;
     auto row_size = static_cast<size_t>(width) * sizeof(Gfx::RawPixel);

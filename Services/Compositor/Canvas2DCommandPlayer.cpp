@@ -111,7 +111,7 @@ void Canvas2DCommandPlayer::play_command(DisplayListCommandType command_type, Re
     m_payload = payload;
     if (m_surface->skia_backend_context()) {
         m_commands_played_on_gpu = saturating_add(m_commands_played_on_gpu, 1u);
-        if (command_type == DisplayListCommandType::Canvas2DPutImageFrame)
+        if (command_type == DisplayListCommandType::Canvas2DPutImageFrame || command_type == DisplayListCommandType::Canvas2DPutPixels)
             m_puts_played_on_gpu = saturating_add(m_puts_played_on_gpu, 1u);
     }
     switch (command_type) {
@@ -624,6 +624,20 @@ void Canvas2DCommandPlayer::play_command(Canvas2DPutImageFrame const& command)
     if (!frame)
         return;
     m_surface->write_from_bitmap(*frame->bitmap_sharing_pixels(), command.position, frame->color_space());
+}
+
+// https://html.spec.whatwg.org/multipage/canvas.html#dom-context-2d-putimagedata
+void Canvas2DCommandPlayer::play_command(Canvas2DPutPixels const& command)
+{
+    // NB: Validation checked that the record carries 4 bytes for each pixel of the size. The pixels are premultiplied
+    //     BGRA8888 in the color space of the canvas, which putImageData() premultiplied itself.
+    auto pixels = inline_data(command.pixels);
+    auto size = command.size;
+    auto pitch = static_cast<size_t>(size.width()) * sizeof(u32);
+    auto bitmap = Gfx::Bitmap::create_wrapper(Gfx::BitmapFormat::BGRA8888, Gfx::AlphaType::Premultiplied, size, pitch, const_cast<u8*>(pixels.data()));
+    if (bitmap.is_error())
+        return;
+    m_surface->write_from_bitmap(*bitmap.value(), command.position, m_color_space);
 }
 
 }

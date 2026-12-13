@@ -332,6 +332,7 @@ pub fn visit_command_fields(
         T::Canvas2DReset => of::<Canvas2DReset>(payload, visit),
         T::Canvas2DClearCanvas => of::<Canvas2DClearCanvas>(payload, visit),
         T::Canvas2DPutImageFrame => of::<Canvas2DPutImageFrame>(payload, visit),
+        T::Canvas2DPutPixels => of::<Canvas2DPutPixels>(payload, visit),
     }
 }
 

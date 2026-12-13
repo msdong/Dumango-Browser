@@ -43,18 +43,6 @@ fn unpremultiply(component: u8, alpha: u8) -> u8 {
     UNPREMULTIPLIED[usize::from(alpha) * 256 + usize::from(component)]
 }
 
-/// Converts unpremultiplied RGBA8888 pixels to premultiplied BGRA8888 pixels.
-pub(crate) fn premultiply_rgba_into_bgra(source: &[u8], destination: &mut [u8]) {
-    assert_eq!(source.len(), destination.len());
-    for (from, to) in source.chunks_exact(4).zip(destination.chunks_exact_mut(4)) {
-        let alpha = from[3];
-        to[0] = premultiply(from[2], alpha);
-        to[1] = premultiply(from[1], alpha);
-        to[2] = premultiply(from[0], alpha);
-        to[3] = alpha;
-    }
-}
-
 /// Converts premultiplied BGRA8888 pixels to unpremultiplied RGBA8888 pixels.
 pub(crate) fn unpremultiply_bgra_into_rgba(source: &[u8], destination: &mut [u8]) {
     assert_eq!(source.len(), destination.len());
@@ -67,20 +55,88 @@ pub(crate) fn unpremultiply_bgra_into_rgba(source: &[u8], destination: &mut [u8]
     }
 }
 
-/// Converts unpremultiplied RGBA8888 pixels in place to what a canvas that was given them reads back: premultiplied
-/// and unpremultiplied again.
-pub(crate) fn round_trip_rgba(pixels: &mut [u8]) {
-    for pixel in pixels.chunks_exact_mut(4) {
-        let alpha = pixel[3];
-        for component in &mut pixel[..3] {
-            *component = unpremultiply(premultiply(*component, alpha), alpha);
-        }
+/// Converts unpremultiplied RGBA8888 pixels to premultiplied BGRA8888 pixels, and to what a canvas that was given them
+/// reads back: premultiplied and unpremultiplied again, as RGBA8888.
+pub(crate) fn premultiply_rgba_into_bgra_and_round_trip(source: &[u8], premultiplied: &mut [u8], round_trip: &mut [u8]) {
+    assert!(source.len() == premultiplied.len() && source.len() == round_trip.len());
+    #[cfg(target_arch = "x86_64")]
+    let (source, premultiplied, round_trip) = {
+        let converted = if std::arch::is_x86_feature_detected!("avx2") {
+            // SAFETY: The processor has AVX2.
+            unsafe { super::premultiply_avx2::premultiply_rgba_into_bgra_and_round_trip(source, premultiplied, round_trip) }
+        } else {
+            0
+        };
+        let (source, premultiplied, round_trip) =
+            (&source[converted..], &mut premultiplied[converted..], &mut round_trip[converted..]);
+        let converted =
+            super::premultiply_sse2::premultiply_rgba_into_bgra_and_round_trip(source, premultiplied, round_trip);
+        (&source[converted..], &mut premultiplied[converted..], &mut round_trip[converted..])
+    };
+    premultiply_and_round_trip_one_by_one(source, premultiplied, round_trip);
+}
+
+fn premultiply_and_round_trip_one_by_one(source: &[u8], premultiplied: &mut [u8], round_trip: &mut [u8]) {
+    for ((from, to), back) in source
+        .chunks_exact(4)
+        .zip(premultiplied.chunks_exact_mut(4))
+        .zip(round_trip.chunks_exact_mut(4))
+    {
+        let alpha = from[3];
+        let (red, green, blue) = (premultiply(from[0], alpha), premultiply(from[1], alpha), premultiply(from[2], alpha));
+        to.copy_from_slice(&[blue, green, red, alpha]);
+        back.copy_from_slice(&[
+            unpremultiply(red, alpha),
+            unpremultiply(green, alpha),
+            unpremultiply(blue, alpha),
+            alpha,
+        ]);
     }
+}
+
+/// Converts unpremultiplied RGBA8888 pixels in place to what a canvas that was given them reads back.
+#[cfg(test)]
+fn round_trip_rgba(pixels: &mut [u8]) {
+    let source = pixels.to_vec();
+    let mut premultiplied = vec![0; pixels.len()];
+    premultiply_rgba_into_bgra_and_round_trip(&source, &mut premultiplied, pixels);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn premultiply_rgba_into_bgra(source: &[u8], destination: &mut [u8]) {
+        let mut round_trip = vec![0; source.len()];
+        premultiply_rgba_into_bgra_and_round_trip(source, destination, &mut round_trip);
+    }
+
+    #[test]
+    fn four_pixels_at_a_time_give_what_one_by_one_gives() {
+        let mut source = Vec::new();
+        for alpha in 0..=255u8 {
+            for component in 0..=255u8 {
+                source.extend_from_slice(&[component, component.wrapping_mul(7), component.wrapping_add(91), alpha]);
+            }
+        }
+        // NB: A group of four with only some opaque pixels takes the general way.
+        source.extend_from_slice(&[9, 99, 199, 255, 1, 2, 3, 255, 200, 100, 50, 254, 7, 8, 9, 255]);
+        // NB: An odd number of pixels leaves some for the one-by-one conversion after the groups of four.
+        source.extend_from_slice(&[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+        let (mut premultiplied, mut round_trip) = (vec![0; source.len()], vec![0; source.len()]);
+        premultiply_rgba_into_bgra_and_round_trip(&source, &mut premultiplied, &mut round_trip);
+        let (mut expected_premultiplied, mut expected_round_trip) = (vec![0; source.len()], vec![0; source.len()]);
+        premultiply_and_round_trip_one_by_one(&source, &mut expected_premultiplied, &mut expected_round_trip);
+        assert!(premultiplied == expected_premultiplied);
+        assert!(round_trip == expected_round_trip);
+        #[cfg(target_arch = "x86_64")]
+        {
+            let converted =
+                super::super::premultiply_sse2::premultiply_rgba_into_bgra_and_round_trip(&source, &mut premultiplied, &mut round_trip);
+            assert!(premultiplied[..converted] == expected_premultiplied[..converted]);
+            assert!(round_trip[..converted] == expected_round_trip[..converted]);
+        }
+    }
 
     #[test]
     fn opaque_and_transparent_pixels() {

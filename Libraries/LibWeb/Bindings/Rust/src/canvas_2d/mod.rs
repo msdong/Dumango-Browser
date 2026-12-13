@@ -25,6 +25,10 @@ pub(crate) mod path;
 #[cfg(not(test))]
 pub(crate) mod pixel_frames;
 pub(crate) mod premultiply;
+#[cfg(target_arch = "x86_64")]
+mod premultiply_avx2;
+#[cfg(target_arch = "x86_64")]
+mod premultiply_sse2;
 #[cfg(not(test))]
 pub(crate) mod stream;
 #[cfg(not(test))]

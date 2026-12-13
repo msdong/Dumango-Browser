@@ -19,6 +19,10 @@ use libipc_rust::wire::{Decode, Encode};
 /// image frames of its commands, each a bitmap that an IPC attachment carries, so it has to stay small.
 pub const MAX_PENDING_COMMANDS: usize = 64;
 
+/// The number of record bytes that a batch holds at most before the next record that carries pixels, so that the batch
+/// fits in one socket message instead of a shared memory file that each batch would create and map anew.
+pub const MAX_PENDING_RECORD_BYTES: usize = 48 * 1024;
+
 // The values of Gfx::AlphaType.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Encode, Decode)]
 #[repr(u8)]
@@ -79,6 +83,10 @@ pub trait Transport {
     fn record_present(&self);
     /// The number of records that the shared stream holds for every canvas.
     fn pending_command_count(&self) -> usize;
+    /// The number of record bytes that the shared stream holds for every canvas.
+    fn pending_byte_count(&self) -> usize {
+        0
+    }
     fn flush(&self);
 
     /// Unpremultiplied pixels come back as RGBA8888, premultiplied pixels as BGRA8888, in the color space.
@@ -211,6 +219,15 @@ impl<T: Transport> Recorder<T> {
     }
 
     /// Sets the pixels of the canvas at the position to those of the frame, as putImageData() does.
+    /// Sets premultiplied BGRA8888 pixels, in rows of 4 × `size.width` bytes, which the record carries itself.
+    pub fn put_pixels(&mut self, pixels: &[u8], position: IntPoint, size: IntSize) {
+        // NB: The record names no resources, so the batch may end right before it.
+        if self.transport.pending_byte_count() + pixels.len() > MAX_PENDING_RECORD_BYTES {
+            self.transport.flush();
+        }
+        self.record(|tape| tape.put_pixels(pixels, position, size));
+    }
+
     pub fn put_image_frame(&mut self, frame: &T::ImageFrame, position: IntPoint) {
         let frame_id = self.transport.add_image_frame(frame);
         self.record(|tape| tape.put_image_frame(frame_id, position));

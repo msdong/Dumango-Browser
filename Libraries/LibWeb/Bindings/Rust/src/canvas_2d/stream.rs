@@ -33,6 +33,7 @@ struct PendingSegment {
 struct Batch {
     segments: Vec<PendingSegment>,
     command_count: usize,
+    byte_count: usize,
     fonts: HashMap<u64, FontHandle>,
     image_frames: HashMap<u64, ImageFrameHandle>,
     video_frame_holds: Vec<VideoFrameHold>,
@@ -43,6 +44,7 @@ impl Batch {
         let later = std::mem::take(self);
         earlier.segments.extend(later.segments);
         earlier.command_count += later.command_count;
+        earlier.byte_count += later.byte_count;
         earlier.fonts.extend(later.fonts);
         earlier.image_frames.extend(later.image_frames);
         earlier.video_frame_holds.extend(later.video_frame_holds);
@@ -73,6 +75,7 @@ impl Canvas2DStream {
             }),
         }
         self.pending.command_count += 1;
+        self.pending.byte_count += record.len();
     }
 
     /// Marks the canvas as presentable at this point of the stream.
@@ -118,6 +121,10 @@ impl Canvas2DStream {
     /// The number of records that the stream holds for every canvas.
     pub(crate) fn pending_command_count(&self) -> usize {
         self.pending.command_count
+    }
+
+    pub(crate) fn pending_byte_count(&self) -> usize {
+        self.pending.byte_count
     }
 }
 

@@ -14,7 +14,7 @@ use core::ptr::NonNull;
 
 use ak::Utf16String;
 use libcompositing_rust::display_list::canvas_2d_recorder::AlphaType;
-use libgfx_rust::{IntPoint, IntRect};
+use libgfx_rust::{IntPoint, IntRect, IntSize};
 use libjs_rust::api::{ErrorKind, ErrorType};
 
 use super::image_data::{ImageData, ImageDataSettings};
@@ -165,14 +165,23 @@ impl ContextState {
         //         while they are copied.
         let color_space = image_data.predefined_color_space().into();
         if self.premultiplies_pixels_itself(color_space) {
+            let position = IntPoint {
+                x: destination_rect.x,
+                y: destination_rect.y,
+            };
+            let size = IntSize {
+                width: destination_rect.width,
+                height: destination_rect.height,
+            };
             // SAFETY: As above.
-            let Some((frame, readback)) = (unsafe {
-                crate::canvas_2d::pixel_frames::put_frames(
+            let Some(put) = (unsafe {
+                crate::canvas_2d::pixel_frames::put_pixels(
                     first_row,
                     source_pitch,
                     destination_rect.width,
                     destination_rect.height,
                     color_space,
+                    |pixels| self.record(|recorder| recorder.put_pixels(pixels, position, size)),
                 )
             }) else {
                 return Err(cx
@@ -181,15 +190,13 @@ impl ContextState {
                     .expect_err("throwing a completion throws")
                     .into());
             };
-            self.record(|recorder| {
-                recorder.put_image_frame(
-                    &frame,
-                    IntPoint {
-                        x: destination_rect.x,
-                        y: destination_rect.y,
-                    },
-                );
-            });
+            let readback = match put {
+                crate::canvas_2d::pixel_frames::PutPixels::Inline(readback) => readback,
+                crate::canvas_2d::pixel_frames::PutPixels::Frame(frame, readback) => {
+                    self.record(|recorder| recorder.put_image_frame(&frame, position));
+                    readback
+                }
+            };
             self.did_draw();
             if let Some(readback) = readback {
                 self.keep_put_readback(readback, destination_rect, color_space);

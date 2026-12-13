@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<canvas id="canvas" width="120" height="120"></canvas>
+<canvas id="copy" width="120" height="120"></canvas>
+<script>
+    test(() => {
+        const context = document.getElementById("canvas").getContext("2d");
+        const copy = document.getElementById("copy").getContext("2d");
+        const pattern = (width, height, seed) => {
+            const imageData = context.createImageData(width, height);
+            for (let i = 0; i < imageData.data.length; ++i)
+                imageData.data[i] = (i * 37 + seed * 11 + (i >> 2) * 5) & 255;
+            return imageData;
+        };
+        // 120 × 120 pixels travel as a frame of their own, 3 × 3 and 50 × 50 pixels inside the record.
+        for (const [width, height, x, y] of [[120, 120, 0, 0], [3, 3, 5, 7], [50, 50, 60, 60]]) {
+            context.putImageData(pattern(width, height, x), x, y);
+            const readBack = Array.from(context.getImageData(x, y, width, height).data).join();
+            copy.clearRect(0, 0, 120, 120);
+            copy.drawImage(context.canvas, 0, 0);
+            const drawn = Array.from(copy.getImageData(x, y, width, height).data).join();
+            println(`${width}x${height}: drawn pixels match what was read back: ${readBack === drawn}`);
+        }
+    });
+</script>

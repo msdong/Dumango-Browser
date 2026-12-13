@@ -13,7 +13,7 @@ use super::builder::{COMMAND_ALIGNMENT, HEADER_SIZE, bounding_rect_computed_from
 use super::commands::*;
 use libgfx_rust::{
     CapStyle, Color, CompositingAndBlendingOperator, GlyphRunOrientation, GradientInterpolationMethod,
-    GradientInterpolationType, HueInterpolationMethod, IntRect, InterpolationColorSpace, JoinStyle, LineStyle,
+    GradientInterpolationType, HueInterpolationMethod, IntRect, IntSize, InterpolationColorSpace, JoinStyle, LineStyle,
     MaskKind, Orientation, PolarColorSpace, RectangularColorSpace, ScalingMode, ShouldAntiAlias, WindingRule,
 };
 use std::mem::{align_of, offset_of, size_of};
@@ -370,6 +370,7 @@ fn command_struct_size(command_type: DisplayListCommandType) -> usize {
         T::Canvas2DReset => size_of::<Canvas2DReset>(),
         T::Canvas2DClearCanvas => size_of::<Canvas2DClearCanvas>(),
         T::Canvas2DPutImageFrame => size_of::<Canvas2DPutImageFrame>(),
+        T::Canvas2DPutPixels => size_of::<Canvas2DPutPixels>(),
     }
 }
 
@@ -536,6 +537,19 @@ fn validate_command_fields(
         }
         T::CompositorScrollbar => p.bool_at(offset_of!(CompositorScrollbar, vertical))?,
         T::PaintScrollBar => p.bool_at(offset_of!(PaintScrollBar, vertical))?,
+        T::Canvas2DPutPixels => {
+            let (_, size) = p.span_at(offset_of!(Canvas2DPutPixels, pixels))?;
+            let width = p.i32_at(offset_of!(Canvas2DPutPixels, size) + offset_of!(IntSize, width));
+            let height = p.i32_at(offset_of!(Canvas2DPutPixels, size) + offset_of!(IntSize, height));
+            let expected_size = usize::try_from(width)
+                .ok()
+                .zip(usize::try_from(height).ok())
+                .filter(|(width, height)| *width > 0 && *height > 0)
+                .and_then(|(width, height)| width.checked_mul(height)?.checked_mul(4));
+            if expected_size != Some(size) {
+                return Err("Canvas 2D put pixels hold other than 4 bytes for each pixel of their size");
+            }
+        }
         T::Canvas2DFillPath => {
             p.span_at(offset_of!(Canvas2DFillPath, path_data))?;
             validate_canvas_2d_paint(p, offset_of!(Canvas2DFillPath, paint))?;
