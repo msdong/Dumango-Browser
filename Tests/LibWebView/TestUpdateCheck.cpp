@@ -258,6 +258,14 @@ TEST_CASE(a_package_comes_from_git_dumango_com_then_github_then_codeberg)
     EXPECT_EQ(urls[2], "https://codeberg.org/msdong/Dumango_Browser/releases/download/2026.48.204/dumango-browser-2026.48.204-1.fc45.x86_64.rpm"sv);
 }
 
+TEST_CASE(a_debian_package_on_github_has_a_dot_for_the_tilde)
+{
+    WebView::UpdatePackage package { .version = "2026.48.204"_string, .url = "https://git.dumango.com/msdong/Dumango_Browser/releases/download/2026.48.204/dumango-browser_2026.48.204-1~ubuntu26.04_amd64.deb"_string, .file_name = "dumango-browser_2026.48.204-1~ubuntu26.04_amd64.deb"_string, .size = 1, .sha256 = {} };
+    auto urls = WebView::update_package_urls(package);
+    EXPECT_EQ(urls[1], "https://github.com/msdong/Dumango-Browser/releases/download/2026.48.204/dumango-browser_2026.48.204-1.ubuntu26.04_amd64.deb"sv);
+    EXPECT_EQ(urls[2], "https://codeberg.org/msdong/Dumango_Browser/releases/download/2026.48.204/dumango-browser_2026.48.204-1~ubuntu26.04_amd64.deb"sv);
+}
+
 TEST_CASE(the_feed_comes_from_git_dumango_com_then_github_then_codeberg)
 {
     auto const& sources = WebView::RELEASE_FEED_SOURCES;

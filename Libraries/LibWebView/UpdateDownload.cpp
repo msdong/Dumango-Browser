@@ -6,6 +6,7 @@
 
 #include <AK/Hex.h>
 #include <AK/LexicalPath.h>
+#include <AK/StringBuilder.h>
 #include <LibCore/DirIterator.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/System.h>
@@ -46,11 +47,21 @@ static void let_go_later(DownloadParts parts)
     Core::deferred_invoke([parts = move(parts)] { });
 }
 
+// NB: GitHub stores an uploaded asset under its name with every character other than ASCII letters, digits, '.', '-'
+//     and '_' replaced by '.', so the "~" of a Debian package name becomes "." there.
+static String github_asset_name(StringView file_name)
+{
+    StringBuilder builder;
+    for (auto byte : file_name.bytes())
+        builder.append(is_ascii_alphanumeric(byte) || byte == '.' || byte == '-' || byte == '_' ? static_cast<char>(byte) : '.');
+    return builder.to_string_without_validation();
+}
+
 Vector<String> update_package_urls(UpdatePackage const& package)
 {
     return {
         package.url,
-        MUST(String::formatted(DUMANGO_GITHUB_REPOSITORY_URL "/releases/download/{}/{}", package.version, package.file_name)),
+        MUST(String::formatted(DUMANGO_GITHUB_REPOSITORY_URL "/releases/download/{}/{}", package.version, github_asset_name(package.file_name))),
         MUST(String::formatted(DUMANGO_LEGACY_REPOSITORY_URL "/releases/download/{}/{}", package.version, package.file_name)),
     };
 }

@@ -23,6 +23,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   first byte in a fresh temporary file, so a package is never pieced together from two servers; only a fully checked
   package is handed to the installer (RPM, DEB and the Windows installer alike).
 - The download code moved from `UpdateCheck.cpp` into its own file `UpdateDownload.cpp`.
+- GitHub stores a file name with a "~", like that of the Ubuntu package, with a "." in its place; the fallback asks
+  GitHub for that name, so the DEB update no longer gets a 404 there.
 
 ### Windows installer built on GitHub Actions, prepared for SignPath code signing
 - The repository is mirrored to GitHub (github.com/msdong/Dumango-Browser); git.dumango.com stays the main repository
