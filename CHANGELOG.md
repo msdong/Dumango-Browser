@@ -22,6 +22,20 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - chatgpt.com, from key press to the frame on screen (same test setup): 45 ms before, 21 ms now, Firefox 38 ms. The
   scroll-timeline, view-timeline, animation, highlight, spelling, selection and box-shadow tests pass.
 
+### Tasks with changeable priority: TaskController and TaskSignal
+- `TaskController`, `TaskSignal` and `TaskPriorityChangeEvent` from the Prioritized Task Scheduling specification
+  (WICG), in pages and workers. A `TaskController` is an `AbortController` whose signal carries a priority;
+  `setPriority()` changes it and fires `prioritychange` with the previous priority.
+- Tasks of `scheduler.postTask()` that get a `TaskSignal` and no priority of their own follow the signal's priority:
+  when it changes, they move to the queue of the new priority and keep their order there, also while they wait for
+  their delay.
+- `TaskSignal.any()` combines signals for aborting and takes a fixed priority or follows the priority of another
+  `TaskSignal`, as the specification describes.
+- A `TaskSignal` works everywhere an `AbortSignal` does (event listeners, `fetch`, streams, Web Locks, credentials,
+  `AbortSignal.any()`).
+- Imported 11 Web Platform Tests for TaskController, TaskSignal and `postTask()` with signals; all of them pass, as do
+  a new test of our own and the whole LibWeb test suite.
+
 ### Faster canvas: putImageData() at Firefox speed for small blocks
 - Each `putImageData()` used to create a shared memory file of its own for the pixels the canvas keeps to read back.
   These pixels now come from reused memory blocks, so a small `putImageData()` costs 0.7 µs instead of 20 µs.

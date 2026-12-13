@@ -35,7 +35,7 @@ use crate::bindings::environment_settings_object::relevant_settings_object;
 use crate::dom::document::is_a_registrable_domain_suffix_of_or_is_equal_to;
 use liburl_rust::origin::Origin;
 use crate::bindings::{CallContext, Exception, WebIdlResult};
-use crate::dom::abort_signal::{AbortAlgorithm, AbortSignal};
+use crate::dom::abort_signal::{AbortAlgorithm, AnyAbortSignal};
 
 /// https://w3c.github.io/webauthn/#dictdef-publickeycredentialentity
 pub(crate) struct PublicKeyCredentialEntity {
@@ -334,7 +334,7 @@ struct WebAuthnRequest {
     #[gc(untraced)]
     asked_for_appid: bool,
     /// https://w3c.github.io/webappsec-credential-management/#dom-credentialrequestoptions-signal
-    signal: GcRefCell<Option<Ref<AbortSignal>>>,
+    signal: GcRefCell<Option<AnyAbortSignal>>,
     #[gc(untraced)]
     signal_algorithm_id: Cell<Option<u64>>,
     /// The ID of the ceremony that runs, or 0 once it ended.
@@ -682,7 +682,7 @@ fn user_verification_requirement(requirement: &Utf16String) -> u8 {
     }
 }
 
-fn run_ceremony(cx: &mut CallContext, promise: WebIdlPromise, options: &WebAuthnOptionsAbi<'_>, signal: Option<Ref<AbortSignal>>) {
+fn run_ceremony(cx: &mut CallContext, promise: WebIdlPromise, options: &WebAuthnOptionsAbi<'_>, signal: Option<AnyAbortSignal>) {
     let vm = cx.vm();
     let Some(window) = window_from_global_object(cx.realm().global_object()) else {
         reject_promise_with_exception(vm, promise, dom_exception("NotAllowedError", "Passkeys are only available in a window"));
@@ -750,7 +750,7 @@ pub(crate) fn create_a_public_key_credential(
     promise: WebIdlPromise,
     options: PublicKeyCredentialCreationOptions,
     excluded: Vec<u8>,
-    signal: Option<Ref<AbortSignal>>,
+    signal: Option<AnyAbortSignal>,
 ) {
     // 3. If the length of options.user.id is not between 1 and 64 bytes (inclusive) then throw a TypeError.
     let user_id = copy_of_bytes(&options.user.id);
@@ -813,7 +813,7 @@ pub(crate) fn get_a_public_key_credential(
     options: PublicKeyCredentialRequestOptions,
     allowed: Vec<u8>,
     conditional: bool,
-    signal: Option<Ref<AbortSignal>>,
+    signal: Option<AnyAbortSignal>,
 ) {
     let rp_id = options.rp_id.as_ref().map(utf8);
     let challenge = copy_of_bytes(&options.challenge);

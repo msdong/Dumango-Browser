@@ -22,12 +22,12 @@ use super::public_key_credential::{
 };
 use crate::bindings::environment_settings_object::relevant_settings_object;
 use crate::bindings::global_object::window_from_global_object;
-use crate::bindings::interface::{Ref, Wrappable, allocate, cell_into_abi, with_temporary_execution_context, wrap};
+use crate::bindings::interface::{Wrappable, allocate, cell_into_abi, with_temporary_execution_context, wrap};
 use crate::bindings::promise::{
     TaskSource, WebIdlPromise, promise_realm, queue_a_global_task, reject_promise_with_exception, resolve_promise,
 };
 use crate::bindings::{CallContext, Exception, WebIdlResult};
-use crate::dom::abort_signal::AbortSignal;
+use crate::dom::abort_signal::AnyAbortSignal;
 
 /// https://w3c.github.io/webappsec-credential-management/#dictdef-credentialrequestoptions
 pub(crate) struct CredentialRequestOptions {
@@ -35,7 +35,7 @@ pub(crate) struct CredentialRequestOptions {
     pub(crate) mediation: CredentialMediationRequirement,
     pub(crate) password: bool,
     pub(crate) public_key: Option<PublicKeyCredentialRequestOptions>,
-    pub(crate) signal: Option<Ref<AbortSignal>>,
+    pub(crate) signal: Option<AnyAbortSignal>,
     pub(crate) otp: Option<Value>,
     pub(crate) identity: Option<Value>,
 }
@@ -47,7 +47,7 @@ pub(crate) struct CredentialCreationOptions {
     pub(crate) mediation: CredentialMediationRequirement,
     pub(crate) password: Option<PasswordCredentialInit>,
     pub(crate) public_key: Option<PublicKeyCredentialCreationOptions>,
-    pub(crate) signal: Option<Ref<AbortSignal>>,
+    pub(crate) signal: Option<AnyAbortSignal>,
 }
 
 #[derive(Trace)]
@@ -84,7 +84,7 @@ unsafe impl Trace for Outcome {
 /// The steps after the first ones run in parallel, so the promise settles in a task. A signal that aborts before then
 /// rejects it with its abort reason, as https://w3c.github.io/webappsec-credential-management/#abortsignal-integration
 /// has it.
-fn settle_in_task(cx: &CallContext, promise: WebIdlPromise, signal: Option<Ref<AbortSignal>>, outcome: Outcome, value: Value) {
+fn settle_in_task(cx: &CallContext, promise: WebIdlPromise, signal: Option<AnyAbortSignal>, outcome: Outcome, value: Value) {
     queue_a_global_task(
         cx.vm(),
         cx.realm().global_object(),

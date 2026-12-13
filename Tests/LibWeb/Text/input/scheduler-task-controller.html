@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<script src="include.js"></script>
+<script>
+    asyncTest(async done => {
+        // TaskController is an AbortController whose signal is a TaskSignal with a priority.
+        const controller = new TaskController();
+        println(`TaskController is an AbortController: ${controller instanceof AbortController}`);
+        println(`signal is a TaskSignal: ${controller.signal instanceof TaskSignal}, an AbortSignal: ${controller.signal instanceof AbortSignal}`);
+        println(`default priority: ${controller.signal.priority}`);
+        println(`initial priority: ${new TaskController({ priority: "background" }).signal.priority}`);
+        try {
+            new TaskController({ priority: "urgent" });
+        } catch (error) {
+            println(`invalid priority: ${error.name}`);
+        }
+
+        // setPriority() fires prioritychange with the previous priority, and not for the same priority.
+        const events = [];
+        controller.signal.onprioritychange = event => {
+            events.push(`${event.constructor.name} ${event.previousPriority} -> ${event.target.priority}`);
+        };
+        controller.setPriority("user-blocking");
+        controller.setPriority("user-blocking");
+        controller.setPriority("background");
+        println(events.join(", "));
+
+        // Changing the priority from a prioritychange listener of the same signal throws.
+        const nested = new TaskController();
+        let nestedError = "none";
+        nested.signal.addEventListener("prioritychange", () => {
+            try {
+                nested.setPriority("background");
+            } catch (error) {
+                nestedError = error.name;
+            }
+        });
+        nested.setPriority("user-blocking");
+        println(`nested setPriority: ${nestedError}, priority ${nested.signal.priority}`);
+
+        // A task posted with the signal and no priority of its own follows the signal's priority.
+        const order = [];
+        const follower = new TaskController({ priority: "background" });
+        const tasks = [
+            scheduler.postTask(() => order.push("user-visible"), { priority: "user-visible" }),
+            scheduler.postTask(() => order.push("follows signal"), { signal: follower.signal }),
+            scheduler.postTask(() => order.push("fixed background"), { signal: follower.signal, priority: "background" }),
+        ];
+        follower.setPriority("user-blocking");
+        await Promise.all(tasks);
+        println(order.join(", "));
+
+        // Aborting the controller aborts the tasks posted with its signal.
+        const aborter = new TaskController();
+        const aborted = scheduler.postTask(() => println("FAIL"), { signal: aborter.signal });
+        aborter.abort("stopped");
+        try {
+            await aborted;
+        } catch (reason) {
+            println(`aborted: ${reason}, signal aborted: ${aborter.signal.aborted}`);
+        }
+
+        // TaskSignal.any() takes a fixed priority or follows a TaskSignal's priority, and aborts with any of the signals.
+        const source = new TaskController({ priority: "user-blocking" });
+        const fixed = TaskSignal.any([], { priority: "background" });
+        const following = TaskSignal.any([source.signal], { priority: source.signal });
+        const followingFollower = TaskSignal.any([], { priority: following });
+        println(`any: ${TaskSignal.any([]).priority}, ${fixed.priority}, ${following.priority}, ${followingFollower.priority}`);
+        source.setPriority("background");
+        println(`after change: ${following.priority}, ${followingFollower.priority}`);
+        const abortController = new AbortController();
+        const combined = TaskSignal.any([abortController.signal, source.signal]);
+        abortController.abort("from AbortController");
+        println(`combined aborted: ${combined.aborted}, reason ${combined.reason}`);
+
+        // A TaskSignal works where an AbortSignal does.
+        let listenerCalls = 0;
+        const listening = new TaskController();
+        document.addEventListener("custom", () => ++listenerCalls, { signal: listening.signal });
+        document.dispatchEvent(new Event("custom"));
+        listening.abort();
+        document.dispatchEvent(new Event("custom"));
+        println(`listener calls: ${listenerCalls}`);
+        println(`AbortSignal.any with a TaskSignal: ${AbortSignal.any([new TaskController().signal]).aborted}`);
+
+        const event = new TaskPriorityChangeEvent("prioritychange", { previousPriority: "user-visible" });
+        println(`constructed event: ${event.type} ${event.previousPriority}`);
+        done();
+    });
+</script>

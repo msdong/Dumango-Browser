@@ -42,6 +42,13 @@ public:
     Optional<i32> delay_timer_key;
     bool is_settled { false };
 
+    // https://wicg.github.io/scheduling-apis/#scheduler-task-enqueue-order
+    u64 enqueue_order { 0 };
+    // The priority whose queue the task waits in, or will once its delay is over. It follows the priority of the
+    // TaskSignal it was posted with, if no priority was given.
+    TaskPriority priority { TaskPriority::UserVisible };
+    Optional<u64> priority_change_algorithm_id;
+
 private:
     virtual void visit_edges(Visitor&) override;
 
@@ -78,6 +85,8 @@ private:
     void schedule(GC::Ref<SchedulerTask>, TaskPriority, IsContinuation);
     void run_the_next_task();
     void remove(SchedulerTask&);
+    void change_priority(SchedulerTask&, TaskPriority);
+    void settle(SchedulerTask&);
 
     GC::Ref<DOM::EventTarget> m_global;
 
@@ -85,6 +94,7 @@ private:
     // The queues from the highest priority to the lowest: user-blocking continuations, user-blocking tasks,
     // user-visible continuations, user-visible tasks, background continuations, background tasks.
     Array<Vector<GC::Ref<SchedulerTask>>, 6> m_queues;
+    u64 m_next_enqueue_order { 1 };
 };
 
 }

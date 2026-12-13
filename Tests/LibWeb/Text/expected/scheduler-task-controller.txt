@@ -1,0 +1,15 @@
+TaskController is an AbortController: true
+signal is a TaskSignal: true, an AbortSignal: true
+default priority: user-visible
+initial priority: background
+invalid priority: TypeError
+TaskPriorityChangeEvent user-visible -> user-blocking, TaskPriorityChangeEvent user-blocking -> background
+nested setPriority: NotAllowedError, priority user-blocking
+follows signal, user-visible, fixed background
+aborted: stopped, signal aborted: true
+any: user-visible, background, user-blocking, user-blocking
+after change: background, background
+combined aborted: true, reason from AbortController
+listener calls: 1
+AbortSignal.any with a TaskSignal: false
+constructed event: prioritychange user-visible

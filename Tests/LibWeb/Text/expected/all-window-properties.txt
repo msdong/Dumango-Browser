@@ -604,6 +604,9 @@ SubtleCrypto
 SuppressedError
 Symbol
 SyntaxError
+TaskController
+TaskPriorityChangeEvent
+TaskSignal
 Text
 TextDecoder
 TextDecoderStream

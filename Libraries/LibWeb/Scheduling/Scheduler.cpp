@@ -5,6 +5,8 @@
  */
 
 #include <LibGC/Heap.h>
+#include <LibJS/HostClassBuilder.h>
+#include <LibJS/Runtime/VM.h>
 #include <LibWeb/DOM/EventTarget.h>
 #include <LibWeb/HTML/EventLoop/EventLoop.h>
 #include <LibWeb/HTML/Scripting/Environments.h>
@@ -15,6 +17,28 @@
 #include <LibWeb/WebIDL/Promise.h>
 
 namespace Web::Scheduling {
+
+extern "C" {
+bool web_rust_task_signal_priority(DOM::AbortSignal const*, u8* priority);
+bool web_rust_task_signal_add_priority_change_algorithm(JSVM*, DOM::AbortSignal*, GC::Function<void()>*, u64* id);
+void web_rust_task_signal_remove_priority_change_algorithm(JSVM*, DOM::AbortSignal*, u64 id);
+}
+
+// The priority of the signal if it is a TaskSignal, as Bindings/Rust/src/scheduling/task_signal.rs passes it.
+static Optional<TaskPriority> priority_of_task_signal(DOM::AbortSignal const& signal)
+{
+    u8 priority = 0;
+    if (!web_rust_task_signal_priority(&signal, &priority))
+        return {};
+    switch (priority) {
+    case 0:
+        return TaskPriority::UserBlocking;
+    case 1:
+        return TaskPriority::UserVisible;
+    default:
+        return TaskPriority::Background;
+    }
+}
 
 GC_DEFINE_ALLOCATOR(SchedulerTask);
 GC_DEFINE_ALLOCATOR(Scheduler);
@@ -84,11 +108,24 @@ GC::Ref<WebIDL::Promise> Scheduler::post_task(GC::Ref<WebIDL::CallbackType> call
         return result;
     }
 
-    // 3. Let priority be options["priority"] if it exists, and "user-visible" otherwise.
-    // NB: Without TaskSignal, a signal carries no priority of its own.
-    auto priority = options.priority.value_or(TaskPriority::UserVisible);
+    // 3. If options["priority"] exists, the task has that priority for good. Otherwise, if options["signal"] is a
+    //    TaskSignal, the task has the signal's priority and follows its changes. Otherwise it is "user-visible".
+    Optional<TaskPriority> priority_of_signal;
+    if (!options.priority.has_value() && signal)
+        priority_of_signal = priority_of_task_signal(*signal);
+    auto priority = options.priority.value_or(priority_of_signal.value_or(TaskPriority::UserVisible));
 
     auto task = heap().allocate<SchedulerTask>(callback, result, signal);
+    task->priority = priority;
+    if (priority_of_signal.has_value()) {
+        u64 id = 0;
+        auto algorithm = GC::create_function(heap(), GC::captures(*this, task), [](Scheduler& self, GC::Ref<SchedulerTask> task) {
+            if (auto priority = priority_of_task_signal(*task->signal()); priority.has_value())
+                self.change_priority(*task, *priority);
+        });
+        if (web_rust_task_signal_add_priority_change_algorithm(JS::HostABI::vm_to_abi(JS::VM::the()), signal.ptr(), algorithm.ptr(), &id))
+            task->priority_change_algorithm_id = id;
+    }
 
     // 4. If options["signal"] exists, then add the following abort steps to it: remove the task from its queue or stop
     //    its delay, and reject result with the signal's abort reason.
@@ -96,7 +133,7 @@ GC::Ref<WebIDL::Promise> Scheduler::post_task(GC::Ref<WebIDL::CallbackType> call
         task->abort_algorithm_id = signal->add_abort_algorithm(GC::create_function(heap(), GC::captures(*this, task), [](Scheduler& self, GC::Ref<SchedulerTask> task) {
             if (task->is_settled)
                 return;
-            task->is_settled = true;
+            self.settle(*task);
             if (task->delay_timer_key.has_value()) {
                 HTML::relevant_window_or_worker_global_scope(*self.m_global).cancel_timeout_steps(*task->delay_timer_key);
                 task->delay_timer_key.clear();
@@ -111,10 +148,10 @@ GC::Ref<WebIDL::Promise> Scheduler::post_task(GC::Ref<WebIDL::CallbackType> call
     // 5. If options["delay"] is greater than 0, then queue the task once that many milliseconds have passed.
     auto delay = options.delay;
     if (delay > 0) {
-        task->delay_timer_key = HTML::relevant_window_or_worker_global_scope(*m_global).run_steps_after_a_timeout(delay, GC::create_function(heap(), GC::captures(*this, task, priority), [](Scheduler& self, GC::Ref<SchedulerTask> task, TaskPriority priority) {
+        task->delay_timer_key = HTML::relevant_window_or_worker_global_scope(*m_global).run_steps_after_a_timeout(delay, GC::create_function(heap(), GC::captures(*this, task), [](Scheduler& self, GC::Ref<SchedulerTask> task) {
             task->delay_timer_key.clear();
             if (!task->is_settled)
-                self.schedule(task, priority, IsContinuation::No);
+                self.schedule(task, task->priority, IsContinuation::No);
         }));
         return result;
     }
@@ -140,6 +177,8 @@ GC::Ref<WebIDL::Promise> Scheduler::yield()
 // https://wicg.github.io/scheduling-apis/#schedule-a-task
 void Scheduler::schedule(GC::Ref<SchedulerTask> task, TaskPriority priority, IsContinuation is_continuation)
 {
+    task->enqueue_order = m_next_enqueue_order++;
+    task->priority = priority;
     m_queues[queue_index(priority, is_continuation)].append(task);
 
     // NB: Each queued task queues one task of the event loop, which runs whichever task of the highest priority waits
@@ -147,6 +186,40 @@ void Scheduler::schedule(GC::Ref<SchedulerTask> task, TaskPriority priority, IsC
     HTML::queue_global_task(HTML::Task::Source::PostedTask, HTML::relevant_global_object(HTML::relevant_window_or_worker_global_scope(*m_global)), GC::create_function(heap(), GC::captures(*this), [](Scheduler& self) {
         self.run_the_next_task();
     }));
+}
+
+// https://wicg.github.io/scheduling-apis/#sec-scheduler-alg-scheduling-tasks-and-continuations
+// NB: The task moves to the queue of its new priority, before the tasks there that were queued after it, which keeps
+//     the order of enqueue order that dynamic priority task queues would give.
+void Scheduler::change_priority(SchedulerTask& task, TaskPriority priority)
+{
+    if (task.is_settled || task.priority == priority)
+        return;
+    auto old_priority = task.priority;
+    task.priority = priority;
+    // NB: A task that waits for its delay is queued with its priority once the delay is over.
+    if (task.delay_timer_key.has_value())
+        return;
+    auto& old_queue = m_queues[queue_index(old_priority, IsContinuation::No)];
+    auto index = old_queue.find_first_index_if([&](auto const& queued) { return queued.ptr() == &task; });
+    if (!index.has_value())
+        return;
+    GC::Ref<SchedulerTask> moved = old_queue.take(*index);
+    auto& new_queue = m_queues[queue_index(priority, IsContinuation::No)];
+    auto position = new_queue.find_first_index_if([&](auto const& queued) { return queued->enqueue_order > moved->enqueue_order; });
+    new_queue.insert(position.value_or(new_queue.size()), moved);
+}
+
+// Marks the task as run or aborted, which no longer follows its signal.
+void Scheduler::settle(SchedulerTask& task)
+{
+    task.is_settled = true;
+    if (task.signal() && task.abort_algorithm_id.has_value())
+        task.signal()->remove_abort_algorithm(*task.abort_algorithm_id);
+    if (task.signal() && task.priority_change_algorithm_id.has_value())
+        web_rust_task_signal_remove_priority_change_algorithm(JS::HostABI::vm_to_abi(JS::VM::the()), task.signal().ptr(), *task.priority_change_algorithm_id);
+    task.abort_algorithm_id.clear();
+    task.priority_change_algorithm_id.clear();
 }
 
 void Scheduler::remove(SchedulerTask& task)
@@ -169,9 +242,7 @@ void Scheduler::run_the_next_task()
     if (!task)
         return;
 
-    task->is_settled = true;
-    if (task->signal() && task->abort_algorithm_id.has_value())
-        task->signal()->remove_abort_algorithm(*task->abort_algorithm_id);
+    settle(*task);
 
     auto& realm = HTML::relevant_realm(*task->promise()->promise());
 

@@ -9,14 +9,17 @@ use core::ffi::c_void;
 
 use libjs_rust::api::{Trace, Value, Vm};
 
-use crate::bindings::interface::{Ref, Wrappable, allocate, cell_from_abi, cell_into_abi, realm_arguments};
+use crate::bindings::interface::{
+    Inherits, Ref, Wrappable, allocate, cell_from_abi, cell_if_abi, cell_into_abi, realm_arguments,
+};
 use crate::bindings::{CallContext, WebIdlResult};
-use crate::dom::abort_signal::AbortSignal;
+use crate::dom::abort_signal::{AbortSignal, AnyAbortSignal};
+use crate::scheduling::task_controller::TaskController;
 
 #[derive(Trace)]
 #[gc(crate = libjs_rust)]
 pub(crate) struct AbortController {
-    signal: Ref<AbortSignal>,
+    signal: AnyAbortSignal,
 }
 
 impl Wrappable for AbortController {}
@@ -28,7 +31,12 @@ impl AbortController {
         let signal = AbortSignal::create(vm);
 
         // 2. Set this’s signal to signal.
-        allocate(vm, |_| Self { signal })
+        allocate(vm, |_| Self::with_signal(AnyAbortSignal::AbortSignal(signal)))
+    }
+
+    /// The state of a controller of the signal, for an interface that inherits from AbortController.
+    pub(crate) fn with_signal(signal: AnyAbortSignal) -> Self {
+        Self { signal }
     }
 
     pub(crate) fn construct(cx: &mut CallContext) -> WebIdlResult<Ref<Self>> {
@@ -36,7 +44,7 @@ impl AbortController {
     }
 
     // https://dom.spec.whatwg.org/#dom-abortcontroller-signal
-    pub(crate) fn get_signal(&self, _: &mut CallContext) -> WebIdlResult<Ref<AbortSignal>> {
+    pub(crate) fn get_signal(&self, _: &mut CallContext) -> WebIdlResult<AnyAbortSignal> {
         // The signal getter steps are to return this’s signal.
         Ok(self.signal)
     }
@@ -52,6 +60,25 @@ impl AbortController {
     fn signal_abort(&self, cx: &CallContext, reason: Option<Value>) {
         // To signal abort on an AbortController controller with an optional reason, signal abort on controller’s signal with reason if it is given.
         self.signal.signal_abort(cx.vm(), reason, cx.realm());
+    }
+}
+
+/// The part as an AbortController of the controller whose cell LibWeb's C++ code holds.
+///
+/// # Safety
+///
+/// `cell` must be the live cell of an AbortController or of a TaskController.
+unsafe fn controller_of_cell<'a>(cell: *mut c_void) -> &'a AbortController {
+    // SAFETY: Guaranteed by the caller. The controller lives as long as the caller holds its cell.
+    unsafe {
+        if let Some(controller) = cell_if_abi::<TaskController>(cell) {
+            let controller: *const AbortController = controller.parent();
+            return &*controller;
+        }
+        let object = cell_from_abi::<AbortController>(cell);
+        let controller: &AbortController = &object;
+        let controller: *const AbortController = controller;
+        &*controller
     }
 }
 
@@ -73,7 +100,7 @@ pub unsafe extern "C" fn web_rust_abort_controller_create(vm: &Vm) -> *mut c_voi
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn web_rust_abort_controller_signal(controller: *mut c_void) -> *mut c_void {
     // SAFETY: The caller passes a live AbortController.
-    cell_into_abi(unsafe { cell_from_abi::<AbortController>(controller) }.signal)
+    unsafe { controller_of_cell(controller) }.signal.cell_into_abi()
 }
 
 /// Aborts the controller with the reason in the realm.
@@ -90,6 +117,6 @@ pub unsafe extern "C" fn web_rust_abort_controller_abort(
 ) {
     // SAFETY: The caller passes the live VM, realm, controller, and reason.
     let (vm, realm) = unsafe { realm_arguments(vm, realm) };
-    let controller = unsafe { cell_from_abi::<AbortController>(controller) };
+    let controller = unsafe { controller_of_cell(controller) };
     controller.signal_abort(&CallContext::new(vm, realm), Some(unsafe { Value::from_raw(reason) }));
 }

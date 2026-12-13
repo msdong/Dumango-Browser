@@ -21,7 +21,7 @@ use crate::bindings::promise::{
     reject_promise_with_exception, resolve_promise,
 };
 use crate::bindings::{CallContext, Exception, WebIdlResult};
-use crate::dom::abort_signal::{AbortAlgorithm, AbortSignal};
+use crate::dom::abort_signal::{AbortAlgorithm, AnyAbortSignal};
 use crate::web_locks::abstract_operations::{
     LockRequestQueueMap, LockRequestQueueRef, obtain_lock_manager, queue_web_locks_callback_task, queue_web_locks_task,
 };
@@ -40,7 +40,7 @@ pub(crate) struct LockOptions {
     pub(crate) mode: LockMode,
     pub(crate) if_available: bool,
     pub(crate) steal: bool,
-    pub(crate) signal: Option<Ref<AbortSignal>>,
+    pub(crate) signal: Option<AnyAbortSignal>,
 }
 
 pub(crate) struct LockManagerSnapshot {
@@ -266,7 +266,7 @@ impl LockManager {
         mode: LockMode,
         if_available: bool,
         steal: bool,
-        signal: Option<Ref<AbortSignal>>,
+        signal: Option<AnyAbortSignal>,
     ) -> LockRequestRef {
         // 1. Let request be a new lock request (agent, clientId, manager, name, mode, callback, promise, signal).
         let request = LOCK_REQUEST_CLASS.allocate(vm, |_| LockRequest {
@@ -285,7 +285,7 @@ impl LockManager {
             let algorithm = NativeFunction::create(
                 vm,
                 (request, *signal),
-                |vm, (request, signal): &(LockRequestRef, Ref<AbortSignal>)| {
+                |vm, (request, signal): &(LockRequestRef, AnyAbortSignal)| {
                     LockRequest::signal_to_abort_request(*request, vm, signal);
                     Ok(Value::UNDEFINED)
                 },
