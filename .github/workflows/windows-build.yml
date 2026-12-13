@@ -65,17 +65,20 @@ jobs:
         uses: ./.github/actions/windows-tools
 
       - name: Build the vcpkg libraries
+        id: build
         if: steps.restore.outputs.cache-hit != 'true'
         timeout-minutes: 330
         shell: cmd
         run: py Meta\ladybird.py build --preset Release AK
 
+      # Only a complete set gets the exact key; what a failed or cut-off run built is kept under a key of its own, which
+      # the next run restores as a start.
       - name: Keep the vcpkg libraries
-        if: always() && steps.restore.outputs.cache-hit != 'true'
+        if: always() && steps.restore.outputs.cache-hit != 'true' && steps.build.outcome != 'skipped'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: Build/caches/vcpkg-binary-cache
-          key: ${{ steps.key.outputs.key }}
+          key: ${{ steps.build.outcome == 'success' && steps.key.outputs.key || format('vcpkg-windows-release-partial-{0}-{1}', github.run_id, github.run_attempt) }}
 
   browser:
     name: Browser

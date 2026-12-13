@@ -15,8 +15,10 @@ runs:
         if ! command -v makensis > /dev/null 2>&1 && [[ ! -x "/c/Program Files (x86)/NSIS/makensis.exe" ]]; then
           choco install -y --no-progress nsis
         fi
-        if ! command -v clang-cl > /dev/null 2>&1; then
-          choco install -y --no-progress llvm
+        # The C++ library of the Visual Studio on the runner expects Clang 22 or newer.
+        clang_major=$(clang-cl --version 2> /dev/null | sed -n 's/.*clang version \([0-9]*\).*/\1/p' | head -1)
+        if [[ -z "$clang_major" || "$clang_major" -lt 22 ]]; then
+          choco upgrade -y --no-progress llvm
         fi
         echo "C:/Program Files/LLVM/bin" >> "$GITHUB_PATH"
         echo "C:/Program Files (x86)/NSIS" >> "$GITHUB_PATH"
