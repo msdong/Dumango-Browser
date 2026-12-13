@@ -21,6 +21,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   also across stores to other objects. Other typed-array benchmarks (gaussian-blur, navier-stokes, crypto,
   stanford-crypto-aes) stay the same.
 
+### Faster canvas: putImageData() converts whole blocks with vector code
+- putImageData() premultiplies the rows of an ImageData, which follow each other without gaps, in one pass of the
+  vector code. Before, it converted each row on its own, and the last pixels of each row, too few to fill a vector,
+  one by one with divisions: that took a sixth of the time of each put. The pixels and what getImageData() reads back
+  stay the same; all 605 canvas tests pass.
+
 ### Updates fall back to the GitHub and Codeberg mirrors
 - When git.dumango.com does not answer, answers with an error or stops sending, the browser now fetches the signed
   update feed from the GitHub mirror (raw.githubusercontent.com) before the two Codeberg addresses, and the package of

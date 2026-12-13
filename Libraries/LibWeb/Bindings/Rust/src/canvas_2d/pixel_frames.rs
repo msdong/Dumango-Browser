@@ -132,6 +132,14 @@ unsafe fn convert_rows(
     premultiplied: &mut [u8],
     round_trip: &mut [u8],
 ) {
+    // OPTIMIZATION: Rows without gaps between them convert at once, so that the vector code also converts the last
+    //               pixels of each row, which do not fill a vector, instead of converting them one by one.
+    if pitch == row_size {
+        // SAFETY: The caller vouches for `rows` readable rows of `row_size` bytes, which follow each other.
+        let source = unsafe { core::slice::from_raw_parts(first_row.as_ptr(), row_size * rows) };
+        premultiply_rgba_into_bgra_and_round_trip(source, premultiplied, round_trip);
+        return;
+    }
     for y in 0..rows {
         // SAFETY: The caller vouches for `rows` readable rows of `row_size` bytes, `pitch` bytes apart.
         let source = unsafe { core::slice::from_raw_parts(first_row.as_ptr().add(y * pitch), row_size) };
