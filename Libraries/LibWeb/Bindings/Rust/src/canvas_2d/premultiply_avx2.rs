@@ -65,6 +65,12 @@ pub(super) fn premultiply_rgba_into_bgra_and_round_trip(source: &[u8], premultip
                 _mm256_storeu_si256(premultiplied.as_mut_ptr().add(offset).cast(), swapped);
                 continue;
             }
+            // OPTIMIZATION: Transparent pixels become transparent black, as the transparent parts of an image are.
+            if _mm256_testz_si256(pixels, alpha_bytes) == 1 {
+                _mm256_storeu_si256(round_trip.as_mut_ptr().add(offset).cast(), zero);
+                _mm256_storeu_si256(premultiplied.as_mut_ptr().add(offset).cast(), zero);
+                continue;
+            }
             let (low, low_alpha) = premultiply_two(_mm256_unpacklo_epi8(pixels, zero), alpha_lanes);
             let (high, high_alpha) = premultiply_two(_mm256_unpackhi_epi8(pixels, zero), alpha_lanes);
             // NB: One division gives the reciprocals of the alphas of all eight pixels.

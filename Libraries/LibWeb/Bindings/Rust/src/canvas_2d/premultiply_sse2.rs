@@ -70,6 +70,12 @@ pub(super) fn premultiply_rgba_into_bgra_and_round_trip(source: &[u8], premultip
                 _mm_storeu_si128(premultiplied.as_mut_ptr().add(offset).cast(), swapped);
                 continue;
             }
+            // OPTIMIZATION: Transparent pixels become transparent black, as the transparent parts of an image are.
+            if _mm_movemask_epi8(_mm_cmpeq_epi32(_mm_and_si128(pixels, alpha_bytes), zero)) == 0xffff {
+                _mm_storeu_si128(round_trip.as_mut_ptr().add(offset).cast(), zero);
+                _mm_storeu_si128(premultiplied.as_mut_ptr().add(offset).cast(), zero);
+                continue;
+            }
             let (low, low_alpha) = premultiply_two(_mm_unpacklo_epi8(pixels, zero), alpha_lanes);
             let (high, high_alpha) = premultiply_two(_mm_unpackhi_epi8(pixels, zero), alpha_lanes);
             // NB: One division gives the reciprocals of the alphas of all four pixels.

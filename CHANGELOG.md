@@ -12,6 +12,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   to the Compositor: 5 µs instead of 140 µs for a 50×50 canvas. After four such draws without a read, draws are
   recorded as before, so pages that draw many images and never read back stay as fast as before.
 - `getImageData()` on pixels the canvas knows no longer waits for the page's Compositor to start.
+- `putImageData()` passes groups of transparent pixels, such as the background of an icon, straight through instead
+  of converting them: 300 puts of 50×50 icons take 4.2 instead of 5.9 ms.
 - MotionMark "Images" at 300 canvases: 55 instead of 39 frames per second. A new test compares the blended pixels with
   what the Compositor draws; all canvas and image tests pass.
 
