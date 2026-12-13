@@ -177,7 +177,7 @@ Nach Bereichen gruppiert, jeder Bereich in eigener Farbe.
 > [!NOTE]
 > **Projekt und Updates**
 >
-> - **Signierte Updates**: Die Update-Liste ist signiert, Pakete werden geprüft; unter Fedora, Ubuntu, Mint und Windows mit einem Klick installiert.
+> - **Signierte Updates**: Die Update-Liste ist signiert, Pakete werden geprüft; unter Fedora, Ubuntu, Mint und Windows mit einem Klick installiert. Ist git.dumango.com nicht erreichbar oder bricht der Download ab, holt der Browser Liste und Paket von den Spiegeln auf GitHub und Codeberg, geprüft mit derselben Signatur.
 > - **Fehler melden**: „Seite funktioniert nicht…“ speichert einen Bericht lokal, das Feedback-Menü öffnet ein Issue.
 > - **Browserkennung wie Chrome**: Weniger Warnungen vor unbekannten Browsern, kleinerer Fingerabdruck; auf Wunsch als Ladybird erkennbar.
 

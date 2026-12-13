@@ -115,6 +115,7 @@ set(SOURCES
     Translator.cpp
     URL.cpp
     UpdateCheck.cpp
+    UpdateDownload.cpp
     UserAgent.cpp
     Utilities.cpp
     VideoDecoderServerControlClient.cpp

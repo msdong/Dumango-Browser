@@ -5,6 +5,19 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Updates fall back to the GitHub and Codeberg mirrors
+- When git.dumango.com does not answer, answers with an error or stops sending, the browser now fetches the signed
+  update feed from the GitHub mirror (raw.githubusercontent.com) before the two Codeberg addresses, and the package of
+  the update from the GitHub release, then from the Codeberg release, with the same file name and tag.
+- The signature with the release key, the expiry and the serial that may not go back are checked for every feed
+  exactly as before; a package from a mirror only counts if its size and SHA-256 match the signed feed. GitHub's
+  redirect to its file host is followed over HTTPS only.
+- A download that receives nothing for 30 seconds counts as stalled (until now it waited without a limit), and a
+  download that breaks off, is too large or arrives damaged moves on to the next mirror. Each mirror starts from the
+  first byte in a fresh temporary file, so a package is never pieced together from two servers; only a fully checked
+  package is handed to the installer (RPM, DEB and the Windows installer alike).
+- The download code moved from `UpdateCheck.cpp` into its own file `UpdateDownload.cpp`.
+
 ### Windows installer built on GitHub Actions, prepared for SignPath code signing
 - The repository is mirrored to GitHub (github.com/msdong/Dumango-Browser); git.dumango.com stays the main repository
   and the update feed. The new workflow `.github/workflows/windows-build.yml` builds the Windows installer on GitHub's

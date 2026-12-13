@@ -170,7 +170,7 @@ Grouped by area, each area in its own color.
 > [!NOTE]
 > **Project and updates**
 >
-> - **Signed updates**: The update list is signed and packages are verified; installed with one click on Fedora, Ubuntu, Mint and Windows.
+> - **Signed updates**: The update list is signed and packages are verified; installed with one click on Fedora, Ubuntu, Mint and Windows. If git.dumango.com cannot be reached or the download breaks off, the browser takes list and package from the mirrors on GitHub and Codeberg, checked with the same signature.
 > - **Reporting problems**: "Seite funktioniert nicht…" saves a report locally, and the feedback menu opens an issue.
 > - **Chrome-like user agent**: Fewer warnings about unknown browsers, a smaller fingerprint; can identify as Ladybird on request.
 

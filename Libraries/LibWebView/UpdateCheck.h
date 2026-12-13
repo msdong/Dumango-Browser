@@ -19,6 +19,7 @@
 #include <AK/Weakable.h>
 #include <LibCore/Forward.h>
 #include <LibRequests/Forward.h>
+#include <LibURL/Forward.h>
 #include <LibWebView/Export.h>
 
 namespace WebView {
@@ -101,11 +102,15 @@ WEBVIEW_API SystemDescription describe_current_system();
 
 #if defined(LADYBIRD_HAS_UPDATE_CHECK)
 
+// A mirror on GitHub, which receives every release and the update feed as well. Its raw files lie on a host of their own.
+#    define DUMANGO_GITHUB_REPOSITORY_URL "https://github.com/msdong/Dumango-Browser"
+#    define DUMANGO_GITHUB_RAW_URL "https://raw.githubusercontent.com/msdong/Dumango-Browser/master"
+
 constexpr StringView RELEASES_FEED_URL = DUMANGO_REPOSITORY_URL "/raw/branch/master/Meta/releases.json"sv;
 
-// The feed lies in the repository on git.dumango.com and, during the move, also on Codeberg. Each forge serves it at
-// several addresses, and one of them may answer slowly or not at all. The check tries them one after another; the
-// signature makes any of them as good as the first.
+// The feed lies in the repository on git.dumango.com, with mirrors on GitHub and Codeberg. Each forge serves it at one
+// or more addresses, and one of them may answer slowly or not at all. The check tries them one after another; the
+// signature and the serial make any of them as good as the first.
 struct ReleaseFeedSource {
     StringView feed;
     StringView signature;
@@ -113,6 +118,7 @@ struct ReleaseFeedSource {
 constexpr ReleaseFeedSource RELEASE_FEED_SOURCES[] = {
     { RELEASES_FEED_URL, DUMANGO_REPOSITORY_URL "/raw/branch/master/Meta/releases.json.sig"sv },
     { DUMANGO_REPOSITORY_URL "/media/branch/master/Meta/releases.json"sv, DUMANGO_REPOSITORY_URL "/media/branch/master/Meta/releases.json.sig"sv },
+    { DUMANGO_GITHUB_RAW_URL "/Meta/releases.json"sv, DUMANGO_GITHUB_RAW_URL "/Meta/releases.json.sig"sv },
     { DUMANGO_LEGACY_REPOSITORY_URL "/raw/branch/master/Meta/releases.json"sv, DUMANGO_LEGACY_REPOSITORY_URL "/raw/branch/master/Meta/releases.json.sig"sv },
     { "https://codeberg.org/api/v1/repos/msdong/Dumango_Browser/raw/Meta/releases.json?ref=master"sv, "https://codeberg.org/api/v1/repos/msdong/Dumango_Browser/raw/Meta/releases.json.sig?ref=master"sv },
 };
@@ -123,6 +129,9 @@ WEBVIEW_API ErrorOr<Optional<String>> newest_release_for_system(StringView relea
 WEBVIEW_API AK::Duration time_until_next_update_check(UnixDateTime last_check, UnixDateTime now, AK::Duration interval);
 WEBVIEW_API String release_page_url(StringView version);
 WEBVIEW_API ErrorOr<Optional<UpdatePackage>> update_package_for_system(StringView releases_json, StringView version, SystemDescription const&);
+// The addresses a package is downloaded from, in order: git.dumango.com as the signed feed names it, then the mirrors on
+// GitHub and Codeberg. The SHA-256 from the signed feed decides whether what came from any of them counts.
+WEBVIEW_API Vector<String> update_package_urls(UpdatePackage const&);
 // https://theupdateframework.io/ in its essentials: the feed must carry a valid Ed25519 signature of the release key, may
 // not have expired, and may not have a lower serial than the last one seen. Returns the feed's serial.
 WEBVIEW_API ErrorOr<u64> verify_release_feed(ReadonlyBytes feed, StringView signature_base64, UnixDateTime now, Optional<u64> last_serial);
@@ -196,6 +205,9 @@ private:
     struct Download;
     OwnPtr<Download> m_download;
     void finish_download(ErrorOr<void>);
+    void start_download_attempt(Optional<URL::URL> redirected);
+    void try_next_mirror(Error);
+    void restart_stall_timer();
 };
 
 #endif

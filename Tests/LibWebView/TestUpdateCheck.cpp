@@ -248,6 +248,27 @@ TEST_CASE(a_package_comes_from_the_releases_on_git_dumango_com_or_on_codeberg)
     EXPECT_EQ(package->url, "https://git.dumango.com/msdong/Dumango_Browser/releases/download/2026.48.171/dumango-browser-2026.48.171-1.fc45.x86_64.rpm"sv);
 }
 
+TEST_CASE(a_package_comes_from_git_dumango_com_then_github_then_codeberg)
+{
+    WebView::UpdatePackage package { .version = "2026.48.204"_string, .url = "https://git.dumango.com/msdong/Dumango_Browser/releases/download/2026.48.204/dumango-browser-2026.48.204-1.fc45.x86_64.rpm"_string, .file_name = "dumango-browser-2026.48.204-1.fc45.x86_64.rpm"_string, .size = 1, .sha256 = {} };
+    auto urls = WebView::update_package_urls(package);
+    EXPECT_EQ(urls.size(), 3u);
+    EXPECT_EQ(urls[0], package.url);
+    EXPECT_EQ(urls[1], "https://github.com/msdong/Dumango-Browser/releases/download/2026.48.204/dumango-browser-2026.48.204-1.fc45.x86_64.rpm"sv);
+    EXPECT_EQ(urls[2], "https://codeberg.org/msdong/Dumango_Browser/releases/download/2026.48.204/dumango-browser-2026.48.204-1.fc45.x86_64.rpm"sv);
+}
+
+TEST_CASE(the_feed_comes_from_git_dumango_com_then_github_then_codeberg)
+{
+    auto const& sources = WebView::RELEASE_FEED_SOURCES;
+    EXPECT(sources[0].feed.starts_with("https://git.dumango.com/"sv));
+    EXPECT(sources[1].feed.starts_with("https://git.dumango.com/"sv));
+    EXPECT_EQ(sources[2].feed, "https://raw.githubusercontent.com/msdong/Dumango-Browser/master/Meta/releases.json"sv);
+    EXPECT_EQ(sources[2].signature, "https://raw.githubusercontent.com/msdong/Dumango-Browser/master/Meta/releases.json.sig"sv);
+    EXPECT(sources[3].feed.starts_with("https://codeberg.org/"sv));
+    EXPECT(sources[4].feed.starts_with("https://codeberg.org/"sv));
+}
+
 TEST_CASE(only_a_signed_current_feed_that_does_not_go_back_counts)
 {
     auto now = UnixDateTime::from_seconds_since_epoch(1'800'000'000);
