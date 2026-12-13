@@ -43,7 +43,9 @@ impl Default for FfiImageFrameSnapshot {
 }
 
 const BYTES_PER_PIXEL: usize = 4;
+const BITMAP_FORMAT_VALUE_OF_BGRA8888: i32 = 2;
 const BITMAP_FORMAT_VALUE_OF_RGBA8888: i32 = 4;
+const ALPHA_TYPE_VALUE_OF_PREMULTIPLIED: i32 = 0;
 const ALPHA_TYPE_VALUE_OF_UNPREMULTIPLIED: i32 = 1;
 
 struct ImageFrameEntry {
@@ -124,6 +126,12 @@ impl ImageFrameHandle {
     pub fn has_unpremultiplied_rgba8888_pixels(&self) -> bool {
         self.bitmap_format_value() == BITMAP_FORMAT_VALUE_OF_RGBA8888
             && self.alpha_type_value() == ALPHA_TYPE_VALUE_OF_UNPREMULTIPLIED
+    }
+
+    #[inline]
+    pub fn has_premultiplied_bgra8888_pixels(&self) -> bool {
+        self.bitmap_format_value() == BITMAP_FORMAT_VALUE_OF_BGRA8888
+            && self.alpha_type_value() == ALPHA_TYPE_VALUE_OF_PREMULTIPLIED
     }
 
     /// The bytes between the starts of two rows, which can be more than the rows hold.

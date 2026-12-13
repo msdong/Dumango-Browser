@@ -182,7 +182,7 @@ CSS::StyleValue const* web_canvas_2d_parse_color(FlatPtr color);
 CSS::StyleValue const* web_canvas_2d_parse_length(FlatPtr length, FlatPtr* out_serialized);
 void web_canvas_2d_style_value_ref(CSS::StyleValue const*);
 void web_canvas_2d_style_value_unref(CSS::StyleValue const*);
-Gfx::DecodedImageFrame* web_canvas_2d_image_frame_from_pixels(u8 const* first_row, size_t pitch, i32 width, i32 height, u8 color_space);
+Gfx::DecodedImageFrame* web_canvas_2d_image_frame_from_pixels(u8 const* first_row, size_t pitch, i32 width, i32 height, u8 color_space, bool premultiplied_bgra);
 u8 web_canvas_2d_check_usability_of_image(void* source_wrapper, CanvasImageSourceKind, FlatPtr* out_message);
 void web_canvas_2d_image_source_size(void* source_wrapper, CanvasImageSourceKind, i32 default_width, i32 default_height, i32* out_width, i32* out_height);
 bool web_canvas_2d_image_is_not_origin_clean(void* source_wrapper, CanvasImageSourceKind);
@@ -778,9 +778,9 @@ struct SmallFrameBlock {
     size_t used { 0 };
 };
 
-static Optional<Gfx::DecodedImageFrame> small_frame_from_pixels(u8 const* first_row, size_t pitch, i32 width, i32 height, Gfx::ColorSpace color_space)
+static Optional<Gfx::DecodedImageFrame> small_frame_from_pixels(u8 const* first_row, size_t pitch, i32 width, i32 height, Gfx::BitmapFormat format, Gfx::AlphaType alpha_type, Gfx::ColorSpace color_space)
 {
-    auto destination_pitch = Gfx::Bitmap::minimum_pitch(width, Gfx::BitmapFormat::RGBA8888);
+    auto destination_pitch = Gfx::Bitmap::minimum_pitch(width, format);
     auto size = Gfx::Bitmap::size_in_bytes(destination_pitch, height);
     if (size > small_frame_max_size)
         return {};
@@ -801,21 +801,24 @@ static Optional<Gfx::DecodedImageFrame> small_frame_from_pixels(u8 const* first_
     for (int y = 0; y < height; ++y)
         __builtin_memcpy(pixels + static_cast<size_t>(y) * destination_pitch, first_row + static_cast<size_t>(y) * pitch, row_size);
 
-    auto frame = Gfx::DecodedImageFrame::create_over_shared_memory(*block.buffer, offset, { width, height }, Gfx::BitmapFormat::RGBA8888, Gfx::AlphaType::Unpremultiplied, move(color_space));
+    auto frame = Gfx::DecodedImageFrame::create_over_shared_memory(*block.buffer, offset, { width, height }, format, alpha_type, move(color_space));
     if (frame.is_error())
         return {};
     block.used = align_up_to(offset + size, small_frame_alignment);
     return frame.release_value();
 }
 
-Gfx::DecodedImageFrame* web_canvas_2d_image_frame_from_pixels(u8 const* first_row, size_t pitch, i32 width, i32 height, u8 color_space)
+// NB: The pixels are unpremultiplied RGBA8888, or premultiplied BGRA8888, which putImageData() premultiplies itself.
+Gfx::DecodedImageFrame* web_canvas_2d_image_frame_from_pixels(u8 const* first_row, size_t pitch, i32 width, i32 height, u8 color_space, bool premultiplied_bgra)
 {
     auto gfx_color_space = Compositing::gfx_color_space_for(predefined_color_space_from_underlying(color_space));
-    if (auto frame = small_frame_from_pixels(first_row, pitch, width, height, gfx_color_space); frame.has_value())
+    auto format = premultiplied_bgra ? Gfx::BitmapFormat::BGRA8888 : Gfx::BitmapFormat::RGBA8888;
+    auto alpha_type = premultiplied_bgra ? Gfx::AlphaType::Premultiplied : Gfx::AlphaType::Unpremultiplied;
+    if (auto frame = small_frame_from_pixels(first_row, pitch, width, height, format, alpha_type, gfx_color_space); frame.has_value())
         return new Gfx::DecodedImageFrame { frame.release_value() };
 
     // NB: The bitmap is shareable, so that the frame shares its memory instead of copying the pixels again.
-    auto bitmap = Gfx::Bitmap::create_shareable(Gfx::BitmapFormat::RGBA8888, Gfx::AlphaType::Unpremultiplied, { width, height });
+    auto bitmap = Gfx::Bitmap::create_shareable(format, alpha_type, { width, height });
     if (bitmap.is_error())
         return nullptr;
     auto row_size = static_cast<size_t>(width) * sizeof(Gfx::RawPixel);

@@ -5,6 +5,16 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Faster canvas: pixels read back without asking the Compositor
+- `putImageData()` now premultiplies the pixels itself and `getImageData()` unpremultiplies them itself, with exact
+  integer rounding, so the canvas knows which pixels it holds. Reading pixels right after putting them, also
+  translucent ones, no longer waits for a round trip to the Compositor, and a fresh readback returns the same values.
+- A canvas that mostly sets pixels with `putImageData()` is drawn in memory instead of on the GPU, as canvases that
+  read back often already were.
+- Pages that animate many canvases by reading, changing and putting back their pixels (MotionMark "Images") need about
+  half the time per frame: 34 to 48 ms instead of 64 to 93 ms for 300 canvases. All 602 canvas tests pass; a new test
+  checks translucent pixels read the same before and after the canvas draws elsewhere.
+
 ### Security: continuous fuzzing, first finding fixed
 - The 22 fuzzers (JavaScript, regular expressions, WebAssembly, CSS, XML, JSON, URL, cookies, images, fonts, video
   containers, profile files and the messages renderers, workers and settings pages send the browser) now run every

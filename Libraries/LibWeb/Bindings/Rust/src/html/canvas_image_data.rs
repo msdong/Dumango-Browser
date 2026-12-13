@@ -164,6 +164,38 @@ impl ContextState {
         // SAFETY: The rows of the source rectangle are inside the pixels of the ImageData, and nothing runs script
         //         while they are copied.
         let color_space = image_data.predefined_color_space().into();
+        if self.premultiplies_pixels_itself(color_space) {
+            // SAFETY: As above.
+            let Some((frame, readback)) = (unsafe {
+                crate::canvas_2d::pixel_frames::put_frames(
+                    first_row,
+                    source_pitch,
+                    destination_rect.width,
+                    destination_rect.height,
+                    color_space,
+                )
+            }) else {
+                return Err(cx
+                    .vm()
+                    .throw_completion::<()>(ErrorKind::InternalError, ErrorType::OutOfMemory, &[])
+                    .expect_err("throwing a completion throws")
+                    .into());
+            };
+            self.record(|recorder| {
+                recorder.put_image_frame(
+                    &frame,
+                    IntPoint {
+                        x: destination_rect.x,
+                        y: destination_rect.y,
+                    },
+                );
+            });
+            self.did_draw();
+            if let Some(readback) = readback {
+                self.keep_put_readback(readback, destination_rect, color_space);
+            }
+            return Ok(());
+        }
         let Some(frame) = (unsafe {
             image_frame_from_pixels(
                 first_row,

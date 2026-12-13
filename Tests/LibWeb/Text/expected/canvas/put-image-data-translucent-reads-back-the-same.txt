@@ -1,0 +1,4 @@
+after putImageData: [199,100,8,128,255,255,255,1,10,20,30,255,0,0,0,0]
+same after drawing elsewhere: true
+opaque pixel unchanged: true
+transparent pixel is transparent black: true

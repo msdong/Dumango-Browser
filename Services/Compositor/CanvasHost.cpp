@@ -225,7 +225,12 @@ Canvas2DCommandPlayer& CanvasHost::begin_2d_painting(Compositing::CanvasId canva
     VERIFY(!m_image_frames_registered_while_painting);
     m_image_frames_registered_while_painting = &registered_image_frames;
     m_painting_sampled_video_frame_on_gpu = false;
-    return *canvas_2d_context(canvas_id).command_player;
+    auto& context = canvas_2d_context(canvas_id);
+    // NB: A canvas that putImageData() animates reads its pixels back without asking the Compositor, which keeps what
+    //     the canvas put, so the pixels it puts are what tell that it is better drawn in memory.
+    if (context.command_player->puts_pixels_mostly_on_gpu())
+        move_2d_context_into_memory(context);
+    return *context.command_player;
 }
 
 bool CanvasHost::end_2d_painting_reporting_whether_video_frames_were_sampled_on_gpu()
@@ -434,6 +439,14 @@ void CanvasHost::move_2d_context_into_memory_if_read_back_often(Canvas2DContext&
     if (!player.surface()->skia_backend_context())
         return;
     if (++context.readbacks_on_gpu < readbacks_on_gpu_before_drawing_in_memory)
+        return;
+    move_2d_context_into_memory(context);
+}
+
+void CanvasHost::move_2d_context_into_memory(Canvas2DContext& context)
+{
+    auto& player = *context.command_player;
+    if (!player.surface()->skia_backend_context())
         return;
     // NB: Saved states and clips live on the surface. With any of them, the canvas tries again at its next readback.
     if (!player.has_only_a_transform())

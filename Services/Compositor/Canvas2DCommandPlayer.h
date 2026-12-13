@@ -67,6 +67,10 @@ public:
 
     void play_command(Compositing::DisplayListCommandType, ReadonlyBytes payload);
 
+    // Whether the canvas sets pixels with putImageData() on the GPU so often, and draws so little else, that it costs
+    // less to draw it in memory.
+    bool puts_pixels_mostly_on_gpu() const;
+
 private:
 #define DECLARE_PLAY_COMMAND(command_type) \
     void play_command(Compositing::command_type const&);
@@ -91,6 +95,9 @@ private:
     Resolvers m_resolvers;
     // The payload of the record that plays, which the spans of its command address.
     ReadonlyBytes m_payload;
+    // The commands that the player played on the GPU, and how many of them were putImageData().
+    u32 m_commands_played_on_gpu { 0 };
+    u32 m_puts_played_on_gpu { 0 };
 };
 
 }

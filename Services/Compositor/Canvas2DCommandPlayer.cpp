@@ -11,6 +11,7 @@
 #include <AK/Assertions.h>
 #include <AK/GenericShorthands.h>
 #include <AK/Math.h>
+#include <AK/SaturatingMath.h>
 #include <Compositor/Canvas2DCommandPlayer.h>
 #include <Compositor/FontSkia.h>
 #include <Compositor/PaintingSurface.h>
@@ -108,6 +109,11 @@ void Canvas2DCommandPlayer::clear(Gfx::Color color)
 void Canvas2DCommandPlayer::play_command(DisplayListCommandType command_type, ReadonlyBytes payload)
 {
     m_payload = payload;
+    if (m_surface->skia_backend_context()) {
+        m_commands_played_on_gpu = saturating_add(m_commands_played_on_gpu, 1u);
+        if (command_type == DisplayListCommandType::Canvas2DPutImageFrame)
+            m_puts_played_on_gpu = saturating_add(m_puts_played_on_gpu, 1u);
+    }
     switch (command_type) {
 #define PLAY_CANVAS_2D_COMMAND(command_type)                                        \
     case DisplayListCommandType::command_type:                                      \
@@ -120,6 +126,12 @@ void Canvas2DCommandPlayer::play_command(DisplayListCommandType command_type, Re
         VERIFY_NOT_REACHED();
     }
     m_payload = {};
+}
+
+bool Canvas2DCommandPlayer::puts_pixels_mostly_on_gpu() const
+{
+    static constexpr u32 puts_on_gpu_before_drawing_in_memory = 3;
+    return m_puts_played_on_gpu >= puts_on_gpu_before_drawing_in_memory && m_puts_played_on_gpu * 2 >= m_commands_played_on_gpu;
 }
 
 ReadonlyBytes Canvas2DCommandPlayer::inline_data(DisplayListDataSpan span) const

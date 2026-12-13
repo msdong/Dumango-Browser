@@ -568,7 +568,15 @@ impl ContextState {
                 .expect("the canvas has backing storage")
                 .recorder;
             recorder.flush();
-            recorder.read_back_pixels(read_rect, alpha_type, color_space)
+            // NB: The canvas reads back the pixels that it premultiplied itself as it premultiplied them, unchanged,
+            //     and unpremultiplies them here, so that it gets what keep_put_readback() keeps.
+            if alpha_type == AlphaType::Unpremultiplied && self.premultiplies_pixels_itself(color_space) {
+                recorder
+                    .read_back_pixels(read_rect, AlphaType::Premultiplied, color_space)
+                    .and_then(|premultiplied| super::pixel_frames::unpremultiplied_frame(&premultiplied, color_space))
+            } else {
+                recorder.read_back_pixels(read_rect, alpha_type, color_space)
+            }
         };
         let pixels = pixels?;
         let readback = CachedReadback {
@@ -687,6 +695,24 @@ impl ContextState {
                 width: size.width,
                 height: size.height,
             },
+            alpha_type: AlphaType::Unpremultiplied,
+            color_space,
+            round_trips: 1,
+        }));
+    }
+
+    /// Whether putImageData() and getImageData() premultiply and unpremultiply 8-bit pixels in `color_space` here: for a
+    /// canvas with alpha in that color space.
+    pub(crate) fn premultiplies_pixels_itself(&self, color_space: ColorSpace) -> bool {
+        self.context_attributes.alpha && ColorSpace::from(self.context_attributes.color_space) == color_space
+    }
+
+    /// Keeps `pixels`, the unpremultiplied pixels of the rectangle that putImageData() just set and premultiplied
+    /// itself, as the readback of the canvas: reading them back gives exactly them until the canvas draws again.
+    pub(crate) fn keep_put_readback(&self, pixels: ImageFrameHandle, rect: IntRect, color_space: ColorSpace) {
+        self.cached_readback.replace(Some(CachedReadback {
+            pixels,
+            rect,
             alpha_type: AlphaType::Unpremultiplied,
             color_space,
             round_trips: 1,

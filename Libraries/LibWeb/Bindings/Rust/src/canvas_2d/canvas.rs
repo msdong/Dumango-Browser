@@ -73,6 +73,7 @@ unsafe extern "C" {
         width: i32,
         height: i32,
         color_space: ColorSpace,
+        premultiplied_bgra: bool,
     ) -> *mut c_void;
 
     fn web_canvas_2d_check_usability_of_image(
@@ -410,7 +411,41 @@ pub(crate) unsafe fn image_frame_from_pixels(
     color_space: ColorSpace,
 ) -> Option<ImageFrameHandle> {
     // SAFETY: The caller passes readable rows.
-    let frame = unsafe { web_canvas_2d_image_frame_from_pixels(first_row.as_ptr(), pitch, width, height, color_space) };
+    unsafe { frame_from_pixels(first_row, pitch, width, height, color_space, false) }
+}
+
+/// A frame of premultiplied BGRA8888 pixels copied from rows `pitch` bytes apart, in the color space, or None if there
+/// is no memory for it.
+///
+/// # Safety
+///
+/// The rows must be readable, and no script may change them during the call.
+pub(crate) unsafe fn premultiplied_image_frame_from_pixels(
+    first_row: NonNull<u8>,
+    pitch: usize,
+    width: i32,
+    height: i32,
+    color_space: ColorSpace,
+) -> Option<ImageFrameHandle> {
+    // SAFETY: The caller passes readable rows.
+    unsafe { frame_from_pixels(first_row, pitch, width, height, color_space, true) }
+}
+
+/// # Safety
+///
+/// The rows must be readable, and no script may change them during the call.
+unsafe fn frame_from_pixels(
+    first_row: NonNull<u8>,
+    pitch: usize,
+    width: i32,
+    height: i32,
+    color_space: ColorSpace,
+    premultiplied_bgra: bool,
+) -> Option<ImageFrameHandle> {
+    // SAFETY: The caller passes readable rows.
+    let frame = unsafe {
+        web_canvas_2d_image_frame_from_pixels(first_row.as_ptr(), pitch, width, height, color_space, premultiplied_bgra)
+    };
     // SAFETY: LibWeb hands over a frame that it allocated with new, or null.
     (!frame.is_null()).then(|| unsafe { ImageFrameHandle::adopt(frame) })
 }

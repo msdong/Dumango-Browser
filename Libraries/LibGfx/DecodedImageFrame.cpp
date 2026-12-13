@@ -19,6 +19,8 @@ void ladybird_gfx_decoded_image_frame_release(void*);
 
 static_assert(to_underlying(Gfx::BitmapFormat::RGBA8888) == 4);
 static_assert(to_underlying(Gfx::AlphaType::Unpremultiplied) == 1);
+static_assert(to_underlying(Gfx::BitmapFormat::BGRA8888) == 2);
+static_assert(to_underlying(Gfx::AlphaType::Premultiplied) == 0);
 
 extern "C" void* ladybird_gfx_decoded_image_frame_retain(void const* frame, Gfx::FFI::FfiImageFrameSnapshot* out_snapshot)
 {

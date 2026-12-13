@@ -23,6 +23,9 @@ pub(crate) mod host;
 #[cfg(not(test))]
 pub(crate) mod path;
 #[cfg(not(test))]
+pub(crate) mod pixel_frames;
+pub(crate) mod premultiply;
+#[cfg(not(test))]
 pub(crate) mod stream;
 #[cfg(not(test))]
 pub(crate) mod text;
