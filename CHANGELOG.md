@@ -3,7 +3,7 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
-## Unreleased
+## 2026.48.205 – 2026-12-13
 
 ### Faster JavaScript: small helper functions are inlined
 - The JIT now inlines callees of up to 40 instead of 30 bytecode instructions. Helpers such as the neighbour-pixel
