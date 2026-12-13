@@ -19,6 +19,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - The NSIS script can write the uninstaller on its own (`/DUNINSTALLER_OUT`) and take a signed one
   (`/DSIGNED_UNINSTALLER`); `Meta/package-windows.py` gained `--stage-only`, `--reuse-stage`, `--write-uninstaller`
   and `--signed-uninstaller` for this.
+- The Windows runners' Visual Studio needs Clang 22 or newer, so the workflow updates LLVM when the runner has an older
+  one. A cut-off vcpkg build is kept under a key of its own, so it never passes for the complete set of libraries.
+- GitHub shows a shorter README (`.github/README.md`, about a third shorter, without the long build guide, which stays
+  in the full README).
 - New code signing policy page (`Documentation/CodeSigningPolicy.md`, English `CodeSigningPolicy.en.md`) with the
   roles, the privacy policy and how signed releases are made, linked from both READMEs.
 
