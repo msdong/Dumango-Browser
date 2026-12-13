@@ -201,6 +201,7 @@ pub struct ContextPresenting {
 
     pending_present_frame: Option<PendingFrame>,
     pending_present_frame_scheduled: bool,
+    last_frame_presented_at: Option<MonotonicTime>,
     presented_frame: Option<IntRect>,
     frame_generation: u64,
 
@@ -243,6 +244,7 @@ impl ContextPresenting {
             window_resize_in_progress: false,
             pending_present_frame: None,
             pending_present_frame_scheduled: false,
+            last_frame_presented_at: None,
             presented_frame: None,
             frame_generation: 0,
             frame_without_store_in_flight: false,
@@ -648,6 +650,16 @@ impl ContextPresenting {
 
     pub fn pending_present_frame_scheduled(&self) -> bool {
         self.pending_present_frame_scheduled
+    }
+
+    pub fn note_frame_presented_at(&mut self, time: MonotonicTime) {
+        self.last_frame_presented_at = Some(time);
+    }
+
+    /// Whether no frame was presented for at least `quiet_while` before `now`.
+    pub fn was_quiet_before(&self, now: MonotonicTime, quiet_while: Duration) -> bool {
+        self.last_frame_presented_at
+            .is_none_or(|presented_at| now - presented_at >= quiet_while)
     }
 
     pub fn can_schedule_pending_present_frame_if_unblocked(&self) -> bool {

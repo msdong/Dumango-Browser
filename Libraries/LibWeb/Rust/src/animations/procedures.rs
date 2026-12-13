@@ -2434,7 +2434,7 @@ mod tests {
                 time_for_observation: None,
             },
         );
-        timeline.set_internal_time(Some(2000.0), false, 0, || {});
+        timeline.set_internal_time(Some(2000.0), false, 0, |_| {});
         let target = dangling;
         let in_document = |_| true;
         let replaced = finished_animation(&timeline, target, &[property_id::OPACITY]);
@@ -2472,7 +2472,7 @@ mod tests {
                 time_for_observation: None,
             },
         );
-        timeline.set_internal_time(Some(500.0), false, 0, || {});
+        timeline.set_internal_time(Some(500.0), false, 0, |_| {});
         let running = finished_animation(&timeline, dangling, &[property_id::OPACITY]);
         let _replacing = finished_animation(&timeline, dangling, &[property_id::OPACITY]);
 
@@ -2481,7 +2481,7 @@ mod tests {
         assert!(removed_animations(effects).is_empty());
 
         // Nor is one whose target is not a descendant of the document.
-        timeline.set_internal_time(Some(2000.0), false, 0, || {});
+        timeline.set_internal_time(Some(2000.0), false, 0, |_| {});
         let effects = remove_replaced_animations([&*timeline], |_| false, &mut |_, _| std::cmp::Ordering::Equal);
         assert!(removed_animations(effects).is_empty());
 

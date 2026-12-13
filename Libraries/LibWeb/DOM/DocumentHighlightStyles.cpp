@@ -191,13 +191,12 @@ static GC::RootVector<HighlightStyleInput, 2> search_text_style_inputs(Document&
 static GC::RootVector<HighlightStyleInput, 2> spelling_error_style_inputs(Document& document)
 {
     GC::RootVector<HighlightStyleInput, 2> inputs;
-    if (!document.has_spelling_markers())
+    if (!document.has_spelling_marker_roots())
         return inputs;
     GC::RootHashTable<Node*> roots;
-    document.spelling_markers().for_each_marked_text([&](Text& text, auto) {
-        auto* parent = text.parent();
-        if (parent && roots.set(parent) == HashSetResult::InsertedNewEntry)
-            inputs.append({ *parent, nullptr });
+    document.spelling_markers().for_each_root_that_held_markers([&](Node& root) {
+        if (root.is_connected() && roots.set(&root) == HashSetResult::InsertedNewEntry)
+            inputs.append({ root, nullptr });
     });
     // A root inside another root's subtree adds nothing, since the outer root's walk visits all of it.
     inputs.remove_all_matching([&](auto const& input) {

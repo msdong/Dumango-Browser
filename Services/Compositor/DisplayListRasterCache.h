@@ -39,6 +39,8 @@ struct ReplayLayer;
 
 namespace Compositor {
 
+class BoxShadowShapeCache;
+
 struct TextBlobCacheKey {
     u64 font_id { 0 };
     u32 scale_bits { 0 };
@@ -106,6 +108,7 @@ public:
     // The Skia path for a path that stays the same for as long as it has this identity. Keeping one Skia path lets
     // the caches that are keyed on it work.
     SkPath clip_path(u64 path_identity, Gfx::PathData const&);
+    BoxShadowShapeCache& box_shadow_shapes();
     // Drops the clip paths and layer filters that were not used since the last call.
     void drop_what_was_not_used_since_last_frame();
 
@@ -132,6 +135,7 @@ private:
     MonotonicTime m_text_blob_cache_sweep_time { MonotonicTime::now() };
     HashMap<u64, NonnullOwnPtr<ClipPath>> m_clip_paths;
     HashMap<u64, NonnullOwnPtr<ClipPath>> m_clip_paths_from_last_frame;
+    OwnPtr<BoxShadowShapeCache> m_box_shadow_shapes;
 };
 
 }

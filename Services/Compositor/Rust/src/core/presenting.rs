@@ -213,7 +213,7 @@ impl CompositorCore {
         (None, own_refresh_rate)
     }
 
-    fn request_vsync_for(&self, context_id: CompositorContextId) {
+    pub(super) fn request_vsync_for(&self, context_id: CompositorContextId) {
         let (display_id, refresh_rate) = self.display_of(context_id);
         self.raster.request_vsync(display_id, refresh_rate);
     }
@@ -455,6 +455,7 @@ impl CompositorCore {
         let Some(prepared_frame) = prepared_frame else {
             return;
         };
+        presenting.note_frame_presented_at(now);
 
         // A frame without a store still waits for what was drawn into the surfaces that the window server shows above
         // the store, such as a canvas that presented.

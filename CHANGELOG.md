@@ -5,6 +5,23 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Faster typing and less idle work
+- A frame the page finishes after a quiet while, as for a key press, is now presented at once instead of at the next
+  display tick. Frames that come at about every tick, as for an animation, still keep to the ticks.
+- Spelling markers: a page that sets a text field's value on each key press, as chatgpt.com does, dropped every marker
+  of the field, and the next check put them back. Each change restyled the field and all its ancestors (about 30
+  elements, twice per key, 17 to 35 ms). The elements of a field that has held markers now keep their
+  `::spelling-error` styles while the markers come and go; the underlines are unchanged.
+- Box shadows of shapes other than rounded rectangles (such as `corner-shape`) were worked out with path operations on
+  every frame, which took most of the 9 ms the compositor spent on each chatgpt.com frame. The shapes are now kept
+  while they are drawn, and the same Skia path lets Skia keep its blurred mask: about 0.9 ms per frame.
+- Scroll-driven animations updated their animations on every rendering update even when the scroll position had not
+  moved, and each update asked for the next one, so a page with such animations redrew 60 times a second while idle
+  and every key press waited for the next tick. A scroll timeline that stood still now updates only animations with a
+  pending task; a view timeline whose subject moved still updates all of them.
+- chatgpt.com, from key press to the frame on screen (same test setup): 45 ms before, 21 ms now, Firefox 38 ms. The
+  scroll-timeline, view-timeline, animation, highlight, spelling, selection and box-shadow tests pass.
+
 ### Faster canvas: putImageData() at Firefox speed for small blocks
 - Each `putImageData()` used to create a shared memory file of its own for the pixels the canvas keeps to read back.
   These pixels now come from reused memory blocks, so a small `putImageData()` costs 0.7 µs instead of 20 µs.

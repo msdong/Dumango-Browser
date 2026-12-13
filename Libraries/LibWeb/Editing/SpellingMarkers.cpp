@@ -119,6 +119,10 @@ void SpellingMarkers::did_change(DOM::Text& text)
     if (entry.has_value() && !has_markers)
         m_markers.remove(text);
     text.set_has_spelling_markers({}, has_markers);
+    if (has_markers) {
+        if (auto* parent = text.parent())
+            m_roots_that_held_markers.set(*parent);
+    }
     m_document->note_spelling_markers_changed();
 }
 

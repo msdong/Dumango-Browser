@@ -35,6 +35,7 @@
 #include <gpu/ganesh/SkSurfaceGanesh.h>
 #include <pathops/SkPathOps.h>
 
+#include <Compositor/BoxShadowShapeCache.h>
 #include <Compositor/CanvasSurfaceRegistry.h>
 #include <Compositor/DisplayListPlayerSkia.h>
 #include <Compositor/DisplayListRasterCache.h>
@@ -918,41 +919,58 @@ void DisplayListPlayerSkia::play_command(PaintOuterBoxShadow const& command)
 // shadows are.
 void DisplayListPlayerSkia::play_command(PaintPathBoxShadow const& command)
 {
-    auto shape = path_from_data(command.shape_path_data);
+    auto shape_bytes = inline_data(command.shape_path_data);
 
-    // The spread distance grows the shape of an outer shadow, and shrinks the shape whose outside casts an inner one,
-    // by the outline of a stroke along the shape twice as wide.
-    auto shadow_shape = shape;
-    if (command.spread_distance != 0) {
-        SkPaint outline_paint;
-        outline_paint.setStyle(SkPaint::kStroke_Style);
-        outline_paint.setStrokeWidth(2 * AK::abs(command.spread_distance));
-        outline_paint.setStrokeJoin(SkPaint::kMiter_Join);
-        auto outline = skpathutils::FillPathWithPaint(shape, outline_paint);
-        bool grows = command.inner ? command.spread_distance < 0 : command.spread_distance > 0;
-        if (auto result = Op(shape, outline, grows ? SkPathOp::kUnion_SkPathOp : SkPathOp::kDifference_SkPathOp); result.has_value())
-            shadow_shape = *result;
-    }
-    shadow_shape = shadow_shape.makeOffset(command.offset.x(), command.offset.y());
+    // What the shapes are worked out from, which the cache compares in full.
+    struct [[gnu::packed]] {
+        float spread_distance;
+        float offset_x;
+        float offset_y;
+        i32 blur_radius;
+        bool inner;
+    } const parameters { command.spread_distance, command.offset.x(), command.offset.y(), command.blur_radius, command.inner };
+    Vector<u8, 256> key;
+    key.append(shape_bytes.data(), shape_bytes.size());
+    key.append(reinterpret_cast<u8 const*>(&parameters), sizeof(parameters));
 
-    if (command.inner) {
-        // Everything outside the shape casts the inner shadow, so it is a rectangle reaching past the blur with the
-        // shape cut out of it.
-        auto margin = AK::abs(command.spread_distance) + AK::abs(command.offset.x()) + AK::abs(command.offset.y()) + command.blur_radius * 2 + 1;
-        auto outside = SkPath::Rect(shape.getBounds().makeOutset(margin, margin));
-        if (auto result = Op(outside, shadow_shape, SkPathOp::kDifference_SkPathOp); result.has_value())
-            shadow_shape = *result;
-    }
+    auto const& shapes = raster_cache().box_shadow_shapes().shapes(key.span(), [&] {
+        auto shape = path_from_data(command.shape_path_data);
+
+        // The spread distance grows the shape of an outer shadow, and shrinks the shape whose outside casts an inner
+        // one, by the outline of a stroke along the shape twice as wide.
+        auto shadow_shape = shape;
+        if (command.spread_distance != 0) {
+            SkPaint outline_paint;
+            outline_paint.setStyle(SkPaint::kStroke_Style);
+            outline_paint.setStrokeWidth(2 * AK::abs(command.spread_distance));
+            outline_paint.setStrokeJoin(SkPaint::kMiter_Join);
+            auto outline = skpathutils::FillPathWithPaint(shape, outline_paint);
+            bool grows = command.inner ? command.spread_distance < 0 : command.spread_distance > 0;
+            if (auto result = Op(shape, outline, grows ? SkPathOp::kUnion_SkPathOp : SkPathOp::kDifference_SkPathOp); result.has_value())
+                shadow_shape = *result;
+        }
+        shadow_shape = shadow_shape.makeOffset(command.offset.x(), command.offset.y());
+
+        if (command.inner) {
+            // Everything outside the shape casts the inner shadow, so it is a rectangle reaching past the blur with
+            // the shape cut out of it.
+            auto margin = AK::abs(command.spread_distance) + AK::abs(command.offset.x()) + AK::abs(command.offset.y()) + command.blur_radius * 2 + 1;
+            auto outside = SkPath::Rect(shape.getBounds().makeOutset(margin, margin));
+            if (auto result = Op(outside, shadow_shape, SkPathOp::kDifference_SkPathOp); result.has_value())
+                shadow_shape = *result;
+        }
+        return BoxShadowShapeCache::Shapes { move(shape), move(shadow_shape) };
+    });
 
     auto& canvas = surface().canvas();
     canvas.save();
-    canvas.clipPath(shape, command.inner ? SkClipOp::kIntersect : SkClipOp::kDifference, true);
+    canvas.clipPath(shapes.shape, command.inner ? SkClipOp::kIntersect : SkClipOp::kDifference, true);
     SkPaint paint;
     paint.setAntiAlias(true);
     paint.setColor(to_skia_color(command.color));
     if (command.blur_radius > 0)
         paint.setMaskFilter(SkMaskFilter::MakeBlur(kNormal_SkBlurStyle, command.blur_radius / 2));
-    canvas.drawPath(shadow_shape, paint);
+    canvas.drawPath(shapes.shadow_shape, paint);
     canvas.restore();
 }
 

@@ -14,7 +14,7 @@ use super::ffi::{FfiKeepAlive, FfiScrollTimelineSource, FfiTimelineDescription, 
 use super::procedures::update_leaves_animation_as_it_is;
 use super::rendering_trace::note_rendering_trace_event;
 use super::throttling::can_skip_per_frame_animation_tick;
-use super::timeline::{ScrollTimelineBoxes, TimelineCell, TimelineHandle, TimelineKind, TimelineUpdate};
+use super::timeline::{ScrollTimelineBoxes, TimelineCell, TimelineHandle, TimelineKind, TimelineMoved, TimelineUpdate};
 use super::timing::TimeValue;
 use crate::css::style::tree::StyleNodeID;
 use crate::layout::node_data::NodeSlotId;
@@ -120,7 +120,7 @@ extern "C" fn perform_nothing(_: &super::ffi::FfiHostEffect) {
 
 /// https://drafts.csswg.org/web-animations-1/#animation-frame-loop
 /// Updates the animations associated with `timeline` as its current time changed.
-fn update_associated_animations(timeline: &TimelineCell, host: &TimelineUpdateHost<'_>) {
+fn update_associated_animations(timeline: &TimelineCell, host: &TimelineUpdateHost<'_>, moved: TimelineMoved) {
     // Note: Due to the hierarchical nature of the timing model, updating the current time of a timeline also involves:
     // - Updating the current time of any animations associated with the timeline.
     // - Running the update an animation's finished state procedure for any animations whose current time has been
@@ -134,7 +134,13 @@ fn update_associated_animations(timeline: &TimelineCell, host: &TimelineUpdateHo
     // OPTIMIZATION: Only the animations an update may change are updated, in the order they are associated with the
     //               timeline. The others stay as they are until a procedure runs on them, which notes that they need
     //               updates again.
-    let animations = timeline.associated_animations_needing_update();
+    let mut animations = timeline.associated_animations_needing_update();
+    // OPTIMIZATION: A timeline that stood still leaves its animations as they are, except those with a pending task,
+    //               which an update can make ready. Updating the others would ask for another rendering update, so that
+    //               a page with scroll-driven animations it does not scroll would render every frame.
+    if moved == TimelineMoved::No {
+        animations.retain(|animation| animation.borrow().playback().pending());
+    }
     for animation in &animations {
         (host.keep_alive)(animation);
     }
@@ -190,7 +196,7 @@ unsafe extern "C" fn update_from_boxes(context: *mut c_void, boxes: &FfiScrollTi
         },
         update.task_generation,
         update.only_if_stale,
-        || update_associated_animations(timeline, update.host),
+        |moved| update_associated_animations(timeline, update.host, moved),
     );
 }
 
@@ -241,8 +247,8 @@ pub(crate) fn update_current_time(
         return update_current_time_from_layout(timeline, only_if_stale, host);
     }
     let task_generation = document_clock(timeline.document()).task_generation;
-    timeline.update_current_time(TimelineUpdate::Timestamp(timestamp), task_generation, false, || {
-        update_associated_animations(timeline, host);
+    timeline.update_current_time(TimelineUpdate::Timestamp(timestamp), task_generation, false, |moved| {
+        update_associated_animations(timeline, host, moved);
     })
 }
 
@@ -323,8 +329,8 @@ pub(crate) fn set_internal_time(
 ) {
     let task_generation = document_clock(timeline.document()).task_generation;
     let host = TimelineUpdateHost { keep_alive, perform };
-    timeline.set_internal_time(time, for_observation, task_generation, || {
-        update_associated_animations(timeline, &host);
+    timeline.set_internal_time(time, for_observation, task_generation, |moved| {
+        update_associated_animations(timeline, &host, moved);
     });
 }
 

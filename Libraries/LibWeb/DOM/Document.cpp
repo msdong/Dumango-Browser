@@ -1802,6 +1802,11 @@ bool Document::has_spelling_markers() const
     return m_spelling_markers && !m_spelling_markers->is_empty();
 }
 
+bool Document::has_spelling_marker_roots() const
+{
+    return m_spelling_markers && m_spelling_markers->has_roots_that_held_markers();
+}
+
 void Document::note_spelling_markers_changed()
 {
     set_needs_highlight_style_update(CSS::PseudoElement::SpellingError);

@@ -8,6 +8,7 @@
 #include <AK/ByteBuffer.h>
 #include <AK/HashTable.h>
 #include <AK/ScopeGuard.h>
+#include <Compositor/BoxShadowShapeCache.h>
 #include <Compositor/DisplayListRasterCache.h>
 #include <Compositor/FontSkia.h>
 #include <Compositor/SkiaBackendContext.h>
@@ -547,6 +548,13 @@ SkPath DisplayListRasterCache::clip_path(u64 path_identity, Gfx::PathData const&
     auto skia_path = entry->path;
     m_clip_paths.set(path_identity, move(entry));
     return skia_path;
+}
+
+BoxShadowShapeCache& DisplayListRasterCache::box_shadow_shapes()
+{
+    if (!m_box_shadow_shapes)
+        m_box_shadow_shapes = make<BoxShadowShapeCache>();
+    return *m_box_shadow_shapes;
 }
 
 void DisplayListRasterCache::drop_what_was_not_used_since_last_frame()

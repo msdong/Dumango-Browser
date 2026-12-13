@@ -14,6 +14,7 @@
 #include <AK/Vector.h>
 #include <LibGC/Weak.h>
 #include <LibGC/WeakHashMap.h>
+#include <LibGC/WeakHashSet.h>
 #include <LibWeb/DOM/Text.h>
 #include <LibWeb/Forward.h>
 
@@ -74,6 +75,18 @@ public:
 
     bool is_empty() const { return m_markers.is_empty(); }
 
+    // The parents of the text nodes that have held markers. Their elements keep their ::spelling-error styles while
+    // the markers come and go: a page that sets a field's value on each key press drops every marker of the field and
+    // the next check puts them back, which would otherwise restyle the field and all its ancestors twice per key.
+    template<typename Callback>
+    void for_each_root_that_held_markers(Callback callback)
+    {
+        for (auto& root : m_roots_that_held_markers)
+            callback(root);
+    }
+
+    bool has_roots_that_held_markers() const { return !m_roots_that_held_markers.is_empty(); }
+
     void visit_edges(GC::Cell::Visitor&);
 
 private:
@@ -87,6 +100,7 @@ private:
 
     GC::Ref<DOM::Document> m_document;
     GC::WeakHashMap<DOM::Text, NodeMarkers> m_markers;
+    GC::WeakHashSet<DOM::Node> m_roots_that_held_markers;
 };
 
 }

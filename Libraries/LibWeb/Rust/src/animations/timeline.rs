@@ -878,6 +878,13 @@ impl TimelineRecord {
     }
 }
 
+/// Whether an update of a timeline's current time moved it, so that its animations can come out otherwise.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum TimelineMoved {
+    No,
+    Yes,
+}
+
 /// A timeline's record, which every handle to the timeline shares, the animations associated with it, and the host's
 /// timeline of it.
 pub struct TimelineCell {
@@ -1150,9 +1157,12 @@ impl TimelineCell {
         update: TimelineUpdate<'_>,
         task_generation: u64,
         only_if_stale: bool,
-        update_associated_animations: impl FnOnce(),
+        update_associated_animations: impl FnOnce(TimelineMoved),
     ) -> bool {
         let mut record = self.borrow_mut();
+        // A scroll timeline that its layout left at the time it had moves nothing of its animations, except for a view
+        // timeline whose subject moved, which moves the ranges they run in.
+        let mut moved = TimelineMoved::Yes;
         // NB: The Internals interface's timeline keeps the time its tests set, and only updates its animations.
         let current_time = match update {
             TimelineUpdate::Timestamp(timestamp) => match record.kind {
@@ -1177,17 +1187,23 @@ impl TimelineCell {
                 if let Some(view) = &mut scroll.view {
                     view.subject_style_node = subject_style_node;
                 }
-                if only_if_stale && !scroll.is_stale(scroller, subject) {
+                let is_stale = scroll.is_stale(scroller, subject);
+                if only_if_stale && !is_stale {
                     return false;
                 }
-                Some(scroll.take_layout(scroller, subject))
+                let is_view = scroll.view.is_some();
+                let current_time = scroll.take_layout(scroller, subject);
+                if current_time == record.current_time && !(is_view && is_stale) {
+                    moved = TimelineMoved::No;
+                }
+                Some(current_time)
             }
         };
         let took_current_time =
             current_time.is_none_or(|current_time| record.set_current_time(current_time, task_generation));
         drop(record);
         if took_current_time {
-            update_associated_animations();
+            update_associated_animations(moved);
         }
 
         // https://drafts.csswg.org/web-animations-1/#ref-for-active-timeline
@@ -1208,7 +1224,7 @@ impl TimelineCell {
         time: Option<f64>,
         for_observation: bool,
         task_generation: u64,
-        update_associated_animations: impl FnOnce(),
+        update_associated_animations: impl FnOnce(TimelineMoved),
     ) {
         let time = time.map(TimeValue::milliseconds);
         let mut record = self.borrow_mut();
@@ -1223,7 +1239,7 @@ impl TimelineCell {
         let took_current_time = record.set_current_time(time, task_generation);
         drop(record);
         if took_current_time {
-            update_associated_animations();
+            update_associated_animations(TimelineMoved::Yes);
         }
     }
 
@@ -1466,7 +1482,7 @@ mod tests {
             },
             1,
             false,
-            || {}
+            |_| {}
         ));
     }
 
