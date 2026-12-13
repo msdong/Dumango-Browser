@@ -1,0 +1,251 @@
+# Builds the Windows installer of Dumango Browser on GitHub's own Windows runners and uploads it as an artifact.
+#
+# git.dumango.com stays the main repository and the update feed; this repository on GitHub is its mirror, because the
+# free code signing of the SignPath Foundation only signs what a trusted build service such as GitHub Actions built
+# from public source. When the repository variables SIGNPATH_ORGANIZATION_ID and SIGNPATH_PROJECT_SLUG and the secret
+# SIGNPATH_API_TOKEN are set, the browser's own programs, the uninstaller and the installer are signed through
+# SignPath; without them the unsigned installer is uploaded. The artifact configurations are in .signpath/.
+#
+# The build runs in two jobs, each with GitHub's limit of six hours: the first builds the libraries from vcpkg and
+# keeps them in the Actions cache, the second builds the browser and the installer. Later runs take the libraries from
+# the cache and the compiled objects from ccache.
+
+name: Windows-Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - 'Meta/CMake/cmake_options.cmake'
+      - '.github/workflows/windows-build.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-build-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  VCPKG_BINARY_SOURCES: 'clear;files,${{ github.workspace }}\Build\caches\vcpkg-binary-cache,readwrite'
+  VCPKG_DISABLE_METRICS: '1'
+  CCACHE_DIR: '${{ github.workspace }}\Build\caches\ccache'
+  CCACHE_MAXSIZE: '3G'
+  CCACHE_COMPILERCHECK: 'content'
+  CCACHE_BASEDIR: '${{ github.workspace }}'
+
+jobs:
+  dependencies:
+    name: Bibliotheken (vcpkg)
+    runs-on: windows-2025
+    timeout-minutes: 355
+    outputs:
+      cache-key: ${{ steps.key.outputs.key }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Cache key
+        id: key
+        shell: bash
+        run: echo "key=vcpkg-windows-release-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'Meta/CMake/vcpkg/**') }}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore vcpkg libraries
+        id: restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: Build/caches/vcpkg-binary-cache
+          key: ${{ steps.key.outputs.key }}
+          restore-keys: vcpkg-windows-release-
+
+      - name: Set up the build tools
+        if: steps.restore.outputs.cache-hit != 'true'
+        uses: ./.github/actions/windows-tools
+
+      - name: Build the vcpkg libraries
+        if: steps.restore.outputs.cache-hit != 'true'
+        timeout-minutes: 330
+        shell: cmd
+        run: py Meta\ladybird.py build --preset Release AK
+
+      - name: Keep the vcpkg libraries
+        if: always() && steps.restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: Build/caches/vcpkg-binary-cache
+          key: ${{ steps.key.outputs.key }}
+
+  browser:
+    name: Browser
+    needs: dependencies
+    runs-on: windows-2025
+    timeout-minutes: 355
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      signing: ${{ steps.version.outputs.signing }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Version
+        id: version
+        shell: bash
+        run: |
+          version=$(sed -n 's/^set(DUMANGO_VERSION "\([0-9.]*\)")$/\1/p' Meta/CMake/cmake_options.cmake)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "No version in cmake_options.cmake" >&2; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "signing=${{ vars.SIGNPATH_ORGANIZATION_ID != '' && vars.SIGNPATH_PROJECT_SLUG != '' }}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore vcpkg libraries
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: Build/caches/vcpkg-binary-cache
+          key: ${{ needs.dependencies.outputs.cache-key }}
+          fail-on-cache-miss: true
+
+      - name: Restore ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: Build/caches/ccache
+          key: ccache-windows-release-${{ github.run_id }}
+          restore-keys: ccache-windows-release-
+
+      - name: Set up the build tools
+        uses: ./.github/actions/windows-tools
+
+      - name: Build the browser
+        timeout-minutes: 320
+        shell: cmd
+        run: |
+          ccache -z
+          py Meta\ladybird.py build --preset Release || exit /b 1
+          ccache -s
+
+      - name: Keep ccache
+        if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: Build/caches/ccache
+          key: ccache-windows-release-${{ github.run_id }}
+
+      - name: Stage the installed files
+        shell: cmd
+        run: |
+          mkdir Build\programs
+          py Meta\package-windows.py --build Build\release --version ${{ steps.version.outputs.version }} --output Build\out\unused.exe --stage Build\stage --stage-only || exit /b 1
+          py Meta\package-windows.py --build Build\release --version ${{ steps.version.outputs.version }} --output Build\out\unused.exe --stage Build\stage --write-uninstaller Build\programs\Deinstallieren.exe
+
+      - name: Upload the stage
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stage
+          path: |
+            Build/stage
+            Build/programs/Deinstallieren.exe
+          retention-days: 3
+          if-no-files-found: error
+
+  # Signing waits for the approval of each request in SignPath, so it runs in a job of its own with its own time limit.
+  installer:
+    name: Signieren und Installer
+    needs: browser
+    runs-on: windows-2025
+    timeout-minutes: 355
+    env:
+      VERSION: ${{ needs.browser.outputs.version }}
+      SIGNING: ${{ needs.browser.outputs.signing }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the stage
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: stage
+          path: Build
+
+      - name: Set up the build tools
+        uses: ./.github/actions/windows-tools
+
+      # The browser's own programs and the uninstaller are signed in one request; the libraries of other projects keep
+      # the signature their makers gave them.
+      - name: Collect the programs to sign
+        shell: pwsh
+        run: Copy-Item Build\stage\bin\*.exe Build\programs\
+
+      - name: Upload the programs to sign
+        id: programs
+        if: env.SIGNING == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: programs-${{ env.VERSION }}-unsigned
+          path: Build/programs/*.exe
+          retention-days: 3
+          if-no-files-found: error
+
+      - name: Sign the programs
+        if: env.SIGNING == 'true'
+        uses: signpath/github-action-submit-signing-request@c92b958760219087e01f8d67a1669ed57afe2627 # v2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: programs
+          github-artifact-id: ${{ steps.programs.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 9000
+          output-artifact-directory: Build/programs-signed
+          parameters: |
+            version: ${{ toJSON(env.VERSION) }}
+
+      - name: Put the signed programs into the stage
+        if: env.SIGNING == 'true'
+        shell: pwsh
+        run: |
+          Get-ChildItem Build\programs-signed\*.exe | Where-Object Name -ne 'Deinstallieren.exe' | Copy-Item -Destination Build\stage\bin\
+          Copy-Item Build\programs-signed\Deinstallieren.exe Build\programs\Deinstallieren.exe
+
+      - name: Build the installer
+        shell: cmd
+        run: py Meta\package-windows.py --build Build\release --version %VERSION% --output Build\out\dumango-browser-%VERSION%-win64.exe --stage Build\stage --reuse-stage --signed-uninstaller Build\programs\Deinstallieren.exe
+
+      - name: Upload the installer
+        id: installer
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dumango-browser-${{ env.VERSION }}-win64${{ env.SIGNING == 'true' && '-unsigned' || '' }}
+          path: Build/out/dumango-browser-${{ env.VERSION }}-win64.exe
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Sign the installer
+        if: env.SIGNING == 'true'
+        uses: signpath/github-action-submit-signing-request@c92b958760219087e01f8d67a1669ed57afe2627 # v2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.installer.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 9000
+          output-artifact-directory: Build/signed
+          parameters: |
+            version: ${{ toJSON(env.VERSION) }}
+
+      - name: Upload the signed installer
+        if: env.SIGNING == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dumango-browser-${{ env.VERSION }}-win64
+          path: Build/signed/*.exe
+          compression-level: 0
+          retention-days: 30
+          if-no-files-found: error

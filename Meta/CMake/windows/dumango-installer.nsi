@@ -29,6 +29,9 @@ SetCompressorDictSize 64
   !uninstfinalize '${SIGN_COMMAND}'
   !finalize '${SIGN_COMMAND}'
 !endif
+; A signing service that only signs finished files (SignPath on GitHub Actions) needs the uninstaller on its own: with
+; /DUNINSTALLER_OUT=<file> the built program only writes the uninstaller there and ends, and with
+; /DSIGNED_UNINSTALLER=<file> the installer brings that signed uninstaller along instead of writing a new one.
 !ifndef OUTFILE
   !define OUTFILE "dumango-browser-${VERSION}-win64.exe"
 !endif
@@ -55,8 +58,9 @@ InstallDir "$PROGRAMFILES64\${PRODUCT}"
 InstallDirRegKey HKLM "${APP_KEY}" "InstallLocation"
 BrandingText "${PRODUCT} ${VERSION}"
 
-VIProductVersion "0.0.0.0"
+VIProductVersion "${VERSION}.0"
 VIAddVersionKey /LANG=1031 "ProductName" "${PRODUCT}"
+VIAddVersionKey /LANG=1031 "CompanyName" "${PRODUCT}"
 VIAddVersionKey /LANG=1031 "FileDescription" "Installationsprogramm von ${PRODUCT}"
 VIAddVersionKey /LANG=1031 "FileVersion" "${VERSION}"
 VIAddVersionKey /LANG=1031 "ProductVersion" "${VERSION}"
@@ -194,6 +198,11 @@ Function PrivacyPageLeave
 FunctionEnd
 
 Function .onInit
+!ifdef UNINSTALLER_OUT
+  WriteUninstaller "${UNINSTALLER_OUT}"
+  SetErrorLevel 0
+  Quit
+!endif
   ${IfNot} ${RunningX64}
     MessageBox MB_ICONSTOP "${PRODUCT} läuft nur auf 64-Bit-Windows." /SD IDOK
     Abort
@@ -254,7 +263,11 @@ Section "Dumango Browser" SecMain
   ${EndIf}
   RMDir /r "$INSTDIR\.alt"
 
+!ifdef SIGNED_UNINSTALLER
+  File "/oname=Deinstallieren.exe" "${SIGNED_UNINSTALLER}"
+!else
   WriteUninstaller "$INSTDIR\Deinstallieren.exe"
+!endif
 
   CreateShortCut "$SMPROGRAMS\${PRODUCT}.lnk" "$INSTDIR\${STARTER}" "" "$INSTDIR\${EXECUTABLE}" 0
   ; The banking window: its own profile, only HTTPS, no extensions, nothing kept on disk.

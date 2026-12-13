@@ -1,0 +1,30 @@
+// The version resource of every program of Dumango Browser on Windows: Explorer shows it under Properties > Details,
+// and code signing checks that the product name and version of each signed program match the release.
+#include <winver.h>
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION @DUMANGO_VERSION_RC@
+PRODUCTVERSION @DUMANGO_VERSION_RC@
+FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+FILEFLAGS 0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+FILESUBTYPE VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040704B0"
+        BEGIN
+            VALUE "CompanyName", "Dumango Browser"
+            VALUE "FileDescription", "Dumango Browser"
+            VALUE "FileVersion", "@DUMANGO_VERSION@"
+            VALUE "LegalCopyright", "BSD-2-Clause, the Ladybird and Dumango Browser developers"
+            VALUE "ProductName", "Dumango Browser"
+            VALUE "ProductVersion", "@DUMANGO_VERSION@"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0407, 1200
+    END
+END

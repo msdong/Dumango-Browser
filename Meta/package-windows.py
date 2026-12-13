@@ -111,6 +111,14 @@ def main():
     # A command that signs one file in place, with {file} for its path, such as
     # 'signtool sign /fd sha256 /tr http://timestamp.example /td sha256 /a "{file}"'. Without it nothing is signed.
     parser.add_argument("--sign-command")
+    # For a signing service that signs finished files in its own step (SignPath on GitHub Actions): --stage-only
+    # stops before the installer, --reuse-stage builds it from a stage whose programs were signed meanwhile,
+    # --write-uninstaller writes the uninstaller on its own so that it can be signed with them, and
+    # --signed-uninstaller brings that signed uninstaller into the installer.
+    parser.add_argument("--stage-only", action="store_true")
+    parser.add_argument("--reuse-stage", action="store_true")
+    parser.add_argument("--write-uninstaller", type=Path)
+    parser.add_argument("--signed-uninstaller", type=Path)
     arguments = parser.parse_args()
     if arguments.sign_command and "{file}" not in arguments.sign_command:
         sys.exit("The sign command must name the file as {file}")
@@ -121,6 +129,27 @@ def main():
     build = arguments.build.resolve()
     stage = (arguments.stage or build / "windows-package").resolve()
     output = arguments.output.resolve()
+    makensis_defines = [f"/DVERSION={arguments.version}", f"/DSTAGE={stage}"]
+    nsis_script = SOURCE_DIRECTORY / "Meta" / "CMake" / "windows" / "dumango-installer.nsi"
+
+    if arguments.write_uninstaller:
+        uninstaller = arguments.write_uninstaller.resolve()
+        writer = uninstaller.with_name("uninstaller-writer.exe")
+        run([find_tool("makensis", [r"C:\Program Files*\NSIS\makensis.exe"]), "/V2", "/INPUTCHARSET", "UTF8",
+             *makensis_defines, f"/DOUTFILE={writer}", f"/DUNINSTALLER_OUT={uninstaller}", nsis_script])
+        run([writer])
+        writer.unlink()
+        if not uninstaller.is_file():
+            sys.exit(f"{uninstaller} was not written")
+        print(uninstaller)
+        return
+
+    if arguments.reuse_stage:
+        if not (stage / "bin").is_dir():
+            sys.exit(f"{stage} holds no stage to reuse")
+        build_installer(arguments, stage, output, makensis_defines, nsis_script)
+        return
+
     if stage.exists():
         shutil.rmtree(stage)
 
@@ -146,7 +175,13 @@ def main():
 
     readobj = find_tool("llvm-readobj", [r"C:\Program Files\LLVM\bin\llvm-readobj.exe"])
     check_libraries(readobj, stage)
+    if arguments.stage_only:
+        print(stage)
+        return
+    build_installer(arguments, stage, output, makensis_defines, nsis_script)
 
+
+def build_installer(arguments, stage, output, makensis_defines, nsis_script):
     # Only the browser's own programs are signed; the libraries of other projects (Qt, vcpkg, the compiler's runtime)
     # keep the signature their makers gave them, or none.
     sign_defines = []
@@ -158,10 +193,13 @@ def main():
         # makensis signs the uninstaller it writes into the installer and then the installer itself, with %1 for the file.
         sign_defines = [f"/DSIGN_COMMAND={arguments.sign_command.replace('{file}', '%1')}"]
 
+    if arguments.signed_uninstaller:
+        sign_defines.append(f"/DSIGNED_UNINSTALLER={arguments.signed_uninstaller.resolve()}")
+
     makensis = find_tool("makensis", [r"C:\Program Files*\NSIS\makensis.exe"])
     output.parent.mkdir(parents=True, exist_ok=True)
-    run([makensis, "/V2", "/INPUTCHARSET", "UTF8", f"/DVERSION={arguments.version}", f"/DSTAGE={stage}",
-         f"/DOUTFILE={output}", *sign_defines, SOURCE_DIRECTORY / "Meta" / "CMake" / "windows" / "dumango-installer.nsi"])
+    run([makensis, "/V2", "/INPUTCHARSET", "UTF8", *makensis_defines, f"/DOUTFILE={output}", *sign_defines,
+         nsis_script])
     print(f"{output} ({output.stat().st_size // (1024 * 1024)} MiB)")
 
 

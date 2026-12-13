@@ -108,9 +108,22 @@ function(ladybird_subsystem_windows target_name)
     endif()
 endfunction()
 
+# Gives a Windows program the product name and version of the release (Meta/CMake/windows/version.rc.in).
+function(dumango_windows_version_info target_name)
+    if (NOT WIN32)
+        return()
+    endif()
+    set(version_rc "${CMAKE_BINARY_DIR}/dumango-version.rc")
+    # configure_file only writes the file when its content changes, so the programs are not rebuilt without need.
+    string(REPLACE "." "," DUMANGO_VERSION_RC "${DUMANGO_VERSION},0")
+    configure_file("${LADYBIRD_SOURCE_DIR}/Meta/CMake/windows/version.rc.in" "${version_rc}" @ONLY)
+    target_sources(${target_name} PRIVATE "${version_rc}")
+endfunction()
+
 function(ladybird_windows_bin target_name)
     cmake_parse_arguments(LAGOM_WINDOWS_BIN "CONSOLE" "" "" ${ARGN})
     ladybird_copy_runtime_dlls(${target_name})
+    dumango_windows_version_info(${target_name})
     if (NOT LAGOM_WINDOWS_BIN_CONSOLE)
         ladybird_subsystem_windows(${target_name})
     else()

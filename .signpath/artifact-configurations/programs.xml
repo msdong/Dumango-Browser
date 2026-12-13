@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dumango Browser: the browser's own programs and the uninstaller, uploaded together by .github/workflows/windows-build.yml.
+     Only programs built from this repository are listed here; libraries of other projects are never signed. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file-set product-name="Dumango Browser" product-version="${version}">
+      <include path="*.exe" min-matches="2" max-matches="unbounded" />
+      <for-each>
+        <authenticode-sign />
+      </for-each>
+    </pe-file-set>
+  </zip-file>
+</artifact-configuration>

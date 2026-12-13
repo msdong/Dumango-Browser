@@ -358,6 +358,7 @@ qt_deploy_runtime_dependencies(
     # The helper always runs as administrator, so Windows asks before it starts.
     target_link_options(dumango-install-update PRIVATE "/MANIFESTUAC:level='requireAdministrator' uiAccess='false'")
     ladybird_copy_runtime_dlls(dumango-install-update)
+    dumango_windows_version_info(dumango-install-update)
     add_dependencies(ladybird dumango-install-update)
     install(TARGETS dumango-install-update RUNTIME COMPONENT dumango_Runtime DESTINATION bin)
 
@@ -366,6 +367,7 @@ qt_deploy_runtime_dependencies(
     add_executable(dumango-start WIN32 WindowsStartLauncher.cpp)
     target_link_libraries(dumango-start PRIVATE user32 gdi32 shell32 advapi32)
     target_sources(dumango-start PRIVATE "${LADYBIRD_SOURCE_DIR}/Meta/CMake/windows/ladybird.rc")
+    dumango_windows_version_info(dumango-start)
     set_target_properties(dumango-start PROPERTIES OUTPUT_NAME "DumangoBrowser")
     add_dependencies(ladybird dumango-start)
     install(TARGETS dumango-start RUNTIME COMPONENT dumango_Runtime DESTINATION bin)

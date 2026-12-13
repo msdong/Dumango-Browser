@@ -1,0 +1,46 @@
+name: 'Windows-Build-Werkzeuge'
+description: 'Sets up clang-cl, the Visual Studio environment, Python, Rust, ccache, NASM, pkg-config and NSIS on a GitHub Windows runner'
+
+runs:
+  using: 'composite'
+  steps:
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: '3.13'
+
+    - name: Install the tools
+      shell: bash
+      run: |
+        choco install -y --no-progress ccache nasm pkgconfiglite
+        if ! command -v makensis > /dev/null 2>&1 && [[ ! -x "/c/Program Files (x86)/NSIS/makensis.exe" ]]; then
+          choco install -y --no-progress nsis
+        fi
+        if ! command -v clang-cl > /dev/null 2>&1; then
+          choco install -y --no-progress llvm
+        fi
+        echo "C:/Program Files/LLVM/bin" >> "$GITHUB_PATH"
+        echo "C:/Program Files (x86)/NSIS" >> "$GITHUB_PATH"
+        echo "C:/Program Files/NASM" >> "$GITHUB_PATH"
+
+    # The same environment as a "x64 Native Tools Command Prompt" of Visual Studio, for every later step.
+    - name: Load the Visual Studio environment
+      shell: pwsh
+      run: |
+        $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+        $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+        if (-not $vs) { throw "No Visual Studio with the C++ tools found" }
+        $before = @{}
+        Get-ChildItem env: | ForEach-Object { $before[$_.Name] = $_.Value }
+        cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" > nul && set" | ForEach-Object {
+          if ($_ -match '^([^=]+)=(.*)$' -and $before[$Matches[1]] -ne $Matches[2]) {
+            "$($Matches[1])=$($Matches[2])" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          }
+        }
+
+    - name: Show the tools
+      shell: bash
+      run: |
+        clang-cl --version | head -1
+        ccache --version | head -1
+        rustup show active-toolchain || true
+        df -h . || true

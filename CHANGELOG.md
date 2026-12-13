@@ -3,6 +3,25 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### Windows installer built on GitHub Actions, prepared for SignPath code signing
+- The repository is mirrored to GitHub (github.com/msdong/Dumango-Browser); git.dumango.com stays the main repository
+  and the update feed. The new workflow `.github/workflows/windows-build.yml` builds the Windows installer on GitHub's
+  Windows runners in jobs that each fit GitHub's six-hour limit: the vcpkg libraries first (kept in the Actions cache),
+  then the browser with ccache, then the installer, uploaded as an artifact.
+- Once the SignPath Foundation has approved the project, the workflow signs the browser's own programs and the
+  uninstaller in one request and the installer in a second one; libraries of other projects are not signed. The
+  artifact configurations are in `.signpath/artifact-configurations` and require the product name "Dumango Browser"
+  and the release version on every signed file.
+- Every program of the browser on Windows now carries a version resource (product name, version, shown in Explorer
+  under Properties > Details), and the installer's own version is the release version instead of 0.0.0.0.
+- The NSIS script can write the uninstaller on its own (`/DUNINSTALLER_OUT`) and take a signed one
+  (`/DSIGNED_UNINSTALLER`); `Meta/package-windows.py` gained `--stage-only`, `--reuse-stage`, `--write-uninstaller`
+  and `--signed-uninstaller` for this.
+- New code signing policy page (`Documentation/CodeSigningPolicy.md`, English `CodeSigningPolicy.en.md`) with the
+  roles, the privacy policy and how signed releases are made, linked from both READMEs.
+
 ## 2026.48.204 – 2026-12-13
 
 ### Faster canvas: drawImage() keeps the pixels known

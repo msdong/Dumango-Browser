@@ -82,6 +82,10 @@ ist.
 Der erste Start kann über eine Minute dauern, weil Windows Defender die neuen Programmdateien prüft; ein kleines
 Fenster „Dumango Browser wird gestartet …“ zeigt das an.
 
+**Code signing policy:** Die kostenlose Signierung des Windows-Installers über die SignPath Foundation wird gerade beantragt.
+Wie signierte Releases entstehen, wer sie freigibt und welche Verbindungen der Browser aufbaut, steht in der
+[Code signing policy](Documentation/CodeSigningPolicy.md).
+
 ### Danach
 
 Dumango Browser steht im Anwendungsmenü bzw. im Startmenü. Updates holt er sich selbst: Menü → „Nach Updates
@@ -336,6 +340,9 @@ Selbst bauen: Visual Studio 2022 Build Tools, LLVM (clang-cl), CMake, Ninja, Pyt
 dann in der Entwickler-Eingabeaufforderung (x64) `cmake --preset Release -B Build\release -DCMAKE_C_COMPILER=clang-cl
 -DCMAKE_CXX_COMPILER=clang-cl` und `ninja -C Build\release` ausführen, für den Installer danach
 `python Meta\package-windows.py --build Build\release --version <Version> --output dumango-browser-<Version>-win64.exe`.
+Der Installer für Releases entsteht auf GitHub Actions ([`.github/workflows/windows-build.yml`](.github/workflows/windows-build.yml)):
+erst die Bibliotheken aus vcpkg (im Cache), dann Browser und Installer; ist SignPath eingerichtet, werden die eigenen
+Programme, der Deinstaller und der Installer dort signiert.
 
 Das Banking-Fenster gibt es auch unter Windows (Menü → „Banking-Fenster öffnen“ oder der eigene Eintrag im Startmenü).
 Der Installer zeigt auf der Seite „Datenschutz“, welche Verbindungen der Browser von sich aus aufbaut (Update-Prüfung,
@@ -350,7 +357,7 @@ Fehlerberichte und Verbesserungen sind willkommen:
 
 - **Fehler melden:** [Issues auf Codeberg](https://codeberg.org/msdong/Dumango_Browser/issues)
 - **Sicherheitslücken:** bitte vertraulich, wie in der [Sicherheitsrichtlinie](SECURITY.md) beschrieben (koordinierte Veröffentlichung nach spätestens 90 Tagen, Kontakt auch in `.well-known/security.txt`)
-- **Quellcode:** [git.dumango.com](https://git.dumango.com/msdong/Dumango_Browser), gespiegelt nach [Codeberg](https://codeberg.org/msdong/Dumango_Browser)
+- **Quellcode:** [git.dumango.com](https://git.dumango.com/msdong/Dumango_Browser), gespiegelt nach [Codeberg](https://codeberg.org/msdong/Dumango_Browser) und [GitHub](https://github.com/msdong/Dumango-Browser)
 - **Code beitragen:** Pull Requests auf Codeberg
 
 Fehler, die auch das Original betreffen, gehören zusätzlich zu [Ladybird](https://github.com/LadybirdBrowser/ladybird).
