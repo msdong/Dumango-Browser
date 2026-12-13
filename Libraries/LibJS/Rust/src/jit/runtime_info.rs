@@ -468,6 +468,10 @@ const _: () = {
             == crate::layout::feedback::keyed_feedback_bits::OUT_OF_BOUNDS
     );
     assert!(
+        libjs_jit::snapshot::keyed_feedback_bits::NEGATIVE_INDEX
+            == crate::layout::feedback::keyed_feedback_bits::NEGATIVE_INDEX
+    );
+    assert!(
         libjs_jit::snapshot::keyed_feedback_bits::TYPED_ARRAY_SHIFT
             == crate::layout::feedback::keyed_feedback_bits::TYPED_ARRAY_SHIFT
     );

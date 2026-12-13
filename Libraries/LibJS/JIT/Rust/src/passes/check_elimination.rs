@@ -46,6 +46,7 @@ use super::facts::ValueKind;
 use super::facts::elements_kind_implies;
 use crate::bytecode::OpCode;
 use crate::code::Dependency;
+use crate::ir::AccessorPart;
 use crate::ir::BlockId;
 use crate::ir::BranchCondition;
 use crate::ir::ElementsKind;
@@ -785,6 +786,19 @@ fn visit_node_with_inputs(
                 }
             }
         }
+        Op::CheckAccessorFunction { offset, part, function } => {
+            let location = Location::Accessor {
+                object: object_value(graph, decisions, input(0)),
+                offset,
+                getter: matches!(part, AccessorPart::Getter),
+                function,
+            };
+            if removable && facts.contents(location).is_some() {
+                remove = true;
+            } else {
+                facts.set_contents(location, node_id);
+            }
+        }
         Op::LoadNamed { .. }
         | Op::LoadGlobalBinding { .. }
         | Op::LoadEnvironmentBinding { .. }
@@ -815,7 +829,10 @@ fn visit_node_with_inputs(
         }
         Op::StoreNamed { offset, .. } => {
             let (object, value) = (input(0), input(1));
-            facts.forget_named_properties_at(offset);
+            let stored_constant = graph.constant_value(object);
+            facts.forget_named_properties_of(offset, object, |other| {
+                stored_constant.is_some_and(|stored| graph.constant_value(other).is_some_and(|other| other != stored))
+            });
             facts.set_contents(Location::Named { object, offset }, value);
         }
         Op::AddNamed { offset, shape, .. } => {
@@ -965,7 +982,7 @@ fn storage_object(graph: &Graph, decisions: &Decisions, address: NodeId) -> Node
     //     the elements of every storage.
     let node = graph.node(address);
     match node.op {
-        Op::CellAddress => decisions.value(graph, node.inputs[0]),
+        Op::CellAddress => object_value(graph, decisions, node.inputs[0]),
         Op::TypedArrayDataAddress => {
             let offset = graph.node(graph.unrefined(decisions.value(graph, node.inputs[0])));
             match offset.op {
@@ -975,6 +992,17 @@ fn storage_object(graph: &Graph, decisions: &Decisions, address: NodeId) -> Node
         }
         _ => address,
     }
+}
+
+/// The value that the object `object` is, as the analysis knows it. Objects are never the empty value, so an object
+/// that `EmptyToUndefined` made is the value it was made of: before value numbering, each access of a property that
+/// a getter returns, like `imageData.data`, makes its own.
+fn object_value(graph: &Graph, decisions: &Decisions, object: NodeId) -> NodeId {
+    let mut object = decisions.value(graph, object);
+    while matches!(graph.node(object).op, Op::EmptyToUndefined) {
+        object = decisions.value(graph, graph.node(object).inputs[0]);
+    }
+    object
 }
 
 /// `object` is a new object, which is what it is by its definition.

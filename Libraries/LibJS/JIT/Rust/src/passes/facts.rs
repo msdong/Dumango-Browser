@@ -459,6 +459,14 @@ impl Kinds {
 pub(super) enum Location {
     /// The named property at `offset` of `object`.
     Named { object: NodeId, offset: u32 },
+    /// The named property at `offset` of `object`, known to hold an accessor whose getter (or setter, unless
+    /// `getter`) is `function`. Its contents are the check that established it.
+    Accessor {
+        object: NodeId,
+        offset: u32,
+        getter: bool,
+        function: CellId,
+    },
     /// Binding `index` of the global declarative environment `environment`.
     GlobalBinding { environment: CellId, index: u32 },
     /// Binding `index` of the declarative environment at `environment`, a
@@ -505,7 +513,7 @@ impl Location {
     /// The abstract locations whose writes change the contents.
     fn locations(self) -> Locations {
         match self {
-            Location::Named { .. } => Locations::NAMED_SLOTS,
+            Location::Named { .. } | Location::Accessor { .. } => Locations::NAMED_SLOTS,
             Location::GlobalBinding { .. } => Locations::GLOBAL_BINDINGS,
             Location::Binding { .. } => Locations::BINDINGS.union(Locations::GLOBAL_BINDINGS),
             Location::ElementCount { .. } | Location::TypedArrayDataOffset { .. } => Locations::ELEMENT_COUNTS,
@@ -517,6 +525,7 @@ impl Location {
     fn object(self) -> Option<NodeId> {
         match self {
             Location::Named { object, .. }
+            | Location::Accessor { object, .. }
             | Location::ElementCount { object, .. }
             | Location::TypedArrayDataOffset { object } => Some(object),
             // NB: Typed arrays may share their buffers, so every write of
@@ -908,18 +917,48 @@ impl<'w> Facts<'w> {
     }
 
     /// A store to `offset` of some object, which may alias any object.
+    #[cfg(test)]
     pub fn forget_named_properties_at(&mut self, offset: u32) {
+        self.forget_named_properties_at_except(offset, |_| false);
+    }
+
+    /// A store to `offset` of `stored`, which may alias any object but those `distinct` tells apart from it and
+    /// those whose known shapes differ from all known shapes of `stored`: an object has one shape at a time, and the
+    /// store changes none.
+    pub fn forget_named_properties_of(&mut self, offset: u32, stored: NodeId, distinct: impl Fn(NodeId) -> bool) {
+        let stored_shapes = self.shapes(stored);
+        let shapes = self.shapes.share();
+        self.forget_named_properties_at_except(offset, |object| {
+            if object == stored {
+                return false;
+            }
+            if distinct(object) {
+                return true;
+            }
+            let (Some(stored_shapes), Some(object_shapes)) = (stored_shapes, shapes.get(&object).copied()) else {
+                return false;
+            };
+            !stored_shapes
+                .iter()
+                .any(|a| object_shapes.iter().any(|b| a.shape == b.shape))
+        });
+    }
+
+    fn forget_named_properties_at_except(&mut self, offset: u32, keeps: impl Fn(NodeId) -> bool) {
         if !self
             .contents
             .keys()
-            .any(|location| matches!(location, Location::Named { offset: known, .. } if *known == offset))
+            .any(|location| matches!(location, Location::Named { offset: known, .. } | Location::Accessor { offset: known, .. } if *known == offset))
         {
             return;
         }
-        self.contents.retain(
-            self.zone,
-            |location, _| !matches!(location, Location::Named { offset: known, .. } if *known == offset),
-        );
+        self.contents.retain(self.zone, |location, _| match location {
+            Location::Named { offset: known, object }
+            | Location::Accessor {
+                offset: known, object, ..
+            } if *known == offset => keeps(*object),
+            _ => true,
+        });
     }
 
     /// A store to binding `index` of some environment, which may be any

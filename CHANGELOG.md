@@ -13,6 +13,13 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - Loops that read typed arrays at negative indices now and then, like that loop on opaque pixels, keep the fast element
   accesses of typed arrays: the interpreter records such keys as out of bounds instead of as unknown keys, which made
   the JIT add a path for strings. The loop takes 35 instead of 39 ms in the shell.
+- Copy loops between typed arrays, like the pixel loop of MotionMark "Images" on real image data, take 4.6 instead of
+  6.2 ms per frame (Firefox 4.2). The JIT reads negative keys as undefined and stores undefined and int32 values into
+  typed arrays without leaving the fast path, and exits at the rare cases left instead of calling into the
+  interpreter, whose effects made it load everything again. A typed array that a getter returns, like
+  `imageData.data`, has its length, data pointer and getter checked once per iteration instead of at every access,
+  also across stores to other objects. Other typed-array benchmarks (gaussian-blur, navier-stokes, crypto,
+  stanford-crypto-aes) stay the same.
 
 ### Updates fall back to the GitHub and Codeberg mirrors
 - When git.dumango.com does not answer, answers with an error or stops sending, the browser now fetches the signed

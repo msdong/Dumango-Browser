@@ -24,6 +24,7 @@ use crate::ir::TypedArrayElement;
 use crate::snapshot::keyed_feedback_bits::HOLEY;
 use crate::snapshot::keyed_feedback_bits::INT32_INDEX;
 use crate::snapshot::keyed_feedback_bits::KEY_KINDS_MASK;
+use crate::snapshot::keyed_feedback_bits::NEGATIVE_INDEX;
 use crate::snapshot::keyed_feedback_bits::OTHER_ELEMENTS;
 use crate::snapshot::keyed_feedback_bits::OUT_OF_BOUNDS;
 use crate::snapshot::keyed_feedback_bits::PACKED;
@@ -53,7 +54,7 @@ impl GraphBuilder<'_, '_> {
     /// only int32 indices in bounds of one kind.
     fn speculated_elements_kind(&self, instruction: &Instruction) -> Option<ElementsKind> {
         let bits = self.keyed_feedback_bits(instruction)?;
-        if bits & KEY_KINDS_MASK != INT32_INDEX || bits & (OTHER_ELEMENTS | OUT_OF_BOUNDS) != 0 {
+        if bits & KEY_KINDS_MASK != INT32_INDEX || bits & (OTHER_ELEMENTS | OUT_OF_BOUNDS | NEGATIVE_INDEX) != 0 {
             return None;
         }
         let mut typed_arrays = self.typed_array_elements_seen(bits);

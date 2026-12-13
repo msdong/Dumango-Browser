@@ -42,6 +42,7 @@ use crate::snapshot::Intrinsic;
 use crate::snapshot::keyed_feedback_bits::HOLEY;
 use crate::snapshot::keyed_feedback_bits::INT32_INDEX;
 use crate::snapshot::keyed_feedback_bits::KEY_KINDS_MASK;
+use crate::snapshot::keyed_feedback_bits::NEGATIVE_INDEX;
 use crate::snapshot::keyed_feedback_bits::OTHER_ELEMENTS;
 use crate::snapshot::keyed_feedback_bits::OTHER_KEY;
 use crate::snapshot::keyed_feedback_bits::OUT_OF_BOUNDS;
@@ -233,12 +234,27 @@ impl<'a> GraphBuilder<'a, '_> {
         // NB: Holes and indices past the end read undefined where the
         //     prototype chain is the realm's default one, without indexed
         //     properties. Sites that saw any are built to read them.
-        let reads_missing_elements = bits & OUT_OF_BOUNDS != 0;
+        let reads_missing_elements = bits & (OUT_OF_BOUNDS | NEGATIVE_INDEX) != 0;
+        let exits_instead = !named
+            && !strings
+            && bits & KEY_KINDS_MASK == INT32_INDEX
+            && bits & (OTHER_ELEMENTS | OUT_OF_BOUNDS) == 0
+            && !kinds.is_empty()
+            && kinds.iter().all(|kind| matches!(kind, ElementsKind::TypedArray(_)))
+            && (self.may_speculate(ExitKind::OutOfBounds) || bits & NEGATIVE_INDEX != 0);
         if reads_missing_elements {
             self.embed(self.runtime.array_prototype);
             self.embed(self.runtime.object_prototype);
         }
         let mut slow_paths = self.start_slow_paths(Some(Repr::Tagged))?;
+        // NB: Typed arrays read undefined at negative keys inline, so sites of typed arrays that saw no other keys
+        //     outside them take their slow path rarely. Exiting there instead keeps the slow path's effects from
+        //     joining the hot path, which would make the code load the elements, the lengths and the getters that
+        //     later accesses use again. Sites that exited out of bounds before, at keys that were not negative, read
+        //     past the end or detached typed arrays, whose slow path is not rare.
+        if exits_instead {
+            self.exit_instead_of_slow_path(&mut slow_paths);
+        }
         let object = self.read(base)?;
         let key = self.read(property)?;
         let Some(paths) = self.split_key(&mut slow_paths, key, indexed, named) else {
@@ -256,6 +272,26 @@ impl<'a> GraphBuilder<'a, '_> {
                 |builder, slow_paths, case, object| {
                     let kind = kinds[case];
                     let address = builder.cell_address(object);
+                    // NB: A negative integer key of a typed array reads undefined without looking at the prototype
+                    //     chain. Other keys outside the bound take the slow path: the bound is 0 for typed arrays
+                    //     whose length the code cannot read, like those of resizable buffers.
+                    if matches!(kind, ElementsKind::TypedArray(_)) {
+                        let (storage, bound) = builder.element_storage_and_bound(kind, address);
+                        let in_bounds = BranchCondition::IndexInBounds;
+                        let (inside, outside) = builder.branch_both_ways(in_bounds, &[index, bound]);
+                        builder.block = outside;
+                        let zero = builder.int32_constant(0);
+                        let negative = BranchCondition::Int32(Comparison::LessThan);
+                        builder.branch_to_slow_path(slow_paths, negative, &[index, zero], true);
+                        let undefined = builder.constant(value::UNDEFINED);
+                        builder.end_hot_path(slow_paths, &[undefined]);
+                        builder.block = inside;
+                        let index = builder.refine(in_bounds, true, &[index, bound]);
+                        let element = builder.load_element(kind, storage, index);
+                        let element = builder.tagged(element);
+                        builder.end_hot_path(slow_paths, &[element]);
+                        return;
+                    }
                     if !reads_missing_elements || matches!(kind, ElementsKind::TypedArray(_)) {
                         let (storage, index) = builder.element_index_in_bounds(slow_paths, kind, address, index);
                         let element = builder.load_element(kind, storage, index);
@@ -349,7 +385,9 @@ impl<'a> GraphBuilder<'a, '_> {
         //     take the slow path, which they would otherwise exit at too.
         let appends = self.may_speculate(ExitKind::SlowPath);
         let out_of_bounds_typed_arrays =
-            self.typed_array_elements_seen(bits).next().is_some() && bits & OUT_OF_BOUNDS != 0;
+            self.typed_array_elements_seen(bits).next().is_some() && bits & (OUT_OF_BOUNDS | NEGATIVE_INDEX) != 0;
+        let typed_arrays_only =
+            !kinds.is_empty() && kinds.iter().all(|kind| matches!(kind, ElementsKind::TypedArray(_)));
         if appends
             && bits & KEY_KINDS_MASK == INT32_INDEX
             && bits & OTHER_ELEMENTS == 0
@@ -357,6 +395,14 @@ impl<'a> GraphBuilder<'a, '_> {
             && !out_of_bounds_typed_arrays
         {
             self.exit_with_instead_of_slow_path(&mut slow_paths, ExitKind::OutOfBounds);
+        } else if typed_arrays_only
+            && !named
+            && bits & KEY_KINDS_MASK == INT32_INDEX
+            && bits & (OTHER_ELEMENTS | OUT_OF_BOUNDS) == 0
+            && (self.may_speculate(ExitKind::OutOfBounds) || bits & NEGATIVE_INDEX != 0)
+        {
+            // NB: Stores into typed arrays store negative keys and undefined inline, so their slow path is rare.
+            self.exit_instead_of_slow_path(&mut slow_paths);
         }
         let object = self.read(base)?;
         let key = self.read(property)?;
@@ -382,6 +428,11 @@ impl<'a> GraphBuilder<'a, '_> {
                 false,
                 |builder, slow_paths, case, object| {
                     let kind = kinds[case];
+                    if matches!(kind, ElementsKind::TypedArray(_)) {
+                        let address = builder.cell_address(object);
+                        builder.store_typed_array_element(slow_paths, kind, address, index, value);
+                        return;
+                    }
                     let stored = builder.stored_element(slow_paths, kind, value);
                     let address = builder.cell_address(object);
                     if kind == ElementsKind::Holey {
@@ -470,6 +521,62 @@ impl<'a> GraphBuilder<'a, '_> {
         self.end_hot_path(slow_paths, &[]);
     }
 
+    /// Stores `value` at `index` of the typed array at `address`, with elements of `kind`, and ends the hot path.
+    /// Undefined stores what ToNumber makes of it, without effects. Negative keys store nothing, like the spec's
+    /// TypedArraySetElement for keys that are no valid integer indices, once the value converted.
+    fn store_typed_array_element(
+        &mut self,
+        slow_paths: &mut SlowPaths<'a>,
+        kind: ElementsKind,
+        address: NodeId,
+        index: NodeId,
+        value: NodeId,
+    ) {
+        let undefined_bits = match kind.stored_repr() {
+            Repr::Int32 => Some((0u64, Repr::Int32)),
+            Repr::Float64 => Some((f64::NAN.to_bits(), Repr::Float64)),
+            _ => None,
+        };
+        let known_number = self.int32_value_of(value).is_some() || self.float64_value_of(value).is_some();
+        if let Some((bits, repr)) = undefined_bits.filter(|_| !known_number) {
+            let undefined = self.constant(value::UNDEFINED);
+            let condition = BranchCondition::TaggedEquals { equal: true };
+            let (is_undefined, other) = self.branch_both_ways(condition, &[value, undefined]);
+            self.block = is_undefined;
+            let stored = self.typed_constant(bits, repr);
+            self.store_typed_array_element_at(slow_paths, kind, address, index, stored);
+            self.block = other;
+        }
+        let stored = self.stored_element(slow_paths, kind, value);
+        self.store_typed_array_element_at(slow_paths, kind, address, index, stored);
+    }
+
+    fn store_typed_array_element_at(
+        &mut self,
+        slow_paths: &mut SlowPaths<'a>,
+        kind: ElementsKind,
+        address: NodeId,
+        index: NodeId,
+        stored: NodeId,
+    ) {
+        let (storage, bound) = self.element_storage_and_bound(kind, address);
+        let in_bounds = BranchCondition::IndexInBounds;
+        let (inside, outside) = self.branch_both_ways(in_bounds, &[index, bound]);
+        self.block = outside;
+        let zero = self.int32_constant(0);
+        self.branch_to_slow_path(
+            slow_paths,
+            BranchCondition::Int32(Comparison::LessThan),
+            &[index, zero],
+            true,
+        );
+        self.end_hot_path(slow_paths, &[]);
+        self.block = inside;
+        let index = self.refine(in_bounds, true, &[index, bound]);
+        self.store_element(kind, storage, index, stored);
+        self.end_hot_path(slow_paths, &[]);
+    }
+
     /// `value` as elements of `kind` store it, taking a slow path for
     /// values of typed arrays that are no numbers.
     fn stored_element(&mut self, slow_paths: &mut SlowPaths<'a>, kind: ElementsKind, value: NodeId) -> NodeId {
@@ -478,8 +585,24 @@ impl<'a> GraphBuilder<'a, '_> {
             (Repr::Int32, Some(int32)) => int32,
             (Repr::Float64, Some(int32)) => self.int32_to_float64(int32),
             (Repr::Int32, None) => {
+                let clamped = kind == ElementsKind::TypedArray(TypedArrayElement::Uint8Clamped);
+                if self.float64_value_of(value).is_none() && self.double_constant_of(value).is_none() {
+                    // NB: Int32 values store as they are: the store keeps their low bits, or clamps them.
+                    let double: fn(&mut Self, NodeId) -> NodeId = if clamped {
+                        |builder, double| builder.emit(Op::Float64ToUint8Clamped, &[double], Some(Repr::Int32))
+                    } else {
+                        |builder, double| builder.emit(Op::Float64ToInt32, &[double], Some(Repr::Int32))
+                    };
+                    return self.on_int32_or_double(
+                        value,
+                        Repr::Int32,
+                        |_, integer| integer,
+                        double,
+                        |builder, condition, inputs| builder.branch_to_slow_path(slow_paths, condition, inputs, true),
+                    );
+                }
                 let number = self.float64_of_number(slow_paths, value);
-                let conversion = if kind == ElementsKind::TypedArray(TypedArrayElement::Uint8Clamped) {
+                let conversion = if clamped {
                     Op::Float64ToUint8Clamped
                 } else {
                     Op::Float64ToInt32

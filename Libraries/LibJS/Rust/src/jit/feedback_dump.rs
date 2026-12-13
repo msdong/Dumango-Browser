@@ -174,11 +174,16 @@ fn append_keyed_feedback(out: &mut String, feedback: &KeyedFeedback) {
     }
     append_bits(
         out,
-        bits & !keyed_feedback_bits::KEY_KINDS_MASK & !keyed_feedback_bits::OUT_OF_BOUNDS,
+        bits & !keyed_feedback_bits::KEY_KINDS_MASK
+            & !keyed_feedback_bits::OUT_OF_BOUNDS
+            & !keyed_feedback_bits::NEGATIVE_INDEX,
         &element_names,
     );
     if bits & keyed_feedback_bits::OUT_OF_BOUNDS != 0 {
         out.push_str(" out-of-bounds");
+    }
+    if bits & keyed_feedback_bits::NEGATIVE_INDEX != 0 {
+        out.push_str(" negative");
     }
     if feedback.last_key().is_some() {
         out.push_str(" last_key=");

@@ -161,7 +161,7 @@ fn keyed_bits(keyed: &KeyedFeedback, base: Value, property: Value) -> u32 {
             {
                 return keyed_feedback_bits::INT32_INDEX
                     | keyed_feedback_bits::typed_array_bit(typed_array.kind() as u8)
-                    | keyed_feedback_bits::OUT_OF_BOUNDS;
+                    | keyed_feedback_bits::NEGATIVE_INDEX;
             }
             return keyed_feedback_bits::OTHER_KEY | keyed_feedback_bits::OTHER_ELEMENTS;
         };

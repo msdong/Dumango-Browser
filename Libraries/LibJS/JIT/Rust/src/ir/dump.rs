@@ -254,7 +254,9 @@ fn write_op(f: &mut fmt::Formatter<'_>, layout: &FrameLayout, op: &Op, inputs: &
         Op::TaggedEquals { equal: true } => inputs.after(f, format_args!("TaggedEquals")),
         Op::TaggedEquals { equal: false } => inputs.after(f, format_args!("TaggedNotEquals")),
         Op::ToBoolean => inputs.after(f, format_args!("ToBoolean")),
-        Op::PrimitiveToString | Op::ResolvePrivateSymbol | Op::ToObject | Op::ArrayCreate => inputs.after(f, format_args!("{name}")),
+        Op::PrimitiveToString | Op::ResolvePrivateSymbol | Op::ToObject | Op::ArrayCreate => {
+            inputs.after(f, format_args!("{name}"))
+        }
         Op::CallIntrinsic { intrinsic } => inputs.after(f, format_args!("CallIntrinsic {intrinsic:?}")),
         Op::Generic { opcode, executable, pc } => {
             let site = Site {

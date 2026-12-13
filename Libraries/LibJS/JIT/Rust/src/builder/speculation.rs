@@ -803,7 +803,7 @@ impl<'a> GraphBuilder<'a, '_> {
     }
 
     /// The bits of the double the tagged constant `value` is, if it is one.
-    fn double_constant_of(&self, value: NodeId) -> Option<u64> {
+    pub(super) fn double_constant_of(&self, value: NodeId) -> Option<u64> {
         let bits = self.graph.constant_value(value)?;
         (self.graph.node(value).repr == Some(Repr::Tagged) && value::is_double(bits)).then_some(bits)
     }

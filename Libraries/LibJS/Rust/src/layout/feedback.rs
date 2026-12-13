@@ -198,6 +198,8 @@ pub mod keyed_feedback_bits {
     /// An int32 index that was not that of an element the object's indexed storage holds: beyond its size or its
     /// storage, or a hole. Element accesses in JIT code handle none of those.
     pub const OUT_OF_BOUNDS: u32 = 1 << 8;
+    /// A negative int32 index of a typed array, which reads undefined and stores nothing.
+    pub const NEGATIVE_INDEX: u32 = 1 << 22;
 
     // One bit per typed array kind, starting at TYPED_ARRAY_SHIFT.
     pub const KEY_KINDS_MASK: u32 = 0x1f;
