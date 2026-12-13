@@ -123,7 +123,7 @@ impl Default for Options {
             log_exits: false,
             perf_map: false,
             inline_budget: 250,
-            inline_max_size: 30,
+            inline_max_size: 40,
             inline_depth: 5,
             coverage: None,
         }
@@ -567,7 +567,7 @@ mod tests {
             assert!(help.contains(&definition.syntax()), "{}", definition.name);
         }
         assert!(help.ends_with(
-            "In effect: LIBJS_JIT=on,threshold=50,warmup=8,compile-threads=0,callee-boost=16,inline-budget=250,inline-max-size=30,inline-depth=5,\
+            "In effect: LIBJS_JIT=on,threshold=50,warmup=8,compile-threads=0,callee-boost=16,inline-budget=250,inline-max-size=40,inline-depth=5,\
              seed=1,stress-exits=0,stress-invalidate=0\n"
         ));
     }

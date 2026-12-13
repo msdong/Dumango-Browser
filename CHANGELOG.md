@@ -5,6 +5,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Faster JavaScript: small helper functions are inlined
+- The JIT now inlines callees of up to 40 instead of 30 bytecode instructions. Helpers such as the neighbour-pixel
+  function of MotionMark "Images", which call other small functions, now run inside the loop that calls them: that loop
+  takes 44 instead of 64 ms per 300 canvases, faster than Firefox (47 ms); the whole test scores 279 instead of 252.
+  Speedometer and JetStream stay the same or get slightly faster.
+
 ### Updates fall back to the GitHub and Codeberg mirrors
 - When git.dumango.com does not answer, answers with an error or stops sending, the browser now fetches the signed
   update feed from the GitHub mirror (raw.githubusercontent.com) before the two Codeberg addresses, and the package of

@@ -640,7 +640,7 @@ LIBJS_JIT=threshold=100,help ./Build/release/bin/js script.js
 | `compile-threads=N`     | 0       | How many threads compile hot functions; 0 starts one per processor core but one, up to 8.                         |
 | `callee-boost=N`        | 16      | How many invocations a call from compiled code into a function the interpreter runs counts as; 1 for one.          |
 | `inline-budget=N`       | 250     | How many bytecode instructions the inlined callees of one compile may have together.                               |
-| `inline-max-size=N`     | 30      | How many bytecode instructions one inlined callee may have.                                                        |
+| `inline-max-size=N`     | 40      | How many bytecode instructions one inlined callee may have.                                                        |
 | `inline-depth=N`        | 5       | How deeply inlined calls may nest; 0 turns inlining off.                                                           |
 
 The thresholds are the knobs for tuning: `threshold=0,warmup=0` compiles every function at its first
