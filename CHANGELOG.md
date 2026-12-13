@@ -10,6 +10,9 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   function of MotionMark "Images", which call other small functions, now run inside the loop that calls them: that loop
   takes 44 instead of 64 ms per 300 canvases, faster than Firefox (47 ms); the whole test scores 279 instead of 252.
   Speedometer and JetStream stay the same or get slightly faster.
+- Loops that read typed arrays at negative indices now and then, like that loop on opaque pixels, keep the fast element
+  accesses of typed arrays: the interpreter records such keys as out of bounds instead of as unknown keys, which made
+  the JIT add a path for strings. The loop takes 35 instead of 39 ms in the shell.
 
 ### Updates fall back to the GitHub and Codeberg mirrors
 - When git.dumango.com does not answer, answers with an error or stops sending, the browser now fetches the signed

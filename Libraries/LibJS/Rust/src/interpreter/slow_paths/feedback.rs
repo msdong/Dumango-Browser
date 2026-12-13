@@ -154,6 +154,15 @@ pub fn record_keyed(vm: &Vm, slot: u16, base: Value, property: Value) {
 fn keyed_bits(keyed: &KeyedFeedback, base: Value, property: Value) -> u32 {
     if property.is_int32() {
         let Ok(index) = u32::try_from(property.as_i32()) else {
+            // NB: A negative integer is a numeric key of a typed array that lies outside it, which reads undefined and
+            //     stores nothing without looking at the prototype chain, like an index past its end.
+            if base.is_object()
+                && let Some(typed_array) = base.as_object().downcast::<TypedArrayBase>()
+            {
+                return keyed_feedback_bits::INT32_INDEX
+                    | keyed_feedback_bits::typed_array_bit(typed_array.kind() as u8)
+                    | keyed_feedback_bits::OUT_OF_BOUNDS;
+            }
             return keyed_feedback_bits::OTHER_KEY | keyed_feedback_bits::OTHER_ELEMENTS;
         };
         if !base.is_object() {
