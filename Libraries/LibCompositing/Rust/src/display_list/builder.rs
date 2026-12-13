@@ -645,12 +645,16 @@ pub fn append_record<C: DisplayListCommand>(bytes: &mut Vec<u8>, command: &C, in
         (HEADER_SIZE + std::mem::size_of::<C>() + inline_data.len()).next_multiple_of(COMMAND_ALIGNMENT);
     let header = DisplayListBuilder::header_for::<C>(&[], None, padded_record_size - HEADER_SIZE);
     let start = bytes.len();
-    bytes.resize(start + padded_record_size, 0);
-    header.write_ffi_bytes(&mut bytes[start..start + HEADER_SIZE]);
+    // OPTIMIZATION: Only the header, the command and the padding are zeroed first; the inline data, such as the pixels
+    //               of a put, is copied in once.
+    bytes.reserve(padded_record_size);
     let payload_start = start + HEADER_SIZE;
-    command.write_ffi_bytes(&mut bytes[payload_start..payload_start + std::mem::size_of::<C>()]);
     let inline_start = payload_start + std::mem::size_of::<C>();
-    bytes[inline_start..inline_start + inline_data.len()].copy_from_slice(inline_data);
+    bytes.resize(inline_start, 0);
+    header.write_ffi_bytes(&mut bytes[start..payload_start]);
+    command.write_ffi_bytes(&mut bytes[payload_start..inline_start]);
+    bytes.extend_from_slice(inline_data);
+    bytes.resize(start + padded_record_size, 0);
 }
 
 pub(crate) fn note_command(
