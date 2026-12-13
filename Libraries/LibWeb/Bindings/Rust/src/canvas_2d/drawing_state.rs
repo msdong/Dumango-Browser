@@ -126,6 +126,8 @@ pub(crate) struct DrawingState {
     pub(crate) font_stretch: CanvasFontStretch,
     pub(crate) font_variant_caps: CanvasFontVariantCaps,
     pub(crate) text_rendering: CanvasTextRendering,
+    /// Whether clip() has narrowed the clipping region of this state.
+    pub(crate) clipped: bool,
 }
 
 impl Default for DrawingState {
@@ -161,6 +163,7 @@ impl Default for DrawingState {
             font_stretch: CanvasFontStretch::Normal,
             font_variant_caps: CanvasFontVariantCaps::Normal,
             text_rendering: CanvasTextRendering::Auto,
+            clipped: false,
         }
     }
 }

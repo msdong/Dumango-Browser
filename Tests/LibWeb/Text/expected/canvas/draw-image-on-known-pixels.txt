@@ -1,0 +1,9 @@
+at 0,0 over nothing: same
+at 0,0 over pixels: same
+at 2,3 over nothing: same
+at 2,3 over pixels: same
+at -3,-2 over nothing: same
+at -3,-2 over pixels: same
+at 7,6 over nothing: same
+at 7,6 over pixels: same
+stable: true

@@ -106,6 +106,18 @@ SUITES = {
     },
 }
 
+# One MotionMark test on its own, from the developer page, which starts it at once from the options in its URL.
+SUITES["motionmark-test"] = dict(SUITES["motionmark"], name="MotionMark 1.3.1 test",
+                                 url="https://browserbench.org/MotionMark1.3.1/developer.html", start=None, timeout=600)
+# Any page that reports its result by setting a document title that starts with RESULT, given with --page-url.
+SUITES["page"] = {"name": "Page", "url": "", "start": None, "timeout": 600,
+                  "done": "document.title.startsWith('RESULT')",
+                  "result": "JSON.stringify({score: 0, title: document.title})"}
+MOTIONMARK_OPTIONS = {"test-interval": 30, "display": "minimal", "tiles": "big", "controller": "ramp",
+                      "kalman-process-error": 1, "kalman-measurement-error": 4, "time-measurement": "performance",
+                      "warmup-length": 2000, "warmup-frame-count": 30, "first-frame-minimum-length": 0,
+                      "system-frame-rate": 60, "frame-rate": 60}
+
 WIDTH, HEIGHT = 1920, 1080
 
 
@@ -525,6 +537,10 @@ def summarize(records, label):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--browsers", default="dumango,firefox,brave")
+    parser.add_argument("--page-url", help="for the suite page: the page to open")
+    parser.add_argument("--motionmark-test", help="for the suite motionmark-test: the test, such as Images")
+    parser.add_argument("--motionmark-complexity", type=int,
+                        help="for the suite motionmark-test: run with this fixed complexity instead of ramping")
     parser.add_argument("--suites", default="speedometer,jetstream,motionmark")
     parser.add_argument("--runs", type=int, default=5)
     parser.add_argument("--label", default=datetime.date.today().isoformat())
@@ -574,11 +590,22 @@ def main():
                             if suite_name == "speedometer" and args.speedometer_iterations:
                                 query += f"&iterationCount={args.speedometer_iterations}"
                                 record["iterations"] = args.speedometer_iterations
+                            if suite_name == "page":
+                                query = args.page_url
+                                record["subset"] = args.page_url
+                            if suite_name == "motionmark-test":
+                                options = dict(MOTIONMARK_OPTIONS, **{"suite-name": "MotionMark",
+                                                                      "test-name": args.motionmark_test})
+                                if args.motionmark_complexity:
+                                    options.update(controller="fixed", complexity=args.motionmark_complexity)
+                                query = "?" + urllib.parse.urlencode(options)
+                                record["subset"] = args.motionmark_test
                             record.update(run_suite(browser, SUITES[suite_name], query))
                             if not isinstance(record.get("score"), (int, float)):
                                 record.pop("score", None)
                                 raise RuntimeError("Subtests failed: " + ", ".join(record.get("failed", [])))
-                            print(f"{browser.name} {SUITES[suite_name]['name']} run {run}: {record['score']:.2f}", flush=True)
+                            print(f"{browser.name} {SUITES[suite_name]['name']} run {run}: {record['score']:.2f}"
+                                  + (f" {record['title']}" if "title" in record else ""), flush=True)
                         except Exception as error:
                             record["error"] = f"{type(error).__name__}: {error}"
                             print(f"{browser.name} {SUITES[suite_name]['name']} run {run} failed: {record['error']}", flush=True)

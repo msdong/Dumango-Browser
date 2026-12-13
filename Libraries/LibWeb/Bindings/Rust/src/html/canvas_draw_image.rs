@@ -357,6 +357,10 @@ impl ContextState {
         // NOTE: Reading a canvas back for its frame may flush the shared command stream, so the recorder is readied
         //       only afterwards.
         if self.recorder_is_ready() {
+            if self.draw_image_frame_here(&frame, source_rect, destination_rect) {
+                update_origin_clean();
+                return Ok(());
+            }
             let state = self.drawing_state();
             self.record(|recorder| {
                 recorder.draw_image_frame(

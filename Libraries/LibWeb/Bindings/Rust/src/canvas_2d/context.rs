@@ -102,6 +102,8 @@ impl Drop for BackingStorage {
     }
 }
 
+mod local_draw;
+
 /// A readback of the pixels of a rectangle of the canvas.
 #[derive(Clone)]
 struct CachedReadback {
@@ -195,6 +197,13 @@ pub(crate) struct ContextState {
     cached_readback: RefCell<Option<CachedReadback>>,
     #[gc(untraced)]
     color_cache: RefCell<Vec<ColorCacheEntry>>,
+    /// Whether the bitmap is transparent black, as that of a canvas with alpha is until it first draws and after it is
+    /// reset.
+    #[gc(untraced)]
+    known_blank: Cell<bool>,
+    /// The draws that blended images here since the canvas was last read, see local_draw.rs.
+    #[gc(untraced)]
+    local_draws_since_read: Cell<u32>,
 }
 
 fn empty_path() -> Path {
@@ -238,6 +247,8 @@ impl ContextState {
             backing_storage: RefCell::new(None),
             cached_readback: RefCell::new(None),
             color_cache: RefCell::new(Vec::new()),
+            known_blank: Cell::new(parameters.context_attributes.alpha),
+            local_draws_since_read: Cell::new(0),
         }
     }
 
@@ -480,6 +491,8 @@ impl ContextState {
 
     pub(crate) fn discard_backing_storage(&self) {
         self.cached_readback.replace(None);
+        // NB: The next backing storage starts transparent black, or opaque black without alpha.
+        self.known_blank.set(self.context_attributes.alpha);
         let backing_storage = self.backing_storage.take();
         drop(backing_storage);
     }
@@ -520,6 +533,7 @@ impl ContextState {
 
     pub(crate) fn did_draw(&self) {
         self.cached_readback.replace(None);
+        self.known_blank.set(false);
         // FIXME: Make use of the rectangle that changed to reduce the invalidated area when possible.
         self.canvas.did_change_content();
     }
@@ -532,6 +546,20 @@ impl ContextState {
         alpha_type: AlphaType,
         color_space: ColorSpace,
     ) -> Option<ImageFrameHandle> {
+        self.local_draws_since_read.set(0);
+        // NB: Pixels the canvas knows need no Compositor, not even one that the page is still waiting for.
+        if let Some(readback) = self.cached_readback.borrow().as_ref()
+            && readback.alpha_type == alpha_type
+            && readback.color_space == color_space
+            && self.has_backing_storage()
+        {
+            if readback.rect == rect {
+                return Some(readback.pixels.clone());
+            }
+            if let Some(piece) = piece_of_readback(readback, rect) {
+                return Some(piece);
+            }
+        }
         // What the canvas drew before its page had a Compositor waits in a journal, which has no pixels to read.
         if self.has_pending_backing_storage() {
             self.canvas.wait_for_compositor();
@@ -782,6 +810,8 @@ impl ContextState {
         if has_recorder {
             self.did_draw();
         }
+        // NB: An alpha canvas is cleared to transparent black, and one without alpha to opaque black.
+        self.known_blank.set(self.context_attributes.alpha);
     }
 
     /// Clears the bitmap of an OffscreenCanvas when transferToImageBitmap() takes it.
@@ -1074,10 +1104,11 @@ impl ContextState {
         self.did_draw();
     }
 
-    pub(crate) fn clip_internal(&self, path: &Path, winding_rule: WindingRule) {
+    pub(crate) fn clip_internal(&self, vm: &Vm, path: &Path, winding_rule: WindingRule) {
         if !self.recorder_is_ready() {
             return;
         }
+        self.drawing_state_mut(vm).clipped = true;
         let path_bytes = path.serialize_to_bytes();
         self.record(|recorder| recorder.clip_path(&path_bytes, winding_rule));
     }

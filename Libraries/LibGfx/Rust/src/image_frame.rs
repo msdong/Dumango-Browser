@@ -26,6 +26,8 @@ pub struct FfiImageFrameSnapshot {
     pub alpha_type_value: i32,
     pub pixels: *const u8,
     pub pitch: usize,
+    /// Whether the pixels are in sRGB, as a frame without color space data is.
+    pub color_space_is_srgb: bool,
 }
 
 impl Default for FfiImageFrameSnapshot {
@@ -38,6 +40,7 @@ impl Default for FfiImageFrameSnapshot {
             alpha_type_value: 0,
             pixels: std::ptr::null(),
             pitch: 0,
+            color_space_is_srgb: true,
         }
     }
 }
@@ -132,6 +135,13 @@ impl ImageFrameHandle {
     pub fn has_premultiplied_bgra8888_pixels(&self) -> bool {
         self.bitmap_format_value() == BITMAP_FORMAT_VALUE_OF_BGRA8888
             && self.alpha_type_value() == ALPHA_TYPE_VALUE_OF_PREMULTIPLIED
+    }
+
+    /// Whether the pixels are in sRGB. A frame with an ICC profile counts as another color space, even one that
+    /// describes sRGB.
+    #[inline]
+    pub fn color_space_is_srgb(&self) -> bool {
+        self.0.snapshot.color_space_is_srgb
     }
 
     /// The bytes between the starts of two rows, which can be more than the rows hold.

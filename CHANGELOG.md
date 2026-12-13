@@ -5,6 +5,16 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Faster canvas: drawImage() keeps the pixels known
+- `drawImage()` of an image at its own size at whole pixels, without scaling, clip, shadow, filter or global alpha,
+  onto pixels the canvas knows (after `getImageData()`/`putImageData()`, or a blank canvas) is now blended in
+  WebContent and sent as pixels. The canvas keeps knowing its pixels, so the next `getImageData()` needs no round trip
+  to the Compositor: 5 µs instead of 140 µs for a 50×50 canvas. After four such draws without a read, draws are
+  recorded as before, so pages that draw many images and never read back stay as fast as before.
+- `getImageData()` on pixels the canvas knows no longer waits for the page's Compositor to start.
+- MotionMark "Images" at 300 canvases: 55 instead of 39 frames per second. A new test compares the blended pixels with
+  what the Compositor draws; all canvas and image tests pass.
+
 ### Faster typing and less idle work
 - A frame the page finishes after a quiet while, as for a key press, is now presented at once instead of at the next
   display tick. Frames that come at about every tick, as for an animation, still keep to the ticks.

@@ -161,7 +161,7 @@ Grouped by area, each area in its own color.
 > - **Benchmark comparison**: `Meta/browser-benchmarks.py` measures Speedometer, JetStream and MotionMark in Dumango, Firefox and Brave with fresh profiles and several runs, with median and spread per release. As of 2026.48.187: 46 % of Firefox in Speedometer, 42 % in JetStream, 138 % in MotionMark; as of 2026.48.201: 43 % in Speedometer, 42 % in JetStream.
 > - **Popover hints**: `popover="hint"` (tooltips and hints) follows the current HTML standard: a hint no longer closes unrelated menus, a menu inside a hint stays open, and clicks outside close menus and hints consistently.
 > - **Storage**: IndexedDB and the private file system OPFS stay in the profile, separate per website.
-> - **Fast graphics**: Canvas pages that read back often run in memory as in Chrome, and `getImageData()` after `putImageData()` skips the round trip to the Compositor, translucent pixels included (MotionMark Images needs less than a third of the former time per frame, `putImageData()` converts with SSE2/AVX2 and sends small blocks inside the command stream); the HTTP cache picks its own size.
+> - **Fast graphics**: Canvas pages that read back often run in memory as in Chrome, and `getImageData()` after `putImageData()` or after `drawImage()` at the image's own size skips the round trip to the Compositor, translucent pixels included (MotionMark Images needs less than a third of the former time per frame, `putImageData()` converts with SSE2/AVX2 and sends small blocks inside the command stream); the HTTP cache picks its own size.
 
 > [!NOTE]
 > **Project and updates**

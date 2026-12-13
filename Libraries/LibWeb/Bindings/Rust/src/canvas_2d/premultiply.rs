@@ -12,7 +12,8 @@
 //               from what it put, without waiting for a round trip to the Compositor in each getImageData().
 
 /// A color component times the alpha, both out of 255, rounded to the nearest.
-fn premultiply(component: u8, alpha: u8) -> u8 {
+#[inline]
+pub(crate) fn premultiply(component: u8, alpha: u8) -> u8 {
     let product = u32::from(component) * u32::from(alpha) + 127;
     // NB: The product is at most 255 × 255 + 127, so the quotient fits in a byte.
     #[allow(clippy::cast_possible_truncation, reason = "the quotient is at most 255")]
@@ -39,7 +40,8 @@ static UNPREMULTIPLIED: [u8; 256 * 256] = {
     table
 };
 
-fn unpremultiply(component: u8, alpha: u8) -> u8 {
+#[inline]
+pub(crate) fn unpremultiply(component: u8, alpha: u8) -> u8 {
     UNPREMULTIPLIED[usize::from(alpha) * 256 + usize::from(component)]
 }
 

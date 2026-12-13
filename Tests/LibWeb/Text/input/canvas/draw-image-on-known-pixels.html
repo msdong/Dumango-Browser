@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+    // drawImage() of an image at its own size onto pixels the canvas knows is blended without the Compositor. What
+    // getImageData() reads back must match the same draw done by the Compositor, which a clip forces.
+    function makeCanvas(width, height) {
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        return canvas.getContext("2d");
+    }
+
+    function fill(context, seed) {
+        const { width, height } = context.canvas;
+        const data = context.createImageData(width, height);
+        for (let i = 0; i < data.data.length; i += 4) {
+            const n = (i / 4 * 37 + seed * 101) % 255;
+            const kind = (i / 4 + seed) % 4;
+            data.data[i] = n;
+            data.data[i + 1] = (n * 3) % 256;
+            data.data[i + 2] = (n * 7) % 256;
+            data.data[i + 3] = kind === 0 ? 0 : kind === 1 ? 255 : (n % 254) + 1;
+        }
+        context.putImageData(data, 0, 0);
+    }
+
+    // The component as the canvas holds it, which getImageData() unpremultiplied with rounding to the nearest.
+    function premultiplied(data, i, c) {
+        return Math.floor((data[i + c] * data[i + 3] + 127) / 255);
+    }
+
+    function drawn(image, x, y, below, clip) {
+        const context = makeCanvas(12, 10);
+        if (below)
+            fill(context, 3);
+        if (clip) {
+            context.beginPath();
+            context.rect(-100, -100, 1000, 1000);
+            context.clip();
+        }
+        context.drawImage(image, x, y);
+        return context.getImageData(0, 0, 12, 10).data;
+    }
+
+    asyncTest(async done => {
+        const source = makeCanvas(8, 6);
+        fill(source, 1);
+        const image = new Image();
+        image.src = source.canvas.toDataURL();
+        await image.decode();
+
+        for (const [x, y] of [[0, 0], [2, 3], [-3, -2], [7, 6]]) {
+            for (const below of [false, true]) {
+                const here = drawn(image, x, y, below, false);
+                const compositor = drawn(image, x, y, below, true);
+                // NB: The pixels are compared premultiplied, as the canvas holds them. Unpremultiplying a pixel of low alpha
+                //     makes a difference of one in what the canvas holds much larger.
+                let largest = 0;
+                for (let i = 0; i < here.length; i += 4) {
+                    largest = Math.max(largest, Math.abs(here[i + 3] - compositor[i + 3]));
+                    for (let c = 0; c < 3; ++c)
+                        largest = Math.max(largest, Math.abs(premultiplied(here, i, c) - premultiplied(compositor, i, c)));
+                }
+                println(`at ${x},${y} over ${below ? "pixels" : "nothing"}: ${largest <= 1 ? "same" : `differs by ${largest}`}`);
+            }
+        }
+
+        // Reading back again gives the same pixels.
+        const context = makeCanvas(12, 10);
+        fill(context, 3);
+        context.drawImage(image, 2, 2);
+        const first = context.getImageData(0, 0, 12, 10).data.join();
+        context.putImageData(context.getImageData(0, 0, 12, 10), 0, 0);
+        println(`stable: ${context.getImageData(0, 0, 12, 10).data.join() === first}`);
+        done();
+    });
+</script>
