@@ -3,7 +3,7 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
-## 2026.48.211 – 2026-12-15
+## 2026.48.211 – 2026-12-16
 
 ### A modern downloads panel that scrolls
 - The panel behind the downloads button often showed a single download in a squeezed list with a coarse scroll bar,
