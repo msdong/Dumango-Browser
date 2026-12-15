@@ -45,3 +45,15 @@ def unmarked_objects(build_dir):
         if "SHSTK" not in notes:
             unmarked.append(str(path))
     return unmarked
+
+
+# Windows enforces shadow stacks fully only inside images linked with /CETCOMPAT, which dumpbin shows as "CET compatible".
+def windows_unmarked_images(build_dir):
+    unmarked = []
+    for path in sorted(Path(build_dir, "bin").glob("*")):
+        if path.suffix.lower() not in (".exe", ".dll"):
+            continue
+        headers = subprocess.run(["dumpbin", "/headers", str(path)], capture_output=True, text=True).stdout
+        if "CET compatible" not in headers:
+            unmarked.append(str(path))
+    return unmarked
