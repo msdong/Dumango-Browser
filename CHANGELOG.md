@@ -3,7 +3,7 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
-## Unreleased
+## 2026.48.206 – 2026-12-15
 
 ### Faster JavaScript: objects of classes with computed field values are created faster
 - A class field whose initial value is computed, such as `color = Color.#default` or `items = []`, runs as a small
