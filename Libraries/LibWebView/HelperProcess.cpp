@@ -21,6 +21,7 @@
 #include <LibWebView/CompositorClient.h>
 #include <LibWebView/FontService.h>
 #include <LibWebView/FontServiceHost.h>
+#include <LibWebView/CRLiteUpdate.h>
 #include <LibWebView/CertificateTransparency.h>
 #include <LibWebView/HelperProcess.h>
 #include <LibWebView/ImageDecoderControlClient.h>
@@ -710,6 +711,11 @@ ErrorOr<NonnullRefPtr<Requests::RequestControlClient>> launch_request_server_pro
         arguments.append(ByteString::formatted("--ct-log-list={}", *log_list));
     if (auto const& path = preloaded_intermediates_path(); path.has_value())
         arguments.append(ByteString::formatted("--preloaded-intermediates={}", *path));
+    // NB: Certificates of a root the browser was given on the command line, as tests do, are in no filter.
+    if (auto& application = Application::the(); application.has_profile() && request_server_options.certificates.is_empty()) {
+        if (auto filters = CRLiteUpdate::current_filters(application.profile().paths().data); filters.has_value())
+            arguments.append(ByteString::formatted("--crlite-filters={}", *filters));
+    }
 
     arguments.append("--http-disk-cache-mode"sv);
 

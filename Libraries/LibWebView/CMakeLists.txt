@@ -81,7 +81,11 @@ set(SOURCES
     PasskeyStore.cpp
     BankingSites.cpp
     SystemAuthentication.cpp
+    BackgroundFetch.cpp
     CertificateTransparency.cpp
+    ContentSignature.cpp
+    CRLiteRecords.cpp
+    CRLiteUpdate.cpp
     NewTabServices.cpp
     SecurityKey.cpp
     ProfileManager.cpp
@@ -236,7 +240,7 @@ if (LADYBIRD_ENABLE_UPDATE_CHECK)
 endif()
 
 target_link_libraries(LibWebView PUBLIC LibCompositing LibPlatformFeatures LibSandbox LibWebCommon)
-target_link_libraries(LibWebView PRIVATE LibCompress LibCore LibCrypto LibDatabase LibDevTools LibFileSystem LibGfx LibHTTP LibImageDecoderClient LibIPC LibRequests LibMedia LibMediaClient LibUnicode LibURL LibTextCodec LibThreading LibWakeLock)
+target_link_libraries(LibWebView PRIVATE LibCompress LibCore LibCRLite LibCrypto LibDatabase LibDevTools LibFileSystem LibGfx LibHTTP LibImageDecoderClient LibIPC LibRequests LibMedia LibMediaClient LibUnicode LibURL LibTextCodec LibThreading LibWakeLock)
 
 if (LINUX)
     # The connect broker asks the audio library where the daemon is before connecting a helper to it.

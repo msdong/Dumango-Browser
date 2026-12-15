@@ -26,6 +26,7 @@
 #include <RequestServer/ConnectionFromClient.h>
 #include <RequestServer/ControlConnectionFromClient.h>
 #include <RequestServer/PreloadedIntermediates.h>
+#include <RequestServer/RevocationFilters.h>
 #include <RequestServer/Resolver.h>
 #include <RequestServer/ResourceSubstitutionMap.h>
 #include <RequestServer/Sandbox.h>
@@ -76,6 +77,8 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
     args_parser.add_option(certificate_transparency_log_list, "Path to the Certificate Transparency log list", "ct-log-list", 0, "path");
     StringView preloaded_intermediates_path;
     args_parser.add_option(preloaded_intermediates_path, "Path to the preloaded intermediate certificates", "preloaded-intermediates", 0, "path");
+    StringView crlite_filters;
+    args_parser.add_option(crlite_filters, "Directory of the CRLite revocation filters", "crlite-filters", 0, "path");
     args_parser.add_option(mach_server_name, "Mach server name", "mach-server-name", 0, "mach_server_name");
     args_parser.add_option(http_disk_cache_mode, "HTTP disk cache mode", "http-disk-cache-mode", 0, "mode");
     args_parser.add_option(resource_map_path, "Path to JSON file mapping URLs to local files", "resource-map", 0, "path");
@@ -117,7 +120,9 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
     else if (!certificate_transparency_log_list.is_empty())
         RequestServer::set_certificate_transparency_log_list(certificate_transparency_log_list);
 
-    // NB: The mapping is made before the sandbox applies, and it lives as long as the process.
+    // NB: The mappings are made before the sandbox applies, and they live as long as the process.
+    if (!crlite_filters.is_empty())
+        RequestServer::load_revocation_filters(crlite_filters);
     static OwnPtr<Core::MappedFile> preloaded_intermediates;
     if (!preloaded_intermediates_path.is_empty()) {
         if (auto mapped = Core::MappedFile::map(preloaded_intermediates_path); !mapped.is_error()) {

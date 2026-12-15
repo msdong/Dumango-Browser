@@ -59,6 +59,7 @@
 #include <LibWebView/Application.h>
 #include <LibWebView/ProfileKey.h>
 #include <LibWebView/SystemAuthentication.h>
+#include <LibWebView/CRLiteUpdate.h>
 #include <LibWebView/CertificateTransparency.h>
 #include <LibWebView/BlobURLStore.h>
 #include <LibWebView/CompositorClient.h>
@@ -907,6 +908,15 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
         m_certificate_transparency_update_timer = Core::Timer::create_repeating(AK::Duration::from_seconds(6 * 60 * 60), [update_log_list] { update_log_list(); });
         m_certificate_transparency_update_timer->start();
         update_log_list();
+
+        // Mozilla's CRLite revocation filters change several times a day; network processes started afterwards use them.
+        auto update_revocation_filters = [] {
+            if (settings().background_networking_enabled())
+                CRLiteUpdate::update(profile().paths().data);
+        };
+        m_crlite_update_timer = Core::Timer::create_repeating(AK::Duration::from_seconds(60 * 60), [update_revocation_filters] { update_revocation_filters(); });
+        m_crlite_update_timer->start();
+        update_revocation_filters();
     }
 
     if (m_browser_options.enable_content_blocker == EnableContentBlocker::Yes) {

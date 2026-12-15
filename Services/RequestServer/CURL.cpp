@@ -12,6 +12,7 @@
 #include <RequestServer/CURL.h>
 #include <RequestServer/CertificateExceptions.h>
 #include <RequestServer/Resolver.h>
+#include <RequestServer/RevocationFilters.h>
 #include <openssl/ct.h>
 #include <openssl/err.h>
 #include <openssl/ocsp.h>
@@ -83,10 +84,11 @@ static int verify_server_certificate_has_subject_alt_name(int preverify_ok, X509
     }
     GENERAL_NAMES_free(names);
 
-    if (has_host_name)
-        return 1;
-    X509_STORE_CTX_set_error(context, X509_V_ERR_HOSTNAME_MISMATCH);
-    return 0;
+    if (!has_host_name) {
+        X509_STORE_CTX_set_error(context, X509_V_ERR_HOSTNAME_MISMATCH);
+        return 0;
+    }
+    return passes_revocation_filters(context) ? 1 : 0;
 }
 
 // Our SSL context callbacks require OpenSSL's SSL_CTX.

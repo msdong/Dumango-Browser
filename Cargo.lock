@@ -1869,6 +1869,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "libcrlite_rust"
+version = "0.1.0"
+dependencies = [
+ "ak",
+ "cbindgen",
+ "ladybird_allocator",
+ "rustc-demangle",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "libcrypto_rust"
 version = "0.1.0"
 dependencies = [

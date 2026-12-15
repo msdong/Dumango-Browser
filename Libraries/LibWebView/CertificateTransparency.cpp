@@ -14,12 +14,8 @@
 #include <LibCore/File.h>
 #include <LibCore/Resource.h>
 #include <LibCore/System.h>
-#include <LibHTTP/HeaderList.h>
-#include <LibRequests/Request.h>
-#include <LibRequests/RequestClient.h>
-#include <LibURL/Parser.h>
-#include <LibWebCommon/Loader/UserAgent.h>
 #include <LibWebView/Application.h>
+#include <LibWebView/BackgroundFetch.h>
 #include <LibWebView/CertificateTransparency.h>
 #include <openssl/evp.h>
 #include <openssl/pem.h>
@@ -165,41 +161,6 @@ static ErrorOr<void> store(StringView profile_data_directory, StringView content
     return {};
 }
 
-static HashMap<u64, NonnullRefPtr<Requests::Request>>& requests_in_flight()
-{
-    static HashMap<u64, NonnullRefPtr<Requests::Request>> requests;
-    return requests;
-}
-
-static void fetch(StringView url_string, Function<void(Optional<ByteBuffer>)> callback)
-{
-    static u64 next_request_id = 0;
-    auto client = Application::request_server_client();
-    auto url = URL::Parser::basic_parse(url_string);
-    if (client.is_error() || !url.has_value()) {
-        callback({});
-        return;
-    }
-    auto headers = HTTP::HeaderList::create();
-    headers->set({ "User-Agent"sv, Web::default_user_agent });
-    auto request = client.value()->start_request("GET"sv, *url, {}, *headers, {}, HTTP::CacheMode::NoStore, HTTP::Cookie::IncludeCredentials::No);
-    if (!request) {
-        callback({});
-        return;
-    }
-    auto request_id = next_request_id++;
-    requests_in_flight().set(request_id, *request);
-    request->set_buffered_request_finished_callback([request_id, callback = move(callback)](u64, Requests::RequestTimingInfo const&, Optional<Requests::NetworkError> const& network_error, NonnullRefPtr<HTTP::HeaderList>, Optional<u32> response_code, Optional<String>, Requests::CacheState, Core::ImmutableBytes payload) mutable {
-        Core::deferred_invoke([request_id] { requests_in_flight().remove(request_id); });
-        if (network_error.has_value() || response_code != 200u || payload.bytes().size() > maximum_list_size) {
-            callback({});
-            return;
-        }
-        auto body = ByteBuffer::copy(payload.bytes());
-        callback(body.is_error() ? Optional<ByteBuffer> {} : body.release_value());
-    });
-}
-
 void update(StringView profile_data_directory, Force force, Function<void(UpdateResult)> on_done)
 {
     using Kind = UpdateResult::Kind;
@@ -211,12 +172,12 @@ void update(StringView profile_data_directory, Force force, Function<void(Update
     }
     auto current = newest_log_list(profile_data_directory);
 
-    fetch(log_list_url, [directory = ByteString { profile_data_directory }, current = move(current), on_done = move(on_done)](Optional<ByteBuffer> json) mutable {
+    fetch_in_background(log_list_url, maximum_list_size, [directory = ByteString { profile_data_directory }, current = move(current), on_done = move(on_done)](Optional<ByteBuffer> json) mutable {
         if (!json.has_value()) {
             on_done({ Kind::Failed, "Google war nicht erreichbar"sv });
             return;
         }
-        fetch(signature_url, [directory = move(directory), current = move(current), json = json.release_value(), on_done = move(on_done)](Optional<ByteBuffer> signature) mutable {
+        fetch_in_background(signature_url, maximum_list_size, [directory = move(directory), current = move(current), json = json.release_value(), on_done = move(on_done)](Optional<ByteBuffer> signature) mutable {
             if (!signature.has_value()) {
                 on_done({ Kind::Failed, "Die Signatur der Liste war nicht abrufbar"sv });
                 return;

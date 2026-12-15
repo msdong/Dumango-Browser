@@ -114,6 +114,7 @@ ladybird_test_suite(LibWebView)
 add_dependencies(TestLibWebView Compositor ImageDecoder RequestServer SystemProbe WebContent)
 # NB: The build rewrites the paths in __FILE__, so the signed log list the test checks is found by this one.
 target_compile_definitions(TestLibWebView PRIVATE CERTIFICATE_TRANSPARENCY_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/CertificateTransparency")
+target_compile_definitions(TestLibWebView PRIVATE CRLITE_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/CRLite")
 target_compile_definitions(TestLibWebView PRIVATE BANKING_SITES_LIST="${LADYBIRD_SOURCE_DIR}/Base/res/ladybird/BankingSites.json")
 
 set(TEST_SOURCES
@@ -169,6 +170,7 @@ set(TEST_SOURCES
     TestStorageAreaRegistry.cpp
     TestBankingSites.cpp
     TestCertificateTransparency.cpp
+    TestCRLiteUpdate.cpp
     TestStorageJar.cpp
     TestSync.cpp
     TestTabIndicators.cpp
@@ -266,7 +268,7 @@ if (NOT WIN32)
 endif()
 
 target_sources(TestLibWebView PRIVATE ${TEST_SOURCES})
-target_link_libraries(TestLibWebView PRIVATE LibAudio LibCompositing LibCrypto LibDatabase LibGamepad LibGC LibGfx LibHTTP LibIPC LibRequests LibThreading LibURL LibWeb LibWebCommon LibWebView)
+target_link_libraries(TestLibWebView PRIVATE LibAudio LibCompositing LibCRLite LibCrypto LibDatabase LibGamepad LibGC LibGfx LibHTTP LibIPC LibRequests LibThreading LibURL LibWeb LibWebCommon LibWebView)
 
 if (APPLE)
     add_dependencies(TestLibWebView ProcessReaper)

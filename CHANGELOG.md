@@ -5,6 +5,22 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## 2026.48.207 – 2026-12-15
 
+### Revoked certificates are recognized like in Firefox (CRLite)
+- Until now Dumango only refused a revoked certificate when the server stapled its authority's answer, which most
+  servers do not do. Now it checks every public certificate against Mozilla's CRLite filters, which hold every
+  revocation of the authorities in the web PKI, the same way Firefox does. Nobody learns which sites you visit: the
+  check runs on the device. A revoked certificate such as revoked.yr.test-certs.letsencrypt.org is refused, others
+  load as before.
+- The browser fetches the filters from Mozilla's Remote Settings: a full filter of about 7 MB every few days and
+  deltas of a few hundred kilobytes between. It accepts them only with Mozilla's signature, whose certificate chain
+  must lead to Mozilla's pinned root, and each file only with the hash the signed list names; an older list never
+  replaces a newer one. It checks for news at most every six hours and respects the setting for background
+  connections.
+- The network processes query the filters right where they are mapped, so all of them share one copy; each keeps only
+  about 100 KB of its own. The reader is new Rust code, checked against Mozilla's own implementation with 8.7 million
+  queries on the real filters without a single difference. Filters older than ten days are not relied on, as in
+  Firefox; then, as before, only the stapled answer counts. Works the same on Linux and Windows.
+
 ### Sites with Let's Encrypt's new certificate chain load again
 - Let's Encrypt now issues from its new intermediates YR1/YR2 and YE1/YE2 under Root YR and Root YE, which no root
   store trusts yet and which reach ISRG Root X1 and X2 only through cross-certificates. A server that sends its

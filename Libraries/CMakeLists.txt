@@ -1,6 +1,7 @@
 add_subdirectory(LibCompress)
 add_subdirectory(LibCore)
 add_subdirectory(LibCrypto)
+add_subdirectory(LibCRLite)
 add_subdirectory(LibDNS)
 add_subdirectory(LibDatabase)
 add_subdirectory(LibDiff)

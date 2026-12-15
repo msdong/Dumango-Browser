@@ -899,6 +899,7 @@ private:
     u8 m_safe_browsing_redirect_count { 0 };
     RefPtr<Core::Timer> m_safe_browsing_update_timer;
     RefPtr<Core::Timer> m_certificate_transparency_update_timer;
+    RefPtr<Core::Timer> m_crlite_update_timer;
 
     struct GoogleSafeBrowsingFullHash {
         ByteBuffer hash;
