@@ -7,7 +7,8 @@
 # The security tests a release must pass before sign_releases.py adds it to the feed: the sandboxes, the phishing
 # protection with new profiles, outdated lists and a missing online check, the banking window, Clear-Site-Data and the
 # cookies of responses. Run it in the build directory of the release, on Linux and on Windows. It writes a record of the
-# version and the platform, which sign_releases.py asks for.
+# version and the platform, which sign_releases.py asks for. On Linux it first makes sure every object the browser loads
+# carries the shadow stack property.
 
 import argparse
 import datetime
@@ -16,6 +17,8 @@ import os
 import platform
 import subprocess
 import sys
+
+import shadow_stack_check
 
 from pathlib import Path
 
@@ -59,6 +62,10 @@ def main():
     arguments = parser.parse_args()
 
     system = platform.system()
+    if system == "Linux" and platform.machine() == "x86_64":
+        unmarked = shadow_stack_check.unmarked_objects(arguments.build_dir)
+        if unmarked:
+            sys.exit("Security gate: these objects lack the shadow stack property, which turns shadow stacks off:\n  " + "\n  ".join(unmarked))
     tests = COMMON_TESTS + {"Linux": LINUX_TESTS, "Windows": WINDOWS_TESTS}.get(system, [])
     listed = subprocess.run(["ctest", "--test-dir", arguments.build_dir, "-N"], capture_output=True, text=True, check=True).stdout
     names = {line.split(":", 1)[1].strip() for line in listed.splitlines() if line.strip().startswith("Test") and "#" in line}

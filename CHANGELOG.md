@@ -5,6 +5,15 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## 2026.48.207 – 2026-12-15
 
+### Hardware shadow stacks are really on now
+- The shadow stacks of 2026.48.204 protected no process of the released Linux builds: the release build still took its
+  libraries (OpenSSL, ICU, FFmpeg, HarfBuzz and others) from a tree built before the protection, and glibc turns
+  shadow stacks off in every process that loads a single unmarked library. The release is now built against the
+  marked libraries, so the browser, the web content and the network processes now run with shadow stacks. Only the
+  Compositor stays without them on machines with NVIDIA's own driver, whose libraries are not marked.
+- So this cannot happen unnoticed again, the security gate every release has to pass now refuses a Linux build in
+  which any object the browser loads lacks the shadow stack property.
+
 ### Revoked certificates are recognized like in Firefox (CRLite)
 - Until now Dumango only refused a revoked certificate when the server stapled its authority's answer, which most
   servers do not do. Now it checks every public certificate against Mozilla's CRLite filters, which hold every
