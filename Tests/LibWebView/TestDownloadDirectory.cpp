@@ -44,10 +44,15 @@ private:
 
 }
 
-// NB: Windows takes either separator, and the policy gives the folder with forward slashes.
+// NB: Windows takes either separator and ignores case, the policy gives the folder with forward slashes and in the case
+//     the file system stores, and the temporary folder may come as C:\WINDOWS\TEMP.
 static ByteString with_forward_slashes(ByteString const& path)
 {
+#if defined(AK_OS_WINDOWS)
+    return path.replace("\\"sv, "/"sv).to_lowercase();
+#else
     return path.replace("\\"sv, "/"sv);
+#endif
 }
 
 TEST_CASE(accepts_a_folder_of_the_user)
