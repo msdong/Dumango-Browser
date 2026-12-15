@@ -1,0 +1,4 @@
+data: module worker: module
+data: classic worker: module
+blob: worker: module
+worker with its own CSP sandbox: failed

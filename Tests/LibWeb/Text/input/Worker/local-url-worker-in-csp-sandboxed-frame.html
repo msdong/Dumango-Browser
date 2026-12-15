@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+    // A frame served with "Content-Security-Policy: sandbox allow-scripts" may start data: and blob: workers, which take
+    // its CSP list over. A worker whose own response carries the sandbox directive still fails to start.
+    promiseTest(async () => {
+        const httpServer = httpTestServer();
+        const moduleUrl = await httpServer.createEcho("GET", "/csp-sandboxed-frame-worker-module.js", {
+            status: 200,
+            headers: { "Content-Type": "text/javascript", "Access-Control-Allow-Origin": "*" },
+            body: `export const value = "module";`,
+        });
+        const sandboxedWorkerUrl = await httpServer.createEcho("GET", "/csp-sandboxed-worker.js", {
+            status: 200,
+            headers: { "Content-Type": "text/javascript", "Content-Security-Policy": "sandbox allow-scripts" },
+            body: `postMessage("ran");`,
+        });
+        const frameUrl = await httpServer.createEcho("GET", "/csp-sandboxed-frame.html", {
+            status: 200,
+            headers: { "Content-Type": "text/html", "Content-Security-Policy": "sandbox allow-scripts" },
+            body: `<!DOCTYPE html><script>
+                const start = (name, url, options) => new Promise(resolve => {
+                    const worker = new Worker(url, options);
+                    worker.onmessage = event => resolve(name + ": " + event.data);
+                    worker.onerror = () => resolve(name + ": failed");
+                });
+                const source = "import(" + JSON.stringify(${JSON.stringify(moduleUrl)}) + ").then(m => postMessage(m.value), () => postMessage('import failed'));";
+                (async () => {
+                    const results = [];
+                    results.push(await start("data: module worker", "data:text/javascript," + encodeURIComponent(source), { type: "module", credentials: "omit" }));
+                    results.push(await start("data: classic worker", "data:text/javascript," + encodeURIComponent(source)));
+                    const blobUrl = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
+                    results.push(await start("blob: worker", blobUrl));
+                    parent.postMessage(results, "*");
+                })();
+            <\/script>`,
+        });
+
+        const frameResults = new Promise(resolve => window.addEventListener("message", event => resolve(event.data), { once: true }));
+        const iframe = document.createElement("iframe");
+        iframe.src = frameUrl;
+        document.body.appendChild(iframe);
+        for (const line of await frameResults)
+            println(line);
+
+        const ownSandboxFrameUrl = await httpServer.createEcho("GET", "/csp-sandboxed-worker-owner.html", {
+            status: 200,
+            headers: { "Content-Type": "text/html" },
+            body: `<!DOCTYPE html><script>
+                const worker = new Worker(${JSON.stringify(sandboxedWorkerUrl)});
+                worker.onmessage = event => parent.postMessage(event.data, "*");
+                worker.onerror = () => parent.postMessage("failed", "*");
+            <\/script>`,
+        });
+        const ownSandboxResult = new Promise(resolve => window.addEventListener("message", event => resolve(event.data), { once: true }));
+        const ownerFrame = document.createElement("iframe");
+        ownerFrame.src = ownSandboxFrameUrl;
+        document.body.appendChild(ownerFrame);
+        const ownSandbox = await ownSandboxResult;
+        println(`worker with its own CSP sandbox: ${ownSandbox}`);
+    });
+</script>

@@ -3,6 +3,18 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## 2026.48.209 – 2026-12-15
+
+### Interactive content in ChatGPT works again
+- Widgets, sliders and graphics that ChatGPT creates in its answers stayed missing, only their text fallback
+  appeared. ChatGPT runs them in a data: module worker, started from a hidden frame that its server serves with
+  `Content-Security-Policy: sandbox allow-scripts`. The worker took over that frame's CSP list, and the sandbox
+  directive's worker check refused it because the sandbox lacks `allow-same-origin`. The frame is already sandboxed
+  and the worker gets an opaque origin anyway, so Chromium and Gecko start it. A data: or blob: worker now no longer
+  applies its creator's sandbox directive a second time; a worker whose own response carries a sandbox directive is
+  still refused. The failed starts also made ChatGPT retry its worker over and over with hundreds of
+  thousands of timeout errors, which is gone too.
+
 ## 2026.48.208 – 2026-12-15
 
 ### Shadow stacks on Windows also protect the libraries

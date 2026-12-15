@@ -473,6 +473,15 @@ static Directive::Result sandbox_initialization(Directive const& directive, Vari
     if (policy.disposition() != Policy::Disposition::Enforce || !context.has<GC::Ref<HTML::WorkerGlobalScope const>>())
         return Directive::Result::Allowed;
 
+    // AD-HOC: A worker from a local URL (data: or blob:) takes its CSP list from the document that created it, so a
+    //         sandbox directive here is that document's, which the document already obeys: it could run the script that
+    //         made this worker, and the worker has an opaque origin like the document (data:) or the document's own
+    //         (blob:). Blocking it would only break such workers, as Chromium and Gecko don't. ChatGPT renders its
+    //         interactive answers in a data: module worker inside a frame served with "sandbox allow-scripts".
+    //         A worker whose own response carries the sandbox directive is still blocked.
+    if (auto const& worker = context.get<GC::Ref<HTML::WorkerGlobalScope const>>(); Fetch::Infrastructure::is_local_url(worker->url()))
+        return Directive::Result::Allowed;
+
     // 2. Let sandboxing flag set be a new sandboxing flag set.
     // 3. Parse a sandboxing directive using this directive’s value as the input, and sandboxing flag set as the output.
     // FIXME: File spec issue that "parse a sandboxing directive" does not accept a set of tokens.
