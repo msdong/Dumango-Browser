@@ -12,6 +12,7 @@
 #include <LibCore/ArgsParser.h>
 #include <LibCore/CrashHandler.h>
 #include <LibCore/EventLoop.h>
+#include <LibCore/MappedFile.h>
 #include <LibCore/Platform/TaskRole.h>
 #include <LibCore/Platform/ThreadQoS.h>
 #include <LibCore/Process.h>
@@ -24,6 +25,7 @@
 #include <RequestServer/CURL.h>
 #include <RequestServer/ConnectionFromClient.h>
 #include <RequestServer/ControlConnectionFromClient.h>
+#include <RequestServer/PreloadedIntermediates.h>
 #include <RequestServer/Resolver.h>
 #include <RequestServer/ResourceSubstitutionMap.h>
 #include <RequestServer/Sandbox.h>
@@ -72,6 +74,8 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
     args_parser.add_option(crash_report_fd, "Descriptor for anonymous crash diagnostics", "crash-report-fd", 0, "fd");
     args_parser.add_option(certificates, "Path to a certificate file", "certificate", 'C', "certificate");
     args_parser.add_option(certificate_transparency_log_list, "Path to the Certificate Transparency log list", "ct-log-list", 0, "path");
+    StringView preloaded_intermediates_path;
+    args_parser.add_option(preloaded_intermediates_path, "Path to the preloaded intermediate certificates", "preloaded-intermediates", 0, "path");
     args_parser.add_option(mach_server_name, "Mach server name", "mach-server-name", 0, "mach_server_name");
     args_parser.add_option(http_disk_cache_mode, "HTTP disk cache mode", "http-disk-cache-mode", 0, "mode");
     args_parser.add_option(resource_map_path, "Path to JSON file mapping URLs to local files", "resource-map", 0, "path");
@@ -112,6 +116,17 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
     // NB: Certificates of a root the browser was given on the command line, as tests do, are in no public log.
     else if (!certificate_transparency_log_list.is_empty())
         RequestServer::set_certificate_transparency_log_list(certificate_transparency_log_list);
+
+    // NB: The mapping is made before the sandbox applies, and it lives as long as the process.
+    static OwnPtr<Core::MappedFile> preloaded_intermediates;
+    if (!preloaded_intermediates_path.is_empty()) {
+        if (auto mapped = Core::MappedFile::map(preloaded_intermediates_path); !mapped.is_error()) {
+            preloaded_intermediates = mapped.release_value();
+            RequestServer::set_preloaded_intermediates(preloaded_intermediates->bytes());
+        } else {
+            warnln("Unable to map preloaded intermediates '{}': {}", preloaded_intermediates_path, mapped.error());
+        }
+    }
 
     if (!resource_map_path.is_empty()) {
         auto map = RequestServer::ResourceSubstitutionMap::load_from_file(resource_map_path);

@@ -10,6 +10,7 @@ set(TEST_SOURCES
     TestExportImport.cpp
     TestNetworkUsage.cpp
     TestOpaqueResponseBlocking.cpp
+    TestPreloadedIntermediates.cpp
     TestProxyHostResolution.cpp
     TestRequestTimingInfo.cpp
     TestSiteBinding.cpp

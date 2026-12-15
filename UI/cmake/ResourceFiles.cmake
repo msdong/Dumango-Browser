@@ -28,6 +28,7 @@ set(INTERNAL_RESOURCES
     WebCompat.json
     BankingSites.json
     CTLogList.cnf
+    Intermediates.der
 )
 list(TRANSFORM INTERNAL_RESOURCES PREPEND "${LADYBIRD_SOURCE_DIR}/Base/res/ladybird/")
 

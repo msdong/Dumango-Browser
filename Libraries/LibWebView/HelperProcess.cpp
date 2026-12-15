@@ -667,6 +667,18 @@ static Optional<ByteString> current_certificate_transparency_log_list()
     return log_list->path;
 }
 
+// The intermediate certificates the browser ships, which RequestServer builds chains from, as Firefox preloads them.
+static Optional<ByteString> const& preloaded_intermediates_path()
+{
+    static Optional<ByteString> path = []() -> Optional<ByteString> {
+        auto resource = Core::Resource::load_from_uri("resource://ladybird/Intermediates.der"sv);
+        if (resource.is_error())
+            return {};
+        return resource.value()->filesystem_path().to_byte_string();
+    }();
+    return path;
+}
+
 ErrorOr<NonnullRefPtr<Requests::RequestControlClient>> launch_request_server_process(ByteString const& cache_path, Optional<Utf16String> const& site, IsPrivate is_private, HTTPDiskCacheMode http_disk_cache_mode)
 {
     auto const& browser_options = Application::browser_options();
@@ -696,6 +708,8 @@ ErrorOr<NonnullRefPtr<Requests::RequestControlClient>> launch_request_server_pro
         arguments.append(ByteString::formatted("--certificate={}", certificate));
     if (auto log_list = current_certificate_transparency_log_list(); log_list.has_value() && request_server_options.certificates.is_empty())
         arguments.append(ByteString::formatted("--ct-log-list={}", *log_list));
+    if (auto const& path = preloaded_intermediates_path(); path.has_value())
+        arguments.append(ByteString::formatted("--preloaded-intermediates={}", *path));
 
     arguments.append("--http-disk-cache-mode"sv);
 

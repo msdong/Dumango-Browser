@@ -1,5 +1,6 @@
 set(SOURCES
     AIA.cpp
+    PreloadedIntermediates.cpp
     AlternativeServices.cpp
     CertificateExceptions.cpp
     ConnectionFromClient.cpp

@@ -6,6 +6,7 @@
 
 #include <LibCrypto/OpenSSL.h>
 #include <RequestServer/AIA.h>
+#include <RequestServer/PreloadedIntermediates.h>
 #include <RequestServer/CertificateExceptions.h>
 #include <RequestServer/ControlConnectionFromClient.h>
 
@@ -396,6 +397,7 @@ static int verify_callback(X509_STORE_CTX* context, void* collector_data)
             for (auto& candidate : collector->fetched_intermediates)
                 sk_X509_push(untrusted, candidate.ptr());
         }
+        add_preloaded_issuers(untrusted, X509_STORE_CTX_get0_cert(context));
         X509_STORE_CTX_set0_untrusted(context, untrusted);
     }
 

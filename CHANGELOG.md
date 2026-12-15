@@ -5,6 +5,17 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## 2026.48.207 – 2026-12-15
 
+### Sites with Let's Encrypt's new certificate chain load again
+- Let's Encrypt now issues from its new intermediates YR1/YR2 and YE1/YE2 under Root YR and Root YE, which no root
+  store trusts yet and which reach ISRG Root X1 and X2 only through cross-certificates. A server that sends its
+  certificate without the cross-certificate, such as incomplete-chain.badssl.com, failed: fetching the missing
+  issuer over AIA only finds the self-signed new root. Like Firefox, Dumango now ships the intermediate certificates
+  of the CCADB that lead to roots Mozilla trusts (1725 certificates, 2.2 MB) and builds chains from them. They add no
+  trust: a chain still has to end at a trusted root, and a certificate that only carries an issuer's name without its
+  signature is not used. The file is mapped instead of read, so it costs next to no memory, and
+  `Meta/generate-preloaded-intermediates.py` refreshes it from the CCADB before a release. Works the same on Linux and
+  Windows.
+
 ### Faster layout after a change inside a long list
 - A change inside one entry of a long list, such as new text or a new width, laid out the whole list again: the block
   container walked all its children, even though their results were cached. With 3000 entries, changing one entry's
