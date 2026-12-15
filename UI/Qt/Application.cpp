@@ -62,6 +62,7 @@
 #include <UI/Qt/Application.h>
 #include <UI/Qt/BackgroundTabLoader.h>
 #include <UI/Qt/HangWatchdog.h>
+#include <UI/Qt/InactiveMemoryRelease.h>
 #include <UI/Qt/BookmarkDialog.h>
 #include <UI/Qt/Bookmarks.h>
 #include <UI/Qt/ChromeLayout.h>
@@ -1641,6 +1642,7 @@ void Application::present_window(BrowserWindow& window, WindowConfiguration cons
 {
     set_active_window(window);
     HangWatchdog::start(m_application.ptr());
+    InactiveMemoryRelease::start(m_application.ptr());
     QObject::connect(&window, &QObject::destroyed, m_application.ptr(), [this, window = &window, is_private = window.is_private()] {
         if (m_active_window == window)
             m_active_window = nullptr;

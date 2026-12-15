@@ -5,6 +5,21 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## 2026.48.206 – 2026-12-15
 
+### Memory: pinned tabs are unloaded too, and idle processes give back what system libraries freed
+- Pinned tabs were never unloaded, not even when the system was about to run out of memory, so the memory saver did
+  nothing for a session with dozens of pinned tabs (36 pinned tabs, 18.8 GB RAM and 6 GB swap after two hours). Like
+  Brave and Chrome, a pinned tab is now unloaded when memory runs short, after the other tabs. The "Maximal" memory
+  saver also unloads a pinned tab after it was hidden for one hour. It stays pinned in its place and loads again when
+  it is selected. Pinned tabs that play sound, hold input, may show notifications or change their title in the
+  background stay loaded as before.
+- Qt, Skia and the GPU driver allocate with the C library, which keeps what they free. The Compositor now gives that
+  memory back after a minute without drawing, and the window process 30 seconds after the user switched to another
+  program (glibc `malloc_trim`, `_heapmin` on Windows). After a long session the Compositor holds 36 MB less, the
+  window process about 15 MB less, and those pages are no longer swapped out instead of returned.
+- Measured over 75 minutes with 9 tabs, a playing video, 40 minutes of opening, closing and navigating tabs on news,
+  shop and service-worker sites, then 20 minutes with all tabs closed: no growth while idle, no growth per reload of the
+  same page (25 reloads each of four sites), and 278 MB for the whole browser after closing all tabs (Firefox 776 MB).
+
 ### Faster JavaScript: objects of classes with computed field values are created faster
 - A class field whose initial value is computed, such as `color = Color.#default` or `items = []`, runs as a small
   function for each new object. That function got an environment object of its own on every call, only to hold

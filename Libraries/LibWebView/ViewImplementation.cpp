@@ -696,8 +696,10 @@ DiscardBlockers ViewImplementation::discard_blockers(DiscardReason reason, Monot
     if (traversable().system_visibility_state() != Web::HTML::VisibilityState::Hidden)
         blockers |= DiscardBlockers::Visible;
 
-    // The user keeps a pinned tab at hand, and sees a window's current tab whenever they look at the window.
-    if (m_pinned)
+    // The user keeps a pinned tab at hand, and sees a window's current tab whenever they look at the window. A pinned tab
+    // still goes when memory runs short, after the other tabs, and the maximum memory saver unloads it after it was
+    // hidden for longer than other tabs: a browser with dozens of pinned tabs would otherwise never free their memory.
+    if (m_pinned && reason == DiscardReason::Inactivity && Application::settings().tab_settings().memory_saver_mode != MemorySaverMode::Maximum)
         blockers |= DiscardBlockers::Pinned;
     if (m_current_tab_of_window)
         blockers |= DiscardBlockers::CurrentTabOfWindow;

@@ -83,6 +83,8 @@ else()
     list(APPEND SOURCES FileWatcherUnimplemented.cpp)
 endif()
 
+list(APPEND SOURCES Platform/SystemAllocator.cpp)
+
 # FIXME: Implement MemoryPressure for *BSD
 if (LINUX)
     list(APPEND SOURCES Platform/MemoryPressureLinux.cpp)

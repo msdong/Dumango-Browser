@@ -9,8 +9,10 @@
 #include <AK/NonnullOwnPtr.h>
 #include <AK/RefPtr.h>
 #include <AK/Time.h>
+#include <AK/kmalloc.h>
 #include <Compositor/PaintingSurface.h>
 #include <LibCore/File.h>
+#include <LibCore/Platform/SystemAllocator.h>
 #include <LibCore/System.h>
 #include <LibGfx/Bitmap.h>
 #ifdef USE_DIRECTX
@@ -289,6 +291,10 @@ void SkiaBackendContext::perform_post_flush_cleanup()
             context.checkAsyncWorkCompletion();
             context.freeGpuResources();
             SkGraphics::PurgeFontCache();
+            // NB: Skia and the GPU driver allocate with the C library, which keeps what they just freed unless asked, and
+            //     mimalloc only purges what this idle thread freed once the thread allocates again.
+            Core::Platform::release_unused_system_allocator_memory();
+            ak_kmalloc_collect();
         });
     }
     m_long_idle_cleanup_timer->restart();

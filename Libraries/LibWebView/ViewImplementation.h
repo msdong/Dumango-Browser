@@ -292,6 +292,7 @@ public:
     // Whether the WebContent process hosts a page of the view.
     bool is_hosted_by(WebContentClient const&) const;
     void set_pinned(bool pinned);
+    bool is_pinned() const { return m_pinned; }
     void set_current_tab_of_window(bool current_tab_of_window);
     // When the user last stopped seeing the view, if they don't see it now.
     Optional<MonotonicTime> hidden_since() const { return m_hidden_since; }

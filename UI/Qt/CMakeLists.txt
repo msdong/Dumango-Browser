@@ -20,6 +20,7 @@ add_library(ladybird_impl STATIC
     Autocomplete.cpp
     BackgroundTabLoader.cpp
     HangWatchdog.cpp
+    InactiveMemoryRelease.cpp
     BookmarkDialog.cpp
     BookmarkStore.cpp
     BookmarkPopover.cpp

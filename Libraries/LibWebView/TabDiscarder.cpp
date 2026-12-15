@@ -31,6 +31,10 @@ static constexpr auto minimum_time_hidden_under_critical_memory_pressure = AK::D
 // NB: A process near its memory limit is ended once it passes it. Its hidden tabs go after the same short wait, so that
 //     a tab the user only just left is not unloaded while the process may still shrink on its own.
 static constexpr auto minimum_time_hidden_near_memory_limit = AK::Duration::from_seconds(30);
+// The maximum memory saver unloads a pinned tab once it was hidden as long as the balanced saver waits for other tabs.
+static constexpr auto minimum_time_hidden_of_pinned_tab = AK::Duration::from_seconds(memory_saver_minutes_until_discarded(MemorySaverMode::Balanced) * 60);
+// A pinned tab goes after the other tabs when memory runs short, unless it is far bigger or was hidden far longer.
+static constexpr double discard_priority_factor_of_pinned_tab = 1.0 / 8;
 
 static TabDiscarder* s_the;
 
@@ -129,7 +133,8 @@ static double discard_priority(ViewImplementation const& view, MonotonicTime now
     static constexpr double minutes_hidden_doubling_priority = 30.0;
     auto bytes = static_cast<double>(view.memory_freed_by_discarding().value_or(0)) + assumed_bytes_of_unmeasured_tab;
     auto minutes_hidden = static_cast<double>((now - *view.hidden_since()).to_milliseconds()) / 60'000.0;
-    return bytes * (1.0 + minutes_hidden / minutes_hidden_doubling_priority);
+    auto priority = bytes * (1.0 + minutes_hidden / minutes_hidden_doubling_priority);
+    return view.is_pinned() ? priority * discard_priority_factor_of_pinned_tab : priority;
 }
 
 void TabDiscarder::process_is_near_memory_limit(WebContentClient& client)
@@ -249,7 +254,8 @@ void TabDiscarder::check_tabs()
 
     Vector<ViewImplementation&> inactive_views;
     ViewImplementation::for_each_view([&](ViewImplementation& view) {
-        if (view.may_be_discarded(ViewImplementation::DiscardReason::Inactivity, *minimum_time_hidden, now))
+        auto minimum_time = view.is_pinned() && !is_enabled_by_tests() ? max(*minimum_time_hidden, minimum_time_hidden_of_pinned_tab) : *minimum_time_hidden;
+        if (view.may_be_discarded(ViewImplementation::DiscardReason::Inactivity, minimum_time, now))
             inactive_views.append(view);
         return IterationDecision::Continue;
     });

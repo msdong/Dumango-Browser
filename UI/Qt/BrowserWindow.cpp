@@ -1286,12 +1286,12 @@ bool BrowserWindow::close_tab(int index, SessionStore::KeepForReopening keep_for
 // Closing the tab's view closes its pages, and so lets the processes that hosted them exit if they host nothing else.
 void BrowserWindow::discard_tab(Tab& tab, Optional<u64> freed_memory_bytes)
 {
-    // NB: The Hub decides which tabs to discard. The user may have selected or pinned the tab while the request was on
-    //     its way, or its window may have stopped keeping its history, which the Hub learns of soon after. A tab that
-    //     reviews a report would lose the report, which only its page holds, and one with an unfinished edit of its
-    //     address would lose the edit.
+    // NB: The Hub decides which tabs to discard, pinned ones too. The user may have selected or pinned the tab while the
+    //     request was on its way, or its window may have stopped keeping its history, which the Hub learns of soon
+    //     after and checks again below. A tab that reviews a report would lose the report, which only its page holds,
+    //     and one with an unfinished edit of its address would lose the edit.
     auto index = tab_index(&tab);
-    if (index < 0 || &tab == m_current_tab || tab.is_pinned() || tab.is_in_report_review() || tab.location_edit_with_parked_editing()) {
+    if (index < 0 || &tab == m_current_tab || tab.is_in_report_review() || tab.location_edit_with_parked_editing()) {
         tab.view().decline_discard();
         return;
     }
@@ -1317,6 +1317,8 @@ void BrowserWindow::discard_tab(Tab& tab, Optional<u64> freed_memory_bytes)
         .freed_memory_bytes = freed_memory_bytes,
     };
     auto* discarded_tab = new Tab(this, AK::move(deferred_tab));
+    // NB: A discarded pinned tab stays pinned, in its place among the pinned tabs.
+    discarded_tab->set_pinned(tab.is_pinned());
     discarded_tab->set_needs_attention(tab.needs_attention());
     // NB: The tab stays in its group, which the session store already records for its session tab.
     discarded_tab->set_group_id(tab.group_id());
