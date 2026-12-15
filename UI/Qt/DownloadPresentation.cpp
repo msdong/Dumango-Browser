@@ -12,7 +12,7 @@
 
 namespace Ladybird {
 
-static constexpr auto max_visible_downloads_in_popover = 5uz;
+static constexpr auto max_visible_downloads_in_popover = 30uz;
 
 static String download_count_text(u64 count, StringView singular, StringView plural)
 {

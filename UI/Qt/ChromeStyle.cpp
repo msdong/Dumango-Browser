@@ -1473,7 +1473,7 @@ QFrame#LadybirdDownloadsPopover {{
     color: {0};
     background: {1};
     border: 1px solid {2};
-    border-radius: 12px;
+    border-radius: 14px;
 }}
 
 QScrollArea#LadybirdDownloadsPopoverScroll,
@@ -1484,11 +1484,52 @@ QWidget#LadybirdDownloadsPopoverRows {{
 
 QLabel#LadybirdDownloadsPopoverTitle {{
     color: {0};
+    font-size: 15px;
     font-weight: 600;
+}}
+
+QLabel#LadybirdDownloadsPopoverCount {{
+    color: {3};
+    background: {6};
+    border-radius: 9px;
+    min-width: 18px;
+    min-height: 18px;
+    padding: 0 6px;
+    font-size: 12px;
+    font-weight: 600;
+}}
+
+QScrollArea#LadybirdDownloadsPopoverScroll QScrollBar:vertical {{
+    background: transparent;
+    width: 8px;
+    margin: 2px 0 2px 0;
+}}
+
+QScrollArea#LadybirdDownloadsPopoverScroll QScrollBar::handle:vertical {{
+    background: {4};
+    border-radius: 4px;
+    min-height: 32px;
+}}
+
+QScrollArea#LadybirdDownloadsPopoverScroll QScrollBar::handle:vertical:hover {{
+    background: {3};
+}}
+
+QScrollArea#LadybirdDownloadsPopoverScroll QScrollBar::add-line:vertical,
+QScrollArea#LadybirdDownloadsPopoverScroll QScrollBar::sub-line:vertical {{
+    height: 0;
+    border: 0;
+}}
+
+QScrollArea#LadybirdDownloadsPopoverScroll QScrollBar::add-page:vertical,
+QScrollArea#LadybirdDownloadsPopoverScroll QScrollBar::sub-page:vertical {{
+    background: transparent;
 }}
 
 QLabel#LadybirdDownloadFileName {{
     color: {0};
+    font-size: 14px;
+    font-weight: 500;
 }}
 
 QLabel#LadybirdDownloadPercent {{
@@ -1511,7 +1552,7 @@ QLabel#LadybirdDownloadStatus[failed="true"] {{
 QFrame#LadybirdDownloadRow {{
     background: transparent;
     border: 0;
-    border-radius: 6px;
+    border-radius: 10px;
 }}
 
 QFrame#LadybirdDownloadRow:hover {{
@@ -1522,8 +1563,8 @@ QProgressBar#LadybirdDownloadProgress {{
     background: {4};
     border: 0;
     border-radius: 2px;
-    min-height: 4px;
-    max-height: 4px;
+    min-height: 5px;
+    max-height: 5px;
 }}
 
 QProgressBar#LadybirdDownloadProgress::chunk {{
@@ -1559,9 +1600,9 @@ QPushButton#LadybirdPopoverRow {{
     color: {0};
     background: transparent;
     border: 0;
-    border-radius: 6px;
-    min-height: 32px;
-    padding: 0 10px;
+    border-radius: 8px;
+    min-height: 36px;
+    padding: 0 12px;
     text-align: left;
 }}
 
