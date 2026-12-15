@@ -115,6 +115,9 @@ void ConnectionFromClient::connect_to_compositor()
 {
     // NB: This process may host a page too, so a worker without a compositor goes on without one.
     auto response = send_sync_but_allow_failure<Messages::WebWorkerClient::RequestCompositorConnection>();
+    // NB: Generation 0 means that the Browser has not launched its first Compositor yet, which it does once its
+    //     system probe reports on a first run.
+    m_compositor_is_launching = response && !response->handle().has_value() && response->compositor_generation() == 0;
     if (!response || !response->handle().has_value())
         return;
     m_compositor_generation = response->compositor_generation();
@@ -147,8 +150,11 @@ Web::Compositor::CompositorConnection* ConnectionFromClient::compositor_process_
 {
     // NB: Few workers ever draw, so a worker connects when it first has something for the compositor. It asks once for
     //     each Compositor process.
-    if (!exchange(m_did_ask_for_compositor_connection, true))
+    if (!exchange(m_did_ask_for_compositor_connection, true)) {
         connect_to_compositor();
+        if (!m_compositor_connection && m_compositor_is_launching && wait_for_compositor_launch())
+            connect_to_compositor();
+    }
     if (!m_compositor_connection || !m_compositor_connection->is_open())
         return nullptr;
     return m_compositor_connection.ptr();

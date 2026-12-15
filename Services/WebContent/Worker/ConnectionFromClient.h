@@ -109,10 +109,12 @@ private:
     GC::Root<PageHost> m_page_host;
 
     void connect_to_compositor();
+    bool wait_for_compositor_launch();
 
     RefPtr<Web::Compositor::CompositorConnection> m_compositor_connection;
     bool m_did_ask_for_compositor_connection { false };
     u64 m_compositor_generation { 0 };
+    bool m_compositor_is_launching { false };
 
     // FIXME: Route console messages to the Browser UI using a ConsoleClient
 

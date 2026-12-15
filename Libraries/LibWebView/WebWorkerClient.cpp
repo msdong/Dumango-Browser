@@ -301,7 +301,7 @@ Messages::WebWorkerClient::RequestCompositorConnectionResponse WebWorkerClient::
     auto handle = Application::the().connect_new_compositor_canvas_client();
     if (handle.is_error()) {
         warnln("Unable to connect a worker to the compositor: {}", handle.error());
-        return { Optional<IPC::TransportHandle> {}, 0 };
+        return { Optional<IPC::TransportHandle> {}, Application::the().compositor_generation() };
     }
     return { handle.release_value(), Application::the().compositor_generation() };
 }
