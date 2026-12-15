@@ -334,12 +334,11 @@ u64 ProcessManager::default_web_content_memory_limit()
     // NB: A sanitizer multiplies the memory a helper uses, so the limit would end helpers that behave correctly.
     return 0;
 #else
-    // A page that needs this much memory is almost always a runaway one. A machine with more memory can let a page
-    // go further before the rest of the system suffers, and a machine with little memory suffers long before one
-    // helper uses all of it.
+    // A page that needs this much memory is almost always a runaway one, as Chrome and Brave end a renderer whose
+    // JavaScript heap passes 4 GiB. Real pages, also big web apps, stay well below it, while a runaway one that was
+    // let go up to 16 GiB made the system swap. A machine with little memory gets a quarter of it.
     auto physical_memory = Core::System::physical_memory_bytes();
-    auto limit = physical_memory > 16 * GiB ? 16 * GiB : 8 * GiB;
-    return min(limit, physical_memory / 2);
+    return clamp(physical_memory / 4, min<u64>(2 * GiB, physical_memory / 2), 4 * GiB);
 #endif
 }
 

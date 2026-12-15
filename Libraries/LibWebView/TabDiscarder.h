@@ -7,6 +7,7 @@
 #pragma once
 
 #include <AK/Noncopyable.h>
+#include <AK/HashMap.h>
 #include <AK/NonnullRefPtr.h>
 #include <AK/Optional.h>
 #include <AK/Time.h>
@@ -47,8 +48,16 @@ public:
 private:
     void check_tabs();
     void wake();
+    void discard_busy_background_tabs(MonotonicTime now);
 
     NonnullRefPtr<Core::Timer> m_timer;
+
+    struct CpuSample {
+        MonotonicTime time;
+        u64 cpu_time_microseconds { 0 };
+    };
+    // The processor time of each hidden tab's own processes when it was first seen busy, by view ID.
+    HashMap<u64, CpuSample> m_busy_since;
 };
 
 }

@@ -283,6 +283,8 @@ public:
     DiscardBlockers discard_blockers(DiscardReason, MonotonicTime now) const;
     // Whether discarding the view would let a process exit, which is how its memory comes back.
     bool discarding_ends_a_process() const;
+    // The processor time that the processes which discarding the tab ends have used so far, in microseconds.
+    Optional<u64> cpu_time_of_processes_that_discarding_ends() const;
     // The memory of the processes that discarding the view would let exit, as last measured, which the UI tells the
     // user it freed. Empty if none would exit.
     Optional<u64> memory_freed_by_discarding() const;

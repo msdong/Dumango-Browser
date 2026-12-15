@@ -811,6 +811,16 @@ Optional<u64> ViewImplementation::memory_freed_by_discarding() const
     return bytes;
 }
 
+Optional<u64> ViewImplementation::cpu_time_of_processes_that_discarding_ends() const
+{
+    Optional<u64> microseconds;
+    for_each_process_that_discarding_ends([&](WebContentClient& client) {
+        if (auto usage = Application::process_manager().resource_usage(client.pid()); usage.has_value())
+            microseconds = microseconds.value_or(0) + usage->cpu_time_microseconds;
+    });
+    return microseconds;
+}
+
 size_t ViewImplementation::drop_back_forward_cache()
 {
     if (!m_top_level_traversable)

@@ -5,6 +5,17 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## 2026.48.206 – 2026-12-15
 
+### Protection against runaway tabs, as in Brave
+- A tab may now use at most 4 GiB of memory (a quarter of the memory on machines with less than 16 GB), as Chrome and
+  Brave end a renderer whose JavaScript heap passes 4 GiB. Before, the limit was 16 GiB, so a runaway page could make
+  the whole system swap: a Facebook tab grew to 4.1 GB within ten minutes. A tab over the limit is ended and shows the
+  page that explains it, with a button to load it again. Near the limit the tab is first asked to free memory, and its
+  hidden tabs are unloaded. Real pages stay far below: Gmail uses about 1.2 GB after hours.
+- A hidden tab that keeps at least half a processor core busy for two minutes, once it was hidden for five minutes,
+  is now unloaded like the memory saver would, even with the memory saver off. Chrome throttles such tabs as well.
+  Tabs that play sound, are in a call, hold unsaved input or download something stay loaded, and timers of hidden
+  tabs are throttled as in Chrome as before.
+
 ### Memory: pinned tabs are unloaded too, and idle processes give back what system libraries freed
 - Pinned tabs were never unloaded, not even when the system was about to run out of memory, so the memory saver did
   nothing for a session with dozens of pinned tabs (36 pinned tabs, 18.8 GB RAM and 6 GB swap after two hours). Like

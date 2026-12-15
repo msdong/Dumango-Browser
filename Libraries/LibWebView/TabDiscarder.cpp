@@ -31,6 +31,14 @@ static constexpr auto minimum_time_hidden_under_critical_memory_pressure = AK::D
 // NB: A process near its memory limit is ended once it passes it. Its hidden tabs go after the same short wait, so that
 //     a tab the user only just left is not unloaded while the process may still shrink on its own.
 static constexpr auto minimum_time_hidden_near_memory_limit = AK::Duration::from_seconds(30);
+// A tab that keeps a processor core busy while the user doesn't see it, such as a page whose scripts run away, costs
+// power and slows down everything else, and Chrome would throttle it to a sliver of a core. Once it was hidden as long
+// as Chrome waits before throttling hidden pages hard, and used at least half a core over two minutes since, it is
+// unloaded, as the memory saver would. Playing sound, a call, unsaved input or a download still keep it.
+static constexpr auto minimum_time_hidden_before_busy_discard = AK::Duration::from_seconds(5 * 60);
+static constexpr auto busy_measurement_window = AK::Duration::from_seconds(2 * 60);
+static constexpr double busy_cpu_share = 0.5;
+
 // The maximum memory saver unloads a pinned tab once it was hidden as long as the balanced saver waits for other tabs.
 static constexpr auto minimum_time_hidden_of_pinned_tab = AK::Duration::from_seconds(memory_saver_minutes_until_discarded(MemorySaverMode::Balanced) * 60);
 // A pinned tab goes after the other tabs when memory runs short, unless it is far bigger or was hidden far longer.
@@ -71,9 +79,25 @@ static Optional<Core::Platform::MemoryPressure> test_memory_pressure()
     return {};
 }
 
+// NB: Tests set DUMANGO_TEST_BUSY_HIDDEN_TAB_SECONDS to see a busy hidden tab unloaded within seconds, without the
+//     memory saver unloading the quiet ones as well.
+static Optional<AK::Duration> test_time_until_busy_tab_discarded()
+{
+    static Optional<AK::Duration> s_duration = [] -> Optional<AK::Duration> {
+        auto const* value = getenv("DUMANGO_TEST_BUSY_HIDDEN_TAB_SECONDS");
+        if (!value)
+            return {};
+        auto seconds = StringView { value, strlen(value) }.to_number<u32>();
+        if (!seconds.has_value() || *seconds == 0)
+            return {};
+        return AK::Duration::from_seconds(*seconds);
+    }();
+    return s_duration;
+}
+
 bool TabDiscarder::is_enabled_by_tests()
 {
-    return test_time_hidden_until_discarded().has_value();
+    return test_time_hidden_until_discarded().has_value() || test_time_until_busy_tab_discarded().has_value();
 }
 
 static MemorySaverMode memory_saver_mode()
@@ -248,6 +272,8 @@ void TabDiscarder::check_tabs()
         }
     }
 
+    discard_busy_background_tabs(now);
+
     auto minimum_time_hidden = minimum_time_hidden_after_inactivity();
     if (!minimum_time_hidden.has_value())
         return;
@@ -262,6 +288,48 @@ void TabDiscarder::check_tabs()
     for (auto& view : inactive_views) {
         dbgln("Discarding tab {}, as it was hidden for {} s", view.url(), minimum_time_hidden->to_seconds());
         view.request_discard(ViewImplementation::DiscardReason::Inactivity);
+    }
+}
+
+void TabDiscarder::discard_busy_background_tabs(MonotonicTime now)
+{
+    auto minimum_time_hidden = minimum_time_hidden_before_busy_discard;
+    auto window = busy_measurement_window;
+    if (auto test_duration = test_time_until_busy_tab_discarded(); test_duration.has_value()) {
+        minimum_time_hidden = *test_duration;
+        window = *test_duration;
+    }
+
+    HashTable<u64> seen;
+    Vector<ViewImplementation&> busy_views;
+    ViewImplementation::for_each_view([&](ViewImplementation& view) {
+        if (!view.may_be_discarded(ViewImplementation::DiscardReason::MemoryPressure, minimum_time_hidden, now))
+            return IterationDecision::Continue;
+        auto cpu_time = view.cpu_time_of_processes_that_discarding_ends();
+        if (!cpu_time.has_value())
+            return IterationDecision::Continue;
+        seen.set(view.view_id());
+        auto sample = m_busy_since.get(view.view_id());
+        if (!sample.has_value()) {
+            m_busy_since.set(view.view_id(), { now, *cpu_time });
+            return IterationDecision::Continue;
+        }
+        auto elapsed = now - sample->time;
+        if (elapsed < window)
+            return IterationDecision::Continue;
+        auto share = static_cast<double>(*cpu_time - min(*cpu_time, sample->cpu_time_microseconds)) / static_cast<double>(elapsed.to_microseconds());
+        if (share >= busy_cpu_share)
+            busy_views.append(view);
+        // NB: Each window is measured on its own, so a tab that was busy once while loading isn't held against later.
+        m_busy_since.set(view.view_id(), { now, *cpu_time });
+        return IterationDecision::Continue;
+    });
+    m_busy_since.remove_all_matching([&](u64 view_id, auto const&) { return !seen.contains(view_id); });
+
+    for (auto& view : busy_views) {
+        dbgln("Discarding tab {}, as it kept the processor busy while hidden", view.url());
+        m_busy_since.remove(view.view_id());
+        view.request_discard(ViewImplementation::DiscardReason::MemoryPressure);
     }
 }
 
