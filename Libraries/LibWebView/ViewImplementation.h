@@ -111,6 +111,9 @@ enum class PermissionPromptKind : u8 {
     SystemDeniedNotice,
     // Asks whether a site may play media with sound by itself. Its name is unused.
     Autoplay,
+    // Asks whether to switch on push messages, which are off, as a site that may notify wants to subscribe. They are on
+    // or off for every site at once.
+    PushMessages,
 };
 
 // What the UI shows the user when a site asks for a permission. The origin is the top-level one the decision is kept

@@ -14,6 +14,18 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   title and softer corners, in light and dark mode. It now lists the last 30 downloads of the session instead of 5.
 - The panel's code moved out of the toolbar into a file of its own.
 
+### Push messages that are switched off
+- A site the user let notify, such as claude.ai, failed with an error when it subscribed to push messages while they
+  were switched off in the settings, because the browser rejected the subscription as a failure of the push service
+  without telling the user why. The browser now asks, in the prompt under the site settings button, whether to switch
+  push messages on, and the subscription goes ahead once they are. Turning the question away keeps them off and is
+  not asked again for that site until the browser restarts.
+- A site that may not use push messages, because they stay off or the settings keep the browser from connecting, now
+  gets a `NotAllowedError`, as for a denied permission, instead of an `AbortError`, so it can tell the user that
+  push messages are not allowed rather than that something broke. Firefox hides the Push API when push is off and
+  Brave fails with an `AbortError`.
+- The question's code is in a file of its own.
+
 ### File names in a legacy encoding
 - A server that sends the file name of a download in its legacy encoding instead of UTF-8, such as
   `filename="Bericht\xFC.pdf"`, got an underscore for every such letter ("Bericht_.pdf"). Like Firefox and Chrome,

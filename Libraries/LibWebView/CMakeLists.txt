@@ -95,6 +95,7 @@ set(SOURCES
     ExtensionHost.cpp
     Extensions.cpp
     ProfileKey.cpp
+    PushMessagesPrompt.cpp
     PushService.cpp
     ReaderSanitizer.cpp
     ReadingList.cpp

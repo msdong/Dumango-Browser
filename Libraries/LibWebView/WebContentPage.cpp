@@ -33,6 +33,7 @@
 #include <LibWebView/CameraProvider.h>
 #include <LibWebView/BrowsingSession.h>
 #include <LibWebView/BankingSites.h>
+#include <LibWebView/PushMessagesPrompt.h>
 #include <LibWebView/CanonicalBrowsingContext.h>
 #include <LibWebView/CanonicalBrowsingContextGroup.h>
 #include <LibWebView/CanonicalDocument.h>
@@ -2848,12 +2849,20 @@ void WebContentPage::did_request_push_subscription(u64 request_id, Web::HTML::Cr
             answer("NotAllowedError"_string);
             return;
         }
-        service.subscribe(scope, move(application_server_key), [answer = move(answer)](ErrorOr<PushSubscriptionRecord> record) {
-            if (record.is_error()) {
-                answer("AbortError"_string);
+        // NB: With push messages off, the user is asked whether to switch them on; a site that may not use them is
+        //     told it is not allowed to, as for a denied permission, rather than that the push service failed.
+        ask_to_enable_push_messages(view(), document->origin(), [scope = move(scope), application_server_key = move(application_server_key), answer = move(answer)](bool enabled) mutable {
+            if (!enabled || !Application::settings().background_networking_enabled()) {
+                answer("NotAllowedError"_string);
                 return;
             }
-            answer({}, record.release_value());
+            Application::push_service().subscribe(scope, move(application_server_key), [answer = move(answer)](ErrorOr<PushSubscriptionRecord> record) {
+                if (record.is_error()) {
+                    answer("AbortError"_string);
+                    return;
+                }
+                answer({}, record.release_value());
+            });
         });
         return;
     }

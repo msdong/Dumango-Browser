@@ -64,7 +64,8 @@ void PushManager::request(JS::Realm& realm, ServiceWorker::Registration const& r
     auto callback = GC::create_function(GC::Heap::the(), GC::captures(realm, promise, NonnullRefPtr { registration }, action), [](auto& realm, auto& promise, auto& registration, auto& action, Page::PushSubscriptionResult result) {
         HTML::TemporaryExecutionContext context { realm, HTML::TemporaryExecutionContext::CallbacksEnabled::Yes };
         if (!result.error.is_empty()) {
-            WebIDL::reject_promise(realm, promise, exception_named(result.error, "The push service did not complete the request"_utf16));
+            auto message = result.error == "NotAllowedError"sv ? "Push messages are not allowed"_utf16 : "The push service did not complete the request"_utf16;
+            WebIDL::reject_promise(realm, promise, exception_named(result.error, message));
             return;
         }
         if (action == Page::PushSubscriptionAction::Unsubscribe) {

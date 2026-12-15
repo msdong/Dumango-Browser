@@ -113,8 +113,16 @@ static bool is_autoplay(WebView::PermissionPromptRequest const& request)
     return request.kind == WebView::PermissionPromptKind::Autoplay;
 }
 
+// Push messages are switched on or off for every site at once; the browser asks about them on its own.
+static bool is_push_messages(WebView::PermissionPromptRequest const& request)
+{
+    return request.kind == WebView::PermissionPromptKind::PushMessages;
+}
+
 static QString prompt_feature_text(WebView::PermissionPromptRequest const& request)
 {
+    if (is_push_messages(request))
+        return QStringLiteral("dich auch benachrichtigen, wenn die Seite nicht geöffnet ist");
     if (is_autoplay(request))
         return QStringLiteral("Videos und Audio mit Ton automatisch abspielen");
     if (request.name == Web::Permissions::PermissionName::StorageAccess && !request.top_level_origin.is_opaque())
@@ -124,6 +132,8 @@ static QString prompt_feature_text(WebView::PermissionPromptRequest const& reque
 
 static QString prompt_question(WebView::PermissionPromptRequest const& request)
 {
+    if (is_push_messages(request))
+        return QStringLiteral("Push-Nachrichten einschalten?");
     if (is_autoplay(request))
         return QStringLiteral("Automatisch abspielen?");
     return feature_question(request.name);
@@ -131,6 +141,8 @@ static QString prompt_question(WebView::PermissionPromptRequest const& request)
 
 static QString prompt_feature_name(WebView::PermissionPromptRequest const& request)
 {
+    if (is_push_messages(request))
+        return QStringLiteral("Push-Nachrichten");
     if (is_autoplay(request))
         return QStringLiteral("Automatische Wiedergabe");
     return feature_name(request.name);
@@ -239,6 +251,15 @@ PermissionPromptPopover::PermissionPromptPopover(QWidget* parent, WebView::Permi
     layout->addSpacing(request.show_os_hint ? 12 : 0);
     layout->addWidget(hint);
 
+    if (is_push_messages(request)) {
+        auto* body = new QLabel(QStringLiteral("Push-Nachrichten sind in den Einstellungen ausgeschaltet. Eingeschaltet hält Dumango Browser eine verschlüsselte Verbindung zum Push-Dienst von Mozilla, über den alle Websites, die dich benachrichtigen dürfen, ihre Nachrichten schicken können."), &card());
+        body->setObjectName("LadybirdPermissionPromptBody");
+        body->setWordWrap(true);
+        body->setFixedWidth(TEXT_WIDTH);
+        layout->addSpacing(12);
+        layout->addWidget(body);
+    }
+
     if (is_notice) {
         auto body_text = QStringLiteral("Die Datenschutzeinstellungen deines Systems verbieten es: Dumango Browser darf nicht %1.").arg(feature_text(request.name));
         // The location service is switched off for every app, not for the browser alone, and the site was allowed.
@@ -282,6 +303,11 @@ PermissionPromptPopover::PermissionPromptPopover(QWidget* parent, WebView::Permi
                 on_open_settings();
         });
         add_row({ not_now, open_settings });
+    } else if (is_push_messages(request)) {
+        // NB: Turning the question away holds for the site until the browser restarts; the setting stays as it was.
+        auto* not_now = make_button("LadybirdPermissionPromptBlock", QStringLiteral("Nicht einschalten"), Web::Permissions::PromptOutcome::Block, false);
+        auto* enable = make_button("LadybirdPermissionPromptAllowAlways", QStringLiteral("Einschalten"), Web::Permissions::PromptOutcome::AllowAlways, true);
+        add_row({ not_now, enable });
     } else if (request.name == Web::Permissions::PermissionName::StorageAccess) {
         // A grant for a pair of sites lasts 30 days; turning it away holds for the tab, as other browsers do.
         auto* always = make_button("LadybirdPermissionPromptAllowAlways", QStringLiteral("Für 30 Tage erlauben"), Web::Permissions::PromptOutcome::AllowAlways, true);
@@ -306,6 +332,8 @@ PermissionPromptPopover::PermissionPromptPopover(QWidget* parent, WebView::Permi
     if (!is_notice) {
         auto footer_text = request.name == Web::Permissions::PermissionName::StorageAccess
             ? QStringLiteral("Damit kann die eingebettete Seite dich auf dieser Website wiedererkennen. Die Freigabe endet, wenn du die Daten einer der beiden Websites löschst.")
+            : is_push_messages(request)
+            ? QStringLiteral("Du kannst das jederzeit in den Einstellungen unter „Push-Nachrichten“ ändern.")
             : QStringLiteral("Du kannst das jederzeit in den Website-Einstellungen links in der Adressleiste ändern.");
         auto* footer = new QLabel(footer_text, &card());
         footer->setObjectName("LadybirdPermissionPromptFooter");
