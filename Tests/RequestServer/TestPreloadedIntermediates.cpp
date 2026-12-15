@@ -22,7 +22,9 @@ struct Authority {
 
 EVP_PKEY* new_key()
 {
-    return EVP_EC_gen("P-256");
+    // NB: EVP_EC_gen() casts the const away, which Windows builds refuse.
+    char curve[] = "P-256";
+    return EVP_PKEY_Q_keygen(nullptr, nullptr, "EC", curve);
 }
 
 void add_extension(X509* certificate, X509* issuer, int nid, char const* value)
