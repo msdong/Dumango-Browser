@@ -5,7 +5,7 @@
 # SPDX-License-Identifier: BSD-2-Clause
 
 # A hidden tab that keeps a processor core busy is unloaded, also with the memory saver off, while a quiet hidden tab
-# stays loaded. DUMANGO_TEST_BUSY_HIDDEN_TAB_SECONDS shortens the waits to seconds.
+# stays loaded. So does a busy tab that may show notifications, such as one of webmail. DUMANGO_TEST_BUSY_HIDDEN_TAB_SECONDS shortens the waits to seconds.
 
 import argparse
 import http.server
@@ -39,7 +39,7 @@ class Pages(http.server.BaseHTTPRequestHandler):
         pass
 
 
-def hidden_tab_is_unloaded(webdriver_binary, port, path):
+def hidden_tab_is_unloaded(webdriver_binary, port, path, may_notify=False):
     environment = dict(os.environ, DUMANGO_TEST_BUSY_HIDDEN_TAB_SECONDS=str(SECONDS_HIDDEN))
     if not environment.get("DUMANGO_TEST_SHOW_WINDOWS"):
         environment["QT_QPA_PLATFORM"] = "offscreen"
@@ -61,6 +61,8 @@ def hidden_tab_is_unloaded(webdriver_binary, port, path):
                 return payload["value"]
 
             command("POST", "url", {"url": f"http://localhost:{port}{path}"})
+            if may_notify:
+                command("POST", "permissions", {"descriptor": {"name": "notifications"}, "state": "granted"})
             pinned = command("GET", "window")
 
             current = command("POST", "window/new", {"type": "tab"})["handle"]
@@ -91,6 +93,7 @@ def main():
     try:
         assert hidden_tab_is_unloaded(arguments.webdriver_binary, port, "/busy"), "the busy hidden tab stayed loaded"
         assert not hidden_tab_is_unloaded(arguments.webdriver_binary, port, "/ruhig"), "a quiet hidden tab was unloaded"
+        assert not hidden_tab_is_unloaded(arguments.webdriver_binary, port, "/busy", may_notify=True), "a busy tab that may notify was unloaded"
         print("PASS")
     finally:
         server.shutdown()

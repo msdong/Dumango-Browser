@@ -305,6 +305,10 @@ void TabDiscarder::discard_busy_background_tabs(MonotonicTime now)
     ViewImplementation::for_each_view([&](ViewImplementation& view) {
         if (!view.may_be_discarded(ViewImplementation::DiscardReason::MemoryPressure, minimum_time_hidden, now))
             return IterationDecision::Continue;
+        // A tab that may notify the user, such as one of webmail, or whose site the user keeps active, stays: the
+        // memory limit still ends one that runs away.
+        if (has_any_flag(view.discard_blockers(ViewImplementation::DiscardReason::Inactivity, now), DiscardBlockers::MayShowNotifications | DiscardBlockers::KeptActiveByUser))
+            return IterationDecision::Continue;
         auto cpu_time = view.cpu_time_of_processes_that_discarding_ends();
         if (!cpu_time.has_value())
             return IterationDecision::Continue;

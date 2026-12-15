@@ -14,7 +14,9 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - A hidden tab that keeps at least half a processor core busy for two minutes, once it was hidden for five minutes,
   is now unloaded like the memory saver would, even with the memory saver off. Chrome throttles such tabs as well.
   Tabs that play sound, are in a call, hold unsaved input or download something stay loaded, and timers of hidden
-  tabs are throttled as in Chrome as before.
+  tabs are throttled as in Chrome as before. Tabs that may show notifications, such as webmail, and tabs of sites
+  the user keeps active are not unloaded for this, so new mail is still announced. Should such a tab reach the memory
+  limit, it is loaded again once on its own instead of waiting behind the explaining page.
 
 ### Memory: pinned tabs are unloaded too, and idle processes give back what system libraries freed
 - Pinned tabs were never unloaded, not even when the system was about to run out of memory, so the memory saver did

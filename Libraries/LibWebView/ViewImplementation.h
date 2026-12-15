@@ -281,6 +281,7 @@ public:
     };
     bool may_be_discarded(DiscardReason, AK::Duration minimum_time_hidden, MonotonicTime now) const;
     DiscardBlockers discard_blockers(DiscardReason, MonotonicTime now) const;
+    bool may_show_notifications() const;
     // Whether discarding the view would let a process exit, which is how its memory comes back.
     bool discarding_ends_a_process() const;
     // The processor time that the processes which discarding the tab ends have used so far, in microseconds.
@@ -1333,6 +1334,7 @@ protected:
 
     size_t m_crash_count = 0;
     RefPtr<Core::Timer> m_repeated_crash_timer;
+    Optional<MonotonicTime> m_last_reload_after_memory_limit;
 
     RefPtr<Core::Promise<LexicalPath>> m_pending_screenshot;
     // The pages laid out for printing so far, while the page lays them out.

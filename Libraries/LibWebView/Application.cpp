@@ -38,6 +38,8 @@
 #include <LibHTTP/Cache/CacheMode.h>
 #include <LibHTTP/Cookie/IncludeCredentials.h>
 #include <LibHTTP/HeaderList.h>
+#include <stdlib.h>
+#include <string.h>
 #include <LibIPC/TransportHandle.h>
 #include <LibRequests/NetworkError.h>
 #include <LibRequests/Request.h>
@@ -2237,7 +2239,13 @@ ErrorOr<void> Application::launch_services()
         if (auto client = process.client<WebContentClient>())
             client->did_exceed_memory_limit();
     };
-    m_process_manager->set_web_content_memory_limit(m_browser_options.web_content_memory_limit_in_bytes.value_or(ProcessManager::default_web_content_memory_limit()));
+    auto web_content_memory_limit = m_browser_options.web_content_memory_limit_in_bytes;
+    // NB: WebDriver tests set a small limit this way, as WebDriver passes no such option on.
+    if (auto const* test_limit = getenv("DUMANGO_TEST_WEB_CONTENT_MEMORY_LIMIT_MIB"); test_limit && !web_content_memory_limit.has_value()) {
+        if (auto mebibytes = StringView { test_limit, strlen(test_limit) }.to_number<u64>(); mebibytes.has_value())
+            web_content_memory_limit = *mebibytes * MiB;
+    }
+    m_process_manager->set_web_content_memory_limit(web_content_memory_limit.value_or(ProcessManager::default_web_content_memory_limit()));
 
     // NB: A tab that WebDriver drives, or that runs without a UI, must stay as it is.
     if (!m_browser_options.headless_mode.has_value() && (!m_browser_options.webdriver_browser_endpoint.has_value() || TabDiscarder::is_enabled_by_tests()))

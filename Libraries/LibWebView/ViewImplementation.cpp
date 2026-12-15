@@ -683,6 +683,19 @@ bool ViewImplementation::may_be_discarded(DiscardReason reason, AK::Duration min
     return discard_blockers(reason, now) == DiscardBlockers::None;
 }
 
+bool ViewImplementation::may_show_notifications() const
+{
+    if (auto origin = permission_origin(); !origin.is_opaque())
+        return session().permission_manager->effective_state(Web::Permissions::PermissionName::Notifications, origin) == Web::Permissions::EffectiveState::Granted;
+    // NB: A file: page's grant goes away with the page, so it would not even come back with the tab.
+    auto may_show = false;
+    traversable().for_each_hosting_page([&](WebContentPage& page) {
+        if (page.hosts_a_local_file_document_that_may_use(Web::Permissions::PermissionName::Notifications))
+            may_show = true;
+    });
+    return may_show;
+}
+
 DiscardBlockers ViewImplementation::discard_blockers(DiscardReason reason, MonotonicTime now) const
 {
     if (!supports_discarding() || !m_top_level_traversable)
@@ -750,16 +763,8 @@ DiscardBlockers ViewImplementation::discard_blockers(DiscardReason reason, Monot
             blockers |= DiscardBlockers::ChangedTitleWhileHidden;
         if (m_changed_favicon_while_hidden)
             blockers |= DiscardBlockers::ChangedFaviconWhileHidden;
-        if (auto origin = permission_origin(); !origin.is_opaque()) {
-            if (session().permission_manager->effective_state(Web::Permissions::PermissionName::Notifications, origin) == Web::Permissions::EffectiveState::Granted)
-                blockers |= DiscardBlockers::MayShowNotifications;
-        } else {
-            // NB: A file: page's grant goes away with the page, so it would not even come back with the tab.
-            traversable().for_each_hosting_page([&](WebContentPage& page) {
-                if (page.hosts_a_local_file_document_that_may_use(Web::Permissions::PermissionName::Notifications))
-                    blockers |= DiscardBlockers::MayShowNotifications;
-            });
-        }
+        if (may_show_notifications())
+            blockers |= DiscardBlockers::MayShowNotifications;
     }
     return blockers;
 }
@@ -5556,6 +5561,19 @@ void ViewImplementation::handle_web_content_process_crash(WebContentCrashReason 
             .navigation_to_retry = move(navigation_to_retry),
             .exceeded_memory_limit = crash_reason == WebContentCrashReason::ExceededMemoryLimit,
         });
+        // A tab that notifies the user, such as one of webmail, would fall silent behind the overlay. It is loaded
+        // again once; should it reach the limit again soon after, the overlay stays.
+        if (crash_reason == WebContentCrashReason::ExceededMemoryLimit && may_show_notifications()) {
+            auto now = MonotonicTime::now_coarse();
+            if (!m_last_reload_after_memory_limit.has_value() || now - *m_last_reload_after_memory_limit >= AK::Duration::from_seconds(30 * 60)) {
+                m_last_reload_after_memory_limit = now;
+                dbgln("Loading {} again, as it may show notifications", url());
+                Core::deferred_invoke([weak_this = make_weak_ptr<ViewImplementation>()] {
+                    if (auto* self = weak_this.ptr(); self && self->m_crash_state.has_value())
+                        self->reload();
+                });
+            }
+        }
     } else {
         traversable().abandon_history_operations();
     }
