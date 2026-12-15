@@ -3,6 +3,22 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## 2026.48.211 – 2026-12-15
+
+### A modern downloads panel that scrolls
+- The panel behind the downloads button often showed a single download in a squeezed list with a coarse scroll bar,
+  because the list took the size Qt suggested for an empty scroll area. The list now takes the height of its rows,
+  up to about six of them and never more than the window leaves room for, and scrolls within the panel beyond that,
+  with a thin rounded scroll bar, while the title and the link to all downloads stay in place.
+- The panel is wider (420 px), with larger file icons, more room in each row, a count of the downloads next to its
+  title and softer corners, in light and dark mode. It now lists the last 30 downloads of the session instead of 5.
+- The panel's code moved out of the toolbar into a file of its own.
+
+### File names in a legacy encoding
+- A server that sends the file name of a download in its legacy encoding instead of UTF-8, such as
+  `filename="Bericht\xFC.pdf"`, got an underscore for every such letter ("Bericht_.pdf"). Like Firefox and Chrome,
+  Dumango now reads such a name as windows-1252 and saves "Berichtü.pdf".
+
 ## 2026.48.210 – 2026-12-15
 
 ### Service workers in embedded pages of other sites

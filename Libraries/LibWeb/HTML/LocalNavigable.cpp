@@ -13,9 +13,11 @@
 #include <AK/TemporaryChange.h>
 #include <AK/Utf16String.h>
 #include <AK/Utf16StringBuilder.h>
+#include <AK/Utf8View.h>
 #include <AK/Variant.h>
 #include <LibCore/Timer.h>
 #include <LibGC/RootVector.h>
+#include <LibTextCodec/Decoder.h>
 #include <LibWeb/CSS/ComputedValues.h>
 #include <LibWeb/CSS/FontComputer.h>
 #include <LibWeb/CSS/PropertyID.h>
@@ -336,6 +338,21 @@ static Optional<ByteString> parse_content_disposition_extended_filename(StringVi
     return URL::percent_decode(decoded_view.substring_view(*second_separator + 1));
 }
 
+// NB: A plain filename parameter carries the header's bytes. Servers that do not send UTF-8 send them in their legacy
+//     encoding, which Firefox and Chrome read as windows-1252, so that "Bericht\xFC.pdf" becomes "Berichtü.pdf".
+static ByteString decode_content_disposition_filename(ByteString filename)
+{
+    if (Utf8View { filename.view() }.validate())
+        return filename;
+    auto decoder = TextCodec::decoder_for("windows-1252"sv);
+    if (!decoder.has_value())
+        return filename;
+    auto decoded = decoder->to_utf8(filename.bytes());
+    if (decoded.is_error())
+        return filename;
+    return decoded.release_value().to_byte_string();
+}
+
 struct ContentDispositionInfo {
     bool is_attachment { false };
     Optional<ByteString> filename;
@@ -367,7 +384,7 @@ static ContentDispositionInfo parse_content_disposition(HTTP::HeaderList const& 
         if (name.equals_ignoring_ascii_case("filename*"sv))
             extended_filename = parse_content_disposition_extended_filename(value);
         else if (name.equals_ignoring_ascii_case("filename"sv))
-            filename = parse_content_disposition_parameter_value(value);
+            filename = decode_content_disposition_filename(parse_content_disposition_parameter_value(value));
     }
 
     info.filename = extended_filename.has_value() ? move(extended_filename) : move(filename);
