@@ -3,6 +3,15 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## 2026.48.208 – 2026-12-15
+
+### Shadow stacks on Windows also protect the libraries
+- On Windows, a mismatched return address is only stopped inside images linked with /CETCOMPAT. The browser's own
+  programs and libraries had it, the 46 bundled third-party libraries (Skia, OpenSSL, FFmpeg, ICU, Qt and others)
+  did not. They are now built with it too, so the shadow stacks cover 129 of the 130 images. The exception is
+  mimalloc-redirect.dll, which mimalloc ships only prebuilt.
+- The security gate now refuses a Windows build in which any program or library lacks /CETCOMPAT.
+
 ## 2026.48.207 – 2026-12-15
 
 ### Hardware shadow stacks are really on now
