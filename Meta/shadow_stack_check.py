@@ -48,10 +48,15 @@ def unmarked_objects(build_dir):
 
 
 # Windows enforces shadow stacks fully only inside images linked with /CETCOMPAT, which dumpbin shows as "CET compatible".
+# NB: mimalloc ships mimalloc-redirect.dll only prebuilt and closed source, so it cannot be relinked. It only holds the
+#     small stubs that send the C runtime's malloc to mimalloc; every other image must be marked.
+PREBUILT_WINDOWS_IMAGES = {"mimalloc-redirect.dll"}
+
+
 def windows_unmarked_images(build_dir):
     unmarked = []
     for path in sorted(Path(build_dir, "bin").glob("*")):
-        if path.suffix.lower() not in (".exe", ".dll"):
+        if path.suffix.lower() not in (".exe", ".dll") or path.name.lower() in PREBUILT_WINDOWS_IMAGES:
             continue
         headers = subprocess.run(["dumpbin", "/headers", str(path)], capture_output=True, text=True).stdout
         if "CET compatible" not in headers:
