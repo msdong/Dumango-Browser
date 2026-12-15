@@ -138,7 +138,7 @@ impl LayoutNodeArena {
         }
 
         if !style_is_absolutely_positioned {
-            return false;
+            return self.node_is_in_flow_independent_boundary(data, style);
         }
         if node_facts::has_flag(data, NodeFlag::Anonymous) {
             return false;
@@ -280,6 +280,28 @@ impl LayoutNodeArena {
         self.collect_partial_relayout_roots(registered_root_slots, rebuilt_subtree_root_slots)
     }
 
+    /// The boundary nearest above `node` whose relayout takes in what the relayout of `node` changed outside it, where
+    /// the planner would lay that boundary out alone.
+    pub(crate) fn planned_boundary_above(&self, node: NodeSlotId) -> Option<PlannedBoundary> {
+        let parent = self.data(node).parent.get();
+        if parent.is_invalid() {
+            return None;
+        }
+        let boundary = self.nearest_inclusive_partial_relayout_boundary(parent)?;
+        let data = self.data(boundary);
+        if node_facts::has_flag(data, NodeFlag::NeedsOwnGeometryUpdate)
+            && !(node_facts::node_style_view(data).is_some_and(|style| style.is_absolutely_positioned())
+                && self.node_can_replay_saved_abspos_layout_inputs_after_style_change(boundary))
+        {
+            return None;
+        }
+        let containing_block = self.containing_block_the_commit_stands_in(boundary)?;
+        (!self.subtree_may_affect_anchor_positioning(boundary, true)).then_some(PlannedBoundary {
+            root: boundary,
+            containing_block,
+        })
+    }
+
     fn subtree_may_affect_anchor_positioning(&self, root: NodeSlotId, will_relayout_subtree: bool) -> bool {
         // Providers in this subtree can change the geometry or anchor selection of consumers
         // elsewhere. Consumers in this subtree cannot resolve anchors outside the partial pass.
@@ -349,6 +371,13 @@ impl LayoutNodeArena {
                 node_facts::has_flag(boundary_data, NodeFlag::NeedsOwnGeometryUpdate) || boundary_box_was_replaced;
             let boundary_is_absolutely_positioned =
                 node_facts::node_style_view(boundary_data).is_some_and(|style| style.is_absolutely_positioned());
+            // NB: The relayout of an in-flow boundary replays the request its parent made of the box it committed.
+            if saved_inputs_may_be_style_stale
+                && !boundary_is_absolutely_positioned
+                && boundary_data.kind.get() != NodeKind::SVGSVGBox
+            {
+                return false;
+            }
             if saved_inputs_may_be_style_stale
                 && boundary_is_absolutely_positioned
                 && !self.node_can_replay_saved_abspos_layout_inputs_after_style_change(boundary)
@@ -801,7 +830,12 @@ impl LayoutNodeArena {
         }
 
         let mut marks_ancestors_for_layout_update = propagate_through_ancestors;
-        let mut ancestor_intrinsic_sizes = if propagate_through_ancestors {
+        // NB: A box confined to itself that its contents size, as an in-flow boundary is, still gives its ancestors
+        //     what it contributes to their intrinsic sizes.
+        let contents_size_box_for_its_ancestors = node_is_box
+            && data_kind_is_not_svg_root(self, node)
+            && !self.box_contributes_to_no_ancestor_intrinsic_size(node);
+        let mut ancestor_intrinsic_sizes = if propagate_through_ancestors || contents_size_box_for_its_ancestors {
             ancestor_intrinsic_sizes_after_change
         } else {
             AncestorIntrinsicSizes::Kept
@@ -839,6 +873,10 @@ impl LayoutNodeArena {
             self.register_partial_relayout_boundary_root(node);
         }
     }
+}
+
+fn data_kind_is_not_svg_root(arena: &LayoutNodeArena, node: NodeSlotId) -> bool {
+    arena.data(node).kind.get() != NodeKind::SVGSVGBox
 }
 
 /// The facts the host owns that take an update off the partial relayout path.

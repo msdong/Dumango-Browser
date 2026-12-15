@@ -818,14 +818,32 @@ impl LayoutRoundJob {
                     debug_assert!(node_facts::kind_is_box(arena.data(boundary.root()).kind.get()));
                 }
                 // NB: A build whose changes left no box to lay out again lays nothing out.
+                let mut relayout_stands = true;
                 if !planned.is_empty() {
                     sync_enrolled_content_for_layout(state.arena_mut());
                     for boundary in planned {
-                        answer.commits.push(lay_out_boundary(state, boundary, stage));
+                        // An in-flow boundary whose size changed leaves its relayout to the next boundary up.
+                        let mut boundary = Some(boundary);
+                        let mut commit = None;
+                        while let Some(planned_boundary) = boundary {
+                            commit = lay_out_boundary(state, planned_boundary, stage);
+                            if commit.is_some() {
+                                break;
+                            }
+                            boundary = state.arena().planned_boundary_above(planned_boundary.root());
+                        }
+                        let Some(commit) = commit else {
+                            relayout_stands = false;
+                            break;
+                        };
+                        answer.commits.push(commit);
                     }
                 }
-                answer.end = LayoutRoundEnd::PartialLayout;
-                return answer;
+                // A boundary whose relayout does not stand on its own leaves the document to the full layout below.
+                if relayout_stands {
+                    answer.end = LayoutRoundEnd::PartialLayout;
+                    return answer;
+                }
             }
         }
 

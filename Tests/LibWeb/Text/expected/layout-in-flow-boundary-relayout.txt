@@ -1,0 +1,6 @@
+same size: grow=0,20,300,20 after=0,40,300,20
+taller: grow=0,20,300,40 after=0,60,300,20
+shorter again: grow=0,20,300,20 after=0,40,300,20
+beside float: item=50,460,250,40 next=0,500,300,20
+fit-content: container=0,920,206.75,420 item=0,920,206.75,20
+inline-block: container=0,1340,147.328125,420 item=0,1340,147.328125,20

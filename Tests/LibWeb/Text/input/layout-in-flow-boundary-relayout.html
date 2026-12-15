@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<style>
+    body { margin: 0; font: 16px/20px sans-serif; }
+    .list { width: 300px; }
+    .item { display: flex; }
+    .float { float: left; width: 50px; height: 30px; }
+    .fit { width: fit-content; }
+    .ib { display: inline-block; }
+</style>
+<div class="list" id="plain"><div class="item">a</div><div class="item" id="grow">b</div><div class="item" id="after">c</div></div>
+<div class="list" id="floats"><div class="float"></div><div class="item" id="besidefloat">d</div><div class="item" id="belowfloat">e</div></div>
+<div class="fit" id="fit"><div class="item" id="wide">f</div></div>
+<div><span class="ib" id="ib"><div class="item" id="ibitem">g</div></span></div>
+<script src="include.js"></script>
+<script>
+    // A change is confined to a child of a container with many children, so each container gets more of them.
+    for (const container of document.querySelectorAll(".list, #fit, #ib")) {
+        for (let i = 0; i < 20; i++) {
+            const filler = document.createElement("div");
+            filler.className = "item";
+            filler.textContent = "filler";
+            container.append(filler);
+        }
+    }
+    const rect = id => {
+        const r = document.getElementById(id).getBoundingClientRect();
+        return `${r.left},${r.top},${r.width},${r.height}`;
+    };
+    test(() => {
+        document.body.offsetHeight;
+        // A change that keeps the size of the item keeps the flow around it.
+        document.getElementById("grow").firstChild.data = "changed";
+        println(`same size: grow=${rect("grow")} after=${rect("after")}`);
+        // A change that grows the item moves what follows it.
+        document.getElementById("grow").innerHTML = "one<br>two";
+        println(`taller: grow=${rect("grow")} after=${rect("after")}`);
+        document.getElementById("grow").textContent = "b";
+        println(`shorter again: grow=${rect("grow")} after=${rect("after")}`);
+        // An item beside a float is placed by its size among the floats.
+        document.getElementById("besidefloat").innerHTML = "x<br>y";
+        println(`beside float: item=${rect("besidefloat")} next=${rect("belowfloat")}`);
+        // A container sized by its contents takes in a wider item.
+        document.getElementById("wide").textContent = "a much wider line of text";
+        println(`fit-content: container=${rect("fit")} item=${rect("wide")}`);
+        // So does an inline-block.
+        document.getElementById("ibitem").textContent = "another wider line";
+        println(`inline-block: container=${rect("ib")} item=${rect("ibitem")}`);
+    });
+</script>

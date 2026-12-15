@@ -6,6 +6,8 @@
 
 use super::*;
 
+mod in_flow_boundary;
+
 pub(super) const CALC_NUMERIC_KIND_LENGTH: u8 = 4;
 
 /// The anchor() inset resolutions of one positioned box, produced by the
@@ -3771,17 +3773,19 @@ pub(crate) fn lay_out_root(
         stage,
     }
     .run(state)
+    .expect("a root layout stage always commits")
 }
 
 /// Lays out one partial relayout boundary over the arena and layout scratch of `state`, in the
 /// containing block the planner found it still has, and commits its fragments. Answers what
 /// committing them owes the host. Enrolled content is not synced here: the caller syncs once
-/// ahead of a batch of boundaries.
+/// ahead of a batch of boundaries. Answers None, committing nothing, where the relayout of an in-flow boundary does
+/// not stand on its own.
 pub(crate) fn lay_out_boundary(
     state: &mut super::ArenaHandle,
     boundary: super::partial_relayout::PlannedBoundary,
     stage: LayoutStageFacts,
-) -> commit::CommitNotifications {
+) -> Option<commit::CommitNotifications> {
     LayoutStageJob {
         kind: LayoutStageKind::Boundary {
             containing_block: boundary.containing_block(),
@@ -3836,8 +3840,8 @@ impl LayoutStageJob {
     /// Runs the stage over the arena and layout scratch of `state`, commits the fragments it
     /// computed, and settles the arena-local bookkeeping every stage owes its caller: cache
     /// maintenance, and the reset of the update flags the committed subtree satisfied. Answers what
-    /// committing them owes the host.
-    fn run(self, state: &mut super::ArenaHandle) -> commit::CommitNotifications {
+    /// committing them owes the host, or None for a boundary whose relayout does not stand on its own.
+    fn run(self, state: &mut super::ArenaHandle) -> Option<commit::CommitNotifications> {
         let Self { kind, root, stage } = self;
         prepare_layout_stage(state, kind);
         let input = LayoutStageInput {
@@ -3849,8 +3853,32 @@ impl LayoutStageJob {
         let output = match kind {
             LayoutStageKind::Root {
                 should_collect_devtools_layout_data,
-            } => compute_root_layout(input, should_collect_devtools_layout_data),
+            } => Some(compute_root_layout(input, should_collect_devtools_layout_data)),
             LayoutStageKind::Boundary { containing_block } => compute_subtree_layout_fragments(input, containing_block),
+        };
+        let Some(output) = output else {
+            // The relayout of the boundary does not stand on its own, so nothing is committed, and the round lays out
+            // the document instead.
+            let (arena, scratch) = state.arena_mut_and_layout_scratch();
+            scratch.layout_trace.hand_back_to(&mut arena.layout_trace);
+            scratch.end_layout_pass(arena);
+            arena.leave_active_layout_pass();
+            return None;
+        };
+        // NB: The scrollable overflow an in-flow boundary gives the boxes it is placed in, which keep their own geometry,
+        //     is its border box, kept as committed, and its own scrollable overflow.
+        let scrollable_overflow_of_root = |arena: &LayoutNodeArena| {
+            arena.with_committed_fragment_link(root, |link| link.map(|link| link.fragment.scrollable_overflow))
+        };
+        let committed_overflow_of_in_flow_boundary = match kind {
+            LayoutStageKind::Boundary { .. }
+                if !node_facts::node_style_view(state.arena().data(root))
+                    .is_some_and(|style| style.is_absolutely_positioned())
+                    && state.arena().data(root).kind.get() != NodeKind::SVGSVGBox =>
+            {
+                scrollable_overflow_of_root(state.arena())
+            }
+            _ => None,
         };
         let mut notifications = commit::commit_replacing(root, state.arena_mut(), &output.fragments);
         let super::run_state::HostFindings {
@@ -3881,10 +3909,14 @@ impl LayoutStageJob {
                 // roots are SVG viewports or abspos boxes, never SVG content boxes that would require a new layout
                 // instead of an overflow update.
                 debug_assert!(!node_facts::kind_is_svg_box(arena.data(root).kind.get()));
-                arena.request_fragment_overflow_recalculation_of_containing_block(root);
+                if committed_overflow_of_in_flow_boundary.is_none()
+                    || committed_overflow_of_in_flow_boundary != scrollable_overflow_of_root(arena)
+                {
+                    arena.request_fragment_overflow_recalculation_of_containing_block(root);
+                }
             }
         }
-        notifications
+        Some(notifications)
     }
 }
 
@@ -4046,7 +4078,10 @@ fn finish_entry_pass(
 
 /// The partial layout stage: computes the fragments of one partial relayout boundary in place,
 /// without the host, in the containing block the planner found the boundary still has.
-fn compute_subtree_layout_fragments(input: LayoutStageInput<'_>, containing_block: NodeSlotId) -> LayoutStageOutput {
+fn compute_subtree_layout_fragments(
+    input: LayoutStageInput<'_>,
+    containing_block: NodeSlotId,
+) -> Option<LayoutStageOutput> {
     let LayoutStageInput {
         arena,
         scratch,
@@ -4066,12 +4101,19 @@ fn compute_subtree_layout_fragments(input: LayoutStageInput<'_>, containing_bloc
     // Abspos boundaries recompute their size and position in their containing block's space.
     // In-flow SVG boundaries keep their committed geometry and lay out only their contents.
     let root_is_absolutely_positioned = NodeFacts::new(&pass, root).is_absolutely_positioned();
+    // In-flow boundaries that establish a formatting context replay the request their parent committed them for.
+    let committed_request = if !root_is_absolutely_positioned && !NodeFacts::new(&pass, root).is_svg_svg_box() {
+        Some(in_flow_boundary::confined_replay_request(&pass, root)?)
+    } else {
+        None
+    };
+    let keeps_committed_geometry = std::cell::Cell::new(true);
     let (entry_root, entry_root_containing_block) = if root_is_absolutely_positioned {
         (containing_block, NodeSlotId::INVALID)
     } else {
         (root, containing_block)
     };
-    RunState::with_root_building_fragments(
+    let output = RunState::with_root_building_fragments(
         pass,
         entry_root,
         entry_root_containing_block,
@@ -4094,6 +4136,10 @@ fn compute_subtree_layout_fragments(input: LayoutStageInput<'_>, containing_bloc
             );
             if root_is_absolutely_positioned {
                 abspos_engine::AbsposEngine::for_run(&entry_run).replay(&entry_run, root);
+            } else if let Some(request) = committed_request.clone() {
+                keeps_committed_geometry.set(in_flow_boundary::lay_out_subtree_for_committed_request(
+                    &entry_run, request,
+                ));
             } else {
                 layout_subtree_with_frozen_root_geometry(&entry_run);
             }
@@ -4105,7 +4151,8 @@ fn compute_subtree_layout_fragments(input: LayoutStageInput<'_>, containing_bloc
                 false,
             )
         },
-    )
+    );
+    keeps_committed_geometry.get().then_some(output)
 }
 
 fn layout_subtree_with_frozen_root_geometry(run: &FormattingContextRun<'_>) {

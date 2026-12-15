@@ -3,6 +3,20 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## 2026.48.207 – 2026-12-15
+
+### Faster layout after a change inside a long list
+- A change inside one entry of a long list, such as new text or a new width, laid out the whole list again: the block
+  container walked all its children, even though their results were cached. With 3000 entries, changing one entry's
+  text and reading its size took 4.6 ms (Firefox 0.09 ms). Like the relayout boundaries of Chrome and Firefox, a block,
+  flex or grid box in a block flow is now laid out again on its own, with the size its parent gave it before, and the
+  list keeps its layout if the box keeps its size. If the size changes, the next boundary above takes over. Boxes next
+  to floats, and boxes whose size an ancestor measures (fit-content, inline-block, floats, flex and grid items, tables,
+  columns), are left out. The overflow of the list is only computed again when the overflow of the changed box
+  changes. Now a text change takes 0.29 ms with 3000 entries (16 times faster) and 0.11 ms instead of 0.26 ms with 100
+  entries. This applies to containers with at least 16 children, below that walking the children costs less;
+  Speedometer stays the same.
+
 ## 2026.48.206 – 2026-12-15
 
 ### Protection against runaway tabs, as in Brave

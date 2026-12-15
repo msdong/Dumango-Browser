@@ -456,6 +456,11 @@ pub(super) struct FcRunCacheHit {
 }
 
 impl FcRunCacheEntry {
+    /// The request the stored run answered.
+    pub(super) fn key(&self) -> &LayoutRequest {
+        &self.key
+    }
+
     /// Whether the committed fragment of `box_` holds the fragments the stored run produced: it shows the stored line data
     /// at the stored content size, or at any block size where the stored run never observed its own, around the very
     /// child fragments the run placed in its own scope, which are then what the box's subtree committed. Committed
@@ -695,6 +700,25 @@ impl FcRunCacheStore {
                 .filter(|entry| summary_allows(StoredEntrySummary::of(Some(entry))))
                 .find(|entry| answers(entry))
                 .cloned()
+        })
+    }
+
+    /// The stored entry whose fragments `box_` committed, whatever epoch it was stored at.
+    pub(super) fn committed_entry_of(
+        &self,
+        arena: &LayoutNodeArena,
+        box_: Node,
+    ) -> Option<std::sync::Arc<FcRunCacheEntry>> {
+        // NB: The box's committed fragments went stale with the change being laid out, which stands for the request
+        //     that produced them all the same.
+        let committed = arena.with_committed_fragment_link(box_, |link| link.map(|link| link.fragment.clone()))?;
+        self.first_entry_where(box_.slot_index(), |entry| {
+            entry.validity.slot_generation == box_.generation()
+                && entry
+                    .result
+                    .fragment
+                    .as_ref()
+                    .is_some_and(|root| std::sync::Arc::ptr_eq(&committed, &root.fragment))
         })
     }
 
