@@ -407,7 +407,6 @@ ErrorOr<NonnullRefPtr<WebView::WebContentClient>> launch_web_content_process(Bro
         && !WebView::Application::the().is_banking_profile())
         arguments.append("--enable-service-workers"sv);
     if (web_content_options.is_test_mode == WebView::IsTestMode::No) {
-        arguments.append("--block-third-party-service-workers"sv);
         arguments.append("--tracking-protection"sv);
     }
     // NB: Tests read canvases back exactly, so the fingerprinting protection stays off for them.

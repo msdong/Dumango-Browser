@@ -294,13 +294,6 @@ void ServiceWorkerContainer::get_registrations(JS::Realm& realm, GC::Ref<WebIDL:
     }));
 }
 
-static bool s_third_party_frames_blocked = false;
-
-void ServiceWorkerContainer::set_third_party_frames_blocked(bool blocked)
-{
-    s_third_party_frames_blocked = blocked;
-}
-
 // https://w3c.github.io/ServiceWorker/#start-register-algorithm
 void ServiceWorkerContainer::start_register(JS::Realm& realm, Optional<URL::URL> scope_url,
     Optional<URL::URL> script_url, GC::Ref<WebIDL::Promise> promise,
@@ -366,12 +359,9 @@ void ServiceWorkerContainer::start_register(JS::Realm& realm, Optional<URL::URL>
         return;
     }
 
-    // AD-HOC: As in other browsers, a frame embedded by another site registers no service worker where the browser asks
-    //         for that, and neither does a site the user keeps from storing cookies.
-    if (s_third_party_frames_blocked && client.top_level_origin.has_value() && !client.top_level_origin->is_same_site(client.origin())) {
-        WebIDL::reject_promise(promise, WebIDL::SecurityError::create(realm, "Service workers are not available in third-party frames"_utf16));
-        return;
-    }
+    // AD-HOC: A site the user keeps from storing cookies registers no service worker. A frame embedded by another site
+    //         registers one in that site's partition (the storage key below), as in Firefox, Chrome and Brave: it
+    //         controls only the frames of its origin within that site and shares no storage with the first party.
     if (auto document = client.responsible_document(); document && !document->page().are_cookies_allowed_for(client.creation_url)) {
         WebIDL::reject_promise(promise, WebIDL::SecurityError::create(realm, "Service workers are blocked for this site"_utf16));
         return;

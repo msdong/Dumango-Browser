@@ -24,6 +24,7 @@
 #include <LibWebCommon/SecureContexts/AbstractOperations.h>
 #include <LibWebView/Application.h>
 #include <LibWebView/BrowsingSession.h>
+#include <LibWebCommon/StorageAPI/StorageKey.h>
 #include <LibWebView/CanonicalBrowsingContext.h>
 #include <LibWebView/CanonicalBrowsingContextGroup.h>
 #include <LibWebView/CanonicalDocument.h>
@@ -392,7 +393,7 @@ void NavigationLoader::check_the_responses_adherence_to_its_embedder_policy(Cano
     m_result->navigation_params = Web::HTML::NavigationParamsNullOrError { "Blocked by Cross-Origin-Embedder-Policy"_utf16 };
 }
 
-void NavigationLoader::acquire_response_body(WebContentClient const& population_worker, Function<void(bool)> completion_steps)
+void NavigationLoader::acquire_response_body(WebContentClient const& population_worker, CanonicalNavigable const& navigable, Function<void(bool)> completion_steps)
 {
     VERIFY(m_result.has_value());
     VERIFY(!m_response_body_request);
@@ -423,7 +424,7 @@ void NavigationLoader::acquire_response_body(WebContentClient const& population_
         }
     }
     if (!body_handle) {
-        did_acquire(!reports_an_http_response_of_its_own() || may_be_answered_by_service_worker_of(population_worker));
+        did_acquire(!reports_an_http_response_of_its_own() || may_be_answered_by_service_worker_of(population_worker, navigable));
         return;
     }
     if (!response_body_was_fetched_by(*body_handle, population_worker)) {
@@ -609,8 +610,9 @@ bool NavigationLoader::reports_an_http_response_of_its_own() const
 // NB: A service worker answers a navigation of its site in a process of that site, which reports the response it made.
 //     That response is taken only from a process that has hosted documents of that site alone, so it can show only
 //     what that site's own documents could, and only where the profile keeps a registration of the site whose scope
-//     covers the URL. Anything else stays a made-up response.
-bool NavigationLoader::may_be_answered_by_service_worker_of(WebContentClient const& population_worker) const
+//     covers the URL. In a frame that another site embeds, that is a registration in the partition of the embedding
+//     top-level site, the only one that can answer there. Anything else stays a made-up response.
+bool NavigationLoader::may_be_answered_by_service_worker_of(WebContentClient const& population_worker, CanonicalNavigable const& navigable) const
 {
     auto const* navigation_params = m_result->navigation_params.get_pointer<Web::HTML::NavigationParamsDescriptor>();
     if (!navigation_params)
@@ -628,8 +630,12 @@ bool NavigationLoader::may_be_answered_by_service_worker_of(WebContentClient con
     auto const& storage_jar = population_worker.session().storage_jar;
     if (!storage_jar)
         return false;
+    Optional<URL::Origin> top_level_origin;
+    if (auto const* parent = navigable.parent())
+        top_level_origin = parent->active_document().top_level_origin();
+    auto storage_key = Web::StorageAPI::obtain_a_storage_key_for_non_storage_purposes(origin, top_level_origin);
     auto url_string = response_url.serialize(URL::ExcludeFragment::Yes);
-    for (auto const& item : storage_jar->get_all_items(Web::StorageAPI::StorageEndpointType::ServiceWorkerRegistrations, origin.serialize())) {
+    for (auto const& item : storage_jar->get_all_items(Web::StorageAPI::StorageEndpointType::ServiceWorkerRegistrations, storage_key.to_string())) {
         auto scope = URL::Parser::basic_parse(item.key.to_utf8());
         if (scope.has_value() && scope->origin().is_same_origin(origin) && url_string.starts_with_bytes(scope->serialize(URL::ExcludeFragment::Yes)))
             return true;

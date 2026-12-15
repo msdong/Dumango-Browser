@@ -68,7 +68,7 @@ public:
 
     void refuse_made_up_local_file_urls(WebContentClient const& population_worker, Web::HTML::NavigationPopulationResult&) const;
     void did_finish_navigation_params_creation(Web::HTML::NavigationPopulationResult);
-    void acquire_response_body(WebContentClient const& population_worker, Function<void(bool)> completion_steps);
+    void acquire_response_body(WebContentClient const& population_worker, CanonicalNavigable const& navigable, Function<void(bool)> completion_steps);
     void obtain_the_response_policies(CanonicalNavigable const&);
     void check_the_responses_adherence_to_its_embedder_policy(CanonicalNavigable const&);
     // Moves the response to the document host's RequestServer for its top-level site, if different.
@@ -132,7 +132,7 @@ private:
     void determine_the_origin_of_the_response();
     bool reported_urls_match_the_response_url(URL::URL const&) const;
     bool reports_an_http_response_of_its_own() const;
-    bool may_be_answered_by_service_worker_of(WebContentClient const& population_worker) const;
+    bool may_be_answered_by_service_worker_of(WebContentClient const& population_worker, CanonicalNavigable const& navigable) const;
     void did_acquire(bool succeeded);
     void set_response_body_callbacks(Requests::Request&);
     void did_designate_response_body_adopter();

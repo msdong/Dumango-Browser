@@ -3,6 +3,29 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## 2026.48.210 – 2026-12-15
+
+### Service workers in embedded pages of other sites
+- A page of another site embedded in a frame could not register a service worker: Dumango refused it with a
+  SecurityError, so embedded code playgrounds, editors and widgets that need one stayed broken. Firefox, Chrome and
+  Brave allow it in a partition of the embedding site, and Dumango now does the same. The worker controls only the
+  frames of its origin within that site, sees none of the storage, caches or cookies the site has as a top-level
+  page, and its clients are kept apart from those of the same origin elsewhere. Sites with blocked cookies and the
+  banking window still get no service worker.
+- A navigation in such a frame now also goes through the worker of that partition, as the UI process looked up the
+  registrations of the frame's origin without its partition before.
+
+### WebGL in workers on the first start
+- On the very first start with a new profile, the browser launches its graphics process only after it has checked
+  the system. A worker that drew with `OffscreenCanvas` and WebGL in that time asked for the graphics process once,
+  got none, and stayed without graphics for the rest of its life. It now waits up to 10 seconds for the graphics
+  process to come up, as pages already do.
+
+### Shorter notices
+- The bar notices of a tab are shorter, for example "Tab war zum Speichersparen entladen." instead of a full
+  sentence about the memory saver, and the same for the notices about reloading after a settings change, bank
+  pages, look-alike bank addresses and the turned-off sandbox.
+
 ## 2026.48.209 – 2026-12-15
 
 ### Interactive content in ChatGPT works again
