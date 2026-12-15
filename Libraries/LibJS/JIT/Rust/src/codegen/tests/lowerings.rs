@@ -1782,6 +1782,10 @@ fn put_by_value_on_typed_arrays() {
         (7, double(0.1), 0.1f32.to_le_bytes().to_vec()),
         (7, CANONICAL_NAN, f32::NAN.to_le_bytes().to_vec()),
         (8, CANONICAL_NAN, CANONICAL_NAN.to_le_bytes().to_vec()),
+        // Undefined stores what ToNumber makes of it inline: NaN, which integer elements store as 0.
+        (7, value::UNDEFINED, f32::NAN.to_le_bytes().to_vec()),
+        (0, value::UNDEFINED, vec![0]),
+        (1, value::UNDEFINED, vec![0]),
     ] {
         data.fill(0xAA);
         let array = fake_typed_array(kind, &data, 2);
@@ -1798,8 +1802,7 @@ fn put_by_value_on_typed_arrays() {
     for (kind, src) in [
         (0u8, value::TRUE),
         (1, value::TRUE),
-        (7, value::UNDEFINED),
-        (0, value::UNDEFINED),
+        (7, value::NULL),
     ] {
         data.fill(0xAA);
         let array = fake_typed_array(kind, &data, 2);
