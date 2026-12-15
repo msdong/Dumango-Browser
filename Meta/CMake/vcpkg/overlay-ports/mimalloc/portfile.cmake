@@ -38,17 +38,6 @@ vcpkg_cmake_configure(
 
 vcpkg_cmake_install()
 
-# NB: mimalloc ships mimalloc-redirect.dll prebuilt and without /CETCOMPAT, so Windows would tolerate mismatched return
-#     addresses inside it. It only patches entry points with jumps, so it is marked here like every other image.
-if(VCPKG_TARGET_IS_WINDOWS AND EXISTS "${CURRENT_PACKAGES_DIR}/bin/mimalloc-redirect.dll")
-    find_program(EDITBIN editbin REQUIRED)
-    vcpkg_execute_required_process(
-        COMMAND "${EDITBIN}" /NOLOGO /CETCOMPAT "${CURRENT_PACKAGES_DIR}/bin/mimalloc-redirect.dll"
-        WORKING_DIRECTORY "${CURRENT_BUILDTREES_DIR}"
-        LOGNAME "cetcompat-${TARGET_TRIPLET}"
-    )
-endif()
-
 vcpkg_copy_pdbs()
 
 file(COPY
