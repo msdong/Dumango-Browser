@@ -3724,7 +3724,7 @@ TabWidget::TabWidget(WebView::IsPrivate is_private, QWidget* parent)
     m_notification_bar_column_layout->setSpacing(0);
     m_notification_bar_column_layout->setContentsMargins(0, 0, 0, 0);
     if (Application::browser_options().disable_sandbox == WebView::DisableSandbox::Yes)
-        show_notification_bar(NotificationBarSlot::SandboxOff, "Die Sandbox ist deaktiviert. Websites sind weniger von Ihrem Computer isoliert.");
+        show_notification_bar(NotificationBarSlot::SandboxOff, "Sandbox aus: Websites sind schlechter abgeschirmt.");
     update_cpu_painting_bar();
 
     m_ladybird_button = new LadybirdButton(is_private, this);

@@ -1872,7 +1872,7 @@ void Tab::update_banking_site_bar(URL::URL const& url)
                         auto url = view().url();
                         QProcess::startDetached(QCoreApplication::applicationFilePath(), { qstring_from_ak_string(url.serialize()) });
                     } });
-    auto message = QStringLiteral("%1 gehört nicht zu deinen gespeicherten Banken. Gib hier nur Daten ein, wenn du der Seite vertraust.").arg(qstring_from_ak_string(MUST(String::from_utf8(url.serialized_host()))));
+    auto message = QStringLiteral("%1 ist keine deiner Banken. Daten nur eingeben, wenn du ihr vertraust.").arg(qstring_from_ak_string(MUST(String::from_utf8(url.serialized_host()))));
     m_banking_site_bar = new NotificationBar(*this, message, AK::move(buttons), {});
     m_banking_site_bar->setProperty("origin", qstring_from_ak_string(origin));
     auto* tab_layout = static_cast<QBoxLayout*>(layout());
@@ -1907,8 +1907,8 @@ void Tab::update_banking_window_hint_bar(URL::URL const& url)
                         remove_banking_window_hint_bar();
                     } });
     auto message = WebView::is_known_banking_site(url, Application::the().banking_settings_path())
-        ? QStringLiteral("%1 ist eine Bank- oder Finanzseite. Sicherer geht es im abgeschotteten Banking-Fenster.").arg(site)
-        : QStringLiteral("%1 ist keine bekannte Bank, der Name ähnelt aber einer. Das kann eine gefälschte Seite sein: Prüfe die Adresse genau.").arg(site);
+        ? QStringLiteral("%1 ist eine Bankseite. Sicherer im Banking-Fenster.").arg(site)
+        : QStringLiteral("%1 ähnelt einer Bank: Mögliche Fälschung, Adresse prüfen.").arg(site);
     m_banking_window_hint_bar = new NotificationBar(*this, message, AK::move(buttons), [this, site] {
         m_banking_window_hint_closed_for = site;
         remove_banking_window_hint_bar();
@@ -1939,7 +1939,7 @@ void Tab::show_reload_for_settings_bar()
                         hide_reload_for_settings_bar();
                         view().reload();
                     } });
-    m_reload_for_settings_bar = new NotificationBar(*this, QStringLiteral("Lade die Seite neu, damit die geänderten Einstellungen gelten."), AK::move(buttons), [this] {
+    m_reload_for_settings_bar = new NotificationBar(*this, QStringLiteral("Neu laden, damit die Einstellungen gelten."), AK::move(buttons), [this] {
         hide_reload_for_settings_bar();
     });
     auto* tab_layout = static_cast<QBoxLayout*>(layout());
@@ -1963,8 +1963,8 @@ void Tab::show_discarded_tab_bar(Optional<u64> freed_memory_bytes)
 {
     hide_discarded_tab_bar();
     auto message = freed_memory_bytes.has_value() && *freed_memory_bytes > 0
-        ? QStringLiteral("Der Speichersparmodus hatte diesen Tab entladen und dabei %1 Arbeitsspeicher freigegeben. Die Seite wurde neu geladen.").arg(memory_text(*freed_memory_bytes))
-        : QStringLiteral("Der Speichersparmodus hatte diesen Tab entladen, um Arbeitsspeicher freizugeben. Die Seite wurde neu geladen.");
+        ? QStringLiteral("Tab war zum Speichersparen entladen (%1 frei).").arg(memory_text(*freed_memory_bytes))
+        : QStringLiteral("Tab war zum Speichersparen entladen.");
     Vector<NotificationBar::Button> buttons;
     buttons.append({ QStringLiteral("Einstellungen"), [this] {
                         hide_discarded_tab_bar();
