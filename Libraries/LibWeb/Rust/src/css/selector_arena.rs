@@ -1493,6 +1493,55 @@ impl<'a> SelectorListView<'a> {
         self.start.is_none()
     }
 
+    /// Whether writing every `&` in the list out as the selectors it names, and theirs, takes more than `limit`
+    /// simple selectors. A few bytes of nested rules can name exponentially many, which no walk over them, nor
+    /// matching, may be asked to go through.
+    #[must_use]
+    pub(crate) fn expands_beyond(self, limit: u64) -> bool {
+        fn list_weight(
+            list: SelectorListView<'_>,
+            known: &mut std::collections::HashMap<SelectorKey, u64>,
+            limit: u64,
+        ) -> u64 {
+            let mut weight = 0_u64;
+            for selector in list.iter() {
+                weight = weight.saturating_add(selector_weight(selector, known, limit));
+                if weight > limit {
+                    break;
+                }
+            }
+            weight
+        }
+        fn selector_weight(
+            selector: Selector<'_>,
+            known: &mut std::collections::HashMap<SelectorKey, u64>,
+            limit: u64,
+        ) -> u64 {
+            if let Some(&weight) = known.get(&selector.key()) {
+                return weight;
+            }
+            let mut weight = 0_u64;
+            for compound in selector.compounds() {
+                for simple in compound.simple_selectors.iter() {
+                    let inner = match &simple {
+                        SimpleSelector::PseudoClass(pseudo_class) => {
+                            list_weight(pseudo_class.argument_selector_list, known, limit)
+                        }
+                        SimpleSelector::Nesting(Nesting::Rule(parent)) => list_weight(*parent, known, limit),
+                        _ => 0,
+                    };
+                    weight = weight.saturating_add(1).saturating_add(inner);
+                    if weight > limit {
+                        break;
+                    }
+                }
+            }
+            known.insert(selector.key(), weight);
+            weight
+        }
+        list_weight(self, &mut std::collections::HashMap::new(), limit) > limit
+    }
+
     #[must_use]
     pub fn len(self) -> usize {
         self.iter().count()
@@ -2420,22 +2469,43 @@ impl Builder {
 impl SelectorArena {
     /// Write what matching asks of each selector as a whole on its first component, once, as the arena freezes.
     fn mark_selector_facts(&mut self) {
-        fn names_the_scope(selector: Selector<'_>) -> bool {
-            fn simple(simple: &SimpleSelector<'_>) -> bool {
+        // NB: The answer is kept per selector, since each `&` of nested rules reads all selectors of the rule it is
+        //     nested in again, which grows exponentially with the depth of the nesting.
+        fn names_the_scope(selector: Selector<'_>, known: &mut [u8]) -> bool {
+            fn simple(simple: &SimpleSelector<'_>, known: &mut [u8]) -> bool {
                 match simple {
                     SimpleSelector::PseudoClass(pseudo_class) => {
                         pseudo_class.pseudo_class == PseudoClassType::Scope
-                            || pseudo_class.argument_selector_list.iter().any(names_the_scope)
+                            || pseudo_class
+                                .argument_selector_list
+                                .iter()
+                                .any(|inner| names_the_scope(inner, known))
                     }
                     SimpleSelector::Nesting(Nesting::Scope) => true,
-                    SimpleSelector::Nesting(Nesting::Rule(parent)) => parent.iter().any(names_the_scope),
+                    SimpleSelector::Nesting(Nesting::Rule(parent)) => {
+                        parent.iter().any(|inner| names_the_scope(inner, known))
+                    }
                     _ => false,
                 }
             }
-            selector
-                .compounds()
-                .any(|compound| compound.simple_selectors.iter().any(|candidate| simple(&candidate)))
+            let at = selector.offset().0 as usize;
+            match known.get(at) {
+                Some(1) => return false,
+                Some(2) => return true,
+                _ => {}
+            }
+            let answer = selector.compounds().any(|compound| {
+                compound
+                    .simple_selectors
+                    .iter()
+                    .any(|candidate| simple(&candidate, known))
+            });
+            if let Some(slot) = known.get_mut(at) {
+                *slot = 1 + u8::from(answer);
+            }
+            answer
         }
+        let mut known_to_name_the_scope = vec![0_u8; self.components.len()];
         let escapes_its_namespace = |selector: Selector<'_>| {
             selector.compounds().any(|compound| {
                 compound.simple_selectors.iter().any(|simple| {
@@ -2481,7 +2551,8 @@ impl SelectorArena {
                     _ => {}
                 }
             }
-            let flags = (u32::from(may_name_the_scope && names_the_scope(selector)) * NAMES_THE_SCOPE)
+            let flags = (u32::from(may_name_the_scope && names_the_scope(selector, &mut known_to_name_the_scope))
+                * NAMES_THE_SCOPE)
                 | (u32::from(may_escape_its_namespace && escapes_its_namespace(selector)) * ESCAPES_ITS_NAMESPACE)
                 | (u32::from(describes_its_subject) * DESCRIBES_ITS_SUBJECT);
             if flags != 0 {

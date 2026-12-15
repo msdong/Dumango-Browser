@@ -3,6 +3,21 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### Security: fixes for two findings of the nightly fuzzing
+- A GIF of 169 bytes whose first frame claims a rectangle far outside the logical screen made a page process allocate
+  about 4 GB: like other browsers, such a frame widens the image, which needed a canvas of 22616 × 22616 pixels, and a
+  second one for frames that restore the previous picture. A widened image of more than 8192 × 8192 pixels now keeps
+  its logical screen, and frames are clipped to it. Ordinary GIFs whose first frame is a little larger than the screen
+  still widen it.
+- A style sheet of a few kilobytes with deeply nested rules, each with several selectors, made the page hang: each `&`
+  stands for all selectors of the rule it is nested in, so the work grew exponentially with the depth of nesting.
+  Noting what each selector names now looks at each selector once, and a rule whose selectors would name more than
+  262144 simple selectors once every `&` is written out matches no element, like the limits other engines and CSS
+  tools put on nesting expansion. Real style sheets stay far below it; a test with 40 nested levels now takes 2
+  seconds instead of hanging.
+
 ## 2026.48.205 – 2026-12-13
 
 ### Faster JavaScript: small helper functions are inlined

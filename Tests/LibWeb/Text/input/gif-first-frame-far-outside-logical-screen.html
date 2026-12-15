@@ -1,0 +1,18 @@
+<!doctype html>
+<script src="include.js"></script>
+<script>
+    asyncTest(done => {
+        // A 2x2 GIF whose first frame claims a rectangle at 11308,11308 of 11308x11308 pixels. Widening the image to
+        // that frame would need a canvas of 2 GB, so the image keeps its logical screen.
+        const image = new Image();
+        image.onload = () => {
+            println(`loaded: ${image.naturalWidth}x${image.naturalHeight}`);
+            done();
+        };
+        image.onerror = () => {
+            println("error");
+            done();
+        };
+        image.src = "data:image/gif;base64,R0lGODlhAgACAPEAAAAAAP8AAAD/AAAA/yH5BAkUAAAALAAsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwAAAACAAIAAAIDjAIAAgAAAgOUpQAAOw==";
+    });
+</script>

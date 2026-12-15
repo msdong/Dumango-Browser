@@ -47,6 +47,7 @@ struct GIFLoadingContext {
 
     ReadonlyBytes data;
     IntSize size;
+    bool strict_image_bounds { false };
 
     // Frame metadata, gathered without decoding pixel data.
     Optional<bool> metadata_scan_succeeded;
@@ -64,7 +65,7 @@ struct GIFLoadingContext {
     IntRect current_frame_rect;
 };
 
-static ErrorOr<NonnullOwnPtr<wuffs_gif__decoder>> create_decoder(ReadonlyBytes data, wuffs_base__io_buffer& io_buffer, wuffs_base__image_config& out_image_config)
+static ErrorOr<NonnullOwnPtr<wuffs_gif__decoder>> create_decoder(ReadonlyBytes data, wuffs_base__io_buffer& io_buffer, wuffs_base__image_config& out_image_config, bool strict_image_bounds)
 {
     auto decoder = TRY(adopt_nonnull_own_or_enomem(new (nothrow) wuffs_gif__decoder()));
 
@@ -73,6 +74,7 @@ static ErrorOr<NonnullOwnPtr<wuffs_gif__decoder>> create_decoder(ReadonlyBytes d
         return error_from_wuffs_status(status);
 
     wuffs_gif__decoder__set_quirk_enabled(decoder.ptr(), WUFFS_GIF__QUIRK_IGNORE_TOO_MUCH_PIXEL_DATA, true);
+    wuffs_gif__decoder__set_quirk_enabled(decoder.ptr(), WUFFS_GIF__QUIRK_IMAGE_BOUNDS_ARE_STRICT, strict_image_bounds);
 
     io_buffer = wuffs_base__ptr_u8__reader(const_cast<u8*>(data.data()), data.size(), true);
 
@@ -87,7 +89,7 @@ static ErrorOr<void> scan_frame_metadata(GIFLoadingContext& context)
 {
     wuffs_base__io_buffer io_buffer {};
     auto image_config = wuffs_base__null_image_config();
-    auto decoder = TRY(create_decoder(context.data, io_buffer, image_config));
+    auto decoder = TRY(create_decoder(context.data, io_buffer, image_config, context.strict_image_bounds));
 
     for (;;) {
         auto frame_config = wuffs_base__null_frame_config();
@@ -130,7 +132,7 @@ static ErrorOr<void> ensure_frame_metadata(GIFLoadingContext& context)
 static ErrorOr<void> restart_pixel_decoding(GIFLoadingContext& context)
 {
     auto image_config = wuffs_base__null_image_config();
-    context.decoder = TRY(create_decoder(context.data, context.io_buffer, image_config));
+    context.decoder = TRY(create_decoder(context.data, context.io_buffer, image_config, context.strict_image_bounds));
 
     if (context.canvas) {
         memset(context.canvas->scanline_u8(0), 0, context.canvas->size_in_bytes());
@@ -232,12 +234,26 @@ ErrorOr<NonnullOwnPtr<ImageDecoderPlugin>> GIFImageDecoderPlugin::create(Readonl
 
     wuffs_base__io_buffer io_buffer {};
     auto image_config = wuffs_base__null_image_config();
-    auto decoder = TRY(create_decoder(context.data, io_buffer, image_config));
+    auto decoder = TRY(create_decoder(context.data, io_buffer, image_config, false));
 
-    context.size = {
-        static_cast<int>(wuffs_base__pixel_config__width(&image_config.pixcfg)),
-        static_cast<int>(wuffs_base__pixel_config__height(&image_config.pixcfg)),
-    };
+    // Like other browsers, a first frame that reaches past the logical screen widens the image. A few bytes of frame
+    // offsets could thus ask for a canvas of gigabytes, so a widened image larger than this keeps the logical screen.
+    static constexpr u64 max_widened_pixel_count = 8192 * 8192;
+    u64 width = wuffs_base__pixel_config__width(&image_config.pixcfg);
+    u64 height = wuffs_base__pixel_config__height(&image_config.pixcfg);
+    if (width * height > max_widened_pixel_count) {
+        auto strict_config = wuffs_base__null_image_config();
+        (void)TRY(create_decoder(context.data, io_buffer, strict_config, true));
+        u64 screen_width = wuffs_base__pixel_config__width(&strict_config.pixcfg);
+        u64 screen_height = wuffs_base__pixel_config__height(&strict_config.pixcfg);
+        if (screen_width != width || screen_height != height) {
+            context.strict_image_bounds = true;
+            width = screen_width;
+            height = screen_height;
+        }
+    }
+
+    context.size = { static_cast<int>(width), static_cast<int>(height) };
 
     return plugin;
 }

@@ -1,0 +1,18 @@
+<!doctype html>
+<script src="../include.js"></script>
+<div id="target"></div>
+<script>
+    test(() => {
+        // Each nested rule has two selectors that both start with `&`, so reading every selector of every rule it is
+        // nested in again would take 2^40 steps.
+        let css = ".root, #target { --depth: top; ";
+        for (let depth = 0; depth < 40; ++depth)
+            css += `& .a${depth}, & .b${depth} { --depth: ${depth}; `;
+        css += "}".repeat(41);
+        const style = document.createElement("style");
+        style.textContent = css;
+        document.head.appendChild(style);
+        println(`top-level rules: ${style.sheet.cssRules.length}`);
+        println(`target depth: ${getComputedStyle(target).getPropertyValue("--depth") || "none"}`);
+    });
+</script>

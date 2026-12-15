@@ -2298,8 +2298,9 @@ impl StyleEngine {
         scope: Option<&super::bridge::BoundScopeChain>,
     ) -> RuleID {
         let style_scope = self.scope_of_chain(scope);
+        let selectors = selectors_within_expansion_limit(selectors);
         self.add_style_rule_with(sheet, before, style_scope, |engine| {
-            engine.note_selectors(selectors, scope);
+            engine.note_selectors(&selectors, scope);
             selectors.clone()
         })
     }
@@ -2363,6 +2364,7 @@ impl StyleEngine {
         selectors: &SelectorListRef,
         scope: Option<&super::bridge::BoundScopeChain>,
     ) {
+        let selectors = &selectors_within_expansion_limit(selectors);
         self.note_selectors(selectors, scope);
         let mut version = self.current_rule_version(rule);
         let sheet = self.retained.rules.rule_sheet(rule);
@@ -2696,4 +2698,17 @@ pub(crate) fn next_declaration_block_version(versions: &std::sync::atomic::Atomi
         .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
         .checked_add(1)
         .expect("declaration revision overflow")
+}
+
+/// The most simple selectors that a style rule's selectors may name once each `&` is written out as what it names,
+/// like the limits of other engines on nesting expansion. Real style sheets stay far below it.
+const MAX_NESTING_EXPANSION: u64 = 1 << 18;
+
+/// `selectors`, or none for a rule whose nested `&` name too many selectors to match or analyze in reasonable time,
+/// which then matches no element.
+fn selectors_within_expansion_limit(selectors: &SelectorListRef) -> SelectorListRef {
+    if selectors.view().expands_beyond(MAX_NESTING_EXPANSION) {
+        return SelectorListRef::pack::<crate::css::selector_tree::CompiledSelector>(&[]);
+    }
+    selectors.clone()
 }

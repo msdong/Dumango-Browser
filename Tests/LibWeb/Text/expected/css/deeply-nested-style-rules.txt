@@ -1,0 +1,2 @@
+top-level rules: 1
+target depth: top
