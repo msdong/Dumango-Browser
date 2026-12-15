@@ -1807,9 +1807,11 @@ impl<'a: 'k, 'k, U: Unit> Parser<'a, 'k, U> {
         self.labels_base = self.labels.len() as u32;
         let (saved_yield, saved_await, saved_await_ident) = (self.yield_pos, self.await_pos, self.await_ident_pos);
         let saved_in_arrow = self.in_arrow;
-        if scope_flags & scope_flag::STATIC_BLOCK != 0 {
-            self.in_arrow = false;
-        }
+        // NB: The code has its own `this`, so what it does with `this` concerns neither the function around the class
+        //     nor an arrow function the class is in.
+        self.in_arrow = false;
+        let saved_uses_this = core::mem::replace(&mut self.uses_this, false);
+        let saved_uses_this_from_environment = core::mem::replace(&mut self.uses_this_from_environment, false);
         // 15.7.11 Runtime Semantics: ClassStaticBlockDefinitionEvaluation ( homeObj ), https://tc39.es/ecma262/#sec-runtime-semantics-classstaticblockdefinitionevaluation
         // NB: A static block is the body of a function of its own, so its function declarations are not those of a
         //     block around the class.
@@ -1825,6 +1827,17 @@ impl<'a: 'k, 'k, U: Unit> Parser<'a, 'k, U> {
         self.last_pseudo_function_row = self.close_scope();
         self.summary_ordinal = saved_summary_ordinal;
         self.pseudo_function_flags = if has_eval { function_flag::CONTAINS_EVAL } else { 0 };
+        if self.uses_this {
+            self.pseudo_function_flags |= function_flag::SCOPE_USES_THIS | function_flag::INSIGHT_USES_THIS;
+        }
+        // NB: Only an arrow function or a direct eval inside reads `this`, `super` or `new.target` through the
+        //     environment; the function's own frame answers for them otherwise.
+        if self.uses_this_from_environment || has_eval {
+            self.pseudo_function_flags |=
+                function_flag::INSIGHT_THIS_FROM_ENVIRONMENT | function_flag::SCOPE_THIS_FROM_ENVIRONMENT;
+        }
+        self.uses_this = saved_uses_this;
+        self.uses_this_from_environment = saved_uses_this_from_environment;
         self.resolve_implicit(N_DOT_THIS, id, func);
         self.resolve_implicit(N_DOT_NEW_TARGET, id, func);
         self.resolve_implicit(N_DOT_SUPER, id, func);

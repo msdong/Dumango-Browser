@@ -5,6 +5,13 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Faster JavaScript: objects of classes with computed field values are created faster
+- A class field whose initial value is computed, such as `color = Color.#default` or `items = []`, runs as a small
+  function for each new object. That function got an environment object of its own on every call, only to hold
+  `this`, although its frame already holds it. It now needs one only when an arrow function or a direct `eval` inside
+  reads `this`, `super` or `new.target` through it, as for other methods. Creating such objects is about a third
+  faster; JetStream "raytrace-private-class-fields" runs 13 % and "raytrace-public-class-fields" 16 % faster.
+
 ### Security: fixes for two findings of the nightly fuzzing
 - A GIF of 169 bytes whose first frame claims a rectangle far outside the logical screen made a page process allocate
   about 4 GB: like other browsers, such a frame widens the image, which needed a canvas of 22616 × 22616 pixels, and a
