@@ -35,6 +35,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - The bar that tells why a tab saved by the memory saver loaded again now goes after 5 seconds instead of 12, with a
   shorter text ("Zum Speichersparen entladen, 120 MB frei.").
 
+### Profile training
+- The runs that teach the optimizer how Dumango is used broke off now and then, because the counters of the training
+  build made a JetStream page pass the 4 GiB limit of a page's process (a normal build needs at most about 3 GiB
+  there). The training build now runs without that limit.
+
 ### Tests
 - The test of the private file system for websites removed every entry of the shared root first, including the file
   another test held open at the same time, and so failed now and then. It now cleans up only its own folder.

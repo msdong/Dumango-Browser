@@ -70,8 +70,12 @@ static Vector<ByteString> create_arguments(ByteString const& webdriver_endpoint,
         arguments.append("--expose-internals-object"sv);
     if (force_cpu_painting)
         arguments.append("--force-cpu-painting"sv);
-    if (disable_sandbox)
+    if (disable_sandbox) {
         arguments.append("--disable-sandbox"sv);
+        // NB: Only builds that record a profile allow this. Their counters make JetStream's biggest pages pass the
+        //     memory limit that a normal build stays well below, which would end the training run.
+        arguments.append("--web-content-memory-limit=0"sv);
+    }
 
     if (debug_process.has_value())
         arguments.append(ByteString::formatted("--debug-process={}", debug_process.value()));
