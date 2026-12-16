@@ -8,6 +8,7 @@
 #include <AK/Time.h>
 #include <LibCore/Timer.h>
 #include <LibHTTP/NetworkIsolationKey.h>
+#include <RequestServer/CURL.h>
 #include <RequestServer/SiteConnectionShare.h>
 
 namespace RequestServer {
@@ -62,7 +63,7 @@ static Optional<String> partition_of(HTTP::NetworkIsolationKey const& key)
     return MUST(String::formatted("{}|{}", top_level_site, key.has_cross_site_ancestor ? 1 : 0));
 }
 
-CURLSH* acquire_connection_share(HTTP::NetworkIsolationKey const& key)
+void* acquire_connection_share(HTTP::NetworkIsolationKey const& key)
 {
     auto partition = partition_of(key);
     if (!partition.has_value())
@@ -95,7 +96,7 @@ CURLSH* acquire_connection_share(HTTP::NetworkIsolationKey const& key)
     return handle;
 }
 
-void release_connection_share(CURLSH* handle)
+void release_connection_share(void* handle)
 {
     if (!handle)
         return;

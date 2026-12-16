@@ -7,7 +7,6 @@
 #pragma once
 
 #include <LibHTTP/Forward.h>
-#include <curl/curl.h>
 
 namespace RequestServer {
 
@@ -17,9 +16,10 @@ namespace RequestServer {
 // Like Firefox and Chrome, the pools are keyed by the top-level site (and whether a cross-site frame asks), so
 // connections never carry over from one site's pages to another's.
 // Returns null for requests outside any partition, which keep the pool of their client.
-CURLSH* acquire_connection_share(HTTP::NetworkIsolationKey const&);
+// The share is a CURLSH*; this header leaves curl.h out, which only .cpp files may include (see CURL.h).
+void* acquire_connection_share(HTTP::NetworkIsolationKey const&);
 
 // Every acquired share is released once the easy handle that used it has been cleaned up.
-void release_connection_share(CURLSH*);
+void release_connection_share(void*);
 
 }
