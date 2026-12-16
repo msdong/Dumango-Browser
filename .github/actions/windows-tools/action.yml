@@ -11,7 +11,13 @@ runs:
     - name: Install the tools
       shell: bash
       run: |
-        choco install -y --no-progress ccache nasm pkgconfiglite
+        choco install -y --no-progress ccache nasm
+        # The pkgconfiglite package has no checksum for its download, which Chocolatey refuses since 2026-12; pin
+        # the SHA-256 of pkg-config-lite-0.28-1_bin-win32.zip (its MD5 matches the one SourceForge publishes).
+        pkgconfig_sha256=2038c49d23b5ca19e2218ca89f06df18fe6d870b4c6b54c0498548ef88771f6f
+        choco install -y --no-progress pkgconfiglite \
+          --download-checksum="$pkgconfig_sha256" --download-checksum-type=sha256 \
+          --download-checksum-x64="$pkgconfig_sha256" --download-checksum-type-x64=sha256
         if ! command -v makensis > /dev/null 2>&1 && [[ ! -x "/c/Program Files (x86)/NSIS/makensis.exe" ]]; then
           choco install -y --no-progress nsis
         fi

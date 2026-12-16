@@ -3,6 +3,13 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### Windows build on GitHub Actions runs again
+- Chocolatey on GitHub's Windows runners now refuses a download without a checksum, so installing pkg-config failed
+  and the Windows build stopped after a minute and a half. The workflow now gives Chocolatey the SHA-256 of the
+  pkg-config download, checked against the MD5 that SourceForge publishes for it.
+
 ## 2026.48.212 – 2026-12-16
 
 ### Page console output stays out of the system journal
