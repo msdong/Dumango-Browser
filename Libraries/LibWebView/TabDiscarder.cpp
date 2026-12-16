@@ -278,15 +278,20 @@ void TabDiscarder::check_tabs()
     if (!minimum_time_hidden.has_value())
         return;
 
-    Vector<ViewImplementation&> inactive_views;
+    struct InactiveView {
+        ViewImplementation& view;
+        AK::Duration minimum_time;
+    };
+    Vector<InactiveView> inactive_views;
     ViewImplementation::for_each_view([&](ViewImplementation& view) {
         auto minimum_time = view.is_pinned() && !is_enabled_by_tests() ? max(*minimum_time_hidden, minimum_time_hidden_of_pinned_tab) : *minimum_time_hidden;
         if (view.may_be_discarded(ViewImplementation::DiscardReason::Inactivity, minimum_time, now))
-            inactive_views.append(view);
+            inactive_views.append({ view, minimum_time });
         return IterationDecision::Continue;
     });
-    for (auto& view : inactive_views) {
-        dbgln("Discarding tab {}, as it was hidden for {} s", view.url(), minimum_time_hidden->to_seconds());
+    // NB: A pinned tab waits longer than the others, which the message says, so that the log shows why it went when.
+    for (auto& [view, minimum_time] : inactive_views) {
+        dbgln("Discarding tab {}, as it was hidden for {} s", view.url(), minimum_time.to_seconds());
         view.request_discard(ViewImplementation::DiscardReason::Inactivity);
     }
 }
