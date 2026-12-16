@@ -1957,14 +1957,14 @@ QString Tab::memory_text(u64 bytes)
 
 // A tab that the memory saver unloaded tells the user once it is back why it loaded again, and how much memory it gave
 // the system meanwhile, as other browsers do. The bar goes by itself after a while.
-static constexpr int DISCARDED_TAB_BAR_TIMEOUT_MS = 12'000;
+static constexpr int DISCARDED_TAB_BAR_TIMEOUT_MS = 5'000;
 
 void Tab::show_discarded_tab_bar(Optional<u64> freed_memory_bytes)
 {
     hide_discarded_tab_bar();
     auto message = freed_memory_bytes.has_value() && *freed_memory_bytes > 0
-        ? QStringLiteral("Tab war zum Speichersparen entladen (%1 frei).").arg(memory_text(*freed_memory_bytes))
-        : QStringLiteral("Tab war zum Speichersparen entladen.");
+        ? QStringLiteral("Zum Speichersparen entladen, %1 frei.").arg(memory_text(*freed_memory_bytes))
+        : QStringLiteral("Zum Speichersparen entladen.");
     Vector<NotificationBar::Button> buttons;
     buttons.append({ QStringLiteral("Einstellungen"), [this] {
                         hide_discarded_tab_bar();

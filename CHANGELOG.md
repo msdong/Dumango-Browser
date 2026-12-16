@@ -31,6 +31,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   `filename="Bericht\xFC.pdf"`, got an underscore for every such letter ("Bericht_.pdf"). Like Firefox and Chrome,
   Dumango now reads such a name as windows-1252 and saves "Berichtü.pdf".
 
+### Shorter notice for unloaded tabs
+- The bar that tells why a tab saved by the memory saver loaded again now goes after 5 seconds instead of 12, with a
+  shorter text ("Zum Speichersparen entladen, 120 MB frei.").
+
 ### Tests
 - The test of the private file system for websites removed every entry of the shared root first, including the file
   another test held open at the same time, and so failed now and then. It now cleans up only its own folder.
