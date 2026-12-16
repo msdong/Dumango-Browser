@@ -138,7 +138,8 @@ static ErrorOr<NonnullOwnPtr<SiteMulti>> create_multi()
         }
         raw_multi->timer_due_at = {};
         note_event_tick("curl-timer-fired"sv);
-        SiteCurlMulti::run_socket_action(raw_multi, CURL_SOCKET_TIMEOUT, 0);
+        // NB: CURL_SOCKET_TIMEOUT is a SOCKET on Windows; as an int it is -1, which curl widens back to it.
+        SiteCurlMulti::run_socket_action(raw_multi, static_cast<int>(CURL_SOCKET_TIMEOUT), 0);
     });
 
     bool ok = curl_multi_setopt(multi->handle, CURLMOPT_SOCKETFUNCTION, &on_socket) == CURLM_OK
