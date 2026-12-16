@@ -706,6 +706,9 @@ impl Console {
 
     /// Writes what a host's debug output shows of a message, with dbgln(), which writes to the standard error.
     pub fn output_debug_message(&self, log_level: LogLevel, output: Utf16View<'_>) {
+        if !page_console_output_goes_to_standard_error() {
+            return;
+        }
         let prefix = match log_level {
             LogLevel::Debug => "\x1b[32;1m(js debug)\x1b[0m",
             LogLevel::Error => "\x1b[32;1m(js error)\x1b[0m",
@@ -1276,4 +1279,19 @@ fn copy_of<'vm>(vm: &'vm Vm, values: &MarkedVec<'_, Value>) -> MarkedVec<'vm, Va
         copy.push(values.get(index).expect("the index is in bounds"));
     }
     copy
+}
+
+/// Whether what pages write to their console also goes to the standard error. A browser started from the desktop has
+/// its standard error in the system journal, which keeps it on disk: pages would put session ids, addresses and whatever
+/// else they log there, and a page that logs in a loop would fill it. Like Firefox and Chrome, which only do this when
+/// asked, it goes there only for a developer who runs the browser from a terminal or sets DUMANGO_LOG_PAGE_CONSOLE=1.
+fn page_console_output_goes_to_standard_error() -> bool {
+    use std::io::IsTerminal;
+    static GOES_TO_STANDARD_ERROR: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *GOES_TO_STANDARD_ERROR.get_or_init(|| {
+        if let Some(value) = std::env::var_os("DUMANGO_LOG_PAGE_CONSOLE") {
+            return value != "0";
+        }
+        std::io::stderr().is_terminal()
+    })
 }

@@ -3,6 +3,23 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### Page console output stays out of the system journal
+- Everything pages wrote to their console, such as session ids, addresses and the loops of a page that logs without
+  end, went to the browser's standard error and so into the system journal, which keeps it on disk: in 85 minutes of
+  normal use, 3376 such lines. Like Firefox and Chrome, which only do this when asked, it now goes there only when the
+  browser runs from a terminal or with `DUMANGO_LOG_PAGE_CONSOLE=1`. The developer tools still show it.
+
+### Dates that end with a line break
+- `new Date()` and `Date.parse()` failed on a date such as `"Wed Dec 16 05:48:26 2026\n"`, the output of `date` with
+  the line break that ends it, which a site sent every minute. A tab, a carriage return or a line break now separates
+  the parts of a date like a space, as in Firefox and Chrome.
+
+### Search suggestions from Startpage
+- Startpage answered every request for suggestions with 403, as the browser sent them without a User-Agent, so the
+  address bar showed none. The requests now carry the User-Agent of the browser's pages.
+
 ## 2026.48.211 – 2026-12-16
 
 ### A modern downloads panel that scrolls

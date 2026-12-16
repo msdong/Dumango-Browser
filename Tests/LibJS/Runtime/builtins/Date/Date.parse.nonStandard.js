@@ -728,3 +728,14 @@ test("named month followed by three numbers", () => {
 
     setTimeZone(originalTimeZone);
 });
+
+test("tabs and line breaks separate like spaces", () => {
+    // Firefox and Chrome accept the output of `date` with the line break that ends it.
+    const originalTimeZone = setTimeZone("UTC");
+
+    expect("2026-12-16T05:48:26.000Z").toBe(new Date("Wed Dec 16 05:48:26 2026\n").toISOString());
+    expect("2026-12-16T05:48:26.000Z").toBe(new Date("Wed\tDec 16\t05:48:26\r\n2026").toISOString());
+    expect("2026-12-16T00:00:00.000Z").toBe(new Date("\nDec 16 2026\n").toISOString());
+
+    setTimeZone(originalTimeZone);
+});

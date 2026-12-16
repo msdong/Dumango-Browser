@@ -444,7 +444,8 @@ impl DateParser {
             b'0'..=b'9' => self.maybe_number(), // Also captures time.
             b'+' | b'-' => self.maybe_sign(),   // Also captures signed 6-digit year and timezone offset.
             b'A'..=b'Z' => self.maybe_word(), // Captures all date string "keywords". Accepts any kind of "junk" before date and time..
-            b' ' => {
+            // NB: Firefox and Chrome take a tab or a line break, such as the one that ends the output of `date`, for a space.
+            character if is_ascii_space(character) => {
                 self.previous_separator_was_space = true;
                 self.ignore();
                 true
@@ -721,7 +722,7 @@ impl DateParser {
             return true;
         }
         match self.peek(0) {
-            b' ' => {
+            character if is_ascii_space(character) => {
                 self.previous_separator_was_space = true;
                 self.ignore();
                 true

@@ -12,6 +12,14 @@
 #include <LibJS/EmbeddingABIConversions.h>
 #include <LibJS/Runtime/Realm.h>
 #include <LibJS/Runtime/VM.h>
+#include <stdlib.h>
+#include <string.h>
+
+#if defined(AK_OS_WINDOWS)
+#    include <io.h>
+#else
+#    include <unistd.h>
+#endif
 
 namespace JS {
 
@@ -192,8 +200,29 @@ ByteString Console::escape_for_terminal(Utf16View text)
     return escape_control_characters(text);
 }
 
+// A browser started from the desktop has its standard error in the system journal, which keeps it on disk: pages would
+// put session ids, addresses and whatever else they log there, and a page that logs in a loop would fill it. Like
+// Firefox and Chrome, which only do this when asked, what pages write to their console goes to the standard error only
+// for a developer who runs the browser from a terminal or sets DUMANGO_LOG_PAGE_CONSOLE=1.
+// NB: The Rust side decides the same way, see page_console_output_goes_to_standard_error() in console.rs.
+bool Console::page_output_goes_to_standard_error()
+{
+    static bool const goes_to_standard_error = [] {
+        if (auto const* value = getenv("DUMANGO_LOG_PAGE_CONSOLE"))
+            return strcmp(value, "0") != 0;
+#if defined(AK_OS_WINDOWS)
+        return _isatty(2) != 0;
+#else
+        return isatty(STDERR_FILENO) != 0;
+#endif
+    }();
+    return goes_to_standard_error;
+}
+
 static void print_debug_message(Console::LogLevel log_level, StringView escaped_output)
 {
+    if (!Console::page_output_goes_to_standard_error())
+        return;
     switch (log_level) {
     case Console::LogLevel::Debug:
         dbgln("\033[32;1m(js debug)\033[0m {}", escaped_output);
@@ -218,11 +247,15 @@ static void print_debug_message(Console::LogLevel log_level, StringView escaped_
 
 void Console::output_debug_message(LogLevel log_level, StringView output) const
 {
+    if (!page_output_goes_to_standard_error())
+        return;
     print_debug_message(log_level, escape_for_terminal(output));
 }
 
 void Console::output_debug_message(LogLevel log_level, Utf16View output) const
 {
+    if (!page_output_goes_to_standard_error())
+        return;
     print_debug_message(log_level, escape_for_terminal(output));
 }
 

@@ -36,6 +36,11 @@ JS::ThrowCompletionOr<JS::Value> WorkerDebugConsoleClient::printer(JS::Console::
 {
     auto& vm = m_console->realm().vm();
 
+    // NB: This client only writes to the standard error, so while nothing goes there, formatting the values would be
+    //     work for nobody. A group still counts, so that the indentation stays right.
+    if (!JS::Console::page_output_goes_to_standard_error() && log_level != JS::Console::LogLevel::Group && log_level != JS::Console::LogLevel::GroupCollapsed)
+        return JS::js_undefined();
+
     auto indent = TRY_OR_THROW_OOM(vm, String::repeated(' ', m_group_stack_depth * 2));
 
     if (log_level == JS::Console::LogLevel::Trace) {
@@ -53,7 +58,8 @@ JS::ThrowCompletionOr<JS::Value> WorkerDebugConsoleClient::printer(JS::Console::
 
     if (log_level == JS::Console::LogLevel::Group || log_level == JS::Console::LogLevel::GroupCollapsed) {
         auto group = arguments.get<JS::Console::Group>();
-        dbgln("{}\033[36;1m{}\033[0m", indent, JS::Console::escape_for_terminal(group.label.utf16_view()));
+        if (JS::Console::page_output_goes_to_standard_error())
+            dbgln("{}\033[36;1m{}\033[0m", indent, JS::Console::escape_for_terminal(group.label.utf16_view()));
         m_group_stack_depth++;
         return JS::js_undefined();
     }

@@ -64,6 +64,9 @@ public:
 
     // What a page logs also goes to the terminal Ladybird runs in, so control characters other than a newline or a
     // tab are written as escapes (\x1b): Written as they are, they would take effect there, e.g. clearing the screen.
+    // Whether what pages write to their console also goes to the standard error, see Console.cpp.
+    static bool page_output_goes_to_standard_error();
+
     static ByteString escape_for_terminal(StringView);
     static ByteString escape_for_terminal(Utf16View);
     void report_exception(Utf16View name, Utf16View message, JS::ErrorData const&, bool) const;

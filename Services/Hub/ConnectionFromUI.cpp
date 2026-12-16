@@ -817,8 +817,12 @@ void ConnectionFromUI::fetch_search_suggestions(u64 request_id, String engine_na
         async_request_finished(request_id, true, {}, {}, {});
         return;
     }
+    // NB: Some engines, such as Startpage, refuse a request without a User-Agent with 403, so it goes with the one the
+    //     browser's pages send.
+    auto request_headers = HTTP::HeaderList::create();
+    request_headers->set({ "User-Agent"sv, Application::the().user_agent_string().to_byte_string() });
     static constexpr Array response_header_names { "Content-Type"sv };
-    start_request(request_id, "GET"sv, *url, *HTTP::HeaderList::create(), {}, HTTP::CacheMode::Default, HTTP::Cookie::IncludeCredentials::Yes, is_private, response_header_names);
+    start_request(request_id, "GET"sv, *url, *request_headers, {}, HTTP::CacheMode::Default, HTTP::Cookie::IncludeCredentials::Yes, is_private, response_header_names);
 }
 
 // NB: A report goes only to the report server, with no credentials, and with only the headers that reports carry.
