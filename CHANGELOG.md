@@ -3,7 +3,7 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
-## Unreleased
+## 2026.48.214 – 2026-12-16
 
 ### WebRTC: the local description holds the gathered candidates
 - Found while checking Microsoft Teams and the other Microsoft web services: once ICE gathering was complete,
