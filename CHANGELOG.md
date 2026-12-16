@@ -31,6 +31,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   `filename="Bericht\xFC.pdf"`, got an underscore for every such letter ("Bericht_.pdf"). Like Firefox and Chrome,
   Dumango now reads such a name as windows-1252 and saves "Berichtü.pdf".
 
+### Tests
+- The test of the private file system for websites removed every entry of the shared root first, including the file
+  another test held open at the same time, and so failed now and then. It now cleans up only its own folder.
+
 ## 2026.48.210 – 2026-12-15
 
 ### Service workers in embedded pages of other sites
