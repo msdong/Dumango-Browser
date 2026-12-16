@@ -212,6 +212,8 @@ void PageClient::visit_edges(JS::Cell::Visitor& visitor)
         visitor.visit(promise.value);
     for (auto& check : m_pending_unload_checks)
         visitor.visit(check.value);
+    for (auto& check : m_online_redirect_checks)
+        visitor.visit(check.value);
     for (auto& controller : m_download_controllers)
         visitor.visit(controller.value);
     for (auto& reader : m_download_readers)
@@ -1154,7 +1156,7 @@ void PageClient::page_check_navigation_redirect(URL::URL const& url, GC::Ref<GC:
 
     // NB: The browser asks online services before the redirect is followed, and answers once they did.
     auto check_id = m_next_online_redirect_check_id++;
-    m_online_redirect_checks.set(check_id, GC::Root { on_answer });
+    m_online_redirect_checks.set(check_id, on_answer);
     client().async_did_request_online_navigation_redirect_check(m_id, check_id, url);
 }
 

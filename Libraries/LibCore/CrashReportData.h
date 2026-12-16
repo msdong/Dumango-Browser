@@ -12,7 +12,8 @@
 
 namespace Core::CrashReportData {
 
-constexpr u32 report_magic = 0x4c424354;
+// NB: Bumped whenever the header's layout changes, so a report from an older build is read as one without a header.
+constexpr u32 report_magic = 0x4c424355;
 constexpr size_t maximum_frames = AK::maximum_assertion_backtrace_frames;
 
 struct BinaryID {
@@ -41,10 +42,13 @@ struct ReportHeader {
     BinaryID executable;
     Assertion assertion;
     u32 frame_count { 0 };
+    // The address a memory fault (SIGSEGV, SIGBUS) touched, which tells a null dereference from freed or guarded memory.
+    u64 fault_address { 0 };
 };
 
 struct ReportFrame {
     BinaryID binary;
+    // Relative to the binary when there is one, else the absolute address, e.g. of generated (JIT) code.
     u64 address { 0 };
     u32 description_length { 0 };
     Array<char, 2048> description {};

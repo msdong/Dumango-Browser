@@ -521,7 +521,7 @@ private:
     u64 m_next_delete_all_cookies_request_id { 1 };
     u64 m_next_text_fragment_generation_id { 1 };
     u64 m_next_online_redirect_check_id { 1 };
-    HashMap<u64, GC::Root<GC::Function<void(bool)>>> m_online_redirect_checks;
+    HashMap<u64, GC::Ref<GC::Function<void(bool)>>> m_online_redirect_checks;
     HashMap<u64, GC::Ref<Web::DOM::Range>> m_pending_text_fragment_generation_ranges;
     HashMap<u64, GC::Ref<Web::WebIDL::Promise>> m_pending_delete_all_cookies_promises;
     HashMap<Web::HTML::CrossProcessId, GC::Ref<GC::Function<void(Web::HTML::CheckIfUnloadingIsCanceledResult)>>> m_pending_unload_checks;

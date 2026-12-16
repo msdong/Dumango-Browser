@@ -196,8 +196,11 @@ ErrorOr<void> CrashReport::save(int wait_status, ByteString const& path, Optiona
     else if (WIFEXITED(wait_status))
         builder.appendff("Exit code: {}\n", WEXITSTATUS(wait_status));
     if (has_header) {
-        if (header.signal)
+        if (header.signal) {
             builder.appendff("Captured signal: {}\nCaptured signal number: {}\nSignal code: {}\n", signal_name(header.signal), header.signal, header.code);
+            if (header.signal == SIGSEGV || header.signal == SIGBUS)
+                builder.appendff("Fault address: {:#x}\n", header.fault_address);
+        }
         auto const& assertion = header.assertion;
         if (assertion.kind >= 1 && assertion.kind <= 4 && assertion.length <= assertion.message.size()) {
             static constexpr StringView prefixes[] = { "Verification failed: "sv, "Assertion failed: "sv, "Rust panic: "sv, "Sandbox violation: "sv };
@@ -228,6 +231,8 @@ ErrorOr<void> CrashReport::save(int wait_status, ByteString const& path, Optiona
                 symbolicate_frame(frame);
             if (frame.binary.size)
                 builder.appendff("#{} {} {:#x}", frame_count, encode_hex(frame.binary.bytes.span().trim(frame.binary.size)), frame.address);
+            else if (frame.address)
+                builder.appendff("#{} outside any binary {:#x}", frame_count, frame.address);
             else
                 builder.appendff("#{} unavailable", frame_count);
             if (frame.description_length) {

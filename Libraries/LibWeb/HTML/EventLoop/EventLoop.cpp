@@ -116,6 +116,7 @@ void EventLoop::visit_edges(Visitor& visitor)
     visitor.visit(m_task_queue);
     m_microtask_queue.for_each([&](HTML::Task& task) { visitor.visit(task); });
     visitor.visit(m_microtasks_to_reuse);
+    visitor.visit(m_navigables_with_hover_that_may_be_stale);
     visitor.visit(m_no_steps);
     visitor.visit(m_currently_running_task);
     visitor.visit(m_backup_incumbent_realm_stack);
@@ -1756,7 +1757,12 @@ bool EventLoop::queue_hover_that_may_be_stale(LocalNavigable& navigable)
 void EventLoop::update_hovers_that_may_be_stale(HoverUpdatePoint hover_update_point)
 {
     // What the hover dispatches may note a hover as stale again, which waits for the next point.
-    auto navigables = move(m_navigables_with_hover_that_may_be_stale);
+    // NB: The event loop only visits its own list, so the navigables this pass works on are rooted while it runs.
+    Vector<GC::Root<LocalNavigable>> navigables;
+    navigables.ensure_capacity(m_navigables_with_hover_that_may_be_stale.size());
+    for (auto navigable : m_navigables_with_hover_that_may_be_stale)
+        navigables.unchecked_append(navigable);
+    m_navigables_with_hover_that_may_be_stale.clear();
     for (auto& navigable : navigables) {
         if (navigable->has_been_destroyed())
             continue;

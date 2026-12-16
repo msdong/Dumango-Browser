@@ -409,7 +409,7 @@ private:
     // The navigables whose committed frame flies beside the event loop, which has not taken it in yet.
     Vector<GC::Ref<LocalNavigable>> m_navigables_with_frames_in_flight;
     // The navigables whose hover may be stale: what is under their pointer at rest may have moved, or changed its cursor.
-    Vector<GC::Root<LocalNavigable>> m_navigables_with_hover_that_may_be_stale;
+    Vector<GC::Ref<LocalNavigable>> m_navigables_with_hover_that_may_be_stale;
     // The navigables whose active document a rendering update left a plan for the lane of its frame, which the event
     // loop tells whether it runs a task.
     Vector<GC::Ref<LocalNavigable>> m_navigables_with_clock_lanes;

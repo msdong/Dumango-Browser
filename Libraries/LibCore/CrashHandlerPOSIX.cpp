@@ -138,9 +138,10 @@ static ReportFrame frame_for_address(FlatPtr address)
         if (address >= image.start && address < image.end) {
             frame.binary = image.binary;
             frame.address = address - image.relocation;
-            break;
+            return frame;
         }
     }
+    frame.address = address;
     return frame;
 }
 
@@ -278,6 +279,8 @@ static u32 capture_native_stack(void* context)
         _exit(128 + signal);
 
     ReportHeader header { report_magic, signal, info ? info->si_code : 0, s_executable, {} };
+    if (info && (signal == SIGSEGV || signal == SIGBUS))
+        header.fault_address = reinterpret_cast<FlatPtr>(info->si_addr);
     // NB: A completed assertion comes first, since the frames below are its backtrace when it has one.
     if (__atomic_load_n(&s_assertion_state, __ATOMIC_ACQUIRE) == 2)
         header.assertion = s_assertion;

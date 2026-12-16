@@ -5,6 +5,18 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Tabs no longer crash as they close
+- Two objects of a page held on to other objects with a handle meant for code outside the heap: the answer the browser
+  awaited for a redirect check, and the frames whose hover state still had to be updated. When a tab process shut down
+  and its heap freed everything at once, such a handle could be dropped after the object it pointed to was already
+  gone, and the process stopped on a failed check (seen on chat.mistral.ai and blog.dumango.com since version 202).
+  Both are now ordinary references the heap follows, which also no longer keep closed frames alive.
+
+### Crash reports say where memory access failed
+- A crash on a memory access now records the address that was touched, and frames in generated code (the JavaScript
+  JIT) list their address instead of "unavailable". That tells a null pointer from freed memory and shows which code
+  ran, so a crash like the rare one on Facebook can be traced from the report alone.
+
 ### Windows build on GitHub Actions runs again
 - Chocolatey on GitHub's Windows runners now refuses a download without a checksum, so installing pkg-config failed
   and the Windows build stopped after a minute and a half. The workflow now gives Chocolatey the SHA-256 of the

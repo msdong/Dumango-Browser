@@ -312,6 +312,27 @@ TEST_CASE(frames_beyond_the_captured_count_are_ignored)
     EXPECT(!StringView { contents }.contains("#1"sv));
 }
 
+TEST_CASE(memory_faults_name_the_fault_address_and_generated_code)
+{
+    cleanup();
+    ScopeGuard guard = cleanup;
+    auto report = MUST(WebView::CrashReport::create(WebView::ProcessType::WebContent));
+    Core::CrashReportData::ReportHeader header;
+    header.signal = SIGSEGV;
+    header.code = 2;
+    header.fault_address = 0x7f6100004000;
+    header.frame_count = 1;
+    Core::CrashReportData::ReportFrame frame;
+    frame.address = 0x3a5c00001234;
+    VERIFY(pwrite(report->fd(), &header, sizeof(header), 0) == sizeof(header));
+    VERIFY(pwrite(report->fd(), &frame, sizeof(frame), sizeof(header)) == sizeof(frame));
+    MUST(report->save(SIGSEGV, test_directory()));
+    auto file = MUST(Core::File::open(report_paths()[0], Core::File::OpenMode::Read));
+    auto contents = MUST(file->read_until_eof());
+    EXPECT(StringView { contents }.contains("\nFault address: 0x7f6100004000\n"sv));
+    EXPECT(StringView { contents }.contains("#0 outside any binary 0x3a5c00001234"sv));
+}
+
 [[gnu::noinline]] static int exhaust_stack(size_t depth)
 {
     if (depth == NumericLimits<size_t>::max())
