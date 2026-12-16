@@ -13,6 +13,7 @@ set(SOURCES
     RequestPipe.cpp
     Resolver.cpp
     ResourceSubstitutionMap.cpp
+    SiteCurlMulti.cpp
     TurnStream.cpp
     WebSocketImplCurl.cpp
 )

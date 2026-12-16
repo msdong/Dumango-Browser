@@ -31,6 +31,7 @@
 #include <RequestServer/Request.h>
 #include <RequestServer/Resolver.h>
 #include <RequestServer/ResourceSubstitutionMap.h>
+#include <RequestServer/SiteCurlMulti.h>
 #include <string.h>
 
 namespace RequestServer {
@@ -802,6 +803,12 @@ bool Request::notify_stored_response_cookies_and_hsts_policy(Badge<ControlConnec
 static constexpr size_t max_aia_fetches_per_request = 5;
 
 void Request::notify_fetch_complete(Badge<ConnectionFromClient>, int result_code)
+{
+    mark_lifecycle_event(this, &WireStats::complete_observed_at);
+    handle_fetch_complete(result_code);
+}
+
+void Request::notify_fetch_complete_in_site_multi(Badge<SiteCurlMulti>, int result_code)
 {
     mark_lifecycle_event(this, &WireStats::complete_observed_at);
     handle_fetch_complete(result_code);
@@ -1890,6 +1897,14 @@ void Request::handle_fetch_state()
         }
     }
 
+    if (!m_site_curl_multi_handle && m_network_isolation_key.has_value()) {
+        m_site_curl_multi_handle = SiteCurlMulti::acquire(*m_network_isolation_key, m_client->is_private(), m_client->client_id());
+        if (m_site_curl_multi_handle) {
+            m_site_curl_multi_client_id = m_client->client_id();
+            m_client_curl_multi_handle = exchange(m_curl_multi_handle, m_site_curl_multi_handle);
+        }
+    }
+
     mark_lifecycle_event(this, &WireStats::curl_added_at);
     auto result = curl_multi_add_handle(m_curl_multi_handle, m_curl_easy_handle);
     VERIFY(result == CURLM_OK);
@@ -2372,6 +2387,11 @@ ErrorOr<void> Request::detach_curl_handle_from_multi()
         return Error::from_string_literal("Failed to remove curl easy handle from multi handle");
 
     m_curl_easy_handle_is_in_multi = false;
+
+    if (m_site_curl_multi_handle) {
+        SiteCurlMulti::release(exchange(m_site_curl_multi_handle, nullptr), m_site_curl_multi_client_id);
+        m_curl_multi_handle = exchange(m_client_curl_multi_handle, nullptr);
+    }
     return {};
 }
 

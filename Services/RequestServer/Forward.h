@@ -12,6 +12,7 @@ class ConnectionFromClient;
 class ControlConnectionFromClient;
 class Request;
 class RequestPipe;
+class SiteCurlMulti;
 
 struct DNSInfo;
 struct Resolver;

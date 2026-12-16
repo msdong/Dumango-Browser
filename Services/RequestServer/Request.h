@@ -135,6 +135,7 @@ public:
     bool notify_retrieved_http_cookie(Badge<ControlConnectionFromClient>, u64 cookie_request_id, StringView cookie);
     bool notify_stored_response_cookies_and_hsts_policy(Badge<ControlConnectionFromClient>, u64 store_request_id);
     void notify_fetch_complete(Badge<ConnectionFromClient>, int result_code);
+    void notify_fetch_complete_in_site_multi(Badge<SiteCurlMulti>, int result_code);
 
     // Tells the client how much of the request body has been sent.
     void did_send_request_body_bytes(u64 bytes_sent);
@@ -346,6 +347,11 @@ private:
     ConnectionFromClient* m_client { nullptr };
 
     void* m_curl_multi_handle { nullptr };
+    // The multi of this request's network partition while its easy handle is in it, and the multi of its client to
+    // fall back to once it leaves.
+    void* m_site_curl_multi_handle { nullptr };
+    void* m_client_curl_multi_handle { nullptr };
+    int m_site_curl_multi_client_id { 0 };
     void* m_curl_easy_handle { nullptr };
     bool m_curl_easy_handle_is_in_multi { false };
     Vector<curl_slist*> m_curl_string_lists;

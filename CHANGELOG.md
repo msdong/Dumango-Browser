@@ -3,6 +3,31 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### Connections survive a change of page, without stalling other tabs
+- Every navigation to a page in a new tab process came with a new client of the network process, and each client had
+  a curl multi, and with it a connection pool, of its own. Going back to a site, or opening it again, waited for a new
+  TCP and TLS handshake to a server the browser had talked to a second earlier. The network process now keeps one curl
+  multi per top-level site (and whether a cross-site frame asks), which all its clients use for that site's requests,
+  so connections, TLS sessions and DNS answers carry over. Pools of different sites never mix, private windows never
+  share one with normal windows, and a pool nobody used for two minutes closes. On seven sites visited again the
+  answer started after 37 to 54 ms instead of 110 to 135 ms (median); Hacker News loaded in 550 ms instead of 1 000 ms.
+- The first attempt in version 213 shared only the connection cache between the clients' multis and was withdrawn: curl
+  wakes a transfer that waits for a connection (the limit per server, or a new HTTP/2 connection it could share) only
+  from events of its own multi, so a connection freed in another tab's multi left it waiting until it timed out. With
+  one multi per site, curl sees every connection of the pool. The earlier attempt also let private windows share
+  connections and TLS sessions with normal windows, which could link the two.
+- Each tab process may still open six connections to a server, as before: the limit of a site's pool grows by six with
+  every tab process using it, so a few tabs holding long-lived HTTP/1.1 responses such as EventSource do not stall the
+  rest of the site.
+- A pool keeps up to 32 idle connections; curl used to close every idle connection beyond twice the running transfers
+  once it was a second old.
+- Tested with 16 tabs loading two servers (HTTP/2 and HTTP/1.1) at once, with aborted requests and connections that
+  break off mid-response: no request is left hanging. Right after browsing seven sites the network processes hold 2 to
+  12 MB more for the open connections; once the pools close, the browser's network process is back below its earlier
+  size (19.6 MB instead of 23.1 MB).
+
 ## 2026.48.213 – 2026-12-16
 
 ### Fuzzing reaches the JavaScript engine, the JIT and the HTML parser
