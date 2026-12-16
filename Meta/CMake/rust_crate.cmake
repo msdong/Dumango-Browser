@@ -23,6 +23,16 @@ endif()
 
 # Compiler flags shared by Rust libraries, binaries, and tests.
 set(RUSTC_TARGET_FLAGS -Dwarnings ${RUSTC_TARGET_CPU_FLAGS} ${RUSTC_TARGET_FRAME_POINTER_FLAGS})
+# libFuzzer is steered by the coverage of instrumented code, and the C++ code gets that from -fsanitize=fuzzer. Without
+# the same instrumentation in the crates, the interpreter, the JIT and every other Rust part are invisible to it.
+if (ENABLE_FUZZERS_LIBFUZZER)
+    list(APPEND RUSTC_TARGET_FLAGS
+        -Cpasses=sancov-module
+        -Cllvm-args=-sanitizer-coverage-level=4
+        -Cllvm-args=-sanitizer-coverage-inline-8bit-counters
+        -Cllvm-args=-sanitizer-coverage-pc-table
+        -Cllvm-args=-sanitizer-coverage-trace-compares)
+endif()
 list(JOIN RUSTC_TARGET_FLAGS " " RUSTC_TARGET_FLAGS)
 
 # import_rust_crate(MANIFEST_PATH path/to/Cargo.toml CRATE_NAME name [PANIC_UNWIND] [NO_DEFAULT_FEATURES]

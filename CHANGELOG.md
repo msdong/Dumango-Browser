@@ -5,6 +5,20 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Fuzzing reaches the JavaScript engine, the JIT and the HTML parser
+- A security review of the renderer against this year's Chrome and Firefox fixes (type confusion in the JIT,
+  use-after-free in the DOM, layout and parser, sandbox escapes through IPC) found the sandbox, the IPC checks and the
+  compiler hardening in place, but a gap in testing: the interpreter and the JIT are written in Rust, and the nightly
+  fuzzer could not see their coverage, so it barely explored them (5 inputs a second, 1 400 covered edges). The Rust
+  crates of fuzzer builds are now instrumented like the C++ code: the JavaScript fuzzer now sees 17 600 edges instead
+  of 936 in the same minute.
+- New fuzzer FuzzJsJit runs every input with functions compiled after two calls and random exits from compiled code,
+  so that the JIT and its deoptimization are tested, not only the interpreter (24 900 edges, 170 inputs a second).
+- New fuzzer FuzzHTMLParser parses markup as a fragment in a context element chosen by the input (body, table, select,
+  template, SVG, MathML and more), with and without declarative shadow roots, and serializes the result (about 1 000
+  inputs a second, no findings so far).
+- No change to the browser itself: speed, memory and the sandbox stay the same.
+
 ### Tabs no longer crash as they close
 - Two objects of a page held on to other objects with a handle meant for code outside the heap: the answer the browser
   awaited for a redirect check, and the frames whose hover state still had to be updated. When a tab process shut down
