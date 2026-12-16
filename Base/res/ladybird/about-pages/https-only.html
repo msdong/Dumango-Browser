@@ -133,7 +133,7 @@
             </header>
             <p class="warning">
                 Du hast „Nur HTTPS verwenden“ eingeschaltet. Dumango Browser hat versucht, <strong class="host"></strong>
-                verschlüsselt über HTTPS zu laden, aber die Website hat darauf nicht geantwortet. Unverschlüsselt über
+                verschlüsselt über HTTPS zu laden, <span id="reason-silent">aber die Website hat darauf nicht geantwortet.</span><span id="reason-tls" hidden>aber ihr Zertifikat oder ihre Verschlüsselung ist nicht vertrauenswürdig. Jemand könnte versuchen, die Verbindung mitzulesen.</span> Unverschlüsselt über
                 HTTP können andere im Netz mitlesen, was du dort ansiehst und eingibst, und die Seite verändern.
             </p>
             <p class="secondary">
@@ -177,6 +177,8 @@
                 }
 
                 for (const host of document.querySelectorAll(".host")) host.textContent = warning.host;
+                document.getElementById("reason-silent").hidden = !!warning.tlsProblem;
+                document.getElementById("reason-tls").hidden = !warning.tlsProblem;
                 if (warning.banking) {
                     document.getElementById("load-over-http").hidden = true;
                     document.querySelector("#warning .secondary").textContent =

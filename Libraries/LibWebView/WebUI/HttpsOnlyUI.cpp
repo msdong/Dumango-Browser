@@ -54,6 +54,7 @@ void HttpsOnlyUI::load_https_only_warning()
     object.set("host"sv, MUST(String::from_utf8(warning.http_url.serialized_host())));
     // The banking window never loads a page unencrypted, so it does not offer to.
     object.set("banking"sv, Application::the().is_banking_profile());
+    object.set("tlsProblem"sv, warning.tls_problem);
     async_send_message("loadHttpsOnlyWarning"sv, move(object));
 }
 

@@ -1149,10 +1149,10 @@ void WebContentPage::did_request_certificate_warning(URL::URL url, Web::HTML::Cr
         view().did_request_certificate_warning({}, url, document_state_id);
 }
 
-void WebContentPage::did_request_https_only_warning(URL::URL url, Web::HTML::CrossProcessId document_state_id)
+void WebContentPage::did_request_https_only_warning(URL::URL url, Web::HTML::CrossProcessId document_state_id, bool tls_problem)
 {
     if (displays_tab())
-        view().did_request_https_only_warning({}, url, document_state_id);
+        view().did_request_https_only_warning({}, url, document_state_id, tls_problem);
 }
 
 void WebContentPage::did_change_reader_view_availability(Web::HTML::CrossProcessId document_state_id, bool available)

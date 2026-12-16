@@ -1034,7 +1034,7 @@ public:
     virtual void page_did_update_editing_history_state(bool, bool) { }
     virtual void page_did_set_text_fragment_indication_visibility(bool) { }
     virtual void page_did_request_certificate_warning(URL::URL const&, HTML::CrossProcessId) { }
-    virtual void page_did_request_https_only_warning(URL::URL const&, HTML::CrossProcessId) { }
+    virtual void page_did_request_https_only_warning(URL::URL const&, HTML::CrossProcessId, bool /* tls_problem */) { }
     virtual void page_did_change_reader_view_availability(HTML::CrossProcessId, bool) { }
     // A pop-up the page asked for without the user's input was blocked, for the document of the given state.
     virtual void page_did_block_pop_up(HTML::CrossProcessId) { }

@@ -127,7 +127,7 @@ endpoint WebContentClient routed by Web::PageId page_id
     did_finish_download(Web::PageId page_id, u64 download_id) =|
     did_fail_download(Web::PageId page_id, u64 download_id, String error) =|
     did_request_certificate_warning(Web::PageId page_id, URL::URL url, Web::HTML::CrossProcessId document_state_id) =|
-    did_request_https_only_warning(Web::PageId page_id, URL::URL url, Web::HTML::CrossProcessId document_state_id) =|
+    did_request_https_only_warning(Web::PageId page_id, URL::URL url, Web::HTML::CrossProcessId document_state_id, bool tls_problem) =|
     did_change_reader_view_availability(Web::PageId page_id, Web::HTML::CrossProcessId document_state_id, bool available) =|
     did_block_pop_up(Web::PageId page_id, Web::HTML::CrossProcessId document_state_id) =|
     did_find_web_app_manifest(Web::PageId page_id, Web::HTML::CrossProcessId document_state_id, URL::URL manifest_url) =|

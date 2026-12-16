@@ -1091,7 +1091,7 @@ void ViewImplementation::did_request_certificate_warning(Badge<WebContentPage>, 
     load(traversable().prepare_navigation(URL::URL::about("certificate"sv), {}, Web::Bindings::NavigationHistoryBehavior::Replace));
 }
 
-void ViewImplementation::did_request_https_only_warning(Badge<WebContentPage>, URL::URL const& url, Web::HTML::CrossProcessId document_state_id)
+void ViewImplementation::did_request_https_only_warning(Badge<WebContentPage>, URL::URL const& url, Web::HTML::CrossProcessId document_state_id, bool tls_problem)
 {
     if (!Application::the().https_only_mode_enabled_for(is_private()) || url.scheme() != "https"sv)
         return;
@@ -1102,7 +1102,7 @@ void ViewImplementation::did_request_https_only_warning(Badge<WebContentPage>, U
 
     auto http_url = url;
     http_url.set_scheme("http"sv);
-    m_https_only_warning = HttpsOnlyWarning { .https_url = url, .http_url = move(http_url) };
+    m_https_only_warning = HttpsOnlyWarning { .https_url = url, .http_url = move(http_url), .tls_problem = tls_problem };
     load(traversable().prepare_navigation(URL::URL::about("https-only"sv), {}, Web::Bindings::NavigationHistoryBehavior::Replace));
 }
 

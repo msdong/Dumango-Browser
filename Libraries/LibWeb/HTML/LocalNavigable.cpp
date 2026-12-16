@@ -3336,6 +3336,18 @@ static bool should_offer_to_trust_self_signed_certificate(LocalNavigable& naviga
 }
 
 // HTTPS-Only Mode sent the navigation over HTTPS, and that failed. The user may load the site over HTTP instead.
+// A refused certificate or TLS handshake means the site answered over HTTPS, so the warning must not claim it did not.
+static bool is_tls_error(Utf16String const& error_message)
+{
+    auto message = error_message.to_utf8();
+    for (auto error : { Requests::NetworkError::SSLHandshakeFailed, Requests::NetworkError::SSLVerificationFailed, Requests::NetworkError::SSLSelfSignedCertificate }) {
+        auto description = network_error_description(error);
+        if (message.contains(description.bytes_as_string_view()))
+            return true;
+    }
+    return false;
+}
+
 static bool should_offer_to_load_over_http(LocalNavigable& navigable, URL::URL const& url, Utf16String const& error_message)
 {
     if (!navigable.is_top_level_traversable() || url.scheme() != "https"sv || !navigable.page().https_only_mode_enabled())
@@ -3430,7 +3442,8 @@ static GC::Ref<DOM::Document> create_navigation_error_document(NavigationParams 
     auto mention_certificate_setting = is_self_signed_certificate_error && !offer_to_trust_certificate ? MentionCertificateSetting::Yes : MentionCertificateSetting::No;
     auto description = describe_error_for_display(error_message.to_utf8());
     auto error_html = load_error_page(url, description.message, description.kind, description.code, mention_certificate_setting).release_value_but_fixme_should_propagate_errors();
-    auto document = create_document_for_inline_content(navigation_params, [&error_html, offer_to_trust_certificate, offer_to_load_over_http, &url](auto& document) {
+    auto tls_problem = offer_to_load_over_http && is_tls_error(error_message);
+    auto document = create_document_for_inline_content(navigation_params, [&error_html, offer_to_trust_certificate, offer_to_load_over_http, tls_problem, &url](auto& document) {
         auto scripting_mode = document.is_scripting_enabled() ? HTML::ParserScriptingMode::Normal : HTML::ParserScriptingMode::Disabled;
         auto parser = HTMLParser::create_from_byte_string(document, error_html, scripting_mode, "utf-8"sv);
         document.set_url(URL::about_error());
@@ -3440,7 +3453,7 @@ static GC::Ref<DOM::Document> create_navigation_error_document(NavigationParams 
         // FIXME: Directly calling parser->the_end results in a deadlock, because it waits for the warning image to load.
         //        However the response is never processed when parser->the_end is called.
         //        Queuing a global task is a workaround for now.
-        queue_a_task(Task::Source::Unspecified, HTML::main_thread_event_loop(), document, GC::create_function(document.heap(), GC::captures(document, parser, offer_to_trust_certificate, offer_to_load_over_http, url), [](auto& document, auto& parser, auto const& offer_to_trust_certificate, auto const& offer_to_load_over_http, auto const& url) {
+        queue_a_task(Task::Source::Unspecified, HTML::main_thread_event_loop(), document, GC::create_function(document.heap(), GC::captures(document, parser, offer_to_trust_certificate, offer_to_load_over_http, tls_problem, url), [](auto& document, auto& parser, auto const& offer_to_trust_certificate, auto const& offer_to_load_over_http, auto const& tls_problem, auto const& url) {
             HTMLParser::the_end(document, parser);
 
             // The UI process owns certificate trust and HTTPS-Only exceptions, and only accepts requests from the
@@ -3456,7 +3469,7 @@ static GC::Ref<DOM::Document> create_navigation_error_document(NavigationParams 
             if (offer_to_trust_certificate)
                 document.page().client().page_did_request_certificate_warning(url, entry->document_state()->cross_process_id());
             else
-                document.page().client().page_did_request_https_only_warning(url, entry->document_state()->cross_process_id());
+                document.page().client().page_did_request_https_only_warning(url, entry->document_state()->cross_process_id(), tls_problem);
         }));
     });
 

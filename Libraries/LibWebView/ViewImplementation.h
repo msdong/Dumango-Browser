@@ -366,8 +366,10 @@ public:
     struct HttpsOnlyWarning {
         URL::URL https_url;
         URL::URL http_url;
+        // The site answered, but its certificate or encryption was refused, rather than not answering at all.
+        bool tls_problem { false };
     };
-    void did_request_https_only_warning(Badge<WebContentPage>, URL::URL const&, Web::HTML::CrossProcessId document_state_id);
+    void did_request_https_only_warning(Badge<WebContentPage>, URL::URL const&, Web::HTML::CrossProcessId document_state_id, bool tls_problem);
     Optional<HttpsOnlyWarning> const& https_only_warning() const { return m_https_only_warning; }
     void answer_https_only_warning(Badge<HttpsOnlyUI>, URL::URL const& https_url, bool load_over_http);
     void https_only_policy_changed();

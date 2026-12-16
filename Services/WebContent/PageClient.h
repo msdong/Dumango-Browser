@@ -272,7 +272,7 @@ private:
     virtual void page_did_update_editing_history_state(bool can_undo, bool can_redo) override;
     virtual void page_did_set_text_fragment_indication_visibility(bool) override;
     virtual void page_did_request_certificate_warning(URL::URL const&, Web::HTML::CrossProcessId document_state_id) override;
-    virtual void page_did_request_https_only_warning(URL::URL const&, Web::HTML::CrossProcessId document_state_id) override;
+    virtual void page_did_request_https_only_warning(URL::URL const&, Web::HTML::CrossProcessId document_state_id, bool tls_problem) override;
     virtual void page_did_change_reader_view_availability(Web::HTML::CrossProcessId document_state_id, bool available) override;
     virtual void page_did_block_pop_up(Web::HTML::CrossProcessId document_state_id) override;
     virtual void page_did_find_web_app_manifest(Web::HTML::CrossProcessId document_state_id, URL::URL const&) override;

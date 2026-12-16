@@ -995,9 +995,9 @@ void PageClient::page_did_request_certificate_warning(URL::URL const& url, Web::
     client().async_did_request_certificate_warning(m_id, url, document_state_id);
 }
 
-void PageClient::page_did_request_https_only_warning(URL::URL const& url, Web::HTML::CrossProcessId document_state_id)
+void PageClient::page_did_request_https_only_warning(URL::URL const& url, Web::HTML::CrossProcessId document_state_id, bool tls_problem)
 {
-    client().async_did_request_https_only_warning(m_id, url, document_state_id);
+    client().async_did_request_https_only_warning(m_id, url, document_state_id, tls_problem);
 }
 
 void PageClient::page_did_change_reader_view_availability(Web::HTML::CrossProcessId document_state_id, bool available)

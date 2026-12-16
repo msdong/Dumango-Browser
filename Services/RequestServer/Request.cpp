@@ -31,6 +31,7 @@
 #include <RequestServer/Request.h>
 #include <RequestServer/Resolver.h>
 #include <RequestServer/ResourceSubstitutionMap.h>
+#include <RequestServer/SiteConnectionShare.h>
 #include <string.h>
 
 namespace RequestServer {
@@ -851,6 +852,17 @@ void Request::handle_fetch_complete(int result_code)
         return;
     }
 
+    // A TLS handshake that a busy or flaky server breaks off is tried once more on a new connection, as Firefox does,
+    // before the page is told the site offers no secure connection.
+    if (should_retry_after_handshake_failure(result_code)) {
+        m_retried_after_handshake_failure = true;
+        dbgln_if(REQUESTSERVER_DEBUG, "Request: retrying {} after failed TLS handshake {}", m_url, result_code);
+        MUST(free_curl_structs());
+        reset_for_retry();
+        transition_to_state(State::RetrieveCookie);
+        return;
+    }
+
     // Fetch requires unsupported content codings to be treated as identity:
     // https://fetch.spec.whatwg.org/#handle-content-codings
     //
@@ -1039,6 +1051,25 @@ bool Request::should_retry_after_http2_connection_error(int curl_result_code) co
         return false;
     // NB: Response headers that arrived before the reset have reached neither the client nor the cache yet.
     return !m_sent_response_headers_to_client && m_bytes_transferred_to_client == 0;
+}
+
+bool Request::should_retry_after_handshake_failure(int curl_result_code) const
+{
+    if (m_retried_after_handshake_failure)
+        return false;
+    // A refused certificate is an answer, not a failure to retry.
+    if (!first_is_one_of(curl_result_code, CURLE_SSL_CONNECT_ERROR, CURLE_RECV_ERROR, CURLE_SEND_ERROR, CURLE_GOT_NOTHING))
+        return false;
+    if (m_sent_response_headers_to_client || m_bytes_transferred_to_client > 0 || !m_response_headers->is_empty())
+        return false;
+    // A request body may have been read already, so only requests without one go again.
+    if (!m_method.is_one_of("GET"sv, "HEAD"sv, "OPTIONS"sv))
+        return false;
+    // Only before the handshake completed, so nothing has reached the server.
+    curl_off_t handshake_time = 0;
+    if (curl_easy_getinfo(m_curl_easy_handle, CURLINFO_APPCONNECT_TIME_T, &handshake_time) != CURLE_OK || handshake_time != 0)
+        return false;
+    return m_url.scheme() == "https"sv;
 }
 
 bool Request::should_retry_after_fetching_aia_intermediate(int curl_result_code) const
@@ -1692,6 +1723,13 @@ void Request::handle_fetch_state()
     set_option(CURLOPT_PRIVATE, this);
 
     set_option(CURLOPT_NOSIGNAL, 1L);
+
+    if (m_network_isolation_key.has_value()) {
+        VERIFY(!m_connection_share);
+        m_connection_share = acquire_connection_share(*m_network_isolation_key);
+        if (m_connection_share)
+            set_option(CURLOPT_SHARE, m_connection_share);
+    }
 
     if (auto const& path = default_certificate_path(); !path.is_empty())
         set_option(CURLOPT_CAINFO, path.characters());
@@ -2356,6 +2394,7 @@ ErrorOr<void> Request::free_curl_structs()
         curl_easy_cleanup(m_curl_easy_handle);
         m_curl_easy_handle = nullptr;
     }
+    release_connection_share(exchange(m_connection_share, nullptr));
 
     for (auto* string_list : m_curl_string_lists)
         curl_slist_free_all(string_list);
@@ -3087,6 +3126,14 @@ Requests::RequestTimingInfo Request::acquire_timing_info() const
 
     // APPCONNECT is 0 without a TLS handshake, in which case the connection is established once TCP connects.
     bool used_tls = secure_connect_end_time != 0;
+
+    // https://w3c.github.io/resource-timing/#dom-performanceresourcetiming-connectstart
+    // A reused connection has no lookup or connection phase of its own, so they collapse to the start of the fetch.
+    long new_connections = 0;
+    if (curl_easy_getinfo(m_curl_easy_handle, CURLINFO_NUM_CONNECTS, &new_connections) == CURLE_OK && new_connections == 0) {
+        queue_end_time = domain_lookup_end_time = connect_end_time = secure_connect_end_time = 0;
+        used_tls = false;
+    }
 
     return Requests::RequestTimingInfo {
         .domain_lookup_start_microseconds = queue_end_time,

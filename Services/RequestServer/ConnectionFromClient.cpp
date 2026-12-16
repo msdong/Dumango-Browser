@@ -112,6 +112,12 @@ ConnectionFromClient::ConnectionFromClient(NonnullOwnPtr<IPC::Transport> transpo
     set_up_curl_multi(m_fetch_curl);
     auto result = curl_multi_setopt(m_fetch_curl.handle, CURLMOPT_MAX_HOST_CONNECTIONS, 6L);
     VERIFY(result == CURLM_OK);
+    // Without a limit of its own, curl guesses the pool size from the transfers running right now, twice their number,
+    // and closes idle connections beyond it once they are a second old. A page that has finished loading then loses
+    // the connections it uses again on the next click or reload. Browsers keep idle connections around; curl still
+    // closes them after two idle minutes.
+    result = curl_multi_setopt(m_fetch_curl.handle, CURLMOPT_MAXCONNECTS, 32L);
+    VERIFY(result == CURLM_OK);
     set_up_curl_multi(m_websocket_curl);
 }
 
