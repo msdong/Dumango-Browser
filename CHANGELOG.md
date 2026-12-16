@@ -3,7 +3,7 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
-## Unreleased
+## 2026.48.213 – 2026-12-16
 
 ### Fuzzing reaches the JavaScript engine, the JIT and the HTML parser
 - A security review of the renderer against this year's Chrome and Firefox fixes (type confusion in the JIT,
