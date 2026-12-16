@@ -438,7 +438,6 @@ private:
     u8 m_http2_connection_error_retries { 0 };
     bool m_retried_after_handshake_failure { false };
     // The connection pool of this request's network partition, while its easy handle uses it.
-    void* m_connection_share { nullptr };
 
     Optional<u32> m_address_selection_hint;
 

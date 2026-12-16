@@ -36,18 +36,9 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   and the Windows build stopped after a minute and a half. The workflow now gives Chocolatey the SHA-256 of the
   pkg-config download, checked against the MD5 that SourceForge publishes for it.
 
-### Connections survive a change of page
-- Every navigation to a page in a new tab process came with a new client of the network process, and curl kept the
-  connections of each client to itself. So going back to a site, or opening it again, waited for a new TCP and TLS
-  handshake to a server the browser had talked to a second earlier: 330 ms of the 530 ms until Hacker News started
-  to answer. Like Firefox and Chrome, the network process now keeps one connection pool per top-level site (and
-  whether a cross-site frame asks), which all its clients share; pools of different sites never mix, and an unused
-  pool closes after two minutes. On five sites visited again the answer started after 31 ms instead of 87 ms (median),
-  Hacker News loaded in 370 ms instead of 680 ms.
-- curl sized the pool of a client by the transfers running at that moment and closed every idle connection beyond
-  twice their number once it was a second old, so a page that had finished loading kept about two. A client now keeps
-  up to 32 idle connections; curl still closes them after two idle minutes.
-- A reused connection reports no connection time in Resource and Navigation Timing, as the specification asks.
+### Reused connections report no connection time
+- A request that reuses an open connection reports no lookup or connection time in Resource and Navigation Timing,
+  as the specification asks.
 
 ### The HTTPS-only page names the real problem
 - With "Use HTTPS only", the page said that a site "did not answer" over HTTPS even when it did answer with a

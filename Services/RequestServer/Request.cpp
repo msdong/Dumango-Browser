@@ -31,7 +31,6 @@
 #include <RequestServer/Request.h>
 #include <RequestServer/Resolver.h>
 #include <RequestServer/ResourceSubstitutionMap.h>
-#include <RequestServer/SiteConnectionShare.h>
 #include <string.h>
 
 namespace RequestServer {
@@ -1724,13 +1723,6 @@ void Request::handle_fetch_state()
 
     set_option(CURLOPT_NOSIGNAL, 1L);
 
-    if (m_network_isolation_key.has_value()) {
-        VERIFY(!m_connection_share);
-        m_connection_share = acquire_connection_share(*m_network_isolation_key);
-        if (m_connection_share)
-            set_option(CURLOPT_SHARE, m_connection_share);
-    }
-
     if (auto const& path = default_certificate_path(); !path.is_empty())
         set_option(CURLOPT_CAINFO, path.characters());
 
@@ -2394,7 +2386,6 @@ ErrorOr<void> Request::free_curl_structs()
         curl_easy_cleanup(m_curl_easy_handle);
         m_curl_easy_handle = nullptr;
     }
-    release_connection_share(exchange(m_connection_share, nullptr));
 
     for (auto* string_list : m_curl_string_lists)
         curl_slist_free_all(string_list);
