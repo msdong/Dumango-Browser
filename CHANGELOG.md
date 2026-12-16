@@ -3,7 +3,7 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
-## Unreleased
+## 2026.48.212 – 2026-12-16
 
 ### Page console output stays out of the system journal
 - Everything pages wrote to their console, such as session ids, addresses and the loops of a page that logs without
@@ -19,6 +19,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 ### Search suggestions from Startpage
 - Startpage answered every request for suggestions with 403, as the browser sent them without a User-Agent, so the
   address bar showed none. The requests now carry the User-Agent of the browser's pages.
+
+### Log of unloaded pinned tabs
+- The log said a pinned tab went after 900 s hidden, the wait of the other tabs, while it had waited an hour. It now
+  gives the wait that applied to the tab.
 
 ## 2026.48.211 – 2026-12-16
 
