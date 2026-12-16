@@ -156,6 +156,7 @@ public:
 #undef EVENT_HANDLER
 
 private:
+    void add_gathered_candidate_to_local_description(Optional<String> const& candidate, Optional<String> const& sdp_mid, Optional<u32> sdp_mline_index);
     explicit RTCPeerConnection(GC::Ref<DOM::EventTarget> relevant_global_object, RTCConfiguration);
 
     virtual void visit_edges(JS::Cell::Visitor&) override;

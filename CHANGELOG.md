@@ -5,6 +5,23 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### WebRTC: the local description holds the gathered candidates
+- Found while checking Microsoft Teams and the other Microsoft web services: once ICE gathering was complete,
+  `localDescription` still held no `a=candidate` lines. Web apps that send their offer or answer only after
+  gathering (without trickle ICE) handed the other side a description it could not connect to. As the WebRTC
+  specification says, each gathered candidate now goes into the pending and current local description, in the
+  media section it belongs to, and the end of gathering adds `a=end-of-candidates`. Candidates keep their mDNS
+  names, so the description still shows no local addresses.
+- Candidates in `icecandidate` events carried an empty `sdpMid`, so the other side of a call could not tell which
+  media section they belong to. They now name it (`"0"` with BUNDLE), like in Chrome and Firefox.
+- `RTCIceCandidate` now reads its candidate line, as the specification asks: `foundation`, `component`, `priority`,
+  `address`, `protocol`, `port`, `type`, `tcpType`, `relatedAddress` and `relatedPort` were always null, so pages
+  could not tell a relayed candidate from a host one. A malformed line leaves them null, and the constructor throws
+  a TypeError when neither `sdpMid` nor `sdpMLineIndex` is given. WPT `RTCIceCandidate-constructor`: 62 of 65 instead
+  of 10, `RTCPeerConnection-candidate-in-sdp` passes.
+- The Microsoft sign-in pages, Outlook, Teams, Microsoft 365 and OneDrive load and redirect without errors; signing
+  in with a security key goes to the PIN dialog of the YubiKey.
+
 ### Connections survive a change of page, without stalling other tabs
 - Every navigation to a page in a new tab process came with a new client of the network process, and each client had
   a curl multi, and with it a connection pool, of its own. Going back to a site, or opening it again, waited for a new

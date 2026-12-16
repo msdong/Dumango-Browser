@@ -985,6 +985,7 @@ set(SOURCES
     WebRTC/SFrameEncrypterStream.cpp
     WebRTC/SFrameTransformErrorEvent.cpp
     WebRTC/KeyFrameRequestEvent.cpp
+    WebRTC/LocalDescriptionCandidates.cpp
     WebRTC/WebRTCAgent.cpp
     WebSockets/WebSocket.cpp
     WebVTT/Parser.cpp

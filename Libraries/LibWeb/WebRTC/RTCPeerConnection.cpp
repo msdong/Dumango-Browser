@@ -36,6 +36,7 @@
 #include <LibWeb/WebRTC/RTCEncodedAudioFrame.h>
 #include <LibWeb/WebRTC/RTCIceCandidate.h>
 #include <LibWeb/WebRTC/RTCPeerConnection.h>
+#include <LibWeb/WebRTC/LocalDescriptionCandidates.h>
 #include <LibWeb/WebRTC/RTCPeerConnectionIceEvent.h>
 #include <LibWeb/WebRTC/RTCRtpReceiver.h>
 #include <LibWeb/WebRTC/RTCRtpScriptTransform.h>
@@ -1156,6 +1157,14 @@ void RTCPeerConnection::on_ice_candidate_received(Optional<String> candidate, Op
         return;
     }
     HTML::TemporaryExecutionContext context(relevant_realm());
+    // webrtc-rs leaves the mid of a candidate empty; pages hand it to addIceCandidate() on the other side, which looks
+    // the section up by it, so it is taken from the local description.
+    if (candidate.has_value() && (!sdp_mid.has_value() || sdp_mid->is_empty())) {
+        sdp_mid = {};
+        if (auto description = local_description(); description && sdp_mline_index.has_value())
+            sdp_mid = mid_of_section(description->sdp().to_utf8(), *sdp_mline_index);
+    }
+    add_gathered_candidate_to_local_description(candidate, sdp_mid, sdp_mline_index);
     RTCPeerConnectionIceEventInit init;
     if (candidate.has_value()) {
         RTCIceCandidateInit candidate_init;
@@ -1167,6 +1176,34 @@ void RTCPeerConnection::on_ice_candidate_received(Optional<String> candidate, Op
         init.candidate = RTCIceCandidate::create(candidate_init);
     }
     dispatch_event(RTCPeerConnectionIceEvent::create(HTML::EventNames::icecandidate, init, HighResolutionTime::current_high_resolution_time(relevant_global_object())));
+}
+
+// https://w3c.github.io/webrtc-pc/#dfn-surface-the-candidate
+// The candidate goes into [[PendingLocalDescription]] and [[CurrentLocalDescription]], and the end of gathering puts
+// a=end-of-candidates there, so localDescription holds them once gathering is complete. A description is immutable to
+// the page, so each change gives a new one.
+void RTCPeerConnection::add_gathered_candidate_to_local_description(Optional<String> const& candidate, Optional<String> const& sdp_mid, Optional<u32> sdp_mline_index)
+{
+    auto update = [&](GC::Ptr<RTCSessionDescription>& description) {
+        if (!description)
+            return;
+        auto sdp = description->sdp().to_utf8();
+        Optional<String> updated;
+        if (candidate.has_value()) {
+            if (candidate->is_empty())
+                return;
+            Optional<StringView> mid;
+            if (sdp_mid.has_value())
+                mid = sdp_mid->bytes_as_string_view();
+            updated = add_candidate_to_local_description(sdp, *candidate, mid, sdp_mline_index);
+        } else {
+            updated = add_end_of_candidates_to_local_description(sdp);
+        }
+        if (updated.has_value())
+            description = RTCSessionDescription::create(RTCSessionDescriptionInit { .sdp = Utf16String::from_utf8(*updated), .type = description->type() });
+    };
+    update(m_pending_local_description);
+    update(m_current_local_description);
 }
 
 void RTCPeerConnection::on_ice_candidate_error_received(Optional<String>, Optional<u16>, String, u16, String)

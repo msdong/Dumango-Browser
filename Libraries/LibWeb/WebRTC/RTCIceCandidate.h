@@ -7,6 +7,7 @@
 #pragma once
 
 #include <LibWeb/Bindings/RTCIceCandidate.h>
+#include <LibWeb/Bindings/RTCIceTransport.h>
 #include <LibWeb/Bindings/Wrappable.h>
 #include <LibWeb/WebIDL/ExceptionOr.h>
 
@@ -29,12 +30,33 @@ public:
     Optional<u16> sdp_m_line_index() const { return m_init.sdp_m_line_index; }
     Optional<Utf16String> username_fragment() const { return m_init.username_fragment; }
     RTCIceCandidateInit to_json() const { return m_init; }
-    Optional<Utf16String> foundation() const { return {}; }
+    Optional<Utf16String> const& foundation() const { return m_foundation; }
+    Optional<Bindings::RTCIceComponent> component() const { return m_component; }
+    Optional<u32> priority() const { return m_priority; }
+    Optional<Utf16String> const& address() const { return m_address; }
+    Optional<Bindings::RTCIceProtocol> protocol() const { return m_protocol; }
+    Optional<u16> port() const { return m_port; }
+    Optional<Bindings::RTCIceCandidateType> type() const { return m_type; }
+    Optional<Bindings::RTCIceTcpCandidateType> tcp_type() const { return m_tcp_type; }
+    Optional<Utf16String> const& related_address() const { return m_related_address; }
+    Optional<u16> related_port() const { return m_related_port; }
     Optional<Bindings::RTCIceServerTransportProtocol> relay_protocol() const { return {}; }
 
 private:
     explicit RTCIceCandidate(RTCIceCandidateInit);
+    void parse_candidate_attribute();
+
     RTCIceCandidateInit m_init;
+    Optional<Utf16String> m_foundation;
+    Optional<Bindings::RTCIceComponent> m_component;
+    Optional<u32> m_priority;
+    Optional<Utf16String> m_address;
+    Optional<Bindings::RTCIceProtocol> m_protocol;
+    Optional<u16> m_port;
+    Optional<Bindings::RTCIceCandidateType> m_type;
+    Optional<Bindings::RTCIceTcpCandidateType> m_tcp_type;
+    Optional<Utf16String> m_related_address;
+    Optional<u16> m_related_port;
 };
 
 }

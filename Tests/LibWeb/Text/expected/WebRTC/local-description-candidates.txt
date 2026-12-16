@@ -1,0 +1,12 @@
+offer: gathered candidates: true
+offer: a new description object: true
+offer: still an offer: offer true
+offer: candidates name their section: true
+offer: candidate fields parsed: true
+offer: host candidates show an mDNS address: true
+offer: every candidate in its section: true
+offer: end-of-candidates: true
+offer: ends with a line break: true
+offer: each candidate once: true
+answer: candidates in the current description: true
+connected without trickle ICE: true

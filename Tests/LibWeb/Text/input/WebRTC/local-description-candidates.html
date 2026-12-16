@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+function gather(connection) {
+    const candidates = [];
+    return new Promise(resolve => {
+        connection.onicecandidate = event => {
+            if (event.candidate)
+                candidates.push(event.candidate);
+            else
+                resolve(candidates);
+        };
+    });
+}
+
+function sectionOf(sdp, mid) {
+    return sdp.split("\r\nm=").find(section => section.includes(`\r\na=mid:${mid}\r\n`) || section.endsWith(`\r\na=mid:${mid}`)) ?? "";
+}
+
+asyncTest(async done => {
+    const offerer = new RTCPeerConnection();
+    const answerer = new RTCPeerConnection();
+    try {
+        offerer.createDataChannel("test");
+        const offerGathered = gather(offerer);
+        await offerer.setLocalDescription(await offerer.createOffer());
+        const before = offerer.localDescription;
+        const offerCandidates = await offerGathered;
+        const offer = offerer.localDescription;
+        println(`offer: gathered candidates: ${offerCandidates.length > 0}`);
+        println(`offer: a new description object: ${offer !== before}`);
+        println(`offer: still an offer: ${offer.type} ${offerer.pendingLocalDescription === offer}`);
+        println(`offer: candidates name their section: ${offerCandidates.every(candidate => candidate.sdpMid === "0" && candidate.sdpMLineIndex === 0)}`);
+        println(`offer: candidate fields parsed: ${offerCandidates.every(candidate => candidate.foundation && candidate.component === "rtp" && candidate.protocol === "udp" && candidate.port > 0 && ["host", "srflx"].includes(candidate.type))}`);
+        println(`offer: host candidates show an mDNS address: ${offerCandidates.filter(candidate => candidate.type === "host").every(candidate => candidate.address.endsWith(".local"))}`);
+        println(`offer: every candidate in its section: ${offerCandidates.every(candidate => sectionOf(offer.sdp, candidate.sdpMid).includes(`\r\na=${candidate.candidate}\r\n`))}`);
+        println(`offer: end-of-candidates: ${offer.sdp.includes("\r\na=end-of-candidates\r\n")}`);
+        println(`offer: ends with a line break: ${offer.sdp.endsWith("\r\n")}`);
+        println(`offer: each candidate once: ${offerCandidates.every(candidate => offer.sdp.split(`a=${candidate.candidate}\r\n`).length === 2)}`);
+
+        // A peer that gets the complete description only, without trickled candidates, can connect with it.
+        await answerer.setRemoteDescription(offer);
+        const answerGathered = gather(answerer);
+        await answerer.setLocalDescription(await answerer.createAnswer());
+        const answerCandidates = await answerGathered;
+        const answer = answerer.localDescription;
+        println(`answer: candidates in the current description: ${answerer.currentLocalDescription === answer && answerCandidates.every(candidate => answer.sdp.includes(`a=${candidate.candidate}\r\n`))}`);
+        const connected = new Promise(resolve => {
+            answerer.ondatachannel = () => resolve(true);
+            setTimeout(() => resolve(false), 10000);
+        });
+        await offerer.setRemoteDescription(answer);
+        println(`connected without trickle ICE: ${await connected}`);
+    } catch (error) {
+        println(`FAIL: ${error.name}: ${error.message}`);
+    } finally {
+        offerer.close();
+        answerer.close();
+        done();
+    }
+});
+</script>
