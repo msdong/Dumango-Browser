@@ -5,6 +5,7 @@
  */
 
 #include <AK/Utf8View.h>
+#include <LibCore/EventLoop.h>
 #include <LibWeb/Bindings/MainThreadVM.h>
 #include <LibWeb/CSS/Parser/Parser.h>
 #include <LibWeb/CSS/StyleSheetState.h>
@@ -13,6 +14,8 @@
 // NB: Not in a global's constructor: in a static fuzzer, LibJS's error types may not be constructed yet by then.
 extern "C" int LLVMFuzzerInitialize(int*, char***)
 {
+    // Parts of LibWeb defer work to the event loop, which must exist even though it never runs.
+    static Core::EventLoop event_loop;
     Web::Platform::EventLoopPlugin::install(*new Web::Platform::EventLoopPlugin);
     Web::Bindings::initialize_agent(Web::HTML::AgentType::SimilarOriginWindow);
     return 0;

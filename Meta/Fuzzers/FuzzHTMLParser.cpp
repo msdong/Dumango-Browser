@@ -6,6 +6,7 @@
 
 #include <AK/Utf16String.h>
 #include <AK/Utf8View.h>
+#include <LibCore/EventLoop.h>
 #include <LibGC/Root.h>
 #include <LibWeb/Bindings/MainThreadVM.h>
 #include <LibWeb/Bindings/PrincipalHostDefined.h>
@@ -26,6 +27,8 @@ static GC::Root<Web::HTML::HTMLDocument> s_document;
 
 extern "C" int LLVMFuzzerInitialize(int*, char***)
 {
+    // Media elements and other parts of LibWeb defer work to the event loop, which must exist even though it never runs.
+    static Core::EventLoop event_loop;
     Web::Platform::EventLoopPlugin::install(*new Web::Platform::EventLoopPlugin);
     Web::Platform::FontPlugin::install(*new Web::Platform::FontPlugin { false });
     Web::Bindings::initialize_agent(Web::HTML::AgentType::SimilarOriginWindow);

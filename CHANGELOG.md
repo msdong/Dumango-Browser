@@ -3,6 +3,13 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### Fuzzing: HTML and CSS fuzzers have an event loop
+- The HTML parser fuzzer stopped at every `<video>` with a source: media elements defer work to the event loop, which
+  the fuzzer never created, so the night's seven HTML findings were all this one abort in the harness, not in the
+  browser. The HTML and CSS fuzzers now create one, as the page process does.
+
 ## 2026.48.215 – 2026-12-17
 
 ### JavaScript: large objects, DOM accessors in inlined functions and spread stay fast
