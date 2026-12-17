@@ -3,7 +3,7 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
-## Unreleased
+## 2026.48.215 – 2026-12-17
 
 ### JavaScript: large objects, DOM accessors in inlined functions and spread stay fast
 - Objects that got more than 64 named properties turned into dictionaries of their own, so every new instance of a
