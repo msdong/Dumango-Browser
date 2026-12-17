@@ -5,6 +5,29 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Password manager: saved sign-ins fill in on framework-built and step-by-step login pages
+- Picking a saved sign-in from the list filled nothing on sites built with Angular (such as lotto24.de) and similar
+  frameworks: they set an empty value with script before the user does anything, which marks the fields as changed,
+  and the browser kept away from changed fields. A field now counts as written only with a value in it; a sign-in the
+  user picks replaces what is in the fields, as in Firefox and Chrome, while filling in on its own still only fills
+  empty fields.
+- The list stayed open after a click on an entry, as it is shown as a tool tip and not as a popup, and even when the
+  page moved on to another site; it now closes after the choice and when a new page loads.
+- Fields inside shadow trees of custom elements (such as Reddit's sign-in), sign-in forms in frames of the same origin
+  as the tab, forms that a single-page application draws after the page loaded, and account fields of sign-ins in
+  steps (`autocomplete="username"`, such as Google, Microsoft and X) are now found. Frames of another origin still
+  get nothing.
+- A saved password only goes into fields the user can see, now also when the user picked the sign-in: Google's and
+  Amazon's hidden password fields on the first step stay empty. Fields smaller than 24 × 10 pixels or moved out of the
+  page count as hidden.
+- The page sees the filled-in value as an `InputEvent` with `inputType` `insertReplacementText`, followed by `change`,
+  as in Firefox; React, Vue and Angular take it over (tested with React 18, Vue 3 and an Angular form).
+- The last step of a sign-in in steps, which asks for the password alone, no longer offers to save a password without
+  an account's name when that password is saved for the site already.
+- Tested in a scratch profile with dummy sign-ins on lotto24.de, GitHub, Reddit, Google, Microsoft, Amazon and X
+  without sending a form, and on local pages for each case, including hidden fields, honeypot fields and a frame of
+  another origin, which stay empty.
+
 ### Fuzzing: HTML and CSS fuzzers have an event loop
 - The HTML parser fuzzer stopped at every `<video>` with a source: media elements defer work to the event loop, which
   the fuzzer never created, so the night's seven HTML findings were all this one abort in the harness, not in the

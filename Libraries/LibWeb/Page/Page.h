@@ -464,6 +464,7 @@ public:
     // A sign-in form in a page that finished loading, which the browser fills in by itself if the user saved exactly
     // one sign-in for the page's origin.
     void did_load_login_document(DOM::Document&);
+    void did_insert_password_field(HTML::HTMLInputElement&);
     void fill_login(String const& username, String const& password);
     void did_focus_address_field(HTML::HTMLInputElement&);
     // Fills the empty address fields of the focused field's form, by the names of their kinds.
@@ -831,6 +832,8 @@ private:
     GC::Weak<HTML::HTMLInputElement> m_focused_login_field;
     // NB: The browser fills in a sign-in form the page loaded with only while nothing else asked for the field since.
     bool m_login_field_awaits_automatic_fill { false };
+    GC::Weak<DOM::Document> m_automatic_fill_document;
+    bool m_late_login_check_pending { false };
     GC::Weak<HTML::HTMLInputElement> m_focused_address_field;
     // NB: A sign-in is offered once, however many ways the page reports it.
     String m_last_reported_login;

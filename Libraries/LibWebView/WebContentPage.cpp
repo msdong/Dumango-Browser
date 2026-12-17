@@ -3672,7 +3672,16 @@ void WebContentPage::did_submit_login_form(String origin, String username, Strin
     with_unlocked_secrets([page, origin = move(origin), username = move(username), password = move(password)](bool unlocked) mutable {
         if (!unlocked || !page->is_open() || !page->displays_tab())
             return;
-        auto result = Application::password_store().would_save(origin, username, password);
+        auto& store = Application::password_store();
+        // NB: The last step of a sign-in in steps asks for the password alone, its account was asked for before. A
+        //     password saved for the site already is that account's, not one of a new account without a name.
+        if (username.is_empty()) {
+            for (auto const* login : store.logins_for(origin)) {
+                if (auto saved = store.password(login->id); !saved.is_error() && saved.value() == password)
+                    return;
+            }
+        }
+        auto result = store.would_save(origin, username, password);
         if (result.is_error() || result.value() == PasswordStore::SaveResult::Unchanged)
             return;
         page->offer_to_save_password(result.value() == PasswordStore::SaveResult::Updated, move(origin), move(username), move(password));

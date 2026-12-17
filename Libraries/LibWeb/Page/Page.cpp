@@ -32,6 +32,7 @@
 #include <LibWeb/HTML/BrowsingContext.h>
 #include <LibWeb/HTML/CanvasRenderingContext2D.h>
 #include <LibWeb/HTML/CheckUnloadingCanceledState.h>
+#include <LibWeb/DOM/ShadowRoot.h>
 #include <LibWeb/HTML/EventLoop/EventLoop.h>
 #include <LibWeb/HTML/EventNames.h>
 #include <LibWeb/HTML/Focus.h>
@@ -2002,10 +2003,23 @@ void Page::did_complete_webauthn_ceremony(u64 request_id, WebAuthnCeremonyResult
 }
 
 // NB: Only the top-level document signs in for the site the user sees in the address bar, so only its forms count.
+// The documents the password manager works in: that of the tab, and frames of the same origin, in which many sites
+// put their sign-in form. A frame of another origin, such as an advertisement, never gets a saved password.
 static bool is_login_document(DOM::Document const& document)
 {
     auto navigable = document.navigable();
-    return navigable && navigable->is_top_level_traversable() && !document.origin().is_opaque();
+    if (!navigable || document.origin().is_opaque())
+        return false;
+    if (navigable->is_top_level_traversable())
+        return true;
+    for (auto ancestor = navigable->parent(); ancestor; ancestor = ancestor->parent()) {
+        auto ancestor_origin = ancestor->active_document_origin();
+        if (!ancestor_origin.has_value() || !ancestor_origin->is_same_origin(document.origin()))
+            return false;
+        if (ancestor->is_top_level_traversable())
+            return true;
+    }
+    return false;
 }
 
 void Page::did_submit_login_form(HTML::HTMLFormElement& form)
@@ -2092,12 +2106,16 @@ void Page::did_focus_login_field(HTML::HTMLInputElement& input)
     // NB: A field for a new password is for creating an account, not for signing in: the browser offers a strong
     //     password for it instead of a saved one.
     auto is_new_password = any_of(input.autocomplete_tokens(), [](auto const& token) { return token.equals_ignoring_ascii_case("new-password"sv); });
-    if (is_new_password && (input.type_state() != HTML::HTMLInputElement::TypeAttributeState::Password || input.dirty_value_flag()))
+    if (is_new_password && (input.type_state() != HTML::HTMLInputElement::TypeAttributeState::Password || !input.value().is_empty()))
         return;
     // NB: A field whose autocomplete has the webauthn token offers the site's passkeys, also without a password field.
     //     https://w3c.github.io/webauthn/#sctn-conditional-mediation
     auto offers_passkeys = any_of(input.autocomplete_tokens(), [](auto const& token) { return token.equals_ignoring_ascii_case("webauthn"sv); });
-    if (!offers_passkeys && HTML::login_fields_around(input).passwords.is_empty())
+    // NB: Many sites ask for the account first and for the password on a second step; a field that says it takes the
+    //     account's name gets the saved sign-ins offered without a password field next to it.
+    auto asks_for_username = HTML::is_text_like_login_field(input)
+        && any_of(input.autocomplete_tokens(), [](auto const& token) { return token.equals_ignoring_ascii_case("username"sv); });
+    if (!offers_passkeys && !asks_for_username && HTML::login_fields_around(input).passwords.is_empty())
         return;
 
     m_focused_login_field = input;
@@ -2117,6 +2135,8 @@ void Page::did_click_focused_login_field(HTML::HTMLInputElement& input)
 // A password field the browser may fill in without the user asking: one of a secure page, which the user can see.
 // NB: A field that is hidden, transparent or too small to see would hand a saved password to the page's scripts without
 //     the user noticing; a page sent without encryption would hand it to anyone on the way as well.
+static bool is_visible_login_field(HTML::HTMLInputElement& input);
+
 static bool may_fill_login_field_automatically(HTML::HTMLInputElement& input)
 {
     auto& document = input.document();
@@ -2124,14 +2144,33 @@ static bool may_fill_login_field_automatically(HTML::HTMLInputElement& input)
         return false;
     if (SecureContexts::is_origin_potentially_trustworthy(document.origin()) != SecureContexts::Trustworthiness::PotentiallyTrustworthy)
         return false;
+    return is_visible_login_field(input);
+}
+
+// A field the user can see. A saved password goes into no other field, also when the user picked the sign-in: sites
+// keep hidden password fields next to the account's name, which would hand the password to the page on the first step.
+static bool is_visible_login_field(HTML::HTMLInputElement& input)
+{
+    auto& document = input.document();
+    if (!input.is_connected() || !document.navigable())
+        return false;
     DOM::Element::CheckVisibilityOptions options;
     options.opacity_property = true;
     options.visibility_property = true;
     if (!input.check_visibility(options))
         return false;
-    static constexpr CSSPixels smallest_visible_size = 4;
+    // NB: A field the user could type into is at least this big; tiny fields, borders and padding included, and fields
+    //     moved out of the page's left or top edge are ways of hiding one.
+    static constexpr CSSPixels smallest_visible_width = 24;
+    static constexpr CSSPixels smallest_visible_height = 10;
     auto rect = input.get_bounding_client_rect();
-    return rect.width() >= smallest_visible_size && rect.height() >= smallest_visible_size;
+    if (rect.width() < smallest_visible_width || rect.height() < smallest_visible_height)
+        return false;
+    auto* navigable = as_if<HTML::LocalNavigable>(document.navigable().ptr());
+    if (!navigable)
+        return false;
+    auto scroll_offset = navigable->viewport_scroll_offset();
+    return rect.right() + scroll_offset.x() > 0 && rect.bottom() + scroll_offset.y() > 0;
 }
 
 void Page::did_load_login_document(DOM::Document& document)
@@ -2140,9 +2179,20 @@ void Page::did_load_login_document(DOM::Document& document)
         return;
     if (SecureContexts::is_origin_potentially_trustworthy(document.origin()) != SecureContexts::Trustworthiness::PotentiallyTrustworthy)
         return;
+    if (m_automatic_fill_document.ptr() == GC::Ptr { &document })
+        return;
     GC::Ptr<HTML::HTMLInputElement> password;
-    document.for_each_in_inclusive_subtree_of_type<HTML::HTMLInputElement>([&](auto& input) {
-        if (input.type_state() != HTML::HTMLInputElement::TypeAttributeState::Password || input.dirty_value_flag())
+    // NB: Sites build sign-in forms with custom elements too, whose fields lie in shadow trees.
+    document.for_each_shadow_including_inclusive_descendant([&](DOM::Node& node) {
+        auto* field = as_if<HTML::HTMLInputElement>(node);
+        if (!field)
+            return TraversalDecision::Continue;
+        auto& input = *field;
+        if (auto shadow_root = input.containing_shadow_root(); shadow_root && shadow_root->is_user_agent_internal())
+            return TraversalDecision::Continue;
+        // NB: Frameworks such as Angular set an empty value with script before the user does anything, which marks the
+        //     field dirty, so only a value in it means someone wrote one.
+        if (input.type_state() != HTML::HTMLInputElement::TypeAttributeState::Password || !input.value().is_empty())
             return TraversalDecision::Continue;
         for (auto const& token : input.autocomplete_tokens()) {
             if (token.equals_ignoring_ascii_case("new-password"sv))
@@ -2155,9 +2205,26 @@ void Page::did_load_login_document(DOM::Document& document)
     });
     if (!password)
         return;
+    // NB: A document gets its sign-in filled in on its own once; a page that keeps adding password fields gets nothing
+    //     more without the user picking it.
+    m_automatic_fill_document = document;
     m_focused_login_field = *password;
     m_login_field_awaits_automatic_fill = true;
     m_client->page_did_focus_login_field(document.navigable()->local_root()->id(), document.origin().serialize(), {}, true, false);
+}
+
+// Single-page applications draw their sign-in form with script after the document loaded; the browser looks at it as
+// at a form the page loaded with, once the script that added the field is done.
+void Page::did_insert_password_field(HTML::HTMLInputElement& input)
+{
+    auto& document = input.document();
+    if (m_late_login_check_pending || !document.is_completely_loaded() || m_automatic_fill_document.ptr() == GC::Ptr { &document } || !is_login_document(document))
+        return;
+    m_late_login_check_pending = true;
+    HTML::queue_global_task(HTML::Task::Source::DOMManipulation, HTML::relevant_global_object(document), GC::create_function(heap(), GC::captures(*this, GC::Ref(document)), [](Page& page, GC::Ref<DOM::Document> document) {
+        page.m_late_login_check_pending = false;
+        page.did_load_login_document(document);
+    }));
 }
 
 void Page::fill_login(String const& username, String const& password)
@@ -2166,22 +2233,30 @@ void Page::fill_login(String const& username, String const& password)
     if (!input || !input->is_connected() || !is_login_document(input->document()))
         return;
     // NB: The page may have hidden the field it loaded with while the browser looked up the password.
-    if (exchange(m_login_field_awaits_automatic_fill, false) && !may_fill_login_field_automatically(*input))
+    auto automatic = exchange(m_login_field_awaits_automatic_fill, false);
+    if (automatic && !may_fill_login_field_automatically(*input))
         return;
 
-    // NB: What the user typed already stays.
+    // NB: Frameworks such as Angular set an empty value with script before the user does anything, which marks the
+    //     field dirty; a field counts as written only with a value in it. What is written stays when the browser fills
+    //     in on its own, while a sign-in the user picked replaces it, as in other browsers.
+    auto may_fill = [&](HTML::HTMLInputElement& field) {
+        if (automatic)
+            return field.value().is_empty() && may_fill_login_field_automatically(field);
+        return is_visible_login_field(field);
+    };
     auto fields = HTML::login_fields_around(*input);
     // NB: A new password goes in every password field of the form that is still empty, as forms ask for it twice.
     if (any_of(input->autocomplete_tokens(), [](auto const& token) { return token.equals_ignoring_ascii_case("new-password"sv); })) {
         for (auto& field : fields.passwords) {
-            if (!field->dirty_value_flag() && field->value().is_empty())
+            if (field->value().is_empty() && is_visible_login_field(*field))
                 field->autofill(Utf16String::from_utf8(password));
         }
         return;
     }
-    if (fields.username && !username.is_empty() && !fields.username->dirty_value_flag())
+    if (fields.username && !username.is_empty() && may_fill(*fields.username))
         fields.username->autofill(Utf16String::from_utf8(username));
-    if (!fields.passwords.is_empty() && !fields.passwords.first()->dirty_value_flag())
+    if (!fields.passwords.is_empty() && may_fill(*fields.passwords.first()))
         fields.passwords.first()->autofill(Utf16String::from_utf8(password));
 }
 
@@ -2190,7 +2265,7 @@ void Page::fill_login(String const& username, String const& password)
 void Page::did_focus_address_field(HTML::HTMLInputElement& input)
 {
     auto& document = input.document();
-    if (!is_login_document(document) || input.dirty_value_flag())
+    if (!is_login_document(document) || !input.value().is_empty())
         return;
     auto fields = HTML::address_fields_around(input);
     if (fields.size() < 2 || !any_of(fields, [&](auto const& field) { return field.input.ptr() == &input; }))
@@ -2216,7 +2291,7 @@ void Page::fill_address(Vector<String> const& kinds, Vector<String> const& value
     }
     // NB: What the user typed already stays.
     for (auto const& field : HTML::address_fields_around(*input)) {
-        if (field.input->dirty_value_flag() || !field.input->value().is_empty())
+        if (!field.input->value().is_empty())
             continue;
         if (auto value = values_by_kind.get(field.kind); value.has_value())
             field.input->autofill(Utf16String::from_utf8(*value));

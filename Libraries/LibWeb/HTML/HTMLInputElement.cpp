@@ -703,7 +703,15 @@ void HTMLInputElement::autofill(Utf16View value)
         return;
     if (set_value(value).is_error())
         return;
-    dispatch_event(create_event_for_element(*this, HTML::EventNames::input, { .bubbles = true, .composed = true }));
+    // NB: As in Firefox, the page sees the filled-in value as an InputEvent that replaces the text, followed by change.
+    //     Frameworks such as React, Vue and Angular take the new value from the input event; the value is set
+    //     natively, so React's tracker of the last value it set sees it as changed.
+    //     https://w3c.github.io/input-events/#interface-InputEvent-Attributes
+    UIEvents::InputEventInit input_event_init;
+    input_event_init.bubbles = true;
+    input_event_init.composed = true;
+    input_event_init.input_type = UIEvents::InputTypes::insertReplacementText;
+    dispatch_event(UIEvents::InputEvent::create_from_platform_event(HTML::EventNames::input, input_event_init, {}, HighResolutionTime::current_high_resolution_time(relevant_global_object(*this))));
     dispatch_event(create_event_for_element(*this, HTML::EventNames::change, { .bubbles = true }));
 }
 
@@ -2684,6 +2692,10 @@ void HTMLInputElement::form_associated_element_was_inserted()
     // NB: Registering the element with its radio button group sets the checkedness of the other elements in the
     //     group to false.
     update_radio_button_group_registration();
+
+    // NB: The password manager looks at a sign-in form that a script draws after the page loaded.
+    if (type_state() == TypeAttributeState::Password && is_connected() && document().navigable())
+        document().page().did_insert_password_field(*this);
 }
 
 void HTMLInputElement::form_associated_element_was_removed(DOM::Node* old_parent)

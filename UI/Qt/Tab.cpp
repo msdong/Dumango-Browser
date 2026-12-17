@@ -153,6 +153,10 @@ public:
         menu.setAttribute(Qt::WA_ShowWithoutActivating);
         menu.setFocusPolicy(Qt::NoFocus);
         qApp->installEventFilter(this);
+        // NB: Shown as a tool tip rather than as a popup, the menu stays open after an entry was clicked, like a menu
+        //     that was torn off, so the list closes itself once the user chose. The choice is answered before the
+        //     closing, which answers as a dismissal only after it.
+        QObject::connect(&menu, &QMenu::triggered, &menu, [&menu](QAction*) { menu.close(); });
         QObject::connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
             if (state != Qt::ApplicationActive)
                 m_menu.close();
@@ -613,6 +617,9 @@ void Tab::initialize(Optional<u64> hub_view_id)
     view().on_load_start = [this] {
         // A new load brings the changed settings with it.
         hide_reload_for_settings_bar();
+        // NB: The list of saved sign-ins or addresses hangs from a field of the page that is going away.
+        if (m_field_suggestions)
+            m_field_suggestions->close();
         m_window->on_tab_load_start(*this);
     };
     view().on_load_from_user_input = [this] {
