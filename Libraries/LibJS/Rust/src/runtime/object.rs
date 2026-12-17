@@ -38,6 +38,7 @@ use crate::runtime::accessor::Accessor;
 use crate::runtime::array::{ARRAY_OBJECT_METHODS, Array};
 use crate::runtime::class_field_definition::{ClassElementName, ClassFieldDefinition, ClassFieldInitializer};
 use crate::runtime::completion::{Must, ThrowCompletionOr};
+use crate::runtime::data_property_copy::copy_data_properties_by_shape;
 use crate::runtime::ecmascript_function_object::{
     ECMASCRIPT_FUNCTION_OBJECT_METHODS, FieldStep, FieldsTemplate, as_ecmascript_function_object,
 };
@@ -122,6 +123,8 @@ pub struct CacheableSetPropertyMetadata {
     pub property_offset: Option<u32>,
     pub prototype: Option<Gc<Object>>,
     pub writes_data_property: bool,
+    /// Set by the caller, for a store to a property that the source code names (`object.name = value`).
+    pub is_named_store: bool,
 }
 
 impl Default for CacheableSetPropertyMetadata {
@@ -131,8 +134,19 @@ impl Default for CacheableSetPropertyMetadata {
             property_offset: None,
             prototype: None,
             writes_data_property: false,
+            is_named_store: false,
         }
     }
+}
+
+/// Where the name of a property that an object gets comes from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PropertyNaming {
+    /// The source code names it, as in `this.name = value` or a class field.
+    SourceCode,
+    /// The program computed it, or nothing is known about it.
+    #[default]
+    Computed,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -602,6 +616,10 @@ fn are_dense_enough(filled: usize, length: usize) -> bool {
 }
 pub(crate) const MAX_TRANSITIONS_BEFORE_CONVERTING_TO_DICTIONARY: u32 = 64;
 
+/// How many properties instances of a class or constructor function take by transitions while the source code names the
+/// properties (see `Object::takes_named_properties_by_transitions()`).
+const MAX_NAMED_TRANSITIONS_OF_INSTANCES: u32 = 512;
+
 /// Moves the object that `build` returns into the heap, as Heap::allocate() does, and finishes what its constructor
 /// could not do before it had an address: its named properties start out in its inline storage.
 pub fn allocate_object<T: GcCell + Extends<Object>>(vm: &Vm, build: impl FnOnce(&DeferGc<'_>) -> T) -> Gc<T> {
@@ -1009,12 +1027,32 @@ impl Object {
         new_property_offset: Option<&mut Option<u32>>,
         precomputed_get_own_property: Option<&Option<PropertyDescriptor>>,
     ) -> ThrowCompletionOr<bool> {
+        self.create_data_property_named_by(
+            vm,
+            property_key,
+            value,
+            new_property_offset,
+            precomputed_get_own_property,
+            PropertyNaming::Computed,
+        )
+    }
+
+    fn create_data_property_named_by(
+        &self,
+        vm: &Vm,
+        property_key: &PropertyKey,
+        value: Value,
+        new_property_offset: Option<&mut Option<u32>>,
+        precomputed_get_own_property: Option<&Option<PropertyDescriptor>>,
+        naming: PropertyNaming,
+    ) -> ThrowCompletionOr<bool> {
         // 1. Let newDesc be the PropertyDescriptor { [[Value]]: V, [[Writable]]: true, [[Enumerable]]: true, [[Configurable]]: true }.
         let mut new_descriptor = PropertyDescriptor {
             value: Some(value),
             writable: Some(true),
             enumerable: Some(true),
             configurable: Some(true),
+            naming,
             ..Default::default()
         };
 
@@ -1038,10 +1076,20 @@ impl Object {
         property_key: &PropertyKey,
         value: Value,
     ) -> ThrowCompletionOr<bool> {
+        self.create_data_property_or_throw_named_by(vm, property_key, value, PropertyNaming::Computed)
+    }
+
+    fn create_data_property_or_throw_named_by(
+        &self,
+        vm: &Vm,
+        property_key: &PropertyKey,
+        value: Value,
+        naming: PropertyNaming,
+    ) -> ThrowCompletionOr<bool> {
         assert!(!value.is_empty());
 
         // 1. Let success be ? CreateDataProperty(O, P, V).
-        let success = self.create_data_property(vm, property_key, value, None, None)?;
+        let success = self.create_data_property_named_by(vm, property_key, value, None, None, naming)?;
 
         // 2. If success is false, throw a TypeError exception.
         if !success {
@@ -1176,6 +1224,11 @@ impl Object {
                 methods.internal_get_own_property,
                 ORDINARY_OBJECT_METHODS.internal_get_own_property,
             )
+    }
+
+    /// Whether this is an object with the internal methods of ordinary objects and nothing else.
+    pub fn is_plain_ordinary_object(&self) -> bool {
+        core::ptr::eq(self.methods(), &ORDINARY_OBJECT_METHODS) && !self.has_unimplemented_properties()
     }
 
     /// Whether [[GetOwnProperty]] of this object is OrdinaryGetOwnProperty for `property_key`, so that the object's
@@ -1699,6 +1752,12 @@ impl Object {
             }
         }
 
+        if excluded_values.is_empty()
+            && copy_data_properties_by_shape(vm, &from, self, !excluded_keys.is_empty(), &is_excluded_key)
+        {
+            return Ok(());
+        }
+
         // OPTIMIZATION: For ordinary objects we can iterate the shape directly and read values by storage
         //               offset, avoiding repeated property lookups through DescriptorArray::find.
         if from.eligible_for_own_property_enumeration_fast_path()
@@ -2012,7 +2071,7 @@ impl Object {
             ClassElementName::PropertyKey(property_key) => {
                 // a. Assert: IsPropertyKey(fieldName) is true.
                 // b. Perform ? CreateDataPropertyOrThrow(receiver, fieldName, initValue).
-                self.create_data_property_or_throw(vm, property_key, init_value)?;
+                self.create_data_property_or_throw_named_by(vm, property_key, init_value, PropertyNaming::SourceCode)?;
             }
         }
 
@@ -2036,8 +2095,7 @@ impl Object {
         //               shapes it gave them then.
         let method_count = constructor.private_methods_count();
         let field_count = constructor.fields_count();
-        let is_plain_object =
-            core::ptr::eq(self.methods(), &ORDINARY_OBJECT_METHODS) && !self.has_unimplemented_properties();
+        let is_plain_object = self.is_plain_ordinary_object();
         let first_element = if is_plain_object {
             self.define_elements_from_template(vm, constructor)?
         } else {
@@ -2858,6 +2916,7 @@ impl Object {
                             property_offset: Some(property_offset),
                             prototype: None,
                             writes_data_property,
+                            ..Default::default()
                         };
                     }
                     PropertyLookupPhase::PrototypeChain => {
@@ -2873,6 +2932,7 @@ impl Object {
                             property_offset: Some(property_offset),
                             prototype: Some(self.as_gc()),
                             writes_data_property,
+                            ..Default::default()
                         };
                     }
                 }
@@ -3130,6 +3190,7 @@ impl Object {
         }
 
         if attributes != metadata.attributes {
+            self.leave_transitions_of_many_properties(vm);
             let shape = self.shape();
             if shape.is_dictionary() {
                 self.dictionary_shape_to_change_in_place(vm)
@@ -3150,6 +3211,47 @@ impl Object {
         property_key: &PropertyKey,
         value_and_attributes: ValueAndAttributes,
     ) -> Option<u32> {
+        self.storage_add_named_by(vm, property_key, value_and_attributes, PropertyNaming::Computed)
+    }
+
+    /// Whether the object takes one more property whose name is in the source code by a transition, although its shape
+    /// has MAX_TRANSITIONS_BEFORE_CONVERTING_TO_DICTIONARY properties or more: if it is an instance of a class or a
+    /// constructor function.
+    ///
+    /// OPTIMIZATION: The code that initializes instances gives all of them the same properties, of which the source
+    ///               code has only so many, so that they share their shapes. Dictionaries would give every instance a
+    ///               shape of its own, which no inline cache and no compiled code finds again. Objects used as maps or
+    ///               namespaces have the prototype of plain objects, or computed keys.
+    fn takes_named_properties_by_transitions(&self) -> bool {
+        let shape = self.shape();
+        shape.property_count() < MAX_NAMED_TRANSITIONS_OF_INSTANCES
+            && !shape.is_prototype_shape()
+            && core::ptr::eq(self.methods(), &ORDINARY_OBJECT_METHODS)
+            && shape.prototype().is_some_and(|prototype| {
+                shape
+                    .realm()
+                    .new_object_shape()
+                    .prototype()
+                    .is_some_and(|object_prototype| object_prototype != prototype)
+            })
+    }
+
+    /// Makes the shape of an object with more properties than most a dictionary, ahead of a change other than the
+    /// addition of a property, for which a transition would copy all of its properties.
+    fn leave_transitions_of_many_properties(&self, vm: &Vm) {
+        let shape = self.shape();
+        if !shape.is_dictionary() && shape.property_count() > MAX_TRANSITIONS_BEFORE_CONVERTING_TO_DICTIONARY {
+            self.shape.set(shape.create_dictionary_transition(vm));
+        }
+    }
+
+    pub(crate) fn storage_add_named_by(
+        &self,
+        vm: &Vm,
+        property_key: &PropertyKey,
+        value_and_attributes: ValueAndAttributes,
+        naming: PropertyNaming,
+    ) -> Option<u32> {
         debug_assert!(!self.storage_has(property_key));
         let ValueAndAttributes { value, attributes, .. } = value_and_attributes;
         let attributes = attributes_for(value, attributes);
@@ -3161,6 +3263,7 @@ impl Object {
 
         if !self.shape().is_dictionary()
             && self.shape().property_count() >= MAX_TRANSITIONS_BEFORE_CONVERTING_TO_DICTIONARY
+            && !(naming == PropertyNaming::SourceCode && self.takes_named_properties_by_transitions())
         {
             // NB: Functions with lazy properties have shapes of their own, which are never dictionaries.
             self.reify_lazy_function_properties(vm);
@@ -3207,6 +3310,7 @@ impl Object {
             );
         }
 
+        self.leave_transitions_of_many_properties(vm);
         let shape = self.shape();
         if shape.is_dictionary() {
             self.dictionary_shape_to_change_in_place(vm)
@@ -4195,7 +4299,7 @@ impl Object {
             && self.indexed_element(index) != Value::EMPTY
     }
 
-    fn indexed_element(&self, index: u32) -> Value {
+    pub(crate) fn indexed_element(&self, index: u32) -> Value {
         assert!(index < self.indexed_elements_capacity());
         // SAFETY: The index is within the elements buffer.
         unsafe { self.indexed_elements.get().add(index as usize).read() }
@@ -4940,12 +5044,17 @@ fn create_data_property_for_set(
 ) -> ThrowCompletionOr<bool> {
     let no_existing_descriptor = None;
     let mut new_property_offset = None;
-    let result = receiver.create_data_property(
+    let naming = match &cacheable_metadata {
+        Some(metadata) if metadata.is_named_store => PropertyNaming::SourceCode,
+        _ => PropertyNaming::Computed,
+    };
+    let result = receiver.create_data_property_named_by(
         vm,
         property_key,
         value,
         Some(&mut new_property_offset),
         Some(&no_existing_descriptor),
+        naming,
     )?;
     if let Some(cacheable_metadata) = cacheable_metadata
         && let Some(new_property_offset) = new_property_offset

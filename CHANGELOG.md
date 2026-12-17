@@ -3,6 +3,32 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### JavaScript: large objects, DOM accessors in inlined functions and spread stay fast
+- Objects that got more than 64 named properties turned into dictionaries of their own, so every new instance of a
+  constructor with many `this.x = …` assignments or class fields built a new shape step by step, and compiled code
+  that saw a new shape each time discarded itself (JetStream gbemu: 859 discards in 8 s). Properties that the source
+  code names (`this.x = …`, class fields, `obj.x = …`) now keep sharing shapes by transitions up to 512 properties on
+  objects with an own prototype; computed keys (`obj[key] = …`), deletions and attribute changes beyond 64 properties
+  still go to a dictionary, so objects used as maps do not grow transition trees. Copying the descriptor array of a
+  shape is linear instead of quadratic. In the js shell gbemu takes 36 instead of 135 ms per iteration and threejs 127
+  instead of 209 ms; 20,000 instances with 130 properties need 110 instead of 286 MB.
+- Native getters and setters of the DOM (`firstChild`, `className`, `textContent`, …) are now called directly from
+  compiled code in inlined functions too, without building the frames of the inlined calls, which happens only if the
+  accessor throws. Reading `firstChild` in an inlined function takes 5 instead of 68 ns (Firefox 6 ns), setting
+  `className` 119 instead of 193 ns.
+- Object spread remembers, per source shape, which shape the copy gets and which slots it copies, so `{...o}`,
+  `{x, ...o}`, `{...o, ...p}`, spreading class instances and object rest skip the property-by-property path:
+  `{x, ...o}` takes 66 instead of 273 ns, `{...instance}` 38 instead of 145 ns, `{...o, a: 1}` 65 instead of 114 ns.
+  Getters, setters on the prototype, non-enumerable and symbol keys, indexed keys and proxies keep the specified
+  behaviour.
+- Calls with spread arguments (`f(...a)`, `new C(...a)`) from compiled code fill the argument list straight from the
+  array: about 15 % less time per call.
+- Speedometer 3.1 needs about 0.7 % fewer instructions on the main thread of the page process; most remaining setter
+  time is the DOM work itself (`innerHTML`). test262 (53,131 passed, no new failures), all LibJS tests, the JIT IR
+  tests and the JIT stress matrix pass; new tests cover large objects, spread and accessors in inlined functions.
+
 ## 2026.48.214 – 2026-12-16
 
 ### WebRTC: the local description holds the gathered candidates

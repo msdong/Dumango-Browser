@@ -141,6 +141,7 @@ pub(crate) unsafe fn property_descriptor_from_abi(abi_descriptor: &JSPropertyDes
         enumerable: has(JS_PD_HAS_ENUMERABLE).then_some(has(JS_PD_ENUMERABLE)),
         configurable: has(JS_PD_HAS_CONFIGURABLE).then_some(has(JS_PD_CONFIGURABLE)),
         property_offset: has(JS_PD_HAS_PROPERTY_OFFSET).then_some(abi_descriptor.property_offset),
+        ..Default::default()
     })
 }
 

@@ -8,6 +8,7 @@ use core::cell::{Cell, Ref};
 use core::mem::ManuallyDrop;
 use core::ops::ControlFlow;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use indexmap::IndexMap;
 
@@ -26,6 +27,7 @@ use crate::layout::object::Object;
 use crate::layout::property_lookup_cache::ObjectPropertyIteratorCacheData;
 pub use crate::layout::shape::Shape;
 use crate::layout::value::Value;
+use crate::runtime::data_property_copy::{DataPropertyCopies, DataPropertyCopy};
 use crate::runtime::descriptor_array::{DescriptorArray, MAX_DESCRIPTOR_COUNT, PropertyMetadata};
 use crate::runtime::object::IntegrityLevel;
 use crate::runtime::property_attributes::PropertyAttributes;
@@ -123,6 +125,7 @@ struct RareData {
     child_prototype_shapes: Vec<GcWeak<Shape>>,
     own_string_keys: Option<OwnStringKeys>,
     assign_copy: Option<AssignCopy>,
+    data_property_copies: DataPropertyCopies,
     /// The shapes that sealing and freezing objects of this shape give them, by integrity level.
     integrity_level_shapes: [Option<Gc<Shape>>; 2],
     /// The shape that preventing extensions gives objects of this shape.
@@ -296,8 +299,8 @@ unsafe impl Trace for OwnStringKeys {
     }
 }
 
-// SAFETY: Visits the keys of delete transitions, the own string keys, the assign copy, the shapes of integrity levels and
-// the watchpoint sets of slots. The shapes of transitions and child prototype shapes are weak, and so are the keys of
+// SAFETY: Visits the keys of delete transitions, the own string keys, the assign copy, the data property copies, the
+// shapes of integrity levels and the watchpoint sets of slots. The shapes of transitions and child prototype shapes are weak, and so are the keys of
 // prototype transitions, which are only compared.
 unsafe impl Trace for RareData {
     fn trace(&self, visitor: &mut Visitor) {
@@ -310,6 +313,7 @@ unsafe impl Trace for RareData {
             visitor.visit(assign_copy.prototype_validity);
             visitor.visit(assign_copy.copy_shape);
         }
+        self.data_property_copies.trace(visitor);
         for shape in self.integrity_level_shapes.iter().flatten() {
             visitor.visit(*shape);
         }
@@ -1147,6 +1151,16 @@ impl Shape {
     pub fn set_cached_assign_copy(&self, vm: &Vm, assign_copy: AssignCopy) {
         assert!(!self.is_dictionary());
         self.with_rare_data(vm, |rare_data| rare_data.assign_copy = Some(assign_copy));
+    }
+
+    /// How to copy the data properties of objects with this shape onto objects of `target_shape`, if it was kept.
+    pub fn cached_data_property_copy(&self, target_shape: Gc<Shape>) -> Option<Rc<DataPropertyCopy>> {
+        self.rare_data()?.data_property_copies.find(target_shape)
+    }
+
+    pub fn cache_data_property_copy(&self, vm: &Vm, copy: Rc<DataPropertyCopy>) {
+        assert!(!self.is_dictionary());
+        self.with_rare_data(vm, |rare_data| rare_data.data_property_copies.remember(copy));
     }
 
     /// The shape that SetIntegrityLevel with `level` gave objects of this shape that have no accessor properties, if

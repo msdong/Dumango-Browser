@@ -44,7 +44,7 @@ use crate::runtime::error_types::ErrorType;
 use crate::runtime::function_environment::FunctionEnvironment;
 use crate::runtime::function_object::FunctionObject;
 use crate::runtime::native_javascript_backed_function::NativeJavaScriptBackedFunction;
-use crate::runtime::object::{Object, StackFrameInfo};
+use crate::runtime::object::{IndexedStorageKind, Object, StackFrameInfo};
 use crate::runtime::property_attributes::{Attribute, DEFAULT_ATTRIBUTES, PropertyAttributes};
 use crate::runtime::property_key::PropertyKey;
 use crate::runtime::realm::Realm;
@@ -1361,6 +1361,24 @@ impl<'vm> ArgumentStorage<'vm> {
     pub(crate) fn fill_from_passed_arguments(&mut self, vm: &'vm Vm, frame: &ExecutionContext) {
         let passed_arguments = &frame.arguments()[..frame.passed_argument_count.get() as usize];
         self.fill_from(vm, passed_arguments.iter().map(|argument| argument.get()));
+    }
+
+    /// Takes the elements of the array that holds the arguments of a call with spread arguments. Returns false, having
+    /// taken nothing, if it has holes, or elements that are not in packed storage.
+    pub(crate) fn fill_from_argument_array(&mut self, vm: &'vm Vm, argument_array: Value) -> bool {
+        let argument_array = as_array_exotic_object(argument_array);
+        let length = argument_array.indexed_array_like_size();
+        let is_packed = argument_array.indexed_storage_kind() == IndexedStorageKind::Packed
+            && argument_array.indexed_packed_element_count() == length;
+        if !is_packed && length != 0 {
+            return false;
+        }
+        self.fill(vm, length as usize, |slots| {
+            for (index, slot) in (0..length).zip(slots) {
+                *slot = argument_array.indexed_element(index);
+            }
+        });
+        true
     }
 
     /// Takes `count` values, which `fill` writes into the slots it gets. Nothing may collect garbage while it does.

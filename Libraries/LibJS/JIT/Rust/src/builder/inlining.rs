@@ -892,7 +892,7 @@ impl<'a, 'z> GraphBuilder<'a, 'z> {
         self.check_callee(callee, target.function.function)
     }
 
-    /// For a direct or native call in an inlined callee that can run
+    /// For a direct or native call (or one of a native accessor) in an inlined callee that can run
     /// without the frames of the inlined calls it is in, with its operands
     /// `inputs` as inputs: the bytes of those frames, which the call leaves
     /// room for below its callee's frame (see `Op::CallDirect`).
@@ -902,7 +902,7 @@ impl<'a, 'z> GraphBuilder<'a, 'z> {
     /// function's script (inlined callees run in its realm). The legacy
     /// `arguments` of those that have them come from their frame states, so
     /// their arguments must all be values.
-    fn inlined_frame_bytes_of_call(&self, inputs: &[Operand]) -> Option<u32> {
+    pub(super) fn inlined_frame_bytes_of_call(&self, inputs: &[Operand]) -> Option<u32> {
         let call = self.function.inline.as_ref()?;
         if inputs.len() > crate::codegen::DIRECT_CALL_MAX_INPUTS
             || inputs.iter().any(|operand| self.holds_virtual_arguments(*operand))

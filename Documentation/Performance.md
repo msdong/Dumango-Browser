@@ -232,6 +232,30 @@ and `test()` with `g` or `y` no longer makes a result array. One million failing
 punctuator pattern take 94 ms instead of 238 ms (V8: 19 ms); JetStream js-tokens takes 81 ms instead of 97 ms per
 iteration in the js shell.
 
+## Large objects, DOM accessors in inlined functions and spread (2026-12-17)
+
+Measured with a RelWithDebInfo build against the same build of the previous commit, on a loaded machine (nightly
+fuzzing), so only large differences count.
+
+| Workload | Before | After |
+|---|---|---|
+| JetStream gbemu, js shell, warm ms per iteration | 135 | 36 |
+| JetStream threejs, js shell | 209 | 127 |
+| UniPoker, Basic, js-tokens | 36.2 / 15.9 / 70.5 | 36.0 / 16.4 / 73.0 (noise) |
+| Writing a property of an object with 130 properties, new objects, ns | 21 | 3.5 |
+| 20,000 instances with 130 properties, peak RSS | 286 MB | 110 MB |
+| `firstChild` in an inlined function, ns (Firefox 6) | 68 | 5 |
+| `className` set in an inlined function, ns (Firefox 120) | 193 | 119 |
+| `{x, ...o}` / `{...o, ...p}` / `{...instance}`, ns | 273 / 245 / 145 | 66 / 114 / 38 |
+| `f(...a)`, ns | 125 | 105 |
+| Speedometer 3.1, main-thread instructions of the page process (two runs each) | 226.6 G | 225.2 G |
+
+Measured one size per script, new objects stay at 3.5 to 5.5 ns per store up to 512 properties (before: 22 to 39 ns
+from 65 properties on); beyond 512 they become dictionaries as before (27 instead of 44 ns at 520, as fewer
+dictionaries are built on the way). In the Speedometer profile the setter time under `put_by_id`
+is mostly `innerHTML` itself, and `call_other_function_from_jit` (13 % of the main thread) is the native DOM methods'
+own work.
+
 ## Not changed
 
 - A canvas that draws before its page process is connected to the Compositor loses what it drew until it draws again

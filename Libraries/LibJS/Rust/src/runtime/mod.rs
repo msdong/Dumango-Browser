@@ -57,6 +57,7 @@ pub mod console_object;
 pub mod console_object_prototype;
 mod console_preview;
 pub mod cyclic_module;
+pub mod data_property_copy;
 pub mod data_view;
 pub mod data_view_constructor;
 pub mod data_view_prototype;

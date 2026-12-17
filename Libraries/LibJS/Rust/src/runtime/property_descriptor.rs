@@ -15,7 +15,7 @@ use crate::layout::value::Value;
 use crate::runtime::completion::{Must, ThrowCompletionOr};
 use crate::runtime::error::ErrorKind;
 use crate::runtime::error_types::ErrorType;
-use crate::runtime::object::Object;
+use crate::runtime::object::{Object, PropertyNaming};
 use crate::runtime::property_attributes::{Attribute, PropertyAttributes};
 
 // 6.2.5.4 FromPropertyDescriptor ( Desc ), https://tc39.es/ecma262/#sec-frompropertydescriptor
@@ -176,6 +176,9 @@ pub struct PropertyDescriptor {
     pub enumerable: Option<bool>,
     pub configurable: Option<bool>,
     pub property_offset: Option<u32>,
+    /// Non-standard: where the name of the property to define comes from.
+    #[gc(untraced)]
+    pub naming: PropertyNaming,
 }
 
 impl PropertyDescriptor {

@@ -311,11 +311,25 @@ fn write_op(f: &mut fmt::Formatter<'_>, layout: &FrameLayout, op: &Op, inputs: &
             let stores = if *stores_operands { " storing operands" } else { "" };
             inputs.after(f, format_args!("CallNative {site}{frames}{stores}"))
         }
-        Op::CallNativeAccessor { pc, part, target } => {
+        Op::CallNativeAccessor {
+            executable,
+            pc,
+            inlined_frame_bytes,
+            part,
+            target,
+        } => {
+            let site = Site {
+                executable: *executable,
+                pc: *pc,
+            };
+            let frames = InlinedFrames(*inlined_frame_bytes);
             let direct = if target.direct_getter.is_some() { " direct" } else { "" };
             inputs.after(
                 f,
-                format_args!("CallNativeAccessor @{pc} {part:?} {:#x}{direct}", target.function.0),
+                format_args!(
+                    "CallNativeAccessor {site}{frames} {part:?} {:#x}{direct}",
+                    target.function.0
+                ),
             )
         }
         Op::AllocateObject {

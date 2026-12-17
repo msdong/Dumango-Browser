@@ -142,22 +142,16 @@ impl DescriptorArray {
     pub fn create_copy(vm: &Vm, other: &DescriptorArray, descriptor_count: u32) -> Gc<DescriptorArray> {
         assert!(descriptor_count <= MAX_DESCRIPTOR_COUNT);
         vm.heap().allocate(|defer_gc| {
+            // NB: The properties that are left keep their order by hash.
             let mut entries = Vec::with_capacity(descriptor_count as usize);
-            let mut entry_indices_by_enum_index = Vec::with_capacity(descriptor_count as usize);
-            other.for_each_in_insertion_order(
-                |property_key, metadata| {
-                    let enum_index = entries.len() as u32;
-                    set_entry(
-                        &mut entries,
-                        &mut entry_indices_by_enum_index,
-                        property_key,
-                        metadata,
-                        enum_index,
-                    );
-                    ControlFlow::Continue(())
-                },
-                descriptor_count,
-            );
+            let mut entry_indices_by_enum_index = vec![0; descriptor_count as usize];
+            for entry in other.entries.borrow().iter() {
+                if u32::from(entry.enum_index) < descriptor_count {
+                    entry_indices_by_enum_index[usize::from(entry.enum_index)] = entries.len() as u32;
+                    entries.push(entry.clone());
+                }
+            }
+            assert!(entries.len() == descriptor_count as usize);
             Self::from_parts(defer_gc, entries, entry_indices_by_enum_index)
         })
     }

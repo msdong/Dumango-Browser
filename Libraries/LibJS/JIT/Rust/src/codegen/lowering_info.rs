@@ -347,6 +347,7 @@ pub fn lowering_info(node: &Node) -> LoweringInfo {
         // the result.
         Op::CallNativeAccessor { .. } => LoweringInfo {
             output: OutputConstraint::Return,
+            may_leave_from_inlined_callee: true,
             ..plain.with_temps(DIRECT_CALL_TEMPS)
         },
         Op::ArgumentCount | Op::LoadFrameField { .. } | Op::LoadArgument { .. } => plain,

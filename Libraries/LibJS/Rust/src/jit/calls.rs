@@ -769,11 +769,19 @@ pub unsafe extern "C" fn libjs_jit_call(vm: *const Vm, frame: *mut ExecutionCont
         _ if opcode == OpCode::CallWithArgumentArray as u8 => {
             let call = instruction!(CallWithArgumentArray);
             let site = site(call.dst, op::CallWithArgumentArray::LENGTH);
+            let (callee, this_value, argument_array) = (load(call.callee), load(call.this_value), load(call.arguments));
+            // OPTIMIZATION: The array only exists for the call, which reads its elements as if they were operands.
+            let mut storage = ArgumentStorage::empty();
+            if storage.fill_from_argument_array(vm, argument_array)
+                && let Some(control) = call_from_jit(vm, &site, callee, this_value, &storage.values(), 0)
+            {
+                return control.0;
+            }
             let mut values = op::CallWithArgumentArrayValues {
                 dst: Value::EMPTY,
-                callee: load(call.callee),
-                this_value: load(call.this_value),
-                arguments: load(call.arguments),
+                callee,
+                this_value,
+                arguments: argument_array,
             };
             let control = Runtime::call_with_argument_array(vm, pc, call, &mut values);
             finish_generic_call(vm, &site, control, values.dst)
@@ -793,11 +801,26 @@ pub unsafe extern "C" fn libjs_jit_call(vm: *const Vm, frame: *mut ExecutionCont
         _ if opcode == OpCode::CallConstructWithArgumentArray as u8 => {
             let call = instruction!(CallConstructWithArgumentArray);
             let site = site(call.dst, op::CallConstructWithArgumentArray::LENGTH);
+            let (callee, argument_array) = (load(call.callee), load(call.arguments));
+            let mut storage = ArgumentStorage::empty();
+            if let Some(function) = value_as_ecmascript_function_object(callee)
+                && constructs_in_inline_frame(vm, function)
+                && storage.fill_from_argument_array(vm, argument_array)
+            {
+                return construct_ecmascript_function_from_jit(
+                    vm,
+                    &site,
+                    function,
+                    function.as_function_object_gc(),
+                    &storage.values(),
+                )
+                .0;
+            }
             let mut values = op::CallConstructWithArgumentArrayValues {
                 dst: Value::EMPTY,
-                callee: load(call.callee),
+                callee,
                 this_value: load(call.this_value),
-                arguments: load(call.arguments),
+                arguments: argument_array,
             };
             let control = Runtime::call_construct_with_argument_array(vm, pc, call, &mut values);
             finish_generic_call(vm, &site, control, values.dst)

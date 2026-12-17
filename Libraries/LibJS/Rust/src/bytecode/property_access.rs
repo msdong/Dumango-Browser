@@ -25,7 +25,7 @@ use crate::runtime::object::{
     CacheableGetPropertyMetadata, CacheableGetPropertyMetadataType, CacheableSetPropertyMetadata,
     CacheableSetPropertyMetadataType, Object, PropertyLookupPhase,
 };
-use crate::runtime::property_attributes::{Attribute, PropertyAttributes};
+use crate::runtime::property_attributes::{Attribute, DEFAULT_ATTRIBUTES, PropertyAttributes};
 use crate::runtime::property_key::PropertyKey;
 use crate::runtime::shape::ShapeKey;
 use crate::utf16::Utf16Display;
@@ -654,7 +654,11 @@ pub fn put_by_property_key(
                 .prototype()
                 .and_then(|prototype| prototype.shape().prototype_chain_validity());
 
-            let mut cacheable_metadata = CacheableSetPropertyMetadata::default();
+            let mut cacheable_metadata = CacheableSetPropertyMetadata {
+                // NB: Only the caches of keyed accesses have keys.
+                is_named_store: caches.is_some() && cache_key == 0,
+                ..Default::default()
+            };
             let succeeded = object.internal_set(
                 vm,
                 name,
@@ -762,16 +766,21 @@ pub fn put_by_property_key(
                         object.initialize_direct(cache.property_offset, value);
                         return Ok(());
                     }
+                    // OPTIMIZATION: Defining a property that a spread before it in an object literal added already, as
+                    //               in `{ ...object, name: value }`, only changes its value.
+                    if cache.entry_type == PropertyLookupCacheEntryType::ChangeOwnProperty
+                        && cache.shape == Some(ShapeKey::of(object.shape()))
+                        && cache.writes_data_property
+                        && !object.get_direct(cache.property_offset).is_accessor()
+                    {
+                        object.put_direct_from_cache(cache.property_offset, value);
+                        return Ok(());
+                    }
                 }
             }
 
             let from_shape = object.shape();
-            object.define_direct_property(
-                vm,
-                name,
-                value,
-                PropertyAttributes::new(Attribute::ENUMERABLE | Attribute::WRITABLE | Attribute::CONFIGURABLE),
-            );
+            object.define_direct_property(vm, name, value, DEFAULT_ATTRIBUTES);
 
             if let Some(caches) = caches
                 && from_shape != object.shape()
@@ -782,6 +791,22 @@ pub fn put_by_property_key(
                     cache.shape = Some(ShapeKey::of(from_shape));
                     cache.new_shape = Some(object.shape());
                     cache.property_offset = object.shape().lookup(name).expect("the property was just added").offset;
+                });
+            } else if let Some(caches) = caches
+                && from_shape == object.shape()
+                && !from_shape.is_dictionary()
+                && !from_shape.is_prototype_shape()
+                && object.is_plain_ordinary_object()
+                // NB: Accessors are never writable, so that properties with the default attributes are data properties,
+                //     also in the other objects of the shape.
+                && let Some(metadata) = from_shape.lookup(name)
+                && metadata.attributes == DEFAULT_ATTRIBUTES
+            {
+                caches.update(PropertyLookupCacheEntryType::ChangeOwnProperty, |cache| {
+                    cache.key = cache_key;
+                    cache.shape = Some(ShapeKey::of(from_shape));
+                    cache.property_offset = metadata.offset;
+                    cache.writes_data_property = true;
                 });
             }
         }

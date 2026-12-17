@@ -627,10 +627,11 @@ pub fn validate_and_apply_property_descriptor(
         else {
             // i. Create an own data property named P of object O whose [[Value]], [[Writable]], [[Enumerable]], and [[Configurable]] attributes are set to the value of the corresponding field in Desc if Desc has that field, or to the attribute's default value otherwise.
             let value = descriptor.value.unwrap_or(Value::UNDEFINED);
-            let offset = object.storage_add(
+            let offset = object.storage_add_named_by(
                 vm,
                 property_key,
                 ValueAndAttributes::new(value, descriptor.attributes()),
+                descriptor.naming,
             );
             descriptor.property_offset = offset;
         }
