@@ -3,7 +3,7 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
-## Unreleased
+## 2026.48.216 – 2026-12-17
 
 ### Password manager: saved sign-ins fill in on framework-built and step-by-step login pages
 - Picking a saved sign-in from the list filled nothing on sites built with Angular (such as lotto24.de) and similar
