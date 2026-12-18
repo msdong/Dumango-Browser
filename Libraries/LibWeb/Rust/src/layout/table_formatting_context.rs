@@ -2057,6 +2057,7 @@ impl<'pass> TableFormattingContext<'pass> {
 
     fn compute_outer_content_sizes(&mut self) {
         let basis = self.table_constraints.inline_basis();
+        let fixed = self.use_fixed_mode_layout();
         // Only lengths take part in the outer sizes of a column. A percentage width or max-width is the column's
         // percentage contribution (https://www.w3.org/TR/css-tables-3/#percentage-contribution) and is resolved
         // against the assignable table inline size during distribution, not against the containing block.
@@ -2078,7 +2079,12 @@ impl<'pass> TableFormattingContext<'pass> {
             // The outer min-content width of a table-column or table-column-group is max('min-width', 'width').
             // The outer max-content width of a table-column or table-column-group is
             // max('min-width', min('max-width', 'width')).
-            (min_size.max(size), min_size.max(max_size.min(size)))
+            // AD-HOC: In auto mode, Firefox and Chrome let a table narrower than the widths its columns ask for shrink
+            //         those columns to what their cells need, as they do for a width on the cells themselves: the
+            //         width is a preference, and only 'min-width' holds. Pages size columns in viewport units on
+            //         that behavior, such as the overview of the FRITZ!Box. Fixed mode keeps the width as specified.
+            let min_content = if fixed { min_size.max(size) } else { min_size };
+            (min_content, min_size.max(max_size.min(size)))
         };
         for &range in &self.column_track_ranges {
             let (min_size, max_size) = outer_sizes(self.style(self.column_sizing_box(range)));

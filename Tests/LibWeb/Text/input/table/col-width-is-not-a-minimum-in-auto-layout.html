@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<style>
+    body { margin: 0; }
+    .row { display: flex; width: 600px; }
+    .side { width: 200px; flex: none; }
+    .main { flex: 1 1 0%; min-width: 0; }
+    table { width: 100%; border-spacing: 0; }
+    td { padding: 0; }
+    .box { width: 50px; height: 10px; }
+    .wide { width: 900px; }
+</style>
+<div class="row"><div class="side"></div><div class="main" id="auto"><table><colgroup><col style="width: 20px"><col class="wide"><col style="width: 30%"></colgroup><tr><td><div class="box"></div></td><td><div class="box"></div></td><td><div class="box"></div></td></tr></table></div></div>
+<div class="row"><div class="side"></div><div class="main" id="fixed"><table style="table-layout: fixed"><colgroup><col style="width: 20px"><col class="wide"><col style="width: 30%"></colgroup><tr><td><div class="box"></div></td><td><div class="box"></div></td><td><div class="box"></div></td></tr></table></div></div>
+<script>
+    test(() => {
+        // A <col> width is a preferred width in automatic table layout, as in
+        // other engines: the table shrinks to its container, down to the
+        // minimum widths of the cell contents.
+        for (const id of ["auto", "fixed"]) {
+            const main = document.getElementById(id);
+            const table = main.querySelector("table");
+            println(`${id}: container ${main.getBoundingClientRect().width}, table ${table.getBoundingClientRect().width}`);
+        }
+    });
+</script>
