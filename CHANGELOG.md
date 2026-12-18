@@ -3,7 +3,7 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
-## Unreleased
+## 2026.48.219 – 2026-12-18
 
 ### Web Locks are shared by all tabs and workers of a site
 - `navigator.locks` kept a separate lock manager in every window and worker, so a lock that one tab held did not keep a
