@@ -3,6 +3,32 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## 2026.48.217 – 2026-12-18
+
+### JavaScript: Facebook crashes in compiled code fixed
+- Pages such as Facebook could crash the tab with a memory access error in compiled JavaScript (three reports since
+  2026.48.207). The optimizing compiler's check elimination treated the cases of a shape switch that cannot match the
+  object's known shape as unreachable without removing them, so code after the merge with another path could use a
+  value that only that other path computes. The cases now stay reachable for the analysis, as they are in the graph.
+  Found by running Facebook with the compiler's IR verifier (`LIBJS_JIT=verify-ir`); a unit test builds the graph and
+  fails without the fix. A JavaScript test expected `new Set([2, 2])` to have two elements and is corrected.
+
+### Phishing protection: fallbacks and the banking window without an answer
+- The Quad9 reputation check tries `dns.quad9.net`, then `9.9.9.9` and `149.112.112.112`, each for at most three
+  seconds, and the whole online check gives up after eight seconds instead of waiting for the network's timeout.
+- URLhaus and Phishing.Database lists are fetched from a mirror when their source fails; a new list with less than a
+  quarter of the entries of a large list in use is refused as suspiciously small, and the old one stays active.
+- The banking window no longer opens an HTTPS page when no online check answered: a warning says the page's safety is
+  not clear, with "Erneut prüfen" and, on the user's word, opening it without the check until the browser quits.
+  Pages listed as dangerous still never open there.
+
+### Layout: `<col>` widths in automatic table layout, slot changes
+- A `<col>` width was taken as the column's minimum width in automatic table layout, so tables with columns such as
+  `width: 50vw` pushed flex containers wider than the page (the FRITZ!Box overview's right column ran out of its
+  frame). As in Firefox and Chrome it is now a preferred width; fixed table layout is unchanged.
+- Signalling a slot change looked through every slot already waiting, which made adding many slotted elements
+  quadratic; a flag on the slot now says whether it waits.
+
 ## 2026.48.216 – 2026-12-17
 
 ### Password manager: saved sign-ins fill in on framework-built and step-by-step login pages
