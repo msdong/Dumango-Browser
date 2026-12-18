@@ -40,6 +40,11 @@ interface Internals {
     [CreatesPromise] Promise<undefined> gcAsync(optional boolean moveCells = false);
     // Discards every decoded image frame that can be decoded again, and returns how many were discarded.
     unsigned long long discardDecodedImageFrames();
+    // Discards the decoded frames of the images that are painted far from the viewport, as a page does once its frames
+    // take more than their budget, and returns how many were discarded.
+    unsigned long long discardDecodedImageFramesFarFromTheViewport();
+    // Whether the image of the img element has its frame decoded.
+    boolean imageHasDecodedFrame(HTMLElement image);
     // Clears a named environment binding and forces its current cell to be treated as garbage.
     // This does not work for values stored only in optimized locals or registers.
     undefined markAsGarbage(DOMString variableName);

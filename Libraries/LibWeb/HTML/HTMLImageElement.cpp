@@ -74,6 +74,7 @@ static void queue_image_task(GC::Ptr<DOM::Document const> document, GC::Ref<GC::
 
 void HTMLImageElement::set_needs_layout_update_or_repaint_after_image_data_change()
 {
+    forget_discarded_frame();
     CSS::record_element_replaced_content_input(*this);
     update_alt_text_shadow_tree();
     Painting::push_replaced_image_paint_facts(*this, *this);
@@ -205,6 +206,7 @@ void HTMLImageElement::removed_from(IsSubtreeRoot is_subtree_root, DOM::Node* ol
 {
     // The img HTML element removing steps, given removedNode, isSubtreeRoot, and oldAncestor are:
     Base::removed_from(is_subtree_root, old_ancestor, old_root);
+    forget_discarded_frame();
 
     // 1. If isSubtreeRoot is true and oldAncestor is a picture element, then count this as a relevant mutation for
     //    removedNode.

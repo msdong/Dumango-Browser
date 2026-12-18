@@ -1125,6 +1125,7 @@ void Document::visit_edges(Cell::Visitor& visitor)
     visitor.visit(m_parser);
     visitor.visit(m_lazy_load_intersection_observer);
     visitor.visit(m_video_viewport_intersection_observer);
+    visitor.visit(m_image_redecode_intersection_observer);
     visitor.visit(m_visual_viewport);
     visitor.visit(m_named_timelines);
     visitor.visit(m_scripts_to_execute_when_parsing_has_finished);
@@ -8459,6 +8460,61 @@ bool Document::video_intersects_viewport(HTML::HTMLVideoElement const& video) co
             return observation_target.previous_is_intersecting;
     }
     return false;
+}
+
+void Document::watch_image_for_redecode(HTML::HTMLImageElement& image)
+{
+    VERIFY(&image.document() == this);
+    if (!m_image_redecode_intersection_observer) {
+        auto options = IntersectionObserver::IntersectionObserverOptions {};
+        // NB: An image is decoded again three viewports before it comes into view, beyond what a recording of the page
+        //     holds around the viewport, so that its pixels are there by the time it is painted. Its frame is only
+        //     discarded once it is farther away than that (see HTMLImageElement).
+        options.root_margin = "300%"_utf16;
+        options.scroll_margin = "300%"_utf16;
+        // The images are read in the rendering update that observed them, see redecode_images_that_came_near_the_viewport().
+        auto& realm = relevant_settings_object().realm();
+        auto callback = JS::NativeFunction::create(realm, Utf16FlyString {}, GC::create_function(GC::Heap::the(), [](JS::VM&) -> JS::ThrowCompletionOr<JS::Value> {
+            return JS::js_undefined();
+        }));
+        auto wrapped_callback = GC::Heap::the().allocate<WebIDL::CallbackType>(callback, realm);
+        m_image_redecode_intersection_observer = IntersectionObserver::IntersectionObserver::create_with_implicit_root_document(wrapped_callback, options, *this).release_value_but_fixme_should_propagate_errors();
+    }
+    m_image_redecode_intersection_observer->observe(image);
+}
+
+void Document::stop_watching_image_for_redecode(HTML::HTMLImageElement& image)
+{
+    if (m_image_redecode_intersection_observer)
+        m_image_redecode_intersection_observer->unobserve(image);
+}
+
+void Document::redecode_images_that_came_near_the_viewport()
+{
+    if (!m_image_redecode_intersection_observer)
+        return;
+    GC::RootVector<GC::Ref<HTML::HTMLImageElement>> images;
+    for (auto const& observation_target : m_image_redecode_intersection_observer->observation_targets()) {
+        if (!observation_target.previous_is_intersecting)
+            continue;
+        if (auto target = observation_target.target.ptr())
+            images.append(as<HTML::HTMLImageElement>(*target));
+    }
+    for (auto& image : images)
+        image->discarded_frame_came_near_the_viewport();
+}
+
+void Document::redecode_all_discarded_images()
+{
+    if (!m_image_redecode_intersection_observer)
+        return;
+    GC::RootVector<GC::Ref<HTML::HTMLImageElement>> images;
+    for (auto const& observation_target : m_image_redecode_intersection_observer->observation_targets()) {
+        if (auto target = observation_target.target.ptr())
+            images.append(as<HTML::HTMLImageElement>(*target));
+    }
+    for (auto& image : images)
+        image->redecode_discarded_frame_now();
 }
 
 void Document::process_lazy_load_intersection_observer_entries(ReadonlySpan<GC::Ref<IntersectionObserver::IntersectionObserverEntry>> entries)

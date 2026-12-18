@@ -3,6 +3,30 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## 2026.48.218 – 2026-12-18
+
+### Memory: images scrolled far away are released, like in Firefox and Chrome
+- Endless feeds such as LinkedIn or Facebook kept every image they ever showed decoded, about 1 to 4 MB per post, in
+  the page and in the compositor, which shares their pixels. Decoded frames of images more than four viewports away
+  from what the viewport shows are now discarded once decoded images take more than their budget (128 MB per page process),
+  keeping the encoded data. An image that comes within three viewports is decoded again in the image decoder while
+  the page goes on, so it is ready before it comes into view; one that jumps into view, e.g. after the End key, is
+  decoded for the very next paint. Printing and page screenshots decode every image first.
+- On an endless test feed with a large image per post, the compositor stayed at 550 to 680 MB over 440 posts instead
+  of growing to 1.8 GB, and went down to 340 MB after a pause. Screenshots while scrolling back and after jumps showed
+  no image left blank.
+- When a tab nears its memory limit, the images out of view are released at once as well.
+
+### Memory limit only as an emergency brake
+- A tab that reaches the memory limit of 4 GB is now loaded again once by itself, as Chrome and Brave do with tabs
+  they unload, instead of showing the page that explains why it was stopped. Only a page that reaches the limit again
+  within 30 minutes, which is a runaway page, keeps that page. Before, only tabs that may show notifications were
+  loaded again.
+
+### Tests
+- The banking window's security test no longer reads the warning page while it is being replaced, which failed it at
+  random with fast builds. A new banking profile no longer logs an SQL error at start-up.
+
 ## 2026.48.217 – 2026-12-18
 
 ### JavaScript: Facebook crashes in compiled code fixed

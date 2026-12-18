@@ -33,6 +33,11 @@ public:
         virtual void decoded_image_data_did_update() = 0;
         // Whether the client may paint the image data, so that its pixels may be needed for the next paint.
         virtual bool decoded_image_data_may_be_rendered() const { return true; }
+        // Whether the client paints the image so far from what the viewport shows that its pixels may go and be decoded
+        // again before they come into view, as Firefox and Chrome do with images scrolled far away. A client that says
+        // so lets go of the pixels it holds once it is told the frame was discarded.
+        virtual bool decoded_image_data_frame_may_be_discarded_while_rendered() const { return false; }
+        virtual void decoded_image_data_frame_was_discarded() { }
 
     protected:
         void register_with_decoded_image_data_if_needed();
@@ -55,6 +60,10 @@ public:
 
     virtual Optional<Gfx::DecodedImageFrame> default_frame(Gfx::IntSize = {}) const = 0;
     virtual Optional<Gfx::DecodedImageFrame> current_frame(Gfx::IntSize = {}) const = 0;
+    // The current frame, but only if it is decoded already: an image whose frame was discarded is not decoded again.
+    virtual Optional<Gfx::DecodedImageFrame> current_frame_if_decoded() const { return current_frame(); }
+    // Has a discarded frame decoded again without the caller waiting for it. The clients are told once it is.
+    virtual void decode_discarded_frame_ahead() const { }
 
     virtual void restart_animation() { }
 
@@ -67,11 +76,14 @@ public:
 
     bool has_clients() const { return !m_clients.is_empty(); }
     bool has_clients_that_may_render() const;
+    // Whether the frame may be discarded although clients may paint it, as each of them lets go of it.
+    bool all_rendering_clients_let_frame_be_discarded() const;
 
 protected:
     DecodedImageData();
 
     void notify_clients_did_update();
+    void notify_clients_frame_was_discarded();
     virtual void on_client_registered() { }
 
 private:

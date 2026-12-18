@@ -123,6 +123,11 @@ public:
     virtual bool is_image_pending() const override;
 
     virtual GC::Ptr<DecodedImageData> decoded_image_data() const override;
+    virtual bool decoded_frame_is_wanted() const override { return !m_frame_was_discarded_far_away; }
+
+    // See HTMLImageElementFrameDiscard.cpp.
+    void discarded_frame_came_near_the_viewport();
+    void redecode_discarded_frame_now();
     virtual Optional<CSSPixels> intrinsic_width() const override;
     virtual Optional<CSSPixels> intrinsic_height() const override;
     virtual Optional<CSSPixelFraction> intrinsic_aspect_ratio() const override;
@@ -183,6 +188,9 @@ private:
 
     virtual void decoded_image_data_did_update() override;
     virtual bool decoded_image_data_may_be_rendered() const override { return has_layout_box(); }
+    virtual bool decoded_image_data_frame_may_be_discarded_while_rendered() const override;
+    virtual void decoded_image_data_frame_was_discarded() override;
+    void forget_discarded_frame();
 
     Optional<DOM::DocumentLoadEventDelayer> m_load_event_delayer;
 
@@ -215,6 +223,9 @@ private:
     Optional<double> m_image_document_zoom_level;
 
     bool m_is_child_of_picture { false };
+    // Whether the frame was discarded while the image was far from the viewport, so that it is painted without one
+    // until it comes near the viewport again.
+    bool m_frame_was_discarded_far_away { false };
 
     // https://html.spec.whatwg.org/multipage/embedded-content.html#the-img-element:dimension-attribute-source
     // Each img element has a dimension attribute source, which must initially be the img element itself.

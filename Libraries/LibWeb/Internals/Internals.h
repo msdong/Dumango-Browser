@@ -73,6 +73,8 @@ public:
     u32 worker_agent_count() const;
     void gc_async(bool move_cells, GC::Ref<WebIDL::Promise>);
     WebIDL::UnsignedLongLong discard_decoded_image_frames();
+    WebIDL::UnsignedLongLong discard_decoded_image_frames_far_from_the_viewport();
+    bool image_has_decoded_frame(HTML::HTMLElement&);
     WebIDL::ExceptionOr<void> mark_as_garbage(Utf16String const& variable_name);
     bool wrapper_is_preserved(JS::Object&);
     bool has_pending_activity(JS::Object&, GC::Ptr<DOM::Document>);

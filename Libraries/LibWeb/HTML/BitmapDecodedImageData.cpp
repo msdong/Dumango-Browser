@@ -8,6 +8,7 @@
 #include <LibGC/Heap.h>
 #include <LibGC/Weak.h>
 #include <LibGC/WeakInlines.h>
+#include <LibGfx/ColorSpace.h>
 #include <LibGfx/Bitmap.h>
 #include <LibJS/Runtime/ExternalMemory.h>
 #include <LibWeb/CSS/ComputedValues.h>
@@ -34,6 +35,7 @@ static constexpr AK::Duration delay_before_decoding_again_after_failure = AK::Du
 static constexpr u8 max_failed_attempts_to_decode_again = 5;
 
 static size_t s_discardable_frame_bytes = 0;
+static bool s_discard_waits_for_layout = false;
 static MonotonicTime s_next_discard_of_idle_frames;
 
 static BitmapDecodedImageData::DiscardableFrameList& discardable_frames()
@@ -123,6 +125,7 @@ void BitmapDecodedImageData::discard_idle_frames()
 {
     auto now = MonotonicTime::now_coarse();
     bool has_frames_that_become_idle_later = false;
+    bool has_rendered_frames = false;
     bool has_held_frames = false;
     for (auto it = discardable_frames().begin(); it != discardable_frames().end() && s_discardable_frame_bytes > discardable_frame_budget;) {
         auto& image_data = *it;
@@ -135,7 +138,19 @@ void BitmapDecodedImageData::discard_idle_frames()
         // NB: The frame of an image that may be painted is needed by the next paint, which would decode it again.
         //     Pixels that something else still holds, e.g. a display list or a pending texture upload, would stay in
         //     memory. Discarding either would save nothing.
-        if (image_data.has_clients_that_may_render() || image_data.m_frame->pixels_are_held_elsewhere()) {
+        //     An image that is painted far from what the viewport shows is the exception, as in Firefox and Chrome:
+        //     its clients let go of the pixels they paint once they are told, and have it decoded again before it
+        //     comes back into view.
+        if (image_data.has_clients_that_may_render()) {
+            if (image_data.all_rendering_clients_let_frame_be_discarded()) {
+                image_data.discard_frame();
+                image_data.notify_clients_frame_was_discarded();
+                continue;
+            }
+            has_rendered_frames = true;
+            continue;
+        }
+        if (image_data.m_frame->pixels_are_held_elsewhere()) {
             has_held_frames = true;
             continue;
         }
@@ -143,10 +158,23 @@ void BitmapDecodedImageData::discard_idle_frames()
     }
     if (s_discardable_frame_bytes <= discardable_frame_budget)
         return;
-    if (has_frames_that_become_idle_later)
+    // NB: An image that is painted now may be scrolled far away soon.
+    if (has_frames_that_become_idle_later || has_rendered_frames)
         schedule_discard_of_idle_frames(frame_idle_time_before_discard);
     else if (has_held_frames)
         schedule_discard_of_idle_frames(held_frame_recheck_delay);
+}
+
+void BitmapDecodedImageData::discard_idle_frames_once_laid_out()
+{
+    s_discard_waits_for_layout = true;
+}
+
+void BitmapDecodedImageData::run_discard_that_waited_for_layout()
+{
+    if (!exchange(s_discard_waits_for_layout, false))
+        return;
+    discard_idle_frames();
 }
 
 size_t BitmapDecodedImageData::discard_all_discardable_frames()
@@ -155,6 +183,29 @@ size_t BitmapDecodedImageData::discard_all_discardable_frames()
     auto& list = discardable_frames();
     while (!list.is_empty()) {
         list.first()->discard_frame();
+        ++count;
+    }
+    return count;
+}
+
+size_t BitmapDecodedImageData::discard_frames_far_from_the_viewport()
+{
+    size_t count = 0;
+    auto& list = discardable_frames();
+    for (auto it = list.begin(); it != list.end();) {
+        auto& image_data = *it;
+        ++it;
+        if (!image_data.has_clients_that_may_render()) {
+            if (image_data.m_frame->pixels_are_held_elsewhere())
+                continue;
+            image_data.discard_frame();
+            ++count;
+            continue;
+        }
+        if (!image_data.all_rendering_clients_let_frame_be_discarded())
+            continue;
+        image_data.discard_frame();
+        image_data.notify_clients_frame_was_discarded();
         ++count;
     }
     return count;
@@ -188,26 +239,73 @@ Optional<Gfx::DecodedImageFrame> BitmapDecodedImageData::ensure_frame() const
         return {};
     }
     auto decoded = decoded_or_error.release_value();
+    did_decode_again(*decoded.bitmap, move(decoded.color_space));
+    return m_frame;
+}
+
+void BitmapDecodedImageData::did_decode_again(Gfx::Bitmap const& bitmap, Gfx::ColorSpace color_space) const
+{
+    VERIFY(!m_frame.has_value());
 
     // NB: The decoder parses untrusted data, so a frame of another size than the first decode gave is not trusted.
-    if (decoded.bitmap->size() != m_size) {
-        dbgln("BitmapDecodedImageData: Frame decoded again has size {}, expected {}", decoded.bitmap->size(), m_size);
+    if (bitmap.size() != m_size) {
+        dbgln("BitmapDecodedImageData: Frame decoded again has size {}, expected {}", bitmap.size(), m_size);
         give_up_decoding_again();
-        return {};
+        return;
     }
 
     // NB: The pixels are those of the discarded frame, so the frame keeps its id, by which caches may still hold it.
-    auto frame_or_error = Gfx::DecodedImageFrame::create_with_id(m_frame_id, *decoded.bitmap, move(decoded.color_space));
+    auto frame_or_error = Gfx::DecodedImageFrame::create_with_id(m_frame_id, bitmap, move(color_space));
     if (frame_or_error.is_error()) {
         dbgln("BitmapDecodedImageData: Could not hold frame decoded again: {}", frame_or_error.error());
         did_fail_to_decode_again();
-        return {};
+        return;
     }
 
     m_failed_attempts_to_decode_again = 0;
     m_frame = frame_or_error.release_value();
+    m_last_used = MonotonicTime::now_coarse();
     did_decode_frame();
-    return m_frame;
+}
+
+// Decodes a discarded frame in the image decoder while this process goes on, for an image that comes near the viewport
+// again, so that its pixels are there before it comes into view and nothing waits for them.
+void BitmapDecodedImageData::decode_discarded_frame_ahead() const
+{
+    if (m_frame.has_value() || m_encoded_data.is_empty() || m_is_decoding_ahead)
+        return;
+    if (m_retry_decoding_again_timer && m_retry_decoding_again_timer->is_active())
+        return;
+    m_is_decoding_ahead = true;
+    GC::Weak<BitmapDecodedImageData> weak_self = const_cast<BitmapDecodedImageData&>(*this);
+    (void)Platform::ImageCodecPlugin::the().decode_image(
+        m_encoded_data,
+        [weak_self](Platform::DecodedImage& decoded) -> ErrorOr<void> {
+            auto self = weak_self.ptr();
+            if (!self)
+                return {};
+            self->m_is_decoding_ahead = false;
+            // NB: A paint that could not wait may have decoded the frame meanwhile.
+            if (self->m_frame.has_value() || self->m_encoded_data.is_empty())
+                return {};
+            if (decoded.frames.is_empty() || !decoded.frames[0].bitmap) {
+                self->did_fail_to_decode_again();
+                return {};
+            }
+            self->did_decode_again(*decoded.frames[0].bitmap, move(decoded.color_space));
+            if (self->m_frame.has_value())
+                self->notify_clients_did_update();
+            return {};
+        },
+        [weak_self](Error& error) {
+            auto self = weak_self.ptr();
+            if (!self)
+                return;
+            self->m_is_decoding_ahead = false;
+            dbgln("BitmapDecodedImageData: Could not decode discarded frame ahead: {}", error);
+            if (!self->m_frame.has_value())
+                self->did_fail_to_decode_again();
+        });
 }
 
 void BitmapDecodedImageData::did_fail_to_decode_again() const

@@ -1,0 +1,8 @@
+discarded: 1
+near image keeps its frame: true
+far image keeps its frame: false
+far image decoded again ahead of view: true
+near image is far now and still keeps its frame until it is discarded: true
+discarded: 1
+near image decoded again on the next frame: true
+far image pixel: 0,0,255,255

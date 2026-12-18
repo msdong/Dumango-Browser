@@ -45,6 +45,30 @@ bool DecodedImageData::has_clients_that_may_render() const
     return false;
 }
 
+bool DecodedImageData::all_rendering_clients_let_frame_be_discarded() const
+{
+    if (m_clients.is_empty())
+        return false;
+    for (auto* client : m_clients) {
+        if (client->decoded_image_data_may_be_rendered() && !client->decoded_image_data_frame_may_be_discarded_while_rendered())
+            return false;
+    }
+    return true;
+}
+
+void DecodedImageData::notify_clients_frame_was_discarded()
+{
+    // NB: A client may unregister while it is told.
+    Vector<Client*> clients;
+    clients.ensure_capacity(m_clients.size());
+    for (auto* client : m_clients)
+        clients.unchecked_append(client);
+    for (auto* client : clients) {
+        if (m_clients.contains(client))
+            client->decoded_image_data_frame_was_discarded();
+    }
+}
+
 void DecodedImageData::notify_clients_did_update()
 {
     for (auto* client : m_clients)

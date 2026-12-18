@@ -5578,13 +5578,14 @@ void ViewImplementation::handle_web_content_process_crash(WebContentCrashReason 
             .navigation_to_retry = move(navigation_to_retry),
             .exceeded_memory_limit = crash_reason == WebContentCrashReason::ExceededMemoryLimit,
         });
-        // A tab that notifies the user, such as one of webmail, would fall silent behind the overlay. It is loaded
-        // again once; should it reach the limit again soon after, the overlay stays.
-        if (crash_reason == WebContentCrashReason::ExceededMemoryLimit && may_show_notifications()) {
+        // Like a tab that Chrome or Brave unloads, a tab ended for its memory use is loaded again once, so that the
+        // limit stays an emergency brake the user does not run into. Should the page reach the limit again soon
+        // after, it is a runaway one, and the overlay stays.
+        if (crash_reason == WebContentCrashReason::ExceededMemoryLimit) {
             auto now = MonotonicTime::now_coarse();
             if (!m_last_reload_after_memory_limit.has_value() || now - *m_last_reload_after_memory_limit >= AK::Duration::from_seconds(30 * 60)) {
                 m_last_reload_after_memory_limit = now;
-                dbgln("Loading {} again, as it may show notifications", url());
+                dbgln("Loading {} again after it was ended for its memory use", url());
                 Core::deferred_invoke([weak_this = make_weak_ptr<ViewImplementation>()] {
                     if (auto* self = weak_this.ptr(); self && self->m_crash_state.has_value())
                         self->reload();

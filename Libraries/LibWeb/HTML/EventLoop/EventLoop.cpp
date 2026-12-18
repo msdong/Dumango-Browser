@@ -26,6 +26,7 @@
 #include <LibWeb/HTML/AnimationFrameCallbackDriver.h>
 #include <LibWeb/HTML/BrowsingContext.h>
 #include <LibWeb/HTML/EventLoop/ClockPlan.h>
+#include <LibWeb/HTML/BitmapDecodedImageData.h>
 #include <LibWeb/HTML/EventLoop/EventLoop.h>
 #include <LibWeb/HTML/EventLoop/FrameCompletion.h>
 #include <LibWeb/HTML/EventLoop/RenderingSchedulerCounters.h>
@@ -1432,10 +1433,16 @@ void EventLoop::update_the_rendering_after_style_and_layout(Vector<GC::Root<DOM:
 
         auto now = relative_frame_timestamp_for(*document);
         document->run_the_update_intersection_observations_steps(now);
+        // AD-HOC: Images that came near the viewport have their discarded frames decoded again before this update paints.
+        document->redecode_images_that_came_near_the_viewport();
 
         // AD-HOC: The hover and the cursor follow a style the update applied to what the pointer is over.
         document->navigable()->event_handler().update_hover_after_rendering_update();
     }
+
+    // AD-HOC: A discard of decoded image frames that needed to know where the images are runs now that the documents
+    //         are laid out, before they paint.
+    BitmapDecodedImageData::run_discard_that_waited_for_layout();
 
     // AD-HOC: Whether a video sink is ticked depends on whether the element would be painted, which is only known once
     //         layout is settled, so it is decided here rather than at the points that invalidate it. A page's media

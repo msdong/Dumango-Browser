@@ -153,7 +153,7 @@ static Layout::RustFFI::FfiNaturalSize natural_size_facts(Optional<CSSPixels> wi
     return natural;
 }
 
-static Layout::RustFFI::FfiImageContent image_content_facts(GC::Ptr<HTML::DecodedImageData> decoded_image_data, Optional<Gfx::DecodedImageFrame>& current_frame_storage)
+static Layout::RustFFI::FfiImageContent image_content_facts(GC::Ptr<HTML::DecodedImageData> decoded_image_data, Optional<Gfx::DecodedImageFrame>& current_frame_storage, bool frame_is_wanted = true)
 {
     Layout::RustFFI::FfiImageContent content {};
     if (!decoded_image_data)
@@ -165,7 +165,8 @@ static Layout::RustFFI::FfiImageContent image_content_facts(GC::Ptr<HTML::Decode
         return content;
     }
     content.kind = Layout::RustFFI::FfiImageContentKind::Raster;
-    current_frame_storage = decoded_image_data->current_frame();
+    // NB: An image far from what the viewport shows is painted with the frame it has, if any, and none is decoded for it.
+    current_frame_storage = frame_is_wanted ? decoded_image_data->current_frame() : decoded_image_data->current_frame_if_decoded();
     if (current_frame_storage.has_value())
         content.frame = &current_frame_storage.value();
     return content;
@@ -234,7 +235,7 @@ static void with_replaced_image_paint_facts(Layout::ImageProvider const& image_p
     auto preserve_aspect_ratio = image_provider.preserve_aspect_ratio();
     Layout::RustFFI::FfiReplacedImagePaintFacts facts {
         .natural = natural_size_facts(image_provider.intrinsic_width(), image_provider.intrinsic_height(), image_provider.intrinsic_aspect_ratio()),
-        .content = image_content_facts(image_provider.decoded_image_data(), current_frame),
+        .content = image_content_facts(image_provider.decoded_image_data(), current_frame, image_provider.decoded_frame_is_wanted()),
         .preserve_aspect_ratio_align = static_cast<u8>(to_underlying(preserve_aspect_ratio.align)),
         .preserve_aspect_ratio_meet_or_slice = static_cast<u8>(to_underlying(preserve_aspect_ratio.meet_or_slice)),
     };

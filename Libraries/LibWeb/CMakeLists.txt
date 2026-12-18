@@ -432,6 +432,7 @@ set(SOURCES
     HTML/HTMLHyperlinkElementUtils.cpp
     HTML/HTMLIFrameElement.cpp
     HTML/HTMLImageElement.cpp
+    HTML/HTMLImageElementFrameDiscard.cpp
     HTML/HTMLInputElement.cpp
     HTML/HTMLInputElementDateTimeFields.cpp
     HTML/HTMLInsertion.cpp

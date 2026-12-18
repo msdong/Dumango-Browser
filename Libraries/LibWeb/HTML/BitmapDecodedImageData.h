@@ -12,6 +12,7 @@
 #include <LibCore/Forward.h>
 #include <LibGfx/DecodedImageFrame.h>
 #include <LibGfx/Forward.h>
+#include <LibWeb/Export.h>
 #include <LibWeb/HTML/DecodedImageData.h>
 
 namespace Web::HTML {
@@ -33,6 +34,8 @@ public:
 
     virtual Optional<Gfx::DecodedImageFrame> default_frame(Gfx::IntSize = {}) const override;
     virtual Optional<Gfx::DecodedImageFrame> current_frame(Gfx::IntSize = {}) const override;
+    virtual Optional<Gfx::DecodedImageFrame> current_frame_if_decoded() const override { return m_frame; }
+    virtual void decode_discarded_frame_ahead() const override;
 
     virtual Optional<CSSPixels> intrinsic_width() const override;
     virtual Optional<CSSPixels> intrinsic_height() const override;
@@ -44,6 +47,14 @@ public:
 
     // For tests: discards the frame of every image that can be decoded again, in use or not.
     static size_t discard_all_discardable_frames();
+    // Whether an image is far from the viewport is known only from up to date layout. A client that could not tell has
+    // the discard run again in the next rendering update, once that has laid the documents out.
+    static void discard_idle_frames_once_laid_out();
+    static void run_discard_that_waited_for_layout();
+
+    // Discards the frames of all images that are not painted or are painted far from the viewport, however recently
+    // they were used: for a process that runs short of memory, and for tests.
+    WEB_API static size_t discard_frames_far_from_the_viewport();
 
 private:
     BitmapDecodedImageData(Gfx::DecodedImageFrame&& frame, ByteBuffer encoded_data);
@@ -57,6 +68,7 @@ private:
     void discard_frame() const;
     void leave_discardable_frames() const;
     void did_fail_to_decode_again() const;
+    void did_decode_again(Gfx::Bitmap const&, Gfx::ColorSpace) const;
     void give_up_decoding_again() const;
 
     static void discard_idle_frames();
@@ -68,6 +80,7 @@ private:
     u64 m_frame_id { 0 };
     mutable MonotonicTime m_last_used { MonotonicTime::now_coarse() };
     mutable u8 m_failed_attempts_to_decode_again { 0 };
+    mutable bool m_is_decoding_ahead { false };
     mutable RefPtr<Core::Timer> m_retry_decoding_again_timer;
     mutable IntrusiveListNode<BitmapDecodedImageData> m_discardable_frame_list_node;
 

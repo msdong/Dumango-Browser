@@ -35,6 +35,10 @@ public:
 
     virtual GC::Ptr<HTML::DecodedImageData> decoded_image_data() const = 0;
 
+    // Whether the image is to be painted with its frame decoded again if it was discarded, which is not the case for
+    // an image far from what the viewport shows.
+    virtual bool decoded_frame_is_wanted() const { return true; }
+
     virtual Optional<CSSPixels> intrinsic_width() const;
     virtual Optional<CSSPixels> intrinsic_height() const;
     Optional<CSSPixelSize> intrinsic_size() const;

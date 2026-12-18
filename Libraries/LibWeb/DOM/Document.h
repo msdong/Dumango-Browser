@@ -1433,6 +1433,14 @@ public:
     // Whether the last update of intersection observations found the video near enough to the viewport to be shown.
     bool video_intersects_viewport(HTML::HTMLVideoElement const&) const;
 
+    // Images whose frames were discarded far from the viewport are watched, so that they are decoded again as they come
+    // near it, before they come into view.
+    void watch_image_for_redecode(HTML::HTMLImageElement&);
+    void stop_watching_image_for_redecode(HTML::HTMLImageElement&);
+    void redecode_images_that_came_near_the_viewport();
+    // For a paint of the whole document, such as a print or a screenshot of the page.
+    void redecode_all_discarded_images();
+
     void shared_declarative_refresh_steps(Utf16View input, GC::Ptr<HTML::HTMLMetaElement const> meta_element = nullptr);
 
     struct TopOfTheDocument { };
@@ -2501,6 +2509,7 @@ private:
     GC::Ptr<IntersectionObserver::IntersectionObserver> m_lazy_load_intersection_observer;
 
     GC::Ptr<IntersectionObserver::IntersectionObserver> m_video_viewport_intersection_observer;
+    GC::Ptr<IntersectionObserver::IntersectionObserver> m_image_redecode_intersection_observer;
 
     Vector<GC::Weak<ResizeObserver::ResizeObserver>> m_resize_observers;
 

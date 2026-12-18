@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<style>
+    body { margin: 0; }
+    img { display: block; width: 128px; height: 64px; }
+    .spacer { height: 20000px; }
+</style>
+<body>
+<script>
+    // Like Firefox and Chrome, the frame of an image that is painted far from the viewport may be discarded, and it is
+    // decoded again as the image comes near the viewport, before it comes into view.
+    const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
+
+    function imageOfColor(color) {
+        const source = document.createElement("canvas");
+        // NB: Only frames of at least 32 KiB can be discarded.
+        source.width = 128;
+        source.height = 64;
+        const context = source.getContext("2d");
+        context.fillStyle = color;
+        context.fillRect(0, 0, 128, 64);
+        const image = document.createElement("img");
+        image.src = source.toDataURL("image/png");
+        return image;
+    }
+
+    promiseTest(async () => {
+        const near = imageOfColor("rgb(255, 0, 0)");
+        const far = imageOfColor("rgb(0, 0, 255)");
+        const spacer = document.createElement("div");
+        spacer.className = "spacer";
+        document.body.append(near, spacer, far);
+        await Promise.all([near, far].map(image => image.decode()));
+        await nextFrame();
+        await nextFrame();
+
+        // NB: Where an image is is known from up to date layout only.
+        document.body.offsetHeight;
+        println(`discarded: ${internals.discardDecodedImageFramesFarFromTheViewport()}`);
+        println(`near image keeps its frame: ${internals.imageHasDecodedFrame(near)}`);
+        println(`far image keeps its frame: ${internals.imageHasDecodedFrame(far)}`);
+
+        // Two viewports before it comes into view, the image is decoded again without the page waiting for it.
+        window.scrollTo(0, far.offsetTop - 3 * innerHeight);
+        for (let i = 0; i < 100 && !internals.imageHasDecodedFrame(far); ++i)
+            await nextFrame();
+        println(`far image decoded again ahead of view: ${internals.imageHasDecodedFrame(far)}`);
+        println(`near image is far now and still keeps its frame until it is discarded: ${internals.imageHasDecodedFrame(near)}`);
+
+        // An image that jumps into view is decoded for the very next paint, which follows the animation frame callbacks.
+        document.body.offsetHeight;
+        println(`discarded: ${internals.discardDecodedImageFramesFarFromTheViewport()}`);
+        window.scrollTo(0, 0);
+        await nextFrame();
+        await nextFrame();
+        println(`near image decoded again on the next frame: ${internals.imageHasDecodedFrame(near)}`);
+
+        const target = document.createElement("canvas");
+        target.width = 1;
+        target.height = 1;
+        const context = target.getContext("2d");
+        context.drawImage(far, 0, 0);
+        const pixel = context.getImageData(0, 0, 1, 1).data;
+        println(`far image pixel: ${pixel[0]},${pixel[1]},${pixel[2]},${pixel[3]}`);
+    });
+</script>

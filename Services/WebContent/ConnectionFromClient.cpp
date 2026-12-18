@@ -36,6 +36,7 @@
 #include <LibJS/Runtime/HostObject.h>
 #include <LibJS/Runtime/Object.h>
 #include <LibUnicode/TimeZone.h>
+#include <LibWeb/HTML/BitmapDecodedImageData.h>
 #include <LibWeb/Bindings/MainThreadVM.h>
 #include <LibWeb/CSS/CustomPropertyData.h>
 #include <LibWeb/CSS/Parser/ErrorReporter.h>
@@ -181,6 +182,9 @@ void ConnectionFromClient::release_memory()
 
     Web::CSS::StyleScope::release_kept_data();
     Web::CSS::StyleScope::release_shaped_texts();
+    // NB: Decoded images that are not in view go, and come back near the viewport, which frees memory of the compositor
+    //     as well, where their pixels are shared.
+    (void)Web::HTML::BitmapDecodedImageData::discard_frames_far_from_the_viewport();
 
     WebWorker::post_to_worker_threads(release_memory_of_this_thread);
     // NB: This is deferred so that garbage collection runs with as little on the stack as possible.

@@ -4,9 +4,9 @@
 #
 # SPDX-License-Identifier: BSD-2-Clause
 
-# A tab that may show notifications, such as one of webmail, is loaded again once after it was ended for its memory
-# use, so that it doesn't fall silent behind the explaining page. Should it reach the limit again soon after, it stays
-# ended. A tab without that permission stays ended at once.
+# Like a tab that Chrome or Brave unloads, a tab is loaded again once after it was ended for its memory use, so that
+# the user doesn't run into the limit. Should it reach the limit again soon after, it is a runaway page and stays
+# ended. Tabs that may show notifications, such as one of webmail, behave alike.
 
 import argparse
 import http.server
@@ -89,7 +89,7 @@ def main():
         notifying = loads_of_growing_page(arguments.webdriver_binary, port, True)
         assert notifying == 2, f"a tab that may notify was loaded {notifying} times, not twice"
         silent = loads_of_growing_page(arguments.webdriver_binary, port, False)
-        assert silent == 1, f"a tab without notifications was loaded {silent} times, not once"
+        assert silent == 2, f"a tab without notifications was loaded {silent} times, not twice"
         print("PASS")
     finally:
         server.shutdown()

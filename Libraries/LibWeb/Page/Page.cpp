@@ -349,6 +349,9 @@ void Page::process_screenshot_requests()
         return;
     auto& client = this->client();
     auto navigable = local_traversable();
+    // NB: A screenshot may show any part of the page, also the images whose frames were discarded far from the viewport.
+    if (auto document = navigable->active_document())
+        document->redecode_all_discarded_images();
     while (!m_screenshot_tasks.is_empty()) {
         auto task = m_screenshot_tasks.dequeue();
         if (task.node_id.has_value()) {
@@ -2809,6 +2812,13 @@ void Page::set_laid_out_for_printing(bool laid_out_for_printing)
     if (m_laid_out_for_printing == laid_out_for_printing)
         return;
     m_laid_out_for_printing = laid_out_for_printing;
+    // NB: A print paints the whole of each document, also the images whose frames were discarded far from the viewport.
+    if (laid_out_for_printing) {
+        for (auto const& navigable : hosted_navigables()) {
+            if (auto document = navigable->active_document())
+                document->redecode_all_discarded_images();
+        }
+    }
     invalidate_style_for_preference_change();
 }
 

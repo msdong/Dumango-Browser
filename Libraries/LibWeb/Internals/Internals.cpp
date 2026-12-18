@@ -78,6 +78,7 @@
 #include <LibWeb/HTML/AnimatedBitmapDecodedImageData.h>
 #include <LibWeb/HTML/AutoplaySettings.h>
 #include <LibWeb/HTML/BitmapDecodedImageData.h>
+#include <LibWeb/HTML/HTMLImageElement.h>
 #include <LibWeb/HTML/BrowsingContext.h>
 #include <LibWeb/HTML/EventLoop/EventLoop.h>
 #include <LibWeb/HTML/EventLoop/TaskQueue.h>
@@ -449,6 +450,19 @@ static void collect_garbage_from_the_outermost_event_loop_turn(MoveCells move_ce
 WebIDL::UnsignedLongLong Internals::discard_decoded_image_frames()
 {
     return HTML::BitmapDecodedImageData::discard_all_discardable_frames();
+}
+
+WebIDL::UnsignedLongLong Internals::discard_decoded_image_frames_far_from_the_viewport()
+{
+    return HTML::BitmapDecodedImageData::discard_frames_far_from_the_viewport();
+}
+
+bool Internals::image_has_decoded_frame(HTML::HTMLElement& element)
+{
+    auto* image = as_if<HTML::HTMLImageElement>(element);
+    if (!image || !image->decoded_image_data())
+        return false;
+    return image->decoded_image_data()->current_frame_if_decoded().has_value();
 }
 
 WebIDL::ExceptionOr<void> Internals::mark_as_garbage(Utf16String const& variable_name)
