@@ -3,7 +3,7 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
-## Unreleased
+## 2026.49.1 – 2026-12-18
 
 ### Sign-in with Microsoft, Google and other providers works with partitioned cookies
 - Frames of another site get only the cookies of their own partition. Teams, SharePoint and Outlook on the web sign the
