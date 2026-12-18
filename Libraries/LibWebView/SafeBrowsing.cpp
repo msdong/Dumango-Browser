@@ -16,9 +16,9 @@ namespace WebView {
 
 static constexpr auto feed_list = to_array<SafeBrowsingFeed>({
     // NB: abuse.ch hands out URLhaus itself only with a personal key; malware-filter publishes its online domains freely.
-    { "urlhaus"sv, "URLhaus (malware-filter)"sv, "https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-domains-online.txt"sv, SafeBrowsingThreat::Malware, SafeBrowsingFeed::Format::Hosts },
+    { "urlhaus"sv, "URLhaus (malware-filter)"sv, "https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-domains-online.txt"sv, SafeBrowsingThreat::Malware, SafeBrowsingFeed::Format::Hosts, "https://malware-filter.pages.dev/urlhaus-filter-domains-online.txt"sv },
     { "openphish"sv, "OpenPhish Community"sv, "https://raw.githubusercontent.com/openphish/public_feed/refs/heads/main/feed.txt"sv, SafeBrowsingThreat::Phishing },
-    { "phishingdatabase"sv, "Phishing.Database"sv, "https://raw.githubusercontent.com/Phishing-Database/Phishing.Database/master/phishing-domains-ACTIVE.txt"sv, SafeBrowsingThreat::Phishing, SafeBrowsingFeed::Format::Hosts },
+    { "phishingdatabase"sv, "Phishing.Database"sv, "https://raw.githubusercontent.com/Phishing-Database/Phishing.Database/master/phishing-domains-ACTIVE.txt"sv, SafeBrowsingThreat::Phishing, SafeBrowsingFeed::Format::Hosts, "https://phish.co.za/latest/phishing-domains-ACTIVE.txt"sv },
 });
 
 // FNV-1a with 64 bits: fast enough for lists of hundreds of thousands of entries at startup, and wide enough that a

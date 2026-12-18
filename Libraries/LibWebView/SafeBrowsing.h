@@ -25,6 +25,8 @@ enum class SafeBrowsingThreat : u8 {
     ReportedByUser,
     // A host an online threat list names, without saying whether for phishing or malware.
     Dangerous,
+    // No online check could answer for the page, which the banking window then does not open unasked.
+    Unverified,
 };
 
 struct SafeBrowsingFeed {
@@ -40,6 +42,8 @@ struct SafeBrowsingFeed {
     StringView url;
     SafeBrowsingThreat threat;
     Format format { Format::URLs };
+    // Another address that publishes the same list, asked when the first one fails.
+    StringView mirror_url {};
 };
 
 struct SafeBrowsingMatch {

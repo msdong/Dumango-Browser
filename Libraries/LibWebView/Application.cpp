@@ -3988,35 +3988,82 @@ void Application::check_url_with_quad9(URL::URL const& url, Function<void(SafeBr
         return;
     }
     auto encoded = MUST(encode_base64url(query->bytes(), AK::OmitPadding::Yes));
-    // NB: Tests point the check at a server of their own.
-    auto endpoint = Core::Environment::get("LADYBIRD_REPUTATION_CHECK_ENDPOINT"sv).value_or("https://dns.quad9.net/dns-query"sv);
-    auto parsed = URL::Parser::basic_parse(ByteString::formatted("{}?dns={}", endpoint, encoded));
-    if (!parsed.has_value()) {
-        finish(false);
-        return;
-    }
+    ask_quad9(move(host), move(encoded), 0, move(on_match), move(on_finished));
+}
+
+// NB: Quad9 answers at the name and at the two addresses of its service, which its certificate names. Asking the
+//     addresses when the name fails keeps the check working when the system's own resolver does not.
+static constexpr Array quad9_endpoints { "https://dns.quad9.net/dns-query"sv, "https://9.9.9.9/dns-query"sv, "https://149.112.112.112/dns-query"sv };
+static constexpr auto quad9_attempt_timeout = AK::Duration::from_seconds(3);
+
+void Application::ask_quad9(String host, String encoded_query, size_t endpoint_index, Function<void(SafeBrowsingMatch)> on_match, Function<void(bool answered)> on_finished)
+{
+    auto give_up = [&] {
+        if (on_finished)
+            on_finished(false);
+    };
+    // NB: Tests point the check at a server of their own, which is then the only one asked.
+    auto test_endpoint = Core::Environment::get("LADYBIRD_REPUTATION_CHECK_ENDPOINT"sv);
+    auto endpoint_count = test_endpoint.has_value() ? 1 : quad9_endpoints.size();
+    auto client = request_server_client();
+    if (endpoint_index >= endpoint_count || client.is_error())
+        return give_up();
+    auto endpoint = test_endpoint.has_value() ? *test_endpoint : quad9_endpoints[endpoint_index];
+    auto parsed = URL::Parser::basic_parse(ByteString::formatted("{}?dns={}", endpoint, encoded_query));
+    if (!parsed.has_value())
+        return give_up();
 
     auto request_headers = HTTP::HeaderList::create();
     request_headers->set({ "Accept"sv, "application/dns-message"sv });
     request_headers->set({ "User-Agent"sv, Web::default_user_agent });
     auto request = client.value()->start_request("GET"sv, *parsed, {}, *request_headers, {}, HTTP::CacheMode::NoStore, HTTP::Cookie::IncludeCredentials::No);
-    if (!request) {
-        finish(false);
-        return;
-    }
+    if (!request)
+        return ask_quad9(move(host), move(encoded_query), endpoint_index + 1, move(on_match), move(on_finished));
+
+    struct Attempt : RefCounted<Attempt> {
+        String host;
+        String encoded_query;
+        Function<void(SafeBrowsingMatch)> on_match;
+        Function<void(bool answered)> on_finished;
+        bool done { false };
+    };
+    auto attempt = make_ref_counted<Attempt>();
+    attempt->host = move(host);
+    attempt->encoded_query = move(encoded_query);
+    attempt->on_match = move(on_match);
+    attempt->on_finished = move(on_finished);
 
     auto request_id = m_next_reputation_request_id++;
     m_reputation_requests.set(request_id, *request);
+    // A server that does not answer is given up on, and the next one is asked.
+    auto try_next = [this, attempt, endpoint_index, request_id] {
+        if (exchange(attempt->done, true))
+            return;
+        Core::deferred_invoke([this, attempt, endpoint_index, request_id] {
+            m_reputation_requests.remove(request_id);
+            ask_quad9(move(attempt->host), move(attempt->encoded_query), endpoint_index + 1, move(attempt->on_match), move(attempt->on_finished));
+        });
+    };
+    auto timeout = Core::Timer::create_single_shot(quad9_attempt_timeout, [this, request_id, try_next] {
+        if (auto request = m_reputation_requests.get(request_id); request.has_value())
+            (*request)->stop();
+        try_next();
+    });
+    timeout->start();
     request->set_buffered_request_finished_callback(
-        [this, request_id, host = move(host), make_match, on_match = move(on_match), on_finished = move(on_finished)](u64, Requests::RequestTimingInfo const&, Optional<Requests::NetworkError> const& network_error, NonnullRefPtr<HTTP::HeaderList>, Optional<u32> response_code, Optional<String>, Requests::CacheState, Core::ImmutableBytes payload_bytes) mutable {
+        [this, request_id, attempt, timeout, try_next](u64, Requests::RequestTimingInfo const&, Optional<Requests::NetworkError> const& network_error, NonnullRefPtr<HTTP::HeaderList>, Optional<u32> response_code, Optional<String>, Requests::CacheState, Core::ImmutableBytes payload_bytes) mutable {
+            timeout->stop();
+            if (attempt->done)
+                return;
             auto payload = payload_bytes.bytes();
+            if (network_error.has_value() || response_code != 200u || payload.size() < 12 || (payload[2] & 0x80) == 0)
+                return try_next();
+            attempt->done = true;
             Core::deferred_invoke([this, request_id] { m_reputation_requests.remove(request_id); });
             auto finish = [&](bool answered) {
-                if (on_finished)
-                    on_finished(answered);
+                if (attempt->on_finished)
+                    attempt->on_finished(answered);
             };
-            if (network_error.has_value() || response_code != 200u || payload.size() < 12 || (payload[2] & 0x80) == 0)
-                return finish(false);
             auto response_code_in_dns = payload[3] & 0x0f;
             auto authority_count = (static_cast<u16>(payload[8]) << 8) | payload[9];
             // NB: SERVFAIL and the like say nothing about the host.
@@ -4024,11 +4071,11 @@ void Application::check_url_with_quad9(URL::URL const& url, Function<void(SafeBr
                 return finish(false);
             bool blocked = response_code_in_dns == 3 && authority_count == 0;
             // NB: A host found harmless is asked again after a while, as threat lists change by the hour.
-            m_reputation_cache.set(host, { UnixDateTime::now() + AK::Duration::from_seconds(blocked ? 60 * 60 : 30 * 60), blocked });
+            m_reputation_cache.set(attempt->host, { UnixDateTime::now() + AK::Duration::from_seconds(blocked ? 60 * 60 : 30 * 60), blocked });
             if (m_reputation_cache.size() > 10000)
                 m_reputation_cache.clear();
-            if (blocked)
-                on_match(make_match());
+            if (blocked && attempt->on_match)
+                attempt->on_match(SafeBrowsingMatch { SafeBrowsingThreat::Dangerous, "Quad9"sv, true });
             finish(true);
         });
 }
@@ -4041,6 +4088,7 @@ void Application::check_url_online(URL::URL const& url, Function<void(SafeBrowsi
         int pending { 2 };
         bool matched { false };
         bool answered { false };
+        bool finished { false };
     };
     auto state = make_ref_counted<State>();
     state->on_match = move(on_match);
@@ -4053,10 +4101,23 @@ void Application::check_url_online(URL::URL const& url, Function<void(SafeBrowsi
                 state->on_match(match);
         };
     };
-    auto done = [state] {
-        return [state](bool answered) {
+    // NB: Whoever waits for the answer, as the banking window does, waits no longer than this, even if a service hangs:
+    //     the checks that answered by then count, and a missing answer is reported as such. The timer lives as long as
+    //     a check that has not answered.
+    auto timeout = Core::Timer::create_single_shot(AK::Duration::from_seconds(8), [state] {
+        if (exchange(state->finished, true))
+            return;
+        if (state->on_finished)
+            state->on_finished(state->answered);
+    });
+    timeout->start();
+    auto done = [state, timeout] {
+        return [state, timeout](bool answered) {
             state->answered = state->answered || answered;
-            if (--state->pending == 0 && state->on_finished)
+            if (--state->pending > 0 || exchange(state->finished, true))
+                return;
+            timeout->stop();
+            if (state->on_finished)
                 state->on_finished(state->answered);
         };
     };
@@ -4161,7 +4222,7 @@ void Application::update_next_safe_browsing_feed()
         if (status.identifier == identifier)
             status.state = SafeBrowsingFeedStatus::State::Loading;
     }
-    auto url = m_safe_browsing_redirect_url.has_value() ? exchange(m_safe_browsing_redirect_url, {}) : URL::Parser::basic_parse(feed->url);
+    auto url = m_safe_browsing_redirect_url.has_value() ? exchange(m_safe_browsing_redirect_url, {}) : URL::Parser::basic_parse(m_safe_browsing_use_mirror ? feed->mirror_url : feed->url);
     auto client = request_server_client();
     if (!url.has_value() || client.is_error()) {
         m_safe_browsing_failure = "Der Netzwerkdienst ist nicht verfügbar"_string;
@@ -4236,13 +4297,25 @@ void Application::update_next_safe_browsing_feed()
                     if (auto contents = previous.value()->read_until_eof(); !contents.is_error())
                         m_safe_browsing_feed_unchanged = contents.value().bytes() == m_safe_browsing_update_payload.bytes();
                 }
-                auto result = [&]() -> ErrorOr<void> {
+                // NB: A list that shrank to a small part of the one before is more likely cut off or tampered with than
+                //     cleared of most of its threats, so the one before stays active.
+                size_t new_entries = 0;
+                StringView { m_safe_browsing_update_payload.bytes() }.for_each_split_view('\n', SplitBehavior::Nothing, [&](StringView line) {
+                    line = line.trim_whitespace();
+                    if (!line.is_empty() && !line.starts_with('#'))
+                        ++new_entries;
+                });
+                auto old_entries = m_safe_browsing->entry_count(identifier);
+                bool suspiciously_small = old_entries >= 1000 && new_entries * 4 < old_entries;
+                if (suspiciously_small)
+                    m_safe_browsing_failure = "Die neue Liste ist verdächtig klein; die bisherige bleibt aktiv"_string;
+                auto result = suspiciously_small ? ErrorOr<void> { Error::from_errno(EINVAL) } : [&]() -> ErrorOr<void> {
                     TRY(Core::Directory::create(LexicalPath { safe_browsing_path(""sv) }, Core::Directory::CreateDirectories::Yes));
                     auto file = TRY(Core::File::open(path, Core::File::OpenMode::Write | Core::File::OpenMode::Truncate));
                     TRY(file->write_until_depleted(m_safe_browsing_update_payload.bytes()));
                     return {};
                 }();
-                if (result.is_error())
+                if (result.is_error() && !suspiciously_small)
                     m_safe_browsing_failure = "Die Liste ließ sich nicht speichern"_string;
                 if (!result.is_error()) {
                     m_safe_browsing->set_feed_contents(identifier, StringView { m_safe_browsing_update_payload.bytes() });
@@ -4268,6 +4341,18 @@ void Application::finish_safe_browsing_feed_update(bool saved)
         return;
     }
     m_safe_browsing_redirect_count = 0;
+    // NB: A feed that failed at its own address is asked for once more where another site publishes the same list.
+    if (!saved && !m_safe_browsing_use_mirror && !m_pending_safe_browsing_feeds.is_empty()) {
+        auto identifier = m_pending_safe_browsing_feeds.first();
+        auto feed = find_value(SafeBrowsing::feeds(), [&](auto const& feed) { return feed.identifier == identifier; });
+        if (feed.has_value() && !feed->mirror_url.is_empty()) {
+            warnln("Phishing protection list {} failed ({}); asking its mirror", identifier, m_safe_browsing_failure);
+            m_safe_browsing_use_mirror = true;
+            Core::deferred_invoke([this] { update_next_safe_browsing_feed(); });
+            return;
+        }
+    }
+    m_safe_browsing_use_mirror = false;
     if (!m_pending_safe_browsing_feeds.is_empty()) {
         auto identifier = m_pending_safe_browsing_feeds.take_first();
         for (auto& status : m_safe_browsing_run) {

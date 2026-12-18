@@ -6,7 +6,7 @@
 
 # The banking window's rules, run in a temporary profile in test mode: no page is fetched unencrypted, none on this
 # device or the local network even over HTTPS, an exception is never offered for a certificate, and the settings show
-# the list of the user's banks.
+# the list of the user's banks. A page no online check could answer for is not opened unasked.
 
 import argparse
 import http.server
@@ -61,7 +61,8 @@ def run_test(webdriver_binary):
         config = Path(directory) / "config"
         config.mkdir()
         (config / "Settings.json").write_text(json.dumps({"firstRunComplete": True}))
-        environment = dict(os.environ, DUMANGO_BANKING_PROFILE_FOR_TESTING="1")
+        # NB: The online check asks a server on this device, which the banking window cannot reach, so it never answers.
+        environment = dict(os.environ, DUMANGO_BANKING_PROFILE_FOR_TESTING="1", LADYBIRD_REPUTATION_CHECK_ENDPOINT=f"http://127.0.0.1:{plain.server_address[1]}/dns-query")
         process, port = helpers["launch_webdriver"](webdriver_binary, "--headless", "--profile-path", directory, env=environment)
         session = None
         try:
@@ -93,10 +94,25 @@ def run_test(webdriver_binary):
             # trust elsewhere.
             for url in (f"http://127.0.0.1:{plain.server_address[1]}/plain", f"https://127.0.0.1:{encrypted.server_address[1]}/encrypted"):
                 call("POST", "url", {"url": url})
-                wait_for(lambda: call("GET", "title") != "", "the page to settle")
+                wait_for(lambda: call("GET", "title") != "" or call("GET", "url") == "about:phishing", "the page to settle")
                 title = call("GET", "title")
                 assert "Geladen" not in title, title
                 assert call("GET", "url") != "about:certificate", "an exception was offered"
+            assert not Handler.requests, Handler.requests
+
+            # Without an answer from the online check, the risk is not settled: a warning offers to check again and opens
+            # the page only on the user's word.
+            unchecked = f"https://localhost:{encrypted.server_address[1]}/unchecked"
+            call("POST", "url", {"url": unchecked})
+            wait_for(lambda: call("GET", "url") == "about:phishing", "the warning about the missing check")
+            wait_for(lambda: not script("return document.getElementById('warning').hidden;"), "the warning to show")
+            assert "nicht geklärt" in script("return document.getElementById('title').textContent;")
+            assert script("return !document.getElementById('check-again').hidden && !document.getElementById('open-anyway').hidden;")
+            script("document.getElementById('check-again').click();")
+            wait_for(lambda: call("GET", "url") == "about:phishing" and not script("return document.getElementById('warning').hidden;"), "the warning after checking again")
+            script("document.getElementById('open-anyway').click();")
+            # The navigation now goes ahead; the banking profile's request server then refuses the local test host.
+            wait_for(lambda: call("GET", "url") != "about:phishing" and "localhost" in call("GET", "title"), "the page opened without the check")
             assert not Handler.requests, Handler.requests
 
             # The settings list the user's banks.

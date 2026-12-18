@@ -4510,26 +4510,36 @@ void WebContentPage::did_complete_navigation_unload_check(Web::HTML::CrossProces
         return;
 
     // The banking window waits for the online checks before it fetches a page: the answer belongs to this navigation,
-    // which goes on only once it came, and is stopped by the warning if the page is listed. Without an answer, the page
-    // loads after the local lists let it through, and the log says why.
+    // which goes on only once it came, and is stopped by the warning if the page is listed. Without an answer the risk is
+    // not settled, so the window shows a warning that offers to check again, and opens the page only if the user asks.
     auto& application = Application::the();
     if (navigable->is_top_level_traversable() && displays_tab() && application.is_banking_profile() && application.online_check_enabled()
         && !m_navigations_checked_online.remove(navigation_id)) {
         auto url = checking->start_request.url;
         NonnullRefPtr page = *this;
         auto found = make_ref_counted<RefCountedFlag>();
+        // NB: The warning stands in for the navigation, which ends here, so nothing waits for it any longer.
+        auto warn = [page, url, navigable_id, navigation_id](SafeBrowsingMatch match) {
+            if (!page->is_open() || !page->displays_tab())
+                return;
+            page->async_cancel_navigation_params_creation(navigable_id, navigation_id);
+            page->did_fail_navigation_population(navigable_id, navigation_id);
+            page->view().show_safe_browsing_warning(url, match);
+        };
         application.check_url_online(
             url,
-            [page, url, found](SafeBrowsingMatch match) {
+            [found, warn](SafeBrowsingMatch match) {
                 found->value = true;
-                if (page->displays_tab())
-                    page->view().show_safe_browsing_warning(url, match);
+                warn(match);
             },
-            [page, navigable_id, navigation_id, found](bool answered) {
+            [page, url, navigable_id, navigation_id, found, warn](bool answered) {
                 if (found->value)
                     return;
-                if (!answered)
-                    dbgln("WebContentPage: no online check answered for a page of the banking window; the local lists let it through");
+                if (!answered && url.scheme().is_one_of("http"sv, "https"sv) && !Application::the().is_unverified_allowed(url)) {
+                    dbgln("WebContentPage: no online check answered for a page of the banking window; asking the user");
+                    warn(SafeBrowsingMatch { SafeBrowsingThreat::Unverified, {}, true });
+                    return;
+                }
                 page->m_navigations_checked_online.set(navigation_id);
                 page->did_complete_navigation_unload_check(navigable_id, navigation_id);
             });
@@ -4619,9 +4629,13 @@ void WebContentPage::did_request_online_navigation_redirect_check(u64 check_id, 
             if (page->is_open() && page->displays_tab())
                 page->view().show_safe_browsing_warning(url, match);
         },
-        [page, check_id, found](bool answered) {
-            if (!answered && !found->value)
-                dbgln("WebContentPage: no online check answered for a redirect of the banking window; the local lists let it through");
+        [page, url, check_id, found](bool answered) {
+            if (!answered && !found->value && url.scheme().is_one_of("http"sv, "https"sv) && !Application::the().is_unverified_allowed(url)) {
+                dbgln("WebContentPage: no online check answered for a redirect of the banking window; asking the user");
+                found->value = true;
+                if (page->is_open() && page->displays_tab())
+                    page->view().show_safe_browsing_warning(url, SafeBrowsingMatch { SafeBrowsingThreat::Unverified, {}, true });
+            }
             if (page->is_open())
                 page->client().async_answer_online_navigation_redirect_check(page->routed_page_id(), check_id, found->value);
         });

@@ -25,6 +25,13 @@ void SafeBrowsingUI::register_interfaces()
     register_interface("openAnyway"sv, [this](auto const& data) {
         answer_safe_browsing_warning(data, true);
     });
+    register_interface("checkAgain"sv, [this](auto const& data) {
+        if (!data.is_object())
+            return;
+        auto url = data.as_object().get_string("url"sv).map([](auto const& string) { return URL::Parser::basic_parse(string); });
+        if (auto* view = this->view(); view && url.has_value() && url->has_value())
+            view->check_safe_browsing_warning_again({}, **url);
+    });
 }
 
 ViewImplementation* SafeBrowsingUI::view() const
@@ -49,6 +56,8 @@ static StringView threat_name(SafeBrowsingThreat threat)
         return "reported"sv;
     case SafeBrowsingThreat::Dangerous:
         return "dangerous"sv;
+    case SafeBrowsingThreat::Unverified:
+        return "unverified"sv;
     }
     VERIFY_NOT_REACHED();
 }

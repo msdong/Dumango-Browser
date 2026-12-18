@@ -198,6 +198,9 @@ public:
     bool reputation_check_enabled() const;
     void set_reputation_check_enabled(bool);
     void check_url_with_quad9(URL::URL const&, Function<void(SafeBrowsingMatch)> on_match, Function<void(bool answered)> on_finished = {});
+    // Pages of the banking window the user chose to open although no online check could answer, until the browser quits.
+    void allow_unverified_until_quit(String host) { m_unverified_allowed_hosts.set(move(host)); }
+    bool is_unverified_allowed(URL::URL const& url) const { return url.host().has_value() && m_unverified_allowed_hosts.contains(MUST(String::from_utf8(url.serialized_host()))); }
     // Whether pages are checked online at all, with Quad9 or with Google Safe Browsing.
     bool online_check_enabled() const { return reputation_check_enabled() || google_safe_browsing_enabled(); }
     // Asks every online check there is at once. A match is reported once; the finished callback comes after all of
@@ -927,6 +930,9 @@ private:
     HashMap<String, ReputationCacheEntry> m_reputation_cache;
     HashMap<u64, NonnullRefPtr<Requests::Request>> m_reputation_requests;
     u64 m_next_reputation_request_id { 1 };
+    void ask_quad9(String host, String encoded_query, size_t endpoint_index, Function<void(SafeBrowsingMatch)> on_match, Function<void(bool answered)> on_finished);
+    HashTable<String> m_unverified_allowed_hosts;
+    bool m_safe_browsing_use_mirror { false };
     OwnPtr<BrowserProcess> m_browser_process;
     bool m_should_exit_after_profile_coordination { false };
     bool m_browser_is_unresponsive { false };

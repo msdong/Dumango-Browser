@@ -1337,6 +1337,15 @@ void ViewImplementation::show_safe_browsing_warning(URL::URL const& url, SafeBro
     });
 }
 
+void ViewImplementation::check_safe_browsing_warning_again(Badge<SafeBrowsingUI>, URL::URL const& url)
+{
+    // Only a warning about a check that could not answer is asked again; the page loads anew and is checked as before.
+    if (!m_safe_browsing_warning.has_value() || m_safe_browsing_warning->url != url || m_safe_browsing_warning->match.threat != SafeBrowsingThreat::Unverified)
+        return;
+    auto warning = exchange(m_safe_browsing_warning, {});
+    load(traversable().prepare_navigation(warning->url, {}, Web::Bindings::NavigationHistoryBehavior::Replace));
+}
+
 void ViewImplementation::answer_safe_browsing_warning(Badge<SafeBrowsingUI>, URL::URL const& url, bool open_anyway)
 {
     // The answer only counts for the warning the user saw.
@@ -1344,9 +1353,17 @@ void ViewImplementation::answer_safe_browsing_warning(Badge<SafeBrowsingUI>, URL
         return;
     auto warning = exchange(m_safe_browsing_warning, {});
 
-    // The banking window never opens a page listed as dangerous.
-    if (open_anyway && Application::the().is_banking_profile())
+    // A page no online check could answer for opens in the banking window only on the user's word, until the browser
+    // quits. The banking window never opens a page listed as dangerous.
+    if (warning->match.threat == SafeBrowsingThreat::Unverified) {
+        if (open_anyway) {
+            Application::the().allow_unverified_until_quit(MUST(String::from_utf8(warning->url.serialized_host())));
+            load(traversable().prepare_navigation(warning->url, {}, Web::Bindings::NavigationHistoryBehavior::Replace));
+            return;
+        }
+    } else if (open_anyway && Application::the().is_banking_profile()) {
         open_anyway = false;
+    }
     if (open_anyway) {
         Application::safe_browsing().allow_until_quit(warning->url);
         load(traversable().prepare_navigation(warning->url, {}, Web::Bindings::NavigationHistoryBehavior::Replace));

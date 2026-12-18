@@ -157,6 +157,7 @@
                 <p class="secondary" id="source"></p>
                 <div class="buttons">
                     <button id="go-back" class="primary-button">Zurück in Sicherheit</button>
+                    <button id="check-again" hidden>Erneut prüfen</button>
                 </div>
             </div>
             <details>
@@ -182,6 +183,7 @@
 
             document.getElementById("go-back").addEventListener("click", () => answer("goBack"));
             document.getElementById("open-anyway").addEventListener("click", () => answer("openAnyway"));
+            document.getElementById("check-again").addEventListener("click", () => answer("checkAgain"));
 
             const TEXTS = {
                 phishing: {
@@ -198,6 +200,11 @@
                     title: host => `${host} ist als gefährlich bekannt`,
                     explanation: host =>
                         `Diese Adresse steht auf einer Liste von Seiten, die Phishing betreiben oder Schadsoftware verteilen. Dumango Browser hat ${host} deshalb nicht geladen.`,
+                },
+                unverified: {
+                    title: host => `Die Sicherheit von ${host} ist nicht geklärt`,
+                    explanation: host =>
+                        `Das Banking-Fenster prüft jede Seite online, bevor es sie lädt. Für ${host} kam keine Antwort, etwa weil die Verbindung gestört ist. Dumango Browser hat die Seite deshalb noch nicht geladen. Prüfe erneut, sobald die Verbindung steht.`,
                 },
                 reported: {
                     title: host => `Du hast ${host} als Phishing gemeldet`,
@@ -229,8 +236,15 @@
                           : `Gefunden bei der Online-Prüfung durch ${warning.source}. Dafür wurden nur kurze Teile von Prüfsummen der Adresse übertragen.`
                       : `Gefunden in der lokal gespeicherten Liste „${warning.source}“. Die Prüfung findet auf deinem Gerät statt; nichts über die Seiten, die du besuchst, wird übertragen.`;
                 document.getElementById("url").textContent = warning.url;
-                // The banking window never opens such a page.
-                document.getElementById("open-anyway").hidden = !!warning.banking;
+                const unverified = warning.threat === "unverified";
+                document.getElementById("check-again").hidden = !unverified;
+                if (unverified) {
+                    document.getElementById("source").textContent =
+                        "Die lokal gespeicherten Listen führen die Seite nicht, die Online-Prüfung blieb aber ohne Antwort.";
+                    document.getElementById("open-anyway").textContent = "Ohne Online-Prüfung öffnen (bis zum Beenden)";
+                }
+                // The banking window never opens a page listed as dangerous; one it could not check only on the user's word.
+                document.getElementById("open-anyway").hidden = !!warning.banking && !unverified;
                 document.getElementById("warning").hidden = false;
 
                 // Autofocus skips the initially hidden button.

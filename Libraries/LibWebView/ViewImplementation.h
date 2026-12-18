@@ -361,6 +361,7 @@ public:
     };
     void show_safe_browsing_warning(URL::URL const&, SafeBrowsingMatch);
     Optional<SafeBrowsingWarning> const& safe_browsing_warning() const { return m_safe_browsing_warning; }
+    void check_safe_browsing_warning_again(Badge<SafeBrowsingUI>, URL::URL const&);
     void answer_safe_browsing_warning(Badge<SafeBrowsingUI>, URL::URL const&, bool open_anyway);
 
     struct HttpsOnlyWarning {
