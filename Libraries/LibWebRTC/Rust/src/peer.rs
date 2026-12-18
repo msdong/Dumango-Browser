@@ -6,6 +6,7 @@
 
 //! PeerConnection helpers built on top of the `webrtc` crate.
 
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -72,6 +73,14 @@ pub fn build_api(local_network: LocalNetwork) -> Result<API> {
         LocalNetwork::Obfuscated => MulticastDnsMode::QueryAndGather,
         LocalNetwork::Unavailable => MulticastDnsMode::Disabled,
     });
+    // Like Chromium's default-route-only policy for pages without capture permission: gather on the interface that
+    // carries the default route only. Behind a VPN that is the tunnel, so no socket bound to another interface can
+    // reveal the real address through its connectivity checks, and pages don't learn about other networks either.
+    if local_network == LocalNetwork::Obfuscated
+        && let Some(default_address) = default_route_address()
+    {
+        setting_engine.set_ip_filter(Box::new(move |address| address == default_address));
+    }
     Ok(APIBuilder::new()
         .with_media_engine(media_engine)
         .with_interceptor_registry(registry)
@@ -79,7 +88,35 @@ pub fn build_api(local_network: LocalNetwork) -> Result<API> {
         .build())
 }
 
+/// The local IPv4 address the system would send public traffic from. Connecting a UDP socket only picks the route,
+/// it sends nothing. Without such a route (offline, LAN only) every interface stays usable, still behind mDNS names.
+fn default_route_address() -> Option<IpAddr> {
+    let socket = UdpSocket::bind(SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), 0)).ok()?;
+    socket.connect(SocketAddr::new(Ipv4Addr::new(8, 8, 8, 8).into(), 53)).ok()?;
+    let address = socket.local_addr().ok()?.ip();
+    (!address.is_unspecified() && !address.is_loopback()).then_some(address)
+}
+
 pub async fn new_peer_connection(api: &API, config: RTCConfiguration) -> Result<Arc<RTCPeerConnection>> {
     let pc = api.new_peer_connection(config).await?;
     Ok(Arc::new(pc))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_route_address_is_a_usable_ipv4_address() {
+        if let Some(address) = default_route_address() {
+            assert!(address.is_ipv4());
+            assert!(!address.is_loopback() && !address.is_unspecified());
+        }
+    }
+
+    #[test]
+    fn obfuscated_api_builds() {
+        assert!(build_api(LocalNetwork::Obfuscated).is_ok());
+        assert!(build_api(LocalNetwork::Exposed).is_ok());
+    }
 }

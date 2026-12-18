@@ -361,6 +361,7 @@ struct WEBVIEW_API SettingsData {
     bool m_unlock_with_system { false };
     bool m_master_password_offered { false };
     bool m_fingerprinting_protection { true };
+    bool m_webrtc_relay_only { false };
     // Whether pages may use service workers, a preview the user turns on.
     bool m_service_workers_enabled { true };
     bool m_identifies_as_ladybird { false };
@@ -484,6 +485,8 @@ public:
     void set_identifies_as_ladybird(bool);
     bool fingerprinting_protection() const { return m_fingerprinting_protection; }
     void set_fingerprinting_protection(bool);
+    bool webrtc_relay_only() const { return m_webrtc_relay_only; }
+    void set_webrtc_relay_only(bool);
     // Whether the passwords open after the system confirms the user, with the key kept in the system keyring.
     bool unlock_with_system() const { return m_unlock_with_system; }
     void set_unlock_with_system(bool);

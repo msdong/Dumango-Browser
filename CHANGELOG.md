@@ -3,6 +3,25 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## 2026.49.2 – 2026-12-18
+
+### WebRTC no longer reveals local addresses, and can hide the public one
+- Server reflexive candidates named the device's local address as their related address (`raddr`), so pages read the
+  local IP from them although host candidates already carried mDNS names. Pages without camera or microphone
+  permission now get `raddr 0.0.0.0 rport 0` there, in candidates and in offers and answers, as in Chrome and Firefox.
+- For those pages WebRTC gathers only on the interface of the default route, like Chrome's default-route-only policy.
+  Behind a VPN that is the tunnel, so no socket on another interface can reveal the real address through its
+  connectivity checks, and pages learn nothing about other networks such as container bridges. A camera permission now
+  counts like a microphone permission, as in other browsers.
+- New setting "Strenger WebRTC-IP-Schutz" under Privacy (off by default): peer connections of pages without camera or
+  microphone permission then connect through relay (TURN) servers only, so the public address does not show up in
+  WebRTC either. Direct connections without a relay then fail; calls with permission are not affected. The public
+  address of the connection is visible to every website anyway; the setting matters mainly behind a VPN or proxy.
+
+### Faster iteration of Set
+- Map and Set iterators look up their next entry once per step instead of three times; `for (const v of set)` is about
+  25 % faster (82 to 61 ms for 3 million steps). Iterating a Map's entries is still dominated by its entry arrays.
+
 ## 2026.49.1 – 2026-12-18
 
 ### Sign-in with Microsoft, Google and other providers works with partitioned cookies

@@ -2928,6 +2928,17 @@
                             </details>
                         </div>
                         <div class="card-group inline-container control-row">
+                            <label for="webrtc-relay-only-toggle">
+                                Strenger WebRTC-IP-Schutz
+                                <p class="description">Verbindungen ohne Kamera- oder Mikrofonfreigabe laufen nur über Relay-Server.</p>
+                            </label>
+                            <input id="webrtc-relay-only-toggle" type="checkbox" switch />
+                            <details class="more-info">
+                                <summary>Mehr erfahren</summary>
+                                <p>Auch ohne diese Einstellung zeigt WebRTC Seiten ohne Freigabe keine lokalen Adressen, sondern zufällige Namen, und nutzt nur die Verbindung, über die auch der übrige Verkehr läuft, hinter einem VPN also den Tunnel. Die öffentliche Adresse dieser Verbindung sieht jede Website ohnehin. Mit dieser Einstellung erscheint auch sie nicht mehr; direkte Verbindungen ohne Relay-Server, etwa manche Dateiübertragungen von Gerät zu Gerät, klappen dann nicht. Videokonferenzen mit Freigabe sind nicht betroffen. Gilt für neu geöffnete Tabs.</p>
+                            </details>
+                        </div>
+                        <div class="card-group inline-container control-row">
                             <label for="https-only-mode-toggle">
                                 Nur HTTPS verwenden
                                 <p class="description">Lädt Websites immer verschlüsselt.</p>

@@ -138,6 +138,7 @@ static constexpr auto BANKING_WINDOW_HINT_KEY = "bankingWindowHint"sv;
 static constexpr auto UNLOCK_WITH_SYSTEM_KEY = "unlockWithSystem"sv;
 static constexpr auto MASTER_PASSWORD_OFFERED_KEY = "masterPasswordOffered"sv;
 static constexpr auto FINGERPRINTING_PROTECTION_KEY = "fingerprintingProtection"sv;
+static constexpr auto WEBRTC_RELAY_ONLY_KEY = "webrtcRelayOnly"sv;
 static constexpr auto SERVICE_WORKERS_KEY = "serviceWorkers"sv;
 static constexpr auto IDENTIFY_AS_LADYBIRD_KEY = "identifyAsLadybird"sv;
 static constexpr auto DOWNLOADS_KEY = "downloads"sv;
@@ -839,6 +840,7 @@ void Settings::load_from_json(JsonValue const& json_value)
     m_unlock_with_system = json.get_bool(UNLOCK_WITH_SYSTEM_KEY).value_or(false);
     m_master_password_offered = json.get_bool(MASTER_PASSWORD_OFFERED_KEY).value_or(false);
     m_fingerprinting_protection = json.get_bool(FINGERPRINTING_PROTECTION_KEY).value_or(true);
+    m_webrtc_relay_only = json.get_bool(WEBRTC_RELAY_ONLY_KEY).value_or(false);
     m_service_workers_enabled = json.get_bool(SERVICE_WORKERS_KEY).value_or(true);
     m_identifies_as_ladybird = json.get_bool(IDENTIFY_AS_LADYBIRD_KEY).value_or(false);
     if (auto downloads = json.get_object(DOWNLOADS_KEY); downloads.has_value()) {
@@ -1466,6 +1468,7 @@ JsonValue Settings::serialize_json() const
     settings.set(UNLOCK_WITH_SYSTEM_KEY, m_unlock_with_system);
     settings.set(MASTER_PASSWORD_OFFERED_KEY, m_master_password_offered);
     settings.set(FINGERPRINTING_PROTECTION_KEY, m_fingerprinting_protection);
+    settings.set(WEBRTC_RELAY_ONLY_KEY, m_webrtc_relay_only);
     settings.set(SERVICE_WORKERS_KEY, m_service_workers_enabled);
     settings.set(IDENTIFY_AS_LADYBIRD_KEY, m_identifies_as_ladybird);
     JsonObject downloads;
@@ -1668,6 +1671,12 @@ void Settings::set_master_password_offered(bool offered)
 void Settings::set_fingerprinting_protection(bool enabled)
 {
     m_fingerprinting_protection = enabled;
+    persist_settings();
+}
+
+void Settings::set_webrtc_relay_only(bool enabled)
+{
+    m_webrtc_relay_only = enabled;
     persist_settings();
 }
 

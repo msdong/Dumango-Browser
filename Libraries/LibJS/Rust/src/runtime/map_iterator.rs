@@ -120,15 +120,12 @@ impl MapIterator {
             return Ok(());
         }
 
-        if self.iterator.is_end() {
+        let Some(entry) = self.iterator.step() else {
             self.done.set(true);
             *done = true;
             *value = Value::UNDEFINED;
             return Ok(());
-        }
-
-        let entry = self.iterator.current();
-        self.iterator.advance();
+        };
         if self.iteration_kind == PropertyKind::Key {
             *value = entry.key;
             return Ok(());

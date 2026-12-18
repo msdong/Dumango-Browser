@@ -35,6 +35,7 @@ use webrtc::peer_connection::sdp::session_description::RTCSessionDescription;
 use webrtc::stats::{ICECandidateStats, StatsReport, StatsReportType};
 use webrtc::track::track_local::track_local_static_sample::TrackLocalStaticSample;
 
+use crate::candidate_privacy::{redact_candidate, redact_sdp};
 use crate::peer::{LocalNetwork, build_api};
 use crate::turn_stream::{TurnBridge, TurnStreams, start_bridge};
 
@@ -90,6 +91,8 @@ struct Registry {
     transceivers: HashMap<u64, (u64, Arc<webrtc::rtp_transceiver::RTCRtpTransceiver>)>,
     // The bridges to the TURN servers a connection reaches over TCP or TLS, which close with it.
     turn_bridges: HashMap<u64, Vec<TurnBridge>>,
+    // The connections whose host candidates carry mDNS names, whose candidates' related addresses pages don't see.
+    redacted_pcs: HashSet<u64>,
 }
 
 impl Registry {
@@ -643,8 +646,12 @@ async fn create_peer_connection(state: &Arc<State>, pc_id: u64, configuration: P
         let _ = pc.close().await;
         return Ok(());
     }
-    wire_pc_events(state, pc_id, &pc);
+    let redacts = local_network == LocalNetwork::Obfuscated;
+    wire_pc_events(state, pc_id, &pc, redacts);
     registry.pcs.insert(pc_id, pc);
+    if redacts {
+        registry.redacted_pcs.insert(pc_id);
+    }
     if !turn_bridges.is_empty() {
         registry.turn_bridges.insert(pc_id, turn_bridges);
     }
@@ -681,6 +688,7 @@ async fn dispatch(state: &Arc<State>, message: Message) -> Result<()> {
                 }
                 registry.pc_ids.remove(&req.pc_id);
                 registry.turn_bridges.remove(&req.pc_id);
+                registry.redacted_pcs.remove(&req.pc_id);
                 registry.pcs.remove(&req.pc_id)
             };
             if let Some(pc) = pc {
@@ -740,7 +748,7 @@ async fn dispatch(state: &Arc<State>, message: Message) -> Result<()> {
                         request_id: req.request_id,
                         ok: true,
                         sdp_type: format!("{:?}", d.sdp_type).to_lowercase().into(),
-                        sdp: d.sdp.into(),
+                        sdp: description_for_page(state, req.pc_id, d.sdp).await.into(),
                         error_kind: String::new().into(),
                         error_message: String::new().into(),
                     },
@@ -774,7 +782,7 @@ async fn dispatch(state: &Arc<State>, message: Message) -> Result<()> {
                         request_id: req.request_id,
                         ok: true,
                         sdp_type: format!("{:?}", d.sdp_type).to_lowercase().into(),
-                        sdp: d.sdp.into(),
+                        sdp: description_for_page(state, req.pc_id, d.sdp).await.into(),
                         error_kind: String::new().into(),
                         error_message: String::new().into(),
                     },
@@ -1312,6 +1320,11 @@ fn serialize_candidate_stats(mut candidate: ICECandidateStats, expose_address: b
     Ok(entry)
 }
 
+/// A description this helper made, as the page may see it.
+async fn description_for_page(state: &Arc<State>, pc_id: u64, sdp: String) -> String {
+    if state.registry.lock().await.redacted_pcs.contains(&pc_id) { redact_sdp(&sdp) } else { sdp }
+}
+
 async fn find_pc(state: &Arc<State>, pc_id: u64) -> Option<Arc<RTCPeerConnection>> {
     state.registry.lock().await.pcs.get(&pc_id).cloned()
 }
@@ -1597,7 +1610,7 @@ fn parse_session_description(sdp_type: &str, sdp: String) -> Option<RTCSessionDe
     }
 }
 
-fn wire_pc_events(state: &Arc<State>, pc_id: u64, pc: &Arc<RTCPeerConnection>) {
+fn wire_pc_events(state: &Arc<State>, pc_id: u64, pc: &Arc<RTCPeerConnection>, redacts: bool) {
     let writer = state.writer.clone();
     pc.on_peer_connection_state_change(Box::new(move |s| {
         let writer = writer.clone();
@@ -1661,7 +1674,7 @@ fn wire_pc_events(state: &Arc<State>, pc_id: u64, pc: &Arc<RTCPeerConnection>) {
             let event = match c.and_then(|c| c.to_json().ok()) {
                 Some(json) => Client::OnIceCandidate {
                     pc_id,
-                    candidate: Some(json.candidate.into()),
+                    candidate: Some(if redacts { redact_candidate(&json.candidate) } else { json.candidate }.into()),
                     sdp_mid: json.sdp_mid.map(Into::into),
                     sdp_mline_index: json.sdp_mline_index.map(u32::from),
                 },

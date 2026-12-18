@@ -428,6 +428,20 @@ impl Position {
         (entry.key, entry.value)
     }
 
+    /// is_end(), current() and advance() in one pass: the entry at this position, after which the position has moved
+    /// past it, or None at the end. Iterators call this once per step instead of looking up the entry three times.
+    #[inline]
+    pub(crate) fn step<V: StoredValue>(&self, storage: &Storage<V>) -> Option<(Value, V)> {
+        self.find_current_entry(storage);
+        let index = self.index.get();
+        let entry = storage.entries.get(index)?;
+        // NB: find_current_entry() just synchronized the generation, so this is advance() for the entry it found.
+        self.current_insertion_id.set(None);
+        self.next_insertion_id.set(entry.insertion_id + 1);
+        self.index.set(index + 1);
+        Some((entry.key, entry.value))
+    }
+
     fn find_current_entry<V: StoredValue>(&self, storage: &Storage<V>) {
         let entries = &storage.entries;
         if self.generation.get() != storage.generation {
@@ -576,5 +590,11 @@ impl ConstIterator {
     pub fn current(&self) -> Entry {
         let (key, value) = self.position.current(&self.map.storage.borrow());
         Entry { key, value }
+    }
+
+    /// The current entry, after which the iterator has moved past it, or None at the end.
+    pub fn step(&self) -> Option<Entry> {
+        let (key, value) = self.position.step(&self.map.storage.borrow())?;
+        Some(Entry { key, value })
     }
 }

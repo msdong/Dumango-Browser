@@ -117,17 +117,16 @@ impl SetIterator {
             return Ok(());
         }
 
-        if self.iterator.is_end() {
+        let Some(current) = self.iterator.step() else {
             self.done.set(true);
             *done = true;
             *value = Value::UNDEFINED;
             return Ok(());
-        }
+        };
 
         assert!(self.iteration_kind != PropertyKind::Key);
 
-        *value = self.iterator.current();
-        self.iterator.advance();
+        *value = current;
         if self.iteration_kind == PropertyKind::Value {
             return Ok(());
         }

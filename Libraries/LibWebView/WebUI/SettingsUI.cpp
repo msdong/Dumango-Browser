@@ -660,6 +660,10 @@ void SettingsUI::register_interfaces()
         answer.set("enabled"sv, Application::settings().unlock_with_system());
         async_send_message("unlockWithSystem"sv, move(answer));
     });
+    register_interface("setWebRTCRelayOnly"sv, [](auto const& data) {
+        if (data.is_bool())
+            Application::settings().set_webrtc_relay_only(data.as_bool());
+    });
     register_interface("setFingerprintingProtection"sv, [](auto const& data) {
         if (data.is_bool())
             Application::settings().set_fingerprinting_protection(data.as_bool());

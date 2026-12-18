@@ -412,6 +412,8 @@ ErrorOr<NonnullRefPtr<WebView::WebContentClient>> launch_web_content_process(Bro
     // NB: Tests read canvases back exactly, so the fingerprinting protection stays off for them.
     if (web_content_options.is_test_mode == WebView::IsTestMode::No && WebView::Application::settings().fingerprinting_protection())
         arguments.append(ByteString::formatted("--fingerprinting-key={}", session.fingerprinting_key()));
+    if (web_content_options.is_test_mode == WebView::IsTestMode::No && WebView::Application::settings().webrtc_relay_only())
+        arguments.append("--webrtc-relay-only"sv);
     if (web_content_options.expose_internals_object == WebView::ExposeInternalsObject::Yes)
         arguments.append("--expose-internals-object"sv);
     if (web_content_options.collect_garbage_on_every_allocation == WebView::CollectGarbageOnEveryAllocation::Yes)

@@ -151,6 +151,11 @@ impl ConstIterator {
     pub fn current(&self) -> Value {
         self.position.current(&self.set.storage.borrow()).0
     }
+
+    /// The current value, after which the iterator has moved past it, or None at the end.
+    pub fn step(&self) -> Option<Value> {
+        self.position.step(&self.set.storage.borrow()).map(|(value, _)| value)
+    }
 }
 
 // 24.2.1.1 Set Records, https://tc39.es/ecma262/#sec-set-records

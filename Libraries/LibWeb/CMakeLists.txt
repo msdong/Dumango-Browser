@@ -989,6 +989,7 @@ set(SOURCES
     WebRTC/SFrameDecrypterStream.cpp
     WebRTC/SFrameEncrypterStream.cpp
     WebRTC/SFrameTransformErrorEvent.cpp
+    WebRTC/IPProtection.cpp
     WebRTC/KeyFrameRequestEvent.cpp
     WebRTC/LocalDescriptionCandidates.cpp
     WebRTC/WebRTCAgent.cpp

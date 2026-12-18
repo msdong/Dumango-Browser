@@ -31,6 +31,7 @@
 #include <LibWeb/PermissionsAPI/Permissions.h>
 #include <LibWeb/WebIDL/ExceptionOr.h>
 #include <LibWeb/WebIDL/Promise.h>
+#include <LibWeb/WebRTC/IPProtection.h>
 #include <LibWeb/WebRTC/RTCDataChannel.h>
 #include <LibWeb/WebRTC/RTCDataChannelEvent.h>
 #include <LibWeb/WebRTC/RTCEncodedAudioFrame.h>
@@ -76,13 +77,16 @@ WebIDL::ExceptionOr<GC::Ref<RTCPeerConnection>> RTCPeerConnection::create_for_co
     }
     JsonObject config;
     config.set("ice_servers"sv, move(servers));
-    config.set("ice_transport_policy"sv, idl_enum_to_string(configuration.ice_transport_policy).to_utf8());
+    // Like other browsers, only reveal local addresses to pages that may capture audio or video, which could tell where
+    // the user is anyway. Everyone else gets mDNS names in their place, gathered on the default route's interface only.
+    // https://datatracker.ietf.org/doc/html/draft-ietf-mmusic-mdns-ice-candidates#section-3.1
+    auto granted = [](auto name) { return PermissionsAPI::permission_state(name) == PermissionsAPI::PermissionState::Granted; };
+    auto may_capture = granted(Web::Permissions::PermissionName::Microphone) || granted(Web::Permissions::PermissionName::Camera);
+    // With the strict WebRTC IP protection those pages also connect through relays only, as with the "relay" policy.
+    auto relay_only = !may_capture && relay_only_without_capture();
+    config.set("ice_transport_policy"sv, relay_only ? "relay"sv : idl_enum_to_string(configuration.ice_transport_policy).to_utf8());
     config.set("bundle_policy"sv, idl_enum_to_string(configuration.bundle_policy).to_utf8());
     config.set("ice_candidate_pool_size"sv, configuration.ice_candidate_pool_size);
-    // Like other browsers, only reveal local addresses to pages that may capture audio, which could tell where the
-    // user is anyway. Everyone else gets mDNS names in their place.
-    // https://datatracker.ietf.org/doc/html/draft-ietf-mmusic-mdns-ice-candidates#section-3.1
-    auto may_capture = PermissionsAPI::permission_state(Web::Permissions::PermissionName::Microphone) == PermissionsAPI::PermissionState::Granted;
     config.set("host_candidates"sv, may_capture ? "exposed"sv : "obfuscated"sv);
     if (!configuration.certificates.is_empty())
         return WebIDL::NotSupportedError::create("Custom RTC certificates are not supported"_utf16);
