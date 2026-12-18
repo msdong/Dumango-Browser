@@ -83,10 +83,14 @@ def run_test(webdriver_binary):
             def script(source):
                 return call("POST", "execute/sync", {"script": source, "args": []})
 
+            # NB: A warning page may be replaced by another one while a condition reads it, which fails the read.
             def wait_for(condition, what):
                 for _ in range(100):
-                    if condition():
-                        return
+                    try:
+                        if condition():
+                            return
+                    except AssertionError:
+                        pass
                     time.sleep(0.1)
                 raise AssertionError(f"timed out waiting for {what}")
 
@@ -105,11 +109,12 @@ def run_test(webdriver_binary):
             unchecked = f"https://localhost:{encrypted.server_address[1]}/unchecked"
             call("POST", "url", {"url": unchecked})
             wait_for(lambda: call("GET", "url") == "about:phishing", "the warning about the missing check")
-            wait_for(lambda: not script("return document.getElementById('warning').hidden;"), "the warning to show")
-            assert "nicht geklärt" in script("return document.getElementById('title').textContent;")
-            assert script("return !document.getElementById('check-again').hidden && !document.getElementById('open-anyway').hidden;")
-            script("document.getElementById('check-again').click();")
-            wait_for(lambda: call("GET", "url") == "about:phishing" and not script("return document.getElementById('warning').hidden;"), "the warning after checking again")
+            wait_for(lambda: script("const warning = document.getElementById('warning'); return !!warning && !warning.hidden;"), "the warning to show")
+            wait_for(lambda: "nicht geklärt" in script("return document.getElementById('title').textContent;"), "the title of the warning")
+            wait_for(lambda: script("return !document.getElementById('check-again').hidden && !document.getElementById('open-anyway').hidden;"), "both answers")
+            # The check runs again and shows the warning anew, in a document that replaces this one.
+            script("window.answeredWarning = true; document.getElementById('check-again').click();")
+            wait_for(lambda: call("GET", "url") == "about:phishing" and script("const warning = document.getElementById('warning'); return !window.answeredWarning && !!warning && !warning.hidden;"), "the warning after checking again")
             script("document.getElementById('open-anyway').click();")
             # The navigation now goes ahead; the banking profile's request server then refuses the local test host.
             wait_for(lambda: call("GET", "url") != "about:phishing" and "localhost" in call("GET", "title"), "the page opened without the check")

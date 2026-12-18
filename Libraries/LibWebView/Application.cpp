@@ -2317,10 +2317,11 @@ ErrorOr<void> Application::launch_services()
                 warnln("Cookies are stored without sealing their values: {}", key.error());
             m_default_session->cookie_jar = TRY(CookieJar::create(database, keeps_session ? CookieJar::KeepSessionCookies::Yes : CookieJar::KeepSessionCookies::No, move(cookie_key)));
         } else {
-            // NB: An earlier version kept the banking window's cookies in its own profile's database. They go now; the
-            //     database is the banking profile's alone, so no other profile's cookies are touched.
+            // NB: An earlier version kept the banking window's cookies in its own profile's database. They go now, with
+            //     their tables, which a banking profile made since never has; the database is the banking profile's
+            //     alone, so no other profile's cookies are touched.
             if (cookies_outcome == Database::MigrationOutcome::Success && is_banking_profile()) {
-                for (auto statement : { "DELETE FROM Cookies;"sv, "DELETE FROM PartitionedCookies;"sv }) {
+                for (auto statement : { "DROP TABLE IF EXISTS Cookies;"sv, "DROP TABLE IF EXISTS PartitionedCookies;"sv }) {
                     if (auto result = database->execute_raw(statement); result.is_error())
                         warnln("Could not remove the cookies the banking window kept before: {}", result.error());
                 }
