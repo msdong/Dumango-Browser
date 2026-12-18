@@ -3,6 +3,18 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### Sign-in with Microsoft, Google and other providers works with partitioned cookies
+- Frames of another site get only the cookies of their own partition. Teams, SharePoint and Outlook on the web sign the
+  user in at login.microsoftonline.com and afterwards fetch their tokens from it in a hidden frame, which found no
+  sign-in there; the page reported "AuthFailed" and Microsoft showed that sign-in was not possible. Now, as Firefox
+  does, a site the user interacted with in the tab and that sent them back to the site they came from within ten
+  minutes gets its own cookies in frames of that site, for 30 days, as if it had asked with the Storage Access API and
+  been allowed. The same holds for a pop-up a page opened and the user interacted with, for the site it first loaded.
+- Only real input and automation count as interaction; a site that only redirects stays partitioned. The access holds
+  only for the one top-level site, only over HTTPS, and in a private window only until it closes.
+
 ## 2026.48.219 – 2026-12-18
 
 ### Web Locks are shared by all tabs and workers of a site

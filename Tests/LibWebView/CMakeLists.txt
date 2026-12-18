@@ -48,6 +48,7 @@ if (BUILD_TESTING AND NOT WIN32)
     ladybird_python_test(test-webdriver-passkeys.py ARGS $<TARGET_FILE:WebDriver>)
     ladybird_python_test(test-webdriver-banking.py ARGS $<TARGET_FILE:WebDriver>)
     ladybird_python_test(test-webdriver-time-zone.py ARGS $<TARGET_FILE:WebDriver>)
+    ladybird_python_test(test-webdriver-sign-in-storage-access.py ARGS $<TARGET_FILE:WebDriver>)
     ladybird_python_test(test-webdriver-new-tab.py ARGS $<TARGET_FILE:WebDriver>)
     ladybird_python_test(test-webdriver-new-tab-favorites.py ARGS $<TARGET_FILE:WebDriver>)
     ladybird_python_test(test-webdriver-cookie-sealing.py ARGS $<TARGET_FILE:WebDriver>)
@@ -127,6 +128,7 @@ set(TEST_SOURCES
     TestBrowserImport.cpp
     TestCanonicalBrowsingContextGroup.cpp
     TestCookieJar.cpp
+    TestStorageAccessHeuristics.cpp
     TestCrashReportDiagnostics.cpp
     TestDNSSettings.cpp
     TestDownloadSegmentation.cpp

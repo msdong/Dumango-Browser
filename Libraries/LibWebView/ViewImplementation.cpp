@@ -2084,6 +2084,8 @@ void ViewImplementation::did_finish_handling_input_event(Badge<WebContentPage>, 
     } else if (pending.user_activation_time.has_value()) {
         page().give_user_activation();
         pending.endpoint->give_user_activation();
+        if (has_traversable())
+            traversable().did_receive_user_interaction();
     }
 
     // A view can decide what a mouse event goes on to do by whether the page handled it, such as whether the page
@@ -4534,6 +4536,9 @@ void ViewImplementation::dispatch_next_webdriver_input_command()
         return;
     m_webdriver_input_command_running = true;
     m_webdriver_input_state_was_lost = false;
+    // NB: Automation's input stands in for the user's, as it does for user activation.
+    if (has_traversable())
+        traversable().did_receive_user_interaction();
     auto const& queued = m_webdriver_input_commands.first();
     auto const& command = queued.command;
     JsonObject envelope;

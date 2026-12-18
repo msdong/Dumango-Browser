@@ -1706,6 +1706,8 @@ void CanonicalNavigable::did_commit_navigation(CanonicalSessionHistoryEntry& ent
         auto& traversable = top_level_traversable();
         if (document->host())
             traversable.did_activate_document_in({}, *document->host());
+        if (document != previous_document)
+            traversable.did_activate_top_level_document(*document);
         if (auto view = traversable.view(); view.has_value() && traversable.display_page() != previous_display_page)
             view->did_change_display_page({}, previous_display_page);
     }

@@ -459,6 +459,22 @@ void CanonicalTraversable::set_page_standing_in_for_lost_document(Badge<ViewImpl
         bidi->push_session_state_for_client(m_page_standing_in_for_lost_document->client());
 }
 
+void CanonicalTraversable::did_activate_top_level_document(CanonicalDocument const& document)
+{
+    auto view = this->view();
+    if (!view.has_value() || !view->session().cookie_jar)
+        return;
+    m_storage_access_heuristics.did_activate_top_level_document(document.origin(), document.id(), *view->session().cookie_jar, view->session().is_private() == IsPrivate::Yes);
+}
+
+void CanonicalTraversable::did_receive_user_interaction()
+{
+    auto view = this->view();
+    if (!view.has_value() || !view->session().cookie_jar)
+        return;
+    m_storage_access_heuristics.did_interact_with_top_level_document(active_document().origin(), *view->session().cookie_jar, view->session().is_private() == IsPrivate::Yes);
+}
+
 void CanonicalTraversable::did_activate_document_in(Badge<CanonicalNavigable>, WebContentPage& host)
 {
     // The page that stood in for the lost document is done, unless the document activated in it.
@@ -809,6 +825,10 @@ CanonicalTraversable& CanonicalTraversable::create_a_new_top_level_traversable(W
     // NB: Its session history entries start out as steps 7-9 leave them.
     history_entry->step = 0;
     auto traversable = make<CanonicalTraversable>(id, history_entry);
+    if (opener.has_value()) {
+        if (auto opener_top_level_origin = opener->active_document().top_level_origin(); opener_top_level_origin.has_value())
+            traversable->storage_access_heuristics().set_opener_top_level_site(StorageAccessHeuristics::site_for(*opener_top_level_origin));
+    }
 
     // 6. Initialize the navigable traversable given documentState.
     traversable->set_current_session_history_entry(history_entry);

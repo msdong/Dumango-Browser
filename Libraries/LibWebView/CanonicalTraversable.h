@@ -28,6 +28,7 @@
 #include <LibWebView/Export.h>
 #include <LibWebView/SessionHistory.h>
 #include <LibWebView/SessionHistoryTraversalQueue.h>
+#include <LibWebView/StorageAccessHeuristics.h>
 #include <LibWebView/WebContentPage.h>
 
 namespace WebView {
@@ -132,6 +133,10 @@ public:
     ErrorOr<NonnullRefPtr<WebContentPage>> obtain_page_to_host_traversable(RefPtr<WebContentClient> host);
     void set_page_standing_in_for_lost_document(Badge<ViewImplementation>, NonnullRefPtr<WebContentPage>);
     bool has_page_standing_in_for_lost_document() const { return m_page_standing_in_for_lost_document; }
+
+    StorageAccessHeuristics& storage_access_heuristics() { return m_storage_access_heuristics; }
+    void did_activate_top_level_document(CanonicalDocument const&);
+    void did_receive_user_interaction();
     void did_activate_document_in(Badge<CanonicalNavigable>, WebContentPage& host);
     void remove_child_navigables_of(CanonicalNavigable&, CanonicalDocument const&);
     void did_lose_page(WebContentPage&, WebContentProcessLost);
@@ -269,6 +274,7 @@ private:
     // The traversal from the browser's UI among the operations, if any.
     HistoryOperation* m_browser_history_traversal { nullptr };
     RefPtr<WebContentPage> m_page_standing_in_for_lost_document;
+    StorageAccessHeuristics m_storage_access_heuristics;
 
     // What runs once the page hosting a document has run the task step 6 of unload a document and its descendants
     // queues for it, keyed by the ID the page replies with.
