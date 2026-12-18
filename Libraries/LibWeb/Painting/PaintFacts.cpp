@@ -172,11 +172,11 @@ static Layout::RustFFI::FfiImageContent image_content_facts(GC::Ptr<HTML::Decode
     return content;
 }
 
-static Layout::RustFFI::FfiLayerImagePaintFacts layer_image_paint_facts_for(CSS::AbstractImageStyleValue const& image, GC::Ptr<HTML::DecodedImageData> decoded_image_data, Optional<Gfx::DecodedImageFrame>& current_frame_storage)
+static Layout::RustFFI::FfiLayerImagePaintFacts layer_image_paint_facts_for(CSS::AbstractImageStyleValue const& image, GC::Ptr<HTML::DecodedImageData> decoded_image_data, Optional<Gfx::DecodedImageFrame>& current_frame_storage, bool frame_is_wanted)
 {
     Layout::RustFFI::FfiLayerImagePaintFacts facts {};
     facts.is_paintable = image.is_paintable(decoded_image_data);
-    facts.content = image_content_facts(decoded_image_data, current_frame_storage);
+    facts.content = image_content_facts(decoded_image_data, current_frame_storage, frame_is_wanted);
     if (decoded_image_data) {
         auto natural_size = image.natural_size(*decoded_image_data);
         facts.natural = natural_size_facts(natural_size.width, natural_size.height, natural_size.aspect_ratio);
@@ -215,7 +215,7 @@ static void push_layer_image_paint_facts_onto(Layout::NodeWithStyle const& layou
         entries.append({
             .list = list,
             .computed_index = static_cast<u32>(computed_index),
-            .facts = layer_image_paint_facts_for(*image, decoded_image_data_of(observer), current_frames.last()),
+            .facts = layer_image_paint_facts_for(*image, decoded_image_data_of(observer), current_frames.last(), !observer || observer->decoded_frame_is_wanted()),
         });
     };
     for (size_t layer_index = 0; layer_index < observers->background_images.size(); ++layer_index)

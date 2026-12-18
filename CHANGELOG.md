@@ -3,6 +3,17 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### Memory: CSS images scrolled far away are released as well
+- Background, mask and border images that CSS paints are now released like img elements once everything that paints
+  them is more than four viewports from what the viewport shows, and decoded again before they come back. Many shops,
+  galleries and feeds show their pictures as backgrounds. On a test feed with a background image per post, the
+  compositor stayed at 510 to 650 MB over 320 posts instead of growing to 1.4 GB with 2026.48.218, and went down to
+  315 MB after a pause. Screenshots while scrolling back and after jumps showed no background left blank.
+- An image used by several elements stays decoded while any of them is near the viewport. Images of the root and body
+  elements, which paint the whole canvas, and of pseudo-elements stay decoded.
+
 ## 2026.48.218 – 2026-12-18
 
 ### Memory: images scrolled far away are released, like in Firefox and Chrome

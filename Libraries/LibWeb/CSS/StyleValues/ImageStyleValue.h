@@ -43,8 +43,18 @@ public:
 
     [[nodiscard]] virtual GC::Ptr<HTML::DecodedImageData> decoded_image_data() const override;
 
+    // See ImageStyleValueFrameDiscard.cpp.
+    bool frame_was_discarded_far_away() const { return m_frame_was_discarded_far_away; }
+    void discarded_frame_came_near_the_viewport(bool is_in_view);
+    void redecode_discarded_frame_now();
+
 private:
     virtual void decoded_image_data_did_update() override { notify_image_style_values_did_update(); }
+    virtual bool decoded_image_data_frame_may_be_discarded_while_rendered() const override;
+    virtual void decoded_image_data_frame_was_discarded() override;
+    template<typename Callback>
+    void for_each_client(Callback) const;
+    void tell_clients_frame_is_wanted_again();
 
     void on_decoded_image_data_loaded();
     void notify_image_style_values_did_update();
@@ -52,6 +62,7 @@ private:
     ImageStyleValueResourceKey m_key;
     GC::Ref<HTML::SharedResourceRequest> m_resource_request;
     HashMap<ImageStyleValue const*, size_t> m_registration_counts_by_image_style_value;
+    bool m_frame_was_discarded_far_away { false };
 };
 
 class ImageStyleValue final
@@ -70,6 +81,13 @@ public:
         virtual void image_style_value_did_update(ImageStyleValue&) = 0;
 
         GC::Ptr<HTML::DecodedImageData> decoded_image_data() const;
+        ImageStyleValueResource* resource() const { return m_resource; }
+
+        // Whether the client paints the image so far from the viewport that its decoded frame may go, and what it
+        // does once it went or is wanted again. See ImageStyleValueFrameDiscard.cpp.
+        virtual bool image_frame_may_be_discarded_far_away() const { return false; }
+        virtual void image_frame_was_discarded_far_away() { }
+        virtual void image_frame_is_wanted_again() { }
 
     protected:
         void image_style_value_finalize();

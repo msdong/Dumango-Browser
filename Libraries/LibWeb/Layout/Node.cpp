@@ -323,18 +323,24 @@ void NodeWithStyle::rebuild_image_observers(Vector<RefPtr<CSS::CursorStyleValue 
     new_observers->mask_images = Vector<RefPtr<CSS::AbstractImageStyleValue const>> { mask_images() };
     new_observers->border_image_source_value = border_image_source();
     new_observers->mask_border_source_value = mask_border_source();
+    auto layer_observer_for = [&](CSS::AbstractImageStyleValue const* abstract_image) {
+        auto observer = observer_for(abstract_image);
+        if (observer)
+            observer->set_paints_layer_image();
+        return observer;
+    };
     for (auto const& image : background_images()) {
-        auto observer = observer_for(image.ptr());
+        auto observer = layer_observer_for(image.ptr());
         if (observer && background_image_element)
             observer->set_observes_background_image_of(*background_image_element, background_image_was_reported_to_paint_timing(observer->image()));
         new_observers->background_layers.append(move(observer));
     }
     for (auto const& image : mask_images())
-        new_observers->mask_layers.append(observer_for(image.ptr()));
+        new_observers->mask_layers.append(layer_observer_for(image.ptr()));
     for (auto const& cursor_style_value : cursor_style_values)
         new_observers->cursors.append(cursor_style_value ? observer_for(&cursor_style_value->image()) : nullptr);
-    new_observers->border_image_source = observer_for(border_image_source());
-    new_observers->mask_border_source = observer_for(mask_border_source());
+    new_observers->border_image_source = layer_observer_for(border_image_source());
+    new_observers->mask_border_source = layer_observer_for(mask_border_source());
     new_observers->list_style_image = observer_for(list_style_image());
     new_observers->cursor_style_values = move(cursor_style_values);
     // TODO: Observe other <image> accepting properties once we support them.

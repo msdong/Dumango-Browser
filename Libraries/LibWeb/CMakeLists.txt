@@ -154,6 +154,7 @@ set(SOURCES
     CSS/StyleValues/FontStyleStyleValue.cpp
     CSS/StyleValues/ImageSetStyleValue.cpp
     CSS/StyleValues/ImageStyleValue.cpp
+    CSS/StyleValues/ImageStyleValueFrameDiscard.cpp
     CSS/StyleValues/IntegerStyleValue.cpp
     CSS/StyleValues/KeywordStyleValue.cpp
     CSS/StyleValues/LengthStyleValue.cpp
@@ -485,6 +486,7 @@ set(SOURCES
     HTML/HTMLUnknownElement.cpp
     HTML/HTMLVideoElement.cpp
     HTML/HyperlinkElementUtils.cpp
+    HTML/ImageFrameDiscard.cpp
     HTML/ImageBitmap.cpp
     HTML/ImageBitmapRenderingContext.cpp
     HTML/ImageData.cpp
@@ -637,6 +639,7 @@ set(SOURCES
     IntersectionObserver/IntersectionObserverEntry.cpp
     LargestContentfulPaint/LargestContentfulPaint.cpp
     Layout/Box.cpp
+    Layout/ImageObserverFrameDiscard.cpp
     Layout/ImageProvider.cpp
     Layout/LayoutRustBridge.cpp
     Layout/Node.cpp

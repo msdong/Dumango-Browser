@@ -1,0 +1,7 @@
+discarded: 1
+near background keeps its frame: true
+far background keeps its frame: false
+far background of an image painted near too keeps its frame: true
+far background decoded again ahead of view: true
+discarded: 1
+near background decoded again on the next frame: true

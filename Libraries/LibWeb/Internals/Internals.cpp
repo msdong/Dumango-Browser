@@ -109,6 +109,8 @@
 #include <LibWeb/Internals/InternalGamepad.h>
 #include <AK/Random.h>
 #include <LibWeb/Internals/Internals.h>
+#include <LibWeb/Layout/Node.h>
+#include <LibWeb/Layout/RenderDocument.h>
 #include <LibWeb/Layout/NodeArena.h>
 #include <LibWeb/Layout/TreeBuilderRustFFI.h>
 #include <LibWeb/Layout/Viewport.h>
@@ -459,10 +461,17 @@ WebIDL::UnsignedLongLong Internals::discard_decoded_image_frames_far_from_the_vi
 
 bool Internals::image_has_decoded_frame(HTML::HTMLElement& element)
 {
-    auto* image = as_if<HTML::HTMLImageElement>(element);
-    if (!image || !image->decoded_image_data())
+    // NB: For an element other than an img, the image of its first background layer.
+    GC::Ptr<HTML::DecodedImageData> image_data;
+    if (auto* image = as_if<HTML::HTMLImageElement>(element)) {
+        image_data = image->decoded_image_data();
+    } else if (Layout::ForcedReadScope read { element.document() }; auto* node = element.layout_node(read)) {
+        if (auto const* observers = node->image_observers(); observers && !observers->background_layers.is_empty() && observers->background_layers[0])
+            image_data = observers->background_layers[0]->decoded_image_data();
+    }
+    if (!image_data)
         return false;
-    return image->decoded_image_data()->current_frame_if_decoded().has_value();
+    return image_data->current_frame_if_decoded().has_value();
 }
 
 WebIDL::ExceptionOr<void> Internals::mark_as_garbage(Utf16String const& variable_name)

@@ -1435,8 +1435,8 @@ public:
 
     // Images whose frames were discarded far from the viewport are watched, so that they are decoded again as they come
     // near it, before they come into view.
-    void watch_image_for_redecode(HTML::HTMLImageElement&);
-    void stop_watching_image_for_redecode(HTML::HTMLImageElement&);
+    void watch_image_for_redecode(DOM::Element&);
+    void stop_watching_image_for_redecode(DOM::Element&);
     void redecode_images_that_came_near_the_viewport();
     // For a paint of the whole document, such as a print or a screenshot of the page.
     void redecode_all_discarded_images();

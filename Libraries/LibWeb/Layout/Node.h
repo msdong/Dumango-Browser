@@ -318,6 +318,13 @@ public:
 
         CSS::ImageStyleValue const& image() const { return m_image; }
 
+        // See ImageObserverFrameDiscard.cpp.
+        void set_paints_layer_image() { m_paints_layer_image = true; }
+        bool decoded_frame_is_wanted() const { return !m_frame_was_discarded_far_away; }
+        virtual bool image_frame_may_be_discarded_far_away() const override;
+        virtual void image_frame_was_discarded_far_away() override;
+        virtual void image_frame_is_wanted_again() override { m_frame_was_discarded_far_away = false; }
+
         // https://w3c.github.io/paint-timing/#associated-background-image-requests
         // NB: The element whose associated background image requests have the image request this observes, and
         //     whether paint timing was told that it became completely available.
@@ -332,6 +339,8 @@ public:
         // NB: The image may finish decoding beside a frame in flight, which the owner's box can't be read from.
         GC::Weak<DOM::Element> m_background_image_element;
         bool m_reported_to_paint_timing { false };
+        bool m_paints_layer_image { false };
+        bool m_frame_was_discarded_far_away { false };
     };
 
     // The image resources a node's style asks for, which the layout arena's host tables hold by the

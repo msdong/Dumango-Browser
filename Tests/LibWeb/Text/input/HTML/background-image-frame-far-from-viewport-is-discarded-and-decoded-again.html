@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<style>
+    body { margin: 0; }
+    .tile { width: 128px; height: 64px; }
+    .spacer { height: 20000px; }
+</style>
+<body>
+<script>
+    // Like an img, a CSS background image painted only far from the viewport may lose its decoded frame, which is
+    // decoded again as the element comes near the viewport. One painted near the viewport keeps it.
+    const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
+
+    function urlOfColor(color) {
+        const source = document.createElement("canvas");
+        // NB: Only frames of at least 32 KiB can be discarded.
+        source.width = 128;
+        source.height = 64;
+        const context = source.getContext("2d");
+        context.fillStyle = color;
+        context.fillRect(0, 0, 128, 64);
+        return source.toDataURL("image/png");
+    }
+
+    function tile(url) {
+        const element = document.createElement("div");
+        element.className = "tile";
+        element.style.backgroundImage = `url(${url})`;
+        return element;
+    }
+
+    promiseTest(async () => {
+        const redUrl = urlOfColor("rgb(255, 0, 0)");
+        const blueUrl = urlOfColor("rgb(0, 0, 255)");
+        const near = tile(redUrl);
+        const spacer = document.createElement("div");
+        spacer.className = "spacer";
+        const far = tile(blueUrl);
+        // NB: The red image is painted near the viewport as well, so its frame stays.
+        const alsoRed = tile(redUrl);
+        document.body.append(near, spacer, far, alsoRed);
+        for (let i = 0; i < 100 && !(internals.imageHasDecodedFrame(near) && internals.imageHasDecodedFrame(far)); ++i)
+            await nextFrame();
+        await nextFrame();
+
+        document.body.offsetHeight;
+        println(`discarded: ${internals.discardDecodedImageFramesFarFromTheViewport()}`);
+        println(`near background keeps its frame: ${internals.imageHasDecodedFrame(near)}`);
+        println(`far background keeps its frame: ${internals.imageHasDecodedFrame(far)}`);
+        println(`far background of an image painted near too keeps its frame: ${internals.imageHasDecodedFrame(alsoRed)}`);
+
+        window.scrollTo(0, far.offsetTop - 3 * innerHeight);
+        for (let i = 0; i < 100 && !internals.imageHasDecodedFrame(far); ++i)
+            await nextFrame();
+        println(`far background decoded again ahead of view: ${internals.imageHasDecodedFrame(far)}`);
+
+        // NB: The red image is painted only far from the viewport now.
+        alsoRed.remove();
+        document.body.offsetHeight;
+        println(`discarded: ${internals.discardDecodedImageFramesFarFromTheViewport()}`);
+        window.scrollTo(0, 0);
+        await nextFrame();
+        await nextFrame();
+        println(`near background decoded again on the next frame: ${internals.imageHasDecodedFrame(near)}`);
+    });
+</script>

@@ -200,6 +200,7 @@
 #include <LibWeb/HTML/HTMLVideoElement.h>
 #include <LibWeb/HTML/HashChangeEvent.h>
 #include <LibWeb/HTML/History.h>
+#include <LibWeb/HTML/ImageFrameDiscard.h>
 #include <LibWeb/HTML/ListOfAvailableImages.h>
 #include <LibWeb/HTML/LocalNavigable.h>
 #include <LibWeb/HTML/LocalTraversableNavigable.h>
@@ -241,6 +242,7 @@
 #include <LibWeb/IntersectionObserver/IntersectionObserver.h>
 #include <LibWeb/Layout/LayoutRustBridge.h>
 #include <LibWeb/Layout/LayoutRustFFI.h>
+#include <LibWeb/Layout/Node.h>
 #include <LibWeb/Layout/NodeArena.h>
 #include <LibWeb/Layout/RenderDocument.h>
 #include <LibWeb/Layout/TextNode.h>
@@ -8462,7 +8464,7 @@ bool Document::video_intersects_viewport(HTML::HTMLVideoElement const& video) co
     return false;
 }
 
-void Document::watch_image_for_redecode(HTML::HTMLImageElement& image)
+void Document::watch_image_for_redecode(DOM::Element& image)
 {
     VERIFY(&image.document() == this);
     if (!m_image_redecode_intersection_observer) {
@@ -8483,38 +8485,85 @@ void Document::watch_image_for_redecode(HTML::HTMLImageElement& image)
     m_image_redecode_intersection_observer->observe(image);
 }
 
-void Document::stop_watching_image_for_redecode(HTML::HTMLImageElement& image)
+void Document::stop_watching_image_for_redecode(DOM::Element& image)
 {
     if (m_image_redecode_intersection_observer)
         m_image_redecode_intersection_observer->unobserve(image);
+}
+
+// NB: Watched are img elements whose frames went, and elements whose boxes paint a CSS image whose frame went, e.g. as a
+//     background. Both may be the same element.
+static void redecode_discarded_frames_of(DOM::Element& element, bool at_once)
+{
+    if (auto* image = as_if<HTML::HTMLImageElement>(element)) {
+        if (at_once)
+            image->redecode_discarded_frame_now();
+        else
+            image->discarded_frame_came_near_the_viewport();
+    }
+    element.document().stop_watching_image_for_redecode(element);
+
+    bool is_in_view = at_once || HTML::ImageFrameDiscard::is_in_view(element.document(), element.bounding_client_rect_assuming_layout_clean());
+    Layout::ForcedReadScope read { element.document() };
+    auto* node = element.layout_node(read);
+    if (!node)
+        return;
+    auto const* observers = node->image_observers();
+    if (!observers)
+        return;
+    auto redecode = [&](Layout::NodeWithStyle::ImageObserver const* observer) {
+        if (!observer)
+            return;
+        auto* resource = observer->resource();
+        if (!resource || !resource->frame_was_discarded_far_away())
+            return;
+        if (at_once)
+            resource->redecode_discarded_frame_now();
+        else
+            resource->discarded_frame_came_near_the_viewport(is_in_view);
+    };
+    for (auto const& observer : observers->background_layers)
+        redecode(observer.ptr());
+    for (auto const& observer : observers->mask_layers)
+        redecode(observer.ptr());
+    redecode(observers->border_image_source.ptr());
+    redecode(observers->mask_border_source.ptr());
 }
 
 void Document::redecode_images_that_came_near_the_viewport()
 {
     if (!m_image_redecode_intersection_observer)
         return;
-    GC::RootVector<GC::Ref<HTML::HTMLImageElement>> images;
+    GC::RootVector<GC::Ref<DOM::Element>> elements;
+    GC::RootVector<GC::Ref<DOM::Element>> disconnected_elements;
     for (auto const& observation_target : m_image_redecode_intersection_observer->observation_targets()) {
-        if (!observation_target.previous_is_intersecting)
+        auto target = observation_target.target.ptr();
+        if (!target)
             continue;
-        if (auto target = observation_target.target.ptr())
-            images.append(as<HTML::HTMLImageElement>(*target));
+        // NB: An element that left the document is not watched any longer, so that a feed that removes old posts
+        //     doesn't keep them.
+        if (!target->is_connected())
+            disconnected_elements.append(*target);
+        else if (observation_target.previous_is_intersecting)
+            elements.append(*target);
     }
-    for (auto& image : images)
-        image->discarded_frame_came_near_the_viewport();
+    for (auto& element : disconnected_elements)
+        stop_watching_image_for_redecode(element);
+    for (auto& element : elements)
+        redecode_discarded_frames_of(element, false);
 }
 
 void Document::redecode_all_discarded_images()
 {
     if (!m_image_redecode_intersection_observer)
         return;
-    GC::RootVector<GC::Ref<HTML::HTMLImageElement>> images;
+    GC::RootVector<GC::Ref<DOM::Element>> elements;
     for (auto const& observation_target : m_image_redecode_intersection_observer->observation_targets()) {
         if (auto target = observation_target.target.ptr())
-            images.append(as<HTML::HTMLImageElement>(*target));
+            elements.append(*target);
     }
-    for (auto& image : images)
-        image->redecode_discarded_frame_now();
+    for (auto& element : elements)
+        redecode_discarded_frames_of(element, true);
 }
 
 void Document::process_lazy_load_intersection_observer_entries(ReadonlySpan<GC::Ref<IntersectionObserver::IntersectionObserverEntry>> entries)

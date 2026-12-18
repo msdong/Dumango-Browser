@@ -44,6 +44,7 @@ interface Internals {
     // take more than their budget, and returns how many were discarded.
     unsigned long long discardDecodedImageFramesFarFromTheViewport();
     // Whether the image of the img element has its frame decoded.
+    // For an element other than an img, the image of its first background layer.
     boolean imageHasDecodedFrame(HTMLElement image);
     // Clears a named environment binding and forces its current cell to be treated as garbage.
     // This does not work for values stored only in optimized locals or registers.

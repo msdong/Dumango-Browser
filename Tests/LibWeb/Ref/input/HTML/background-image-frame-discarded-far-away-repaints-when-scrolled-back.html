@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html class="reftest-wait">
+<link rel="match" href="../../expected/HTML/background-image-frame-discarded-far-away-repaints-when-scrolled-back-ref.html" />
+<style>
+    body { margin: 0; }
+    .tile { width: 120px; height: 120px; background-image: url(../../../Assets/120.png); }
+    .spacer { height: 20000px; }
+</style>
+<div class="tile"></div>
+<div class="spacer"></div>
+<script>
+    // A background image whose frame was discarded while it was far from the viewport is painted again once it is
+    // scrolled back into view.
+    const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
+    window.onload = async () => {
+        await nextFrame();
+        await nextFrame();
+        window.scrollTo(0, 15000);
+        await nextFrame();
+        await nextFrame();
+        document.body.offsetHeight;
+        internals.discardDecodedImageFramesFarFromTheViewport();
+        await nextFrame();
+        window.scrollTo(0, 0);
+        await nextFrame();
+        await nextFrame();
+        document.documentElement.classList.remove("reftest-wait");
+    };
+</script>
