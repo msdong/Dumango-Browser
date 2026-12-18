@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <LibWebView/WebLockBroker.h>
 #include <LibWebView/Application.h>
 #include <LibWebView/AudioServerControlClient.h>
 #include <LibWebView/BlobURLStore.h>
@@ -39,6 +40,7 @@ WebWorkerClient::~WebWorkerClient()
     release_file_system_handles();
     StorageAreaRegistry::the().remove_listener(*this);
     remove_blob_url_entries();
+    WebLockBroker::the().forget_connection(this);
 }
 
 void WebWorkerClient::set_host(WebContentClient& host)
@@ -62,6 +64,7 @@ void WebWorkerClient::die()
 {
     release_file_system_handles();
     remove_blob_url_entries();
+    WebLockBroker::the().forget_connection(this);
     WorkerAgentManager::the().worker_did_die(m_agent_id);
 
     // NB: The process of a worker on a thread goes on, and so may its use of the decoder.
@@ -74,6 +77,7 @@ void WebWorkerClient::die()
 void WebWorkerClient::did_close_worker()
 {
     release_file_system_handles();
+    WebLockBroker::the().forget_connection(this);
     forget_inside_settings_of_closing_worker();
     WorkerAgentManager::the().worker_did_close(m_agent_id);
 }

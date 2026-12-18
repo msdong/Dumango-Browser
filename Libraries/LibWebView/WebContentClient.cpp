@@ -22,6 +22,7 @@
 #include <LibWebCommon/HTML/BrowsingContext.h>
 #include <LibWebCommon/Page/InputEvent.h>
 #include <LibWebCommon/WebDriver/Error.h>
+#include <LibWebView/WebLockBroker.h>
 #include <LibWebView/Application.h>
 #include <LibWebView/AudioServerControlClient.h>
 #include <LibWebView/BlobURLStore.h>
@@ -240,6 +241,7 @@ WebContentClient::~WebContentClient()
     if (m_file_system_owner && m_session && m_session->file_system_store)
         m_session->file_system_store->owner_did_disconnect(m_file_system_owner);
     GamepadManager::the().client_disconnected(*this);
+    WebLockBroker::the().forget_connection(this);
     clients().remove(this);
 }
 
@@ -267,6 +269,8 @@ void WebContentClient::gamepad_stop_effects(Web::Gamepad::GamepadHandle handle)
 
 void WebContentClient::die()
 {
+    // NB: The locks of a process that is gone must not keep the tabs and workers of other processes waiting.
+    WebLockBroker::the().forget_connection(this);
     did_lose_process();
 }
 

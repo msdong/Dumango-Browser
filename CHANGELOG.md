@@ -5,6 +5,17 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Web Locks are shared by all tabs and workers of a site
+- `navigator.locks` kept a separate lock manager in every window and worker, so a lock that one tab held did not keep a
+  worker or another tab of the same site from getting it. Notion checks with such a lock in its shared worker whether a
+  tab is still open; the worker thought every tab closed at once, failed with a TypeError and the page waited for its
+  database forever. Now the browser keeps the lock request queues and held locks of each storage key in the main
+  process, as Chrome and Firefox do, for all windows, frames, dedicated and shared workers of the site, across
+  processes. `ifAvailable`, `steal`, `AbortSignal` and `query()` work across them too.
+- A document that unloads or a worker that ends gives its locks back, so the others can go on; a page that held a lock
+  is not kept for back/forward. Private windows, other profiles and other top-level sites (storage partitioning) never
+  share locks, and local files are kept apart per process. Two more Web Platform Tests of `query()` pass.
+
 ### Memory: CSS images scrolled far away are released as well
 - Background, mask and border images that CSS paints are now released like img elements once everything that paints
   them is more than four viewports from what the viewport shows, and decoded again before they come back. Many shops,

@@ -914,6 +914,7 @@ set(SOURCES
     WebLocks/AbstractOperations.cpp
     WebLocks/LockManager.cpp
     WebLocks/NavigatorLocks.cpp
+    WebLocks/RemoteLocks.cpp
     WebAssembly/WebAssembly.cpp
     WebAudio/AnalyserNode.cpp
     WebAudio/AudioWorklet.cpp

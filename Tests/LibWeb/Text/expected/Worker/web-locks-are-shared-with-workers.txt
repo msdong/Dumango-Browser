@@ -1,0 +1,8 @@
+dedicated worker: waiting, pending 1, held 1
+shared worker: waiting, pending 2, held 1
+window sees held 1, pending 2
+ifAvailable while held: null
+holder: AbortError
+steal: stolen held-by-window
+granted while frame holds it: false
+granted after the frame went away: true

@@ -482,6 +482,11 @@ private:
     virtual void page_did_finish_network_request(u64 request_id, u64 body_size, Requests::RequestTimingInfo const&, Optional<Requests::NetworkError> const&) override;
     virtual void page_did_register_javascript_source(Web::DOM::Document&, Web::HTML::ScriptRegistry::Description const&) override;
     virtual void page_did_post_broadcast_channel_message(Web::HTML::PostedBroadcastChannelMessage const&) override;
+    virtual void page_did_request_web_lock(Web::HTML::EnvironmentId const&, u64 request_id, Utf16String const& name, bool exclusive, bool if_available, bool steal) override;
+    virtual void page_did_release_web_lock(u64 request_id) override;
+    virtual void page_did_abort_web_lock_request(u64 request_id) override;
+    virtual void page_did_release_web_locks_of_environment(Web::HTML::EnvironmentId const&) override;
+    virtual Web::WebLocks::LockStateSnapshot page_did_query_web_locks(Web::HTML::EnvironmentId const&) override;
     virtual void page_did_report_navigation_violation_of_remote_client(Web::HTML::RemoteClientNavigation const&, u64 policy_index, Web::ContentSecurityPolicy::RemoteViolationDirective, bool url_is_https) override;
     virtual void page_did_report_navigation_violation_of_container_document(Web::HTML::CrossProcessId navigable_id, Utf16String const& navigation_id, u64 policy_index, Web::ContentSecurityPolicy::RemoteViolationDirective, bool url_is_https) override;
 

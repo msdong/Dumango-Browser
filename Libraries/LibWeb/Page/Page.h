@@ -54,6 +54,7 @@
 #include <LibWeb/Geolocation/GeolocationCoordinates.h>
 #include <LibWeb/HTML/DedicatedWorkerThreadLink.h>
 #include <LibWeb/MediaCapture/VideoCaptureSession.h>
+#include <LibWeb/WebLocks/LockStateSnapshot.h>
 #include <LibWeb/HTML/Focus.h>
 #include <LibWeb/HTML/NavigationSourceSnapshot.h>
 #include <LibWeb/HTML/PreparedNavigationDescriptor.h>
@@ -1297,6 +1298,11 @@ public:
     virtual void page_did_report_navigation_violation_of_container_document([[maybe_unused]] HTML::CrossProcessId navigable_id, [[maybe_unused]] Utf16String const& navigation_id, [[maybe_unused]] u64 policy_index, [[maybe_unused]] ContentSecurityPolicy::RemoteViolationDirective directive, [[maybe_unused]] bool url_is_https) { }
     virtual void page_did_register_javascript_source([[maybe_unused]] DOM::Document&, [[maybe_unused]] HTML::ScriptRegistry::Description const&) { }
     virtual void page_did_post_broadcast_channel_message([[maybe_unused]] HTML::PostedBroadcastChannelMessage const& message) { }
+    virtual void page_did_request_web_lock([[maybe_unused]] HTML::EnvironmentId const& environment_id, [[maybe_unused]] u64 request_id, [[maybe_unused]] Utf16String const& name, [[maybe_unused]] bool exclusive, [[maybe_unused]] bool if_available, [[maybe_unused]] bool steal) { }
+    virtual void page_did_release_web_lock([[maybe_unused]] u64 request_id) { }
+    virtual void page_did_abort_web_lock_request([[maybe_unused]] u64 request_id) { }
+    virtual void page_did_release_web_locks_of_environment([[maybe_unused]] HTML::EnvironmentId const& environment_id) { }
+    virtual WebLocks::LockStateSnapshot page_did_query_web_locks([[maybe_unused]] HTML::EnvironmentId const& environment_id) { return {}; }
     virtual void page_did_close_shared_worker() { }
 
     struct StartedWorkerAgent {

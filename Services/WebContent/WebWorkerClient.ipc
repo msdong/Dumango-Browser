@@ -35,5 +35,10 @@ endpoint WebWorkerClient {
     request_compositor_connection() => (Optional<IPC::TransportHandle> handle, u64 compositor_generation)
     did_release_image_decoder() =|
     did_post_broadcast_channel_message(Web::HTML::PostedBroadcastChannelMessage message) =|
+    did_request_web_lock(Web::HTML::EnvironmentId environment_id, u64 request_id, Utf16String name, bool exclusive, bool if_available, bool steal) =|
+    did_release_web_lock(u64 request_id) =|
+    did_abort_web_lock_request(u64 request_id) =|
+    did_release_web_locks_of_environment(Web::HTML::EnvironmentId environment_id) =|
+    did_query_web_locks(Web::HTML::EnvironmentId environment_id) => (Vector<Utf16String> held_names, Vector<bool> held_exclusive, Vector<String> held_client_ids, Vector<Utf16String> pending_names, Vector<bool> pending_exclusive, Vector<String> pending_client_ids)
     register_dedicated_worker(Web::HTML::WorkerAgentStartRequest request, IPC::TransportHandle worker_transport) =|
 }

@@ -1940,6 +1940,34 @@ void PageClient::page_did_post_broadcast_channel_message(Web::HTML::PostedBroadc
     client().async_did_post_broadcast_channel_message(m_id, message);
 }
 
+void PageClient::page_did_request_web_lock(Web::HTML::EnvironmentId const& environment_id, u64 request_id, Utf16String const& name, bool exclusive, bool if_available, bool steal)
+{
+    client().async_did_request_web_lock(m_id, environment_id, request_id, name, exclusive, if_available, steal);
+}
+
+void PageClient::page_did_release_web_lock(u64 request_id)
+{
+    client().async_did_release_web_lock(request_id);
+}
+
+void PageClient::page_did_abort_web_lock_request(u64 request_id)
+{
+    client().async_did_abort_web_lock_request(request_id);
+}
+
+void PageClient::page_did_release_web_locks_of_environment(Web::HTML::EnvironmentId const& environment_id)
+{
+    client().async_did_release_web_locks_of_environment(environment_id);
+}
+
+Web::WebLocks::LockStateSnapshot PageClient::page_did_query_web_locks(Web::HTML::EnvironmentId const& environment_id)
+{
+    auto response = client().send_sync_but_allow_failure<Messages::WebContentClient::DidQueryWebLocks>(m_id, environment_id);
+    if (!response)
+        return {};
+    return { response->take_held_names(), response->take_held_exclusive(), response->take_held_client_ids(), response->take_pending_names(), response->take_pending_exclusive(), response->take_pending_client_ids() };
+}
+
 // The UI process passes the violation on to the process hosting the navigation's source, while it still hosts it.
 void PageClient::page_did_report_navigation_violation_of_remote_client(Web::HTML::RemoteClientNavigation const& navigation, u64 policy_index, Web::ContentSecurityPolicy::RemoteViolationDirective directive, bool url_is_https)
 {

@@ -300,6 +300,7 @@
 #include <LibWeb/ViewTransition/ViewTransition.h>
 #include <LibWeb/HTML/PageRevealEvent.h>
 #include <LibWeb/WebDriver/BiDi/BiDi.h>
+#include <LibWeb/WebLocks/RemoteLocks.h>
 #include <LibWeb/WebIDL/AbstractOperations.h>
 #include <LibWeb/WebIDL/DOMException.h>
 #include <LibWeb/WebIDL/ExceptionOr.h>
@@ -6784,6 +6785,15 @@ void Document::run_unloading_cleanup_steps()
     window.clear_objects_with_pending_activity();
 
     FileAPI::run_unloading_cleanup_steps(*this);
+
+    // https://w3c.github.io/web-locks/#agent-integration
+    // AD-HOC: The locks of the document go, so that the windows and workers waiting for them can go on. A document that
+    //         held or waited for any is not kept for back/forward, as in other engines, since its scripts think it still
+    //         does.
+    if (auto window = this->window(); window && &window->associated_document() == this) {
+        if (WebLocks::forget_locks_of_environment(HTML::relevant_settings_object(*this)))
+            make_unsalvageable("masked"_utf16);
+    }
     fully_exit_fullscreen();
     PictureInPicture::run_unloading_cleanup_steps(*this);
 

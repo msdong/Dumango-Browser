@@ -91,6 +91,11 @@ public:
     virtual void did_release_image_decoder() override;
     virtual Messages::WebWorkerClient::RequestCompositorConnectionResponse request_compositor_connection() override;
     virtual void did_post_broadcast_channel_message(Web::HTML::PostedBroadcastChannelMessage) override;
+    virtual void did_request_web_lock(Web::HTML::EnvironmentId environment_id, u64 request_id, Utf16String name, bool exclusive, bool if_available, bool steal) override;
+    virtual void did_release_web_lock(u64 request_id) override;
+    virtual void did_abort_web_lock_request(u64 request_id) override;
+    virtual void did_release_web_locks_of_environment(Web::HTML::EnvironmentId environment_id) override;
+    virtual Messages::WebWorkerClient::DidQueryWebLocksResponse did_query_web_locks(Web::HTML::EnvironmentId environment_id) override;
     virtual void register_dedicated_worker(Web::HTML::WorkerAgentStartRequest request, IPC::TransportHandle worker_transport) override;
 
 private:

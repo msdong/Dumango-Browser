@@ -145,6 +145,8 @@ set(SOURCES
     WebUI/SupportUI.cpp
     WebUI/SettingsUI.cpp
     WebWorkerClient.cpp
+    WebLockBroker.cpp
+    WebLockIPC.cpp
     WorkerAgentManager.cpp
 )
 

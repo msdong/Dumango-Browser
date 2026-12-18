@@ -10,7 +10,7 @@ use libjs_rust::api::{EmbedderCell, EmbedderClass, EmbedderValue, Gc, Trace, Val
 use crate::bindings::interface::{Ref, Wrappable, allocate};
 use crate::bindings::promise::{WebIdlPromise, resolve_promise};
 use crate::bindings::{CallContext, WebIdlResult};
-use crate::web_locks::abstract_operations::queue_web_locks_task;
+use crate::web_locks::abstract_operations::{queue_web_locks_task, send_release};
 use crate::web_locks::lock_manager::{LockManager, LockMode};
 
 #[derive(Trace)]
@@ -43,7 +43,7 @@ impl Lock {
 #[gc(crate = libjs_rust)]
 pub(crate) struct LockData {
     #[gc(untraced)]
-    pub(crate) client_id: Utf16String,
+    pub(crate) id: u64,
     pub(crate) manager: Ref<LockManager>,
     #[gc(untraced)]
     pub(crate) name: Utf16String,
@@ -69,20 +69,11 @@ impl LockData {
         // 2. Let manager be lock’s manager.
         let manager = this.manager;
 
-        // 3. Let queueMap be manager’s lock request queue map.
-        let queue_map = &manager.lock_request_queue_map;
-
-        // 4. Let name be lock’s resource name.
-        let name = &this.name;
-
-        // 5. Let queue be the result of getting the lock request queue from queueMap for name.
-        let queue = queue_map.borrow_mut(vm).get_lock_request_queue(vm, name);
-
         // 6. Remove lock from the manager’s held lock set.
-        manager.held_lock_set.borrow_mut(vm).retain(|lock| *lock != this);
+        manager.held_locks.borrow_mut(vm).0.remove(&this.id);
 
-        // 7. Process the lock request queue queue.
-        LockManager::process_lock_request_queue(vm, queue);
+        // 3-5, 7. The UI process, which keeps the lock request queue, removes the lock and processes the queue.
+        send_release(manager.realm, this.id);
     }
 
     // https://w3c.github.io/web-locks/#concept-lock

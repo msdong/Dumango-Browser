@@ -233,6 +233,12 @@ endpoint WebContentClient routed by Web::PageId page_id
     clear_storage_area(Web::StorageAPI::StorageAreaId area_id, String url) =|
     did_update_indexed_database(Web::PageId page_id, String update) =|
     did_post_broadcast_channel_message(Web::PageId page_id, Web::HTML::PostedBroadcastChannelMessage message) =|
+    // Web Locks: the UI process keeps every storage key's lock manager; see WebLockBroker.
+    [NotRouted] did_request_web_lock(Web::PageId page_id, Web::HTML::EnvironmentId environment_id, u64 request_id, Utf16String name, bool exclusive, bool if_available, bool steal) =|
+    did_release_web_lock(u64 request_id) =|
+    did_abort_web_lock_request(u64 request_id) =|
+    did_release_web_locks_of_environment(Web::HTML::EnvironmentId environment_id) =|
+    [NotRouted] did_query_web_locks(Web::PageId page_id, Web::HTML::EnvironmentId environment_id) => (Vector<Utf16String> held_names, Vector<bool> held_exclusive, Vector<String> held_client_ids, Vector<Utf16String> pending_names, Vector<bool> pending_exclusive, Vector<String> pending_client_ids)
 
     did_update_resource_count(Web::PageId page_id, i32 count_waiting) =|
     [NotRouted] did_request_new_web_view(Web::PageId page_id, Web::HTML::ActivateTab activate_tab, Web::HTML::WebViewHints hints, Web::HTML::CrossProcessId current_navigable_id, Utf16String name, bool no_opener, Optional<URL::URL> current_document_base_url) => (Optional<Web::PageId> new_page_id, Optional<Web::HTML::CrossProcessId> root_navigable_id, Optional<Web::HTML::SessionHistoryEntryDescriptor> initial_history_entry, Optional<Web::HTML::EnvironmentId> initial_environment_id, Optional<Web::HTML::CrossProcessId> initial_document_id, Optional<u64> browsing_context_group_id, Web::HTML::WindowType window_type, Web::HTML::VisibilityState system_visibility_state, String handle)

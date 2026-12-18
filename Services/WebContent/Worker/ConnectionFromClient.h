@@ -104,6 +104,10 @@ private:
     virtual void handle_file_return(i32 error, Optional<IPC::File> file, i32 request_id) override;
     virtual void blob_url_entry_removed(Utf16String url) override;
     virtual void broadcast_channel_message(Web::HTML::BroadcastChannelMessage message) override;
+    virtual void web_lock_granted(u64 request_id) override;
+    virtual void web_lock_not_available(u64 request_id) override;
+    virtual void web_lock_stolen(u64 request_id) override;
+    virtual void web_lock_request_failed(u64 request_id) override;
     virtual void compositor_process_reconnected(u64 compositor_generation) override;
 
     GC::Root<PageHost> m_page_host;

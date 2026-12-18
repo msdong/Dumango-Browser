@@ -23,7 +23,8 @@ use crate::bindings::promise::{
 use crate::bindings::{CallContext, Exception, WebIdlResult};
 use crate::dom::abort_signal::{AbortAlgorithm, AnyAbortSignal};
 use crate::web_locks::abstract_operations::{
-    LockRequestQueueMap, LockRequestQueueRef, obtain_lock_manager, queue_web_locks_callback_task, queue_web_locks_task,
+    LockIdMap, QueriedLock, forget_route, obtain_lock_manager, query_lock_state, queue_web_locks_callback_task,
+    queue_web_locks_task, route_new_request, send_release, send_request,
 };
 use crate::web_locks::lock::{LOCK_DATA_CLASS, Lock, LockData, LockDataRef};
 use crate::web_locks::lock_request::{LOCK_REQUEST_CLASS, LockRequest, LockRequestRef};
@@ -70,8 +71,11 @@ pub(crate) struct LockInfo {
 #[derive(Trace)]
 #[gc(crate = libjs_rust)]
 pub(crate) struct LockManager {
-    pub(crate) held_lock_set: GcRefCell<Vec<LockDataRef>>,
-    pub(crate) lock_request_queue_map: GcRefCell<LockRequestQueueMap>,
+    // NB: The UI process keeps the held lock set and the lock request queue map of the storage bucket, which the windows
+    //     and workers of other processes share. These are this agent's requests that it has not answered yet, and the
+    //     locks it granted to this agent that are not released yet.
+    pub(crate) pending_requests: GcRefCell<LockIdMap<LockRequestRef>>,
+    pub(crate) held_locks: GcRefCell<LockIdMap<LockDataRef>>,
     environment: CppEnvironmentSettingsObject,
     pub(crate) realm: Gc<Realm>,
 }
@@ -85,8 +89,8 @@ impl Wrappable for LockManager {
 impl LockManager {
     pub(crate) fn create(vm: &Vm, realm: Gc<Realm>) -> Ref<Self> {
         allocate(vm, |_| Self {
-            held_lock_set: GcRefCell::default(),
-            lock_request_queue_map: GcRefCell::default(),
+            pending_requests: GcRefCell::default(),
+            held_locks: GcRefCell::default(),
             environment: relevant_settings_object(realm.global_object()),
             realm,
         })
@@ -244,9 +248,10 @@ impl LockManager {
         let promise = create_promise(vm, self.realm);
 
         // 5. Enqueue the steps to snapshot the lock state for manager with promise to the lock task queue.
-        queue_web_locks_task(vm, self.realm, (manager, promise), |vm, (manager, promise)| {
-            manager.snapshot_lock_state(vm, promise);
-        });
+        // NB: The UI process keeps the lock state of manager's storage bucket, and answers at once.
+        let _ = manager;
+        let locks = query_lock_state(self.realm);
+        self.snapshot_lock_state(vm, promise, locks);
 
         // 6. Return promise.
         Ok(promise)
@@ -269,8 +274,9 @@ impl LockManager {
         signal: Option<AnyAbortSignal>,
     ) -> LockRequestRef {
         // 1. Let request be a new lock request (agent, clientId, manager, name, mode, callback, promise, signal).
+        // NB: The UI process knows the request by a number, and its clientId by the environment that sends it.
         let request = LOCK_REQUEST_CLASS.allocate(vm, |_| LockRequest {
-            client_id: Utf16String::from_utf8(&manager.environment.id()),
+            id: route_new_request(vm, manager),
             manager,
             name,
             mode,
@@ -301,210 +307,176 @@ impl LockManager {
         }
 
         // 3. Enqueue the following steps to the lock task queue:
-        queue_web_locks_task(
-            vm,
+        // NB: The UI process keeps the lock request queues of the storage bucket, and runs these steps there: it steals,
+        //     answers an unavailable ifAvailable request, or queues the request and processes the queue. Its answer
+        //     comes back as one of the steps below.
+        manager.pending_requests.borrow_mut(vm).0.insert(request.id, request);
+        send_request(
             manager.realm,
-            (manager, request, if_available, steal),
-            |vm, (manager, request, if_available, steal)| {
-                // 1. Let queueMap be manager’s lock request queue map.
-                let queue_map = &manager.lock_request_queue_map;
-
-                // 2. Let queue be the result of getting the lock request queue from queueMap for name.
-                let queue = queue_map.borrow_mut(vm).get_lock_request_queue(vm, &request.name);
-
-                // 3. Let held be manager’s held lock set.
-                let held = &manager.held_lock_set;
-
-                // 4. If steal is true, then run these steps:
-                if steal {
-                    // 1. For each lock of held:
-                    let mut i = 0;
-                    while i < held.borrow().len() {
-                        let lock = held.borrow()[i];
-
-                        // 1. If lock’s name is name, then run these steps:
-                        if lock.name == request.name {
-                            // 1. Remove lock from held.
-                            held.borrow_mut(vm).remove(i);
-
-                            // 2. Reject lock’s released promise with an "AbortError" DOMException.
-                            reject_promise_with_exception(
-                                vm,
-                                lock.released_promise,
-                                Exception::Dom("AbortError", Utf16String::from_utf8("Lock was stolen")),
-                            );
-                        } else {
-                            i += 1;
-                        }
-                    }
-
-                    // 2. Prepend request in queue.
-                    queue.0.borrow_mut(vm).push_front(request);
-                }
-                // 5. Otherwise, run these steps:
-                else {
-                    // 1. If ifAvailable is true and request is not grantable, then enqueue the following steps on
-                    //    callback’s relevant settings object’s responsible event loop:
-                    if if_available && !LockRequest::is_grantable(request, vm) {
-                        queue_web_locks_callback_task(vm, &request.callback, request, |vm, request| {
-                            // 1. Let r be the result of invoking callback with null as the only argument.
-                            let r = request.callback.invoke(None, &[Value::NULL]);
-
-                            // 2. Resolve promise with r and abort these steps.
-                            resolve_promise(vm, request.promise, Value::from_object(r.promise()));
-                        });
-
-                        // AD-HOC: Abort the enclosing queue steps so an unavailable request is not also granted later.
-                        return;
-                    }
-
-                    // 2. Enqueue request in queue.
-                    queue.0.borrow_mut(vm).push_back(request);
-                }
-
-                // 6. Process the lock request queue queue.
-                Self::process_lock_request_queue(vm, queue);
-            },
+            request.id,
+            &request.name,
+            request.mode == LockMode::Exclusive,
+            if_available,
+            steal,
         );
 
         // 4. Return request.
         request
     }
 
-    // https://w3c.github.io/web-locks/#process-the-lock-request-queue
-    pub(crate) fn process_lock_request_queue(vm: &Vm, queue: LockRequestQueueRef) {
-        // 1. Assert: these steps are running on the lock task queue.
+    // https://w3c.github.io/web-locks/#request-a-lock, step 5.1: ifAvailable is true and request is not grantable.
+    pub(crate) fn request_was_not_available(manager: Ref<Self>, vm: &Vm, id: u64) {
+        let Some(request) = manager.pending_requests.borrow_mut(vm).0.remove(&id) else {
+            return;
+        };
+        forget_route(id);
 
-        // 2. For each request of queue:
-        while let Some(request) = { queue.0.borrow().front().copied() } {
-            // 1. If request is not grantable, then return.
-            // NOTE: Only the first item in a queue is grantable. Therefore, if something is not grantable then all the
-            //       following items are automatically not grantable.
-            if !LockRequest::is_grantable(request, vm) {
-                return;
-            }
+        // Enqueue the following steps on callback’s relevant settings object’s responsible event loop:
+        queue_web_locks_callback_task(vm, &request.callback, request, |vm, request| {
+            // 1. Let r be the result of invoking callback with null as the only argument.
+            let r = request.callback.invoke(None, &[Value::NULL]);
 
-            // 2. Remove request from queue.
-            queue.0.borrow_mut(vm).pop_front();
+            // 2. Resolve promise with r and abort these steps.
+            resolve_promise(vm, request.promise, Value::from_object(r.promise()));
+        });
+    }
 
-            // FIXME: 3. Let agent be request’s agent.
-
-            // 4. Let manager be request’s manager.
-            let manager = request.manager;
-
-            // 5. Let clientId be request’s clientId.
-            let client_id = request.client_id.clone();
-
-            // 6. Let name be request’s name.
-            let name = request.name.clone();
-
-            // 7. Let mode be request’s mode.
-            let mode = request.mode;
-
-            // 8. Let callback be request’s callback.
-            let callback = request.callback.clone();
-
-            // 9. Let p be request’s promise.
-            let p = request.promise;
-
-            // 10. Let signal be request’s signal.
-            let signal = request.signal;
-
-            // 11. Let waiting be a new promise.
-            let waiting = create_promise(vm, manager.realm);
-
-            // 12. Let lock be a new lock with agent agent, clientId clientId, manager manager, mode mode, name name,
-            //     released promise p, and waiting promise waiting.
-            let lock = LOCK_DATA_CLASS.allocate(vm, |_| LockData {
-                client_id,
-                manager,
-                name,
-                mode,
-                released_promise: p,
-                waiting_promise: waiting,
-            });
-
-            // 13. Append lock to manager’s held lock set.
-            manager.held_lock_set.borrow_mut(vm).push(lock);
-
-            // 14. Enqueue the following steps on callback’s relevant settings object’s responsible event loop:
-            queue_web_locks_callback_task(
+    // https://w3c.github.io/web-locks/#lock-manager-request, step 4: obtaining a lock manager returned failure.
+    pub(crate) fn request_failed(manager: Ref<Self>, vm: &Vm, id: u64) {
+        forget_route(id);
+        if let Some(request) = manager.pending_requests.borrow_mut(vm).0.remove(&id) {
+            reject_promise_with_exception(
                 vm,
-                &callback,
-                (manager, request, lock, signal, callback.clone(), waiting),
-                |vm, (manager, request, lock, signal, callback, waiting)| {
-                    // 1. If signal is present, then run these steps:
-                    if let Some(signal) = &signal {
-                        // 1. If signal is aborted, then run these steps:
-                        if signal.aborted() {
-                            // 1. Enqueue the following step to the lock task queue:
-                            queue_web_locks_task(vm, manager.realm, lock, |vm, lock| {
-                                // 1. Release the lock lock.
-                                LockData::release_lock(lock, vm);
-                            });
-
-                            // 2. Return.
-                            return;
-                        }
-
-                        // 2. Remove the algorithm signal to abort the request request from signal.
-                        if let Some(id) = request.abort_algorithm_id.get() {
-                            signal.remove_abort_algorithm(vm, id);
-                        }
-                    }
-
-                    // 2. Let r be the result of invoking callback with a new Lock object associated with lock as the
-                    //    only argument.
-                    let cx = CallContext::new(vm, manager.realm);
-                    let r = callback.invoke(None, &[Value::from_object(wrap(&cx, Lock::create(vm, lock)))]);
-
-                    // 3. Resolve waiting with r.
-                    resolve_promise(vm, waiting, Value::from_object(r.promise()));
-                },
-            );
-
-            react_to_promise(
-                vm,
-                waiting,
-                lock,
-                Some(LockData::waiting_promise_settled),
-                Some(LockData::waiting_promise_settled),
+                request.promise,
+                Exception::Dom(
+                    "SecurityError",
+                    Utf16String::from_utf8("Web Locks are not available to this environment"),
+                ),
             );
         }
     }
 
+    // https://w3c.github.io/web-locks/#request-a-lock, step 4.1.1: a request with steal took the lock away.
+    pub(crate) fn lock_was_stolen(manager: Ref<Self>, vm: &Vm, id: u64) {
+        forget_route(id);
+        if let Some(lock) = manager.held_locks.borrow_mut(vm).0.remove(&id) {
+            // 2. Reject lock’s released promise with an "AbortError" DOMException.
+            reject_promise_with_exception(
+                vm,
+                lock.released_promise,
+                Exception::Dom("AbortError", Utf16String::from_utf8("Lock was stolen")),
+            );
+        }
+    }
+
+    // https://w3c.github.io/web-locks/#process-the-lock-request-queue, the steps from 3 on for a request the UI process
+    // found grantable and took from its queue.
+    pub(crate) fn request_was_granted(manager: Ref<Self>, vm: &Vm, id: u64) {
+        // NB: A request this agent aborted while the grant was on its way gets no lock, and gives it back.
+        let Some(request) = manager.pending_requests.borrow_mut(vm).0.remove(&id) else {
+            send_release(manager.realm, id);
+            return;
+        };
+
+        // 8. Let callback be request’s callback.
+        let callback = request.callback.clone();
+
+        // 9. Let p be request’s promise.
+        let p = request.promise;
+
+        // 10. Let signal be request’s signal.
+        let signal = request.signal;
+
+        // 11. Let waiting be a new promise.
+        let waiting = create_promise(vm, manager.realm);
+
+        // 12. Let lock be a new lock with agent agent, clientId clientId, manager manager, mode mode, name name,
+        //     released promise p, and waiting promise waiting.
+        let lock = LOCK_DATA_CLASS.allocate(vm, |_| LockData {
+            id,
+            manager,
+            name: request.name.clone(),
+            mode: request.mode,
+            released_promise: p,
+            waiting_promise: waiting,
+        });
+
+        // 13. Append lock to manager’s held lock set.
+        manager.held_locks.borrow_mut(vm).0.insert(id, lock);
+
+        // 14. Enqueue the following steps on callback’s relevant settings object’s responsible event loop:
+        queue_web_locks_callback_task(
+            vm,
+            &callback,
+            (manager, request, lock, signal, callback.clone(), waiting),
+            |vm, (manager, request, lock, signal, callback, waiting)| {
+                // 1. If signal is present, then run these steps:
+                if let Some(signal) = &signal {
+                    // 1. If signal is aborted, then run these steps:
+                    if signal.aborted() {
+                        // 1. Enqueue the following step to the lock task queue:
+                        queue_web_locks_task(vm, manager.realm, lock, |vm, lock| {
+                            // 1. Release the lock lock.
+                            LockData::release_lock(lock, vm);
+                        });
+
+                        // 2. Return.
+                        return;
+                    }
+
+                    // 2. Remove the algorithm signal to abort the request request from signal.
+                    if let Some(id) = request.abort_algorithm_id.get() {
+                        signal.remove_abort_algorithm(vm, id);
+                    }
+                }
+
+                // 2. Let r be the result of invoking callback with a new Lock object associated with lock as the
+                //    only argument.
+                let cx = CallContext::new(vm, manager.realm);
+                let r = callback.invoke(None, &[Value::from_object(wrap(&cx, Lock::create(vm, lock)))]);
+
+                // 3. Resolve waiting with r.
+                resolve_promise(vm, waiting, Value::from_object(r.promise()));
+            },
+        );
+
+        react_to_promise(
+            vm,
+            waiting,
+            lock,
+            Some(LockData::waiting_promise_settled),
+            Some(LockData::waiting_promise_settled),
+        );
+    }
+
+    /// A document that unloads holds no locks and waits for none. Says whether it had any.
+    pub(crate) fn forget_all(&self, vm: &Vm) -> bool {
+        let pending = core::mem::take(&mut self.pending_requests.borrow_mut(vm).0);
+        let held = core::mem::take(&mut self.held_locks.borrow_mut(vm).0);
+        for id in pending.keys().chain(held.keys()) {
+            forget_route(*id);
+        }
+        !pending.is_empty() || !held.is_empty()
+    }
+
     // https://w3c.github.io/web-locks/#snapshot-the-lock-state
-    fn snapshot_lock_state(&self, vm: &Vm, promise: WebIdlPromise) {
+    fn snapshot_lock_state(&self, vm: &Vm, promise: WebIdlPromise, locks: Vec<QueriedLock>) {
         // 1. Assert: these steps are running on the lock task queue.
 
-        // 2. Let pending be a new list.
+        // 2-5. Let pending be the requests of manager's lock request queues, and held the locks of its held lock set.
         let mut pending = Vec::new();
-
-        // 3. For each queue of manager’s lock request queue map’s values:
-        for queue in self.lock_request_queue_map.borrow().0.values() {
-            // 1. For each request of queue:
-            for request in queue.0.borrow().iter() {
-                // 1. Append «[ "name" → request’s name, "mode" → request’s mode, "clientId" → request’s clientId ]»
-                //    to pending.
-                pending.push(LockInfo {
-                    name: Some(request.name.clone()),
-                    mode: Some(request.mode),
-                    client_id: Some(request.client_id.clone()),
-                });
-            }
-        }
-
-        // 4. Let held be a new list.
         let mut held = Vec::new();
-
-        // 5. For each lock of manager’s held lock set:
-        for lock in self.held_lock_set.borrow().iter() {
-            // 1. Append «[ "name" → lock’s name, "mode" → lock’s mode, "clientId" → lock’s clientId ]» to held.
-            held.push(LockInfo {
-                name: Some(lock.name.clone()),
-                mode: Some(lock.mode),
-                client_id: Some(lock.client_id.clone()),
-            });
+        for lock in locks {
+            let info = LockInfo {
+                name: Some(lock.name),
+                mode: Some(if lock.exclusive { LockMode::Exclusive } else { LockMode::Shared }),
+                client_id: Some(lock.client_id),
+            };
+            if lock.held {
+                held.push(info);
+            } else {
+                pending.push(info);
+            }
         }
 
         // 6. Resolve promise with «[ "held" → held, "pending" → pending ]».

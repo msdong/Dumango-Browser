@@ -255,6 +255,11 @@ private:
     virtual Messages::WebContentClient::FileSystemRequestResponse file_system_request(Web::PageId page_id, Web::HTML::EnvironmentId environment_id, ByteBuffer request) override;
     virtual Messages::WebContentClient::ConnectToStorageAreaResponse connect_to_storage_area(Web::PageId page_id, Web::StorageAPI::StorageEndpointType, Web::HTML::EnvironmentId environment_id) override;
     virtual void disconnect_from_storage_area(Web::StorageAPI::StorageAreaId) override;
+    virtual void did_request_web_lock(Web::PageId page_id, Web::HTML::EnvironmentId environment_id, u64 request_id, Utf16String name, bool exclusive, bool if_available, bool steal) override;
+    virtual void did_release_web_lock(u64 request_id) override;
+    virtual void did_abort_web_lock_request(u64 request_id) override;
+    virtual void did_release_web_locks_of_environment(Web::HTML::EnvironmentId environment_id) override;
+    virtual Messages::WebContentClient::DidQueryWebLocksResponse did_query_web_locks(Web::PageId page_id, Web::HTML::EnvironmentId environment_id) override;
     virtual void set_storage_item(Web::StorageAPI::StorageAreaId, Utf16String key, Utf16String value, String url) override;
     virtual void remove_storage_item(Web::StorageAPI::StorageAreaId, Utf16String key, String url) override;
     virtual void clear_storage_area(Web::StorageAPI::StorageAreaId, String url) override;

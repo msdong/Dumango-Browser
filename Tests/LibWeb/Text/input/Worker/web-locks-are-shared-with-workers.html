@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+    // Web Locks belong to the origin's storage bucket, which windows, dedicated workers and shared workers of the
+    // origin share: a lock the window holds keeps a worker's request for it waiting.
+    function workerRequest(kind, name) {
+        const script = `
+            const answer = (port, name) => {
+                const started = performance.now();
+                let granted = false;
+                navigator.locks.request(name, () => { granted = true; port.postMessage("granted"); });
+                navigator.locks.query().then(state => setTimeout(() => { if (!granted) port.postMessage("waiting, pending " + state.pending.length + ", held " + state.held.length); }, 200));
+            };
+            if (self.SharedWorkerGlobalScope && self instanceof SharedWorkerGlobalScope)
+                onconnect = event => { event.ports[0].onmessage = e => answer(event.ports[0], e.data); };
+            else
+                onmessage = e => answer(self, e.data);
+        `;
+        const url = URL.createObjectURL(new Blob([script], { type: "text/javascript" }));
+        return new Promise(resolve => {
+            if (kind === "shared") {
+                const worker = new SharedWorker(url, "locks-" + name);
+                worker.port.onmessage = e => resolve(e.data);
+                worker.port.postMessage(name);
+            } else {
+                const worker = new Worker(url);
+                worker.onmessage = e => resolve(e.data);
+                worker.postMessage(name);
+            }
+        });
+    }
+
+    promiseTest(async () => {
+        let release;
+        await new Promise(acquired => {
+            navigator.locks.request("held-by-window", () => { acquired(); return new Promise(r => release = r); })
+                .catch(error => println(`holder: ${error.name}`));
+        });
+        println(`dedicated worker: ${await workerRequest("dedicated", "held-by-window")}`);
+        println(`shared worker: ${await workerRequest("shared", "held-by-window")}`);
+        const state = await navigator.locks.query();
+        println(`window sees held ${state.held.length}, pending ${state.pending.length}`);
+
+        const available = await navigator.locks.request("held-by-window", { ifAvailable: true }, lock => lock);
+        println(`ifAvailable while held: ${available}`);
+
+        const stealing = navigator.locks.request("held-by-window", { steal: true }, lock => "stolen " + lock.name);
+        println(`steal: ${await stealing}`);
+        release();
+
+        // The locks of a frame's document go when the frame goes away.
+        const frame = document.createElement("iframe");
+        document.body.appendChild(frame);
+        await new Promise(acquired => frame.contentWindow.navigator.locks.request("held-by-frame", () => { acquired(); return new Promise(() => {}); }));
+        let grantedAfterRemoval = false;
+        const waiting = navigator.locks.request("held-by-frame", () => { grantedAfterRemoval = true; });
+        await new Promise(r => setTimeout(r, 50));
+        println(`granted while frame holds it: ${grantedAfterRemoval}`);
+        frame.remove();
+        await waiting;
+        println(`granted after the frame went away: ${grantedAfterRemoval}`);
+    });
+</script>
