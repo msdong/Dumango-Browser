@@ -49,7 +49,13 @@ public:
 
     void assign_slottables_if_needed() const;
 
+    // Whether the slot is in its agent's signal slots, which are a set: this keeps appending to them constant-time.
+    bool is_in_signal_slots() const { return m_in_signal_slots; }
+    void set_in_signal_slots(bool value) { m_in_signal_slots = value; }
+
 private:
+    bool m_in_signal_slots { false };
+
     HTMLSlotElement(DOM::Document&, DOM::QualifiedName);
 
     virtual bool is_html_slot_element() const override { return true; }

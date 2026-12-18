@@ -268,6 +268,8 @@ void queue_mutation_observer_microtask(HTML::SimilarOriginWindowAgent& surroundi
         // 4. Let signalSet be a clone of the surrounding agent’s signal slots.
         // 5. Empty the surrounding agent’s signal slots.
         auto signal_set = move(surrounding_agent.signal_slots);
+        for (auto& slot : signal_set)
+            slot->set_in_signal_slots(false);
 
         // 6. For each mo of notifyList:
         for (auto& mutation_observer : notify_list) {
