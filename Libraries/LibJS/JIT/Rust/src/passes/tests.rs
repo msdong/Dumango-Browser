@@ -783,6 +783,109 @@ fn check_elimination_keeps_checks_that_a_later_entry_reaches_blocks_before_it() 
     assert_eq!(graph.blocks[4].body, vec![second]);
 }
 
+/// The object `o` is known to have shape S. In b0 a branch leads to b1, a
+/// shape switch whose cases (A, B) cannot match S, and to b2, a refinement of
+/// `o` to S. Both paths merge in b5, where a second check of S follows. The
+/// switch keeps its edges, so the check must not become the refinement of b2,
+/// which does not dominate it.
+#[test]
+fn check_elimination_keeps_cases_of_shape_switches_that_cannot_match() {
+    use crate::ir::ShapeCheck;
+    use crate::snapshot::CellId;
+    let shape = |id: u64| ShapeCheck {
+        shape: CellId(id),
+        dictionary_generation: None,
+    };
+    let mut graph = Graph::default();
+    for predecessors in [
+        vec![],
+        vec![BlockId(0)],
+        vec![BlockId(0)],
+        vec![BlockId(1)],
+        vec![BlockId(1)],
+        vec![BlockId(2), BlockId(3), BlockId(4)],
+    ] {
+        graph.add_block(Block {
+            predecessors: graph.list(&predecessors),
+            ..Block::default()
+        });
+    }
+    let frame_state = graph.add_frame_state(crate::ir::FrameState {
+        executable: 0,
+        pc: 0,
+        mode: crate::code::ResumeMode::ResumeAt,
+        values: ak::ZoneVec::new_in(crate::test_zone()),
+        in_frame: ak::ZoneVec::new_in(crate::test_zone()),
+        parent: None,
+        passed_argument_count: None,
+        legacy_arguments: 0..0,
+    });
+    let s = graph.zone.alloc_slice_copy(&[shape(0x1000)]);
+    let value = node(&mut graph, Op::LoadSlot { slot: 0 }, vec![], Some(Repr::Tagged));
+    let object = node(&mut graph, Op::CheckObject, vec![value], Some(Repr::Tagged));
+    let address = node(&mut graph, Op::CellAddress, vec![object], Some(Repr::Pointer));
+    let first = node(
+        &mut graph,
+        Op::CheckShape { shapes: s },
+        vec![object, address],
+        Some(Repr::Tagged),
+    );
+    let condition = node(&mut graph, Op::LoadSlot { slot: 1 }, vec![], Some(Repr::Tagged));
+    let branch = node(
+        &mut graph,
+        Op::Branch {
+            condition: BranchCondition::Undefined,
+            if_true: BlockId(1),
+            if_false: BlockId(2),
+        },
+        vec![condition],
+        None,
+    );
+    for check in [object, first] {
+        graph.nodes[check.index()].frame_state = Some(frame_state);
+    }
+    graph.blocks[0].body.assign(&[value, object, address, first, condition]);
+    graph.blocks[0].control = Some(branch);
+    let cases = graph.zone.alloc_slice_copy(&[shape(0x2000), shape(0x3000)]);
+    let targets = graph.zone.alloc_slice_copy(&[BlockId(3), BlockId(4)]);
+    let switch = node(
+        &mut graph,
+        Op::ShapeSwitch { shapes: cases, targets },
+        vec![object, address],
+        None,
+    );
+    graph.nodes[switch.index()].frame_state = Some(frame_state);
+    graph.blocks[1].control = Some(switch);
+    let refinement = node(
+        &mut graph,
+        Op::Refine {
+            condition: BranchCondition::Shape(shape(0x1000)),
+            holds: true,
+        },
+        vec![object, address],
+        Some(Repr::Tagged),
+    );
+    graph.blocks[2].body.push(refinement);
+    for block in [2, 3, 4] {
+        let jump = node(&mut graph, Op::Jump { target: BlockId(5) }, vec![], None);
+        graph.blocks[block].control = Some(jump);
+    }
+    let second = node(
+        &mut graph,
+        Op::CheckShape { shapes: s },
+        vec![object, address],
+        Some(Repr::Tagged),
+    );
+    graph.nodes[second.index()].frame_state = Some(frame_state);
+    let ret = node(&mut graph, Op::Return, vec![second], None);
+    graph.blocks[5].body.push(second);
+    graph.blocks[5].control = Some(ret);
+    verify(&graph).unwrap();
+
+    super::check_elimination::run(&mut graph, crate::test_zone(), &mut crate::test_steps());
+    verify(&graph).unwrap();
+}
+
 #[test]
 fn simplification_removes_integer_double_round_trips() {
     for conversion in [Op::Int32ToFloat64, Op::Uint32ToFloat64] {

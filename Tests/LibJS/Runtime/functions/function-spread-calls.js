@@ -38,7 +38,7 @@ test("kinds of callees", () => {
 test("holes and other iterables", () => {
     repeat(i => {
         expect(list(...[1, , 3])).toBe("1,,3");
-        expect(list(...new Set([i, 2]))).toBe(`${i},2`);
+        expect(list(...new Set([i, "x"]))).toBe(`${i},x`);
         expect(list(..."ab")).toBe("a,b");
         expect(
             list(

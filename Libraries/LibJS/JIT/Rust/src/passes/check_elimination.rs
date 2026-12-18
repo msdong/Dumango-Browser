@@ -578,6 +578,14 @@ fn visit_block<'f>(
             .zip(targets.iter().copied())
             .filter(|(shape, _)| known.is_none_or(|known| known.contains(shape))),
     );
+    // NB: Where no case can match, the switch only exits, but it keeps its
+    //     edges: the cases stay reachable as far as the graph goes, so they
+    //     get facts too. Leaving them without would let what follows the
+    //     merge of a case with other paths use values only those paths
+    //     define, which no longer dominate their uses.
+    if possible.is_empty() {
+        possible.extend(shapes.iter().copied().zip(targets.iter().copied()));
+    }
     let covers_known =
         known.is_some_and(|known| known.iter().all(|shape| possible.iter().any(|(case, _)| case == shape)));
     match possible.as_slice() {
