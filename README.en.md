@@ -130,6 +130,7 @@ Grouped by area, each area in its own color.
 >
 > - **New tab**: Clock, search field, favorites with current logos, content blocker statistics, weather (Open-Meteo) and a card for video calls with Jitsi Meet; every area can be hidden.
 > - **Toolbars like Brave**: Home button, bookmarks bar with favicons, compact tabs, menu button with the Dumango mark.
+> - **Fonts like Brave**: On Linux pages without fonts of their own and `serif`/`sans-serif` text appear, as in Brave and Chrome, in Times New Roman and Arial or their metric-compatible system fonts (Liberation Serif and Sans), sizes 16 px and 13 px for monospace; on Windows in Times New Roman, Arial and Consolas. Only system fonts are used.
 > - **Modern dialogs and cards**: Permission requests, website messages (`alert`, `confirm`, `prompt`), passkeys, updates, error and crash pages in one style, light and dark.
 > - **Downloads**: about:downloads with search, progress, speed and time left; its own settings section for the download folder. The downloads panel in the toolbar lists the last 30 downloads of the session in a list that scrolls on its own.
 > - **Ordered settings**: Fixed order, colored icons, a short description for every setting, with search.

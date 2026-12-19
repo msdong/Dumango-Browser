@@ -3,6 +3,16 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### Web pages on Linux use the same fonts as Brave and Chrome
+- For `serif` text, which is also the text of pages that name no font, and for `sans-serif` text Dumango took the
+  defaults of fontconfig (Noto Serif and Noto Sans on Fedora). Brave and Chrome ask for Times New Roman and Arial, which
+  fontconfig resolves to the installed fonts with the same metrics, Liberation Serif and Liberation Sans. Dumango now
+  does the same, so pages show the same fonts and line breaks as in Brave and lay out as designed on Windows. Without
+  those fonts the fontconfig default stays. Monospace text, the sizes (16 px, monospace 13 px) and Windows, which
+  already used Times New Roman, Arial and Consolas, are unchanged; the fonts are the system's, none are bundled.
+
 ## 2026.49.3 – 2026-12-19
 
 ### Clicking quickly through tabs that have not loaded no longer freezes the browser

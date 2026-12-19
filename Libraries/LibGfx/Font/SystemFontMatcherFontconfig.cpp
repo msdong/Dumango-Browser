@@ -230,12 +230,25 @@ Optional<SystemFontMatch> match_code_point(u32 code_point, u16 weight, u16 width
     return loadable_match(file);
 }
 
+// The family Chromium names by default for serif and sans-serif text on Linux. fontconfig resolves it to
+// the installed font with the same metrics, such as Liberation Serif, so pages lay out as they were designed on
+// Windows, or else to its serif or sans-serif default.
+static StringView default_family_for_generic_family(StringView family)
+{
+    if (family == "serif"sv)
+        return "Times New Roman"sv;
+    if (family == "sans-serif"sv)
+        return "Arial"sv;
+    return family;
+}
+
 Optional<FlyString> resolve_generic_family(StringView family, u16 weight, u8 slope)
 {
     ByteString family_name;
     {
         MutexLocker locker(fontconfig_mutex());
-        auto font = match_font_for_family(family, weight, FontWidth::Normal, slope);
+        auto default_font = match_font_for_family(default_family_for_generic_family(family), weight, FontWidth::Normal, slope);
+        auto font = default_font.get() ? move(default_font) : match_font_for_family(family, weight, FontWidth::Normal, slope);
         if (!font.get())
             return {};
         FcChar8* name = nullptr;
