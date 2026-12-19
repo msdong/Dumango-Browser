@@ -5,6 +5,16 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Shorter settings pages
+- Rarely changed options wait behind "Weitere Einstellungen", as in Chrome: Certificate Transparency, Google Safe
+  Browsing and reported sites under Privacy and security, strict WebRTC protection and the Banking window hint,
+  the individual fonts under Fonts, and hidden elements with custom filters under Content blocking. The developer
+  options under Advanced are folded away too, and their long explanations show one sentence with the rest behind
+  "Mehr erfahren". The settings search still finds everything and opens a folded group while it matches.
+- Advanced is about a quarter as long as before (2134 → 503 px), Appearance 1536 → 927 px, Content blocking
+  1650 → 1183 px, Privacy and security 2403 → 2056 px. "Nur HTTPS verwenden" is no longer listed twice; its switch
+  is under Privacy and security.
+
 ### Shorter texts under Privacy and security
 - The Quad9 check, the protection lists, Certificate Transparency, Google Safe Browsing and strict WebRTC protection
   each show one short line; the details moved behind "Mehr erfahren". The protection lists have their own row again

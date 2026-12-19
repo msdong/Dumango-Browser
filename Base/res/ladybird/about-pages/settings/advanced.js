@@ -98,15 +98,29 @@ function createRow(variable) {
     const title = document.createElement("p");
     title.textContent = variable.title;
 
+    // The first sentence says what the setting does; the rest waits behind "Mehr erfahren", so the list stays short.
+    const text = variable.hint ? `${variable.description} ${variable.hint}` : variable.description;
+    const [summaryText, ...rest] = text.split(/(?<=[.!?])\s+(?=[A-ZÄÖÜ0-9])/);
+
     const description = document.createElement("p");
     description.classList.add("description");
-    description.textContent = variable.hint ? `${variable.description} ${variable.hint}` : variable.description;
+    description.textContent = summaryText;
 
     const label = document.createElement("label");
     label.htmlFor = variable.name;
     label.append(title, description);
 
     row.append(label, createControl(variable));
+    if (rest.length !== 0) {
+        const details = document.createElement("details");
+        details.classList.add("more-info");
+        const summary = document.createElement("summary");
+        summary.textContent = "Mehr erfahren";
+        const more = document.createElement("p");
+        more.textContent = rest.join(" ");
+        details.append(summary, more);
+        row.append(details);
+    }
     return row;
 }
 
@@ -125,8 +139,8 @@ function loadConfigVariables(settings) {
 
     const configVariables = settings.configVariableDefinitions || [];
     configVariables.forEach(variable => {
-        // This one has its own switch on the Feedback tab.
-        if (variable.name === "ui.toolbar.show_feedback_button") {
+        // These have their own switches on the Feedback and the Privacy tab.
+        if (variable.name === "ui.toolbar.show_feedback_button" || variable.name === "security.https_only_mode") {
             return;
         }
 

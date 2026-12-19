@@ -2153,6 +2153,69 @@
                 margin-left: auto;
             }
 
+            /* Rarely changed settings wait behind "Weitere Einstellungen", so a section stays short. */
+            .settings-more > summary {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                min-height: 44px;
+                font-weight: 500;
+                color: var(--section-heading, var(--link));
+                list-style: none;
+                cursor: pointer;
+            }
+
+            .settings-more > summary::marker {
+                content: "";
+                display: none;
+            }
+
+            .settings-more > summary::after {
+                content: "";
+                width: 7px;
+                height: 7px;
+                margin-right: 4px;
+                border-right: 1.5px solid currentColor;
+                border-bottom: 1.5px solid currentColor;
+                transform: translateY(-2px) rotate(45deg);
+            }
+
+            .settings-more[open] > summary::after {
+                transform: translateY(2px) rotate(-135deg);
+            }
+
+            .settings-more > summary:focus {
+                outline: none;
+            }
+
+            .settings-more > summary:focus-visible {
+                border-radius: 6px;
+                box-shadow: 0 0 0 2px var(--focus-edge, var(--link));
+            }
+
+            .settings-more[open] > summary {
+                border-bottom: 1px solid var(--settings-box-edge);
+            }
+
+            .settings-more-section > summary {
+                padding: 0 16px;
+                border: 1px solid var(--settings-box-edge);
+                border-radius: var(--card-radius);
+                background-color: var(--card-background-color);
+            }
+
+            .settings-more-section[open] > summary {
+                margin-bottom: 12px;
+            }
+
+            .tab-panel .card .settings-more:last-child > .card-group:last-child {
+                border-bottom: none;
+            }
+
+            body.searching .settings-more > summary {
+                display: none;
+            }
+
             /* Details that most people never need wait behind "Mehr erfahren". */
             .more-info {
                 flex: 1 0 100%;
@@ -2706,11 +2769,10 @@
                 <h3 class="card-title">Schriften</h3>
                 <div class="card" id="font-settings">
                     <div class="card-body">
-                        <p class="description">Schriftarten und Schriftgrößen für Webseiten, die keine eigenen festlegen. Es werden die installierten Schriften genutzt.</p>
-                        <div class="card-group inline-container control-row">
+                                                <div class="card-group inline-container control-row">
                             <label for="font-size-choice">
                                 Schriftgröße
-                                <p class="description">Größe von Text, für den eine Seite keine Größe festlegt.</p>
+                                <p class="description">Für Seiten, die keine eigene Größe festlegen.</p>
                             </label>
                             <div class="setting-controls">
                                 <select id="font-size-choice">
@@ -2724,36 +2786,39 @@
                                 <input id="font-size-custom" type="number" min="9" max="72" step="1" aria-label="Schriftgröße in Pixeln" hidden />
                             </div>
                         </div>
-                        <div class="card-group inline-container control-row">
-                            <label for="font-standard-family">
-                                Standardschrift
-                                <p class="description">Für Seiten ohne eigene Schriftangabe, solange unten keine Serifenschrift gewählt ist.</p>
-                            </label>
-                            <select id="font-standard-family" class="font-family-select" data-key="standardFamily"></select>
-                        </div>
-                        <p class="font-preview font-preview-serif">Franz jagt im komplett verwahrlosten Taxi quer durch Bayern.</p>
-                        <div class="card-group inline-container control-row">
-                            <label for="font-serif-family">Serifenschrift</label>
-                            <select id="font-serif-family" class="font-family-select" data-key="serifFamily"></select>
-                        </div>
-                        <p class="font-preview font-preview-serif">Franz jagt im komplett verwahrlosten Taxi quer durch Bayern.</p>
-                        <div class="card-group inline-container control-row">
-                            <label for="font-sans-serif-family">Serifenlose Schrift</label>
-                            <select id="font-sans-serif-family" class="font-family-select" data-key="sansSerifFamily"></select>
-                        </div>
-                        <p class="font-preview font-preview-sans-serif">Franz jagt im komplett verwahrlosten Taxi quer durch Bayern.</p>
-                        <div class="card-group inline-container control-row">
-                            <label for="font-monospace-family">Festbreitenschrift</label>
-                            <select id="font-monospace-family" class="font-family-select" data-key="monospaceFamily"></select>
-                        </div>
-                        <p class="font-preview font-preview-monospace">Franz jagt im komplett verwahrlosten Taxi quer durch Bayern.</p>
-                        <div class="card-group inline-container control-row">
-                            <label for="font-monospace-size">
-                                Schriftgröße für Festbreitenschrift
-                                <p class="description">In Pixeln, 9 bis 72. Empfohlen: 13.</p>
-                            </label>
-                            <input id="font-monospace-size" type="number" min="9" max="72" step="1" />
-                        </div>
+                        <details class="settings-more">
+                            <summary>Schriftarten anpassen</summary>
+                            <div class="card-group inline-container control-row">
+                                <label for="font-standard-family">
+                                    Standardschrift
+                                    <p class="description">Für Seiten ohne eigene Schriftangabe.</p>
+                                </label>
+                                <select id="font-standard-family" class="font-family-select" data-key="standardFamily"></select>
+                            </div>
+                            <p class="font-preview font-preview-serif">Franz jagt im komplett verwahrlosten Taxi quer durch Bayern.</p>
+                            <div class="card-group inline-container control-row">
+                                <label for="font-serif-family">Serifenschrift</label>
+                                <select id="font-serif-family" class="font-family-select" data-key="serifFamily"></select>
+                            </div>
+                            <p class="font-preview font-preview-serif">Franz jagt im komplett verwahrlosten Taxi quer durch Bayern.</p>
+                            <div class="card-group inline-container control-row">
+                                <label for="font-sans-serif-family">Serifenlose Schrift</label>
+                                <select id="font-sans-serif-family" class="font-family-select" data-key="sansSerifFamily"></select>
+                            </div>
+                            <p class="font-preview font-preview-sans-serif">Franz jagt im komplett verwahrlosten Taxi quer durch Bayern.</p>
+                            <div class="card-group inline-container control-row">
+                                <label for="font-monospace-family">Festbreitenschrift</label>
+                                <select id="font-monospace-family" class="font-family-select" data-key="monospaceFamily"></select>
+                            </div>
+                            <p class="font-preview font-preview-monospace">Franz jagt im komplett verwahrlosten Taxi quer durch Bayern.</p>
+                            <div class="card-group inline-container control-row">
+                                <label for="font-monospace-size">
+                                    Schriftgröße für Festbreitenschrift
+                                    <p class="description">In Pixeln, 9 bis 72. Empfohlen: 13.</p>
+                                </label>
+                                <input id="font-monospace-size" type="number" min="9" max="72" step="1" />
+                            </div>
+                        </details>
                         <div class="card-group inline-container control-row">
                             <span id="font-settings-status" class="description" role="status"></span>
                             <button id="font-settings-reset" class="secondary-button">Standard wiederherstellen</button>
@@ -2921,64 +2986,67 @@
                             </label>
                             <button id="safe-browsing-update" class="secondary-button">Jetzt aktualisieren</button>
                         </div>
-                        <div class="card-group inline-container control-row">
-                            <label for="certificate-transparency-update">
-                                Certificate Transparency
-                                <p class="description" id="certificate-transparency-status"></p>
-                                <span id="certificate-transparency-result" class="ct-result" role="status" hidden></span>
-                            </label>
-                            <button id="certificate-transparency-update" class="secondary-button">Jetzt aktualisieren</button>
-                            <details class="more-info">
-                                <summary>Mehr erfahren</summary>
-                                <p>Zertifikate von Websites müssen in zwei bekannten öffentlichen Logs stehen. Die Log-Liste wird täglich aktualisiert; ist sie älter als 70 Tage, wird bis zur nächsten nicht geprüft.</p>
-                            </details>
-                        </div>
-                        <div class="card-group inline-container control-row">
-                            <label for="google-safe-browsing-key">
-                                Zusätzlich Google Safe Browsing
-                                <p class="description" id="google-safe-browsing-status">Mit eigenem API-Schlüssel.</p>
-                                <span id="google-safe-browsing-key-state" class="ct-result" role="status" hidden></span>
-                            </label>
-                            <div id="google-safe-browsing-stored" class="inline-container" hidden>
-                                <button id="google-safe-browsing-change" class="secondary-button">Ändern</button>
-                                <button id="google-safe-browsing-remove" class="secondary-button">Entfernen</button>
+                        <details class="settings-more">
+                            <summary>Weitere Einstellungen</summary>
+                            <div class="card-group inline-container control-row">
+                                <label for="certificate-transparency-update">
+                                    Certificate Transparency
+                                    <p class="description" id="certificate-transparency-status"></p>
+                                    <span id="certificate-transparency-result" class="ct-result" role="status" hidden></span>
+                                </label>
+                                <button id="certificate-transparency-update" class="secondary-button">Jetzt aktualisieren</button>
+                                <details class="more-info">
+                                    <summary>Mehr erfahren</summary>
+                                    <p>Zertifikate von Websites müssen in zwei bekannten öffentlichen Logs stehen. Die Log-Liste wird täglich aktualisiert; ist sie älter als 70 Tage, wird bis zur nächsten nicht geprüft.</p>
+                                </details>
                             </div>
-                            <div id="google-safe-browsing-editor" class="inline-container">
-                                <input
-                                    id="google-safe-browsing-key"
-                                    type="password"
-                                    placeholder="API-Schlüssel"
-                                    spellcheck="false"
-                                    autocomplete="off"
-                                    autocapitalize="off"
-                                    aria-label="API-Schlüssel für Google Safe Browsing"
-                                />
-                                <button id="google-safe-browsing-save" class="secondary-button row-action">Speichern</button>
-                                <button id="google-safe-browsing-cancel" class="secondary-button" hidden>Abbrechen</button>
+                            <div class="card-group inline-container control-row">
+                                <label for="google-safe-browsing-key">
+                                    Zusätzlich Google Safe Browsing
+                                    <p class="description" id="google-safe-browsing-status">Mit eigenem API-Schlüssel.</p>
+                                    <span id="google-safe-browsing-key-state" class="ct-result" role="status" hidden></span>
+                                </label>
+                                <div id="google-safe-browsing-stored" class="inline-container" hidden>
+                                    <button id="google-safe-browsing-change" class="secondary-button">Ändern</button>
+                                    <button id="google-safe-browsing-remove" class="secondary-button">Entfernen</button>
+                                </div>
+                                <div id="google-safe-browsing-editor" class="inline-container">
+                                    <input
+                                        id="google-safe-browsing-key"
+                                        type="password"
+                                        placeholder="API-Schlüssel"
+                                        spellcheck="false"
+                                        autocomplete="off"
+                                        autocapitalize="off"
+                                        aria-label="API-Schlüssel für Google Safe Browsing"
+                                    />
+                                    <button id="google-safe-browsing-save" class="secondary-button row-action">Speichern</button>
+                                    <button id="google-safe-browsing-cancel" class="secondary-button" hidden>Abbrechen</button>
+                                </div>
+                                <details class="more-info">
+                                    <summary>Mehr erfahren</summary>
+                                    <p>Gesendet werden nur die ersten 4 Byte von Prüfsummen der Adresse, nie die Adresse selbst.</p>
+                                    <p>
+                                        Den kostenlosen Schlüssel bekommst du in der
+                                        <a
+                                            id="google-safe-browsing-get-key"
+                                            class="external-link"
+                                            href="https://console.cloud.google.com/apis/library/safebrowsing.googleapis.com"
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            >Google Cloud Console</a
+                                        >: Safe Browsing API aktivieren, dann unter „Anmeldedaten“ einen API-Schlüssel erstellen.
+                                    </p>
+                                </details>
                             </div>
-                            <details class="more-info">
-                                <summary>Mehr erfahren</summary>
-                                <p>Gesendet werden nur die ersten 4 Byte von Prüfsummen der Adresse, nie die Adresse selbst.</p>
-                                <p>
-                                    Den kostenlosen Schlüssel bekommst du in der
-                                    <a
-                                        id="google-safe-browsing-get-key"
-                                        class="external-link"
-                                        href="https://console.cloud.google.com/apis/library/safebrowsing.googleapis.com"
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        >Google Cloud Console</a
-                                    >: Safe Browsing API aktivieren, dann unter „Anmeldedaten“ einen API-Schlüssel erstellen.
-                                </p>
-                            </details>
-                        </div>
-                        <div class="card-group inline-container control-row">
-                            <label for="reported-phishing-settings">
-                                Von dir gemeldete Websites
-                                <p class="description" id="reported-phishing-count"></p>
-                            </label>
-                            <button id="reported-phishing-settings" class="secondary-button">Verwalten…</button>
-                        </div>
+                            <div class="card-group inline-container control-row">
+                                <label for="reported-phishing-settings">
+                                    Von dir gemeldete Websites
+                                    <p class="description" id="reported-phishing-count"></p>
+                                </label>
+                                <button id="reported-phishing-settings" class="secondary-button">Verwalten…</button>
+                            </div>
+                        </details>
                     </div>
                 </div>
 
@@ -3015,17 +3083,6 @@
                             </details>
                         </div>
                         <div class="card-group inline-container control-row">
-                            <label for="webrtc-relay-only-toggle">
-                                Strenger WebRTC-IP-Schutz
-                                <p class="description">Ohne Kamerafreigabe nur über Relay-Server.</p>
-                            </label>
-                            <input id="webrtc-relay-only-toggle" type="checkbox" switch />
-                            <details class="more-info">
-                                <summary>Mehr erfahren</summary>
-                                <p>Lokale Adressen sind auch ohne diese Einstellung verborgen, und hinter einem VPN läuft WebRTC durch den Tunnel. Mit ihr bleibt auch die öffentliche Adresse verborgen; direkte Übertragungen von Gerät zu Gerät klappen dann manchmal nicht. Videokonferenzen mit Freigabe sind nicht betroffen. Gilt für neu geöffnete Tabs.</p>
-                            </details>
-                        </div>
-                        <div class="card-group inline-container control-row">
                             <label for="https-only-mode-toggle">
                                 Nur HTTPS verwenden
                                 <p class="description">Lädt Websites immer verschlüsselt.</p>
@@ -3036,17 +3093,31 @@
                                 <p>Ohne HTTPS fragt Dumango Browser nach, bevor es eine Website unverschlüsselt lädt. Adressen im lokalen Netz bleiben unverändert.</p>
                             </details>
                         </div>
-                        <div class="card-group inline-container control-row hidden" id="banking-window-hint-group">
-                            <label for="banking-window-hint-toggle">
-                                Auf das Banking-Fenster hinweisen
-                                <p class="description">Bietet bei Banken das abgeschottete Banking-Fenster an.</p>
-                            </label>
-                            <input id="banking-window-hint-toggle" type="checkbox" switch />
-                            <details class="more-info">
-                                <summary>Mehr erfahren</summary>
-                                <p>Gilt für bekannte und deine gespeicherten Banken. Die Erkennung läuft nur auf diesem Gerät.</p>
-                            </details>
-                        </div>
+                        <details class="settings-more">
+                            <summary>Weitere Einstellungen</summary>
+                            <div class="card-group inline-container control-row">
+                                <label for="webrtc-relay-only-toggle">
+                                    Strenger WebRTC-IP-Schutz
+                                    <p class="description">Ohne Kamerafreigabe nur über Relay-Server.</p>
+                                </label>
+                                <input id="webrtc-relay-only-toggle" type="checkbox" switch />
+                                <details class="more-info">
+                                    <summary>Mehr erfahren</summary>
+                                    <p>Lokale Adressen sind auch ohne diese Einstellung verborgen, und hinter einem VPN läuft WebRTC durch den Tunnel. Mit ihr bleibt auch die öffentliche Adresse verborgen; direkte Übertragungen von Gerät zu Gerät klappen dann manchmal nicht. Videokonferenzen mit Freigabe sind nicht betroffen. Gilt für neu geöffnete Tabs.</p>
+                                </details>
+                            </div>
+                            <div class="card-group inline-container control-row hidden" id="banking-window-hint-group">
+                                <label for="banking-window-hint-toggle">
+                                    Auf das Banking-Fenster hinweisen
+                                    <p class="description">Bietet bei Banken das abgeschottete Banking-Fenster an.</p>
+                                </label>
+                                <input id="banking-window-hint-toggle" type="checkbox" switch />
+                                <details class="more-info">
+                                    <summary>Mehr erfahren</summary>
+                                    <p>Gilt für bekannte und deine gespeicherten Banken. Die Erkennung läuft nur auf diesem Gerät.</p>
+                                </details>
+                            </div>
+                        </details>
                     </div>
                 </div>
 
@@ -3485,10 +3556,7 @@
                     <div class="card-group inline-container control-row">
                         <label for="reject-cookie-banners">
                             Cookie-Banner automatisch ablehnen
-                            <p class="description">
-                                Wählt in Cookie-Bannern für dich „Alle ablehnen“, auch wenn du dafür erst in die
-                                Einstellungen des Banners müsstest.
-                            </p>
+                            <p class="description">Wählt für dich „Alle ablehnen“, auch in Untermenüs.</p>
                         </label>
                         <input id="reject-cookie-banners" type="checkbox" switch />
                         <details class="more-info">
@@ -3591,31 +3659,33 @@
                         <p id="content-blocker-disabled-site-status" class="description" role="status"></p>
                     </div>
 
-                    <div id="hidden-elements-section" class="card-group list-section">
-                        <div class="list-heading"><span>Ausgeblendete Elemente</span></div>
-                        <p class="description">
-                            Was du mit „Element blockieren…“ im Kontextmenü ausgeblendet hast, nach Website.
-                        </p>
-                        <div id="hidden-elements" class="boxed-list hidden-elements" hidden></div>
-                        <p id="hidden-elements-empty" class="description">
-                            Noch nichts ausgeblendet. Klicke auf einer Website mit der rechten Maustaste auf Werbung oder
-                            ein störendes Element und wähle „Element blockieren…“.
-                        </p>
-                    </div>
-
-                    <div class="card-group">
-                        <div class="list-heading"><span>Eigene Filter</span></div>
-                        <label for="custom-content-blocker-filters">
-                            Adblock-kompatible Regeln hinzufügen, eine pro Zeile.
-                        </label>
-                        <textarea id="custom-content-blocker-filters" rows="12" spellcheck="false"></textarea>
-                        <div class="button-container">
-                            <span id="custom-content-blocker-filters-status" class="description" role="status"></span>
-                            <button id="save-custom-content-blocker-filters" class="secondary-button">
-                                Änderungen speichern
-                            </button>
+                    <details class="settings-more">
+                        <summary>Ausgeblendete Elemente und eigene Filter</summary>
+                        <div id="hidden-elements-section" class="card-group list-section">
+                            <div class="list-heading"><span>Ausgeblendete Elemente</span></div>
+                            <p class="description">
+                                Was du mit „Element blockieren…“ im Kontextmenü ausgeblendet hast, nach Website.
+                            </p>
+                            <div id="hidden-elements" class="boxed-list hidden-elements" hidden></div>
+                            <p id="hidden-elements-empty" class="description">
+                                Noch nichts ausgeblendet. Rechtsklick auf ein Element und „Element blockieren…“ wählen.
+                            </p>
                         </div>
-                    </div>
+
+                        <div class="card-group">
+                            <div class="list-heading"><span>Eigene Filter</span></div>
+                            <label for="custom-content-blocker-filters">
+                                Adblock-kompatible Regeln hinzufügen, eine pro Zeile.
+                            </label>
+                            <textarea id="custom-content-blocker-filters" rows="8" spellcheck="false"></textarea>
+                            <div class="button-container">
+                                <span id="custom-content-blocker-filters-status" class="description" role="status"></span>
+                                <button id="save-custom-content-blocker-filters" class="secondary-button">
+                                    Änderungen speichern
+                                </button>
+                            </div>
+                        </div>
+                    </details>
                 </div>
             </div>
 
@@ -3980,31 +4050,34 @@
                 </div>
 
                 <h3 class="card-title">Entwickler</h3>
-                <label class="search-container">
-                    <svg
-                        class="search-icon"
-                        xmlns="http://www.w3.org/2000/svg"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                    >
-                        <circle cx="11" cy="11" r="7" />
-                        <line x1="16" y1="16" x2="22" y2="22" />
-                    </svg>
-                    <input
-                        id="config-filter"
-                        type="search"
-                        class="search-input"
-                        placeholder="Konfigurationsschlüssel filtern"
-                        spellcheck="false"
-                    />
-                </label>
-                <div class="card">
-                    <div class="card-body">
-                        <div id="config-list"></div>
+                <details class="settings-more settings-more-section">
+                    <summary>Entwickleroptionen anzeigen</summary>
+                    <label class="search-container">
+                        <svg
+                            class="search-icon"
+                            xmlns="http://www.w3.org/2000/svg"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                        >
+                            <circle cx="11" cy="11" r="7" />
+                            <line x1="16" y1="16" x2="22" y2="22" />
+                        </svg>
+                        <input
+                            id="config-filter"
+                            type="search"
+                            class="search-input"
+                            placeholder="Konfigurationsschlüssel filtern"
+                            spellcheck="false"
+                        />
+                    </label>
+                    <div class="card">
+                        <div class="card-body">
+                            <div id="config-list"></div>
+                        </div>
                     </div>
-                </div>
+                </details>
             </div>
             <div class="tab-panel" id="tab-feedback" data-title="Über und Feedback">
                 <div class="card">
@@ -4425,6 +4498,22 @@
                         card.classList.toggle("search-miss", searching && !cardHasMatch);
                         title?.classList.toggle("search-miss", searching && !cardHasMatch);
                         panelHasMatch ||= cardHasMatch;
+                    });
+                    // Settings behind "Weitere Einstellungen" that match open it while searching, and it closes again
+                    // afterwards unless it was open before.
+                    panel.querySelectorAll("details.settings-more").forEach(more => {
+                        if (searching && more.dataset.openBeforeSearch === undefined)
+                            more.dataset.openBeforeSearch = more.open ? "1" : "";
+                        const moreHasMatch = searching && [...more.querySelectorAll(".card-group")].some(
+                            item => !item.classList.contains("search-miss") && !item.classList.contains("hidden")
+                        );
+                        more.classList.toggle("search-miss", searching && !moreHasMatch);
+                        if (searching) {
+                            more.open = moreHasMatch;
+                        } else if (more.dataset.openBeforeSearch !== undefined) {
+                            more.open = more.dataset.openBeforeSearch === "1";
+                            delete more.dataset.openBeforeSearch;
+                        }
                     });
                     panel.classList.toggle("search-miss", searching && !panelHasMatch);
                     anyMatch ||= panelHasMatch;
