@@ -138,6 +138,7 @@ private:
     virtual void app_insert_clipboard_item(Web::Clipboard::SystemClipboardItem item) override;
     virtual void app_update_tabs_display() override;
     virtual void extensions_toolbar_changed(String json) override;
+    virtual void extension_popup_did_measure(u64 view_id, int width, int height) override;
     virtual void app_did_clear_history_since(UnixDateTime since) override;
     virtual void app_quit_for_signal() override;
     virtual void app_did_enable_devtools(u16 port) override;
@@ -180,6 +181,7 @@ private:
     virtual void view_favicon_change(u64 view_id, Optional<Gfx::ShareableBitmap> favicon) override;
     virtual void view_request_before_unload(u64 view_id, u64 answer_id, String source) override;
     virtual void view_request_external_url_confirmation(u64 view_id, u64 answer_id, URL::URL url, URL::Origin initiator_origin, String application_name) override;
+    virtual void view_request_extension_permission(u64 view_id, u64 answer_id, String extension_name, Vector<String> access) override;
     virtual void view_request_permission(u64 view_id, u64 answer_id, WebView::PermissionPromptRequest request) override;
     virtual void view_request_password_prompt(u64 view_id, u64 answer_id, u8 kind, String site, String username, String secret, Vector<String> accounts, Gfx::IntPoint position, bool retry) override;
     virtual void view_dismiss_security_key_prompt(u64 view_id) override;

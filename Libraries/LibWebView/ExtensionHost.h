@@ -58,6 +58,8 @@ public:
 
     // Forgets what an extension stored, as it is removed.
     void forget_extension(StringView extension_id);
+    // Takes back every optional permission the user granted the extension, as the settings page asks.
+    void revoke_all_grants(String const& extension_id);
 
     // Told about changes in an extension's storage, as chrome.storage.onChanged reports them.
     Function<void(String const& extension_id, String const& area, JsonObject const& changes)> on_storage_changed;
@@ -113,6 +115,11 @@ private:
     ByteString file_for(StringView extension_id, StringView area) const;
 
     void storage_get(String const& extension_id, JsonValue const& argument, Reply);
+    // chrome.notifications, in ExtensionNotifications.cpp.
+    void notifications_call(String const& extension_id, StringView method, JsonValue const& argument, Reply);
+    void listen_for_notification_events();
+    // chrome.permissions for optional permissions, in ExtensionPermissions.cpp.
+    void permissions_call(String const& extension_id, Caller const&, StringView method, JsonValue const& argument, Reply);
     void storage_set(String const& extension_id, JsonValue const& argument, Reply);
     void storage_remove(String const& extension_id, JsonValue const& argument, Reply, bool clear);
 

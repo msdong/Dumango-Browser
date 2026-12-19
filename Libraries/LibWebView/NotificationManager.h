@@ -54,6 +54,15 @@ public:
     // Drops everything a page's tests left behind: its live notifications and the clicks it owes an answer for.
     void reset_page_for_testing(WebContentPage&);
 
+    // https://developer.chrome.com/docs/extensions/reference/api/notifications: an extension's notification, named by
+    // the extension. The same name replaces the earlier one; the extension hears of clicks and closing through
+    // on_extension_notification_event, with "clicked" or "closed" and whether the user closed it.
+    void show_for_extension(String extension_id, String extension_name, String notification_id, Utf16String title, Utf16String message, bool require_interaction);
+    bool close_for_extension(StringView extension_id, StringView notification_id);
+    Vector<String> extension_notification_ids(StringView extension_id) const;
+    void extension_did_go_away(StringView extension_id);
+    Function<void(String const& extension_id, String const& notification_id, StringView event, bool by_user)> on_extension_notification_event;
+
     NotificationBackend& backend();
     void set_backend(NonnullOwnPtr<NotificationBackend>);
 
@@ -98,6 +107,21 @@ private:
         u64 page_notification_id { 0 };
     };
 
+    struct ExtensionRecord {
+        u64 id { 0 };
+        String extension_id;
+        String notification_id;
+    };
+    enum class BackendEvent : u8 {
+        Shown,
+        Failed,
+        Clicked,
+        Closed,
+    };
+    // Whether the backend's event was for an extension's notification, which it then handles.
+    bool handle_extension_backend_event(u64 id, BackendEvent, bool by_user = false);
+
+    Vector<ExtensionRecord> m_extension_records;
     OwnPtr<NotificationBackend> m_backend;
     Vector<Record> m_records;
     Vector<PendingClickReply> m_clicks_awaiting_reply;

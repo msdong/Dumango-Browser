@@ -325,6 +325,7 @@ endpoint HubClient
     app_insert_clipboard_item(Web::Clipboard::SystemClipboardItem item) =|
     app_update_tabs_display() =|
     extensions_toolbar_changed(String json) =|
+    extension_popup_did_measure(u64 view_id, int width, int height) =|
     app_did_clear_history_since(UnixDateTime since) =|
     app_quit_for_signal() =|
     app_did_enable_devtools(u16 port) =|
@@ -368,6 +369,7 @@ endpoint HubClient
     view_favicon_change(u64 view_id, Optional<Gfx::ShareableBitmap> favicon) =|
     view_request_before_unload(u64 view_id, u64 answer_id, String source) =|
     view_request_external_url_confirmation(u64 view_id, u64 answer_id, URL::URL url, URL::Origin initiator_origin, String application_name) =|
+    view_request_extension_permission(u64 view_id, u64 answer_id, String extension_name, Vector<String> access) =|
     view_request_permission(u64 view_id, u64 answer_id, WebView::PermissionPromptRequest request) =|
     view_request_passkey_prompt(u64 view_id, u64 answer_id, bool is_create, String rp_id, String origin, u8 user_verification, String user_name, String user_display_name, Vector<String> accounts, bool offers_security_key) =|
     view_request_password_prompt(u64 view_id, u64 answer_id, u8 kind, String site, String username, String secret, Vector<String> accounts, Gfx::IntPoint position, bool retry) =|

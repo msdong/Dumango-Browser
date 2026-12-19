@@ -134,6 +134,20 @@ public:
         deleteLater();
     }
 
+    u64 view_id() const { return m_view->view_id(); }
+
+    void set_page_size(QSize size)
+    {
+        if (auto* screen = this->screen()) {
+            auto available = screen->availableGeometry();
+            size = size.boundedTo(QSize { available.width() - 40, available.height() - 80 });
+        }
+        if (m_view->size() == size)
+            return;
+        m_view->setFixedSize(size);
+        adjustSize();
+    }
+
     void focus_page()
     {
         m_view->setFocus(Qt::PopupFocusReason);
@@ -168,6 +182,19 @@ ExtensionButtons::ExtensionButtons(QWidget* parent)
 ExtensionButtons::~ExtensionButtons()
 {
     s_extension_buttons.remove(this);
+}
+
+void ExtensionButtons::popup_did_measure(u64 view_id, int width, int height)
+{
+    for (auto* buttons : s_extension_buttons) {
+        auto popover = buttons->m_popover;
+        if (!popover || popover->view_id() != view_id)
+            continue;
+        popover->set_page_size({ width, height });
+        if (buttons->m_popover_anchor)
+            move_popover_below(*popover, *buttons->m_popover_anchor, PopoverAlignment::Trailing);
+        return;
+    }
 }
 
 void ExtensionButtons::toolbar_changed(String json)
@@ -265,6 +292,7 @@ void ExtensionButtons::show_popover(String const& extension_id, ExtensionButton&
     }
     auto tab = current_tab_view_id ? current_tab_view_id() : Optional<u64> {};
     m_popover = new ExtensionPopover(extension_id, tab, window());
+    m_popover_anchor = &button;
     m_popover->adjustSize();
     move_popover_below(*m_popover, button, PopoverAlignment::Trailing);
     m_popover->show();

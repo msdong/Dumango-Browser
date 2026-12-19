@@ -1478,14 +1478,15 @@ Vector<Web::Extensions::ContentScriptBatch> PageClient::page_did_request_content
         return {};
     auto ids = response->take_extension_ids();
     auto run_at = response->take_run_at();
+    auto main_world = response->take_main_world();
     auto js = response->take_js();
     auto css = response->take_css();
     auto contexts = response->take_contexts();
     Vector<Web::Extensions::ContentScriptBatch> batches;
-    for (size_t index = 0; index < ids.size() && index < run_at.size() && index < js.size() && index < css.size() && index < contexts.size(); ++index) {
+    for (size_t index = 0; index < ids.size() && index < run_at.size() && index < main_world.size() && index < js.size() && index < css.size() && index < contexts.size(); ++index) {
         if (run_at[index] > to_underlying(Web::Extensions::RunAt::DocumentIdle))
             continue;
-        batches.append({ move(ids[index]), static_cast<Web::Extensions::RunAt>(run_at[index]), move(js[index]), move(css[index]), move(contexts[index]) });
+        batches.append({ move(ids[index]), static_cast<Web::Extensions::RunAt>(run_at[index]), main_world[index], move(js[index]), move(css[index]), move(contexts[index]) });
     }
     return batches;
 }

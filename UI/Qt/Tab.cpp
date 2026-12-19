@@ -846,6 +846,32 @@ void Tab::initialize(Optional<u64> hub_view_id)
         dialog->open();
     };
 
+    view().on_request_extension_permission = [this](String const& extension_name, Vector<String> const& access, auto on_complete) {
+        if (m_extension_permission_dialog) {
+            on_complete(false);
+            return;
+        }
+        auto* dialog = new ModernDialog(this, ModernDialog::Symbol::Lock,
+            QStringLiteral("Zusätzliche Berechtigung erlauben?"),
+            QStringLiteral("Die Erweiterung „%1“ möchte zusätzlich:").arg(qstring_from_ak_string(extension_name).toHtmlEscaped()));
+        m_extension_permission_dialog = dialog;
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        for (auto const& item : access)
+            dialog->add_detail(QStringLiteral("• %1").arg(qstring_from_ak_string(item).toHtmlEscaped()));
+        dialog->add_detail(QStringLiteral("Zurücknehmen kannst du das jederzeit unter Einstellungen › Erweiterungen."));
+        auto* deny = dialog->add_button(QStringLiteral("Ablehnen"), ModernDialog::ButtonRole::Secondary);
+        auto* allow = dialog->add_button(QStringLiteral("Erlauben"), ModernDialog::ButtonRole::Primary);
+        deny->setDefault(true);
+        QObject::connect(allow, &QPushButton::clicked, dialog, &QDialog::accept);
+        QObject::connect(deny, &QPushButton::clicked, dialog, &QDialog::reject);
+        QObject::connect(dialog, &QDialog::finished, this, [this, dialog, on_complete = AK::move(on_complete)](int result) mutable {
+            if (m_extension_permission_dialog == dialog)
+                m_extension_permission_dialog = nullptr;
+            on_complete(result == QDialog::Accepted);
+        });
+        dialog->open();
+    };
+
     m_permission_prompts.create_popover = [this](WebView::PermissionPromptRequest const& request) {
         auto* popover = new PermissionPromptPopover(this, request);
         popover->update_chrome_style(palette());

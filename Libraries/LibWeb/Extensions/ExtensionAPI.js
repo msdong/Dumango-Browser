@@ -313,6 +313,7 @@
                 allFrames: !!injection.target?.allFrames,
                 files: injection.files ?? [],
                 code,
+                world: injection.world === "MAIN" ? "MAIN" : "ISOLATED",
                 withFrames: true,
             });
         api.scripting = {
@@ -446,26 +447,50 @@
         const contains = request => (request?.permissions ?? []).every(hasPermission) && (request?.origins ?? []).every(originGranted);
         api.permissions = {
             contains: (request, callback) => withCallback(Promise.resolve(contains(request)), callback),
-            request: (request, callback) => withCallback(Promise.resolve(contains(request)), callback),
-            remove: (request, callback) => withCallback(Promise.resolve(false), callback),
+            request: (request, callback) => withCallback(
+                contains(request) ? Promise.resolve(true) : call("permissions.request", { permissions: [...(request?.permissions ?? [])], origins: [...(request?.origins ?? [])] }).then(result => result === true),
+                callback),
+            remove: (request, callback) => withCallback(call("permissions.remove", { permissions: [...(request?.permissions ?? [])], origins: [...(request?.origins ?? [])] }).then(result => result === true), callback),
             getAll: callback => withCallback(Promise.resolve({ permissions: [...permissions], origins: [...hostPermissions] }), callback),
-            onAdded: inertEvent(),
-            onRemoved: inertEvent(),
+            onAdded: event("permissions.added"),
+            onRemoved: event("permissions.removed"),
         };
+        // NB: The browser tells every page of the extension what the user granted or took back, so contains() knows.
+        const updateGranted = (details, add) => {
+            const apply = (list, items) => {
+                for (const item of items ?? []) {
+                    const index = list.indexOf(item);
+                    if (add && index < 0) list.push(item);
+                    if (!add && index >= 0) list.splice(index, 1);
+                }
+            };
+            apply(permissions, details?.permissions);
+            apply(hostPermissions, details?.origins);
+        };
+        api.permissions.onAdded.addListener(details => updateGranted(details, true));
+        api.permissions.onRemoved.addListener(details => updateGranted(details, false));
 
+        // NB: Buttons and images are not shown; the platform shows the title and the message, under the extension's name.
+        let nextNotificationId = 1;
         api.notifications = {
             create: (...args) => {
                 const callback = lastCallback(args);
-                const notificationId = typeof args[0] === "string" ? args.shift() : `${Date.now()}`;
+                const givenId = typeof args[0] === "string" ? args.shift() : "";
+                const notificationId = givenId !== "" ? givenId : `${Date.now()}-${nextNotificationId++}`;
                 const options = args[0] ?? {};
-                return withCallback(call("notifications.create", { title: options.title ?? "", message: options.message ?? "" }).then(() => notificationId), callback);
+                const details = { id: notificationId, title: String(options.title ?? ""), message: String(options.message ?? ""), requireInteraction: !!options.requireInteraction };
+                return withCallback(call("notifications.create", details).then(() => notificationId), callback);
             },
-            update: (notificationId, options, callback) => withCallback(Promise.resolve(false), callback),
-            clear: (notificationId, callback) => withCallback(Promise.resolve(false), callback),
-            getAll: callback => withCallback(Promise.resolve({}), callback),
+            update: (notificationId, options, callback) => withCallback(
+                call("notifications.getAll", {}).then(live => {
+                    if (!live?.[notificationId]) return false;
+                    return call("notifications.create", { id: notificationId, title: String(options?.title ?? ""), message: String(options?.message ?? ""), requireInteraction: !!options?.requireInteraction }).then(() => true);
+                }), callback),
+            clear: (notificationId, callback) => withCallback(call("notifications.clear", { id: String(notificationId) }).then(result => result === true), callback),
+            getAll: callback => withCallback(call("notifications.getAll", {}).then(result => result ?? {}), callback),
             getPermissionLevel: callback => withCallback(Promise.resolve("granted"), callback),
-            onClicked: inertEvent(),
-            onClosed: inertEvent(),
+            onClicked: event("notifications.clicked"),
+            onClosed: event("notifications.closed"),
             onButtonClicked: inertEvent(),
             onShown: inertEvent(),
         };
@@ -652,6 +677,62 @@
             }
         },
     });
+
+    // NB: A popup fits its page, as in Chrome: the page tells the browser the size of its body, and the browser sizes
+    //     only the extension's own popup by it and ignores this for other pages.
+    if (isPage && !context.isBackground && typeof ResizeObserver === "function") {
+        let lastSize = "";
+        let scheduled = false;
+        const measure = () => {
+            scheduled = false;
+            const body = document.body;
+            if (!body) return;
+            // NB: The body's own box with its margins, as its height is its content's; nothing on the page changes.
+            const style = getComputedStyle(body);
+            const box = body.getBoundingClientRect();
+            const width = Math.ceil(box.width + parseFloat(style.marginLeft || 0) + parseFloat(style.marginRight || 0));
+            const height = Math.ceil(Math.max(box.height, body.scrollHeight) + parseFloat(style.marginTop || 0) + parseFloat(style.marginBottom || 0));
+            const size = `${width}x${height}`;
+            if (size === lastSize || width <= 0 || height <= 0) return;
+            lastSize = size;
+            call("popup.size", { width, height }).catch(() => {});
+        };
+        const schedule = () => {
+            if (scheduled) return;
+            scheduled = true;
+            requestAnimationFrame(measure);
+        };
+        const observe = () => {
+            schedule();
+            new ResizeObserver(schedule).observe(document.body ?? document.documentElement);
+        };
+        if (document.readyState === "complete") observe();
+        else globalThis.addEventListener("load", observe, { once: true });
+    }
+
+    // NB: A background service worker runs in the background page here. It finds the worker's members it uses most and
+    //     hears install and activate once its scripts ran, as Chrome's worker would on a fresh start.
+    if (context.isBackground && context.isServiceWorker) {
+        const extendable = type => {
+            const installEvent = new Event(type);
+            installEvent.waitUntil = () => {};
+            return installEvent;
+        };
+        const clients = {
+            matchAll: () => Promise.resolve([]),
+            get: () => Promise.resolve(undefined),
+            claim: () => Promise.resolve(),
+            openWindow: url => api.tabs.create({ url }).then(() => null),
+        };
+        const registration = { scope: `dumango-extension://${id}/`, active: { state: "activated" }, update: () => Promise.resolve(), unregister: () => Promise.resolve(false) };
+        Object.defineProperty(globalThis, "clients", { value: clients, configurable: true });
+        Object.defineProperty(globalThis, "registration", { value: registration, configurable: true });
+        Object.defineProperty(globalThis, "skipWaiting", { value: () => Promise.resolve(), configurable: true, writable: true });
+        globalThis.addEventListener("load", () => {
+            globalThis.dispatchEvent(extendable("install"));
+            globalThis.dispatchEvent(extendable("activate"));
+        }, { once: true });
+    }
 
     globalThis.chrome = api;
     globalThis.browser = api;

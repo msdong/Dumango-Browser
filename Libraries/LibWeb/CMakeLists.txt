@@ -746,6 +746,7 @@ set(SOURCES
     Selection/SelectionModifier.cpp
     Extensions/ContentScripts.cpp
     Extensions/ExtensionAPI.cpp
+    Extensions/ImportScripts.cpp
     Push/PushEvent.cpp
     Push/PushManager.cpp
     Push/PushSubscription.cpp

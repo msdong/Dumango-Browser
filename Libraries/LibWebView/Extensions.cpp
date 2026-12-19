@@ -314,6 +314,7 @@ ErrorOr<ExtensionManifest> ExtensionManifest::parse(HashMap<String, ByteBuffer> 
                 : run_at == "document_end"sv             ? ContentScriptRunAt::DocumentEnd
                                                          : ContentScriptRunAt::DocumentIdle;
             script.all_frames = entry.get_bool("all_frames"sv).value_or(false);
+            script.main_world = entry.get_string("world"sv).value_or({}) == "MAIN"sv;
             if (!script.matches.is_empty() && (!script.js.is_empty() || !script.css.is_empty()))
                 manifest.content_scripts.append(move(script));
         });
@@ -378,6 +379,8 @@ ErrorOr<ExtensionManifest> ExtensionManifest::parse(HashMap<String, ByteBuffer> 
 
     manifest.permissions = string_array(root, "permissions"sv);
     manifest.host_permissions = string_array(root, "host_permissions"sv);
+    manifest.optional_permissions = string_array(root, "optional_permissions"sv);
+    manifest.optional_host_permissions = string_array(root, "optional_host_permissions"sv);
     if (manifest.manifest_version == 2) {
         // NB: Version 2 lists the hosts among the permissions.
         for (auto const& permission : manifest.permissions) {
@@ -493,12 +496,28 @@ void ExtensionStore::load()
         auto manifest = ExtensionManifest::parse(files);
         if (manifest.is_error())
             return;
-        m_extensions.append({
+        InstalledExtension installed {
             .id = *id,
             .manifest = manifest.release_value(),
             .enabled = entry.get_bool("enabled"sv).value_or(true),
             .installed_at = UnixDateTime::from_milliseconds_since_epoch(entry.get_integer<i64>("installedAt"sv).value_or(0)),
-        });
+            .granted_permissions = {},
+            .granted_host_permissions = {},
+        };
+        // NB: Only what the manifest still names as optional stays granted after an update.
+        auto granted = [&](StringView key, Vector<String> const& optional, Vector<String>& granted, Vector<String>& effective) {
+            if (auto array = entry.get_array(key); array.has_value()) {
+                array->for_each([&](JsonValue const& value) {
+                    if (value.is_string() && optional.contains_slow(value.as_string()) && !effective.contains_slow(value.as_string())) {
+                        granted.append(value.as_string());
+                        effective.append(value.as_string());
+                    }
+                });
+            }
+        };
+        granted("grantedPermissions"sv, installed.manifest.optional_permissions, installed.granted_permissions, installed.manifest.permissions);
+        granted("grantedOrigins"sv, installed.manifest.optional_host_permissions, installed.granted_host_permissions, installed.manifest.host_permissions);
+        m_extensions.append(move(installed));
     });
 }
 
@@ -510,6 +529,16 @@ ErrorOr<void> ExtensionStore::save() const
         entry.set("id"sv, extension.id);
         entry.set("enabled"sv, extension.enabled);
         entry.set("installedAt"sv, extension.installed_at.milliseconds_since_epoch());
+        if (!extension.granted_permissions.is_empty() || !extension.granted_host_permissions.is_empty()) {
+            JsonArray permissions;
+            for (auto const& permission : extension.granted_permissions)
+                permissions.must_append(permission);
+            JsonArray origins;
+            for (auto const& origin : extension.granted_host_permissions)
+                origins.must_append(origin);
+            entry.set("grantedPermissions"sv, move(permissions));
+            entry.set("grantedOrigins"sv, move(origins));
+        }
         TRY(entries.append(move(entry)));
     }
     TRY(write_json_file(index_path(m_directory), entries));
@@ -568,11 +597,15 @@ ErrorOr<String> ExtensionStore::install(ReadonlyBytes archive)
         TRY(FileSystem::remove(destination, FileSystem::RecursionMode::Allowed));
     TRY(Core::System::rename(staging, destination));
 
-    InstalledExtension installed { .id = id, .manifest = move(manifest), .enabled = true, .installed_at = UnixDateTime::now() };
+    InstalledExtension installed { .id = id, .manifest = move(manifest), .enabled = true, .installed_at = UnixDateTime::now(), .granted_permissions = {}, .granted_host_permissions = {} };
     if (auto index = m_extensions.find_first_index_if([&](auto const& extension) { return extension.id == id; }); index.has_value()) {
         installed.enabled = m_extensions[*index].enabled;
         installed.installed_at = m_extensions[*index].installed_at;
+        // NB: An update keeps the grants the new manifest still offers.
+        auto old_permissions = m_extensions[*index].granted_permissions;
+        auto old_hosts = m_extensions[*index].granted_host_permissions;
         m_extensions[*index] = move(installed);
+        grant_optional_in_memory(m_extensions[*index], old_permissions, old_hosts);
     } else {
         m_extensions.append(move(installed));
     }
@@ -600,6 +633,60 @@ ErrorOr<void> ExtensionStore::set_enabled(StringView id, bool enabled)
         if (extension.enabled == enabled)
             return {};
         extension.enabled = enabled;
+        return save();
+    }
+    return Error::from_string_literal("No such extension");
+}
+
+bool ExtensionStore::grant_optional_in_memory(InstalledExtension& extension, Vector<String> const& permissions, Vector<String> const& hosts)
+{
+    auto const& manifest = extension.manifest;
+    if (!all_of(permissions, [&](auto const& permission) { return manifest.optional_permissions.contains_slow(permission); }))
+        return false;
+    if (!all_of(hosts, [&](auto const& host) { return manifest.optional_host_permissions.contains_slow(host); }))
+        return false;
+    auto add = [](Vector<String> const& items, Vector<String>& granted, Vector<String>& effective) {
+        // NB: What the manifest requires anyway is not a grant, so taking grants back never takes it.
+        for (auto const& item : items) {
+            if (effective.contains_slow(item))
+                continue;
+            granted.append(item);
+            effective.append(item);
+        }
+    };
+    add(permissions, extension.granted_permissions, extension.manifest.permissions);
+    add(hosts, extension.granted_host_permissions, extension.manifest.host_permissions);
+    return true;
+}
+
+ErrorOr<void> ExtensionStore::grant_optional(StringView id, Vector<String> const& permissions, Vector<String> const& hosts)
+{
+    for (auto& extension : m_extensions) {
+        if (extension.id != id)
+            continue;
+        if (!grant_optional_in_memory(extension, permissions, hosts))
+            return Error::from_string_literal("The manifest does not offer these permissions");
+        return save();
+    }
+    return Error::from_string_literal("No such extension");
+}
+
+ErrorOr<void> ExtensionStore::revoke_optional(StringView id, Vector<String> const& permissions, Vector<String> const& hosts)
+{
+    for (auto& extension : m_extensions) {
+        if (extension.id != id)
+            continue;
+        // NB: Only granted ones go; what the manifest requires stays.
+        auto take = [](Vector<String> const& items, Vector<String>& granted, Vector<String>& effective) {
+            for (auto const& item : items) {
+                if (!granted.contains_slow(item))
+                    continue;
+                granted.remove_all_matching([&](auto const& entry) { return entry == item; });
+                effective.remove_all_matching([&](auto const& entry) { return entry == item; });
+            }
+        };
+        take(permissions, extension.granted_permissions, extension.manifest.permissions);
+        take(hosts, extension.granted_host_permissions, extension.manifest.host_permissions);
         return save();
     }
     return Error::from_string_literal("No such extension");
@@ -675,6 +762,9 @@ ErrorOr<ExtensionStore::FileResponse> ExtensionStore::file_response(URL::URL con
             return Error::from_string_literal("No such file");
         StringBuilder html;
         html.append("<!DOCTYPE html>\n<meta charset=\"utf-8\">\n"sv);
+        // NB: A service worker resolves importScripts() and fetch() relative to its own script, as in a worker.
+        if (manifest.background_service_worker.has_value())
+            html.appendff("<base href=\"/{}\">\n", escape_html_entities(*manifest.background_service_worker));
         auto type = manifest.background_is_module ? " type=\"module\""sv : ""sv;
         auto scripts = manifest.background_scripts;
         if (manifest.background_service_worker.has_value())
@@ -776,7 +866,7 @@ Vector<ExtensionStore::ResolvedContentScript> ExtensionStore::content_scripts_fo
         for (auto const& script : extension.manifest.content_scripts) {
             if (!script.applies_to(url, is_top_level))
                 continue;
-            ResolvedContentScript entry { .extension_id = extension.id, .run_at = script.run_at, .js_sources = {}, .css_sources = {} };
+            ResolvedContentScript entry { .extension_id = extension.id, .run_at = script.run_at, .main_world = script.main_world, .js_sources = {}, .css_sources = {} };
             for (auto const& path : script.js) {
                 if (auto bytes = read_file(extension.id, path); !bytes.is_error())
                     entry.js_sources.append(String::from_utf8_with_replacement_character(StringView { bytes.value().bytes() }));

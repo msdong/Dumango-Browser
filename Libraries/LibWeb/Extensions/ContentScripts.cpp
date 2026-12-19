@@ -127,7 +127,11 @@ void run_content_scripts(DOM::Document& document, RunAt run_at)
             document.add_extension_style_sheet(batch.css);
         if (batch.js.is_empty())
             continue;
-        auto realm = realm_for_extension(document, batch);
+        GC::Ptr<JS::Realm> realm;
+        if (batch.main_world)
+            realm = document.window() ? &document.window()->principal_realm() : nullptr;
+        else
+            realm = realm_for_extension(document, batch);
         if (!realm)
             continue;
         auto& vm = realm->vm();
@@ -152,15 +156,16 @@ u32 dispatch_extension_event(DOM::Document& document, String const& extension_id
     return dispatch_extension_event_to_realm(*realm, *document.window(), name, payload_json);
 }
 
-Optional<String> run_extension_scripts(DOM::Document& document, String const& extension_id, String const& context_json, Vector<String> const& sources)
+Optional<String> run_extension_scripts(DOM::Document& document, String const& extension_id, String const& context_json, Vector<String> const& sources, bool main_world)
 {
     if (!document.browsing_context() || !document.window())
         return {};
     auto const& url = document.url();
     if (!url.scheme().is_one_of("http"sv, "https"sv, "file"sv))
         return {};
-    ContentScriptBatch batch { .extension_id = extension_id, .run_at = RunAt::DocumentIdle, .js = {}, .css = {}, .context_json = context_json };
-    auto realm = realm_for_extension(document, batch);
+    ContentScriptBatch batch { .extension_id = extension_id, .run_at = RunAt::DocumentIdle, .main_world = main_world, .js = {}, .css = {}, .context_json = context_json };
+    // NB: The page's own world gets no extension API, as in Chrome.
+    auto realm = main_world ? GC::Ptr<JS::Realm> { &document.window()->principal_realm() } : realm_for_extension(document, batch);
     if (!realm)
         return {};
     auto& vm = realm->vm();

@@ -296,7 +296,7 @@ private:
     virtual void set_extension_content_scripts_active(bool active) override;
     virtual void extension_call_result(Web::PageId page_id, u64 request_id, Optional<String> result, String error) override;
     virtual void dispatch_extension_event(Web::PageId page_id, String extension_id, String name, String payload, u64 dispatch_id, Optional<Web::HTML::CrossProcessId> navigable_id) override;
-    virtual void run_extension_scripts(Web::PageId page_id, u64 dispatch_id, String extension_id, String context, Vector<String> sources, String css, Vector<Web::HTML::CrossProcessId> navigable_ids, Vector<URL::Origin> origins) override;
+    virtual void run_extension_scripts(Web::PageId page_id, u64 dispatch_id, String extension_id, String context, bool main_world, Vector<String> sources, String css, Vector<Web::HTML::CrossProcessId> navigable_ids, Vector<URL::Origin> origins) override;
     virtual void deliver_push_message(Web::PageId page_id, Web::HTML::CrossProcessId document_id, Optional<Web::HTML::EnvironmentId> host_environment_id, URL::URL scope, Optional<ByteBuffer> data) override;
     virtual void push_subscription_result(Web::PageId page_id, u64 request_id, String error, Optional<URL::URL> endpoint, ByteBuffer public_key, ByteBuffer auth_secret, ByteBuffer application_server_key) override;
     virtual void notification_show_failed(Web::PageId page_id, u64 notification_id) override;

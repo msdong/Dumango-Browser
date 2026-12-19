@@ -22,6 +22,7 @@
 #include <LibWeb/ContentSecurityPolicy/Policy.h>
 #include <LibWeb/DOM/Document.h>
 #include <LibWeb/Extensions/ExtensionAPI.h>
+#include <LibWeb/Extensions/ImportScripts.h>
 #include <LibWebCommon/Extensions/MatchPattern.h>
 #include <LibWeb/HTML/LocalNavigable.h>
 #include <LibWeb/HTML/PolicyContainers.h>
@@ -135,6 +136,10 @@ void install_extension_page_api(DOM::Document& document)
 
     auto& realm = document.window()->principal_realm();
     document.set_extension_realm(extension_id, realm);
+    // NB: Chrome runs a background service worker in a worker; here it runs in the background page, which gives it the
+    //     worker's importScripts().
+    if (object.get_bool("isBackground"sv).value_or(false) && object.get_bool("isServiceWorker"sv).value_or(false))
+        install_import_scripts(realm, *document.window(), document, extension_id);
     install_extension_api(realm, *document.window(), document, extension_id, *context_json);
 }
 

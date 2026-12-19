@@ -116,6 +116,8 @@ public:
     static bool has_extension_host() { return s_the && s_the->m_extension_host; }
     // The UI hears that the buttons of extensions in the toolbar changed.
     virtual void extension_toolbar_changed() { }
+    // The page in an extension's popup has this size, which the popup takes, as Chrome's grows to fit its page.
+    virtual void extension_popup_did_measure(u64, int, int) { }
     void extensions_changed();
     // Hands a push message to the service worker of the scope, through a page of its origin. False if none is open.
     static bool deliver_push_message(URL::URL const& scope, Optional<ByteBuffer> data);

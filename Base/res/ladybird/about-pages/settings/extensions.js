@@ -64,7 +64,18 @@ function createRow(extension) {
         if (confirm(`„${extension.name}“ mit ihren Daten entfernen?`)) ladybird.sendMessage("uninstallExtension", extension.id);
     });
 
-    row.append(tile, name, toggle, remove);
+    row.append(tile, name, toggle);
+    if (extension.granted?.length) {
+        // Optional rights the user granted on the extension's request, which they can take back at once.
+        const revoke = document.createElement("button");
+        revoke.className = "link-button";
+        revoke.textContent = "Zusatzrechte entziehen";
+        revoke.title = extension.granted.join("\n");
+        revoke.setAttribute("aria-label", `Zusatzrechte von ${extension.name} entziehen`);
+        revoke.addEventListener("click", () => ladybird.sendMessage("revokeExtensionGrants", extension.id));
+        row.append(revoke);
+    }
+    row.append(remove);
     return row;
 }
 

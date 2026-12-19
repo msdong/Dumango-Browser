@@ -61,6 +61,9 @@
 #include <LibWebView/WebContentPage.h>
 #include <UI/Qt/Application.h>
 #include <UI/Qt/BackgroundTabLoader.h>
+#if defined(AK_OS_WINDOWS)
+#    include <UI/Qt/NotificationBackendTray.h>
+#endif
 #include <UI/Qt/HangWatchdog.h>
 #include <UI/Qt/InactiveMemoryRelease.h>
 #include <UI/Qt/BookmarkDialog.h>
@@ -2540,6 +2543,8 @@ OwnPtr<WebView::NotificationBackend> Application::create_notification_backend()
     return make<WebView::NotificationBackendMacOS>();
 #elif defined(AK_OS_LINUX) || defined(AK_OS_FREEBSD)
     return make<WebView::NotificationBackendFreedesktop>();
+#elif defined(AK_OS_WINDOWS)
+    return make<NotificationBackendTray>();
 #else
     return {};
 #endif

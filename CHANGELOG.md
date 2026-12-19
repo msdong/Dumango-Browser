@@ -13,6 +13,21 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   those fonts the fontconfig default stays. Monospace text, the sizes (16 px, monospace 13 px) and Windows, which
   already used Times New Roman, Arial and Consolas, are unchanged; the fonts are the system's, none are bundled.
 
+### Extensions run like in Chrome
+- Manifest V3 extensions whose background is a service worker can load further scripts with `importScripts()`. Only
+  files of the same extension are allowed; each is checked before anything runs, and errors throw like in Chrome.
+  `install` and `activate` fire once the background starts, and `self.clients`, `self.registration` and
+  `skipWaiting()` exist.
+- Content scripts declared with `"world": "MAIN"` and `chrome.scripting.executeScript({world: "MAIN"})` run in the
+  page's own world without extension APIs; all other scripts stay isolated from the page.
+- `chrome.notifications` shows real notifications (Linux through the desktop's notification service, Windows as a
+  system notification) with `onClicked` and `onClosed`. It needs the `notifications` permission; an extension shows at
+  most eight at once, and they end when the extension is turned off or removed.
+- `chrome.permissions.request()` asks for optional permissions and sites listed in the manifest, only after a click in
+  the extension, in a dialog that names what the extension wants. Granted rights survive updates and can be taken back
+  under Settings › Extensions („Zusatzrechte entziehen“); `onAdded` and `onRemoved` fire.
+- An extension's popup takes the size of its content (up to 800 × 600 pixels) instead of a fixed size that cut it off.
+
 ## 2026.49.3 – 2026-12-19
 
 ### Clicking quickly through tabs that have not loaded no longer freezes the browser

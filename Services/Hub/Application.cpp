@@ -424,6 +424,12 @@ void Application::extension_toolbar_changed()
         ui->async_extensions_toolbar_changed(extension_host().toolbar_json());
 }
 
+void Application::extension_popup_did_measure(u64 view_id, int width, int height)
+{
+    if (auto* ui = ConnectionFromUI::the())
+        ui->async_extension_popup_did_measure(view_id, width, height);
+}
+
 void Application::did_clear_history_since(UnixDateTime since) const
 {
     if (auto* ui = ConnectionFromUI::the())

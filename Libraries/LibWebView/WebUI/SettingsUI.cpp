@@ -561,6 +561,11 @@ void SettingsUI::register_interfaces()
             Application::extension_host().forget_extension(data.as_string());
         load_extensions();
     });
+    register_interface("revokeExtensionGrants"sv, [this](auto const& data) {
+        if (data.is_string())
+            Application::extension_host().revoke_all_grants(data.as_string());
+        load_extensions();
+    });
     register_interface("loadPushSubscriptions"sv, [this](auto const&) {
         load_push_subscriptions();
     });
@@ -2134,6 +2139,13 @@ void SettingsUI::load_extensions()
                 }
             }
         }
+        // NB: What the user granted later, which they can take back here.
+        JsonArray granted;
+        if (!extension.granted_host_permissions.is_empty())
+            granted.must_append(MUST(String::formatted("Inhalte dieser Websites lesen und ändern: {}", MUST(String::join(", "sv, extension.granted_host_permissions)))));
+        for (auto const& permission : extension.granted_permissions)
+            granted.must_append(MUST(String::formatted("Berechtigung „{}“", permission)));
+        object.set("granted"sv, move(granted));
         extensions.must_append(move(object));
     }
     async_send_message("extensions"sv, move(extensions));

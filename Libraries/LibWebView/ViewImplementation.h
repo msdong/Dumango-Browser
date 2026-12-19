@@ -844,6 +844,8 @@ public:
     Function<void(Utf16String const& message)> on_request_set_prompt_text;
     Function<void()> on_before_browser_initiated_navigation;
     Function<void(URL::URL const&, URL::Origin const&, ExternalURLHandler const&, Function<void(bool)>)> on_request_external_url_confirmation;
+    // An extension asks for optional permissions, as plain descriptions; the user grants all of them or none.
+    Function<void(String const& extension_name, Vector<String> const& access, Function<void(bool)>)> on_request_extension_permission;
     Function<void()> on_request_accept_dialog;
     Function<void()> on_request_website_issue_report;
     // The elements the user may hide with a cosmetic rule: the one a context menu was opened on and its ancestors.

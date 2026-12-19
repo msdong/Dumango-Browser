@@ -3935,7 +3935,7 @@ void ConnectionFromClient::dispatch_extension_event(Web::PageId page_id, String 
 
 // The browser names each frame that the extension may access, with the origin it may access there. A frame that has
 // shown a document of another origin since then gets nothing.
-void ConnectionFromClient::run_extension_scripts(Web::PageId page_id, u64 dispatch_id, String extension_id, String context, Vector<String> sources, String css, Vector<Web::HTML::CrossProcessId> allowed_navigable_ids, Vector<URL::Origin> allowed_origins)
+void ConnectionFromClient::run_extension_scripts(Web::PageId page_id, u64 dispatch_id, String extension_id, String context, bool main_world, Vector<String> sources, String css, Vector<Web::HTML::CrossProcessId> allowed_navigable_ids, Vector<URL::Origin> allowed_origins)
 {
     Vector<Web::HTML::CrossProcessId> navigable_ids;
     Vector<Optional<String>> results;
@@ -3950,7 +3950,7 @@ void ConnectionFromClient::run_extension_scripts(Web::PageId page_id, u64 dispat
             if (!css.is_empty())
                 Web::Extensions::insert_extension_style_sheet(*document, css);
             navigable_ids.append(navigable->id());
-            results.append(sources.is_empty() ? Optional<String> {} : Web::Extensions::run_extension_scripts(*document, extension_id, context, sources));
+            results.append(sources.is_empty() ? Optional<String> {} : Web::Extensions::run_extension_scripts(*document, extension_id, context, sources, main_world));
         }
     }
     async_did_run_extension_scripts(page_id, dispatch_id, move(navigable_ids), move(results));

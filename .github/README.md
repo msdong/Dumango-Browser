@@ -146,7 +146,7 @@ Nach Bereichen gruppiert, jeder Bereich in eigener Farbe.
 > - **Automatische Wiedergabe**: Videos und Ton starten erst nach einem Klick in die Seite, mit Ausnahmen je Website.
 > - **Deutsche Oberfläche**: Menüs, Dialoge, Einstellungen, interne Seiten, Formulare und Datumsangaben auf Deutsch, mit Silbentrennung.
 > - **Daten übernehmen**: Lesezeichen, Verlauf und Passwörter aus Firefox, Chrome, Brave und Opera.
-> - **Erweiterungen**: Firefox- und Chrome-Erweiterungen aus einer Datei, mit eigenem Prozess für ihre Hintergrundseite und nur mit den Rechten, die sie hat.
+> - **Erweiterungen**: Firefox- und Chrome-Erweiterungen aus einer Datei, mit eigenem Prozess für ihre Hintergrundseite und nur mit den Rechten, die sie hat; Manifest-V3-Hintergrund mit `importScripts()`, Skripte in der Seitenwelt, echte Benachrichtigungen unter Linux und Windows, optionale Rechte nur nach Rückfrage (jederzeit wieder entziehbar) und Pop-ups in der Größe ihres Inhalts.
 > - **Websites als Apps**: Web-Apps lassen sich installieren und öffnen in einem eigenen Fenster.
 
 > [!NOTE]

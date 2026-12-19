@@ -220,6 +220,8 @@ void NotificationManager::report_closed(Record const& record, bool by_user)
 
 void NotificationManager::backend_did_show(u64 id)
 {
+    if (handle_extension_backend_event(id, BackendEvent::Shown))
+        return;
     auto index = index_of(id);
     if (!index.has_value())
         return;
@@ -230,6 +232,8 @@ void NotificationManager::backend_did_show(u64 id)
 
 void NotificationManager::backend_did_fail(u64 id)
 {
+    if (handle_extension_backend_event(id, BackendEvent::Failed))
+        return;
     auto index = index_of(id);
     if (!index.has_value())
         return;
@@ -252,6 +256,8 @@ bool NotificationManager::was_clicked_recently_for_origin(URL::Origin const& ori
 
 void NotificationManager::backend_did_click(u64 id)
 {
+    if (handle_extension_backend_event(id, BackendEvent::Clicked))
+        return;
     auto index = index_of(id);
     if (!index.has_value())
         return;
@@ -279,6 +285,8 @@ void NotificationManager::backend_did_click(u64 id)
 
 void NotificationManager::backend_did_close(u64 id, NotificationBackend::ByUser by_user)
 {
+    if (handle_extension_backend_event(id, BackendEvent::Closed, by_user == NotificationBackend::ByUser::Yes))
+        return;
     auto index = index_of(id);
     if (!index.has_value())
         return;

@@ -260,6 +260,19 @@ void HubConnection::view_request_external_url_confirmation(u64 view_id, u64 answ
     });
 }
 
+void HubConnection::view_request_extension_permission(u64 view_id, u64 answer_id, String extension_name, Vector<String> access)
+{
+    auto* view = RemoteView::find(view_id);
+    if (!view || !view->on_request_extension_permission) {
+        async_view_answer(view_id, answer_id, false);
+        return;
+    }
+    view->on_request_extension_permission(extension_name, access, [view_id, answer_id](bool answer) {
+        if (auto* hub = HubConnection::the_if_connected())
+            hub->async_view_answer(view_id, answer_id, answer);
+    });
+}
+
 void HubConnection::view_request_permission(u64 view_id, u64 answer_id, WebView::PermissionPromptRequest request)
 {
     auto* view = RemoteView::find(view_id);
@@ -380,6 +393,11 @@ void HubConnection::app_update_tabs_display()
 void HubConnection::extensions_toolbar_changed(String json)
 {
     ExtensionButtons::toolbar_changed(move(json));
+}
+
+void HubConnection::extension_popup_did_measure(u64 view_id, int width, int height)
+{
+    ExtensionButtons::popup_did_measure(view_id, width, height);
 }
 
 void HubConnection::app_did_clear_history_since(UnixDateTime since)

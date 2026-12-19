@@ -329,6 +329,8 @@ if (WIN32)
     target_sources(ladybird_impl PRIVATE DefaultBrowserWindows.cpp)
     # The banking window's own taskbar group.
     target_sources(ladybird_impl PRIVATE WindowsAppIdentity.cpp)
+    # Notifications of sites and extensions, as toasts through the tray icon.
+    target_sources(ladybird_impl PRIVATE NotificationBackendTray.cpp)
     target_link_libraries(ladybird_impl PRIVATE ole32 shell32)
     # A release opens no console window beside the browser; a development build keeps it for the log.
     if (DUMANGO_RELEASE_BUILD)

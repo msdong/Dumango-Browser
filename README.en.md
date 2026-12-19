@@ -143,7 +143,7 @@ Grouped by area, each area in its own color.
 > - **Autoplay**: Videos and sound start only after a click in the page, with exceptions per website.
 > - **German interface**: Menus, dialogs, settings, internal pages, forms and dates in German, with hyphenation.
 > - **Import data**: Bookmarks, history and passwords from Firefox, Chrome, Brave and Opera.
-> - **Extensions**: Firefox and Chrome extensions from a file, with their own process for the background page and only the permissions they have.
+> - **Extensions**: Firefox and Chrome extensions from a file, with their own process for the background page and only the permissions they have; Manifest V3 background with `importScripts()`, scripts in the page world, real notifications on Linux and Windows, optional permissions only after asking (revocable at any time) and popups sized to their content.
 > - **Websites as apps**: Web apps can be installed and open in their own window.
 
 > [!NOTE]

@@ -34,6 +34,8 @@ public:
 
     // The Hub tells the UI what the buttons show, as JSON.
     static void toolbar_changed(String json);
+    // The page in a popup measured itself; the popup takes its size.
+    static void popup_did_measure(u64 view_id, int width, int height);
     // Tells the Hub where the tabs are now, once the event loop is free, for the tabs API of extensions.
     static void send_tab_layout_soon();
 
@@ -54,6 +56,7 @@ private:
     QHBoxLayout* m_layout { nullptr };
     Vector<ExtensionButton*> m_buttons;
     QPointer<ExtensionPopover> m_popover;
+    QPointer<ExtensionButton> m_popover_anchor;
 };
 
 }

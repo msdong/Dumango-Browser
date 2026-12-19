@@ -249,6 +249,18 @@ void View::forward_callbacks_to_ui(bool is_tab)
             ui->async_view_request_external_url_confirmation(view_id(), answer_id, url, initiator_origin, handler.application_name());
         };
 
+        on_request_extension_permission = [this](String const& extension_name, Vector<String> const& access, Function<void(bool)> on_complete) {
+            auto* ui = ConnectionFromUI::the();
+            if (!ui) {
+                on_complete(false);
+                return;
+            }
+            auto answer_id = m_next_answer_id++;
+            m_pending_answers.set(answer_id, move(on_complete));
+            push_state_to_ui();
+            ui->async_view_request_extension_permission(view_id(), answer_id, extension_name, access);
+        };
+
         on_request_passkey_prompt = [this](WebView::PasskeyPromptRequest const& request, WebView::PasskeyPromptCallback on_choice) {
             auto* ui = ConnectionFromUI::the();
             if (!ui) {

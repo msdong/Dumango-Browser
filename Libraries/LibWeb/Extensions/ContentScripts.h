@@ -25,6 +25,8 @@ enum class RunAt : u8 {
 struct ContentScriptBatch {
     String extension_id;
     RunAt run_at { RunAt::DocumentIdle };
+    // The scripts run in the page's own world, as "world": "MAIN" asks, where they have no extension API.
+    bool main_world { false };
     Vector<String> js;
     String css;
     String context_json;
@@ -47,7 +49,7 @@ WEB_API u32 dispatch_extension_event(DOM::Document&, String const& extension_id,
 
 // https://developer.chrome.com/docs/extensions/reference/api/scripting#method-executeScript: runs scripts in the
 // extension's world of the document and answers the last one's result as JSON.
-WEB_API Optional<String> run_extension_scripts(DOM::Document&, String const& extension_id, String const& context_json, Vector<String> const& sources);
+WEB_API Optional<String> run_extension_scripts(DOM::Document&, String const& extension_id, String const& context_json, Vector<String> const& sources, bool main_world = false);
 WEB_API void insert_extension_style_sheet(DOM::Document&, String const& css);
 
 // A world of the browser's own in the document, which shares the page's document and window but none of its

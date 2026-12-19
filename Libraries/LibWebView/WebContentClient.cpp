@@ -1365,16 +1365,18 @@ Messages::WebContentClient::DidRequestContentScriptsResponse WebContentClient::d
 {
     Vector<String> ids;
     Vector<u8> run_at;
+    Vector<bool> main_world;
     Vector<Vector<String>> js;
     Vector<String> css;
     Vector<String> contexts;
     // NB: Private windows and the banking window run no extensions: nothing but the bank's own pages runs in its window.
     if (is_private() == IsPrivate::Yes || Application::the().is_banking_profile())
-        return { move(ids), move(run_at), move(js), move(css), move(contexts) };
+        return { move(ids), move(run_at), move(main_world), move(js), move(css), move(contexts) };
     auto& store = Application::extension_store();
     for (auto& script : store.content_scripts_for(url, is_top_level)) {
         ids.append(script.extension_id);
         run_at.append(to_underlying(script.run_at));
+        main_world.append(script.main_world);
         js.append(move(script.js_sources));
         StringBuilder style;
         for (auto const& source : script.css_sources)
@@ -1382,7 +1384,7 @@ Messages::WebContentClient::DidRequestContentScriptsResponse WebContentClient::d
         css.append(MUST(style.to_string()));
         contexts.append(store.context_json_for(script.extension_id));
     }
-    return { move(ids), move(run_at), move(js), move(css), move(contexts) };
+    return { move(ids), move(run_at), move(main_world), move(js), move(css), move(contexts) };
 }
 
 Messages::WebContentClient::DidRequestPermissionSnapshotResponse WebContentClient::did_request_permission_snapshot(Web::PageId, URL::Origin top_level_origin)

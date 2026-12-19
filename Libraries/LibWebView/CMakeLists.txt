@@ -64,6 +64,7 @@ set(SOURCES
     NotificationAttribution.cpp
     NotificationFreedesktopArguments.cpp
     NotificationManager.cpp
+    NotificationManagerExtensions.cpp
     NowPlayingInfo.cpp
     PageBackingStores.cpp
     PageTranslation.cpp
@@ -95,6 +96,8 @@ set(SOURCES
     PasswordStore.cpp
     Profile.cpp
     ExtensionHost.cpp
+    ExtensionNotifications.cpp
+    ExtensionPermissions.cpp
     Extensions.cpp
     ProfileKey.cpp
     PushMessagesPrompt.cpp

@@ -43,6 +43,9 @@ struct WEBVIEW_API ContentScript {
     Vector<String> css;
     ContentScriptRunAt run_at { ContentScriptRunAt::DocumentIdle };
     bool all_frames { false };
+    // https://developer.chrome.com/docs/extensions/reference/api/scripting#type-ExecutionWorld: "MAIN" runs the
+    // scripts in the page's own JavaScript world, without the extension's API.
+    bool main_world { false };
 
     bool applies_to(URL::URL const&, bool is_top_level) const;
 };
@@ -70,6 +73,10 @@ struct WEBVIEW_API ExtensionManifest {
     Optional<String> options_page;
     Vector<String> permissions;
     Vector<String> host_permissions;
+    // https://developer.chrome.com/docs/extensions/reference/api/permissions: what the extension may ask for later,
+    // which the user grants one request at a time.
+    Vector<String> optional_permissions;
+    Vector<String> optional_host_permissions;
     // The largest icon, by its path in the extension.
     Optional<String> icon;
     // https://developer.chrome.com/docs/extensions/reference/manifest/web-accessible-resources: files that web pages
@@ -98,6 +105,9 @@ struct WEBVIEW_API InstalledExtension {
     ExtensionManifest manifest;
     bool enabled { true };
     UnixDateTime installed_at;
+    // The optional permissions and hosts the user granted, which the manifest's lists hold too while they are granted.
+    Vector<String> granted_permissions;
+    Vector<String> granted_host_permissions;
 };
 
 // The extensions of a profile, each in a directory of its own named by its id.
@@ -118,6 +128,10 @@ public:
     ErrorOr<String> install(ReadonlyBytes archive);
     ErrorOr<void> uninstall(StringView id);
     ErrorOr<void> set_enabled(StringView id, bool);
+    // Grants or takes back optional permissions and hosts of the manifest; others are refused.
+    ErrorOr<void> grant_optional(StringView id, Vector<String> const& permissions, Vector<String> const& hosts);
+    ErrorOr<void> revoke_optional(StringView id, Vector<String> const& permissions, Vector<String> const& hosts);
+    static bool grant_optional_in_memory(InstalledExtension&, Vector<String> const& permissions, Vector<String> const& hosts);
 
     // A file of an installed extension, read from the disk.
     ErrorOr<ByteBuffer> read_file(StringView id, StringView path) const;
@@ -145,6 +159,7 @@ public:
     struct ResolvedContentScript {
         String extension_id;
         ContentScriptRunAt run_at { ContentScriptRunAt::DocumentIdle };
+        bool main_world { false };
         Vector<String> js_sources;
         Vector<String> css_sources;
     };

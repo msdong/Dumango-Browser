@@ -19,6 +19,7 @@
 #include <LibWebView/CanonicalNavigable.h>
 #include <LibWebView/CanonicalTraversable.h>
 #include <LibWebView/ExtensionHost.h>
+#include <LibWebView/NotificationManager.h>
 #include <LibWebView/Extensions.h>
 #include <LibWebView/HeadlessWebView.h>
 #include <LibWebView/Utilities.h>
@@ -286,6 +287,7 @@ Optional<String> ExtensionHost::page_context_json(StringView extension_id, URL::
     context.set("os"sv, platform_os());
     auto background = store.background_url(extension_id);
     context.set("isBackground"sv, background.has_value() && background->equals(page_url, URL::ExcludeFragment::Yes));
+    context.set("isServiceWorker"sv, manifest.background_service_worker.has_value() && !manifest.background_page.has_value());
     return context.serialized();
 }
 
@@ -1045,6 +1047,8 @@ void ExtensionHost::tabs_execute(String const& extension_id, Caller const& calle
     m_dispatches.set(dispatch_id, move(pending));
 
     auto context = store.context_json_for(extension_id);
+    // https://developer.chrome.com/docs/extensions/reference/api/scripting#type-ExecutionWorld
+    bool main_world = object.get_string("world"sv).value_or({}) == "MAIN"sv;
     auto css_text = MUST(css.to_string());
     for (size_t index = 0; index < targets.size(); ++index) {
         auto const& target = targets[index];
@@ -1053,7 +1057,7 @@ void ExtensionHost::tabs_execute(String const& extension_id, Caller const& calle
             did_run_scripts(*target.page, dispatch_id, {}, {});
             continue;
         }
-        target.page->async_run_extension_scripts(dispatch_id, extension_id, context, sources, css_text, move(frames.navigable_ids), move(frames.origins));
+        target.page->async_run_extension_scripts(dispatch_id, extension_id, context, main_world, sources, css_text, move(frames.navigable_ids), move(frames.origins));
     }
 }
 
@@ -1404,6 +1408,7 @@ void ExtensionHost::start_background_pages()
     if (Application::the().is_banking_profile())
         return;
     m_background_pages_started = true;
+    listen_for_notification_events();
     for (auto const& extension : Application::extension_store().extensions()) {
         if (extension.enabled)
             start_background_page(extension.id);
@@ -1481,6 +1486,8 @@ void ExtensionHost::extensions_did_change()
         auto extension = store.find(id);
         return !extension.has_value() || !extension->enabled;
     });
+    for (auto const& id : stopped)
+        NotificationManager::the().extension_did_go_away(id);
     if (m_background_pages_started)
         start_background_pages();
     notify_toolbar_changed();
@@ -1639,8 +1646,21 @@ void ExtensionHost::handle_call(String const& extension_id, Caller const& caller
             return reply(found.has_value() ? found->serialized() : "null"_string, {});
         return reply(frames.serialized(), {});
     }
-    if (method == "notifications.create"sv)
+    if (method == "popup.size"sv) {
+        // NB: Only the page in the extension's own popup sizes it, within what Chrome allows.
+        auto view_id = caller.page->view().view_id();
+        if (caller.is_extension_page && m_popup_views.get(view_id) == extension_id) {
+            auto object = object_of(argument);
+            auto width = clamp(object.get_integer<int>("width"sv).value_or(0), 25, 800);
+            auto height = clamp(object.get_integer<int>("height"sv).value_or(0), 25, 600);
+            Application::the().extension_popup_did_measure(view_id, width, height);
+        }
         return reply({}, {});
+    }
+    if (method == "permissions.request"sv || method == "permissions.remove"sv)
+        return permissions_call(extension_id, caller, method, argument, move(reply));
+    if (method.starts_with("notifications."sv))
+        return notifications_call(extension_id, method, argument, move(reply));
     reply({}, MUST(String::formatted("{} wird noch nicht unterstützt", method)));
 }
 

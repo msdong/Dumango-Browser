@@ -429,6 +429,7 @@ public:
     Optional<URL::Origin> javascript_dialog_embedded_origin;
     decltype(Hub::View::on_before_browser_initiated_navigation) on_before_browser_initiated_navigation;
     Function<void(URL::URL const&, URL::Origin const&, String const& application_name, Function<void(bool)>)> on_request_external_url_confirmation;
+    decltype(Hub::View::on_request_extension_permission) on_request_extension_permission;
     decltype(Hub::View::on_request_accept_dialog) on_request_accept_dialog;
     decltype(Hub::View::on_request_website_issue_report) on_request_website_issue_report;
     decltype(Hub::View::on_request_element_blocker) on_request_element_blocker;
