@@ -8,6 +8,11 @@ generate_rust_ffi_headers(
     FFI_HEADERS
         LibJS/Embedding/ABI.h
         LibJS/Embedding/Layout.h
+    BUILD_SCRIPT_INPUTS
+        ${CMAKE_CURRENT_SOURCE_DIR}/generate/*.rs
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/embedding/*.rs
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/layout/*.rs
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/gc/class_id.rs
 )
 
 # Build the runtime independently for standalone JavaScript tools. LibWeb's crate also builds it as a dependency,

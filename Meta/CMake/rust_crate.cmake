@@ -138,7 +138,7 @@ endfunction()
 # The cargo invocation that builds the library of the crate _rust_crate_common_setup() was called for, as the custom
 # command that produces OUTPUT with the dependencies cargo lists in DEPFILE.
 function(_rust_crate_build_command)
-    cmake_parse_arguments(PARSE_ARGV 0 ARG "" "OUTPUT;DEPFILE" "")
+    cmake_parse_arguments(PARSE_ARGV 0 ARG "" "OUTPUT;DEPFILE" "INPUTS")
 
     add_custom_command(
         OUTPUT "${ARG_OUTPUT}"
@@ -155,6 +155,7 @@ function(_rust_crate_build_command)
         DEPENDS "${manifest_path}"
             "${workspace_dir}/Cargo.lock" "${workspace_dir}/Cargo.toml"
             "${RUST_RUSTC}" "${CMAKE_SOURCE_DIR}/rust-toolchain.toml"
+            ${ARG_INPUTS}
         DEPFILE "${ARG_DEPFILE}"
         COMMENT "Building Rust crate ${ARG_CRATE_NAME}"
         JOB_POOL cargo
@@ -245,14 +246,17 @@ function(sync_rust_crate_ffi_headers)
     add_custom_target(${ARG_CRATE_NAME}-ffi-headers DEPENDS ${ffi_output})
 endfunction()
 
-# generate_rust_ffi_headers(MANIFEST_PATH path/to/Cargo.toml CRATE_NAME name FFI_OUTPUT_DIR dir FFI_HEADERS header...)
+# generate_rust_ffi_headers(MANIFEST_PATH path/to/Cargo.toml CRATE_NAME name FFI_OUTPUT_DIR dir FFI_HEADERS header...
+#                           [BUILD_SCRIPT_INPUTS glob...])
 #
 # Builds a crate whose build script writes FFI headers, and nothing else links, and copies the headers into
 # FFI_OUTPUT_DIR by the target <name>-ffi-headers, which whatever compiles against them depends on. Such a crate lets
 # the C++ that includes the headers of a large crate wait for the headers alone rather than for the crate. It is built
 # in the directory of the crates import_rust_crate() builds, so it shares their builds of its dependencies.
+# BUILD_SCRIPT_INPUTS names the files the build script reads besides the crate's own sources. Cargo's depfile lists only
+# the latter, so without them a change to those files would leave the headers as they were.
 function(generate_rust_ffi_headers)
-    cmake_parse_arguments(PARSE_ARGV 0 ARG "" "MANIFEST_PATH;CRATE_NAME;FFI_OUTPUT_DIR" "FFI_HEADERS")
+    cmake_parse_arguments(PARSE_ARGV 0 ARG "" "MANIFEST_PATH;CRATE_NAME;FFI_OUTPUT_DIR" "FFI_HEADERS;BUILD_SCRIPT_INPUTS")
 
     _rust_crate_common_setup(
         MANIFEST_PATH "${ARG_MANIFEST_PATH}"
@@ -260,7 +264,11 @@ function(generate_rust_ffi_headers)
     )
     set(cargo_feature_flags "")
     set(output_lib "${cargo_output_dir}/lib${ARG_CRATE_NAME}.rlib")
-    _rust_crate_build_command(OUTPUT "${output_lib}" DEPFILE "${cargo_output_dir}/lib${ARG_CRATE_NAME}.d")
+    set(build_script_inputs "")
+    if (ARG_BUILD_SCRIPT_INPUTS)
+        file(GLOB_RECURSE build_script_inputs CONFIGURE_DEPENDS ${ARG_BUILD_SCRIPT_INPUTS})
+    endif()
+    _rust_crate_build_command(OUTPUT "${output_lib}" DEPFILE "${cargo_output_dir}/lib${ARG_CRATE_NAME}.d" INPUTS ${build_script_inputs})
 
     _rust_crate_sync_ffi_headers(
         CRATE_NAME ${ARG_CRATE_NAME}

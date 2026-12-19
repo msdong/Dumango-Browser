@@ -36,6 +36,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   may now have 512 workers. A page process still runs at most 64 dedicated workers at once; further ones wait until one
   ends, and a waiting worker that is terminated never starts.
 
+### Build
+- The headers of the JavaScript embedding ABI were not generated again when only the Rust sources their build script
+  reads changed, so C++ compiled against stale headers and failed. The build now depends on those sources too.
+
 ### `$removeparam` in the content blocker
 - `$removeparam` rules of the uBlock Origin lists and the user's own rules take tracking parameters out of URLs: of
   navigations of pages and frames, and of requests without CORS, by a redirect within the same origin that fetch follows
