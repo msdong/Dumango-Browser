@@ -70,6 +70,7 @@
 #include <LibWebView/CrashReportStore.h>
 #include <LibWebView/FileSystemStore.h>
 #include <LibWebView/FontService.h>
+#include <LibWebView/FontSettings.h>
 #include <LibWebView/FontServiceHost.h>
 #include <LibWebView/HSTSStore.h>
 #include <LibWebView/InstallerChoices.h>
@@ -165,6 +166,11 @@ struct ApplicationSettingsObserver final : public SettingsObserver {
     virtual void appearance_changed() override
     {
         Application::the().appearance_changed({});
+    }
+
+    virtual void font_settings_changed() override
+    {
+        send_font_settings_to_all_page_processes(Application::settings().font_settings());
     }
 
     virtual void tab_settings_changed() override

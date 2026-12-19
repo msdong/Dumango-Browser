@@ -4352,6 +4352,33 @@ void ConnectionFromClient::set_system_font_family(String family)
     Web::Platform::FontPlugin::the().set_system_font_family(FlyString { family });
 }
 
+void ConnectionFromClient::set_font_preferences(String standard_family, String serif_family, String sans_serif_family, String monospace_family, i32 default_font_size, i32 default_monospace_font_size)
+{
+    auto family = [](String const& name) -> Optional<FlyString> {
+        if (name.is_empty() || name.bytes().size() > 256)
+            return {};
+        return FlyString { name };
+    };
+    Web::Platform::FontPreferences preferences {
+        .standard_family = family(standard_family),
+        .serif_family = family(serif_family),
+        .sans_serif_family = family(sans_serif_family),
+        .monospace_family = family(monospace_family),
+        .default_font_size = Web::Platform::FontPreferences::clamped_size(default_font_size),
+        .default_monospace_font_size = Web::Platform::FontPreferences::clamped_size(default_monospace_font_size),
+    };
+
+    auto sizes_changed = Web::Platform::default_font_size() != preferences.default_font_size
+        || Web::Platform::default_monospace_font_size() != preferences.default_monospace_font_size;
+    Web::Platform::set_font_sizes(preferences.default_font_size, preferences.default_monospace_font_size);
+    auto families_changed = Web::Platform::FontPlugin::the().set_font_preferences(preferences);
+    if (!sizes_changed && !families_changed)
+        return;
+    m_page_host->for_each_page([](PageClient& page) {
+        page.page().invalidate_style_for_font_preference_change();
+    });
+}
+
 void ConnectionFromClient::set_gamepad_state_buffer(Web::Gamepad::GamepadStateBuffer gamepad_state_buffer)
 {
     Web::Gamepad::GamepadRegistry::the().set_shared_state_buffer(move(gamepad_state_buffer));

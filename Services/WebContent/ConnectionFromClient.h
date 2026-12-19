@@ -387,6 +387,7 @@ private:
 
     virtual void system_time_zone_changed() override;
     virtual void set_system_font_family(String family) override;
+    virtual void set_font_preferences(String standard_family, String serif_family, String sans_serif_family, String monospace_family, i32 default_font_size, i32 default_monospace_font_size) override;
 
     virtual void set_gamepad_state_buffer(Web::Gamepad::GamepadStateBuffer gamepad_state_buffer) override;
     virtual void gamepad_connected(Web::Gamepad::GamepadDescription description) override;

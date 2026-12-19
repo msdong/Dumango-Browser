@@ -427,7 +427,7 @@ impl RetainedState {
         let has = |bit: u32| facts & bit != 0;
         let is_document_element = has(fact::IS_DOCUMENT_ELEMENT);
         // HACK: Where an element's font-family is just `monospace`, a keyword font size means 13px
-        //       at medium rather than the default size. So the size an element inherits across a
+        //       (or the monospace size the user chose) at medium rather than the default size. So the size an element inherits across a
         //       change between that family and any other is recascaded over the ancestor chain,
         //       against the medium size of the element's own family: Each keyword size an ancestor
         //       declared, and each size relative to one, is computed again. And the element's own
@@ -455,7 +455,11 @@ impl RetainedState {
             None => parent_font_family_is_monospace,
         };
         let medium_font_size_raw = if font_family_is_monospace {
-            CssPixels::from_integer(13).raw_value()
+            if inputs.default_monospace_font_size_raw > 0 {
+                inputs.default_monospace_font_size_raw
+            } else {
+                CssPixels::from_integer(13).raw_value()
+            }
         } else {
             inputs.default_font_size_raw
         };

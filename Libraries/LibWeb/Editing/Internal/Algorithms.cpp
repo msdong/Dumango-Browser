@@ -34,6 +34,7 @@
 #include <LibWeb/Editing/Commands.h>
 #include <LibWeb/Editing/EditCommand.h>
 #include <LibWeb/Editing/Internal/Algorithms.h>
+#include <LibWeb/Platform/FontPreferences.h>
 #include <LibWeb/Editing/MutationTrackedRange.h>
 #include <LibWeb/HTML/FormAssociatedElement.h>
 #include <LibWeb/HTML/HTMLAnchorElement.h>
@@ -5514,14 +5515,14 @@ GC::Ptr<DOM::Node> first_formattable_node_effectively_contained(GC::Ptr<DOM::Ran
     return node;
 }
 
-// The size of medium at node, which absolute-size keywords and legacy font sizes scale: 13px where node's font-family is
-// just monospace, as it is for every font size there, and the default font size otherwise.
+// The size of medium at node, which absolute-size keywords and legacy font sizes scale: the default monospace font size
+// (13px unless the user chose another) where node's font-family is just monospace, and the default font size otherwise.
 CSSPixels medium_font_size_at(GC::Ref<DOM::Node> node)
 {
     if (auto font_family = resolved_value(node, CSS::PropertyID::FontFamily); font_family && font_family->is_value_list()) {
         auto const& values = font_family->as_value_list().values();
         if (values.size() == 1 && values[0]->is_keyword() && values[0]->to_keyword() == CSS::Keyword::Monospace)
-            return 13;
+            return Platform::default_monospace_font_size();
     }
     return CSS::StyleComputer::default_user_font_size();
 }

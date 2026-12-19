@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/HashTable.h>
 #include <AK/Random.h>
 #include <AK/ScopeGuard.h>
 #include <LibCore/AnonymousBuffer.h>
@@ -39,6 +40,7 @@ FontService::FontService(Vector<String> additional_font_directories)
             m_font_sources.clear();
             m_face_id_by_source.clear();
             m_local_font_names.clear();
+            m_family_names.clear();
             if (auto fallback_result = build_empty_catalog(); fallback_result.is_error())
                 m_build_error = MUST(String::formatted("{}", fallback_result.error()));
         }
@@ -64,6 +66,14 @@ ErrorOr<void> FontService::wait_until_ready()
     if (m_build_error.has_value())
         return Error::from_string_view(m_build_error->bytes_as_string_view());
     return {};
+}
+
+Vector<String> FontService::family_names()
+{
+    MutexLocker locker(m_mutex);
+    if (wait_until_ready().is_error())
+        return {};
+    return m_family_names;
 }
 
 ErrorOr<FontCatalogDescriptor> FontService::clone_catalog()
@@ -161,6 +171,15 @@ ErrorOr<void> FontService::build_catalog()
                 .format = face.format,
             }));
         }
+    }
+
+    HashTable<FlyString> family_names;
+    for (auto const& face : collected_faces) {
+        // NB: Families whose names start with a dot are the platform's own, which apps do not offer.
+        if (face.is_symbol_font || face.family.bytes_as_string_view().starts_with('.'))
+            continue;
+        if (family_names.set(face.family) == HashSetResult::InsertedNewEntry)
+            m_family_names.append(face.family.to_string());
     }
 
     auto serialized = TRY(builder->serialize());

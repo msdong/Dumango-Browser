@@ -412,6 +412,12 @@ void FontComputer::clear_computed_font_cache(Utf16FlyString const& family_name)
     record_font_input_changes(family_names, {});
 }
 
+void FontComputer::did_change_font_preferences()
+{
+    bump_environment_generation();
+    m_font_cascade_memo->forget_matching(m_environment_generation, [](auto const&, auto const&) { return true; });
+}
+
 void FontComputer::invalidate_changed_font_cascades(Vector<Utf16FlyString> const& family_names)
 {
     VERIFY(!family_names.is_empty());

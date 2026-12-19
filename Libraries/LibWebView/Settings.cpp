@@ -45,6 +45,7 @@ static constexpr auto LANGUAGES_KEY = "languages"sv;
 static constexpr auto TRANSLATION_PREFERS_HIGHER_QUALITY_KEY = "translationPrefersHigherQuality"sv;
 
 static constexpr auto APPEARANCE_KEY = "appearance"sv;
+static constexpr auto FONTS_KEY = "fonts"sv;
 static constexpr auto SHOW_MENU_BAR_KEY = "showMenuBar"sv;
 static constexpr auto SHOW_HOME_BUTTON_KEY = "showHomeButton"sv;
 static constexpr auto HOME_PAGE_KEY = "homePage"sv;
@@ -663,6 +664,9 @@ void Settings::load_from_json(JsonValue const& json_value)
     if (auto appearance = json.get(APPEARANCE_KEY); appearance.has_value())
         m_appearance = parse_appearance(*appearance);
 
+    if (auto fonts = json.get(FONTS_KEY); fonts.has_value())
+        m_font_settings = FontSettings::parse(*fonts);
+
     if (auto content_settings = json.get(CONTENT_SETTINGS_KEY); content_settings.has_value())
         m_content_settings = parse_content_settings(*content_settings);
 
@@ -941,6 +945,7 @@ void Settings::replace_with_json(JsonValue const& json, PersistChange persist_ch
     auto time_zone_changed = changed(TIME_ZONE_KEY);
     auto languages_changed = changed(LANGUAGES_KEY);
     auto appearance_changed = changed(APPEARANCE_KEY);
+    auto font_settings_changed = changed(FONTS_KEY);
     auto content_settings_changed = changed(CONTENT_SETTINGS_KEY);
     auto tab_settings_changed = changed(TAB_SETTINGS_KEY);
     auto browsing_behavior_changed = changed(BROWSING_BEHAVIOR_KEY);
@@ -969,6 +974,8 @@ void Settings::replace_with_json(JsonValue const& json, PersistChange persist_ch
             observer.languages_changed();
         if (appearance_changed)
             observer.appearance_changed();
+        if (font_settings_changed)
+            observer.font_settings_changed();
         if (content_settings_changed)
             observer.content_settings_changed();
         if (tab_settings_changed)
@@ -1242,6 +1249,7 @@ JsonValue Settings::serialize_json() const
     appearance.set(WEBSITE_COLOR_SCHEME_KEY, theme_preference_to_string(m_appearance.website_color_scheme));
     appearance.set(COLOR_THEME_KEY, color_theme_to_string(m_appearance.color_theme));
     settings.set(APPEARANCE_KEY, move(appearance));
+    settings.set(FONTS_KEY, m_font_settings.serialize());
 
     JsonObject zoom_per_host;
     for (auto const& [host, zoom_level] : m_content_settings.zoom_per_host)
@@ -1871,6 +1879,17 @@ void Settings::set_appearance(Appearance appearance)
 
     for (auto& observer : m_observers)
         observer.appearance_changed();
+}
+
+void Settings::set_font_settings(FontSettings font_settings)
+{
+    if (m_font_settings == font_settings)
+        return;
+    m_font_settings = move(font_settings);
+    persist_settings();
+
+    for (auto& observer : m_observers)
+        observer.font_settings_changed();
 }
 
 ContentSettings Settings::parse_content_settings(JsonValue const& settings)

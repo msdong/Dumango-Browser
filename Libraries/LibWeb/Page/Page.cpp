@@ -17,6 +17,7 @@
 #include <LibIPC/Encoder.h>
 #include <LibJS/HostClassBuilder.h>
 #include <LibWeb/Bindings/CSS.h>
+#include <LibWeb/CSS/FontComputer.h>
 #include <LibWeb/CSS/StyleComputer.h>
 #include <LibWeb/CSS/StyleEngineInput.h>
 #include <LibWeb/Compositor/CompositorHost.h>
@@ -2803,6 +2804,21 @@ void Page::invalidate_style_for_preference_change()
     for (auto const& navigable : hosted_navigables()) {
         if (auto document = navigable->active_document())
             invalidate_document(*document);
+    }
+    m_client->request_frame();
+}
+
+void Page::invalidate_style_for_font_preference_change()
+{
+    if (!has_top_level_traversable())
+        return;
+
+    // NB: The fonts of generic families and the size of medium reach every element, so every element restyles.
+    for (auto const& navigable : hosted_navigables()) {
+        if (auto document = navigable->active_document()) {
+            document->font_computer().did_change_font_preferences();
+            document->record_style_environment_change(DOM::StyleEnvironmentChange::Everything);
+        }
     }
     m_client->request_frame();
 }

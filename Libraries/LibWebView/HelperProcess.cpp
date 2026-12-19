@@ -16,6 +16,7 @@
 #include <LibCore/System.h>
 #include <LibSandbox/ConnectBroker.h>
 #include <LibURL/Parser.h>
+#include <LibWebView/FontSettings.h>
 #include <LibWebView/Application.h>
 #include <LibWebView/AudioServerControlClient.h>
 #include <LibWebView/CompositorClient.h>
@@ -469,6 +470,9 @@ ErrorOr<NonnullRefPtr<WebView::WebContentClient>> launch_web_content_process(Bro
 
     if (auto system_font_family = WebView::Application::the().system_font_family(); system_font_family.has_value())
         client->async_set_system_font_family(system_font_family.release_value());
+    // NB: Tests lay out with the default fonts and sizes, whatever the profile's settings.
+    if (web_content_options.is_test_mode == WebView::IsTestMode::No)
+        send_font_settings(*client, WebView::Application::settings().font_settings());
     return client;
 }
 

@@ -48,6 +48,7 @@
 #include <LibWeb/CSS/SelectorMatching.h>
 #include <LibWeb/CSS/StyleComputeFFI.h>
 #include <LibWeb/CSS/StyleComputer.h>
+#include <LibWeb/Platform/FontPreferences.h>
 #include <LibWeb/CSS/StyleEngineInput.h>
 #include <LibWeb/CSS/StyleProperty.h>
 #include <LibWeb/CSS/StyleScope.h>
@@ -559,7 +560,7 @@ NonnullOwnPtr<StyleComputer::AnimationSample> StyleComputer::begin_animation_sam
         .style_sheet_resource_contexts = nullptr,
         .style_sheet_resource_context_count = 0,
         .device_pixels_per_css_pixel = m_document->page().client().device_pixels_per_css_pixel(),
-        .initial_font_size_raw = InitialValues::font_size().raw_value(),
+        .initial_font_size_raw = Platform::default_font_size().raw_value(),
         .default_font_size_raw = default_user_font_size().raw_value(),
         .root_effective_zoom = root_element_effective_zoom(),
     };
@@ -1241,8 +1242,8 @@ void StyleComputer::update_root_element_font_metrics(ComputedValues const& value
 
 CSSPixels StyleComputer::default_user_font_size()
 {
-    // FIXME: This value should be configurable by the user.
-    return 16;
+    // The size of medium the user chose in the font settings.
+    return Platform::default_font_size();
 }
 
 Length::ResolutionContext StyleComputer::make_length_resolution_context(LengthResolutionPhase phase, ComputedStyleWorkingSet const& style, Optional<DOM::AbstractElement> abstract_element) const
@@ -1347,7 +1348,7 @@ StyleRecordID StyleComputer::intern_document_style(Layout::BegunRead const& read
         },
         .length_resolution_context = to_ffi_length_resolution_context(length_resolution_context),
         .device_pixels_per_css_pixel = m_document->page().client().device_pixels_per_css_pixel(),
-        .initial_font_size_raw = InitialValues::font_size().raw_value(),
+        .initial_font_size_raw = Platform::default_font_size().raw_value(),
         .default_font_size_raw = default_user_font_size().raw_value(),
         .viewport_width = viewport_rect.width().to_double(),
         .viewport_height = viewport_rect.height().to_double(),

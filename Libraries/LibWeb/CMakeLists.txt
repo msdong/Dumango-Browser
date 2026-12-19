@@ -726,6 +726,7 @@ set(SOURCES
     PictureInPicture/PictureInPictureWindow.cpp
     Platform/EventLoopPlugin.cpp
     Platform/FontPlugin.cpp
+    Platform/FontPreferences.cpp
     Platform/ImageCodecPlugin.cpp
     Platform/RemoteImageCodecPlugin.cpp
     Platform/ThreadPoolWork.cpp

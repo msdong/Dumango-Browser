@@ -25,6 +25,7 @@
 #include <LibWeb/HTML/Scripting/Environments.h>
 #include <LibWeb/Page/Page.h>
 #include <LibWeb/Page/RenderingStats.h>
+#include <LibWeb/Platform/FontPreferences.h>
 #include <LibWeb/Platform/Timer.h>
 #include <LibWeb/StyleValueRustFFI.h>
 
@@ -694,8 +695,9 @@ void StyleEngine::gather_computation_inputs(LentComputationInputs& lent)
         .initial_font_cap_height = initial_font_metrics.cap_height.to_double(),
         .initial_font_zero_advance = initial_font_metrics.zero_advance.to_double(),
         .initial_line_height = initial_font_metrics.line_height.to_double(),
-        .initial_font_size_raw = InitialValues::font_size().raw_value(),
+        .initial_font_size_raw = Platform::default_font_size().raw_value(),
         .default_font_size_raw = StyleComputer::default_user_font_size().raw_value(),
+        .default_monospace_font_size_raw = Platform::default_monospace_font_size().raw_value(),
         .device_pixels_per_css_pixel = m_style_computer->document().page().client().device_pixels_per_css_pixel(),
         .font_environment_generation = m_style_computer->document().font_computer().environment_generation(),
         .preferred_color_scheme = static_cast<u8>(to_underlying(m_style_computer->document().page().preferred_color_scheme())),

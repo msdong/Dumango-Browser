@@ -212,6 +212,8 @@ public:
     bool initial_paint_had_pending_fonts() const { return m_initial_paint_had_pending_fonts; }
 
     void clear_computed_font_cache(Utf16FlyString const& family_name);
+    // The user chose other fonts or font sizes for web pages: every cascade resolves again.
+    void did_change_font_preferences();
     void clear_font_feature_values_cache(Utf16FlyString const& family_name);
     void did_load_font(Utf16FlyString const& family_name);
     void did_load_font(FontFaceKey const&);

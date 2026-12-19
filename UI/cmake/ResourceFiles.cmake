@@ -70,6 +70,7 @@ set(ABOUT_SETTINGS_RESOURCES
     dialog-deep-link.js
     downloads.js
     feedback.js
+    fonts.js
     languages.js
     network.js
     permissions.js

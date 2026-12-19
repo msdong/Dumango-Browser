@@ -22,6 +22,7 @@
 #include <LibWebCommon/HTML/AutoplayPolicy.h>
 #include <LibWebCommon/Permissions/Permissions.h>
 #include <LibWebCommon/WebView/BrowsingBehavior.h>
+#include <LibWebView/FontSettings.h>
 #include <LibWebView/Forward.h>
 #include <LibWebView/Options.h>
 #include <LibWebView/SearchEngine.h>
@@ -289,6 +290,7 @@ public:
     virtual void time_zone_changed() { }
     virtual void languages_changed() { }
     virtual void appearance_changed() { }
+    virtual void font_settings_changed() { }
     virtual void content_settings_changed() { }
     virtual void tab_settings_changed() { }
     virtual void browsing_behavior_changed() { }
@@ -321,6 +323,7 @@ struct WEBVIEW_API SettingsData {
     bool m_translation_prefers_higher_quality { false };
 
     Appearance m_appearance;
+    FontSettings m_font_settings;
     ContentSettings m_content_settings;
     TabSettings m_tab_settings;
     BrowsingBehavior m_browsing_behavior;
@@ -509,6 +512,8 @@ public:
 
     static Appearance parse_appearance(JsonValue const&);
     Appearance const& appearance() const { return m_appearance; }
+    FontSettings const& font_settings() const { return m_font_settings; }
+    void set_font_settings(FontSettings);
     void set_appearance(Appearance);
 
     static ContentSettings parse_content_settings(JsonValue const&);

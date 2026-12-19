@@ -82,6 +82,8 @@ private:
     void set_restore_previous_session(JsonValue const&);
     void set_languages(JsonValue const&);
     void set_appearance(JsonValue const&);
+    void set_font_settings(JsonValue const&);
+    void load_font_families();
     void set_content_settings(JsonValue const&);
     void reset_host_setting(JsonValue const&);
     void set_tab_settings(JsonValue const&);

@@ -16,6 +16,7 @@
 #include <LibGfx/Font/FontVariationSettings.h>
 #include <LibGfx/ShapeFeature.h>
 #include <LibWeb/Export.h>
+#include <LibWeb/Platform/FontPreferences.h>
 
 namespace Web::Platform {
 
@@ -51,11 +52,14 @@ public:
     bool is_layout_test_mode() const { return m_is_layout_test_mode; }
 
     void set_system_font_family(FlyString);
+    // The families the user chose. Returns whether any generic family now resolves differently.
+    bool set_font_preferences(FontPreferences const&);
 
     void update_generic_fonts();
 
 private:
     FlyString compute_generic_font_name(GenericFont);
+    Optional<FlyString> preferred_family(GenericFont) const;
 
     Vector<Vector<FlyString>> m_generic_font_fallbacks;
     // Filled from wherever a font cascade is resolved, which need not be the document thread.
@@ -64,6 +68,7 @@ private:
     Vector<FlyString> m_symbol_font_names;
     RefPtr<Gfx::Font> m_default_fixed_width_font;
     Optional<FlyString> m_system_font_family;
+    FontPreferences m_font_preferences;
     bool m_is_layout_test_mode { false };
 };
 

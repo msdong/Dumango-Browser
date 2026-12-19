@@ -76,6 +76,34 @@ void FontPlugin::set_system_font_family(FlyString system_font_family)
     m_generic_font_cache.clear();
 }
 
+bool FontPlugin::set_font_preferences(FontPreferences const& preferences)
+{
+    MutexLocker locker(m_generic_font_cache_mutex);
+    if (m_font_preferences == preferences)
+        return false;
+    m_font_preferences = preferences;
+    m_generic_font_cache.clear();
+    return true;
+}
+
+// The family the user chose for a generic family. The standard family is the one of text that names no font of its
+// own, whose initial family is serif, so it stands in for serif where no serif family is chosen.
+Optional<FlyString> FontPlugin::preferred_family(GenericFont generic_font) const
+{
+    switch (generic_font) {
+    case GenericFont::Serif:
+        if (m_font_preferences.serif_family.has_value())
+            return m_font_preferences.serif_family;
+        return m_font_preferences.standard_family;
+    case GenericFont::SansSerif:
+        return m_font_preferences.sans_serif_family;
+    case GenericFont::Monospace:
+        return m_font_preferences.monospace_family;
+    default:
+        return {};
+    }
+}
+
 void FontPlugin::update_generic_fonts()
 {
     // Store fallback font lists for each generic font category.
@@ -159,6 +187,16 @@ FlyString FontPlugin::compute_generic_font_name(GenericFont generic_font)
         break;
     default:
         VERIFY_NOT_REACHED();
+    }
+
+    // NB: A chosen family that is no longer installed falls back to the platform's default.
+    if (auto family = preferred_family(generic_font); family.has_value()) {
+        auto family_is_available = false;
+        Gfx::FontDatabase::the().for_each_typeface_with_family_name(family.value(), [&](Gfx::Typeface const&) {
+            family_is_available = true;
+        });
+        if (family_is_available)
+            return family.release_value();
     }
 
     if (generic_font == GenericFont::UiSansSerif && m_system_font_family.has_value()) {

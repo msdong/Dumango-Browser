@@ -3,6 +3,17 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### Font settings like in Brave
+- Settings › Appearance has a "Fonts" card as in Brave: the font size of pages (very small 9 px to very large 24 px, or
+  9 to 72 px), the standard, serif, sans-serif and fixed-width fonts, chosen from the installed fonts, and the size of
+  fixed-width text (13 px by default). Each font shows a preview; "Restore defaults" returns to the defaults above.
+- Open pages take a change over at once, without reloading, in every tab and window; new page processes start with it.
+  A chosen font that is no longer installed falls back to the default. As in Chrome the standard font is the one of
+  text that names no font of its own; it applies while no serif font is chosen. Values are checked when saved (sizes 9
+  to 72 px, printable names) and stored in the profile; tests keep the defaults.
+
 ## 2026.49.4 – 2026-12-19
 
 ### Web pages on Linux use the same fonts as Brave and Chrome

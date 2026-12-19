@@ -616,6 +616,7 @@ public:
     // The content blocker's rules or where it is on changed: Each document restyles only if its blocking style changed.
     void update_content_blocker_style_sheets();
     void invalidate_style_for_preference_change();
+    void invalidate_style_for_font_preference_change();
 
     // While the page lays its documents out for printing, the media type "print" matches in place of "screen".
     bool is_laid_out_for_printing() const { return m_laid_out_for_printing; }

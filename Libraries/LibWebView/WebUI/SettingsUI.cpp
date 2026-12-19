@@ -511,6 +511,12 @@ void SettingsUI::register_interfaces()
     register_interface("setAppearance"sv, [this](auto const& data) {
         set_appearance(data);
     });
+    register_interface("setFonts"sv, [this](auto const& data) {
+        set_font_settings(data);
+    });
+    register_interface("loadFontFamilies"sv, [this](auto const&) {
+        load_font_families();
+    });
     register_interface("makeDefaultBrowser"sv, [this](auto const& data) {
         make_default_browser(data);
     });
@@ -1162,6 +1168,19 @@ void SettingsUI::set_appearance(JsonValue const& appearance)
 {
     auto parsed_appearance = Settings::parse_appearance(appearance);
     Application::settings().set_appearance(parsed_appearance);
+}
+
+void SettingsUI::set_font_settings(JsonValue const& font_settings)
+{
+    Application::settings().set_font_settings(FontSettings::parse(font_settings));
+}
+
+void SettingsUI::load_font_families()
+{
+    JsonArray families;
+    for (auto const& family : installed_font_families())
+        families.must_append(family);
+    async_send_message("fontFamilies"sv, move(families));
 }
 
 void SettingsUI::set_content_settings(JsonValue const& content_settings)

@@ -133,7 +133,7 @@ Nach Bereichen gruppiert, jeder Bereich in eigener Farbe.
 >
 > - **Neuer Tab**: Uhr, Suchfeld, Favoriten mit aktuellen Logos, Statistik des Inhaltsblockers, Wetter (Open-Meteo) und eine Karte für Videoanrufe mit Jitsi Meet; jeder Bereich lässt sich ausblenden.
 > - **Leisten wie bei Brave**: Home-Knopf, Lesezeichenleiste mit Favicons, kompakte Tabs, Menüknopf mit Dumango-Zeichen.
-> - **Schriften wie bei Brave**: Unter Linux Times New Roman und Arial bzw. Liberation Serif und Sans wie in Brave und Chrome, Größen 16 px und 13 px für Festbreite; nur Systemschriften.
+> - **Schriften wie bei Brave**: Unter Linux Times New Roman und Arial bzw. Liberation Serif und Sans wie in Brave und Chrome, Größen 16 px und 13 px für Festbreite; Schriftarten und -größen frei wählbar unter Einstellungen › Darstellung › Schriften; nur Systemschriften.
 > - **Moderne Dialoge und Karten**: Berechtigungsanfragen, Website-Meldungen (`alert`, `confirm`, `prompt`), Passkeys, Updates, Fehler- und Absturzseiten im einheitlichen Stil, hell und dunkel.
 > - **Downloads**: about:downloads mit Suche, Fortschritt, Geschwindigkeit und Restzeit; eigener Einstellungsbereich für den Speicherort. Das Download-Fenster zeigt die letzten 30 Downloads in einer scrollenden Liste.
 > - **Geordnete Einstellungen**: Feste Reihenfolge, farbige Symbole, kurze Beschreibung zu jeder Einstellung, mit Suche.

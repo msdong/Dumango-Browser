@@ -7,6 +7,25 @@
         <link rel="stylesheet" type="text/css" href="resource://ladybird/about-pages/webui.css" />
         <link rel="stylesheet" type="text/css" href="resource://ladybird/about-pages/import-browser-data.css" />
         <style>
+            .font-preview {
+                margin: 0 0 12px;
+                padding: 8px 12px;
+                border-radius: 8px;
+                background-color: var(--page);
+                box-shadow: inset 0 0 0 1px var(--separator);
+                font-size: medium;
+                overflow-wrap: anywhere;
+            }
+            .font-preview-serif {
+                font-family: serif;
+            }
+            .font-preview-sans-serif {
+                font-family: sans-serif;
+            }
+            .font-preview-monospace {
+                font-family: monospace;
+            }
+
             body {
                 font-size: 14px;
                 line-height: 1.5;
@@ -2683,6 +2702,64 @@
                         </div>
                     </div>
                 </div>
+
+                <h3 class="card-title">Schriften</h3>
+                <div class="card" id="font-settings">
+                    <div class="card-body">
+                        <p class="description">Schriftarten und Schriftgrößen für Webseiten, die keine eigenen festlegen. Es werden die installierten Schriften genutzt.</p>
+                        <div class="card-group inline-container control-row">
+                            <label for="font-size-choice">
+                                Schriftgröße
+                                <p class="description">Größe von Text, für den eine Seite keine Größe festlegt.</p>
+                            </label>
+                            <div class="setting-controls">
+                                <select id="font-size-choice">
+                                    <option value="9">Sehr klein</option>
+                                    <option value="12">Klein</option>
+                                    <option value="16">Mittel (empfohlen)</option>
+                                    <option value="20">Groß</option>
+                                    <option value="24">Sehr groß</option>
+                                    <option value="custom">Benutzerdefiniert</option>
+                                </select>
+                                <input id="font-size-custom" type="number" min="9" max="72" step="1" aria-label="Schriftgröße in Pixeln" hidden />
+                            </div>
+                        </div>
+                        <div class="card-group inline-container control-row">
+                            <label for="font-standard-family">
+                                Standardschrift
+                                <p class="description">Für Seiten ohne eigene Schriftangabe, solange unten keine Serifenschrift gewählt ist.</p>
+                            </label>
+                            <select id="font-standard-family" class="font-family-select" data-key="standardFamily"></select>
+                        </div>
+                        <p class="font-preview font-preview-serif">Franz jagt im komplett verwahrlosten Taxi quer durch Bayern.</p>
+                        <div class="card-group inline-container control-row">
+                            <label for="font-serif-family">Serifenschrift</label>
+                            <select id="font-serif-family" class="font-family-select" data-key="serifFamily"></select>
+                        </div>
+                        <p class="font-preview font-preview-serif">Franz jagt im komplett verwahrlosten Taxi quer durch Bayern.</p>
+                        <div class="card-group inline-container control-row">
+                            <label for="font-sans-serif-family">Serifenlose Schrift</label>
+                            <select id="font-sans-serif-family" class="font-family-select" data-key="sansSerifFamily"></select>
+                        </div>
+                        <p class="font-preview font-preview-sans-serif">Franz jagt im komplett verwahrlosten Taxi quer durch Bayern.</p>
+                        <div class="card-group inline-container control-row">
+                            <label for="font-monospace-family">Festbreitenschrift</label>
+                            <select id="font-monospace-family" class="font-family-select" data-key="monospaceFamily"></select>
+                        </div>
+                        <p class="font-preview font-preview-monospace">Franz jagt im komplett verwahrlosten Taxi quer durch Bayern.</p>
+                        <div class="card-group inline-container control-row">
+                            <label for="font-monospace-size">
+                                Schriftgröße für Festbreitenschrift
+                                <p class="description">In Pixeln, 9 bis 72. Empfohlen: 13.</p>
+                            </label>
+                            <input id="font-monospace-size" type="number" min="9" max="72" step="1" />
+                        </div>
+                        <div class="card-group inline-container control-row">
+                            <span id="font-settings-status" class="description" role="status"></span>
+                            <button id="font-settings-reset" class="secondary-button">Standard wiederherstellen</button>
+                        </div>
+                    </div>
+                </div>
             </div>
 
             <div class="tab-panel" id="tab-search" data-title="Suche">
@@ -4259,6 +4336,7 @@
         <script src="resource://ladybird/about-pages/settings/content.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/downloads.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/feedback.js" type="module"></script>
+        <script src="resource://ladybird/about-pages/settings/fonts.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/languages.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/network.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/permissions.js" type="module"></script>

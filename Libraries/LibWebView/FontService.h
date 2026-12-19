@@ -43,6 +43,8 @@ public:
     Gfx::BrokeredFont match_font(String const& family, u16 weight, u16 width, u8 slope);
     Gfx::BrokeredFont match_font_for_code_point(u32 code_point, u16 weight, u16 width, u8 slope, bool prefer_color_emoji);
     Optional<FlyString> resolve_generic_family(String const& family, u16 weight, u8 slope);
+    // The families of the installed text fonts, each once, in no particular order.
+    Vector<String> family_names();
 
 private:
     friend struct FontServiceTestAccess;
@@ -75,6 +77,7 @@ private:
 
     Vector<String> m_additional_font_directories;
     HashMap<String, u64> m_local_font_names;
+    Vector<String> m_family_names;
     NonnullRefPtr<Threading::Thread> m_worker;
     Optional<String> m_build_error;
     IPC::File m_catalog_file;

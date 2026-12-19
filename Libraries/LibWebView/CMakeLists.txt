@@ -112,6 +112,7 @@ set(SOURCES
     SearchEngine.cpp
     SessionHistory.cpp
     SessionHistoryTraversalQueue.cpp
+    FontSettings.cpp
     Settings.cpp
     Sync.cpp
     SyncService.cpp
