@@ -3,7 +3,7 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
-## Unreleased
+## 2026.49.4 – 2026-12-19
 
 ### Web pages on Linux use the same fonts as Brave and Chrome
 - For `serif` text, which is also the text of pages that name no font, and for `sans-serif` text Dumango took the
