@@ -50,7 +50,8 @@ void install_import_scripts(JS::Realm& realm, HTML::Window& window, DOM::Documen
                 auto script = JS::Script::parse(Utf16String::from_utf8(source.value()), realm, filename);
                 if (script.is_error())
                     return vm.throw_completion<JS::SyntaxError>(script.error().first().to_utf16_string());
-                TRY(vm.run(script.value()));
+                if (auto completion = vm.run(script.value()); completion.is_error())
+                    return completion.release_error();
             }
             return JS::js_undefined();
         }),
