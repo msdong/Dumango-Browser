@@ -166,17 +166,15 @@ function render(data) {
         status.textContent = "Die Listen werden aktualisiert…";
     } else if (data.listed > 0) {
         const count = data.listed === 1 ? "1 gefährliche Adresse" : `${numberFormatter.format(data.listed)} gefährliche Adressen`;
-        status.textContent = data.lastUpdate
-            ? `${count}, zuletzt aktualisiert am ${dateFormatter.format(new Date(data.lastUpdate))}`
-            : count;
+        status.textContent = data.lastUpdate ? `${count} · Stand ${dateFormatter.format(new Date(data.lastUpdate))}` : count;
         if (data.oldestUpdate && Date.now() - data.oldestUpdate > STALE_AFTER_MS) {
             status.classList.add("warning");
-            status.textContent += `. Achtung: Mindestens eine Liste ist veraltet (Stand ${dayFormatter.format(new Date(data.oldestUpdate))}). Bitte „Jetzt aktualisieren“ wählen oder die Internetverbindung prüfen.`;
+            status.textContent += ` · Eine Liste ist veraltet (${dayFormatter.format(new Date(data.oldestUpdate))}), bitte aktualisieren`;
         } else if (data.fromSnapshot) {
-            status.textContent += " (mitgelieferter Stand, wird automatisch aktualisiert)";
+            status.textContent += " · mitgelieferter Stand";
         }
     } else {
-        status.textContent = "Noch keine Listen geladen. Sie kommen automatisch, solange automatische Dienstverbindungen erlaubt sind, oder mit „Jetzt aktualisieren“.";
+        status.textContent = "Noch keine Listen geladen.";
     }
 
     renderGoogleKey(data);
@@ -320,8 +318,8 @@ document.addEventListener("WebUIMessage", event => {
     const day = date ? certificateTransparencyDate.format(new Date(date)) : null;
     certificateTransparencyStatus.classList.toggle("warning-text", !current);
     certificateTransparencyStatus.textContent = current
-        ? `Aktiv: Zertifikate müssen in zwei bekannten Logs stehen. Log-Liste vom ${day}, täglich aktualisiert.`
-        : `Pausiert: Die Log-Liste${day ? ` vom ${day}` : ""} ist älter als 70 Tage. Bis eine neue geladen ist, wird nicht gegen die Logs geprüft.`;
+        ? `Aktiv · Log-Liste vom ${day}`
+        : `Pausiert · Log-Liste${day ? ` vom ${day}` : ""} ist veraltet, bitte aktualisieren`;
     if (result)
         showCertificateTransparencyResult(result, day, reason);
 });

@@ -5,6 +5,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Shorter texts under Privacy and security
+- The Quad9 check, the protection lists, Certificate Transparency, Google Safe Browsing and strict WebRTC protection
+  each show one short line; the details moved behind "Mehr erfahren". The protection lists have their own row again
+  instead of sharing the Quad9 one, and status lines read the same way: "395.743 gefährliche Adressen · Stand …",
+  "Aktiv · Log-Liste vom …".
+
 ### Font settings like in Brave
 - Settings › Appearance has a "Fonts" card as in Brave: the font size of pages (very small 9 px to very large 24 px, or
   9 to 72 px), the standard, serif, sans-serif and fixed-width fonts, chosen from the installed fonts, and the size of

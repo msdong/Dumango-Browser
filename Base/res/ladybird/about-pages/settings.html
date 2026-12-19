@@ -2898,11 +2898,17 @@
                         <div class="card-group inline-container control-row">
                             <label for="reputation-check-toggle">
                                 Zusätzlich online prüfen (Quad9)
-                                <p class="description">Fragt bei jeder Website den Bedrohungsfilter von Quad9. Übertragen wird nur der Name der Website, verschlüsselt per DNS-over-HTTPS. Quad9 ist eine gemeinnützige Stiftung in der Schweiz und speichert keine IP-Adressen. Kein Konto und kein Schlüssel nötig.</p>
+                                <p class="description">Fragt Quad9 nach jeder Website, verschlüsselt.</p>
                             </label>
                             <input id="reputation-check-toggle" type="checkbox" switch />
+                            <details class="more-info">
+                                <summary>Mehr erfahren</summary>
+                                <p>Übertragen wird nur der Name der Website, per DNS-over-HTTPS. Quad9 ist eine gemeinnützige Stiftung in der Schweiz und speichert keine IP-Adressen. Kein Konto und kein Schlüssel nötig.</p>
+                            </details>
+                        </div>
+                        <div class="card-group inline-container control-row">
                             <label for="safe-browsing-update">
-                                Listen
+                                Schutzlisten
                                 <p class="description" id="safe-browsing-status"></p>
                                 <span id="safe-browsing-progress" class="list-progress" hidden>
                                     <span class="list-progress-head">
@@ -2922,21 +2928,15 @@
                                 <span id="certificate-transparency-result" class="ct-result" role="status" hidden></span>
                             </label>
                             <button id="certificate-transparency-update" class="secondary-button">Jetzt aktualisieren</button>
+                            <details class="more-info">
+                                <summary>Mehr erfahren</summary>
+                                <p>Zertifikate von Websites müssen in zwei bekannten öffentlichen Logs stehen. Die Log-Liste wird täglich aktualisiert; ist sie älter als 70 Tage, wird bis zur nächsten nicht geprüft.</p>
+                            </details>
                         </div>
                         <div class="card-group inline-container control-row">
                             <label for="google-safe-browsing-key">
                                 Zusätzlich Google Safe Browsing
-                                <p class="description" id="google-safe-browsing-status">
-                                    Prüft Seiten zusätzlich bei Google, mit eigenem API-Schlüssel.
-                                    <a
-                                        id="google-safe-browsing-get-key"
-                                        class="external-link"
-                                        href="https://console.cloud.google.com/apis/library/safebrowsing.googleapis.com"
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        >API-Schlüssel besorgen</a
-                                    >
-                                    </p>
+                                <p class="description" id="google-safe-browsing-status">Mit eigenem API-Schlüssel.</p>
                                 <span id="google-safe-browsing-key-state" class="ct-result" role="status" hidden></span>
                             </label>
                             <div id="google-safe-browsing-stored" class="inline-container" hidden>
@@ -2959,7 +2959,17 @@
                             <details class="more-info">
                                 <summary>Mehr erfahren</summary>
                                 <p>Gesendet werden nur die ersten 4 Byte von Prüfsummen der Adresse, nie die Adresse selbst.</p>
-                                <p>Den kostenlosen Schlüssel bekommst du in der Google Cloud Console: Safe Browsing API aktivieren, dann unter „Anmeldedaten“ einen API-Schlüssel erstellen.</p>
+                                <p>
+                                    Den kostenlosen Schlüssel bekommst du in der
+                                    <a
+                                        id="google-safe-browsing-get-key"
+                                        class="external-link"
+                                        href="https://console.cloud.google.com/apis/library/safebrowsing.googleapis.com"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        >Google Cloud Console</a
+                                    >: Safe Browsing API aktivieren, dann unter „Anmeldedaten“ einen API-Schlüssel erstellen.
+                                </p>
                             </details>
                         </div>
                         <div class="card-group inline-container control-row">
@@ -3007,12 +3017,12 @@
                         <div class="card-group inline-container control-row">
                             <label for="webrtc-relay-only-toggle">
                                 Strenger WebRTC-IP-Schutz
-                                <p class="description">Verbindungen ohne Kamera- oder Mikrofonfreigabe laufen nur über Relay-Server.</p>
+                                <p class="description">Ohne Kamerafreigabe nur über Relay-Server.</p>
                             </label>
                             <input id="webrtc-relay-only-toggle" type="checkbox" switch />
                             <details class="more-info">
                                 <summary>Mehr erfahren</summary>
-                                <p>Auch ohne diese Einstellung zeigt WebRTC Seiten ohne Freigabe keine lokalen Adressen, sondern zufällige Namen, und nutzt nur die Verbindung, über die auch der übrige Verkehr läuft, hinter einem VPN also den Tunnel. Die öffentliche Adresse dieser Verbindung sieht jede Website ohnehin. Mit dieser Einstellung erscheint auch sie nicht mehr; direkte Verbindungen ohne Relay-Server, etwa manche Dateiübertragungen von Gerät zu Gerät, klappen dann nicht. Videokonferenzen mit Freigabe sind nicht betroffen. Gilt für neu geöffnete Tabs.</p>
+                                <p>Lokale Adressen sind auch ohne diese Einstellung verborgen, und hinter einem VPN läuft WebRTC durch den Tunnel. Mit ihr bleibt auch die öffentliche Adresse verborgen; direkte Übertragungen von Gerät zu Gerät klappen dann manchmal nicht. Videokonferenzen mit Freigabe sind nicht betroffen. Gilt für neu geöffnete Tabs.</p>
                             </details>
                         </div>
                         <div class="card-group inline-container control-row">
