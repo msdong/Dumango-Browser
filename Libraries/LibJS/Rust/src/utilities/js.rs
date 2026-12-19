@@ -1587,6 +1587,7 @@ static REPL_CONSOLE_CLIENT_METHODS: ConsoleClientMethods = ConsoleClientMethods 
     report_exception: |_, _, _, _, _| {},
     clear: ReplConsoleClient::clear,
     end_group: ReplConsoleClient::end_group,
+    shows_tables: |_| true,
 };
 
 impl ReplConsoleClient {

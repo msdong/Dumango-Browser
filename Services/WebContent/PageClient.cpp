@@ -1344,7 +1344,7 @@ void PageClient::page_did_set_device_pixel_ratio_for_testing(double ratio)
     // NB: The UI process hands its device pixel ratio to each page it shows the tab in, and to this page with a viewport
     //     it sent before the ratio changed here. A page that shows the tab has the UI process take the ratio, and waits
     //     for the viewport it sends back.
-    if (!page().local_traversable()->is_top_level_traversable())
+    if (!page().has_local_traversable() || !page().local_traversable()->is_top_level_traversable())
         return;
     m_pending_device_pixel_ratio_for_testing = ratio;
     client().async_did_set_device_pixel_ratio_for_testing(m_id, ratio);
@@ -2798,6 +2798,8 @@ void PageClient::set_webdriver_session_config(Web::WebDriver::UserPromptHandler 
 
 ErrorOr<void> PageClient::connect_to_web_ui(IPC::TransportHandle handle)
 {
+    if (!page().has_local_traversable())
+        return {};
     auto active_document = page().local_traversable()->active_document();
     if (!active_document || !active_document->window())
         return {};
@@ -2959,6 +2961,8 @@ Optional<Web::HTML::ConsoleInputCompletion> PageClient::complete_js_console_inpu
 
 void PageClient::run_javascript(StringView js_source)
 {
+    if (!page().has_local_traversable())
+        return;
     auto active_document = page().local_traversable()->active_document();
 
     if (!active_document)
@@ -3012,7 +3016,8 @@ Vector<Web::CSS::StyleSheetIdentifier> PageClient::list_style_sheets() const
 {
     Vector<Web::CSS::StyleSheetIdentifier> results;
 
-    auto document = page().local_traversable()->active_document();
+    // NB: A page whose top-level traversable is remote hosts only frames of another process's tab, and lists nothing.
+    auto document = page().has_local_traversable() ? page().local_traversable()->active_document() : nullptr;
     if (document) {
         for (auto& sheet : document->style_scope().style_sheets()) {
             gather_style_sheets(results, sheet);

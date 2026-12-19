@@ -19,6 +19,18 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   Only in normal windows, once per tab, and never more than the kept network processes.
 - In memory saver "Maximal" pinned tabs load in the background after a start again, as long as memory allows.
 
+### Video sites no longer jump back to the previous page
+- `console.table()` built its rows and columns even while no developer tools were attached, reading every property of
+  every row: 50 rows of 500 keys took 11 ms, `console.log()` 0 ms. Anti-devtools scripts in video players
+  (disable-devtool) time the two against each other, took the difference for open developer tools and called
+  `history.back()`, so filmpalast.to returned to the start page seconds after opening a film's details. As in Firefox
+  and Chrome, `console.table()` now only builds a table for attached developer tools; otherwise it logs like
+  `console.log()` and reads no properties (now 0.1 ms like `console.log()`).
+
+### Developer tools no longer crash pages whose top-level document is in another process
+- Inspecting a frame of another site (style sheets, DOM tree, storage, source, zoom and other requests) reached for a
+  top-level document the frame's process does not have and crashed the tab. Those requests now answer empty.
+
 ### Workers wait instead of failing
 - A site could run at most 64 workers; the 65th failed with an error. As in Firefox (`dom.workers.maxPerDomain`) a site
   may now have 512 workers. A page process still runs at most 64 dedicated workers at once; further ones wait until one

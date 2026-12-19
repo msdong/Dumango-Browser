@@ -94,6 +94,8 @@ pub struct JSConsoleClientMethods {
     >,
     pub clear: Option<unsafe extern "C" fn(context: *mut c_void)>,
     pub end_group: Option<unsafe extern "C" fn(context: *mut c_void)>,
+    /// Whether anything shows the rows and columns of console.table(). A null method means it is shown.
+    pub shows_tables: Option<unsafe extern "C" fn(context: *mut c_void) -> bool>,
 }
 
 /// A ConsoleClient whose virtual methods are the embedder's C methods. It keeps its context, a C++ GC cell, alive.
@@ -114,6 +116,7 @@ static HOST_CONSOLE_CLIENT_METHODS: ConsoleClientMethods = ConsoleClientMethods 
     report_exception: HostConsoleClient::report_exception,
     clear: HostConsoleClient::clear,
     end_group: HostConsoleClient::end_group,
+    shows_tables: HostConsoleClient::shows_tables,
 };
 
 /// What a trace frame's strings are while the printer runs.
@@ -248,6 +251,15 @@ impl HostConsoleClient {
             // SAFETY: The embedder's method receives the context it gave the client.
             unsafe { end_group(this.context.as_ptr()) };
         }
+    }
+
+    fn shows_tables(client: &ConsoleClient) -> bool {
+        let this = Self::of(client);
+        let Some(shows_tables) = this.host_methods.shows_tables else {
+            return true;
+        };
+        // SAFETY: The embedder's method receives the context it gave the client.
+        unsafe { shows_tables(this.context.as_ptr()) }
     }
 }
 

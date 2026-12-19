@@ -149,12 +149,18 @@ struct ConsoleClientMethodThunks {
         client_of(context).end_group();
     }
 
+    static bool shows_tables(void* context)
+    {
+        return client_of(context).shows_tables();
+    }
+
     static constexpr JSConsoleClientMethods methods {
         .printer = printer,
         .add_css_style_to_current_message = add_css_style_to_current_message,
         .report_exception = report_exception,
         .clear = clear,
         .end_group = end_group,
+        .shows_tables = shows_tables,
     };
 };
 

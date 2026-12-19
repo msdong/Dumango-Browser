@@ -226,6 +226,12 @@ impl Console {
             return Ok(Value::UNDEFINED);
         };
 
+        // NB: Building the rows reads every property of every row, which takes far longer than console.log(). Pages
+        //     that time the two against each other take that for open developer tools, and leave or break the page.
+        if !client.shows_tables() {
+            return client.printer(vm, LogLevel::Log, PrinterArguments::Values(self.vm_arguments(vm)));
+        }
+
         if vm.argument_count() > 0 {
             let tabular_data = vm.argument(0);
             let properties_arg = vm.argument(1);
@@ -1004,6 +1010,9 @@ pub struct ConsoleClientMethods {
     pub report_exception: fn(&ConsoleClient, Utf16View<'_>, Utf16View<'_>, &ErrorData, bool),
     pub clear: fn(&ConsoleClient),
     pub end_group: fn(&ConsoleClient),
+    /// Whether anything shows the rows and columns of console.table(), such as attached developer tools. Where nothing
+    /// does, console.table() logs its data as console.log() does, which builds nothing, as Firefox and Chromium do.
+    pub shows_tables: fn(&ConsoleClient) -> bool,
 }
 
 #[repr(C)]
@@ -1064,6 +1073,10 @@ impl ConsoleClient {
 
     pub fn end_group(&self) {
         (self.methods.end_group)(self);
+    }
+
+    pub fn shows_tables(&self) -> bool {
+        (self.methods.shows_tables)(self)
     }
 
     // 2.1. Logger(logLevel, args), https://console.spec.whatwg.org/#logger

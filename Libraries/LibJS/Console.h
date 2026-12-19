@@ -93,6 +93,9 @@ public:
     virtual void clear() = 0;
     virtual void end_group() = 0;
 
+    // Whether anything shows the rows and columns of console.table(), such as attached developer tools.
+    virtual bool shows_tables() const { return true; }
+
     ThrowCompletionOr<Utf16String> generically_format_values(GC::RootVector<Value> const&);
 
 protected:

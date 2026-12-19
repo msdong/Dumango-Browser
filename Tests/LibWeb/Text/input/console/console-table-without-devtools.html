@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+    test(() => {
+        // Without developer tools, nothing shows the rows of console.table(), so it reads no properties of its data,
+        // as console.log() does. Pages that time the two against each other take a difference for open devtools.
+        let reads = 0;
+        const row = {};
+        for (let i = 0; i < 5; i++)
+            Object.defineProperty(row, `key${i}`, { enumerable: true, get: () => ++reads });
+        console.table([row, row, row]);
+        console.table([row], ["key1"]);
+        println(`property reads: ${reads}`);
+
+        // A data argument whose properties throw does not throw either.
+        const throwing = new Proxy([], { ownKeys() { throw new Error("read"); } });
+        console.table(throwing);
+        println("no exception");
+    });
+</script>

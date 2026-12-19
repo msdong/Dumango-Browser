@@ -22,6 +22,8 @@ class WEB_API WorkerDebugConsoleClient final : public JS::ConsoleClient {
 public:
     virtual void clear() override;
     virtual void end_group() override;
+    // NB: Nothing shows a worker's console tables, which only reach the debug log.
+    virtual bool shows_tables() const override { return false; }
     virtual JS::ThrowCompletionOr<JS::Value> printer(JS::Console::LogLevel log_level, PrinterArguments arguments) override;
 
 private:

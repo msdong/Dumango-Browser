@@ -666,7 +666,7 @@ void ConnectionFromClient::populate_navigation(Web::PageId page_id, Web::HTML::N
 
 void ConnectionFromClient::stop_loading(Web::PageId page_id)
 {
-    if (auto page = this->page(page_id); page.has_value())
+    if (auto page = this->page(page_id); page.has_value() && page->page().has_local_traversable())
         page->page().local_traversable()->stop_loading();
 }
 
@@ -1322,7 +1322,7 @@ static void report_leaked_documents()
 void ConnectionFromClient::debug_request(Web::PageId page_id, ByteString request, ByteString argument)
 {
     auto page = this->page(page_id);
-    if (!page.has_value())
+    if (!page.has_value() || !page->page().has_local_traversable())
         return;
 
     if (request == "dump-session-history") {
@@ -1627,7 +1627,7 @@ void ConnectionFromClient::debug_request(Web::PageId page_id, ByteString request
 
 void ConnectionFromClient::get_source(Web::PageId page_id)
 {
-    if (auto page = this->page(page_id); page.has_value()) {
+    if (auto page = this->page(page_id); page.has_value() && page->page().has_local_traversable()) {
         if (auto doc = page->page().local_traversable()->active_document()) {
             auto html = Web::highlight_source(doc->url(), doc->base_url(), doc->source().to_utf8(), Syntax::Language::HTML);
             async_did_get_highlighted_source(page_id, move(html));
@@ -1637,7 +1637,7 @@ void ConnectionFromClient::get_source(Web::PageId page_id)
 
 void ConnectionFromClient::inspect_dom_tree(Web::PageId page_id)
 {
-    if (auto page = this->page(page_id); page.has_value()) {
+    if (auto page = this->page(page_id); page.has_value() && page->page().has_local_traversable()) {
         if (auto doc = page->page().local_traversable()->active_document())
             async_did_inspect_dom_tree(page_id, doc->dump_dom_tree_as_json().to_utf8());
     }
@@ -1646,7 +1646,7 @@ void ConnectionFromClient::inspect_dom_tree(Web::PageId page_id)
 void ConnectionFromClient::inspect_storage(Web::PageId page_id, Web::StorageAPI::StorageEndpointType storage_endpoint, u64 request_id)
 {
     auto page = this->page(page_id);
-    if (!page.has_value()) {
+    if (!page.has_value() || !page->page().has_local_traversable()) {
         async_did_inspect_storage(page_id, request_id, "[]"_string);
         return;
     }
@@ -2060,7 +2060,7 @@ void ConnectionFromClient::inspect_current_flexbox(Web::PageId page_id, Web::Uni
 void ConnectionFromClient::inspect_indexed_database_storage(Web::PageId page_id, u64 request_id)
 {
     auto page = this->page(page_id);
-    if (!page.has_value())
+    if (!page.has_value() || !page->page().has_local_traversable())
         return;
 
     auto document = page->page().local_traversable()->active_document();
@@ -2075,7 +2075,7 @@ void ConnectionFromClient::inspect_indexed_database_storage(Web::PageId page_id,
 void ConnectionFromClient::inspect_indexed_database_objects(Web::PageId page_id, u64 request_id, String host, JsonValue names, JsonValue options)
 {
     auto page = this->page(page_id);
-    if (!page.has_value())
+    if (!page.has_value() || !page->page().has_local_traversable())
         return;
 
     auto document = page->page().local_traversable()->active_document();
@@ -2102,7 +2102,7 @@ static void send_indexed_database_operation_result(ConnectionFromClient& connect
 void ConnectionFromClient::delete_indexed_database(Web::PageId page_id, u64 request_id, String host, String name)
 {
     auto page = this->page(page_id);
-    if (!page.has_value())
+    if (!page.has_value() || !page->page().has_local_traversable())
         return;
 
     auto document = page->page().local_traversable()->active_document();
@@ -2117,7 +2117,7 @@ void ConnectionFromClient::delete_indexed_database(Web::PageId page_id, u64 requ
 void ConnectionFromClient::clear_indexed_database_object_store(Web::PageId page_id, u64 request_id, String host, String name)
 {
     auto page = this->page(page_id);
-    if (!page.has_value())
+    if (!page.has_value() || !page->page().has_local_traversable())
         return;
 
     auto document = page->page().local_traversable()->active_document();
@@ -2132,7 +2132,7 @@ void ConnectionFromClient::clear_indexed_database_object_store(Web::PageId page_
 void ConnectionFromClient::delete_indexed_database_record(Web::PageId page_id, u64 request_id, String host, String name)
 {
     auto page = this->page(page_id);
-    if (!page.has_value())
+    if (!page.has_value() || !page->page().has_local_traversable())
         return;
 
     auto document = page->page().local_traversable()->active_document();
@@ -2472,7 +2472,7 @@ void ConnectionFromClient::perform_accessibility_text_action(Web::PageId page_id
 void ConnectionFromClient::get_hovered_node_id(Web::PageId page_id)
 {
     auto page = this->page(page_id);
-    if (!page.has_value())
+    if (!page.has_value() || !page->page().has_local_traversable())
         return;
 
     Web::UniqueNodeID node_id = 0;
@@ -2500,7 +2500,7 @@ void ConnectionFromClient::get_element_blocking_candidates(Web::PageId page_id, 
 {
     String candidates = "[]"_string;
     auto* node = Web::DOM::Node::from_unique_id(node_id);
-    if (auto page = this->page(page_id); page.has_value() && node) {
+    if (auto page = this->page(page_id); page.has_value() && page->page().has_local_traversable() && node) {
         if (auto document = page->page().local_traversable()->active_document())
             candidates = Web::element_blocking_candidates(*node, *document);
     }
@@ -2519,7 +2519,7 @@ void ConnectionFromClient::list_style_sheets(Web::PageId page_id)
 void ConnectionFromClient::request_style_sheet_source(Web::PageId page_id, Web::CSS::StyleSheetIdentifier identifier)
 {
     auto page = this->page(page_id);
-    if (!page.has_value())
+    if (!page.has_value() || !page->page().has_local_traversable())
         return;
 
     if (auto document = page->page().local_traversable()->active_document()) {
@@ -2703,7 +2703,7 @@ void ConnectionFromClient::get_debugger_object_properties(Web::PageId page_id, u
 void ConnectionFromClient::resolve_dom_node_url(Web::PageId page_id, u64 request_id, Optional<Web::UniqueNodeID> node_id, String url)
 {
     auto page = this->page(page_id);
-    if (!page.has_value()) {
+    if (!page.has_value() || !page->page().has_local_traversable()) {
         async_did_resolve_dom_node_url(page_id, request_id, move(url));
         return;
     }
@@ -2984,7 +2984,7 @@ void ConnectionFromClient::clone_dom_node(Web::PageId page_id, Web::UniqueNodeID
 void ConnectionFromClient::remove_dom_node(Web::PageId page_id, Web::UniqueNodeID node_id)
 {
     auto page = this->page(page_id);
-    if (!page.has_value())
+    if (!page.has_value() || !page->page().has_local_traversable())
         return;
 
     auto active_document = page->page().local_traversable()->active_document();
@@ -3180,7 +3180,7 @@ void ConnectionFromClient::describe_owners_of_visual_context_nodes(Web::PageId p
 void ConnectionFromClient::request_internal_page_info(Web::PageId page_id, WebView::PageInfoType type)
 {
     auto page = this->page(page_id);
-    if (!page.has_value()) {
+    if (!page.has_value() || !page->page().has_local_traversable()) {
         async_did_get_internal_page_info(page_id, type, {});
         return;
     }
@@ -4120,7 +4120,7 @@ void ConnectionFromClient::update_visibility_state(Web::PageId page_id, Web::HTM
 
 void ConnectionFromClient::reset_zoom(Web::PageId page_id)
 {
-    if (auto page = this->page(page_id); page.has_value())
+    if (auto page = this->page(page_id); page.has_value() && page->page().has_local_traversable())
         page->page().local_traversable()->reset_zoom();
 }
 

@@ -200,6 +200,12 @@ void DevToolsConsoleClient::send_console_output(WebView::ConsoleOutput console_o
 }
 
 // 2.3. Printer(logLevel, args[, options]), https://console.spec.whatwg.org/#printer
+// Only a DevTools client that takes the messages shows the rows and columns of a table.
+bool DevToolsConsoleClient::shows_tables() const
+{
+    return m_client->devtools_takes_console_messages();
+}
+
 JS::ThrowCompletionOr<JS::Value> DevToolsConsoleClient::printer(JS::Console::LogLevel log_level, PrinterArguments arguments)
 {
     // https://w3c.github.io/webdriver-bidi/#event-log-entryAdded
