@@ -799,6 +799,15 @@ TabBar::TabBar(TabWidget* tab_widget)
             m_hover_animation_tab_index = -1;
     });
 
+    // NB: Only a pointer that rests on a tab warms it up, not one that passes over the tab strip.
+    m_warm_up_timer = new QTimer(this);
+    m_warm_up_timer->setSingleShot(true);
+    m_warm_up_timer->setInterval(300);
+    connect(m_warm_up_timer, &QTimer::timeout, this, [this] {
+        if (auto* tab = m_tab_widget ? m_tab_widget->tab(m_hovered_tab_index) : nullptr; tab && !tab->is_loaded())
+            tab->warm_up_before_loading();
+    });
+
     m_selection_animation = new QVariantAnimation(this);
     m_selection_animation->setDuration(Motion::FAST);
     m_selection_animation->setEasingCurve(Motion::enter_easing());
@@ -3377,6 +3386,10 @@ void TabBar::set_hovered_tab_index(int index)
         return;
 
     m_hovered_tab_index = index;
+    if (index >= 0)
+        m_warm_up_timer->start();
+    else
+        m_warm_up_timer->stop();
     update_tab_button_geometry();
     // A tab's hover fill fades in, but disappears at once when the pointer leaves.
     start_hover_animation(index, 1.0);
@@ -6173,8 +6186,15 @@ void TabWidget::update_vertical_tabs_content_overlay()
     auto left = vertical_tabs_are_on_right() ? 0 : overlap;
     auto right = vertical_tabs_are_on_right() ? overlap : 0;
 
-    if (auto* current = tab(index))
-        current->view().set_vertical_tab_overlay_insets(left, right);
+    auto* current = tab(index);
+    if (!current)
+        return;
+    // NB: A tab selected before it has loaded waits a moment before it does; see TabSelectionSettler.
+    if (!current->is_loaded()) {
+        connect(current, &Tab::loaded, this, [this] { update_vertical_tabs_content_overlay(); }, Qt::SingleShotConnection);
+        return;
+    }
+    current->view().set_vertical_tab_overlay_insets(left, right);
 }
 
 void TabWidget::defer_update_vertical_tabs_hover_expanded()

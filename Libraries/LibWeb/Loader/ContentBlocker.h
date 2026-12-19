@@ -56,6 +56,8 @@ public:
     struct Verdict {
         bool blocked { false };
         Optional<Redirect> redirect;
+        // The URL of a request that is not blocked, without the tracking parameters that `$removeparam` rules take out.
+        Optional<URL::URL> url_without_removed_parameters {};
     };
     Verdict check(URL::URL const&, URL::URL const& source_url, Optional<Fetch::Infrastructure::Request::Destination> const&, Optional<Fetch::Infrastructure::Request::InitiatorType> const&, Fetch::Infrastructure::Request::Mode) const;
 

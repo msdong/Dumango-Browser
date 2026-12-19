@@ -226,6 +226,8 @@ public:
     void location_source_changed() { geolocation_settings_changed(); }
 
     u64 view_id() const { return m_view_id; }
+    // Whether the UI may name a new view so: by an even number that no view has.
+    static bool is_valid_view_id_named_by_ui(u64);
     // A hidden view the browser opened for itself, such as the background page of an extension, which is no window.
     bool is_hidden_host() const { return m_is_hidden_host; }
     pid_t web_content_pid() const;
@@ -1013,7 +1015,7 @@ protected:
     virtual Optional<ScreenRects> screen_rects() const { return {}; }
     void update_compositor_display_metadata(WebContentPage&);
 
-    explicit ViewImplementation(IsPrivate = IsPrivate::No);
+    explicit ViewImplementation(IsPrivate = IsPrivate::No, Optional<u64> view_id_named_by_ui = {});
 
     void set_owner_view(ViewImplementation& owner_view);
 

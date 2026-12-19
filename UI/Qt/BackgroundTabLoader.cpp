@@ -44,7 +44,7 @@ static Core::Platform::MemoryPressure current_memory_pressure()
     return Core::Platform::system_memory_pressure();
 }
 
-BackgroundTabLoader::Decision BackgroundTabLoader::decide(WebView::MemorySaverMode mode, bool site_is_kept_active, Core::Platform::MemoryPressure pressure)
+BackgroundTabLoader::Decision BackgroundTabLoader::decide(WebView::MemorySaverMode mode, bool site_is_kept_active, bool is_pinned, Core::Platform::MemoryPressure pressure)
 {
     // Once the system is about to run out of memory, no page starts that the user did not ask for: it would only push
     // other programs, the desktop among them, into swap, and the memory saver would unload it again soon after.
@@ -58,8 +58,10 @@ BackgroundTabLoader::Decision BackgroundTabLoader::decide(WebView::MemorySaverMo
         return Decision::StopLoading;
     // The maximum memory saver unloads a hidden tab a quarter of an hour after it was hidden, so loading it before the
     // user looks at it would cost the machine the work of a start for nothing. Such tabs load when selected, as in
-    // Firefox, and show their title and icon until then.
-    if (mode == WebView::MemorySaverMode::Maximum)
+    // Firefox, and show their title and icon until then. Pinned tabs are the ones the user goes back to all the time,
+    // and Firefox restores them with their window; the saver keeps them for an hour after they were last looked at.
+    // Loading them now spares the user a start each time they go through them.
+    if (mode == WebView::MemorySaverMode::Maximum && !is_pinned)
         return Decision::Skip;
     return Decision::Load;
 }
@@ -120,7 +122,7 @@ void BackgroundTabLoader::load_next_tabs()
             continue;
 
         auto const& settings = Application::settings();
-        auto decision = decide(settings.tab_settings().memory_saver_mode, settings.is_kept_active(tab->url()), current_memory_pressure());
+        auto decision = decide(settings.tab_settings().memory_saver_mode, settings.is_kept_active(tab->url()), tab->is_pinned(), current_memory_pressure());
         if (decision == Decision::Skip)
             continue;
         if (decision == Decision::StopLoading) {

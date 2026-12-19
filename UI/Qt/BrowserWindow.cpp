@@ -42,6 +42,7 @@
 #endif
 #include <UI/Qt/TabBar.h>
 #include <UI/Qt/TabGroupEditor.h>
+#include <UI/Qt/TabSelectionSettler.h>
 #include <UI/Qt/Theme.h>
 #include <UI/Qt/WebContentView.h>
 #include <UI/Qt/WindowControlButton.h>
@@ -414,6 +415,11 @@ BrowserWindow::BrowserWindow(Vector<URL::URL> const& initial_urls, IsPopupWindow
     connect(m_fullscreen_mode, &FullscreenMode::on_exit_fullscreen, this, &BrowserWindow::exit_fullscreen);
     connect(m_fullscreen_mode, &FullscreenMode::on_exit_fullscreen, m_exit_button, &ExitFullscreenButton::hide);
 
+    m_tab_selection_settler = new TabSelectionSettler(this, [this](Tab& tab) {
+        // NB: The tab strip may have moved on to a tab that loaded already, which it selected at once.
+        if (m_tabs_container->tab(m_tabs_container->current_index()) == &tab)
+            show_tab_selected_in_tab_strip(&tab);
+    });
     QObject::connect(m_tabs_container, &TabWidget::current_tab_changed, this, [this](int index) {
         auto* tab = m_tabs_container->tab(index);
         if (tab)
@@ -425,21 +431,20 @@ BrowserWindow::BrowserWindow(Vector<URL::URL> const& initial_urls, IsPopupWindow
                 set_tab_group_collapsed(group->id, false);
         }
 
-        auto focus_was_in_location_edit = focus_is_in_location_edit_of(*this);
-        set_current_tab(tab);
-        if (tab) {
-            auto& focus_widget = focus_widget_for_tab(*tab);
-#if defined(AK_OS_MACOS)
-            make_appkit_window_first_responder(focus_widget);
-#endif
-            focus_widget.setFocus();
-            // NB: As the focus moves from one tab's address field to another's, their focus ring stays as it is.
-            if (auto* location_edit = as_if<LocationEdit>(focus_widget); location_edit && focus_was_in_location_edit)
-                location_edit->show_focus_ring_at_once();
+        // A tab that has not loaded loads once the user stays on it; see TabSelectionSettler.
+        if (tab && !tab->is_loaded() && m_current_tab && m_current_tab != tab) {
+            m_tab_selection_settler->select_later(*tab);
+            // NB: The previous tab is hidden now, so it can no longer take keys, which would not reach the window's
+            //     shortcuts, such as Ctrl+Tab to go on to the next tab. The tab strip takes them meanwhile.
+            if (auto* focus_widget = QApplication::focusWidget(); focus_widget && m_current_tab->isAncestorOf(focus_widget))
+                m_tabs_container->tab_bar()->setFocus(Qt::OtherFocusReason);
+            return;
         }
-        fullscreen_mode().exit(FullscreenMode::ExitInitiatedBy::UI);
+        m_tab_selection_settler->cancel();
+        show_tab_selected_in_tab_strip(tab);
     });
     QObject::connect(m_tabs_container, &TabWidget::tab_close_requested, this, &BrowserWindow::request_to_close_tab);
+
     QObject::connect(m_tabs_container->tab_bar(), &QTabBar::tabMoved, this, [] { ExtensionButtons::send_tab_layout_soon(); });
     QObject::connect(m_tabs_container->tab_bar(), &QTabBar::tabMoved, this, [this](int, int to) {
         sync_session_tab_order();
@@ -1152,8 +1157,29 @@ void BrowserWindow::acknowledge_failed_downloads()
     toolbar().update_downloads_button();
 }
 
+void BrowserWindow::show_tab_selected_in_tab_strip(Tab* tab)
+{
+    auto focus_was_in_location_edit = focus_is_in_location_edit_of(*this);
+    set_current_tab(tab);
+    if (tab) {
+        auto& focus_widget = focus_widget_for_tab(*tab);
+#if defined(AK_OS_MACOS)
+        make_appkit_window_first_responder(focus_widget);
+#endif
+        focus_widget.setFocus();
+        // NB: As the focus moves from one tab's address field to another's, their focus ring stays as it is.
+        if (auto* location_edit = as_if<LocationEdit>(focus_widget); location_edit && focus_was_in_location_edit)
+            location_edit->show_focus_ring_at_once();
+    }
+    fullscreen_mode().exit(FullscreenMode::ExitInitiatedBy::UI);
+}
+
 void BrowserWindow::set_current_tab(Tab* tab)
 {
+    // NB: A tab made current otherwise than by the tab strip ends a selection that waits for another.
+    if (auto* pending_tab = m_tab_selection_settler ? m_tab_selection_settler->pending_tab() : nullptr; pending_tab && pending_tab != tab)
+        m_tab_selection_settler->cancel();
+
     if (tab == m_current_tab)
         return;
 

@@ -26,6 +26,7 @@
 #include <LibWebView/HelperProcess.h>
 #include <LibWebView/ImageDecoderControlClient.h>
 #include <LibWebView/RequestServerManager.h>
+#include <LibWebView/SpareVideoDecoderServer.h>
 #include <LibWebView/Utilities.h>
 #include <LibWebView/VideoDecoderServerControlClient.h>
 
@@ -828,21 +829,49 @@ struct VideoDecoderServerHolder : public RefCounted<VideoDecoderServerHolder> {
 
 }
 
-static ErrorOr<IPC::TransportHandle> connect_new_video_decoder_server_client(RefPtr<VideoDecoderServerControlClient>& controller, u64 owner_child_id, IsPrivate is_private, Optional<Gfx::GpuDeviceIdentity> const& gpu_device_identity)
-{
-    if (!controller || !controller->is_open())
-        controller = TRY(launch_video_decoder_server_process(owner_child_id, is_private, gpu_device_identity));
+using VideoDecoderServerAnswer = Function<void(ErrorOr<IPC::TransportHandle>)>;
 
-    auto response = send_sync_to_helper<Messages::VideoDecoderServerControl::ConnectNewClient>(*controller);
-    // A server exits once its one client has gone, which this process only notices later, so a server that is exiting
-    // or still holds its old client can get the request. One that does not hand out a client is replaced by a new one.
-    if (!response || !response->handle().has_value()) {
-        controller = TRY(launch_video_decoder_server_process(owner_child_id, is_private, gpu_device_identity));
-        response = send_sync_to_helper<Messages::VideoDecoderServerControl::ConnectNewClient>(*controller);
+static ErrorOr<RefPtr<VideoDecoderServerControlClient>> launch_or_take_video_decoder_server(u64 owner_child_id, IsPrivate is_private, Optional<Gfx::GpuDeviceIdentity> const& gpu_device_identity)
+{
+    if (auto spare = take_spare_video_decoder_server(owner_child_id, is_private, gpu_device_identity))
+        return spare;
+    return TRY(launch_video_decoder_server_process(owner_child_id, is_private, gpu_device_identity));
+}
+
+// NB: The server takes a while to start, which the browser does not wait for: it asks once the server says it has
+//     started, and that answer comes at once. So pages that load meanwhile are not held up.
+static void connect_new_video_decoder_server_client(NonnullRefPtr<VideoDecoderServerHolder> holder, u64 owner_child_id, IsPrivate is_private, Optional<Gfx::GpuDeviceIdentity> gpu_device_identity, VideoDecoderServerAnswer answer, bool is_retry = false)
+{
+    auto& controller = holder->controller;
+    if (!controller || !controller->is_open()) {
+        auto server = launch_or_take_video_decoder_server(owner_child_id, is_private, gpu_device_identity);
+        if (server.is_error()) {
+            answer(server.release_error());
+            return;
+        }
+        controller = server.release_value();
     }
-    if (!response || !response->handle().has_value())
-        return Error::from_string_literal("Failed to connect to VideoDecoderServer");
-    return response->take_handle().release_value();
+
+    auto server = NonnullRefPtr { *controller };
+    server->when_started([holder, server, owner_child_id, is_private, gpu_device_identity = move(gpu_device_identity), answer = move(answer), is_retry]() mutable {
+        OwnPtr<Messages::VideoDecoderServerControl::ConnectNewClientResponse> response;
+        if (server->is_open())
+            response = send_sync_to_helper<Messages::VideoDecoderServerControl::ConnectNewClient>(*server);
+        if (response && response->handle().has_value()) {
+            answer(response->take_handle().release_value());
+            return;
+        }
+        // A server exits once its one client has gone, which this process only notices later, so a server that is
+        // exiting or still holds its old client can get the request. One that does not hand out a client is replaced
+        // by a new one, once.
+        if (is_retry) {
+            answer(Error::from_string_literal("Failed to connect to VideoDecoderServer"));
+            return;
+        }
+        if (holder->controller == server)
+            holder->controller = nullptr;
+        connect_new_video_decoder_server_client(holder, owner_child_id, is_private, move(gpu_device_identity), move(answer), true);
+    });
 }
 
 namespace {
@@ -869,8 +898,8 @@ ErrorOr<MediaServerClientConnection> connect_new_media_server_client(RefPtr<Medi
         // launch's probe has decided what the server may use there.
         controller->on_request_video_decoder_server_connection = [video_decoder_server = make_ref_counted<VideoDecoderServerHolder>(), owner_child_id, is_private](auto answer) {
             Application::the().when_compositor_gpu_device_identity_is_known([video_decoder_server, owner_child_id, is_private, answer = move(answer)](auto const& gpu_device_identity) mutable {
-                Application::the().when_platform_features_are_current([video_decoder_server, owner_child_id, is_private, gpu_device_identity, answer = move(answer)] {
-                    answer(connect_new_video_decoder_server_client(video_decoder_server->controller, owner_child_id, is_private, gpu_device_identity));
+                Application::the().when_platform_features_are_current([video_decoder_server, owner_child_id, is_private, gpu_device_identity, answer = move(answer)]() mutable {
+                    connect_new_video_decoder_server_client(video_decoder_server, owner_child_id, is_private, gpu_device_identity, move(answer));
                 });
             });
         };

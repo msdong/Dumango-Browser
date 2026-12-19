@@ -13,7 +13,9 @@
 #include <LibCore/EventLoop.h>
 #include <LibHTTP/HeaderList.h>
 #include <LibRequests/RequestClient.h>
+#include <LibURL/Site.h>
 #include <LibWebView/BrowsingSession.h>
+#include <LibWebView/RequestServerManager.h>
 #include <LibWebView/CookieJar.h>
 #include <LibWebView/CrashReportStore.h>
 #include <LibWebView/DefaultBrowser.h>
@@ -756,6 +758,40 @@ Messages::HubServer::CreateViewResponse ConnectionFromUI::create_view(Hub::NewVi
         .is_tab = request.is_tab,
     });
     return { view.view_id(), view.current_state() };
+}
+
+void ConnectionFromUI::create_view_with_id(u64 view_id, Hub::NewViewRequest request)
+{
+    // NB: A name that the Hub's own views could take, or that a view has, would mix two views up.
+    if (!WebView::ViewImplementation::is_valid_view_id_named_by_ui(view_id)) {
+        dbgln("Hub: the UI named a new view {}, which is not a name it may give", view_id);
+        return;
+    }
+    auto& view = Application::the().create_view({
+        .is_private = request.is_private,
+        .device_pixel_ratio = request.device_pixel_ratio,
+        .maximum_frames_per_second = request.maximum_frames_per_second,
+        .display_id = request.display_id,
+        .screen_shows_high_dynamic_range = request.screen_shows_high_dynamic_range,
+        .system_theme = move(request.system_theme),
+        .screen_rects = move(request.screen_rects),
+        .owner_view_id = request.owner_view_id,
+        .websites_prefer_dark = request.websites_prefer_dark,
+        .is_tab = request.is_tab,
+        .view_id_named_by_ui = view_id,
+    });
+    async_view_state_changed(view.view_id(), view.current_state());
+}
+
+// NB: Only the regular session warms up: a private window's processes start for its pages alone.
+void ConnectionFromUI::warm_up_for_url(URL::URL url)
+{
+    if (!url.scheme().is_one_of("http"sv, "https"sv))
+        return;
+    auto top_level_site = URL::Site::serialize_for_partitioning(url.origin());
+    if (!top_level_site.has_value())
+        return;
+    WebView::RequestServerManager::the().warm_up_site(WebView::Application::default_session(), *top_level_site);
 }
 
 Messages::HubServer::ViewDescriptionResponse ConnectionFromUI::view_description(u64 view_id)

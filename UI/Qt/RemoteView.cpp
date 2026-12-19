@@ -26,7 +26,6 @@
 #include <UI/Qt/Application.h>
 #include <UI/Qt/Bookmarks.h>
 #include <UI/Qt/ContextMenus.h>
-#include <UI/Qt/HangWatchdog.h>
 #include <UI/Qt/RemoteView.h>
 
 namespace Ladybird {
@@ -44,8 +43,14 @@ RemoteView::RemoteView(Optional<u64> view_id, Hub::View::InitialState initial_st
         m_view_id = *view_id;
         m_state = HubConnection::the().view_description(*view_id);
     } else {
-        HangWatchdog::Activity activity { "auf das Anlegen einer Seite im Hintergrund warten" };
-        auto view = HubConnection::the().create_view({
+        // NB: The UI names the view itself and goes on at once. The Hub creates it before it handles anything else the
+        //     UI asks about the view, as it handles the UI's messages in order, and then reports the view's state. So a
+        //     Hub that is busy starting the processes of other pages holds up no click on the tab strip.
+        static u64 s_next_view_id = 2;
+        m_view_id = s_next_view_id;
+        s_next_view_id += 2;
+        m_state.url = URL::about_blank();
+        HubConnection::the().async_create_view_with_id(m_view_id, {
             .is_private = initial_state.is_private,
             .device_pixel_ratio = initial_state.device_pixel_ratio,
             .maximum_frames_per_second = initial_state.maximum_frames_per_second,
@@ -57,8 +62,6 @@ RemoteView::RemoteView(Optional<u64> view_id, Hub::View::InitialState initial_st
             .websites_prefer_dark = initial_state.websites_prefer_dark,
             .is_tab = initial_state.is_tab,
         });
-        m_view_id = view.view_id();
-        m_state = view.take_state();
     }
 #else
     if (view_id.has_value()) {

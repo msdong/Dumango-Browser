@@ -110,6 +110,8 @@ public:
     Optional<u64> freed_memory_bytes() const { return is_loaded() ? Optional<u64> {} : m_deferred_tab->freed_memory_bytes; }
     // Builds the tab's view and toolbar, and restores its history, if it hasn't loaded yet.
     void ensure_loaded();
+    // Has the Hub start what the tab's page needs, as the user points at the tab before selecting it.
+    void warm_up_before_loading();
 
     URL::URL url() const;
 
@@ -374,6 +376,7 @@ private:
 
     Optional<SessionTabId> m_session_tab_id;
     Optional<DeferredTab> m_deferred_tab;
+    bool m_has_warmed_up { false };
 };
 
 }

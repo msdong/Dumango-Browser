@@ -6,7 +6,8 @@
 
 # Scriptlets of `##+js(...)` rules run before the page's own scripts, without adding globals, and cosmetic rules that
 # CSS cannot express hide and remove what they match. `$redirect` rules load a stand-in, and scriptlets that only trusted
-# lists may use do nothing from the user's own rules. A browser started by WebDriver loads its rules at once.
+# lists may use do nothing from the user's own rules. `$removeparam` rules take tracking parameters out of navigations and
+# no-cors requests. A browser started by WebDriver loads its rules at once.
 
 import argparse
 import http.server
@@ -39,6 +40,7 @@ PAGE = b"""<!DOCTYPE html>
     window.results = results;
     fetch("/data.json").then(response => response.json()).then(data => { results.json = data; });
 </script>
+<img src="/pixel.gif?utm_source=img&size=1">
 <script src="/ad.js" onload="results.adScript = window.adLoaded === true ? 'real' : 'stand-in'" onerror="results.adScript = 'blocked'"></script>
 </head>
 <body>
@@ -57,12 +59,18 @@ FILTERS = "\n".join(
         "||127.0.0.1^*/ad.js$script,redirect=noopjs",
         "127.0.0.1##+js(json-prune-fetch-response, ads)",
         "127.0.0.1##+js(trusted-set, trustedTarget, changed)",
+        "$removeparam=utm_source",
+        "||127.0.0.1^$image,removeparam=utm_source",
     ]
 )
 
 
+requested_paths = []
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
+        requested_paths.append(self.path)
         body, content_type = PAGE, "text/html; charset=utf-8"
         if self.path == "/ad.js":
             body, content_type = b"window.adLoaded = true;", "text/javascript"
@@ -108,7 +116,7 @@ def run_test(webdriver_binary):
                     time.sleep(0.1)
                 raise AssertionError(f"Timed out waiting for {what}")
 
-            command("url", {"url": page_url})
+            command("url", {"url": page_url + "?id=4&utm_source=mail"})
             wait_for("return document.readyState === 'complete' && !!window.results;", "the page")
 
             results = script("return window.results;")
@@ -125,6 +133,9 @@ def run_test(webdriver_binary):
             wait_for("return !document.getElementById('sponsor');", "the removed element")
             wait_for("return getComputedStyle(document.getElementById('ad')).display === 'none';", "the hidden element")
             assert script("return getComputedStyle(document.getElementById('news')).display !== 'none';")
+            assert script("return location.search;") == "?id=4", script("return location.href;")
+            assert "/pixel.gif?size=1" in requested_paths, requested_paths
+            assert not any("utm_source" in path for path in requested_paths), requested_paths
             print("PASS: scriptlets, redirects and procedural cosmetic rules apply to the page")
         finally:
             if session is not None:

@@ -3,6 +3,33 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## 2026.49.3 – 2026-12-19
+
+### Clicking quickly through tabs that have not loaded no longer freezes the browser
+- The window asked the Hub to set up each page and waited for the answer, while the Hub itself waited for every newly
+  started video decoder (about 300 ms each) and network process (up to 1.2 s). Clicking quickly through many pinned tabs
+  after a start froze the pointer for seconds and GNOME offered to end the browser. As in Firefox the window no longer
+  waits: it names the new page itself and the Hub sets it up in the background.
+- A video decoder starts without holding up the Hub, and one stays ready in reserve (retired after five minutes unused),
+  so a new page does not wait for its start. Every synchronous request that takes longer than 250 ms is logged.
+- Clicks and Ctrl+Tab in quick succession only highlight the tab; a tab that has not loaded loads once the selection
+  rests for 120 ms (at once on any other key or click), so only the tab one stops at starts processes. 15 quick
+  Ctrl+Tab presses now start one page process instead of 22.
+- Pointing at a tab that has not loaded for 0.3 s starts the network process of its site, which the page then uses.
+  Only in normal windows, once per tab, and never more than the kept network processes.
+- In memory saver "Maximal" pinned tabs load in the background after a start again, as long as memory allows.
+
+### Workers wait instead of failing
+- A site could run at most 64 workers; the 65th failed with an error. As in Firefox (`dom.workers.maxPerDomain`) a site
+  may now have 512 workers. A page process still runs at most 64 dedicated workers at once; further ones wait until one
+  ends, and a waiting worker that is terminated never starts.
+
+### `$removeparam` in the content blocker
+- `$removeparam` rules of the uBlock Origin lists and the user's own rules take tracking parameters out of URLs: of
+  navigations of pages and frames, and of requests without CORS, by a redirect within the same origin that fetch follows
+  like any other. Requests in CORS mode, such as most `fetch()` and XHR calls, keep their parameters, as a made-up
+  redirect would fail their CORS check.
+
 ## 2026.49.2 – 2026-12-18
 
 ### WebRTC no longer reveals local addresses, and can hide the public one

@@ -74,7 +74,21 @@ static void fail_webdriver_content_commands_after_window_close(auto const& comma
         Application::the().complete_webdriver_content_command(command.key, Web::WebDriver::Error::from_code(error_code_for_a_navigable_that_is_gone(command.value.protocol), "Window closed while executing the command"sv));
 }
 
-static u64 s_view_count = 1; // This has to start at 1 for Firefox DevTools.
+// NB: The Hub names its views with odd numbers and the UI with even ones, so that the UI can name a view it asks for
+//     without waiting for the Hub's answer. They have to start at 1 for Firefox DevTools.
+static u64 s_view_count = 1;
+
+static u64 allocate_view_id()
+{
+    auto view_id = s_view_count;
+    s_view_count += 2;
+    return view_id;
+}
+
+bool ViewImplementation::is_valid_view_id_named_by_ui(u64 view_id)
+{
+    return view_id != 0 && view_id % 2 == 0 && !all_views().contains(view_id);
+}
 
 void ViewImplementation::for_each_view(Function<IterationDecision(ViewImplementation&)> callback)
 {
@@ -128,11 +142,11 @@ void ViewImplementation::did_leave_owners_tab(Badge<PictureInPictureWindow>)
     });
 }
 
-ViewImplementation::ViewImplementation(IsPrivate is_private)
+ViewImplementation::ViewImplementation(IsPrivate is_private, Optional<u64> view_id_named_by_ui)
     : m_is_private(is_private)
     , m_session(Application::session_for_new_view(is_private))
     , m_document_cookie_version_buffer(Core::create_shared_version_buffer())
-    , m_view_id(s_view_count++)
+    , m_view_id(view_id_named_by_ui.value_or_lazy_evaluated([] { return allocate_view_id(); }))
 {
     all_views().set(m_view_id, this);
     // NB: A view starts out hidden.

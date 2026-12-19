@@ -40,6 +40,7 @@ namespace Ladybird {
 class MenuZoomRow;
 
 class Tab;
+class TabSelectionSettler;
 class TabBarButton;
 class WebContentView;
 class BrowserWindow;
@@ -222,6 +223,7 @@ public:
     // when the caller runs what this returns, the active tab's first.
     [[nodiscard]] Vector<Function<void()>> restore_tabs(Vector<RestoredSessionTab> const&, i64 active_tab_index, Vector<QPointer<Tab>>& tabs_to_load_in_background);
     Tab* current_tab() const { return m_current_tab; }
+    void show_tab_selected_in_tab_strip(Tab*);
 
     enum class PageCardSlot : u8 {
         RestoreSession,
@@ -383,6 +385,7 @@ private:
 
     TabWidget* m_tabs_container { nullptr };
     Tab* m_current_tab { nullptr };
+    TabSelectionSettler* m_tab_selection_settler { nullptr };
     Array<QPointer<PageCard>, 2> m_page_cards;
     QPointer<WebContentView> m_page_cards_view;
     Vector<QPointer<Tab>> m_background_tabs_from_current_tab;

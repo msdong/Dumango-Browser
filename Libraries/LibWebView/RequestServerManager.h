@@ -90,6 +90,10 @@ public:
     // further sites share the RequestServer with no site.
     ErrorOr<NonnullRefPtr<RequestServerInstance>> instance_for_site(BrowsingSession&, Utf16String const& top_level_site);
 
+    // Starts the RequestServer of a site that a page is likely to load soon, such as the one of a tab the user points
+    // at, so that the page need not wait for it to start. It counts as idle until a page connects to it.
+    void warm_up_site(BrowsingSession&, Utf16String const& top_level_site);
+
     RefPtr<RequestServerInstance> instance_for_client(int client_id);
     void for_each_instance(Function<IterationDecision(RequestServerInstance&)> const&);
 
@@ -122,6 +126,7 @@ private:
     ErrorOr<void> launch_process(RequestServerInstance&);
     void did_lose_process(RequestServerInstance&);
     void client_disconnected(RequestServerInstance&, int client_id);
+    void start_idle_timer(RequestServerInstance&, AK::Duration idle_timeout);
     void retire(RequestServerInstance&);
     void retire_idle_instances();
     void retire_idle_instances_beyond_the_kept_ones();

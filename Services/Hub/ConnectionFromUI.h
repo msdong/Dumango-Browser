@@ -59,6 +59,8 @@ private:
     // ^HubServerEndpoint
     virtual Messages::HubServer::InitializeResponse initialize() override;
     virtual Messages::HubServer::CreateViewResponse create_view(Hub::NewViewRequest request) override;
+    virtual void create_view_with_id(u64 view_id, Hub::NewViewRequest request) override;
+    virtual void warm_up_for_url(URL::URL url) override;
     virtual Messages::HubServer::ViewDescriptionResponse view_description(u64 view_id) override;
     virtual void ui_did_start() override;
     virtual Messages::HubServer::ExtensionToolbarResponse extension_toolbar() override;

@@ -9,6 +9,7 @@
 #include <LibWeb/HTML/WorkerAgentParent.h>
 #include <WebContent/Worker/ConnectionFromClient.h>
 #include <WebContent/Worker/DedicatedWorkerThreadLink.h>
+#include <WebContent/Worker/WorkerThread.h>
 
 namespace WebWorker {
 
@@ -69,6 +70,9 @@ void DedicatedWorkerThreadLink::post_to_owner(Function<void()> function)
 
 void DedicatedWorkerThreadLink::terminate()
 {
+    if (forget_waiting_dedicated_worker(*this))
+        return;
+
     RefPtr<Web::HTML::ScriptAbortHandle> worker_script_abort_handle;
     {
         MutexLocker locker(m_mutex);

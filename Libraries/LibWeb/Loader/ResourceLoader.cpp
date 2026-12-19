@@ -315,6 +315,8 @@ static ContentBlocker::Verdict should_block_request(LoadRequest const& request)
                 page->client().page_did_block_resource(url, blocked_resource_kind(request));
             return verdict;
         }
+        if (verdict.url_without_removed_parameters.has_value())
+            return verdict;
     }
 
     return {};
@@ -471,7 +473,8 @@ RefPtr<Fetch::Engine::NetworkTransportHandle> ResourceLoader::load(LoadRequest& 
     log_request_start(request);
     request.start_timer();
 
-    if (auto verdict = should_block_request(request); verdict.blocked) {
+    auto verdict = should_block_request(request);
+    if (verdict.blocked) {
         // A `$redirect` rule puts a harmless stand-in where the page expects the resource, so that its scripts carry on.
         if (verdict.redirect.has_value()) {
             auto headers = HTTP::HeaderList::create({
@@ -484,6 +487,17 @@ RefPtr<Fetch::Engine::NetworkTransportHandle> ResourceLoader::load(LoadRequest& 
             return nullptr;
         }
         on_complete->function()(false, {}, "Request was blocked"sv, {});
+        return nullptr;
+    }
+    if (verdict.url_without_removed_parameters.has_value()) {
+        // A `$removeparam` rule takes tracking parameters out of the URL, by a redirect that fetch follows as any other.
+        auto headers = HTTP::HeaderList::create({
+            { "Location"sv, verdict.url_without_removed_parameters->serialize().to_byte_string() },
+            { "Content-Length"sv, "0"sv },
+            { "Cache-Control"sv, "no-store"sv },
+        });
+        on_headers_received->function()(nullptr, *headers, 307, {}, Requests::CacheState::NotCached);
+        on_complete->function()(true, {}, {}, {});
         return nullptr;
     }
 

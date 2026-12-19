@@ -39,6 +39,50 @@ static thread_local bool s_is_worker_thread { false };
 
 static Atomic<size_t, AK::MemoryOrder::memory_order_relaxed> s_worker_thread_count { 0 };
 
+// Dedicated workers beyond the ones a process runs at once wait here, in the order they were made, as in Firefox.
+struct WaitingDedicatedWorker {
+    IPC::TransportHandle worker_handle;
+    Web::HTML::AgentType agent_type;
+    NonnullRefPtr<DedicatedWorkerThreadLink> link;
+};
+
+struct WaitingDedicatedWorkers {
+    Mutex mutex;
+    Vector<WaitingDedicatedWorker> workers;
+};
+
+static WaitingDedicatedWorkers& waiting_dedicated_workers()
+{
+    static NeverDestroyed<WaitingDedicatedWorkers> waiting;
+    return *waiting;
+}
+
+static ErrorOr<void> start_thread(IPC::TransportHandle, Web::HTML::AgentType, RefPtr<DedicatedWorkerThreadLink>);
+
+// NB: The count goes down under the lock that a worker takes to wait, so that no worker waits after the last thread that
+//     could start it has ended.
+static void worker_thread_did_end()
+{
+    {
+        MutexLocker locker(waiting_dedicated_workers().mutex);
+        --s_worker_thread_count;
+    }
+    while (true) {
+        Optional<WaitingDedicatedWorker> next;
+        {
+            MutexLocker locker(waiting_dedicated_workers().mutex);
+            if (waiting_dedicated_workers().workers.is_empty())
+                return;
+            next = waiting_dedicated_workers().workers.take_first();
+        }
+        auto link = next->link;
+        if (auto result = start_thread(move(next->worker_handle), next->agent_type, link); !result.is_error())
+            return;
+        dbgln("Unable to start a waiting dedicated worker");
+        link->report_death_to_owner();
+    }
+}
+
 bool is_worker_thread()
 {
     return s_is_worker_thread;
@@ -54,9 +98,9 @@ static intptr_t run_worker_thread(IPC::TransportHandle const& worker_handle, Web
     auto transport_or_error = worker_handle.create_transport();
     if (transport_or_error.is_error()) {
         dbgln("Unable to take up the transport of a worker: {}", transport_or_error.error());
-        --s_worker_thread_count;
         if (dedicated_worker_thread_link)
             dedicated_worker_thread_link->report_death_to_owner();
+        worker_thread_did_end();
         return 1;
     }
 
@@ -91,8 +135,8 @@ static intptr_t run_worker_thread(IPC::TransportHandle const& worker_handle, Web
         worker_threads().event_loops.remove_first_matching([&](auto const& reference) { return reference.ptr() == event_loop_reference.ptr(); });
     }
 
-    --s_worker_thread_count;
     client->shut_down_agent();
+    worker_thread_did_end();
     return exit_code;
 }
 
@@ -121,13 +165,23 @@ ErrorOr<void> start_worker_thread(IPC::TransportHandle worker_handle, Web::HTML:
 
 ErrorOr<StartedDedicatedWorkerThread> start_dedicated_worker_thread(Web::HTML::WorkerAgentOwnerToken owner_token, Web::HTML::AgentType agent_type)
 {
-    if (s_worker_thread_count >= Web::HTML::maximum_worker_count)
-        return Error::from_string_literal("This process already runs as many workers as it may");
-
     auto worker_connection = TRY(IPC::TransportHandle::create_pair());
     auto link = DedicatedWorkerThreadLink::create(owner_token);
+    // NB: The worker's messages wait in its connection until its thread starts.
+    if (MutexLocker locker(waiting_dedicated_workers().mutex); s_worker_thread_count >= Web::HTML::maximum_running_worker_threads_per_process) {
+        if (waiting_dedicated_workers().workers.size() >= Web::HTML::maximum_worker_count - Web::HTML::maximum_running_worker_threads_per_process)
+            return Error::from_string_literal("This process already has as many workers as it may");
+        TRY(waiting_dedicated_workers().workers.try_append({ move(worker_connection.first), agent_type, link }));
+        return StartedDedicatedWorkerThread { move(link), move(worker_connection.second) };
+    }
     TRY(start_thread(move(worker_connection.first), agent_type, link));
     return StartedDedicatedWorkerThread { move(link), move(worker_connection.second) };
+}
+
+bool forget_waiting_dedicated_worker(Web::HTML::DedicatedWorkerThreadLink const& link)
+{
+    MutexLocker locker(waiting_dedicated_workers().mutex);
+    return waiting_dedicated_workers().workers.remove_first_matching([&](auto const& waiting) { return waiting.link.ptr() == &link; });
 }
 
 void post_to_worker_threads(void (*function)())

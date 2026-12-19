@@ -29,7 +29,7 @@ public:
         StopLoading,
     };
     // Whether a tab of a restored session loads before the user looks at it.
-    static Decision decide(WebView::MemorySaverMode, bool site_is_kept_active, Core::Platform::MemoryPressure);
+    static Decision decide(WebView::MemorySaverMode, bool site_is_kept_active, bool is_pinned, Core::Platform::MemoryPressure);
 
     // How many tabs load at the same time, for a machine with the given number of processor threads.
     static size_t concurrent_loads_for(int processor_threads);

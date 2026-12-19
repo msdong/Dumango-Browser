@@ -29,6 +29,7 @@ public:
         // The view of a tab can open others and ask the user about things, unlike that of a Picture-in-Picture window.
         bool is_tab { true };
         bool scales_frames_to_fit { false };
+        Optional<u64> view_id_named_by_ui {};
     };
 
     explicit View(InitialState);

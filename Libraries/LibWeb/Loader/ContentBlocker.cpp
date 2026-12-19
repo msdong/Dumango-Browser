@@ -196,9 +196,13 @@ bool ContentBlocker::is_filtered(URL::URL const& url, URL::URL const& source_url
 
 ContentBlocker::Verdict ContentBlocker::check(URL::URL const& url, URL::URL const& source_url, Optional<Fetch::Infrastructure::Request::Destination> const& destination, Optional<Fetch::Infrastructure::Request::InitiatorType> const& initiator_type, Fetch::Infrastructure::Request::Mode mode) const
 {
-    // NB: A response in place of the real one passes no CORS check, so requests that need one are only blocked.
+    // NB: A response in place of the real one passes no CORS check, so requests that need one are only blocked. A request
+    //     loses its tracking parameters by a redirect, which only navigations and no-cors requests follow without one.
     bool want_redirect = mode != Fetch::Infrastructure::Request::Mode::CORS;
-    return check(url, source_url_for_matching(source_url), resource_type_from_fetch_metadata(destination, initiator_type, mode), want_redirect);
+    auto verdict = check(url, source_url_for_matching(source_url), resource_type_from_fetch_metadata(destination, initiator_type, mode), want_redirect);
+    if (mode != Fetch::Infrastructure::Request::Mode::Navigate && mode != Fetch::Infrastructure::Request::Mode::NoCORS)
+        verdict.url_without_removed_parameters = {};
+    return verdict;
 }
 
 ContentBlocker::Verdict ContentBlocker::check(URL::URL const& url, URL::URL const& source_url, ResourceType resource_type, bool want_redirect) const
@@ -216,6 +220,7 @@ ContentBlocker::Verdict ContentBlocker::check(URL::URL const& url, URL::URL cons
 
     ContentBlocking::FFI::ContentBlockerString redirect_type {};
     ContentBlocking::FFI::ContentBlockerString redirect_body {};
+    ContentBlocking::FFI::ContentBlockerString rewritten_url {};
     bool blocked = false;
     {
         MutexLocker locker(m_mutex);
@@ -228,14 +233,23 @@ ContentBlocker::Verdict ContentBlocker::check(URL::URL const& url, URL::URL cons
             source_url_string.bytes(),
             request_type.bytes(),
             &redirect_type,
-            &redirect_body);
+            &redirect_body,
+            &rewritten_url);
     }
     ScopeGuard free_strings = [&] {
         ContentBlocking::FFI::rust_content_blocker_free_string(redirect_type.data, redirect_type.length);
         ContentBlocking::FFI::rust_content_blocker_free_string(redirect_body.data, redirect_body.length);
+        ContentBlocking::FFI::rust_content_blocker_free_string(rewritten_url.data, rewritten_url.length);
     };
 
     Verdict verdict { .blocked = blocked, .redirect = {} };
+    if (!blocked && rewritten_url.length != 0) {
+        // NB: Only the query changes, so the request stays with its origin.
+        auto rewritten = URL::Parser::basic_parse(StringView { rewritten_url.data, rewritten_url.length });
+        if (rewritten.has_value() && rewritten->origin().is_same_origin(url.origin()) && rewritten->path_segment_count() == url.path_segment_count() && *rewritten != url)
+            verdict.url_without_removed_parameters = rewritten.release_value();
+        return verdict;
+    }
     if (!blocked || !want_redirect || redirect_type.length == 0)
         return verdict;
 

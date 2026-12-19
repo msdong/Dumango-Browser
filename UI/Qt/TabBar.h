@@ -281,6 +281,8 @@ private:
     Optional<int> m_locked_tab_width;
     QTimer* m_tab_width_unlock_timer { nullptr };
     int m_hovered_tab_index { -1 };
+    // A tab that has not loaded and that the pointer rests on warms up, as it is likely to be selected next.
+    QTimer* m_warm_up_timer { nullptr };
     Optional<int> m_hovered_tab_group_label;
     int m_hover_animation_tab_index { -1 };
     int m_scroll_offset { 0 };

@@ -1619,6 +1619,15 @@ JavaScriptDialog& Tab::javascript_dialog()
     return *m_javascript_dialog;
 }
 
+void Tab::warm_up_before_loading()
+{
+    // NB: A tab warms up once: pointing at it again starts nothing more.
+    if (is_loaded() || m_window->is_private() == WebView::IsPrivate::Yes || m_has_warmed_up)
+        return;
+    m_has_warmed_up = true;
+    HubConnection::the().async_warm_up_for_url(m_deferred_tab->url);
+}
+
 void Tab::ensure_loaded()
 {
     if (is_loaded())

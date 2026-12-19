@@ -161,6 +161,7 @@ protected:
     ErrorOr<void> post_sync_request(Message const&);
     ErrorOr<void> post_sync_request(MessageBuffer&);
     OwnPtr<IPC::Message> wait_for_specific_endpoint_message_impl(u32 endpoint_magic, int message_id, MayCancel = MayCancel::No, Optional<MonotonicTime> deadline = {});
+    OwnPtr<IPC::Message> wait_for_specific_endpoint_message_untimed(u32 endpoint_magic, int message_id, MayCancel, Optional<MonotonicTime> deadline);
     void wait_for_transport_to_become_readable(Optional<MonotonicTime> deadline = {});
     enum class PeerEOF {
         No,

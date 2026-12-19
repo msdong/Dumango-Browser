@@ -100,6 +100,31 @@ ErrorOr<NonnullRefPtr<RequestServerInstance>> RequestServerManager::instance_for
     return launch(session, top_level_site);
 }
 
+void RequestServerManager::warm_up_site(BrowsingSession& session, Utf16String const& top_level_site)
+{
+    if (!uses_site_request_servers())
+        return;
+    for (auto const& instance : m_instances) {
+        if (instance->m_session.ptr() == &session && instance->site() == top_level_site)
+            return;
+    }
+    // NB: A warm-up never takes the place of a server that pages use.
+    size_t site_instance_count = 0;
+    for (auto const& instance : m_instances) {
+        if (instance->m_session.ptr() == &session && instance->site().has_value())
+            ++site_instance_count;
+    }
+    if (site_instance_count >= m_maximum_site_instances)
+        return;
+
+    auto instance = launch(session, top_level_site);
+    if (instance.is_error()) {
+        dbgln("Unable to warm up the RequestServer of {}: {}", top_level_site, instance.error());
+        return;
+    }
+    start_idle_timer(instance.value(), Application::request_server_options().idle_site_request_server_timeout);
+}
+
 RefPtr<RequestServerInstance> RequestServerManager::instance_for_client(int client_id)
 {
     for (auto& instance : m_instances) {
@@ -221,7 +246,11 @@ void RequestServerManager::client_disconnected(RequestServerInstance& instance, 
 
     // NB: This runs inside a message handler of the instance's control connection, which retiring the instance drops.
     //     So even an instance that retires without delay is retired from the event loop.
-    auto idle_timeout = retires_without_delay ? AK::Duration::zero() : Application::request_server_options().idle_site_request_server_timeout;
+    start_idle_timer(instance, retires_without_delay ? AK::Duration::zero() : Application::request_server_options().idle_site_request_server_timeout);
+}
+
+void RequestServerManager::start_idle_timer(RequestServerInstance& instance, AK::Duration idle_timeout)
+{
     auto weak_instance = instance.make_weak_ptr();
     instance.m_idle_since = MonotonicTime::now_coarse();
     instance.m_idle_timer = Core::Timer::create_single_shot(idle_timeout, [weak_instance] {

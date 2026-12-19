@@ -34,13 +34,20 @@
         await waitForCondition(() => replies.length === 2 * WORKER_COUNT, 1200);
         println(`pongs: ${replies.filter(reply => reply === "pong").length}`);
 
+        // NB: As in Firefox, a worker beyond the ones a process runs at once waits for one of them to end.
+        const terminatedWhileWaiting = new Worker(url);
+        terminatedWhileWaiting.onmessage = () => println("worker terminated while waiting: ran");
+        terminatedWhileWaiting.terminate();
         const workerBeyondTheLimit = new Worker(url);
-        const workerBeyondTheLimitFailed = await new Promise(resolve => {
-            workerBeyondTheLimit.onerror = () => resolve(true);
-            workerBeyondTheLimit.onmessage = () => resolve(false);
-        });
-        println(`worker beyond the limit fails: ${workerBeyondTheLimitFailed}`);
-        workerBeyondTheLimit.terminate();
+        let workerBeyondTheLimitRan = false;
+        workerBeyondTheLimit.onmessage = () => (workerBeyondTheLimitRan = true);
+        workerBeyondTheLimit.onerror = () => println("worker beyond the limit: error");
+        await new Promise(resolve => setTimeout(resolve, 300));
+        println(`worker beyond the limit waits: ${!workerBeyondTheLimitRan}`);
+        workers.shift().terminate();
+        await waitForCondition(() => workerBeyondTheLimitRan, 5000);
+        println(`worker beyond the limit runs once another ends: ${workerBeyondTheLimitRan}`);
+        workers.push(workerBeyondTheLimit);
 
         for (const worker of workers) worker.terminate();
         await waitForCondition(() => internals.workerAgentCount() === 0, 5000);

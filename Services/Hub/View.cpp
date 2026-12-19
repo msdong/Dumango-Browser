@@ -95,7 +95,7 @@ private:
 };
 
 View::View(InitialState initial_state)
-    : ViewImplementation(initial_state.is_private)
+    : ViewImplementation(initial_state.is_private, initial_state.view_id_named_by_ui)
     , m_system_theme(move(initial_state.system_theme))
     , m_screen_rects(move(initial_state.screen_rects))
     , m_websites_prefer_dark(initial_state.websites_prefer_dark)

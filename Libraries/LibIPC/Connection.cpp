@@ -301,7 +301,25 @@ ConnectionBase::PeerEOF ConnectionBase::drain_messages_from_peer()
     return PeerEOF::No;
 }
 
+// A sync request holds up the thread that makes it. One that takes this long is noted in the log with what it waited
+// for, so that a hang can be traced to the process that kept the answer back.
+static constexpr auto slow_sync_request_threshold = AK::Duration::from_milliseconds(250);
+
 OwnPtr<IPC::Message> ConnectionBase::wait_for_specific_endpoint_message_impl(u32 endpoint_magic, int message_id, MayCancel may_cancel, Optional<MonotonicTime> deadline)
+{
+    auto started = MonotonicTime::now();
+    auto message = wait_for_specific_endpoint_message_untimed(endpoint_magic, message_id, may_cancel, deadline);
+    auto waited = MonotonicTime::now() - started;
+    if (waited >= slow_sync_request_threshold) {
+        if (message)
+            dbgln("Langsame synchrone Anfrage: {} kam nach {} ms.", message->message_name(), waited.to_milliseconds());
+        else
+            dbgln("Langsame synchrone Anfrage: Antwort {:x}/{} blieb nach {} ms aus.", endpoint_magic, message_id, waited.to_milliseconds());
+    }
+    return message;
+}
+
+OwnPtr<IPC::Message> ConnectionBase::wait_for_specific_endpoint_message_untimed(u32 endpoint_magic, int message_id, MayCancel may_cancel, Optional<MonotonicTime> deadline)
 {
     VERIFY(m_owner_thread_id.is_current_thread());
     TemporaryChange waiting_for_sync_response { m_is_waiting_for_sync_response, true };

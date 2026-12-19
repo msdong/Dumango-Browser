@@ -7,6 +7,7 @@
 #pragma once
 
 #include <LibIPC/ConnectionToServer.h>
+#include <LibWebView/ChildIdentity.h>
 #include <LibWebView/Export.h>
 #include <VideoDecoderServer/VideoDecoderServerControlClientEndpoint.h>
 #include <VideoDecoderServer/VideoDecoderServerControlEndpoint.h>
@@ -23,8 +24,22 @@ public:
     explicit VideoDecoderServerControlClient(NonnullOwnPtr<IPC::Transport>);
     virtual ~VideoDecoderServerControlClient() override;
 
+    // Runs the callback once the server has started, or has gone without starting, at once if either happened already.
+    void when_started(Function<void()>);
+    bool has_started() const { return m_has_started; }
+
+    u64 child_id() const { return m_child_identity.child_id; }
+    void set_child_identity(ChildIdentity identity) { m_child_identity = identity; }
+
 private:
     virtual void die() override;
+    virtual void did_start() override;
+    void run_start_callbacks();
+
+    ChildIdentity m_child_identity;
+    Vector<Function<void()>> m_start_callbacks;
+    RefPtr<Core::Timer> m_start_timeout;
+    bool m_has_started { false };
 };
 
 }

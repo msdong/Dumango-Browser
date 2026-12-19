@@ -128,6 +128,8 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
         TRY(VideoDecoderServer::apply_sandbox(mach_server_name));
 
     auto client = TRY(IPC::take_over_accepted_client_from_system_server<VideoDecoderServer::ControlConnection>(mach_server_name, hosted_decoders));
+    // NB: The browser waits for this before it asks for anything, so that it is not held up while the server starts.
+    client->async_did_start();
 
     if (stats_log)
         stats_log->start_sampling();

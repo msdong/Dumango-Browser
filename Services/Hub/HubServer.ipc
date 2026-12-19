@@ -130,6 +130,10 @@ endpoint HubServer
 {
     initialize() => (Hub::InitialState state)
     create_view(Hub::NewViewRequest request) => (u64 view_id, Hub::ViewState state)
+    // The UI names the view itself, so it can go on without waiting for the Hub, which answers with the view's state.
+    create_view_with_id(u64 view_id, Hub::NewViewRequest request) =|
+    // The user points at a tab that has not loaded, whose page is likely to load soon.
+    warm_up_for_url(URL::URL url) =|
     view_description(u64 view_id) => (Hub::ViewState state)
     ui_did_start() =|
     add_web_ui_page(String host, String title) =|

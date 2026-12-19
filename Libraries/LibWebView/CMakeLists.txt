@@ -46,6 +46,7 @@ set(SOURCES
     GamepadManager.cpp
     HeadlessWebView.cpp
     HelperProcess.cpp
+    SpareVideoDecoderServer.cpp
     HistoryDebug.cpp
     HistoryStore.cpp
     HSTSStore.cpp

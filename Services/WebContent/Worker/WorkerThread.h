@@ -26,6 +26,9 @@ struct StartedDedicatedWorkerThread {
 };
 ErrorOr<StartedDedicatedWorkerThread> start_dedicated_worker_thread(Web::HTML::WorkerAgentOwnerToken, Web::HTML::AgentType = Web::HTML::AgentType::DedicatedWorker);
 
+// Drops a dedicated worker that still waits for a thread, as its owner has terminated it. Returns whether it waited.
+bool forget_waiting_dedicated_worker(Web::HTML::DedicatedWorkerThreadLink const&);
+
 // Whether the calling thread is one start_worker_thread() started. This can be asked from a signal handler.
 bool is_worker_thread();
 

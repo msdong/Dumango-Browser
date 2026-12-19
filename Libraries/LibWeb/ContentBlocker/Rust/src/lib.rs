@@ -1206,7 +1206,8 @@ fn base64_decode(text: &str) -> Option<Vec<u8>> {
 }
 
 /// Whether to block a request. Where a `$redirect` rule names what to load instead, its type and body are returned too,
-/// which C++ frees with `rust_content_blocker_free_string`.
+/// and where `$removeparam` rules take tracking parameters out of a request that is not blocked, the URL without them.
+/// C++ frees each with `rust_content_blocker_free_string`.
 #[unsafe(no_mangle)]
 pub extern "C" fn rust_content_blocker_check(
     engine: Option<&ContentBlockerEngine>,
@@ -1215,10 +1216,12 @@ pub extern "C" fn rust_content_blocker_check(
     request_type: ak::Span<'_, u8>,
     redirect_type: &mut ContentBlockerString,
     redirect_body: &mut ContentBlockerString,
+    rewritten_url: &mut ContentBlockerString,
 ) -> bool {
     abort_on_panic(|| {
         *redirect_type = string_to_ffi(String::new());
         *redirect_body = string_to_ffi(String::new());
+        *rewritten_url = string_to_ffi(String::new());
         let Some(engine) = engine else {
             return false;
         };
@@ -1232,6 +1235,9 @@ pub extern "C" fn rust_content_blocker_check(
 
         let result = engine.engine.check_network_request(&request);
         if !result.should_block() {
+            if let Some(url) = result.rewritten_url {
+                *rewritten_url = string_to_ffi(url);
+            }
             return false;
         }
         // NB: The engine gives the resource as `data:<type>;base64,<body>`.
@@ -1388,6 +1394,21 @@ mod tests {
         let result = engine.engine.check_network_request(&request);
         let body = base64_decode(result.redirect.unwrap().split_once(";base64,").unwrap().1).unwrap();
         assert!(body.starts_with(b"GIF89a"));
+    }
+
+    #[test]
+    fn removeparam_takes_tracking_parameters_out() {
+        let engine = engine("$removeparam=utm_source\n||shop.example^$removeparam=fbclid\n@@||keep.example^$removeparam\n");
+        let check = |url: &str, kind: &str| {
+            let request = adblock::request::Request::new(url, "https://site.example/", kind, "").unwrap();
+            engine.engine.check_network_request(&request)
+        };
+        let result = check("https://news.example/a?id=4&utm_source=x#top", "document");
+        assert!(!result.should_block());
+        assert_eq!(result.rewritten_url.as_deref(), Some("https://news.example/a?id=4#top"));
+        assert_eq!(check("https://shop.example/p?fbclid=1", "document").rewritten_url.as_deref(), Some("https://shop.example/p"));
+        assert_eq!(check("https://other.example/p?fbclid=1", "document").rewritten_url, None);
+        assert_eq!(check("https://news.example/a?id=4", "document").rewritten_url, None);
     }
 
     #[test]
