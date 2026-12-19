@@ -57,6 +57,8 @@ struct WEBVIEW_API ExtensionManifest {
     String version;
     String description;
     Optional<String> gecko_id;
+    // The base64 of the public key in the manifest, from which Chrome derives the extension's id.
+    Optional<String> key;
     Vector<ContentScript> content_scripts;
     Optional<String> background_service_worker;
     Vector<String> background_scripts;
@@ -96,9 +98,18 @@ struct WEBVIEW_API ExtensionManifest {
     static ErrorOr<ExtensionManifest> parse(HashMap<String, ByteBuffer> const& files);
 };
 
-// An extension's id, from its gecko id or else its name: an archive that has the same one replaces the installed
-// extension and keeps its data.
+// The id the browser gave extensions before it named them as Chrome does, from the gecko id or else the name. Extensions
+// installed under such an id keep it, and an update of the same extension replaces them.
 WEBVIEW_API String extension_id_of(ExtensionManifest const&);
+
+// How the browser knows who an extension is: by the signature of its CRX file, by the key in its manifest, by the folder
+// it was loaded from, or, for archives with neither, by the id of extension_id_of().
+enum class ExtensionIdentity : u8 {
+    Legacy,
+    ManifestKey,
+    SignedCrx,
+    Unpacked,
+};
 
 struct WEBVIEW_API InstalledExtension {
     String id;
@@ -108,6 +119,19 @@ struct WEBVIEW_API InstalledExtension {
     // The optional permissions and hosts the user granted, which the manifest's lists hold too while they are granted.
     Vector<String> granted_permissions;
     Vector<String> granted_host_permissions;
+    ExtensionIdentity identity { ExtensionIdentity::Legacy };
+    // Whether the extension's button sits in the toolbar rather than only in the extensions menu.
+    bool pinned { true };
+    // An extension loaded from a folder runs from that folder, which the browser never changes or deletes.
+    Optional<ByteString> unpacked_path;
+};
+
+// What the browser makes of an archive before installing it: its manifest, its files and who it is.
+struct WEBVIEW_API ExtensionPackage {
+    ExtensionManifest manifest;
+    HashMap<String, ByteBuffer> files;
+    String id;
+    ExtensionIdentity identity { ExtensionIdentity::Legacy };
 };
 
 // The extensions of a profile, each in a directory of its own named by its id.
@@ -124,8 +148,17 @@ public:
     Vector<InstalledExtension> const& extensions() const { return m_extensions; }
     Optional<InstalledExtension const&> find(StringView id) const;
 
-    // Installs the extension of an archive, or updates the one with the same id, and returns its id.
+    // Reads and checks an archive: a CRX3 file's signatures must all be valid, and its id is that of its key.
+    static ErrorOr<ExtensionPackage> read_package(ReadonlyBytes archive);
+    // The installed extension that an archive would replace, or an error when it may not replace the one with its id,
+    // as an unsigned archive may not replace a signed extension.
+    ErrorOr<Optional<InstalledExtension const&>> extension_replaced_by(ExtensionPackage const&) const;
+    // Installs the extension of an archive, or updates the one it replaces, and returns its id.
     ErrorOr<String> install(ReadonlyBytes archive);
+    // Loads the extension in a folder, as Chrome's "Load unpacked" does, or loads it again after it changed.
+    ErrorOr<String> install_unpacked(ByteString const& folder);
+    ErrorOr<void> reload_unpacked(StringView id);
+    ErrorOr<void> set_pinned(StringView id, bool);
     ErrorOr<void> uninstall(StringView id);
     ErrorOr<void> set_enabled(StringView id, bool);
     // Grants or takes back optional permissions and hosts of the manifest; others are refused.
@@ -181,6 +214,7 @@ private:
     void load();
     ErrorOr<void> save() const;
     ByteString directory_of(StringView id) const;
+    static ErrorOr<ExtensionManifest> read_manifest_from(ByteString const& root, bool skip_links);
 
     ByteString m_directory;
     Vector<InstalledExtension> m_extensions;

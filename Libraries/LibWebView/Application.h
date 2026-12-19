@@ -517,7 +517,11 @@ public:
     // the downloads folder.
     void ask_where_to_save_download_if_wanted(u64 download_id);
     // Asks the user for a folder in the browser's folder dialog, starting in the given one.
-    virtual void choose_download_folder(ByteString const&, Function<void(Optional<ByteString>)> callback) const { callback({}); }
+    virtual void choose_download_folder(ByteString const&, Function<void(Optional<ByteString>)> callback, String const& title = {}) const
+    {
+        (void)title;
+        callback({});
+    }
 
     virtual void display_download_confirmation_dialog(StringView download_name, LexicalPath const& path) const;
     virtual void display_error_dialog(StringView error_message) const;

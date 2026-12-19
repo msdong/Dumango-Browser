@@ -1300,11 +1300,15 @@ String ExtensionHost::toolbar_json() const
     if (Application::the().is_banking_profile())
         return buttons.serialized();
     for (auto const& extension : Application::extension_store().extensions()) {
-        if (!extension.enabled || !extension.manifest.has_action)
+        // NB: The extensions menu lists every enabled extension; only those with an action can sit in the toolbar.
+        if (!extension.enabled)
             continue;
         JsonObject button;
         button.set("id"sv, extension.id);
         button.set("name"sv, extension.manifest.name);
+        button.set("hasAction"sv, extension.manifest.has_action);
+        button.set("pinned"sv, extension.pinned);
+        button.set("hasOptions"sv, extension.manifest.options_page.has_value());
         auto state = m_actions.get(extension.id);
         button.set("title"sv, state.has_value() && state->title.has_value() ? *state->title : extension.manifest.action_title.value_or(extension.manifest.name));
         button.set("badge"sv, state.has_value() ? state->badge_text.value_or({}) : String {});
@@ -1321,8 +1325,8 @@ String ExtensionHost::toolbar_json() const
         Optional<ByteBuffer> icon;
         if (state.has_value() && state->icon_png.has_value())
             icon = *state->icon_png;
-        else if (extension.manifest.action_icon.has_value())
-            if (auto bytes = Application::extension_store().read_file(extension.id, *extension.manifest.action_icon); !bytes.is_error())
+        else if (auto path = extension.manifest.action_icon.has_value() ? extension.manifest.action_icon : extension.manifest.icon; path.has_value())
+            if (auto bytes = Application::extension_store().read_file(extension.id, *path); !bytes.is_error())
                 icon = bytes.release_value();
         if (icon.has_value() && icon->size() <= 512 * KiB)
             button.set("icon"sv, MUST(encode_base64(icon->bytes())));

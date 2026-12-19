@@ -65,6 +65,8 @@ private:
     virtual void ui_did_start() override;
     virtual Messages::HubServer::ExtensionToolbarResponse extension_toolbar() override;
     virtual void extension_action_clicked(String extension_id, Optional<u64> tab_view_id) override;
+    virtual void extension_set_pinned(String extension_id, bool pinned) override;
+    virtual void extension_open_options(String extension_id) override;
     virtual void extension_show_popup(String extension_id, u64 view_id, Optional<u64> tab_view_id) override;
     virtual Messages::HubServer::ExtensionHasPopupResponse extension_has_popup(String extension_id, Optional<u64> tab_view_id) override;
     virtual void extension_tab_layout(Vector<u64> view_ids, Vector<u64> window_ids, Vector<u32> indices, Vector<bool> active, Vector<bool> pinned, Optional<u64> focused_window_id) override;

@@ -41,6 +41,7 @@ add_library(ladybird_impl STATIC
     ElidedLabel.cpp
     ElementBlockerDialog.cpp
     ExtensionButtons.cpp
+    ExtensionsMenu.cpp
     EventLoopImplementationQt.cpp
     EventLoopImplementationQtEventTarget.cpp
     FeedbackPopover.cpp

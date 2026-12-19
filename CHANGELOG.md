@@ -5,6 +5,18 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Extensions menu, unpacked folders and Chrome IDs
+- A puzzle button right of the extension buttons lists every enabled extension. A click opens its popup, or its
+  options page if it has no button; the pin shows or hides its button in the toolbar, and the choice is kept.
+  „Erweiterungen verwalten“ opens Settings › Extensions. New extensions start pinned, existing ones keep their button.
+- Settings › Extensions can load an unpacked folder („Entpackte Erweiterung laden“). The extension runs from that
+  folder, „Neu laden“ picks up changes, and removing it leaves the folder alone. Files outside the folder, also through
+  links, are never read.
+- CRX3 files are verified like in Chrome: every RSA or ECDSA signature must match the archive, and the extension's ID
+  is derived from the signing key, so it is the same as in Chrome. A tampered file is refused. A signed extension can
+  only be replaced by a file signed with the same key. ZIP files with a `key` in the manifest get the ID from that key;
+  extensions installed before keep their ID and data.
+
 ### Shorter settings pages
 - Rarely changed options wait behind "Weitere Einstellungen", as in Chrome: Certificate Transparency, Google Safe
   Browsing and reported sites under Privacy and security, strict WebRTC protection and the Banking window hint,

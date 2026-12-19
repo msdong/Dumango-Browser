@@ -146,6 +146,8 @@ endpoint HubServer
     // The buttons of the extensions in the toolbar: what they show, and what pressing one does.
     extension_toolbar() => (String json)
     extension_action_clicked(String extension_id, Optional<u64> tab_view_id) =|
+    extension_set_pinned(String extension_id, bool pinned) =|
+    extension_open_options(String extension_id) =|
     extension_show_popup(String extension_id, u64 view_id, Optional<u64> tab_view_id) =|
     extension_has_popup(String extension_id, Optional<u64> tab_view_id) => (bool has_popup)
     // Where the tabs are, for the tabs API of extensions.

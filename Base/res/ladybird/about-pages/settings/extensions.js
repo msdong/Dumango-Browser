@@ -14,6 +14,7 @@ const accessList = document.querySelector("#extension-install-access");
 const status = document.querySelector("#extension-install-status");
 const acceptButton = document.querySelector("#extension-install-accept");
 const replaceWarning = document.querySelector("#extension-install-replace-warning");
+const unpackedButton = document.querySelector("#extension-unpacked-button");
 
 // The file waiting for the user's yes, as base64.
 let pendingData = null;
@@ -47,7 +48,9 @@ function createRow(extension) {
     const name = document.createElement("span");
     name.className = "item-name";
     name.textContent = `${extension.name} ${extension.version}`;
-    name.title = [extension.description, ...extension.access].filter(Boolean).join("\n");
+    name.title = [extension.description, extension.identity, extension.path, `Kennung: ${extension.id}`, ...extension.access]
+        .filter(Boolean)
+        .join("\n");
 
     const toggle = document.createElement("input");
     toggle.type = "checkbox";
@@ -61,10 +64,23 @@ function createRow(extension) {
     remove.textContent = "Entfernen";
     remove.setAttribute("aria-label", `${extension.name} entfernen`);
     remove.addEventListener("click", () => {
-        if (confirm(`„${extension.name}“ mit ihren Daten entfernen?`)) ladybird.sendMessage("uninstallExtension", extension.id);
+        const question = extension.path
+            ? `„${extension.name}“ und ihre Daten entfernen? Der Ordner selbst bleibt erhalten.`
+            : `„${extension.name}“ mit ihren Daten entfernen?`;
+        if (confirm(question)) ladybird.sendMessage("uninstallExtension", extension.id);
     });
 
     row.append(tile, name, toggle);
+    if (extension.path) {
+        // An extension from a folder takes the folder's changes when it is loaded again, as in Chrome.
+        const reload = document.createElement("button");
+        reload.className = "link-button";
+        reload.textContent = "Neu laden";
+        reload.title = extension.path;
+        reload.setAttribute("aria-label", `${extension.name} neu laden`);
+        reload.addEventListener("click", () => ladybird.sendMessage("reloadExtension", extension.id));
+        row.append(reload);
+    }
     if (extension.granted?.length) {
         // Optional rights the user granted on the extension's request, which they can take back at once.
         const revoke = document.createElement("button");
@@ -98,6 +114,11 @@ function resetInstall() {
 }
 
 installButton.addEventListener("click", () => installFile.click());
+
+unpackedButton.addEventListener("click", () => {
+    status.textContent = "";
+    ladybird.sendMessage("loadUnpackedExtension");
+});
 
 installFile.addEventListener("change", async () => {
     const file = installFile.files[0];
@@ -146,14 +167,23 @@ document.addEventListener("WebUIMessage", event => {
             replaceWarning.hidden = false;
             acceptButton.textContent = "Ersetzen";
         } else {
-            summary.textContent = `„${data.name}“ ${data.version} installieren? Diese Erweiterung darf:`;
+            summary.textContent = `„${data.name}“ ${data.version} installieren?${data.signed ? "" : " Die Datei ist nicht signiert."} Diese Erweiterung darf:`;
         }
         const access = data.access.length ? data.access : ["Nichts über ihre eigenen Seiten hinaus"];
         accessList.replaceChildren(...access.map(text => Object.assign(document.createElement("li"), { textContent: text })));
         confirmBox.hidden = false;
     } else if (name === "extensionInstalled") {
-        status.textContent = data.error ?? "Die Erweiterung ist installiert.";
+        status.textContent = data.error ?? (data.reloaded ? "Die Erweiterung wurde neu geladen." : "Die Erweiterung ist installiert.");
     }
 });
 
-document.addEventListener("WebUILoaded", () => ladybird.sendMessage("loadExtensions"));
+function revealIfLinked() {
+    if (location.hash === "#extensions") list.closest(".card")?.previousElementSibling?.scrollIntoView({ block: "start" });
+}
+
+window.addEventListener("hashchange", revealIfLinked);
+
+document.addEventListener("WebUILoaded", () => {
+    ladybird.sendMessage("loadExtensions");
+    revealIfLinked();
+});

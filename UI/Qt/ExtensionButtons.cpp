@@ -6,6 +6,7 @@
 
 #include <AK/Base64.h>
 #include <AK/HashTable.h>
+#include <AK/QuickSort.h>
 #include <AK/JsonArray.h>
 #include <AK/JsonObject.h>
 #include <AK/JsonValue.h>
@@ -16,12 +17,14 @@
 #endif
 #include <UI/Qt/BrowserWindow.h>
 #include <UI/Qt/ExtensionButtons.h>
+#include <UI/Qt/ExtensionsMenu.h>
 #include <UI/Qt/HubConnection.h>
 #include <UI/Qt/Icon.h>
 #include <UI/Qt/Popover.h>
 #include <UI/Qt/StringUtils.h>
 #include <UI/Qt/Tab.h>
 #include <UI/Qt/WebContentView.h>
+#include <LibURL/Parser.h>
 
 #include <QApplication>
 #include <QFrame>
@@ -157,6 +160,18 @@ private:
     WebContentView* m_view { nullptr };
 };
 
+static QIcon icon_of(JsonObject const& entry, QPalette const& palette)
+{
+    QPixmap pixmap;
+    if (auto icon = entry.get_string("icon"sv); icon.has_value()) {
+        if (auto bytes = decode_base64(icon->bytes_as_string_view()); !bytes.is_error())
+            pixmap.loadFromData(bytes.value().data(), static_cast<uint>(bytes.value().size()));
+    }
+    if (pixmap.isNull())
+        return create_chrome_icon(ChromeIcon::Globe, palette);
+    return QIcon(pixmap);
+}
+
 ExtensionButtons::ExtensionButtons(QWidget* parent)
     : QWidget(parent)
 {
@@ -165,6 +180,18 @@ ExtensionButtons::ExtensionButtons(QWidget* parent)
     m_layout = new QHBoxLayout(this);
     m_layout->setContentsMargins(0, 0, 0, 0);
     m_layout->setSpacing(2);
+    // NB: The puzzle button stays right of the pinned buttons, as in Chrome.
+    m_menu_button = new QToolButton(this);
+    m_menu_button->setAutoRaise(true);
+    m_menu_button->setFocusPolicy(Qt::TabFocus);
+    m_menu_button->setIconSize({ EXTENSION_ICON_SIZE, EXTENSION_ICON_SIZE });
+    m_menu_button->setFixedSize(EXTENSION_BUTTON_SIZE);
+    m_menu_button->setAttribute(Qt::WA_LayoutUsesWidgetRect);
+    m_menu_button->setIcon(create_chrome_icon(ChromeIcon::Puzzle, palette()));
+    m_menu_button->setToolTip(QStringLiteral("Erweiterungen"));
+    m_menu_button->setAccessibleName(QStringLiteral("Erweiterungen"));
+    m_layout->addWidget(m_menu_button, 0, Qt::AlignVCenter);
+    QObject::connect(m_menu_button, &QToolButton::clicked, this, [this] { open_menu(); });
     s_extension_buttons.set(this);
     if (!s_toolbar_json.has_value()) {
 #ifdef LADYBIRD_HUB_IN_OWN_PROCESS
@@ -214,18 +241,27 @@ void ExtensionButtons::update_buttons()
     auto const& entries = json.value().as_array();
     auto tab_view_id = current_tab_view_id ? current_tab_view_id() : Optional<u64> {};
 
-    // NB: Buttons stay as they are where the extensions stay, so a button the user is about to press doesn't move.
+    // NB: Buttons stay as they are where the extensions stay, so a button the user is about to press doesn't move. Only
+    //     pinned extensions with an action have one; all of them are in the menu.
+    auto shows_button = [](JsonObject const& entry) {
+        return entry.get_bool("hasAction"sv).value_or(true) && entry.get_bool("pinned"sv).value_or(true);
+    };
     Vector<String> ids;
+    size_t entry_count = 0;
     entries.for_each([&](JsonValue const& value) {
-        if (value.is_object())
-            if (auto id = value.as_object().get_string("id"sv); id.has_value())
-                ids.append(*id);
+        if (!value.is_object())
+            return;
+        ++entry_count;
+        if (auto id = value.as_object().get_string("id"sv); id.has_value() && shows_button(value.as_object()))
+            ids.append(*id);
     });
     for (size_t index = 0; index < m_buttons.size();) {
         if (ids.contains_slow(m_buttons[index]->extension_id())) {
             ++index;
             continue;
         }
+        if (m_popover_anchor == m_buttons[index])
+            m_popover_anchor = m_menu_button;
         m_buttons[index]->deleteLater();
         m_buttons.remove(index);
     }
@@ -235,7 +271,7 @@ void ExtensionButtons::update_buttons()
             return;
         auto const& entry = value.as_object();
         auto id = entry.get_string("id"sv);
-        if (!id.has_value())
+        if (!id.has_value() || !shows_button(entry))
             return;
         ExtensionButton* button = nullptr;
         for (auto* existing : m_buttons) {
@@ -244,7 +280,8 @@ void ExtensionButtons::update_buttons()
         }
         if (!button) {
             button = new ExtensionButton(*id, this);
-            m_layout->addWidget(button, 0, Qt::AlignVCenter);
+            // NB: New buttons go before the puzzle button.
+            m_layout->insertWidget(m_layout->indexOf(m_menu_button), button, 0, Qt::AlignVCenter);
             m_buttons.append(button);
             QObject::connect(button, &QToolButton::clicked, this, [this, button] {
                 auto tab = current_tab_view_id ? current_tab_view_id() : Optional<u64> {};
@@ -261,16 +298,7 @@ void ExtensionButtons::update_buttons()
         button->setAccessibleName(title);
         button->has_popup = entry.get_bool("hasPopup"sv).value_or(false);
         button->setEnabled(entry.get_bool("enabled"sv).value_or(true));
-
-        QPixmap pixmap;
-        if (auto icon = entry.get_string("icon"sv); icon.has_value()) {
-            if (auto bytes = decode_base64(icon->bytes_as_string_view()); !bytes.is_error())
-                pixmap.loadFromData(bytes.value().data(), static_cast<uint>(bytes.value().size()));
-        }
-        if (pixmap.isNull())
-            button->setIcon(create_chrome_icon(ChromeIcon::Globe, palette()));
-        else
-            button->setIcon(QIcon(pixmap));
+        button->setIcon(icon_of(entry, palette()));
 
         String badge = entry.get_string("badge"sv).value_or({});
         if (tab_view_id.has_value()) {
@@ -281,10 +309,92 @@ void ExtensionButtons::update_buttons()
         auto color = QColor(qstring_from_ak_string(entry.get_string("badgeColor"sv).value_or("#666666"_string)));
         button->set_badge(qstring_from_ak_string(badge), color.isValid() ? color : QColor(0x66, 0x66, 0x66));
     });
-    setVisible(!m_buttons.is_empty());
+    m_menu_button->setVisible(entry_count != 0);
+    setVisible(entry_count != 0);
 }
 
-void ExtensionButtons::show_popover(String const& extension_id, ExtensionButton& button)
+void ExtensionButtons::open_menu()
+{
+    if (m_menu) {
+        m_menu->hide();
+        return;
+    }
+    close_popover();
+    auto json = JsonValue::from_string(s_toolbar_json.value_or("[]"_string));
+    if (json.is_error() || !json.value().is_array())
+        return;
+    Vector<ExtensionsMenu::Entry> entries;
+    json.value().as_array().for_each([&](JsonValue const& value) {
+        if (!value.is_object())
+            return;
+        auto const& entry = value.as_object();
+        auto id = entry.get_string("id"sv);
+        if (!id.has_value())
+            return;
+        entries.append({
+            .id = *id,
+            .name = qstring_from_ak_string(entry.get_string("name"sv).value_or(*id)),
+            .icon = icon_of(entry, palette()),
+            .has_action = entry.get_bool("hasAction"sv).value_or(true),
+            .has_options = entry.get_bool("hasOptions"sv).value_or(false),
+            .pinned = entry.get_bool("pinned"sv).value_or(true),
+        });
+    });
+    quick_sort(entries, [](auto const& a, auto const& b) { return a.name.localeAwareCompare(b.name) < 0; });
+    m_menu = new ExtensionsMenu(AK::move(entries), window());
+    m_menu->on_activate = [this](String const& id) { activate(id); };
+    m_menu->on_pin = [](String const& id, bool pinned) {
+        if (auto* hub = HubConnection::the_if_connected())
+            hub->async_extension_set_pinned(id, pinned);
+    };
+    m_menu->on_manage = [this] {
+        if (auto* browser_window = as_if<BrowserWindow>(window()))
+            browser_window->new_tab_from_url(URL::Parser::basic_parse("about:settings#extensions"sv).release_value(), Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
+    };
+    m_menu->adjustSize();
+    move_popover_below(*m_menu, *m_menu_button, PopoverAlignment::Trailing);
+    m_menu->show();
+}
+
+QWidget* ExtensionButtons::menu() const
+{
+    return m_menu.data();
+}
+
+void ExtensionButtons::activate(String const& extension_id)
+{
+    auto json = JsonValue::from_string(s_toolbar_json.value_or("[]"_string));
+    if (json.is_error() || !json.value().is_array())
+        return;
+    Optional<JsonObject> found;
+    json.value().as_array().for_each([&](JsonValue const& value) {
+        if (value.is_object() && value.as_object().get_string("id"sv) == extension_id)
+            found = value.as_object();
+    });
+    if (!found.has_value())
+        return;
+    auto* hub = HubConnection::the_if_connected();
+    if (!found->get_bool("hasAction"sv).value_or(true)) {
+        if (hub)
+            hub->async_extension_open_options(extension_id);
+        return;
+    }
+    if (found->get_bool("hasPopup"sv).value_or(false)) {
+        // NB: The popup of a pinned extension hangs from its button, any other from the puzzle button.
+        QWidget* anchor = m_menu_button;
+        for (auto* button : m_buttons) {
+            if (button->extension_id() == extension_id)
+                anchor = button;
+        }
+        show_popover(extension_id, *anchor);
+        return;
+    }
+    auto tab = current_tab_view_id ? current_tab_view_id() : Optional<u64> {};
+    if (hub)
+        hub->async_extension_action_clicked(extension_id, tab);
+}
+
+void ExtensionButtons::show_popover(String const& extension_id, QWidget& button)
 {
     if (m_popover) {
         m_popover->hide();
@@ -334,6 +444,8 @@ void ExtensionButtons::close_popover()
 {
     if (m_popover)
         m_popover->hide();
+    if (m_menu)
+        m_menu->hide();
 }
 
 void ExtensionButtons::send_tab_layout_soon()

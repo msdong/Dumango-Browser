@@ -51,6 +51,9 @@ export function registerDialogDeepLink({ hash, tab, dialog, onOpen }) {
     });
 }
 
+// Sections that links open inside a category, such as the extensions menu's "Erweiterungen verwalten".
+const SECTIONS = new Map([["extensions", "browsing"]]);
+
 export function tabForDeepLink(hash) {
-    return REGISTRY.get(hash)?.tab ?? hash;
+    return REGISTRY.get(hash)?.tab ?? SECTIONS.get(hash) ?? hash;
 }

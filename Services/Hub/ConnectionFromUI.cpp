@@ -20,6 +20,7 @@
 #include <LibWebView/CrashReportStore.h>
 #include <LibWebView/DefaultBrowser.h>
 #include <LibWebView/ExtensionHost.h>
+#include <LibWebView/Extensions.h>
 #include <LibWebView/GamepadManager.h>
 #include <LibWebView/MicrophoneAuthorizer.h>
 #include <LibWebView/PageTranslation.h>
@@ -821,6 +822,19 @@ Messages::HubServer::ExtensionToolbarResponse ConnectionFromUI::extension_toolba
 void ConnectionFromUI::extension_action_clicked(String extension_id, Optional<u64> tab_view_id)
 {
     Application::extension_host().action_clicked(extension_id, tab_view_id);
+}
+
+void ConnectionFromUI::extension_set_pinned(String extension_id, bool pinned)
+{
+    (void)Application::extension_store().set_pinned(extension_id, pinned);
+}
+
+void ConnectionFromUI::extension_open_options(String extension_id)
+{
+    auto extension = Application::extension_store().find(extension_id);
+    if (!extension.has_value() || !extension->enabled || !extension->manifest.options_page.has_value())
+        return;
+    static_cast<WebView::Application&>(Application::the()).activate_or_open_tab_with_url(WebView::ExtensionStore::url_for(extension_id, *extension->manifest.options_page));
 }
 
 void ConnectionFromUI::extension_show_popup(String extension_id, u64 view_id, Optional<u64> tab_view_id)

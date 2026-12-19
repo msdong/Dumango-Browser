@@ -17,14 +17,16 @@
 #include <QWidget>
 
 class QHBoxLayout;
+class QToolButton;
 
 namespace Ladybird {
 
 class ExtensionButton;
 class ExtensionPopover;
+class ExtensionsMenu;
 
-// The buttons of the installed extensions in a window's toolbar. A button opens the extension's popup, or tells the
-// extension it was pressed, and shows the badge the extension sets for the tab.
+// The buttons of the pinned extensions in a window's toolbar and the puzzle button that lists every extension. A button
+// opens the extension's popup, or tells the extension it was pressed, and shows the badge the extension sets for the tab.
 class ExtensionButtons final : public QWidget {
 public:
     AK_ALLOC_WITH_KMALLOC;
@@ -49,14 +51,20 @@ public:
     JsonArray state() const;
     bool press(StringView extension_id);
     QWidget* popover() const;
+    // For tests: opens the extensions menu, and pins or unpins an extension as its menu row does.
+    void open_menu();
+    QWidget* menu() const;
 
 private:
-    void show_popover(String const& extension_id, ExtensionButton&);
+    void show_popover(String const& extension_id, QWidget& anchor);
+    void activate(String const& extension_id);
 
     QHBoxLayout* m_layout { nullptr };
     Vector<ExtensionButton*> m_buttons;
+    QToolButton* m_menu_button { nullptr };
     QPointer<ExtensionPopover> m_popover;
-    QPointer<ExtensionButton> m_popover_anchor;
+    QPointer<QWidget> m_popover_anchor;
+    QPointer<ExtensionsMenu> m_menu;
 };
 
 }

@@ -2562,7 +2562,7 @@
                 <h3 class="card-title">Erweiterungen</h3>
                 <div class="card">
                     <div class="card-body">
-                        <p class="description">Erweiterungen für Firefox (.xpi) oder Chrome (.zip, .crx).</p>
+                        <p class="description">Erweiterungen für Firefox (.xpi) oder Chrome (.zip, .crx). Über das Puzzle-Symbol in der Leiste öffnest du sie und heftest sie an.</p>
                         <details class="more-info">
                             <summary>Mehr erfahren</summary>
                             <p>Vor der Installation siehst du, was eine Erweiterung darf. Installiere nur Erweiterungen aus Quellen, denen du vertraust.</p>
@@ -2571,6 +2571,13 @@
                             <span>Erweiterung aus einer Datei installieren</span>
                             <button id="extension-install-button" class="secondary-button" type="button">Datei wählen…</button>
                             <input id="extension-install-file" type="file" accept=".xpi,.zip,.crx" hidden />
+                        </div>
+                        <div class="card-group inline-container control-row">
+                            <label for="extension-unpacked-button">
+                                Entpackte Erweiterung laden
+                                <p class="description">Für Entwickler: Die Erweiterung läuft aus ihrem Ordner, Änderungen übernimmt „Neu laden“.</p>
+                            </label>
+                            <button id="extension-unpacked-button" class="secondary-button" type="button">Ordner wählen…</button>
                         </div>
                         <div id="extension-install-confirm" class="card-group" hidden>
                             <p id="extension-install-summary"></p>

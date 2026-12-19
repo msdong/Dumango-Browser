@@ -88,7 +88,7 @@ public:
     virtual void apply_synced_bookmarks(JsonArray const&, u32 revision, Function<void(bool)> callback) const override;
     virtual void choose_sync_folder(Function<void(Optional<ByteString>)> callback) const override;
     void did_choose_download_folder(u64 request_id, Optional<ByteString> folder);
-    virtual void choose_download_folder(ByteString const& start_directory, Function<void(Optional<ByteString>)> callback) const override;
+    virtual void choose_download_folder(ByteString const& start_directory, Function<void(Optional<ByteString>)> callback, String const& title = {}) const override;
 
 private:
     explicit Application(ApplicationHost*);

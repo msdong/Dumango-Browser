@@ -738,7 +738,7 @@ void Application::did_choose_sync_folder(u64 request_id, Optional<ByteString> fo
         (*callback)(move(folder));
 }
 
-void Application::choose_download_folder(ByteString const& start_directory, Function<void(Optional<ByteString>)> callback) const
+void Application::choose_download_folder(ByteString const& start_directory, Function<void(Optional<ByteString>)> callback, String const& title) const
 {
     // NB: One folder dialog at a time, however often the settings page asks for one.
     auto* ui = ConnectionFromUI::the();
@@ -748,7 +748,7 @@ void Application::choose_download_folder(ByteString const& start_directory, Func
     }
     auto request_id = m_next_ui_request_id++;
     m_pending_download_folders.set(request_id, move(callback));
-    ui->async_app_choose_download_folder(request_id, start_directory);
+    ui->async_app_choose_download_folder(request_id, start_directory, title);
 }
 
 void Application::did_choose_download_folder(u64 request_id, Optional<ByteString> folder)

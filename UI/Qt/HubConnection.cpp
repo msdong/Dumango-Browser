@@ -654,12 +654,12 @@ void HubConnection::app_choose_sync_folder(u64 request_id)
     dialog->open();
 }
 
-void HubConnection::app_choose_download_folder(u64 request_id, ByteString start_directory)
+void HubConnection::app_choose_download_folder(u64 request_id, ByteString start_directory, String title)
 {
     auto start = qstring_from_ak_string(start_directory.view());
     if (start.isEmpty() || !QDir(start).exists())
-        start = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
-    auto* dialog = new QFileDialog(nullptr, QStringLiteral("Speicherort für Downloads wählen"), start);
+        start = title.is_empty() ? QStandardPaths::writableLocation(QStandardPaths::DownloadLocation) : QDir::homePath();
+    auto* dialog = new QFileDialog(nullptr, title.is_empty() ? QStringLiteral("Speicherort für Downloads wählen") : qstring_from_ak_string(title), start);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setFileMode(QFileDialog::Directory);
     dialog->setOption(QFileDialog::ShowDirsOnly);

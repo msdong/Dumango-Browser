@@ -12,6 +12,7 @@ set(SOURCES
     PK/EC.cpp
     PK/P256.cpp
     PK/RSA.cpp
+    PK/SPKI.cpp
 )
 
 ladybird_lib(LibCrypto crypto)

@@ -261,6 +261,9 @@ ErrorOr<ExtensionManifest> ExtensionManifest::parse(HashMap<String, ByteBuffer> 
             if (auto id = gecko->get_string("id"sv); id.has_value())
                 manifest.gecko_id = *id;
     }
+    // https://developer.chrome.com/docs/extensions/reference/manifest/key: the public key that names the extension.
+    if (auto key = root.get_string("key"sv); key.has_value() && !key->is_empty())
+        manifest.key = *key;
 
     auto file_exists = [&](String const& path) { return files.contains(path); };
     // NB: Some manifests name their files from the extension's root, with a leading slash.
@@ -433,12 +436,80 @@ static ByteString index_path(ByteString const& directory)
 
 ByteString ExtensionStore::directory_of(StringView id) const
 {
+    if (auto extension = find(id); extension.has_value() && extension->unpacked_path.has_value())
+        return *extension->unpacked_path;
     return LexicalPath::join(m_directory, id).string();
 }
 
 static bool is_valid_id(StringView id)
 {
     return id.length() == 32 && all_of(id, [](char c) { return c >= 'a' && c <= 'p'; });
+}
+
+static StringView identity_name(ExtensionIdentity identity)
+{
+    switch (identity) {
+    case ExtensionIdentity::Legacy:
+        return "legacy"sv;
+    case ExtensionIdentity::ManifestKey:
+        return "key"sv;
+    case ExtensionIdentity::SignedCrx:
+        return "signed"sv;
+    case ExtensionIdentity::Unpacked:
+        return "unpacked"sv;
+    }
+    VERIFY_NOT_REACHED();
+}
+
+static ExtensionIdentity identity_from_name(StringView name, bool unpacked)
+{
+    if (unpacked)
+        return ExtensionIdentity::Unpacked;
+    if (name == "signed"sv)
+        return ExtensionIdentity::SignedCrx;
+    if (name == "key"sv)
+        return ExtensionIdentity::ManifestKey;
+    return ExtensionIdentity::Legacy;
+}
+
+ErrorOr<ExtensionManifest> ExtensionStore::read_manifest_from(ByteString const& root, bool skip_links)
+{
+    auto manifest_file = TRY(Core::File::open(LexicalPath::join(root, "manifest.json"sv).string(), Core::File::OpenMode::Read));
+    HashMap<String, ByteBuffer> files;
+    files.set("manifest.json"_string, TRY(manifest_file->read_until_eof()));
+    // Files that the manifest names are checked for being there, so each named one is listed. A folder the user loaded
+    // may hold links; they are left out, so an extension never reaches past its folder.
+    size_t count = 0;
+    auto add_tree = [&](auto& self, ByteString const& directory, ByteString const& prefix) -> void {
+        Core::DirIterator iterator(directory, Core::DirIterator::SkipParentAndBaseDir);
+        while (iterator.has_next() && count < 20000) {
+            auto name = iterator.next_path();
+            auto full = LexicalPath::join(directory, name).string();
+            if (skip_links && FileSystem::is_link(full))
+                continue;
+            ++count;
+            auto relative = prefix.is_empty() ? name : ByteString::formatted("{}/{}", prefix, name);
+            if (FileSystem::is_directory(full)) {
+                if (!skip_links || !name.starts_with('.'))
+                    self(self, full, relative);
+                continue;
+            }
+            auto relative_string = String::from_byte_string(relative);
+            if (relative_string.is_error())
+                continue;
+            if (relative.starts_with("_locales/"sv)) {
+                if (auto locale_file = Core::File::open(full, Core::File::OpenMode::Read); !locale_file.is_error()) {
+                    if (auto bytes = locale_file.value()->read_until_eof(); !bytes.is_error())
+                        files.set(relative_string.release_value(), bytes.release_value());
+                }
+                continue;
+            }
+            if (relative != "manifest.json"sv)
+                files.set(relative_string.release_value(), {});
+        }
+    };
+    add_tree(add_tree, root, {});
+    return ExtensionManifest::parse(files);
 }
 
 void ExtensionStore::load()
@@ -461,39 +532,15 @@ void ExtensionStore::load()
         auto id = entry.get_string("id"sv);
         if (!id.has_value() || !is_valid_id(*id))
             return;
-        // NB: The manifest is read again from the extension's files, which are the truth about it.
-        auto manifest_bytes = Core::File::open(LexicalPath::join(directory_of(*id), "manifest.json"sv).string(), Core::File::OpenMode::Read);
-        if (manifest_bytes.is_error())
-            return;
-        auto manifest_contents = manifest_bytes.value()->read_until_eof();
-        if (manifest_contents.is_error())
-            return;
-        HashMap<String, ByteBuffer> files;
-        files.set("manifest.json"_string, manifest_contents.release_value());
-        // Files that the manifest names are checked for being there, so each named one is listed.
-        auto root = directory_of(*id);
-        auto add_tree = [&](auto& self, ByteString const& directory, ByteString const& prefix) -> void {
-            Core::DirIterator iterator(directory, Core::DirIterator::SkipParentAndBaseDir);
-            while (iterator.has_next()) {
-                auto name = iterator.next_path();
-                auto full = LexicalPath::join(directory, name).string();
-                auto relative = prefix.is_empty() ? name : ByteString::formatted("{}/{}", prefix, name);
-                if (FileSystem::is_directory(full)) {
-                    self(self, full, relative);
-                    continue;
-                }
-                if (relative == "manifest.json"sv || relative.starts_with("_locales/"sv)) {
-                    if (auto locale_file = Core::File::open(full, Core::File::OpenMode::Read); !locale_file.is_error()) {
-                        if (auto bytes = locale_file.value()->read_until_eof(); !bytes.is_error())
-                            files.set(MUST(String::from_byte_string(relative)), bytes.release_value());
-                    }
-                    continue;
-                }
-                files.set(MUST(String::from_byte_string(relative)), {});
-            }
-        };
-        add_tree(add_tree, root, {});
-        auto manifest = ExtensionManifest::parse(files);
+        // NB: The manifest is read again from the extension's files, which are the truth about it. An extension loaded
+        //     from a folder runs from there; its folder must still be one.
+        Optional<ByteString> unpacked_path;
+        if (auto path = entry.get_string("path"sv); path.has_value() && !path->is_empty()) {
+            unpacked_path = path->to_byte_string();
+            if (!FileSystem::is_directory(*unpacked_path))
+                return;
+        }
+        auto manifest = read_manifest_from(unpacked_path.value_or(directory_of(*id)), unpacked_path.has_value());
         if (manifest.is_error())
             return;
         InstalledExtension installed {
@@ -503,6 +550,10 @@ void ExtensionStore::load()
             .installed_at = UnixDateTime::from_milliseconds_since_epoch(entry.get_integer<i64>("installedAt"sv).value_or(0)),
             .granted_permissions = {},
             .granted_host_permissions = {},
+            .identity = identity_from_name(entry.get_string("identity"sv).value_or({}), unpacked_path.has_value()),
+            // NB: Extensions from before the extensions menu keep their buttons in the toolbar.
+            .pinned = entry.get_bool("pinned"sv).value_or(true),
+            .unpacked_path = move(unpacked_path),
         };
         // NB: Only what the manifest still names as optional stays granted after an update.
         auto granted = [&](StringView key, Vector<String> const& optional, Vector<String>& granted, Vector<String>& effective) {
@@ -529,6 +580,10 @@ ErrorOr<void> ExtensionStore::save() const
         entry.set("id"sv, extension.id);
         entry.set("enabled"sv, extension.enabled);
         entry.set("installedAt"sv, extension.installed_at.milliseconds_since_epoch());
+        entry.set("identity"sv, identity_name(extension.identity));
+        entry.set("pinned"sv, extension.pinned);
+        if (extension.unpacked_path.has_value())
+            entry.set("path"sv, MUST(String::from_byte_string(*extension.unpacked_path)));
         if (!extension.granted_permissions.is_empty() || !extension.granted_host_permissions.is_empty()) {
             JsonArray permissions;
             for (auto const& permission : extension.granted_permissions)
@@ -574,38 +629,54 @@ String extension_id_of(ExtensionManifest const& manifest)
 ErrorOr<String> ExtensionStore::install(ReadonlyBytes archive)
 {
     if (m_directory.is_empty())
-        return Error::from_string_literal("This profile keeps no extensions");
-    auto files = TRY(read_extension_archive(archive));
-    auto manifest = TRY(ExtensionManifest::parse(files));
-    auto id = extension_id_of(manifest);
-    if (!find(id).has_value() && m_extensions.size() >= maximum_extensions)
-        return Error::from_string_literal("There are too many extensions");
+        return Error::from_string_literal("Dieses Profil kann keine Erweiterungen installieren.");
+    auto package = TRY(read_package(archive));
+    auto replaced = TRY(extension_replaced_by(package));
+    // NB: An update keeps the id the extension has, which for one from before Chrome's ids is its old one.
+    auto id = replaced.has_value() ? replaced->id : package.id;
+    if (!replaced.has_value() && m_extensions.size() >= maximum_extensions)
+        return Error::from_string_literal("Es sind schon 50 Erweiterungen installiert.");
 
     // NB: The files go to a new directory first, which replaces the old one only once all of them are written.
     TRY(Core::Directory::create(m_directory, Core::Directory::CreateDirectories::Yes, 0700));
     auto staging = LexicalPath::join(m_directory, ByteString::formatted(".{}.new", id)).string();
     if (FileSystem::exists(staging))
         TRY(FileSystem::remove(staging, FileSystem::RecursionMode::Allowed));
-    for (auto const& [path, contents] : files) {
+    for (auto const& [path, contents] : package.files) {
         auto target = LexicalPath::join(staging, path);
         TRY(Core::Directory::create(target.parent(), Core::Directory::CreateDirectories::Yes, 0700));
         auto file = TRY(Core::File::open(target.string(), Core::File::OpenMode::Write | Core::File::OpenMode::Truncate, 0600));
         TRY(file->write_until_depleted(contents.bytes()));
     }
-    auto destination = directory_of(id);
+    auto destination = LexicalPath::join(m_directory, id).string();
     if (FileSystem::exists(destination))
         TRY(FileSystem::remove(destination, FileSystem::RecursionMode::Allowed));
     TRY(Core::System::rename(staging, destination));
 
-    InstalledExtension installed { .id = id, .manifest = move(manifest), .enabled = true, .installed_at = UnixDateTime::now(), .granted_permissions = {}, .granted_host_permissions = {} };
+    InstalledExtension installed {
+        .id = id,
+        .manifest = move(package.manifest),
+        .enabled = true,
+        .installed_at = UnixDateTime::now(),
+        .granted_permissions = {},
+        .granted_host_permissions = {},
+        .identity = package.identity,
+        .pinned = true,
+        .unpacked_path = {},
+    };
     if (auto index = m_extensions.find_first_index_if([&](auto const& extension) { return extension.id == id; }); index.has_value()) {
-        installed.enabled = m_extensions[*index].enabled;
-        installed.installed_at = m_extensions[*index].installed_at;
+        auto& old = m_extensions[*index];
+        installed.enabled = old.enabled;
+        installed.installed_at = old.installed_at;
+        installed.pinned = old.pinned;
+        // NB: A signed update of an extension known by its name binds the extension to its key from now on.
+        if (old.identity == ExtensionIdentity::SignedCrx && package.identity != ExtensionIdentity::SignedCrx)
+            installed.identity = old.identity;
         // NB: An update keeps the grants the new manifest still offers.
-        auto old_permissions = m_extensions[*index].granted_permissions;
-        auto old_hosts = m_extensions[*index].granted_host_permissions;
-        m_extensions[*index] = move(installed);
-        grant_optional_in_memory(m_extensions[*index], old_permissions, old_hosts);
+        auto old_permissions = old.granted_permissions;
+        auto old_hosts = old.granted_host_permissions;
+        old = move(installed);
+        grant_optional_in_memory(old, old_permissions, old_hosts);
     } else {
         m_extensions.append(move(installed));
     }
@@ -618,10 +689,13 @@ ErrorOr<void> ExtensionStore::uninstall(StringView id)
     auto index = m_extensions.find_first_index_if([&](auto const& extension) { return extension.id == id; });
     if (!index.has_value())
         return Error::from_string_literal("No such extension");
+    // NB: The folder of an extension loaded from one is the user's; only the browser's own copy is deleted.
+    auto was_unpacked = m_extensions[*index].unpacked_path.has_value();
     m_extensions.remove(*index);
     TRY(save());
-    if (is_valid_id(id) && FileSystem::exists(directory_of(id)))
-        TRY(FileSystem::remove(directory_of(id), FileSystem::RecursionMode::Allowed));
+    auto own_copy = LexicalPath::join(m_directory, id).string();
+    if (!was_unpacked && is_valid_id(id) && !m_directory.is_empty() && FileSystem::exists(own_copy))
+        TRY(FileSystem::remove(own_copy, FileSystem::RecursionMode::Allowed));
     return {};
 }
 
@@ -694,12 +768,21 @@ ErrorOr<void> ExtensionStore::revoke_optional(StringView id, Vector<String> cons
 
 ErrorOr<ByteBuffer> ExtensionStore::read_file(StringView id, StringView path) const
 {
-    if (!find(id).has_value())
+    auto extension = find(id);
+    if (!extension.has_value())
         return Error::from_string_literal("No such extension");
     auto normalized = normalized_archive_path(path);
     if (!normalized.has_value())
         return Error::from_string_literal("No such file");
-    auto file = TRY(Core::File::open(LexicalPath::join(directory_of(id), *normalized).string(), Core::File::OpenMode::Read));
+    auto full_path = LexicalPath::join(directory_of(id), *normalized).string();
+    // NB: A folder the user loaded may hold links; an extension reads only files that really are in its folder.
+    if (extension->unpacked_path.has_value()) {
+        auto root = TRY(FileSystem::real_path(*extension->unpacked_path));
+        auto real = TRY(FileSystem::real_path(full_path));
+        if (!real.starts_with(ByteString::formatted("{}/", root)) && !real.starts_with(ByteString::formatted("{}\\", root)))
+            return Error::from_string_literal("No such file");
+    }
+    auto file = TRY(Core::File::open(full_path, Core::File::OpenMode::Read));
     return file->read_until_eof();
 }
 
