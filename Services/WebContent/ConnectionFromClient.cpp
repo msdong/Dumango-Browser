@@ -1322,7 +1322,11 @@ static void report_leaked_documents()
 void ConnectionFromClient::debug_request(Web::PageId page_id, ByteString request, ByteString argument)
 {
     auto page = this->page(page_id);
-    if (!page.has_value() || !page->page().has_local_traversable())
+    if (!page.has_value())
+        return;
+    // NB: A page that only hosts a frame of another process's page has no traversable of its own to dump, but it still
+    //     takes the requests that act on the process, such as crash-current-page.
+    if (request.starts_with("dump-"sv) && request != "dump-all-css-errors"sv && !page->page().has_local_traversable())
         return;
 
     if (request == "dump-session-history") {
