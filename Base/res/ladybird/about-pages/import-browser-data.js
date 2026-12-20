@@ -41,7 +41,7 @@ function updatePasswordsHint() {
     const browser = id ? BROWSERS[id] : null;
     const source = sources.find(candidate => candidate.id === id);
     if (source?.passwords) {
-        passwordsHint.textContent = `Die Passwörter von ${source.name} kommen mit dem Haken „Passwörter“ oben direkt herüber, verschlüsselt. Eine Exportdatei brauchst du nur, wenn das nicht klappt.`;
+        passwordsHint.textContent = "Kommen mit dem Haken „Passwörter“ direkt herüber. Eine CSV-Datei nur, falls das nicht klappt.";
         return;
     }
     passwordsHint.textContent = browser

@@ -98,6 +98,10 @@ browsingDataSettingsClose.addEventListener("click", () => {
     browsingDataSettingsDialog.close();
 });
 
+document.querySelector("#clear-browsing-data-cancel").addEventListener("click", () => {
+    browsingDataSettingsDialog.close();
+});
+
 clearBrowsingDataTimeRange.addEventListener("change", () => {
     estimateBrowsingDataSizes();
 });

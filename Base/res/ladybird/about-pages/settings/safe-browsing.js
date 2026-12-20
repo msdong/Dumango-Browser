@@ -1,3 +1,4 @@
+import { confirmDialog } from "./confirm-dialog.js";
 import { registerDialogDeepLink } from "./dialog-deep-link.js";
 
 const toggle = document.querySelector("#safe-browsing-toggle");
@@ -244,8 +245,13 @@ googleCancel.addEventListener("click", () => {
     googleKey.value = "";
     renderGoogleKey();
 });
-googleRemove.addEventListener("click", () => {
-    if (!confirm("API-Schlüssel für Google Safe Browsing entfernen? Seiten werden dann nur noch mit den Listen auf deinem Gerät geprüft.")) return;
+googleRemove.addEventListener("click", async () => {
+    const confirmed = await confirmDialog({
+        title: "API-Schlüssel entfernen?",
+        text: "Seiten werden dann nur mit den Listen auf deinem Gerät geprüft.",
+        action: "Entfernen",
+    });
+    if (!confirmed) return;
     ladybird.sendMessage("setGoogleSafeBrowsingKey", "");
 });
 reportedSettings.addEventListener("click", () => {

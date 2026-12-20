@@ -5,6 +5,22 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Settings dialogs
+- All dialogs in the settings share one calm look in light and dark mode: the small colored symbol of their section
+  beside the title, a quiet close button, soft lines and a slightly tinted footer. They are only as tall as their
+  content, so an empty list is one short line with a small symbol instead of a 450 pixel empty box, and a long list
+  scrolls inside the dialog. Texts are shorter, the time range of „Browserdaten löschen“ sits beside its label and the
+  dialog ends with „Abbrechen“ and a red „Daten entfernen“.
+- Removing all exceptions of a permission or resetting all exceptions of dark mode or zoom now asks first, and removing
+  the Google Safe Browsing key asks in the settings' own dialog instead of the browser's plain box. A bulk button is
+  hidden while its list is empty.
+- The close buttons and the buttons in the dialogs' lists (move up, move down, remove) had lost their style to a broken
+  rule and showed as framed boxes; they are quiet icons again that fill under the pointer. In „Automatische
+  Wiedergabe“ the address field was squeezed to a few letters by the long choice beside it.
+- Checked every option of the settings in a test profile: each one is saved, shows the same value after reloading the
+  page and after a restart, and dependent options are disabled where they have no effect (the extensions section,
+  profiles and sync were left out of the automatic check).
+
 ### Fixes
 - Microsoft Teams, now at teams.cloud.microsoft, no longer drops to "Sync engine is running in Reduced mode" with
   "REDUCED_CAPABILITIES_TEAMS_AND_CHANNELS". Teams gets its sign-in from login.microsoftonline.com in a hidden frame,

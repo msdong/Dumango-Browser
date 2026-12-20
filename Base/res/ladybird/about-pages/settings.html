@@ -6,6 +6,7 @@
         <link rel="stylesheet" type="text/css" href="resource://ladybird/ladybird.css" />
         <link rel="stylesheet" type="text/css" href="resource://ladybird/about-pages/webui.css" />
         <link rel="stylesheet" type="text/css" href="resource://ladybird/about-pages/import-browser-data.css" />
+        <link rel="stylesheet" type="text/css" href="resource://ladybird/about-pages/settings/dialogs.css" />
         <style>
             .font-preview {
                 margin: 0 0 12px;
@@ -242,81 +243,6 @@
                     0 0 0 3px var(--focus-ring);
             }
 
-            dialog {
-                color: var(--text);
-                background-color: var(--surface);
-                box-shadow:
-                    0 0 0 1px var(--edge),
-                    var(--dialog-shadow);
-
-                width: 90%;
-                max-width: 500px;
-
-                margin: auto;
-                padding: 0;
-
-                border: none;
-                border-radius: 12px;
-                outline: none;
-            }
-
-            dialog::backdrop {
-                background-color: rgba(0, 0, 0, 0.5);
-            }
-
-            dialog .dialog-header {
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-
-                padding: 15px 20px;
-            }
-
-            dialog .dialog-body {
-                height: 450px;
-
-                border-top: 1px solid var(--border-color);
-
-                display: flex;
-                flex-direction: column;
-
-                padding: 15px 20px;
-            }
-
-            dialog .dialog-body hr {
-                margin: 8px 4px 10px 4px;
-            }
-
-            dialog .dialog-form {
-                border-top: 1px solid var(--border-color);
-
-                display: flex;
-                flex-direction: column;
-
-                padding: 15px 20px;
-            }
-
-            dialog .form-group {
-                margin-bottom: 20px;
-            }
-
-            dialog .dialog-footer {
-                display: flex;
-                justify-content: flex-end;
-
-                border-top: 1px solid var(--border-color);
-
-                padding: 15px 20px;
-                gap: 10px;
-            }
-
-            dialog .dialog-title {
-                font-size: 15px;
-                font-weight: 600;
-            }
-
-            /* An icon button, filled under the pointer like the toolbar's buttons. */
-            dialog .dialog-button,
             /* A site's own favicon takes the place of its letter tile, on a quiet background. */
             .has-favicon {
                 background: var(--card-background-color) !important;
@@ -416,24 +342,16 @@
                 cursor: pointer;
             }
 
-            /* NB: The close button's glyph keeps its place at the header's edge, with the fill reaching past it. */
-            dialog .dialog-header .dialog-button {
-                margin-right: -7px;
-            }
-
-            dialog .dialog-button:not(:disabled):hover,
             .credentials-card .dialog-button:not(:disabled):hover {
                 background-color: var(--control);
                 opacity: 1;
             }
 
-            dialog .dialog-button:disabled,
             .credentials-card .dialog-button:disabled {
                 opacity: 0.3;
                 cursor: default;
             }
 
-            dialog .dialog-list,
             .credentials-card .dialog-list {
                 border-radius: 10px;
                 box-shadow: inset 0 0 0 1px var(--separator);
@@ -446,7 +364,6 @@
                 flex-grow: 1;
             }
 
-            dialog .dialog-list-item,
             .credentials-card .dialog-list-item {
                 padding: 10px;
 
@@ -455,13 +372,11 @@
                 align-items: center;
             }
 
-            dialog .dialog-list-item-placeholder,
             .credentials-card .dialog-list-item-placeholder {
                 padding: 10px;
                 opacity: 0.6;
             }
 
-            dialog .dialog-list-item-label,
             .credentials-card .dialog-list-item-label {
                 flex-grow: 1;
             }
@@ -554,7 +469,6 @@
             /* Each site is a calm row: a tile with its initial in the accent, its name, and what it keeps. */
             #site-data-dialog .dialog-body {
                 height: auto;
-                min-height: 160px;
                 max-height: 470px;
                 gap: 12px;
             }
@@ -1379,24 +1293,6 @@
 
             #host-settings .dialog-list-item-value {
                 font-variant-numeric: tabular-nums;
-            }
-
-            dialog .dialog-controls {
-                display: flex;
-                justify-content: flex-end;
-
-                margin-top: auto;
-                gap: 10px;
-            }
-
-            dialog .dialog-controls button svg {
-                width: 16px;
-                height: 16px;
-            }
-
-            dialog .dialog-controls input,
-            dialog .dialog-controls select {
-                flex-grow: 1;
             }
 
             .tab-bar {
@@ -2300,31 +2196,36 @@
             }
 
             #tab-button-browsing,
-            #tab-browsing {
+            #tab-browsing,
+            dialog[data-section="browsing"] {
                 --section-color: #6b7a90;
                 --section-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='5' fill='%236b7a90'/%3E%3Cg transform='translate(2 2)' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8' cy='8' r='2'/%3E%3Cpath d='M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2M3.6 3.6 5 5M11 11l1.4 1.4M3.6 12.4 5 11M11 5l1.4-1.4'/%3E%3Ccircle cx='8' cy='8' r='4.2'/%3E%3C/g%3E%3C/svg%3E");
             }
 
             #tab-button-appearance,
-            #tab-appearance {
+            #tab-appearance,
+            dialog[data-section="appearance"] {
                 --section-color: #8b5cf6;
                 --section-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='5' fill='%238b5cf6'/%3E%3Cg transform='translate(2 2)' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8' cy='8' r='5.6'/%3E%3Cpath d='M8 2.4a5.6 5.6 0 0 1 0 11.2z' fill='white'/%3E%3C/g%3E%3C/svg%3E");
             }
 
             #tab-button-search,
-            #tab-search {
+            #tab-search,
+            dialog[data-section="search"] {
                 --section-color: #2f7cf6;
                 --section-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='5' fill='%232f7cf6'/%3E%3Cg transform='translate(2 2)' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='7' cy='7' r='4.3'/%3E%3Cpath d='M10.2 10.2 14 14'/%3E%3C/g%3E%3C/svg%3E");
             }
 
             #tab-button-memory,
-            #tab-memory {
+            #tab-memory,
+            dialog[data-section="memory"] {
                 --section-color: #0e9f9a;
                 --section-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='5' fill='%230e9f9a'/%3E%3Cg transform='translate(2 2)' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2' y='5' width='12' height='8.5' rx='1.6'/%3E%3Cpath d='M3.5 5V3.4h5V5M8.5 3.4h4V5'/%3E%3C/g%3E%3C/svg%3E");
             }
 
             #tab-button-downloads,
-            #tab-downloads {
+            #tab-downloads,
+            dialog[data-section="downloads"] {
                 --section-color: #8e4ec6;
                 --section-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='5' fill='%238e4ec6'/%3E%3Cg transform='translate(2 2)' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 4.6c0-.9.7-1.6 1.6-1.6h2.5l1.5 1.7h4.8c.9 0 1.6.7 1.6 1.6v5.3c0 .9-.7 1.6-1.6 1.6H3.6c-.9 0-1.6-.7-1.6-1.6z'/%3E%3Cpath d='M8 6.4v4.3M6.2 9 8 10.8 9.8 9'/%3E%3C/g%3E%3C/svg%3E");
             }
@@ -2347,61 +2248,71 @@
             }
 
             #tab-button-privacy,
-            #tab-privacy {
+            #tab-privacy,
+            dialog[data-section="privacy"] {
                 --section-color: #21a050;
                 --section-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='5' fill='%2321a050'/%3E%3Cg transform='translate(2 2)' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 1.8l5.2 2v4c0 3.2-2.2 5.3-5.2 6.4C5 13.1 2.8 11 2.8 7.8v-4z'/%3E%3Cpath d='M5.8 8.1 7.4 9.7 10.4 6.5'/%3E%3C/g%3E%3C/svg%3E");
             }
 
             #tab-button-blocking,
-            #tab-blocking {
+            #tab-blocking,
+            dialog[data-section="blocking"] {
                 --section-color: #e5484d;
                 --section-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='5' fill='%23e5484d'/%3E%3Cg transform='translate(2 2)' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8' cy='8' r='5.6'/%3E%3Cpath d='M4 4l8 8'/%3E%3C/g%3E%3C/svg%3E");
             }
 
             #tab-button-permissions,
-            #tab-permissions {
+            #tab-permissions,
+            dialog[data-section="permissions"] {
                 --section-color: #ee8420;
                 --section-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='5' fill='%23ee8420'/%3E%3Cg transform='translate(2 2)' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 5h11M2.5 11h11'/%3E%3Ccircle cx='5.8' cy='5' r='1.7' fill='%23ee8420'/%3E%3Ccircle cx='10.2' cy='11' r='1.7' fill='%23ee8420'/%3E%3C/g%3E%3C/svg%3E");
             }
 
             #tab-button-passwords,
-            #tab-passwords {
+            #tab-passwords,
+            dialog[data-section="passwords"] {
                 --section-color: #d39a00;
                 --section-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='5' fill='%23d39a00'/%3E%3Cg transform='translate(2 2)' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='5.3' cy='8' r='2.8'/%3E%3Cpath d='M8.1 8H14M12.2 8v2.3M14 8v1.6'/%3E%3C/g%3E%3C/svg%3E");
             }
 
             #tab-button-banking,
-            #tab-banking {
+            #tab-banking,
+            dialog[data-section="banking"] {
                 --section-color: #0f8b6c;
                 --section-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='5' fill='%230f8b6c'/%3E%3Cg transform='translate(2 2)' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.2 8 3l5.5 3.2z'/%3E%3Cpath d='M4.2 7.5v4.5M8 7.5v4.5M11.8 7.5v4.5M2.5 13.5h11'/%3E%3C/g%3E%3C/svg%3E");
             }
 
             #tab-button-profiles,
-            #tab-profiles {
+            #tab-profiles,
+            dialog[data-section="profiles"] {
                 --section-color: #d6409f;
                 --section-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='5' fill='%23d6409f'/%3E%3Cg transform='translate(2 2)' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8' cy='5.6' r='2.6'/%3E%3Cpath d='M3.2 13.6c.7-2.5 2.5-3.8 4.8-3.8s4.1 1.3 4.8 3.8'/%3E%3C/g%3E%3C/svg%3E");
             }
 
             #tab-button-sync,
-            #tab-sync {
+            #tab-sync,
+            dialog[data-section="sync"] {
                 --section-color: #1a9fd8;
                 --section-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='5' fill='%231a9fd8'/%3E%3Cg transform='translate(2 2)' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13.2 6.6A5.3 5.3 0 0 0 3.4 5.2M3 2.6v2.8h2.8M2.8 9.4a5.3 5.3 0 0 0 9.8 1.4M13 13.4v-2.8h-2.8'/%3E%3C/g%3E%3C/svg%3E");
             }
 
             #tab-button-update,
-            #tab-update {
+            #tab-update,
+            dialog[data-section="update"] {
                 --section-color: #5b5bd6;
                 --section-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='5' fill='%235b5bd6'/%3E%3Cg transform='translate(2 2)' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 2.4v7.6M4.8 6.8 8 10l3.2-3.2M3 13.4h10'/%3E%3C/g%3E%3C/svg%3E");
             }
 
             #tab-button-advanced,
-            #tab-advanced {
+            #tab-advanced,
+            dialog[data-section="advanced"] {
                 --section-color: #64748b;
                 --section-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='5' fill='%2364748b'/%3E%3Cg transform='translate(2 2)' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.6 4.4 2 8l3.6 3.6M10.4 4.4 14 8l-3.6 3.6'/%3E%3C/g%3E%3C/svg%3E");
             }
 
             #tab-button-feedback,
-            #tab-feedback {
+            #tab-feedback,
+            dialog[data-section="feedback"] {
                 --section-color: #3b82f6;
                 --section-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='5' fill='%233b82f6'/%3E%3Cg transform='translate(2 2)' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 3h10a1 1 0 0 1 1 1v6.2a1 1 0 0 1-1 1H7.2L4.4 13.6v-2.4H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z'/%3E%3Cpath d='M5.3 6.2h5.4M5.3 8.4h3.4'/%3E%3C/g%3E%3C/svg%3E");
             }
@@ -3734,10 +3645,10 @@
                 </div>
             </div>
 
-            <dialog id="profile-delete-dialog" closedby="any" aria-labelledby="profile-delete-title">
+            <dialog id="profile-delete-dialog" data-section="profiles" closedby="any" aria-labelledby="profile-delete-title">
                 <div class="dialog-header">
                     <h3 id="profile-delete-title" class="dialog-title">Profil löschen</h3>
-                    <button id="profile-delete-close" class="close-button dialog-button" aria-label="Schließen">&times;</button>
+                    <button id="profile-delete-close" class="close-button dialog-button" aria-label="Schließen"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg></button>
                 </div>
                 <form id="profile-delete-form" class="dialog-body profile-delete-body">
                     <p id="profile-delete-text"></p>
@@ -4153,13 +4064,13 @@
 
         </main>
 
-        <dialog id="languages-dialog" closedby="any">
+        <dialog id="languages-dialog" data-section="browsing" closedby="any">
             <div class="dialog-header">
                 <h3 class="dialog-title">Sprachen</h3>
-                <button id="languages-close" class="close-button dialog-button">&times;</button>
+                <button id="languages-close" class="close-button dialog-button" aria-label="Schließen"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg></button>
             </div>
             <div class="dialog-body">
-                <p class="description">Wähle Sprachen für Websites in der Reihenfolge der Präferenz</p>
+                <p class="description">Die oberste Sprache bevorzugen Websites zuerst.</p>
                 <div id="languages-list" class="dialog-list"></div>
                 <div class="dialog-controls">
                     <select id="languages-select">
@@ -4170,13 +4081,13 @@
             </div>
         </dialog>
 
-        <dialog id="search-dialog" closedby="any">
+        <dialog id="search-dialog" data-section="search" closedby="any">
             <div class="dialog-header">
                 <h3 class="dialog-title">Sucheinstellungen</h3>
-                <button id="search-close" class="close-button dialog-button">&times;</button>
+                <button id="search-close" class="close-button dialog-button" aria-label="Schließen"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg></button>
             </div>
-            <div class="dialog-body" style="height: 300px">
-                <p class="description">Eigene Suchmaschinen verwalten</p>
+            <div class="dialog-body">
+                <p class="description">Eigene Suchmaschinen</p>
                 <div id="search-list" class="dialog-list"></div>
             </div>
             <div class="dialog-form">
@@ -4187,7 +4098,7 @@
                 <div class="form-group">
                     <label for="search-custom-url">
                         Such-URL
-                        <p class="description">Verwende %s als Platzhalter für die Suchanfrage</p>
+                        <p class="description">%s steht für den Suchbegriff.</p>
                     </label>
                     <input
                         id="search-custom-url"
@@ -4199,9 +4110,7 @@
                 <div class="form-group">
                     <label for="search-custom-suggestions-url">
                         Vorschlags-URL (optional)
-                        <p class="description">
-                            Verwende %s für die Anfrage. Die Antwort muss im OpenSearch-JSON-Format vorliegen.
-                        </p>
+                        <p class="description">%s steht für die Eingabe, Antwort im OpenSearch-JSON-Format.</p>
                     </label>
                     <input
                         id="search-custom-suggestions-url"
@@ -4216,10 +4125,10 @@
             </div>
         </dialog>
 
-        <dialog id="clear-on-exit-sites-dialog" closedby="any" aria-labelledby="clear-on-exit-sites-title">
+        <dialog id="clear-on-exit-sites-dialog" data-section="privacy" closedby="any" aria-labelledby="clear-on-exit-sites-title">
             <div class="dialog-header">
                 <h3 id="clear-on-exit-sites-title" class="dialog-title">Einzelne Websites beim Beenden</h3>
-                <button id="clear-on-exit-sites-close" class="close-button dialog-button" aria-label="Schließen">&times;</button>
+                <button id="clear-on-exit-sites-close" class="close-button dialog-button" aria-label="Schließen"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg></button>
             </div>
             <div class="dialog-body">
                 <p class="description" id="clear-on-exit-sites-hint"></p>
@@ -4236,58 +4145,58 @@
             </div>
         </dialog>
 
-        <dialog id="site-settings" closedby="any">
+        <dialog id="site-settings" data-section="permissions" closedby="any">
             <div class="dialog-header">
                 <h3 id="site-settings-title" class="dialog-title"></h3>
-                <button id="site-settings-close" class="close-button dialog-button">&times;</button>
+                <button id="site-settings-close" class="close-button dialog-button" aria-label="Schließen"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg></button>
             </div>
             <div class="dialog-body">
-                <label>Ausnahmen für Websites</label>
+                <p class="description">Ausnahmen für einzelne Websites</p>
                 <div id="site-settings-list" class="dialog-list"></div>
                 <div class="dialog-controls">
                     <input id="site-settings-input" type="text" placeholder="https://example.com" spellcheck="false" />
                     <select id="site-settings-decision" aria-label="Richtlinie für die Website"></select>
-                    <button id="site-settings-add" class="primary-button">Website&nbsp;hinzufügen</button>
+                    <button id="site-settings-add" class="primary-button">Hinzufügen</button>
                 </div>
             </div>
             <div class="dialog-footer">
-                <button id="site-settings-remove-all" class="secondary-button">Alle Websites entfernen</button>
+                <button id="site-settings-remove-all" class="secondary-button bulk-action">Alle Websites entfernen</button>
             </div>
         </dialog>
 
-        <dialog id="host-settings" closedby="any" aria-labelledby="host-settings-title">
+        <dialog id="host-settings" data-section="appearance" closedby="any" aria-labelledby="host-settings-title">
             <div class="dialog-header">
                 <h3 id="host-settings-title" class="dialog-title"></h3>
-                <button id="host-settings-close" class="close-button dialog-button" aria-label="Schließen">&times;</button>
+                <button id="host-settings-close" class="close-button dialog-button" aria-label="Schließen"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg></button>
             </div>
             <div class="dialog-body">
-                <p>Websites ohne Ausnahme verwenden die Standardeinstellung.</p>
+                <p class="description">Alle anderen Websites nutzen die Standardeinstellung.</p>
                 <div id="host-settings-list" class="dialog-list"></div>
             </div>
             <div class="dialog-footer">
-                <button id="host-settings-reset-all" class="secondary-button">Alle zurücksetzen</button>
+                <button id="host-settings-reset-all" class="secondary-button bulk-action">Alle zurücksetzen</button>
             </div>
         </dialog>
 
-        <dialog id="reported-phishing-dialog" closedby="any" aria-labelledby="reported-phishing-title">
+        <dialog id="reported-phishing-dialog" data-section="privacy" closedby="any" aria-labelledby="reported-phishing-title">
             <div class="dialog-header">
                 <h3 id="reported-phishing-title" class="dialog-title">Gemeldete Websites</h3>
-                <button id="reported-phishing-close" class="close-button dialog-button" aria-label="Schließen">&times;</button>
+                <button id="reported-phishing-close" class="close-button dialog-button" aria-label="Schließen"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg></button>
             </div>
             <div class="dialog-body">
-                <p class="description">Diese Websites hast du als Phishing gemeldet; Dumango Browser lädt sie nicht.</p>
+                <p class="description">Von dir als Phishing gemeldet. Dumango Browser lädt sie nicht.</p>
                 <div id="reported-phishing-list" class="dialog-list" role="list" aria-labelledby="reported-phishing-title"></div>
             </div>
         </dialog>
 
 
-        <dialog id="site-settings-dialog" closedby="any" aria-labelledby="site-settings-host">
+        <dialog id="site-settings-dialog" data-section="permissions" closedby="any" aria-labelledby="site-settings-host">
             <div class="dialog-header">
                 <div class="site-settings-heading">
                     <span class="site-settings-kicker">Website-Einstellungen</span>
                     <h3 id="site-settings-host" class="dialog-title"></h3>
                 </div>
-                <button id="site-page-close" class="close-button dialog-button" aria-label="Schließen">&times;</button>
+                <button id="site-page-close" class="close-button dialog-button" aria-label="Schließen"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg></button>
             </div>
             <div class="dialog-body">
                 <p class="site-settings-section">Verwendung</p>
@@ -4310,15 +4219,15 @@
             </div>
         </dialog>
 
-        <dialog id="import-dialog" closedby="any" aria-labelledby="import-dialog-title">
+        <dialog id="import-dialog" data-section="privacy" closedby="any" aria-labelledby="import-dialog-title">
             <div class="dialog-header">
                 <h3 id="import-dialog-title" class="dialog-title">Daten aus einem anderen Browser übernehmen</h3>
-                <button id="import-close" class="close-button dialog-button" aria-label="Schließen">&times;</button>
+                <button id="import-close" class="close-button dialog-button" aria-label="Schließen"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg></button>
             </div>
             <div class="dialog-body">
                 <div id="import-browser-data" class="import-browser-data">
                     <p class="muted small description">
-                        Lesezeichen, Verlauf und Passwörter kommen direkt herüber, bei Firefox mit Hauptpasswort die Passwörter aus seiner Exportdatei. Die Passwörter werden sofort verschlüsselt gespeichert. Der andere Browser bleibt dabei unverändert.
+                        Passwörter werden sofort verschlüsselt gespeichert. Der andere Browser bleibt unverändert.
                     </p>
                     <div class="import-sources" role="radiogroup" aria-labelledby="import-dialog-title"></div>
                     <div class="import-options">
@@ -4343,10 +4252,10 @@
         </dialog>
 
 
-        <dialog id="site-data-dialog" closedby="any" aria-labelledby="site-data-title">
+        <dialog id="site-data-dialog" data-section="privacy" closedby="any" aria-labelledby="site-data-title">
             <div class="dialog-header">
                 <h3 id="site-data-title" class="dialog-title">Website-Daten</h3>
-                <button id="site-data-close" class="close-button dialog-button" aria-label="Schließen">&times;</button>
+                <button id="site-data-close" class="close-button dialog-button" aria-label="Schließen"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg></button>
             </div>
             <div class="dialog-body">
                 <input id="site-data-search" type="search" placeholder="Websites suchen" aria-label="Websites suchen" spellcheck="false" />
@@ -4358,14 +4267,14 @@
             </div>
         </dialog>
 
-        <dialog id="browsing-data-settings-dialog" closedby="any">
+        <dialog id="browsing-data-settings-dialog" data-section="privacy" closedby="any">
             <div class="dialog-header">
                 <h3 class="dialog-title">Browserdaten löschen</h3>
-                <button id="browsing-data-settings-close" class="close-button dialog-button">&times;</button>
+                <button id="browsing-data-settings-close" class="close-button dialog-button" aria-label="Schließen"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg></button>
             </div>
-            <div class="dialog-body" style="height: auto">
+            <div class="dialog-body">
                 <div class="input-field-container control-row">
-                    <label for="clear-browsing-data-time-range">Browserdaten&nbsp;entfernen&nbsp;aus&nbsp;dem&nbsp;Zeitraum:</label>
+                    <label for="clear-browsing-data-time-range">Zeitraum</label>
                     <select id="clear-browsing-data-time-range">
                         <option value="lastHour">Letzte Stunde</option>
                         <option value="last4Hours">Letzte 4 Stunden</option>
@@ -4377,33 +4286,34 @@
                     <input id="clear-browsing-data-cached-files" type="checkbox" value="" checked />
                     <label for="clear-browsing-data-cached-files">
                         Zwischengespeicherte Dateien<span id="clear-browsing-data-cached-files-size"></span>
-                        <p class="description">Elemente entfernen, die Seiten schneller laden helfen</p>
+                        <p class="description">Seiten laden danach etwas langsamer.</p>
                     </label>
                 </div>
                 <div class="input-field-container control-row">
                     <input id="clear-browsing-data-history" type="checkbox" value="" checked />
                     <label for="clear-browsing-data-history">
                         Browserverlauf
-                        <p class="description">Besuchte Seiten aus Verlauf und Adressleistenvorschlägen entfernen</p>
+                        <p class="description">Auch aus den Vorschlägen der Adressleiste.</p>
                     </label>
                 </div>
                 <div class="input-field-container control-row">
                     <input id="clear-browsing-data-download-history" type="checkbox" value="" checked />
                     <label for="clear-browsing-data-download-history">
                         Download-Verlauf
-                        <p class="description">Einträge heruntergeladener Dateien entfernen, die Dateien selbst aber behalten</p>
+                        <p class="description">Die Dateien selbst bleiben erhalten.</p>
                     </label>
                 </div>
                 <div class="input-field-container control-row">
                     <input id="clear-browsing-data-site-data" type="checkbox" value="" checked />
                     <label for="clear-browsing-data-site-data">
                         Cookies und Websitedaten<span id="clear-browsing-data-site-data-size"></span>
-                        <p class="description">Elemente entfernen, die dich bei den meisten Websites abmelden können</p>
+                        <p class="description">Meldet dich bei den meisten Websites ab.</p>
                     </label>
                 </div>
-                <div class="button-container">
-                    <button id="clear-browsing-data-remove-data" class="secondary-button">Daten entfernen</button>
-                </div>
+            </div>
+            <div class="dialog-footer">
+                <button id="clear-browsing-data-cancel" class="secondary-button" type="button">Abbrechen</button>
+                <button id="clear-browsing-data-remove-data" class="primary-button danger-button">Daten entfernen</button>
             </div>
         </dialog>
 

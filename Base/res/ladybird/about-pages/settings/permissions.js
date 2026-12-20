@@ -1,3 +1,4 @@
+import { confirmDialog } from "./confirm-dialog.js";
 import { registerDialogDeepLink } from "./dialog-deep-link.js";
 
 const siteSettings = document.querySelector("#site-settings");
@@ -197,8 +198,15 @@ siteSettingsClose.addEventListener("click", () => {
     siteSettings.close();
 });
 
-siteSettingsRemoveAll.addEventListener("click", () => {
-    ladybird.sendMessage("removeAllSiteSettingFilters", { setting: CURRENT_SETTING });
+siteSettingsRemoveAll.addEventListener("click", async () => {
+    const setting = CURRENT_SETTING;
+    const confirmed = await confirmDialog({
+        title: "Alle Ausnahmen entfernen?",
+        text: `Alle Websites nutzen dann für „${SITE_SETTINGS[setting].title}“ die Standardeinstellung.`,
+        action: "Alle entfernen",
+    });
+    if (!confirmed) return;
+    ladybird.sendMessage("removeAllSiteSettingFilters", { setting });
 });
 
 for (const setting of Object.keys(SITE_SETTINGS)) {

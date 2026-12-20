@@ -1,3 +1,4 @@
+import { confirmDialog } from "./confirm-dialog.js";
 import { registerDialogDeepLink } from "./dialog-deep-link.js";
 
 const defaultZoomLevel = document.querySelector("#default-zoom-level");
@@ -82,8 +83,15 @@ document.querySelector("#host-settings-close").addEventListener("click", () => {
     hostSettings.close();
 });
 
-hostSettingsResetAll.addEventListener("click", () => {
-    ladybird.sendMessage("resetHostSetting", { setting: CURRENT_HOST_SETTING });
+hostSettingsResetAll.addEventListener("click", async () => {
+    const setting = CURRENT_HOST_SETTING;
+    const confirmed = await confirmDialog({
+        title: "Alle Ausnahmen zurücksetzen?",
+        text: "Alle Websites nutzen dann die Standardeinstellung.",
+        action: "Zurücksetzen",
+    });
+    if (!confirmed) return;
+    ladybird.sendMessage("resetHostSetting", { setting });
 });
 
 const loadSettings = settings => {

@@ -1,0 +1,370 @@
+/*
+ * The settings' dialogs share one calm look: a small tinted symbol of their section beside the title, only as tall as
+ * their content, soft lines, and quiet controls. Colors come from ladybird.css, so light and dark mode follow.
+ */
+
+dialog {
+    color: var(--text);
+    background-color: var(--surface);
+    box-shadow:
+        0 0 0 1px var(--edge),
+        var(--dialog-shadow);
+
+    width: calc(100% - 32px);
+    max-width: 480px;
+    max-height: min(86vh, 680px);
+
+    margin: auto;
+    padding: 0;
+
+    border: none;
+    border-radius: 14px;
+    outline: none;
+    overflow: hidden;
+}
+
+dialog[open] {
+    display: flex;
+    flex-direction: column;
+    animation: settings-dialog-in 140ms ease-out;
+}
+
+@keyframes settings-dialog-in {
+    from {
+        opacity: 0;
+        transform: translateY(6px) scale(0.985);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    dialog[open] {
+        animation: none;
+    }
+}
+
+dialog::backdrop {
+    background-color: rgba(20, 20, 28, 0.34);
+}
+
+@media (prefers-color-scheme: dark) {
+    dialog::backdrop {
+        background-color: rgba(0, 0, 0, 0.5);
+    }
+}
+
+dialog .dialog-header {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+
+    padding: 14px 14px 12px 18px;
+}
+
+/* The section's symbol, as in the side bar. */
+dialog[data-section] .dialog-header::before {
+    content: "";
+    flex: none;
+    width: 24px;
+    height: 24px;
+    background: var(--section-icon) center / 24px 24px no-repeat;
+}
+
+dialog .dialog-title {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+dialog .dialog-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+
+    border-top: 1px solid var(--separator-soft);
+    padding: 14px 18px 16px;
+}
+
+dialog .dialog-body > p,
+dialog .dialog-body > .description,
+dialog .dialog-body > label {
+    margin: 0;
+}
+
+dialog .dialog-body hr {
+    margin: 4px 0;
+}
+
+dialog .dialog-form {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+
+    border-top: 1px solid var(--separator-soft);
+    padding: 14px 18px 16px;
+}
+
+dialog .form-group {
+    margin: 0;
+}
+
+dialog .form-group label .description {
+    margin: 2px 0 6px;
+    font-size: 12px;
+}
+
+dialog .dialog-footer {
+    flex: none;
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 8px;
+
+    border-top: 1px solid var(--separator-soft);
+    background-color: var(--hover-faint);
+
+    padding: 12px 18px;
+}
+
+/* The close button and the buttons in a list's rows: quiet icons, filled under the pointer like the toolbar's. */
+dialog .dialog-button {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 28px;
+    height: 28px;
+
+    color: var(--muted);
+    background: none;
+    border: none;
+    border-radius: 8px;
+    outline: none;
+
+    padding: 0;
+
+    font-size: 20px;
+    line-height: 1;
+
+    cursor: pointer;
+}
+
+dialog .dialog-button svg {
+    display: block;
+    width: 14px;
+    height: 14px;
+}
+
+dialog .dialog-button:not(:disabled):hover {
+    color: var(--text);
+    background-color: var(--control);
+}
+
+dialog .dialog-button:focus-visible {
+    box-shadow:
+        0 0 0 1px var(--focus-edge),
+        0 0 0 3px var(--focus-ring);
+}
+
+dialog .dialog-button:disabled {
+    opacity: 0.3;
+    cursor: default;
+}
+
+/* A removing button turns red only under the pointer. */
+dialog .dialog-list-item .dialog-button.remove-button:not(:disabled):hover,
+dialog .dialog-list-item .dialog-button[title$="entfernen"]:not(:disabled):hover,
+dialog .dialog-list-item .dialog-button[aria-label$="entfernen"]:not(:disabled):hover {
+    color: var(--error);
+}
+
+dialog .dialog-list {
+    flex: 0 1 auto;
+    min-height: 0;
+    max-height: 340px;
+    overflow-y: auto;
+
+    margin: 0;
+    border-radius: 10px;
+    box-shadow: inset 0 0 0 1px var(--separator-soft);
+    background-color: var(--page);
+
+    font-size: 14px;
+}
+
+dialog .dialog-list-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+
+    min-height: 44px;
+    padding: 6px 8px 6px 12px;
+}
+
+dialog .dialog-list-item + .dialog-list-item {
+    border-top: 1px solid var(--separator-soft);
+}
+
+dialog .dialog-list-item-label {
+    flex-grow: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+/* An empty list is one quiet line with a small symbol, not a tall empty box. */
+dialog .dialog-list-item-placeholder {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    padding: 12px;
+
+    color: var(--muted);
+    font-size: 13px;
+}
+
+dialog .dialog-list-item-placeholder::before {
+    content: "";
+    flex: none;
+    width: 16px;
+    height: 16px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238e8e96' stroke-width='1.4' stroke-linecap='round'%3E%3Ccircle cx='8' cy='8' r='6.2'/%3E%3Cpath d='M8 7.2v4M8 4.8v.1'/%3E%3C/svg%3E")
+        center / 16px 16px no-repeat;
+}
+
+/* A row to add an entry: the field takes the room, the button keeps its label on one line. */
+dialog .dialog-controls {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+dialog .dialog-controls input,
+dialog .dialog-controls select {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+dialog .dialog-controls input[type="text"],
+dialog .dialog-controls input[type="url"] {
+    flex-grow: 2;
+}
+
+dialog .dialog-controls button {
+    flex: none;
+    white-space: nowrap;
+}
+
+dialog .dialog-controls button svg {
+    width: 16px;
+    height: 16px;
+}
+
+/* A bulk action has nothing to do while its list is empty. */
+dialog:has(.dialog-list > .dialog-list-item-placeholder:only-child) .dialog-footer .bulk-action {
+    display: none;
+}
+
+dialog:has(.dialog-list > .dialog-list-item-placeholder:only-child)
+    .dialog-footer:not(:has(> :not(.bulk-action, [hidden]))) {
+    display: none;
+}
+
+/* A short question before something that cannot be undone. */
+#confirm-dialog {
+    max-width: 400px;
+}
+
+#confirm-dialog .dialog-body {
+    border-top: none;
+    padding-top: 0;
+}
+
+#confirm-dialog .dialog-header::before {
+    content: "";
+    flex: none;
+    width: 24px;
+    height: 24px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%23e5484d' fill-opacity='0.14'/%3E%3Cg fill='none' stroke='%23e5484d' stroke-width='1.7' stroke-linecap='round'%3E%3Cpath d='M12 7.5v5.5M12 16.2v.1'/%3E%3C/g%3E%3C/svg%3E")
+        center / 24px 24px no-repeat;
+}
+
+#confirm-dialog.confirm-neutral .dialog-header::before {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230a7aff' fill-opacity='0.14'/%3E%3Cg fill='none' stroke='%230a7aff' stroke-width='1.7' stroke-linecap='round'%3E%3Cpath d='M12 11v5.5M12 7.8v.1'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+#confirm-dialog .dialog-footer {
+    border-top: none;
+    background: none;
+    padding-top: 4px;
+    padding-bottom: 16px;
+}
+
+dialog .dialog-controls:has(input) select {
+    flex: 0 1 auto;
+    max-width: 38%;
+}
+
+dialog .dialog-form .dialog-controls {
+    justify-content: flex-end;
+}
+
+dialog :is(.primary-button, .secondary-button):disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
+/* The time range sits beside its label; the data kinds follow as a calm list of checkboxes. */
+#browsing-data-settings-dialog .dialog-body {
+    gap: 2px;
+}
+
+#browsing-data-settings-dialog .control-row {
+    padding: 5px 0;
+}
+
+#browsing-data-settings-dialog .input-field-container + .input-field-container {
+    margin-top: 2px;
+}
+
+#browsing-data-settings-dialog .control-row:first-child {
+    justify-content: space-between;
+    margin-bottom: 6px;
+}
+
+#browsing-data-settings-dialog .control-row .description {
+    margin-top: 1px;
+    font-size: 12px;
+}
+
+#browsing-data-settings-dialog .control-row label {
+    margin: 0;
+}
+
+/* A dangerous action stays clearly red with white text in dark mode too. */
+@media (prefers-color-scheme: dark) {
+    dialog .danger-button:not(:disabled) {
+        background: #c6372d;
+    }
+
+    dialog .danger-button:not(:disabled):hover {
+        background: #b02f26;
+    }
+}
+
+/* The site's own dialog names the site under a small kicker; the close button keeps to the edge. */
+#site-settings-dialog .site-settings-heading {
+    flex: 1;
+    min-width: 0;
+}
