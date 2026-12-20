@@ -3,7 +3,7 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
-## Unreleased
+## 2026.49.7 – 2026-12-20
 
 ### Extensions: filter rules (declarativeNetRequest)
 - Extensions can block, allow, redirect and upgrade requests and change request and response headers with
