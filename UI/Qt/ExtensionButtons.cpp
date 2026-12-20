@@ -204,6 +204,7 @@ ExtensionButtons::ExtensionButtons(QWidget* parent)
     m_layout->addWidget(m_menu_button, 0, Qt::AlignVCenter);
     QObject::connect(m_menu_button, &QToolButton::clicked, this, [this] { open_menu(); });
     s_extension_buttons.set(this);
+    watch_parent();
     if (!s_toolbar_json.has_value()) {
 #ifdef LADYBIRD_HUB_IN_OWN_PROCESS
         if (auto* hub = HubConnection::the_if_connected())
@@ -323,6 +324,7 @@ void ExtensionButtons::update_buttons()
     });
     m_menu_button->setVisible(entry_count != 0);
     setVisible(entry_count != 0);
+    fit_buttons();
 }
 
 void ExtensionButtons::open_menu()
@@ -431,11 +433,17 @@ void ExtensionButtons::activate(String const& extension_id)
         return;
     }
     if (found->get_bool("hasPopup"sv).value_or(false)) {
-        // NB: The popup of a pinned extension hangs from its button, any other from the puzzle button.
+        // NB: The popup of a pinned extension hangs from its button, any other from the puzzle button. A pinned button
+        //     that did not fit shows while its popup is open, as in Chrome.
         QWidget* anchor = m_menu_button;
         for (auto* button : m_buttons) {
-            if (button->extension_id() == extension_id)
-                anchor = button;
+            if (button->extension_id() != extension_id)
+                continue;
+            if (button->isHidden()) {
+                m_popped_out_id = extension_id;
+                fit_buttons();
+            }
+            anchor = button;
         }
         show_popover(extension_id, *anchor);
         return;
@@ -454,10 +462,26 @@ void ExtensionButtons::show_popover(String const& extension_id, QWidget& button)
     auto tab = current_tab_view_id ? current_tab_view_id() : Optional<u64> {};
     m_popover = new ExtensionPopover(extension_id, tab, window());
     m_popover_anchor = &button;
+    QObject::connect(m_popover, &QObject::destroyed, this, [this] {
+        if (m_popped_out_id.is_empty())
+            return;
+        m_popped_out_id = {};
+        fit_buttons_soon();
+    });
     m_popover->adjustSize();
     move_popover_below(*m_popover, button, PopoverAlignment::Trailing);
     m_popover->show();
     m_popover->focus_page();
+}
+
+QWidget* ExtensionButtons::button_widget(size_t index) const
+{
+    return m_buttons[index];
+}
+
+String const& ExtensionButtons::button_extension_id(size_t index) const
+{
+    return m_buttons[index]->extension_id();
 }
 
 JsonArray ExtensionButtons::state() const
@@ -479,7 +503,11 @@ bool ExtensionButtons::press(StringView extension_id)
 {
     for (auto* button : m_buttons) {
         if (button->extension_id() == extension_id) {
-            button->click();
+            // NB: A button that did not fit is pressed as its row in the puzzle menu would be.
+            if (button->isHidden())
+                activate(button->extension_id());
+            else
+                button->click();
             return true;
         }
     }

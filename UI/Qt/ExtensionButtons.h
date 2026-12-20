@@ -60,7 +60,18 @@ public:
     QMenu* context_menu() const;
 
 private:
+    virtual bool event(QEvent*) override;
+    virtual bool eventFilter(QObject*, QEvent*) override;
+
     void show_popover(String const& extension_id, QWidget& anchor);
+    // Shows as many pinned buttons as fit beside a location field of readable width; the rest are only in the puzzle
+    // menu, as in Chrome and Brave. See ExtensionButtonsOverflow.cpp.
+    void fit_buttons();
+    void fit_buttons_soon();
+    int available_width() const;
+    void watch_parent();
+    QWidget* button_widget(size_t index) const;
+    String const& button_extension_id(size_t index) const;
     void activate(String const& extension_id);
 
     QHBoxLayout* m_layout { nullptr };
@@ -70,6 +81,10 @@ private:
     QPointer<QWidget> m_popover_anchor;
     QPointer<ExtensionsMenu> m_menu;
     QPointer<QMenu> m_context_menu;
+    QPointer<QWidget> m_watched_parent;
+    // The extension whose popup is open although its button did not fit: its button shows while the popup does.
+    String m_popped_out_id;
+    bool m_fit_pending { false };
 };
 
 }

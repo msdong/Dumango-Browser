@@ -3,6 +3,14 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### Extension buttons in the toolbar
+- Pinned extension buttons give way to the address field as in Chrome and Brave: only as many show as fit beside an
+  address field of readable width (360 pixels, half the toolbar in a narrow window); the others are reached through
+  the puzzle menu, which lists every extension. Widening the window brings them back.
+- An extension whose button did not fit shows its button while its popup is open, so the popup hangs from it.
+
 ## 2026.49.8 – 2026-12-20
 
 ### Extensions from the Chrome Web Store
