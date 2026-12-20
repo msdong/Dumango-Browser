@@ -40,6 +40,9 @@ set(ABOUT_PAGES
     https-only.html
     import-browser-data.css
     import-browser-data.js
+    downloads-format.js
+    downloads-page.css
+    downloads-page.js
     downloads.html
     history.html
     licenses.html

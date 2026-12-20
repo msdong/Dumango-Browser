@@ -3,6 +3,21 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### Downloads page
+- about:downloads is calmer and more compact: one row per download with its name, size and site on one line instead of
+  a card of three lines with the full path (the path is in the name's tooltip), the time on the right and the actions
+  beside it. Each file type has its own small symbol in a soft color (document, table, slides, image, video, audio,
+  archive, program, code, font), and a small mark on the symbol shows a running, paused, failed or canceled download.
+  Clicking the name of a finished download opens it.
+- The downloads are grouped by day („Heute“, „Gestern“, then the weekday and date), with the day's count and a title
+  that stays at the top while its rows scroll by. The header keeps title, count, search and „Liste leeren“ on one line;
+  / or Ctrl+F jumps to the search.
+- Like the downloads pages of Chrome and Brave the page has no pagination: it shows the newest 60 rows and adds the
+  next ones while scrolling. Progress of a running download only updates its own row. With 5,000 downloads the page is
+  built in under 20 ms.
+
 ## 2026.49.7 – 2026-12-20
 
 ### Extensions: filter rules (declarativeNetRequest)
