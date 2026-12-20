@@ -17,6 +17,9 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   start with uBlock Origin Lite's 21,000 rules is as fast as one without; a redirect to a file of an extension or
   a header change needs host access as in Chrome, and a page can only be sent to an extension's file that the
   extension lets that site open.
+- Two compiled tables are kept on disk, because filter extensions set the same session rules on every start: the start
+  first uses the rules without them and then those with them. With uBlock Origin Lite this took the browser's process
+  two times 120 to 160 ms at every start, which held up the first tab by up to 0.4 s; now it takes 8 and 30 ms.
 - uBlock Origin Lite installed under 2026.49.6 would block nothing after the update: the placeholder for filter rules in
   that version reported every call as done and no filter list as on, so it kept "no filter lists" as its choice. On its
   first start with filter rules it now picks its default lists again; its other settings stay.

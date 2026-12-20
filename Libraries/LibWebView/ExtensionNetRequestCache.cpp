@@ -29,9 +29,24 @@ static ByteBuffer sha256(ReadonlyBytes bytes)
     return MUST(ByteBuffer::copy(digest.bytes()));
 }
 
-ByteString ExtensionNetRequest::cache_path() const
+// NB: Two compiled sets are kept, because an extension often sets the same session rules on every start, so a start
+//     goes through the rules without them and then the rules with them.
+ByteString ExtensionNetRequest::cache_path(bool previous) const
 {
-    return LexicalPath::join(m_storage_directory, "declarativeNetRequest.cache"sv).string();
+    return LexicalPath::join(m_storage_directory, previous ? "declarativeNetRequest.previous.cache"sv : "declarativeNetRequest.cache"sv).string();
+}
+
+static constexpr size_t cache_header_size = cache_magic.length() + digest_size * 2;
+
+static Optional<ByteBuffer> read_cache_header(ByteString const& path)
+{
+    auto file = Core::File::open(path, Core::File::OpenMode::Read);
+    if (file.is_error())
+        return {};
+    auto header = ByteBuffer::create_uninitialized(cache_header_size);
+    if (header.is_error() || file.value()->read_until_filled(header.value().bytes()).is_error())
+        return {};
+    return header.release_value();
 }
 
 Optional<ByteBuffer> ExtensionNetRequest::cache_key(Vector<InstalledExtension const*> const& extensions)
@@ -66,40 +81,48 @@ Optional<Core::AnonymousBuffer> ExtensionNetRequest::read_cache(ReadonlyBytes ke
 {
     if (m_storage_directory.is_empty())
         return {};
-    auto file = Core::File::open(cache_path(), Core::File::OpenMode::Read);
-    if (file.is_error())
-        return {};
-    auto contents = file.value()->read_until_eof();
-    if (contents.is_error())
-        return {};
-    auto bytes = contents.value().bytes();
-    auto header_size = cache_magic.length() + digest_size * 2;
-    if (bytes.size() <= header_size || bytes.size() > maximum_cache_size || bytes.slice(0, cache_magic.length()) != cache_magic.bytes())
-        return {};
-    if (bytes.slice(cache_magic.length(), digest_size) != key)
-        return {};
-    auto rules = bytes.slice(header_size);
-    auto digest = sha256(rules);
-    if (bytes.slice(cache_magic.length() + digest_size, digest_size) != digest.bytes())
-        return {};
-    auto buffer = Core::AnonymousBuffer::create_with_size(rules.size());
-    if (buffer.is_error())
-        return {};
-    memcpy(buffer.value().data<u8>(), rules.data(), rules.size());
-    return buffer.release_value();
+    for (auto previous : { false, true }) {
+        auto path = cache_path(previous);
+        // NB: The key is checked before the rules are read, so the other set costs only a few bytes.
+        auto header = read_cache_header(path);
+        if (!header.has_value() || header->bytes().slice(0, cache_magic.length()) != cache_magic.bytes() || header->bytes().slice(cache_magic.length(), digest_size) != key)
+            continue;
+        auto file = Core::File::open(path, Core::File::OpenMode::Read);
+        if (file.is_error())
+            return {};
+        auto contents = file.value()->read_until_eof();
+        if (contents.is_error())
+            return {};
+        auto bytes = contents.value().bytes();
+        if (bytes.size() <= cache_header_size || bytes.size() > maximum_cache_size || bytes.slice(0, cache_header_size) != header->bytes())
+            return {};
+        auto rules = bytes.slice(cache_header_size);
+        auto digest = sha256(rules);
+        if (bytes.slice(cache_magic.length() + digest_size, digest_size) != digest.bytes())
+            return {};
+        auto buffer = Core::AnonymousBuffer::create_with_size(rules.size());
+        if (buffer.is_error())
+            return {};
+        memcpy(buffer.value().data<u8>(), rules.data(), rules.size());
+        return buffer.release_value();
+    }
+    return {};
 }
 
 void ExtensionNetRequest::write_cache(ReadonlyBytes key, ReadonlyBytes rules) const
 {
     if (m_storage_directory.is_empty())
         return;
-    auto path = cache_path();
+    auto path = cache_path(false);
     if (rules.is_empty()) {
         (void)Core::System::unlink(path);
+        (void)Core::System::unlink(cache_path(true));
         return;
     }
     auto write = [&]() -> ErrorOr<void> {
         TRY(Core::Directory::create(m_storage_directory, Core::Directory::CreateDirectories::Yes, 0700));
+        if (auto header = read_cache_header(path); header.has_value() && header->bytes().slice(cache_magic.length(), digest_size) != key)
+            TRY(Core::System::rename(path, cache_path(true)));
         auto temporary_path = ByteString::formatted("{}.new", path);
         {
             auto file = TRY(Core::File::open(temporary_path, Core::File::OpenMode::Write | Core::File::OpenMode::Truncate, 0600));

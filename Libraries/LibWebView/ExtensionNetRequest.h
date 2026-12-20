@@ -77,7 +77,7 @@ private:
     ErrorOr<JsonValue, String> matched_rules(String const& extension_id, JsonValue const& argument);
     void rules_did_change();
     void rebuild();
-    ByteString cache_path() const;
+    ByteString cache_path(bool previous) const;
     Optional<ByteBuffer> cache_key(Vector<InstalledExtension const*> const&);
     Optional<Core::AnonymousBuffer> read_cache(ReadonlyBytes key) const;
     void write_cache(ReadonlyBytes key, ReadonlyBytes rules) const;
