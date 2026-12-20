@@ -111,6 +111,7 @@ private:
         bool loaded { false };
     };
     Area& area(String const& extension_id, StringView name);
+    void repair_filter_list_choice(String const& extension_id, Area&);
     ErrorOr<void> save(String const& extension_id, StringView name, Area const&) const;
     ByteString file_for(StringView extension_id, StringView area) const;
 

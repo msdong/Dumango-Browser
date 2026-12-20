@@ -70,7 +70,24 @@ ExtensionHost::Area& ExtensionHost::area(String const& extension_id, StringView 
         return area;
     if (auto json = JsonValue::from_string(StringView { contents.value().bytes() }); !json.is_error() && json.value().is_object())
         area.items = json.value().as_object();
+    if (name == "local"sv && Application::has_extension_net_request() && !Application::extension_net_request().has_saved_state(extension_id))
+        repair_filter_list_choice(extension_id, area);
     return area;
+}
+
+// NB: Up to 2026.49.6 declarativeNetRequest only pretended to work, so uBlock Origin Lite kept "no filter lists" as its
+//     choice. On its first start with real filter rules, it forgets that choice and picks its default lists again.
+void ExtensionHost::repair_filter_list_choice(String const& extension_id, Area& area)
+{
+    auto config = area.items.get_object("rulesetConfig"sv);
+    if (!config.has_value() || !config->get_string("version"sv).has_value())
+        return;
+    auto enabled = config->get_array("enabledRulesets"sv);
+    if (!enabled.has_value() || !enabled->is_empty())
+        return;
+    area.items.remove("rulesetConfig"sv);
+    area.items.remove("defaultRulesetIds"sv);
+    (void)save(extension_id, "local"sv, area);
 }
 
 ErrorOr<void> ExtensionHost::save(String const& extension_id, StringView name, Area const& area) const

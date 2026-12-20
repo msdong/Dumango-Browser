@@ -48,6 +48,11 @@ ExtensionNetRequest::~ExtensionNetRequest()
         m_release_timer->stop();
 }
 
+bool ExtensionNetRequest::has_saved_state(StringView extension_id) const
+{
+    return !m_storage_directory.is_empty() && FileSystem::exists(file_for(extension_id));
+}
+
 ByteString ExtensionNetRequest::file_for(StringView extension_id) const
 {
     return LexicalPath::join(m_storage_directory, ByteString::formatted("{}.declarativeNetRequest.json", extension_id)).string();
