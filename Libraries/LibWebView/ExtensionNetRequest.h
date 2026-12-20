@@ -41,6 +41,7 @@ public:
 
     void extensions_did_change();
     void forget_extension(StringView extension_id);
+    bool has_saved_state(StringView extension_id) const;
     void did_match_rules(Optional<u64> tab_id, Vector<Web::Extensions::NetRequest::MatchedRule> const&);
     void tab_did_navigate(u64 tab_id);
 
