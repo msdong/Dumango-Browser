@@ -71,13 +71,30 @@ ErrorOr<NonnullOwnPtr<StorageJar>> StorageJar::create(Database::Database& databa
 {
     Statements statements {};
 
+    // NB: Opening a bottle used to stamp the access time on each of its items. SQLite rewrites a whole item for that,
+    //     so a cache of a few hundred megabytes was written out again each time a worker opened it, while the browser
+    //     waited and took no input. A bottle's last access now takes one small row, and an item keeps the time it was
+    //     written. The table is no schema change: an earlier version leaves it alone and stamps its items as before.
+    auto create_bottle_access = TRY(database.prepare_statement(R"#(
+        CREATE TABLE IF NOT EXISTS WebStorageAccess (
+            storage_endpoint INTEGER,
+            storage_key TEXT,
+            last_access_time INTEGER,
+            PRIMARY KEY(storage_endpoint, storage_key)
+        ) WITHOUT ROWID;
+    )#"sv));
+    database.execute_statement(create_bottle_access, {});
+
     statements.get_item = TRY(database.prepare_statement("SELECT bottle_value FROM WebStorage WHERE storage_endpoint = ? AND storage_key = ? AND bottle_key = ?;"sv));
     statements.set_item = TRY(database.prepare_statement("INSERT OR REPLACE INTO WebStorage (storage_endpoint, storage_key, bottle_key, bottle_value, last_access_time) VALUES (?, ?, ?, ?, ?);"sv));
     statements.delete_item = TRY(database.prepare_statement("DELETE FROM WebStorage WHERE storage_endpoint = ? AND storage_key = ? AND bottle_key = ?;"sv));
-    statements.delete_items_accessed_since = TRY(database.prepare_statement("DELETE FROM WebStorage WHERE last_access_time >= ?;"sv));
-    statements.bottles_accessed_since = TRY(database.prepare_statement("SELECT DISTINCT storage_endpoint, storage_key FROM WebStorage WHERE last_access_time >= ?;"sv));
-    statements.mark_accessed = TRY(database.prepare_statement("UPDATE WebStorage SET last_access_time = ? WHERE storage_endpoint = ? AND storage_key = ?;"sv));
+    // NB: An item counts as accessed when it was written or when its bottle was last opened.
+    statements.delete_items_accessed_since = TRY(database.prepare_statement("DELETE FROM WebStorage WHERE last_access_time >= ?1 OR (storage_endpoint, storage_key) IN (SELECT storage_endpoint, storage_key FROM WebStorageAccess WHERE last_access_time >= ?1);"sv));
+    statements.delete_bottle_accesses_since = TRY(database.prepare_statement("DELETE FROM WebStorageAccess WHERE last_access_time >= ?;"sv));
+    statements.bottles_accessed_since = TRY(database.prepare_statement("SELECT storage_endpoint, storage_key FROM WebStorage WHERE last_access_time >= ?1 UNION SELECT storage_endpoint, storage_key FROM WebStorage WHERE (storage_endpoint, storage_key) IN (SELECT storage_endpoint, storage_key FROM WebStorageAccess WHERE last_access_time >= ?1);"sv));
+    statements.mark_accessed = TRY(database.prepare_statement("INSERT INTO WebStorageAccess (last_access_time, storage_endpoint, storage_key) VALUES (?, ?, ?) ON CONFLICT(storage_endpoint, storage_key) DO UPDATE SET last_access_time = excluded.last_access_time;"sv));
     statements.clear = TRY(database.prepare_statement("DELETE FROM WebStorage WHERE storage_endpoint = ? AND storage_key = ?;"sv));
+    statements.clear_bottle_access = TRY(database.prepare_statement("DELETE FROM WebStorageAccess WHERE storage_endpoint = ? AND storage_key = ?;"sv));
     statements.get_keys = TRY(database.prepare_statement("SELECT bottle_key FROM WebStorage WHERE storage_endpoint = ? AND storage_key = ?;"sv));
     statements.get_items = TRY(database.prepare_statement("SELECT bottle_key, bottle_value FROM WebStorage WHERE storage_endpoint = ? AND storage_key = ?;"sv));
     statements.calculate_size_excluding_bottle_key = TRY(database.prepare_statement("SELECT COALESCE(SUM(OCTET_LENGTH(bottle_key) + OCTET_LENGTH(bottle_value)), 0) FROM WebStorage WHERE storage_endpoint = ? AND storage_key = ? AND bottle_key != ?;"sv));
@@ -85,7 +102,7 @@ ErrorOr<NonnullOwnPtr<StorageJar>> StorageJar::create(Database::Database& databa
     statements.calculate_size = TRY(database.prepare_statement("SELECT COALESCE(SUM(COALESCE(OCTET_LENGTH(bottle_key), 0) + CASE WHEN storage_endpoint = 0 THEN COALESCE(OCTET_LENGTH(bottle_value), 0) * 3 / 4 ELSE COALESCE(OCTET_LENGTH(bottle_value), 0) END), 0) FROM WebStorage WHERE storage_key = ?;"sv));
     statements.calculate_bottle_size = TRY(database.prepare_statement("SELECT COALESCE(SUM(COALESCE(OCTET_LENGTH(bottle_key), 0) + COALESCE(OCTET_LENGTH(bottle_value), 0)), 0) FROM WebStorage WHERE storage_endpoint = ? AND storage_key = ?;"sv));
     statements.all_bottles = TRY(database.prepare_statement("SELECT DISTINCT storage_endpoint, storage_key FROM WebStorage;"sv));
-    statements.estimate_storage_size_accessed_since = TRY(database.prepare_statement("SELECT COALESCE(SUM(COALESCE(OCTET_LENGTH(storage_key), 0) + COALESCE(OCTET_LENGTH(bottle_key), 0) + COALESCE(OCTET_LENGTH(bottle_value), 0)), 0) FROM WebStorage WHERE last_access_time >= ?;"sv));
+    statements.estimate_storage_size_accessed_since = TRY(database.prepare_statement("SELECT COALESCE(SUM(COALESCE(OCTET_LENGTH(storage_key), 0) + COALESCE(OCTET_LENGTH(bottle_key), 0) + COALESCE(OCTET_LENGTH(bottle_value), 0)), 0) FROM WebStorage WHERE last_access_time >= ?1 OR (storage_endpoint, storage_key) IN (SELECT storage_endpoint, storage_key FROM WebStorageAccess WHERE last_access_time >= ?1);"sv));
 
     return adopt_own(*new StorageJar { PersistedStorage { database, statements } });
 }
@@ -565,6 +582,7 @@ Vector<StorageBottleLocation> StorageJar::PersistedStorage::delete_items_accesse
         since);
 
     database->execute_statement(statements.delete_items_accessed_since, {}, since);
+    database->execute_statement(statements.delete_bottle_accesses_since, {}, since);
     return affected_bottles;
 }
 
@@ -608,6 +626,11 @@ void StorageJar::PersistedStorage::clear(StorageEndpointType storage_endpoint, S
 {
     database->execute_statement(
         statements.clear,
+        {},
+        to_underlying(storage_endpoint),
+        storage_key);
+    database->execute_statement(
+        statements.clear_bottle_access,
         {},
         to_underlying(storage_endpoint),
         storage_key);

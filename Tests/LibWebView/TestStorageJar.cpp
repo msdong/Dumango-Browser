@@ -220,6 +220,43 @@ TEST_CASE(remove_items_accessed_since_emits_reset_per_affected_bottle)
     EXPECT_EQ(jar->get_item(WebView::StorageEndpointType::SessionStorage, "https://b.example"_string, "k"_utf16), Optional<Utf16String> { "3"_utf16 });
 }
 
+// Opening a bottle stamps the bottle, not each of its items, yet clearing what was used since a moment still takes the
+// whole bottle, and only that one.
+TEST_CASE(remove_items_accessed_since_takes_opened_bottles_persisted)
+{
+    auto database = TRY_OR_FAIL(Database::Database::create_memory_backed());
+    EXPECT_EQ(TRY_OR_FAIL(WebView::StorageJar::migrate_schema(*database)), Database::MigrationOutcome::Success);
+    auto jar = TRY_OR_FAIL(WebView::StorageJar::create(*database));
+    jar->set_item(WebView::StorageEndpointType::Caches, "https://a.example"_string, "k"_utf16, "1"_utf16);
+    jar->set_item(WebView::StorageEndpointType::Caches, "https://b.example"_string, "k"_utf16, "2"_utf16);
+    jar->set_item(WebView::StorageEndpointType::Caches, "https://b.example"_string, "l"_utf16, "3"_utf16);
+
+    auto since = a_moment_later();
+    EXPECT_EQ(jar->estimate_storage_size_accessed_since(since).since_requested_time, 0u);
+    jar->mark_accessed(WebView::StorageEndpointType::Caches, "https://b.example"_string);
+    EXPECT(jar->estimate_storage_size_accessed_since(since).since_requested_time > 0u);
+
+    // A second jar on the same database finds the table it keeps the accesses in.
+    auto second_jar = TRY_OR_FAIL(WebView::StorageJar::create(*database));
+
+    Vector<WebView::StorageChange> changes;
+    jar->on_change = [&changes](WebView::StorageChange const& change) { changes.append(change); };
+    jar->remove_items_accessed_since(since);
+
+    EXPECT_EQ(changes.size(), 1u);
+    EXPECT_EQ(changes[0].type, WebView::StorageChange::Type::Reset);
+    EXPECT_EQ(changes[0].storage_key, "https://b.example"_string);
+    EXPECT_EQ(jar->get_item(WebView::StorageEndpointType::Caches, "https://a.example"_string, "k"_utf16), Optional<Utf16String> { "1"_utf16 });
+    EXPECT_EQ(jar->get_item(WebView::StorageEndpointType::Caches, "https://b.example"_string, "k"_utf16), Optional<Utf16String> {});
+    EXPECT_EQ(jar->get_item(WebView::StorageEndpointType::Caches, "https://b.example"_string, "l"_utf16), Optional<Utf16String> {});
+
+    // What the site writes again is new, and was not opened since.
+    jar->set_item(WebView::StorageEndpointType::Caches, "https://b.example"_string, "k"_utf16, "4"_utf16);
+    auto later = a_moment_later();
+    jar->remove_items_accessed_since(later);
+    EXPECT_EQ(jar->get_item(WebView::StorageEndpointType::Caches, "https://b.example"_string, "k"_utf16), Optional<Utf16String> { "4"_utf16 });
+}
+
 static void get_item_does_not_mark_accessed_in(WebView::StorageJar& jar)
 {
     jar.set_item(WebView::StorageEndpointType::LocalStorage, "https://example.com"_string, "k"_utf16, "1"_utf16);

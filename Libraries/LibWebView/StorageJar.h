@@ -119,9 +119,11 @@ private:
         Database::StatementID set_item { 0 };
         Database::StatementID delete_item { 0 };
         Database::StatementID delete_items_accessed_since { 0 };
+        Database::StatementID delete_bottle_accesses_since { 0 };
         Database::StatementID bottles_accessed_since { 0 };
         Database::StatementID mark_accessed { 0 };
         Database::StatementID clear { 0 };
+        Database::StatementID clear_bottle_access { 0 };
         Database::StatementID get_keys { 0 };
         Database::StatementID get_items { 0 };
         Database::StatementID calculate_size_excluding_bottle_key { 0 };

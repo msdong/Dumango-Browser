@@ -14,6 +14,13 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   minute, now gets its own cookies in frames of that site for 30 days, but only if the user interacted with it as a
   top-level page within the last 45 days. Those interactions are kept in the profile (a private window's only in
   memory) and are forgotten with a site's data or with recently cleared data. Linux and Windows alike.
+- Settings and other tabs could not be scrolled for several seconds after the start when sites keep large caches. Each
+  time a service worker opened its site's Cache Storage, the browser stamped the access time on every stored response
+  and SQLite wrote the whole cache out again; with 134 MB for ChatGPT and 330 MB for Teams that held up the process all
+  input passes through for 1 to 2 seconds per worker, and up to 7 seconds with a cold disk cache. A site's last access
+  now takes one small row of its own, so opening such a cache takes about 0.1 seconds and writes nothing large. Clearing
+  browsing data of the last hour or day still takes everything a site used in that time. The profile stays readable by
+  earlier versions.
 
 ## 2026.49.6 – 2026-12-20
 
