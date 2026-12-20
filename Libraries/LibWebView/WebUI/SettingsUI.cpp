@@ -431,6 +431,10 @@ void SettingsUI::register_interfaces()
     register_interface("setFilterListUpdatesEnabled"sv, [this](auto const& data) {
         set_filter_list_updates_enabled(data);
     });
+    register_interface("setExtensionUpdatesEnabled"sv, [](auto const& data) {
+        if (data.is_bool())
+            Application::settings().set_extension_updates_enabled(data.as_bool());
+    });
 #if defined(LADYBIRD_HAS_UPDATE_CHECK)
     register_interface("setUpdateChecksEnabled"sv, [this](auto const& data) {
         set_update_checks_enabled(data);

@@ -54,6 +54,15 @@ void SettingsUI::register_extension_interfaces()
             Application::extension_host().forget_extension(data.as_string());
         load_extensions();
     });
+    register_interface("inspectWebStoreExtension"sv, [this](auto const& data) {
+        inspect_web_store_extension(data);
+    });
+    register_interface("installWebStoreExtension"sv, [this](auto const& data) {
+        install_web_store_extension(data);
+    });
+    register_interface("checkExtensionUpdates"sv, [this](auto const&) {
+        check_extension_updates();
+    });
     register_interface("revokeExtensionGrants"sv, [this](auto const& data) {
         if (data.is_string())
             Application::extension_host().revoke_all_grants(data.as_string());
@@ -93,6 +102,8 @@ static JsonArray describe_extension_access(ExtensionManifest const& manifest)
 
 static StringView describe_identity(InstalledExtension const& extension)
 {
+    if (extension.from_web_store)
+        return "Aus dem Chrome Web Store"sv;
     switch (extension.identity) {
     case ExtensionIdentity::SignedCrx:
         return "Signiert"sv;
@@ -130,6 +141,9 @@ void SettingsUI::load_extensions()
         object.set("pinned"sv, extension.pinned);
         object.set("hasAction"sv, extension.manifest.has_action);
         object.set("identity"sv, describe_identity(extension));
+        object.set("webStore"sv, extension.from_web_store);
+        if (extension.pending_update_version.has_value())
+            object.set("pendingUpdate"sv, *extension.pending_update_version);
         if (extension.unpacked_path.has_value())
             object.set("path"sv, MUST(String::from_byte_string(*extension.unpacked_path)));
         // NB: The icon goes to the page as a data URL, if it is a small image.
@@ -184,11 +198,23 @@ void SettingsUI::install_extension(JsonValue const& data, InstallStep step)
     auto archive = decode_base64(encoded->bytes_as_string_view());
     if (archive.is_error())
         return fail("Die Datei konnte nicht gelesen werden."sv);
+    install_extension_archive(archive.value(), step, data.as_object().get_bool("replace"sv).value_or(false));
+}
 
+void SettingsUI::install_extension_archive(ReadonlyBytes archive, InstallStep step, bool replace, Optional<String> const& web_store_id)
+{
+    JsonObject result;
+    auto fail = [&](StringView message) {
+        result.set("error"sv, MUST(String::from_utf8(message)));
+        async_send_message(step == InstallStep::Inspect ? "extensionInspected"sv : "extensionInstalled"sv, move(result));
+    };
     auto& store = Application::extension_store();
-    auto package = ExtensionStore::read_package(archive.value());
+    auto package = ExtensionStore::read_package(archive);
     if (package.is_error())
         return fail(error_text(package.error(), "Die Datei ist keine gültige Erweiterung."sv));
+    // NB: A file downloaded from the store is installed only if the store signed it for the extension asked for.
+    if (web_store_id.has_value() && (package.value().id != *web_store_id || !package.value().from_web_store))
+        return fail("Die Datei aus dem Chrome Web Store gehört nicht zu dieser Erweiterung."sv);
     auto replaced = store.extension_replaced_by(package.value());
     if (replaced.is_error())
         return fail(error_text(replaced.error(), "Die Erweiterung kann nicht installiert werden."sv));
@@ -196,6 +222,9 @@ void SettingsUI::install_extension(JsonValue const& data, InstallStep step)
     if (step == InstallStep::Inspect) {
         result = describe_extension({}, package.value().manifest);
         result.set("signed"sv, package.value().identity == ExtensionIdentity::SignedCrx);
+        result.set("webStore"sv, package.value().from_web_store);
+        if (web_store_id.has_value())
+            result.set("storeId"sv, *web_store_id);
         // NB: An extension that replaces an installed one keeps its data, so the user is told which one, and must say
         //     so once more when installing.
         if (replaced.value().has_value()) {
@@ -210,9 +239,9 @@ void SettingsUI::install_extension(JsonValue const& data, InstallStep step)
         return;
     }
     // NB: A page that skipped the question does not replace an installed extension.
-    if (replaced.value().has_value() && !data.as_object().get_bool("replace"sv).value_or(false))
+    if (replaced.value().has_value() && !replace)
         return fail("Die Erweiterung wurde nicht ersetzt."sv);
-    auto id = store.install(archive.value());
+    auto id = store.install(archive);
     if (id.is_error())
         return fail(error_text(id.error(), "Die Erweiterung konnte nicht installiert werden."sv));
     result.set("id"sv, id.value());

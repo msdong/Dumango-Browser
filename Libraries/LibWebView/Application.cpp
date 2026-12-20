@@ -78,6 +78,7 @@
 #include <LibWebView/CanonicalEnvironmentSettingsObject.h>
 #include <LibWebView/CanonicalWindow.h>
 #include <LibWebView/ExtensionHost.h>
+#include <LibWebView/ExtensionUpdater.h>
 #include <LibWebView/Extensions.h>
 #include <LibWebView/HeadlessWebView.h>
 #include <LibWebView/HelperProcess.h>
@@ -309,6 +310,9 @@ Application::~Application()
 
     m_spare_web_content_process = nullptr;
 
+    // NB: The background pages of extensions are views, whose end reaches members declared before the host.
+    m_extension_host = nullptr;
+
     PictureInPictureManager::the().destroy_all_windows();
 
     // Connection die() handlers use the process manager, so destroy the processes while it is still reachable.
@@ -316,6 +320,10 @@ Application::~Application()
         m_process_manager->remove_all_processes();
     m_process_manager = nullptr;
     m_browser_process = nullptr;
+
+    // NB: Closing a page reaches the media session coordinator and other members declared before the clients, which
+    //     would already be gone if the clients went with the members.
+    m_web_content_clients.clear();
 
     s_the = nullptr;
 }
@@ -885,6 +893,8 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
     Core::deferred_invoke([] {
         if (has_extension_host() && !the().m_extension_store->extensions().is_empty())
             the().m_extension_host->start_background_pages();
+        if (has_extension_host() && !the().is_banking_profile())
+            ExtensionUpdater::the().start();
     });
     if (captures_browser_crashes())
         CrashReportOutbox::the().start_removing_expired_reports();
@@ -4779,6 +4789,8 @@ void Application::extensions_changed()
 {
     if (m_extension_host)
         m_extension_host->extensions_did_change();
+    if (m_settings)
+        m_settings->notify_extensions_changed();
     auto active = m_extension_store->has_enabled_content_scripts();
     WebContentClient::for_each_client([&](WebContentClient& client) {
         if (client.is_private() == IsPrivate::No)

@@ -99,6 +99,13 @@ ExtensionsMenu::ExtensionsMenu(Vector<Entry> entries, QWidget* parent)
             if (on_activate)
                 on_activate(id);
         });
+        // NB: A right click on the row, or its menu button, opens the same menu as the extension's toolbar button.
+        open->setContextMenuPolicy(Qt::CustomContextMenu);
+        QObject::connect(open, &QWidget::customContextMenuRequested, this, [this, open, id = entry.id](QPoint position) {
+            auto global = open->mapToGlobal(position);
+            if (on_context_menu)
+                on_context_menu(id, global);
+        });
         row_layout->addWidget(open, 1);
 
         auto* pin = new QToolButton(row);
@@ -121,6 +128,21 @@ ExtensionsMenu::ExtensionsMenu(Vector<Entry> entries, QWidget* parent)
                 on_pin(id, checked);
         });
         row_layout->addWidget(pin);
+
+        auto* more = new QToolButton(row);
+        more->setObjectName("LadybirdExtensionsMenuPin");
+        more->setAutoRaise(true);
+        more->setFixedSize(26, 28);
+        more->setIcon(create_chrome_icon(ChromeIcon::More, Theme::panel().muted));
+        auto more_text = QStringLiteral("Weitere Aktionen für „%1“").arg(entry.name);
+        more->setToolTip(more_text);
+        more->setAccessibleName(more_text);
+        QObject::connect(more, &QToolButton::clicked, this, [this, more, id = entry.id] {
+            auto global = more->mapToGlobal(QPoint { 0, more->height() });
+            if (on_context_menu)
+                on_context_menu(id, global);
+        });
+        row_layout->addWidget(more);
         rows->addWidget(row);
     }
 

@@ -34,7 +34,7 @@ static HashTable<NonnullRefPtr<Requests::Request>>& requests_in_flight()
     return requests;
 }
 
-void fetch_for_browser(URL::URL const& url, size_t maximum_size, Function<void(Optional<ByteBuffer>)> on_complete, ReadonlySpan<BrowserFetchHeader> extra_headers)
+void fetch_for_browser(URL::URL const& url, size_t maximum_size, Function<void(Optional<ByteBuffer>)> on_complete, ReadonlySpan<BrowserFetchHeader> extra_headers, AK::Duration timeout_duration)
 {
     auto client = Application::request_server_client();
     if (client.is_error() || !url.scheme().is_one_of("http"sv, "https"sv)) {
@@ -65,7 +65,7 @@ void fetch_for_browser(URL::URL const& url, size_t maximum_size, Function<void(O
         else
             callback({});
     };
-    auto timeout = Core::Timer::create_single_shot(AK::Duration::from_seconds(30), [request = NonnullRefPtr { *request }] { request->stop(); });
+    auto timeout = Core::Timer::create_single_shot(timeout_duration, [request = NonnullRefPtr { *request }] { request->stop(); });
     timeout->start();
     request->set_stop_callback([finish, timeout] { timeout->stop(); finish(false); });
     auto receive = [shared, maximum_size](ReadonlyBytes data) {

@@ -268,6 +268,8 @@ private:
     QImage render_hover_text(QString const& text) const;
     void show_reload_for_settings_bar();
     void update_banking_site_bar(URL::URL const&);
+    void update_web_store_bar(URL::URL const&);
+    void remove_web_store_bar();
     void update_banking_window_hint_bar(URL::URL const&);
     bool ask_about_banking_window(URL::URL const&, Function<void()> continue_here);
     void open_in_banking_window(URL::URL const&);
@@ -296,6 +298,8 @@ private:
     void show_element_hiding_bar(Vector<String> rules, bool hidden);
     void hide_element_hiding_bar();
     NotificationBar* m_banking_site_bar { nullptr };
+    NotificationBar* m_web_store_bar { nullptr };
+    QString m_web_store_bar_closed_for;
     NotificationBar* m_banking_window_hint_bar { nullptr };
     // The site the user closed the banking window hint on in this tab, which it is not shown again for.
     QString m_banking_window_hint_closed_for;

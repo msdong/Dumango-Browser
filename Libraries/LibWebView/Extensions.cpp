@@ -554,6 +554,8 @@ void ExtensionStore::load()
             // NB: Extensions from before the extensions menu keep their buttons in the toolbar.
             .pinned = entry.get_bool("pinned"sv).value_or(true),
             .unpacked_path = move(unpacked_path),
+            .from_web_store = entry.get_bool("webStore"sv).value_or(false),
+            .pending_update_version = entry.get_string("pendingUpdate"sv).copy(),
         };
         // NB: Only what the manifest still names as optional stays granted after an update.
         auto granted = [&](StringView key, Vector<String> const& optional, Vector<String>& granted, Vector<String>& effective) {
@@ -584,6 +586,10 @@ ErrorOr<void> ExtensionStore::save() const
         entry.set("pinned"sv, extension.pinned);
         if (extension.unpacked_path.has_value())
             entry.set("path"sv, MUST(String::from_byte_string(*extension.unpacked_path)));
+        if (extension.from_web_store)
+            entry.set("webStore"sv, true);
+        if (extension.pending_update_version.has_value())
+            entry.set("pendingUpdate"sv, *extension.pending_update_version);
         if (!extension.granted_permissions.is_empty() || !extension.granted_host_permissions.is_empty()) {
             JsonArray permissions;
             for (auto const& permission : extension.granted_permissions)
@@ -663,6 +669,8 @@ ErrorOr<String> ExtensionStore::install(ReadonlyBytes archive)
         .identity = package.identity,
         .pinned = true,
         .unpacked_path = {},
+        .from_web_store = package.from_web_store,
+        .pending_update_version = {},
     };
     if (auto index = m_extensions.find_first_index_if([&](auto const& extension) { return extension.id == id; }); index.has_value()) {
         auto& old = m_extensions[*index];

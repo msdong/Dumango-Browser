@@ -124,6 +124,10 @@ struct WEBVIEW_API InstalledExtension {
     bool pinned { true };
     // An extension loaded from a folder runs from that folder, which the browser never changes or deletes.
     Optional<ByteString> unpacked_path;
+    // Whether the Chrome Web Store signed it; only those are updated from the store, and only by files it signed.
+    bool from_web_store { false };
+    // A newer version from the store that asks for more than the installed one, which waits for the user.
+    Optional<String> pending_update_version;
 };
 
 // What the browser makes of an archive before installing it: its manifest, its files and who it is.
@@ -132,6 +136,7 @@ struct WEBVIEW_API ExtensionPackage {
     HashMap<String, ByteBuffer> files;
     String id;
     ExtensionIdentity identity { ExtensionIdentity::Legacy };
+    bool from_web_store { false };
 };
 
 // The extensions of a profile, each in a directory of its own named by its id.
@@ -159,6 +164,7 @@ public:
     ErrorOr<String> install_unpacked(ByteString const& folder);
     ErrorOr<void> reload_unpacked(StringView id);
     ErrorOr<void> set_pinned(StringView id, bool);
+    ErrorOr<void> set_pending_update(StringView id, Optional<String> version);
     ErrorOr<void> uninstall(StringView id);
     ErrorOr<void> set_enabled(StringView id, bool);
     // Grants or takes back optional permissions and hosts of the manifest; others are refused.

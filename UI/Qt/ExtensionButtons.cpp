@@ -17,6 +17,7 @@
 #endif
 #include <UI/Qt/BrowserWindow.h>
 #include <UI/Qt/ExtensionButtons.h>
+#include <UI/Qt/ExtensionContextMenu.h>
 #include <UI/Qt/ExtensionsMenu.h>
 #include <UI/Qt/HubConnection.h>
 #include <UI/Qt/Icon.h>
@@ -27,6 +28,8 @@
 #include <LibURL/Parser.h>
 
 #include <QApplication>
+#include <QContextMenuEvent>
+#include <QMenu>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QPainter>
@@ -66,6 +69,7 @@ public:
     String const& extension_id() const { return m_extension_id; }
     QString const& badge_text() const { return m_badge_text; }
     bool has_popup { false };
+    Function<void(QPoint)> on_context_menu;
 
     void set_badge(QString text, QColor color)
     {
@@ -77,6 +81,13 @@ public:
     }
 
 private:
+    virtual void contextMenuEvent(QContextMenuEvent* event) override
+    {
+        if (on_context_menu)
+            on_context_menu(event->globalPos());
+        event->accept();
+    }
+
     virtual void paintEvent(QPaintEvent* event) override
     {
         QToolButton::paintEvent(event);
@@ -283,6 +294,7 @@ void ExtensionButtons::update_buttons()
             // NB: New buttons go before the puzzle button.
             m_layout->insertWidget(m_layout->indexOf(m_menu_button), button, 0, Qt::AlignVCenter);
             m_buttons.append(button);
+            button->on_context_menu = [this, id = *id](QPoint position) { show_context_menu(id, position); };
             QObject::connect(button, &QToolButton::clicked, this, [this, button] {
                 auto tab = current_tab_view_id ? current_tab_view_id() : Optional<u64> {};
                 if (button->has_popup) {
@@ -338,6 +350,8 @@ void ExtensionButtons::open_menu()
             .has_action = entry.get_bool("hasAction"sv).value_or(true),
             .has_options = entry.get_bool("hasOptions"sv).value_or(false),
             .pinned = entry.get_bool("pinned"sv).value_or(true),
+            .from_web_store = entry.get_bool("webStore"sv).value_or(false),
+            .unpacked = entry.get_bool("unpacked"sv).value_or(false),
         });
     });
     quick_sort(entries, [](auto const& a, auto const& b) { return a.name.localeAwareCompare(b.name) < 0; });
@@ -347,6 +361,7 @@ void ExtensionButtons::open_menu()
         if (auto* hub = HubConnection::the_if_connected())
             hub->async_extension_set_pinned(id, pinned);
     };
+    m_menu->on_context_menu = [this](String const& id, QPoint position) { show_context_menu(id, position); };
     m_menu->on_manage = [this] {
         if (auto* browser_window = as_if<BrowserWindow>(window()))
             browser_window->new_tab_from_url(URL::Parser::basic_parse("about:settings#extensions"sv).release_value(), Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
@@ -354,6 +369,42 @@ void ExtensionButtons::open_menu()
     m_menu->adjustSize();
     move_popover_below(*m_menu, *m_menu_button, PopoverAlignment::Trailing);
     m_menu->show();
+}
+
+void ExtensionButtons::show_context_menu(String const& extension_id, QPoint global_position)
+{
+    auto json = JsonValue::from_string(s_toolbar_json.value_or("[]"_string));
+    if (json.is_error() || !json.value().is_array())
+        return;
+    Optional<ExtensionMenuTarget> target;
+    json.value().as_array().for_each([&](JsonValue const& value) {
+        if (target.has_value() || !value.is_object() || value.as_object().get_string("id"sv) != extension_id)
+            return;
+        auto const& entry = value.as_object();
+        target = ExtensionMenuTarget {
+            .id = extension_id,
+            .name = qstring_from_ak_string(entry.get_string("name"sv).value_or(extension_id)),
+            .has_action = entry.get_bool("hasAction"sv).value_or(true),
+            .has_options = entry.get_bool("hasOptions"sv).value_or(false),
+            .pinned = entry.get_bool("pinned"sv).value_or(true),
+            .from_web_store = entry.get_bool("webStore"sv).value_or(false),
+            .unpacked = entry.get_bool("unpacked"sv).value_or(false),
+        };
+    });
+    if (!target.has_value())
+        return;
+    // NB: The menu takes the place of the popup and the extensions menu, as in Chrome.
+    close_popover();
+    m_context_menu = show_extension_context_menu(*this, *target, global_position, [window = QPointer<QWidget> { window() }](String const& url) {
+        auto parsed = URL::Parser::basic_parse(url);
+        if (auto* browser_window = as_if<BrowserWindow>(window.data()); browser_window && parsed.has_value())
+            browser_window->new_tab_from_url(*parsed, Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
+    });
+}
+
+QMenu* ExtensionButtons::context_menu() const
+{
+    return m_context_menu.data();
 }
 
 QWidget* ExtensionButtons::menu() const

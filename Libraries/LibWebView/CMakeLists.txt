@@ -100,6 +100,8 @@ set(SOURCES
     ExtensionPermissions.cpp
     Extensions.cpp
     ExtensionCrx.cpp
+    ExtensionUpdater.cpp
+    ExtensionWebStore.cpp
     ExtensionStoreInstall.cpp
     ProfileKey.cpp
     PushMessagesPrompt.cpp
@@ -153,6 +155,7 @@ set(SOURCES
     WebUI/SupportUI.cpp
     WebUI/SettingsUI.cpp
     WebUI/SettingsUIExtensions.cpp
+    WebUI/SettingsUIWebStore.cpp
     WebWorkerClient.cpp
     WebLockBroker.cpp
     WebLockIPC.cpp

@@ -647,6 +647,7 @@ void Tab::initialize(Optional<u64> hub_view_id)
     view().on_url_change = [this](auto const& url) {
         m_location_edit->set_url(url);
         update_banking_site_bar(url);
+        update_web_store_bar(url);
         // NB: An offer to save a password belongs to its site, and ends once the tab leaves it.
         if (m_pending_password_offer.has_value()) {
             auto offered_host = QUrl(qstring_from_ak_string(m_pending_password_offer->request.site)).host(QUrl::FullyEncoded);

@@ -25,6 +25,7 @@ ErrorOr<ExtensionPackage> ExtensionStore::read_package(ReadonlyBytes archive)
     if (crx.id.has_value()) {
         package.id = *crx.id;
         package.identity = ExtensionIdentity::SignedCrx;
+        package.from_web_store = crx.from_web_store;
     } else if (auto key_id = package.manifest.key.has_value() ? chrome_extension_id_from_manifest_key(*package.manifest.key) : Optional<String> {}; key_id.has_value()) {
         package.id = *key_id;
         package.identity = ExtensionIdentity::ManifestKey;
@@ -43,6 +44,9 @@ ErrorOr<Optional<InstalledExtension const&>> ExtensionStore::extension_replaced_
         //     alone is no proof, since anyone can write a key into a manifest.
         if (installed->identity == ExtensionIdentity::SignedCrx && package.identity != ExtensionIdentity::SignedCrx)
             return Error::from_string_literal("Die installierte Erweiterung ist signiert; nur eine signierte CRX-Datei mit demselben Schlüssel darf sie ersetzen.");
+        // NB: An extension from the Chrome Web Store is updated only by files the store signed, as in Chrome.
+        if (installed->from_web_store && !package.from_web_store)
+            return Error::from_string_literal("Die installierte Erweiterung stammt aus dem Chrome Web Store; nur eine Datei aus dem Store darf sie ersetzen.");
         return installed;
     }
     // NB: Extensions installed before the browser named extensions as Chrome does keep their old id and their data; an
@@ -104,6 +108,8 @@ ErrorOr<String> ExtensionStore::install_unpacked(ByteString const& folder)
         .identity = ExtensionIdentity::Unpacked,
         .pinned = true,
         .unpacked_path = path,
+        .from_web_store = false,
+        .pending_update_version = {},
     });
     TRY(save());
     return *id;
@@ -130,6 +136,19 @@ ErrorOr<void> ExtensionStore::set_pinned(StringView id, bool pinned)
         if (extension.pinned == pinned)
             return {};
         extension.pinned = pinned;
+        return save();
+    }
+    return Error::from_string_literal("No such extension");
+}
+
+ErrorOr<void> ExtensionStore::set_pending_update(StringView id, Optional<String> version)
+{
+    for (auto& extension : m_extensions) {
+        if (extension.id != id)
+            continue;
+        if (extension.pending_update_version == version)
+            return {};
+        extension.pending_update_version = move(version);
         return save();
     }
     return Error::from_string_literal("No such extension");

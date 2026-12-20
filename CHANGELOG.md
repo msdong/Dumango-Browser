@@ -3,6 +3,34 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### Extensions from the Chrome Web Store
+- Settings › Extensions installs extensions from the Chrome Web Store by their link or ID. On an extension's page in the
+  store, a bar offers „Zu Dumango hinzufügen“, as the store's own button only works in Chrome. Before anything is
+  installed, the settings show what the extension may do.
+- A file from the store is only taken if it carries the store's own signature, belongs to the extension asked for and
+  matches the size and SHA-256 checksum the store announced; it is downloaded over HTTPS without cookies. An extension
+  from the store can only be replaced by a file from the store.
+- Extensions from the store are updated automatically, as in Chrome: five minutes after the start and then every five
+  hours, the browser asks the store's update service for newer versions, sending only each extension's ID and version.
+  An update that asks for more rights or sites waits until the user agrees in the settings. „Jetzt aktualisieren“
+  checks at once; Settings › Services › „Erweiterungs-Updates“ turns the checks off, as does the switch for all
+  background connections.
+
+### Menu for extension buttons
+- A right click on an extension's button in the toolbar, or on its row in the puzzle menu, or its „⋮“ button there,
+  opens a menu as in Brave: the extension's page in the store, its options, pinning to and unpinning from the toolbar,
+  turning it off, removing it after asking, and the extensions settings. Removing an unpacked extension leaves its
+  folder alone.
+- An open settings page shows changes made from the toolbar at once.
+
+### Fixes
+- `location.ancestorOrigins` is implemented as in the HTML standard. Google's cookie consent page failed with "Ein
+  Problem ist aufgetreten" after "Alle ablehnen" or "Alle akzeptieren" without it.
+- Quitting no longer crashes when extensions have background pages: their views and the page connections were torn
+  down after the parts of the browser they report to on closing.
+
 ## 2026.49.5 – 2026-12-19
 
 ### Extensions menu, unpacked folders and Chrome IDs

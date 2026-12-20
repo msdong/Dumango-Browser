@@ -291,6 +291,7 @@ static constexpr auto WARNING_ICON_PATH = "M7.5 1.5l6.5 12H1zM7.5 5.5v4M7.5 11.5
 // A puzzle piece with a knob on top and on the right, as browsers draw their extensions menu.
 static constexpr auto PUZZLE_ICON_PATH = "M2.5 5h2.75a1.75 1.75 0 1 1 3.5 0h2.75v2.75a1.75 1.75 0 1 1 0 3.5v2.25h-9z"sv;
 // A pushpin, upright: its head, its body and its point.
+static constexpr auto MORE_ICON_PATH = "M7 2.5h2v2h-2zM7 7h2v2h-2zM7 11.5h2v2h-2z"sv;
 static constexpr auto PIN_ICON_PATH = "M5 1.5h5M6 1.5v4.5l-2 2.5h7l-2-2.5v-4.5M7.5 8.5v5"sv;
 static constexpr auto KEY_ICON_PATH = "M5 8a3 3 0 1 1 0 6a3 3 0 1 1 0-6zM7.25 9l6.25-6.25M11 5.25l1.75 1.75M9.25 7l1.25 1.25"sv;
 static constexpr auto LOCK_ICON_PATH = "M3.5 7.5h9v6h-9zM5.5 7.5V5a2.5 2.5 0 0 1 5 0v2.5M8 10v1"sv;
@@ -460,6 +461,8 @@ static StringView chrome_icon_path(ChromeIcon icon)
         return PUZZLE_ICON_PATH;
     case ChromeIcon::Pin:
         return PIN_ICON_PATH;
+    case ChromeIcon::More:
+        return MORE_ICON_PATH;
     }
     VERIFY_NOT_REACHED();
 }
@@ -936,6 +939,7 @@ static ChromeIconEngine::Colors chrome_icon_colors(ChromeIcon icon, QPalette con
     case ChromeIcon::SelectAll:
     case ChromeIcon::Link:
     case ChromeIcon::Pin:
+    case ChromeIcon::More:
         normal = chrome.muted;
         break;
     default:

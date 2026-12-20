@@ -17,6 +17,7 @@
 #include <QWidget>
 
 class QHBoxLayout;
+class QMenu;
 class QToolButton;
 
 namespace Ladybird {
@@ -54,6 +55,9 @@ public:
     // For tests: opens the extensions menu, and pins or unpins an extension as its menu row does.
     void open_menu();
     QWidget* menu() const;
+    // The menu of an extension's button, which its right click opens; for tests, the open one.
+    void show_context_menu(String const& extension_id, QPoint global_position);
+    QMenu* context_menu() const;
 
 private:
     void show_popover(String const& extension_id, QWidget& anchor);
@@ -65,6 +69,7 @@ private:
     QPointer<ExtensionPopover> m_popover;
     QPointer<QWidget> m_popover_anchor;
     QPointer<ExtensionsMenu> m_menu;
+    QPointer<QMenu> m_context_menu;
 };
 
 }

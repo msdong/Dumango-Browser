@@ -12,6 +12,7 @@
 #include <UI/Qt/Popover.h>
 
 #include <QIcon>
+#include <QPoint>
 #include <QString>
 
 namespace Ladybird {
@@ -29,12 +30,15 @@ public:
         bool has_action { false };
         bool has_options { false };
         bool pinned { false };
+        bool from_web_store { false };
+        bool unpacked { false };
     };
 
     ExtensionsMenu(Vector<Entry> entries, QWidget* parent);
 
     Function<void(String const&)> on_activate;
     Function<void(String const&, bool)> on_pin;
+    Function<void(String const&, QPoint)> on_context_menu;
     Function<void()> on_manage;
 
     virtual void hideEvent(QHideEvent*) override;

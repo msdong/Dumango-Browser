@@ -15,6 +15,8 @@
 #include <LibFileSystem/FileSystem.h>
 #include <LibTest/TestCase.h>
 #include <LibWebView/ExtensionCrx.h>
+#include <LibWebView/ExtensionUpdater.h>
+#include <LibWebView/ExtensionWebStore.h>
 #include <LibWebView/Extensions.h>
 
 #include "ExtensionCrxFixtures.h"
@@ -37,6 +39,8 @@ TEST_CASE(crx3_signatures_prove_the_id)
     auto rsa = MUST(WebView::verify_crx3(fixture(crx_fixture_good_rsa)));
     EXPECT(rsa.is_crx3);
     EXPECT_EQ(rsa.id, crx_fixture_rsa_id);
+    // Only the store's own key makes a file one from the Chrome Web Store.
+    EXPECT(!rsa.from_web_store);
 
     // A file with an ECDSA and an RSA signature takes the id of the key it names.
     auto ec = MUST(WebView::verify_crx3(fixture(crx_fixture_good_ec)));
@@ -134,4 +138,65 @@ TEST_CASE(an_unpacked_folder_runs_from_where_it_is)
     // Removing the extension leaves the folder alone.
     MUST(store->uninstall(id));
     EXPECT(FileSystem::exists(LexicalPath::join(folder, "manifest.json"sv).string()));
+}
+
+TEST_CASE(web_store_links_and_versions)
+{
+    EXPECT_EQ(WebView::web_store_id_from_text("https://chromewebstore.google.com/detail/ublock-origin-lite/ddkjiahejlhfcafbddmgiahcphecmpfh"sv), "ddkjiahejlhfcafbddmgiahcphecmpfh"sv);
+    EXPECT_EQ(WebView::web_store_id_from_text("https://chromewebstore.google.com/detail/ddkjiahejlhfcafbddmgiahcphecmpfh?hl=de"sv), "ddkjiahejlhfcafbddmgiahcphecmpfh"sv);
+    EXPECT_EQ(WebView::web_store_id_from_text("https://chrome.google.com/webstore/detail/x/ddkjiahejlhfcafbddmgiahcphecmpfh"sv), "ddkjiahejlhfcafbddmgiahcphecmpfh"sv);
+    EXPECT_EQ(WebView::web_store_id_from_text("  ddkjiahejlhfcafbddmgiahcphecmpfh "sv), "ddkjiahejlhfcafbddmgiahcphecmpfh"sv);
+    // Other hosts, plain http and ids with letters past p are no store links.
+    EXPECT(!WebView::web_store_id_from_text("https://evil.example/detail/x/ddkjiahejlhfcafbddmgiahcphecmpfh"sv).has_value());
+    EXPECT(!WebView::web_store_id_from_text("http://chromewebstore.google.com/detail/x/ddkjiahejlhfcafbddmgiahcphecmpfh"sv).has_value());
+    EXPECT(!WebView::web_store_id_from_text("zzkjiahejlhfcafbddmgiahcphecmpfh"sv).has_value());
+
+    EXPECT_EQ(WebView::compare_extension_versions("1.2"sv, "1.2.0.0"sv), 0);
+    EXPECT_EQ(WebView::compare_extension_versions("1.10"sv, "1.9"sv), 1);
+    EXPECT_EQ(WebView::compare_extension_versions("2026.1218.1630"sv, "2026.1219"sv), -1);
+    EXPECT(!WebView::compare_extension_versions("1.2.3.4.5"sv, "1"sv).has_value());
+    EXPECT(!WebView::compare_extension_versions("1.x"sv, "1"sv).has_value());
+    EXPECT(!WebView::compare_extension_versions("70000"sv, "1"sv).has_value());
+}
+
+TEST_CASE(web_store_update_answers_are_read_strictly)
+{
+    auto id = "ddkjiahejlhfcafbddmgiahcphecmpfh"sv;
+    auto ok = R"(<?xml version="1.0" encoding="UTF-8"?><gupdate xmlns="http://www.google.com/update2/response" protocol="2.0"><app appid="ddkjiahejlhfcafbddmgiahcphecmpfh" status="ok"><updatecheck codebase="https://clients2.googleusercontent.com/crx/blobs/a?x=1&amp;y=2" hash_sha256=")" "abababababababababababababababab" "abababababababababababababababab" R"(" size="9419700" status="ok" version="2026.1218.1630"/></app></gupdate>)"sv;
+    auto update = MUST(WebView::parse_web_store_update_response(ok, id));
+    EXPECT(update.has_value());
+    EXPECT_EQ(update->version, "2026.1218.1630"sv);
+    EXPECT_EQ(update->size, 9419700u);
+    EXPECT_EQ(update->sha256.size(), 32u);
+    EXPECT_EQ(update->codebase.query(), "x=1&y=2"sv);
+
+    auto none = R"(<gupdate protocol="2.0"><app appid="ddkjiahejlhfcafbddmgiahcphecmpfh" status="ok"><updatecheck status="noupdate"/></app></gupdate>)"sv;
+    EXPECT(!MUST(WebView::parse_web_store_update_response(none, id)).has_value());
+
+    // A download over plain http, a missing hash or an answer for another extension is refused.
+    auto http = R"(<gupdate><app appid="ddkjiahejlhfcafbddmgiahcphecmpfh" status="ok"><updatecheck codebase="http://x/a.crx" hash_sha256=")" "abababababababababababababababab" "abababababababababababababababab" R"(" size="1" status="ok" version="1"/></app></gupdate>)"sv;
+    EXPECT(WebView::parse_web_store_update_response(http, id).is_error());
+    auto no_hash = R"(<gupdate><app appid="ddkjiahejlhfcafbddmgiahcphecmpfh" status="ok"><updatecheck codebase="https://x/a.crx" size="1" status="ok" version="1"/></app></gupdate>)"sv;
+    EXPECT(WebView::parse_web_store_update_response(no_hash, id).is_error());
+    auto other = R"(<gupdate><app appid="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" status="ok"><updatecheck status="noupdate"/></app></gupdate>)"sv;
+    EXPECT(WebView::parse_web_store_update_response(other, id).is_error());
+    EXPECT(WebView::parse_web_store_update_response("kein xml"sv, id).is_error());
+}
+
+TEST_CASE(updates_that_ask_for_more_wait)
+{
+    WebView::ExtensionManifest installed;
+    installed.permissions = { "storage"_string };
+    installed.host_permissions = { "https://example.com/*"_string };
+    auto same = installed;
+    EXPECT(WebView::extension_update_keeps_access(installed, same));
+    auto more_permissions = installed;
+    more_permissions.permissions.append("tabs"_string);
+    EXPECT(!WebView::extension_update_keeps_access(installed, more_permissions));
+    auto more_sites = installed;
+    more_sites.host_permissions.append("https://bank.example/*"_string);
+    EXPECT(!WebView::extension_update_keeps_access(installed, more_sites));
+    auto fewer = installed;
+    fewer.permissions.clear();
+    EXPECT(WebView::extension_update_keeps_access(installed, fewer));
 }

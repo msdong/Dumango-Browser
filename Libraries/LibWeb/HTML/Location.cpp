@@ -22,6 +22,7 @@
 #include <LibWeb/DOM/Document.h>
 #include <LibWeb/HTML/BrowsingContext.h>
 #include <LibWeb/HTML/CrossOrigin/AbstractOperations.h>
+#include <LibWeb/HTML/DOMStringList.h>
 #include <LibWeb/HTML/LocalNavigable.h>
 #include <LibWeb/HTML/Location.h>
 #include <LibWeb/HTML/Navigation.h>
@@ -72,6 +73,7 @@ void Location::visit_edges(GC::Cell::Visitor& visitor)
 {
     Base::visit_edges(visitor);
     m_window.visit([&](auto const& window) { visitor.visit(window); });
+    visitor.visit(m_empty_ancestor_origins);
 }
 
 }
@@ -387,6 +389,31 @@ WebIDL::ExceptionOr<Utf16String> Location::origin() const
 
     // 2. Return the serialization of this's url's origin.
     return utf16_string_from_url_ascii(url().origin().serialize());
+}
+
+// https://html.spec.whatwg.org/multipage/nav-history-apis.html#dom-location-ancestororigins
+WebIDL::ExceptionOr<GC::Ref<DOMStringList>> Location::ancestor_origins()
+{
+    // 1. If this's relevant Document is null, then return an empty list.
+    auto const relevant_document = this->relevant_document();
+    if (!relevant_document) {
+        if (!m_empty_ancestor_origins)
+            m_empty_ancestor_origins = DOMStringList::create({});
+        return GC::Ref { *m_empty_ancestor_origins };
+    }
+
+    // 2. If this's relevant Document's origin is not same origin-domain with the entry settings object's origin, then
+    //    throw a "SecurityError" DOMException.
+    if (!relevant_document->origin().is_same_origin_domain(entry_settings_object().origin()))
+        return WebIDL::SecurityError::create("Location's relevant document is not same origin-domain with the entry settings object's origin"_utf16);
+
+    // 3. Otherwise, return this's relevant Document's ancestor origins list.
+    // NB: A document gets its list as it is created; one without it reports no ancestors.
+    if (auto list = relevant_document->ancestor_origins_list())
+        return GC::Ref { *list };
+    if (!m_empty_ancestor_origins)
+        m_empty_ancestor_origins = DOMStringList::create({});
+    return GC::Ref { *m_empty_ancestor_origins };
 }
 
 // https://html.spec.whatwg.org/multipage/history.html#dom-location-protocol

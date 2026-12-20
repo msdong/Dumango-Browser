@@ -41,6 +41,7 @@ add_library(ladybird_impl STATIC
     ElidedLabel.cpp
     ElementBlockerDialog.cpp
     ExtensionButtons.cpp
+    ExtensionContextMenu.cpp
     ExtensionsMenu.cpp
     EventLoopImplementationQt.cpp
     EventLoopImplementationQtEventTarget.cpp
@@ -83,6 +84,7 @@ add_library(ladybird_impl STATIC
     SuggestionProvider.cpp
     SystemAppearance.cpp
     Tab.cpp
+    TabWebStoreBar.cpp
     TabGroup.cpp
     TabGroupEditor.cpp
     TabBar.cpp

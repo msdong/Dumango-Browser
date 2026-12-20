@@ -1309,6 +1309,8 @@ String ExtensionHost::toolbar_json() const
         button.set("hasAction"sv, extension.manifest.has_action);
         button.set("pinned"sv, extension.pinned);
         button.set("hasOptions"sv, extension.manifest.options_page.has_value());
+        button.set("webStore"sv, extension.from_web_store);
+        button.set("unpacked"sv, extension.unpacked_path.has_value());
         auto state = m_actions.get(extension.id);
         button.set("title"sv, state.has_value() && state->title.has_value() ? *state->title : extension.manifest.action_title.value_or(extension.manifest.name));
         button.set("badge"sv, state.has_value() ? state->badge_text.value_or({}) : String {});

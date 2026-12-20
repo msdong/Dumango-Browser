@@ -31,6 +31,7 @@ public:
     WebIDL::ExceptionOr<void> set_href(Utf16String const&);
 
     WebIDL::ExceptionOr<Utf16String> origin() const;
+    WebIDL::ExceptionOr<GC::Ref<DOMStringList>> ancestor_origins();
 
     WebIDL::ExceptionOr<Utf16String> protocol() const;
     WebIDL::ExceptionOr<void> set_protocol(Utf16String const&);
@@ -70,6 +71,7 @@ private:
     WebIDL::ExceptionOr<void> navigate(URL::URL, NavigationHistoryBehavior = NavigationHistoryBehavior::Auto);
 
     Variant<GC::Ref<Window>, GC::Ref<RemoteWindow>> m_window;
+    GC::Ptr<DOMStringList> m_empty_ancestor_origins;
 };
 
 }

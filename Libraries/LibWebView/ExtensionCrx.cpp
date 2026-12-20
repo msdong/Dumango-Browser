@@ -216,6 +216,13 @@ ErrorOr<CrxVerification> verify_crx3(ReadonlyBytes file)
     offset += signed_header_data.size();
     message.overwrite(offset, archive.data(), archive.size());
 
+    // https://chromium.googlesource.com/chromium/src/+/main/components/crx_file/crx_verifier.cc: the Chrome Web Store
+    // signs every file it serves with its publisher key as well, whose SHA-256 hash is this.
+    static constexpr u8 web_store_publisher_key_hash[32] = {
+        0x61, 0xf7, 0xf2, 0xa6, 0xbf, 0xcf, 0x74, 0xcd, 0x0b, 0xc1, 0xfe, 0x24, 0x97, 0xcc, 0x9b, 0x04,
+        0x25, 0x4c, 0x65, 0x8f, 0x79, 0xf2, 0x14, 0x53, 0x92, 0x86, 0x7e, 0xa8, 0x36, 0x63, 0x67, 0xcf
+    };
+
     auto expected_id = chrome_extension_id_from_hash_prefix(*crx_id);
     bool proven = false;
     for (auto const& proof : proofs) {
@@ -223,6 +230,9 @@ ErrorOr<CrxVerification> verify_crx3(ReadonlyBytes file)
             return Error::from_string_literal("Eine Signatur der CRX-Datei ist ungültig. Die Datei wurde verändert oder ist beschädigt.");
         if (chrome_extension_id_from_key(proof.public_key) == expected_id)
             proven = true;
+        auto key_hash = Crypto::Hash::digest(Crypto::Hash::HashKind::SHA256, proof.public_key);
+        if (key_hash.bytes() == ReadonlyBytes { web_store_publisher_key_hash, sizeof(web_store_publisher_key_hash) })
+            result.from_web_store = true;
     }
     if (!proven)
         return Error::from_string_literal("Keine Signatur der CRX-Datei stammt vom Schlüssel der Erweiterung.");

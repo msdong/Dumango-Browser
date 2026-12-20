@@ -119,6 +119,7 @@ static constexpr auto UPDATE_CHECKS_KEY = "updateChecks"sv;
 
 static constexpr auto CONTENT_BLOCKERS_KEY = "contentBlockers"sv;
 static constexpr auto CONTENT_BLOCKER_SUBSCRIPTION_UPDATES_KEY = "contentBlockerSubscriptionUpdates"sv;
+static constexpr auto EXTENSION_UPDATES_KEY = "extensionUpdates"sv;
 static constexpr auto CONTENT_BLOCKER_DISABLED_SITES_KEY = "disabledSites"sv;
 static constexpr auto CONTENT_BLOCKER_BUILT_IN_LISTS_KEY = "builtInLists"sv;
 static constexpr auto CONTENT_BLOCKER_CUSTOM_SUBSCRIPTIONS_KEY = "customSubscriptions"sv;
@@ -747,6 +748,8 @@ void Settings::load_from_json(JsonValue const& json_value)
         if (auto features = background_networking->get_object(BACKGROUND_NETWORKING_FEATURES_KEY); features.has_value()) {
             if (auto filter_list_updates_enabled = features->get_bool(CONTENT_BLOCKER_SUBSCRIPTION_UPDATES_KEY); filter_list_updates_enabled.has_value())
                 m_filter_list_updates_enabled = *filter_list_updates_enabled;
+            if (auto extension_updates_enabled = features->get_bool(EXTENSION_UPDATES_KEY); extension_updates_enabled.has_value())
+                m_extension_updates_enabled = *extension_updates_enabled;
 #if defined(LADYBIRD_HAS_UPDATE_CHECK)
             if (auto update_checks_enabled = features->get_bool(UPDATE_CHECKS_KEY); update_checks_enabled.has_value())
                 m_update_checks_enabled = *update_checks_enabled;
@@ -1358,6 +1361,7 @@ JsonValue Settings::serialize_json() const
 
     JsonObject background_network_features;
     background_network_features.set(CONTENT_BLOCKER_SUBSCRIPTION_UPDATES_KEY, m_filter_list_updates_enabled);
+    background_network_features.set(EXTENSION_UPDATES_KEY, m_extension_updates_enabled);
 #if defined(LADYBIRD_HAS_UPDATE_CHECK)
     background_network_features.set(UPDATE_CHECKS_KEY, m_update_checks_enabled);
 #endif
@@ -2499,6 +2503,24 @@ void Settings::set_filter_list_updates_enabled(bool enabled)
         return;
 
     m_filter_list_updates_enabled = enabled;
+    persist_settings();
+
+    for (auto& observer : m_observers)
+        observer.background_networking_settings_changed();
+}
+
+void Settings::notify_extensions_changed()
+{
+    for (auto& observer : m_observers)
+        observer.extensions_changed();
+}
+
+void Settings::set_extension_updates_enabled(bool enabled)
+{
+    if (m_extension_updates_enabled == enabled)
+        return;
+
+    m_extension_updates_enabled = enabled;
     persist_settings();
 
     for (auto& observer : m_observers)

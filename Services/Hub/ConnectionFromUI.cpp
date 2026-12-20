@@ -837,6 +837,18 @@ void ConnectionFromUI::extension_open_options(String extension_id)
     static_cast<WebView::Application&>(Application::the()).activate_or_open_tab_with_url(WebView::ExtensionStore::url_for(extension_id, *extension->manifest.options_page));
 }
 
+void ConnectionFromUI::extension_set_enabled(String extension_id, bool enabled)
+{
+    (void)Application::extension_store().set_enabled(extension_id, enabled);
+}
+
+// NB: The UI asked the user first; the store deletes the browser's copy and data, never a folder it was loaded from.
+void ConnectionFromUI::extension_uninstall(String extension_id)
+{
+    if (!Application::extension_store().uninstall(extension_id).is_error())
+        Application::extension_host().forget_extension(extension_id);
+}
+
 void ConnectionFromUI::extension_show_popup(String extension_id, u64 view_id, Optional<u64> tab_view_id)
 {
     if (auto* view = find_view(view_id))

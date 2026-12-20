@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<iframe id="plain" srcdoc="<script>parent.report('plain', location.ancestorOrigins)</script>"></iframe>
+<script>
+    const reports = {};
+    function report(name, list) {
+        reports[name] = list;
+    }
+    asyncTest(done => {
+        window.onload = () => {
+            println(`top is a DOMStringList: ${location.ancestorOrigins instanceof DOMStringList}`);
+            println(`top has no ancestors: ${location.ancestorOrigins.length === 0}`);
+            println(`top keeps the same object: ${location.ancestorOrigins === location.ancestorOrigins}`);
+            const plain = reports.plain;
+            println(`frame has one ancestor: ${plain.length === 1}`);
+            println(`frame's ancestor is the top origin: ${plain[0] === location.origin}`);
+            done();
+        };
+    });
+</script>

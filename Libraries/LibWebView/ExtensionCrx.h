@@ -30,6 +30,8 @@ WEBVIEW_API Optional<String> chrome_extension_id_from_manifest_key(StringView ba
 struct CrxVerification {
     bool is_crx3 { false };
     Optional<String> id;
+    // Whether the Chrome Web Store signed the file too, which only files it serves are.
+    bool from_web_store { false };
 };
 WEBVIEW_API ErrorOr<CrxVerification> verify_crx3(ReadonlyBytes file);
 

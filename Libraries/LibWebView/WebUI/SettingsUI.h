@@ -49,6 +49,7 @@ private:
     virtual void register_interfaces() override;
 
     virtual void new_tab_page_url_changed() override { broadcast_settings_change(); }
+    virtual void extensions_changed() override { load_extensions(); }
     virtual void time_zone_changed() override { broadcast_settings_change(); }
     virtual void restore_previous_session_changed() override { broadcast_settings_change(); }
     virtual void clear_on_exit_changed() override { broadcast_settings_change(); }
@@ -123,6 +124,11 @@ private:
         Install,
     };
     void install_extension(JsonValue const&, InstallStep);
+    // Shows what an archive's extension may do, or installs it; a file from the Chrome Web Store must be for that id.
+    void install_extension_archive(ReadonlyBytes, InstallStep, bool replace, Optional<String> const& web_store_id = {});
+    void inspect_web_store_extension(JsonValue const&);
+    void install_web_store_extension(JsonValue const&);
+    void check_extension_updates();
     void load_unpacked_extension();
     void reload_unpacked_extension(JsonValue const&);
     void load_import_sources();
@@ -182,6 +188,12 @@ private:
     void set_dns_settings(JsonValue const&);
 
     Optional<JsonObject> m_current_settings;
+    // The file from the Chrome Web Store that waits for the user's yes.
+    struct PendingWebStoreFile {
+        String id;
+        ByteBuffer crx;
+    };
+    Optional<PendingWebStoreFile> m_web_store_download;
     bool m_settings_change_scheduled { false };
 };
 

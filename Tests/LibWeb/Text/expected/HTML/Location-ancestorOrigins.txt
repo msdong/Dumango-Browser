@@ -1,0 +1,5 @@
+top is a DOMStringList: true
+top has no ancestors: true
+top keeps the same object: true
+frame has one ancestor: true
+frame's ancestor is the top origin: true

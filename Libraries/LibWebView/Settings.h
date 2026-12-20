@@ -303,6 +303,8 @@ public:
     virtual void config_variable_changed(ConfigVariableID) { }
     virtual void background_networking_settings_changed() { }
     virtual void content_blocker_settings_changed() { }
+    // Extensions were installed, removed, turned on or off or pinned, from anywhere.
+    virtual void extensions_changed() { }
     // The passwords and passkeys locked or unlocked.
     virtual void secrets_locked_or_unlocked() { }
 
@@ -339,6 +341,7 @@ struct WEBVIEW_API SettingsData {
 
     bool m_background_networking_enabled { true };
     bool m_filter_list_updates_enabled { true };
+    bool m_extension_updates_enabled { true };
 #if defined(LADYBIRD_HAS_UPDATE_CHECK)
     bool m_update_checks_enabled { true };
 #endif
@@ -587,6 +590,10 @@ public:
     bool filter_list_updates_enabled() const { return m_filter_list_updates_enabled; }
     bool automatic_filter_list_updates_allowed() const { return m_background_networking_enabled && m_filter_list_updates_enabled; }
     void set_filter_list_updates_enabled(bool);
+    bool extension_updates_enabled() const { return m_extension_updates_enabled; }
+    bool automatic_extension_updates_allowed() const { return m_background_networking_enabled && m_extension_updates_enabled; }
+    void set_extension_updates_enabled(bool);
+    void notify_extensions_changed();
 #if defined(LADYBIRD_HAS_UPDATE_CHECK)
     bool update_checks_enabled() const { return m_update_checks_enabled; }
     bool automatic_update_checks_allowed() const { return m_background_networking_enabled && m_update_checks_enabled; }

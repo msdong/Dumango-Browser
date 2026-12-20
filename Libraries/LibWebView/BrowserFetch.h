@@ -11,6 +11,7 @@
 #include <AK/Optional.h>
 #include <AK/Span.h>
 #include <AK/StringView.h>
+#include <AK/Time.h>
 #include <LibURL/URL.h>
 #include <LibWebView/Forward.h>
 
@@ -22,6 +23,6 @@ struct BrowserFetchHeader {
     StringView name;
     StringView value;
 };
-WEBVIEW_API void fetch_for_browser(URL::URL const&, size_t maximum_size, Function<void(Optional<ByteBuffer>)> on_complete, ReadonlySpan<BrowserFetchHeader> extra_headers = {});
+WEBVIEW_API void fetch_for_browser(URL::URL const&, size_t maximum_size, Function<void(Optional<ByteBuffer>)> on_complete, ReadonlySpan<BrowserFetchHeader> extra_headers = {}, AK::Duration timeout = AK::Duration::from_seconds(30));
 
 }
