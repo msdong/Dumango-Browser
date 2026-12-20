@@ -501,3 +501,31 @@ TEST_CASE(cookie_usage_is_reported_per_site)
     EXPECT_EQ(usage.get("192.168.0.1"sv)->cookies, 1uz);
     EXPECT(usage.get("example.com"sv)->size > 0);
 }
+
+TEST_CASE(top_level_interactions_outlast_the_session_unless_private)
+{
+    auto database = TRY_OR_FAIL(Database::Database::create_memory_backed());
+    EXPECT_EQ(TRY_OR_FAIL(WebView::CookieJar::migrate_schema(*database)), Database::MigrationOutcome::Success);
+
+    {
+        auto jar = TRY_OR_FAIL(WebView::CookieJar::create(*database));
+        jar->record_top_level_interaction("https://provider.example"_string, WebView::CookieJar::StorageAccessGrantLasts::Yes);
+        jar->record_top_level_interaction("https://private.example"_string, WebView::CookieJar::StorageAccessGrantLasts::No);
+        EXPECT(jar->had_top_level_interaction("https://provider.example"_string));
+        EXPECT(jar->had_top_level_interaction("https://private.example"_string));
+    }
+
+    {
+        auto jar = TRY_OR_FAIL(WebView::CookieJar::create(*database));
+        EXPECT(jar->had_top_level_interaction("https://provider.example"_string));
+        EXPECT(!jar->had_top_level_interaction("https://private.example"_string));
+
+        jar->delete_cookies_for_site("provider.example"sv);
+        EXPECT(!jar->had_top_level_interaction("https://provider.example"_string));
+    }
+
+    {
+        auto jar = TRY_OR_FAIL(WebView::CookieJar::create(*database));
+        EXPECT(!jar->had_top_level_interaction("https://provider.example"_string));
+    }
+}

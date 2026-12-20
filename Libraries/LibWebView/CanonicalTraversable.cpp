@@ -459,12 +459,13 @@ void CanonicalTraversable::set_page_standing_in_for_lost_document(Badge<ViewImpl
         bidi->push_session_state_for_client(m_page_standing_in_for_lost_document->client());
 }
 
-void CanonicalTraversable::did_activate_top_level_document(CanonicalDocument const& document)
+void CanonicalTraversable::did_activate_top_level_document(CanonicalDocument& document)
 {
+    auto redirected_from_urls = document.take_redirected_from_urls();
     auto view = this->view();
     if (!view.has_value() || !view->session().cookie_jar)
         return;
-    m_storage_access_heuristics.did_activate_top_level_document(document.origin(), document.id(), *view->session().cookie_jar, view->session().is_private() == IsPrivate::Yes);
+    m_storage_access_heuristics.did_activate_top_level_document(document.origin(), document.id(), redirected_from_urls, *view->session().cookie_jar, view->session().is_private() == IsPrivate::Yes);
 }
 
 void CanonicalTraversable::did_receive_user_interaction()

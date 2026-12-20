@@ -9,6 +9,7 @@
 #include <AK/NonnullRefPtr.h>
 #include <AK/RefCounted.h>
 #include <AK/RefPtr.h>
+#include <AK/Vector.h>
 #include <AK/Weakable.h>
 #include <LibURL/Origin.h>
 #include <LibURL/URL.h>
@@ -45,6 +46,11 @@ public:
     // https://dom.spec.whatwg.org/#concept-document-origin
     URL::Origin const& origin() const { return m_origin; }
     void set_origin_for_testing(URL::Origin origin) { m_origin = move(origin); }
+
+    // The URLs the navigation that created the document redirected from. The storage access heuristics take them
+    // once, when the document first becomes a tab's active document.
+    void set_redirected_from_urls(Vector<URL::URL> urls) { m_redirected_from_urls = move(urls); }
+    Vector<URL::URL> take_redirected_from_urls() { return move(m_redirected_from_urls); }
 
     // https://html.spec.whatwg.org/multipage/document-sequences.html#concept-document-bc
     CanonicalBrowsingContext& browsing_context() const { return m_browsing_context; }
@@ -122,6 +128,7 @@ private:
     Web::HTML::CrossProcessId m_id;
     URL::URL m_creation_url;
     URL::Origin m_origin;
+    Vector<URL::URL> m_redirected_from_urls;
     NonnullRefPtr<CanonicalBrowsingContext> m_browsing_context;
     NonnullRefPtr<CanonicalWindow> m_relevant_global_object;
     Web::HTML::SandboxingFlagSet m_active_sandboxing_flag_set {};

@@ -523,6 +523,7 @@ NonnullRefPtr<CanonicalDocument> CanonicalNavigable::create_and_initialize_a_doc
     document->set_opener_policy(navigation_params.opener_policy);
     document->set_embedder_policy(navigation_params.embedder_policy);
     document->set_permissions_policy(permissions_policy.release_value());
+    document->set_redirected_from_urls(navigation_params.redirected_from_urls);
 
     // 22. Return document.
     return document;

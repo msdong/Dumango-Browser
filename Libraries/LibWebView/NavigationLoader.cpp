@@ -102,6 +102,11 @@ Optional<NavigationLoader::ResponseDocument> NavigationLoader::response_document
     // 7.2. Let requestsOAC be true if oacHeader is not null and oacHeader[0] is the boolean true; otherwise false.
     auto requests_oac = oac_header.has_value() && oac_header->bare_item.has<bool>() && oac_header->bare_item.get<bool>();
 
+    Vector<URL::URL> redirected_from_urls;
+    auto const& url_list = fetched_navigation_params.response.url_list;
+    for (size_t i = 0; i + 1 < url_list.size(); ++i)
+        redirected_from_urls.append(url_list[i]);
+
     return ResponseDocument {
         .is_inline_content = false,
         .coop_enforcement_result = fetched_navigation_params.coop_enforcement_result,
@@ -119,6 +124,7 @@ Optional<NavigationLoader::ResponseDocument> NavigationLoader::response_document
         .document_id = {},
         .permissions_policy = fetched_navigation_params.permissions_policy,
         .requests_oac = requests_oac,
+        .redirected_from_urls = move(redirected_from_urls),
     };
 }
 

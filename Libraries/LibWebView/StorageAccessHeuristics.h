@@ -30,7 +30,10 @@ public:
 
     // Navigation heuristic: a.example sends the user to b.example in the same tab, the user interacts with b.example,
     // and b.example sends them back to a.example soon after. b.example then gets storage access on a.example.
-    void did_activate_top_level_document(URL::Origin const&, Web::HTML::CrossProcessId document_id, CookieJar&, bool is_private);
+    // Redirect heuristic: b.example sends the user straight back to a.example, through HTTP redirects or a page that
+    // forwards itself, without the user's interaction this time. That is a silent single sign-on, which grants the
+    // same access if the user interacted with b.example as a top-level page within the last 45 days, as Firefox does.
+    void did_activate_top_level_document(URL::Origin const&, Web::HTML::CrossProcessId document_id, Vector<URL::URL> const& redirected_from_urls, CookieJar&, bool is_private);
 
     // Genuine user input reached the tab's top-level document.
     void did_interact_with_top_level_document(URL::Origin const&, CookieJar&, bool is_private);
@@ -40,9 +43,11 @@ public:
 private:
     struct Visit {
         String site;
-        Web::HTML::CrossProcessId document_id;
+        Optional<Web::HTML::CrossProcessId> document_id;
+        MonotonicTime started_at;
         Optional<MonotonicTime> last_interaction;
     };
+    void visit_site(String const& site, Optional<Web::HTML::CrossProcessId> document_id, CookieJar&, bool is_private);
 
     void grant(String const& top_level_site, String const& embedded_site, CookieJar&, bool is_private) const;
 

@@ -135,7 +135,7 @@ public:
     bool has_page_standing_in_for_lost_document() const { return m_page_standing_in_for_lost_document; }
 
     StorageAccessHeuristics& storage_access_heuristics() { return m_storage_access_heuristics; }
-    void did_activate_top_level_document(CanonicalDocument const&);
+    void did_activate_top_level_document(CanonicalDocument&);
     void did_receive_user_interaction();
     void did_activate_document_in(Badge<CanonicalNavigable>, WebContentPage& host);
     void remove_child_navigables_of(CanonicalNavigable&, CanonicalDocument const&);

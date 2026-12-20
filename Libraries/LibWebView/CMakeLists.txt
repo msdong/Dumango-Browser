@@ -27,6 +27,7 @@ set(SOURCES
     CompositorPresentationClient.cpp
     CameraProvider.cpp
     CookieJar.cpp
+    CookieJarInteractions.cpp
     StorageAccessHeuristics.cpp
     CrashReport.cpp
     CrashReportDiagnostics.cpp

@@ -11,6 +11,7 @@
 #include <AK/Function.h>
 #include <AK/Optional.h>
 #include <AK/OwnPtr.h>
+#include <AK/Vector.h>
 #include <AK/RefCounted.h>
 #include <AK/RefPtr.h>
 #include <AK/Utf16String.h>
@@ -62,6 +63,9 @@ public:
         // The permissions policy created for navigationParams in the UI process, if it handled them.
         Optional<Web::PermissionsPolicy::PermissionsPolicy> permissions_policy {};
         bool requests_oac { false };
+        // The URLs the response redirected from, as the fetching process reported them, for the storage access
+        // heuristics only.
+        Vector<URL::URL> redirected_from_urls {};
     };
     Optional<ResponseDocument> response_document() const;
     void set_document(CanonicalDocument const&, CanonicalNavigable const&);

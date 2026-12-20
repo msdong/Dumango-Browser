@@ -3,6 +3,18 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### Fixes
+- Microsoft Teams, now at teams.cloud.microsoft, no longer drops to "Sync engine is running in Reduced mode" with
+  "REDUCED_CAPABILITIES_TEAMS_AND_CHANNELS". Teams gets its sign-in from login.microsoftonline.com in a hidden frame,
+  which only saw the cookies of its partition for cloud.microsoft, as the provider signed the user in silently without
+  a click there, so no storage access heuristic applied. As Firefox's redirect heuristic does, a site that sends the
+  user straight back to the site they came from, through HTTP redirects or a page that forwards itself within a
+  minute, now gets its own cookies in frames of that site for 30 days, but only if the user interacted with it as a
+  top-level page within the last 45 days. Those interactions are kept in the profile (a private window's only in
+  memory) and are forgotten with a site's data or with recently cleared data. Linux and Windows alike.
+
 ## 2026.49.6 – 2026-12-20
 
 ### Extensions from the Chrome Web Store

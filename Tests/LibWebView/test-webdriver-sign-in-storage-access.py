@@ -5,8 +5,9 @@
 # SPDX-License-Identifier: BSD-2-Clause
 
 # A site that sends the user to an identity provider, where they sign in, and gets them back, finds the provider's
-# own cookies in a frame of the provider afterwards, as single sign-on needs. A provider the user only passes through
-# without interacting with it stays partitioned.
+# own cookies in a frame of the provider afterwards, as single sign-on needs. So does a provider that sends the user
+# straight back with an HTTP redirect, a silent sign-in, if the user interacted with it as a top-level page before.
+# A provider the user only passes through without ever interacting with it stays partitioned.
 
 import argparse
 import http.server
@@ -39,7 +40,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             </script>""",
             "/login": f"""<!doctype html><button id="sign-in" onclick="location = '{site}/app'">Anmelden</button>""",
             "/bounce": f"""<!doctype html><script>location = '{site}/app';</script>""",
+            "/account": """<!doctype html><button id="sign-in" onclick="this.textContent = 'Angemeldet'">Anmelden</button>""",
         }
+        if self.path.split("?")[0] == "/redirect":
+            self.send_response(302)
+            self.send_header("Location", f"{site}/app")
+            self.end_headers()
+            return
         body = pages.get(self.path.split("?")[0])
         self.send_response(200 if body else 404)
         self.send_header("Content-Type", "text/html")
@@ -64,7 +71,7 @@ def wait_for_path(call, path):
     raise AssertionError(f"Never reached {path}")
 
 
-def run_flow(webdriver_binary, port, sign_in):
+def run_flow(webdriver_binary, port, flow):
     with tempfile.TemporaryDirectory() as directory:
         process, webdriver_port = helpers["launch_webdriver"](webdriver_binary, "--headless", "--profile-path", directory)
         session = None
@@ -76,14 +83,22 @@ def run_flow(webdriver_binary, port, sign_in):
                 assert status == 200, raw
                 return payload["value"]
 
-            call("POST", "url", {"url": f"http://localhost:{port}/app"})
-            assert frame_access(call) == "partitioned"
-            if sign_in:
-                call("POST", "url", {"url": f"http://127.0.0.1:{port}/login"})
+            def click_sign_in():
                 button = call("POST", "element", {"using": "css selector", "value": "#sign-in"})
                 call("POST", f"element/{button[ELEMENT]}/click", {})
-            else:
+
+            if flow == "redirect_after_earlier_sign_in":
+                call("POST", "url", {"url": f"http://127.0.0.1:{port}/account"})
+                click_sign_in()
+            call("POST", "url", {"url": f"http://localhost:{port}/app"})
+            assert frame_access(call) == "partitioned"
+            if flow == "sign_in":
+                call("POST", "url", {"url": f"http://127.0.0.1:{port}/login"})
+                click_sign_in()
+            elif flow == "bounce":
                 call("POST", "url", {"url": f"http://127.0.0.1:{port}/bounce"})
+            else:
+                call("POST", "url", {"url": f"http://127.0.0.1:{port}/redirect"})
             wait_for_path(call, "/app")
             return frame_access(call)
         finally:
@@ -102,11 +117,13 @@ def run_test(webdriver_binary):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         port = server.server_address[1]
-        assert run_flow(webdriver_binary, port, sign_in=True) == "access"
-        assert run_flow(webdriver_binary, port, sign_in=False) == "partitioned"
+        assert run_flow(webdriver_binary, port, "sign_in") == "access"
+        assert run_flow(webdriver_binary, port, "bounce") == "partitioned"
+        assert run_flow(webdriver_binary, port, "redirect") == "partitioned"
+        assert run_flow(webdriver_binary, port, "redirect_after_earlier_sign_in") == "access"
     finally:
         server.shutdown()
-    print("PASS: a provider the user signed in with gets its cookies on the site it sent them back to")
+    print("PASS: a provider the user signed in with gets its cookies on the site it sent them back to, also silently")
 
 
 if __name__ == "__main__":

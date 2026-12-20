@@ -183,6 +183,7 @@ ErrorOr<NonnullOwnPtr<CookieJar>> CookieJar::create(Database::Database& database
     statements.insert_storage_access_grant = TRY(database.prepare_statement("INSERT OR REPLACE INTO StorageAccessGrants (top_level_site, embedded_site, granted_at, expiry_time) VALUES (?, ?, ?, ?);"sv));
     statements.delete_storage_access_grant = TRY(database.prepare_statement("DELETE FROM StorageAccessGrants WHERE top_level_site = ? AND embedded_site = ?;"sv));
     statements.select_storage_access_grants = TRY(database.prepare_statement("SELECT top_level_site, embedded_site, granted_at, expiry_time FROM StorageAccessGrants;"sv));
+    TRY(prepare_top_level_interaction_statements(database, statements));
 
     return adopt_own(*new CookieJar { PersistedStorage { database, statements, {}, keep_session_cookies, move(value_key), {} }, IsPrivate::No });
 }
@@ -228,6 +229,7 @@ CookieJar::CookieJar(Optional<PersistedStorage> persisted_storage, IsPrivate is_
     });
     for (auto const& sites : expired_grant_sites)
         database.execute_statement(m_persisted_storage->statements.delete_storage_access_grant, {}, sites[0], sites[1]);
+    load_top_level_interactions();
 
     m_persisted_storage->synchronization_timer = Core::Timer::create_repeating(
         DATABASE_SYNCHRONIZATION_TIMER,
@@ -792,6 +794,7 @@ size_t CookieJar::delete_cookies_for_site(StringView site)
     forget_storage_access_grants([&](StringView top_level_site, StringView embedded_site, auto const&) {
         return site_matches(top_level_site) || site_matches(embedded_site);
     });
+    forget_top_level_interactions([&](StringView interacted_site, auto const&) { return site_matches(interacted_site); });
     return deleted;
 }
 
@@ -816,6 +819,7 @@ void CookieJar::expire_cookies_accessed_since(UnixDateTime since)
 {
     m_transient_storage.expire_and_purge_cookies_accessed_since(since);
     forget_storage_access_grants([&](auto, auto, StorageAccessGrant const& grant) { return grant.granted_at >= since; });
+    forget_top_level_interactions([&](auto, TopLevelInteraction const& interaction) { return interaction.interacted_at >= since; });
 }
 
 String CookieJar::storage_access_grant_key(StringView top_level_site, StringView embedded_site)

@@ -107,6 +107,13 @@ public:
     bool has_storage_access(String const& top_level_site, String const& embedded_site) const;
     static constexpr AK::Duration STORAGE_ACCESS_GRANT_LIFETIME = AK::Duration::from_seconds(30ll * 24 * 60 * 60);
 
+    // The sites the user interacted with as top-level pages, which the storage access heuristics trust as first
+    // parties. As with Firefox's user-interaction permission, an interaction counts for 45 days. A private window's
+    // interactions end with it; clearing a site's data or recent data forgets them.
+    void record_top_level_interaction(String const& site, StorageAccessGrantLasts);
+    bool had_top_level_interaction(String const& site) const;
+    static constexpr AK::Duration TOP_LEVEL_INTERACTION_LIFETIME = AK::Duration::from_seconds(45ll * 24 * 60 * 60);
+
 private:
     struct Statements {
         Database::StatementID insert_cookie { 0 };
@@ -116,7 +123,19 @@ private:
         Database::StatementID insert_storage_access_grant { 0 };
         Database::StatementID delete_storage_access_grant { 0 };
         Database::StatementID select_storage_access_grants { 0 };
+        Database::StatementID insert_top_level_interaction { 0 };
+        Database::StatementID delete_top_level_interaction { 0 };
+        Database::StatementID select_top_level_interactions { 0 };
     };
+
+    struct TopLevelInteraction {
+        UnixDateTime interacted_at;
+        UnixDateTime stored_at;
+        bool persistent { false };
+    };
+    static ErrorOr<void> prepare_top_level_interaction_statements(Database::Database&, Statements&);
+    void load_top_level_interactions();
+    void forget_top_level_interactions(Function<bool(StringView site, TopLevelInteraction const&)> const&);
 
     struct StorageAccessGrant {
         UnixDateTime granted_at;
@@ -235,6 +254,7 @@ private:
     Optional<PersistedStorage> m_persisted_storage;
     TransientStorage m_transient_storage;
     HashMap<String, StorageAccessGrant> m_storage_access_grants;
+    HashMap<String, TopLevelInteraction> m_top_level_interactions;
 };
 
 }
