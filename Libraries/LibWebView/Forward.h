@@ -37,6 +37,7 @@ class CompositorClient;
 class CompositorPresentationClient;
 class CookieJar;
 class DefaultBrowser;
+class DownloadHistoryStore;
 class DownloadStore;
 class ExternalURLHandler;
 class FaviconStore;

@@ -53,6 +53,7 @@
 #include <LibWebView/BlobURLStore.h>
 #include <LibWebView/BrowserProcess.h>
 #include <LibWebView/BrowsingSession.h>
+#include <LibWebView/DownloadHistoryStore.h>
 #include <LibWebView/DownloadStore.h>
 #include <LibWebView/ExternalURLHandler.h>
 #include <LibWebView/FileDownloader.h>
@@ -1049,6 +1050,7 @@ private:
     Web::HTML::CrossProcessIdAllocator m_ui_process_cross_process_id_allocator;
 
     OwnPtr<DownloadStore> m_download_store;
+    OwnPtr<DownloadHistoryStore> m_download_history_store;
     RefPtr<BrowsingSession> m_default_session;
     WeakPtr<BrowsingSession> m_private_session;
     HashMap<int, WeakPtr<BrowsingSession>> m_request_server_client_sessions;

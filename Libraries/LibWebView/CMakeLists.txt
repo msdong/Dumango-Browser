@@ -37,10 +37,12 @@ set(SOURCES
     CrashReportSubmission.cpp
     DownloadSegmentation.cpp
     DownloadDirectory.cpp
+    DownloadHistoryStore.cpp
     DownloadStore.cpp
     ExternalURLHandler.cpp
     FaviconStore.cpp
     FileDownloader.cpp
+    FileDownloaderHistory.cpp
     FileSystemStore.cpp
     FontService.cpp
     FontServiceHost.cpp

@@ -84,6 +84,22 @@ Vector<RemoteDownloads::Download> RemoteDownloads::downloads_of_session(WebView:
     return downloads;
 }
 
+// The toolbar's button and panel show what is going on now, as in Chrome: the downloads still running and those of the
+// last day. The downloads page lists the whole history.
+Vector<RemoteDownloads::Download> RemoteDownloads::recent_downloads_of_session(WebView::IsPrivate is_private) const
+{
+    static constexpr auto recent_duration = AK::Duration::from_seconds(24 * 60 * 60);
+    auto recent_since = UnixDateTime::now() - recent_duration;
+    Vector<Download> downloads;
+    for (auto const& download : m_downloads) {
+        if (download.is_private != is_private)
+            continue;
+        if (WebView::FileDownloader::status_is_active(download.status) || download.created_time >= recent_since)
+            downloads.append(download);
+    }
+    return downloads;
+}
+
 Optional<RemoteDownloads::Download const&> RemoteDownloads::download(u64 id) const
 {
     for (auto const& download : m_downloads) {

@@ -2380,6 +2380,19 @@ ErrorOr<void> Application::launch_services()
         else
             m_download_store = DownloadStore::create_disabled();
 
+        // The download history is no part of the veto above: a newer version's history only means none is kept now.
+        // The banking window keeps no history, as it keeps nothing beyond its run.
+        auto history_outcome = Database::MigrationOutcome::DatabaseTooNew;
+        if (downloads_outcome == Database::MigrationOutcome::Success && !is_banking_profile()) {
+            history_outcome = TRY(DownloadHistoryStore::migrate_schema(database, Database::MigrationMode::CheckOnly));
+            if (history_outcome == Database::MigrationOutcome::Success)
+                history_outcome = TRY(DownloadHistoryStore::migrate_schema(database));
+        }
+        if (history_outcome == Database::MigrationOutcome::Success)
+            m_download_history_store = TRY(DownloadHistoryStore::create(database));
+        else
+            m_download_history_store = DownloadHistoryStore::create_disabled();
+
         // A headless run, a browser that WebDriver drives, and one that logs process statistics never join a browser
         // already running on their profile. Yet startup recovery would still rewrite the saved session, reset the
         // unclean-exit count, and demote the open windows of a browser running on this profile. So none of them keeps
@@ -2391,10 +2404,12 @@ ErrorOr<void> Application::launch_services()
         m_default_session->storage_jar = StorageJar::create();
         m_default_session->file_system_store = TRY(FileSystemStore::create_transient());
         m_download_store = DownloadStore::create_disabled();
+        m_download_history_store = DownloadHistoryStore::create_disabled();
     }
 
     m_default_session->blob_url_store = make<BlobURLStore>();
 
+    m_file_downloader.adopt_download_history_store({}, *m_download_history_store);
     m_file_downloader.adopt_download_store({}, *m_download_store);
 
 #if !defined(AK_OS_WINDOWS)

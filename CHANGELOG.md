@@ -17,6 +17,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - Like the downloads pages of Chrome and Brave the page has no pagination: it shows the newest 60 rows and adds the
   next ones while scrolling. Progress of a running download only updates its own row. With 5,000 downloads the page is
   built in under 20 ms.
+- The download history is kept like Brave's: finished, failed and canceled downloads stay on the downloads page after a
+  restart and after updates, in a table of their own in the profile's database that an older version leaves alone.
+  Downloads of private windows and of the banking window are never written to disk. „Aus der Liste entfernen“,
+  „Liste leeren“, „Browserdaten löschen“ with the download history (for the chosen time range) and „Beim Beenden löschen“
+  remove them from the disk as well. The toolbar's download button and panel show only running downloads and those of
+  the last 24 hours, as in Chrome; the downloads page lists the whole history.
 
 ## 2026.49.7 – 2026-12-20
 

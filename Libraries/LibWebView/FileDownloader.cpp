@@ -1900,6 +1900,7 @@ void FileDownloader::notify_download_updated(Download const& download)
             finished_download = download;
         }
     }
+    remember_download_in_history(download);
     for (auto& observer : m_observers)
         observer.download_updated(download);
     if (response_observer) {
@@ -1926,6 +1927,7 @@ void FileDownloader::notify_download_updated(Download const& download)
 
 void FileDownloader::notify_download_removed(u64 id, IsPrivate is_private)
 {
+    forget_download_in_history(id, is_private);
     for (auto& observer : m_observers)
         observer.download_removed(id, is_private);
 }

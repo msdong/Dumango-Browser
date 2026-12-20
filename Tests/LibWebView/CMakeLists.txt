@@ -131,6 +131,7 @@ set(TEST_SOURCES
     TestStorageAccessHeuristics.cpp
     TestCrashReportDiagnostics.cpp
     TestDNSSettings.cpp
+    TestDownloadHistoryStore.cpp
     TestDownloadSegmentation.cpp
     TestDownloadStore.cpp
     TestExternalURLHandler.cpp

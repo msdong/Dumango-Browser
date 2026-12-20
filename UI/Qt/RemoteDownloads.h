@@ -28,6 +28,7 @@ public:
     void did_remove(u64 id, WebView::IsPrivate);
 
     Vector<Download> downloads_of_session(WebView::IsPrivate) const;
+    Vector<Download> recent_downloads_of_session(WebView::IsPrivate) const;
     Optional<Download const&> download(u64 id) const;
     Vector<WebView::FileDownloader::SegmentProgress> segment_progress(u64 id) const { return m_segments.get(id).value_or({}); }
     bool has_active_downloads() const;

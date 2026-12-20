@@ -138,6 +138,8 @@ public:
     Vector<SegmentProgress> segment_progress(u64 id) const;
 
     void adopt_download_store(Badge<Application>, DownloadStore&);
+    // Lists the downloads the history kept from earlier runs. Comes before adopt_download_store().
+    void adopt_download_history_store(Badge<Application>, DownloadHistoryStore&);
 
     void add_observer(Badge<FileDownloaderObserver>, FileDownloaderObserver&);
     void remove_observer(Badge<FileDownloaderObserver>, FileDownloaderObserver&);
@@ -175,6 +177,8 @@ private:
     void forget_persisted_download(u64 id);
     void restore_persisted_downloads();
     bool restore_persisted_download(DownloadRecord&);
+    void remember_download_in_history(Download const&);
+    void forget_download_in_history(u64 id, IsPrivate);
     void remove_orphaned_temporary_files_once(ByteString const& directory);
     static void remove_orphaned_temporary_files(HashTable<ByteString> const& directories, HashTable<ByteString> const& temporary_paths_in_use);
 
@@ -197,6 +201,7 @@ private:
     HashTable<u64> m_private_downloads_to_discard_when_done;
     Vector<FileDownloaderObserver&> m_observers;
     DownloadStore* m_download_store { nullptr };
+    DownloadHistoryStore* m_download_history_store { nullptr };
     HashTable<ByteString> m_directories_cleared_of_orphaned_temporary_files;
     u64 m_next_download_id { 0 };
 };

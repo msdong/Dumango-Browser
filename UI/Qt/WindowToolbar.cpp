@@ -1790,7 +1790,7 @@ void WindowToolbar::recreate_icons()
 
 void WindowToolbar::update_downloads_button()
 {
-    auto downloads = RemoteDownloads::the().downloads_of_session(m_is_private);
+    auto downloads = RemoteDownloads::the().recent_downloads_of_session(m_is_private);
     auto button_state = downloads_button_state(downloads);
 
     if (!button_state.has_downloads && m_downloads_popover)
@@ -1820,7 +1820,7 @@ void WindowToolbar::update_downloads_popover()
     if (!m_downloads_popover || !m_downloads_popover->isVisible())
         return;
 
-    if (m_downloads_popover->set_downloads(RemoteDownloads::the().downloads_of_session(m_is_private)))
+    if (m_downloads_popover->set_downloads(RemoteDownloads::the().recent_downloads_of_session(m_is_private)))
         position_downloads_popover();
 }
 
@@ -1884,7 +1884,7 @@ void WindowToolbar::show_feedback_popover()
 // The downloads hang from the downloads button. Without any, the downloads page opens instead.
 void WindowToolbar::show_downloads_popover()
 {
-    auto downloads = RemoteDownloads::the().downloads_of_session(m_is_private);
+    auto downloads = RemoteDownloads::the().recent_downloads_of_session(m_is_private);
     if (!downloads_button_state(downloads).has_downloads) {
         m_open_downloads_page_action->trigger();
         return;
@@ -1926,7 +1926,7 @@ void WindowToolbar::show_downloads_popover()
     }
 
     m_downloads_popover->update_chrome_style(palette());
-    (void)m_downloads_popover->set_downloads(RemoteDownloads::the().downloads_of_session(m_is_private));
+    (void)m_downloads_popover->set_downloads(RemoteDownloads::the().recent_downloads_of_session(m_is_private));
     position_downloads_popover();
     m_downloads_popover->show();
     position_downloads_popover();
