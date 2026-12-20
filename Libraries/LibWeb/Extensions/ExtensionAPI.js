@@ -583,14 +583,48 @@
         api.cookies = { get: () => Promise.resolve(null), getAll: () => Promise.resolve([]), set: unsupported("cookies.set"), remove: () => Promise.resolve(null), onChanged: inertEvent() };
         api.history = { search: () => Promise.resolve([]), onVisited: inertEvent() };
         api.topSites = { get: callback => withCallback(Promise.resolve([]), callback) };
+        // https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest
+        const netRequest = method => (...args) => {
+            const callback = lastCallback(args);
+            const argument = typeof args[0] === "function" ? null : (args[0] ?? null);
+            return withCallback(call(`declarativeNetRequest.${method}`, argument === null ? null : JSON.parse(JSON.stringify(argument))), callback);
+        };
+        const names = list => Object.fromEntries(list.map(name => [name.toUpperCase(), name]));
         api.declarativeNetRequest = {
-            updateDynamicRules: () => Promise.resolve(),
-            updateSessionRules: () => Promise.resolve(),
-            getDynamicRules: () => Promise.resolve([]),
-            getSessionRules: () => Promise.resolve([]),
-            updateEnabledRulesets: () => Promise.resolve(),
-            getEnabledRulesets: () => Promise.resolve([]),
-            isRegexSupported: () => Promise.resolve({ isSupported: true }),
+            MAX_NUMBER_OF_DYNAMIC_RULES: 30000,
+            MAX_NUMBER_OF_UNSAFE_DYNAMIC_RULES: 5000,
+            MAX_NUMBER_OF_DYNAMIC_AND_SESSION_RULES: 30000,
+            MAX_NUMBER_OF_SESSION_RULES: 5000,
+            MAX_NUMBER_OF_UNSAFE_SESSION_RULES: 5000,
+            MAX_NUMBER_OF_REGEX_RULES: 1000,
+            MAX_NUMBER_OF_STATIC_RULESETS: 100,
+            MAX_NUMBER_OF_ENABLED_STATIC_RULESETS: 50,
+            MAX_NUMBER_OF_DISABLED_STATIC_RULES: 5000,
+            GUARANTEED_MINIMUM_STATIC_RULES: 30000,
+            GETMATCHEDRULES_QUOTA_INTERVAL: 10,
+            MAX_GETMATCHEDRULES_CALLS_PER_INTERVAL: 20,
+            DYNAMIC_RULESET_ID: "_dynamic",
+            SESSION_RULESET_ID: "_session",
+            ResourceType: names(["main_frame", "sub_frame", "stylesheet", "script", "image", "font", "object", "xmlhttprequest", "ping", "csp_report", "media", "websocket", "webtransport", "webbundle", "other"]),
+            RequestMethod: names(["connect", "delete", "get", "head", "options", "patch", "post", "put", "other"]),
+            RuleActionType: names(["block", "redirect", "allow", "upgradeScheme", "modifyHeaders", "allowAllRequests"]),
+            DomainType: { FIRST_PARTY: "firstParty", THIRD_PARTY: "thirdParty" },
+            HeaderOperation: names(["append", "set", "remove"]),
+            UnsupportedRegexReason: { SYNTAX_ERROR: "syntaxError", MEMORY_LIMIT_EXCEEDED: "memoryLimitExceeded" },
+            RuleConditionKeys: ["urlFilter", "regexFilter", "isUrlFilterCaseSensitive", "initiatorDomains", "excludedInitiatorDomains", "requestDomains", "excludedRequestDomains", "topDomains", "excludedTopDomains", "domains", "excludedDomains", "resourceTypes", "excludedResourceTypes", "requestMethods", "excludedRequestMethods", "domainType", "tabIds", "excludedTabIds", "responseHeaders", "excludedResponseHeaders"],
+            updateDynamicRules: netRequest("updateDynamicRules"),
+            updateSessionRules: netRequest("updateSessionRules"),
+            getDynamicRules: netRequest("getDynamicRules"),
+            getSessionRules: netRequest("getSessionRules"),
+            updateEnabledRulesets: netRequest("updateEnabledRulesets"),
+            getEnabledRulesets: netRequest("getEnabledRulesets"),
+            updateStaticRules: netRequest("updateStaticRules"),
+            getDisabledRuleIds: netRequest("getDisabledRuleIds"),
+            getAvailableStaticRuleCount: netRequest("getAvailableStaticRuleCount"),
+            isRegexSupported: netRequest("isRegexSupported"),
+            getMatchedRules: netRequest("getMatchedRules"),
+            setExtensionActionOptions: netRequest("setExtensionActionOptions"),
+            testMatchOutcome: netRequest("testMatchOutcome"),
             onRuleMatchedDebug: inertEvent(),
         };
 

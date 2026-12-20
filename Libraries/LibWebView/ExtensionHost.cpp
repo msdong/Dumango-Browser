@@ -19,6 +19,7 @@
 #include <LibWebView/CanonicalNavigable.h>
 #include <LibWebView/CanonicalTraversable.h>
 #include <LibWebView/ExtensionHost.h>
+#include <LibWebView/ExtensionNetRequest.h>
 #include <LibWebView/NotificationManager.h>
 #include <LibWebView/Extensions.h>
 #include <LibWebView/HeadlessWebView.h>
@@ -81,6 +82,8 @@ ErrorOr<void> ExtensionHost::save(String const& extension_id, StringView name, A
 
 void ExtensionHost::forget_extension(StringView extension_id)
 {
+    if (Application::has_extension_net_request())
+        Application::extension_net_request().forget_extension(extension_id);
     m_active_tab_grants.remove(MUST(String::from_utf8(extension_id)));
     for (auto name : { "local"sv, "sync"sv, "session"sv }) {
         m_areas.remove(MUST(String::formatted("{}/{}", extension_id, name)));
@@ -1321,6 +1324,15 @@ String ExtensionHost::toolbar_json() const
             for (auto const& [tab, text] : state->badge_text_for_tab)
                 tab_badges.set(String::number(tab), text);
         }
+        // https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest#method-setExtensionActionOptions:
+        // the count of a tab's blocked requests, where the extension set no text of its own for the tab.
+        if (Application::has_extension_net_request()) {
+            Application::extension_net_request().for_each_action_count(extension.id, [&](u64 tab, u32 count) {
+                auto key = String::number(tab);
+                if (count != 0 && !tab_badges.has(key))
+                    tab_badges.set(key, String::number(count));
+            });
+        }
         button.set("tabBadges"sv, move(tab_badges));
         button.set("hasPopup"sv, has_popup(extension.id, {}));
         button.set("enabled"sv, !state.has_value() || state->enabled);
@@ -1349,6 +1361,8 @@ void ExtensionHost::view_did_change(ViewImplementation& view, bool url_changed, 
         m_active_tab_grants.remove_all_matching([&](auto const&, auto const& grant) {
             return grant.view_id == view.view_id() && !view.url().origin().is_same_origin(grant.origin);
         });
+        if (auto tab = tab_id_for(view); tab.has_value() && Application::has_extension_net_request())
+            Application::extension_net_request().tab_did_navigate(*tab);
     }
     if (!view_counts_as_tab(view) || m_background_hosts.is_empty())
         return;
@@ -1667,6 +1681,8 @@ void ExtensionHost::handle_call(String const& extension_id, Caller const& caller
         return permissions_call(extension_id, caller, method, argument, move(reply));
     if (method.starts_with("notifications."sv))
         return notifications_call(extension_id, method, argument, move(reply));
+    if (method.starts_with("declarativeNetRequest."sv) && Application::has_extension_net_request())
+        return Application::extension_net_request().handle_call(extension_id, method.substring_view("declarativeNetRequest."sv.length()), argument, move(reply));
     reply({}, MUST(String::formatted("{} wird noch nicht unterstützt", method)));
 }
 

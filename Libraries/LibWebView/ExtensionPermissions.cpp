@@ -37,6 +37,10 @@ static String describe_permission(StringView permission)
         return "Die Zwischenablage nutzen"_string;
     if (permission == "storage"sv || permission == "unlimitedStorage"sv)
         return "Eigene Daten im Profil speichern"_string;
+    if (permission == "declarativeNetRequest"sv || permission == "declarativeNetRequestWithHostAccess"sv)
+        return "Inhalte auf Seiten blockieren und Anfragen umleiten"_string;
+    if (permission == "declarativeNetRequestFeedback"sv)
+        return "Sehen, welche Anfragen sie blockiert hat"_string;
     return MUST(String::formatted("Die Berechtigung „{}“ nutzen", permission));
 }
 

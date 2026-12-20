@@ -2817,6 +2817,16 @@ void PageClient::received_message_from_web_ui(Utf16String const& name, JS::Value
         m_web_ui->received_message_from_web_ui(name, data);
 }
 
+void PageClient::page_did_request_extension_navigation(URL::URL const& url, URL::URL const& redirected_url)
+{
+    client().async_did_request_extension_navigation(id(), url, redirected_url);
+}
+
+void PageClient::page_did_match_extension_rules(Vector<String> extension_ids, Vector<String> ruleset_ids, Vector<i32> rule_ids, Vector<u8> actions)
+{
+    client().async_did_match_extension_rules(id(), move(extension_ids), move(ruleset_ids), move(rule_ids), move(actions));
+}
+
 void PageClient::page_did_block_resource(URL::URL const& url, StringView kind)
 {
     client().async_did_block_resource(id(), url, MUST(String::from_utf8(kind)));

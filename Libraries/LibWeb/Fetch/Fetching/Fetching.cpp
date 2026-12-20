@@ -3465,6 +3465,8 @@ GC::Ref<PendingResponse> nonstandard_resource_loader_file_or_http_network_fetch(
     load_request.set_is_navigation_request(request->is_navigation_request());
     load_request.set_priority(request->priority());
     load_request.set_source_url(content_blocker_source_url_for_request(*request));
+    if (auto const* origin = request->origin().get_pointer<URL::Origin>())
+        load_request.set_initiator_origin(*origin);
     load_request.set_network_isolation_key(Infrastructure::determine_the_network_partition_key(*request));
 
     if (auto const& reserved_client = request->reserved_client_snapshot())

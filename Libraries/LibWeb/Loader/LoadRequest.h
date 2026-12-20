@@ -85,6 +85,11 @@ public:
     void set_page(Page& page) { m_page = page; }
 
     HTTP::HeaderList const& headers() const { return m_headers; }
+    void set_headers(NonnullRefPtr<HTTP::HeaderList> headers) { m_headers = move(headers); }
+
+    // The origin of whoever made the request, which extensions' rules look at.
+    Optional<URL::Origin> const& initiator_origin() const { return m_initiator_origin; }
+    void set_initiator_origin(Optional<URL::Origin> origin) { m_initiator_origin = move(origin); }
 
 private:
     Optional<URL::URL> m_url;
@@ -103,6 +108,7 @@ private:
     Fetch::Infrastructure::Request::Priority m_priority { Fetch::Infrastructure::Request::Priority::Auto };
     Optional<URL::URL> m_source_url;
     Optional<URL::URL> m_top_level_creation_url;
+    Optional<URL::Origin> m_initiator_origin;
     HTTP::Cookie::SameSiteContext m_same_site_context;
     Optional<HTTP::NetworkIsolationKey> m_network_isolation_key;
 };

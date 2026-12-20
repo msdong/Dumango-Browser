@@ -5,6 +5,26 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Extensions: filter rules (declarativeNetRequest)
+- Extensions can block, allow, redirect and upgrade requests and change request and response headers with
+  `chrome.declarativeNetRequest`, as in Chrome: static rulesets from the manifest, dynamic rules that are kept and
+  session rules, all rule conditions including domains, resource types, methods, regular expressions and response
+  headers, Chrome's order of priority within and across extensions, its limits and its error messages. Filter extensions
+  such as uBlock Origin Lite now block ads and trackers, open their „blocked“ page for blocked sites and count blocked
+  requests on their button. Rules never apply in private windows or the banking window.
+- The rules of all extensions are compiled into one shared table that every page process reads without a copy of its
+  own, looked up by the words of the URL as in Chrome's url_pattern_index. The compiled table is kept on disk, so a
+  start with uBlock Origin Lite's 21,000 rules is as fast as one without; a redirect to a file of an extension or
+  a header change needs host access as in Chrome, and a page can only be sent to an extension's file that the
+  extension lets that site open.
+- Fixed: rules with long domain lists took seconds to read; regular expressions were all refused in the browser process
+  after its start, because the stack limit read once at the start could be wrong and was kept.
+
+### Settings › Extensions
+- The section is calmer and clearer: the three ways to install are tiles with small symbols in soft colors, and „Aus dem
+  Chrome Web Store installieren“ has the store's own link ready, with a button that opens the store. The installed
+  extensions show their symbol, version and source in a small label, and removing one asks in the settings' own dialog.
+
 ### Settings dialogs
 - All dialogs in the settings share one calm look in light and dark mode: the small colored symbol of their section
   beside the title, a quiet close button, soft lines and a slightly tinted footer. They are only as tall as their

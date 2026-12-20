@@ -114,11 +114,15 @@ public:
     static ExtensionStore& extension_store() { return *the().m_extension_store; }
     static ExtensionHost& extension_host() { return *the().m_extension_host; }
     static bool has_extension_host() { return s_the && s_the->m_extension_host; }
+    static ExtensionNetRequest& extension_net_request() { return *the().m_extension_net_request; }
+    static bool has_extension_net_request() { return s_the && s_the->m_extension_net_request; }
     // The UI hears that the buttons of extensions in the toolbar changed.
     virtual void extension_toolbar_changed() { }
     // The page in an extension's popup has this size, which the popup takes, as Chrome's grows to fit its page.
     virtual void extension_popup_did_measure(u64, int, int) { }
     void extensions_changed();
+    void extension_net_request_rules_changed();
+    void send_extension_net_request_rules(WebContentClient&) const;
     // Hands a push message to the service worker of the scope, through a page of its origin. False if none is open.
     static bool deliver_push_message(URL::URL const& scope, Optional<ByteBuffer> data);
     static AddressStore& address_store() { return *the().m_address_store; }
@@ -874,6 +878,7 @@ private:
     OwnPtr<PushService> m_push_service;
     OwnPtr<ExtensionStore> m_extension_store;
     OwnPtr<ExtensionHost> m_extension_host;
+    OwnPtr<ExtensionNetRequest> m_extension_net_request;
     OwnPtr<SyncService> m_sync_service;
     struct PushHost {
         OwnPtr<HeadlessWebView> view;

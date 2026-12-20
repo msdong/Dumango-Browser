@@ -368,6 +368,8 @@ endpoint WebContentClient routed by Web::PageId page_id
     did_output_js_console_message(Web::PageId page_id, WebView::ConsoleOutput console_output) =|
 
     did_block_resource(Web::PageId page_id, URL::URL url, String kind) =|
+    did_request_extension_navigation(Web::PageId page_id, URL::URL url, URL::URL redirected_url) =|
+    did_match_extension_rules(Web::PageId page_id, Vector<String> extension_ids, Vector<String> ruleset_ids, Vector<i32> rule_ids, Vector<u8> actions) =|
     did_start_network_request(Web::PageId page_id, u64 request_id, URL::URL url, ByteString method, Vector<HTTP::Header> request_headers, ByteBuffer request_body, Optional<String> initiator_type, String referrer_policy, bool is_navigation_request, Web::Fetch::Infrastructure::RequestPriority priority) =|
     did_receive_network_response_headers(Web::PageId page_id, u64 request_id, u32 status_code, Optional<String> reason_phrase, Vector<HTTP::Header> response_headers, Requests::CacheState cache_state) =|
     did_receive_network_response_body(Web::PageId page_id, u64 request_id, ByteBuffer data) =|

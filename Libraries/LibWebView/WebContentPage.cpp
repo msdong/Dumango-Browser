@@ -28,6 +28,7 @@
 #include <LibURL/Parser.h>
 #include <LibWebView/AddressStore.h>
 #include <LibWebView/Application.h>
+#include <LibWebView/ExtensionNetRequest.h>
 #include <LibWebView/TabDiscarder.h>
 #include <LibWebView/BlobURLStore.h>
 #include <LibWebView/CameraProvider.h>
@@ -1535,6 +1536,40 @@ void WebContentPage::did_output_js_console_message(ConsoleOutput console_output)
 }
 
 static void write_network_log_for_blocked_request(Web::PageId, URL::URL const&, String const&);
+
+// https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest#type-Redirect: a page that a rule
+// sends to a file of its extension, such as a notice that the site is blocked. The browser checks what the page asks:
+// the extension must be one that sets such rules, and the file one that it lets web pages open.
+void WebContentPage::did_request_extension_navigation(URL::URL url, URL::URL redirected_url)
+{
+    if (!Application::has_extension_net_request() || url.scheme() != "dumango-extension"sv || !url.host().has_value())
+        return;
+    auto extension = Application::extension_store().find(MUST(String::from_utf8(url.serialized_host())));
+    if (!extension.has_value() || !extension->enabled || !(extension->manifest.has_permission("declarativeNetRequest"sv) || extension->manifest.has_permission("declarativeNetRequestWithHostAccess"sv)))
+        return;
+    // NB: As in Chrome, the file must be one that the site the tab was going to may open.
+    auto path_bytes = URL::percent_decode(url.serialize_path());
+    auto path = StringView { path_bytes }.trim("/"sv, TrimMode::Left);
+    if (!extension->manifest.is_web_accessible(path, redirected_url))
+        return;
+    view().load_from_browser_ui(url);
+}
+
+void WebContentPage::did_match_extension_rules(Vector<String> extension_ids, Vector<String> ruleset_ids, Vector<i32> rule_ids, Vector<u8> actions)
+{
+    if (!Application::has_extension_net_request() || extension_ids.size() != ruleset_ids.size() || extension_ids.size() != rule_ids.size() || extension_ids.size() != actions.size())
+        return;
+    Vector<Web::Extensions::NetRequest::MatchedRule> matched;
+    for (size_t i = 0; i < extension_ids.size() && i < 64; ++i) {
+        if (actions[i] > to_underlying(Web::Extensions::NetRequest::ActionType::AllowAllRequests))
+            continue;
+        matched.append({ move(extension_ids[i]), move(ruleset_ids[i]), rule_ids[i], static_cast<Web::Extensions::NetRequest::ActionType>(actions[i]) });
+    }
+    Optional<u64> tab_id;
+    if (Application::has_extension_host())
+        tab_id = Application::extension_host().tab_id_for(view());
+    Application::extension_net_request().did_match_rules(tab_id, matched);
+}
 
 void WebContentPage::did_block_resource(URL::URL url, String kind)
 {

@@ -654,6 +654,7 @@ set(SOURCES
     Loader/CookieBannerRules.cpp
     Loader/TrackingParameters.cpp
     Loader/ElementBlocking.cpp
+    Loader/ExtensionRulesLoading.cpp
     Loader/FileRequest.cpp
     Loader/GeneratedPagesLoader.cpp
     Loader/LoaderConfig.cpp
@@ -748,6 +749,9 @@ set(SOURCES
     Extensions/ContentScripts.cpp
     Extensions/ExtensionAPI.cpp
     Extensions/ImportScripts.cpp
+    Extensions/NetRequestActions.cpp
+    Extensions/NetRequestEvaluate.cpp
+    Extensions/NetRequestMatcher.cpp
     Push/PushEvent.cpp
     Push/PushManager.cpp
     Push/PushSubscription.cpp

@@ -4,7 +4,12 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+import { confirmDialog } from "./confirm-dialog.js";
+
 const list = document.querySelector("#extensions-list");
+const listTitle = document.querySelector("#extensions-list-title");
+const webStoreLink = document.querySelector("#extension-web-store-link");
+const webStoreHome = "https://chromewebstore.google.com/";
 const empty = document.querySelector("#extensions-empty");
 const installButton = document.querySelector("#extension-install-button");
 const installFile = document.querySelector("#extension-install-file");
@@ -40,80 +45,102 @@ function toBase64(buffer) {
     return btoa(binary);
 }
 
+function actionButton(text, label, onClick, title = "") {
+    const button = document.createElement("button");
+    button.className = "link-button";
+    button.type = "button";
+    button.textContent = text;
+    button.setAttribute("aria-label", label);
+    if (title) button.title = title;
+    button.addEventListener("click", onClick);
+    return button;
+}
+
+function sourceOf(extension) {
+    if (extension.path) return { text: "Entpackt", kind: "folder" };
+    if (extension.webStore) return { text: "Chrome Web Store", kind: "store" };
+    return { text: extension.identity || "Datei", kind: "file" };
+}
+
 function createRow(extension) {
     const row = document.createElement("div");
+    row.className = "extension-row";
+    row.classList.toggle("is-disabled", !extension.enabled);
 
     const tile = document.createElement("span");
-    tile.className = "letter-tile";
+    tile.className = "extension-tile";
     tile.setAttribute("aria-hidden", "true");
     if (extension.icon) {
         const image = document.createElement("img");
         image.src = extension.icon;
         image.alt = "";
-        image.width = 20;
-        image.height = 20;
+        image.width = 24;
+        image.height = 24;
         tile.append(image);
     } else {
         tile.textContent = extension.name.charAt(0).toUpperCase();
     }
 
-    const name = document.createElement("span");
-    name.className = "item-name";
-    name.textContent = `${extension.name} ${extension.version}`;
-    name.title = [extension.description, extension.identity, extension.path, `Kennung: ${extension.id}`, ...extension.access]
-        .filter(Boolean)
-        .join("\n");
+    const text = document.createElement("span");
+    text.className = "item-name";
+    const title = document.createElement("span");
+    title.className = "extension-title";
+    const name = document.createElement("strong");
+    name.textContent = extension.name;
+    const version = document.createElement("span");
+    version.className = "extension-version";
+    version.textContent = extension.version;
+    title.append(name, version);
+    const meta = document.createElement("span");
+    meta.className = "extension-meta description";
+    const source = sourceOf(extension);
+    const pill = document.createElement("span");
+    pill.className = `extension-pill extension-pill-${source.kind}`;
+    pill.textContent = source.text;
+    meta.append(pill);
+    if (extension.description) {
+        const description = document.createElement("span");
+        description.className = "extension-description";
+        description.textContent = extension.description;
+        meta.append(description);
+    }
+    text.append(title, meta);
+    text.title = [extension.description, extension.identity, extension.path, `Kennung: ${extension.id}`, ...extension.access].filter(Boolean).join("\n");
+
+    const actions = document.createElement("span");
+    actions.className = "extension-actions";
+    if (extension.pendingUpdate) {
+        // An update from the store that asks for more waits for the user, who sees what is new before agreeing.
+        const update = actionButton(`Update auf ${extension.pendingUpdate} prüfen`, `Update von ${extension.name} prüfen`, () => inspectWebStoreExtension(extension.id), "Die neue Version verlangt mehr Rechte und wartet auf deine Zustimmung.");
+        update.classList.add("extension-update");
+        actions.append(update);
+    }
+    // An extension from a folder takes the folder's changes when it is loaded again, as in Chrome.
+    if (extension.path) actions.append(actionButton("Neu laden", `${extension.name} neu laden`, () => ladybird.sendMessage("reloadExtension", extension.id), extension.path));
+    // Optional rights the user granted on the extension's request, which they can take back at once.
+    if (extension.granted?.length) actions.append(actionButton("Zusatzrechte entziehen", `Zusatzrechte von ${extension.name} entziehen`, () => ladybird.sendMessage("revokeExtensionGrants", extension.id), extension.granted.join("\n")));
+    const remove = actionButton("Entfernen", `${extension.name} entfernen`, async () => {
+        const confirmed = await confirmDialog({
+            title: `„${extension.name}“ entfernen?`,
+            text: extension.path ? "Die Erweiterung und ihre Daten werden entfernt. Der Ordner selbst bleibt erhalten." : "Die Erweiterung und ihre Daten werden entfernt.",
+            action: "Entfernen",
+        });
+        if (confirmed) ladybird.sendMessage("uninstallExtension", extension.id);
+    });
+    remove.classList.add("extension-remove");
+    actions.append(remove);
 
     const toggle = document.createElement("input");
     toggle.type = "checkbox";
     toggle.setAttribute("switch", "");
     toggle.checked = extension.enabled;
     toggle.setAttribute("aria-label", `${extension.name} aktivieren`);
-    toggle.addEventListener("change", () => ladybird.sendMessage("setExtensionEnabled", { id: extension.id, enabled: toggle.checked }));
-
-    const remove = document.createElement("button");
-    remove.className = "link-button";
-    remove.textContent = "Entfernen";
-    remove.setAttribute("aria-label", `${extension.name} entfernen`);
-    remove.addEventListener("click", () => {
-        const question = extension.path
-            ? `„${extension.name}“ und ihre Daten entfernen? Der Ordner selbst bleibt erhalten.`
-            : `„${extension.name}“ mit ihren Daten entfernen?`;
-        if (confirm(question)) ladybird.sendMessage("uninstallExtension", extension.id);
+    toggle.addEventListener("change", () => {
+        row.classList.toggle("is-disabled", !toggle.checked);
+        ladybird.sendMessage("setExtensionEnabled", { id: extension.id, enabled: toggle.checked });
     });
 
-    row.append(tile, name, toggle);
-    if (extension.pendingUpdate) {
-        // An update from the store that asks for more waits for the user, who sees what is new before agreeing.
-        const update = document.createElement("button");
-        update.className = "link-button";
-        update.textContent = `Update auf ${extension.pendingUpdate} prüfen`;
-        update.title = "Die neue Version verlangt mehr Rechte und wartet auf deine Zustimmung.";
-        update.setAttribute("aria-label", `Update von ${extension.name} prüfen`);
-        update.addEventListener("click", () => inspectWebStoreExtension(extension.id));
-        row.append(update);
-    }
-    if (extension.path) {
-        // An extension from a folder takes the folder's changes when it is loaded again, as in Chrome.
-        const reload = document.createElement("button");
-        reload.className = "link-button";
-        reload.textContent = "Neu laden";
-        reload.title = extension.path;
-        reload.setAttribute("aria-label", `${extension.name} neu laden`);
-        reload.addEventListener("click", () => ladybird.sendMessage("reloadExtension", extension.id));
-        row.append(reload);
-    }
-    if (extension.granted?.length) {
-        // Optional rights the user granted on the extension's request, which they can take back at once.
-        const revoke = document.createElement("button");
-        revoke.className = "link-button";
-        revoke.textContent = "Zusatzrechte entziehen";
-        revoke.title = extension.granted.join("\n");
-        revoke.setAttribute("aria-label", `Zusatzrechte von ${extension.name} entziehen`);
-        revoke.addEventListener("click", () => ladybird.sendMessage("revokeExtensionGrants", extension.id));
-        row.append(revoke);
-    }
-    row.append(remove);
+    row.append(tile, text, actions, toggle);
     return row;
 }
 
@@ -121,6 +148,7 @@ function render(extensions) {
     const sorted = [...extensions].sort((a, b) => a.name.localeCompare(b.name, "de"));
     list.replaceChildren(...sorted.map(createRow));
     list.hidden = sorted.length === 0;
+    listTitle.hidden = sorted.length === 0;
     empty.hidden = sorted.length !== 0;
     updatesRow.hidden = !sorted.some(extension => extension.webStore);
 }
@@ -139,11 +167,15 @@ function resetInstall() {
 
 installButton.addEventListener("click", () => installFile.click());
 
-webStoreButton.addEventListener("click", () => {
-    if (webStoreInput.value.trim()) inspectWebStoreExtension(webStoreInput.value.trim());
-});
+// NB: The field starts with the store's address; without the id of an extension in it, the store itself opens.
+function addFromWebStore() {
+    const text = webStoreInput.value.trim();
+    if (/[a-p]{32}/.test(text)) inspectWebStoreExtension(text);
+    else webStoreLink.click();
+}
+webStoreButton.addEventListener("click", addFromWebStore);
 webStoreInput.addEventListener("keydown", event => {
-    if (event.key === "Enter" && webStoreInput.value.trim()) inspectWebStoreExtension(webStoreInput.value.trim());
+    if (event.key === "Enter") addFromWebStore();
 });
 
 updatesButton.addEventListener("click", () => {
@@ -176,7 +208,7 @@ acceptButton.addEventListener("click", () => {
     if (pendingStoreId) ladybird.sendMessage("installWebStoreExtension", { id: pendingStoreId, replace: pendingReplaces });
     else ladybird.sendMessage("installExtension", { data: pendingData, replace: pendingReplaces });
     resetInstall();
-    webStoreInput.value = "";
+    webStoreInput.value = webStoreHome;
 });
 
 document.querySelector("#extension-install-cancel").addEventListener("click", () => {

@@ -297,6 +297,7 @@ endpoint WebContentServer routed by Web::PageId page_id
     video_capture_devices_changed(Web::PageId page_id) =|
     notification_shown(Web::PageId page_id, u64 notification_id) =|
     set_extension_content_scripts_active(bool active) =|
+    set_extension_net_request_rules(Core::AnonymousBuffer rules, bool report_matches) =|
     extension_call_result(Web::PageId page_id, u64 request_id, Optional<String> result, String error) =|
     dispatch_extension_event(Web::PageId page_id, String extension_id, String name, String payload, u64 dispatch_id, Optional<Web::HTML::CrossProcessId> navigable_id) =|
     run_extension_scripts(Web::PageId page_id, u64 dispatch_id, String extension_id, String context, bool main_world, Vector<String> sources, String css, Vector<Web::HTML::CrossProcessId> navigable_ids, Vector<URL::Origin> origins) =|

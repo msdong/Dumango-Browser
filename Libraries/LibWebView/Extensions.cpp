@@ -23,6 +23,7 @@
 #include <LibURL/Parser.h>
 #include <LibWebCommon/Extensions/MatchPattern.h>
 #include <LibWebCommon/Loader/FileResponseHeaders.h>
+#include <LibWebCommon/Extensions/NetRequestRule.h>
 #include <LibWebView/Extensions.h>
 #include <LibWebView/Utilities.h>
 
@@ -378,6 +379,27 @@ ErrorOr<ExtensionManifest> ExtensionManifest::parse(HashMap<String, ByteBuffer> 
         else if (policy->is_object())
             if (auto pages = policy->as_object().get_string("extension_pages"sv); pages.has_value())
                 manifest.content_security_policy = *pages;
+    }
+
+    // https://developer.chrome.com/docs/extensions/reference/manifest/declarative-net-request
+    if (auto dnr = root.get_object("declarative_net_request"sv); dnr.has_value()) {
+        if (auto resources = dnr->get_array("rule_resources"sv); resources.has_value()) {
+            if (resources->size() > Web::Extensions::NetRequest::maximum_static_rulesets)
+                return Error::from_string_literal("The extension has too many rulesets");
+            size_t enabled = 0;
+            for (auto const& value : resources->values()) {
+                auto id = value.is_object() ? value.as_object().get_string("id"sv) : Optional<String> {};
+                auto path = value.is_object() ? value.as_object().get_string("path"sv) : Optional<String> {};
+                if (!id.has_value() || id->is_empty() || id->starts_with('_') || !path.has_value() || !file_exists(relative_path(*path)))
+                    return Error::from_string_literal("A ruleset of the extension is invalid");
+                if (any_of(manifest.rule_resources, [&](auto const& resource) { return resource.id == *id; }))
+                    return Error::from_string_literal("Two rulesets of the extension have the same id");
+                bool is_enabled = value.as_object().get_bool("enabled"sv).value_or(false);
+                if (is_enabled && ++enabled > Web::Extensions::NetRequest::maximum_enabled_static_rulesets)
+                    return Error::from_string_literal("The extension enables too many rulesets");
+                manifest.rule_resources.append({ id.release_value(), relative_path(*path), is_enabled });
+            }
+        }
     }
 
     manifest.permissions = string_array(root, "permissions"sv);

@@ -78,6 +78,7 @@
 #include <LibWebView/CanonicalEnvironmentSettingsObject.h>
 #include <LibWebView/CanonicalWindow.h>
 #include <LibWebView/ExtensionHost.h>
+#include <LibWebView/ExtensionNetRequest.h>
 #include <LibWebView/ExtensionUpdater.h>
 #include <LibWebView/Extensions.h>
 #include <LibWebView/HeadlessWebView.h>
@@ -312,6 +313,7 @@ Application::~Application()
 
     // NB: The background pages of extensions are views, whose end reaches members declared before the host.
     m_extension_host = nullptr;
+    m_extension_net_request = nullptr;
 
     PictureInPictureManager::the().destroy_all_windows();
 
@@ -821,6 +823,11 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
         });
     };
     m_extension_host->on_toolbar_change = [] { the().extension_toolbar_changed(); };
+    m_extension_net_request = ExtensionNetRequest::create(LexicalPath::join(profile().paths().data, "ExtensionStorage"sv).string());
+    m_extension_net_request->on_rules_changed = [] { the().extension_net_request_rules_changed(); };
+    m_extension_net_request->on_action_count_changed = [](String const&) { the().extension_toolbar_changed(); };
+    if (!is_banking_profile())
+        m_extension_net_request->extensions_did_change();
     // A browser that crashed left a report that was recovered before the settings were read.
     if (m_settings->crash_report_sending() == CrashReportSending::NeverSend)
         CrashReportOutbox::the().discard_all();
@@ -1562,6 +1569,7 @@ ErrorOr<NonnullRefPtr<WebContentClient>> Application::create_web_content_client(
     // NB: Private windows run no extensions, as in other browsers.
     if (m_extension_store && session.is_private() == IsPrivate::No)
         client->async_set_extension_content_scripts_active(m_extension_store->has_enabled_content_scripts());
+    send_extension_net_request_rules(*client);
     // A process learns a site's permissions only when it shows that site and asks; at launch, just the defaults.
     client->async_set_permission_snapshot(client->session().permission_manager->snapshot_for({}));
 
@@ -4789,12 +4797,34 @@ void Application::extensions_changed()
 {
     if (m_extension_host)
         m_extension_host->extensions_did_change();
+    if (m_extension_net_request && !is_banking_profile())
+        m_extension_net_request->extensions_did_change();
     if (m_settings)
         m_settings->notify_extensions_changed();
     auto active = m_extension_store->has_enabled_content_scripts();
     WebContentClient::for_each_client([&](WebContentClient& client) {
         if (client.is_private() == IsPrivate::No)
             client.async_set_extension_content_scripts_active(active);
+        return IterationDecision::Continue;
+    });
+}
+
+// NB: Private windows and the banking window run no extensions, so their processes get no rules.
+void Application::send_extension_net_request_rules(WebContentClient& client) const
+{
+    if (!m_extension_net_request || client.is_private() == IsPrivate::Yes || is_banking_profile())
+        return;
+    auto const& rules = m_extension_net_request->rules();
+    if (!rules.is_valid() && !client.has_extension_net_request_rules())
+        return;
+    client.set_has_extension_net_request_rules(rules.is_valid());
+    client.async_set_extension_net_request_rules(rules, m_extension_net_request->wants_matches());
+}
+
+void Application::extension_net_request_rules_changed()
+{
+    WebContentClient::for_each_client([&](WebContentClient& client) {
+        send_extension_net_request_rules(client);
         return IterationDecision::Continue;
     });
 }

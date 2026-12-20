@@ -93,6 +93,7 @@
 #include <LibWeb/HTML/WorkerAgentParent.h>
 #include <LibWeb/Layout/Node.h>
 #include <LibWeb/Layout/Viewport.h>
+#include <LibWeb/Extensions/NetRequestIndex.h>
 #include <LibWeb/Loader/ContentBlocker.h>
 #include <LibWeb/Loader/ElementBlocking.h>
 #include <LibWeb/Loader/LoaderConfig.h>
@@ -3778,6 +3779,21 @@ void ConnectionFromClient::set_content_blockers(Core::AnonymousBuffer patterns_b
     // NB: Rules for network requests matter too, since the elements whose requests they block are hidden by that style.
     if (had_rules || blocker.has_rules())
         m_page_host->update_content_blocker_style_sheets();
+}
+
+// NB: The browser's process sends the rules of extensions' declarativeNetRequest; one that cannot be read leaves none.
+void ConnectionFromClient::set_extension_net_request_rules(Core::AnonymousBuffer rules, bool report_matches)
+{
+    Web::Extensions::NetRequest::set_report_matches(report_matches);
+    if (!rules.is_valid() || rules.validate_backing_size().is_error()) {
+        Web::Extensions::NetRequest::Matcher::set_current(nullptr);
+        return;
+    }
+    rules.populate_for_reading();
+    auto matcher = Web::Extensions::NetRequest::Matcher::create(move(rules));
+    if (matcher.is_error())
+        dbgln("Failed to read the rules of extensions: {}", matcher.error());
+    Web::Extensions::NetRequest::Matcher::set_current(matcher.is_error() ? nullptr : RefPtr { matcher.release_value() });
 }
 
 void ConnectionFromClient::set_site_content_settings(Web::PageId page_id, HashMap<String, bool> javascript_per_host, HashMap<String, bool> cookies_per_host, HashMap<String, bool> pop_ups_per_host)

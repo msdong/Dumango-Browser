@@ -294,6 +294,7 @@ private:
     virtual void permission_request_completed(Web::PageId page_id, u64 request_id, Web::Permissions::EffectiveState state) override;
     virtual void notification_shown(Web::PageId page_id, u64 notification_id) override;
     virtual void set_extension_content_scripts_active(bool active) override;
+    virtual void set_extension_net_request_rules(Core::AnonymousBuffer rules, bool report_matches) override;
     virtual void extension_call_result(Web::PageId page_id, u64 request_id, Optional<String> result, String error) override;
     virtual void dispatch_extension_event(Web::PageId page_id, String extension_id, String name, String payload, u64 dispatch_id, Optional<Web::HTML::CrossProcessId> navigable_id) override;
     virtual void run_extension_scripts(Web::PageId page_id, u64 dispatch_id, String extension_id, String context, bool main_world, Vector<String> sources, String css, Vector<Web::HTML::CrossProcessId> navigable_ids, Vector<URL::Origin> origins) override;

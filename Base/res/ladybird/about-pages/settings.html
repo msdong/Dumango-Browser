@@ -7,6 +7,7 @@
         <link rel="stylesheet" type="text/css" href="resource://ladybird/about-pages/webui.css" />
         <link rel="stylesheet" type="text/css" href="resource://ladybird/about-pages/import-browser-data.css" />
         <link rel="stylesheet" type="text/css" href="resource://ladybird/about-pages/settings/dialogs.css" />
+        <link rel="stylesheet" type="text/css" href="resource://ladybird/about-pages/settings/extensions.css" />
         <style>
             .font-preview {
                 margin: 0 0 12px;
@@ -2479,27 +2480,42 @@
                             <summary>Mehr erfahren</summary>
                             <p>Vor der Installation siehst du, was eine Erweiterung darf. Installiere nur Erweiterungen aus Quellen, denen du vertraust. Dateien aus dem Chrome Web Store tragen die Signatur des Stores, die Dumango prüft; Erweiterungen aus dem Store werden automatisch aktualisiert, solange das unter Dienste erlaubt ist. Verlangt ein Update mehr Rechte, wartet es, bis du zustimmst.</p>
                         </details>
-                        <div class="card-group inline-container control-row">
-                            <label for="extension-web-store-input">
-                                Aus dem Chrome Web Store installieren
-                                <p class="description">Link der Erweiterungsseite oder ihre Kennung einfügen.</p>
-                            </label>
-                            <span class="inline-container">
-                                <input id="extension-web-store-input" type="url" placeholder="https://chromewebstore.google.com/detail/…" spellcheck="false" aria-label="Link zur Erweiterung im Chrome Web Store" />
-                                <button id="extension-web-store-button" class="secondary-button" type="button">Hinzufügen</button>
-                            </span>
-                        </div>
-                        <div class="card-group inline-container control-row">
-                            <span>Erweiterung aus einer Datei installieren</span>
-                            <button id="extension-install-button" class="secondary-button" type="button">Datei wählen…</button>
-                            <input id="extension-install-file" type="file" accept=".xpi,.zip,.crx" hidden />
-                        </div>
-                        <div class="card-group inline-container control-row">
-                            <label for="extension-unpacked-button">
-                                Entpackte Erweiterung laden
-                                <p class="description">Für Entwickler: Die Erweiterung läuft aus ihrem Ordner, Änderungen übernimmt „Neu laden“.</p>
-                            </label>
-                            <button id="extension-unpacked-button" class="secondary-button" type="button">Ordner wählen…</button>
+                        <div class="extension-sources">
+                            <section class="extension-source extension-source-store" aria-labelledby="extension-store-title">
+                                <span class="extension-source-icon" aria-hidden="true">
+                                    <svg viewBox="0 0 24 24"><path d="M5 8h14l-1.2 11.1a1 1 0 0 1-1 .9H7.2a1 1 0 0 1-1-.9z" /><path d="M9 8V6.5a3 3 0 0 1 6 0V8" /></svg>
+                                </span>
+                                <div class="extension-source-text">
+                                    <h4 id="extension-store-title">Aus dem Chrome Web Store installieren</h4>
+                                    <p class="description">Im Store auf „Hinzufügen“ klicken oder hier den Link einer Erweiterung einfügen.</p>
+                                </div>
+                                <a id="extension-web-store-link" class="extension-store-link" href="https://chromewebstore.google.com/category/extensions" target="_blank" rel="noopener noreferrer">Web Store öffnen</a>
+                                <div class="extension-store-input inline-container">
+                                    <input id="extension-web-store-input" type="url" value="https://chromewebstore.google.com/" placeholder="https://chromewebstore.google.com/detail/…" spellcheck="false" aria-label="Link zur Erweiterung im Chrome Web Store" />
+                                    <button id="extension-web-store-button" class="secondary-button" type="button">Hinzufügen</button>
+                                </div>
+                            </section>
+                            <section class="extension-source extension-source-file" aria-labelledby="extension-file-title">
+                                <span class="extension-source-icon" aria-hidden="true">
+                                    <svg viewBox="0 0 24 24"><path d="M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7z" /><path d="M14 3v4h4M12 11v6M9.5 14.5 12 17l2.5-2.5" /></svg>
+                                </span>
+                                <div class="extension-source-text">
+                                    <h4 id="extension-file-title">Aus einer Datei</h4>
+                                    <p class="description">Firefox (.xpi) oder Chrome (.zip, .crx)</p>
+                                </div>
+                                <button id="extension-install-button" class="secondary-button" type="button">Datei wählen…</button>
+                                <input id="extension-install-file" type="file" accept=".xpi,.zip,.crx" hidden />
+                            </section>
+                            <section class="extension-source extension-source-folder" aria-labelledby="extension-folder-title">
+                                <span class="extension-source-icon" aria-hidden="true">
+                                    <svg viewBox="0 0 24 24"><path d="M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z" /><path d="m10 12-2 2 2 2M14 12l2 2-2 2" /></svg>
+                                </span>
+                                <div class="extension-source-text">
+                                    <h4 id="extension-folder-title">Entpackt laden</h4>
+                                    <p class="description">Für Entwickler, direkt aus einem Ordner</p>
+                                </div>
+                                <button id="extension-unpacked-button" class="secondary-button" type="button">Ordner wählen…</button>
+                            </section>
                         </div>
                         <div id="extension-install-confirm" class="card-group" hidden>
                             <p id="extension-install-summary"></p>
@@ -2512,7 +2528,8 @@
                         </div>
                         <p id="extension-install-status" class="description" role="status"></p>
                         <p id="extensions-empty" class="description">Noch keine Erweiterung installiert.</p>
-                        <div id="extensions-list" class="boxed-list" hidden></div>
+                        <h4 id="extensions-list-title" class="extensions-list-title" hidden>Installiert</h4>
+                        <div id="extensions-list" class="boxed-list extensions-list" aria-labelledby="extensions-list-title" hidden></div>
                         <div id="extension-updates-row" class="card-group inline-container control-row" hidden>
                             <span id="extension-updates-status" class="description" role="status">Erweiterungen aus dem Chrome Web Store werden automatisch aktualisiert.</span>
                             <button id="extension-updates-button" class="secondary-button" type="button">Jetzt aktualisieren</button>

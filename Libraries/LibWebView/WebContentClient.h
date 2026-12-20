@@ -99,6 +99,8 @@ public:
     ~WebContentClient();
 
     IsPrivate is_private() const { return m_is_private; }
+    bool has_extension_net_request_rules() const { return m_has_extension_net_request_rules; }
+    void set_has_extension_net_request_rules(bool has_rules) { m_has_extension_net_request_rules = has_rules; }
     BrowsingSession& session() const { return *m_session; }
 
     RequestServerSiteBindings& request_server_site_bindings() { return m_request_server_site_bindings; }
@@ -293,6 +295,8 @@ private:
     RefPtr<WebContentTestClient> m_test_connection;
 
     IsPrivate m_is_private { IsPrivate::No };
+
+    bool m_has_extension_net_request_rules { false };
     RefPtr<BrowsingSession> m_session;
     // What this process opened in the origin private file systems goes with it.
     u64 m_file_system_owner { 0 };

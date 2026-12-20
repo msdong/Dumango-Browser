@@ -97,6 +97,9 @@ set(SOURCES
     PasswordStore.cpp
     Profile.cpp
     ExtensionHost.cpp
+    ExtensionNetRequest.cpp
+    ExtensionNetRequestCalls.cpp
+    ExtensionNetRequestCache.cpp
     ExtensionNotifications.cpp
     ExtensionPermissions.cpp
     Extensions.cpp

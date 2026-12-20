@@ -78,6 +78,7 @@ set(ABOUT_SETTINGS_RESOURCES
     clear-on-exit.js
     confirm-dialog.js
     dialogs.css
+    extensions.css
     safe-browsing.js
     site-favicons.js
     extensions.js

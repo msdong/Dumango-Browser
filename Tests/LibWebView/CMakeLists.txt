@@ -179,6 +179,7 @@ set(TEST_SOURCES
     TestTabPerformanceStats.cpp
     TestExtensions.cpp
     TestExtensionCrx.cpp
+    TestNetRequest.cpp
     TestWebApps.cpp
     TestWebPush.cpp
     TestWebDriverBiDiNetwork.cpp

@@ -97,6 +97,10 @@ static JsonArray describe_extension_access(ExtensionManifest const& manifest)
         access.must_append("Die Zwischenablage nutzen"_string);
     if (has("notifications"sv))
         access.must_append("Benachrichtigungen zeigen"_string);
+    if (has("declarativeNetRequest"sv) || has("declarativeNetRequestWithHostAccess"sv))
+        access.must_append("Inhalte auf Seiten blockieren und Anfragen umleiten"_string);
+    if (has("declarativeNetRequestFeedback"sv))
+        access.must_append("Sehen, welche Anfragen sie blockiert hat"_string);
     return access;
 }
 

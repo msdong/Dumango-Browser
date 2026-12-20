@@ -91,6 +91,15 @@ struct WEBVIEW_API ExtensionManifest {
     // https://developer.chrome.com/docs/extensions/reference/manifest/content-security-policy, for the extension's pages.
     Optional<String> content_security_policy;
 
+    // https://developer.chrome.com/docs/extensions/reference/manifest/declarative-net-request: the extension's static
+    // rulesets, by their paths in the extension.
+    struct RuleResource {
+        String id;
+        String path;
+        bool enabled { false };
+    };
+    Vector<RuleResource> rule_resources;
+
     bool is_web_accessible(StringView path, Optional<URL::URL const&> requesting_document) const;
     bool has_permission(StringView permission) const { return permissions.contains_slow(permission); }
     bool has_host_permission(URL::URL const&) const;

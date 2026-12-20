@@ -22,6 +22,7 @@
 #include <LibWeb/Fetch/Infrastructure/HTTP/Requests.h>
 #include <LibWeb/Fetch/Infrastructure/NetworkPartitionKey.h>
 #include <LibWeb/Loader/ContentBlocker.h>
+#include <LibWeb/Loader/ExtensionRulesLoading.h>
 #include <LibWeb/Loader/GeneratedPagesLoader.h>
 #include <LibWeb/Loader/LoadRequest.h>
 #include <LibWeb/Loader/ResourceLoader.h>
@@ -289,6 +290,55 @@ static StringView blocked_resource_kind(LoadRequest const& request)
     VERIFY_NOT_REACHED();
 }
 
+namespace {
+
+struct ExtensionBlockFlag : public RefCounted<ExtensionBlockFlag> {
+    bool blocked { false };
+};
+
+}
+
+// A redirect of an extension's rule: to another URL, by a redirect that fetch follows; to a file of the extension, by
+// the file itself in place of the response, or for a navigation by a document that leads there.
+static void deliver_extension_redirect(LoadRequest const& request, ExtensionRulesVerdict const& rules, GC::Root<ResourceLoader::OnHeadersReceived> const& on_headers_received, GC::Root<ResourceLoader::OnDataReceived> const& on_data_received, GC::Root<ResourceLoader::OnComplete> const& on_complete)
+{
+    using Extensions::NetRequest::ResourceType;
+    auto const& target = *rules.outcome.redirect_url;
+    auto respond = [&](NonnullRefPtr<HTTP::HeaderList> headers, ReadonlyBytes body) {
+        headers->set({ "Content-Length"sv, ByteString::number(body.size()) });
+        on_headers_received->function()(nullptr, *headers, 200, {}, Requests::CacheState::NotCached);
+        on_data_received->function()(nullptr, Requests::ResponseData::from_bytes(body));
+        on_complete->function()(true, {}, {}, {});
+    };
+    if (!rules.outcome.redirect_is_extension_file) {
+        on_headers_received->function()(nullptr, *extension_redirect_headers(request, target), 307, {}, Requests::CacheState::NotCached);
+        on_complete->function()(true, {}, {}, {});
+        return;
+    }
+    // NB: A document's response goes on to the process that shows it, which a made-up response cannot; the browser
+    //     opens the extension's page in the tab instead, as Chrome does. A frame cannot be sent there, so it stays empty.
+    if (rules.details.type == ResourceType::MainFrame || rules.details.type == ResourceType::SubFrame) {
+        if (auto page = request.page(); page && rules.details.type == ResourceType::MainFrame)
+            page->client().page_did_request_extension_navigation(target, request.url().value());
+        log_failure(request, "Redirected by an extension"sv);
+        on_complete->function()(false, {}, "Request was redirected by an extension"sv, {});
+        return;
+    }
+    auto page = request.page();
+    auto file = page ? page->client().page_did_request_extension_file(target) : Optional<Extensions::ExtensionFile> {};
+    if (!file.has_value()) {
+        log_failure(request, "The extension's file cannot be loaded"sv);
+        on_complete->function()(false, {}, "The extension's file cannot be loaded"sv, {});
+        return;
+    }
+    auto headers = HTTP::HeaderList::create(move(file->headers));
+    if (auto const& origin = request.initiator_origin(); origin.has_value() && !origin->is_opaque()) {
+        headers->set({ "Access-Control-Allow-Origin"sv, origin->serialize().to_byte_string() });
+        headers->set({ "Access-Control-Allow-Credentials"sv, "true"sv });
+    }
+    respond(headers, file->body.bytes());
+}
+
 static ContentBlocker::Verdict should_block_request(LoadRequest const& request)
 {
     auto const& url = request.url().value();
@@ -501,6 +551,26 @@ RefPtr<Fetch::Engine::NetworkTransportHandle> ResourceLoader::load(LoadRequest& 
         return nullptr;
     }
 
+    // https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest
+    Optional<ExtensionRulesVerdict> extension_rules;
+    if (auto rules = evaluate_extension_rules(request); rules.has_value()) {
+        auto const& outcome = rules->outcome;
+        report_extension_rule_matches(request, outcome.matched);
+        if (outcome.kind == Extensions::NetRequest::Outcome::Kind::Block) {
+            log_failure(request, "Blocked by an extension"sv);
+            on_complete->function()(false, {}, "Request was blocked by an extension"sv, {});
+            return nullptr;
+        }
+        if (outcome.kind == Extensions::NetRequest::Outcome::Kind::Redirect) {
+            deliver_extension_redirect(request, *rules, on_headers_received, on_data_received, on_complete);
+            return nullptr;
+        }
+        if (!outcome.request_headers.is_empty())
+            request.set_headers(apply_header_operations(request.headers(), outcome.request_headers, true));
+        if (rules->looks_at_response())
+            extension_rules = rules.release_value();
+    }
+
     if (url.scheme() == "about"sv) {
         handle_about_load_request(
             request,
@@ -593,15 +663,36 @@ RefPtr<Fetch::Engine::NetworkTransportHandle> ResourceLoader::load(LoadRequest& 
 
     auto network_transport = Fetch::Engine::NetworkTransportHandle::create(*protocol_request);
 
-    auto protocol_headers_received = [on_headers_received = move(on_headers_received), network_transport](auto const& response_headers, auto status_code, auto const& reason_phrase, auto cache_state) {
+    // NB: A rule of an extension that looks at the response's headers may block the response or change its headers.
+    auto blocked_by_extension = make_ref_counted<ExtensionBlockFlag>();
+    auto protocol_headers_received = [on_headers_received = move(on_headers_received), on_complete, network_transport, extension_rules = move(extension_rules), blocked_by_extension, request](auto const& response_headers, auto status_code, auto const& reason_phrase, auto cache_state) {
+        if (extension_rules.has_value()) {
+            if (auto blocked = extension_rules->matcher->block_by_response_headers(extension_rules->details, extension_rules->outcome, response_headers); blocked.has_value()) {
+                report_extension_rule_matches(request, { *blocked });
+                blocked_by_extension->blocked = true;
+                network_transport->stop();
+                log_failure(request, "Blocked by an extension"sv);
+                on_complete->function()(false, {}, "Request was blocked by an extension"sv, {});
+                return;
+            }
+            if (!extension_rules->outcome.response_headers.is_empty()) {
+                auto changed = apply_header_operations(response_headers, extension_rules->outcome.response_headers, false);
+                on_headers_received->function()(network_transport.ptr(), *changed, move(status_code), reason_phrase, cache_state);
+                return;
+            }
+        }
         on_headers_received->function()(network_transport.ptr(), response_headers, move(status_code), reason_phrase, cache_state);
     };
 
-    auto protocol_data_received = [on_data_received = move(on_data_received), network_transport](auto data) {
+    auto protocol_data_received = [on_data_received = move(on_data_received), network_transport, blocked_by_extension](auto data) {
+        if (blocked_by_extension->blocked)
+            return;
         on_data_received->function()(network_transport.ptr(), move(data));
     };
 
-    auto protocol_complete = [this, on_complete = move(on_complete), request, &protocol_request = *protocol_request, network_transport](u64 total_size, Requests::RequestTimingInfo const& timing_info, Optional<Requests::NetworkError> const& network_error) {
+    auto protocol_complete = [this, on_complete = move(on_complete), request, &protocol_request = *protocol_request, network_transport, blocked_by_extension](u64 total_size, Requests::RequestTimingInfo const& timing_info, Optional<Requests::NetworkError> const& network_error) {
+        if (blocked_by_extension->blocked)
+            return;
         finish_network_request(protocol_request);
 
         NetworkRequestEnd network_request_end {

@@ -8,11 +8,41 @@
 
 /// The lowest address of the stack of this thread, or `None` if that cannot be told.
 pub fn lowest_address_of_this_thread() -> Option<usize> {
-    // NB: Asking for the stack of the main thread reads /proc/self/maps on Linux.
+    // NB: Asking for the stack of the main thread reads /proc/self/maps on Linux, so the answer is kept. glibc can
+    //     answer with a stack that ends above where the thread is now (seen in a sandboxed process right after start);
+    //     such an answer is not kept, as it would make every later check fail.
     thread_local! {
-        static LOWEST_ADDRESS: Option<usize> = thread_stack_lowest_address();
+        static LOWEST_ADDRESS: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
     }
-    LOWEST_ADDRESS.with(|lowest_address| *lowest_address)
+    if let Some(lowest_address) = LOWEST_ADDRESS.with(std::cell::Cell::get) {
+        return Some(lowest_address);
+    }
+    let marker = 0u8;
+    let here = &raw const marker as usize;
+    let lowest_address = thread_stack_lowest_address()
+        .filter(|&address| address < here)
+        .or_else(|| fallback_lowest_address(here))?;
+    LOWEST_ADDRESS.with(|cached| cached.set(Some(lowest_address)));
+    Some(lowest_address)
+}
+
+/// Where the stack ends at the latest, told from its size limit, for when the system's answer cannot be right. The
+/// thread may already use some of its stack above here, so a part of the limit stays unused.
+#[cfg(target_os = "linux")]
+fn fallback_lowest_address(here: usize) -> Option<usize> {
+    const RESERVE: usize = 1024 * 1024;
+    let mut limit = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+    // SAFETY: The limit lives for the call.
+    if unsafe { libc::getrlimit(libc::RLIMIT_STACK, &raw mut limit) } != 0 {
+        return None;
+    }
+    let size = if limit.rlim_cur == libc::RLIM_INFINITY { 8 * 1024 * 1024 } else { limit.rlim_cur as usize };
+    (size > 2 * RESERVE).then(|| here.saturating_sub(size - RESERVE))
+}
+
+#[cfg(not(target_os = "linux"))]
+fn fallback_lowest_address(_here: usize) -> Option<usize> {
+    None
 }
 
 /// The address that the stack can only go `bytes` below where it is now.
