@@ -15,8 +15,11 @@ ErrorOr<ExtensionPackage> ExtensionStore::read_package(ReadonlyBytes archive)
     // NB: A CRX3 file is checked before anything of it is read: a file whose signatures fail is no extension at all.
     auto crx = TRY(verify_crx3(archive));
     auto files = read_extension_archive(archive);
-    if (files.is_error())
+    if (files.is_error()) {
+        if (auto reason = files.error().string_literal(); reason == "The archive unpacks to too much"sv || reason == "The archive has too many files"sv)
+            return Error::from_string_literal("Die Erweiterung ist zu groß (entpackt über 1 GB oder zu viele Dateien).");
         return Error::from_string_literal("Die Datei ist keine gültige Erweiterung.");
+    }
     auto manifest = ExtensionManifest::parse(files.value());
     if (manifest.is_error())
         return Error::from_string_literal("Das Manifest der Erweiterung ist ungültig oder wird nicht unterstützt.");

@@ -11,7 +11,7 @@
 
 namespace Crypto::PK {
 
-ErrorOr<bool> spki_verify_sha256(SPKIKeyType type, ReadonlyBytes subject_public_key_info, ReadonlyBytes message, ReadonlyBytes signature)
+ErrorOr<bool> spki_verify_sha256(SPKIKeyType type, ReadonlyBytes subject_public_key_info, ReadonlyBytes message, ReadonlyBytes signature, int minimum_rsa_bits)
 {
     if (subject_public_key_info.is_empty() || signature.is_empty())
         return false;
@@ -26,7 +26,7 @@ ErrorOr<bool> spki_verify_sha256(SPKIKeyType type, ReadonlyBytes subject_public_
 
     switch (type) {
     case SPKIKeyType::RSA:
-        if (!EVP_PKEY_is_a(key.ptr(), "RSA") || EVP_PKEY_get_bits(key.ptr()) < 2048)
+        if (!EVP_PKEY_is_a(key.ptr(), "RSA") || EVP_PKEY_get_bits(key.ptr()) < minimum_rsa_bits)
             return false;
         break;
     case SPKIKeyType::ECP256: {

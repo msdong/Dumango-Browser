@@ -223,11 +223,18 @@ ErrorOr<CrxVerification> verify_crx3(ReadonlyBytes file)
         0x25, 0x4c, 0x65, 0x8f, 0x79, 0xf2, 0x14, 0x53, 0x92, 0x86, 0x7e, 0xa8, 0x36, 0x63, 0x67, 0xcf
     };
 
+    // NB: Many extensions in the store were made years ago with 1024-bit RSA keys, which Chrome still takes. Such a key
+    //     alone could be forged with enough effort, so it only counts when the store's own ECDSA key signed the file too.
+    static constexpr int legacy_rsa_bits = 1024;
     auto expected_id = chrome_extension_id_from_hash_prefix(*crx_id);
     bool proven = false;
+    bool has_legacy_key = false;
     for (auto const& proof : proofs) {
-        if (!TRY(Crypto::PK::spki_verify_sha256(proof.type, proof.public_key, message, proof.signature)))
-            return Error::from_string_literal("Eine Signatur der CRX-Datei ist ungültig. Die Datei wurde verändert oder ist beschädigt.");
+        if (!TRY(Crypto::PK::spki_verify_sha256(proof.type, proof.public_key, message, proof.signature))) {
+            if (proof.type != Crypto::PK::SPKIKeyType::RSA || !TRY(Crypto::PK::spki_verify_sha256(proof.type, proof.public_key, message, proof.signature, legacy_rsa_bits)))
+                return Error::from_string_literal("Eine Signatur der CRX-Datei ist ungültig. Die Datei wurde verändert oder ist beschädigt.");
+            has_legacy_key = true;
+        }
         if (chrome_extension_id_from_key(proof.public_key) == expected_id)
             proven = true;
         auto key_hash = Crypto::Hash::digest(Crypto::Hash::HashKind::SHA256, proof.public_key);
@@ -236,6 +243,8 @@ ErrorOr<CrxVerification> verify_crx3(ReadonlyBytes file)
     }
     if (!proven)
         return Error::from_string_literal("Keine Signatur der CRX-Datei stammt vom Schlüssel der Erweiterung.");
+    if (has_legacy_key && !result.from_web_store)
+        return Error::from_string_literal("Die CRX-Datei ist mit einem zu schwachen Schlüssel signiert (unter 2048 Bit) und nicht vom Chrome Web Store bestätigt.");
     result.id = expected_id;
     return result;
 }

@@ -29,10 +29,11 @@
 
 namespace WebView {
 
-// NB: An extension is a few megabytes; these bounds keep a crafted archive from filling the disk or the memory.
-static constexpr size_t maximum_archive_entries = 5000;
-static constexpr size_t maximum_entry_size = 64 * MiB;
-static constexpr size_t maximum_unpacked_size = 256 * MiB;
+// NB: Most extensions are a few megabytes, but blockers with filter lists unpack to some hundred (Adblock Plus: 350 MB
+//     from an 80 MB download); these bounds keep a crafted archive from filling the disk or the memory.
+static constexpr size_t maximum_archive_entries = 10000;
+static constexpr size_t maximum_entry_size = 128 * MiB;
+static constexpr size_t maximum_unpacked_size = 1024 * MiB;
 
 static u32 crc32(ReadonlyBytes bytes)
 {

@@ -5,6 +5,16 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Extensions from the Chrome Web Store
+- Many extensions in the store could not be installed („Eine Signatur der CRX-Datei ist ungültig“): their developer
+  key is an RSA key of 1024 bits from years ago, which Dumango refused, while Chrome takes it. Of eight popular
+  extensions five are signed like that, among them Google Translate, Adblock Plus, AdBlock and Honey. Such a key now
+  counts as in Chrome, but only when the Chrome Web Store signed the same file with its own ECDSA key too; a CRX file
+  from elsewhere still needs at least 2048 bits.
+- Large extensions failed with „Die Datei ist keine gültige Erweiterung“: Adblock Plus unpacks its filter lists to
+  350 MB, above the limit of 256 MB. An extension may now unpack to 1 GB in up to 10,000 files (128 MB per file), and
+  one that is still too large says so.
+
 ### Downloads page
 - about:downloads is calmer and more compact: one row per download with its name, size and site on one line instead of
   a card of three lines with the full path (the path is in the name's tooltip), the time on the right and the actions

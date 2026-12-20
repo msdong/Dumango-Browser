@@ -55,6 +55,9 @@ TEST_CASE(crx3_signatures_prove_the_id)
     EXPECT(!zip.is_crx3);
     EXPECT(!zip.id.has_value());
 
+    // A 1024-bit key, as old store extensions have, only counts with the store's own signature beside it.
+    EXPECT(WebView::verify_crx3(fixture(crx_fixture_weak_rsa)).is_error());
+
     // Truncated headers are refused rather than read past.
     EXPECT(WebView::verify_crx3(fixture(crx_fixture_good_rsa).slice(0, 40)).is_error());
 }
