@@ -3,7 +3,7 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
-## Unreleased
+## 2026.49.9 – 2026-12-20
 
 ### Extension buttons in the toolbar
 - Pinned extension buttons give way to the address field as in Chrome and Brave: only as many show as fit beside an
