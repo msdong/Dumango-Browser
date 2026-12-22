@@ -6,6 +6,7 @@
 
 #include <LibCore/EventLoop.h>
 #include <LibDatabase/Database.h>
+#include <LibThreading/Thread.h>
 #include <LibWebView/StorageReader.h>
 
 namespace WebView {

@@ -17,7 +17,7 @@
 #include <AK/Vector.h>
 #include <LibCore/Forward.h>
 #include <LibDatabase/Forward.h>
-#include <LibThreading/Thread.h>
+#include <LibThreading/Forward.h>
 #include <LibWebCommon/StorageAPI/StorageEndpoint.h>
 #include <LibWebView/Export.h>
 
