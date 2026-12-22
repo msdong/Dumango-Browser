@@ -15,6 +15,7 @@
 #include <LibCrypto/Authentication/HMAC.h>
 #include <LibFileSystem/FileSystem.h>
 #include <LibHTTP/Cache/Utilities.h>
+#include <LibThreading/ThreadPool.h>
 #include <LibWebView/Application.h>
 #include <LibWebView/HelperProcess.h>
 #include <LibWebView/RequestServerManager.h>
@@ -492,20 +493,33 @@ NonnullRefPtr<Core::Promise<Requests::CacheSizes>> RequestServerManager::estimat
     };
     auto estimation = adopt_ref(*new Estimation);
 
-    for (auto const& path : dormant_site_cache_paths()) {
-        for_each_file_under(path, [&](auto const&, struct stat const& stat) {
-            estimation->sizes.total += stat.st_size;
-            if (UnixDateTime::from_seconds_since_epoch(stat.st_mtime) >= since)
-                estimation->sizes.since_requested_time += stat.st_size;
-        });
-    }
-
     auto settle = [estimation] {
         if (--estimation->pending == 0)
             estimation->promise->resolve(estimation->sizes);
     };
 
-    estimation->pending = m_instances.size() + 1;
+    estimation->pending = m_instances.size() + 2;
+
+    // NB: The caches of many sites are thousands of files, which this thread, that takes all input, does not wait for.
+    Threading::ThreadPool::the().submit([paths = dormant_site_cache_paths(), since, on_counted = Function<void(Requests::CacheSizes)> { [estimation, settle](Requests::CacheSizes sizes) {
+                                                                                 estimation->sizes.total += sizes.total;
+                                                                                 estimation->sizes.since_requested_time += sizes.since_requested_time;
+                                                                                 settle();
+                                                                             } },
+                                            event_loop = Core::EventLoop::current_weak()] mutable {
+        Requests::CacheSizes sizes;
+        for (auto const& path : paths) {
+            for_each_file_under(path, [&](auto const&, struct stat const& stat) {
+                sizes.total += stat.st_size;
+                if (UnixDateTime::from_seconds_since_epoch(stat.st_mtime) >= since)
+                    sizes.since_requested_time += stat.st_size;
+            });
+        }
+        auto origin_event_loop = event_loop->take();
+        if (origin_event_loop.is_alive())
+            origin_event_loop->deferred_invoke([on_counted = move(on_counted), sizes] { on_counted(sizes); });
+    });
+
     for (auto& instance : m_instances) {
         instance->control_client().estimate_cache_size_accessed_since(since)->when_resolved([estimation, settle](Requests::CacheSizes sizes) {
                                                                                 estimation->sizes.total += sizes.total;

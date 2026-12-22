@@ -70,6 +70,7 @@ public:
     virtual void did_report_outside_settings_content_security_policy_violation(u64 policy_index, String effective_directive, URL::URL resource) override;
     virtual Messages::WebWorkerClient::DidRequestCookieResponse did_request_cookie(URL::URL, HTTP::Cookie::Source) override;
     virtual Messages::WebWorkerClient::ConnectToCacheStorageResponse connect_to_cache_storage() override;
+    virtual void read_caches(Web::StorageAPI::StorageAreaId, Vector<Utf16String>) override;
     virtual Messages::WebWorkerClient::FileSystemRequestResponse file_system_request(ByteBuffer request) override;
     void release_file_system_handles();
     virtual void store_cache(Web::StorageAPI::StorageAreaId, Utf16String, Utf16String) override;

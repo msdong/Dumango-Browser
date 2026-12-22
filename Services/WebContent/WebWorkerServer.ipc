@@ -10,6 +10,7 @@
 #include <LibWebCommon/HTML/WorkerTypes.h>
 #include <LibWebCommon/Loader/NavigatorCompatibilityMode.h>
 #include <LibWebCommon/Permissions/Permissions.h>
+#include <LibWebCommon/StorageAPI/StorageAreaId.h>
 
 endpoint WebWorkerServer {
     connect_to_request_server(IPC::TransportHandle handle, int client_id, Optional<Utf16String> top_level_site) =|
@@ -35,6 +36,8 @@ endpoint WebWorkerServer {
                           Web::HTML::SerializedEnvironmentSettingsObject outside_settings) =|
 
     close_worker() =|
+
+    did_read_caches(Web::StorageAPI::StorageAreaId area_id, Vector<Optional<Utf16String>> values) =|
 
     broadcast_channel_message(Web::HTML::BroadcastChannelMessage message) =|
     web_lock_granted(u64 request_id) =|

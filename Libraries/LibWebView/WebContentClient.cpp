@@ -998,6 +998,16 @@ Messages::WebContentClient::ConnectToStorageAreaResponse WebContentClient::conne
     return { {}, {}, {}, 0 };
 }
 
+void WebContentClient::read_storage_items(Web::StorageAPI::StorageAreaId area_id, Vector<Utf16String> keys)
+{
+    StorageAreaRegistry::the().read_items(*this, area_id, move(keys), [](Web::StorageAPI::StorageAreaId area_id, Vector<Optional<Utf16String>> values) -> StorageAreaRegistry::Answer {
+        return [message = MUST(Messages::WebContentServer::DidReadStorageItems { area_id, move(values) }.encode())](StorageAreaListener& listener) mutable {
+            if (auto result = static_cast<WebContentClient&>(listener).post_message(message); result.is_error())
+                dbgln("WebContentClient: a page did not get its storage items: {}", result.error());
+        };
+    });
+}
+
 void WebContentClient::disconnect_from_storage_area(Web::StorageAPI::StorageAreaId area_id)
 {
     StorageAreaRegistry::the().disconnect(*this, area_id);

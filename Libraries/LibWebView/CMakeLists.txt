@@ -130,6 +130,7 @@ set(SOURCES
     SiteCompatibility.cpp
     StorageAreaRegistry.cpp
     StorageJar.cpp
+    StorageReader.cpp
     SystemProbeClient.cpp
     TestSpellChecker.cpp
     TestTranslator.cpp

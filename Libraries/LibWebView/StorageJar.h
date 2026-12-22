@@ -17,6 +17,7 @@
 #include <LibWebCommon/StorageAPI/StorageEndpoint.h>
 #include <LibWebCommon/WebView/StorageSetResult.h>
 #include <LibWebView/Forward.h>
+#include <LibWebView/StorageReader.h>
 
 namespace WebView {
 
@@ -93,6 +94,9 @@ public:
     Optional<Utf16String> get_item(StorageEndpointType storage_endpoint, String const& storage_key, Utf16String const& bottle_key);
     Vector<StorageItem> get_all_items(StorageEndpointType storage_endpoint, String const& storage_key);
     StorageSetResult set_item(StorageEndpointType storage_endpoint, String const& storage_key, Utf16String const& bottle_key, Utf16String const& bottle_value);
+    // Reads the values off this thread, as StorageReader::read_what_fits() does. The storage of a private window is in
+    // memory, so its values are ready at once, before this returns.
+    void read_items(StorageEndpointType storage_endpoint, String const& storage_key, Vector<Utf16String> keys, StorageReader::Prepare);
     void remove_item(StorageEndpointType storage_endpoint, String const& storage_key, Utf16String const& key);
     void remove_items_accessed_since(UnixDateTime);
     // Clears what every origin of the site stored, the site being a registrable domain or a host of its own. Returns how
@@ -108,6 +112,8 @@ public:
     u64 usage(String const& storage_key);
     u64 bottle_usage(StorageEndpointType storage_endpoint, String const& storage_key);
     Requests::CacheSizes estimate_storage_size_accessed_since(UnixDateTime since) const;
+    // The same off this thread, as with large caches it can take the disk seconds.
+    void estimate_storage_size_accessed_since(UnixDateTime since, Function<void(Requests::CacheSizes)> on_estimated) const;
 
     void clone_from(StorageJar const&);
 
@@ -129,7 +135,10 @@ private:
         Database::StatementID calculate_size_excluding_bottle_key { 0 };
         Database::StatementID calculate_size { 0 };
         Database::StatementID calculate_bottle_size { 0 };
-        Database::StatementID estimate_storage_size_accessed_since { 0 };
+        Database::StatementID total_size { 0 };
+        Database::StatementID size_accessed_since { 0 };
+        Database::StatementID delete_all_items { 0 };
+        Database::StatementID delete_all_bottle_accesses { 0 };
         Database::StatementID all_bottles { 0 };
     };
 
@@ -191,6 +200,7 @@ private:
 
     Optional<PersistedStorage> m_persisted_storage;
     TransientStorage m_transient_storage;
+    OwnPtr<StorageReader> m_reader;
 };
 
 }

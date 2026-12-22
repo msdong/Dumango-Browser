@@ -148,20 +148,28 @@ Messages::WebWorkerClient::ConnectToCacheStorageResponse WebWorkerClient::connec
 {
     auto session = this->session();
     if (!m_inside_settings || !session || !session->storage_jar)
-        return { {}, {}, {} };
+        return { {}, {} };
     auto storage_key = obtain_a_storage_key(*m_inside_settings);
     if (!storage_key.has_value())
-        return { {}, {}, {} };
+        return { {}, {} };
     auto connection = StorageAreaRegistry::the().connect(*this, *session->storage_jar, Web::StorageAPI::StorageEndpointType::Caches, storage_key->to_string());
     if (!connection.has_value())
-        return { {}, {}, {} };
+        return { {}, {} };
     Vector<Utf16String> names;
-    Vector<Utf16String> values;
-    for (auto& item : connection->items) {
-        names.append(move(item.key));
-        values.append(move(item.value));
-    }
-    return { connection->id, move(names), move(values) };
+    names.ensure_capacity(connection->items.size());
+    for (auto& item : connection->items)
+        names.unchecked_append(move(item.key));
+    return { connection->id, move(names) };
+}
+
+void WebWorkerClient::read_caches(Web::StorageAPI::StorageAreaId area_id, Vector<Utf16String> names)
+{
+    StorageAreaRegistry::the().read_items(*this, area_id, move(names), [](Web::StorageAPI::StorageAreaId area_id, Vector<Optional<Utf16String>> values) -> StorageAreaRegistry::Answer {
+        return [message = MUST(Messages::WebWorkerServer::DidReadCaches { area_id, move(values) }.encode())](StorageAreaListener& listener) mutable {
+            if (auto result = static_cast<WebWorkerClient&>(listener).post_message(message); result.is_error())
+                dbgln("WebWorkerClient: a worker did not get its caches: {}", result.error());
+        };
+    });
 }
 
 // NB: The storage key is the one of the worker's own environment, as the browser process knows it.

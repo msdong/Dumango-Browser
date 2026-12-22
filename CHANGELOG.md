@@ -3,6 +3,22 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## 2026.49.10 – 2026-12-22
+
+### Settings and tabs respond at once after the start
+- After the start the settings, like every other tab, could take many seconds to scroll or to take a click when open
+  sites keep large caches (Teams, ChatGPT and others keep hundreds of megabytes). Each page and service worker got the
+  whole Cache Storage of its site in one answer, and reading it held up the process that all input passes through.
+  Now it gets the names alone and reads the contents in portions on a thread of their own.
+- Opening the settings counted right away how much space the browsing data takes up, which read through the storage of
+  all sites, a gigabyte or more, while no input was taken (8 seconds in one profile). The counting now runs in the
+  background and no longer reads the contents of sites used within the chosen time. The files of the website caches are
+  counted in the background too. Deleting all browsing data no longer reads the data first.
+- Deleting a cache entry no longer reads the entry first, and asking how much storage a site uses no longer reads
+  through the storage of all sites.
+- A message that holds up a process for more than 100 ms is noted by name in the local log, so that a stall can be
+  traced. Nothing of it leaves the computer.
+
 ## 2026.49.9 – 2026-12-20
 
 ### Extension buttons in the toolbar

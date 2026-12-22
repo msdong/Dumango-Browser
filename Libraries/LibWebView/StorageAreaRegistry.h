@@ -46,6 +46,9 @@ public:
 
     static StorageAreaRegistry& the();
 
+    // NB: Cache Storage may hold hundreds of megabytes, and reading and sending those at once would keep the browser's
+    //     main thread, which every input passes through, busy for as long. So a connection to it gets the keys alone, its
+    //     items having no values and its usage being zero, and reads the values bit by bit with read_items().
     struct Connection {
         Web::StorageAPI::StorageAreaId id;
         Vector<StorageItem> items;
@@ -61,6 +64,13 @@ public:
     void disconnect(StorageAreaListener&, Web::StorageAPI::StorageAreaId);
     // The listener's connection is gone.
     void remove_listener(StorageAreaListener&);
+
+    // Reads the values of the first of the keys, as many as one answer has room for but at least one, with nothing for a
+    // key the bottle does not hold. There are none when the ID names no connection the listener still has. They are read
+    // and made into an answer off the main thread, and only the answer runs here, unless the listener is gone by then.
+    using Answer = Function<void(StorageAreaListener&)>;
+    using MakeAnswer = Answer (*)(Web::StorageAPI::StorageAreaId, Vector<Optional<Utf16String>>);
+    void read_items(StorageAreaListener&, Web::StorageAPI::StorageAreaId, Vector<Utf16String> keys, MakeAnswer);
 
     // An area ID is a claim about the sender. One a listener was ever given stays valid for the listener's life: a
     // message it sent while the connection existed can arrive after it is gone, and such a message is dropped, not
@@ -92,6 +102,8 @@ private:
         StorageBottleLocation location;
         StorageAreaListener* listener { nullptr };
     };
+
+    void give_answer(StorageAreaListener*, Web::StorageAPI::StorageAreaId, Answer);
 
     struct CurrentWrite {
         StorageAreaListener* writer { nullptr };

@@ -7,8 +7,10 @@
 #include <AK/Array.h>
 #include <AK/NonnullOwnPtr.h>
 #include <AK/StdLibExtras.h>
+#include <LibCore/EventLoop.h>
 #include <LibDatabase/Database.h>
 #include <LibFileSystem/FileSystem.h>
+#include <LibThreading/ThreadPool.h>
 #include <LibURL/Parser.h>
 #include <LibWebCommon/StorageAPI/StorageKey.h>
 #include <LibWebView/StorageAreaRegistry.h>
@@ -44,6 +46,34 @@ static constexpr u64 TRANSIENT_LARGE_VALUE_LIMIT = 2ull * 1024 * 1024 * 1024;
 static bool keeps_large_values(StorageEndpointType storage_endpoint)
 {
     return storage_endpoint == StorageEndpointType::Caches || storage_endpoint == StorageEndpointType::IndexedDB;
+}
+
+// NB: SQLite keeps an item's last access time behind its value, so looking at it reads the whole value from disk, for all
+//     sites a gigabyte or more. An item whose bottle was opened since the time counts without a look at its own time, so
+//     these ask for the bottle first, with a CASE as SQLite looks at both sides of an OR, and what is about all items
+//     never asks for a time at all.
+static constexpr auto ACCESSED_SINCE_CONDITION = "CASE WHEN (storage_endpoint, storage_key) IN (SELECT storage_endpoint, storage_key FROM WebStorageAccess WHERE last_access_time >= ?1) THEN 1 ELSE last_access_time >= ?1 END"sv;
+static constexpr auto STORAGE_SIZE_STATEMENT = "SELECT COALESCE(SUM(COALESCE(OCTET_LENGTH(storage_key), 0) + COALESCE(OCTET_LENGTH(bottle_key), 0) + COALESCE(OCTET_LENGTH(bottle_value), 0)), 0) FROM WebStorage"sv;
+
+static ErrorOr<Requests::CacheSizes> estimate_storage_sizes(Database::Database& database, Database::StatementID total_size, Database::StatementID size_accessed_since, UnixDateTime since)
+{
+    Requests::CacheSizes sizes;
+    TRY(database.try_execute_statement(total_size, [&](auto statement_id) -> ErrorOr<void> {
+        sizes.total = static_cast<u64>(database.result_column<i64>(statement_id, 0));
+        return {};
+    }));
+    if (since <= UnixDateTime::earliest()) {
+        sizes.since_requested_time = sizes.total;
+        return sizes;
+    }
+    TRY(database.try_execute_statement(
+        size_accessed_since,
+        [&](auto statement_id) -> ErrorOr<void> {
+            sizes.since_requested_time = static_cast<u64>(database.result_column<i64>(statement_id, 0));
+            return {};
+        },
+        since));
+    return sizes;
 }
 
 ErrorOr<Database::MigrationOutcome> StorageJar::migrate_schema(Database::Database& database, Database::MigrationMode mode)
@@ -89,9 +119,9 @@ ErrorOr<NonnullOwnPtr<StorageJar>> StorageJar::create(Database::Database& databa
     statements.set_item = TRY(database.prepare_statement("INSERT OR REPLACE INTO WebStorage (storage_endpoint, storage_key, bottle_key, bottle_value, last_access_time) VALUES (?, ?, ?, ?, ?);"sv));
     statements.delete_item = TRY(database.prepare_statement("DELETE FROM WebStorage WHERE storage_endpoint = ? AND storage_key = ? AND bottle_key = ?;"sv));
     // NB: An item counts as accessed when it was written or when its bottle was last opened.
-    statements.delete_items_accessed_since = TRY(database.prepare_statement("DELETE FROM WebStorage WHERE last_access_time >= ?1 OR (storage_endpoint, storage_key) IN (SELECT storage_endpoint, storage_key FROM WebStorageAccess WHERE last_access_time >= ?1);"sv));
+    statements.delete_items_accessed_since = TRY(database.prepare_statement(ByteString::formatted("DELETE FROM WebStorage WHERE {};", ACCESSED_SINCE_CONDITION)));
     statements.delete_bottle_accesses_since = TRY(database.prepare_statement("DELETE FROM WebStorageAccess WHERE last_access_time >= ?;"sv));
-    statements.bottles_accessed_since = TRY(database.prepare_statement("SELECT storage_endpoint, storage_key FROM WebStorage WHERE last_access_time >= ?1 UNION SELECT storage_endpoint, storage_key FROM WebStorage WHERE (storage_endpoint, storage_key) IN (SELECT storage_endpoint, storage_key FROM WebStorageAccess WHERE last_access_time >= ?1);"sv));
+    statements.bottles_accessed_since = TRY(database.prepare_statement(ByteString::formatted("SELECT DISTINCT storage_endpoint, storage_key FROM WebStorage WHERE {};", ACCESSED_SINCE_CONDITION)));
     statements.mark_accessed = TRY(database.prepare_statement("INSERT INTO WebStorageAccess (last_access_time, storage_endpoint, storage_key) VALUES (?, ?, ?) ON CONFLICT(storage_endpoint, storage_key) DO UPDATE SET last_access_time = excluded.last_access_time;"sv));
     statements.clear = TRY(database.prepare_statement("DELETE FROM WebStorage WHERE storage_endpoint = ? AND storage_key = ?;"sv));
     statements.clear_bottle_access = TRY(database.prepare_statement("DELETE FROM WebStorageAccess WHERE storage_endpoint = ? AND storage_key = ?;"sv));
@@ -99,10 +129,15 @@ ErrorOr<NonnullOwnPtr<StorageJar>> StorageJar::create(Database::Database& databa
     statements.get_items = TRY(database.prepare_statement("SELECT bottle_key, bottle_value FROM WebStorage WHERE storage_endpoint = ? AND storage_key = ?;"sv));
     statements.calculate_size_excluding_bottle_key = TRY(database.prepare_statement("SELECT COALESCE(SUM(OCTET_LENGTH(bottle_key) + OCTET_LENGTH(bottle_value)), 0) FROM WebStorage WHERE storage_endpoint = ? AND storage_key = ? AND bottle_key != ?;"sv));
     // NB: Cache Storage keeps its entries as Base64, which takes up a third more than the bytes the site stored.
-    statements.calculate_size = TRY(database.prepare_statement("SELECT COALESCE(SUM(COALESCE(OCTET_LENGTH(bottle_key), 0) + CASE WHEN storage_endpoint = 0 THEN COALESCE(OCTET_LENGTH(bottle_value), 0) * 3 / 4 ELSE COALESCE(OCTET_LENGTH(bottle_value), 0) END), 0) FROM WebStorage WHERE storage_key = ?;"sv));
+    //     Naming every endpoint lets SQLite use the primary key, rather than read through the storage of all sites.
+    static_assert(to_underlying(StorageEndpointType::Count) == 5);
+    statements.calculate_size = TRY(database.prepare_statement("SELECT COALESCE(SUM(COALESCE(OCTET_LENGTH(bottle_key), 0) + CASE WHEN storage_endpoint = 0 THEN COALESCE(OCTET_LENGTH(bottle_value), 0) * 3 / 4 ELSE COALESCE(OCTET_LENGTH(bottle_value), 0) END), 0) FROM WebStorage WHERE storage_endpoint IN (0, 1, 2, 3, 4) AND storage_key = ?;"sv));
     statements.calculate_bottle_size = TRY(database.prepare_statement("SELECT COALESCE(SUM(COALESCE(OCTET_LENGTH(bottle_key), 0) + COALESCE(OCTET_LENGTH(bottle_value), 0)), 0) FROM WebStorage WHERE storage_endpoint = ? AND storage_key = ?;"sv));
     statements.all_bottles = TRY(database.prepare_statement("SELECT DISTINCT storage_endpoint, storage_key FROM WebStorage;"sv));
-    statements.estimate_storage_size_accessed_since = TRY(database.prepare_statement("SELECT COALESCE(SUM(COALESCE(OCTET_LENGTH(storage_key), 0) + COALESCE(OCTET_LENGTH(bottle_key), 0) + COALESCE(OCTET_LENGTH(bottle_value), 0)), 0) FROM WebStorage WHERE last_access_time >= ?1 OR (storage_endpoint, storage_key) IN (SELECT storage_endpoint, storage_key FROM WebStorageAccess WHERE last_access_time >= ?1);"sv));
+    statements.total_size = TRY(database.prepare_statement(STORAGE_SIZE_STATEMENT));
+    statements.size_accessed_since = TRY(database.prepare_statement(ByteString::formatted("{} WHERE {};", STORAGE_SIZE_STATEMENT, ACCESSED_SINCE_CONDITION)));
+    statements.delete_all_items = TRY(database.prepare_statement("DELETE FROM WebStorage;"sv));
+    statements.delete_all_bottle_accesses = TRY(database.prepare_statement("DELETE FROM WebStorageAccess;"sv));
 
     return adopt_own(*new StorageJar { PersistedStorage { database, statements } });
 }
@@ -144,6 +179,23 @@ Vector<StorageItem> StorageJar::get_all_items(StorageEndpointType storage_endpoi
     if (m_persisted_storage.has_value())
         return m_persisted_storage->get_items(storage_endpoint, storage_key);
     return m_transient_storage.get_items(storage_endpoint, storage_key);
+}
+
+void StorageJar::read_items(StorageEndpointType storage_endpoint, String const& storage_key, Vector<Utf16String> keys, StorageReader::Prepare prepare)
+{
+    if (m_persisted_storage.has_value()) {
+        if (auto const& path = m_persisted_storage->database->database_path(); path.has_value()) {
+            if (!m_reader)
+                m_reader = make<StorageReader>(*path);
+            m_reader->read(storage_endpoint, storage_key, move(keys), move(prepare));
+            return;
+        }
+    }
+
+    auto finish = prepare(StorageReader::read_what_fits(keys, [&](auto const& key) {
+        return get_item(storage_endpoint, storage_key, key);
+    }));
+    finish();
 }
 
 StorageSetResult StorageJar::set_item(StorageEndpointType storage_endpoint, String const& storage_key, Utf16String const& bottle_key, Utf16String const& bottle_value)
@@ -194,11 +246,16 @@ bool StorageJar::has_room_for_large_value(u64 size)
 
 void StorageJar::remove_item(StorageEndpointType storage_endpoint, String const& storage_key, Utf16String const& key)
 {
-    auto old_value = get_item(storage_endpoint, storage_key, key);
-    if (!old_value.has_value())
-        return;
-
     StorageLocation storage_location { storage_endpoint, storage_key, key };
+
+    // NB: As when one is set, no one reads the old value of a cache entry, so it is not read back to be removed.
+    Optional<Utf16String> old_value;
+    if (storage_endpoint != StorageEndpointType::Caches) {
+        old_value = get_item(storage_endpoint, storage_key, key);
+        if (!old_value.has_value())
+            return;
+    }
+
     if (m_persisted_storage.has_value())
         m_persisted_storage->delete_item(storage_location);
     else
@@ -354,6 +411,36 @@ Requests::CacheSizes StorageJar::estimate_storage_size_accessed_since(UnixDateTi
     if (m_persisted_storage.has_value())
         return m_persisted_storage->estimate_storage_size_accessed_since(since);
     return m_transient_storage.estimate_storage_size_accessed_since(since);
+}
+
+void StorageJar::estimate_storage_size_accessed_since(UnixDateTime since, Function<void(Requests::CacheSizes)> on_estimated) const
+{
+    auto path = m_persisted_storage.has_value() ? m_persisted_storage->database->database_path() : Optional<LexicalPath> {};
+    if (!path.has_value()) {
+        on_estimated(estimate_storage_size_accessed_since(since));
+        return;
+    }
+
+    // NB: This has a connection of its own, as the StorageReader's has pages and workers waiting.
+    Threading::ThreadPool::the().submit([path = path.release_value(), since, on_estimated = move(on_estimated), event_loop = Core::EventLoop::current_weak()] mutable {
+        auto estimate = [&] -> ErrorOr<Requests::CacheSizes> {
+            auto database = TRY(Database::Database::create(path.dirname(), path.title()));
+            TRY(database->set_busy_timeout(5000));
+            auto total_size = TRY(database->prepare_statement(STORAGE_SIZE_STATEMENT));
+            auto size_accessed_since = TRY(database->prepare_statement(ByteString::formatted("{} WHERE {};", STORAGE_SIZE_STATEMENT, ACCESSED_SINCE_CONDITION)));
+            return estimate_storage_sizes(*database, total_size, size_accessed_since, since);
+        };
+        auto sizes = estimate();
+        if (sizes.is_error())
+            warnln("Unable to estimate the size of the web storage: {}", sizes.error());
+
+        auto origin_event_loop = event_loop->take();
+        if (!origin_event_loop.is_alive())
+            return;
+        origin_event_loop->deferred_invoke([on_estimated = move(on_estimated), sizes = sizes.is_error() ? Requests::CacheSizes {} : sizes.release_value()] {
+            on_estimated(sizes);
+        });
+    });
 }
 
 void StorageJar::clone_from(StorageJar const& other)
@@ -571,6 +658,13 @@ void StorageJar::PersistedStorage::delete_item(StorageLocation const& key)
 
 Vector<StorageBottleLocation> StorageJar::PersistedStorage::delete_items_accessed_since(UnixDateTime since)
 {
+    if (since <= UnixDateTime::earliest()) {
+        auto all_bottles = bottles();
+        database->execute_statement(statements.delete_all_items, {});
+        database->execute_statement(statements.delete_all_bottle_accesses, {});
+        return all_bottles;
+    }
+
     Vector<StorageBottleLocation> affected_bottles;
 
     database->execute_statement(
@@ -667,19 +761,12 @@ u64 StorageJar::PersistedStorage::usage(String const& storage_key)
 
 Requests::CacheSizes StorageJar::PersistedStorage::estimate_storage_size_accessed_since(UnixDateTime since) const
 {
-    Requests::CacheSizes sizes;
-
-    database->execute_statement(
-        statements.estimate_storage_size_accessed_since,
-        [&](auto statement_id) -> ErrorOr<void> { sizes.since_requested_time = static_cast<u64>(database->result_column<i64>(statement_id, 0)); return {}; },
-        since);
-
-    database->execute_statement(
-        statements.estimate_storage_size_accessed_since,
-        [&](auto statement_id) -> ErrorOr<void> { sizes.total = static_cast<u64>(database->result_column<i64>(statement_id, 0)); return {}; },
-        UnixDateTime::earliest());
-
-    return sizes;
+    auto sizes = estimate_storage_sizes(*database, statements.total_size, statements.size_accessed_since, since);
+    if (sizes.is_error()) {
+        warnln("Unable to estimate the size of the web storage: {}", sizes.error());
+        return {};
+    }
+    return sizes.release_value();
 }
 
 u64 StorageJar::TransientStorage::usage(String const& storage_key)

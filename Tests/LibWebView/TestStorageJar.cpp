@@ -6,8 +6,10 @@
 
 #include <AK/NonnullOwnPtr.h>
 #include <AK/Vector.h>
+#include <LibCore/EventLoop.h>
 #include <LibCore/System.h>
 #include <LibDatabase/Database.h>
+#include <LibTest/TemporaryDirectory.h>
 #include <LibTest/TestCase.h>
 #include <LibWebView/CanonicalTraversable.h>
 #include <LibWebView/StorageJar.h>
@@ -402,4 +404,29 @@ TEST_CASE(storage_usage_is_reported_per_site_on_disk)
     MUST(WebView::StorageJar::migrate_schema(*database));
     auto jar = MUST(WebView::StorageJar::create(*database));
     check_usage_by_site(*jar);
+}
+
+TEST_CASE(storage_size_is_estimated_on_another_thread)
+{
+    Core::EventLoop event_loop;
+    Test::TemporaryDirectory directory { "TestStorageJar"sv };
+    auto database = MUST(Database::Database::create(directory.path().string(), "Storage"sv));
+    EXPECT_EQ(MUST(WebView::StorageJar::migrate_schema(*database, Database::MigrationMode::Apply)), Database::MigrationOutcome::Success);
+    auto jar = MUST(WebView::StorageJar::create(*database));
+    jar->set_item(Web::StorageAPI::StorageEndpointType::LocalStorage, "https://old.example"_string, "key"_utf16, "value"_utf16);
+    MUST(Core::System::sleep_ms(2));
+    auto since = UnixDateTime::now();
+    jar->set_item(Web::StorageAPI::StorageEndpointType::Caches, "https://new.example"_string, "key"_utf16, "value"_utf16);
+
+    Optional<Requests::CacheSizes> sizes;
+    jar->estimate_storage_size_accessed_since(since, [&](auto estimated) { sizes = estimated; });
+    event_loop.spin_until([&] { return sizes.has_value(); });
+
+    EXPECT_EQ(sizes->total, 2 * ("https://old.example"sv.length() + "keyvalue"sv.length()));
+    EXPECT_EQ(sizes->since_requested_time, sizes->total / 2);
+    EXPECT_EQ(jar->estimate_storage_size_accessed_since(since).since_requested_time, sizes->since_requested_time);
+
+    // Removing everything takes every bottle, whenever it was used.
+    jar->remove_items_accessed_since(UnixDateTime::earliest());
+    EXPECT_EQ(jar->estimate_storage_size_accessed_since(UnixDateTime::earliest()).total, 0u);
 }

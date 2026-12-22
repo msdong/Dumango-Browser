@@ -53,6 +53,9 @@ private:
 
     void ensure_loaded();
     void load_stored(Vector<Utf16String> const& names, Vector<Utf16String> const& values);
+    // Reads what the names hold from the profile and takes it in. Returns whether all of it could be read.
+    bool read_stored(Vector<Utf16String> const& names);
+    void take_in_stored(Utf16String const& name, Utf16String const& value);
     void remove_unlisted_entries(Vector<Utf16String> const& names);
     void build_cache_from_manifest(Utf16String const& cache_name, Vector<u64> entry_ids);
     void remove_stored_cache(Utf16String const& cache_name);

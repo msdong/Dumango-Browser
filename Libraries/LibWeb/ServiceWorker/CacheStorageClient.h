@@ -30,7 +30,11 @@ class WEB_API CacheStorageClient {
 public:
     virtual ~CacheStorageClient() = default;
 
+    // The names alone; what they hold is read with read_caches(), as it may be hundreds of megabytes.
     virtual Optional<StoredCaches> load_caches(HTML::EnvironmentSettingsObject&) = 0;
+    // The values of the first of the names, at least one and as many as one answer has room for, and nothing for a name
+    // that is gone. Empty if the browser process cannot be asked.
+    virtual Vector<Optional<Utf16String>> read_caches(StorageAPI::StorageAreaId, Vector<Utf16String> names) = 0;
     // The registrations of service workers of the environment's storage key, one entry per scope. Only a window's
     // thread keeps them; a worker's has none.
     virtual Optional<StoredCaches> load_registrations(HTML::EnvironmentSettingsObject&) { return {}; }

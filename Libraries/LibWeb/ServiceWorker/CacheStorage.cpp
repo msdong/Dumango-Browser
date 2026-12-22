@@ -131,20 +131,46 @@ void CacheStorage::apply_stored_change(Optional<Utf16String> const& name, Option
 // NB: The entries come first, so that the caches that list them find them.
 void CacheStorage::load_stored(Vector<Utf16String> const& names, Vector<Utf16String> const& values)
 {
-    auto* client = cache_storage_client_for_this_thread();
     for (auto pass : { StoredName::Kind::Entry, StoredName::Kind::Manifest, StoredName::Kind::WholeCache }) {
         for (size_t i = 0; i < names.size() && i < values.size(); ++i) {
-            if (parse_stored_name(names[i]).kind != pass)
-                continue;
-            // NB: An earlier version stored caches of any size; those are dropped now, and refilled by their site.
-            if (pass == StoredName::Kind::WholeCache && values[i].length_in_code_units() > maximum_stored_entry_length) {
-                if (client && m_area_id.has_value())
-                    client->remove_cache(*m_area_id, names[i]);
-                continue;
-            }
-            apply_stored_change(names[i], values[i]);
+            if (parse_stored_name(names[i]).kind == pass)
+                take_in_stored(names[i], values[i]);
         }
     }
+}
+
+void CacheStorage::take_in_stored(Utf16String const& name, Utf16String const& value)
+{
+    // NB: An earlier version stored caches of any size; those are dropped now, and refilled by their site.
+    if (value.length_in_code_units() > maximum_stored_entry_length && parse_stored_name(name).kind == StoredName::Kind::WholeCache) {
+        if (auto* client = cache_storage_client_for_this_thread(); client && m_area_id.has_value())
+            client->remove_cache(*m_area_id, name);
+        return;
+    }
+    apply_stored_change(name, value);
+}
+
+// How many names one request asks for. The browser process answers for as many of them as it has room for.
+static constexpr size_t names_per_read = 64;
+
+bool CacheStorage::read_stored(Vector<Utf16String> const& names)
+{
+    auto* client = cache_storage_client_for_this_thread();
+    if (!client || !m_area_id.has_value())
+        return false;
+
+    for (size_t position = 0; position < names.size();) {
+        auto requested = names.span().slice(position).trim(names_per_read);
+        auto values = client->read_caches(*m_area_id, Vector<Utf16String> { requested });
+        if (values.is_empty() || values.size() > requested.size())
+            return false;
+        for (size_t i = 0; i < values.size(); ++i) {
+            if (values[i].has_value())
+                take_in_stored(requested[i], *values[i]);
+        }
+        position += values.size();
+    }
+    return true;
 }
 
 void CacheStorage::apply_stored_reset(Vector<Utf16String> const& names, Vector<Utf16String> const& values)
@@ -167,7 +193,49 @@ void CacheStorage::ensure_loaded()
         return;
     m_area_id = stored->area_id;
     register_cache_storage(*m_area_id, *this);
-    load_stored(stored->names, stored->values);
+
+    // NB: As in load_stored(), the entries come first, so that the caches that list them find them.
+    Vector<Utf16String> entries;
+    Vector<Utf16String> manifests;
+    Vector<Utf16String> whole_caches;
+    for (auto const& name : stored->names) {
+        switch (parse_stored_name(name).kind) {
+        case StoredName::Kind::Entry:
+            entries.append(name);
+            break;
+        case StoredName::Kind::Manifest:
+            manifests.append(name);
+            break;
+        case StoredName::Kind::WholeCache:
+            whole_caches.append(name);
+            break;
+        case StoredName::Kind::Unknown:
+            break;
+        }
+    }
+    if (!read_stored(entries) || !read_stored(manifests))
+        return;
+
+    // NB: Another page or worker may have changed a cache while this one was reading, so a cache can list entries that
+    //     were not there at first.
+    Vector<Utf16String> added_entries;
+    HashTable<Utf16String> caches_with_added_entries;
+    for (auto const& [cache_name, entry_ids] : m_stored_manifests) {
+        for (auto id : entry_ids) {
+            if (m_stored_entries.contains(id))
+                continue;
+            added_entries.append(stored_entry_name(cache_name, id));
+            caches_with_added_entries.set(cache_name);
+        }
+    }
+    if (!read_stored(added_entries))
+        return;
+    for (auto const& cache_name : caches_with_added_entries)
+        build_cache_from_manifest(cache_name, *m_stored_manifests.get(cache_name));
+
+    if (!read_stored(whole_caches))
+        return;
+    // NB: Only once every cache is known to be read may an entry pass for one that no cache lists.
     remove_unlisted_entries(stored->names);
 }
 

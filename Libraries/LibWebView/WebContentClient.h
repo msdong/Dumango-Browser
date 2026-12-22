@@ -256,6 +256,7 @@ private:
     virtual Messages::WebContentClient::DidRequestStorageUsageResponse did_request_storage_usage(Web::PageId page_id, Web::HTML::EnvironmentId environment_id) override;
     virtual Messages::WebContentClient::FileSystemRequestResponse file_system_request(Web::PageId page_id, Web::HTML::EnvironmentId environment_id, ByteBuffer request) override;
     virtual Messages::WebContentClient::ConnectToStorageAreaResponse connect_to_storage_area(Web::PageId page_id, Web::StorageAPI::StorageEndpointType, Web::HTML::EnvironmentId environment_id) override;
+    virtual void read_storage_items(Web::StorageAPI::StorageAreaId, Vector<Utf16String> keys) override;
     virtual void disconnect_from_storage_area(Web::StorageAPI::StorageAreaId) override;
     virtual void did_request_web_lock(Web::PageId page_id, Web::HTML::EnvironmentId environment_id, u64 request_id, Utf16String name, bool exclusive, bool if_available, bool steal) override;
     virtual void did_release_web_lock(u64 request_id) override;

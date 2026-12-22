@@ -3416,20 +3416,21 @@ NonnullRefPtr<Core::Promise<Application::BrowsingDataSizes>> Application::estima
 
     m_request_server_manager->estimate_cache_size_accessed_since(since)
         ->when_resolved([this, promise, since](Requests::CacheSizes cache_sizes) {
-            auto cookie_sizes = m_default_session->cookie_jar->estimate_storage_size_accessed_since(since);
-            auto storage_sizes = m_default_session->storage_jar->estimate_storage_size_accessed_since(since);
-            storage_sizes.since_requested_time += m_default_session->file_system_store->size_accessed_since(since);
-            storage_sizes.total += m_default_session->file_system_store->size_accessed_since(UnixDateTime::earliest());
+            m_default_session->storage_jar->estimate_storage_size_accessed_since(since, [this, promise, since, cache_sizes](Requests::CacheSizes storage_sizes) {
+                auto cookie_sizes = m_default_session->cookie_jar->estimate_storage_size_accessed_since(since);
+                storage_sizes.since_requested_time += m_default_session->file_system_store->size_accessed_since(since);
+                storage_sizes.total += m_default_session->file_system_store->size_accessed_since(UnixDateTime::earliest());
 
-            BrowsingDataSizes sizes;
+                BrowsingDataSizes sizes;
 
-            sizes.cache_size_since_requested_time = cache_sizes.since_requested_time;
-            sizes.total_cache_size = cache_sizes.total;
+                sizes.cache_size_since_requested_time = cache_sizes.since_requested_time;
+                sizes.total_cache_size = cache_sizes.total;
 
-            sizes.site_data_size_since_requested_time = cookie_sizes.since_requested_time + storage_sizes.since_requested_time;
-            sizes.total_site_data_size = cookie_sizes.total + storage_sizes.total;
+                sizes.site_data_size_since_requested_time = cookie_sizes.since_requested_time + storage_sizes.since_requested_time;
+                sizes.total_site_data_size = cookie_sizes.total + storage_sizes.total;
 
-            promise->resolve(sizes);
+                promise->resolve(sizes);
+            });
         })
         .when_rejected([promise](Error& error) {
             promise->reject(move(error));

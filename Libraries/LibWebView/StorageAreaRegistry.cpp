@@ -56,7 +56,42 @@ Optional<StorageAreaRegistry::Connection> StorageAreaRegistry::connect(StorageAr
     m_issued_ids.ensure(&listener).set(id);
 
     jar.mark_accessed(storage_endpoint, storage_key);
+
+    if (storage_endpoint == StorageEndpointType::Caches) {
+        auto keys = jar.get_all_keys(storage_endpoint, storage_key);
+        Vector<StorageItem> items;
+        items.ensure_capacity(keys.size());
+        for (auto& key : keys)
+            items.unchecked_append({ move(key), {} });
+        return Connection { id, move(items), 0 };
+    }
+
     return Connection { id, jar.get_all_items(storage_endpoint, storage_key), jar.bottle_usage(storage_endpoint, storage_key) };
+}
+
+void StorageAreaRegistry::read_items(StorageAreaListener& listener, Web::StorageAPI::StorageAreaId id, Vector<Utf16String> keys, MakeAnswer make_answer)
+{
+    // NB: The listener waits for the answer, so it gets one in any case.
+    auto* area = connected_area(listener, id);
+    if (!area) {
+        make_answer(id, {})(listener);
+        return;
+    }
+
+    area->jar->read_items(area->storage_endpoint, area->storage_key, move(keys), [this, listener = &listener, id, make_answer](Optional<StorageReader::Values> values) -> Function<void()> {
+        if (!values.has_value())
+            dbgln("StorageAreaRegistry: the items of a storage area could not be read");
+        return [this, listener, id, answer = make_answer(id, values.has_value() ? values.release_value() : StorageReader::Values {})] mutable {
+            give_answer(listener, id, move(answer));
+        };
+    });
+}
+
+void StorageAreaRegistry::give_answer(StorageAreaListener* listener, Web::StorageAPI::StorageAreaId id, Answer answer)
+{
+    // NB: The listener may be gone, and another may have its address by now, but no ID is ever issued twice.
+    if (was_issued_to(*listener, id))
+        answer(*listener);
 }
 
 void StorageAreaRegistry::disconnect(StorageAreaListener& listener, Web::StorageAPI::StorageAreaId id)

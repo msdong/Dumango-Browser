@@ -1705,6 +1705,24 @@ Optional<Web::ServiceWorker::StoredCaches> ConnectionFromClient::load_caches(Web
     return Web::ServiceWorker::StoredCaches { *connection.id, move(connection.keys), move(connection.values) };
 }
 
+Vector<Optional<Utf16String>> ConnectionFromClient::read_caches(Web::StorageAPI::StorageAreaId area_id, Vector<Utf16String> names)
+{
+    async_read_storage_items(area_id, move(names));
+    auto answer = wait_for_specific_endpoint_message<Messages::WebContentServer::DidReadStorageItems>(MayCancel::Yes);
+    if (!answer) {
+        dbgln("WebContent client disconnected during ReadStorageItems. Exiting peacefully.");
+        Core::Process::terminate_immediately(0);
+    }
+    if (answer->area_id() != area_id)
+        return {};
+    return answer->take_values();
+}
+
+void ConnectionFromClient::did_read_storage_items(Web::StorageAPI::StorageAreaId, Vector<Optional<Utf16String>>)
+{
+    // NB: read_caches() takes its answer as it waits, so only one it gave up on arrives here.
+}
+
 Optional<Web::ServiceWorker::StoredCaches> ConnectionFromClient::load_registrations(Web::HTML::EnvironmentSettingsObject& settings)
 {
     auto& window = Web::HTML::relevant_window(settings.global_object());

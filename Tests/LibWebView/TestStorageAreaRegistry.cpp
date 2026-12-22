@@ -5,7 +5,10 @@
  */
 
 #include <AK/Vector.h>
+#include <LibCore/EventLoop.h>
 #include <LibCore/System.h>
+#include <LibDatabase/Database.h>
+#include <LibTest/TemporaryDirectory.h>
 #include <LibTest/TestCase.h>
 #include <LibWebView/StorageAreaRegistry.h>
 #include <LibWebView/StorageJar.h>
@@ -35,6 +38,7 @@ struct Event {
 class FakeListener final : public WebView::StorageAreaListener {
 public:
     Vector<Event> events;
+    Vector<Vector<Optional<Utf16String>>> answers;
 
     virtual void storage_area_changed(StorageAreaId area_id, Optional<Utf16String> const& key, Optional<Utf16String> const& old_value, Optional<Utf16String> const& new_value, String const& url) override
     {
@@ -53,6 +57,13 @@ public:
         events.append({ Event::Kind::Reset, area_id, {}, {}, {}, {}, move(items) });
     }
 };
+
+WebView::StorageAreaRegistry::Answer make_answer(StorageAreaId, Vector<Optional<Utf16String>> values)
+{
+    return [values = move(values)](WebView::StorageAreaListener& listener) mutable {
+        static_cast<FakeListener&>(listener).answers.append(move(values));
+    };
+}
 
 auto const KEY = "https://example.com"_string;
 auto const URL = "https://example.com/page.html"_string;
@@ -360,4 +371,93 @@ TEST_CASE(devtools_hears_every_change_whoever_made_it)
     EXPECT_EQ(seen[0], WebView::StorageChange::Type::Set);
     EXPECT_EQ(seen[1], WebView::StorageChange::Type::Removed);
     registry.on_change_for_devtools = nullptr;
+}
+
+TEST_CASE(connecting_to_caches_gets_the_names_and_reads_what_they_hold_bit_by_bit)
+{
+    auto& registry = WebView::StorageAreaRegistry::the();
+    auto jar = WebView::StorageJar::create();
+    auto large_value = Utf16String::from_utf8(MUST(String::repeated('x', 1500 * KiB)));
+    Vector<Utf16String> names { "a"_utf16, "b"_utf16, "gone"_utf16, "c"_utf16 };
+    for (auto const& name : { "a"_utf16, "b"_utf16, "c"_utf16 })
+        jar->set_item(StorageEndpointType::Caches, KEY, name, large_value);
+
+    FakeListener a;
+    auto connection = registry.connect(a, *jar, StorageEndpointType::Caches, KEY).value();
+    EXPECT_EQ(connection.items.size(), 3u);
+    for (auto const& item : connection.items)
+        EXPECT(item.value.is_empty());
+
+    // The second value fills the answer, so what comes after it takes another.
+    registry.read_items(a, connection.id, names, make_answer);
+    EXPECT_EQ(a.answers.size(), 1u);
+    EXPECT_EQ(a.answers[0].size(), 2u);
+    EXPECT_EQ(a.answers[0][0], large_value);
+    EXPECT_EQ(a.answers[0][1], large_value);
+
+    registry.read_items(a, connection.id, { "gone"_utf16, "c"_utf16 }, make_answer);
+    EXPECT_EQ(a.answers.size(), 2u);
+    EXPECT_EQ(a.answers[1].size(), 2u);
+    EXPECT(!a.answers[1][0].has_value());
+    EXPECT_EQ(a.answers[1][1], large_value);
+
+    // Only a connection the listener still has can be read, but whoever asks gets an answer.
+    FakeListener b;
+    registry.read_items(b, connection.id, names, make_answer);
+    EXPECT_EQ(b.answers.size(), 1u);
+    EXPECT(b.answers[0].is_empty());
+    registry.disconnect(a, connection.id);
+    registry.read_items(a, connection.id, names, make_answer);
+    EXPECT_EQ(a.answers.size(), 3u);
+    EXPECT(a.answers[2].is_empty());
+}
+
+TEST_CASE(caches_in_the_profile_are_read_on_another_thread)
+{
+    Core::EventLoop event_loop;
+    Test::TemporaryDirectory directory { "TestStorageAreaRegistry"sv };
+    auto database = MUST(Database::Database::create(directory.path().string(), "Storage"sv));
+    EXPECT_EQ(MUST(WebView::StorageJar::migrate_schema(*database, Database::MigrationMode::Apply)), Database::MigrationOutcome::Success);
+    OwnPtr<WebView::StorageJar> jar = MUST(WebView::StorageJar::create(*database));
+
+    auto& registry = WebView::StorageAreaRegistry::the();
+    FakeListener a;
+    FakeListener gone;
+    auto id = registry.connect(a, *jar, StorageEndpointType::Caches, KEY).value().id;
+    auto gone_id = registry.connect(gone, *jar, StorageEndpointType::Caches, KEY).value().id;
+    registry.set_item(a, id, "k"_utf16, "v"_utf16, URL);
+
+    registry.read_items(gone, gone_id, { "k"_utf16 }, make_answer);
+    registry.remove_listener(gone);
+    registry.read_items(a, id, { "k"_utf16, "gone"_utf16 }, make_answer);
+    // The answer comes through the event loop, and what was written before is in it.
+    EXPECT(a.answers.is_empty());
+    event_loop.spin_until([&] { return !a.answers.is_empty(); });
+    EXPECT_EQ(a.answers[0].size(), 2u);
+    EXPECT_EQ(a.answers[0][0], "v"_utf16);
+    EXPECT(!a.answers[0][1].has_value());
+    EXPECT(gone.answers.is_empty());
+
+    // A jar that goes away while it reads waits for its thread.
+    registry.read_items(a, id, { "k"_utf16 }, make_answer);
+    jar.clear();
+}
+
+TEST_CASE(removing_a_cache_entry_reaches_its_mirrors)
+{
+    auto& registry = WebView::StorageAreaRegistry::the();
+    auto jar = WebView::StorageJar::create();
+    jar->set_item(StorageEndpointType::Caches, KEY, "k"_utf16, "v"_utf16);
+
+    FakeListener a;
+    FakeListener b;
+    auto id = registry.connect(a, *jar, StorageEndpointType::Caches, KEY).value().id;
+    (void)registry.connect(b, *jar, StorageEndpointType::Caches, KEY).value();
+    registry.remove_item(a, id, "k"_utf16, URL);
+
+    EXPECT(jar->get_all_keys(StorageEndpointType::Caches, KEY).is_empty());
+    EXPECT_EQ(b.events.size(), 1u);
+    EXPECT_EQ(b.events[0].kind, Event::Kind::Changed);
+    EXPECT_EQ(b.events[0].key, "k"_utf16);
+    EXPECT(!b.events[0].new_value.has_value());
 }

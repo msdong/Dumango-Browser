@@ -206,6 +206,10 @@ void ConnectionBase::dispatch_pending_messages()
     handle_messages();
 }
 
+// Whatever else a process has to do waits while it handles a message, and in the browser process that includes all input.
+// One that takes this long is noted in the log, so that a stall can be traced to what caused it.
+static constexpr auto slow_message_threshold = AK::Duration::from_milliseconds(100);
+
 void ConnectionBase::handle_messages()
 {
     VERIFY(m_owner_thread_id.is_current_thread());
@@ -231,7 +235,12 @@ void ConnectionBase::handle_messages()
             dbgln("Handling message while connection closed: {}", current_message->message_name());
         }
 
+        // NB: The names of messages are string literals, which outlive the message.
+        auto message_name = StringView { current_message->message_name() };
+        auto started = MonotonicTime::now();
         auto handler_result = m_local_stub.handle(move(current_message));
+        if (auto took = MonotonicTime::now() - started; took >= slow_message_threshold)
+            dbgln("Langsame Nachricht: {} brauchte {} ms.", message_name, took.to_milliseconds());
         if (handler_result.is_error()) {
             dbgln("IPC::ConnectionBase::handle_messages: {}", handler_result.error());
             continue;

@@ -347,7 +347,21 @@ Optional<Web::ServiceWorker::StoredCaches> ConnectionFromClient::load_caches(Web
     auto response = send_sync_but_allow_failure<Messages::WebWorkerClient::ConnectToCacheStorage>();
     if (!response || !response->area_id().has_value())
         return {};
-    return Web::ServiceWorker::StoredCaches { *response->area_id(), response->take_names(), response->take_values() };
+    return Web::ServiceWorker::StoredCaches { *response->area_id(), response->take_names(), {} };
+}
+
+Vector<Optional<Utf16String>> ConnectionFromClient::read_caches(Web::StorageAPI::StorageAreaId area_id, Vector<Utf16String> names)
+{
+    async_read_caches(area_id, move(names));
+    auto answer = wait_for_specific_endpoint_message<Messages::WebWorkerServer::DidReadCaches>(MayCancel::Yes);
+    if (!answer || answer->area_id() != area_id)
+        return {};
+    return answer->take_values();
+}
+
+void ConnectionFromClient::did_read_caches(Web::StorageAPI::StorageAreaId, Vector<Optional<Utf16String>>)
+{
+    // NB: read_caches() takes its answer as it waits, so only one it gave up on arrives here.
 }
 
 void ConnectionFromClient::store_cache(Web::StorageAPI::StorageAreaId area_id, Utf16String const& name, Utf16String const& value)

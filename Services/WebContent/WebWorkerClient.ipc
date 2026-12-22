@@ -11,8 +11,11 @@
 #include <LibWebCommon/StorageAPI/StorageAreaId.h>
 
 endpoint WebWorkerClient {
-    // The caches of the worker's storage key, which the browser process keeps in the profile.
-    connect_to_cache_storage() => (Optional<Web::StorageAPI::StorageAreaId> area_id, Vector<Utf16String> names, Vector<Utf16String> values)
+    // The names of the caches of the worker's storage key, which the browser process keeps in the profile. What they hold
+    // is read bit by bit: each answer, did_read_caches(), has the values of the first of the names, as many as it has
+    // room for. The browser process reads them on another thread, so that its main thread stays free for input.
+    connect_to_cache_storage() => (Optional<Web::StorageAPI::StorageAreaId> area_id, Vector<Utf16String> names)
+    read_caches(Web::StorageAPI::StorageAreaId area_id, Vector<Utf16String> names) =|
     store_cache(Web::StorageAPI::StorageAreaId area_id, Utf16String name, Utf16String value) =|
     // A request of the origin private file system of the worker's storage key, as FileSystemStore reads it.
     file_system_request(ByteBuffer request) => (ByteBuffer response)
