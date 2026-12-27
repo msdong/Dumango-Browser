@@ -12,6 +12,11 @@
 
 namespace TLS {
 
+// OpenSSL's default cipher suites up to TLS 1.2 without the finite field Diffie-Hellman key exchange (DHE), which other
+// browsers no longer offer either: the server alone picks the group, and many servers picked small or shared ones that
+// can be broken (Logjam). Forward secrecy comes from the elliptic curve key exchange (ECDHE).
+inline constexpr char const* cipher_list = "DEFAULT:!kDHE";
+
 struct Options {
     Optional<ByteString> root_certificates_path;
 };

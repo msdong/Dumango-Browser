@@ -244,6 +244,8 @@ ErrorOr<NonnullOwnPtr<TLSv12>> TLSv12::connect_internal(NonnullOwnPtr<Core::TCPS
     // Require a minimum TLS version of TLSv1.2.
     OPENSSL_TRY(SSL_CTX_set_min_proto_version(ssl_ctx, TLS1_2_VERSION));
 
+    OPENSSL_TRY(SSL_CTX_set_cipher_list(ssl_ctx, cipher_list));
+
     auto* ssl = OPENSSL_TRY_PTR(SSL_new(ssl_ctx));
     ArmedScopeGuard free_ssl = [&] { SSL_free(ssl); };
 

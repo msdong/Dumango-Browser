@@ -3,6 +3,14 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### No more outdated DHE key exchange
+- Connections up to TLS 1.2 no longer offer the cipher suites with finite field Diffie-Hellman (DHE), as in Firefox,
+  Chrome and Safari. The server alone picks the group there, and small or shared groups can be broken (Logjam). This
+  holds for websites, WebSockets, TURN over TLS and encrypted DNS, on Linux and Windows. A server that knows nothing
+  newer is refused; forward secrecy otherwise comes from the elliptic curve key exchange (ECDHE) as before.
+
 ## 2026.49.11 – 2026-12-27
 
 ### Tabs no longer crash in compiled JavaScript on Facebook

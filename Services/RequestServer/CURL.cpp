@@ -8,6 +8,7 @@
 #include <AK/Enumerate.h>
 #include <AK/Format.h>
 #include <AK/ScopeGuard.h>
+#include <LibTLS/TLSv12.h>
 #include <RequestServer/AIA.h>
 #include <RequestServer/CURL.h>
 #include <RequestServer/CertificateExceptions.h>
@@ -92,7 +93,7 @@ static int verify_server_certificate_has_subject_alt_name(int preverify_ok, X509
 }
 
 // Our SSL context callbacks require OpenSSL's SSL_CTX.
-static bool curl_uses_openssl()
+bool curl_uses_openssl()
 {
     static auto const uses_openssl = [] {
         auto const* version_info = curl_version_info(CURLVERSION_NOW);
@@ -261,6 +262,9 @@ CURLcode configure_ssl_context(CURL*, [[maybe_unused]] void* ssl_context, [[mayb
     if (uses_openssl)
         SSL_CTX_set_options(static_cast<SSL_CTX*>(ssl_context), SSL_OP_IGNORE_UNEXPECTED_EOF);
 #endif
+
+    if (uses_openssl && SSL_CTX_set_cipher_list(static_cast<SSL_CTX*>(ssl_context), TLS::cipher_list) != 1)
+        return CURLE_SSL_CIPHER;
 
     // Ask the server for a stapled answer of its certificate authority, and refuse a certificate it says was revoked.
     if (uses_openssl) {

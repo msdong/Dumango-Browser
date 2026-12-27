@@ -45,6 +45,8 @@ ErrorOr<void> initialize_libcurl();
 // The caller keeps the collector alive until the handle is cleaned up, including if the TLS handshake fails.
 CURLcode configure_certificate_verification(CURL*, AIACollector&);
 
+bool curl_uses_openssl();
+
 // A CURLOPT_SSL_CTX_FUNCTION. Its CURLOPT_SSL_CTX_DATA is the handle's AIACollector.
 CURLcode configure_ssl_context(CURL*, void* ssl_context, void* aia_collector);
 

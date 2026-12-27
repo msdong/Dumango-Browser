@@ -4,6 +4,7 @@ set(TEST_SOURCES
     ResourceSubstitutionMap.cpp
     TestAIA.cpp
     TestAlternativeServices.cpp
+    TestCipherSuites.cpp
     TestContentCodingRetry.cpp
     TestCookieResponses.cpp
     TestDiskCacheWaiters.cpp
