@@ -47,6 +47,52 @@
           "url": "https://git.dumango.com/msdong/Dumango_Browser/releases/download/2026.49.11/dumango-browser-2026.49.11-win64.exe",
           "size": 66766667,
           "sha256": "1f3b1b47e2580a56d270528844938ff0882d134bbda962ca65b03ec6c38fc585"
+        },
+        {
+          "platform": "Linux",
+          "format": "deb",
+          "architecture": "amd64",
+          "systems": [
+            {
+              "id": "ubuntu",
+              "min_version_id": "26.04"
+            },
+            {
+              "id": "linuxmint",
+              "min_version_id": "23"
+            },
+            {
+              "id": "debian",
+              "min_version_id": "14"
+            }
+          ],
+          "name": "dumango-browser_2026.49.11-1~ubuntu26.04_amd64.deb",
+          "url": "https://git.dumango.com/msdong/Dumango_Browser/releases/download/2026.49.11/dumango-browser_2026.49.11-1~ubuntu26.04_amd64.deb",
+          "size": 81019428,
+          "sha256": "02d13bbe5f4b86d6996323523347976201395fda52db966357e66a2df97f7e33"
+        },
+        {
+          "platform": "Linux",
+          "format": "deb",
+          "architecture": "amd64",
+          "systems": [
+            {
+              "id": "ubuntu",
+              "min_version_id": "26.04"
+            },
+            {
+              "id": "linuxmint",
+              "min_version_id": "23"
+            },
+            {
+              "id": "debian",
+              "min_version_id": "14"
+            }
+          ],
+          "name": "dumango-browser_2026.49.11-1~ubuntu26.04_amd64.deb",
+          "url": "https://codeberg.org/msdong/Dumango_Browser/releases/download/2026.49.11/dumango-browser_2026.49.11-1~ubuntu26.04_amd64.deb",
+          "size": 81019428,
+          "sha256": "02d13bbe5f4b86d6996323523347976201395fda52db966357e66a2df97f7e33"
         }
       ],
       "repositories": {}
@@ -2288,6 +2334,6 @@
       "repositories": {}
     }
   ],
-  "serial": 169,
-  "expires": "2027-03-27T07:48:19Z"
+  "serial": 170,
+  "expires": "2027-03-27T07:58:33Z"
 }
