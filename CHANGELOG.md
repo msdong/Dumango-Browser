@@ -5,6 +5,13 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Asking where an element is costs less on large pages
+- Each `getBoundingClientRect()` after a change also checked whether the recorded part of the page still covers the
+  window, though only the next frame needs to know. The check now waits for that frame. In a recording of a Facebook
+  tab, preparing for such questions took 15 percent of the time, a quarter of it for this check. On a test page with
+  7,200 rows in 60 scrollers, a change with a question after it takes 0.6 instead of 0.83 ms, and 0.36 instead of
+  0.6 ms where only a transform changed.
+
 ### Calculating with decimal numbers is faster
 - Compiled code took 11 instructions to read a decimal number from a property or array, and more to store one, because
   it first looked for whole numbers. It now handles decimal numbers directly and everything else out of the way. It

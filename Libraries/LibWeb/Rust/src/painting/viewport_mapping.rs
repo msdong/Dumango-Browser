@@ -436,7 +436,7 @@ pub unsafe extern "C" fn render_state_viewport_mapping<'a>(
     out: &mut FfiViewportMapping<'a>,
 ) {
     // SAFETY: Guaranteed by the caller.
-    let Some(tree) = (unsafe { crate::painting::ffi::main_visual_context_tree(host, read) }) else {
+    let Some(tree) = (unsafe { crate::painting::ffi::visual_context_tree_for_geometry(host, read) }) else {
         return;
     };
     *out = viewport_mapping_through(

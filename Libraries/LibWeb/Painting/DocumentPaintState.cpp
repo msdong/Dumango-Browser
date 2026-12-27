@@ -81,6 +81,11 @@ void DocumentPaintState::update_visual_viewport_accumulated_visual_context(Layou
     rust_update_visual_viewport_transform(read, document);
 }
 
+void DocumentPaintState::prepare_for_frame(Layout::BegunRead const& read)
+{
+    Layout::RustFFI::render_state_prepare_paint_properties_for_frame(m_layout_node_arena->host(), &read);
+}
+
 void DocumentPaintState::begin_compositor_animation_update()
 {
     Layout::RustFFI::render_state_begin_compositor_animation_update(m_layout_node_arena->host());

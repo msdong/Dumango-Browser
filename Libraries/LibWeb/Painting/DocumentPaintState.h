@@ -46,6 +46,8 @@ public:
     void did_update_visual_context_values();
 
     void update_visual_viewport_accumulated_visual_context(Layout::BegunRead const& read, DOM::Document&);
+    // Brings everything a frame reads up to date, and asks for a recording where one is needed.
+    void prepare_for_frame(Layout::BegunRead const&);
     // An update pass publishes each effect's compositor animations into a list the tree takes at the end.
     void begin_compositor_animation_update();
     enum class PublishPendingCompositorAnimations {

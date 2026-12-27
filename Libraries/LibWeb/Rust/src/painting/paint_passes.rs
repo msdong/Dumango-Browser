@@ -352,6 +352,20 @@ pub(crate) struct PaintPreparationNotes {
     pub(crate) visual_contexts_need_update: Cell<bool>,
     /// Whether the visual context tree changed since a frame last took it to the compositor.
     pub(crate) visual_context_tree_needs_compositor_update: Cell<bool>,
+    /// Whether the last preparation was for reading geometry alone, and left it to the next frame to find out whether
+    /// the published recording still covers the viewport.
+    pub(crate) recording_window_check_is_owed: Cell<bool>,
+}
+
+/// What the paint and hit testing properties are prepared for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PreparedFor {
+    /// A script or an observer asks where boxes are, which can happen many times between two frames: whether the
+    /// published recording still covers the viewport waits until a frame needs to know. The compositor's scroll table
+    /// does not wait, since a clock lane scrolls by it beside a task that never gets to a frame.
+    Geometry,
+    /// Everything else, frames and hit tests above all.
+    Frame,
 }
 
 /// The document's viewport row, where its box is committed.
@@ -363,10 +377,16 @@ fn committed_viewport(arena: &LayoutNodeArena) -> Option<NodeSlotId> {
 /// Brings the paint and hit testing properties of `host`'s document up to date with its render state in `read`: the
 /// scrollable overflow and root background, the visual contexts and the scroll state. Every entry that hands the host
 /// what they are prepared into calls this first, and it returns at once where nothing was written to the render state
-/// since they were prepared last.
-pub(crate) fn prepare_paint_properties(main_thread: &MainThread, host: &DocumentHost, read: &BegunRead) {
+/// since they were prepared last, but for the check a preparation for geometry left to a frame.
+pub(crate) fn prepare_paint_properties(
+    main_thread: &MainThread,
+    host: &DocumentHost,
+    read: &BegunRead,
+    prepared_for: PreparedFor,
+) {
     let notes = host.paint_preparation();
-    if host.paint_preparation_is_current() && !notes.visual_contexts_need_update.get() {
+    let is_current = host.paint_preparation_is_current() && !notes.visual_contexts_need_update.get();
+    if is_current && (prepared_for == PreparedFor::Geometry || !notes.recording_window_check_is_owed.get()) {
         return;
     }
     let Some(callbacks) = host.host_tables().paint_preparation_host.get() else {
@@ -384,12 +404,14 @@ pub(crate) fn prepare_paint_properties(main_thread: &MainThread, host: &Document
     // Scroll nodes are (re)created by the visual context tree build above, so scroll offsets and the snapshot must be
     // derived only after structure work is done.
     let viewport = callbacks.viewport(main_thread);
+    notes.recording_window_check_is_owed.set(prepared_for == PreparedFor::Geometry);
     let refreshed = run(read, host, PassEffect::RewritesRows, |arena| {
         committed_viewport(arena)?;
         Some(refresh_scroll_state(
             arena,
             viewport.visual_context_tree_inputs.device_pixels_per_css_pixel,
             viewport.device_viewport_size,
+            prepared_for,
         ))
     });
     let Some((device_offsets, outcome)) = refreshed else {
@@ -593,6 +615,7 @@ pub(crate) fn refresh_scroll_state(
     arena: &mut LayoutNodeArena,
     device_pixels_per_css_pixel: f64,
     device_viewport_size: IntSize,
+    prepared_for: PreparedFor,
 ) -> (Option<Vec<FloatPoint>>, CompositorScrollRefreshOutcome) {
     arena.settle_scrollable_overflow();
     arena.with_visual_context_state_lent(|arena, state| {
@@ -609,6 +632,9 @@ pub(crate) fn refresh_scroll_state(
             state.needs_to_refresh_scroll_state = false;
             snapshot
         });
+        if prepared_for == PreparedFor::Geometry {
+            return (snapshot, outcome);
+        }
         // The published recording holds a window of the document, which no longer covers what the viewport shows with
         // the scrollers and the transforms where they are now: the next recording places it again.
         let window_no_longer_covers = arena

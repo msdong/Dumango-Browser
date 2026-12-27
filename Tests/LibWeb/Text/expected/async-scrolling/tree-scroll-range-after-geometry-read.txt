@@ -1,0 +1,7 @@
+height read: 600
+height read again: 600
+grown range: 500
+top read: -450
+top read: -100
+shrunk range: 100
+clamped compositor offset: 100

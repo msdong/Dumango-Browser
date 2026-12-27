@@ -7419,9 +7419,10 @@ bool LocalNavigable::commit_frame(PaintConfig paint_config)
     adopt_pending_async_scroll_offsets();
     document->update_highlight_states_if_needed(read);
     Painting::publish_image_map_area_facts_if_needed(read, *document);
-    // Updating the compositor animations reads the visual context tree, which prepares the paint properties: a
-    // preparation can ask for the recording decided below.
     document->update_compositor_animations(read);
+    // Preparing the paint properties can ask for the recording decided below, and a preparation that only read geometry
+    // from them left that open.
+    document->paint_state().prepare_for_frame(read);
 
     // Hit testing can publish a display list before the next frame. Give both paths the same canvas fill so that
     // switching between them does not force another recording. Screenshots can supply their own fill rectangle.

@@ -11,7 +11,7 @@
 use super::*;
 use crate::painting::host::FfiCaretAt;
 use crate::painting::host::FfiVisualContextTreeInputs;
-use crate::painting::paint_passes::{PassEffect, run as run_paint_pass};
+use crate::painting::paint_passes::{PassEffect, PreparedFor, run as run_paint_pass};
 
 crate::stage::main_thread_ffi_entries!();
 
@@ -328,7 +328,7 @@ pub extern "C" fn render_state_first_wheel_scrollable_box_in_containing_block_ch
 unsafe fn prepare_paint_properties(host: &crate::render_state::DocumentHost, read: &crate::render_state::BegunRead) {
     // SAFETY: Guaranteed by the caller.
     let main_thread = unsafe { main_thread(host) };
-    crate::painting::paint_passes::prepare_paint_properties(&main_thread, host, read);
+    crate::painting::paint_passes::prepare_paint_properties(&main_thread, host, read, PreparedFor::Frame);
 }
 
 /// Whether the visual context tree of `host`'s document, prepared up to date, changed since a frame last took it to the
@@ -412,6 +412,29 @@ pub(crate) unsafe fn main_visual_context_tree(
 ) -> Option<std::sync::Arc<crate::painting::visual_context::VisualContextTree>> {
     // SAFETY: Guaranteed by the caller.
     unsafe { prepare_paint_properties(host, read) };
+    prepared_visual_context_tree(host, read)
+}
+
+/// The visual context tree of `host`'s document, prepared up to date for reading geometry from it: its compositor
+/// scroll table can be older.
+///
+/// # Safety
+///
+/// `host` must be a live document host, on its document's thread.
+pub(crate) unsafe fn visual_context_tree_for_geometry(
+    host: &crate::render_state::DocumentHost,
+    read: &crate::render_state::BegunRead,
+) -> Option<std::sync::Arc<crate::painting::visual_context::VisualContextTree>> {
+    // SAFETY: Guaranteed by the caller.
+    let main_thread = unsafe { main_thread(host) };
+    crate::painting::paint_passes::prepare_paint_properties(&main_thread, host, read, PreparedFor::Geometry);
+    prepared_visual_context_tree(host, read)
+}
+
+fn prepared_visual_context_tree(
+    host: &crate::render_state::DocumentHost,
+    read: &crate::render_state::BegunRead,
+) -> Option<std::sync::Arc<crate::painting::visual_context::VisualContextTree>> {
     if let Some(tree) = host.read_known_rows(|rows, _| rows.visual_context_tree.clone()) {
         return tree;
     }
@@ -550,6 +573,21 @@ pub unsafe extern "C" fn render_state_dump_box_visual_context_nodes(
 /// `host` must be a live document host, on its document's thread.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn render_state_prepare_paint_properties_for_testing(
+    host: &crate::render_state::DocumentHost,
+    read: &crate::render_state::BegunRead,
+) {
+    // SAFETY: Guaranteed by the caller.
+    unsafe { prepare_paint_properties(host, read) };
+}
+
+/// Brings the paint and hit testing properties of `host`'s document up to date before a frame decides whether it
+/// records, which the preparation can ask for.
+///
+/// # Safety
+///
+/// `host` must be a live document host, on its document's thread.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn render_state_prepare_paint_properties_for_frame(
     host: &crate::render_state::DocumentHost,
     read: &crate::render_state::BegunRead,
 ) {

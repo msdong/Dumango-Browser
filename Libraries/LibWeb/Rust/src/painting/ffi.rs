@@ -25,7 +25,7 @@ use std::ffi::c_void;
 
 mod main_thread_entries;
 
-pub(crate) use main_thread_entries::{MainThreadFfiEntry, main_visual_context_tree};
+pub(crate) use main_thread_entries::{MainThreadFfiEntry, main_visual_context_tree, visual_context_tree_for_geometry};
 
 crate::render_state::held_node_entries!();
 
