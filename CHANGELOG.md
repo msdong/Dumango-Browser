@@ -11,6 +11,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   holds for websites, WebSockets, TURN over TLS and encrypted DNS, on Linux and Windows. A server that knows nothing
   newer is refused; forward secrecy otherwise comes from the elliptic curve key exchange (ECDHE) as before.
 
+### Packages are signed with one key
+- The signature file beside a Fedora package is now made with the same key as the commits and the other packages, not
+  with whichever key GPG picks by default.
+
 ## 2026.49.11 – 2026-12-27
 
 ### Tabs no longer crash in compiled JavaScript on Facebook

@@ -50,10 +50,12 @@ def package_main(build_dir, install):
     print(f"Package: {packages[-1]}")
     # An RPM carries the maintainer's signature inside as well, so that rpm and dnf can check it themselves once the key
     # is imported; signing needs rpmsign and the GPG key, and is left out without them.
-    if generator == "RPM" and shutil.which("rpmsign"):
-        key = os.environ.get("DUMANGO_PACKAGE_SIGNING_KEY") or subprocess.run(
+    key = os.environ.get("DUMANGO_PACKAGE_SIGNING_KEY")
+    if not key and shutil.which("git"):
+        key = subprocess.run(
             ["git", "config", "user.signingkey"], cwd=LADYBIRD_SOURCE_DIR, capture_output=True, text=True
         ).stdout.strip()
+    if generator == "RPM" and shutil.which("rpmsign"):
         if key:
             signed = subprocess.run(["rpmsign", "--addsign", "--define", f"_gpg_name {key}", str(packages[-1])], capture_output=True)
             print("RPM signature: added" if signed.returncode == 0 else "No RPM signature: rpmsign failed")
@@ -63,7 +65,7 @@ def package_main(build_dir, install):
     digest = subprocess.run(["sha256sum", package.name], cwd=package.parent, check=True, capture_output=True, text=True).stdout
     package.with_name(package.name + ".sha256").write_text(digest)
     if shutil.which("gpg"):
-        signed = subprocess.run(["gpg", "--batch", "--yes", "--armor", "--detach-sign", str(package)], capture_output=True)
+        signed = subprocess.run(["gpg", "--batch", "--yes", *(["--local-user", key] if key else []), "--armor", "--detach-sign", str(package)], capture_output=True)
         print(f"Signature: {package}.asc" if signed.returncode == 0 else "No signature: no GPG key available")
     if install:
         # NB: A build of the version that is installed already replaces it, so a development build needs one prompt.
