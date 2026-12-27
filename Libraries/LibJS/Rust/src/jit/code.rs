@@ -187,6 +187,8 @@ pub struct JitCode {
     interpreted_frame_count_to_forget_at: Cell<usize>,
     memory: ExecutableMemory,
     entry: JitEntry,
+    /// The pc and the entry osr_entry() found last: generators mostly resume where they did before.
+    last_osr_entry: Cell<Option<(u32, JitEntry)>>,
     /// The tables of the code that the runtime reads once the code is installed, which have `layout`.
     tables: DataMemory,
     layout: Layout,
@@ -257,6 +259,7 @@ impl JitCode {
             interpreted_frame_count_to_forget_at: Cell::new(MIN_INTERPRETED_FRAME_COUNT_TO_FORGET_AT),
             memory,
             entry,
+            last_osr_entry: Cell::new(None),
             tables,
             layout,
             embedded_cells,
@@ -402,10 +405,16 @@ impl JitCode {
     /// The entry at `pc` for a frame whose memory holds every value live there: an on-stack replacement entry at a
     /// loop back edge, the resume entry at a continuation of a generator's suspension, or the catch entry after the
     /// `Catch` of an exception handler.
+    #[inline]
     pub fn osr_entry(&self, pc: u32) -> Option<JitEntry> {
-        self.artifact()
-            .osr_entry(pc)
-            .map(|offset| entry_at(&self.memory, offset))
+        if let Some((last_pc, entry)) = self.last_osr_entry.get()
+            && last_pc == pc
+        {
+            return Some(entry);
+        }
+        let entry = entry_at(&self.memory, self.artifact().osr_entry(pc)?);
+        self.last_osr_entry.set(Some((pc, entry)));
+        Some(entry)
     }
 
     /// Whether a frame running in the interpreter at the loop back edge `pc` reaches an on-stack replacement entry

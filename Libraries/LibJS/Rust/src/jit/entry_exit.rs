@@ -127,6 +127,24 @@ pub fn enter_jit_code_at_continuation(vm: &Vm, frame: NonNull<ExecutionContext>,
     enter_jit_code_with_frame_in_memory(vm, frame, pc, "resume-entry")
 }
 
+/// The entry of the JIT code of `executable` for `frame`, a generator's frame running it that is suspended at the
+/// continuation `pc`, if it can continue there.
+#[inline]
+pub fn continuation_entry(vm: &Vm, frame: &ExecutionContext, executable: &Executable, pc: u32) -> Option<JitEntry> {
+    if pc == 0 || !can_enter_jit_code(vm, executable) || !frame.frame_initialized.get() {
+        return None;
+    }
+    executable.jit_code(vm)?.osr_entry(pc)
+}
+
+/// Continues the running frame at `pc` in the entry continuation_entry() found there.
+#[inline]
+pub fn enter_jit_code_at_entry(vm: &Vm, frame: NonNull<ExecutionContext>, pc: u32, entry: JitEntry) -> JitResult {
+    vm.jit.count_coverage("resume-entry");
+    frame_of(frame).program_counter.set(pc);
+    enter_from_native_code(vm, frame, entry)
+}
+
 /// Continues the running frame at `pc`, where its memory holds every value live, in its executable's JIT code if that
 /// has an entry there. Returns how the code returned, if it ran.
 fn enter_jit_code_with_frame_in_memory(

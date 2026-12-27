@@ -5,6 +5,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Generators run faster
+- Every value a loop takes from a generator (`function*` with `yield`) went through the setup of a whole function call,
+  and looked up where the generator continues in its compiled code each time. A generator that continues in compiled
+  code now goes there directly. A loop over a generator takes 38 instead of 62 ns per value, and the JetStream tests
+  lazy-collections and js-tokens score 25 and 12 percent higher in the js shell.
+
 ### Objects of classes with computed fields are created faster
 - A class field whose initial value is not a plain literal (`items = []`, `options = {}`, `color = Color.black`) made
   every `new` leave compiled code: the runtime called a function for the value of each such field. Compiled code now

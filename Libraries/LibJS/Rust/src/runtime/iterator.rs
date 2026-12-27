@@ -20,6 +20,7 @@ use crate::layout::cell::{CellHeader, Gc};
 use crate::layout::function_object::FunctionObject;
 use crate::layout::object::Object;
 use crate::layout::value::Value;
+use crate::runtime::generator_object::GeneratorObject;
 use crate::runtime::abstract_operations::{call, call_function_object};
 use crate::runtime::array::Array;
 use crate::runtime::array_iterator::{ArrayIterator, iterated_array_like_element, iterated_array_like_length};
@@ -489,8 +490,28 @@ fn iterator_step_impl(
     iterator_record: &IteratorRecordImpl,
     with_value: WithValue,
 ) -> ThrowCompletionOr<IterationResult> {
-    // OPTIMIZATION: Calling next can be skipped only if it would enter the current realm.
     let next_method = iterator_record.next_method();
+
+    // OPTIMIZATION: Generators are the most common iterators written in JavaScript, and asking the next method for its
+    //               realm would take a virtual call.
+    if let Some(generator) = GeneratorObject::stepped_by(vm, iterator_record.iterator(), next_method) {
+        return match generator.step(vm) {
+            Err(throw) => {
+                iterator_record.set_done(true);
+                Err(throw)
+            }
+            Ok(BuiltinIteratorStep::Done) => {
+                iterator_record.set_done(true);
+                Ok(IterationResult::Done)
+            }
+            Ok(BuiltinIteratorStep::Value(value)) => Ok(IterationResult::Value(value)),
+            Ok(BuiltinIteratorStep::IteratorResult(result)) => {
+                complete_iterator_step(vm, iterator_record, result, with_value)
+            }
+        };
+    }
+
+    // OPTIMIZATION: Calling next can be skipped only if it would enter the current realm.
     if next_method.is_function() && next_method.as_function().realm() == vm.current_realm() {
         let iterator = iterator_record.iterator();
         if let Some(builtin_iterator_next) = iterator.as_builtin_iterator_if_next_is_not_redefined(next_method) {

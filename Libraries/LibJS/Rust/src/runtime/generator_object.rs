@@ -218,16 +218,34 @@ impl GeneratorObject {
         None
     }
 
+    /// Whether `next_method` is the %GeneratorPrototype%.next of the current realm and `iterator` a generator, so that
+    /// step() does what calling it would.
+    #[inline]
+    pub(crate) fn stepped_by(vm: &Vm, iterator: Gc<Object>, next_method: Value) -> Option<Gc<GeneratorObject>> {
+        if !next_method.is_function() {
+            return None;
+        }
+        let next_function = vm.current_realm()?.generator_prototype_next_function();
+        if next_method.as_function() != next_function {
+            return None;
+        }
+        iterator.downcast::<GeneratorObject>()
+    }
+
     fn builtin_next(object: &Object, vm: &Vm) -> ThrowCompletionOr<BuiltinIteratorStep> {
         let generator_object = object
             .as_gc()
             .downcast::<GeneratorObject>()
             .expect("the builtin step of a GeneratorObject steps a GeneratorObject");
+        generator_object.step(vm)
+    }
 
+    /// The step of a generator by an iteration, which calls its next method without arguments.
+    pub(crate) fn step(&self, vm: &Vm) -> ThrowCompletionOr<BuiltinIteratorStep> {
         // 27.5.1.2 Generator.prototype.next ( value ), https://tc39.es/ecma262/#sec-generator.prototype.next
         // 1. Return ? GeneratorResume(this value, value, empty).
         // NB: IteratorStep calls next without arguments, so value is undefined.
-        let iteration_result = generator_object.resume(vm, Value::UNDEFINED, None)?;
+        let iteration_result = self.resume(vm, Value::UNDEFINED, None)?;
 
         if iteration_result.done {
             return Ok(BuiltinIteratorStep::Done);
@@ -346,7 +364,7 @@ impl GeneratorObject {
             execution_context.yield_value_is_iterator_result.set(false);
         }
 
-        let result_value = vm.run_executable_with_initial_accumulator_value(
+        let result_value = vm.resume_generator_frame(
             vm.running_execution_context()
                 .expect("the generator's context is running"),
             self.generating_executable

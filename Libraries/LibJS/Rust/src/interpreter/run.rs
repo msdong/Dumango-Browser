@@ -264,6 +264,64 @@ impl Vm {
         self.run_executable(context, executable, entry_point)
     }
 
+    /// Resumes the generator frame `context`, which the caller just made the running execution context after checking
+    /// the native stack, at the continuation `entry_point`, with `generator` in the accumulator.
+    ///
+    /// OPTIMIZATION: A frame that continues in JIT code needs little of what run_executable() does for every frame.
+    #[inline]
+    pub(crate) fn resume_generator_frame(
+        &self,
+        context: NonNull<ExecutionContext>,
+        executable: Gc<Executable>,
+        entry_point: u32,
+        generator: Value,
+    ) -> Result<Value, Value> {
+        debug_assert!(self.running_execution_context() == Some(context));
+        // SAFETY: The caller passes a live context.
+        let context_ref = unsafe { context.as_ref() };
+        let run_executable_depth = self.run_executable_depth().get();
+        // NB: Bytecode that native code runs outermost ends with a microtask checkpoint, and a debugger is told of it.
+        if run_executable_depth == 0
+            || self.debugging_enabled()
+            || self.interrupt_requested()
+            || self.interpreter_stack().is_exhausted()
+            || !context_ref.runs_executable(&executable)
+        {
+            return self.run_executable_with_initial_accumulator_value(context, executable, entry_point, generator);
+        }
+        let Some(entry) = crate::jit::entry_exit::continuation_entry(self, context_ref, &executable, entry_point)
+        else {
+            return self.run_executable_with_initial_accumulator_value(context, executable, entry_point, generator);
+        };
+
+        context_ref.register(register::ACCUMULATOR).set(generator);
+        // NB: As in run_executable_with_initial_accumulator_value().
+        executable.head.idle_collection_count.set(0);
+        let this_register = context_ref.register(register::THIS_VALUE);
+        if this_register.get() == Value::EMPTY {
+            this_register.set(context_ref.this_value.get());
+        }
+        let realm = self.head.current_realm.get();
+        self.run_executable_depth().set(run_executable_depth + 1);
+        let result = crate::jit::entry_exit::enter_jit_code_at_entry(self, context, entry_point, entry);
+        match result.status {
+            EntryStatus::Returned => self.return_from_running_frame(Value::from_bits(result.value)),
+            EntryStatus::Resume => self.run_running_frame_in_interpreter(),
+            EntryStatus::ExitInterpreter => {}
+        }
+        self.head.finish_execution_generation();
+        self.head.running_execution_context.set(context.as_ptr());
+        self.head.current_realm.set(realm);
+        self.run_executable_depth().set(run_executable_depth);
+
+        let exception = context_ref.register(register::EXCEPTION).get();
+        if exception != Value::EMPTY {
+            crate::embedding::completion::log_exception_if_enabled(self, exception);
+            return Err(exception);
+        }
+        Ok(context_ref.register(register::RETURN_VALUE).get())
+    }
+
     // 16.1.6 ScriptEvaluation ( scriptRecord ), https://tc39.es/ecma262/#sec-runtime-semantics-scriptevaluation
     pub fn run_script(
         &self,

@@ -64,6 +64,11 @@ impl ExecutionContext {
         self.realm_without_function.set(realm);
     }
 
+    /// Whether the context runs `executable`.
+    pub fn runs_executable(&self, executable: &Gc<Executable>) -> bool {
+        self.executable.get() == Some(Executable::head(*executable))
+    }
+
     /// Whether the context's code starts with `EnterWithOwnEnvironments`.
     fn runs_code_that_keeps_own_environments(&self) -> bool {
         self.executable

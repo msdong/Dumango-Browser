@@ -290,6 +290,22 @@ js shell, two builds run in turns (three to five rounds, cores pinned, medians):
 The other JetStream subtests stay within the noise. `InitializeInstanceElements` keeps in two registers which element
 is next, so that exits from an inlined initializer continue with the remaining fields.
 
+## Resuming generators (2026-12-27)
+
+js shell, two builds run in turns (cores pinned, medians):
+
+| Workload | Before | After |
+|---|---|---|
+| `for (const x of generator())`, per value | 62 ns | 38 ns |
+| two generators that map a third one, per value | 230 ns | 150 ns |
+| spreading a generator of nine values, per value | 79 ns | 59 ns |
+| JetStream lazy-collections, average iteration | 53 ms | 42 ms |
+| JetStream js-tokens, average iteration | 75 ms | 65 ms |
+
+A frame that continues in JIT code skips most of `run_executable()`, the code remembers the resume entry it found last,
+and iterations recognize generators before they ask the next method for its realm. An explicit `generator.next()` still
+creates its result object in the runtime and gains less (62 to 55 ns).
+
 ## Not changed
 
 - A canvas that draws before its page process is connected to the Compositor loses what it drew until it draws again
