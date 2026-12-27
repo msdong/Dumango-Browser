@@ -3,7 +3,7 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
-## Unreleased
+## 2026.49.13 – 2026-12-27
 
 ### Asking where an element is costs less on large pages
 - Each `getBoundingClientRect()` after a change also checked whether the recorded part of the page still covers the
