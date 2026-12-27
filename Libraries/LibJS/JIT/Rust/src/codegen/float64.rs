@@ -32,27 +32,6 @@ impl<M: PortableMacroAssembler> Codegen<'_, '_, M> {
         self.masm.move_gpr_to_double(output, input);
     }
 
-    /// `CheckNumber`: the double of a tagged number, which exits for other
-    /// values.
-    pub(in crate::codegen) fn emit_check_number(&mut self, node: NodeId) {
-        let exit = self.exit_site(node);
-        let (input, output, scratch) = (self.input(node, 0), self.float_output(node), self.pinned.scratch);
-        let (int32, double, done) = (self.masm.new_label(), self.masm.new_label(), self.masm.new_label());
-        self.branch_on_tag(Condition::Equal, input, value::INT32_TAG, scratch, int32);
-        // NB: The double test of emit_double_test(), on the tag branch_on_tag() left in the scratch register.
-        self.masm
-            .branch32_imm(Condition::Equal, scratch, i32::from(value::BASE_TAG), double);
-        self.masm.and32_imm(scratch, scratch, u32::from(value::BASE_TAG));
-        self.masm
-            .branch32_imm(Condition::Equal, scratch, i32::from(value::BASE_TAG), exit);
-        self.masm.bind(double);
-        self.masm.move_gpr_to_double(output, input);
-        self.masm.jump(done);
-        self.masm.bind(int32);
-        self.masm.convert_int32_to_double(output, input);
-        self.masm.bind(done);
-    }
-
     /// Jumps to `yes` if the tagged `value` is a double, and to `no`
     /// otherwise.
     pub(in crate::codegen) fn emit_double_test(&mut self, value: Gpr, yes: Label, no: Label) {
@@ -65,12 +44,6 @@ impl<M: PortableMacroAssembler> Codegen<'_, '_, M> {
         self.masm
             .branch32_imm(Condition::NotEqual, scratch, i32::from(value::BASE_TAG), yes);
         self.masm.jump(no);
-    }
-
-    /// `BoxFloat64`: the tagged number of a double.
-    pub(in crate::codegen) fn emit_box_float64(&mut self, node: NodeId) {
-        let (input, output) = (self.float_input(node, 0), self.output(node));
-        self.box_number(output, input);
     }
 
     /// `Float64Unary`: `op` of a double. Floor and ceil are machine

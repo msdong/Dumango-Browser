@@ -355,6 +355,26 @@ They have a `HelperCall` (`LibJS/JIT/Rust/src/snapshot.rs`) like `Map.get` befor
 `LibJS/Rust/src/jit/data_view_helpers.rs`; they check the place once, against the view and the current size of the
 buffer, and decline for everything the builtins convert or throw for.
 
+## Doubles in compiled code (2026-12-27)
+
+js shell, two builds, on a Zen 3 core:
+
+| Workload | Before | After |
+|---|---|---|
+| n-body, 150 iterations, cycles | 7.64 G | 5.12 G |
+| n-body, 150 iterations, instructions | 29.2 G | 19.4 G |
+| JetStream raytrace, average iteration | 23.1 ms | 20.4 ms |
+| JetStream navier-stokes, average iteration | 4.7 ms | 3.7 ms |
+| JetStream ML, average iteration | 167 ms | 158 ms |
+
+- `CheckNumber` compares twice the bits of a value, which drops the sign, with one constant that all doubles are below.
+  `BoxFloat64` only tries the conversion to int32 where the low 22 bits of the mantissa are 0, as they are in every
+  double with an int32 value. The other cases are in `LibJS/JIT/Rust/src/codegen/deferred_numbers.rs`, out of line.
+- Branches are only padded to stay within 32-byte windows on the Skylake-derived cores with the JCC erratum
+  (`CpuFeatures::wants_branch_windows`). On n-body the padding was 7 percent of the instructions.
+- Tried without a gain: sweeping dead cells by their mark bits alone, without touching them. The cache misses move to
+  the next allocation; raytrace, splay and doxbee-promise change by 0 to 2 percent.
+
 ## Not changed
 
 - A canvas that draws before its page process is connected to the Compositor loses what it drew until it draws again

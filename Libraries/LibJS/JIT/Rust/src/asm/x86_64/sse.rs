@@ -19,6 +19,9 @@ pub struct CpuFeatures {
     pub bmi1: bool,
     pub bmi2: bool,
     pub lzcnt: bool,
+    /// Whether code runs faster if its branches stay within 32-byte windows
+    /// (see `BranchGroups::branch_group()`).
+    pub wants_branch_windows: bool,
 }
 
 impl CpuFeatures {
@@ -28,6 +31,7 @@ impl CpuFeatures {
         bmi1: false,
         bmi2: false,
         lzcnt: false,
+        wants_branch_windows: true,
     };
     pub const X86_64_V3: Self = Self {
         avx: true,
@@ -35,6 +39,7 @@ impl CpuFeatures {
         bmi1: true,
         bmi2: true,
         lzcnt: true,
+        wants_branch_windows: true,
     };
 
     pub fn host() -> Self {
@@ -61,7 +66,22 @@ mod host {
     const BMI1: u8 = 1 << 2;
     const BMI2: u8 = 1 << 3;
     const LZCNT: u8 = 1 << 4;
+    const BRANCH_WINDOWS: u8 = 1 << 5;
     const KNOWN: u8 = 1 << 7;
+
+    /// Whether the CPU is one of the Skylake-derived cores Intel lists for
+    /// the jump conditional code erratum (SKX102).
+    fn has_jcc_erratum() -> bool {
+        use core::arch::x86_64::__cpuid;
+        let vendor = __cpuid(0);
+        if (vendor.ebx, vendor.edx, vendor.ecx) != (0x756e_6547, 0x4965_6e69, 0x6c65_746e) {
+            return false;
+        }
+        let signature = __cpuid(1).eax;
+        let family = (signature >> 8) & 0xf;
+        let model = ((signature >> 4) & 0xf) | ((signature >> 12) & 0xf0);
+        family == 6 && matches!(model, 0x4e | 0x55 | 0x5e | 0x8e | 0x9e | 0xa5 | 0xa6 | 0xae)
+    }
 
     /// The features of the host, with `KNOWN` set once they are detected.
     static FEATURES: AtomicU8 = AtomicU8::new(0);
@@ -75,7 +95,8 @@ mod host {
                 | bit(std::arch::is_x86_feature_detected!("avx2"), AVX2)
                 | bit(std::arch::is_x86_feature_detected!("bmi1"), BMI1)
                 | bit(std::arch::is_x86_feature_detected!("bmi2"), BMI2)
-                | bit(std::arch::is_x86_feature_detected!("lzcnt"), LZCNT);
+                | bit(std::arch::is_x86_feature_detected!("lzcnt"), LZCNT)
+                | bit(has_jcc_erratum(), BRANCH_WINDOWS);
             // NB: Each thread that detects the features gets the same bits, so a race does no harm.
             FEATURES.store(bits, Ordering::Relaxed);
         }
@@ -85,6 +106,7 @@ mod host {
             bmi1: bits & BMI1 != 0,
             bmi2: bits & BMI2 != 0,
             lzcnt: bits & LZCNT != 0,
+            wants_branch_windows: bits & BRANCH_WINDOWS != 0,
         }
     }
 }

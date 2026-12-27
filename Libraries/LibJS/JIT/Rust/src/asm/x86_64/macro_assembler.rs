@@ -367,8 +367,10 @@ impl PortableMacroAssembler for MacroAssembler<'_> {
     const FRAME_POINTER: Gpr = RBP;
 
     fn new<'a>(code: &'a mut Column<u8>, work: &'a Zone) -> MacroAssembler<'a> {
+        let mut assembler = Assembler::new(code, work);
+        assembler.pad_branches_for_host();
         MacroAssembler {
-            assembler: Assembler::new(code, work),
+            assembler,
             constants: ZoneMap::new_in(work),
             constants128: ZoneMap::new_in(work),
         }

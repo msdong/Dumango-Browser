@@ -176,6 +176,8 @@ pub struct Assembler<'a> {
     /// Whether a group of instructions that ends in a branch is being emitted (see `BranchGroups::branch_group()`), whose
     /// branches leave keeping it within a branch window to the group.
     in_branch_group: bool,
+    /// Whether `BranchGroups::branch_group()` pads.
+    pads_branches: bool,
 }
 
 /// The windows of code that branches stay within (see `BranchGroups::branch_group()`).
@@ -190,11 +192,12 @@ pub trait BranchGroups<'a>: Sized {
     ///
     /// OPTIMIZATION: Skylake-derived cores (with the microcode for their JCC erratum) keep no 32-byte window of code
     /// with such a branch in their micro-op cache, and decode it again every time it runs, at a fraction of the rate.
-    /// Other cores only run the NOPs where code falls through to the padded branch.
+    /// Code for other hosts has no padding, as they would only run the NOPs where code falls through to the branch.
     ///
     /// NB: `emit` runs again after the padding, so it may not bind labels or have other effects.
     fn branch_group(&mut self, emit: impl Fn(&mut Self)) {
-        if self.branch_assembler().in_branch_group {
+        let assembler = self.branch_assembler();
+        if assembler.in_branch_group || !assembler.pads_branches {
             emit(self);
             return;
         }
@@ -227,6 +230,7 @@ impl<'a> Assembler<'a> {
             buffer: CodeBuffer::new(code, work),
             cpu_features: None,
             in_branch_group: false,
+            pads_branches: true,
         }
     }
 
@@ -238,8 +242,14 @@ impl<'a> Assembler<'a> {
     pub fn with_cpu_features(cpu_features: CpuFeatures, code: &'a mut Column<u8>, work: &'a Zone) -> Self {
         Self {
             cpu_features: Some(cpu_features),
+            pads_branches: cpu_features.wants_branch_windows,
             ..Self::new(code, work)
         }
+    }
+
+    /// Pads branches only where the executing CPU runs the code faster with it.
+    pub fn pad_branches_for_host(&mut self) {
+        self.pads_branches = CpuFeatures::host().wants_branch_windows;
     }
 
     pub fn cpu_features(&self) -> CpuFeatures {

@@ -5,6 +5,13 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Calculating with decimal numbers is faster
+- Compiled code took 11 instructions to read a decimal number from a property or array, and more to store one, because
+  it first looked for whole numbers. It now handles decimal numbers directly and everything else out of the way. It
+  also no longer pads its branches on processors that gain nothing from it, which are all but some Intel generations.
+  A simulation of planets takes a third less processor time, and the JetStream tests n-body, navier-stokes and
+  raytrace score 39, 16 and 11 percent higher in the js shell.
+
 ### Reading and writing binary data is faster
 - The methods of `DataView` (`getUint8`, `setUint32`, ...), which decoders and file formats use, ran as full function
   calls. Compiled code now calls short helpers for them and takes about 10 instead of 30 ns per access. `Map.set`,

@@ -171,6 +171,7 @@ fn generate_stub<M: PortableMacroAssembler>(
             fused_probe_failure: None,
             deferred_allocations: ZoneVec::new_in(&zone),
             deferred_storage_growths: ZoneVec::new_in(&zone),
+            deferred_numbers: ZoneVec::new_in(&zone),
             absorbed_initializations: ZoneVec::new_in(&zone),
             inline_initializations: ZoneSet::new_in(&zone),
             // NB: The stub lowers no nodes.

@@ -462,6 +462,8 @@ mod macro_assembler {
     fn compares_move_with_the_branches_they_fuse_with() {
         let (mut code, work) = (crate::asm::test_code(), crate::asm::test_work());
         let mut masm = MacroAssembler::new(&mut code, &work);
+        // NB: Only hosts that profit pad on their own.
+        masm.assembler.pads_branches = true;
         let label = masm.new_label();
         masm.assembler.nops(26);
         masm.branch32_imm(Condition::Equal, RAX, 1000, label);
@@ -473,6 +475,20 @@ mod macro_assembler {
             .map(|(offset, text)| (*offset, text.as_str()))
             .collect::<Vec<_>>();
         assert_eq!(tail, [(32, "cmp eax, 0x3e8"), (38, "je 0x2c")], "{layout:?}");
+    }
+
+    #[test]
+    fn compares_stay_in_place_on_hosts_that_gain_nothing_from_padding() {
+        let (mut code, work) = (crate::asm::test_code(), crate::asm::test_work());
+        let mut masm = MacroAssembler::new(&mut code, &work);
+        masm.assembler.pads_branches = false;
+        let label = masm.new_label();
+        masm.assembler.nops(26);
+        masm.branch32_imm(Condition::Equal, RAX, 1000, label);
+        masm.bind(label);
+        let code = masm.assembler.finish().unwrap();
+        let layout = layout(&code);
+        assert_eq!(layout[layout.len() - 2], (26, "cmp eax, 0x3e8".into()), "{layout:?}");
     }
 
     #[test]
