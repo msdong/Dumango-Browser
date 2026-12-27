@@ -2758,7 +2758,7 @@ impl<'a, M: PortableMacroAssembler> Codegen<'a, '_, M> {
                         self.masm.jump(yes);
                     }
                     BranchCondition::HoleFillableArray => {
-                        self.branch_unless_plain_array(input, self.temp(node, 0), no);
+                        self.branch_unless_hole_fillable_array(input, self.temp(node, 0), no);
                         self.masm.jump(yes);
                     }
                     _ => unreachable!(),

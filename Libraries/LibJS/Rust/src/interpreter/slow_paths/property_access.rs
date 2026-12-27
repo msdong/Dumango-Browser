@@ -1554,7 +1554,7 @@ pub fn try_put_by_value_holey_array(values: &op::PutByValueValues) -> bool {
     };
 
     if array.is_proxy_target()
-        || !array.default_prototype_chain_intact()
+        || !array.prototype_chain_has_no_indexed_properties()
         || !array.extensible()
         || array.may_interfere_with_indexed_property_access()
         || array.indexed_storage_kind() != IndexedStorageKind::Holey

@@ -324,6 +324,21 @@ patterns that match short texts only have no table.
 
 Tried without a gain, and so not done: keeping the position in a CPU register over runs of single characters.
 
+## Filling arrays of classes that extend Array (2026-12-27)
+
+js shell, two builds run in turns:
+
+| Workload | Before | After |
+|---|---|---|
+| `class M extends Array`: `new M(10)` and ten stores, per element | 139 ns | 33 ns |
+| JetStream ML, average iteration | 203 ms | 156 ms |
+| JetStream ML, instructions | 3.68 G | 2.97 G |
+
+A store into a hole must make sure that no prototype has a setter or a read-only property for the index. The check only
+knew the default chain (`Array.prototype`, `Object.prototype`). `branch_unless_hole_fillable_array()` now walks over the
+prototypes of classes before it, and gives up at objects with indexed properties or with an answer of their own
+(proxies, typed arrays, string objects).
+
 ## Not changed
 
 - A canvas that draws before its page process is connected to the Compositor loses what it drew until it draws again

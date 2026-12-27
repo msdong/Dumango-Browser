@@ -142,8 +142,9 @@ pub enum BranchCondition {
     /// `[[Set]]` of an element it does not have defines that element on
     /// without running any code, because it is extensible, does not
     /// interfere with indexed access, is no proxy target, and its prototype
-    /// chain is the realm's default one without indexed properties (like
-    /// `Op::CheckAppendableArray` checks, whatever its length and storage)?
+    /// chain has no indexed properties and ends in the realm's default one
+    /// (`Op::CheckAppendableArray` checks the same for the default chain
+    /// alone, whatever the array's length and storage)?
     HoleFillableArray,
     /// The input is the `Repr::Pointer` of an object: is it an array
     /// iterator over values, like `%Array.prototype.values%` makes?

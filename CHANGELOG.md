@@ -5,6 +5,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Arrays of own classes are filled faster
+- `new Matrix(n)` of a `class Matrix extends Array` starts without elements, and each first store into it took the slow
+  way through the runtime, because only arrays without a class of their own had a fast one. Now every array has it whose
+  prototypes hold no numbered properties. Creating and filling such an array of ten elements is about four times as
+  fast, and the JetStream machine learning test (ML) scores 28 percent higher in the js shell.
+
 ### Searching long texts with regular expressions is much faster
 - A search ran the matcher at almost every position of the text, and tried all alternatives there. A pattern that has
   searched a few hundred characters now gets a small table of the characters its matches can have at their first eight

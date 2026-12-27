@@ -314,6 +314,19 @@ impl Array {
         self.shape().realm()
     }
 
+    /// Whether looking up an indexed property the array does not have runs no code and finds none in its prototypes,
+    /// which may include those of classes that extend Array.
+    pub fn prototype_chain_has_no_indexed_properties(&self) -> bool {
+        let mut prototype = self.shape().prototype();
+        while let Some(object) = prototype {
+            if object.indexed_array_like_size() != 0 || object.may_interfere_with_indexed_property_access() {
+                return false;
+            }
+            prototype = object.shape().prototype();
+        }
+        true
+    }
+
     pub fn default_prototype_chain_intact(&self) -> bool {
         let realm = self.realm();
         let Some(array_prototype) = self.shape().prototype() else {

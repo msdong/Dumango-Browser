@@ -89,6 +89,43 @@ impl<M: PortableMacroAssembler> Codegen<'_, '_, M> {
     /// whose prototype chain is the realm's default one without indexed
     /// properties. Keeps `array`, and clobbers `prototype`.
     pub(super) fn branch_unless_plain_array(&mut self, array: Gpr, prototype: Gpr, fail: Label) {
+        self.branch_unless_array_takes_plain_elements(array, fail);
+        // NB: %Object.prototype% is an immutable prototype exotic object,
+        //     so the chain ends there.
+        self.branch_unless_plain_prototype(array, self.runtime.array_prototype.0, prototype, fail);
+        self.branch_unless_plain_prototype(prototype, self.runtime.object_prototype.0, prototype, fail);
+    }
+
+    /// Like `branch_unless_plain_array()`, but the array may have other
+    /// prototypes without indexed properties before the realm's default
+    /// chain, as the instances of classes that extend `Array` do.
+    pub(super) fn branch_unless_hole_fillable_array(&mut self, array: Gpr, prototype: Gpr, fail: Label) {
+        let scratch = self.pinned.scratch;
+        let shape = Address::new(prototype, self.runtime.offsets.object_shape as i32);
+        let shape_prototype = Address::new(scratch, self.runtime.layout.shape_prototype as i32);
+        self.branch_unless_array_takes_plain_elements(array, fail);
+        let next = self.masm.new_label();
+        let default_chain = self.masm.new_label();
+        self.masm.move64(prototype, array);
+        self.masm.bind(next);
+        self.emit_load_compressed_cell(scratch, &shape);
+        self.masm.branch32_memory_imm(
+            Condition::Equal,
+            &shape_prototype,
+            self.runtime.array_prototype.compressed() as i32,
+            default_chain,
+        );
+        self.emit_load_compressed_cell_or_branch(prototype, &shape_prototype, fail);
+        self.branch_if_indexed_properties(prototype, fail);
+        self.masm.jump(next);
+        self.masm.bind(default_chain);
+        self.masm.move_imm64(prototype, self.runtime.array_prototype.0);
+        self.branch_if_indexed_properties(prototype, fail);
+        self.branch_unless_plain_prototype(prototype, self.runtime.object_prototype.0, prototype, fail);
+    }
+
+    /// The part of `branch_unless_plain_array()` about the array itself.
+    fn branch_unless_array_takes_plain_elements(&mut self, array: Gpr, fail: Label) {
         let scratch = self.pinned.scratch;
         let offsets = self.runtime.offsets;
         let layout = self.runtime.layout;
@@ -107,11 +144,6 @@ impl<M: PortableMacroAssembler> Codegen<'_, '_, M> {
             u32::from(layout.array_flag_is_proxy_target),
             fail,
         );
-
-        // NB: %Object.prototype% is an immutable prototype exotic object,
-        //     so the chain ends there.
-        self.branch_unless_plain_prototype(array, self.runtime.array_prototype.0, prototype, fail);
-        self.branch_unless_plain_prototype(prototype, self.runtime.object_prototype.0, prototype, fail);
     }
 
     /// A branch on `BranchCondition::PlainArrayPrototypeChain`: to `target`
@@ -242,13 +274,22 @@ impl<M: PortableMacroAssembler> Codegen<'_, '_, M> {
             fail,
         );
         self.masm.move_imm64(dst, expected);
+        self.branch_if_indexed_properties(dst, fail);
+    }
+
+    /// Branches to `fail` if the object at `object` has indexed properties,
+    /// or answers for them itself.
+    fn branch_if_indexed_properties(&mut self, object: Gpr, fail: Label) {
+        let scratch = self.pinned.scratch;
+        let offsets = self.runtime.offsets;
+        let layout = self.runtime.layout;
         self.masm.load32(
             scratch,
-            &Address::new(dst, layout.object_indexed_array_like_size as i32),
+            &Address::new(object, layout.object_indexed_array_like_size as i32),
         );
         self.masm.branch_test32(Condition::NonZero, scratch, u32::MAX, fail);
         self.masm
-            .load16(scratch, &Address::new(dst, offsets.object_flags as i32));
+            .load16(scratch, &Address::new(object, offsets.object_flags as i32));
         self.masm.branch_test32(
             Condition::NonZero,
             scratch,
