@@ -3,7 +3,7 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
-## Unreleased
+## 2026.49.12 – 2026-12-27
 
 ### The ad blocker no longer slows down large pages such as Facebook
 - Rules that only apply to some addresses of a site (`:matches-path(...)`, of which the lists have four for Facebook)
