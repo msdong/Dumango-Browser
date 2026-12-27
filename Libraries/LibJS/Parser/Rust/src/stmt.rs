@@ -1467,6 +1467,7 @@ impl<'a: 'k, 'k, U: Unit> Parser<'a, 'k, U> {
         let mut had_constructor = false;
         let mut constructor = 0;
         let mut has_instance_elements = false;
+        let mut calls_field_initializers = false;
         while self.tok != T::RBrace && self.tok != T::Eof {
             if self.eat(T::Semi) {
                 continue;
@@ -1477,6 +1478,7 @@ impl<'a: 'k, 'k, U: Unit> Parser<'a, 'k, U> {
                 constructor = self.ast.b[element as usize];
             }
             has_instance_elements |= self.is_instance_element(element);
+            calls_field_initializers |= self.is_instance_field_with_initializer_function(element);
             // The constructor stays in the list, so that the list keeps the elements in source order.
             self.scratch.push(element);
         }
@@ -1507,6 +1509,9 @@ impl<'a: 'k, 'k, U: Unit> Parser<'a, 'k, U> {
             };
             self.index.flags[row as usize] |=
                 function_flag::INITIALIZES_INSTANCE_ELEMENTS | function_flag::INSIGHT_USES_THIS;
+            if calls_field_initializers {
+                self.index.flags[row as usize] |= function_flag::CALLS_FIELD_INITIALIZERS;
+            }
         }
         let extra = self.ast.extra.len() as u32;
         self.ast.extra.push(super_class);
@@ -1532,6 +1537,26 @@ impl<'a: 'k, 'k, U: Unit> Parser<'a, 'k, U> {
             }
             _ => false,
         }
+    }
+
+    /// Whether the class element `element` is an instance field whose initializer may be more than a literal, which
+    /// the bytecode compiler stores as the field's value.
+    fn is_instance_field_with_initializer_function(&self, element: u32) -> bool {
+        if !matches!(
+            self.ast.tag[element as usize],
+            tag::CLASS_FIELD | tag::COMPUTED_CLASS_FIELD
+        ) {
+            return false;
+        }
+        let initializer = self.ast.b[element as usize];
+        if initializer == 0 {
+            return false;
+        }
+        let expression = self.ast.a[initializer as usize];
+        !matches!(
+            self.ast.tag[expression as usize],
+            tag::NUM | tag::TRUE | tag::FALSE | tag::NULL | tag::STR
+        )
     }
 
     fn exit_class_body(&mut self) {

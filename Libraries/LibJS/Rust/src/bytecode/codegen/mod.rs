@@ -85,7 +85,17 @@ pub fn compile_function(
             generator.current_source_offset =
                 crate::bytecode::source_map::SourceOffset(script.index.start[row.0 as usize]);
         }
-        generator.put(op::InitializeInstanceElements {});
+        // NB: Registers start out empty, so the instruction starts with the first element. JIT code that inlined the
+        //     initializer of a field continues after the instruction with the field's value, so that a second one
+        //     defines the field and the rest. It does nothing otherwise.
+        let first_temporary = generator.next_temporary();
+        let state = generator.temporary();
+        let field_value = generator.temporary();
+        generator.put(op::InitializeInstanceElements { state, field_value });
+        if flags & CALLS_FIELD_INITIALIZERS != 0 {
+            generator.put(op::InitializeInstanceElements { state, field_value });
+        }
+        generator.release_temporaries_from(first_temporary);
     }
     let swept = if flags & FIELD_INITIALIZER != 0 {
         generator.sweep_field_initializer(function)

@@ -525,6 +525,13 @@ its slot, others exit, and the interpreter throws the TypeError of a missing ele
 take the private environment of the function they call. Base constructors whose fields have literal
 initializers also add private fields with the shape they lead to.
 
+**Instance elements.** Inlined constructs of base classes whose fields all have literal values allocate `this` with
+them. For other classes, the builder unrolls `InitializeInstanceElements` as the constructor's fields template saw it
+(`ExecutableSnapshot::instance_element_steps`): each private method and field is an `AddNamed`, and the initializers of
+fields are inlined calls. The operands of the instruction hold the index of the next element and the value of its
+field. Exits before an element is added run the instruction again from there, and those of an inlined initializer
+return its value to the interpreter behind the instruction, where a second `InitializeInstanceElements` goes on.
+
 **Polymorphic calls.** A call whose callee is a phi of a few function constants, like the methods
 that a `GetById` found for the shapes it switched on, inlines each of them (or calls the slow
 path for those it cannot inline). Where the phi's block is a join of nothing but the edges that

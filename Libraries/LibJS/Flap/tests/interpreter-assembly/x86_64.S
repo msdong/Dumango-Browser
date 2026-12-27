@@ -16588,27 +16588,65 @@ asm_handler_BindThisFromSuperCall_cold_end:
 .p2align 4
 asm_handler_InitializeInstanceElements:
     mov DWORD PTR [rbx + -72], r13d
-    lea r11, [r14 + r13]
+    lea rcx, [r14 + r13]
+    sub rsp, 16
+    movzx r10d, BYTE PTR [rcx + 1]
+    mov rax, QWORD PTR [rbx + r10 * 8]
+.Lasm_InitializeInstanceElements.value_ready_1:
+    mov r8, rax
+    movzx r10d, BYTE PTR [rcx + 2]
+    mov rax, QWORD PTR [rbx + r10 * 8]
+.Lasm_InitializeInstanceElements.value_ready_2:
+    mov r9, rax
     mov rdi, QWORD PTR [rbp - 48]
     mov esi, r13d
     lea rdx, [r14 + r13]
+    lea rcx, [rsp]
     call CSYM(asm_slow_path_initialize_instance_elements)
     test rax, rax
-    js .Lasm_InitializeInstanceElements.scalar_result_done_0
+    js .Lasm_InitializeInstanceElements.values_exceptional_outputs_4
     bt rax, 32
-    jnc .Lasm_InitializeInstanceElements.scalar_result_done_0
+    jnc .Lasm_InitializeInstanceElements.values_exceptional_outputs_4
+    lea rcx, [r14 + r13]
+    movzx r10d, BYTE PTR [rcx + 1]
+    mov r11, QWORD PTR [rsp]
+    mov QWORD PTR [rbx + r10 * 8], r11
+.Lasm_InitializeInstanceElements.skip_output_value_5:
+    movzx r10d, BYTE PTR [rcx + 2]
+    mov r11, QWORD PTR [rsp + 8]
+    mov QWORD PTR [rbx + r10 * 8], r11
+.Lasm_InitializeInstanceElements.skip_output_value_6:
+    add rsp, 16
     mov r13d, eax
     movzx eax, BYTE PTR [r14 + r13]
     jmp [r12 + rax * 8]
-.Lasm_InitializeInstanceElements.scalar_result_done_0:
+.Lasm_InitializeInstanceElements.values_exceptional_outputs_4:
+    mov r10, QWORD PTR [rbp - 48]
+    mov r10, QWORD PTR [r10]
+    add r10, 136
+    cmp r10, rbx
+    jne .Lasm_InitializeInstanceElements.values_restore_stack_3
+    lea rcx, [r14 + r13]
+    movzx r10d, BYTE PTR [rcx + 1]
+    mov r11, QWORD PTR [rsp]
+    mov QWORD PTR [rbx + r10 * 8], r11
+.Lasm_InitializeInstanceElements.skip_exceptional_output_7:
+    lea rcx, [r14 + r13]
+    movzx r10d, BYTE PTR [rcx + 2]
+    mov r11, QWORD PTR [rsp + 8]
+    mov QWORD PTR [rbx + r10 * 8], r11
+.Lasm_InitializeInstanceElements.skip_exceptional_output_8:
+.Lasm_InitializeInstanceElements.values_restore_stack_3:
+    add rsp, 16
+.Lasm_InitializeInstanceElements.values_call_done_0:
     test rax, rax
     js .Lexit
     bt rax, 32
-    jnc .Lasm_InitializeInstanceElements.slow_path_transfer_1
+    jnc .Lasm_InitializeInstanceElements.slow_path_transfer_9
     mov r13d, eax
     movzx eax, BYTE PTR [r14 + r13]
     jmp [r12 + rax * 8]
-.Lasm_InitializeInstanceElements.slow_path_transfer_1:
+.Lasm_InitializeInstanceElements.slow_path_transfer_9:
     mov rcx, QWORD PTR [rbp - 48]
     mov rbx, QWORD PTR [rcx]
     add rbx, 136

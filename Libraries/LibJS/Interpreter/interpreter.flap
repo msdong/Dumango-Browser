@@ -4633,7 +4633,12 @@ handler BindThisFromSuperCall(
 
 # Step 6.b of [[Construct]] of a base class constructor with instance elements, which its bytecode starts with (see
 # SharedFunctionInstanceData::initializes_instance_elements).
-handler InitializeInstanceElements() @cold = call_slow_path(initialize_instance_elements);
+# `state` is empty before the first element, undefined once all are initialized, and the index of the next element
+# (private methods come first) in between, where `field_value` holds the value of that field if its initializer ran.
+handler InitializeInstanceElements(
+    state: inout Operand,
+    field_value: inout Operand
+) @cold = call_slow_path(initialize_instance_elements);
 
 handler NewObject(
     dst: out Operand,

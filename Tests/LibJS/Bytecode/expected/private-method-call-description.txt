@@ -24,16 +24,16 @@ block0:
   [  52] End value:reg5
 
 
-C$264eaae2 private-method-call-description.js:1:1
-  Registers: 5
+C$85f62cc0 private-method-call-description.js:1:1
+  Registers: 7
   Blocks:    1
   Constants:
     [0] = Undefined
 
 block0:
   [   0] Enter
-  [   1] InitializeInstanceElements
-  [   2] End value:Undefined
+  [   1] InitializeInstanceElements state:reg5, field_value:reg6
+  [   4] End value:Undefined
 
 
 call$8d797b91 private-method-call-description.js:6:9

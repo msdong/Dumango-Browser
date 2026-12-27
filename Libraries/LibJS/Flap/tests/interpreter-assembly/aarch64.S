@@ -17040,26 +17040,59 @@ asm_handler_InitializeInstanceElements:
     mov x0, x20
     sub w1, w21, w26
     str w1, [x28, #64]
+    sub sp, sp, #16
+    ldrb w12, [x21, #1]
+    ldr x11, [x27, x12, lsl #3]
+.Lasm_InitializeInstanceElements.value_ready_1:
+    mov x4, x11
+    ldrb w12, [x21, #2]
+    ldr x11, [x27, x12, lsl #3]
+.Lasm_InitializeInstanceElements.value_ready_2:
+    mov x5, x11
     mov x0, x20
     sub w1, w21, w26
     mov x2, x21
+    add x3, sp, #0
     bl CSYM(asm_slow_path_initialize_instance_elements)
-    tbnz x0, #63, .Lasm_InitializeInstanceElements.scalar_result_done_0
-    tbz x0, #32, .Lasm_InitializeInstanceElements.scalar_result_done_0
+    tbnz x0, #63, .Lasm_InitializeInstanceElements.values_exceptional_outputs_4
+    tbz x0, #32, .Lasm_InitializeInstanceElements.values_exceptional_outputs_4
+    ldrb w12, [x21, #1]
+    ldr x11, [sp]
+    str x11, [x27, x12, lsl #3]
+.Lasm_InitializeInstanceElements.skip_output_value_5:
+    ldrb w12, [x21, #2]
+    ldr x11, [sp, #8]
+    str x11, [x27, x12, lsl #3]
+.Lasm_InitializeInstanceElements.skip_output_value_6:
+    add sp, sp, #16
     add x21, x26, w0, uxtw
     ldrb w9, [x21]
     ldr x10, [x19, x9, lsl #3]
     br x10
-.Lasm_InitializeInstanceElements.scalar_result_done_0:
+.Lasm_InitializeInstanceElements.values_exceptional_outputs_4:
+    ldr x9, [x20]
+    cmp x9, x28
+    b.ne .Lasm_InitializeInstanceElements.values_restore_stack_3
+    ldrb w12, [x21, #1]
+    ldr x11, [sp]
+    str x11, [x27, x12, lsl #3]
+.Lasm_InitializeInstanceElements.skip_exceptional_output_7:
+    ldrb w12, [x21, #2]
+    ldr x11, [sp, #8]
+    str x11, [x27, x12, lsl #3]
+.Lasm_InitializeInstanceElements.skip_exceptional_output_8:
+.Lasm_InitializeInstanceElements.values_restore_stack_3:
+    add sp, sp, #16
+.Lasm_InitializeInstanceElements.values_call_done_0:
     tbz x0, #63, 1f
     b .Lexit
 1:
-    tbz x0, #32, .Lasm_InitializeInstanceElements.slow_path_transfer_1
+    tbz x0, #32, .Lasm_InitializeInstanceElements.slow_path_transfer_9
     add x21, x26, w0, uxtw
     ldrb w9, [x21]
     ldr x10, [x19, x9, lsl #3]
     br x10
-.Lasm_InitializeInstanceElements.slow_path_transfer_1:
+.Lasm_InitializeInstanceElements.slow_path_transfer_9:
     ldr x28, [x20]
     ldr x9, [x28, #88]
     ldr x26, [x9, #40]

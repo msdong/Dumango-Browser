@@ -1449,9 +1449,9 @@ impl RuntimeFunctions for Runtime {
         vm: &Vm,
         pc: u32,
         _instruction: &op::InitializeInstanceElements,
-        _values: &mut op::InitializeInstanceElementsValues,
+        values: &mut op::InitializeInstanceElementsValues,
     ) -> SlowPathControl {
-        calls::initialize_instance_elements(vm, pc)
+        calls::initialize_instance_elements(vm, pc, values)
     }
 
     fn super_call_with_argument_array(

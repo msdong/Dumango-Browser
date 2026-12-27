@@ -173,6 +173,8 @@ pub struct ExecutableSnapshot {
     /// Whether the function is a class constructor with instance fields or
     /// private methods, which InitializeInstanceElements adds to `this`.
     pub has_instance_elements: bool,
+    /// The number of those fields and private methods.
+    pub instance_element_count: u32,
     /// For a base constructor with instance elements among the inlining
     /// candidates whose constructs JIT code can inline: the values its
     /// fields give `this`, by property offset, in the order
@@ -184,6 +186,32 @@ pub struct ExecutableSnapshot {
     /// can be added to `this` like literal fields of a base constructor,
     /// starting from the shape `this` always had there so far.
     pub derived_instance_fields: Option<DerivedInstanceFields>,
+    /// For a base constructor among the inlining candidates whose constructs
+    /// JIT code can inline, and whose instance elements are not all in
+    /// `literal_instance_fields`: how InitializeInstanceElements adds them,
+    /// in order, to `this` as its construct creates it, each with a new
+    /// property.
+    pub instance_element_steps: Option<List<InstanceElementStep>>,
+}
+
+/// How InitializeInstanceElements adds one private method or field to a
+/// plain object.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InstanceElementStep {
+    /// The shape of the object after that, whose last property is the
+    /// element's.
+    pub shape: CellId,
+    pub property_offset: u32,
+    pub value: InstanceElementValue,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InstanceElementValue {
+    /// A private method or the value of a literal, and its cell if it is one.
+    Known { bits: u64, cell: Option<CellId> },
+    /// What the initializer of the field returns, the function whose
+    /// snapshot executable has this index.
+    Initializer(u32),
 }
 
 /// The fields InitializeInstanceElements defines on `this` of a derived
@@ -1907,6 +1935,7 @@ rows! {
     global_caches: Option<GlobalCacheSnapshot>,
     literal_fields: (u32, u64, CellId),
     derived_fields: (u32, u64, Option<CellId>),
+    instance_element_steps: InstanceElementStep,
     object_size_classes: ObjectSizeClass,
     storage_size_classes: StorageSizeClass,
 }

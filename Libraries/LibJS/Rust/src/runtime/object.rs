@@ -2085,6 +2085,19 @@ impl Object {
         vm: &Vm,
         constructor: Gc<EcmascriptFunctionObject>,
     ) -> ThrowCompletionOr<()> {
+        self.initialize_instance_elements_from(vm, constructor, 0, None)
+    }
+
+    /// Like initialize_instance_elements(), from the element at `start` on, counting private methods and then fields:
+    /// JIT code added the elements before. `start_value` is the value of the field at `start` if its initializer ran
+    /// already. The frame keeps it alive.
+    pub fn initialize_instance_elements_from(
+        &self,
+        vm: &Vm,
+        constructor: Gc<EcmascriptFunctionObject>,
+        start: usize,
+        start_value: Option<Value>,
+    ) -> ThrowCompletionOr<()> {
         // AD-HOC: Avoid lazy instantiation of ECMAScriptFunctionObject::ClassData.
         if !constructor.has_class_data() {
             return Ok(());
@@ -2097,10 +2110,11 @@ impl Object {
         let field_count = constructor.fields_count();
         let is_plain_object = self.is_plain_ordinary_object();
         let first_element = if is_plain_object {
-            self.define_elements_from_template(vm, constructor)?
+            self.define_elements_from_template(vm, constructor, start, start_value)?
         } else {
-            0
+            start
         };
+        let start_value = start_value.filter(|_| first_element == start);
         let from = self.shape();
         let mut steps = (is_plain_object && first_element == 0 && !constructor.fields_template_varies())
             .then(|| Vec::with_capacity(method_count + field_count));
@@ -2128,7 +2142,10 @@ impl Object {
             let field = constructor.field(index);
             let before = self.shape();
             // a. Perform ? DefineField(O, fieldRecord).
-            self.define_field(vm, &field)?;
+            match start_value.filter(|_| method_count + index == start) {
+                Some(value) => self.define_field_with_value(vm, &field.name, value)?,
+                None => self.define_field(vm, &field)?,
+            }
             if let Some(recorded) = steps.as_mut() {
                 match field_step(
                     &field,
@@ -2151,19 +2168,28 @@ impl Object {
     }
 
     /// Adds the private methods and defines the fields of `constructor` on this plain object as the template of the
-    /// constructor says, while the object has the shapes it says (see FieldsTemplate), and returns the number of
-    /// private methods and fields it added, the methods first.
+    /// constructor says, while the object has the shapes it says (see FieldsTemplate), from the element at `start` on
+    /// (see initialize_instance_elements_from()), and returns the index of the first one it did not add, counting
+    /// private methods and then fields.
     fn define_elements_from_template(
         &self,
         vm: &Vm,
         constructor: Gc<EcmascriptFunctionObject>,
+        start: usize,
+        start_value: Option<Value>,
     ) -> ThrowCompletionOr<usize> {
-        let Some(mut expected) = constructor.with_fields_template(|template| template.from) else {
-            return Ok(0);
+        let expected = constructor
+            .with_fields_template(|template| match start.checked_sub(1) {
+                None => Some(template.from),
+                Some(previous) => template.steps.get(previous).map(|step| step.shape),
+            })
+            .flatten();
+        let Some(mut expected) = expected else {
+            return Ok(start);
         };
         let method_count = constructor.private_methods_count();
         let element_count = method_count + constructor.fields_count();
-        for index in 0..element_count {
+        for index in start..element_count {
             if self.shape() != expected {
                 return Ok(index);
             }
@@ -2173,7 +2199,7 @@ impl Object {
             else {
                 return Ok(index);
             };
-            let value = match step.value {
+            let value = match step.value.or(start_value.filter(|_| index == start)) {
                 Some(value) => value,
                 None => {
                     let field = constructor.field(index - method_count);

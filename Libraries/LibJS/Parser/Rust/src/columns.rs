@@ -516,4 +516,6 @@ pub mod function_flag {
     /// The constructor of a class without a superclass that has instance fields or private methods, whose bytecode
     /// starts with InitializeInstanceElements.
     pub const INITIALIZES_INSTANCE_ELEMENTS: u32 = 1 << 30;
+    /// With INITIALIZES_INSTANCE_ELEMENTS: at least one instance field has an initializer that runs as a function.
+    pub const CALLS_FIELD_INITIALIZERS: u32 = 1 << 31;
 }

@@ -5,6 +5,14 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Objects of classes with computed fields are created faster
+- A class field whose initial value is not a plain literal (`items = []`, `options = {}`, `color = Color.black`) made
+  every `new` leave compiled code: the runtime called a function for the value of each such field. Compiled code now
+  adds the fields itself and inlines these functions, for texts and private methods as well. A million objects with
+  two such fields take 10 instead of 140 ms, and the JetStream ray tracers with public and private class fields score
+  about 50 and 25 percent higher in the js shell. Fields with arrow functions that use `this` still need the runtime,
+  but only from there on.
+
 ### Functions with a variable number of arguments run faster
 - Functions with a rest parameter (`function f(a, ...values)`) could not be inlined, and every call built the array of
   the remaining arguments one by one in the interpreter's code. Compiled code now creates that array itself, inlines

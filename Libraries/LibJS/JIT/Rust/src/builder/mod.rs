@@ -34,6 +34,7 @@ mod environments;
 mod globals;
 mod handling;
 mod inlining;
+mod instance_elements;
 mod intrinsics;
 mod keyed;
 mod named;
@@ -1541,7 +1542,9 @@ impl<'a, 'z> GraphBuilder<'a, 'z> {
         // NB: An inlined construct that allocated `this` with the literal fields and private methods of its class has
         //     initialized the instance elements already. Nothing may exit here, where the interpreter would do it
         //     again.
-        if self.function.instructions[self.function.instruction_index].instruction.opcode()
+        if self.function.instructions[self.function.instruction_index]
+            .instruction
+            .opcode()
             == OpCode::InitializeInstanceElements
             && self.instance_elements_initialized_by_construct()
         {
@@ -1825,6 +1828,9 @@ impl<'a, 'z> GraphBuilder<'a, 'z> {
                 if !self.try_build_super_constructor(dst)? {
                     return Ok(None);
                 }
+            }
+            Instruction::InitializeInstanceElements { state, field_value } => {
+                return self.build_instance_elements(instruction, state, field_value).map(Some);
             }
             Instruction::BindThisFromSuperCall { result } => {
                 if !self.try_build_bind_this_defining_fields(result)? {

@@ -929,7 +929,23 @@ fn construct_for_super_call(
 
 /// Step 6.b of [[Construct]] of the running base class constructor, whose bytecode does it before its parameters (see
 /// SharedFunctionInstanceData::initializes_instance_elements).
-pub fn initialize_instance_elements(vm: &Vm, pc: u32) -> SlowPathControl {
+pub fn initialize_instance_elements(
+    vm: &Vm,
+    pc: u32,
+    values: &mut op::InitializeInstanceElementsValues,
+) -> SlowPathControl {
+    // NB: The operands say how far JIT code got that inlines the initializers of fields (see
+    //     `GraphBuilder::try_build_instance_elements()`): the index of the next element, and the value of that field
+    //     if its initializer ran already.
+    if values.state.is_undefined() {
+        return SlowPathControl::continue_at(pc + op::InitializeInstanceElements::LENGTH);
+    }
+    let first_element = if values.state.is_int32() {
+        usize::try_from(values.state.as_i32()).expect("element indices are not negative")
+    } else {
+        0
+    };
+    let field_value = (!values.field_value.is_empty()).then_some(values.field_value);
     let frame = running_execution_context(vm);
     let function = frame
         .function
@@ -954,9 +970,14 @@ pub fn initialize_instance_elements(vm: &Vm, pc: u32) -> SlowPathControl {
     //    b. Let initializeResult be Completion(InitializeInstanceElements(thisArgument, F)).
     //    c. If initializeResult is an abrupt completion, then
     //       ii. Return ? initializeResult.
-    if let Err(throw) = this_value.as_object().initialize_instance_elements(vm, function) {
+    let result = this_value
+        .as_object()
+        .initialize_instance_elements_from(vm, function, first_element, field_value);
+    if let Err(throw) = result {
         return handle_asm_exception(vm, pc, throw.value());
     }
+    values.state = Value::UNDEFINED;
+    values.field_value = Value::EMPTY;
     SlowPathControl::continue_at(pc + op::InitializeInstanceElements::LENGTH)
 }
 

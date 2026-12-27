@@ -20,10 +20,11 @@ use libjs_jit::snapshot::{
     AccessorFunctionSnapshot, CallFeedbackSnapshot, CellId, ClosureTemplateSnapshot, CompileOptions, ConstructTarget,
     DerivedInstanceFields, DirectCallTarget, DirectGetterFields, EnvironmentTemplateSnapshot, ExecutableSnapshot,
     FeedbackSnapshot, ForwardedCallSnapshot, Forwarding, FunctionFrameFields, GlobalCacheSnapshot, GlobalValueSnapshot,
-    GlobalsSnapshot, InlinedFunctionSnapshot, InliningLimits, Intrinsic, KeyedFeedbackSnapshot,
-    LexicalEnvironmentTemplateSnapshot, List, NativeCallTarget, ObjectShapeCacheSnapshot, OrdinaryHasInstanceSnapshot,
-    PropertyCacheEntrySnapshot, PropertyCacheEntryType, PropertyCacheKind, PropertyCacheSnapshot, Row, ShapeSnapshot,
-    Snapshot, SnapshotWriter, StressOptions, SuperBaseSnapshot, SuperConstructTarget, TypedArraySnapshot,
+    GlobalsSnapshot, InlinedFunctionSnapshot, InliningLimits, InstanceElementStep, InstanceElementValue, Intrinsic,
+    KeyedFeedbackSnapshot, LexicalEnvironmentTemplateSnapshot, List, NativeCallTarget, ObjectShapeCacheSnapshot,
+    OrdinaryHasInstanceSnapshot, PropertyCacheEntrySnapshot, PropertyCacheEntryType, PropertyCacheKind,
+    PropertyCacheSnapshot, Row, ShapeSnapshot, Snapshot, SnapshotWriter, StressOptions, SuperBaseSnapshot,
+    SuperConstructTarget, TypedArraySnapshot,
 };
 
 use super::allocation::{
@@ -59,9 +60,9 @@ use crate::runtime::function_prototype::{self, FunctionPrototype};
 use crate::runtime::map_prototype;
 use crate::runtime::math_object;
 use crate::runtime::native_javascript_backed_function::NativeJavaScriptBackedFunction;
+use crate::runtime::object::{MAX_TRANSITIONS_BEFORE_CONVERTING_TO_DICTIONARY, PrivateElementKind};
 use crate::runtime::object_constructor::ObjectConstructor;
 use crate::runtime::object_prototype;
-use crate::runtime::object::{MAX_TRANSITIONS_BEFORE_CONVERTING_TO_DICTIONARY, PrivateElementKind};
 use crate::runtime::property_attributes::DEFAULT_ATTRIBUTES;
 use crate::runtime::property_attributes::{Attribute, PropertyAttributes};
 use crate::runtime::property_key::PropertyKey;
@@ -140,6 +141,9 @@ struct SnapshotBuilder<'vm> {
     /// For the derived constructors with fields among the inlining candidates, by index: how they add their fields
     /// (see `ExecutableSnapshot::derived_instance_fields`).
     derived_instance_fields: HashMap<u32, DerivedInstanceFields>,
+    /// For the base constructors with other instance elements among the inlining candidates, by index: how they add
+    /// them (see `ExecutableSnapshot::instance_element_steps`).
+    instance_element_steps: HashMap<u32, List<InstanceElementStep>>,
 }
 
 /// The property offset of a literal field, its value, and the shape its definition gives the object if it adds the
@@ -992,9 +996,13 @@ impl SnapshotBuilder<'_> {
             let parent = chain.get(level).expect("the level is in the chain");
             indices.push(self.inlined_function_index(parent, &entry)?);
         }
+        let base_index = *indices.last().expect("the chain ends with a base constructor");
         if let Some(fields) = literal_fields {
-            self.literal_instance_fields
-                .insert(*indices.last().expect("the chain ends with a base constructor"), fields);
+            self.literal_instance_fields.insert(base_index, fields);
+        } else if base.has_class_data()
+            && let Some(steps) = self.instance_element_steps(base, base_index, this_shape)
+        {
+            self.instance_element_steps.insert(base_index, steps);
         }
         for (level, index) in indices.iter().enumerate().take(chain.len() - 1) {
             let constructor = chain.get(level).expect("the level is in the chain");
@@ -1062,9 +1070,55 @@ impl SnapshotBuilder<'_> {
             values.push((shape.property_count() - 1, self.value_bits(method.value), cell));
         }
         let (shape, fields) = self.literal_field_definitions(constructor, shape, false)?;
-        values.extend(fields.into_iter().map(|(offset, value, _)| (offset, value, CellId::default())));
+        values.extend(
+            fields
+                .into_iter()
+                .map(|(offset, value, _)| (offset, value, CellId::default())),
+        );
         let values = self.list(values.into_iter());
         Some((shape, values))
+    }
+
+    /// How InitializeInstanceElements of the base constructor `constructor`, whose snapshot executable has the index
+    /// `index`, adds the instance elements to an object of `shape`, if it always did the same to such objects so far.
+    fn instance_element_steps(
+        &mut self,
+        constructor: Gc<EcmascriptFunctionObject>,
+        index: u32,
+        shape: Gc<Shape>,
+    ) -> Option<List<InstanceElementStep>> {
+        let template = constructor
+            .with_fields_template(|template| (template.from == shape).then(|| template.steps.clone()))
+            .flatten()?;
+        let entry = self.entries[index as usize];
+        let method_count = constructor.private_methods_count();
+        let mut steps = Vec::with_capacity(template.len());
+        for (element, step) in template.iter().enumerate() {
+            let value = if let Some(value) = step.value {
+                InstanceElementValue::Known {
+                    bits: self.value_bits(value),
+                    cell: value.is_cell().then(|| self.cell(value.as_cell())),
+                }
+            } else {
+                let ClassFieldInitializer::Function(initializer) =
+                    constructor.field(element - method_count).initializer
+                else {
+                    return None;
+                };
+                match self.inline_executable_index(Some(initializer.upcast()), &entry) {
+                    Some(initializer) => InstanceElementValue::Initializer(initializer),
+                    // NB: The interpreter's slow path does the rest, such as creating the environment that arrow
+                    //     functions find `this` in.
+                    None => break,
+                }
+            };
+            steps.push(InstanceElementStep {
+                shape: self.cell(step.shape),
+                property_offset: step.shape.property_count() - 1,
+                value,
+            });
+        }
+        (!steps.is_empty()).then(|| self.snapshot.add(&steps))
     }
 
     /// How InitializeInstanceElements of the derived constructor `constructor` defines its fields on objects of the
@@ -1355,8 +1409,16 @@ impl SnapshotBuilder<'_> {
         let super_constructor = index.and_then(|index| self.super_constructors.get(index)).copied();
         let literal_instance_fields = index.and_then(|index| self.literal_instance_fields.get(index)).copied();
         let derived_instance_fields = index.and_then(|index| self.derived_instance_fields.get(index)).copied();
+        let instance_element_steps = index.and_then(|index| self.instance_element_steps.get(index)).copied();
         let has_instance_elements =
             matches!(entry.function, Some(InlinedFunction::Ecmascript(function)) if function.has_class_data());
+        let instance_element_count = match entry.function {
+            Some(InlinedFunction::Ecmascript(function)) if has_instance_elements => {
+                u32::try_from(function.private_methods_count() + function.fields_count())
+                    .expect("the element count fits in u32")
+            }
+            _ => 0,
+        };
         let property_caches = self.snapshot.begin();
         for cache in executable.property_lookup_caches() {
             let row = self.property_cache(cache, entry, construct_this_shape);
@@ -1484,8 +1546,10 @@ impl SnapshotBuilder<'_> {
                 .then(|| self.globals(executable, entry)),
             super_constructor,
             has_instance_elements,
+            instance_element_count,
             literal_instance_fields,
             derived_instance_fields,
+            instance_element_steps,
             // NB: Only the compiled function's own code creates bindings by name, but inlined callees resolve private
             //     names by their identifiers too.
             identifiers: self.list(
@@ -1728,6 +1792,7 @@ pub fn capture_snapshot<'d>(
         super_constructors: HashMap::new(),
         literal_instance_fields: HashMap::new(),
         derived_instance_fields: HashMap::new(),
+        instance_element_steps: HashMap::new(),
     };
     if let Some(function) = function {
         note_frame_field_cells(&mut builder.cells, function);

@@ -274,6 +274,22 @@ Tried without a gain, and so not done: prefetching the next cells while sweeping
 100 or 50 instead of 400 calls (JetStream subtests stay within the noise, but for the first iterations of
 stanford-crypto-aes).
 
+## Computed class fields in compiled code (2026-12-27)
+
+js shell, two builds run in turns (three to five rounds, cores pinned, medians):
+
+| Workload | Before | After |
+|---|---|---|
+| JetStream raytrace-public-class-fields, average iteration | 41 ms | 24 ms |
+| the same with the one computed field moved to the constructor, for comparison | 25.5 ms | |
+| JetStream raytrace-private-class-fields, score | 100 % | 125 % |
+| 1 M objects, five fields, one from a static property | 89 ms | 1 ms (never allocated) |
+| 1 M objects with `list = []; map = {}; n = 0` | 140 ms | 10 ms |
+| 1 M objects with a private list and an arrow function that uses `this` | 270 ms | 185 ms |
+
+The other JetStream subtests stay within the noise. `InitializeInstanceElements` keeps in two registers which element
+is next, so that exits from an inlined initializer continue with the remaining fields.
+
 ## Not changed
 
 - A canvas that draws before its page process is connected to the Compositor loses what it drew until it draws again

@@ -335,6 +335,12 @@ impl<M: PortableMacroAssembler> Codegen<'_, '_, M> {
                             false,
                         )
                     }
+                    // NB: The initializers of fields, and getters.
+                    crate::bytecode::Instruction::InitializeInstanceElements { .. }
+                    | crate::bytecode::Instruction::GetLength { .. } => {
+                        new_target = None;
+                        (0, false)
+                    }
                     _ => {
                         return Err(CompileFailure::InvalidBytecode {
                             pc: caller.pc,

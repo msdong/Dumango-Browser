@@ -18,16 +18,17 @@ block0:
   [  37] End value:reg5
 
 
-C$1159a3ea class-computed-field-lhs-name.js:1:9
-  Registers: 5
+C$20d4e6b7 class-computed-field-lhs-name.js:1:9
+  Registers: 7
   Blocks:    1
   Constants:
     [0] = Undefined
 
 block0:
   [   0] Enter
-  [   1] InitializeInstanceElements
-  [   2] End value:Undefined
+  [   1] InitializeInstanceElements state:reg5, field_value:reg6
+  [   4] InitializeInstanceElements state:reg5, field_value:reg6
+  [   7] End value:Undefined
 
 
 field$e47d510a class-computed-field-lhs-name.js:2:15

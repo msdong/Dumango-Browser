@@ -348,7 +348,8 @@ enum CallKind {
 }
 
 /// The argument count, length and kind of the Call, CallConstruct or SuperCall* instruction at `pc`, or of the call of
-/// a getter a GetById instruction or of a setter a PutById instruction makes.
+/// a getter a GetById instruction, of a setter a PutById instruction or of a field initializer an
+/// InitializeInstanceElements instruction makes.
 fn call_instruction_shape(executable: &Executable, pc: u32) -> (u32, u32, CallKind) {
     let opcode = executable.bytecode()[pc as usize];
     if opcode == OpCode::GetById as u8 {
@@ -374,6 +375,10 @@ fn call_instruction_shape(executable: &Executable, pc: u32) -> (u32, u32, CallKi
     // NB: Frame states at it list how many arguments it passes on.
     if opcode == OpCode::SuperCallWithForwardedArguments as u8 {
         return (0, op::SuperCallWithForwardedArguments::LENGTH, CallKind::SuperCall);
+    }
+    // NB: The call of the initializer of a field.
+    if opcode == OpCode::InitializeInstanceElements as u8 {
+        return (0, op::InitializeInstanceElements::LENGTH, CallKind::Call);
     }
     let call = instruction_at::<op::Call>(executable, pc);
     (u32::from(call.argument_count), call.length(), CallKind::Call)
