@@ -52,9 +52,12 @@ fn write_value(out: &mut String, value: &Value) {
             out.push(']');
         }
         Value::Object(map) => {
-            // NB: serde_json keeps objects in a BTreeMap, sorted by UTF-8 bytes, which is the order of code points.
+            // NB: serde_json keeps the order of the server where another crate of the build turns on its "preserve_order"
+            //     feature. The order of UTF-8 bytes is the order of code points.
+            let mut entries: Vec<_> = map.iter().collect();
+            entries.sort_unstable_by_key(|&(key, _)| key);
             out.push('{');
-            for (i, (key, item)) in map.iter().enumerate() {
+            for (i, (key, item)) in entries.into_iter().enumerate() {
                 if i > 0 {
                     out.push(',');
                 }

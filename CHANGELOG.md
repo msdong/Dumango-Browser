@@ -58,6 +58,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   220 ms for three million calls, passing it on with `apply` 269 instead of 401 ms, with `g(...values)` 429 instead of
   505 ms.
 
+### Lists of revoked certificates are checked the same way in every build
+- The signature of Mozilla's lists covers their entries with sorted names. Sorting was left to a library that keeps
+  the order of the server where another part of the build asks it to, and a list would then have been refused. Dumango
+  now sorts the names itself.
+
 ### Large pages take about a third less memory
 - A long test page with 600 posts and 97,000 elements now takes 487 instead of 697 MB, measured with the same page
   before and after. How much a site gains depends on how many elements and pieces of text it has.
