@@ -72,6 +72,10 @@ private:
 
     Variant<GC::Ref<Window>, GC::Ref<RemoteWindow>> m_window;
     GC::Ptr<DOMStringList> m_empty_ancestor_origins;
+
+    // The strings that the getters returned last (see cached_url_string()).
+    mutable Utf16String m_last_href;
+    mutable Utf16String m_last_pathname;
 };
 
 }

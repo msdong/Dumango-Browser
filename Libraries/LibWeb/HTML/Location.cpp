@@ -69,6 +69,15 @@ GC::Ptr<Bindings::Wrappable> Location::relevant_global_impl() const
 
 Location::~Location() = default;
 
+// OPTIMIZATION: Scripts read the location's URL in hot code, where a new string for every read costs time and memory.
+//               The last string is returned again as long as the URL still serializes to the same characters.
+static Utf16String cached_url_string(Utf16String& last_string, StringView serialized)
+{
+    if (last_string.utf16_view() != serialized)
+        last_string = utf16_string_from_url_ascii(serialized);
+    return last_string;
+}
+
 void Location::visit_edges(GC::Cell::Visitor& visitor)
 {
     Base::visit_edges(visitor);
@@ -356,7 +365,7 @@ WebIDL::ExceptionOr<Utf16String> Location::href() const
         return WebIDL::SecurityError::create("Location's relevant document is not same origin-domain with the entry settings object's origin"_utf16);
 
     // 2. Return this's url, serialized.
-    return utf16_string_from_url_ascii(url().serialize());
+    return cached_url_string(m_last_href, url().serialize());
 }
 
 // https://html.spec.whatwg.org/multipage/history.html#the-location-interface:dom-location-href-2
@@ -620,7 +629,7 @@ WebIDL::ExceptionOr<Utf16String> Location::pathname() const
         return WebIDL::SecurityError::create("Location's relevant document is not same origin-domain with the entry settings object's origin"_utf16);
 
     // 2. Return the result of URL path serializing this Location object's url.
-    return utf16_string_from_url_ascii(url().serialize_path());
+    return cached_url_string(m_last_pathname, url().serialize_path());
 }
 
 // https://html.spec.whatwg.org/multipage/nav-history-apis.html#dom-location-search

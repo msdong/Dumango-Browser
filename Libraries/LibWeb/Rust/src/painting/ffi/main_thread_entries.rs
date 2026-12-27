@@ -1016,12 +1016,16 @@ fn with_point_query<R>(
     let callbacks =
         crate::painting::host::FfiHitTestQueryCallbacks::for_host_query(query, scroll_state.device_offsets());
     host.read_rows_measured_for_hit_testing(read, |rows, source| {
-        let Some(tree) = rows.visual_context_tree.as_deref() else {
+        let Some(document_tree) = rows.visual_context_tree.as_ref() else {
             return default;
         };
         let mut sampled = None;
-        let tree = tree_as_the_query_reads_it(tree, &callbacks, &mut sampled);
-        let world = callbacks.build_world_transforms(tree);
+        let tree = tree_as_the_query_reads_it(document_tree, &callbacks, &mut sampled);
+        // OPTIMIZATION: Pages ask for client rects between the hit tests of a frame, which read the same table.
+        let built_world = std::ptr::eq(tree, std::sync::Arc::as_ptr(document_tree))
+            .then(|| libcompositing_rust::scrolling::AccumulatedVisualContextTree::from_arc(document_tree.clone()))
+            .and_then(|document_tree| scroll_state.world_transforms_if_built(&document_tree));
+        let world = built_world.unwrap_or_else(|| std::sync::Arc::new(callbacks.build_world_transforms(tree)));
         let callbacks = &callbacks.with_world_transforms(&world);
         answer(
             source,

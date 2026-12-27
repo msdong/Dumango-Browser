@@ -13,12 +13,18 @@ use libipc_rust::wire::{Decode, DecodeError, Decoder, Encode, EncodeError, Encod
 use std::cell::RefCell;
 use std::sync::Arc;
 
-// The world transforms built for one visual context tree under a snapshot's offsets. A copy starts empty, so the table
-// never outlives the offsets it was built for. A move takes the table along with the offsets.
+type CachedWorldTransforms = (AccumulatedVisualContextTree, Arc<WorldTransforms>);
+
+// The world transforms built for the two visual context trees read last under a snapshot's offsets. A copy starts
+// empty, so the tables never outlive the offsets they were built for. A move takes the tables along with the offsets.
+//
+// OPTIMIZATION: A frame reads a document's tree both as it is (getBoundingClientRect()) and with its animations sampled
+//               (intersection observations), in turns. With one table, every turn would build the table again.
 #[derive(Default)]
 pub struct WorldTransformsCache {
-    // The cache retains the tree, so the tree it describes cannot change under it: a write to a shared tree copies it.
-    cached: RefCell<Option<(AccumulatedVisualContextTree, Arc<WorldTransforms>)>>,
+    // The one read last comes first. The cache retains the trees, so the trees it describes cannot change under it: a
+    // write to a shared tree copies it.
+    cached: RefCell<[Option<CachedWorldTransforms>; 2]>,
 }
 
 impl Clone for WorldTransformsCache {
@@ -33,20 +39,32 @@ impl WorldTransformsCache {
         tree: &AccumulatedVisualContextTree,
         device_offsets: &[FloatPoint],
     ) -> Arc<WorldTransforms> {
-        let mut cached = self.cached.borrow_mut();
-        if let Some((retained_tree, world)) = cached.as_ref()
-            && Arc::ptr_eq(retained_tree.as_arc(), tree.as_arc())
-        {
-            return world.clone();
+        if let Some(world) = self.get(tree) {
+            return world;
         }
-        *cached = None;
+        let mut cached = self.cached.borrow_mut();
+        // NB: This drops the table read least recently before the new one is built, for its memory to be reused.
+        cached[1] = None;
+        cached.swap(0, 1);
         let world = Arc::new(WorldTransforms::new(tree.as_arc(), device_offsets, None));
-        *cached = Some((tree.clone(), world.clone()));
+        cached[0] = Some((tree.clone(), world.clone()));
         world
     }
 
+    /// The table for `tree`, if it is cached.
+    pub fn get(&self, tree: &AccumulatedVisualContextTree) -> Option<Arc<WorldTransforms>> {
+        let mut cached = self.cached.borrow_mut();
+        let index = cached.iter().position(|entry| {
+            entry
+                .as_ref()
+                .is_some_and(|(retained_tree, _)| Arc::ptr_eq(retained_tree.as_arc(), tree.as_arc()))
+        })?;
+        cached.swap(0, index);
+        cached[0].as_ref().map(|(_, world)| world.clone())
+    }
+
     pub fn clear(&self) {
-        *self.cached.borrow_mut() = None;
+        *self.cached.borrow_mut() = [None, None];
     }
 }
 
@@ -100,6 +118,11 @@ impl ScrollStateSnapshot {
     // The world transforms of the tree under these offsets, in the layout viewport's space, kept until either changes.
     pub fn world_transforms(&self, tree: &AccumulatedVisualContextTree) -> Arc<WorldTransforms> {
         self.world_transforms_cache.get_or_build(tree, &self.device_offsets)
+    }
+
+    // As world_transforms(), if a reader of the same tree had them built already. Keeps nothing.
+    pub fn world_transforms_if_built(&self, tree: &AccumulatedVisualContextTree) -> Option<Arc<WorldTransforms>> {
+        self.world_transforms_cache.get(tree)
     }
 
     pub fn has_only_finite_offsets(&self) -> bool {
@@ -211,6 +234,8 @@ impl Decode for ScrollStateSnapshot {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::visual_context::{TransformData, TransformDataRole, VisualContextTree};
+    use libgfx_rust::{FloatMatrix4x4, FloatRect};
 
     fn decoded(bytes: &[u8]) -> ScrollStateSnapshot {
         Decoder::new(bytes, []).decode().unwrap()
@@ -234,6 +259,38 @@ mod tests {
             encoder.encode(offset).unwrap();
         }
         decoded(&encoder.finish().0)
+    }
+
+    #[test]
+    fn the_world_transforms_of_two_trees_read_in_turns_are_built_once() {
+        let transform = TransformData {
+            matrix: FloatMatrix4x4::identity(),
+            origin: FloatPoint::default(),
+            sorting_context_root_index: None,
+            flattens_inherited_transform: false,
+            role: TransformDataRole::CssTransform,
+            synthetic_plane: false,
+            establishes_sorting_context: false,
+            bounds: FloatRect::default(),
+        };
+        let trees =
+            [(); 3].map(|()| AccumulatedVisualContextTree::from_arc(Arc::new(VisualContextTree::create(transform))));
+        let snapshot = ScrollStateSnapshot::default();
+        assert!(snapshot.world_transforms_if_built(&trees[0]).is_none());
+
+        let [first, second] = [0, 1].map(|index| snapshot.world_transforms(&trees[index]));
+        for _ in 0..2 {
+            assert!(Arc::ptr_eq(&first, &snapshot.world_transforms(&trees[0])));
+            assert!(Arc::ptr_eq(&second, &snapshot.world_transforms(&trees[1])));
+        }
+
+        // A third tree takes the place of the one read least recently.
+        snapshot.world_transforms(&trees[2]);
+        assert!(snapshot.world_transforms_if_built(&trees[0]).is_none());
+        assert!(Arc::ptr_eq(&second, &snapshot.world_transforms(&trees[1])));
+
+        // Copies have offsets of their own from here on, so they start without tables.
+        assert!(snapshot.clone().world_transforms_if_built(&trees[1]).is_none());
     }
 
     #[test]

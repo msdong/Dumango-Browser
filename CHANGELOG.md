@@ -3,6 +3,17 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### Less memory and work on pages that ask for their address and for positions all the time
+- Scripts that read `location.pathname` or `location.href` in hot code (Facebook does so hundreds of thousands of
+  times while scrolling) got a new copy of the address each time. They now get the same string as long as the address
+  is unchanged. In a test page with 3 million reads the tab needs 216 instead of 427 MB afterwards, and a read takes
+  about 20 % less time.
+- Questions for positions (`getBoundingClientRect`, `elementFromPoint`) while scrolling share the table of positions
+  that was already worked out for the page, instead of building it anew several times per frame. A test page with 600
+  scroll boxes spends about 5 % less script time per frame.
+
 ## 2026.49.10 – 2026-12-22
 
 ### Settings and tabs respond at once after the start

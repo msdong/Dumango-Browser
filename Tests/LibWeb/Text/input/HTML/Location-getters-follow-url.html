@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+    // Location's getters return the document's current URL each time, also right after they returned another one.
+    const framedPage = `<!DOCTYPE html><script>
+        const lines = [];
+        const read = () => lines.push(location.pathname + " " + location.href.slice(location.origin.length));
+        const goTo = url => {
+            history.replaceState(null, "", url);
+            read();
+            read();
+        };
+        goTo("/first");
+        goTo("/first?query#fragment");
+        goTo("/second");
+        goTo("/f\u00e4rst");
+        goTo("/first");
+        goTo("/");
+        parent.postMessage(lines, "*");
+    <\/script>`;
+
+    promiseTest(async () => {
+        const url = await httpTestServer().createEcho("GET", `/location-getters-${crypto.randomUUID()}`, {
+            status: 200,
+            headers: { "Content-Type": "text/html; charset=utf-8" },
+            body: framedPage,
+        });
+        const lines = await new Promise(resolve => {
+            addEventListener("message", event => resolve(event.data), { once: true });
+            const frame = document.createElement("iframe");
+            frame.src = url;
+            document.body.append(frame);
+        });
+        lines.forEach(line => println(line));
+    });
+</script>

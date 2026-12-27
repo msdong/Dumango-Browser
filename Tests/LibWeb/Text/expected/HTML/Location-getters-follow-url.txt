@@ -1,0 +1,12 @@
+/first /first
+/first /first
+/first /first?query#fragment
+/first /first?query#fragment
+/second /second
+/second /second
+/f%C3%A4rst /f%C3%A4rst
+/f%C3%A4rst /f%C3%A4rst
+/first /first
+/first /first
+/ /
+/ /
