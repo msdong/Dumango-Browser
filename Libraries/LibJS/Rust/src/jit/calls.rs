@@ -1569,15 +1569,9 @@ pub extern "C" fn libjs_jit_slice_arguments(vm: &Vm, frame: &ExecutionContext, s
     } else {
         start.min(length)
     };
-    let mut arguments = ArgumentStorage::empty();
-    arguments.fill_from(
-        vm,
-        frame.arguments()[first as usize..length as usize]
-            .iter()
-            .map(core::cell::Cell::get),
-    );
     let realm = vm.current_realm().expect("JIT code runs in a realm");
-    Value::from_object(Array::create_from(vm, realm, &arguments.values())).0
+    let arguments = &frame.arguments()[first as usize..length as usize];
+    Value::from_object(Array::create_from_frame_arguments(vm, realm, arguments)).0
 }
 
 /// The GetById slow path of JIT code, before the full one. Generic GetById nodes have no inline cache check, so this

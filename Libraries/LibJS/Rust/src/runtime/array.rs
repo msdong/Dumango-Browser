@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+use core::cell::Cell;
+
 use libjs_runtime_macros::Trace;
 
 use crate::gc::class::{Class, GcCell, cast_ref, define_cell};
@@ -168,6 +170,13 @@ impl Array {
         array.set_indexed_property_elements(elements);
 
         // 4. Return array.
+        array
+    }
+
+    /// CreateArrayFromList for arguments of a frame on the interpreter stack, which keeps them alive.
+    pub fn create_from_frame_arguments(vm: &Vm, realm: Gc<Realm>, arguments: &[Cell<Value>]) -> Gc<Array> {
+        let array = Self::create(vm, realm, 0, None).must();
+        array.set_indexed_property_elements_from(arguments.iter().map(Cell::get));
         array
     }
 

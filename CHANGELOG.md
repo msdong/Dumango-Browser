@@ -3,6 +3,15 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### Functions with a variable number of arguments run faster
+- Functions with a rest parameter (`function f(a, ...values)`) could not be inlined, and every call built the array of
+  the remaining arguments one by one in the interpreter's code. Compiled code now creates that array itself, inlines
+  such functions like all others, and copies the arguments in one go. Reading a rest parameter takes 80 instead of
+  220 ms for three million calls, passing it on with `apply` 269 instead of 401 ms, with `g(...values)` 429 instead of
+  505 ms.
+
 ## 2026.49.12 – 2026-12-27
 
 ### The ad blocker no longer slows down large pages such as Facebook

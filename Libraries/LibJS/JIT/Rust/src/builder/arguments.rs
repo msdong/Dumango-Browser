@@ -331,6 +331,47 @@ impl<'a> GraphBuilder<'a, '_> {
         Ok(true)
     }
 
+    /// Whether an inlined call passing `passed_argument_count` arguments can
+    /// build the rest parameters of `callee`, if it has any: compiled code
+    /// allocates their arrays, up to a size (see `build_rest_parameter()`).
+    pub(super) fn can_inline_rest_parameters(
+        &self,
+        callee: &super::Function<'_>,
+        passed_argument_count: u32,
+    ) -> bool {
+        callee
+            .instructions
+            .iter()
+            .all(|instruction| match instruction.instruction {
+                Instruction::CreateRestParams { rest_index, .. } => {
+                    self.can_allocate_array(passed_argument_count.saturating_sub(rest_index) as usize)
+                }
+                _ => true,
+            })
+    }
+
+    /// Builds `CreateRestParams`: an array of the passed arguments from
+    /// `rest_index` on. An inlined callee knows them, and the compiled
+    /// function has them in its frame, where nothing wrote them yet: the only
+    /// slot among them that the bytecode names is the one of the rest
+    /// parameter itself, which this instruction is the first to write.
+    pub(super) fn build_rest_parameter(&mut self, dst: Operand, rest_index: u32) -> Result<(), CompileFailure> {
+        let array = if let Some(call) = &self.function.inline {
+            let count = call.passed_argument_count;
+            let mut values = self.node_list();
+            for argument in rest_index..count {
+                values.push(self.inlined_call_argument(argument).expect("the call passed it"));
+            }
+            let array = self.emit_array_of(&values);
+            self.release_node_list(values);
+            array
+        } else {
+            let start = self.constant(value::int32(rest_index.cast_signed()));
+            self.emit_checked(Op::SliceArguments, &[start], Some(Repr::Tagged))
+        };
+        self.write(dst, array)
+    }
+
     /// Builds `slice.call(arguments)` and `slice.call(arguments, start)` with
     /// a virtual arguments object, where `slice` is `Array.prototype.slice`,
     /// as a `SliceArguments`. Returns `None`, having built nothing, for

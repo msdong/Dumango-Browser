@@ -1743,6 +1743,9 @@ impl<'a, 'z> GraphBuilder<'a, 'z> {
                     return Ok(None);
                 }
             }
+            Instruction::CreateRestParams { dst, rest_index } => {
+                self.build_rest_parameter(dst, rest_index)?;
+            }
             Instruction::GetArgument { dst, index, .. } => {
                 if !self.try_build_argument(dst, index)? {
                     return Ok(None);

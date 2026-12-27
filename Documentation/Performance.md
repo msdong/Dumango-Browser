@@ -256,6 +256,24 @@ dictionaries are built on the way). In the Speedometer profile the setter time u
 is mostly `innerHTML` itself, and `call_other_function_from_jit` (13 % of the main thread) is the native DOM methods'
 own work.
 
+## Rest parameters in compiled code (2026-12-27)
+
+js shell, three million calls each, two builds of the same commit run in turns on a quiet core, median:
+
+| Pattern | Before | After |
+|---|---|---|
+| `f(...a)` that reads `a[i]` and `a.length` | 220 ms | 80 ms |
+| `f(...a) { return g(...a) }` | 505 ms | 429 ms |
+| `f(...a) { return g.apply(this, a) }` | 401 ms | 269 ms |
+| calls that are not inlined (several targets) | 239 ms | 181 ms |
+
+An inlined function with a rest parameter allocates the array from the values the call passes; a compiled one copies
+them from its frame in one step. Forwarding the array to another function still goes through the generic call.
+
+Tried without a gain, and so not done: prefetching the next cells while sweeping, and compiling functions after 200,
+100 or 50 instead of 400 calls (JetStream subtests stay within the noise, but for the first iterations of
+stanford-crypto-aes).
+
 ## Not changed
 
 - A canvas that draws before its page process is connected to the Compositor loses what it drew until it draws again

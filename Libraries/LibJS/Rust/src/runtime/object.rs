@@ -4921,9 +4921,15 @@ impl Object {
     }
 
     pub fn set_indexed_property_elements(&self, values: &[Value]) {
+        self.set_indexed_property_elements_from(values.iter().copied());
+    }
+
+    /// Replaces the indexed storage with packed elements, `values`, none of them empty. The caller keeps them alive
+    /// while the storage is allocated.
+    pub fn set_indexed_property_elements_from(&self, values: impl ExactSizeIterator<Item = Value>) {
         self.free_indexed_elements();
 
-        if values.is_empty() {
+        if values.len() == 0 {
             return;
         }
 
@@ -4931,8 +4937,8 @@ impl Object {
         self.indexed_storage_kind.set(IndexedStorageKind::Packed);
         self.indexed_array_like_size.set(size);
         self.adopt_indexed_elements(self.allocate_indexed_elements(size));
-        for (index, value) in values.iter().enumerate() {
-            self.set_indexed_element(index as u32, *value);
+        for (index, value) in (0..size).zip(values) {
+            self.set_indexed_element(index, value);
         }
     }
 

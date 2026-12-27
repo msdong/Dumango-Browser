@@ -45,7 +45,7 @@ use crate::runtime::function_environment::FunctionEnvironment;
 use crate::runtime::function_object::FunctionObject;
 use crate::runtime::native_javascript_backed_function::NativeJavaScriptBackedFunction;
 use crate::runtime::object::{IndexedStorageKind, Object, StackFrameInfo};
-use crate::runtime::property_attributes::{Attribute, DEFAULT_ATTRIBUTES, PropertyAttributes};
+use crate::runtime::property_attributes::{Attribute, PropertyAttributes};
 use crate::runtime::property_key::PropertyKey;
 use crate::runtime::realm::Realm;
 use crate::runtime::shared_function_instance_data::{ClassFieldInitializerName, ConstructorKind, FunctionKind};
@@ -1111,14 +1111,8 @@ pub fn create_rest_params(
     let arguments = context.arguments();
     let arguments_count = context.passed_argument_count.get() as usize;
     let realm = vm.current_realm().expect("there is a current realm");
-    let array = Array::create(vm, realm, 0, None).must();
-    for argument in arguments
-        .iter()
-        .take(arguments_count)
-        .skip(instruction.rest_index as usize)
-    {
-        array.indexed_append(argument.get(), DEFAULT_ATTRIBUTES);
-    }
+    let rest_index = (instruction.rest_index as usize).min(arguments_count);
+    let array = Array::create_from_frame_arguments(vm, realm, &arguments[rest_index..arguments_count]);
     values.dst = Value::from_object(array);
     SlowPathControl::continue_at(pc + op::CreateRestParams::LENGTH)
 }

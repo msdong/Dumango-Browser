@@ -157,7 +157,6 @@ fn can_inline(callee: &Function<'_>, virtual_arguments: bool, derived_construct:
                 | OpCode::LeavePrivateEnvironment
                 | OpCode::EnterWithOwnEnvironments
                 | OpCode::CreateArguments
-                | OpCode::CreateRestParams
                 | OpCode::CallDirectEval
                 | OpCode::CallDirectEvalWithArgumentArray
                 | OpCode::Debugger
@@ -2289,7 +2288,13 @@ impl<'a, 'z> GraphBuilder<'a, 'z> {
                 .instructions
                 .iter()
                 .any(|instruction| instruction.instruction.opcode() == OpCode::SuperCallWithForwardedArguments);
+        // NB: A rest parameter is made of every argument the call passed from its index on.
+        let has_rest_parameter = decoded
+            .instructions
+            .iter()
+            .any(|instruction| instruction.instruction.opcode() == OpCode::CreateRestParams);
         let has_legacy_arguments = callee_executable.supports_legacy_arguments
+            || has_rest_parameter
             || (closure && callee_executable.is_non_strict_function())
             || (virtual_arguments && uses_passed_arguments)
             || forwards_arguments_to_super;
@@ -2373,7 +2378,9 @@ impl<'a, 'z> GraphBuilder<'a, 'z> {
             return Ok(None);
         };
         // NB: What a real frame would read for an argument that the call did not pass depends on %Object.prototype%.
-        if arguments::reads_argument_not_passed(&callee_function, passed_argument_count) {
+        if arguments::reads_argument_not_passed(&callee_function, passed_argument_count)
+            || !self.can_inline_rest_parameters(&callee_function, passed_argument_count)
+        {
             return Ok(None);
         }
         let function = callee_executable.function.expect("inlined callees have a function");

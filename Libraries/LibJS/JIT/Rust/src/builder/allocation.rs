@@ -152,6 +152,16 @@ impl GraphBuilder<'_, '_> {
             self.release_node_list(values);
             return Ok(false);
         }
+        let array = self.emit_array_of(&values);
+        self.release_node_list(values);
+        self.write(dst, array)?;
+        Ok(true)
+    }
+
+    /// Emits an `AllocateArray` of `values`, none of them a hole, and the
+    /// stores of its elements. The caller checked `can_allocate_array()`.
+    pub(super) fn emit_array_of(&mut self, values: &[NodeId]) -> NodeId {
+        debug_assert!(self.can_allocate_array(values.len()));
         let shape = self.runtime.array_allocation.shape;
         if shape.0 != 0 {
             self.embed(shape);
@@ -161,9 +171,7 @@ impl GraphBuilder<'_, '_> {
         for (index, value) in (0u32..).zip(values.iter().copied()) {
             self.emit(Op::InitializeElement { index }, &[array, value], None);
         }
-        self.release_node_list(values);
-        self.write(dst, array)?;
-        Ok(true)
+        array
     }
 }
 

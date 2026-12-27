@@ -120,6 +120,7 @@ pub fn handling(opcode: OpCode) -> Handling {
         | O::LeavePrivateEnvironment
         | O::EnterWithOwnEnvironments
         | O::IsCallable
+        | O::CreateRestParams
         | O::GetArgumentCount => Handling::Native,
 
         // NB: The interpreter runs it, and compiled code is entered after it
@@ -139,7 +140,7 @@ pub fn handling(opcode: OpCode) -> Handling {
             GENERIC_CALL_READS_WHOLE_FRAME
         }
 
-        O::CreateArguments | O::CreateRestParams | O::GetArgument | O::Debugger => GENERIC_READS_WHOLE_FRAME,
+        O::CreateArguments | O::GetArgument | O::Debugger => GENERIC_READS_WHOLE_FRAME,
 
         // Slow paths that only allocate or inspect values.
         O::NewObject
