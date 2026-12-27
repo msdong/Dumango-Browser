@@ -3,7 +3,7 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
-## Unreleased
+## 2026.49.11 – 2026-12-27
 
 ### Less memory and work on pages that ask for their address and for positions all the time
 - Scripts that read `location.pathname` or `location.href` in hot code (Facebook does so hundreds of thousands of
