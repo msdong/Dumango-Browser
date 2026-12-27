@@ -5,6 +5,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## 2026.49.11 – 2026-12-27
 
+### Tabs no longer crash in compiled JavaScript on Facebook
+- Facebook tabs crashed now and then while scrolling. Where a loop inlines a function that calls a closure, but passes it
+  a constant that is no function, the compiler moved reading the closure's environment out of the loop and so ahead of
+  the check that the value is such a closure at all. The read then hit memory that is not mapped. What relies on a check
+  of a constant now stays behind the check. Ten lines of JavaScript show the crash, which is a test now.
+
 ### Less memory and work on pages that ask for their address and for positions all the time
 - Scripts that read `location.pathname` or `location.href` in hot code (Facebook does so hundreds of thousands of
   times while scrolling) got a new copy of the address each time. They now get the same string as long as the address

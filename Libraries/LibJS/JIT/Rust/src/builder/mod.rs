@@ -73,6 +73,7 @@ use crate::code::ResumeMode;
 use crate::ir::Block;
 use crate::ir::BlockId;
 use crate::ir::BranchCondition;
+use crate::ir::ElementsKind;
 use crate::ir::FrameField;
 use crate::ir::FrameStateId;
 use crate::ir::Graph;
@@ -1330,17 +1331,49 @@ impl<'a, 'z> GraphBuilder<'a, 'z> {
     /// The `CellAddress` of the cell `value`, a constant for constants.
     fn cell_address(&mut self, value: NodeId) -> NodeId {
         match self.graph.constant_value(value) {
-            Some(bits) => {
+            Some(bits) if !self.address_relies_on_checks(value, bits) => {
                 let address = self.runtime.heap_region_base + (bits & self.runtime.heap_region_offset_mask);
-                // NB: Only checks that always exit see constants that hold no cell.
                 let pattern = self.runtime.shifted_is_cell_pattern;
                 if bits & pattern == pattern {
                     self.embed(CellId(address));
                 }
                 self.typed_constant(address, Repr::Pointer)
             }
-            None => self.emit(Op::CellAddress, &[value], Some(Repr::Pointer)),
+            _ => self.emit(Op::CellAddress, &[value], Some(Repr::Pointer)),
         }
+    }
+
+    /// Whether what reads the cell of `value`, checks of the constant `bits`, may only do so behind those checks. The
+    /// address of a constant is a constant too, which passes may use anywhere, like before the loop the checks are in:
+    /// it only stands for the cell where every object has what is read there, or where the constant is known to be
+    /// what the checks ask for.
+    fn address_relies_on_checks(&self, mut value: NodeId, bits: u64) -> bool {
+        let is_object = value::tag(bits) == value::OBJECT_TAG;
+        let is_typed_array = self.graph.typed_array_constants.iter().any(|(array, _)| *array == bits);
+        while let Some(input) = self.graph.node(value).op.refined_input() {
+            let holds_for_any_object = match self.graph.node(value).op {
+                Op::CheckObject | Op::CheckShape { .. } | Op::CheckValue { .. } | Op::CheckIdentityComparable => true,
+                Op::CheckElements {
+                    kind: ElementsKind::TypedArray(_),
+                }
+                | Op::CheckTypedArray => is_typed_array,
+                Op::CheckElements { .. } | Op::CheckArray | Op::CheckAppendableArray => true,
+                Op::Refine {
+                    condition: BranchCondition::ElementsKind(ElementsKind::TypedArray(_)),
+                    ..
+                } => is_typed_array,
+                Op::Refine {
+                    condition: BranchCondition::Object | BranchCondition::Shape(_) | BranchCondition::ElementsKind(_),
+                    ..
+                } => true,
+                _ => false,
+            };
+            if !is_object || !holds_for_any_object {
+                return true;
+            }
+            value = self.graph.node(value).inputs[input];
+        }
+        false
     }
 
     /// The tagged form of `value`, boxing it in the current block if it is

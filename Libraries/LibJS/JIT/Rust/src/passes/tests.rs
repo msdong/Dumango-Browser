@@ -783,6 +783,75 @@ fn check_elimination_keeps_checks_that_a_later_entry_reaches_blocks_before_it() 
     assert_eq!(graph.blocks[4].body, vec![second]);
 }
 
+/// b1 and b2, the sides of a branch, both check the constant that b3, where they join, checks again. What needs the
+/// check in b3 must stay behind a check, and no single one of the others is on every path there, so it must not take
+/// the constant itself instead, which is no object. A constant that is one needs no check.
+#[test]
+fn check_elimination_keeps_checks_of_constants_that_every_path_checked() {
+    let object = (u64::from(crate::ir::value::OBJECT_TAG) << 48) | 0x1230;
+    for (bits, is_removed) in [(crate::ir::value::UNDEFINED, false), (object, true)] {
+        let mut graph = Graph::default();
+        for predecessors in [
+            vec![],
+            vec![BlockId(0)],
+            vec![BlockId(0)],
+            vec![BlockId(1), BlockId(2)],
+        ] {
+            graph.add_block(Block {
+                predecessors: graph.list(&predecessors),
+                ..Block::default()
+            });
+        }
+        let frame_state = graph.add_frame_state(crate::ir::FrameState {
+            executable: 0,
+            pc: 0,
+            mode: crate::code::ResumeMode::ResumeAt,
+            values: ak::ZoneVec::new_in(crate::test_zone()),
+            in_frame: ak::ZoneVec::new_in(crate::test_zone()),
+            parent: None,
+            passed_argument_count: None,
+            legacy_arguments: 0..0,
+        });
+        let constant = node(&mut graph, Op::Constant(bits), vec![], Some(Repr::Tagged));
+        let condition = node(&mut graph, Op::LoadSlot { slot: 1 }, vec![], Some(Repr::Tagged));
+        let branch = node(
+            &mut graph,
+            Op::Branch {
+                condition: BranchCondition::Undefined,
+                if_true: BlockId(1),
+                if_false: BlockId(2),
+            },
+            vec![condition],
+            None,
+        );
+        graph.blocks[0].body.push(condition);
+        graph.blocks[0].control = Some(branch);
+        let mut checks = Vec::new();
+        for block in [1, 2, 3] {
+            let check = node(&mut graph, Op::CheckObject, vec![constant], Some(Repr::Tagged));
+            graph.nodes[check.index()].frame_state = Some(frame_state);
+            graph.blocks[block].body.push(check);
+            checks.push(check);
+        }
+        for block in [1, 2] {
+            let jump = node(&mut graph, Op::Jump { target: BlockId(3) }, vec![], None);
+            graph.blocks[block].control = Some(jump);
+        }
+        let ret = node(&mut graph, Op::Return, vec![checks[2]], None);
+        graph.blocks[3].control = Some(ret);
+        verify(&graph).unwrap();
+
+        super::check_elimination::run(&mut graph, crate::test_zone(), &mut crate::test_steps());
+        verify(&graph).unwrap();
+        if is_removed {
+            assert!(graph.blocks[3].body.is_empty());
+            assert_eq!(graph.node(ret).inputs, [constant]);
+        } else {
+            assert_eq!(graph.blocks[3].body, vec![checks[2]]);
+        }
+    }
+}
+
 /// The object `o` is known to have shape S. In b0 a branch leads to b1, a
 /// shape switch whose cases (A, B) cannot match S, and to b2, a refinement of
 /// `o` to S. Both paths merge in b5, where a second check of S follows. The

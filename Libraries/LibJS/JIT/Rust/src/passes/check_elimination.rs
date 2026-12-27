@@ -720,23 +720,19 @@ fn visit_node_with_inputs(
     // NB: A check known to pass is replaced by what refined its input
     //     before (see `Facts::refinement()`), and stays where nothing did.
     let refines = node.op.refined_input().is_some() && node.repr.is_some();
-    let anchor = if refines {
-        facts
-            .refinement(input(0))
-            .or_else(|| graph.constant_value(input(0)).map(|_| input(0)))
-    } else {
-        None
-    };
+    let mut anchor = if refines { facts.refinement(input(0)) } else { None };
     let removable = !refines || anchor.is_some();
+    // NB: A constant that passes the check by what it is stands for itself. One that is only known to pass because
+    //     every path here checked it does not: nothing would keep what relies on the check behind those checks.
+    let constant = if refines { graph.constant_value(input(0)) } else { None };
     let mut remove = false;
     let mut becomes_assumption = false;
     match node.op {
         Op::CheckObject => {
             let value = input(0);
-            let is_object_constant = graph
-                .constant_value(value)
-                .is_some_and(|bits| crate::ir::value::tag(bits) == crate::ir::value::OBJECT_TAG);
-            remove = removable && (is_object_constant || facts.is_object(value));
+            let is_object_constant =
+                constant.is_some_and(|bits| crate::ir::value::tag(bits) == crate::ir::value::OBJECT_TAG);
+            remove = is_object_constant || (removable && facts.is_object(value));
             facts.set_object(value);
         }
         Op::CheckShape { shapes } => {
@@ -779,8 +775,7 @@ fn visit_node_with_inputs(
         }
         Op::CheckValue { expected, .. } => {
             let value = input(0);
-            remove =
-                removable && (graph.constant_value(value) == Some(expected) || facts.is_checked_value(value, expected));
+            remove = constant == Some(expected) || (removable && facts.is_checked_value(value, expected));
             if !remove {
                 facts.set_checked_value(value, expected);
                 // A checked load of a property or a global binding makes it
@@ -861,13 +856,11 @@ fn visit_node_with_inputs(
         Op::CheckElements { kind } => {
             let object = input(0);
             // NB: A holey access takes packed elements too.
-            remove = removable
-                && graph
-                    .constant_value(object)
-                    .and_then(|bits| graph.typed_array_constants.iter().find(|(value, _)| *value == bits))
-                    .map(|(_, array)| ElementsKind::TypedArray(array.element))
-                    .or_else(|| facts.elements_kind(object))
-                    .is_some_and(|known| elements_kind_implies(known, kind) == Some(true));
+            let constant_kind = constant
+                .and_then(|bits| graph.typed_array_constants.iter().find(|(value, _)| *value == bits))
+                .map(|(_, array)| ElementsKind::TypedArray(array.element));
+            let known = constant_kind.or_else(|| facts.elements_kind(object).filter(|_| removable));
+            remove = known.is_some_and(|known| elements_kind_implies(known, kind) == Some(true));
             facts.set_object(object);
             if !remove {
                 facts.set_elements_kind(object, kind);
@@ -927,6 +920,7 @@ fn visit_node_with_inputs(
         }
     }
     if remove {
+        anchor = anchor.or_else(|| constant.map(|_| input(0)));
         if let Some(anchor) = anchor {
             decisions.replacements.replace(node_id, anchor);
         }
