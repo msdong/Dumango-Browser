@@ -339,6 +339,22 @@ knew the default chain (`Array.prototype`, `Object.prototype`). `branch_unless_h
 prototypes of classes before it, and gives up at objects with indexed properties or with an answer of their own
 (proxies, typed arrays, string objects).
 
+## DataView accessors and more collection builtins through runtime helpers (2026-12-27)
+
+js shell, two builds run in turns:
+
+| Workload | Before | After |
+|---|---|---|
+| `DataView` accessors, per call | 28 to 33 ns | 8 to 11 ns |
+| `Map.set`, `Set.add`, `Set.has`, per call | 23, 20, 17 ns | 19, 16, 14 ns |
+| `WeakMap.get`, `WeakMap.has`, per call | 12 ns | 8 ns |
+| JetStream sync-fs, average iteration | 64 ms | 58 ms |
+| JetStream async-fs, average iteration | 76 ms | 72 ms |
+
+They have a `HelperCall` (`LibJS/JIT/Rust/src/snapshot.rs`) like `Map.get` before. The DataView helpers are in
+`LibJS/Rust/src/jit/data_view_helpers.rs`; they check the place once, against the view and the current size of the
+buffer, and decline for everything the builtins convert or throw for.
+
 ## Not changed
 
 - A canvas that draws before its page process is connected to the Compositor loses what it drew until it draws again

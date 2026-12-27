@@ -1932,6 +1932,7 @@ unsafe fn write_element_bits(address: *mut u8, size: usize, bits: u64) {
 }
 
 // 25.1.3.14 RawBytesToNumeric ( type, rawBytes, isLittleEndian ), https://tc39.es/ecma262/#sec-rawbytestonumeric
+#[inline]
 pub fn raw_bytes_to_numeric(vm: &Vm, element_type: ElementType, raw_value: &mut [u8], is_little_endian: bool) -> Value {
     // 1. Let elementSize be the Element Size value specified in Table 70 for Element Type type.
     //    NOTE: Used in step 7, but not needed with our implementation of that step.
@@ -2023,6 +2024,7 @@ fn number_from_element_bits(element_type: ElementType, little_endian_value: u64)
 
 // 25.1.3.17 NumericToRawBytes ( type, value, isLittleEndian ), https://tc39.es/ecma262/#sec-numerictorawbytes
 /// The raw bytes in the first Element Size bytes of the result.
+#[inline]
 pub fn numeric_to_raw_bytes(vm: &Vm, element_type: ElementType, value: Value, is_little_endian: bool) -> [u8; 8] {
     assert!(value.is_number() || value.is_bigint());
     let little_endian_bytes: u64 = match element_type {

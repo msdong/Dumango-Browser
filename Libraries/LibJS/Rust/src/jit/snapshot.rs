@@ -16,6 +16,7 @@ use libjs_jit::bytecode::{
     EnvironmentCoordinate, ExceptionHandler, FrameLayout, Instruction, OpCode, decode_instruction,
 };
 use libjs_jit::code::ExitKind;
+use libjs_jit::ir::TypedArrayElement;
 use libjs_jit::snapshot::{
     AccessorFunctionSnapshot, CallFeedbackSnapshot, CellId, ClosureTemplateSnapshot, CompileOptions, ConstructTarget,
     DerivedInstanceFields, DirectCallTarget, DirectGetterFields, EnvironmentTemplateSnapshot, ExecutableSnapshot,
@@ -55,6 +56,7 @@ use crate::runtime::array_prototype;
 use crate::runtime::boolean_constructor::BooleanConstructor;
 use crate::runtime::bound_function::BoundFunction;
 use crate::runtime::class_field_definition::{ClassElementName, ClassFieldInitializer};
+use crate::runtime::data_view_prototype;
 use crate::runtime::ecmascript_function_object::as_ecmascript_function_object;
 use crate::runtime::function_prototype::{self, FunctionPrototype};
 use crate::runtime::map_prototype;
@@ -68,6 +70,7 @@ use crate::runtime::property_attributes::{Attribute, PropertyAttributes};
 use crate::runtime::property_key::PropertyKey;
 use crate::runtime::realm::Realm;
 use crate::runtime::realm_watchpoints;
+use crate::runtime::set_prototype;
 use crate::runtime::shape::{Shape, ShapeKey};
 use crate::runtime::shared_function_instance_data::ClosureCount;
 use crate::runtime::shared_function_instance_data::ConstructorKind;
@@ -76,6 +79,7 @@ use crate::runtime::shared_function_instance_data::ThisMode;
 use crate::runtime::string_constructor::StringConstructor;
 use crate::runtime::string_prototype;
 use crate::runtime::typed_array_prototype;
+use crate::runtime::weak_map_prototype;
 
 /// Candidates with at most this many bytecode instructions are always inlined, without counting against the inlining
 /// budget.
@@ -217,7 +221,7 @@ fn intrinsic_of(vm: &Vm, cell: Option<Gc<CellHeader>>) -> Option<Intrinsic> {
 }
 
 /// The intrinsics the compiler knows by their native functions (of any realm).
-static NATIVE_INTRINSICS: [(&RawNativeFunctionPointer, Intrinsic); 24] = [
+static NATIVE_INTRINSICS: [(&RawNativeFunctionPointer, Intrinsic); 45] = [
     (&function_prototype::APPLY_FUNCTION, Intrinsic::FunctionPrototypeApply),
     (&function_prototype::CALL_FUNCTION, Intrinsic::FunctionPrototypeCall),
     (&array_prototype::PUSH_FUNCTION, Intrinsic::ArrayPrototypePush),
@@ -269,6 +273,75 @@ static NATIVE_INTRINSICS: [(&RawNativeFunctionPointer, Intrinsic); 24] = [
     (&string_prototype::TRIM_END_FUNCTION, Intrinsic::StringPrototypeTrimEnd),
     (&map_prototype::GET_FUNCTION, Intrinsic::MapPrototypeGet),
     (&map_prototype::HAS_FUNCTION, Intrinsic::MapPrototypeHas),
+    (&map_prototype::SET_FUNCTION, Intrinsic::MapPrototypeSet),
+    (&set_prototype::HAS_FUNCTION, Intrinsic::SetPrototypeHas),
+    (&set_prototype::ADD_FUNCTION, Intrinsic::SetPrototypeAdd),
+    (&weak_map_prototype::GET_FUNCTION, Intrinsic::WeakMapPrototypeGet),
+    (&weak_map_prototype::HAS_FUNCTION, Intrinsic::WeakMapPrototypeHas),
+    (
+        &data_view_prototype::accessors::GET_INT_8,
+        Intrinsic::DataViewPrototypeGet(TypedArrayElement::Int8),
+    ),
+    (
+        &data_view_prototype::accessors::GET_UINT_8,
+        Intrinsic::DataViewPrototypeGet(TypedArrayElement::Uint8),
+    ),
+    (
+        &data_view_prototype::accessors::GET_INT_16,
+        Intrinsic::DataViewPrototypeGet(TypedArrayElement::Int16),
+    ),
+    (
+        &data_view_prototype::accessors::GET_UINT_16,
+        Intrinsic::DataViewPrototypeGet(TypedArrayElement::Uint16),
+    ),
+    (
+        &data_view_prototype::accessors::GET_INT_32,
+        Intrinsic::DataViewPrototypeGet(TypedArrayElement::Int32),
+    ),
+    (
+        &data_view_prototype::accessors::GET_UINT_32,
+        Intrinsic::DataViewPrototypeGet(TypedArrayElement::Uint32),
+    ),
+    (
+        &data_view_prototype::accessors::GET_FLOAT_32,
+        Intrinsic::DataViewPrototypeGet(TypedArrayElement::Float32),
+    ),
+    (
+        &data_view_prototype::accessors::GET_FLOAT_64,
+        Intrinsic::DataViewPrototypeGet(TypedArrayElement::Float64),
+    ),
+    (
+        &data_view_prototype::accessors::SET_INT_8,
+        Intrinsic::DataViewPrototypeSet(TypedArrayElement::Int8),
+    ),
+    (
+        &data_view_prototype::accessors::SET_UINT_8,
+        Intrinsic::DataViewPrototypeSet(TypedArrayElement::Uint8),
+    ),
+    (
+        &data_view_prototype::accessors::SET_INT_16,
+        Intrinsic::DataViewPrototypeSet(TypedArrayElement::Int16),
+    ),
+    (
+        &data_view_prototype::accessors::SET_UINT_16,
+        Intrinsic::DataViewPrototypeSet(TypedArrayElement::Uint16),
+    ),
+    (
+        &data_view_prototype::accessors::SET_INT_32,
+        Intrinsic::DataViewPrototypeSet(TypedArrayElement::Int32),
+    ),
+    (
+        &data_view_prototype::accessors::SET_UINT_32,
+        Intrinsic::DataViewPrototypeSet(TypedArrayElement::Uint32),
+    ),
+    (
+        &data_view_prototype::accessors::SET_FLOAT_32,
+        Intrinsic::DataViewPrototypeSet(TypedArrayElement::Float32),
+    ),
+    (
+        &data_view_prototype::accessors::SET_FLOAT_64,
+        Intrinsic::DataViewPrototypeSet(TypedArrayElement::Float64),
+    ),
 ];
 
 /// The builtin `%ArrayIteratorPrototype%.next` of the realm, if `%ArrayIteratorPrototype%` holds it.

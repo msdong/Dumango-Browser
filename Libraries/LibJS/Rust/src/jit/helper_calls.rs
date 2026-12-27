@@ -14,10 +14,13 @@ use libjs_runtime_macros::{jit_abi, jit_function_address};
 
 use crate::interpreter::vm::Vm;
 use crate::layout::value::Value;
+use crate::runtime::abstract_operations::can_be_held_weakly;
 use crate::runtime::keyed_collections::canonicalize_keyed_collection_key;
 use crate::runtime::map::Map;
 use crate::runtime::regexp_prototype::regexp_builtin_exec_running_no_code;
+use crate::runtime::set::Set;
 use crate::runtime::string_prototype::{StringPrototype, trim_primitive_string};
+use crate::runtime::weak_map::WeakMap;
 use crate::utf16::TrimMode;
 
 /// The address of the runtime helper of `intrinsic`, or 0 if JIT code calls it in another way. Every intrinsic with a
@@ -39,6 +42,13 @@ pub fn address(intrinsic: Intrinsic) -> u64 {
         Intrinsic::RegExpPrototypeExec => jit_function_address!(regexp_exec),
         Intrinsic::MapPrototypeGet => jit_function_address!(map_get),
         Intrinsic::MapPrototypeHas => jit_function_address!(map_has),
+        Intrinsic::MapPrototypeSet => jit_function_address!(map_set),
+        Intrinsic::SetPrototypeHas => jit_function_address!(set_has),
+        Intrinsic::SetPrototypeAdd => jit_function_address!(set_add),
+        Intrinsic::WeakMapPrototypeGet => jit_function_address!(weak_map_get),
+        Intrinsic::WeakMapPrototypeHas => jit_function_address!(weak_map_has),
+        Intrinsic::DataViewPrototypeGet(element) => super::data_view_helpers::getter_address(element),
+        Intrinsic::DataViewPrototypeSet(element) => super::data_view_helpers::setter_address(element),
         Intrinsic::FunctionPrototypeApply
         | Intrinsic::FunctionPrototypeCall
         | Intrinsic::ArrayPrototypePush
@@ -175,19 +185,21 @@ extern "C" fn regexp_exec(vm: &Vm, regexp: u64, string_value: u64) -> u64 {
         .map_or(Value::EMPTY.0, |result| result.0)
 }
 
-/// The Map a `this` value is, if it is one.
-fn map(value: u64) -> Option<crate::layout::cell::Gc<Map>> {
-    let value = Value::from_bits(value);
-    if !value.is_object() {
-        return None;
-    }
-    value.as_object().downcast::<Map>()
+/// The object of a class a `this` value is, if it is one.
+macro_rules! receiver {
+    ($value:expr, $class:ty) => {{
+        let value = Value::from_bits($value);
+        value
+            .is_object()
+            .then(|| value.as_object().downcast::<$class>())
+            .flatten()
+    }};
 }
 
 /// `map.get(key)`, or the empty value if the `this` value is no Map.
 #[jit_abi]
 extern "C" fn map_get(_vm: &Vm, map_value: u64, key: u64) -> u64 {
-    let Some(map) = map(map_value) else {
+    let Some(map) = receiver!(map_value, Map) else {
         return Value::EMPTY.0;
     };
     map.map_get(canonicalize_keyed_collection_key(Value::from_bits(key)))
@@ -198,8 +210,62 @@ extern "C" fn map_get(_vm: &Vm, map_value: u64, key: u64) -> u64 {
 /// `map.has(key)`, or the empty value if the `this` value is no Map.
 #[jit_abi]
 extern "C" fn map_has(_vm: &Vm, map_value: u64, key: u64) -> u64 {
-    let Some(map) = map(map_value) else {
+    let Some(map) = receiver!(map_value, Map) else {
         return Value::EMPTY.0;
     };
     Value::from_bool(map.map_has(canonicalize_keyed_collection_key(Value::from_bits(key)))).0
+}
+
+/// `map.set(key, value)`, or the empty value if the `this` value is no Map.
+#[jit_abi]
+extern "C" fn map_set(vm: &Vm, map_value: u64, key: u64, value: u64) -> u64 {
+    let Some(map) = receiver!(map_value, Map) else {
+        return Value::EMPTY.0;
+    };
+    let key = canonicalize_keyed_collection_key(Value::from_bits(key));
+    map.map_set(vm, key, Value::from_bits(value));
+    map_value
+}
+
+/// `set.has(value)`, or the empty value if the `this` value is no Set.
+#[jit_abi]
+extern "C" fn set_has(_vm: &Vm, set_value: u64, value: u64) -> u64 {
+    let Some(set) = receiver!(set_value, Set) else {
+        return Value::EMPTY.0;
+    };
+    Value::from_bool(set.set_has(canonicalize_keyed_collection_key(Value::from_bits(value)))).0
+}
+
+/// `set.add(value)`, or the empty value if the `this` value is no Set.
+#[jit_abi]
+extern "C" fn set_add(vm: &Vm, set_value: u64, value: u64) -> u64 {
+    let Some(set) = receiver!(set_value, Set) else {
+        return Value::EMPTY.0;
+    };
+    set.set_add(vm, canonicalize_keyed_collection_key(Value::from_bits(value)));
+    set_value
+}
+
+/// `weak_map.get(key)`, or the empty value if the `this` value is no WeakMap.
+#[jit_abi]
+extern "C" fn weak_map_get(_vm: &Vm, weak_map_value: u64, key: u64) -> u64 {
+    let Some(weak_map) = receiver!(weak_map_value, WeakMap) else {
+        return Value::EMPTY.0;
+    };
+    let key = Value::from_bits(key);
+    can_be_held_weakly(key)
+        .then(|| weak_map.weak_map_get(key.as_cell()))
+        .flatten()
+        .unwrap_or(Value::UNDEFINED)
+        .0
+}
+
+/// `weak_map.has(key)`, or the empty value if the `this` value is no WeakMap.
+#[jit_abi]
+extern "C" fn weak_map_has(_vm: &Vm, weak_map_value: u64, key: u64) -> u64 {
+    let Some(weak_map) = receiver!(weak_map_value, WeakMap) else {
+        return Value::EMPTY.0;
+    };
+    let key = Value::from_bits(key);
+    Value::from_bool(can_be_held_weakly(key) && weak_map.weak_map_has(key.as_cell())).0
 }

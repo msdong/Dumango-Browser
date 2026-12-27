@@ -5,6 +5,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Reading and writing binary data is faster
+- The methods of `DataView` (`getUint8`, `setUint32`, ...), which decoders and file formats use, ran as full function
+  calls. Compiled code now calls short helpers for them and takes about 10 instead of 30 ns per access. `Map.set`,
+  `Set.add`, `Set.has`, `WeakMap.get` and `WeakMap.has` take the same way and need 20 to 30 percent less time. The
+  JetStream file system tests sync-fs and async-fs score 11 and 5 percent higher in the js shell.
+
 ### Arrays of own classes are filled faster
 - `new Matrix(n)` of a `class Matrix extends Array` starts without elements, and each first store into it took the slow
   way through the runtime, because only arrays without a class of their own had a fast one. Now every array has it whose

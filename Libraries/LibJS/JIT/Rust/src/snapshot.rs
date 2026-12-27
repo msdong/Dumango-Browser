@@ -23,6 +23,7 @@ use ak::{Column, RowBlock, Zone};
 
 use crate::ir::Float64Function;
 use crate::ir::Locations;
+use crate::ir::TypedArrayElement;
 
 use crate::bytecode::EnvironmentCoordinate;
 use crate::bytecode::ExceptionHandler;
@@ -961,6 +962,20 @@ pub enum Intrinsic {
     MapPrototypeGet,
     /// `Map.prototype.has`.
     MapPrototypeHas,
+    /// `Map.prototype.set`.
+    MapPrototypeSet,
+    /// `Set.prototype.has`.
+    SetPrototypeHas,
+    /// `Set.prototype.add`.
+    SetPrototypeAdd,
+    /// `WeakMap.prototype.get`.
+    WeakMapPrototypeGet,
+    /// `WeakMap.prototype.has`.
+    WeakMapPrototypeHas,
+    /// `DataView.prototype.getInt8` and the like.
+    DataViewPrototypeGet(TypedArrayElement),
+    /// `DataView.prototype.setInt8` and the like.
+    DataViewPrototypeSet(TypedArrayElement),
 }
 
 /// A `this` value or argument of a builtin whose runtime helper JIT code
@@ -969,6 +984,8 @@ pub enum Intrinsic {
 pub enum HelperOperand {
     /// Any value, which the helper checks itself.
     Value,
+    /// Any value, or undefined for an absent argument.
+    OptionalValue,
     /// A string, as a tagged value.
     String,
     /// An int32, as a `Repr::Int32`. Calls that pass no such argument pass
@@ -1009,7 +1026,7 @@ pub struct HelperCall {
 impl HelperOperand {
     pub fn repr(self) -> crate::code::Repr {
         match self {
-            HelperOperand::Value | HelperOperand::String => crate::code::Repr::Tagged,
+            HelperOperand::Value | HelperOperand::OptionalValue | HelperOperand::String => crate::code::Repr::Tagged,
             HelperOperand::Int32 { .. } => crate::code::Repr::Int32,
         }
     }
@@ -1089,14 +1106,49 @@ impl Intrinsic {
                 reads: Locations::NAMED,
                 writes: Locations::NAMED_SLOTS,
             }),
-            // NB: The helpers decline for receivers that are no Map, which
+            // NB: The helpers decline for receivers of another kind, which
             //     the slow path throws for.
-            Intrinsic::MapPrototypeGet | Intrinsic::MapPrototypeHas => Some(HelperCall {
+            Intrinsic::MapPrototypeGet
+            | Intrinsic::MapPrototypeHas
+            | Intrinsic::SetPrototypeHas
+            | Intrinsic::WeakMapPrototypeGet
+            | Intrinsic::WeakMapPrototypeHas => Some(HelperCall {
                 receiver: HelperOperand::Value,
                 arguments: &[HelperOperand::Value],
                 result: HelperResult::Value,
                 reads: Locations::COLLECTIONS,
                 writes: Locations::NONE,
+            }),
+            Intrinsic::MapPrototypeSet => Some(HelperCall {
+                receiver: HelperOperand::Value,
+                arguments: &[HelperOperand::Value, HelperOperand::Value],
+                result: HelperResult::Value,
+                reads: Locations::COLLECTIONS,
+                writes: Locations::COLLECTIONS,
+            }),
+            Intrinsic::SetPrototypeAdd => Some(HelperCall {
+                receiver: HelperOperand::Value,
+                arguments: &[HelperOperand::Value],
+                result: HelperResult::Value,
+                reads: Locations::COLLECTIONS,
+                writes: Locations::COLLECTIONS,
+            }),
+            // NB: The helpers also decline where the builtins throw, and for
+            //     values that are no numbers. An absent `littleEndian` is
+            //     undefined, which the accessors of single bytes ignore.
+            Intrinsic::DataViewPrototypeGet(_) => Some(HelperCall {
+                receiver: HelperOperand::Value,
+                arguments: &[START, HelperOperand::OptionalValue],
+                result: HelperResult::Value,
+                reads: Locations::ELEMENTS_AND_COUNTS,
+                writes: Locations::NONE,
+            }),
+            Intrinsic::DataViewPrototypeSet(_) => Some(HelperCall {
+                receiver: HelperOperand::Value,
+                arguments: &[START, HelperOperand::Value, HelperOperand::OptionalValue],
+                result: HelperResult::Value,
+                reads: Locations::ELEMENT_COUNTS,
+                writes: Locations::ELEMENTS,
             }),
             _ => None,
         }

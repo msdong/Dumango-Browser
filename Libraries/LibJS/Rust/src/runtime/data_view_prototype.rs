@@ -26,6 +26,30 @@ use crate::runtime::property_key::PropertyKey;
 use crate::runtime::prototype_object::typed_this_value;
 use crate::runtime::realm::Realm;
 
+/// The accessors of DataView.prototype for Number elements of 1 to 8 bytes, which JIT code calls through runtime helpers.
+pub(crate) mod accessors {
+    use super::DataViewPrototype;
+    use crate::layout_forward::RawNativeFunctionPointer;
+    use crate::runtime::native_function::raw_native;
+
+    pub(crate) static GET_INT_8: RawNativeFunctionPointer = raw_native!(DataViewPrototype::get_int_8);
+    pub(crate) static GET_UINT_8: RawNativeFunctionPointer = raw_native!(DataViewPrototype::get_uint_8);
+    pub(crate) static GET_INT_16: RawNativeFunctionPointer = raw_native!(DataViewPrototype::get_int_16);
+    pub(crate) static GET_UINT_16: RawNativeFunctionPointer = raw_native!(DataViewPrototype::get_uint_16);
+    pub(crate) static GET_INT_32: RawNativeFunctionPointer = raw_native!(DataViewPrototype::get_int_32);
+    pub(crate) static GET_UINT_32: RawNativeFunctionPointer = raw_native!(DataViewPrototype::get_uint_32);
+    pub(crate) static GET_FLOAT_32: RawNativeFunctionPointer = raw_native!(DataViewPrototype::get_float_32);
+    pub(crate) static GET_FLOAT_64: RawNativeFunctionPointer = raw_native!(DataViewPrototype::get_float_64);
+    pub(crate) static SET_INT_8: RawNativeFunctionPointer = raw_native!(DataViewPrototype::set_int_8);
+    pub(crate) static SET_UINT_8: RawNativeFunctionPointer = raw_native!(DataViewPrototype::set_uint_8);
+    pub(crate) static SET_INT_16: RawNativeFunctionPointer = raw_native!(DataViewPrototype::set_int_16);
+    pub(crate) static SET_UINT_16: RawNativeFunctionPointer = raw_native!(DataViewPrototype::set_uint_16);
+    pub(crate) static SET_INT_32: RawNativeFunctionPointer = raw_native!(DataViewPrototype::set_int_32);
+    pub(crate) static SET_UINT_32: RawNativeFunctionPointer = raw_native!(DataViewPrototype::set_uint_32);
+    pub(crate) static SET_FLOAT_32: RawNativeFunctionPointer = raw_native!(DataViewPrototype::set_float_32);
+    pub(crate) static SET_FLOAT_64: RawNativeFunctionPointer = raw_native!(DataViewPrototype::set_float_64);
+}
+
 #[repr(C)]
 #[derive(Trace)]
 pub struct DataViewPrototype {
@@ -205,25 +229,25 @@ impl DataViewPrototype {
         define_function(&names.getBigInt64, raw_native!(DataViewPrototype::get_big_int_64), 1);
         define_function(&names.getBigUint64, raw_native!(DataViewPrototype::get_big_uint_64), 1);
         define_function(&names.getFloat16, raw_native!(DataViewPrototype::get_float_16), 1);
-        define_function(&names.getFloat32, raw_native!(DataViewPrototype::get_float_32), 1);
-        define_function(&names.getFloat64, raw_native!(DataViewPrototype::get_float_64), 1);
-        define_function(&names.getInt8, raw_native!(DataViewPrototype::get_int_8), 1);
-        define_function(&names.getInt16, raw_native!(DataViewPrototype::get_int_16), 1);
-        define_function(&names.getInt32, raw_native!(DataViewPrototype::get_int_32), 1);
-        define_function(&names.getUint8, raw_native!(DataViewPrototype::get_uint_8), 1);
-        define_function(&names.getUint16, raw_native!(DataViewPrototype::get_uint_16), 1);
-        define_function(&names.getUint32, raw_native!(DataViewPrototype::get_uint_32), 1);
+        define_function(&names.getFloat32, accessors::GET_FLOAT_32, 1);
+        define_function(&names.getFloat64, accessors::GET_FLOAT_64, 1);
+        define_function(&names.getInt8, accessors::GET_INT_8, 1);
+        define_function(&names.getInt16, accessors::GET_INT_16, 1);
+        define_function(&names.getInt32, accessors::GET_INT_32, 1);
+        define_function(&names.getUint8, accessors::GET_UINT_8, 1);
+        define_function(&names.getUint16, accessors::GET_UINT_16, 1);
+        define_function(&names.getUint32, accessors::GET_UINT_32, 1);
         define_function(&names.setBigInt64, raw_native!(DataViewPrototype::set_big_int_64), 2);
         define_function(&names.setBigUint64, raw_native!(DataViewPrototype::set_big_uint_64), 2);
         define_function(&names.setFloat16, raw_native!(DataViewPrototype::set_float_16), 2);
-        define_function(&names.setFloat32, raw_native!(DataViewPrototype::set_float_32), 2);
-        define_function(&names.setFloat64, raw_native!(DataViewPrototype::set_float_64), 2);
-        define_function(&names.setInt8, raw_native!(DataViewPrototype::set_int_8), 2);
-        define_function(&names.setInt16, raw_native!(DataViewPrototype::set_int_16), 2);
-        define_function(&names.setInt32, raw_native!(DataViewPrototype::set_int_32), 2);
-        define_function(&names.setUint8, raw_native!(DataViewPrototype::set_uint_8), 2);
-        define_function(&names.setUint16, raw_native!(DataViewPrototype::set_uint_16), 2);
-        define_function(&names.setUint32, raw_native!(DataViewPrototype::set_uint_32), 2);
+        define_function(&names.setFloat32, accessors::SET_FLOAT_32, 2);
+        define_function(&names.setFloat64, accessors::SET_FLOAT_64, 2);
+        define_function(&names.setInt8, accessors::SET_INT_8, 2);
+        define_function(&names.setInt16, accessors::SET_INT_16, 2);
+        define_function(&names.setInt32, accessors::SET_INT_32, 2);
+        define_function(&names.setUint8, accessors::SET_UINT_8, 2);
+        define_function(&names.setUint16, accessors::SET_UINT_16, 2);
+        define_function(&names.setUint32, accessors::SET_UINT_32, 2);
 
         let configurable = PropertyAttributes::new(Attribute::CONFIGURABLE);
         let define_accessor = |property_key: &PropertyKey, getter| {
