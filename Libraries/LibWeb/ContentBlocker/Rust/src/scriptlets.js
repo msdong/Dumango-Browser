@@ -925,7 +925,8 @@ function noEvalIf(needle = "") {
 
 //! dumango-json.fn deps: dumango-safe.fn
 // A function that removes `rawPrunePaths` from an object that has every one of `rawNeedlePaths`, or null where there is
-// nothing to remove. In a path, `[]` and `*` stand for every key at that level.
+// nothing to remove. In a path, `[]` and `*` stand for every key at that level. The function calls `removed`, if there is
+// one, for each thing it removes.
 function dumangoJsonPruner(rawPrunePaths, rawNeedlePaths) {
     const safe = dumangoSafe();
     if (rawPrunePaths === "") return null;
@@ -952,7 +953,7 @@ function dumangoJsonPruner(rawPrunePaths, rawNeedlePaths) {
         visit(root, path, () => { found = true; });
         return found;
     };
-    return value => {
+    return (value, removed) => {
         if (value === null || typeof value !== "object") return value;
         if (needlePaths.length !== 0 && !needlePaths.every(path => has(value, path))) return value;
         for (const path of prunePaths) {
@@ -960,13 +961,14 @@ function dumangoJsonPruner(rawPrunePaths, rawNeedlePaths) {
                 try {
                     delete owner[key];
                 } catch {}
+                if (removed !== undefined) removed();
             });
         }
         return value;
     };
 }
 
-// The text of a JSON document, pruned; the text as it was where it is not JSON.
+// The text of a JSON document, pruned; the text as it was where it is not JSON or holds nothing to remove.
 function dumangoPruneJsonText(prune, text) {
     const safe = dumangoSafe();
     let value;
@@ -976,7 +978,9 @@ function dumangoPruneJsonText(prune, text) {
         return text;
     }
     try {
-        return safe.JSON_stringify(prune(value));
+        let changed = false;
+        prune(value, () => { changed = true; });
+        return changed ? safe.JSON_stringify(value) : text;
     } catch {
         return text;
     }
@@ -995,7 +999,7 @@ function jsonPrune(rawPrunePaths = "", rawNeedlePaths = "") {
     if (typeof Response === "function") {
         Response.prototype.json = new safe.Proxy(Response.prototype.json, {
             apply(target, thisArg, args) {
-                return safe.Reflect_apply(target, thisArg, args).then(prune);
+                return safe.Reflect_apply(target, thisArg, args).then(value => prune(value));
             },
         });
     }
@@ -1347,13 +1351,20 @@ function trustedPreventDomBypass(methodPath = "", targetProperty = "") {
             target[last] = source[last];
         } catch {}
     };
-    const fixAll = args => {
+    const fixAll = (fixers, args) => {
         for (const argument of args) {
-            if (!(argument instanceof Element)) continue;
-            fixFrame(argument);
-            for (const frame of argument.querySelectorAll("iframe")) fixFrame(frame);
+            // NB: A frame has a window only while it is in a document. Pages build large parts of themselves one element at
+            //     a time before they insert them, so the steps in between must not search what is there already.
+            if (!(argument instanceof Element) || !argument.isConnected) continue;
+            const frames = argument.firstElementChild === null ? [] : argument.querySelectorAll("iframe");
+            for (const fix of fixers) {
+                fix(argument);
+                for (const frame of frames) fix(frame);
+            }
         }
     };
+    // The lists name the same method once for each property. One replacement of the method takes care of all of them.
+    const replaced = trustedPreventDomBypass.replaced ??= new WeakMap();
     dumangoChain(globalThis, methodPath, (owner, property) => {
         let original;
         try {
@@ -1362,14 +1373,26 @@ function trustedPreventDomBypass(methodPath = "", targetProperty = "") {
             return;
         }
         if (typeof original !== "function") return;
+        const known = replaced.get(original);
+        if (known !== undefined) {
+            known.push(fixFrame);
+            return;
+        }
+        const fixers = [fixFrame];
+        const replacement = new safe.Proxy(original, {
+            apply(target, thisArg, args) {
+                // A fragment is empty once its children are inserted.
+                let inserted = args;
+                if (args.some(argument => argument instanceof DocumentFragment))
+                    inserted = args.flatMap(argument => argument instanceof DocumentFragment ? Array.from(argument.children) : [argument]);
+                const result = safe.Reflect_apply(target, thisArg, args);
+                fixAll(fixers, inserted);
+                return result;
+            },
+        });
         try {
-            owner[property] = new safe.Proxy(original, {
-                apply(target, thisArg, args) {
-                    const result = safe.Reflect_apply(target, thisArg, args);
-                    fixAll(args);
-                    return result;
-                },
-            });
+            owner[property] = replacement;
+            replaced.set(replacement, fixers);
         } catch {}
     });
 }

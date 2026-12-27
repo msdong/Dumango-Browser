@@ -38,6 +38,13 @@ PAGE = b"""<!DOCTYPE html>
     window.trustedTarget = "original";
     results.trusted = window.trustedTarget;
     window.results = results;
+    // Rules for a path look for what they match in the whole page at once, not below each of its elements.
+    results.searchesBelowElements = 0;
+    const nativeSearch = Element.prototype.querySelectorAll;
+    Element.prototype.querySelectorAll = function(...args) {
+        ++results.searchesBelowElements;
+        return nativeSearch.apply(this, args);
+    };
     fetch("/data.json").then(response => response.json()).then(data => { results.json = data; });
 </script>
 <img src="/pixel.gif?utm_source=img&size=1">
@@ -47,6 +54,8 @@ PAGE = b"""<!DOCTYPE html>
     <div class="box" id="ad">Anzeige: Jetzt kaufen</div>
     <div class="box" id="news">Nachrichten</div>
     <div class="sponsor" id="sponsor">Gesponsert</div>
+    <div class="feed"><p class="path" id="pathMatches">Werbung</p><p class="other" id="pathDiffers">Text</p></div>
+    <div class="feed"><p class="upward" id="pathUpward" title="ad">Werbung</p></div>
 </body></html>
 """
 
@@ -56,6 +65,9 @@ FILTERS = "\n".join(
         "127.0.0.1##+js(aopr, blockMe)",
         "127.0.0.1##div.box:has-text(Anzeige)",
         "127.0.0.1##.sponsor:remove()",
+        "127.0.0.1##:matches-path(/^\\/(\\?.*)?$/) .feed p.path",
+        "127.0.0.1##:matches-path(/elsewhere) .feed p.other",
+        "127.0.0.1##:matches-path(/^\\/(\\?.*)?$/) .feed p:matches-attr(title=ad):style(opacity: 0.5)",
         "||127.0.0.1^*/ad.js$script,redirect=noopjs",
         "127.0.0.1##+js(json-prune-fetch-response, ads)",
         "127.0.0.1##+js(trusted-set, trustedTarget, changed)",
@@ -133,6 +145,14 @@ def run_test(webdriver_binary):
             wait_for("return !document.getElementById('sponsor');", "the removed element")
             wait_for("return getComputedStyle(document.getElementById('ad')).display === 'none';", "the hidden element")
             assert script("return getComputedStyle(document.getElementById('news')).display !== 'none';")
+            wait_for("return getComputedStyle(document.getElementById('pathMatches')).display === 'none';", "the rule for the path")
+            wait_for("return getComputedStyle(document.getElementById('pathUpward')).opacity === '0.5';", "the style for the path")
+            assert script("return getComputedStyle(document.getElementById('pathDiffers')).display !== 'none';")
+            # Elements that come later are found as well, whatever the page did to its timers.
+            script("window.setTimeout = () => 0; const late = document.createElement('p'); late.className = 'path';"
+                " late.id = 'late'; document.querySelector('.feed').append(late);")
+            wait_for("return getComputedStyle(document.getElementById('late')).display === 'none';", "the late element")
+            assert script("return window.results.searchesBelowElements;") == 0
             assert script("return location.search;") == "?id=4", script("return location.href;")
             assert "/pixel.gif?size=1" in requested_paths, requested_paths
             assert not any("utm_source" in path for path in requested_paths), requested_paths

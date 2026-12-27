@@ -6,11 +6,14 @@
 
 // Applies the cosmetic rules of a page that CSS cannot express, such as `##div:has-text(Anzeige)` or `##.ad:remove()`.
 // Each filter is a list of operators, the first of which is usually a CSS selector, and an optional action. The rules
-// are applied as the page is parsed and again, at most every 100 ms, as the DOM changes.
+// are applied as the page is parsed and again as the DOM changes, at most every 100 ms and for a small part of the time.
 function dumangoProcedural(filters) {
     const self = globalThis;
     const RegExp_test = self.RegExp.prototype.test;
     const Reflect_apply = self.Reflect.apply;
+    // NB: Pages replace these with versions of their own, which this must neither depend on nor slow down.
+    const setTimer = self.setTimeout.bind(self);
+    const now = self.performance.now.bind(self.performance);
 
     const regexFrom = (text, flags = "") => {
         const match = /^\/(.+)\/([gimsu]*)$/.exec(text);
@@ -77,7 +80,7 @@ function dumangoProcedural(filters) {
         }
         case "matches-path": {
             const matches = textMatcher(argument);
-            return { filter: () => matches(location.pathname + location.search) };
+            return { page: matches };
         }
         case "matches-attr": {
             const equals = argument.search(/=(?=(?:[^"]*"[^"]*")*[^"]*$)/);
@@ -141,12 +144,24 @@ function dumangoProcedural(filters) {
         }
     };
 
+    // `*` before CSS that continues from it, such as ` div.ad`, is one selector with it. Looking for the rest below each
+    // element of the page on its own would take time that grows with the square of its size.
+    const joinUniversal = selector => {
+        const [first, second] = selector;
+        if (selector.length < 2 || first.type !== "css-selector" || second.type !== "css-selector") return selector;
+        if (String(first.arg).trim() !== "*" || !/^[\s>+~]/.test(String(second.arg))) return selector;
+        return [{ type: "css-selector", arg: "* " + String(second.arg).trim() }, ...selector.slice(2)];
+    };
+
     const compiled = [];
     for (const filter of filters) {
         if (!filter || !Array.isArray(filter.selector) || filter.selector.length === 0) continue;
-        const operators = filter.selector.map(compileOperator);
+        // The address is the same for every element, so it decides once whether the filter applies to the page at all.
+        const isPageOperator = operator => operator.type === "matches-path";
+        const pageOperators = filter.selector.filter(isPageOperator).map(compileOperator);
+        const operators = joinUniversal(filter.selector.filter(operator => !isPageOperator(operator))).map(compileOperator);
         if (operators.some(operator => operator === null)) continue;
-        compiled.push({ operators, action: filter.action || null });
+        compiled.push({ pageOperators, operators, action: filter.action || null });
     }
     if (compiled.length === 0) return;
 
@@ -162,7 +177,8 @@ function dumangoProcedural(filters) {
             }
             if (elements.length === 0) return elements;
         }
-        return elements === null ? [] : Array.from(new Set(elements));
+        if (elements === null) elements = Array.from(document.querySelectorAll("*"));
+        return Array.from(new Set(elements));
     };
 
     // Each filter acts on an element once, so that its own change to the element does not make it act again.
@@ -206,7 +222,9 @@ function dumangoProcedural(filters) {
     };
 
     const run = () => {
-        compiled.forEach(({ operators, action }, index) => {
+        const path = location.pathname + location.search;
+        compiled.forEach(({ pageOperators, operators, action }, index) => {
+            if (!pageOperators.every(operator => operator.page(path))) return;
             let elements;
             try {
                 elements = select(operators);
@@ -222,11 +240,15 @@ function dumangoProcedural(filters) {
     };
 
     let timer;
+    let delay = 100;
     const schedule = () => {
-        if (timer === undefined) timer = setTimeout(() => {
+        if (timer === undefined) timer = setTimer(() => {
             timer = undefined;
+            const start = now();
             run();
-        }, 100);
+            // On a page where this takes long, it leaves the page at least nine tenths of the time.
+            delay = Math.min(Math.max((now() - start) * 9, 100), 2000);
+        }, delay);
     };
     const start = () => {
         run();

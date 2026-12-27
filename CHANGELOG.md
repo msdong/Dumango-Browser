@@ -5,6 +5,18 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### The ad blocker no longer slows down large pages such as Facebook
+- Rules that only apply to some addresses of a site (`:matches-path(...)`, of which the lists have four for Facebook)
+  compared the address anew for every element of the page, and then searched below each element on its own. This ran
+  again after every change of the page. In a recording of a Facebook tab each pass took about 220 ms, over and over,
+  while comments had to wait. The address now decides once per pass, and one search covers the whole page. In a test
+  page with 11,000 elements the longest pause while comments open drops from 90 to 6 ms, the same as without a blocker.
+- Where the remaining rules of a page still take long, they now leave the page at least nine tenths of the time.
+- Protection against pages that fetch unchanged functions from a new frame searched everything a page had built so far
+  with each inserted element, several times over. It now looks once, and only at what enters the document. It also
+  covers frames inserted through a `DocumentFragment`, which slipped past it before.
+- Answers of a server that hold nothing to remove are passed on as they came instead of being put together again.
+
 ### No more outdated DHE key exchange
 - Connections up to TLS 1.2 no longer offer the cipher suites with finite field Diffie-Hellman (DHE), as in Firefox,
   Chrome and Safari. The server alone picks the group there, and small or shared groups can be broken (Logjam). This
