@@ -16,6 +16,7 @@ use core::cell::Cell;
 use core::sync::atomic::{AtomicBool, Ordering};
 
 use crate::bytecode::*;
+use crate::start_filter::{LazyStartFilter, StartFilter};
 
 /// Maximum number of steps before aborting (prevents ReDoS).
 const MATCH_LIMIT: u64 = 10_000_000;
@@ -579,6 +580,57 @@ fn next_candidate_start<I: Input>(program: &Program, input: I, hints: &PatternHi
     None
 }
 
+/// The filter for the positions at which a match can start, for a search from `start_pos` on.
+#[inline]
+fn start_filter_for_search<'a, I: Input>(
+    program: &Program,
+    input: I,
+    start_pos: usize,
+    hints: &'a PatternHints,
+) -> Option<&'a StartFilter> {
+    // NB: Line starts are rare enough to be all there is to look for.
+    if hints.starts_with_anchor {
+        return None;
+    }
+    hints
+        .start_filter
+        .for_search(program, input.len().saturating_sub(start_pos))
+}
+
+/// The first position from `pos` on at which the matcher has to run, as a match may start there.
+#[inline(always)]
+fn next_start<I: Input>(
+    program: &Program,
+    input: I,
+    hints: &PatternHints,
+    filter: Option<&StartFilter>,
+    mut pos: usize,
+) -> Option<usize> {
+    let first_literal = match hints.first_char {
+        Some((character, false)) if !program.unicode => u16::try_from(character).ok(),
+        _ => None,
+    };
+    let start_hint = hints.start_position_hint.as_ref().filter(|_| !program.unicode);
+    if first_literal.is_none() && start_hint.is_none() {
+        return match filter {
+            Some(filter) => filter.next_start(input, pos),
+            None => next_candidate_start(program, input, hints, pos),
+        };
+    }
+    // NB: Searching for one or two literals takes many code units at a time.
+    loop {
+        let candidate = match (start_hint, first_literal) {
+            (Some(start_hint), _) => next_literal_start_from_hint(input, pos, start_hint)?,
+            (None, Some(literal)) => input.next_literal_start(pos, literal)?,
+            (None, None) => unreachable!("there is a literal to search for"),
+        };
+        if filter.is_none_or(|filter| filter.can_start_at(input, candidate)) {
+            return Some(candidate);
+        }
+        pos = candidate + 1;
+    }
+}
+
 /// Execute the program, reusing a provided VmScratch to avoid per-call allocation.
 pub fn execute_into_with_scratch<I: Input>(
     program: &Program,
@@ -662,65 +714,8 @@ pub fn find_all_with_scratch<I: Input>(
         }
     }
 
-    if let Some(ref start_hint) = hints.start_position_hint
-        && !program.unicode
-    {
-        while let Some(candidate_pos) = next_literal_start_from_hint(input, pos, start_hint) {
-            vm.reset(candidate_pos);
-            match vm.run() {
-                VmResult::Match => {
-                    let match_start = vm.registers[0];
-                    let match_end = vm.registers[1];
-                    let idx = count as usize * 2;
-                    if idx + 1 >= capacity {
-                        return -1;
-                    }
-                    result_buf[idx] = match_start;
-                    result_buf[idx + 1] = match_end;
-                    count += 1;
-                    pos = next_search_position(match_start, match_end);
-                }
-                VmResult::LimitExceeded | VmResult::Interrupted => return -2,
-                VmResult::NoMatch => {
-                    pos = candidate_pos + 1;
-                }
-            }
-        }
-        return count;
-    }
-
-    // Fast path: non-unicode pattern starting with a literal character.
-    if let Some((ch, false)) = hints.first_char
-        && !program.unicode
-        && ch <= 0xFFFF
-    {
-        let ch16 = ch as u16;
-        while let Some(candidate_pos) = input.next_literal_start(pos, ch16) {
-            vm.reset(candidate_pos);
-            match vm.run() {
-                VmResult::Match => {
-                    let match_start = vm.registers[0];
-                    let match_end = vm.registers[1];
-                    let idx = count as usize * 2;
-                    if idx + 1 >= capacity {
-                        return -1;
-                    }
-                    result_buf[idx] = match_start;
-                    result_buf[idx + 1] = match_end;
-                    count += 1;
-                    pos = next_search_position(match_start, match_end);
-                }
-                VmResult::LimitExceeded | VmResult::Interrupted => return -2,
-                VmResult::NoMatch => {
-                    pos = candidate_pos + 1;
-                }
-            }
-        }
-        return count;
-    }
-
-    // General loop.
-    while let Some(candidate_pos) = next_candidate_start(program, input, hints, pos) {
+    let filter = start_filter_for_search(program, input, start_pos, hints);
+    while let Some(candidate_pos) = next_start(program, input, hints, filter, pos) {
         vm.reset(candidate_pos);
         match vm.run() {
             VmResult::Match => {
@@ -819,61 +814,9 @@ fn execute_into_impl<I: Input>(
         return result;
     }
 
-    if let Some(ref start_hint) = hints.start_position_hint
-        && !program.unicode
-    {
-        let mut pos = start_pos;
-        while let Some(candidate_pos) = next_literal_start_from_hint(input, pos, start_hint) {
-            vm.reset(candidate_pos);
-            match vm.run() {
-                VmResult::Match => {
-                    copy_captures_to_out(vm.registers, program.capture_count, out);
-                    return VmResult::Match;
-                }
-                VmResult::LimitExceeded => hit_limit = true,
-                VmResult::Interrupted => return VmResult::Interrupted,
-                VmResult::NoMatch => {}
-            }
-            pos = candidate_pos + 1;
-        }
-        return if hit_limit {
-            VmResult::LimitExceeded
-        } else {
-            VmResult::NoMatch
-        };
-    }
-
-    // Fast path: non-unicode pattern starting with a literal character.
-    // Use iter().position() for bulk scanning (LLVM can auto-vectorize this).
-    if let Some((ch, false)) = hints.first_char
-        && !program.unicode
-        && ch <= 0xFFFF
-    {
-        let ch16 = ch as u16;
-        let mut pos = start_pos;
-        while let Some(candidate_pos) = input.next_literal_start(pos, ch16) {
-            vm.reset(candidate_pos);
-            match vm.run() {
-                VmResult::Match => {
-                    copy_captures_to_out(vm.registers, program.capture_count, out);
-                    return VmResult::Match;
-                }
-                VmResult::LimitExceeded => hit_limit = true,
-                VmResult::Interrupted => return VmResult::Interrupted,
-                VmResult::NoMatch => {}
-            }
-            pos = candidate_pos + 1;
-        }
-        return if hit_limit {
-            VmResult::LimitExceeded
-        } else {
-            VmResult::NoMatch
-        };
-    }
-
-    // General start-position loop.
+    let filter = start_filter_for_search(program, input, start_pos, hints);
     let mut pos = start_pos;
-    while let Some(candidate_pos) = next_candidate_start(program, input, hints, pos) {
+    while let Some(candidate_pos) = next_start(program, input, hints, filter, pos) {
         // Reset VM state for this starting position.
         vm.reset(candidate_pos);
         match vm.run() {
@@ -950,7 +893,7 @@ fn match_simple_scan(scan: &SimpleScan, cp: u32) -> bool {
 
 /// Match a single code point against a SimpleMatch, respecting active modifiers.
 #[inline(always)]
-fn match_simple_with_modifiers(matcher: &SimpleMatch, cp: u32, modifiers: &ActiveModifiers) -> bool {
+pub(crate) fn match_simple_with_modifiers(matcher: &SimpleMatch, cp: u32, modifiers: &ActiveModifiers) -> bool {
     match matcher {
         SimpleMatch::AnyChar { dot_all } => {
             let dot_all = *dot_all || modifiers.dot_all;
@@ -1095,6 +1038,8 @@ pub struct PatternHints {
     /// Simple pattern: just a single matcher (Save(0) + matcher + Save(1) + Match).
     /// Can be executed with a fast scan without the full VM.
     simple_scan: Option<SimpleScan>,
+    /// Which code units a match can have at its first few positions.
+    start_filter: LazyStartFilter,
 }
 
 pub(crate) struct RequiredLiteralHint {
@@ -1458,6 +1403,7 @@ pub(crate) fn analyze_pattern(program: &Program, ast_required_literal: Option<Re
         first_set,
         required_literal,
         simple_scan,
+        start_filter: LazyStartFilter::default(),
     }
 }
 
@@ -1547,10 +1493,10 @@ enum ModifierUndo {
 
 /// Active modifier flags during execution.
 #[derive(Clone, Copy)]
-struct ActiveModifiers {
-    ignore_case: bool,
-    multiline: bool,
-    dot_all: bool,
+pub(crate) struct ActiveModifiers {
+    pub(crate) ignore_case: bool,
+    pub(crate) multiline: bool,
+    pub(crate) dot_all: bool,
 }
 
 /// Reusable scratch space for the VM. Cached in the Regex struct to avoid

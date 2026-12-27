@@ -5,6 +5,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Searching long texts with regular expressions is much faster
+- A search ran the matcher at almost every position of the text, and tried all alternatives there. A pattern that has
+  searched a few hundred characters now gets a small table of the characters its matches can have at their first eight
+  positions, and skips the positions where they do not fit. The JetStream test regex-dna takes 12 instead of 272 ms per
+  run, tagcloud needs 20 percent and the Octane regular expression test 8 percent fewer instructions.
+
 ### Generators run faster
 - Every value a loop takes from a generator (`function*` with `yield`) went through the setup of a whole function call,
   and looked up where the generator continues in its compiled code each time. A generator that continues in compiled

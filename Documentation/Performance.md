@@ -306,6 +306,24 @@ A frame that continues in JIT code skips most of `run_executable()`, the code re
 and iterations recognize generators before they ask the next method for its realm. An explicit `generator.next()` still
 creates its result object in the runtime and gains less (62 to 55 ns).
 
+## Skipping positions where no match can start (2026-12-27)
+
+js shell, two builds run in turns:
+
+| Workload | Before | After |
+|---|---|---|
+| JetStream regex-dna, average iteration | 272 ms | 12 ms |
+| tagcloud, instructions | 0.85 G | 0.67 G |
+| regexp-octane, instructions | 1.30 G | 1.19 G |
+
+Most of the matcher's time went to mispredicted jumps between its instructions, at positions where no match starts.
+`LibRegex/Rust/src/start_filter.rs` follows the instructions of a pattern for up to eight code units and records in a
+table of 256 bytes which ones can stand where; a search then needs one table lookup per code unit. Patterns that begin
+with one or two literals still search for these first, many code units at a time. Unicode mode, line anchors and
+patterns that match short texts only have no table.
+
+Tried without a gain, and so not done: keeping the position in a CPU register over runs of single characters.
+
 ## Not changed
 
 - A canvas that draws before its page process is connected to the Compositor loses what it drew until it draws again

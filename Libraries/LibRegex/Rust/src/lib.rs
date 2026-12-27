@@ -17,5 +17,6 @@ pub mod bytecode;
 mod copy_out;
 pub mod ffi;
 pub mod regex;
+mod start_filter;
 pub mod vm;
 mod work_zone;
