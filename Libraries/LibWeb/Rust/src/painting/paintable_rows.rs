@@ -35,7 +35,7 @@ mod tests {
     fn committed_geometry_validity_costs_at_most_a_word_beside_the_link() {
         assert!(
             std::mem::size_of::<CommittedFragmentLinkSlot>()
-                <= std::mem::size_of::<fragment_tree::FragmentLink>() + std::mem::size_of::<u64>()
+                <= std::mem::size_of::<Arc<fragment_tree::FragmentLink>>() + std::mem::size_of::<u64>()
         );
     }
 
@@ -45,7 +45,7 @@ mod tests {
         let link = fragment_tree::FragmentLink::for_test(node);
         let slot_with = |link: fragment_tree::FragmentLink| CommittedFragmentLinkSlot {
             layout_slot_generation: 1,
-            link: Some(link),
+            link: Some(Arc::new(link)),
             ..Default::default()
         };
         assert!(slot_with(link.clone()) == slot_with(link.clone()));
@@ -171,7 +171,8 @@ pub(crate) struct CommittedFragmentLinkSlot {
     layout_slot_generation: u8,
     geometry_epoch: u32,
     geometry_is_current: bool,
-    link: Option<fragment_tree::FragmentLink>,
+    // NB: Behind a pointer, as rows of text and inline boxes have none.
+    link: Option<Arc<fragment_tree::FragmentLink>>,
 }
 
 /// Slots are the same when they hold the same link, or links that place the same fragment the
@@ -256,8 +257,9 @@ pub(crate) struct PaintableRowStore {
     committed_side_data: CowColumn<CommittedSideData, PAINTABLE_SLOTS_PER_CHUNK>,
     pub(crate) paint_change_stamps: CowColumn<PaintChangeStamps, PAINTABLE_SLOTS_PER_CHUNK>,
     pub(crate) paint_generations: PaintGenerations,
-    // NB: Boxed, as most rows have no record, and a row holds no more than a pointer for one.
-    visual_context_records: CowColumn<Option<Box<PaintableVisualContextRecord>>, PAINTABLE_SLOTS_PER_CHUNK>,
+    // NB: Behind a pointer, as most rows have no record, and shared, as boxes near each other mostly have equal ones.
+    visual_context_records: CowColumn<Option<Arc<PaintableVisualContextRecord>>, PAINTABLE_SLOTS_PER_CHUNK>,
+    recent_visual_context_records: RecentVisualContextRecords,
     /// The visual context node handles of each row that has a record. They are kept here only, in
     /// a column a frame publishes, so the visual context update and the recording read the same.
     visual_context_node_handles: VisualContextNodeHandleColumn,
@@ -275,6 +277,37 @@ pub(crate) struct PaintableRowStore {
 pub(crate) type VisualContextNodeHandleColumn =
     CowColumn<Option<Arc<BoxVisualContextNodeHandles>>, PAINTABLE_SLOTS_PER_CHUNK>;
 
+/// The visual context records rows were given last, which the next row to be given an equal one shares. Rows are given
+/// their records in tree order, where most boxes neither make visual context nodes of their own nor differ from the
+/// boxes around them.
+#[derive(Clone, Default)]
+struct RecentVisualContextRecords {
+    records: [Option<Arc<PaintableVisualContextRecord>>; 4],
+    next_to_replace: usize,
+}
+
+impl RecentVisualContextRecords {
+    fn share(&mut self, record: PaintableVisualContextRecord) -> Arc<PaintableVisualContextRecord> {
+        if let Some(recent) = self.records.iter().flatten().find(|recent| ***recent == record) {
+            return recent.clone();
+        }
+        let record = Arc::new(record);
+        self.records[self.next_to_replace] = Some(record.clone());
+        self.next_to_replace = (self.next_to_replace + 1) % self.records.len();
+        record
+    }
+
+    fn clear(&mut self) {
+        *self = Self::default();
+    }
+}
+
+/// The node handles of a box that made no visual context nodes, which all such rows share.
+fn shared_empty_node_handles() -> Arc<BoxVisualContextNodeHandles> {
+    static EMPTY: std::sync::LazyLock<Arc<BoxVisualContextNodeHandles>> = std::sync::LazyLock::new(Default::default);
+    EMPTY.clone()
+}
+
 /// Sets a row's node handles, copying its chunk only when they change.
 fn set_visual_context_node_handles(
     column: &mut VisualContextNodeHandleColumn,
@@ -288,7 +321,16 @@ fn set_visual_context_node_handles(
         return;
     }
     column
-        .set(index, handles.map(Arc::new))
+        .set(
+            index,
+            handles.map(|handles| {
+                if handles == EMPTY_BOX_VISUAL_CONTEXT_NODE_HANDLES {
+                    shared_empty_node_handles()
+                } else {
+                    Arc::new(handles)
+                }
+            }),
+        )
         .expect("the row is in the column");
 }
 
@@ -457,7 +499,8 @@ where
     /// that a row it commits as it was copies no chunk a published generation shares.
     pub(crate) fn begin_paintable_row_recommit(&mut self, id: NodeSlotId) {
         // The row's stamps are deliberately kept; the commit diff stamps what actually changed.
-        let filter = self.arena.committed_side_data_mut(id).fragment_ownership.take();
+        let filter =
+            crate::painting::fragment_ownership::take_fragment_ownership(&mut self.arena.committed_side_data_mut(id));
         if filter.is_some() {
             self.arena
                 .paintable_side_data_mut(id)
@@ -497,11 +540,19 @@ where
 }
 
 impl CommittedFragmentLinkSlot {
+    /// Stores `link`, in the allocation of the link it replaces where nothing else reads that one.
+    fn replace_link(&mut self, link: fragment_tree::FragmentLink) {
+        match self.link.as_mut().and_then(Arc::get_mut) {
+            Some(replaced) => *replaced = link,
+            None => self.link = Some(Arc::new(link)),
+        }
+    }
+
     /// The link this slot holds for the box with the given layout slot generation, if it holds
     /// one for that box and not for a box that held the slot before.
     pub(crate) fn link_for(&self, layout_slot_generation: u8) -> Option<&fragment_tree::FragmentLink> {
         (self.layout_slot_generation == layout_slot_generation)
-            .then_some(self.link.as_ref())
+            .then_some(self.link.as_deref())
             .flatten()
     }
 }
@@ -522,7 +573,7 @@ impl PaintableRowStore {
         {
             return None;
         }
-        Some(read(slot.link.as_ref()?))
+        Some(read(slot.link.as_deref()?))
     }
 
     /// Whether the slot holds `link` already, placed the same way, with geometry current for `geometry_epoch`.
@@ -556,7 +607,7 @@ impl PaintableRowStore {
         self.committed_fragment_links
             .get(layout_slot_index as usize)
             .filter(|slot| slot.layout_slot_generation == layout_slot_generation)
-            .and_then(|slot| slot.link.clone())
+            .and_then(|slot| slot.link.as_deref().cloned())
     }
 
     pub(crate) fn with_committed_fragment_link<R>(
@@ -588,11 +639,11 @@ impl PaintableRowStore {
         if slot.layout_slot_generation != layout_slot_generation {
             *slot = CommittedFragmentLinkSlot {
                 layout_slot_generation,
-                link: Some(link),
+                link: Some(Arc::new(link)),
                 ..Default::default()
             };
         } else {
-            slot.link = Some(link);
+            slot.replace_link(link);
         }
         slot.geometry_epoch = geometry_epoch.unwrap_or_default();
         slot.geometry_is_current = geometry_epoch.is_some();
@@ -607,7 +658,7 @@ impl PaintableRowStore {
         if let Some(mut slot) = RowMut::new(&mut self.committed_fragment_links, layout_slot_index as usize)
             && slot.layout_slot_generation == layout_slot_generation
         {
-            slot.link = Some(link);
+            slot.replace_link(link);
         }
     }
 
@@ -618,7 +669,7 @@ impl PaintableRowStore {
     ) -> Option<fragment_tree::FragmentLink> {
         RowMut::new(&mut self.committed_fragment_links, layout_slot_index as usize)
             .filter(|slot| slot.layout_slot_generation == layout_slot_generation)
-            .and_then(|mut slot| slot.link.take())
+            .and_then(|mut slot| slot.link.take().map(Arc::unwrap_or_clone))
     }
 
     pub(crate) fn reset_committed_fragment_link_slot(&mut self, layout_slot_index: u32) {
@@ -867,7 +918,7 @@ impl LayoutNodeArena {
             .visual_context_records
             .row_mut(index)
             .and_then(|mut record| record.take())
-            .map(|record| *record)?;
+            .map(Arc::unwrap_or_clone)?;
         let node_handles = self
             .paintable_rows
             .visual_context_node_handles
@@ -895,9 +946,10 @@ impl LayoutNodeArena {
             id.slot_index() as usize,
             Some(node_handles),
         );
+        let record = self.paintable_rows.recent_visual_context_records.share(record);
         self.paintable_rows
             .visual_context_records
-            .set(id.slot_index() as usize, Some(Box::new(record)));
+            .set(id.slot_index() as usize, Some(record));
         if let Some(inputs) = inputs {
             if self.update_paint_order_inputs(id, inputs) {
                 self.note_paint_order_changed(id);
@@ -910,6 +962,7 @@ impl LayoutNodeArena {
 
     pub(crate) fn drop_all_visual_context_records(&mut self) {
         let rows = self.paintable_rows.side_data.len();
+        self.paintable_rows.recent_visual_context_records.clear();
         let records = &mut self.paintable_rows.visual_context_records;
         for index in 0..rows {
             records.set(index, None);
@@ -996,6 +1049,10 @@ impl LayoutNodeArena {
         let records = &mut self.paintable_rows.visual_context_records;
         let mut row = records.row_mut(id.slot_index() as usize)?;
         let record = row.as_mut()?;
+        if record.subtree_may_own_geometry_dependent_nodes {
+            return Some(true);
+        }
+        let record = Arc::make_mut(record);
         let was_flagged = record.subtree_may_own_geometry_dependent_nodes;
         record.subtree_may_own_geometry_dependent_nodes = true;
         Some(was_flagged)
@@ -1007,7 +1064,7 @@ impl LayoutNodeArena {
         if let Some(mut row) = records.row_mut(id.slot_index() as usize)
             && let Some(record) = row.as_mut()
         {
-            record.stacking_context.contribution_is_registered = true;
+            Arc::make_mut(record).stacking_context.contribution_is_registered = true;
         }
     }
 

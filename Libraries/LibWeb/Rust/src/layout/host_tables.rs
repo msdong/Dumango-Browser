@@ -102,6 +102,11 @@ impl HostTables {
             .map_or(std::ptr::null_mut(), |shell| shell.as_ptr())
     }
 
+    /// Whether something made the layout node of the row `id`.
+    pub(crate) fn has_shell(&self, id: NodeSlotId) -> bool {
+        self.shells.borrow().contains_key(&id)
+    }
+
     /// Records the layout node C++ made for the row `id`.
     pub(crate) fn attach_shell(&self, id: NodeSlotId, shell: *mut c_void) {
         let shell = NonNull::new(shell).expect("a row was given a null layout node");

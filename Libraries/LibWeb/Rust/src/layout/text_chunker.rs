@@ -398,8 +398,8 @@ mod unicode_test_stubs {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct TextChunk {
-    pub start: usize,
-    pub length: usize,
+    pub start: u32,
+    pub length: u32,
     /// Which of the fonts of its [`ChunkedText`] the chunk is set in.
     pub font_index: u16,
     pub has_breaking_newline: bool,
@@ -427,15 +427,31 @@ pub(crate) struct TextChunkInputs<'text> {
     pub splits_at_orientation_changes: bool,
 }
 
+// NB: Layout keeps the chunks of every text.
+const _: () = assert!(size_of::<TextChunk>() == 16);
+
 impl TextChunk {
     /// The font index of a chunk made outside any chunked text, whose font its maker keeps beside it.
     pub(crate) const FONT_INDEX_OUTSIDE_ANY_CHUNKED_TEXT: u16 = u16::MAX;
+
+    pub(crate) fn start(&self) -> usize {
+        self.start as usize
+    }
+
+    pub(crate) fn length(&self) -> usize {
+        self.length as usize
+    }
+
+    /// Takes in `next`, which starts where the chunk ends.
+    pub(crate) fn append(&mut self, next: &Self) {
+        self.length += next.length;
+    }
 }
 
 /// The chunks of a text, and the fonts they are set in, each once.
 #[derive(Default)]
 pub(crate) struct ChunkedText {
-    pub(crate) chunks: Vec<TextChunk>,
+    pub(crate) chunks: Box<[TextChunk]>,
     pub(crate) fonts: Box<[FontHandle]>,
     /// The frozen cascade the chunks were made against, which a memo of the chunks looks up by its address.
     #[expect(dead_code, reason = "held so that no other cascade takes the address")]
@@ -463,7 +479,7 @@ pub(crate) fn chunk_text(inputs: TextChunkInputs<'_>) -> ChunkedText {
         chunks.push(chunk);
     }
     ChunkedText {
-        chunks,
+        chunks: chunks.into_boxed_slice(),
         fonts: chunker.fonts.into_boxed_slice(),
         frozen_font_list_held_for_memo_key: None,
     }
@@ -1369,8 +1385,8 @@ impl<'text> TextChunker<'text> {
             .iter()
             .all(|unit| *unit <= 0x7f && code_point_is_ascii_space(u32::from(*unit)));
         Some(TextChunk {
-            start,
-            length: length_in_code_units,
+            start: super::inline_content::packed_text_offset(start),
+            length: super::inline_content::packed_text_offset(length_in_code_units),
             font_index,
             has_breaking_newline: break_flags.has_breaking_newline,
             has_breaking_tab: break_flags.has_breaking_tab,

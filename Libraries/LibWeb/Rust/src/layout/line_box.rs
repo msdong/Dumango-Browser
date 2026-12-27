@@ -181,7 +181,7 @@ impl LineBoxData {
             let last = self.fragments.last_mut().unwrap();
             last.length_in_code_units += length;
             last.append_glyph_run(&glyphs.unwrap(), content_inline_size, start - last.start);
-            if trailing_whitespace.length_in_code_units == length {
+            if trailing_whitespace.length_in_code_units() == length {
                 last.trailing_whitespace += trailing_whitespace;
             } else {
                 last.trailing_whitespace = trailing_whitespace;
@@ -301,13 +301,13 @@ impl LineBoxData {
             // NB: A fragment that's all trailing white space other than a space, such as an element holding just an
             //     ideographic space, is trimmed to nothing rather than removed, so a line with nothing else on it stays.
             let is_all_trailing_whitespace = fragment.length_in_code_units > 0
-                && fragment.trailing_whitespace.length_in_code_units == fragment.length_in_code_units;
+                && fragment.trailing_whitespace.length_in_code_units() == fragment.length_in_code_units;
             if is_all_trailing_whitespace && !fragment.is_justifiable_whitespace() {
                 let fragment_trailing_whitespace = fragment.trailing_whitespace;
                 whitespace_inline_size += fragment_trailing_whitespace.inline_size;
                 if should_remove {
                     let fragment = &mut self.fragments[fragment_index];
-                    fragment.length_in_code_units -= fragment_trailing_whitespace.length_in_code_units;
+                    fragment.length_in_code_units -= fragment_trailing_whitespace.length_in_code_units();
                     fragment.inline_length -= fragment_trailing_whitespace.inline_size;
                     fragment.trailing_whitespace = line_box_fragment::TrailingWhitespace::default();
                     fragment.record.trimmed_trailing_whitespace += fragment_trailing_whitespace;
@@ -322,11 +322,11 @@ impl LineBoxData {
 
             whitespace_inline_size += fragment.inline_length;
             if should_remove {
-                let removed = line_box_fragment::TrailingWhitespace {
-                    length_in_code_units: fragment.length_in_code_units,
-                    inline_size: fragment.inline_length,
-                    ascii_inline_size: fragment.inline_length,
-                };
+                let removed = line_box_fragment::TrailingWhitespace::new(
+                    fragment.length_in_code_units,
+                    fragment.inline_length,
+                    fragment.inline_length,
+                );
                 removed_whitespace = match removed_whitespace {
                     Some((node, mut sum)) if node == fragment.layout_node => {
                         sum += removed;
@@ -350,7 +350,7 @@ impl LineBoxData {
         whitespace_inline_size += fragment_trailing_whitespace.inline_size;
         if should_remove {
             let fragment = &mut self.fragments[last_fragment_index];
-            fragment.length_in_code_units -= fragment_trailing_whitespace.length_in_code_units;
+            fragment.length_in_code_units -= fragment_trailing_whitespace.length_in_code_units();
             fragment.inline_length -= fragment_trailing_whitespace.inline_size;
             fragment.trailing_whitespace = line_box_fragment::TrailingWhitespace::default();
             fragment.record.trimmed_trailing_whitespace += fragment_trailing_whitespace;
@@ -385,15 +385,15 @@ impl LineBoxData {
     pub(crate) fn trim_trailing_whitespace_before_block_ellipsis(&mut self) {
         while let Some(fragment) = self.fragments.last_mut() {
             let whitespace = std::mem::take(&mut fragment.trailing_whitespace);
-            if whitespace.length_in_code_units == 0 {
+            if whitespace.length_in_code_units() == 0 {
                 break;
             }
             self.record.inline_length -= whitespace.inline_size;
-            if whitespace.length_in_code_units == fragment.length_in_code_units {
+            if whitespace.length_in_code_units() == fragment.length_in_code_units {
                 self.fragments.pop();
                 continue;
             }
-            fragment.length_in_code_units -= whitespace.length_in_code_units;
+            fragment.length_in_code_units -= whitespace.length_in_code_units();
             fragment.inline_length -= whitespace.inline_size;
             fragment.record.trimmed_trailing_whitespace += whitespace;
             break;

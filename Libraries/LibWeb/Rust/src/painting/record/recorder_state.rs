@@ -8,6 +8,7 @@ use crate::css::css_pixels::CssPixelRect;
 use crate::layout::node_data::NodeSlotId;
 use crate::painting::record::RecordingOutput;
 use crate::painting::record::inputs::RecordingInputs;
+use crate::painting::record::row_memo::RowMemo;
 use crate::painting::record::scratch::RecordingScratch;
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -81,33 +82,28 @@ impl RecorderState {
     }
 }
 
-const ABSOLUTE_RECTS_PER_PAGE: usize = 64;
-
-type MemoizedAbsoluteRect = Option<(NodeSlotId, u64, CssPixelRect)>;
-
-/// Each row's absolute rect, with the geometry epoch of the frame it was computed from, in pages of rows made as a rect
-/// in them is memoized: a memo of a few rows costs their pages, wherever the rows are in the arena.
+/// Each row's absolute rect in the frames of one geometry epoch. A rect of another epoch replaces them all, as the
+/// geometry that moved the epoch on may have moved every row.
 #[derive(Default)]
 pub(crate) struct AbsoluteRectMemo {
-    pages: Vec<Option<Box<[MemoizedAbsoluteRect; ABSOLUTE_RECTS_PER_PAGE]>>>,
+    epoch: u64,
+    rects: RowMemo<CssPixelRect>,
 }
 
 impl AbsoluteRectMemo {
     pub(crate) fn get(&self, id: NodeSlotId, epoch: u64) -> Option<CssPixelRect> {
-        let index = id.slot_index() as usize;
-        let page = self.pages.get(index / ABSOLUTE_RECTS_PER_PAGE)?.as_deref()?;
-        let (memoized_id, memoized_epoch, rect) = page[index % ABSOLUTE_RECTS_PER_PAGE]?;
-        (memoized_id == id && memoized_epoch == epoch).then_some(rect)
+        if self.epoch != epoch {
+            return None;
+        }
+        self.rects.get(id)
     }
 
     pub(crate) fn set(&mut self, id: NodeSlotId, epoch: u64, rect: CssPixelRect) {
-        let index = id.slot_index() as usize;
-        let page_index = index / ABSOLUTE_RECTS_PER_PAGE;
-        if self.pages.len() <= page_index {
-            self.pages.resize_with(page_index + 1, || None);
+        if self.epoch != epoch {
+            self.epoch = epoch;
+            self.rects.clear();
         }
-        let page = self.pages[page_index].get_or_insert_with(|| Box::new([None; ABSOLUTE_RECTS_PER_PAGE]));
-        page[index % ABSOLUTE_RECTS_PER_PAGE] = Some((id, epoch, rect));
+        self.rects.set(id, rect);
     }
 }
 

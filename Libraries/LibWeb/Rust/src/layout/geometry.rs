@@ -441,6 +441,8 @@ pub(crate) struct RootSizingDirectives {
     pub(crate) math_stretch_size_constraint: Option<MathStretchSizeConstraint>,
 }
 
+rare_value!(RootSizingDirectives);
+
 /// The content block size the root of an item's run takes once its contents are laid out.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum ContentBlockSizeAfterRun {
@@ -490,11 +492,11 @@ pub(crate) enum ParticipationInParentFormattingContext {
 pub(crate) struct LayoutInput {
     pub(crate) available_space: AvailableSpace,
     pub(crate) containing_block_constraints: ContainingBlockConstraints,
-    pub(crate) sizing: RootSizingDirectives,
+    pub(crate) sizing: Rare<RootSizingDirectives>,
     pub(crate) participation: ParticipationInParentFormattingContext,
 }
 
-const _: () = assert!(size_of::<LayoutInput>() <= 144);
+const _: () = assert!(size_of::<LayoutInput>() <= 96);
 
 impl LayoutInput {
     pub(crate) fn new(
@@ -505,7 +507,7 @@ impl LayoutInput {
         Self {
             available_space,
             containing_block_constraints,
-            sizing: RootSizingDirectives::default(),
+            sizing: Rare::default(),
             participation,
         }
     }

@@ -31,6 +31,7 @@ pub(crate) mod css;
 pub(crate) mod layout;
 pub(crate) mod paint_stage;
 pub(crate) mod painting;
+pub(crate) mod rare;
 pub(crate) mod render_state;
 pub(crate) mod stage;
 pub(crate) mod stage_thread;

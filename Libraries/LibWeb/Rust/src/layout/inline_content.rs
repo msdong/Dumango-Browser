@@ -56,7 +56,7 @@ impl PartialEq for GlyphInkOfLines {
 /// line root with many fragments. Most line roots are never asked, so the index is built the first time one is.
 #[derive(Default)]
 pub struct TextFragmentIndex {
-    fragments: std::sync::OnceLock<InlineBoxIndex>,
+    fragments: std::sync::OnceLock<Box<InlineBoxIndex>>,
     fragmentless_break_lines: std::sync::OnceLock<Box<InlineBoxIndex>>,
 }
 
@@ -78,8 +78,8 @@ impl PartialEq for TextFragmentIndex {
 #[derive(Clone, Default, PartialEq)]
 pub struct InlineBoxIndex {
     /// Sorted by box.
-    boxes: Vec<InlineBoxPieces>,
-    piece_indices: Vec<u32>,
+    boxes: Box<[InlineBoxPieces]>,
+    piece_indices: Box<[u32]>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -105,22 +105,21 @@ impl InlineBoxIndex {
             .map(|(index, node)| (node, index as u32))
             .collect();
         pieces_by_box.sort_unstable_by_key(|&(node, index)| (inline_box_order(node), index));
-        let mut index = Self {
-            boxes: Vec::new(),
-            piece_indices: Vec::with_capacity(pieces_by_box.len()),
-        };
-        for (node, piece_index) in pieces_by_box {
-            match index.boxes.last_mut() {
+        let mut boxes: Vec<InlineBoxPieces> = Vec::new();
+        for (position, &(node, _)) in pieces_by_box.iter().enumerate() {
+            match boxes.last_mut() {
                 Some(pieces) if pieces.node == node => pieces.count += 1,
-                _ => index.boxes.push(InlineBoxPieces {
+                _ => boxes.push(InlineBoxPieces {
                     node,
-                    first: index.piece_indices.len() as u32,
+                    first: position as u32,
                     count: 1,
                 }),
             }
-            index.piece_indices.push(piece_index);
         }
-        index
+        Self {
+            boxes: boxes.into_boxed_slice(),
+            piece_indices: pieces_by_box.iter().map(|&(_, piece_index)| piece_index).collect(),
+        }
     }
 
     /// The indices of the pieces of `node`, in line order.
@@ -410,6 +409,19 @@ impl ClusterGeometry {
     }
 }
 
+/// `offset`, or a length, as line data keeps it. No text reaches the length that does not fit.
+pub(crate) fn packed_text_offset(offset: usize) -> u32 {
+    u32::try_from(offset).expect("an offset into a text fits in 32 bits")
+}
+
+/// Where a text fragment starts and ends in the DOM text of its node.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DomOffsetsInNode {
+    start: u32,
+    end: u32,
+    end_with_trailing_whitespace: u32,
+}
+
 #[derive(Clone, PartialEq)]
 pub struct FragmentRecord {
     pub layout_node: NodeSlotId,
@@ -431,15 +443,17 @@ pub struct FragmentRecord {
     pub is_text_overflow_ellipsis: bool,
     pub is_atomic_inline: bool,
     pub white_space_collapse: u8,
-    pub(crate) content_baselines: Option<formatting_context::DerivedBaselines>,
+    /// Boxed, as only fragments of atomic inlines have them.
+    pub(crate) content_baselines: Option<Box<formatting_context::DerivedBaselines>>,
     pub line_index: u32,
-    pub dom_start_offset_in_node: usize,
-    pub dom_end_offset_in_node: usize,
-    pub dom_end_offset_with_trailing_whitespace: usize,
+    pub(super) dom_offsets: DomOffsetsInNode,
     /// The whitespace the line trimmed off the end of the fragment, which carets and selections still reach.
     pub(crate) trimmed_trailing_whitespace: super::line_box_fragment::TrailingWhitespace,
     pub glyph_run: Option<std::sync::Arc<GlyphRunRecord>>,
 }
+
+// NB: Lines keep one for each piece of text and each atomic inline.
+const _: () = assert!(size_of::<FragmentRecord>() <= 112);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct InlineBoxPieceRecord {
@@ -533,7 +547,8 @@ impl InlineContent {
                     std::sync::Arc::new(GlyphRunRecord {
                         ascent: super::line_builder::font_metric_in_whole_pixels(glyph_data.font.facts().ascent),
                         descent: super::line_builder::font_metric_in_whole_pixels(glyph_data.font.facts().descent),
-                        glyphs: glyph_data.glyphs,
+                        // NB: The buffer grew with room to spare, which a run that is kept has no use for.
+                        glyphs: glyph_data.glyphs.into_shared(),
                         font: glyph_data.font,
                         is_upright: glyph_data.is_upright,
                         bounding_box,
@@ -545,7 +560,11 @@ impl InlineContent {
                 fragments.push(fragment.record);
             }
         }
+        // NB: The content outlives the layout, so it keeps no room the line builder left for more.
+        fragments.shrink_to_fit();
+        elided_content_rects.shrink_to_fit();
         let mut pieces = data.inline_box_pieces;
+        pieces.shrink_to_fit();
         for piece in &mut pieces {
             assert!((piece.first_fragment_index + piece.fragment_count) as usize <= fragments.len());
             piece.border_box_rect.x += piece.relpos_delta.x;
@@ -700,7 +719,11 @@ impl InlineContent {
     pub(crate) fn fragment_indices_of(&self, node: NodeSlotId) -> &[u32] {
         self.text_fragments
             .fragments
-            .get_or_init(|| InlineBoxIndex::of_nodes(self.fragments.iter().map(|fragment| fragment.layout_node)))
+            .get_or_init(|| {
+                Box::new(InlineBoxIndex::of_nodes(
+                    self.fragments.iter().map(|fragment| fragment.layout_node),
+                ))
+            })
             .piece_indices_of(node)
     }
 
@@ -953,18 +976,35 @@ impl FragmentRecord {
         let end = self.start + self.length_in_code_units;
         let dom_offset =
             |offset, boundary| arena.dom_offset_for_rendered_text_offset(self.layout_node, offset, boundary);
-        self.dom_start_offset_in_node = dom_offset(self.start, super::RenderedTextBoundary::Start);
-        self.dom_end_offset_in_node = if self.length_in_code_units == 0 {
-            self.dom_start_offset_in_node
+        let dom_start = dom_offset(self.start, super::RenderedTextBoundary::Start);
+        let dom_end = if self.length_in_code_units == 0 {
+            dom_start
         } else {
             dom_offset(end, super::RenderedTextBoundary::End)
         };
-        let trailing_whitespace_length = self.trimmed_trailing_whitespace.length_in_code_units;
-        self.dom_end_offset_with_trailing_whitespace = if trailing_whitespace_length == 0 {
-            self.dom_end_offset_in_node
+        let trailing_whitespace_length = self.trimmed_trailing_whitespace.length_in_code_units();
+        let dom_end_with_trailing_whitespace = if trailing_whitespace_length == 0 {
+            dom_end
         } else {
             dom_offset(end + trailing_whitespace_length, super::RenderedTextBoundary::End)
         };
+        self.dom_offsets = DomOffsetsInNode {
+            start: packed_text_offset(dom_start),
+            end: packed_text_offset(dom_end),
+            end_with_trailing_whitespace: packed_text_offset(dom_end_with_trailing_whitespace),
+        };
+    }
+
+    pub(crate) fn dom_start_offset_in_node(&self) -> usize {
+        self.dom_offsets.start as usize
+    }
+
+    pub(crate) fn dom_end_offset_in_node(&self) -> usize {
+        self.dom_offsets.end as usize
+    }
+
+    pub(crate) fn dom_end_offset_with_trailing_whitespace(&self) -> usize {
+        self.dom_offsets.end_with_trailing_whitespace as usize
     }
 
     pub(crate) fn offset(&self) -> (CssPixels, CssPixels) {

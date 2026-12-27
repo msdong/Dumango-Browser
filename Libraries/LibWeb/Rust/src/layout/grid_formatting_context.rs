@@ -1368,7 +1368,10 @@ impl<'pass> formatting_context::FormattingContextAlgorithm<'pass> for GridFormat
             formatting_context::ChildLayoutResult {
                 automatic_content_block_size: self.automatic_content_block_size(),
                 baselines: self.derived_baselines_of_root_box(),
-                in_flow_children_margin_box_block_extent: self.in_flow_items_margin_box_block_extent,
+                rare: Rare::new(formatting_context::RareChildLayoutResult {
+                    in_flow_children_margin_box_block_extent: self.in_flow_items_margin_box_block_extent,
+                    ..Default::default()
+                }),
                 ..formatting_context::ChildLayoutResult::default()
             },
             input.root_cells,
@@ -5301,7 +5304,7 @@ impl<'pass> GridFormattingContext<'pass> {
                     .quirks_mode_percentage_basis_for_items(percentage_basis_block_size),
                 ..self.grid_area_constraints(item)
             },
-            sizing: RootSizingDirectives::default(),
+            sizing: Default::default(),
             participation: ParticipationInParentFormattingContext::Item,
         }
     }
@@ -5515,7 +5518,7 @@ impl<'pass> GridFormattingContext<'pass> {
             ));
         }
         let mut input = self.item_layout_input(item, &cells, row_area);
-        input.sizing = sizing;
+        input.sizing = Rare::new(sizing);
         if let Some(inline_basis) = table_wrapper_inline_basis {
             // Table wrappers pass their constraints through to the table box, so hand them the
             // grid area in both axes for the table's percentage resolution.

@@ -99,7 +99,7 @@ pub struct FfiLayoutUpdateHostCallbacks {
     record_stabilization_bound_failure: extern "C" fn(*mut c_void, &BegunRead) -> FfiStabilizationBoundFailureHostFacts,
     /// Attaches the image resources a box's style asks for. The flag says the box replaces its
     /// element's contents with a single image, whose provider it owns.
-    attach_style_resources: extern "C" fn(*mut c_void, &BegunRead, NodeSlotId, bool, FfiStyleImageFacts),
+    attach_style_resources: extern "C" fn(*mut c_void, &BegunRead, NodeSlotId, bool, bool, FfiStyleImageFacts),
     /// Gives a generated image box the provider of the image it shows, which the box owns, and
     /// attaches the box's style resources. The image is the `<image>` at the given index of the
     /// pseudo-element's `content`, or the given marker's `list-style-image`.
@@ -246,16 +246,32 @@ impl FfiLayoutUpdateHostCallbacks {
         // A later build of the update, or a write of the host, may have freed the row.
         let identities = host.row_identities(read);
         for OwedImage { row, owed, images } in owed {
-            if identities.shell_facts(row).is_none() {
+            let Some(shell_facts) = identities.shell_facts(row) else {
                 continue;
-            }
+            };
             if owed.owns_provider() {
                 host.queue_change(ArenaChange::Layout(LayoutChange::HandOverOwnedProvider { node: row }));
             }
             match owed {
                 OwedImageResources::StyleResources {
                     owns_content_replacement_image,
-                } => (self.attach_style_resources)(self.context, read, row, owns_content_replacement_image, images),
+                } => {
+                    // A row whose layout node was never made holds no image observers and no image paint facts to
+                    // replace, so where its style names no image either, only an image map its element is associated
+                    // with is left for the host to attach.
+                    let only_image_map_may_need_layout_node = !owns_content_replacement_image
+                        && !images.holds_image_values
+                        && !super::layout_node_arena::kind_takes_paint_facts_from_its_element(shell_facts.kind)
+                        && !host.host_tables().has_shell(row);
+                    (self.attach_style_resources)(
+                        self.context,
+                        read,
+                        row,
+                        owns_content_replacement_image,
+                        only_image_map_may_need_layout_node,
+                        images,
+                    );
+                }
                 OwedImageResources::GeneratedImage {
                     generator,
                     pseudo_element,

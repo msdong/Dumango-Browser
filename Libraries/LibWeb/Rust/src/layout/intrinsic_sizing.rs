@@ -671,10 +671,12 @@ pub(super) fn content_sizes_of_orthogonal_flow(
         constraints_in_own_frame,
         ParticipationInParentFormattingContext::Root,
     );
-    input.sizing.root_is_measured_for_its_content_block_size = matches!(
+    if matches!(
         formatting_context::independent_formatting_context_type(node, &pass_in_own_frame),
         formatting_context::FormattingContextType::Flex | formatting_context::FormattingContextType::Grid
-    );
+    ) {
+        input.sizing.root_is_measured_for_its_content_block_size = true;
+    }
     let result =
         formatting_context::lay_out_measurement_root_for_its_result(pass_in_own_frame, node, root_cells, input);
     let size = result.automatic_content_block_size;

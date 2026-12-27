@@ -265,7 +265,8 @@ impl IntrinsicMeasurement for IntrinsicBlockSizeMeasurement {
 #[derive(Default)]
 struct IntrinsicSizeMaps {
     content_inline_sizes: IntrinsicMeasurements<IntrinsicInlineSizeMeasurement>,
-    max_content_block_size: IntrinsicMeasurements<IntrinsicBlockSizeMeasurement>,
+    /// Boxed, as few of the boxes whose inline sizes are measured have a block size measured as well.
+    max_content_block_size: Option<Box<IntrinsicMeasurements<IntrinsicBlockSizeMeasurement>>>,
 }
 
 #[derive(Default)]
@@ -309,7 +310,7 @@ impl IntrinsicSizeCaches {
         node: NodeSlotId,
         key: IntrinsicSizeCacheKey,
     ) -> Option<IntrinsicBlockSizeMeasurement> {
-        self.with_maps(node, |maps| maps.max_content_block_size.answer(&key))
+        self.with_maps(node, |maps| maps.max_content_block_size.as_ref()?.answer(&key))
     }
 
     fn with_maps_mut(&self, node: NodeSlotId, callback: impl FnOnce(&mut IntrinsicSizeMaps)) {
@@ -330,7 +331,9 @@ impl IntrinsicSizeCaches {
         key: IntrinsicSizeCacheKey,
         value: IntrinsicBlockSizeMeasurement,
     ) {
-        self.with_maps_mut(node, |maps| maps.max_content_block_size.insert(key, value));
+        self.with_maps_mut(node, |maps| {
+            maps.max_content_block_size.get_or_insert_default().insert(key, value)
+        });
     }
 
     pub(crate) fn intrinsic_inline_size_measurement_cache_get(
@@ -764,6 +767,22 @@ impl OwedImageResources {
             Self::GeneratedImage { .. } => true,
         }
     }
+}
+
+/// Whether the paint facts of a box of `kind` also follow its element's own state, such as a form control's or a media
+/// element's.
+pub(crate) fn kind_takes_paint_facts_from_its_element(kind: NodeKind) -> bool {
+    // NB: These are the kinds whose paint facts push_paint_facts_after_style_attach() in Painting/PaintFacts.cpp takes
+    //     from their element, and the two must stay in sync.
+    matches!(
+        kind,
+        NodeKind::CheckBox
+            | NodeKind::RadioButton
+            | NodeKind::CanvasBox
+            | NodeKind::ImageBox
+            | NodeKind::SVGImageBox
+            | NodeKind::VideoBox
+    )
 }
 
 /// Where an image box that owns the provider of the image it shows stands with it.
@@ -3199,17 +3218,7 @@ impl LayoutNodeArena {
     /// paint facts also follow their element's own state, such as a form control's or a media element's, are owed
     /// them on every visit.
     pub(crate) fn owe_style_image_resources_once(&mut self, id: NodeSlotId) -> bool {
-        // NB: These are the kinds whose paint facts push_paint_facts_after_style_attach() in Painting/PaintFacts.cpp
-        //     takes from their element, and the two must stay in sync.
-        if matches!(
-            self.data(id).kind.get(),
-            NodeKind::CheckBox
-                | NodeKind::RadioButton
-                | NodeKind::CanvasBox
-                | NodeKind::ImageBox
-                | NodeKind::SVGImageBox
-                | NodeKind::VideoBox
-        ) {
+        if kind_takes_paint_facts_from_its_element(self.data(id).kind.get()) {
             return true;
         }
         let index = id.slot_index() as usize;
@@ -5477,7 +5486,7 @@ impl LayoutNodeArena {
         );
         self.paintable_rows
             .with_committed_fragment_link(node.slot_index(), node.generation(), |link| {
-                link.and_then(|link| link.placement.abspos_layout_inputs.as_deref().copied())
+                link.and_then(|link| link.placement.positioned.abspos_layout_inputs.as_deref().copied())
             })
             .or_else(|| self.confined_abspos_layout_inputs.get(&node).copied())
     }
@@ -8164,7 +8173,7 @@ mod tests {
         let allocation = arena.allocate_for_test();
         let inputs = test_abspos_layout_inputs();
         let mut link = fragment_tree::FragmentLink::for_test(allocation.slot);
-        link.placement.abspos_layout_inputs = Some(std::sync::Arc::new(inputs));
+        link.placement.positioned.abspos_layout_inputs = Some(std::sync::Arc::new(inputs));
         arena.set_committed_fragment_link(allocation.slot, link, None);
         assert!(arena.committed_fragment_link(allocation.slot).is_some());
         assert_eq!(arena.saved_abspos_layout_inputs(allocation.slot), Some(inputs));
@@ -8190,7 +8199,7 @@ mod tests {
         let new = arena.allocate_for_test();
         let inputs = test_abspos_layout_inputs();
         let mut link = fragment_tree::FragmentLink::for_test(old.slot);
-        link.placement.abspos_layout_inputs = Some(std::sync::Arc::new(inputs));
+        link.placement.positioned.abspos_layout_inputs = Some(std::sync::Arc::new(inputs));
         let retained_fragment = link.fragment.clone();
         arena.set_committed_fragment_link(old.slot, link, None);
 

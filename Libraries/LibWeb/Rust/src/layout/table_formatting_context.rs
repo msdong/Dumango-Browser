@@ -2985,7 +2985,7 @@ impl<'pass> TableFormattingContext<'pass> {
             LayoutInput {
                 available_space: layout.inside_layout_input,
                 containing_block_constraints: ContainingBlockConstraints::default(),
-                sizing,
+                sizing: Rare::new(sizing),
                 participation: ParticipationInParentFormattingContext::Item,
             },
             layout.box_cells,

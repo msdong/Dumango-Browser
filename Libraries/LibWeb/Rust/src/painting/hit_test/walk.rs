@@ -302,7 +302,7 @@ impl<R: PaintRead> PointWalk<'_, R> {
     ) -> bool {
         let rows = self.rows;
         let side = rows.committed_side_data(line_root);
-        let Some(bounds) = side.hit_test_bounds_of_lines.as_deref() else {
+        let Some(bounds) = side.rare.hit_test_bounds_of_lines.as_deref() else {
             return false;
         };
         if bounds.len() != side.lines().len() {

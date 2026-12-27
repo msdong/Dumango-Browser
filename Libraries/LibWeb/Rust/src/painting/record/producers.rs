@@ -107,10 +107,10 @@ impl<O: Observer> PaintRecorder<'_, O> {
     fn record_scope_preamble(&mut self, owner: NodeSlotId) {
         let context = self.own_context(owner);
         self.recorder.set_accumulated_visual_context(context);
-        if let Some(svg_filter_bounds) = self.source.committed_side_data(owner).svg_filter_bounds {
+        if let Some(svg_filter_bounds) = self.source.committed_side_data(owner).rare.svg_filter_bounds.as_deref() {
             let device_rect = self
                 .converter
-                .enclosing_device_rect(CssPixelRect::from(svg_filter_bounds));
+                .enclosing_device_rect(CssPixelRect::from(*svg_filter_bounds));
             self.recorder.fill_rect_transparent(device_rect);
         }
         self.declare_mask_contents(owner, MaskLayerSet::CssAndSvg);

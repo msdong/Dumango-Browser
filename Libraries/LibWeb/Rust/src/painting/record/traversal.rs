@@ -38,7 +38,7 @@ pub(crate) fn record_display_list(
     window: Option<Arc<RecordedWindow>>,
     trace: bool,
 ) -> RecordingResult {
-    scratch.begin_recording(source.frame().paintable_row_capacity());
+    scratch.begin_recording();
     macro_rules! record {
         ($observer:ty) => {
             record_display_list_impl::<$observer>(source, scratch, viewport, inputs, source_recording, window)
@@ -511,10 +511,16 @@ impl<O: Observer> PaintRecorder<'_, O> {
 
         // For elements with SVG filters, emit a transparent FillRect to trigger filter application.
         // This ensures content-generating filters (feFlood, feImage) work even with empty source.
-        if let Some(svg_filter_bounds) = self.source.committed_side_data(svg_box).svg_filter_bounds {
+        if let Some(svg_filter_bounds) = self
+            .source
+            .committed_side_data(svg_box)
+            .rare
+            .svg_filter_bounds
+            .as_deref()
+        {
             let device_rect = self
                 .converter
-                .enclosing_device_rect(crate::css::css_pixels::CssPixelRect::from(svg_filter_bounds));
+                .enclosing_device_rect(crate::css::css_pixels::CssPixelRect::from(*svg_filter_bounds));
             self.recorder.fill_rect_transparent(device_rect);
         }
 

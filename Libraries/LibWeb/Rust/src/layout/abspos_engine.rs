@@ -3151,6 +3151,7 @@ impl<'pass> AbsposEngine<'pass> {
         let used = laid_out.root_cells_left_by_run;
         let used_insets = laid_out
             .result
+            .rare
             .out_of_flow_root_used_insets
             .expect("the run of an absolutely positioned box gives it used insets");
         let style = self
@@ -3378,7 +3379,7 @@ impl<'pass> AbsposEngine<'pass> {
         let default_scroll_shift = self
             .pass
             .committed_fragment_link(node)
-            .and_then(|link| link.placement.default_scroll_shift);
+            .and_then(|link| link.placement.positioned.default_scroll_shift);
         self.layout_element(run, node, cells, inputs, default_scroll_shift);
     }
 

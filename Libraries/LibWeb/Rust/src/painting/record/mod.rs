@@ -20,6 +20,7 @@ pub(crate) mod producers;
 pub(crate) mod publish;
 pub(crate) mod recorder_state;
 pub(crate) mod resources;
+pub(crate) mod row_memo;
 pub(crate) mod scratch;
 pub mod svg_resources;
 pub mod trace;

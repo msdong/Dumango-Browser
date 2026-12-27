@@ -2230,7 +2230,9 @@ impl<'pass> MathFormattingContext<'pass> {
             constraints,
             ParticipationInParentFormattingContext::AtomicInline,
         );
-        input.sizing.math_stretch_size_constraint = stretch_size_constraint;
+        if stretch_size_constraint.is_some() {
+            input.sizing.math_stretch_size_constraint = stretch_size_constraint;
+        }
         let laid_out = formatting_context::layout_inside_child_with_input_cells(
             run,
             None,

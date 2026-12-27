@@ -210,7 +210,7 @@ fn layout_frameset_child(
                 block_size: geometry::AvailableSize::definite(block_size),
             },
             containing_block_constraints: constraints,
-            sizing: geometry::RootSizingDirectives::default(),
+            sizing: Default::default(),
             participation: geometry::ParticipationInParentFormattingContext::Item,
         },
     };

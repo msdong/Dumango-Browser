@@ -561,11 +561,8 @@ pub(crate) fn set_svg_filter_bounds(
     slot: NodeSlotId,
     bounds: Option<crate::layout::used_values::FfiCssPixelRect>,
 ) {
-    let previous = std::mem::replace(
-        &mut layout_arena.committed_side_data_mut(slot).svg_filter_bounds,
-        bounds,
-    );
-    if previous != bounds {
+    if layout_arena.committed_side_data(slot).rare.svg_filter_bounds.as_deref() != bounds.as_ref() {
+        layout_arena.committed_side_data_mut(slot).rare.svg_filter_bounds = bounds.map(Box::new);
         use crate::painting::record::change_ticks::RowPaintChange;
         layout_arena.note_paint_change(slot, RowPaintChange::DRAWING);
     }

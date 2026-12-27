@@ -1424,8 +1424,11 @@ impl<'pass> formatting_context::FormattingContextAlgorithm<'pass> for BlockForma
                 .automatic_line_clamp_max_lines()
                 .map(|lines| u32::try_from(lines).unwrap_or(u32::MAX)),
             baselines: self.derived_baselines_of_root_box(),
-            table_wrapper_content_inline_size: self.table_box_in_wrapper_border_box_inline_size.get(),
-            table_box_in_wrapper_border_box_block_size: self.table_box_in_wrapper_border_box_block_size.get(),
+            rare: Rare::new(formatting_context::RareChildLayoutResult {
+                table_wrapper_content_inline_size: self.table_box_in_wrapper_border_box_inline_size.get(),
+                table_box_in_wrapper_border_box_block_size: self.table_box_in_wrapper_border_box_block_size.get(),
+                ..Default::default()
+            }),
             ..formatting_context::ChildLayoutResult::default()
         };
         let mut root_cells = input.root_cells;
@@ -3957,10 +3960,10 @@ impl<'pass> BlockFormattingContext<'pass> {
             LayoutInput {
                 available_space: inner_available_space,
                 containing_block_constraints: marker_constraints,
-                sizing: RootSizingDirectives {
+                sizing: Rare::new(RootSizingDirectives {
                     content_block_size_after_run: geometry::ContentBlockSizeAfterRun::Automatic,
                     ..RootSizingDirectives::default()
-                },
+                }),
                 participation: ParticipationInParentFormattingContext::Item,
             },
             marker_cells,
@@ -4079,7 +4082,7 @@ impl<'pass> BlockFormattingContext<'pass> {
         LayoutInput {
             available_space,
             containing_block_constraints,
-            sizing: RootSizingDirectives::default(),
+            sizing: Default::default(),
             participation: ParticipationInParentFormattingContext::BlockLevel,
         }
     }
@@ -4472,7 +4475,7 @@ impl<'pass> BlockFormattingContext<'pass> {
             let inside_layout_input = LayoutInput {
                 available_space,
                 containing_block_constraints: input.containing_block_constraints,
-                sizing: RootSizingDirectives {
+                sizing: Rare::new(RootSizingDirectives {
                     forced_content_block_size: geometry::PackedOptionalCssPixels::from(
                         definite_content_block_size_of_fieldset_to_fill.map(|fieldset_content_block_size| {
                             let metrics = self.metrics_of(sized_child);
@@ -4498,7 +4501,7 @@ impl<'pass> BlockFormattingContext<'pass> {
                     ),
                     outer_float_intrusion_before_list_item_children: inline_space_used_before_children_formatted,
                     ..RootSizingDirectives::default()
-                },
+                }),
                 participation: ParticipationInParentFormattingContext::BlockLevel,
             };
             let pre_run_table_border_box = is_table_formatting_context.then(|| {
@@ -6040,7 +6043,7 @@ impl<'pass> BlockFormattingContext<'pass> {
             LayoutInput {
                 available_space,
                 containing_block_constraints: constraints,
-                sizing: RootSizingDirectives::default(),
+                sizing: Default::default(),
                 participation: ParticipationInParentFormattingContext::BlockLevel,
             }
         };
@@ -6986,7 +6989,7 @@ impl<'pass> BlockFormattingContext<'pass> {
                 block_size: definite_block_size.map_or(AvailableSize::Indefinite, AvailableSize::definite),
             },
             containing_block_constraints: input.containing_block_constraints,
-            sizing: RootSizingDirectives::default(),
+            sizing: Default::default(),
             participation: ParticipationInParentFormattingContext::Root,
         };
         let spanner_input = self.child_layout_input(self.root_block_container(), input.clone(), input.available_space);
@@ -7654,7 +7657,7 @@ impl<'pass> BlockFormattingContext<'pass> {
                     self.root_cells,
                     LayoutInput {
                         participation: ParticipationInParentFormattingContext::Root,
-                        ..input
+                        ..input.clone()
                     },
                 );
                 self.max_lines.set(
@@ -7967,7 +7970,7 @@ impl<'pass> BlockFormattingContext<'pass> {
         let float_input = LayoutInput {
             available_space,
             containing_block_constraints: input.containing_block_constraints,
-            sizing: RootSizingDirectives::default(),
+            sizing: Default::default(),
             participation: ParticipationInParentFormattingContext::Float {
                 flex_container_resolves_its_own_automatic_block_size,
             },

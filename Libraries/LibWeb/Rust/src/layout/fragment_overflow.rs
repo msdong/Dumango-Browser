@@ -5,7 +5,6 @@
  */
 
 use crate::cow_map::CowMap;
-use std::sync::{Arc, Mutex};
 use crate::css::css_enums::{overflow, positioning, writing_mode};
 use crate::css::css_pixels::{CssPixelPoint, CssPixelRect, CssPixels};
 use crate::css::display::FfiDisplay;
@@ -24,6 +23,7 @@ use crate::painting::visual_context::node_values;
 use crate::painting::{node_painting, scroll_snap, style_queries};
 use libgfx_rust::AffineTransform;
 use smallvec::SmallVec;
+use std::sync::{Arc, Mutex};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct FragmentScrollableOverflow {
@@ -432,7 +432,7 @@ pub(crate) fn scrollable_overflow_of<'link>(
         if box_is_scroll_container && (child_is_in_flow || child_is_floating) {
             let mut normal_flow_border_box = untransformed_child_border_box;
             if child_position == positioning::RELATIVE {
-                let inset = link.placement.insets;
+                let inset = link.placement.positioned.insets;
                 normal_flow_border_box = normal_flow_border_box.translated(-inset.left, -inset.top);
             }
             // INTEROP: The edges of in-flow and floated content, after which the container's end padding comes,
@@ -468,7 +468,7 @@ pub(crate) fn scrollable_overflow_of<'link>(
                     //     collapse through its block end count too, and those that collapse through the box itself
                     //     count once.
                     let [top, right, bottom, left] =
-                        match link.placement.shown_as.facts.block_end_margin_collapsed_in_flow {
+                        match link.placement.shown_as.block_end_margin_collapsed_in_flow.get() {
                             Some(block_end_margin) => {
                                 let mut margins = [top, right, bottom, left];
                                 margins[container_frame.physical_side(Side::Bottom) as usize] = block_end_margin;
@@ -755,22 +755,29 @@ impl LayoutNodeArena {
 
     /// The boxes that `holder`'s committed fragment holds beside it, by the containing block they belong to.
     fn links_held_beside_by_containing_block(&self, holder: NodeSlotId) -> Option<Arc<HeldBesideIndex>> {
-        let key = self.paintable_rows.with_committed_fragment_link(holder.slot_index(), holder.generation(), |link| {
-            link.filter(|link| link.fragment.outer_links != OuterLinks::None)
-                .map(|link| (link.fragment.identity, link.fragment.children.len()))
-        })?;
+        let key =
+            self.paintable_rows
+                .with_committed_fragment_link(holder.slot_index(), holder.generation(), |link| {
+                    link.filter(|link| link.fragment.outer_links != OuterLinks::None)
+                        .map(|link| (link.fragment.identity, link.fragment.children.len()))
+                })?;
         if let Some(index) = self.held_beside_cache.lookup(holder, key) {
             return Some(index);
         }
-        let index = self.paintable_rows.with_committed_fragment_link(holder.slot_index(), holder.generation(), |link| {
-            let mut index = HeldBesideIndex::default();
-            if let Some(link) = link {
-                for held in link.fragment.children.iter() {
-                    index.entry(held.placement.containing_block).or_default().push(held.fragment.node);
-                }
-            }
-            Arc::new(index)
-        });
+        let index =
+            self.paintable_rows
+                .with_committed_fragment_link(holder.slot_index(), holder.generation(), |link| {
+                    let mut index = HeldBesideIndex::default();
+                    if let Some(link) = link {
+                        for held in link.fragment.children.iter() {
+                            index
+                                .entry(held.placement.containing_block)
+                                .or_default()
+                                .push(held.fragment.node);
+                        }
+                    }
+                    Arc::new(index)
+                });
         self.held_beside_cache.store(holder, key, index.clone());
         Some(index)
     }
@@ -861,7 +868,7 @@ impl LayoutNodeArena {
                 );
             changed = true;
         }
-        let box_fragments = self.committed_side_data(node).box_fragments.clone();
+        let box_fragments = self.committed_side_data(node).rare.box_fragments.clone();
         if let Some(box_fragments) = box_fragments {
             let mut recalculated = (*box_fragments).clone();
             let mut any_changed = false;
@@ -874,7 +881,7 @@ impl LayoutNodeArena {
                 }
             }
             if any_changed {
-                self.committed_side_data_mut(node).box_fragments = Some(std::sync::Arc::new(recalculated));
+                self.committed_side_data_mut(node).rare.box_fragments = Some(std::sync::Arc::new(recalculated));
                 changed = true;
             }
         }
@@ -1030,7 +1037,9 @@ impl Clone for HeldBesideCache {
 impl HeldBesideCache {
     fn lookup(&self, holder: NodeSlotId, key: (u64, usize)) -> Option<Arc<HeldBesideIndex>> {
         let map = self.0.lock().ok()?;
-        map.get(&holder).filter(|(stored, _)| *stored == key).map(|(_, index)| index.clone())
+        map.get(&holder)
+            .filter(|(stored, _)| *stored == key)
+            .map(|(_, index)| index.clone())
     }
 
     fn store(&self, holder: NodeSlotId, key: (u64, usize), index: Arc<HeldBesideIndex>) {

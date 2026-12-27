@@ -24,7 +24,7 @@ pub(crate) struct LayoutRequest {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct RunInputsTheStoredRunNeverObserved {
     pub(super) percentage_block_basis_and_block_size_definiteness: bool,
-    pub(super) definite_available_inline_sizes_at_or_above: Option<CssPixels>,
+    pub(super) definite_available_inline_sizes_at_or_above: geometry::PackedOptionalCssPixels,
     pub(super) percentage_inline_basis: bool,
     pub(super) own_block_size: formatting_context::OwnBlockSizeObservation,
     pub(super) inline_space_around_root: bool,
@@ -94,7 +94,7 @@ pub(crate) fn observations_of(
     let definite_available_inline_sizes_at_or_above = facts.definite_available_inline_sizes_at_or_above;
     let never_observed = RunInputsTheStoredRunNeverObserved {
         percentage_block_basis_and_block_size_definiteness: !result.depends_on_percentage_block_size,
-        definite_available_inline_sizes_at_or_above,
+        definite_available_inline_sizes_at_or_above: definite_available_inline_sizes_at_or_above.into(),
         percentage_inline_basis: definite_available_inline_sizes_at_or_above.is_some()
             || (item_run_observations_are_known
                 && item_run_never_observes_percentage_inline_basis(run, fc_type, input))
@@ -242,7 +242,7 @@ impl RunInputsTheStoredRunNeverObserved {
 
     fn accepted_when_reusing_stale_line_data_after_structural_inline_damage(self) -> Self {
         Self {
-            definite_available_inline_sizes_at_or_above: None,
+            definite_available_inline_sizes_at_or_above: None.into(),
             percentage_inline_basis: false,
             own_block_size: formatting_context::OwnBlockSizeObservation::Observed,
             inline_space_around_root: false,
@@ -260,7 +260,7 @@ impl RunInputsTheStoredRunNeverObserved {
             content_block_size_adopted_after_run,
         } = self;
         percentage_block_basis_and_block_size_definiteness
-            || definite_available_inline_sizes_at_or_above.is_some()
+            || !definite_available_inline_sizes_at_or_above.is_none()
             || percentage_inline_basis
             || own_block_size != formatting_context::OwnBlockSizeObservation::Observed
             || inline_space_around_root
@@ -370,7 +370,7 @@ fn layout_inputs_match_ignoring_unobserved(
     let available_inline_sizes_match = available_space.inline_size == b.available_space.inline_size
         || unobserved.inline_space_around_root
         || match (
-            unobserved.definite_available_inline_sizes_at_or_above,
+            unobserved.definite_available_inline_sizes_at_or_above.get(),
             available_space.inline_size,
             b.available_space.inline_size,
         ) {
@@ -446,9 +446,13 @@ pub(crate) struct FcRunCacheEntry {
     key: LayoutRequest,
     validity: FcRunCacheValidity,
     pub(super) result: formatting_context::LayoutResult,
-    last_used_at_layout_commit: std::sync::atomic::AtomicU64,
+    /// The low half of the number of the layout commit, which outlasts any entry.
+    last_used_at_layout_commit: std::sync::atomic::AtomicU32,
     structural_epoch_bumps_when_stored: u32,
 }
+
+// NB: Nearly every box keeps at least one entry, and with its reference counts it should fit the allocator's blocks of 320.
+const _: () = assert!(size_of::<FcRunCacheEntry>() <= 304);
 
 /// A stored run a probe may take in place of running.
 pub(super) struct FcRunCacheHit {
@@ -497,16 +501,18 @@ impl FcRunCacheEntry {
             || cells_at_probe(&self.result, probe).content_block_size == self.result.cells.content_block_size
     }
 
-    fn last_used_at_layout_commit(&self) -> u64 {
-        self.last_used_at_layout_commit
-            .load(std::sync::atomic::Ordering::Relaxed)
+    fn layout_commits_since_last_use(&self, layout_commit_count: u64) -> u32 {
+        (layout_commit_count as u32).wrapping_sub(
+            self.last_used_at_layout_commit
+                .load(std::sync::atomic::Ordering::Relaxed),
+        )
     }
 
     fn note_used_at_layout_commit(&self, layout_commit_count: u64) {
         // NB: Reused entries are read on many threads, so a write that changes nothing would still evict their line.
-        if self.last_used_at_layout_commit() != layout_commit_count {
+        if self.layout_commits_since_last_use(layout_commit_count) != 0 {
             self.last_used_at_layout_commit
-                .store(layout_commit_count, std::sync::atomic::Ordering::Relaxed);
+                .store(layout_commit_count as u32, std::sync::atomic::Ordering::Relaxed);
         }
     }
 
@@ -515,14 +521,14 @@ impl FcRunCacheEntry {
     }
 
     fn was_used_by_the_last_layout(&self, layout_commit_count: u64) -> bool {
-        self.last_used_at_layout_commit() + 1 >= layout_commit_count
+        self.layout_commits_since_last_use(layout_commit_count) <= 1
     }
 
     /// Whether the entry holds fragments and went unused for longer than an entry whose fragments the box did not
     /// commit survives.
     fn holds_fragments_unused_too_long(&self, layout_commit_count: u64) -> bool {
         self.holds_fragments()
-            && layout_commit_count.saturating_sub(self.last_used_at_layout_commit())
+            && self.layout_commits_since_last_use(layout_commit_count)
                 > LAYOUT_COMMITS_AN_UNCOMMITTED_ENTRY_SURVIVES_UNUSED
     }
 
@@ -550,7 +556,7 @@ struct InlineLayoutDamage {
 /// How many entries a box keeps beside its latest one and the one whose fragments it committed, the newest first.
 const EARLIER_ENTRIES_PER_BOX: usize = 3;
 
-const LAYOUT_COMMITS_AN_UNCOMMITTED_ENTRY_SURVIVES_UNUSED: u64 = 2;
+const LAYOUT_COMMITS_AN_UNCOMMITTED_ENTRY_SURVIVES_UNUSED: u32 = 2;
 
 #[derive(Clone, Copy, Default)]
 struct StoredEntrySummary {
@@ -1104,8 +1110,8 @@ impl FcRunCacheAttempt {
                         key: key.clone(),
                         validity,
                         result,
-                        last_used_at_layout_commit: std::sync::atomic::AtomicU64::new(
-                            pass.arena().layout_commit_count(),
+                        last_used_at_layout_commit: std::sync::atomic::AtomicU32::new(
+                            pass.arena().layout_commit_count() as u32,
                         ),
                         structural_epoch_bumps_when_stored: 0,
                     },
@@ -1126,7 +1132,7 @@ impl FcRunCacheAttempt {
             key: key.clone(),
             validity,
             result,
-            last_used_at_layout_commit: std::sync::atomic::AtomicU64::new(pass.arena().layout_commit_count()),
+            last_used_at_layout_commit: std::sync::atomic::AtomicU32::new(pass.arena().layout_commit_count() as u32),
             structural_epoch_bumps_when_stored: 0,
         };
         formatting_context::LayoutResultHandle::Stored(
@@ -1199,7 +1205,7 @@ mod tests {
 
     fn inline_inputs_unobserved_at_or_above(threshold: i64) -> RunInputsTheStoredRunNeverObserved {
         RunInputsTheStoredRunNeverObserved {
-            definite_available_inline_sizes_at_or_above: Some(px(threshold)),
+            definite_available_inline_sizes_at_or_above: Some(px(threshold)).into(),
             percentage_inline_basis: true,
             ..RunInputsTheStoredRunNeverObserved::default()
         }
@@ -1244,7 +1250,7 @@ mod tests {
                 },
                 residue: None,
             },
-            last_used_at_layout_commit: std::sync::atomic::AtomicU64::new(layout_commit_count),
+            last_used_at_layout_commit: std::sync::atomic::AtomicU32::new(layout_commit_count as u32),
             structural_epoch_bumps_when_stored: 0,
         }
     }
@@ -1689,7 +1695,7 @@ mod tests {
     fn the_inline_guarantees_are_granted_separately() {
         let stored = key(AvailableSize::definite(px(300)), Some(px(300)));
         let only_available_inline_sizes_unobserved = RunInputsTheStoredRunNeverObserved {
-            definite_available_inline_sizes_at_or_above: Some(px(0)),
+            definite_available_inline_sizes_at_or_above: Some(px(0)).into(),
             ..RunInputsTheStoredRunNeverObserved::default()
         };
         let only_inline_basis_unobserved = RunInputsTheStoredRunNeverObserved {

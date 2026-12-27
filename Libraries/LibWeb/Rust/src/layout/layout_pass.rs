@@ -370,12 +370,13 @@ impl<'arena> LayoutPass<'arena> {
         compute: impl FnOnce() -> super::text_chunker::ChunkedText,
     ) -> std::sync::Arc<super::rendered_text::CachedTextChunks> {
         super::parallel_layout::check_row_reached_by_forked_task(node.slot_index() as usize, true);
-        self.scratch.text_memos().text_chunks(
-            self.text_state_index(node),
-            self.text_content(node).rendered(),
-            key,
-            compute,
-        )
+        let rendered = self.text_content(node).rendered();
+        if !super::rendered_text::TextMemos::keeps_chunks_of(rendered) {
+            return std::sync::Arc::new(super::rendered_text::CachedTextChunks::new(key.clone(), compute()));
+        }
+        self.scratch
+            .text_memos()
+            .text_chunks(self.text_state_index(node), rendered, key, compute)
     }
 
     /// The inline content prepared for block containers, kept for the runs after the one that prepared it, unless this

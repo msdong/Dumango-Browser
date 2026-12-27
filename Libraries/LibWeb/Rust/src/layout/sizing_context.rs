@@ -2156,6 +2156,7 @@ impl<'pass, 'container> SizingContext<'pass, 'container> {
             ),
         );
         result
+            .rare
             .content_block_size_for_aspect_ratio_minimum
             .unwrap_or(result.automatic_content_block_size)
     }
@@ -3777,10 +3778,12 @@ impl<'pass, 'container> SizingContext<'pass, 'container> {
             constraints,
             ParticipationInParentFormattingContext::Root,
         );
-        input.sizing.root_is_measured_for_its_content_block_size = matches!(
+        if matches!(
             formatting_context::independent_formatting_context_type(node, &self.pass),
             formatting_context::FormattingContextType::Flex | formatting_context::FormattingContextType::Grid
-        );
+        ) {
+            input.sizing.root_is_measured_for_its_content_block_size = true;
+        }
         formatting_context::ChildRunShape::of_measurement_root(&self.pass, node, root, input)
     }
 
@@ -4286,6 +4289,7 @@ impl<'pass, 'container> SizingContext<'pass, 'container> {
         //     available to it, which it then overflows.
         // https://drafts.csswg.org/css-tables-3/#computing-the-table-height
         let table_box_border_box_block_size = wrapper_outputs
+            .rare
             .table_box_in_wrapper_border_box_block_size
             .expect("a table wrapper's measurement run lays out the table box inside it");
         TableWrapperBlockSizes {

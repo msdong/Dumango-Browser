@@ -323,7 +323,7 @@ impl<'tree> Commit<'_, 'tree> {
         if holder.node.is_invalid() && !keeps_its_holder && (self.is_full_commit || !was_at_pass_level) {
             self.pass_level_links.push(node);
         }
-        if let Some(inputs) = &link.placement.abspos_layout_inputs {
+        if let Some(inputs) = &link.placement.positioned.abspos_layout_inputs {
             self.out_of_flow_boxes.push((node, inputs.clone()));
         }
         let (containing_block_fragment, line_index_offset) = holder.placement_of(link);
@@ -467,8 +467,7 @@ impl<'tree> Commit<'_, 'tree> {
         {
             let mut link = first.link.clone();
             if let Some(index) = link.placement.containing_line_box_index.as_mut() {
-                *index +=
-                    u32::try_from(first.containing_block_line_index_offset).expect("a line box index fits in 32 bits");
+                *index = index.after_lines(first.containing_block_line_index_offset);
             }
             link_with_merged_line_index = link;
             &link_with_merged_line_index
@@ -502,7 +501,7 @@ impl<'tree> Commit<'_, 'tree> {
                 })
             })
             .flatten();
-        if let Some(shift) = link.placement.default_scroll_shift {
+        if let Some(shift) = link.placement.positioned.default_scroll_shift {
             self.arena_mut().set_default_scroll_shift(
                 node,
                 shift.anchor,
@@ -882,7 +881,7 @@ impl<'tree> Commit<'_, 'tree> {
         {
             let mut side = self.arena_mut().committed_side_data_mut(slot);
             side.containing_block_fragment = containing_block_fragment;
-            side.box_fragments = (!later_fragments.is_empty()).then(|| {
+            let box_fragments = (!later_fragments.is_empty()).then(|| {
                 std::sync::Arc::new(
                     later_fragments
                         .iter()
@@ -893,6 +892,9 @@ impl<'tree> Commit<'_, 'tree> {
                         .collect(),
                 )
             });
+            if box_fragments.is_some() || side.rare.box_fragments.is_some() {
+                side.rare.box_fragments = box_fragments;
+            }
         }
         if geometry_unchanged {
             return;

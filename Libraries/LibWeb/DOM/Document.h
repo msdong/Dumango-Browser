@@ -1566,7 +1566,13 @@ public:
         Structure,
     };
     void set_needs_accumulated_visual_contexts_update();
-    void set_image_map_areas_need_publication() { m_image_map_areas_need_publication = true; }
+    void set_image_map_areas_need_publication()
+    {
+        m_image_map_areas_need_publication = true;
+        m_may_have_image_maps = true;
+    }
+    // Whether an image of the document may be associated with an image map: a <map> says so as it is inserted.
+    [[nodiscard]] bool may_have_image_maps() const { return m_may_have_image_maps; }
     [[nodiscard]] bool take_image_map_areas_need_publication() { return exchange(m_image_map_areas_need_publication, false); }
     void note_svg_paint_resources_changed();
     void register_svg_pattern_element(Badge<SVG::SVGPatternElement>, SVG::SVGPatternElement&);
@@ -2590,6 +2596,7 @@ private:
     bool m_design_mode_enabled { false };
 
     bool m_image_map_areas_need_publication { false };
+    bool m_may_have_image_maps { false };
 
     HashMap<Web::AsyncScrollNodeStableID, Compositing::SnappedAreas> m_scroll_container_snapped_areas;
     Vector<Compositing::RustFFI::NodeSlotId> m_scroll_snap_containers;

@@ -1675,7 +1675,7 @@ impl<'pass> InlineContentPreparer<'pass> {
         } else if synthesize_zero_length_chunk || synthesize_chunk_after_trailing_newline {
             text_context.next_chunk_index = chunks.len() + 1;
             let chunk = text_chunker::TextChunk {
-                start: text_context.text.len(),
+                start: inline_content::packed_text_offset(text_context.text.len()),
                 length: 0,
                 font_index: text_chunker::TextChunk::FONT_INDEX_OUTSIDE_ANY_CHUNKED_TEXT,
                 has_breaking_newline: false,
@@ -1736,16 +1736,16 @@ impl<'pass> InlineContentPreparer<'pass> {
                 || next.has_breaking_tab
                 || next.font_index != chunk.font_index
                 || next.text_type != chunk.text_type
-                || next.start != chunk.start + chunk.length
+                || next.start() != chunk.start() + chunk.length()
                 || text_is_set_upright(
                     text_context.writing_mode,
                     text_context.text_orientation,
-                    text_chunker::code_point_at(text_context.text, chunk.start),
+                    text_chunker::code_point_at(text_context.text, chunk.start()),
                 )
                 || text_is_set_upright(
                     text_context.writing_mode,
                     text_context.text_orientation,
-                    text_chunker::code_point_at(text_context.text, next.start),
+                    text_chunker::code_point_at(text_context.text, next.start()),
                 )
             {
                 break;
@@ -1753,11 +1753,11 @@ impl<'pass> InlineContentPreparer<'pass> {
             if chunk.can_break_after {
                 self.buffers.soft_wraps.push((
                     u32::try_from(self.buffers.items.len()).expect("item indices fit in 32 bits"),
-                    u32::try_from(next.start).expect("text offsets fit in 32 bits"),
+                    u32::try_from(next.start()).expect("text offsets fit in 32 bits"),
                 ));
                 has_soft_wraps = true;
             }
-            chunk.length += next.length;
+            chunk.append(next);
             chunk.can_break_after = next.can_break_after;
             text_context.next_chunk_index += 1;
         }
@@ -1781,7 +1781,7 @@ impl<'pass> InlineContentPreparer<'pass> {
         } else if text_type == line_box_fragment::GLYPH_TEXT_TYPE_COMMON
             && let Some(direction) = self.direction_of_strong_text_around(
                 &text_context,
-                &text_context.text[chunk.start..chunk.start + chunk.length],
+                &text_context.text[chunk.start()..chunk.start() + chunk.length()],
             )
         {
             text_type = direction;
@@ -1791,12 +1791,12 @@ impl<'pass> InlineContentPreparer<'pass> {
             text_context.last_known_direction = None;
             text_context.open_bracket_directions.borrow_mut().clear();
             self.text_node_context = Some(text_context);
-            return Some(PreparedItem::newline(text_node, chunk.start));
+            return Some(PreparedItem::newline(text_node, chunk.start()));
         }
 
         let full_text = text_context.text;
-        let mut shaped_start = chunk.start;
-        let mut shaped_length = chunk.length;
+        let mut shaped_start = chunk.start();
+        let mut shaped_length = chunk.length();
         let mut tab_stop = None;
         if chunk.has_breaking_tab {
             let style = text_context.style;
@@ -1819,7 +1819,7 @@ impl<'pass> InlineContentPreparer<'pass> {
             } else {
                 style.tab_size()
             };
-            let tab_count = full_text[chunk.start..chunk.start + chunk.length]
+            let tab_count = full_text[chunk.start()..chunk.start() + chunk.length()]
                 .iter()
                 .take_while(|unit| **unit == b'\t' as u16)
                 .count();
@@ -1866,14 +1866,14 @@ impl<'pass> InlineContentPreparer<'pass> {
             is_last_chunk = next_chunk_index >= chunks.len();
             self.buffers.soft_wraps.truncate(first_soft_wrap);
             has_soft_wraps = false;
-            shaped_text = &full_text[chunk.start..chunk.start + chunk.length];
+            shaped_text = &full_text[chunk.start()..chunk.start() + chunk.length()];
             shape = libgfx_rust::text_layout::shape_text_shared(
                 font,
                 shaped_text,
                 libgfx_rust::text_layout::TextType::try_from(text_type).expect("invalid Gfx::GlyphRun::TextType"),
                 text_context.letter_spacing,
                 text_context.word_spacing,
-                text_chunker::joining_context(full_text, chunk.start..chunk.start + chunk.length),
+                text_chunker::joining_context(full_text, chunk.start()..chunk.start() + chunk.length()),
                 is_set_upright(shaped_text),
             );
         }
@@ -1889,7 +1889,7 @@ impl<'pass> InlineContentPreparer<'pass> {
         }
         let generated_empty = synthesize_zero_length_chunk
             || synthesize_chunk_after_trailing_newline
-            || (text_context.is_generated_for_pseudo_element && chunk.length == 0);
+            || (text_context.is_generated_for_pseudo_element && chunk.length() == 0);
         if chunk.is_all_whitespace {
             flags |= PreparedItem::TRAILING_WHITESPACE_IS_WHOLE_ITEM;
         }
@@ -1937,7 +1937,7 @@ impl<'pass> InlineContentPreparer<'pass> {
                 let facts = self.facts(node);
                 !facts.is_text_node() && !facts.is_word_break_opportunity_node()
             }) {
-                can_break_before = text_chunker::soft_wrap_opportunity_after_atomic_inline(&full_text[chunk.start..]);
+                can_break_before = text_chunker::soft_wrap_opportunity_after_atomic_inline(&full_text[chunk.start()..]);
             } else {
                 let style = text_context.style;
                 let line_break_language = if style.line_break() == line_break::LOOSE {
@@ -1951,7 +1951,7 @@ impl<'pass> InlineContentPreparer<'pass> {
                 let opportunity_with = |word_break| {
                     text_chunker::soft_wrap_opportunity_between(
                         previous_text,
-                        &full_text[chunk.start..],
+                        &full_text[chunk.start()..],
                         self.code_unit_before_previous_text,
                         self.regional_indicators_before_text,
                         word_break,
@@ -1987,7 +1987,7 @@ impl<'pass> InlineContentPreparer<'pass> {
         let font_index = self.buffers.index_of_font(font);
         let item = PreparedItem::text(
             text_node,
-            chunk.start..chunk.start + chunk.length,
+            chunk.start()..chunk.start() + chunk.length(),
             shape,
             text_type,
             font_index,
@@ -2515,11 +2515,11 @@ impl<'context> RunItemResolver<'_, 'context> {
                 is_upright: prepared_item.has(PreparedItem::UPRIGHT),
             }));
         }
-        let shaped_trailing_whitespace = line_box_fragment::TrailingWhitespace {
-            length_in_code_units: shape.trailing_whitespace_length_in_code_units(),
-            inline_size: CssPixels::nearest_value_for_f32(shape.trailing_whitespace_advance()),
-            ascii_inline_size: CssPixels::nearest_value_for_f32(shape.trailing_ascii_whitespace_advance()),
-        };
+        let shaped_trailing_whitespace = line_box_fragment::TrailingWhitespace::new(
+            shape.trailing_whitespace_length_in_code_units(),
+            CssPixels::nearest_value_for_f32(shape.trailing_whitespace_advance()),
+            CssPixels::nearest_value_for_f32(shape.trailing_ascii_whitespace_advance()),
+        );
         let chunk_inline_size = CssPixels::nearest_value_for_f32(width + inline_offset);
         let length_in_node = prepared_item.length_in_node();
         let mut item = Item::new(ItemType::Text, prepared_item.node(), item_index);
@@ -2528,11 +2528,7 @@ impl<'context> RunItemResolver<'_, 'context> {
         item.length_in_node = length_in_node;
         item.inline_size = chunk_inline_size;
         item.trailing_whitespace = if prepared_item.has(PreparedItem::TRAILING_WHITESPACE_IS_WHOLE_ITEM) {
-            line_box_fragment::TrailingWhitespace {
-                length_in_code_units: length_in_node,
-                inline_size: chunk_inline_size,
-                ascii_inline_size: chunk_inline_size,
-            }
+            line_box_fragment::TrailingWhitespace::new(length_in_node, chunk_inline_size, chunk_inline_size)
         } else {
             shaped_trailing_whitespace
         };
@@ -2949,7 +2945,7 @@ impl InlineLevelIterator {
         // soft hyphen at the item's end draws if the line breaks there.
         if item.type_ == ItemType::Text
             && !item.is_collapsible_whitespace
-            && item.trailing_whitespace.length_in_code_units == 0
+            && item.trailing_whitespace.length_in_code_units() == 0
             && self.items().first().is_none_or(|next| next.can_break_before)
             && !item.has_soft_wraps(&self.prepared)
             && (!stop_at_overflow_breakable_text || !item.allows_overflow_break(context))
@@ -3287,7 +3283,7 @@ fn sequence_inline_extent<'item>(
     let mut last_content = None::<(usize, CssPixels)>;
     for (index, item) in items.clone().enumerate() {
         let whitespace = item.trailing_whitespace;
-        if whitespace.length_in_code_units == 0 {
+        if whitespace.length_in_code_units() == 0 {
             last_content = Some((index, CssPixels::default()));
             continue;
         }
@@ -3298,7 +3294,7 @@ fn sequence_inline_extent<'item>(
             );
         if !is_collapsible {
             last_content = Some((index, CssPixels::default()));
-        } else if whitespace.length_in_code_units < item.length_in_node {
+        } else if whitespace.length_in_code_units() < item.length_in_node {
             last_content = Some((index, whitespace.inline_size));
         }
     }

@@ -202,15 +202,20 @@ pub(crate) fn compute_fragment_ownership_for_block(
     owners_with_filters
 }
 
+/// Takes the fragment ownership filter `side` holds, writing nothing where it holds none.
+pub(crate) fn take_fragment_ownership(
+    side: &mut crate::painting::paintable_data::CommittedSideData,
+) -> Option<std::sync::Arc<FragmentOwnershipFilter>> {
+    side.rare.fragment_ownership.as_ref()?;
+    side.rare.fragment_ownership.take()
+}
+
 /// Takes the fragment ownership filter `paintable` was assigned, or the one it held before its recommit.
 fn take_previous_fragment_ownership(
     layout_arena: &mut impl PaintableRowsWrite,
     paintable: NodeSlotId,
 ) -> Option<std::sync::Arc<FragmentOwnershipFilter>> {
-    let assigned = layout_arena
-        .committed_side_data_mut(paintable)
-        .fragment_ownership
-        .take();
+    let assigned = take_fragment_ownership(&mut layout_arena.committed_side_data_mut(paintable));
     assigned.or_else(|| {
         layout_arena
             .paintable_side_data_mut(paintable)
@@ -246,11 +251,12 @@ fn assign_for_block(layout_arena: &mut impl PaintableRowsWrite, block: NodeSlotI
                 RowPaintChange::DRAWING | RowPaintChange::HIT_TESTING | RowPaintChange::ORDER,
             );
         }
-        layout_arena.committed_side_data_mut(owner).fragment_ownership = Some(std::sync::Arc::new(filter));
+        layout_arena.committed_side_data_mut(owner).rare.fragment_ownership = Some(std::sync::Arc::new(filter));
     }
     for (previous_owner, _) in boxes_with_previous_filters {
         if layout_arena
             .committed_side_data(previous_owner)
+            .rare
             .fragment_ownership
             .is_none()
         {
@@ -263,7 +269,7 @@ fn assign_for_block(layout_arena: &mut impl PaintableRowsWrite, block: NodeSlotI
 }
 
 pub(crate) fn effective_filter(layout_arena: &impl PaintRead, paintable: NodeSlotId) -> FragmentOwnershipFilter {
-    if let Some(filter) = &layout_arena.committed_side_data(paintable).fragment_ownership {
+    if let Some(filter) = &layout_arena.committed_side_data(paintable).rare.fragment_ownership {
         return FragmentOwnershipFilter::clone(filter);
     }
     if node_painting::has_lines(layout_arena, paintable) {

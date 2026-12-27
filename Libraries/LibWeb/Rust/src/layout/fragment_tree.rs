@@ -6,6 +6,7 @@
 
 use super::*;
 use crate::layout::used_values::CommittedSvgFacts;
+use crate::rare::{Rare, rare_value};
 use smallvec::SmallVec;
 
 /// Which border model a box follows, and in the collapsing borders model, whether the box is the table box or a cell:
@@ -388,12 +389,9 @@ pub(crate) struct ParentShowFacts {
     /// for a box hidden after a clamp point, and the area before the block-end content edge of a line-clamp container
     /// for a float inside it.
     pub(crate) clip_decided_by_parent: Option<CssPixelRect>,
-    /// For a block-level box in the flow of a block container: the margin that flow leaves past the block end of the
-    /// box, which is its block-end margin, collapsed with the margins of its contents that collapse through its block
-    /// end. For a box that margins collapse through, which sits past the margins before it, that is how much its
-    /// block-end margin adds to them. The scrollable overflow of a scroll container ends its in-flow content there.
-    pub(crate) block_end_margin_collapsed_in_flow: Option<CssPixels>,
 }
+
+rare_value!(ParentShowFacts);
 
 impl ParentShowFacts {
     pub(crate) fn hide_after_clamp_point(&mut self) {
@@ -405,23 +403,61 @@ impl ParentShowFacts {
 /// What a link shows of its box apart from the fragment, which change what painting shows of the box while the
 /// fragment stays the same: the used margins, which the placement of the box decides, and what the parent decided
 /// about how the box shows.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct ShownAs {
     pub(crate) margins: geometry::Sides,
-    pub(crate) facts: ParentShowFacts,
+    /// For a block-level box in the flow of a block container: the margin that flow leaves past the block end of the
+    /// box, which is its block-end margin, collapsed with the margins of its contents that collapse through its block
+    /// end. For a box that margins collapse through, which sits past the margins before it, that is how much its
+    /// block-end margin adds to them. The scrollable overflow of a scroll container ends its in-flow content there.
+    pub(crate) block_end_margin_collapsed_in_flow: geometry::PackedOptionalCssPixels,
+    /// Set for few boxes: table cells and columns, and boxes at a clamp point.
+    pub(crate) facts: Rare<ParentShowFacts>,
 }
+
+/// The index of a line box, kept so that an optional one takes no more room than the index.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct LineBoxIndex(std::num::NonZeroU32);
+
+impl LineBoxIndex {
+    pub(crate) fn new(index: usize) -> Self {
+        Self(
+            u32::try_from(index)
+                .ok()
+                .and_then(|index| std::num::NonZeroU32::MIN.checked_add(index))
+                .expect("a line box index fits in 32 bits"),
+        )
+    }
+
+    /// The index of the same line box where `offset` lines come before those it was counted among.
+    pub(crate) fn after_lines(self, offset: usize) -> Self {
+        Self(
+            u32::try_from(offset)
+                .ok()
+                .and_then(|offset| self.0.checked_add(offset))
+                .expect("a line box index fits in 32 bits"),
+        )
+    }
+}
+
+/// What a link says about a positioned box, and holds nothing for others.
+#[derive(Clone, Default, PartialEq)]
+pub(crate) struct PositionedPlacement {
+    pub(crate) insets: geometry::Sides,
+    /// Shared, as commit keeps them beside the link while it goes through the out-of-flow boxes.
+    pub(crate) abspos_layout_inputs: Option<std::sync::Arc<abspos_inputs::AbsposLayoutInputs>>,
+    /// The default scroll shift of a box whose anchor insets its layout resolved, which commit records for the box.
+    pub(crate) default_scroll_shift: Option<abspos_inputs::DefaultScrollShift>,
+}
+
+rare_value!(PositionedPlacement);
 
 /// Where and how a link places its fragment, apart from its offset. Its insets and margins are physical.
 #[derive(Clone, PartialEq)]
 pub(crate) struct LinkPlacement {
-    pub(crate) insets: geometry::Sides,
+    pub(crate) positioned: Rare<PositionedPlacement>,
     pub(crate) shown_as: ShownAs,
-    pub(crate) containing_line_box_index: Option<u32>,
-    /// Shared, as few links place an absolutely positioned box, the inputs are larger than the rest of the link, and
-    /// layout run cache entries keep copies of links.
-    pub(crate) abspos_layout_inputs: Option<std::sync::Arc<abspos_inputs::AbsposLayoutInputs>>,
-    /// The default scroll shift of a box whose anchor insets its layout resolved, which commit records for the box.
-    pub(crate) default_scroll_shift: Option<abspos_inputs::DefaultScrollShift>,
+    pub(crate) containing_line_box_index: Option<LineBoxIndex>,
     pub(crate) containing_block: crate::layout::node_data::NodeSlotId,
 }
 
@@ -431,25 +467,28 @@ impl LinkPlacement {
         facts: &run_state::FactsDecidedByParent,
         cells: &used_values::RootInputCells,
         abspos_layout_inputs: Option<std::sync::Arc<abspos_inputs::AbsposLayoutInputs>>,
-        containing_line_box_index: Option<u32>,
+        containing_line_box_index: Option<LineBoxIndex>,
         frame: geometry::Frame,
     ) -> Self {
         let insets = facts.used_insets;
         Self {
-            insets: geometry::Sides {
-                top: insets.top,
-                right: insets.right,
-                bottom: insets.bottom,
-                left: insets.left,
-            }
-            .in_frame(frame, geometry::Frame::PHYSICAL),
+            positioned: Rare::new(PositionedPlacement {
+                insets: geometry::Sides {
+                    top: insets.top,
+                    right: insets.right,
+                    bottom: insets.bottom,
+                    left: insets.left,
+                }
+                .in_frame(frame, geometry::Frame::PHYSICAL),
+                abspos_layout_inputs,
+                default_scroll_shift: facts.default_scroll_shift,
+            }),
             shown_as: ShownAs {
                 margins: cells.margins().in_frame(frame, geometry::Frame::PHYSICAL),
-                facts: facts.fragment_facts.show,
+                block_end_margin_collapsed_in_flow: facts.fragment_facts.block_end_margin_collapsed_in_flow,
+                facts: Rare::new(facts.fragment_facts.show),
             },
             containing_line_box_index,
-            abspos_layout_inputs,
-            default_scroll_shift: facts.default_scroll_shift,
             containing_block: facts
                 .placement
                 .map_or(crate::layout::node_data::NodeSlotId::INVALID, |placement| {
@@ -466,6 +505,9 @@ pub(crate) struct FragmentLink {
     pub(crate) offset: FfiCssPixelPoint,
     pub(crate) placement: LinkPlacement,
 }
+
+// NB: Every box has two links, one in the fragment that holds it and one the commit keeps by the box.
+const _: () = assert!(size_of::<FragmentLink>() <= 64);
 
 /// The physical offset of a content box of physical size `content_size` that lies at `offset_in_frame` in the content
 /// box of a containing block of physical size `containing_block_size`, which lays out its contents in `frame`.
@@ -752,11 +794,9 @@ impl FragmentLink {
             }),
             offset: Default::default(),
             placement: LinkPlacement {
-                insets: geometry::Sides::default(),
+                positioned: Default::default(),
                 shown_as: ShownAs::default(),
                 containing_line_box_index: None,
-                abspos_layout_inputs: None,
-                default_scroll_shift: None,
                 containing_block: crate::layout::node_data::NodeSlotId::INVALID,
             },
         }
@@ -1342,6 +1382,7 @@ fn snapshot_fragment(
     } else {
         OuterLinks::Placed
     };
+    children.shrink_to_fit();
     let mut fragment = Fragment {
         identity: 0,
         node,
@@ -1442,15 +1483,10 @@ fn fragment_of_placed_box(
         })
     };
     let Some(arrived) = arrived else {
-        return snapshot_fragment(
-            pass,
-            node,
-            placed_children(children).collect(),
-            geometry,
-            breaks,
-            payload,
-            false,
-        );
+        // NB: Extending gives the links an allocation of their own size, which collecting in place would not.
+        let mut links = Vec::with_capacity(children.len());
+        links.extend(placed_children(children));
+        return snapshot_fragment(pass, node, links, geometry, breaks, payload, false);
     };
     let shows_box_as_placed = children.is_empty()
         && contents_shift == FfiCssPixelPoint::default()
@@ -1545,23 +1581,23 @@ impl RunContents {
             .in_frame(pass.frame, geometry::Frame::PHYSICAL)
             .content_size;
         let mut awaits_containing_block_size = false;
-        let mut links: Vec<FragmentLink> = scoped_descendants
-            .into_iter()
-            .map(|link| {
-                let containing_block_size = match link.containing_block_size {
-                    Some(size) => size,
-                    None if effective_containing_block(pass, &link) == node => content_size,
-                    None => {
-                        // NB: A table box holds the rows and cells its wrapper contains, whose fragment is built after
-                        //     the table box's.
-                        awaits_containing_block_size |= !link.placement.containing_block.is_invalid()
-                            && (link.frame.vertical_axis_is_reversed() || link.frame.horizontal_axis_is_reversed());
-                        FfiCssPixelSize::default()
-                    }
-                };
-                link.into_link(containing_block_size)
-            })
-            .collect();
+        // NB: The links get an allocation of their own size. Collecting them would keep that of the pending links, which
+        //     are larger and were gathered with room to grow, for as long as the fragment lives.
+        let mut links: Vec<FragmentLink> = Vec::with_capacity(scoped_descendants.len());
+        links.extend(scoped_descendants.into_iter().map(|link| {
+            let containing_block_size = match link.containing_block_size {
+                Some(size) => size,
+                None if effective_containing_block(pass, &link) == node => content_size,
+                None => {
+                    // NB: A table box holds the rows and cells its wrapper contains, whose fragment is built after
+                    //     the table box's.
+                    awaits_containing_block_size |= !link.placement.containing_block.is_invalid()
+                        && (link.frame.vertical_axis_is_reversed() || link.frame.horizontal_axis_is_reversed());
+                    FfiCssPixelSize::default()
+                }
+            };
+            link.into_link(containing_block_size)
+        }));
         if holds_links_beside_their_sealed_containing_blocks {
             fragment_overflow::include_links_held_beside_their_containing_blocks(pass.arena(), node, &mut links);
         }
@@ -2199,7 +2235,7 @@ impl RunFragmentBuilder {
             if link.placement.containing_block == self.root_node
                 && let Some(line_index) = link.placement.containing_line_box_index.as_mut()
             {
-                *line_index += u32::try_from(root_line_index_offset).expect("a line box index fits in 32 bits");
+                *line_index = line_index.after_lines(root_line_index_offset);
             }
             inner.top_scope_links.push(link);
         }
@@ -2385,7 +2421,7 @@ impl RunFragmentBuilder {
         geometry: FragmentGeometry,
         facts: run_state::FactsDecidedByParent,
         abspos_layout_inputs: Option<std::sync::Arc<abspos_inputs::AbsposLayoutInputs>>,
-        containing_line_box_index: Option<u32>,
+        containing_line_box_index: Option<LineBoxIndex>,
         own_anchor_candidate_border_box_rect: Option<CssPixelRect>,
         physical_contents_shift: FfiCssPixelPoint,
     ) -> PlacedFragment {

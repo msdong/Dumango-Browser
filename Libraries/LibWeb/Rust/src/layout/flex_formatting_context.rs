@@ -493,7 +493,10 @@ impl<'pass> formatting_context::FormattingContextAlgorithm<'pass> for FlexFormat
             formatting_context::ChildLayoutResult {
                 automatic_content_block_size: container_cells.content_block_size,
                 baselines: self.derived_baselines_of_root_box,
-                in_flow_children_margin_box_block_extent: self.in_flow_items_margin_box_block_extent,
+                rare: Rare::new(formatting_context::RareChildLayoutResult {
+                    in_flow_children_margin_box_block_extent: self.in_flow_items_margin_box_block_extent,
+                    ..Default::default()
+                }),
                 ..formatting_context::ChildLayoutResult::default()
             },
             container_cells,
@@ -3317,7 +3320,7 @@ impl<'pass> FlexFormattingContext<'pass> {
         let mut input = LayoutInput {
             available_space: cells.available_inner_space_or_constraints_from(space_for_items),
             containing_block_constraints: self.item_containing_block_constraints(),
-            sizing: RootSizingDirectives::default(),
+            sizing: Default::default(),
             participation: ParticipationInParentFormattingContext::Item,
         };
         // https://drafts.csswg.org/css-flexbox-1/#flex-items
@@ -3864,9 +3867,14 @@ impl<'pass> FlexFormattingContext<'pass> {
     }
 
     fn resolve_own_auto_block_size_from_max_content_main_size(&mut self) {
-        let sizing = self.layout_input.as_ref().unwrap().sizing;
+        let root_is_measured_for_its_content_block_size = self
+            .layout_input
+            .as_ref()
+            .unwrap()
+            .sizing
+            .root_is_measured_for_its_content_block_size;
         let resolution_space = self.own_automatic_block_size_resolution_space;
-        if resolution_space.is_none() && !sizing.root_is_measured_for_its_content_block_size {
+        if resolution_space.is_none() && !root_is_measured_for_its_content_block_size {
             return;
         }
         if self.main_axis_is_horizontal() {
@@ -3923,10 +3931,15 @@ impl<'pass> FlexFormattingContext<'pass> {
         if self.cross_axis_is_horizontal() {
             return;
         }
-        let sizing = self.layout_input.as_ref().unwrap().sizing;
+        let root_is_measured_for_its_content_block_size = self
+            .layout_input
+            .as_ref()
+            .unwrap()
+            .sizing
+            .root_is_measured_for_its_content_block_size;
         if let Some(resolution_space) = self.own_automatic_block_size_resolution_space {
             self.resolve_own_auto_block_size(self.automatic_block_size_from_line_cross_sizes(), resolution_space);
-        } else if sizing.root_is_measured_for_its_content_block_size {
+        } else if root_is_measured_for_its_content_block_size {
             self.set_container_cross_size(self.automatic_block_size_from_line_cross_sizes());
         }
     }

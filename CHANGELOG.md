@@ -20,6 +20,15 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   220 ms for three million calls, passing it on with `apply` 269 instead of 401 ms, with `g(...values)` 429 instead of
   505 ms.
 
+### Large pages take about a third less memory
+- A long test page with 600 posts and 97,000 elements now takes 487 instead of 697 MB, measured with the same page
+  before and after. How much a site gains depends on how many elements and pieces of text it has.
+- What few elements have, such as offsets of positioned boxes, clip bounds of SVG filters or baselines of atomic inlines,
+  is stored beside the elements that have it, no longer with room for it in every element.
+- Lines, pieces of text, glyphs and entries of the layout cache take only the room they fill.
+- How a short text splits into pieces is no longer kept a second time once its lines are prepared.
+- Boxes without images no longer get a second object in the C++ part of the engine.
+
 ## 2026.49.12 – 2026-12-27
 
 ### The ad blocker no longer slows down large pages such as Facebook

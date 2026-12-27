@@ -662,7 +662,7 @@ impl<'builder, 'context> LineBuilder<'builder, 'context> {
         {
             let mut line = self.line_mut(line_index);
             let fragment = &mut line.fragments[fragment_index];
-            fragment.content_baselines = Some(item.content_baselines());
+            fragment.content_baselines = Some(Box::new(item.content_baselines()));
             fragment.box_cells = Some(box_cells);
         }
         self.max_block_size_on_current_line = self.max_block_size_on_current_line.max(margin_block_size);
@@ -1293,7 +1293,7 @@ impl<'builder, 'context> LineBuilder<'builder, 'context> {
                 (
                     fragment.layout_node,
                     fragment.style_source,
-                    fragment.content_baselines,
+                    fragment.content_baselines.as_deref().copied(),
                     fragment.box_cells,
                     fragment.is_block_ellipsis || fragment.is_text_overflow_ellipsis,
                 )
@@ -1528,7 +1528,7 @@ impl<'builder, 'context> LineBuilder<'builder, 'context> {
             white_space_collapse::COLLAPSE | white_space_collapse::PRESERVE_BREAKS
         ) && (fragment.is_justifiable_whitespace()
             || (fragment.length_in_code_units > 0
-                && fragment.trailing_whitespace.length_in_code_units == fragment.length_in_code_units))
+                && fragment.trailing_whitespace.length_in_code_units() == fragment.length_in_code_units))
     }
 
     /// The outside markers whose list items have the line at `line_index` as their first line box.
@@ -2368,14 +2368,14 @@ impl<'builder, 'context> LineBuilder<'builder, 'context> {
             && fragment.layout_node == whitespace.node
             && fragment.start
                 + fragment.length_in_code_units
-                + fragment.trimmed_trailing_whitespace.length_in_code_units
+                + fragment.trimmed_trailing_whitespace.length_in_code_units()
                 == whitespace.offset_in_node
         {
-            fragment.record.trimmed_trailing_whitespace += line_box_fragment::TrailingWhitespace {
-                length_in_code_units: whitespace.length_in_node,
-                inline_size: whitespace.inline_size,
-                ascii_inline_size: whitespace.inline_size,
-            };
+            fragment.record.trimmed_trailing_whitespace += line_box_fragment::TrailingWhitespace::new(
+                whitespace.length_in_node,
+                whitespace.inline_size,
+                whitespace.inline_size,
+            );
         }
     }
 

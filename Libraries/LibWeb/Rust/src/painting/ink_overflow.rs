@@ -509,7 +509,7 @@ pub(crate) enum HitTestBoundOfLine {
 pub(crate) fn hit_test_bounds_of_lines(
     source: &impl PaintRead,
     line_root: NodeSlotId,
-) -> Option<std::sync::Arc<[HitTestBoundOfLine]>> {
+) -> Option<std::sync::Arc<Box<[HitTestBoundOfLine]>>> {
     use crate::painting::paintable_data::PaintableFlag;
     if !node_painting::has_lines(source, line_root)
         || source
@@ -549,7 +549,7 @@ pub(crate) fn hit_test_bounds_of_lines(
                 .translated(-content_origin.x, -content_origin.y),
         );
     }
-    Some(bounds.into())
+    Some(std::sync::Arc::new(bounds.into_boxed_slice()))
 }
 
 /// What bounds everything a paint scope paints.
@@ -840,9 +840,10 @@ impl crate::layout::LayoutNodeArena {
             let ink = recalculated_ink_overflow(&source, state, node);
             recalculated += 1;
             let hit_test_bounds_of_lines = hit_test_bounds_of_lines(&source, node);
-            if hit_test_bounds_of_lines.is_some() || source.committed_side_data(node).hit_test_bounds_of_lines.is_some()
+            if hit_test_bounds_of_lines.is_some()
+                || source.committed_side_data(node).rare.hit_test_bounds_of_lines.is_some()
             {
-                source.committed_side_data_mut(node).hit_test_bounds_of_lines = hit_test_bounds_of_lines;
+                source.committed_side_data_mut(node).rare.hit_test_bounds_of_lines = hit_test_bounds_of_lines;
             }
             let store = &mut source.paintable_rows;
             if store.ink_overflow.get(index).is_some_and(|previous| *previous == ink) {
@@ -891,7 +892,8 @@ impl crate::layout::LayoutNodeArena {
                 "Stored ink overflow is stale: {:?} {node:?}, stored {stored:?}, recomputed {recomputed:?}",
                 source.node_kind_if_live(node)
             );
-            let stored_hit_test_bounds_of_lines = source.committed_side_data(node).hit_test_bounds_of_lines.clone();
+            let stored_hit_test_bounds_of_lines =
+                source.committed_side_data(node).rare.hit_test_bounds_of_lines.clone();
             let recomputed_hit_test_bounds_of_lines = hit_test_bounds_of_lines(&source, node);
             assert!(
                 stored_hit_test_bounds_of_lines == recomputed_hit_test_bounds_of_lines,

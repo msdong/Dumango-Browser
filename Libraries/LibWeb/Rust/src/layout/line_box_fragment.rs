@@ -57,11 +57,25 @@ impl ItemGlyphRun<'_> {
 // shaping added.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct TrailingWhitespace {
-    pub(crate) length_in_code_units: usize,
+    length_in_code_units: u32,
     pub(crate) inline_size: CssPixels,
     /// The inline size of the ASCII white space at the very end alone, which is what intrinsic sizing takes off: An
     /// ideographic space that hangs at the end of a line still counts toward the intrinsic sizes.
     pub(crate) ascii_inline_size: CssPixels,
+}
+
+impl TrailingWhitespace {
+    pub(crate) fn new(length_in_code_units: usize, inline_size: CssPixels, ascii_inline_size: CssPixels) -> Self {
+        Self {
+            length_in_code_units: inline_content::packed_text_offset(length_in_code_units),
+            inline_size,
+            ascii_inline_size,
+        }
+    }
+
+    pub(crate) fn length_in_code_units(&self) -> usize {
+        self.length_in_code_units as usize
+    }
 }
 
 impl std::ops::AddAssign for TrailingWhitespace {
@@ -159,9 +173,7 @@ impl LineBoxFragmentData {
             white_space_collapse: facts.white_space_collapse,
             content_baselines: None,
             line_index: 0,
-            dom_start_offset_in_node: 0,
-            dom_end_offset_in_node: 0,
-            dom_end_offset_with_trailing_whitespace: 0,
+            dom_offsets: inline_content::DomOffsetsInNode::default(),
             trimmed_trailing_whitespace: TrailingWhitespace::default(),
             glyph_run: None,
         };

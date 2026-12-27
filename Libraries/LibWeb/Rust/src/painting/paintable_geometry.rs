@@ -58,7 +58,7 @@ pub(crate) fn committed_padding(arena: &impl GeometryRead, slot: NodeSlotId) -> 
 
 pub(crate) fn committed_inset(arena: &impl GeometryRead, slot: NodeSlotId) -> FfiPixelBox {
     arena.with_committed_fragment_link(slot, |link| {
-        link.map_or_else(FfiPixelBox::default, |link| link.placement.insets.into())
+        link.map_or_else(FfiPixelBox::default, |link| link.placement.positioned.insets.into())
     })
 }
 

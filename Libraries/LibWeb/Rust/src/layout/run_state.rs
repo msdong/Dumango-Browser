@@ -242,6 +242,8 @@ pub(crate) struct BoxPlacement {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct FragmentFactsDecidedByParent {
     pub(crate) show: fragment_tree::ParentShowFacts,
+    /// See [`fragment_tree::ShownAs::block_end_margin_collapsed_in_flow`].
+    pub(crate) block_end_margin_collapsed_in_flow: geometry::PackedOptionalCssPixels,
     pub(crate) breaks: fragment_tree::BreakFacts,
 }
 
@@ -263,7 +265,11 @@ impl FactsDecidedByParent {
         frame: geometry::Frame,
         containing_block_size: FfiCssPixelSize,
     ) -> Self {
-        let insets = link.placement.insets.in_frame(geometry::Frame::PHYSICAL, frame);
+        let insets = link
+            .placement
+            .positioned
+            .insets
+            .in_frame(geometry::Frame::PHYSICAL, frame);
         Self {
             placement: Some(BoxPlacement {
                 content_offset_in_containing_block: link.offset_in_frame(frame, containing_block_size),
@@ -277,7 +283,8 @@ impl FactsDecidedByParent {
             },
             default_scroll_shift: None,
             fragment_facts: FragmentFactsDecidedByParent {
-                show: link.placement.shown_as.facts,
+                show: *link.placement.shown_as.facts,
+                block_end_margin_collapsed_in_flow: link.placement.shown_as.block_end_margin_collapsed_in_flow,
                 breaks: fragment_tree::BreakFacts::default(),
             },
         }

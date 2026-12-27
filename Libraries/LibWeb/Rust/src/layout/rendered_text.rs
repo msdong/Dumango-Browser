@@ -100,9 +100,22 @@ impl std::ops::Deref for TextContent {
 pub(super) struct TextRenderingKey {
     options: TextRenderingOptions,
     source_length: usize,
+    /// Boxed, as the rendering of most text depends on neither its language nor the text around it.
+    surroundings: Option<Box<TextRenderingSurroundings>>,
+}
+
+/// What the rendering of a text depends on beside the text and its style.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct TextRenderingSurroundings {
     locale: Option<Vec<u16>>,
     /// The letters of the word that runs on into the text before and after this one, for `hyphens: auto`.
     hyphenation_context: Option<(Vec<u16>, Vec<u16>)>,
+}
+
+impl TextRenderingSurroundings {
+    fn boxed_unless_empty(self) -> Option<Box<Self>> {
+        (self.locale.is_some() || self.hyphenation_context.is_some()).then(|| Box::new(self))
+    }
 }
 
 pub(super) fn transform_uses_locale(transform: u8) -> bool {
@@ -179,6 +192,14 @@ pub(crate) struct CachedTextChunks {
 }
 
 impl CachedTextChunks {
+    pub(crate) fn new(key: TextChunkCacheKey, chunks: super::text_chunker::ChunkedText) -> Self {
+        Self {
+            key,
+            chunks,
+            independent_chunks_for_spacing: Default::default(),
+        }
+    }
+
     pub(crate) fn font_of(&self, chunk: &super::text_chunker::TextChunk) -> &libgfx_rust::font::FontHandle {
         self.chunks.font_of(chunk)
     }
@@ -291,6 +312,16 @@ impl Default for TextMemos {
 }
 
 impl TextMemos {
+    /// The shortest text whose chunks are kept.
+    const SHORTEST_KEPT_TEXT: usize = 512;
+
+    /// Whether the chunks of `rendered` are kept for later runs. Only preparing inline content reads the chunks, and what
+    /// it prepares is kept with them worked in, so they are read again only where something beside the text changed.
+    /// Chunking a short text anew costs less than the memory its chunks would take for as long as the document lives.
+    pub(crate) fn keeps_chunks_of(rendered: &RenderedText) -> bool {
+        rendered.text.len() >= Self::SHORTEST_KEPT_TEXT
+    }
+
     /// The memos of a fork of the arena, which keeps the chunks and makes grapheme segmenters anew.
     pub(crate) fn fork(&self) -> Self {
         Self {
@@ -322,11 +353,7 @@ impl TextMemos {
         // A nested measurement can request a different key while an iterator
         // still uses the previous chunks. Keep the chunks and their fonts alive
         // until that iterator finishes, even if this snapshot is replaced.
-        let entry = Arc::new(CachedTextChunks {
-            key: key.clone(),
-            chunks: compute(),
-            independent_chunks_for_spacing: Default::default(),
-        });
+        let entry = Arc::new(CachedTextChunks::new(key.clone(), compute()));
         self.chunks.with_row_mut(index, |memo| {
             *memo = Some(ChunksOfText {
                 rendered: rendered.clone(),
@@ -605,7 +632,12 @@ enum Collected {
 }
 
 /// Appends the letters of `node`, from the end that faces the text hyphenation reads, nearest first.
-fn collect_word_letters(arena: &LayoutNodeArena, node: NodeSlotId, direction: Direction, letters: &mut Vec<u16>) -> Collected {
+fn collect_word_letters(
+    arena: &LayoutNodeArena,
+    node: NodeSlotId,
+    direction: Direction,
+    letters: &mut Vec<u16>,
+) -> Collected {
     let kind = arena.data(node).kind.get();
     if super::node_facts::kind_is_text(kind) {
         let text = arena.published_text_source(node, false).data.to_utf16().into_owned();
@@ -614,7 +646,8 @@ fn collect_word_letters(arena: &LayoutNodeArena, node: NodeSlotId, direction: Di
             Direction::Forward => Box::new(text.iter()),
         };
         for unit in &mut units {
-            let is_letter = !(0xd800..=0xdfff).contains(unit) && char::from_u32(u32::from(*unit)).is_some_and(char::is_alphabetic);
+            let is_letter =
+                !(0xd800..=0xdfff).contains(unit) && char::from_u32(u32::from(*unit)).is_some_and(char::is_alphabetic);
             if !is_letter {
                 return Collected::Ends;
             }
@@ -693,8 +726,11 @@ fn sync_text_content(arena: &mut LayoutNodeArena, id: NodeSlotId) {
     let key = TextRenderingKey {
         options,
         source_length,
-        locale: input.locale,
-        hyphenation_context,
+        surroundings: TextRenderingSurroundings {
+            locale: input.locale,
+            hyphenation_context,
+        }
+        .boxed_unless_empty(),
     };
     if !arena
         .text_content(id)
@@ -706,11 +742,14 @@ fn sync_text_content(arena: &mut LayoutNodeArena, id: NodeSlotId) {
         let untransformed_text_is_ascii_whitespace =
             !masks_text && source.iter().all(|unit| matches!(unit, 0x09..=0x0d | 0x20));
         let svg_source_text = (is_svg && !masks_text).then(|| Box::from(&source[..]));
+        let surroundings = key.surroundings.as_deref();
         let rendered = render_text(
             source,
-            key.locale.as_deref(),
+            surroundings.and_then(|surroundings| surroundings.locale.as_deref()),
             key.options,
-            key.hyphenation_context.as_ref().map(|(before, after)| (&before[..], &after[..])),
+            surroundings
+                .and_then(|surroundings| surroundings.hyphenation_context.as_ref())
+                .map(|(before, after)| (&before[..], &after[..])),
         );
         let svg_source_text = svg_source_text.or_else(|| is_svg.then(|| Box::from(&rendered.text[..])));
         let content = TextContent {
@@ -841,7 +880,7 @@ mod tests {
         };
         let font = unsafe { libgfx_rust::font::FontHandle::intern(std::ptr::dangling()) };
         let chunked_hello = || ChunkedText {
-            chunks: vec![chunk],
+            chunks: Box::new([chunk]),
             fonts: Box::new([font.clone()]),
             frozen_font_list_held_for_memo_key: None,
         };
@@ -1047,8 +1086,7 @@ mod tests {
                 hyphenation_language: 0,
             },
             source_length: 3,
-            locale: None,
-            hyphenation_context: None,
+            surroundings: None,
         };
         let mut original = content("123", 0, 3, Vec::new());
         original.rendering_key = Some(key.clone());
@@ -1110,8 +1148,7 @@ mod tests {
                 hyphenation_language: 0,
             },
             source_length: 5,
-            locale: None,
-            hyphenation_context: None,
+            surroundings: None,
         });
         arena.set_text_content(node, text);
         assert!(!arena.text_content_needs_sync(node));
