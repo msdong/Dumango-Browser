@@ -26,6 +26,38 @@ pub struct ContentBlockerString {
 pub struct ContentBlockerEngine {
     engine: adblock::engine::Engine,
     generic_selector_list_rules: GenericSelectorListRules,
+    generic_exceptions: LastGenericExceptions,
+}
+
+/// What a page says of the generic rules: whether none of them apply to it, and the selectors it excepts from them.
+struct GenericExceptions {
+    url: String,
+    generichide: bool,
+    exceptions: HashSet<String>,
+}
+
+/// The exceptions of the page asked for last. A page asks each time it brings in a class or an id for the first time,
+/// and finding its exceptions goes through all rules for its host.
+#[derive(Default)]
+struct LastGenericExceptions(std::sync::Mutex<Option<std::sync::Arc<GenericExceptions>>>);
+
+impl LastGenericExceptions {
+    fn of(&self, engine: &adblock::engine::Engine, url: &str) -> std::sync::Arc<GenericExceptions> {
+        let mut last = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(known) = last.as_ref()
+            && known.url == url
+        {
+            return known.clone();
+        }
+        let resources = engine.url_cosmetic_resources(url);
+        let found = std::sync::Arc::new(GenericExceptions {
+            url: url.to_string(),
+            generichide: resources.generichide,
+            exceptions: resources.exceptions,
+        });
+        *last = Some(found.clone());
+        found
+    }
 }
 
 #[derive(Default)]
@@ -562,20 +594,24 @@ fn has_generic_cosmetic_selectors_for_url(
     classes: &[&str],
     ids: &[&str],
 ) -> bool {
-    let resources = engine.engine.url_cosmetic_resources(url);
-    if resources.generichide {
+    let has_selectors_with_exceptions = |exceptions: &HashSet<String>| {
+        !engine
+            .engine
+            .hidden_class_id_selectors(classes.iter().copied(), ids.iter().copied(), exceptions)
+            .is_empty()
+            || engine.generic_selector_list_rules.has_hidden_selectors_for_class_or_id(
+                classes.iter().copied(),
+                ids.iter().copied(),
+                exceptions,
+            )
+    };
+
+    // OPTIMIZATION: No rule names most classes and ids, whatever the page excepts.
+    if !has_selectors_with_exceptions(&HashSet::new()) {
         return false;
     }
-
-    !engine
-        .engine
-        .hidden_class_id_selectors(classes.iter().copied(), ids.iter().copied(), &resources.exceptions)
-        .is_empty()
-        || engine.generic_selector_list_rules.has_hidden_selectors_for_class_or_id(
-            classes.iter().copied(),
-            ids.iter().copied(),
-            &resources.exceptions,
-        )
+    let page = engine.generic_exceptions.of(&engine.engine, url);
+    !page.generichide && has_selectors_with_exceptions(&page.exceptions)
 }
 
 /// Only selector lists of two or more items are hidden by class or ID; the engine handles the others.
@@ -1029,6 +1065,7 @@ pub extern "C" fn rust_content_blocker_create(rules: ak::Span<'_, u8>) -> *mut C
         let engine = ContentBlockerEngine {
             engine: engine_for_rules(&rules),
             generic_selector_list_rules: GenericSelectorListRules::from_selectors(selectors.iter().map(String::as_str)),
+            generic_exceptions: LastGenericExceptions::default(),
         };
         Box::into_raw(Box::new(engine))
     })
@@ -1150,6 +1187,7 @@ fn engine_from_index(index: &'static [u8]) -> Option<(ContentBlockerEngine, bool
     let engine = ContentBlockerEngine {
         engine,
         generic_selector_list_rules: GenericSelectorListRules::from_selectors(selectors),
+        generic_exceptions: LastGenericExceptions::default(),
     };
     Some((engine, has_cosmetic_rules))
 }
@@ -1362,7 +1400,19 @@ mod tests {
         ContentBlockerEngine {
             engine: engine_for_rules(&rules),
             generic_selector_list_rules: GenericSelectorListRules::default(),
+            generic_exceptions: LastGenericExceptions::default(),
         }
+    }
+
+    #[test]
+    fn generic_selectors_are_needed_only_where_the_page_does_not_except_them() {
+        let engine = engine("##.werbung\nausnahme.example#@#.werbung\n@@||ohne.example^$generichide\n");
+        let needs = |url: &str, class: &str| has_generic_cosmetic_selectors_for_url(&engine, url, &[class], &[]);
+        assert!(needs("https://normal.example/", "werbung"));
+        assert!(!needs("https://normal.example/", "inhalt"));
+        assert!(!needs("https://ausnahme.example/", "werbung"));
+        assert!(!needs("https://ohne.example/", "werbung"));
+        assert!(needs("https://normal.example/seite", "werbung"));
     }
 
     #[test]
