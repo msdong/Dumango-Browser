@@ -135,17 +135,22 @@ void CookieBannerRules::parse_selectors(DOM::Document& document)
         m_selector_queries.append(list.has_value() ? DOM::SelectorQuery::create(list.release_value()).ptr() : nullptr);
     }
 
-    Vector<bool> in_combined_selector;
-    in_combined_selector.resize(m_selectors.size());
+    m_combined_query = combined_query_for(document, m_banners);
+    for (size_t i = 0; i < m_banners.size(); i += banners_per_group)
+        m_group_queries.append(combined_query_for(document, m_banners.span().slice(i, min(banners_per_group, m_banners.size() - i))));
+}
+
+RefPtr<DOM::SelectorQuery const> CookieBannerRules::combined_query_for(DOM::Document& document, ReadonlySpan<Banner> banners) const
+{
+    HashTable<size_t> in_combined_selector;
     StringBuilder combined;
-    for (auto const& banner : m_banners) {
+    for (auto const& banner : banners) {
         for (auto const& detector : banner.detectors) {
             if (is_checked_alone(detector))
                 continue;
             for (auto index : detector.selectors) {
-                if (!m_selector_queries[index] || in_combined_selector[index])
+                if (!m_selector_queries[index] || in_combined_selector.set(index) != AK::HashSetResult::InsertedNewEntry)
                     continue;
-                in_combined_selector[index] = true;
                 if (!combined.is_empty())
                     combined.append(", "sv);
                 combined.append(m_selectors[index]);
@@ -153,9 +158,12 @@ void CookieBannerRules::parse_selectors(DOM::Document& document)
         }
     }
     if (combined.is_empty())
-        return;
-    if (auto list = parse_selector(parsing_params, Utf16String::from_utf8(combined.string_view())); list.has_value())
-        m_combined_query = DOM::SelectorQuery::create(list.release_value());
+        return nullptr;
+    CSS::Parser::ParsingParams parsing_params { document };
+    auto list = parse_selector(parsing_params, Utf16String::from_utf8(combined.string_view()));
+    if (!list.has_value())
+        return nullptr;
+    return DOM::SelectorQuery::create(list.release_value());
 }
 
 // NB: A detector for some URLs, or for an element with a text such as a <title>, which every page has, is asked about on
@@ -231,13 +239,24 @@ Vector<size_t> CookieBannerRules::banners_in(DOM::Document& document, StringView
     // NB: Nearly every page lacks every banner, which one query tells for all detectors without URL matchers.
     bool combined_selector_matches = m_combined_query && m_combined_query->query_first(document);
 
+    // OPTIMIZATION: Where something is found, which a banner that was answered already still does on each later look,
+    //               the same question is asked of a few banners at a time, before it is asked of each alone.
+    Vector<Optional<bool>> group_matches;
+    group_matches.resize(m_group_queries.size());
+    auto group_of_banner_matches = [&](size_t banner) {
+        auto group = banner / banners_per_group;
+        if (!group_matches[group].has_value())
+            group_matches[group] = m_group_queries[group] && m_group_queries[group]->query_first(document);
+        return *group_matches[group];
+    };
+
     Vector<size_t> banners;
     for (size_t i = 0; i < m_banners.size(); ++i) {
         if (skipped.contains(i))
             continue;
         auto const& banner = m_banners[i];
         bool may_match = any_of(banner.detectors, [&](auto const& detector) {
-            if (!is_checked_alone(detector) && !combined_selector_matches)
+            if (!is_checked_alone(detector) && (!combined_selector_matches || !group_of_banner_matches(i)))
                 return false;
             return detector_may_match(detector, document, top_level_host);
         });

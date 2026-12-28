@@ -1,0 +1,23 @@
+[data-cookie=yes]: by value
+[data-cookie=no]: 
+[data-cookie^=y]: by value
+[data-bare]: by presence
+[data-upper=Yes]: by name in upper case
+[DATA-UPPER=yes i]: by name in upper case
+.named[data-both]: by class and attribute
+p[data-both='1']: by class and attribute
+[data-first][data-second]: by two attributes
+[data-second=x]:not([data-bare]): by two attributes
+:not([data-bare]):not([data-many]):not(svg *):not(svg): by value; by name in upper case; by class and attribute; by two attributes; nothing
+:is([data-bare], [data-many]): by presence; among many attributes
+[data-many]: among many attributes
+[a12]: among many attributes
+[viewBox]: circle
+[viewbox]: 
+[*|href]: circle
+[data-bare] + [data-upper]: by name in upper case
+#root > [lang]: by two attributes
+by presence
+true
+false
+after an attribute was set: by presence; nothing

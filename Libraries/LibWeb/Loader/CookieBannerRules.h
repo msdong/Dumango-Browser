@@ -56,6 +56,9 @@ private:
     void parse_selectors(DOM::Document&);
     bool detector_may_match(Detector const&, DOM::Document&, StringView top_level_host) const;
     static bool is_checked_alone(Detector const&);
+    RefPtr<DOM::SelectorQuery const> combined_query_for(DOM::Document&, ReadonlySpan<Banner>) const;
+
+    static constexpr size_t banners_per_group = 16;
 
     Optional<bool> m_loaded;
     String m_engine;
@@ -66,6 +69,8 @@ private:
     Vector<RefPtr<DOM::SelectorQuery const>> m_selector_queries;
     // Every valid selector of a detector without URL matchers, which a document matches before any of them is asked.
     RefPtr<DOM::SelectorQuery const> m_combined_query;
+    // The same for each group of banners_per_group banners.
+    Vector<RefPtr<DOM::SelectorQuery const>> m_group_queries;
 };
 
 }

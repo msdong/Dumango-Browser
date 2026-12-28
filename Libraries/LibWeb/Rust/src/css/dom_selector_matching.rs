@@ -383,7 +383,7 @@ struct SubjectRequirements {
 
 /// Whether `attribute` names an attribute every element carrying it carries under that name, as the filter of names in
 /// a subtree holds it.
-fn names_a_filtered_attribute(attribute: &crate::css::selector::AttributeSelector<'_>) -> bool {
+pub(super) fn names_a_filtered_attribute(attribute: &crate::css::selector::AttributeSelector<'_>) -> bool {
     attribute.qualified_name.name_is_ascii_lowercase
         && matches!(
             attribute.qualified_name.namespace_type,
@@ -1288,14 +1288,40 @@ impl<'q> DomQuery<'q> {
                 attribute_count: 0,
             };
             let dom = self.evaluator.subject.dom;
-            // SAFETY: The element is live, and no attributes are asked for.
-            unsafe { (dom.element)(element, core::ptr::null(), 0, core::ptr::null_mut(), 0, &mut facts) };
+            let asked: &[usize] = if buckets.asks_for_attributes() {
+                &self.query.attribute_names
+            } else {
+                &[]
+            };
+            let mut attributes = SmallVec::<[FfiDomAttribute; 8]>::new();
+            // SAFETY: The element is live. The host writes at most the capacity it is told of, and says how many
+            //         attributes there are, all of which it wrote where they fit.
+            unsafe {
+                (dom.element)(
+                    element,
+                    asked.as_ptr(),
+                    asked.len(),
+                    attributes.as_mut_ptr(),
+                    attributes.capacity(),
+                    &mut facts,
+                );
+                if facts.attribute_count <= attributes.capacity() {
+                    attributes.set_len(facts.attribute_count);
+                }
+            }
+            let attribute_names: SmallVec<[usize; 8]> =
+                attributes.iter().map(|attribute| attribute.local_name).collect();
             let classes = match facts.class_count {
                 0 => &[][..],
                 // SAFETY: The DOM lends the element's classes until it next changes, which it does not during a match.
                 count => unsafe { core::slice::from_raw_parts(facts.classes, count) },
             };
-            let names = ElementNames { local_name: facts.local_name, id: facts.id, classes };
+            let names = ElementNames {
+                local_name: facts.local_name,
+                id: facts.id,
+                classes,
+                attributes: (facts.attribute_count == attribute_names.len()).then_some(&attribute_names[..]),
+            };
             let sources = &self.query.sources;
             let live = self.live_selectors.as_deref();
             let evaluator = &mut self.evaluator;
@@ -1382,7 +1408,14 @@ pub unsafe extern "C" fn rust_dom_selector_query_subtree(
     // OPTIMIZATION: A long list matched through buckets leaves out, for the whole walk, the selectors that cannot match
     //               in this tree.
     if query_run.query.buckets.is_some() {
-        query_run.live_selectors = Some(query_run.query.names_in_the_tree.iter().map(|names| !lacks_a_name(names)).collect());
+        query_run.live_selectors = Some(
+            query_run
+                .query
+                .names_in_the_tree
+                .iter()
+                .map(|names| !lacks_a_name(names))
+                .collect(),
+        );
     }
     // Only an element with the local name and the class every match has can match, and a subtree whose name filter
     // lacks an attribute name or a class each match carries holds no match.

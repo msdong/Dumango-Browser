@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<div id="root">
+    <p data-cookie="yes">by value</p>
+    <p data-bare>by presence</p>
+    <p DATA-UPPER="Yes">by name in upper case</p>
+    <p class="named" data-both="1">by class and attribute</p>
+    <p lang="de" data-first data-second="x">by two attributes</p>
+    <p a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 data-many>among many attributes</p>
+    <p>nothing</p>
+    <svg><circle viewBox="0" xlink:href="#a" /></svg>
+</div>
+<script src="../include.js"></script>
+<script>
+    test(() => {
+        // Enough selectors for the elements to be looked up by the names the selectors require.
+        const others = Array.from({ length: 60 }, (_, i) => i % 3 ? `[data-other-${i}]` : `.other-${i}`);
+        const list = selector => [...others.slice(0, 30), selector, ...others.slice(30)].join(", ");
+        const root = document.getElementById("root");
+        const found = selector => Array.from(root.querySelectorAll(list(selector)), element => element.textContent || element.localName).join("; ");
+        for (const selector of [
+            "[data-cookie=yes]", "[data-cookie=no]", "[data-cookie^=y]", "[data-bare]", "[data-upper=Yes]", "[DATA-UPPER=yes i]",
+            ".named[data-both]", "p[data-both='1']", "[data-first][data-second]", "[data-second=x]:not([data-bare])",
+            ":not([data-bare]):not([data-many]):not(svg *):not(svg)", ":is([data-bare], [data-many])", "[data-many]", "[a12]",
+            "[viewBox]", "[viewbox]", "[*|href]", "[data-bare] + [data-upper]", "#root > [lang]",
+        ])
+            println(`${selector}: ${found(selector)}`);
+        println(document.querySelector(list("[data-bare]")).textContent);
+        println(root.children[1].matches(list("[data-bare]")));
+        println(root.children[0].matches(list("[data-bare]")));
+
+        root.children[6].setAttribute("data-bare", "");
+        println(`after an attribute was set: ${found("[data-bare]")}`);
+    });
+</script>
