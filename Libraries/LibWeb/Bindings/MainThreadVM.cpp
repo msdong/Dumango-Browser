@@ -144,7 +144,11 @@ static NonnullOwnPtr<HTML::Agent> create_agent(GC::Heap& heap, HTML::AgentType t
         main_thread_similar_origin_window_agent_ptr() = agent.ptr();
         return agent;
     }
-    case HTML::AgentType::DedicatedWorker:
+    case HTML::AgentType::DedicatedWorker: {
+        auto agent = HTML::WorkerAgent::create(heap, JS::Agent::CanBlock::Yes);
+        agent->event_loop->set_may_rest_between_tasks(true);
+        return agent;
+    }
     case HTML::AgentType::SharedWorker:
         return HTML::WorkerAgent::create(heap, JS::Agent::CanBlock::Yes);
     case HTML::AgentType::ServiceWorker:

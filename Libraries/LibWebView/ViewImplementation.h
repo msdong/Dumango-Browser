@@ -283,6 +283,8 @@ public:
         MemoryPressure,
         // The tab was hidden for long, without doing anything the user could notice.
         Inactivity,
+        // The tab kept a processor core busy while it was hidden.
+        KeepsProcessorBusy,
     };
     bool may_be_discarded(DiscardReason, AK::Duration minimum_time_hidden, MonotonicTime now) const;
     DiscardBlockers discard_blockers(DiscardReason, MonotonicTime now) const;

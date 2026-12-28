@@ -4128,6 +4128,11 @@ void ConnectionFromClient::set_system_visibility_state(Web::PageId page_id, Web:
         page->page().set_system_visibility_state(system_visibility_state);
 }
 
+void ConnectionFromClient::set_rests_between_tasks(bool rests)
+{
+    Web::HTML::EventLoop::set_rests_between_tasks(rests);
+}
+
 void ConnectionFromClient::set_browsing_context_group(Web::PageId page_id, u64 browsing_context_group_id)
 {
     if (auto page = this->page(page_id); page.has_value())

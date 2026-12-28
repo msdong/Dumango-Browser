@@ -3,6 +3,19 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### No hidden tab keeps a processor core busy anymore
+- A hidden tab that keeps a processor core busy is unloaded after a few minutes, but some tabs were left out, and one of
+  them could use a whole core for hours:
+  - A tab that never finished loading, for example because a server never answers one of its requests. It is now unloaded
+    like the others.
+  - A tab with unsaved input or one that may show notifications. It stays loaded, but its page and its workers now rest
+    between their tasks, so that they use about a tenth of a core. Hidden tabs that share a process are slowed down the
+    same way. As soon as such a tab is shown again, it runs at full speed.
+- Tabs that play sound, record, download, use the location or belong to a site the user keeps active are never slowed
+  down. The log says which tab was slowed down and why it stayed loaded.
+
 ## 2026.49.14 – 2026-12-28
 
 ### The browser no longer freezes while the disk is busy

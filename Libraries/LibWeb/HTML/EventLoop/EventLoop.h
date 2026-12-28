@@ -119,6 +119,15 @@ public:
 
     void spin_until(GC::Ref<GC::Function<bool()>> goal_condition);
     void process();
+
+    // Whether the window and dedicated worker event loops of this process rest between their tasks, so that they use
+    // only a fraction of a processor core. The browser asks for it once the user has seen none of the process's pages for
+    // a while and the process still kept a core busy.
+    static void set_rests_between_tasks(bool);
+    static bool rests_between_tasks();
+    // Other tabs may wait for a shared or service worker, so the event loops of those don't rest.
+    void set_may_rest_between_tasks(bool may_rest) { m_may_rest_between_tasks = may_rest; }
+
     void request_rendering_update();
     enum class RenderingOpportunitySource {
         Compositor,
@@ -352,7 +361,13 @@ private:
     // https://html.spec.whatwg.org/multipage/webappapis.html#last-idle-period-start-time
     double m_last_idle_period_start_time { 0 };
 
+    AK::Duration remaining_rest() const;
+    void rest_after(AK::Duration time_spent);
+
     GC::Ptr<Platform::Timer> m_system_event_loop_timer;
+    MonotonicTime m_rests_until { MonotonicTime::now() };
+    bool m_may_rest_between_tasks { false };
+    bool m_next_turn_waits_for_rest { false };
     GC::Ptr<Platform::Timer> m_idle_period_timer;
     u64 m_task_generation_of_last_idle_callback { 0 };
     bool m_idle_callback_requested_outside_idle_period { false };

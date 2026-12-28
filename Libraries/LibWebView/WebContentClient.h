@@ -129,6 +129,11 @@ public:
     void did_exceed_memory_limit() { m_exceeded_memory_limit = true; }
     // A tab that a page of this process belongs to was shown or hidden.
     void did_change_visibility_of_a_tab();
+
+    // Whether the process was told to rest between its tasks, as it kept a processor core busy while the user saw none
+    // of its tabs. It is told to stop resting as soon as the user sees one again.
+    void set_rests_between_tasks(bool rests);
+    bool rests_between_tasks() const { return m_rests_between_tasks; }
     // How much memory the process gave back since all of its tabs were hidden, for the previews of its tabs.
     Optional<u64> memory_released_while_hidden() const { return m_memory_released_while_hidden; }
     enum class HTTPCookieAccess : u8 {
@@ -375,6 +380,7 @@ private:
     bool all_tabs_are_hidden() const;
     void release_memory_of_hidden_tabs();
     RefPtr<Core::Timer> m_release_memory_of_hidden_tabs_timer;
+    bool m_rests_between_tasks { false };
     // The processor time the process had used when it was last asked to release the memory of its hidden tabs.
     Optional<u64> m_cpu_time_at_last_release_of_hidden_tabs;
     void measure_memory_released_by_hidden_tabs(u64 memory_before_release);

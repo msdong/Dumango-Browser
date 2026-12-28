@@ -6,6 +6,7 @@
  */
 
 #include <AK/AnyOf.h>
+#include <AK/Atomic.h>
 #include <AK/Debug.h>
 #include <AK/JsonObject.h>
 #include <AK/TemporaryChange.h>
@@ -142,8 +143,53 @@ void EventLoop::schedule_for_queued_task()
         }));
     }
 
-    if (!m_system_event_loop_timer->is_active())
-        m_system_event_loop_timer->restart();
+    // NB: A turn that waits for the rest to end comes at once if the rest was called off meanwhile.
+    auto rest = remaining_rest();
+    if (m_system_event_loop_timer->is_active() && !(m_next_turn_waits_for_rest && rest.is_zero()))
+        return;
+    m_next_turn_waits_for_rest = !rest.is_zero();
+    m_system_event_loop_timer->restart(rest);
+}
+
+static Atomic<bool> s_rests_between_tasks { false };
+
+void EventLoop::set_rests_between_tasks(bool rests)
+{
+    if (s_rests_between_tasks.exchange(rests) == rests || rests)
+        return;
+    // NB: A worker's event loop notices once its current rest ends, which takes a second at most.
+    main_thread_event_loop().schedule();
+}
+
+bool EventLoop::rests_between_tasks()
+{
+    return s_rests_between_tasks.load(AK::MemoryOrder::memory_order_relaxed);
+}
+
+// NB: What spins the event loop waits for its tasks, perhaps on behalf of another process, so it doesn't rest then.
+AK::Duration EventLoop::remaining_rest() const
+{
+    if (!m_may_rest_between_tasks || m_spin_depth > 0 || m_destruction_requested || !rests_between_tasks())
+        return {};
+    return max(m_rests_until - MonotonicTime::now(), AK::Duration::zero());
+}
+
+void EventLoop::rest_after(AK::Duration time_spent)
+{
+    if (!m_may_rest_between_tasks || !rests_between_tasks())
+        return;
+    // The event loop uses a tenth of a core at most, unless a single task takes longer than a ninth of a second.
+    static constexpr i64 rest_per_time_spent = 9;
+    static constexpr auto shortest_rest = AK::Duration::from_milliseconds(10);
+    static constexpr auto longest_rest = AK::Duration::from_seconds(1);
+    auto rest = AK::Duration::from_microseconds(min(time_spent.to_microseconds(), longest_rest.to_microseconds()) * rest_per_time_spent);
+    m_rests_until = MonotonicTime::now() + clamp(rest, shortest_rest, longest_rest);
+
+    // NB: The tasks that just ran may have asked for the next turn before it was known how long to rest.
+    if (auto remaining = remaining_rest(); !remaining.is_zero() && m_system_event_loop_timer && m_system_event_loop_timer->is_active()) {
+        m_next_turn_waits_for_rest = true;
+        m_system_event_loop_timer->restart(remaining);
+    }
 }
 
 void EventLoop::destroy_once_script_has_finished()
@@ -236,7 +282,8 @@ void EventLoop::process()
     //               it. What it would only learn from the kernel waits for no longer than this deadline. A nested event
     //               loop goes back after every task, to check what it is waiting for.
     static constexpr auto maximum_time_between_platform_event_loop_turns = AK::Duration::from_microseconds(100);
-    auto const turn_deadline = MonotonicTime::now() + maximum_time_between_platform_event_loop_turns;
+    auto const turn_start = MonotonicTime::now();
+    auto const turn_deadline = turn_start + maximum_time_between_platform_event_loop_turns;
     bool has_runnable_tasks = false;
     for (;;) {
         has_runnable_tasks = run_one_turn_of_the_processing_model();
@@ -248,6 +295,9 @@ void EventLoop::process()
 
     if (destroy_if_requested())
         return;
+
+    if (rests_between_tasks()) [[unlikely]]
+        rest_after(MonotonicTime::now() - turn_start);
 
     // If there are eligible tasks in the queue, schedule a new round of processing. :^)
     if (has_runnable_tasks || (!m_microtask_queue.is_empty() && !m_performing_a_microtask_checkpoint)) {

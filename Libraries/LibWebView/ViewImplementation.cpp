@@ -732,7 +732,9 @@ DiscardBlockers ViewImplementation::discard_blockers(DiscardReason reason, Monot
         blockers |= DiscardBlockers::CurrentTabOfWindow;
 
     // NB: A tab that hasn't loaded yet has nothing to restore, and a crashed tab shows the user what happened to it.
-    if (is_loading())
+    //     But one that still loads after minutes of keeping a processor core busy won't finish, and has a document to
+    //     come back to unless it never got that far.
+    if (is_loading() && (reason != DiscardReason::KeepsProcessorBusy || traversable().active_document().is_initial_about_blank()))
         blockers |= DiscardBlockers::Loading;
     if (m_crash_state.has_value())
         blockers |= DiscardBlockers::Crashed;

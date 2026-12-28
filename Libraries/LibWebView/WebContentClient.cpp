@@ -302,6 +302,7 @@ bool WebContentClient::all_tabs_are_hidden() const
 void WebContentClient::did_change_visibility_of_a_tab()
 {
     if (!all_tabs_are_hidden()) {
+        set_rests_between_tasks(false);
         if (m_release_memory_of_hidden_tabs_timer)
             m_release_memory_of_hidden_tabs_timer->stop();
         m_cpu_time_at_last_release_of_hidden_tabs.clear();
@@ -319,6 +320,14 @@ void WebContentClient::did_change_visibility_of_a_tab()
     //     put the release off.
     if (!m_release_memory_of_hidden_tabs_timer->is_active())
         m_release_memory_of_hidden_tabs_timer->start(time_hidden_before_releasing_memory);
+}
+
+void WebContentClient::set_rests_between_tasks(bool rests)
+{
+    if (m_rests_between_tasks == rests || !is_open())
+        return;
+    m_rests_between_tasks = rests;
+    async_set_rests_between_tasks(rests);
 }
 
 void WebContentClient::release_memory_of_hidden_tabs()

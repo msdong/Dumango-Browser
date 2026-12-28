@@ -8,6 +8,7 @@
 
 #include <AK/Noncopyable.h>
 #include <AK/HashMap.h>
+#include <AK/HashTable.h>
 #include <AK/NonnullRefPtr.h>
 #include <AK/Optional.h>
 #include <AK/Time.h>
@@ -49,6 +50,7 @@ private:
     void check_tabs();
     void wake();
     void discard_busy_background_tabs(MonotonicTime now);
+    void slow_down_busy_background_processes(MonotonicTime now, HashTable<u64> const& views_that_may_be_discarded);
 
     NonnullRefPtr<Core::Timer> m_timer;
 
@@ -58,6 +60,8 @@ private:
     };
     // The processor time of each hidden tab's own processes when it was first seen busy, by view ID.
     HashMap<u64, CpuSample> m_busy_since;
+    // The same of each process whose tabs are all hidden, by process ID.
+    HashMap<pid_t, CpuSample> m_processes_hidden_since;
 };
 
 }

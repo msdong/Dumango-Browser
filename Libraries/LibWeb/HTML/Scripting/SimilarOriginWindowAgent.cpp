@@ -18,6 +18,7 @@ NonnullOwnPtr<SimilarOriginWindowAgent> SimilarOriginWindowAgent::create(GC::Hea
     // See 'creating an agent' step in: https://html.spec.whatwg.org/multipage/webappapis.html#obtain-similar-origin-window-agent
     auto agent = adopt_own(*new SimilarOriginWindowAgent(CanBlock::No));
     agent->event_loop = heap.allocate<HTML::EventLoop>(HTML::EventLoop::Type::Window);
+    agent->event_loop->set_may_rest_between_tasks(true);
     return agent;
 }
 

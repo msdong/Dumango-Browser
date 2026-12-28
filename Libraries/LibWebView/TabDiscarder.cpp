@@ -13,6 +13,8 @@
 #include <string.h>
 #include <LibWebView/TabDiscarder.h>
 #include <LibWebView/ViewImplementation.h>
+#include <LibWebView/WebContentClient.h>
+#include <LibWebView/WebContentPage.h>
 
 namespace WebView {
 
@@ -308,7 +310,7 @@ void TabDiscarder::discard_busy_background_tabs(MonotonicTime now)
     HashTable<u64> seen;
     Vector<ViewImplementation&> busy_views;
     ViewImplementation::for_each_view([&](ViewImplementation& view) {
-        if (!view.may_be_discarded(ViewImplementation::DiscardReason::MemoryPressure, minimum_time_hidden, now))
+        if (!view.may_be_discarded(ViewImplementation::DiscardReason::KeepsProcessorBusy, minimum_time_hidden, now))
             return IterationDecision::Continue;
         // A tab that may notify the user, such as one of webmail, or whose site the user keeps active, stays: the
         // memory limit still ends one that runs away.
@@ -334,12 +336,71 @@ void TabDiscarder::discard_busy_background_tabs(MonotonicTime now)
         return IterationDecision::Continue;
     });
     m_busy_since.remove_all_matching([&](u64 view_id, auto const&) { return !seen.contains(view_id); });
+    slow_down_busy_background_processes(now, seen);
 
     for (auto& view : busy_views) {
         dbgln("Discarding tab {}, as it kept the processor busy while hidden", view.url());
         m_busy_since.remove(view.view_id());
-        view.request_discard(ViewImplementation::DiscardReason::MemoryPressure);
+        view.request_discard(ViewImplementation::DiscardReason::KeepsProcessorBusy);
     }
+}
+
+// A busy tab that has to stay loaded, such as one with unsaved input or one that may show notifications, keeps running,
+// but its process rests between tasks from then on. So does a process that several hidden tabs share, as unloading one
+// of them wouldn't end it. What the user would notice, such as sound or a call, is never slowed down.
+void TabDiscarder::slow_down_busy_background_processes(MonotonicTime now, HashTable<u64> const& views_that_may_be_discarded)
+{
+    static constexpr auto reasons_to_keep_the_pace = DiscardBlockers::NotATab | DiscardBlockers::Visible
+        | DiscardBlockers::PlayingAudio | DiscardBlockers::RecentlyPlayedAudio | DiscardBlockers::CapturingAudio
+        | DiscardBlockers::UsingLocation | DiscardBlockers::OwnsAView | DiscardBlockers::DevToolsConnected
+        | DiscardBlockers::Downloading | DiscardBlockers::KeptActiveByUser;
+    auto window = test_time_until_busy_tab_discarded().value_or(minimum_time_hidden_before_busy_discard);
+
+    HashTable<pid_t> seen;
+    WebContentClient::for_each_client([&](WebContentClient& client) {
+        if (!client.is_open())
+            return IterationDecision::Continue;
+        HashTable<u64> views;
+        auto may_be_slowed_down = true;
+        client.for_each_page([&](WebContentPage& page) {
+            if (!page.has_traversable()) {
+                may_be_slowed_down = false;
+                return IterationDecision::Break;
+            }
+            auto& view = page.view();
+            if (views.set(view.view_id()) != HashSetResult::InsertedNewEntry)
+                return IterationDecision::Continue;
+            may_be_slowed_down = !has_any_flag(view.discard_blockers(ViewImplementation::DiscardReason::Inactivity, now), reasons_to_keep_the_pace);
+            return may_be_slowed_down ? IterationDecision::Continue : IterationDecision::Break;
+        });
+        if (views.is_empty() || !may_be_slowed_down) {
+            client.set_rests_between_tasks(false);
+            return IterationDecision::Continue;
+        }
+        // NB: A tab that has its process to itself and may be unloaded is, which also gives its memory back.
+        if (client.rests_between_tasks() || (views.size() == 1 && views_that_may_be_discarded.contains(*views.begin())))
+            return IterationDecision::Continue;
+
+        auto usage = Application::process_manager().resource_usage(client.pid());
+        if (!usage.has_value())
+            return IterationDecision::Continue;
+        seen.set(client.pid());
+        auto cpu_time = usage->cpu_time_microseconds;
+        auto sample = m_processes_hidden_since.get(client.pid());
+        if (sample.has_value() && now - sample->time < window)
+            return IterationDecision::Continue;
+        m_processes_hidden_since.set(client.pid(), { now, cpu_time });
+        if (!sample.has_value())
+            return IterationDecision::Continue;
+        auto share = static_cast<double>(cpu_time - min(cpu_time, sample->cpu_time_microseconds)) / static_cast<double>((now - sample->time).to_microseconds());
+        if (share < busy_cpu_share)
+            return IterationDecision::Continue;
+        if (auto view = ViewImplementation::find_view_by_id(*views.begin()); view.has_value())
+            dbgln("Slowing down the process of tab {}, as it kept the processor busy while hidden ({} tabs, kept loaded: {:#x})", view->url(), views.size(), to_underlying(view->discard_blockers(ViewImplementation::DiscardReason::Inactivity, now)));
+        client.set_rests_between_tasks(true);
+        return IterationDecision::Continue;
+    });
+    m_processes_hidden_since.remove_all_matching([&](pid_t pid, auto const&) { return !seen.contains(pid); });
 }
 
 }
