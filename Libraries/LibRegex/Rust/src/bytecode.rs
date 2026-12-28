@@ -168,7 +168,13 @@ pub enum Instruction {
     /// Used to prevent infinite loops in zero-width quantifier bodies.
     /// When `clear_captures` is set, those registers are cleared to -1 before
     /// backtracking on zero-width, per ECMA-262 RepeatMatcher step 2.b.
-    ProgressCheck { reg: u32, clear_captures: Vec<u32> },
+    /// With `required_repetitions`, a register that counts repetitions and how
+    /// many of them the quantifier requires, these may match nothing.
+    ProgressCheck {
+        reg: u32,
+        clear_captures: Vec<u32>,
+        required_repetitions: Option<(u32, u32)>,
+    },
 
     /// Greedy loop for simple character matchers.
     /// Greedily consumes as many matching characters as possible, then pushes a

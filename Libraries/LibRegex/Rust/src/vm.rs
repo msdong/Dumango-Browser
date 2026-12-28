@@ -1955,7 +1955,17 @@ impl<'a, I: Input> Vm<'a, I> {
                     }
                 }
 
-                Instruction::ProgressCheck { reg, clear_captures } => {
+                Instruction::ProgressCheck {
+                    reg,
+                    clear_captures,
+                    required_repetitions,
+                } => {
+                    if let Some((counter_reg, min)) = *required_repetitions
+                        && self.registers[counter_reg as usize] as u32 <= min
+                    {
+                        self.pc += 1;
+                        continue;
+                    }
                     let reg = *reg as usize;
                     let last_pos = self.registers[reg];
                     if last_pos == self.pos as i32 {
@@ -2291,7 +2301,17 @@ impl<'a, I: Input> Vm<'a, I> {
                     }
                 }
 
-                Instruction::ProgressCheck { reg, clear_captures } => {
+                Instruction::ProgressCheck {
+                    reg,
+                    clear_captures,
+                    required_repetitions,
+                } => {
+                    if let Some((counter_reg, min)) = *required_repetitions
+                        && self.registers[counter_reg as usize] as u32 <= min
+                    {
+                        self.pc += 1;
+                        continue;
+                    }
                     let reg = *reg as usize;
                     let last_pos = self.registers[reg];
                     if last_pos == self.pos as i32 {

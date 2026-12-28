@@ -852,3 +852,34 @@ TEST_CASE(restored_long_fork_chain_coverage)
 
     EXPECT_EQ(regex.test(utf16_subject, 0), regex::MatchResult::Match);
 }
+
+TEST_CASE(repetitions_that_are_counted)
+{
+    // NB: These take gigabytes or give the wrong result if each repetition has instructions of its own, or if the loop
+    //     that counts them is off by one or does not let the required ones match nothing.
+    auto repeated = [](StringView text, size_t count) { return MUST(String::repeated(MUST(String::from_utf8(text)), count)); };
+    auto million = repeated("a"sv, 1'000'000);
+    auto pairs = repeated("ab"sv, 300'000);
+    auto pairs_and_one_more = repeated("ab"sv, 300'001);
+
+    EXPECT(matches("^(?:a{1000}){1000}$"sv, million));
+    EXPECT(!matches("^(?:a{1000}){999}$"sv, million));
+    EXPECT(!matches("^(?:(?:(?:ab|cd){300}){300}){30}$"sv, pairs));
+    EXPECT(matches("^(?:ab){300000}$"sv, pairs));
+    EXPECT(!matches("^(?:ab){300000}$"sv, pairs_and_one_more));
+    EXPECT(!matches("^(?:ab){1,300000}$"sv, pairs_and_one_more));
+    EXPECT(matches("^(?:ab){0,300000}$"sv, ""sv));
+    EXPECT(matches("^(?:ab){300000,}?$"sv, pairs_and_one_more));
+    EXPECT(matches("^(?:a?){300000}$"sv, "aa"sv));
+    EXPECT(matches("^(?:a?b?){300000}c$"sv, "aabc"sv));
+    EXPECT(matches("^(?:(?:a|b?){40000}c){2}$"sv, "abcc"sv));
+
+    // NB: Each level doubled the program.
+    StringBuilder nested;
+    for (size_t i = 0; i < 60; ++i)
+        nested.append("(?:"sv);
+    nested.append("ab?"sv);
+    for (size_t i = 0; i < 60; ++i)
+        nested.append("){1,2}"sv);
+    EXPECT(matches(nested.string_view(), "ab"sv));
+}

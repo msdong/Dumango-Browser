@@ -28,6 +28,13 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - The interpreter stored the negated -0 and 2147483648 differently from the same numbers written out, so that
   `new Set([0]).has(-x)` was false and `map.set(-x, ...)` added a second entry for 0.
 
+### Regular expressions with nested repetitions no longer take gigabytes
+- `(?:(?:a{1000}){1000}){20}` took 3.3 GB and 3 seconds, because each repetition got instructions of its own. Copies now
+  have a budget per expression, beyond which a loop counts. The three expressions of a test take 23 MB and 0.04 s
+  together.
+- The loop that counts, used above 100,000 repetitions before, ran once too often and did not accept required
+  repetitions that match nothing: `/^(?:a?){200000}$/` did not match `aa`.
+
 ### The fuzzer for compiled code knows more of the language
 - The generated programs now have classes with fields and private members, generators, `Map`, `Set`, typed arrays,
   `DataView`, own subclasses of `Array`, regular expressions, closures and labelled loops. They found the three errors in the JavaScript engine above.

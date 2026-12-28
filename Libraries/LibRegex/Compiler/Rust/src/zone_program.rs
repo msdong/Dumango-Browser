@@ -139,7 +139,11 @@ pub enum ZoneInstruction<'z> {
     },
 
     /// Progress check: save position at `reg`, fail if no progress since last visit.
-    ProgressCheck { reg: u32, clear_captures: &'z [u32] },
+    ProgressCheck {
+        reg: u32,
+        clear_captures: &'z [u32],
+        required_repetitions: Option<(u32, u32)>,
+    },
 
     /// Greedy loop for simple character matchers.
     GreedyLoop {

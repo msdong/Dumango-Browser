@@ -98,9 +98,14 @@ fn instruction(instruction: &ZoneInstruction<'_>) -> Instruction {
             strings: strings.into(),
             property: unicode_property(property),
         },
-        ZoneInstruction::ProgressCheck { reg, clear_captures } => Instruction::ProgressCheck {
+        ZoneInstruction::ProgressCheck {
+            reg,
+            clear_captures,
+            required_repetitions,
+        } => Instruction::ProgressCheck {
             reg,
             clear_captures: clear_captures.to_vec(),
+            required_repetitions,
         },
         ZoneInstruction::GreedyLoop { matcher, min, max } => Instruction::GreedyLoop {
             matcher: simple_match(&matcher),
