@@ -962,6 +962,7 @@ private:
     bool m_cpu_profiler_claimed { false };
     Vector<int> m_cpu_profiler_signal_handlers;
     Vector<int> m_session_signal_handlers;
+    bool m_saves_in_background { false };
     bool m_persists_sessions { false };
     RequestServerOptions m_request_server_options;
     WebContentOptions m_web_content_options;
@@ -1049,6 +1050,8 @@ private:
     u64 m_next_cross_process_id_namespace { 1 };
     Web::HTML::CrossProcessIdAllocator m_ui_process_cross_process_id_allocator;
 
+    // NB: Declared before the stores, as they save what is left when they go.
+    OwnPtr<ProfileSavingLock> m_profile_saving_lock;
     OwnPtr<DownloadStore> m_download_store;
     OwnPtr<DownloadHistoryStore> m_download_history_store;
     RefPtr<BrowsingSession> m_default_session;

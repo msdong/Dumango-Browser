@@ -5,6 +5,7 @@
  */
 
 #include <AK/NonnullOwnPtr.h>
+#include <AK/QuickSort.h>
 #include <AK/Vector.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/System.h>
@@ -12,6 +13,7 @@
 #include <LibTest/TemporaryDirectory.h>
 #include <LibTest/TestCase.h>
 #include <LibWebView/CanonicalTraversable.h>
+#include <LibWebView/ProfileSavingLock.h>
 #include <LibWebView/StorageJar.h>
 
 static NonnullRefPtr<WebView::CanonicalSessionHistoryEntry> initial_history_entry()
@@ -429,4 +431,97 @@ TEST_CASE(storage_size_is_estimated_on_another_thread)
     // Removing everything takes every bottle, whenever it was used.
     jar->remove_items_accessed_since(UnixDateTime::earliest());
     EXPECT_EQ(jar->estimate_storage_size_accessed_since(UnixDateTime::earliest()).total, 0u);
+}
+
+TEST_CASE(what_is_not_written_yet_can_be_read)
+{
+    using enum Web::StorageAPI::StorageEndpointType;
+    Core::EventLoop event_loop;
+    Test::TemporaryDirectory directory { "TestStorageJar"sv };
+    auto path = directory.path().string();
+    auto const key = "https://example.com"_string;
+    auto sorted_keys = [&](auto& jar, auto endpoint) {
+        auto keys = jar.get_all_keys(endpoint, key);
+        quick_sort(keys, [](auto const& a, auto const& b) { return a.to_utf8() < b.to_utf8(); });
+        return keys;
+    };
+    auto check = [&](auto& jar) {
+        EXPECT_EQ(sorted_keys(jar, LocalStorage), (Vector { "a"_utf16, "c"_utf16 }));
+        EXPECT_EQ(jar.get_all_items(LocalStorage, key).size(), 2u);
+        EXPECT_EQ(jar.get_item(LocalStorage, key, "a"_utf16), Optional<Utf16String> { "newer"_utf16 });
+        EXPECT(!jar.get_item(LocalStorage, key, "b"_utf16).has_value());
+        EXPECT_EQ(jar.bottle_usage(LocalStorage, key), "anewerc3"sv.length());
+        // Cleared, then written to again.
+        EXPECT_EQ(sorted_keys(jar, SessionStorage), (Vector { "y"_utf16 }));
+        EXPECT(!jar.get_item(SessionStorage, key, "x"_utf16).has_value());
+        EXPECT_EQ(jar.bottle_usage(SessionStorage, key), 2u);
+        EXPECT_EQ(sorted_keys(jar, Caches), (Vector { "kept"_utf16, "new"_utf16 }));
+        EXPECT_EQ(jar.usage(key), 8u + 2u + "keptnew"sv.length() + 8u * 3 / 4);
+        EXPECT_EQ(jar.usage_by_site().get("example.com"sv)->storage_areas, 3u);
+    };
+
+    {
+        auto database = MUST(Database::Database::create(path, "Storage"sv));
+        EXPECT_EQ(MUST(WebView::StorageJar::migrate_schema(*database, Database::MigrationMode::Apply)), Database::MigrationOutcome::Success);
+        auto jar = MUST(WebView::StorageJar::create(*database));
+        jar->set_item(LocalStorage, key, "a"_utf16, "old"_utf16);
+        jar->set_item(LocalStorage, key, "b"_utf16, "2"_utf16);
+        jar->set_item(SessionStorage, key, "x"_utf16, "1"_utf16);
+        jar->set_item(Caches, key, "kept"_utf16, "1234"_utf16);
+        jar->set_item(Caches, key, "gone"_utf16, "1234"_utf16);
+        MUST(database->start_writing_in_background());
+
+        // Nothing can be written while another connection does, as when the disk takes its time.
+        auto other = MUST(Database::Database::create(path, "Storage"sv));
+        MUST(other->execute_raw("BEGIN IMMEDIATE;"));
+        jar->set_item(LocalStorage, key, "a"_utf16, "new"_utf16);
+        jar->set_item(LocalStorage, key, "a"_utf16, "newer"_utf16);
+        jar->remove_item(LocalStorage, key, "b"_utf16);
+        jar->set_item(LocalStorage, key, "c"_utf16, "3"_utf16);
+        jar->set_item(SessionStorage, key, "z"_utf16, "1"_utf16);
+        jar->clear_storage_key(SessionStorage, key);
+        jar->set_item(SessionStorage, key, "y"_utf16, "2"_utf16);
+        jar->remove_item(Caches, key, "gone"_utf16);
+        jar->set_item(Caches, key, "new"_utf16, "5678"_utf16);
+        check(*jar);
+
+        Optional<WebView::StorageReader::Values> values;
+        jar->read_items(Caches, key, { "kept"_utf16, "gone"_utf16, "new"_utf16 }, [&](auto read) -> Function<void()> {
+            return [&values, read = move(read)] mutable { values = move(read); };
+        });
+        event_loop.spin_until([&] { return values.has_value(); });
+        EXPECT_EQ(*values, (WebView::StorageReader::Values { "1234"_utf16, {}, "5678"_utf16 }));
+
+        MUST(other->execute_raw("COMMIT;"));
+        database->wait_for_writes();
+        check(*jar);
+        event_loop.pump(Core::EventLoop::WaitMode::PollForEvents);
+        check(*jar);
+    }
+
+    auto database = MUST(Database::Database::create(path, "Storage"sv));
+    auto jar = MUST(WebView::StorageJar::create(*database));
+    check(*jar);
+
+    // Deleting recent data takes what was just written with it.
+    MUST(database->start_writing_in_background());
+    auto since = UnixDateTime::now();
+    jar->set_item(IndexedDB, key, "late"_utf16, "1"_utf16);
+    jar->remove_items_accessed_since(since);
+    EXPECT(jar->get_all_keys(IndexedDB, key).is_empty());
+    EXPECT_EQ(jar->bottle_usage(IndexedDB, key), 0u);
+}
+
+TEST_CASE(a_start_waits_until_the_browser_before_it_has_saved)
+{
+    Test::TemporaryDirectory directory { "TestProfileSavingLock"sv };
+    auto path = directory.path().string();
+
+    EXPECT(WebView::ProfileSavingLock::wait_until_saved(path, AK::Duration::zero()));
+    auto lock = WebView::ProfileSavingLock::try_acquire(path);
+    EXPECT(lock);
+    EXPECT(!WebView::ProfileSavingLock::try_acquire(path));
+    EXPECT(!WebView::ProfileSavingLock::wait_until_saved(path, AK::Duration::from_milliseconds(30)));
+    lock = nullptr;
+    EXPECT(WebView::ProfileSavingLock::wait_until_saved(path, AK::Duration::zero()));
 }

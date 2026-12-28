@@ -86,6 +86,7 @@ class SpellChecker;
 class Translator;
 class StorageJar;
 class FileSystemStore;
+class ProfileSavingLock;
 class TabDiscarder;
 class SystemProbeClient;
 class TraversableSessionHistory;

@@ -1,9 +1,10 @@
 set(SOURCES
+    BackgroundWriter.cpp
     Database.cpp
 )
 
 ladybird_lib(LibDatabase database EXPLICIT_SYMBOL_EXPORT)
-target_link_libraries(LibDatabase PRIVATE LibCore)
+target_link_libraries(LibDatabase PRIVATE LibCore LibThreading)
 
 if (CMAKE_VERSION VERSION_GREATER_EQUAL 4.3.1)
     target_link_libraries(LibDatabase PRIVATE SQLite3::SQLite3)

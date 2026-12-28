@@ -9,6 +9,7 @@
 
 #include <AK/Badge.h>
 #include <AK/Bitmap.h>
+#include <AK/ByteBuffer.h>
 #include <AK/ByteString.h>
 #include <AK/Error.h>
 #include <AK/Function.h>
@@ -17,10 +18,14 @@
 #include <AK/LexicalPath.h>
 #include <AK/NonnullRefPtr.h>
 #include <AK/Optional.h>
+#include <AK/OwnPtr.h>
 #include <AK/RefCounted.h>
+#include <AK/RefPtr.h>
 #include <AK/ScopeGuard.h>
 #include <AK/Span.h>
+#include <AK/String.h>
 #include <AK/StringView.h>
+#include <AK/Utf16String.h>
 #include <AK/Vector.h>
 #include <LibDatabase/Forward.h>
 
@@ -96,7 +101,13 @@ public:
         JournalMode journal_mode { JournalMode::WriteAheadLog };
         Synchronous synchronous { Synchronous::Normal };
         ForeignKeys foreign_keys { ForeignKeys::No };
+        // How long to wait for another process that uses the database, from opening it on.
+        i32 busy_timeout_in_milliseconds { 0 };
     };
+
+    // For a database written in the background: The process that had it before may still be writing its last changes to
+    // a slow disk.
+    static constexpr i32 PREVIOUS_WRITER_TIMEOUT_IN_MILLISECONDS = 5 * 60 * 1000;
 
     static ErrorOr<NonnullRefPtr<Database>> create_memory_backed(Options);
     static ErrorOr<NonnullRefPtr<Database>> create_memory_backed() { return create_memory_backed(Options {}); }
@@ -147,6 +158,42 @@ public:
         VERIFY(bound_parameter_count(statement_id) == index - 1);
         return execute_interruptible_statement_internal(statement_id, move(on_result));
     }
+
+    // From here on execute_write() writes on a thread of its own, over a connection of its own, so that this thread
+    // never waits for the disk to write. Everything that writes to the file has to use execute_write() then. Does nothing
+    // for a database in memory, which stays with writing at once.
+    ErrorOr<void> start_writing_in_background();
+
+    // Runs a statement that returns nothing, in the background once start_writing_in_background() was called: Until it is
+    // done, statements of this connection do not see what it changes. Returns a number that on_writes_finished gets once
+    // this and all earlier writes are done, or zero if it is done already. In the background, a write that fails is
+    // logged and lost.
+    template<typename... PlaceholderValues>
+    u64 execute_write(StatementID statement_id, PlaceholderValues const&... placeholder_values)
+    {
+        (Detail::assert_supported_placeholder<PlaceholderValues>(), ...);
+        static_assert((!IsOneOf<PlaceholderValues, Bytes, ReadonlyBytes> && ...), "A write in the background has to own its values");
+        if (!m_background_writer) {
+            execute_statement(statement_id, {}, placeholder_values...);
+            return 0;
+        }
+        VERIFY(bound_parameter_count(statement_id) == sizeof...(PlaceholderValues));
+        return enqueue_write(statement_id, (size_t { 0 } + ... + size_of_value(placeholder_values)), [... values = placeholder_values](Database& database, StatementID own_statement_id) -> ErrorOr<void> {
+            return database.try_execute_statement(own_statement_id, {}, values...);
+        });
+    }
+
+    // Waits for the disk until every write asked for so far is done.
+    void wait_for_writes();
+
+    // Whether any database of this process has something left to write in the background. May be called on any thread.
+    static bool has_unwritten_changes();
+
+    // Called on the event loop that started the writing in the background, some time after writes are done.
+    Function<void(u64 last_finished_write)> on_writes_finished;
+
+    // Whether the last failure was due to another connection using the database.
+    bool last_error_was_busy() const;
 
     // SQLite permits this to be called from another thread. The caller must keep this Database alive
     // until interrupt() returns.
@@ -291,6 +338,20 @@ private:
     ErrorOr<void> set_synchronous_pragma(Synchronous);
     ErrorOr<void> set_foreign_keys_pragma(ForeignKeys);
 
+    template<typename ValueType>
+    static size_t size_of_value(ValueType const& value)
+    {
+        if constexpr (IsSame<ValueType, String> || IsSame<ValueType, ByteString>)
+            return sizeof(ValueType) + value.bytes().size();
+        else if constexpr (IsSame<ValueType, Utf16String>)
+            return sizeof(ValueType) + value.length_in_code_units() * (value.has_ascii_storage() ? 1 : 2);
+        else if constexpr (IsSame<ValueType, ByteBuffer>)
+            return sizeof(ValueType) + value.size();
+        else
+            return sizeof(ValueType);
+    }
+    u64 enqueue_write(StatementID, size_t size, Function<ErrorOr<void>(Database&, StatementID)>);
+
     void execute_statement_internal(StatementID, OnResult);
     StatementExecutionOutcome execute_interruptible_statement_internal(StatementID, OnResult);
     ErrorOr<void> try_execute_statement_internal(StatementID, OnResult);
@@ -349,6 +410,10 @@ private:
     Vector<PreparedStatement> m_prepared_statements;
     Optional<StatementID> m_table_exists_statement;
     Optional<StatementID> m_schema_version_statement;
+
+    struct WriteNotifier;
+    RefPtr<WriteNotifier> m_write_notifier;
+    OwnPtr<BackgroundWriter> m_background_writer;
 };
 
 }

@@ -8,6 +8,7 @@
 
 #include <AK/Function.h>
 #include <AK/HashMap.h>
+#include <AK/Queue.h>
 #include <AK/String.h>
 #include <AK/Time.h>
 #include <AK/Traits.h>
@@ -37,6 +38,18 @@ struct StorageBottleLocation {
     StorageEndpointType storage_endpoint;
     String storage_key;
 };
+
+}
+
+template<>
+struct AK::Traits<WebView::StorageBottleLocation> : public AK::DefaultTraits<WebView::StorageBottleLocation> {
+    static unsigned hash(WebView::StorageBottleLocation const& key)
+    {
+        return pair_int_hash(to_underlying(key.storage_endpoint), key.storage_key.hash());
+    }
+};
+
+namespace WebView {
 
 // One change the jar applied, reported to whoever mirrors the bottle it happened in. Set and Removed name the key and
 // carry the value it had before (and, for Set, after). Cleared names only the bottle. Reset says the bottle's content
@@ -132,8 +145,7 @@ private:
         Database::StatementID clear_bottle_access { 0 };
         Database::StatementID get_keys { 0 };
         Database::StatementID get_items { 0 };
-        Database::StatementID calculate_size_excluding_bottle_key { 0 };
-        Database::StatementID calculate_size { 0 };
+        Database::StatementID item_size { 0 };
         Database::StatementID calculate_bottle_size { 0 };
         Database::StatementID total_size { 0 };
         Database::StatementID size_accessed_since { 0 };
@@ -175,7 +187,32 @@ private:
         HashMap<StorageBottleLocation, Bottle> m_bottles;
     };
 
+    // NB: The database writes on a thread of its own, so what is not written yet is kept here, and laid over what is read.
     struct PersistedStorage {
+        struct UnwrittenItem {
+            // Nothing for an item that was removed.
+            Optional<Utf16String> value;
+            u64 write { 0 };
+        };
+        struct UnwrittenBottle {
+            HashMap<Utf16String, UnwrittenItem> items;
+            // While this write waits, no item in the database counts.
+            Optional<u64> clearing_write;
+        };
+        struct UnwrittenChange {
+            u64 write { 0 };
+            StorageBottleLocation bottle;
+            // Nothing if the whole bottle was cleared.
+            Optional<Utf16String> key;
+        };
+        struct BottleSize {
+            u64 keys { 0 };
+            u64 values { 0 };
+        };
+
+        PersistedStorage(Database::Database&, Statements const&);
+        ~PersistedStorage();
+
         Optional<Utf16String> get_item(StorageLocation const& key);
         Vector<StorageItem> get_items(StorageEndpointType storage_endpoint, String const& storage_key);
         StorageSetResult set_item(StorageLocation const& key, Utf16String const& value, bool report_old_value = true);
@@ -190,11 +227,26 @@ private:
         u64 bottle_usage(StorageEndpointType storage_endpoint, String const& storage_key);
         Requests::CacheSizes estimate_storage_size_accessed_since(UnixDateTime since) const;
 
+        // What of the keys the database does not have as it should yet.
+        StorageReader::Unwritten unwritten_items(StorageEndpointType, String const& storage_key, ReadonlySpan<Utf16String> keys) const;
+        void did_finish_writes(u64 last_finished_write);
+
         NonnullRefPtr<Database::Database> database;
         Statements statements;
+
+    private:
+        void did_ask_to_write(u64 write, StorageBottleLocation, Optional<Utf16String> key, Optional<Utf16String> value);
+        BottleSize& bottle_size(StorageBottleLocation const&);
+        Optional<u64> size_of_value(StorageLocation const&);
+
+        HashMap<StorageBottleLocation, UnwrittenBottle> m_unwritten;
+        Queue<UnwrittenChange> m_unwritten_changes;
+        // NB: Adding up a bottle reads through all of it, so that is done once. A bottle with unwritten items is in here.
+        HashMap<StorageBottleLocation, BottleSize> m_bottle_sizes;
     };
 
-    explicit StorageJar(Optional<PersistedStorage>);
+    StorageJar() = default;
+    StorageJar(Database::Database&, Statements const&);
 
     void notify(StorageChange const&);
 
@@ -204,11 +256,3 @@ private:
 };
 
 }
-
-template<>
-struct AK::Traits<WebView::StorageBottleLocation> : public AK::DefaultTraits<WebView::StorageBottleLocation> {
-    static unsigned hash(WebView::StorageBottleLocation const& key)
-    {
-        return pair_int_hash(to_underlying(key.storage_endpoint), key.storage_key.hash());
-    }
-};

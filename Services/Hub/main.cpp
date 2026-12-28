@@ -11,6 +11,7 @@
 #include <LibCore/CrashHandler.h>
 #include <LibCore/GeolocationProvider.h>
 #include <LibCore/Process.h>
+#include <LibDatabase/Database.h>
 #include <LibIPC/StartupTransport.h>
 #include <LibMain/Main.h>
 #include <LibThreading/Thread.h>
@@ -43,6 +44,8 @@
 #if !defined(AK_OS_WINDOWS)
 // How long the Hub may take to end by itself once the UI is gone.
 static constexpr u32 seconds_to_outlive_the_ui = 10;
+// How long it may take on top of that while it saves what the user did to a disk that is busy.
+static constexpr u32 seconds_to_finish_writing = 300;
 
 static void wait_for_process_to_exit(pid_t pid)
 {
@@ -107,6 +110,8 @@ static void end_with_ui_process([[maybe_unused]] Main::Arguments const& argument
     auto watcher = Threading::Thread::construct("UIExitWatcher"sv, [pid = *ui_pid]() -> intptr_t {
         wait_for_process_to_exit(pid);
         sleep(seconds_to_outlive_the_ui);
+        for (u32 i = 0; i < seconds_to_finish_writing && Database::Database::has_unwritten_changes(); ++i)
+            sleep(1);
         // NB: Nothing is logged here, as a Hub that is stuck writing to its output would keep us from ending it.
         Core::Process::terminate_immediately(1);
     });

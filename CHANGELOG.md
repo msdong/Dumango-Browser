@@ -5,6 +5,17 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### The browser no longer freezes while the disk is busy
+- Web storage, caches, cookies, HSTS policies, downloads and the files of websites were saved by the thread that all
+  input passes through. While other programs kept the disk busy, a single change could take many seconds to save, and
+  the browser took no clicks, did not reload and did not close until then. A thread of its own now saves these changes,
+  many at once if they pile up, and pages see each change right away. With every sync of the disk slowed down to two
+  seconds, a page that stores data all the time was stopped for 13 of 14 seconds before, and not at all
+  now.
+- A change that cannot be saved, for example because the disk is full, no longer ends the browser.
+- A browser that ends saves everything that is left first, even if that takes a while, and a browser started right after
+  it waits for that instead of crashing or starting with old values.
+
 ### Pages no longer hang when a server ends a connection early
 - heise.de stayed blank with a spinning tab in about 5 of 77 visits with an empty cache. Three causes, all fixed:
   - Servers may allow only few requests at a time on an HTTP/2 connection (heise.de: ten) and say so only once it is

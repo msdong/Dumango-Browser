@@ -4,13 +4,16 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/AtomicRefCounted.h>
 #include <AK/ByteBuffer.h>
 #include <AK/ByteString.h>
 #include <AK/String.h>
 #include <AK/Time.h>
 #include <AK/Utf16String.h>
 #include <LibCore/Directory.h>
+#include <LibCore/EventLoop.h>
 #include <LibCore/System.h>
+#include <LibDatabase/BackgroundWriter.h>
 #include <LibDatabase/Database.h>
 #include <LibDatabase/ResultRow.h>
 
@@ -88,6 +91,7 @@ ErrorOr<NonnullRefPtr<Database>> Database::create(sqlite3* sql_database, Options
 {
     auto database = TRY(adopt_nonnull_ref_or_enomem(new (nothrow) Database(sql_database, move(database_path))));
 
+    TRY(database->set_busy_timeout(options.busy_timeout_in_milliseconds));
     options.journal_mode = TRY(database->set_journal_mode_pragma(options.journal_mode));
     TRY(database->set_synchronous_pragma(options.synchronous));
     TRY(database->set_foreign_keys_pragma(options.foreign_keys));
@@ -103,8 +107,71 @@ Database::Database(sqlite3* database, Optional<LexicalPath> database_path)
     VERIFY(m_database);
 }
 
+// Carries word of finished writes from the writing thread to the thread of the database, which may be gone by then.
+struct Database::WriteNotifier : public AtomicRefCounted<WriteNotifier> {
+    explicit WriteNotifier(Database& database)
+        : database(&database)
+        , event_loop(Core::EventLoop::current_weak())
+    {
+    }
+
+    // Only the thread of the database touches this.
+    Database* database { nullptr };
+    NonnullRefPtr<Core::WeakEventLoopReference> event_loop;
+};
+
+ErrorOr<void> Database::start_writing_in_background()
+{
+    if (m_background_writer || !m_database_path.has_value())
+        return {};
+
+    // NB: Should anything still write over this connection, it waits for the writer rather than fail.
+    TRY(set_busy_timeout(max(m_options.busy_timeout_in_milliseconds, 5000)));
+
+    auto notifier = adopt_ref(*new WriteNotifier(*this));
+    auto connection = TRY(create(m_database_path->dirname(), m_database_path->title(), m_options));
+    m_background_writer = TRY(BackgroundWriter::create(move(connection), [notifier](u64 last_finished_write) {
+        auto event_loop = notifier->event_loop->take();
+        if (!event_loop.is_alive())
+            return;
+        event_loop->deferred_invoke([notifier, last_finished_write] {
+            if (notifier->database && notifier->database->on_writes_finished)
+                notifier->database->on_writes_finished(last_finished_write);
+        });
+    }));
+    m_write_notifier = move(notifier);
+    return {};
+}
+
+u64 Database::enqueue_write(StatementID statement_id, size_t size, Function<ErrorOr<void>(Database&, StatementID)> write)
+{
+    return m_background_writer->enqueue(sqlite3_sql(prepared_statement(statement_id).statement), size, move(write));
+}
+
+void Database::wait_for_writes()
+{
+    if (m_background_writer)
+        m_background_writer->wait_until_idle();
+}
+
+bool Database::has_unwritten_changes()
+{
+    return BackgroundWriter::any_is_busy();
+}
+
+bool Database::last_error_was_busy() const
+{
+    auto error = sqlite3_errcode(m_database);
+    return error == SQLITE_BUSY || error == SQLITE_LOCKED;
+}
+
 Database::~Database()
 {
+    if (m_write_notifier)
+        m_write_notifier->database = nullptr;
+    // The writer uses the SQL of the statements, so it finishes first.
+    m_background_writer.clear();
+
     for (auto& prepared : m_prepared_statements)
         sqlite3_finalize(prepared.statement);
 

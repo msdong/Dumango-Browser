@@ -161,6 +161,7 @@ private:
     NonnullRefPtr<Database::Database> m_database;
     NonnullOwnPtr<Contents> m_contents;
     u64 m_quota { quota_in_bytes };
+    u64 m_next_entry_id { 1 };
 
     struct Statements {
         size_t insert { 0 };

@@ -197,9 +197,8 @@ void DownloadStore::save_download(DownloadRecord const& download, UnixDateTime u
     if (download.id < 0 || download.total_size < 0)
         return;
 
-    m_database->execute_statement(
+    m_database->execute_write(
         m_statements.upsert_download,
-        {},
         download.id,
         download.url,
         download.display_url,
@@ -223,7 +222,7 @@ void DownloadStore::remove_download(i64 id)
     if (!m_database)
         return;
 
-    m_database->execute_statement(m_statements.delete_download, {}, id);
+    m_database->execute_write(m_statements.delete_download, id);
 }
 
 Vector<DownloadRecord> DownloadStore::resumable_downloads()
@@ -233,6 +232,7 @@ Vector<DownloadRecord> DownloadStore::resumable_downloads()
 
     Vector<DownloadRecord> downloads;
 
+    m_database->wait_for_writes();
     m_database->execute_statement(
         m_statements.list_downloads,
         [&](auto statement_id) -> ErrorOr<void> {
@@ -281,6 +281,7 @@ i64 DownloadStore::maximum_download_id()
 
     i64 maximum_id = 0;
 
+    m_database->wait_for_writes();
     m_database->execute_statement(
         m_statements.maximum_download_id,
         [&](auto statement_id) -> ErrorOr<void> {

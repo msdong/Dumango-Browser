@@ -383,7 +383,7 @@ static ErrorOr<Database::MigrationOutcome> migrate_schema(Database::Database& da
 ErrorOr<NonnullOwnPtr<FileSystemStore>> FileSystemStore::create(ByteString directory)
 {
     TRY(Core::Directory::create(directory, Core::Directory::CreateDirectories::Yes, 0700));
-    auto database = TRY(Database::Database::create(directory, "FileSystem"sv));
+    auto database = TRY(Database::Database::create(directory, "FileSystem"sv, { .busy_timeout_in_milliseconds = Database::Database::PREVIOUS_WRITER_TIMEOUT_IN_MILLISECONDS }));
     if (TRY(migrate_schema(*database)) != Database::MigrationOutcome::Success)
         return Error::from_string_literal("The file system database was made by a newer version");
     auto store = adopt_own(*new FileSystemStore(move(database), make<DiskContents>(move(directory)), quota_in_bytes));
@@ -417,7 +417,7 @@ u64 FileSystemStore::allocate_owner_id()
 
 ErrorOr<void> FileSystemStore::load()
 {
-    m_statements.insert = TRY(m_database->prepare_statement("INSERT INTO FileSystemEntries (storage_key, parent, name, kind, size, modified, last_access) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id;"sv));
+    m_statements.insert = TRY(m_database->prepare_statement("INSERT INTO FileSystemEntries (id, storage_key, parent, name, kind, size, modified, last_access) VALUES (?, ?, ?, ?, ?, ?, ?, ?);"sv));
     m_statements.update_size = TRY(m_database->prepare_statement("UPDATE FileSystemEntries SET size = ?, modified = ? WHERE id = ?;"sv));
     m_statements.update_place = TRY(m_database->prepare_statement("UPDATE FileSystemEntries SET parent = ?, name = ? WHERE id = ?;"sv));
     m_statements.remove = TRY(m_database->prepare_statement("DELETE FROM FileSystemEntries WHERE id = ?;"sv));
@@ -434,6 +434,7 @@ ErrorOr<void> FileSystemStore::load()
         entry.size = static_cast<u64>(max<i64>(0, m_database->result_column<i64>(statement, 5)));
         entry.modified_ms = m_database->result_column<i64>(statement, 6);
         entry.last_access_s = m_database->result_column<i64>(statement, 7);
+        m_next_entry_id = max(m_next_entry_id, entry.id + 1);
         m_entries.set(entry.id, move(entry));
         return {};
     });
@@ -468,6 +469,9 @@ ErrorOr<void> FileSystemStore::load()
         }
     }
     m_contents->remove_all_except(contents);
+
+    if (auto result = m_database->start_writing_in_background(); result.is_error())
+        warnln("The file system database is written on the main thread: {}", result.error());
     return {};
 }
 
@@ -514,18 +518,13 @@ ErrorOr<u64> FileSystemStore::insert_entry(String const& storage_key, u64 parent
 {
     auto modified = now_in_milliseconds();
     auto last_access = now_in_seconds();
-    Optional<i64> id;
-    m_database->execute_statement(
+    // NB: The entries are all in memory, so the store numbers them itself rather than wait for the database to do so.
+    auto id = m_next_entry_id++;
+    m_database->execute_write(
         m_statements.insert,
-        [&](auto statement) -> ErrorOr<void> {
-            id = m_database->result_column<i64>(statement, 0);
-            return {};
-        },
-        storage_key, static_cast<i64>(parent), name, static_cast<i64>(to_underlying(kind)), static_cast<i64>(0), modified, last_access);
-    if (!id.has_value())
-        return Error::from_string_literal("Could not add the entry");
+        static_cast<i64>(id), storage_key, static_cast<i64>(parent), name, static_cast<i64>(to_underlying(kind)), static_cast<i64>(0), modified, last_access);
 
-    Entry entry { static_cast<u64>(*id), storage_key, parent, name, kind, 0, modified, last_access };
+    Entry entry { id, storage_key, parent, name, kind, 0, modified, last_access };
     m_entries.set(entry.id, entry);
     if (parent != 0)
         m_children.ensure(parent).set(name, entry.id);
@@ -553,7 +552,7 @@ void FileSystemStore::remove_entry_recursively(u64 id)
         m_contents->remove(content_name(id));
     }
     m_locks.remove(id);
-    m_database->execute_statement(m_statements.remove, {}, static_cast<i64>(id));
+    m_database->execute_write(m_statements.remove, static_cast<i64>(id));
 }
 
 void FileSystemStore::set_size(Entry& entry, u64 size)
@@ -562,7 +561,7 @@ void FileSystemStore::set_size(Entry& entry, u64 size)
     usage = usage - min(usage, entry.size) + size;
     entry.size = size;
     entry.modified_ms = now_in_milliseconds();
-    m_database->execute_statement(m_statements.update_size, {}, static_cast<i64>(size), entry.modified_ms, static_cast<i64>(entry.id));
+    m_database->execute_write(m_statements.update_size, static_cast<i64>(size), entry.modified_ms, static_cast<i64>(entry.id));
 }
 
 void FileSystemStore::touch(String const& storage_key)
@@ -580,7 +579,7 @@ void FileSystemStore::touch(String const& storage_key)
         if (other.storage_key == storage_key)
             other.last_access_s = now;
     }
-    m_database->execute_statement(m_statements.touch, {}, now, storage_key);
+    m_database->execute_write(m_statements.touch, now, storage_key);
 }
 
 u64 FileSystemStore::usage(String const& storage_key) const
@@ -960,7 +959,7 @@ ByteBuffer FileSystemStore::handle_request(u64 owner, String const& storage_key,
         entry.parent = destination;
         entry.name = new_name;
         m_children.ensure(destination).set(new_name, source);
-        m_database->execute_statement(m_statements.update_place, {}, static_cast<i64>(destination), new_name, static_cast<i64>(source));
+        m_database->execute_write(m_statements.update_place, static_cast<i64>(destination), new_name, static_cast<i64>(source));
         return status_response(Status::Ok);
     }
 
@@ -1169,7 +1168,7 @@ ByteBuffer FileSystemStore::handle_request(u64 owner, String const& storage_key,
         if (handle->read_only)
             return status_response(Status::NoModificationAllowed);
         if (auto entry = m_entries.find(handle->entry); entry != m_entries.end())
-            m_database->execute_statement(m_statements.update_size, {}, static_cast<i64>(entry->value.size), entry->value.modified_ms, static_cast<i64>(entry->value.id));
+            m_database->execute_write(m_statements.update_size, static_cast<i64>(entry->value.size), entry->value.modified_ms, static_cast<i64>(entry->value.id));
         return status_response(Status::Ok);
     }
 
@@ -1181,7 +1180,7 @@ ByteBuffer FileSystemStore::handle_request(u64 owner, String const& storage_key,
         if (!handle)
             return status_response(Status::Ok);
         if (auto entry = m_entries.find(handle->entry); entry != m_entries.end())
-            m_database->execute_statement(m_statements.update_size, {}, static_cast<i64>(entry->value.size), entry->value.modified_ms, static_cast<i64>(entry->value.id));
+            m_database->execute_write(m_statements.update_size, static_cast<i64>(entry->value.size), entry->value.modified_ms, static_cast<i64>(entry->value.id));
         release_lock(handle->entry);
         m_access_handles.remove(id);
         return status_response(Status::Ok);

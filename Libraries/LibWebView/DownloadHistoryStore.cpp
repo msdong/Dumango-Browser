@@ -80,9 +80,8 @@ void DownloadHistoryStore::save(DownloadHistoryRecord const& record)
     if (!m_database || record.id < 0 || record.downloaded_size < 0)
         return;
 
-    m_database->execute_statement(
+    m_database->execute_write(
         m_statements.upsert,
-        {},
         record.id,
         record.url,
         record.destination,
@@ -97,7 +96,7 @@ void DownloadHistoryStore::remove(i64 id)
 {
     if (!m_database)
         return;
-    m_database->execute_statement(m_statements.remove, {}, id);
+    m_database->execute_write(m_statements.remove, id);
 }
 
 Vector<DownloadHistoryRecord> DownloadHistoryStore::records()
@@ -106,6 +105,7 @@ Vector<DownloadHistoryRecord> DownloadHistoryStore::records()
         return {};
 
     Vector<DownloadHistoryRecord> records;
+    m_database->wait_for_writes();
     m_database->execute_statement(
         m_statements.list,
         [&](auto statement_id) -> ErrorOr<void> {
@@ -140,6 +140,7 @@ i64 DownloadHistoryStore::maximum_id()
         return 0;
 
     i64 maximum_id = 0;
+    m_database->wait_for_writes();
     m_database->execute_statement(
         m_statements.maximum_id,
         [&](auto statement_id) -> ErrorOr<void> {

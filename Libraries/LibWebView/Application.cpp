@@ -58,6 +58,7 @@
 #include <LibWebView/AddressStore.h>
 #include <LibWebView/Application.h>
 #include <LibWebView/ProfileKey.h>
+#include <LibWebView/ProfileSavingLock.h>
 #include <LibWebView/SystemAuthentication.h>
 #include <LibWebView/CRLiteUpdate.h>
 #include <LibWebView/CertificateTransparency.h>
@@ -270,6 +271,10 @@ OwnPtr<MediaSessionPlatformBackend> Application::create_media_session_platform_b
 
 Application::~Application()
 {
+    // NB: This comes before the browser gives up the profile, so that no launch reads it before all is saved.
+    if (m_saves_in_background)
+        m_profile_saving_lock = ProfileSavingLock::try_acquire(profile().paths().data);
+
     if (m_content_blocker_index_thread && m_content_blocker_index_thread->needs_to_be_joined())
         (void)m_content_blocker_index_thread->join();
 
@@ -277,6 +282,11 @@ Application::~Application()
     // No event loop runs the handlers during teardown, so a signal from here on takes its default action again.
     for (auto handler : m_session_signal_handlers)
         Core::EventLoop::unregister_signal(handler);
+    // NB: Except that the browser is ending already, and what is still to be saved must not end with the signal.
+    if (m_saves_in_background) {
+        (void)::signal(SIGINT, SIG_IGN);
+        (void)::signal(SIGTERM, SIG_IGN);
+    }
 #endif
 
 #if defined(AK_OS_MACOS)
@@ -2287,7 +2297,9 @@ ErrorOr<void> Application::launch_services()
 
     if (m_browser_options.disable_sql_database == DisableSQLDatabase::No) {
         auto database_path = profile().paths().data;
-        auto database = TRY(Database::Database::create(database_path, "Ladybird"sv));
+        if (!ProfileSavingLock::wait_until_saved(database_path, AK::Duration::from_milliseconds(Database::Database::PREVIOUS_WRITER_TIMEOUT_IN_MILLISECONDS)))
+            warnln("The browser that used this profile before is still saving; starting with what it has saved so far");
+        auto database = TRY(Database::Database::create(database_path, "Ladybird"sv, { .busy_timeout_in_milliseconds = Database::Database::PREVIOUS_WRITER_TIMEOUT_IN_MILLISECONDS }));
 
         // The browsing database is shared by several stores, so the decision to fall back is
         // made for the file as a whole: if any store's schema is too new, none of them may
@@ -2393,6 +2405,13 @@ ErrorOr<void> Application::launch_services()
         else
             m_download_history_store = DownloadHistoryStore::create_disabled();
 
+        // NB: All input passes through this thread. The stores read and tidied what they keep, and from here on none of
+        //     them makes it wait for the disk to write.
+        if (auto result = database->start_writing_in_background(); result.is_error())
+            warnln("The browsing database is written on the main thread: {}", result.error());
+        else
+            m_saves_in_background = true;
+
         // A headless run, a browser that WebDriver drives, and one that logs process statistics never join a browser
         // already running on their profile. Yet startup recovery would still rewrite the saved session, reset the
         // unclean-exit count, and demote the open windows of a browser running on this profile. So none of them keeps
@@ -2414,8 +2433,9 @@ ErrorOr<void> Application::launch_services()
 
 #if !defined(AK_OS_WINDOWS)
     // A run stopped by SIGINT or SIGTERM ends like a quit, rather than like a crash: It saves the session, leaves its
-    // windows for the next launch to recover, and records a clean exit.
-    if (m_persists_sessions) {
+    // windows for the next launch to recover, and records a clean exit. A run without a session of its own does so too, as
+    // it may not have saved everything yet.
+    if (m_persists_sessions || m_saves_in_background) {
         for (auto signal_number : { SIGINT, SIGTERM }) {
             m_session_signal_handlers.append(Core::EventLoop::register_signal(signal_number, [this](int) {
                 quit_for_signal();

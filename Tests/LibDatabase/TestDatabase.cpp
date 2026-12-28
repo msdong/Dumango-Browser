@@ -6,6 +6,8 @@
 
 #include <AK/NumericLimits.h>
 #include <AK/StringBuilder.h>
+#include <LibCore/EventLoop.h>
+#include <LibTest/TemporaryDirectory.h>
 #include <LibTest/TestCase.h>
 #include <Libraries/LibDatabase/Database.h>
 #include <Libraries/LibDatabase/ResultRow.h>
@@ -840,4 +842,70 @@ TEST_CASE(integral_binds_widen_to_64_bit)
 
     TRY_OR_FAIL(database->try_execute_statement(insert, {}, static_cast<i64>(3), NumericLimits<i64>::max()));
     EXPECT_EQ(stored_value(3), Optional<i64> { NumericLimits<i64>::max() });
+}
+
+static i64 sum_of_values(DB& database)
+{
+    auto statement = MUST(database.prepare_statement("SELECT COALESCE(SUM(value), 0) FROM Numbers;"sv));
+    i64 sum = -1;
+    database.execute_statement(statement, [&](auto statement_id) -> ErrorOr<void> { sum = database.result_column<i64>(statement_id, 0); return {}; });
+    return sum;
+}
+
+TEST_CASE(writes_in_background_do_not_wait_for_the_database)
+{
+    Core::EventLoop event_loop;
+    Test::TemporaryDirectory directory { "TestDatabase"sv };
+    auto path = directory.path().string();
+    {
+        auto database = TRY_OR_FAIL(DB::create(path, "Writes"sv));
+        TRY_OR_FAIL(database->execute_raw("CREATE TABLE Numbers (value INTEGER, name TEXT);"));
+        auto insert = TRY_OR_FAIL(database->prepare_statement("INSERT INTO Numbers (value, name) VALUES (?, ?);"sv));
+        auto remove = TRY_OR_FAIL(database->prepare_statement("DELETE FROM Numbers WHERE value = ?;"sv));
+
+        EXPECT_EQ(database->execute_write(insert, 1, "one"_string), 0u);
+        EXPECT_EQ(sum_of_values(*database), 1);
+
+        u64 last_finished_write = 0;
+        database->on_writes_finished = [&](u64 write) { last_finished_write = write; };
+        TRY_OR_FAIL(database->start_writing_in_background());
+
+        // Nothing can be written while another connection does, as when the disk takes its time.
+        auto other = TRY_OR_FAIL(DB::create(path, "Writes"sv));
+        TRY_OR_FAIL(other->execute_raw("BEGIN IMMEDIATE;"));
+        EXPECT_EQ(database->execute_write(insert, 2, "two"_string), 1u);
+        EXPECT_EQ(database->execute_write(insert, 4, "four"_string), 2u);
+        EXPECT_EQ(database->execute_write(remove, 2), 3u);
+        EXPECT_EQ(sum_of_values(*database), 1);
+        EXPECT_EQ(last_finished_write, 0u);
+
+        TRY_OR_FAIL(other->execute_raw("COMMIT;"));
+        event_loop.spin_until([&] { return last_finished_write == 3; });
+        EXPECT_EQ(sum_of_values(*database), 5);
+
+        database->execute_write(insert, 8, "eight"_string);
+        database->wait_for_writes();
+        EXPECT_EQ(sum_of_values(*database), 13);
+
+        // What is not written when the database closes is written then.
+        for (i32 i = 0; i < 1000; ++i)
+            database->execute_write(insert, 16, "sixteen"_string);
+    }
+    auto database = TRY_OR_FAIL(DB::create(path, "Writes"sv));
+    EXPECT_EQ(sum_of_values(*database), 13 + 1000 * 16);
+}
+
+TEST_CASE(a_failed_write_in_background_takes_no_other_with_it)
+{
+    Core::EventLoop event_loop;
+    Test::TemporaryDirectory directory { "TestDatabase"sv };
+    auto database = TRY_OR_FAIL(DB::create(directory.path().string(), "Writes"sv));
+    TRY_OR_FAIL(database->execute_raw("CREATE TABLE Numbers (value INTEGER UNIQUE);"));
+    auto insert = TRY_OR_FAIL(database->prepare_statement("INSERT INTO Numbers (value) VALUES (?);"sv));
+    TRY_OR_FAIL(database->start_writing_in_background());
+
+    for (auto value : { 1, 2, 2, 4 })
+        database->execute_write(insert, value);
+    database->wait_for_writes();
+    EXPECT_EQ(sum_of_values(*database), 7);
 }

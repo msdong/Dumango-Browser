@@ -8,6 +8,7 @@
 
 #include <AK/ConditionVariable.h>
 #include <AK/Function.h>
+#include <AK/HashMap.h>
 #include <AK/LexicalPath.h>
 #include <AK/Mutex.h>
 #include <AK/Optional.h>
@@ -38,8 +39,11 @@ public:
     explicit StorageReader(LexicalPath database_path);
     ~StorageReader();
 
-    // Everything written before the call is read.
-    void read(Web::StorageAPI::StorageEndpointType, String const& storage_key, Vector<Utf16String> keys, Prepare);
+    // Values the database does not have yet, or nothing for items that it still has but should not.
+    using Unwritten = HashMap<Utf16String, Optional<Utf16String>>;
+
+    // Everything written before the call is read, given that the caller names what is still being written.
+    void read(Web::StorageAPI::StorageEndpointType, String const& storage_key, Vector<Utf16String> keys, Unwritten, Prepare);
 
     // The values of the first of the keys, as many as one answer has room for but at least one, and nothing for a key
     // that is not there.
@@ -50,6 +54,7 @@ private:
         Web::StorageAPI::StorageEndpointType storage_endpoint;
         String storage_key;
         Vector<Utf16String> keys;
+        Unwritten unwritten;
         Prepare prepare;
         NonnullRefPtr<Core::WeakEventLoopReference> event_loop;
     };

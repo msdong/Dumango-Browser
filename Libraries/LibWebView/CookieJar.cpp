@@ -203,7 +203,7 @@ CookieJar::CookieJar(Optional<PersistedStorage> persisted_storage, IsPrivate is_
     // The session cookies of the last session ended with it, unless the browser restores that session.
     auto keeps_session_cookies = m_persisted_storage->keep_session_cookies == KeepSessionCookies::Yes;
     if (!keeps_session_cookies)
-        m_persisted_storage->database->execute_statement(m_persisted_storage->statements.delete_session_cookies, {});
+        m_persisted_storage->database->execute_write(m_persisted_storage->statements.delete_session_cookies);
 
     // FIXME: Make cookie retrieval lazy so we don't need to retrieve all cookies up front.
     auto cookies = m_persisted_storage->select_all_cookies();
@@ -228,7 +228,7 @@ CookieJar::CookieJar(Optional<PersistedStorage> persisted_storage, IsPrivate is_
         return {};
     });
     for (auto const& sites : expired_grant_sites)
-        database.execute_statement(m_persisted_storage->statements.delete_storage_access_grant, {}, sites[0], sites[1]);
+        database.execute_write(m_persisted_storage->statements.delete_storage_access_grant, sites[0], sites[1]);
     load_top_level_interactions();
 
     m_persisted_storage->synchronization_timer = Core::Timer::create_repeating(
@@ -239,10 +239,10 @@ CookieJar::CookieJar(Optional<PersistedStorage> persisted_storage, IsPrivate is_
             // NB: A cookie that became a session cookie leaves its persistent row behind, so the rows go after the
             //     insertions.
             if (!keeps_session_cookies)
-                m_persisted_storage->database->execute_statement(m_persisted_storage->statements.delete_session_cookies, {});
+                m_persisted_storage->database->execute_write(m_persisted_storage->statements.delete_session_cookies);
 
             auto now = m_transient_storage.purge_expired_cookies();
-            m_persisted_storage->database->execute_statement(m_persisted_storage->statements.expire_cookie, {}, now);
+            m_persisted_storage->database->execute_write(m_persisted_storage->statements.expire_cookie, now);
         });
     m_persisted_storage->synchronization_timer->start();
 }
@@ -843,7 +843,7 @@ void CookieJar::grant_storage_access(String const& top_level_site, String const&
     m_storage_access_grants.set(key, grant);
 
     if (persistent)
-        m_persisted_storage->database->execute_statement(m_persisted_storage->statements.insert_storage_access_grant, {}, top_level_site, embedded_site, grant.granted_at, grant.expiry);
+        m_persisted_storage->database->execute_write(m_persisted_storage->statements.insert_storage_access_grant, top_level_site, embedded_site, grant.granted_at, grant.expiry);
 }
 
 bool CookieJar::has_storage_access(String const& top_level_site, String const& embedded_site) const
@@ -866,7 +866,7 @@ void CookieJar::forget_storage_access_grants(Function<bool(StringView top_level_
         if (!grant.has_value() || !grant->persistent || !m_persisted_storage.has_value())
             continue;
         auto sites = key.bytes_as_string_view().split_view('\n');
-        m_persisted_storage->database->execute_statement(m_persisted_storage->statements.delete_storage_access_grant, {}, MUST(String::from_utf8(sites[0])), MUST(String::from_utf8(sites[1])));
+        m_persisted_storage->database->execute_write(m_persisted_storage->statements.delete_storage_access_grant, MUST(String::from_utf8(sites[0])), MUST(String::from_utf8(sites[1])));
     }
 }
 
@@ -1095,9 +1095,8 @@ void CookieJar::TransientStorage::send_cookie_changed_notifications(ReadonlySpan
 
 void CookieJar::PersistedStorage::insert_cookie(HTTP::Cookie::Cookie const& cookie)
 {
-    database->execute_statement(
+    database->execute_write(
         statements.insert_cookie,
-        {},
         cookie.name,
         sealed_value(cookie.value),
         to_underlying(cookie.same_site),

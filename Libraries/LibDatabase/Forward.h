@@ -11,6 +11,7 @@
 
 namespace Database {
 
+class BackgroundWriter;
 class Database;
 
 using StatementID = size_t;

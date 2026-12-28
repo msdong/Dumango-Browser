@@ -47,9 +47,9 @@ StorageReader::~StorageReader()
     [[maybe_unused]] auto result = m_thread->join();
 }
 
-void StorageReader::read(Web::StorageAPI::StorageEndpointType storage_endpoint, String const& storage_key, Vector<Utf16String> keys, Prepare prepare)
+void StorageReader::read(Web::StorageAPI::StorageEndpointType storage_endpoint, String const& storage_key, Vector<Utf16String> keys, Unwritten unwritten, Prepare prepare)
 {
-    Job job { storage_endpoint, storage_key, move(keys), move(prepare), Core::EventLoop::current_weak() };
+    Job job { storage_endpoint, storage_key, move(keys), move(unwritten), move(prepare), Core::EventLoop::current_weak() };
     MutexLocker locker(m_mutex);
     m_jobs.enqueue(move(job));
     m_condition.signal();
@@ -87,6 +87,8 @@ intptr_t StorageReader::thread_main()
         if (database) {
             bool failed = false;
             values = read_what_fits(job->keys, [&](Utf16String const& key) -> Optional<Utf16String> {
+                if (auto unwritten = job->unwritten.find(key); unwritten != job->unwritten.end())
+                    return unwritten->value;
                 Optional<Utf16String> value;
                 auto result = database->try_execute_statement(
                     get_item,

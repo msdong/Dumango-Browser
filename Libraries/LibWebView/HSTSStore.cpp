@@ -67,7 +67,7 @@ HSTSStore::HSTSStore(Optional<PersistedStorage> persisted_storage)
                 m_persisted_storage->insert_policy(it.key, it.value);
 
             auto now = m_transient_storage.purge_expired_policies();
-            m_persisted_storage->database->execute_statement(m_persisted_storage->statements.delete_expired, {}, now.milliseconds_since_epoch());
+            m_persisted_storage->database->execute_write(m_persisted_storage->statements.delete_expired, now.milliseconds_since_epoch());
         });
     m_persisted_storage->synchronization_timer->start();
 }
@@ -213,7 +213,7 @@ UnixDateTime HSTSStore::TransientStorage::purge_expired_policies()
 
 void HSTSStore::PersistedStorage::insert_policy(String const& domain, StoredPolicy const& policy)
 {
-    database->execute_statement(statements.insert_policy, {}, domain, policy.expiry, policy.include_sub_domains, policy.last_observed_time);
+    database->execute_write(statements.insert_policy, domain, policy.expiry, policy.include_sub_domains, policy.last_observed_time);
 }
 
 HSTSStore::TransientStorage::Policies HSTSStore::PersistedStorage::select_all_policies()

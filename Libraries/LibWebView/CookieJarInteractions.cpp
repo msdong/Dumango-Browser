@@ -40,7 +40,7 @@ void CookieJar::load_top_level_interactions()
         return {};
     });
     for (auto const& site : expired_sites)
-        database.execute_statement(m_persisted_storage->statements.delete_top_level_interaction, {}, site);
+        database.execute_write(m_persisted_storage->statements.delete_top_level_interaction, site);
 }
 
 void CookieJar::record_top_level_interaction(String const& site, StorageAccessGrantLasts lasts)
@@ -60,7 +60,7 @@ void CookieJar::record_top_level_interaction(String const& site, StorageAccessGr
         return;
     interaction.persistent = true;
     interaction.stored_at = now;
-    m_persisted_storage->database->execute_statement(m_persisted_storage->statements.insert_top_level_interaction, {}, site, now);
+    m_persisted_storage->database->execute_write(m_persisted_storage->statements.insert_top_level_interaction, site, now);
 }
 
 bool CookieJar::had_top_level_interaction(String const& site) const
@@ -80,7 +80,7 @@ void CookieJar::forget_top_level_interactions(Function<bool(StringView site, Top
     for (auto const& site : sites_to_forget) {
         auto interaction = m_top_level_interactions.take(site);
         if (interaction.has_value() && interaction->persistent && m_persisted_storage.has_value())
-            m_persisted_storage->database->execute_statement(m_persisted_storage->statements.delete_top_level_interaction, {}, site);
+            m_persisted_storage->database->execute_write(m_persisted_storage->statements.delete_top_level_interaction, site);
     }
 }
 
