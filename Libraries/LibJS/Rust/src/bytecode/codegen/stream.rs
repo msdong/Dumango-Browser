@@ -24,6 +24,7 @@ use crate::ast::UnaryOp;
 use crate::ast::UpdateOp;
 use crate::bytecode::constant_fold::constant_to_boolean;
 use crate::bytecode::constant_fold::try_constant_fold_binary;
+use crate::bytecode::constant_fold::try_constant_fold_string_index;
 use crate::bytecode::constant_fold::try_constant_fold_unary;
 use crate::bytecode::executable_data::ConstantValue;
 use crate::bytecode::executable_data::ExceptionHandler;
@@ -2069,6 +2070,13 @@ impl Generator<'_> {
         let (key, _) = self.pop_operand();
         let (base, first_temporary) = self.pop_operand();
         self.release_temporaries_from(first_temporary);
+        if base.is_constant()
+            && key.is_constant()
+            && let Some(folded) = try_constant_fold_string_index(self, base, key)
+        {
+            self.push_value(folded, first_temporary);
+            return;
+        }
         let dst = self.temporary();
         self.put_get_by_value(dst, base, key);
         self.push_value(dst, first_temporary);

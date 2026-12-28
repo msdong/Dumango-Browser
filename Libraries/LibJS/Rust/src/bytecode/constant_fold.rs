@@ -152,6 +152,27 @@ pub(super) fn try_constant_fold_unary<G: ConstantPool>(
     }
 }
 
+/// Try to constant-fold reading a code unit of a constant string.
+/// NB: The code units of a string are its own properties, which no script can change. Any other index is looked up on
+///     String.prototype.
+pub(super) fn try_constant_fold_string_index<G: ConstantPool>(
+    generator: &mut G,
+    base: Operand,
+    key: Operand,
+) -> Option<Operand> {
+    let (ConstantValue::String(string), ConstantValue::Number(index)) =
+        (generator.get_constant(base)?, generator.get_constant(key)?)
+    else {
+        return None;
+    };
+    // NB: This is never true of NaN, and -0 names the same property as 0.
+    if index.fract() != 0.0 || *index < 0.0 || *index > f64::from(u32::MAX) {
+        return None;
+    }
+    let code_unit = *string.to_utf16().get(*index as usize)?;
+    Some(generator.add_constant_string(Utf16String::from_utf16(&[code_unit])))
+}
+
 /// Implement IsLooselyEqual for constant values.
 /// https://tc39.es/ecma262/#sec-islooselyequal
 fn try_constant_loosely_equals(lhs: &ConstantValue, rhs: &ConstantValue) -> Option<bool> {

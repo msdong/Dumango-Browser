@@ -12,6 +12,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   from 8–10 % to 2 %.
 - On Wayland the desktop is told which part of a page changed, so it does not compose the whole window again either.
 
+### JavaScript puts fixed texts together ahead of time
+- Reading a character of a fixed text (`"abc"[1]`) is now worked out when the script is compiled, and with it every
+  concatenation around it. Scripts that hide their texts this way, as many ad scripts do, had put the same alphabet
+  together again for each single character. The decoder used on focus.de runs more than 4 times as fast.
+
 ## 2026.49.15 – 2026-12-28
 
 ### No hidden tab keeps a processor core busy anymore
