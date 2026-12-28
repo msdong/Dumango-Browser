@@ -114,3 +114,23 @@ TEST_CASE(an_abandoned_object_graph_is_collected_without_further_allocation)
     heap.did_abandon_object_graph();
     event_loop.spin_until([] { return s_abandoned_cell_was_destroyed; });
 }
+
+TEST_CASE(what_a_page_load_left_behind_is_collected_after_it)
+{
+    Core::EventLoop event_loop;
+    GC::Heap heap([](auto&) { }, GC::Heap::BecomeThreadDefault::No);
+
+    s_abandoned_cell_was_destroyed = false;
+    heap.did_start_loading_page();
+    allocate_abandoned_cell(heap);
+    GC::scrub_stack_for_testing();
+
+    // An abandoned graph waits for the load to end.
+    heap.did_abandon_object_graph();
+    auto start = MonotonicTime::now();
+    event_loop.spin_until([&] { return s_abandoned_cell_was_destroyed || MonotonicTime::now() - start > AK::Duration::from_milliseconds(2500); });
+    EXPECT(!s_abandoned_cell_was_destroyed);
+
+    heap.did_finish_loading_page();
+    event_loop.spin_until([] { return s_abandoned_cell_was_destroyed; });
+}

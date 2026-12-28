@@ -1071,6 +1071,7 @@ void Document::visit_edges(Cell::Visitor& visitor)
     Base::visit_edges(visitor);
     visitor.visit(m_extension_realms);
     visitor.visit(m_cookie_banner_timer);
+    visitor.visit(m_layout_tree_teardown_timer);
     m_style_scope.visit_edges(visitor);
     m_paint_timing_state.visit_edges(visitor);
     m_commit_messages->visit_edges(visitor);
@@ -5553,6 +5554,9 @@ void Document::completely_finish_loading()
     }
     m_completely_loaded_deferred = false;
 
+    if (navigable->is_top_level_traversable())
+        heap().did_finish_loading_page();
+
     navigable->page().client().page_did_change_hosted_navigable_state(navigable->id(), navigable->hosted_state());
 
     ScopeGuard notify_observers = [this] {
@@ -6812,6 +6816,8 @@ void Document::run_unloading_cleanup_steps()
         WebDriver::BiDi::unloading_document_cleanup_steps(*this);
 }
 
+static constexpr auto layout_tree_teardown_delay = AK::Duration::from_seconds(3);
+
 // https://html.spec.whatwg.org/multipage/document-lifecycle.html#destroy-a-document
 void Document::destroy()
 {
@@ -6855,7 +6861,16 @@ void Document::destroy()
 
     // AD-HOC: Destruction does not go through did_stop_being_active_document_in_navigable().
     //         Tear the layout tree down now instead of holding it until finalization.
-    tear_down_layout_tree();
+    // OPTIMIZATION: The page that replaces this one waits for its unload to end, and taking down a large tree takes as
+    //               long as parsing much of a page. It goes a little later, or with the document if that is collected
+    //               first.
+    if (page_becomes_garbage) {
+        m_layout_tree_teardown_timer = Platform::Timer::create_single_shot(heap(), layout_tree_teardown_delay,
+            GC::create_function(heap(), GC::captures(*this), [](Document& document) { document.tear_down_layout_tree(); }));
+        m_layout_tree_teardown_timer->start(layout_tree_teardown_delay);
+    } else {
+        tear_down_layout_tree();
+    }
 
     // 5. Remove any tasks whose document is document from any task queue (without running those tasks).
     HTML::main_thread_event_loop().task_queue().remove_tasks_matching([this](auto& task) {

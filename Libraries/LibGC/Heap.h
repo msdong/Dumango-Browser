@@ -239,6 +239,12 @@ public:
     // the caller's stack.
     void did_abandon_object_graph();
 
+    // A page that loads allocates much and lets go of little, so collecting while it does mostly holds it up. Between
+    // these two, or for a few seconds where the load does not end, the heap may grow further before it collects. What the
+    // load left behind is collected shortly after it.
+    void did_start_loading_page();
+    void did_finish_loading_page();
+
 private:
     friend struct CAPI;
     friend class CellAllocator;
@@ -318,6 +324,8 @@ private:
     double next_growth_factor(size_t live_cell_bytes);
     void update_gc_bytes_threshold();
     void limit_gc_bytes_threshold_for_abandoned_object_graph();
+    bool is_loading_page() const;
+    size_t min_gc_bytes_threshold() const;
 
     enum class IncludeIncomingCrossHeapMembers {
         No,
@@ -392,6 +400,7 @@ private:
     pthread_t m_owner_thread { pthread_self() };
 
     size_t m_gc_bytes_threshold { 0 };
+    Optional<MonotonicTime> m_page_load_deadline;
     size_t m_allocated_bytes_since_last_gc { 0 };
 
     bool m_should_collect_on_every_allocation { false };

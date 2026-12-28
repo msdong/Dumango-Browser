@@ -54,6 +54,10 @@ namespace GC {
 
 static constexpr size_t GC_MIN_BYTES_THRESHOLD { 32 * 1024 * 1024 };
 
+// The threshold while a page loads, and the longest time a load keeps it.
+static constexpr size_t GC_MIN_BYTES_THRESHOLD_WHILE_LOADING { 64 * 1024 * 1024 };
+static constexpr auto GC_LONGEST_PAGE_LOAD = AK::Duration::from_seconds(8);
+
 // The share of running time we want to spend collecting. A cycle costs its mark and sweep time and lasts as long as it
 // takes to allocate its budget, so meeting this share takes a budget of allocation_rate * cost * (1 - u) / u.
 static constexpr double GC_TARGET_TIME_FRACTION { 0.1 };
@@ -710,7 +714,7 @@ void Heap::update_gc_bytes_threshold()
         return;
     }
 
-    m_gc_bytes_threshold = max(next_gc_bytes_threshold.value(), GC_MIN_BYTES_THRESHOLD);
+    m_gc_bytes_threshold = max(next_gc_bytes_threshold.value(), min_gc_bytes_threshold());
 }
 
 // Calls the callback for each allocated cell of the block, which includes the cells of a run that an allocator has out.
@@ -2491,7 +2495,40 @@ void Heap::limit_gc_bytes_threshold_for_abandoned_object_graph()
 {
     // The threshold came from a live size that still counts the abandoned objects. Left alone, whatever comes next
     // could allocate that whole budget on top of them.
-    m_gc_bytes_threshold = min(m_gc_bytes_threshold, m_allocated_bytes_since_last_gc + GC_MIN_BYTES_THRESHOLD);
+    m_gc_bytes_threshold = min(m_gc_bytes_threshold, m_allocated_bytes_since_last_gc + min_gc_bytes_threshold());
+}
+
+bool Heap::is_loading_page() const
+{
+    return m_page_load_deadline.has_value() && MonotonicTime::now_coarse() < *m_page_load_deadline;
+}
+
+size_t Heap::min_gc_bytes_threshold() const
+{
+    return is_loading_page() ? GC_MIN_BYTES_THRESHOLD_WHILE_LOADING : GC_MIN_BYTES_THRESHOLD;
+}
+
+void Heap::did_start_loading_page()
+{
+    VERIFY(is_on_owner_thread());
+    m_page_load_deadline = MonotonicTime::now_coarse() + GC_LONGEST_PAGE_LOAD;
+    m_gc_bytes_threshold = max(m_gc_bytes_threshold, m_allocated_bytes_since_last_gc + GC_MIN_BYTES_THRESHOLD_WHILE_LOADING);
+}
+
+void Heap::did_finish_loading_page()
+{
+    VERIFY(is_on_owner_thread());
+    if (!m_page_load_deadline.has_value())
+        return;
+    m_page_load_deadline.clear();
+    // NB: The budget for the load must not stay as the budget of the page. A heap whose live size earned it a larger
+    //     one gets that back with the next collection.
+    if (m_gc_bytes_threshold <= m_allocated_bytes_since_last_gc + GC_MIN_BYTES_THRESHOLD_WHILE_LOADING)
+        m_gc_bytes_threshold = min(m_gc_bytes_threshold, m_allocated_bytes_since_last_gc + GC_MIN_BYTES_THRESHOLD);
+
+    // NB: What loading left behind goes soon after, together with the page before, instead of staying for as long as
+    //     the page is quiet.
+    did_abandon_object_graph();
 }
 
 void Heap::did_abandon_object_graph()
@@ -2533,7 +2570,8 @@ void Heap::on_abandoned_object_graph_timer()
 
     // A collection now would have to finish the sweep in one go, and a deferral means now is not a safe time to
     // collect.
-    if (m_incremental_sweep_active || is_gc_deferred()) {
+    // NB: The page that replaced the graph gets to finish loading first, which is what the user waits for.
+    if (m_incremental_sweep_active || is_gc_deferred() || is_loading_page()) {
         m_abandoned_object_graph_timer->restart();
         return;
     }

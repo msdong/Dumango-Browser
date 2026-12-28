@@ -2661,6 +2661,7 @@ private:
     HashTable<Utf16FlyString> m_content_blocker_style_sheet_checked_sources;
 
     GC::Ptr<Platform::Timer> m_cookie_banner_timer;
+    GC::Ptr<Platform::Timer> m_layout_tree_teardown_timer;
     size_t m_cookie_banner_looks { 0 };
     Optional<u64> m_cookie_banner_dom_tree_version;
     HashTable<size_t> m_cookie_banners_answered;

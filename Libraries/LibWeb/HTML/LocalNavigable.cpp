@@ -1724,6 +1724,8 @@ void LocalNavigable::set_active_document(GC::Ptr<DOM::Document> document)
     DOM::Document::invalidate_full_activity();
     if (document)
         document->set_navigable(this);
+    if (document && is_top_level_traversable() && !document->is_initial_about_blank() && !document->is_completely_loaded())
+        document->heap().did_start_loading_page();
     update_force_dark_for_active_document();
     set_needs_to_record_display_list();
 
