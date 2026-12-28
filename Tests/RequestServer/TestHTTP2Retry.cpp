@@ -128,6 +128,10 @@ private:
             append_frame(response, frame_type_goaway, 0, 0, last_stream_1_protocol_error);
             (void)SSL_write(ssl, response.data(), static_cast<int>(response.size()));
             SSL_shutdown(ssl);
+
+            // NB: Closing a socket with unread data resets the connection, which can drop the response on its way.
+            u8 rest[4096];
+            while (::recv(fd, rest, sizeof(rest), 0) > 0) { }
         }
         SSL_free(ssl);
         ::close(fd);
