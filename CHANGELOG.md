@@ -24,9 +24,13 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 ### `x | 0` of a division is a whole number again
 - Compiled code could drop the `| 0` after a division in an inlined function, so that `0 / 0 | 0` gave `NaN`.
 
+### `-x` with `x = -0` is found in a `Map` and `Set`
+- The interpreter stored the negated -0 and 2147483648 differently from the same numbers written out, so that
+  `new Set([0]).has(-x)` was false and `map.set(-x, ...)` added a second entry for 0.
+
 ### The fuzzer for compiled code knows more of the language
 - The generated programs now have classes with fields and private members, generators, `Map`, `Set`, typed arrays,
-  `DataView`, own subclasses of `Array`, regular expressions, closures and labelled loops. They found both errors above.
+  `DataView`, own subclasses of `Array`, regular expressions, closures and labelled loops. They found the three errors in the JavaScript engine above.
 
 ## 2026.49.13 – 2026-12-27
 

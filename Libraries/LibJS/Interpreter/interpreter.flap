@@ -3041,8 +3041,24 @@ handler UnaryMinus(
 
         Value<f64> => @cold {
             record_arith_feedback(arith_feedback, ARITH_FEEDBACK_DOUBLE);
+            let positive_zero = || @cold {
+                store(dst, box_i32(0));
+                dispatch_next;
+            };
+
+            let store_double = || {
+                store(dst, value);
+                dispatch_next;
+            };
+
+            # NB: The negated -0 and 2147483648 are int32 values, which other code (like the lookup of a key in a Map)
+            #     expects to be stored as such.
+            guard value is not Value<NegativeZero> else positive_zero;
             toggle_bit(value, 63);
-            store(dst, value);
+            let negated = unbox_f64(value);
+            guard let integer = double_to_int32(negated) else store_double;
+            guard integer != 0 else store_double;
+            store(dst, box_i32(integer));
             dispatch_next;
         },
 
