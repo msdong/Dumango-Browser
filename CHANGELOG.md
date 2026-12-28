@@ -3,7 +3,7 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
-## Unreleased
+## 2026.49.14 – 2026-12-28
 
 ### The browser no longer freezes while the disk is busy
 - Web storage, caches, cookies, HSTS policies, downloads and the files of websites were saved by the thread that all
