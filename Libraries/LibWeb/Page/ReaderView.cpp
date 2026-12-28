@@ -54,6 +54,8 @@ static String class_and_id(DOM::Element const& element)
 // does not have "ad".
 static bool has_name_word(DOM::Element const& element, ReadonlySpan<StringView> prefixes, ReadonlySpan<StringView> exact_words = {})
 {
+    if (!element.has_attribute(HTML::AttributeNames::class_) && !element.has_attribute(HTML::AttributeNames::id))
+        return false;
     auto names = class_and_id(element).to_ascii_lowercase();
     for (auto word : names.bytes_as_string_view().split_view_if([](char c) { return !is_ascii_alphanumeric(c); })) {
         for (auto prefix : prefixes) {
@@ -91,8 +93,10 @@ static bool is_hidden(DOM::Element const& element)
 {
     if (element.has_attribute(HTML::AttributeNames::hidden))
         return true;
-    if (attribute(element, ARIA::AttributeNames::aria_hidden) == "true"sv)
+    if (element.has_attribute(ARIA::AttributeNames::aria_hidden) && attribute(element, ARIA::AttributeNames::aria_hidden) == "true"sv)
         return true;
+    if (!element.has_attribute(HTML::AttributeNames::style))
+        return false;
     auto style = attribute(element, HTML::AttributeNames::style);
     auto compact_style = MUST(style.replace(" "sv, ""sv, ReplaceMode::All));
     return compact_style.contains("display:none"sv, CaseSensitivity::CaseInsensitive)
@@ -139,12 +143,24 @@ struct TextMeasure {
 static void measure_text(DOM::Node const& node, TextMeasure& measure, bool in_link)
 {
     if (auto const* text = as_if<DOM::Text>(node)) {
-        auto string = text->data().to_utf8();
-        auto trimmed_length = string.bytes_as_string_view().trim_whitespace().length();
-        measure.length += trimmed_length;
+        // NB: Lengths are of the text as UTF-8, without the whitespace around it. Every page is measured after it
+        //     loads, so this counts them without converting the text.
+        size_t length = 0;
+        size_t length_up_to_last_visible = 0;
+        for (auto code_point : text->data().utf16_view()) {
+            if (is_ascii_space(code_point)) {
+                if (length > 0)
+                    ++length;
+                continue;
+            }
+            if (code_point == ',')
+                ++measure.commas;
+            length += code_point < 0x80 ? 1 : code_point < 0x800 ? 2 : code_point < 0x10000 ? 3 : 4;
+            length_up_to_last_visible = length;
+        }
+        measure.length += length_up_to_last_visible;
         if (in_link)
-            measure.link_length += trimmed_length;
-        measure.commas += string.bytes_as_string_view().count(","sv);
+            measure.link_length += length_up_to_last_visible;
         return;
     }
     auto const* element = as_if<DOM::Element>(node);
@@ -183,6 +199,53 @@ static bool has_skipped_ancestor(DOM::Element const& element)
     return false;
 }
 
+// Measures elements whose subtrees contain each other, as the scored blocks of a page do, going through each of them
+// once.
+class SubtreeMeasures {
+public:
+    explicit SubtreeMeasures(HashMap<DOM::Element*, double> const& wanted)
+        : m_wanted(wanted)
+    {
+    }
+
+    // The measure of the node as if it was measured on its own, apart from whether a link holds it.
+    TextMeasure const& measure_of(DOM::Element& element)
+    {
+        if (!m_measures.contains(&element))
+            (void)measure_node(element);
+        return m_measures.find(&element)->value;
+    }
+
+private:
+    TextMeasure measure_node(DOM::Node& node)
+    {
+        TextMeasure result;
+        auto* element = as_if<DOM::Element>(node);
+        if (!element) {
+            measure_text(node, result, false);
+            return result;
+        }
+        if (auto known = m_measures.find(element); known != m_measures.end())
+            return known->value;
+        if (!is_excluded_element(*element) && !is_hidden(*element)) {
+            for (auto* child = node.first_child(); child; child = child->next_sibling()) {
+                auto part = measure_node(*child);
+                result.length += part.length;
+                result.link_length += part.link_length;
+                result.commas += part.commas;
+            }
+            if (element->lowercased_local_name() == "a"sv)
+                result.link_length = result.length;
+        }
+        if (m_wanted.contains(element))
+            m_measures.set(element, result);
+        return result;
+    }
+
+    HashMap<DOM::Element*, double> const& m_wanted;
+    HashMap<DOM::Element*, TextMeasure> m_measures;
+};
+
 // Scores the blocks of the page by the paragraphs in them, and returns the one with the highest score.
 static DOM::Element* find_article_root(DOM::Document& document, HashMap<DOM::Element*, double>& scores)
 {
@@ -216,8 +279,9 @@ static DOM::Element* find_article_root(DOM::Document& document, HashMap<DOM::Ele
 
     DOM::Element* best = nullptr;
     double best_score = 0;
+    SubtreeMeasures measures { scores };
     for (auto& [element, score] : scores) {
-        auto weighted = score * class_weight(*element) * (1.0 - measure(*element).link_density());
+        auto weighted = score * class_weight(*element) * (1.0 - measures.measure_of(*element).link_density());
         score = weighted;
         if (weighted > best_score) {
             best = element;
