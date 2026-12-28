@@ -3,7 +3,7 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
-## Unreleased
+## 2026.49.16 – 2026-12-28
 
 ### Pages show up sooner, above all on a second visit
 - With everything already in the cache, most of the time until a page appears goes into the page's own process. The
