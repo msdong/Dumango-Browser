@@ -43,8 +43,8 @@ Optional<int> EventLoopImplementation::exit_code_if_requested() const
 
 void EventLoopImplementation::deferred_invoke(Function<void()>&& invokee)
 {
-    m_thread_event_queue.deferred_invoke(move(invokee));
-    if (&m_thread_event_queue != ThreadEventQueue::current_or_null())
+    m_thread_event_queue->deferred_invoke(move(invokee));
+    if (m_thread_event_queue.ptr() != ThreadEventQueue::current_or_null())
         wake();
 }
 

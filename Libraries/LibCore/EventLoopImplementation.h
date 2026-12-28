@@ -8,6 +8,7 @@
 
 #include <AK/Atomic.h>
 #include <AK/Function.h>
+#include <AK/NonnullRefPtr.h>
 #include <AK/Optional.h>
 #include <LibCore/Export.h>
 #include <LibCore/Forward.h>
@@ -69,7 +70,7 @@ protected:
     void request_exit(int);
     Optional<int> exit_code_if_requested() const;
 
-    ThreadEventQueue& m_thread_event_queue;
+    NonnullRefPtr<ThreadEventQueue> m_thread_event_queue;
 
 private:
     Atomic<int> m_exit_code { 0 };

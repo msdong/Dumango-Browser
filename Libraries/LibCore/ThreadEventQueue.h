@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <AK/AtomicRefCounted.h>
 #include <AK/NonnullRefPtr.h>
 #include <AK/OwnPtr.h>
 #include <AK/kmalloc.h>
@@ -18,7 +19,7 @@ namespace Core {
 // Per-thread global event queue. This is where events are queued for the EventLoop to process.
 // There is only one ThreadEventQueue per thread, and it is accessed via ThreadEventQueue::current().
 // It is allowed to post events to other threads' event queues.
-class CORE_API ThreadEventQueue {
+class CORE_API ThreadEventQueue : public AtomicRefCounted<ThreadEventQueue> {
     AK_MAKE_NONCOPYABLE(ThreadEventQueue);
     AK_MAKE_NONMOVABLE(ThreadEventQueue);
 
@@ -30,7 +31,8 @@ public:
 
     // Destroys the current thread's queue, with the events still in it. An event loop implementation calls this before
     // destroying its own per-thread state, which those events' receivers can still use as they are freed. The queue is
-    // otherwise destroyed when the thread exits.
+    // otherwise destroyed when the thread exits. An event loop that outlives its thread's queue keeps the queue's memory
+    // alive, since another thread may be posting to it at that moment. Such a queue drops everything posted to it.
     static void destroy_current();
 
     // Process all queued events. Returns the number of events that were processed.
@@ -53,6 +55,10 @@ public:
     bool is_processing_nested() const;
 
 private:
+    friend class AtomicRefCounted<ThreadEventQueue>;
+
+    static void close_and_release(ThreadEventQueue*);
+
     ThreadEventQueue();
     ~ThreadEventQueue();
 

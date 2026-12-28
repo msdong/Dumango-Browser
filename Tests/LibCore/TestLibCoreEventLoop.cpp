@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/AtomicRefCounted.h>
 #include <AK/ConditionVariable.h>
 #include <AK/OwnPtr.h>
 #include <AK/Time.h>
@@ -49,6 +50,41 @@ TEST_CASE(wake_after_thread_exit)
         if (strong)
             strong->wake();
     }
+
+    worker_loop.clear();
+}
+
+// An event loop can outlive the queue of its thread. Another thread that still reaches the loop may post to it then,
+// which must neither touch freed memory nor keep what it posted.
+TEST_CASE(deferred_invoke_after_thread_exit)
+{
+    Core::EventLoop main_loop;
+
+    struct Payload : public AtomicRefCounted<Payload> { };
+    auto payload = adopt_ref(*new Payload);
+
+    IGNORE_USE_IN_ESCAPING_LAMBDA OwnPtr<Core::EventLoop> worker_loop;
+    IGNORE_USE_IN_ESCAPING_LAMBDA RefPtr<Core::WeakEventLoopReference> weak_ref;
+    IGNORE_USE_IN_ESCAPING_LAMBDA bool invoked { false };
+
+    auto thread = Threading::Thread::construct("Worker"sv, [&] {
+        worker_loop = make<Core::EventLoop>();
+        weak_ref = Core::EventLoop::current_weak();
+        worker_loop->deferred_invoke([&invoked, payload] { invoked = true; });
+        return 0;
+    });
+    thread->start();
+    MUST(thread->join());
+    EXPECT_EQ(payload->ref_count(), 1u);
+
+    {
+        auto strong = weak_ref->take();
+        EXPECT(strong.is_alive());
+        for (size_t i = 0; i < 100; ++i)
+            strong->deferred_invoke([&invoked, payload] { invoked = true; });
+    }
+    EXPECT_EQ(payload->ref_count(), 1u);
+    EXPECT(!invoked);
 
     worker_loop.clear();
 }

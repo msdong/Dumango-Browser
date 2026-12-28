@@ -10,6 +10,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   has drawn its first one. For a moment, the window could be asked to draw while that picture was already set aside. The
   whole browser then crashed. This was rare and most likely on a busy computer.
 
+### No rare crash while the browser shuts down
+- Work in the background could hand its result to a part of the browser that had just ended, and wrote into memory that
+  was already freed. Such late results are now dropped safely. The same protection holds for every helper process.
+
 ## 2026.49.16 – 2026-12-28
 
 ### Pages show up sooner, above all on a second visit

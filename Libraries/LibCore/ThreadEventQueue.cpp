@@ -49,6 +49,8 @@ struct ThreadEventQueue::Private {
 
     Mutex mutex;
     Vector<QueuedEvent> queued_events;
+    // The thread's queue was destroyed, so nothing will ever process another event.
+    bool closed { false };
     // Only the queue's own thread reads and writes this.
     size_t processing_depth { 0 };
 };
@@ -66,7 +68,7 @@ ThreadEventQueue* ThreadEventQueue::current_or_null()
     call_once(current_thread_event_queue_key_once(), [] {
         pthread_key_create(&s_current_thread_event_queue_key, [](void* value) {
             if (value)
-                delete static_cast<ThreadEventQueue*>(value);
+                close_and_release(static_cast<ThreadEventQueue*>(value));
         });
     });
 
@@ -88,8 +90,22 @@ void ThreadEventQueue::destroy_current()
     // An event's receiver may post another event as it is freed, which makes the thread a new queue.
     while (auto* queue = current_or_null()) {
         pthread_setspecific(s_current_thread_event_queue_key, nullptr);
-        delete queue;
+        close_and_release(queue);
     }
+}
+
+void ThreadEventQueue::close_and_release(ThreadEventQueue* queue)
+{
+    {
+        // NB: Freeing an event can run arbitrary code, which must not happen under the lock.
+        decltype(queue->m_private->queued_events) events;
+        {
+            MutexLocker lock(queue->m_private->mutex);
+            queue->m_private->closed = true;
+            events = move(queue->m_private->queued_events);
+        }
+    }
+    queue->unref();
 }
 
 ThreadEventQueue::ThreadEventQueue()
@@ -103,6 +119,8 @@ void ThreadEventQueue::post_event(Core::EventReceiver* receiver, Core::Event::Ty
 {
     {
         MutexLocker lock(m_private->mutex);
+        if (m_private->closed)
+            return;
         m_private->queued_events.empend(receiver, event_type);
     }
     Core::EventLoopManager::the().did_post_event();
@@ -112,6 +130,8 @@ void ThreadEventQueue::post_timer_event(Core::EventReceiver* receiver, u64 timer
 {
     {
         MutexLocker lock(m_private->mutex);
+        if (m_private->closed)
+            return;
         m_private->queued_events.empend(receiver, Event::Type::Timer, timer_generation);
     }
     Core::EventLoopManager::the().did_post_event();
@@ -121,6 +141,8 @@ void ThreadEventQueue::deferred_invoke(Function<void()>&& invokee)
 {
     {
         MutexLocker lock(m_private->mutex);
+        if (m_private->closed)
+            return;
         m_private->queued_events.empend(move(invokee));
     }
     Core::EventLoopManager::the().did_post_event();
