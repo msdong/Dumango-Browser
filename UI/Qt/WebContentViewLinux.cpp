@@ -1256,7 +1256,7 @@ bool WebContentView::current_paintable_can_use_vulkan_window() const
     return paintable->shared_image_buffer->linux_dmabuf_handle();
 }
 
-void WebContentView::schedule_vulkan_window_update()
+void WebContentView::schedule_vulkan_window_update(Optional<Gfx::IntRect> const& frame_damage)
 {
 #ifdef LADYBIRD_HAS_WAYLAND_GPU_QUERY
     if (m_page_surface) {
@@ -1265,7 +1265,7 @@ void WebContentView::schedule_vulkan_window_update()
         //     such as a hover card, which comes and goes quickly. Qt reads the frame back from GPU memory then.
         if (isVisible())
             set_presents_from_cpu_memory(is_page_covered_by_overlay());
-        update_page_surface(PageSurfaceContent::MayHaveChanged);
+        update_page_surface(PageSurfaceContent::MayHaveChanged, frame_damage);
         return;
     }
 #endif
@@ -1279,7 +1279,7 @@ void WebContentView::schedule_vulkan_window_update()
             if (!is_page_covered_by_overlay())
                 return;
             set_vulkan_window_container_visible(false);
-            update();
+            repaint_with_qt({});
         });
         return;
     }
@@ -1288,16 +1288,17 @@ void WebContentView::schedule_vulkan_window_update()
         // NB: The page is painted by Qt while a card floats over it, so that the card shows above it.
         if (!current_paintable_can_use_vulkan_window() || has_floating_surface_over_page()) {
             set_vulkan_window_container_visible(false);
-            update();
+            repaint_with_qt(frame_damage);
             return;
         }
 
+        m_frame_painted_by_qt = {};
         set_vulkan_window_container_visible(true);
         m_vulkan_window->requestUpdate();
         return;
     }
 
-    update();
+    repaint_with_qt(frame_damage);
 }
 
 void WebContentView::release_backing_store(u64 page_id, i32 bitmap_id)
@@ -1377,16 +1378,17 @@ void WebContentView::hide_page_surface()
     }
 }
 
-void WebContentView::update_page_surface(PageSurfaceContent content)
+void WebContentView::update_page_surface(PageSurfaceContent content, Optional<Gfx::IntRect> const& frame_damage)
 {
     auto paintable = current_paintable();
     auto const* dmabuf = paintable.has_value() ? paintable->shared_image_buffer->linux_dmabuf_handle() : nullptr;
     auto* parent = window()->windowHandle();
     if (!page_surface_can_show_frames() || !dmabuf || !parent || paintable->bitmap_size.is_empty() || m_viewport_size.is_empty()) {
         hide_page_surface();
-        update();
+        repaint_with_qt(frame_damage);
         return;
     }
+    m_frame_painted_by_qt = {};
 
     // The frame is shown one dma-buf pixel per device pixel from the top left of the view, unless frames are scaled to
     // fit. A frame can be smaller than the view while it catches up with a resize, and the view paints the rest.
@@ -1428,7 +1430,10 @@ void WebContentView::update_page_surface(PageSurfaceContent content)
         .position = view_position + QPoint { qRound(target.x() / device_pixel_ratio()), qRound(target.y() / device_pixel_ratio()) },
         .destination = { to_logical(target.width()), to_logical(target.height()) },
         .has_new_content = content == PageSurfaceContent::MayHaveChanged,
+        .damage = {},
     };
+    if (frame_damage.has_value() && !m_page_surface_missed_a_frame)
+        frame.damage = QRect { frame_damage->x(), frame_damage->y(), frame_damage->width(), frame_damage->height() };
 
     // NB: The layout of the browser window changes on screen when it commits next, and so does the position of the page
     //     surface. Whatever else changes in where the frame goes waits for that commit too, such as the crop to a
@@ -1440,6 +1445,7 @@ void WebContentView::update_page_surface(PageSurfaceContent content)
 
     m_page_surface->forget_buffers_except(backing_stores().shared_image_buffers());
     auto result = m_page_surface->present(*parent, frame);
+    m_page_surface_missed_a_frame = result != WaylandPageSurface::PresentResult::Presented;
     if (result == WaylandPageSurface::PresentResult::Failed) {
         m_page_surface_failed = true;
         hide_page_surface();

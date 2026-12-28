@@ -427,6 +427,11 @@ WaylandPageSurface::PresentResult WaylandPageSurface::present(QWindow& parent, F
         return PresentResult::Presented;
     }
 
+    // NB: What the surface shows of the frame before stays valid outside the damage only while the frame goes to the same
+    //     place. The compositor of the desktop then composites no more of the screen than the page changed.
+    auto only_damage_changed = frame.damage.has_value() && m_is_attached && !would_change_placement(frame)
+        && m_presented_page_id == frame.page_id && m_presented_buffer_size == frame.dmabuf.size;
+
     // NB: The position belongs to the browser window's state, and takes effect when it commits next.
     m_position_needs_parent_commit = m_position != frame.position;
     if (m_position_needs_parent_commit) {
@@ -443,12 +448,17 @@ WaylandPageSurface::PresentResult WaylandPageSurface::present(QWindow& parent, F
     wl_region_destroy(opaque_region);
 
     wl_surface_attach(m_surface, buffer->buffer, 0, 0);
-    wl_surface_damage_buffer(m_surface, 0, 0, INT32_MAX, INT32_MAX);
+    if (only_damage_changed)
+        wl_surface_damage_buffer(m_surface, frame.damage->x(), frame.damage->y(), frame.damage->width(), frame.damage->height());
+    else
+        wl_surface_damage_buffer(m_surface, 0, 0, INT32_MAX, INT32_MAX);
     wl_surface_commit(m_surface);
     ++m_commit_count;
     buffer->is_held_by_compositor = true;
     m_is_attached = true;
     m_presented_buffer = buffer;
+    m_presented_page_id = frame.page_id;
+    m_presented_buffer_size = frame.dmabuf.size;
     m_presented_source = frame.source;
     m_presented_destination = frame.destination;
     return PresentResult::Presented;

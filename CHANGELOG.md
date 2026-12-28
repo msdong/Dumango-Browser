@@ -3,6 +3,15 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### Animations and idle pages take far less processor time
+- Where the browser window is painted by the processor (X11 and Wayland without a shared graphics buffer), every frame of
+  an animation painted the whole window again. It now paints only the part that changed: a loading spinner went from 11 %
+  to 6 % of a processor core and a news ticker from 14 % to 7 %, with the same picture. The window's own share dropped
+  from 8–10 % to 2 %.
+- On Wayland the desktop is told which part of a page changed, so it does not compose the whole window again either.
+
 ## 2026.49.15 – 2026-12-28
 
 ### No hidden tab keeps a processor core busy anymore

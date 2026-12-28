@@ -262,8 +262,14 @@ private:
     void update_viewport_size();
     void update_cursor(Gfx::Cursor cursor);
     void schedule_repaint();
-#ifdef LADYBIRD_QT_USE_RHI_WIDGET
+#ifndef LADYBIRD_QT_USE_IOSURFACE_LAYER
+    // Repaints only what the frames presented since the last repaint changed.
     void schedule_frame_damage_repaint();
+    QRect logical_rect_enclosing(Gfx::IntRect device_pixels) const;
+#endif
+#if !defined(LADYBIRD_QT_USE_RHI_WIDGET) && !defined(LADYBIRD_QT_USE_IOSURFACE_LAYER)
+    // Has Qt repaint what a frame changed, in its device pixels, or all of the view without that.
+    void repaint_with_qt(Optional<Gfx::IntRect> const& frame_damage);
 #endif
     Web::DevicePixelPoint node_picker_position_for(QSinglePointEvent const&) const;
 
@@ -421,10 +427,22 @@ private:
     bool m_asked_for_remote_layer { false };
 #endif
 
-#ifdef LADYBIRD_QT_USE_RHI_WIDGET
-    bool m_force_full_repaint { true };
+#ifndef LADYBIRD_QT_USE_IOSURFACE_LAYER
     bool m_has_pending_frame_damage { false };
     Gfx::IntRect m_pending_frame_damage;
+#    ifdef LADYBIRD_QT_USE_RHI_WIDGET
+    bool m_force_full_repaint { true };
+#    else
+    // What Qt has painted, or is about to, of the page. A frame that changes only a part of it can leave the rest.
+    struct FramePaintedByQt {
+        u64 page_id { 0 };
+        Gfx::IntSize size;
+        double device_pixel_ratio { 0 };
+
+        bool operator==(FramePaintedByQt const&) const = default;
+    };
+    Optional<FramePaintedByQt> m_frame_painted_by_qt;
+#    endif
 #endif
 
 #ifdef LADYBIRD_QT_USE_D3D_RHI_WIDGET
@@ -467,7 +485,7 @@ private:
     void update_vulkan_window_mask();
     void update_vulkan_alpha_blending_support();
     bool current_paintable_can_use_vulkan_window() const;
-    void schedule_vulkan_window_update();
+    void schedule_vulkan_window_update(Optional<Gfx::IntRect> const& frame_damage = {});
     void update_vulkan_window_geometry();
     void set_vulkan_window_container_visible(bool);
     void fall_back_to_bitmap_rendering();
@@ -487,7 +505,7 @@ private:
         Unchanged,
         MayHaveChanged,
     };
-    void update_page_surface(PageSurfaceContent);
+    void update_page_surface(PageSurfaceContent, Optional<Gfx::IntRect> const& frame_damage = {});
     void hide_page_surface();
     bool page_surface_can_show_frames() const;
     void fall_back_from_page_surface();
@@ -503,6 +521,8 @@ private:
     bool m_page_surface_failed { false };
     // Where the page surface shows a frame, in device pixels of the view.
     QRect m_page_surface_rect;
+    // Whether the page surface never got to show the last frame, so that the next one changes more than its damage.
+    bool m_page_surface_missed_a_frame { false };
     // Where the page surface last showed a frame, in the logical coordinates of the browser window's surface.
     QPoint m_page_surface_position;
     // The backing stores the view is done with that the compositor of the desktop may still read. The page they belong

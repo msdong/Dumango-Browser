@@ -316,10 +316,10 @@ WebContentView::WebContentView(QWidget* window, Optional<u64> hub_view_id, WebCo
 
         // Nothing of the page shows while an overlay covers it, which repaints the page once it goes away.
         if (!is_page_covered_by_overlay()) {
-#ifdef LADYBIRD_QT_USE_RHI_WIDGET
-            schedule_frame_damage_repaint();
-#else
+#ifdef LADYBIRD_QT_USE_IOSURFACE_LAYER
             schedule_repaint();
+#else
+            schedule_frame_damage_repaint();
 #endif
         }
     };
@@ -1176,10 +1176,57 @@ void WebContentView::schedule_repaint()
 #    endif
 #    ifdef LADYBIRD_QT_USE_RHI_WIDGET
     m_force_full_repaint = true;
-#    endif
     update();
+#    else
+    repaint_with_qt({});
+#    endif
 #endif
 }
+
+#ifndef LADYBIRD_QT_USE_IOSURFACE_LAYER
+QRect WebContentView::logical_rect_enclosing(Gfx::IntRect device_pixels) const
+{
+    auto left = static_cast<int>(floor(device_pixels.x() / device_pixel_ratio()));
+    auto top = static_cast<int>(floor(device_pixels.y() / device_pixel_ratio()));
+    auto right = static_cast<int>(ceil(device_pixels.right() / device_pixel_ratio()));
+    auto bottom = static_cast<int>(ceil(device_pixels.bottom() / device_pixel_ratio()));
+    return { left, top, right - left, bottom - top };
+}
+#endif
+
+#if !defined(LADYBIRD_QT_USE_RHI_WIDGET) && !defined(LADYBIRD_QT_USE_IOSURFACE_LAYER)
+void WebContentView::repaint_with_qt(Optional<Gfx::IntRect> const& frame_damage)
+{
+    Optional<FramePaintedByQt> frame;
+    if (auto paintable = current_paintable(); paintable.has_value() && !scales_frames_to_fit())
+        frame = FramePaintedByQt { paintable->page_id, paintable->bitmap_size, device_pixel_ratio() };
+
+    auto only_damage_changed = frame_damage.has_value() && frame.has_value() && frame == m_frame_painted_by_qt;
+    m_frame_painted_by_qt = frame;
+    if (only_damage_changed)
+        update(logical_rect_enclosing(*frame_damage).intersected(rect()));
+    else
+        update();
+}
+
+void WebContentView::schedule_frame_damage_repaint()
+{
+    Optional<Gfx::IntRect> frame_damage;
+    if (exchange(m_has_pending_frame_damage, false))
+        frame_damage = exchange(m_pending_frame_damage, {});
+
+#    ifdef LADYBIRD_QT_USE_VULKAN_WINDOW
+#        ifdef LADYBIRD_HAS_WAYLAND_GPU_QUERY
+    release_retired_backing_stores_no_longer_painted();
+#        endif
+    m_frame_read_from_gpu = {};
+    ++m_page_window_content_serial;
+    schedule_vulkan_window_update(frame_damage);
+#    else
+    repaint_with_qt(frame_damage);
+#    endif
+}
+#endif
 
 #ifdef LADYBIRD_QT_USE_RHI_WIDGET
 void WebContentView::schedule_frame_damage_repaint()
@@ -1195,17 +1242,13 @@ void WebContentView::schedule_frame_damage_repaint()
         return;
     }
 
-    auto logical_left = static_cast<int>(floor(m_pending_frame_damage.x() / device_pixel_ratio()));
-    auto logical_top = static_cast<int>(floor(m_pending_frame_damage.y() / device_pixel_ratio()));
-    auto logical_right = static_cast<int>(ceil(m_pending_frame_damage.right() / device_pixel_ratio()));
-    auto logical_bottom = static_cast<int>(ceil(m_pending_frame_damage.bottom() / device_pixel_ratio()));
-    update(QRect(logical_left, logical_top, logical_right - logical_left, logical_bottom - logical_top).intersected(rect()));
+    update(logical_rect_enclosing(m_pending_frame_damage).intersected(rect()));
 }
 #endif
 
 void WebContentView::did_accept_presented_backing_store(i32, Gfx::IntRect damage_rect)
 {
-#ifdef LADYBIRD_QT_USE_RHI_WIDGET
+#ifndef LADYBIRD_QT_USE_IOSURFACE_LAYER
     if (m_has_pending_frame_damage)
         m_pending_frame_damage.unite(damage_rect);
     else

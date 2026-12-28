@@ -8,11 +8,13 @@
 
 #include <AK/Function.h>
 #include <AK/NonnullOwnPtr.h>
+#include <AK/Optional.h>
 #include <AK/OwnPtr.h>
 #include <AK/Vector.h>
 #include <AK/kmalloc.h>
 #include <LibGfx/Forward.h>
 #include <LibGfx/LinuxDmaBufHandle.h>
+#include <LibGfx/Size.h>
 
 #include <QObject>
 #include <QPoint>
@@ -60,6 +62,9 @@ public:
         QSize destination;
         // Whether the backing store may hold different pixels than when it was last presented.
         bool has_new_content { true };
+        // The part of the dma-buf, in its pixels, that differs from the frame presented before, or nothing if all of it
+        // may.
+        Optional<QRect> damage;
     };
 
     enum class PresentResult {
@@ -174,6 +179,8 @@ private:
     Optional<QPoint> m_position;
     bool m_position_needs_parent_commit { false };
     Buffer const* m_presented_buffer { nullptr };
+    u64 m_presented_page_id { 0 };
+    Gfx::IntSize m_presented_buffer_size;
     QRect m_presented_source;
     QSize m_presented_destination;
     bool m_is_synchronized { false };
