@@ -988,7 +988,12 @@ void Request::reset_for_retry()
     m_received_final_response_headers = false;
     m_reason_phrase.clear();
     m_status_code.clear();
+    // The browser may still be storing the cookies of the response given up on. Its acknowledgement no longer belongs to
+    // this request then; forgetting the ID makes it count as outdated instead of as a protocol violation.
     m_response_storage_state = ResponseStorageState::NotStarted;
+    m_response_storage_request_id.clear();
+    m_response_storage_continuation = nullptr;
+    m_pending_response_storage.clear();
 
     if constexpr (REQUESTSERVER_WIRE_DEBUG) {
         wire_stats().remove(this);

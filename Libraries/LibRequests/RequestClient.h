@@ -87,6 +87,8 @@ public:
 
 private:
     virtual void die() override;
+    void fail_work_started_after_connection_loss();
+    void fail_outstanding_work();
 
     virtual void request_requires_network(u64 request_id) override;
     virtual void request_upload_progress(u64 request_id, u64 bytes_sent) override;
@@ -114,6 +116,8 @@ private:
     u64 m_next_request_id { 0 };
     int m_request_server_client_id { -1 };
     u64 m_transport_epoch { 0 };
+    bool m_has_died { false };
+    bool m_failure_is_scheduled { false };
 
     HashMap<u64, NonnullRefPtr<WebSocket>> m_websockets;
     u64 m_next_websocket_id { 0 };

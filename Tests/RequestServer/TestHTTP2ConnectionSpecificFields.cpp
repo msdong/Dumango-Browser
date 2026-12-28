@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include "HTTP2Frames.h"
+
 #include <AK/ByteBuffer.h>
 #include <AK/Vector.h>
 #include <LibTest/TestCase.h>
@@ -17,33 +19,7 @@
 
 namespace {
 
-constexpr auto client_preface = "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"sv;
-constexpr u8 frame_type_headers = 0x1;
-constexpr u8 frame_type_settings = 0x4;
-constexpr u8 flag_end_stream = 0x1;
-constexpr u8 flag_ack = 0x1;
-constexpr u8 flag_end_headers = 0x4;
-
-void append_frame(ByteBuffer& buffer, u8 type, u8 flags, u32 stream_id, ReadonlyBytes payload)
-{
-    u8 header[9] = {
-        static_cast<u8>(payload.size() >> 16), static_cast<u8>(payload.size() >> 8), static_cast<u8>(payload.size()),
-        type, flags,
-        static_cast<u8>(stream_id >> 24), static_cast<u8>(stream_id >> 16), static_cast<u8>(stream_id >> 8), static_cast<u8>(stream_id)
-    };
-    buffer.append(header, sizeof(header));
-    buffer.append(payload);
-}
-
-// HPACK: a literal field without indexing, with a literal name (RFC 7541, section 6.2.2).
-void append_literal_field(ByteBuffer& block, StringView name, StringView value)
-{
-    block.append(0x00);
-    block.append(static_cast<u8>(name.length()));
-    block.append(name.bytes());
-    block.append(static_cast<u8>(value.length()));
-    block.append(value.bytes());
-}
+using namespace HTTP2Frames;
 
 // A cleartext HTTP/2 server for a single connection, which answers the client's first request with the given fields.
 class HTTP2Server {

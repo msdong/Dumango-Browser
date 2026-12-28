@@ -3,6 +3,18 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### Pages no longer hang when a server ends a connection early
+- heise.de stayed blank with a spinning tab in about 5 of 77 visits with an empty cache. Three causes, all fixed:
+  - Servers may allow only few requests at a time on an HTTP/2 connection (heise.de: ten) and say so only once it is
+    open. The browser sent up to 17 at once before that, so the server gave up the connection. Now ten go out until the
+    server has named its limit, and the others follow on the same connection.
+  - When a request was sent again after such a loss while its cookies were still being stored, the late confirmation
+    counted as a protocol violation and ended the network process of the site, with everything it was loading.
+  - Requests that started just after a network process had ended waited forever. They now fail like those before them,
+    so that the page can go on.
+
 ## 2026.49.13 – 2026-12-27
 
 ### Asking where an element is costs less on large pages

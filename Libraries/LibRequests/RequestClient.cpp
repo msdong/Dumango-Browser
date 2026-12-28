@@ -36,15 +36,39 @@ RequestClient::~RequestClient() = default;
 
 void RequestClient::die()
 {
-    for (auto& [id, request] : m_requests) {
-        if (request)
-            request->did_finish({}, {}, {}, NetworkError::RequestServerDied);
+    m_has_died = true;
+    fail_outstanding_work();
+
+    if (auto request_server_died_callback = move(on_request_server_died)) {
+        Core::deferred_invoke([request_server_died_callback = move(request_server_died_callback)]() mutable {
+            request_server_died_callback();
+        });
+    }
+}
+
+// Whoever holds this client learns of the loss a turn of the event loop later and may start more work until then. No one
+// would ever answer that work, so it fails as well, once its caller had the chance to attach callbacks.
+void RequestClient::fail_work_started_after_connection_loss()
+{
+    if (!m_has_died || m_failure_is_scheduled)
+        return;
+    m_failure_is_scheduled = true;
+    Core::deferred_invoke([self = NonnullRefPtr { *this }] {
+        self->m_failure_is_scheduled = false;
+        self->fail_outstanding_work();
+    });
+}
+
+void RequestClient::fail_outstanding_work()
+{
+    // The callbacks can stop other requests and start new ones, so each request is looked up right before its turn.
+    for (auto request_id : m_requests.keys()) {
+        auto request = m_requests.take(request_id);
+        if (request.has_value() && *request && !(*request)->is_finished())
+            (*request)->did_finish({}, {}, {}, NetworkError::RequestServerDied);
     }
 
     auto websockets = move(m_websockets);
-
-    m_requests.clear();
-    m_websockets.clear();
 
     auto host_lookups = move(m_host_lookups);
     for (auto& [id, on_resolved] : host_lookups)
@@ -67,12 +91,6 @@ void RequestClient::die()
         websocket->did_error({}, to_underlying(error));
         websocket->did_close({}, to_underlying(::WebSocket::CloseStatusCode::AbnormalClosure), {}, false);
     }
-
-    if (auto request_server_died_callback = move(on_request_server_died)) {
-        Core::deferred_invoke([request_server_died_callback = move(request_server_died_callback)]() mutable {
-            request_server_died_callback();
-        });
-    }
 }
 
 RefPtr<Request> RequestClient::start_request(ByteString const& method, URL::URL const& url, HTTP::Cookie::SameSiteContext same_site_context, Optional<HTTP::HeaderList const&> request_headers, ReadonlyBytes request_body, HTTP::CacheMode cache_mode, HTTP::Cookie::IncludeCredentials include_credentials, TransferLease transfer_lease, Optional<u32> address_selection_hint, CacheMissNotification cache_miss_notification, u64 originating_page_id, Optional<HTTP::NetworkIsolationKey> network_isolation_key)
@@ -86,6 +104,7 @@ RefPtr<Request> RequestClient::start_request(ByteString const& method, URL::URL 
     IPCProxy::async_start_request(request_id, method, url, headers, request_body, cache_mode, move(network_isolation_key), include_credentials, transfer_lease_key.has_value(), address_selection_hint, cache_miss_notification == CacheMissNotification::Yes, originating_page_id, same_site_context);
     auto request = Request::create_from_id({}, *this, request_id, move(transfer_lease_key));
     m_requests.set(request_id, request);
+    fail_work_started_after_connection_loss();
     return request;
 }
 
@@ -99,6 +118,7 @@ RefPtr<Request> RequestClient::adopt_request(int source_client_id, u64 source_re
     IPCProxy::async_adopt_request(source_client_id, source_request_id, request_id, transfer_lease_key.has_value(), owner_client_id);
     auto request = Request::create_from_id({}, *this, request_id, move(transfer_lease_key));
     m_requests.set(request_id, request);
+    fail_work_started_after_connection_loss();
     return request;
 }
 
@@ -121,6 +141,7 @@ RefPtr<Request> RequestClient::import_request(ExportedRequest exported, Transfer
     IPCProxy::async_import_request(request_id, move(exported), transfer_lease_key.has_value());
     auto request = Request::create_from_id({}, *this, request_id, move(transfer_lease_key));
     m_requests.set(request_id, request);
+    fail_work_started_after_connection_loss();
     return request;
 }
 
@@ -161,6 +182,7 @@ void RequestClient::resolve_host(ByteString const& host, Function<void(Vector<By
     auto lookup_id = m_next_host_lookup_id++;
     m_host_lookups.set(lookup_id, move(on_resolved));
     async_resolve_host(lookup_id, host);
+    fail_work_started_after_connection_loss();
 }
 
 void RequestClient::host_resolved(u64 lookup_id, Vector<ByteString> addresses)
@@ -174,6 +196,7 @@ u64 RequestClient::open_turn_stream(ByteString const& host, u16 port, bool tls, 
     auto stream_id = m_next_turn_stream_id++;
     m_turn_streams.set(stream_id, move(callbacks));
     async_turn_stream_connect(stream_id, host, port, tls);
+    fail_work_started_after_connection_loss();
     return stream_id;
 }
 
@@ -300,6 +323,7 @@ RefPtr<WebSocket> RequestClient::websocket_connect(URL::URL const& url, Optional
     IPCProxy::async_websocket_connect(websocket_id, url, network_isolation_key, origin, protocols, extensions, request_headers.headers(), originating_page_id, same_site_context);
     auto connection = WebSocket::create_from_id({}, *this, websocket_id);
     m_websockets.set(websocket_id, connection);
+    fail_work_started_after_connection_loss();
     return connection;
 }
 
