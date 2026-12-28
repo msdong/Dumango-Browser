@@ -52,6 +52,9 @@ pub enum VmResult {
 }
 
 pub trait Input: Copy {
+    /// Whether two code units can form one character. Latin-1 input has no surrogates.
+    const MAY_HOLD_SURROGATES: bool;
+
     fn len(self) -> usize;
     fn code_unit(self, pos: usize) -> u16;
 
@@ -123,6 +126,8 @@ pub trait Input: Copy {
 }
 
 impl Input for &[u16] {
+    const MAY_HOLD_SURROGATES: bool = true;
+
     #[inline(always)]
     fn len(self) -> usize {
         <[u16]>::len(self)
@@ -171,6 +176,8 @@ impl Input for &[u16] {
 }
 
 impl Input for &[u8] {
+    const MAY_HOLD_SURROGATES: bool = false;
+
     #[inline(always)]
     fn len(self) -> usize {
         <[u8]>::len(self)
@@ -945,6 +952,7 @@ fn match_simple_match(matcher: &SimpleMatch, cp: u32) -> bool {
 #[inline(always)]
 pub(crate) fn decode_code_point<I: Input>(unicode: bool, input: I, pos: usize) -> u32 {
     if unicode
+        && I::MAY_HOLD_SURROGATES
         && is_high_surrogate(input.code_unit(pos))
         && pos + 1 < input.len()
         && is_low_surrogate(input.code_unit(pos + 1))
@@ -955,10 +963,54 @@ pub(crate) fn decode_code_point<I: Input>(unicode: bool, input: I, pos: usize) -
     }
 }
 
+/// The character at `pos` and the position behind it, as a forward match reads it. In Unicode mode, a surrogate pair is
+/// one character, and there is none between its halves.
+#[inline(always)]
+fn character_at<const UNICODE: bool, I: Input>(input: I, pos: usize) -> Option<(u32, usize)> {
+    if pos >= input.len() {
+        return None;
+    }
+    let code_unit = input.code_unit(pos);
+    if UNICODE && I::MAY_HOLD_SURROGATES && matches!(code_unit, 0xD800..=0xDFFF) {
+        return character_at_surrogate(input, pos);
+    }
+    Some((u32::from(code_unit), pos + 1))
+}
+
+fn character_at_surrogate<I: Input>(input: I, pos: usize) -> Option<(u32, usize)> {
+    if is_low_surrogate(input.code_unit(pos)) && pos > 0 && is_high_surrogate(input.code_unit(pos - 1)) {
+        return None;
+    }
+    Some((
+        decode_code_point(true, input, pos),
+        pos + code_point_len(true, input, pos),
+    ))
+}
+
+/// How many characters in a row match from `pos` on, at most `limit`, and the position behind them.
+#[inline(always)]
+fn consume_while<const UNICODE: bool, I: Input>(
+    input: I,
+    mut pos: usize,
+    limit: u32,
+    matches: impl Fn(u32) -> bool,
+) -> (u32, usize) {
+    let mut count = 0;
+    while count < limit
+        && let Some((cp, next_pos)) = character_at::<UNICODE, I>(input, pos)
+        && matches(cp)
+    {
+        pos = next_pos;
+        count += 1;
+    }
+    (count, pos)
+}
+
 /// Get the length (in code units) of a code point at a position.
 #[inline(always)]
 pub(crate) fn code_point_len<I: Input>(unicode: bool, input: I, pos: usize) -> usize {
     if unicode
+        && I::MAY_HOLD_SURROGATES
         && is_high_surrogate(input.code_unit(pos))
         && pos + 1 < input.len()
         && is_low_surrogate(input.code_unit(pos + 1))
@@ -1651,16 +1703,18 @@ impl<'a, I: Input> Vm<'a, I> {
     }
 
     fn run(&mut self) -> VmResult {
-        // Use the fast path for non-Unicode, forward-only patterns.
-        if !self.program.unicode && !self.backward {
-            return self.run_fast();
+        if self.backward {
+            return self.run_backward();
         }
-        self.run_general()
+        if self.program.unicode {
+            return self.run_forward::<true>();
+        }
+        self.run_forward::<false>()
     }
 
-    /// Fast VM loop specialized for non-Unicode, forward-only patterns.
-    /// Eliminates surrogate pair checks and backward mode branches.
-    fn run_fast(&mut self) -> VmResult {
+    /// VM loop for matching forward. `UNICODE` is whether the pattern has the u or v flag, so that patterns without it
+    /// do without any checks for surrogate pairs.
+    fn run_forward<const UNICODE: bool>(&mut self) -> VmResult {
         let instructions = &self.program.instructions;
         let num_instructions = instructions.len();
         let input = self.input;
@@ -1685,15 +1739,14 @@ impl<'a, I: Input> Vm<'a, I> {
             match inst {
                 Instruction::Char(c) => {
                     let c = *c;
-                    if self.pos < input_len {
-                        let input_cp = input.code_unit(self.pos) as u32;
+                    if let Some((input_cp, next_pos)) = character_at::<UNICODE, I>(input, self.pos) {
                         let matches = if self.modifiers.ignore_case {
-                            case_fold_eq(input_cp, c, false)
+                            case_fold_eq(input_cp, c, UNICODE)
                         } else {
                             input_cp == c
                         };
                         if matches {
-                            self.pos += 1;
+                            self.pos = next_pos;
                             self.pc += 1;
                             continue;
                         }
@@ -1704,10 +1757,9 @@ impl<'a, I: Input> Vm<'a, I> {
                 }
 
                 Instruction::CharNoCase(lo, _hi) => {
-                    if self.pos < input_len {
-                        let input_cp = input.code_unit(self.pos) as u32;
-                        if case_fold_eq(input_cp, *lo, false) {
-                            self.pos += 1;
+                    if let Some((input_cp, next_pos)) = character_at::<UNICODE, I>(input, self.pos) {
+                        if case_fold_eq(input_cp, *lo, UNICODE) {
+                            self.pos = next_pos;
                             self.pc += 1;
                             continue;
                         }
@@ -1718,10 +1770,10 @@ impl<'a, I: Input> Vm<'a, I> {
                 }
 
                 Instruction::AnyChar { dot_all } => {
-                    if self.pos < input_len {
+                    if let Some((cp, next_pos)) = character_at::<UNICODE, I>(input, self.pos) {
                         let dot_all = *dot_all || self.modifiers.dot_all;
-                        if dot_all || !is_line_terminator(input.code_unit(self.pos) as u32) {
-                            self.pos += 1;
+                        if dot_all || !is_line_terminator(cp) {
+                            self.pos = next_pos;
                             self.pc += 1;
                             continue;
                         }
@@ -1732,15 +1784,14 @@ impl<'a, I: Input> Vm<'a, I> {
                 }
 
                 Instruction::CharClass { ranges, negated } => {
-                    if self.pos < input_len {
-                        let cp = input.code_unit(self.pos) as u32;
+                    if let Some((cp, next_pos)) = character_at::<UNICODE, I>(input, self.pos) {
                         let in_class = if self.modifiers.ignore_case {
-                            match_char_class(cp, ranges, true, false, false)
+                            match_char_class(cp, ranges, true, UNICODE, self.program.unicode_sets)
                         } else {
                             ranges.contains(cp)
                         };
                         if in_class != *negated {
-                            self.pos += 1;
+                            self.pos = next_pos;
                             self.pc += 1;
                             continue;
                         }
@@ -1752,10 +1803,9 @@ impl<'a, I: Input> Vm<'a, I> {
 
                 Instruction::BuiltinClass(class) => {
                     let class = *class;
-                    if self.pos < input_len {
-                        let cp = input.code_unit(self.pos) as u32;
-                        if match_builtin_class(cp, class, false) {
-                            self.pos += 1;
+                    if let Some((cp, next_pos)) = character_at::<UNICODE, I>(input, self.pos) {
+                        if match_builtin_class(cp, class, UNICODE && self.modifiers.ignore_case) {
+                            self.pos = next_pos;
                             self.pc += 1;
                             continue;
                         }
@@ -1766,16 +1816,9 @@ impl<'a, I: Input> Vm<'a, I> {
                 }
 
                 Instruction::UnicodeProperty(data) => {
-                    if self.pos < input_len {
-                        let cp = input.code_unit(self.pos) as u32;
-                        // NB: run_fast is only entered when !unicode, so the
-                        // case-insensitive Unicode path never applies here.
-                        let result = {
-                            let matched = data.matches_resolved(cp);
-                            if data.negated { !matched } else { matched }
-                        };
-                        if result {
-                            self.pos += 1;
+                    if let Some((cp, next_pos)) = character_at::<UNICODE, I>(input, self.pos) {
+                        if self.matches_unicode_property(cp, data) {
+                            self.pos = next_pos;
                             self.pc += 1;
                             continue;
                         }
@@ -1795,9 +1838,12 @@ impl<'a, I: Input> Vm<'a, I> {
                     // OPTIMIZATION: A preferred path that starts by matching a character the input does not have here
                     //               fails right away, which would backtrack to the other path with nothing changed. So
                     //               take the other path without saving a backtrack state.
-                    if !self.modifiers.ignore_case
-                        && Self::fails_at_first_code_unit(instructions, prefer, input, self.pos)
-                    {
+                    let fails = if self.modifiers.ignore_case {
+                        UNICODE && self.branch_fails_at_current_character(prefer)
+                    } else {
+                        self.fails_at_first_characters::<UNICODE>(prefer)
+                    };
+                    if fails {
                         self.pc = other;
                         continue;
                     }
@@ -1991,7 +2037,8 @@ impl<'a, I: Input> Vm<'a, I> {
                     let max = *max;
                     let start_pos = self.pos;
 
-                    let count = Self::greedy_consume_fast(input, &mut self.pos, matcher, &self.modifiers, max);
+                    let (count, end) = self.consume_greedily::<UNICODE>(start_pos, matcher, max);
+                    self.pos = end;
 
                     if count < min {
                         self.pos = start_pos;
@@ -2013,10 +2060,9 @@ impl<'a, I: Input> Vm<'a, I> {
                     let start_pos = self.pos;
 
                     for _ in 0..min {
-                        if self.pos < input_len {
-                            let cp = input.code_unit(self.pos) as u32;
+                        if let Some((cp, next_pos)) = character_at::<UNICODE, I>(input, self.pos) {
                             if self.match_simple(cp, matcher) {
-                                self.pos += 1;
+                                self.pos = next_pos;
                             } else {
                                 self.pos = start_pos;
                                 if !self.backtrack() {
@@ -2040,8 +2086,8 @@ impl<'a, I: Input> Vm<'a, I> {
         }
     }
 
-    /// General VM loop for Unicode and backward patterns.
-    fn run_general(&mut self) -> VmResult {
+    /// VM loop for matching backward, as in a lookbehind.
+    fn run_backward(&mut self) -> VmResult {
         let instructions = &self.program.instructions;
         let num_instructions = instructions.len();
         'vm_loop: loop {
@@ -2141,19 +2187,7 @@ impl<'a, I: Input> Vm<'a, I> {
 
                 Instruction::UnicodeProperty(data) => {
                     if let Some(cp) = self.current_code_point() {
-                        let result = if self.modifiers.ignore_case && self.program.unicode {
-                            if data.negated && !self.program.unicode_sets {
-                                !match_unicode_property_all_case_equivalents(cp, &data.name, data.value.as_deref())
-                            } else {
-                                let matched =
-                                    match_unicode_property_case_insensitive(cp, &data.name, data.value.as_deref());
-                                if data.negated { !matched } else { matched }
-                            }
-                        } else {
-                            let matched = data.matches_resolved(cp);
-                            if data.negated { !matched } else { matched }
-                        };
-                        if result {
+                        if self.matches_unicode_property(cp, data) {
                             self.advance_char();
                             self.pc += 1;
                         } else if !self.backtrack() {
@@ -2335,25 +2369,14 @@ impl<'a, I: Input> Vm<'a, I> {
                     let max = *max;
                     let start_pos = self.pos;
 
-                    // Fast path for common non-unicode matchers.
-                    let count = if !self.program.unicode && !self.backward {
-                        Self::greedy_consume_fast(self.input, &mut self.pos, matcher, &self.modifiers, max)
-                    } else {
-                        let mut count: u32 = 0;
-                        while max.is_none() || count < max.unwrap() {
-                            if let Some(cp) = self.current_code_point() {
-                                if self.match_simple(cp, matcher) {
-                                    self.advance_char();
-                                    count += 1;
-                                } else {
-                                    break;
-                                }
-                            } else {
-                                break;
-                            }
-                        }
-                        count
-                    };
+                    let mut count: u32 = 0;
+                    while max.is_none_or(|max| count < max)
+                        && let Some(cp) = self.current_code_point()
+                        && self.match_simple(cp, matcher)
+                    {
+                        self.advance_char();
+                        count += 1;
+                    }
 
                     if count < min {
                         // Didn't match enough — fail.
@@ -2610,7 +2633,7 @@ impl<'a, I: Input> Vm<'a, I> {
                     }
                     try_pos -= 1;
                     let cu = self.input_code_unit(try_pos) as u32;
-                    if self.program.unicode
+                    if self.decodes_surrogates()
                         && is_low_surrogate(cu as u16)
                         && try_pos > 0
                         && is_high_surrogate(self.input_code_unit(try_pos - 1))
@@ -2632,7 +2655,7 @@ impl<'a, I: Input> Vm<'a, I> {
                         break;
                     }
                     let cu = self.input_code_unit(try_pos) as u32;
-                    if self.program.unicode
+                    if self.decodes_surrogates()
                         && is_high_surrogate(self.input_code_unit(try_pos))
                         && try_pos + 1 < self.input_len()
                         && is_low_surrogate(self.input_code_unit(try_pos + 1))
@@ -2717,7 +2740,7 @@ impl<'a, I: Input> Vm<'a, I> {
             }
             // NB: A lookbehind that starts between surrogate halves has no
             // complete Unicode code point immediately to its left.
-            if self.program.unicode
+            if self.decodes_surrogates()
                 && self.pos < self.input_len()
                 && is_low_surrogate(self.input_code_unit(self.pos))
                 && is_high_surrogate(self.input_code_unit(self.pos - 1))
@@ -2726,7 +2749,7 @@ impl<'a, I: Input> Vm<'a, I> {
             }
             let cu = self.input_code_unit(self.pos - 1) as u32;
             // In Unicode mode, check for surrogate pair (low surrogate preceded by high).
-            if self.program.unicode
+            if self.decodes_surrogates()
                 && is_low_surrogate(cu as u16)
                 && self.pos >= 2
                 && is_high_surrogate(self.input_code_unit(self.pos - 2))
@@ -2743,7 +2766,7 @@ impl<'a, I: Input> Vm<'a, I> {
             }
             let cu = self.input_code_unit(self.pos) as u32;
             // Only decode surrogate pairs in Unicode mode.
-            if self.program.unicode
+            if self.decodes_surrogates()
                 && is_high_surrogate(cu as u16)
                 && self.pos + 1 < self.input_len()
                 && is_low_surrogate(self.input_code_unit(self.pos + 1))
@@ -2751,7 +2774,7 @@ impl<'a, I: Input> Vm<'a, I> {
                 let hi = cu;
                 let lo = self.input_code_unit(self.pos + 1) as u32;
                 Some(0x10000 + ((hi - 0xD800) << 10) + (lo - 0xDC00))
-            } else if self.program.unicode
+            } else if self.decodes_surrogates()
                 && is_low_surrogate(cu as u16)
                 && self.pos > 0
                 && is_high_surrogate(self.input_code_unit(self.pos - 1))
@@ -2772,7 +2795,7 @@ impl<'a, I: Input> Vm<'a, I> {
             // Backward mode: move position LEFT.
             if self.pos > 0 {
                 self.pos -= 1;
-                if self.program.unicode
+                if self.decodes_surrogates()
                     && self.pos > 0
                     && is_low_surrogate(self.input_code_unit(self.pos))
                     && is_high_surrogate(self.input_code_unit(self.pos - 1))
@@ -2783,7 +2806,7 @@ impl<'a, I: Input> Vm<'a, I> {
         } else if self.pos < self.input_len() {
             let cu = self.input_code_unit(self.pos);
             self.pos += 1;
-            if self.program.unicode
+            if self.decodes_surrogates()
                 && is_high_surrogate(cu)
                 && self.pos < self.input_len()
                 && is_low_surrogate(self.input_code_unit(self.pos))
@@ -2793,19 +2816,23 @@ impl<'a, I: Input> Vm<'a, I> {
         }
     }
 
-    /// Whether the path at `pc` starts with matches of single code units, outside of ignore-case and Unicode mode, one
-    /// of which fails on the input from `pos` on. Saves and clears of registers in between change nothing a failure
-    /// would not undo.
+    /// Whether the path at `pc` starts with matches of single characters, outside of ignore-case mode, one of which
+    /// fails on the input from the current position on. Saves and clears of registers in between change nothing a
+    /// failure would not undo.
     #[inline(always)]
-    fn fails_at_first_code_unit(instructions: &[Instruction], mut pc: u32, input: I, mut pos: usize) -> bool {
-        const MAX_CODE_UNITS_CHECKED: usize = 4;
+    fn fails_at_first_characters<const UNICODE: bool>(&self, mut pc: u32) -> bool {
+        const MAX_CHARACTERS_CHECKED: usize = 4;
+        let mut pos = self.pos;
         let mut checked = 0;
-        while checked < MAX_CODE_UNITS_CHECKED {
-            let code_unit = (pos < input.len()).then(|| u32::from(input.code_unit(pos)));
-            let matches = match instructions.get(pc as usize) {
-                Some(Instruction::Char(character)) => code_unit == Some(*character),
+        while checked < MAX_CHARACTERS_CHECKED {
+            let character = character_at::<UNICODE, I>(self.input, pos);
+            let matches = match self.program.instructions.get(pc as usize) {
+                Some(Instruction::Char(expected)) => character.is_some_and(|(cp, _)| cp == *expected),
                 Some(Instruction::CharClass { ranges, negated }) => {
-                    code_unit.is_some_and(|code_unit| ranges.contains(code_unit) != *negated)
+                    character.is_some_and(|(cp, _)| ranges.contains(cp) != *negated)
+                }
+                Some(Instruction::GreedyLoop { matcher, min, .. }) if UNICODE && *min >= 1 => {
+                    return !character.is_some_and(|(cp, _)| self.match_simple(cp, matcher));
                 }
                 Some(Instruction::Save(_) | Instruction::ClearRegister(_)) => {
                     pc += 1;
@@ -2813,11 +2840,11 @@ impl<'a, I: Input> Vm<'a, I> {
                 }
                 _ => return false,
             };
-            if !matches {
+            let Some((_, next_pos)) = character.filter(|_| matches) else {
                 return true;
-            }
+            };
             pc += 1;
-            pos += 1;
+            pos = next_pos;
             checked += 1;
         }
         false
@@ -3002,7 +3029,7 @@ impl<'a, I: Input> Vm<'a, I> {
     }
 
     fn retreat_n_chars(&self, mut pos: usize, count: u32) -> Option<usize> {
-        if !self.program.unicode {
+        if !self.decodes_surrogates() {
             return pos.checked_sub(count as usize);
         }
         for _ in 0..count {
@@ -3016,7 +3043,7 @@ impl<'a, I: Input> Vm<'a, I> {
     }
 
     fn advance_n_chars(&self, mut pos: usize, count: u32) -> Option<usize> {
-        if !self.program.unicode {
+        if !self.decodes_surrogates() {
             return pos.checked_add(count as usize);
         }
         for _ in 0..count {
@@ -3078,7 +3105,7 @@ impl<'a, I: Input> Vm<'a, I> {
                         // (toward start_pos). The limit is that we must keep
                         // at least `min` characters consumed, so max_pos is
                         // start_pos retreated left by `min` characters.
-                        let max_pos = if self.program.unicode {
+                        let max_pos = if self.decodes_surrogates() {
                             let mut p = start_pos;
                             for _ in 0..min {
                                 p = self.retreat_one_char(p);
@@ -3177,7 +3204,7 @@ impl<'a, I: Input> Vm<'a, I> {
                         // Compute minimum position by advancing `min` characters
                         // from start_pos. In Unicode mode supplementary characters
                         // occupy 2 code units, so we cannot simply add `min`.
-                        let min_pos = if self.program.unicode {
+                        let min_pos = if self.decodes_surrogates() {
                             let mut p = start_pos;
                             for _ in 0..min {
                                 p = self.advance_one_char(p);
@@ -3384,22 +3411,15 @@ impl<'a, I: Input> Vm<'a, I> {
             SimpleMatch::BuiltinClass(class) => {
                 match_builtin_class(cp, *class, self.modifiers.ignore_case && self.program.unicode)
             }
-            SimpleMatch::UnicodeProperty(data) => {
-                if self.modifiers.ignore_case && self.program.unicode {
-                    if data.negated && !self.program.unicode_sets {
-                        !match_unicode_property_all_case_equivalents(cp, &data.name, data.value.as_deref())
-                    } else {
-                        let matched = match_unicode_property_case_insensitive(cp, &data.name, data.value.as_deref());
-                        if data.negated { !matched } else { matched }
-                    }
-                } else {
-                    let matched =
-                        data.matches_resolved(cp);
-                    matched != data.negated
-                }
-            }
+            SimpleMatch::UnicodeProperty(data) => self.matches_unicode_property(cp, data),
             SimpleMatch::Union(lhs, rhs) => self.match_simple(cp, lhs) || self.match_simple(cp, rhs),
         }
+    }
+
+    /// Whether two code units of the input can be one character for this pattern.
+    #[inline(always)]
+    fn decodes_surrogates(&self) -> bool {
+        I::MAY_HOLD_SURROGATES && self.program.unicode
     }
 
     /// Move position back by one character (handling surrogate pairs in unicode mode).
@@ -3408,7 +3428,7 @@ impl<'a, I: Input> Vm<'a, I> {
         if pos == 0 {
             return 0;
         }
-        if self.program.unicode
+        if self.decodes_surrogates()
             && pos >= 2
             && is_low_surrogate(self.input_code_unit(pos - 1))
             && is_high_surrogate(self.input_code_unit(pos - 2))
@@ -3426,7 +3446,7 @@ impl<'a, I: Input> Vm<'a, I> {
             return pos;
         }
         let mut p = pos + 1;
-        if self.program.unicode
+        if self.decodes_surrogates()
             && p < self.input_len()
             && is_low_surrogate(self.input_code_unit(p))
             && p >= 1
@@ -3437,124 +3457,49 @@ impl<'a, I: Input> Vm<'a, I> {
         p
     }
 
-    /// Fast greedy consume loop for non-unicode, non-backward mode.
-    /// Returns the number of characters consumed.
+    /// Whether `cp` has the Unicode property, or lacks it if the escape is a negated one.
     #[inline(always)]
-    fn greedy_consume_fast(
-        input: I,
-        pos: &mut usize,
-        matcher: &SimpleMatch,
-        modifiers: &ActiveModifiers,
-        max: Option<u32>,
-    ) -> u32 {
-        let mut count: u32 = 0;
-        let len = input.len();
-        let limit = max.unwrap_or(u32::MAX);
-
-        match matcher {
-            SimpleMatch::AnyChar { dot_all } => {
-                let dot_all = *dot_all || modifiers.dot_all;
-                if dot_all {
-                    // Match everything: just advance to end (or limit).
-                    let advance = std::cmp::min(len - *pos, limit as usize);
-                    *pos += advance;
-                    count = advance as u32;
-                } else {
-                    // Match everything except line terminators.
-                    while *pos < len && count < limit {
-                        if is_line_terminator(input.code_unit(*pos) as u32) {
-                            break;
-                        }
-                        *pos += 1;
-                        count += 1;
-                    }
-                }
-            }
-            SimpleMatch::Char(c) => {
-                let c = *c as u16;
-                if modifiers.ignore_case {
-                    while *pos < len && count < limit {
-                        if !case_fold_eq(input.code_unit(*pos) as u32, c as u32, false) {
-                            break;
-                        }
-                        *pos += 1;
-                        count += 1;
-                    }
-                } else {
-                    while *pos < len && count < limit {
-                        if input.code_unit(*pos) != c {
-                            break;
-                        }
-                        *pos += 1;
-                        count += 1;
-                    }
-                }
-            }
-            SimpleMatch::CharNoCase(lo, _hi) => {
-                while *pos < len && count < limit {
-                    if !case_fold_eq(input.code_unit(*pos) as u32, *lo, false) {
-                        break;
-                    }
-                    *pos += 1;
-                    count += 1;
-                }
-            }
-            SimpleMatch::CharClass { ranges, negated } => {
-                if modifiers.ignore_case {
-                    while *pos < len && count < limit {
-                        let in_class = match_char_class(input.code_unit(*pos) as u32, ranges, true, false, false);
-                        if in_class == *negated {
-                            break;
-                        }
-                        *pos += 1;
-                        count += 1;
-                    }
-                } else {
-                    while *pos < len && count < limit {
-                        let in_class = ranges.contains(input.code_unit(*pos) as u32);
-                        if in_class == *negated {
-                            break;
-                        }
-                        *pos += 1;
-                        count += 1;
-                    }
-                }
-            }
-            SimpleMatch::BuiltinClass(class) => {
-                while *pos < len && count < limit {
-                    if !match_builtin_class(input.code_unit(*pos) as u32, *class, false) {
-                        break;
-                    }
-                    *pos += 1;
-                    count += 1;
-                }
-            }
-            SimpleMatch::UnicodeProperty(data) => {
-                while *pos < len && count < limit {
-                    let cp = input.code_unit(*pos) as u32;
-                    let matched =
-                        data.matches_resolved(cp);
-                    if matched == data.negated {
-                        break;
-                    }
-                    *pos += 1;
-                    count += 1;
-                }
-            }
-            SimpleMatch::Union(lhs, rhs) => {
-                while *pos < len && count < limit {
-                    let cp = input.code_unit(*pos) as u32;
-                    if !match_simple_with_modifiers(lhs, cp, modifiers)
-                        && !match_simple_with_modifiers(rhs, cp, modifiers)
-                    {
-                        break;
-                    }
-                    *pos += 1;
-                    count += 1;
-                }
-            }
+    fn matches_unicode_property(&self, cp: u32, data: &UnicodePropertyData) -> bool {
+        if !self.modifiers.ignore_case || !self.program.unicode {
+            return data.matches_resolved(cp) != data.negated;
         }
-        count
+        if data.negated && !self.program.unicode_sets {
+            return !match_unicode_property_all_case_equivalents(cp, &data.name, data.value.as_deref());
+        }
+        match_unicode_property_case_insensitive(cp, &data.name, data.value.as_deref()) != data.negated
+    }
+
+    /// Match `matcher` forward from `pos` on as often as possible, at most `max` times. Returns how often it matched
+    /// and the position behind the last match.
+    #[inline(always)]
+    fn consume_greedily<const UNICODE: bool>(
+        &self,
+        pos: usize,
+        matcher: &SimpleMatch,
+        max: Option<u32>,
+    ) -> (u32, usize) {
+        let limit = max.unwrap_or(u32::MAX);
+        let input = self.input;
+        match matcher {
+            SimpleMatch::AnyChar { dot_all } if *dot_all || self.modifiers.dot_all => {
+                if UNICODE && I::MAY_HOLD_SURROGATES {
+                    return consume_while::<UNICODE, I>(input, pos, limit, |_| true);
+                }
+                let count = (input.len() - pos).min(limit as usize);
+                (count as u32, pos + count)
+            }
+            SimpleMatch::AnyChar { .. } => consume_while::<UNICODE, I>(input, pos, limit, |cp| !is_line_terminator(cp)),
+            SimpleMatch::Char(expected) if !self.modifiers.ignore_case => {
+                consume_while::<UNICODE, I>(input, pos, limit, |cp| cp == *expected)
+            }
+            SimpleMatch::CharClass { ranges, negated } if !self.modifiers.ignore_case => {
+                consume_while::<UNICODE, I>(input, pos, limit, |cp| ranges.contains(cp) != *negated)
+            }
+            SimpleMatch::BuiltinClass(class) if !UNICODE || !self.modifiers.ignore_case => {
+                consume_while::<UNICODE, I>(input, pos, limit, |cp| match_builtin_class(cp, *class, false))
+            }
+            _ => consume_while::<UNICODE, I>(input, pos, limit, |cp| self.match_simple(cp, matcher)),
+        }
     }
 
     /// Check the current input position against the ECMA-262 word-boundary
@@ -3977,6 +3922,8 @@ mod tests {
     struct TemplateText;
 
     impl Input for TemplateText {
+        const MAY_HOLD_SURROGATES: bool = true;
+
         fn len(self) -> usize {
             128
         }

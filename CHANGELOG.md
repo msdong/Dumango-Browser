@@ -53,6 +53,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - A single class name or id with a broken character could keep the content blocker from hiding ads by class or id
   anywhere near it. It now skips just that name.
 
+### Faster regular expressions with the `u` and `v` flags
+- Patterns with these flags, as tokenizers and other text tools use them, now run in the same fast loop as all others. A
+  JavaScript tokenizer (js-tokens in JetStream) takes 11 % less time.
+
 ## 2026.49.16 – 2026-12-28
 
 ### Pages show up sooner, above all on a second visit

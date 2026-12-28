@@ -375,6 +375,17 @@ js shell, two builds, on a Zen 3 core:
 - Tried without a gain: sweeping dead cells by their mark bits alone, without touching them. The cache misses move to
   the next allocation; raytrace, splay and doxbee-promise change by 0 to 2 percent.
 
+## Patterns with the u and v flags (2026-12-28)
+
+`Vm::run` had a loop without checks for surrogate pairs and backward matching, but only for patterns without the u or v
+flag; tokenizers such as js-tokens use `\p{ID_Start}` and so the slow one. `run_forward` now is one loop for both kinds,
+compiled once per kind and per type of input. Latin-1 strings hold no surrogates (`Input::MAY_HOLD_SURROGATES`), so
+there the check goes away at compile time; in UTF-16 strings it is one comparison per character. Only lookbehinds run
+the loop that can go backward. 120,000 random patterns with and without these flags gave the same matches as before.
+
+In the js shell, JetStream's js-tokens takes 11 percent fewer cycles and its average iteration 122 instead of 138 ms.
+regexp-octane, OfflineAssembler and UniPoker stay the same.
+
 ## Not changed
 
 - A canvas that draws before its page process is connected to the Compositor loses what it drew until it draws again
