@@ -59,7 +59,7 @@ public:
     void end_painting();
 
     static void flush(Gfx::PaintingSurface&);
-    static void flush_async(Gfx::PaintingSurface&, Function<void()>&&);
+    static void flush_async(Gfx::PaintingSurface&, Gfx::IntRect changed_rect, Function<void()>&&);
 
 private:
     struct PainterCallbacks;

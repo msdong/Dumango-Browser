@@ -106,3 +106,38 @@ TEST_CASE(surface_too_wide_for_a_bitmap_is_an_error)
     auto surface = Gfx::PaintingSurface::try_create_with_size({ 70000, 1 }, Gfx::BitmapFormat::BGRA8888, Gfx::AlphaType::Premultiplied);
     EXPECT(surface.is_error());
 }
+
+TEST_CASE(flush_tells_what_changed_and_only_that_is_read_back)
+{
+    Gfx::IntSize const size { 40, 30 };
+    auto surface = Gfx::PaintingSurface::create_with_size(size, Gfx::BitmapFormat::BGRA8888, Gfx::AlphaType::Premultiplied);
+    auto bitmap = MUST(Gfx::Bitmap::create(Gfx::BitmapFormat::BGRA8888, Gfx::AlphaType::Premultiplied, size));
+    Vector<Gfx::IntRect> changed_rects;
+    surface->set_on_flush([&](auto& surface, Gfx::IntRect changed_rect) {
+        changed_rects.append(changed_rect);
+        surface.read_rect_into_same_place_of_bitmap(*bitmap, changed_rect);
+    });
+
+    surface->canvas().clear(SK_ColorBLUE);
+    surface->flush();
+    EXPECT_EQ(count_red_pixels(*bitmap, bitmap->rect()), 0);
+    EXPECT_EQ(bitmap->get_pixel(39, 29), Gfx::Color(Gfx::Color::Blue));
+
+    // The whole surface turns red, but only the part that is said to have changed reaches the bitmap.
+    surface->canvas().clear(SK_ColorRED);
+    Gfx::IntRect const part { 7, 5, 11, 3 };
+    surface->flush(part);
+    EXPECT_EQ(count_red_pixels(*bitmap, part), 11 * 3);
+    EXPECT_EQ(count_red_pixels(*bitmap, bitmap->rect()), 11 * 3);
+
+    // A part that reaches past the surface is cut off at its edges, and an empty one reads nothing.
+    surface->flush({ 35, 25, 100, 100 });
+    EXPECT_EQ(count_red_pixels(*bitmap, bitmap->rect()), 11 * 3 + 5 * 5);
+    surface->flush(Gfx::IntRect {});
+    EXPECT_EQ(count_red_pixels(*bitmap, bitmap->rect()), 11 * 3 + 5 * 5);
+
+    surface->flush();
+    EXPECT_EQ(count_red_pixels(*bitmap, bitmap->rect()), 40 * 30);
+    EXPECT_EQ(changed_rects.size(), 5uz);
+    EXPECT_EQ(changed_rects[2], Gfx::IntRect(35, 25, 5, 5));
+}

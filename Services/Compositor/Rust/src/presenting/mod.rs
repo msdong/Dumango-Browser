@@ -82,6 +82,9 @@ impl PresentingEnvironment<'_> {
 /// A frame drawn into a store, or for a frame that changes only what the window server shows by itself, into nothing.
 pub struct PreparedFrame {
     pub rendered_surface: Option<Rc<PaintingSurface>>,
+    /// The part of the surface painted for this frame, which besides the frame's damage has what the surface missed of
+    /// the frames before.
+    pub painted_rect: IntRect,
     pub bitmap_id: i32,
     pub damage_rect: IntRect,
     pub device_pixel_ratio: f64,
@@ -860,6 +863,7 @@ impl ContextPresenting {
                 }
                 return Some(PreparedFrame {
                     rendered_surface: None,
+                    painted_rect: IntRect::default(),
                     bitmap_id: -1,
                     damage_rect: if window_server_shows_other_sublayers {
                         self.raster_rect()
@@ -909,6 +913,7 @@ impl ContextPresenting {
         self.latest_frame_was_presented_without_store_below_sublayers = false;
         Some(PreparedFrame {
             rendered_surface: Some(store),
+            painted_rect: painted_rect.united(repaint_rect),
             bitmap_id,
             damage_rect,
             device_pixel_ratio: self.device_pixel_ratio,

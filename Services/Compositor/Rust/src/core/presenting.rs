@@ -459,9 +459,11 @@ impl CompositorCore {
 
         // A frame without a store still waits for what was drawn into the surfaces that the window server shows above
         // the store, such as a canvas that presented.
-        let token = self
-            .raster
-            .submit_frame(context_id, prepared_frame.rendered_surface.as_ref());
+        let token = self.raster.submit_frame(
+            context_id,
+            prepared_frame.rendered_surface.as_ref(),
+            prepared_frame.painted_rect,
+        );
         let shows_in_remote_layer = presenting.store_publication() == StorePublication::ShownInRemoteLayer;
         // A frame that the window server shows nothing above needs no list, which a remote layer makes when it shows
         // the frame.

@@ -86,6 +86,7 @@ public:
     // The pixels of the bitmap are in the color space, which is sRGB unless one is given. The surface converts them
     // from or to the color space of its own pixels.
     void read_into_bitmap(Bitmap&, IntPoint source_position = {}, ColorSpace const& = {}) const;
+    void read_rect_into_same_place_of_bitmap(Bitmap&, IntRect) const;
     void write_from_bitmap(Bitmap const&, IntPoint destination_position = {}, ColorSpace const& = {});
     void copy_from_surface(PaintingSurface&);
 
@@ -105,9 +106,10 @@ public:
     // Whether the surface draws into an image shared with another process, rather than one Skia allocated.
     bool wraps_shared_image() const;
 
-    // Runs after every flush.
-    void set_on_flush(Function<void(PaintingSurface&)>);
+    // Runs after every flush, with the part of the surface that may have changed since the flush before it.
+    void set_on_flush(Function<void(PaintingSurface&, IntRect changed_rect)>);
     void flush();
+    void flush(IntRect changed_rect);
 
     void ref() const;
     void unref() const;

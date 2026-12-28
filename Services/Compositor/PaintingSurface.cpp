@@ -44,7 +44,7 @@ struct PaintingSurface::Impl {
     sk_sp<SkSurface> surface;
     RefPtr<Bitmap> bitmap;
     bool wraps_shared_image { false };
-    Function<void(PaintingSurface&)> on_flush {};
+    Function<void(PaintingSurface&, IntRect)> on_flush {};
 };
 
 void PaintingSurface::destroy_impl(void* impl)
@@ -276,6 +276,20 @@ void PaintingSurface::read_into_bitmap(Bitmap& bitmap, IntPoint source_position,
     }
 }
 
+void PaintingSurface::read_rect_into_same_place_of_bitmap(Bitmap& bitmap, IntRect rect) const
+{
+    rect.intersect(bitmap.rect());
+    rect.intersect(this->rect());
+    if (rect.is_empty())
+        return;
+    auto part_of_bitmap = Bitmap::create_wrapper(bitmap.format(), bitmap.alpha_type(), rect.size(), bitmap.pitch(), bitmap.scanline_u8(rect.y()) + Bitmap::minimum_pitch(rect.x(), bitmap.format()));
+    if (part_of_bitmap.is_error()) {
+        read_into_bitmap(bitmap);
+        return;
+    }
+    read_into_bitmap(*part_of_bitmap.value(), rect.location());
+}
+
 void PaintingSurface::write_from_bitmap(Bitmap const& bitmap, IntPoint destination_position, ColorSpace const& color_space)
 {
     auto color_type = to_skia_color_type(bitmap.format());
@@ -364,15 +378,20 @@ bool PaintingSurface::wraps_shared_image() const
     return impl().wraps_shared_image;
 }
 
-void PaintingSurface::set_on_flush(Function<void(PaintingSurface&)> on_flush)
+void PaintingSurface::set_on_flush(Function<void(PaintingSurface&, IntRect)> on_flush)
 {
     impl().on_flush = move(on_flush);
 }
 
 void PaintingSurface::flush()
 {
+    flush(rect());
+}
+
+void PaintingSurface::flush(IntRect changed_rect)
+{
     if (impl().on_flush)
-        impl().on_flush(*this);
+        impl().on_flush(*this, changed_rect.intersected(rect()));
 }
 
 void PaintingSurface::ref() const

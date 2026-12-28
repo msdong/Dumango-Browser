@@ -16,6 +16,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - Tabs that play sound, record, download, use the location or belong to a site the user keeps active are never slowed
   down. The log says which tab was slowed down and why it stayed loaded.
 
+### Small animations cost far less where the graphics card cannot share its images
+- On some graphics drivers the browser reads every finished frame back from the graphics card. It always read the whole
+  window, even if only a news ticker of a few lines moved. It now reads only the part that changed: a page with such a
+  ticker went from 13 % to 2 % of a processor core, with the same picture.
+
 ## 2026.49.14 – 2026-12-28
 
 ### The browser no longer freezes while the disk is busy

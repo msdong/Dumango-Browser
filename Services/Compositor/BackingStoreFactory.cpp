@@ -28,8 +28,10 @@ static NonnullRefPtr<Gfx::PaintingSurface> create_gpu_painting_surface_with_bitm
 {
     auto surface = Gfx::PaintingSurface::create_with_size(size, Gfx::BitmapFormat::BGRA8888, Gfx::AlphaType::Premultiplied, skia_backend_context, {}, Gfx::PaintingSurface::TextAntialiasing::LCD);
     auto bitmap = buffer.bitmap();
-    surface->set_on_flush([bitmap = move(bitmap)](auto& surface) {
-        surface.read_into_bitmap(*bitmap);
+    // OPTIMIZATION: Only what changed since the last flush is read back. An animation in a small part of a large window
+    //               would otherwise copy the whole window from the GPU for every frame.
+    surface->set_on_flush([bitmap = move(bitmap)](auto& surface, Gfx::IntRect changed_rect) {
+        surface.read_rect_into_same_place_of_bitmap(*bitmap, changed_rect);
     });
     return surface;
 }

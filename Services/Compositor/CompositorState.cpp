@@ -1509,7 +1509,7 @@ Vector<RemoteSublayer>* CompositorState::build_sublayers(Web::CompositorContextI
     return sublayers.leak_ptr();
 }
 
-u64 CompositorState::submit_frame(Gfx::PaintingSurface* surface)
+u64 CompositorState::submit_frame(Gfx::PaintingSurface* surface, Gfx::IntRect painted_rect)
 {
     auto token = m_next_gpu_work_token++;
     m_gpu_work_in_flight.set(token);
@@ -1520,7 +1520,7 @@ u64 CompositorState::submit_frame(Gfx::PaintingSurface* surface)
         });
     };
     if (surface)
-        DisplayListPlayerSkia::flush_async(*surface, move(did_finish));
+        DisplayListPlayerSkia::flush_async(*surface, painted_rect, move(did_finish));
     else if (m_skia_backend_context)
         m_skia_backend_context->flush_and_submit_async(move(did_finish));
     else
@@ -1732,7 +1732,7 @@ RustFFI::FfiRasterHost CompositorState::raster_host(CompositorState& state)
             return state_of(host).build_sublayers(Context { context_id }, sublayers);
         },
         .destroy_sublayers = [](void* sublayers) { delete static_cast<Vector<RemoteSublayer>*>(sublayers); },
-        .submit_frame = [](void* host, u64, Gfx::PaintingSurface const* surface) { return state_of(host).submit_frame(const_cast<Gfx::PaintingSurface*>(surface)); },
+        .submit_frame = [](void* host, u64, Gfx::PaintingSurface const* surface, Gfx::IntRect painted_rect) { return state_of(host).submit_frame(const_cast<Gfx::PaintingSurface*>(surface), painted_rect); },
         .hand_off_once_gpu_work_is_scheduled = [](void* host, u64 token) { state_of(host).hand_off_once_gpu_work_is_scheduled(token); },
         .create_window_server = [](void*, RustFFI::FfiCppObject* window_server) {
             auto created = WindowServer::try_create_for_presentation();

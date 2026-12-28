@@ -239,13 +239,13 @@ void DisplayListPlayerSkia::flush(Gfx::PaintingSurface& surface)
     surface.flush();
 }
 
-void DisplayListPlayerSkia::flush_async(Gfx::PaintingSurface& surface, Function<void()>&& callback)
+void DisplayListPlayerSkia::flush_async(Gfx::PaintingSurface& surface, Gfx::IntRect changed_rect, Function<void()>&& callback)
 {
     if (auto context = surface.skia_backend_context())
         context->flush_and_submit_async(surface, move(callback));
     else
         callback();
-    surface.flush();
+    surface.flush(changed_rect);
 }
 
 static bool rect_is_pixel_aligned(SkRect const& rect)
