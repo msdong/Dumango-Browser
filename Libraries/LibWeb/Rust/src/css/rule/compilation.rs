@@ -501,6 +501,24 @@ fn visit_compilation(
         visit_list(sheet.rules(), sheet, source, &context, environment, host, publication);
         return;
     }
+    fn holds_rule(rule: RuleRef<'_>, identity: u64, sheet: &NativeStyleSheet) -> bool {
+        let visit = |child: RuleRef<'_>, sheet: &NativeStyleSheet| {
+            if child.identity() == identity || holds_rule(child, identity, sheet) {
+                std::ops::ControlFlow::Break(())
+            } else {
+                std::ops::ControlFlow::Continue(())
+            }
+        };
+        if rule.rule_type() == NativeRuleType::Import {
+            return sheet.imported_sheet(rule.identity()).is_some_and(|imported| {
+                imported
+                    .rules()
+                    .visit_rules(&mut |child| visit(child, &imported))
+                    .is_break()
+            });
+        }
+        rule.visit_children(&mut |child| visit(child, sheet)).is_break()
+    }
     #[expect(
         clippy::too_many_arguments,
         reason = "Targeted traversal carries a rule identity in addition to the compilation inputs"
@@ -519,7 +537,9 @@ fn visit_compilation(
             visit_rule(rule, sheet, source, context, environment, host, publication);
             return std::ops::ControlFlow::Break(());
         }
-        if !has_compiled_children(rule) {
+        // NB: The context of a rule's children costs a selector binding or a media evaluation, which only the one rule
+        //     on the way to the target needs, and not each of the hundreds that can lie before it.
+        if !has_compiled_children(rule) || !holds_rule(rule, identity, sheet) {
             return std::ops::ControlFlow::Continue(());
         }
         let nested = context.within(rule, source, environment, host, publication, None);

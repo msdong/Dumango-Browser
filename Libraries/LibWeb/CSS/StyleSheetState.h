@@ -110,6 +110,7 @@ public:
     bool evaluate_media_queries(DOM::Document const&, Parser::ValueParserFFI::NativeStyleSheetMediaEvaluation&);
     void reload_fonts_after_media_query_change();
     void synchronize_fonts_after_rule_change();
+    void synchronize_fonts_after_rule_insertion(RustRule const&);
     void recalculate_rule_caches();
     void record_conditions_for_owners();
 

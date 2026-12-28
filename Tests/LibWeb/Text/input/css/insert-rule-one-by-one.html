@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<style id="style">
+    @media (min-width: 1px) { .a { width: 11px } }
+    @media (max-width: 1px) { .a { width: 12px } }
+</style>
+<div id="target" class="a b c d">text</div>
+<script src="../include.js"></script>
+<script>
+    test(() => {
+        const sheet = style.sheet;
+        const width = () => getComputedStyle(target).width;
+        println(`at the start: ${width()}`);
+
+        // Rules that go in one after another, each of which has to hold at once.
+        for (let i = 0; i < 40; ++i)
+            sheet.insertRule(`.n${i} { height: ${i}px }`, sheet.cssRules.length);
+        sheet.insertRule(".b { width: 20px }", sheet.cssRules.length);
+        println(`after a style rule: ${width()}`);
+        sheet.insertRule("@media (min-width: 1px) { .b { width: 30px } }", sheet.cssRules.length);
+        println(`after a media rule: ${width()}`);
+        sheet.cssRules[sheet.cssRules.length - 1].insertRule(".c { width: 40px }", 1);
+        println(`after a rule inside the media rule: ${width()}`);
+        sheet.insertRule(".d { width: 5px }", 0);
+        println(`after a rule at the front: ${width()}`);
+
+        // Layers declared by inserted rules, on their own and inside of other rules, order the ones after them.
+        sheet.insertRule("@layer second { .d { color: rgb(0, 0, 2) } }", sheet.cssRules.length);
+        sheet.insertRule("@media (min-width: 1px) { @layer first { .d { color: rgb(0, 0, 1) } } }", sheet.cssRules.length);
+        println(`the layer declared last wins: ${getComputedStyle(target).color}`);
+        sheet.insertRule("@layer first, second;", 0);
+        println(`a layer statement at the front reorders them: ${getComputedStyle(target).color}`);
+
+        // Fonts declared by inserted rules, on their own and inside of other rules.
+        println(`fonts: ${document.fonts.size}`);
+        sheet.insertRule("@font-face { font-family: one; src: url(one.woff2) }", sheet.cssRules.length);
+        println(`fonts: ${document.fonts.size}`);
+        sheet.insertRule("@media (min-width: 1px) { @font-face { font-family: two; src: url(two.woff2) } }", sheet.cssRules.length);
+        println(`fonts: ${document.fonts.size}`);
+        sheet.insertRule("@media (max-width: 1px) { @font-face { font-family: three; src: url(three.woff2) } }", sheet.cssRules.length);
+        println(`fonts: ${document.fonts.size}`);
+    });
+</script>

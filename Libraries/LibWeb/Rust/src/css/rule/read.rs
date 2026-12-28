@@ -42,6 +42,30 @@ pub extern "C" fn rust_rule_change_needs_style_environment_bump(rule: &NativeRul
     RuleRef::Materialized(rule).change_needs_style_environment_bump()
 }
 
+/// Whether inserting `rule` can change the order of the cascade layers: it, or a rule in it, declares one. A sheet an
+/// import brings is not looked into, so an import always can.
+#[unsafe(no_mangle)]
+pub extern "C" fn rust_rule_can_declare_layers(rule: &NativeRule) -> bool {
+    RuleRef::Materialized(rule).any_in_subtree(&|rule_type| {
+        matches!(
+            rule_type,
+            NativeRuleType::LayerBlock | NativeRuleType::LayerStatement | NativeRuleType::Import
+        )
+    })
+}
+
+/// Whether inserting `rule` can change the fonts its sheet declares, as `rust_rule_can_declare_layers` answers for
+/// layers.
+#[unsafe(no_mangle)]
+pub extern "C" fn rust_rule_can_declare_fonts(rule: &NativeRule) -> bool {
+    RuleRef::Materialized(rule).any_in_subtree(&|rule_type| {
+        matches!(
+            rule_type,
+            NativeRuleType::FontFace | NativeRuleType::FontFeatureValues | NativeRuleType::Import
+        )
+    })
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn rust_rule_view_identity(view: &NativeRuleView<'_>) -> u64 {
     view.rule.identity()
@@ -242,6 +266,19 @@ impl NativeRuleView<'_> {
 }
 
 impl<'a> RuleRef<'a> {
+    fn any_in_subtree(self, predicate: &impl Fn(NativeRuleType) -> bool) -> bool {
+        predicate(self.rule_type())
+            || self
+                .visit_children(&mut |child| {
+                    if child.any_in_subtree(predicate) {
+                        ControlFlow::Break(())
+                    } else {
+                        ControlFlow::Continue(())
+                    }
+                })
+                .is_break()
+    }
+
     pub(crate) fn change_needs_style_environment_bump(self) -> bool {
         match self.rule_type() {
             NativeRuleType::Style

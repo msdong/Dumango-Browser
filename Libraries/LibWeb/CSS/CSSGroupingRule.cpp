@@ -102,7 +102,7 @@ void web_css_grouping_rule_inserted(void* cell, NativeRule const* inserted)
     else
         record_style_rule_inserted(RustRule { inserted }, *sheet);
     sheet->invalidate_owners();
-    sheet->synchronize_fonts_after_rule_change();
+    sheet->synchronize_fonts_after_rule_insertion(RustRule { inserted });
 }
 
 void web_css_grouping_rule_removed(void* cell, NativeRule const* removed)

@@ -1,0 +1,11 @@
+at the start: 11px
+after a style rule: 20px
+after a media rule: 30px
+after a rule inside the media rule: 40px
+after a rule at the front: 40px
+the layer declared last wins: rgb(0, 0, 1)
+a layer statement at the front reorders them: rgb(0, 0, 2)
+fonts: 0
+fonts: 1
+fonts: 2
+fonts: 2

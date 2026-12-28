@@ -2737,7 +2737,12 @@ static void publish_layer_order_for_sheet(StyleSheetState const& sheet, DOM::Doc
     });
 }
 
-static void compile_rules_into(RuleCompilationContext const& context, StyleSheetState const& sheet, u64 rule_identity = 0, Parser::ValueParserFFI::NativeCompilationPurpose purpose = Parser::ValueParserFFI::NativeCompilationPurpose::Rules)
+enum class ChangesLayerOrder {
+    No,
+    Yes,
+};
+
+static void compile_rules_into(RuleCompilationContext const& context, StyleSheetState const& sheet, u64 rule_identity = 0, Parser::ValueParserFFI::NativeCompilationPurpose purpose = Parser::ValueParserFFI::NativeCompilationPurpose::Rules, ChangesLayerOrder changes_layer_order = ChangesLayerOrder::Yes)
 {
     Parser::ValueParserFFI::NativeStylePublication publication {
         .host = context.style_engine.host(),
@@ -2759,7 +2764,7 @@ static void compile_rules_into(RuleCompilationContext const& context, StyleSheet
         return true;
     };
     visit_compilation(sheet, rule_identity, *context.document, purpose, visit, publication);
-    if (purpose == Parser::ValueParserFFI::NativeCompilationPurpose::Rules)
+    if (purpose == Parser::ValueParserFFI::NativeCompilationPurpose::Rules && changes_layer_order == ChangesLayerOrder::Yes)
         publish_layer_order_for_sheet(sheet, *context.document);
 }
 
@@ -2938,7 +2943,7 @@ bool stop_sharing_compiled_style_sheet(StyleSheetState& sheet)
 
 // A rule arrived in one document's engine. Compile it, and everything it brings with it, into the
 // position it holds there.
-static void record_style_rule_inserted_in(u64 identity, bool changes_environment, StyleSheetState& sheet, DOM::Document& document)
+static void record_style_rule_inserted_in(u64 identity, bool changes_environment, ChangesLayerOrder changes_layer_order, StyleSheetState& sheet, DOM::Document& document)
 {
     document.flush_deferred_style_change_event();
     auto& style_computer = document.style_computer();
@@ -2956,7 +2961,7 @@ static void record_style_rule_inserted_in(u64 identity, bool changes_environment
         document,
         style_computer
     };
-    compile_rules_into(context, sheet, identity);
+    compile_rules_into(context, sheet, identity, Parser::ValueParserFFI::NativeCompilationPurpose::Rules, changes_layer_order);
 }
 
 // A rule arrived. Compile it, and everything it brings with it, into the position it holds.
@@ -2966,24 +2971,27 @@ void record_style_rule_inserted(CSSRule& rule)
         record_style_rule_inserted(rule.native_rule(), *source_sheet);
 }
 
-static void record_style_rule_inserted(u64 identity, bool changes_environment, StyleSheetState& source_sheet)
+static void record_style_rule_inserted(u64 identity, bool changes_environment, ChangesLayerOrder changes_layer_order, StyleSheetState& source_sheet)
 {
     auto* sheet = owning_compiled_sheet(&source_sheet);
     if (!sheet || stop_sharing_compiled_style_sheet(*sheet))
         return;
     for_each_document_with_engine_copy(*sheet, [&](DOM::Document& document) {
-        record_style_rule_inserted_in(identity, changes_environment, *sheet, document);
+        record_style_rule_inserted_in(identity, changes_environment, changes_layer_order, *sheet, document);
     });
 }
 
 void record_style_rule_inserted(RustRule const& rule, StyleSheetState& source_sheet)
 {
-    record_style_rule_inserted(rule.identity(), rule_change_needs_style_environment_bump(rule), source_sheet);
+    // OPTIMIZATION: The order of the layers is read from every rule of every sheet of the scope, so it is only published
+    //               anew for a rule that can change it.
+    auto changes_layer_order = Parser::ValueParserFFI::rust_rule_can_declare_layers(rule.handle()) ? ChangesLayerOrder::Yes : ChangesLayerOrder::No;
+    record_style_rule_inserted(rule.identity(), rule_change_needs_style_environment_bump(rule), changes_layer_order, source_sheet);
 }
 
 void record_imported_style_sheet_loaded(u64 import_rule_identity, StyleSheetState& source_sheet)
 {
-    record_style_rule_inserted(import_rule_identity, true, source_sheet);
+    record_style_rule_inserted(import_rule_identity, true, ChangesLayerOrder::Yes, source_sheet);
 }
 
 // A rule left. Retire the identities it compiled into, so nothing it decided keeps deciding.

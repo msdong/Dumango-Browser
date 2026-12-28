@@ -291,7 +291,15 @@ void StyleSheetState::rule_inserted(RustRule const& rule)
     else
         invalidate_owners();
 
-    synchronize_fonts_after_rule_change();
+    synchronize_fonts_after_rule_insertion(rule);
+}
+
+void StyleSheetState::synchronize_fonts_after_rule_insertion(RustRule const& rule)
+{
+    // OPTIMIZATION: Synchronizing walks every rule of the sheet, which made inserting many rules one by one, as
+    //               CSS-in-JS libraries do, take time in proportion to the square of their number.
+    if (Parser::ValueParserFFI::rust_rule_can_declare_fonts(rule.handle()))
+        synchronize_fonts_after_rule_change();
 }
 
 void StyleSheetState::remove_rule(u32 index)
