@@ -9,13 +9,13 @@ interface HTMLMarqueeElement : HTMLElement {
     [CEReactions, Reflect] attribute DOMString direction;
     [CEReactions, Reflect] attribute DOMString height;
     [CEReactions, Reflect] attribute unsigned long hspace;
-    [FIXME, CEReactions] attribute long loop;
+    [CEReactions] attribute long loop;
     [CEReactions] attribute unsigned long scrollAmount;
     [CEReactions] attribute unsigned long scrollDelay;
     [CEReactions, Reflect=truespeed] attribute boolean trueSpeed;
     [CEReactions, Reflect] attribute unsigned long vspace;
     [CEReactions, Reflect] attribute DOMString width;
 
-    [FIXME] undefined start();
-    [FIXME] undefined stop();
+    undefined start();
+    undefined stop();
 };

@@ -1418,6 +1418,12 @@ public:
     bool has_intersection_observers() const { return !m_intersection_observers.is_empty(); }
     void unregister_resize_observer(Badge<ResizeObserver::ResizeObserver>, ResizeObserver::ResizeObserver&);
 
+    void register_marquee_element(Badge<HTML::HTMLMarqueeElement>, HTML::HTMLMarqueeElement&);
+    void unregister_marquee_element(Badge<HTML::HTMLMarqueeElement>, HTML::HTMLMarqueeElement&);
+    bool has_marquee_elements() const { return !m_marquee_elements.is_empty(); }
+    // Returns whether fitting the marquees to their layout changed any style.
+    bool update_marquee_animations_after_layout(Layout::BegunRead const&);
+
     void add_shadow_root_needing_slot_assignment(Badge<ShadowRoot>, ShadowRoot&);
     void remove_shadow_root_needing_slot_assignment(Badge<ShadowRoot>, ShadowRoot&);
     void assign_slottables_if_needed();
@@ -2505,14 +2511,14 @@ private:
 
     // NOTE: Not in the spec per se, but Document must be able to access all IntersectionObservers whose root is in the document.
     GC::WeakHashSet<IntersectionObserver::IntersectionObserver> m_intersection_observers;
+    // The count of geometry changes that the last intersection observations saw, if they hold until it moves on.
+    Optional<u64> m_geometry_change_count_of_intersection_observations;
 
     // https://www.w3.org/TR/intersection-observer/#document-intersectionobservertaskqueued
     // Each document has an IntersectionObserverTaskQueued flag which is initialized to false.
     bool m_intersection_observer_task_queued { false };
 
     // https://html.spec.whatwg.org/multipage/urls-and-fetching.html#lazy-load-intersection-observer
-    // The count of geometry changes that the last intersection observations saw, if they hold until it moves on.
-    Optional<u64> m_geometry_change_count_of_intersection_observations;
     // Each Document has a lazy load intersection observer, initially set to null but can be set to an IntersectionObserver instance.
     GC::Ptr<IntersectionObserver::IntersectionObserver> m_lazy_load_intersection_observer;
 
@@ -2520,6 +2526,7 @@ private:
     GC::Ptr<IntersectionObserver::IntersectionObserver> m_image_redecode_intersection_observer;
 
     Vector<GC::Weak<ResizeObserver::ResizeObserver>> m_resize_observers;
+    Vector<GC::Weak<HTML::HTMLMarqueeElement>> m_marquee_elements;
 
     ShadowRoot::DocumentSlotAssignmentList m_shadow_roots_needing_slot_assignment;
 

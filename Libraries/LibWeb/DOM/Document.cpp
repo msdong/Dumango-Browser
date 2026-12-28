@@ -183,6 +183,7 @@
 #include <LibWeb/HTML/HTMLLabelElement.h>
 #include <LibWeb/HTML/HTMLLegendElement.h>
 #include <LibWeb/HTML/HTMLLinkElement.h>
+#include <LibWeb/HTML/HTMLMarqueeElement.h>
 #include <LibWeb/HTML/HTMLMediaElement.h>
 #include <LibWeb/HTML/HTMLMetaElement.h>
 #include <LibWeb/HTML/HTMLObjectElement.h>
@@ -8123,6 +8124,27 @@ void Document::unregister_resize_observer(Badge<ResizeObserver::ResizeObserver>,
     m_resize_observers.remove_all_matching([&](auto const& entry) { return !entry || entry.ptr().ptr() == &observer; });
 }
 
+void Document::register_marquee_element(Badge<HTML::HTMLMarqueeElement>, HTML::HTMLMarqueeElement& marquee)
+{
+    if (!m_marquee_elements.contains_slow(GC::Weak<HTML::HTMLMarqueeElement> { marquee }))
+        m_marquee_elements.append(marquee);
+}
+
+void Document::unregister_marquee_element(Badge<HTML::HTMLMarqueeElement>, HTML::HTMLMarqueeElement& marquee)
+{
+    m_marquee_elements.remove_all_matching([&](auto const& entry) { return !entry || entry.ptr().ptr() == &marquee; });
+}
+
+bool Document::update_marquee_animations_after_layout(Layout::BegunRead const& read)
+{
+    bool changed_style = false;
+    for (auto const& marquee : m_marquee_elements) {
+        if (marquee && marquee->update_animation_after_layout(read))
+            changed_style = true;
+    }
+    return changed_style;
+}
+
 void Document::add_shadow_root_needing_slot_assignment(Badge<ShadowRoot>, ShadowRoot& shadow_root)
 {
     m_shadow_roots_needing_slot_assignment.append(shadow_root);
@@ -8235,28 +8257,6 @@ void Document::run_the_update_intersection_observations_steps(HighResolutionTime
     if (m_intersection_observers.is_empty())
         return;
 
-    // NOTE: We make a copy of the intersection observers list to avoid modifying it while iterating.
-    GC::RootVector<GC::Ref<IntersectionObserver::IntersectionObserver>> intersection_observers;
-    for (auto& observer : m_intersection_observers)
-        intersection_observers.append(observer);
-
-    // Every document the observers read is mapped with the compositor's animations sampled at one time, as the screen
-    // shows them then.
-    auto const visual_animation_sample_time = MonotonicTime::now();
-
-    for (auto& observer : intersection_observers) {
-        observer->remove_dead_observation_targets();
-
-        auto intersection_root_node = observer->intersection_root_node();
-        // NB: The root and the targets may each be in another document than this one, and their boxes are reads of
-        //     the render state of their own documents.
-        Layout::ForcedReadScope root_read { intersection_root_node->document() };
-
-        // 1. Let rootBounds be observer’s root intersection rectangle.
-        if (!intersection_root_node->document().has_paint_state())
-            continue;
-        auto root_bounds = observer->root_intersection_rectangle(root_read, visual_animation_sample_time);
-
     // OPTIMIZATION: While no box may have moved since the last observations, they would all come out the same. A script
     //               that asks for an animation frame each time would otherwise have every target looked at at the
     //               display's rate.
@@ -8274,6 +8274,29 @@ void Document::run_the_update_intersection_observations_steps(HighResolutionTime
             observations_hold = false;
     };
 
+    // NOTE: We make a copy of the intersection observers list to avoid modifying it while iterating.
+    GC::RootVector<GC::Ref<IntersectionObserver::IntersectionObserver>> intersection_observers;
+    for (auto& observer : m_intersection_observers)
+        intersection_observers.append(observer);
+
+    // Every document the observers read is mapped with the compositor's animations sampled at one time, as the screen
+    // shows them then.
+    auto const visual_animation_sample_time = MonotonicTime::now();
+
+    for (auto& observer : intersection_observers) {
+        observer->remove_dead_observation_targets();
+
+        auto intersection_root_node = observer->intersection_root_node();
+        // NB: The root and the targets may each be in another document than this one, and their boxes are reads of
+        //     the render state of their own documents.
+        Layout::ForcedReadScope root_read { intersection_root_node->document() };
+        look_at_document(root_read, intersection_root_node->document());
+
+        // 1. Let rootBounds be observer’s root intersection rectangle.
+        if (!intersection_root_node->document().has_paint_state())
+            continue;
+        auto root_bounds = observer->root_intersection_rectangle(root_read, visual_animation_sample_time);
+
         // Pre-compute per-observer values to avoid repeated work in the per-target loop.
         // An inline element root has a committed box but no Layout::Box. No containing block chain passes
         // through it, so it stops no walk.
@@ -8290,7 +8313,6 @@ void Document::run_the_update_intersection_observations_steps(HighResolutionTime
         // 2. For each target in observer’s internal [[ObservationTargets]] slot, processed in the same order that
         //    observe() was called on each target:
         for (auto& observed_target : observer->observation_targets()) {
-        look_at_document(root_read, intersection_root_node->document());
             // NB: A collection during this loop can clear a target that the pruning above kept.
             auto maybe_target = observed_target.target.ptr();
             if (!maybe_target)
@@ -8321,6 +8343,7 @@ void Document::run_the_update_intersection_observations_steps(HighResolutionTime
             // AD-HOC: A target whose document was excluded from this rendering update has stale layout; treat it as
             //         not intersecting like other engines instead of reading its geometry.
             Layout::ForcedReadScope target_read { target->document() };
+            look_at_document(target_read, target->document());
             auto const* target_layout_node = target->document().layout_is_up_to_date() ? target->layout_node(target_read) : nullptr;
             bool root_contains_target = !root_is_element;
             if (root_is_element && root_layout_box && target_layout_node) {
@@ -8343,7 +8366,6 @@ void Document::run_the_update_intersection_observations_steps(HighResolutionTime
                 auto maybe_intersection_rect = compute_intersection(target_read, target, target_rect, *observer, root_layout_box, root_bounds, visual_animation_sample_time);
                 if (maybe_intersection_rect.has_value())
                     intersection_rect = *maybe_intersection_rect;
-            look_at_document(target_read, target->document());
 
                 // 6. Let targetArea be targetRect’s area.
                 auto target_area = target_rect.width() * target_rect.height();
@@ -8419,6 +8441,9 @@ void Document::run_the_update_intersection_observations_steps(HighResolutionTime
             intersection_observer_registration.previous_is_intersecting = is_intersecting;
         }
     }
+
+    if (observations_hold)
+        m_geometry_change_count_of_intersection_observations = geometry_change_count;
 }
 
 // https://html.spec.whatwg.org/multipage/urls-and-fetching.html#start-intersection-observing-a-lazy-loading-element
@@ -8441,9 +8466,6 @@ void Document::start_intersection_observing_a_lazy_loading_element(Element& elem
 
     // 3. Call doc's lazy load intersection observer's observe method with element as the argument.
     VERIFY(m_lazy_load_intersection_observer);
-
-    if (observations_hold)
-        m_geometry_change_count_of_intersection_observations = geometry_change_count;
     m_lazy_load_intersection_observer->observe(element);
 }
 

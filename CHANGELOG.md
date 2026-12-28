@@ -20,6 +20,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   concatenation around it. Scripts that hide their texts this way, as many ad scripts do, had put the same alphabet
   together again for each single character. The decoder used on focus.de runs more than 4 times as fast.
 
+### `<marquee>` moves
+- Moving text stood still so far. It now follows the HTML standard with `behavior`, `direction`, `loop`, `scrollamount`,
+  `scrolldelay`, `truespeed`, `start()` and `stop()`. Where the standard and all browsers differ (what `scroll` and
+  `slide` do at the end), it behaves as the browsers do. The compositor process runs the movement, so it stays smooth
+  while scripts keep the page busy. It also moves on pages whose security policy forbids inline styles.
+
 ## 2026.49.15 – 2026-12-28
 
 ### No hidden tab keeps a processor core busy anymore

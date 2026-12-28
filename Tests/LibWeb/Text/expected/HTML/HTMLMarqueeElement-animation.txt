@@ -1,0 +1,24 @@
+default: 200 75 -50 in 3542ms, iterations Infinity
+direction="right": -50 75 200 in 3542ms, iterations Infinity
+direction="UP" height="100": 100 40 -20 in 1700ms, iterations Infinity
+direction="down" height="100": -20 40 100 in 1700ms, iterations Infinity
+behavior="slide": 200 100 0 in 2833ms, iterations 1
+behavior="slide" direction="right": -50 50 150 in 2833ms, iterations 1
+behavior="alternate": 150 75 0 in 2125ms, iterations Infinity
+behavior="alternate" direction="right": 0 75 150 in 2125ms, iterations Infinity
+behavior="alternate": 0 -50 -100 in 1417ms, iterations Infinity
+behavior="alternate" loop="3": 150 75 0 in 2125ms, iterations 3
+scrollamount="25" scrolldelay="100": 200 75 -50 in 1000ms, iterations Infinity
+scrollamount="25" scrolldelay="10": 200 75 -50 in 600ms, iterations Infinity
+scrollamount="25" scrolldelay="10" truespeed: 200 75 -50 in 100ms, iterations Infinity
+scrollamount="0": no animation
+dir="rtl": 200 75 -50 in 3542ms, iterations Infinity
+width in a cell: 100
+custom properties reach the page: false
+document.getAnimations(): 0
+after a resize: 400 175 -50 in 6375ms, iterations Infinity
+turned on: running
+after stop(): paused
+after start(): running
+after the last loop: finished
+after another start(): running

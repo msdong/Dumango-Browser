@@ -1041,6 +1041,32 @@ marquee {
     display: inline-block;
     text-align: initial;
     overflow: hidden !important;
+
+    /* INTEROP: A marquee is as wide as there is room for in every browser. */
+    width: stretch;
+
+    &:is([direction="up" i], [direction="down" i]) {
+        height: 200px;
+    }
+}
+
+/* NB: A marquee that starts again after its last loop needs an animation of another name to do so. */
+@keyframes -ua-marquee {
+    from {
+        transform: var(--ua-marquee-from);
+    }
+    to {
+        transform: var(--ua-marquee-to);
+    }
+}
+
+@keyframes -ua-marquee-again {
+    from {
+        transform: var(--ua-marquee-from);
+    }
+    to {
+        transform: var(--ua-marquee-to);
+    }
 }
 
 /* 15.5.13 The meter element

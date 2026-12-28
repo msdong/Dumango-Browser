@@ -1,0 +1,1 @@
+The contents move where the page allows no inline style: true

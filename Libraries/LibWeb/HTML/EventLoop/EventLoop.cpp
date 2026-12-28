@@ -880,7 +880,7 @@ static HeldTasks tasks_rendering_update_holds(Vector<GC::Root<DOM::Document>> co
     if (any_of(docs.span().slice(0, docs.size() - 1), [&](auto const& document) { return lanes_wait(*document); }))
         return HeldTasks::All;
     auto& document = *docs.last();
-    if (document.has_resize_observers() || focus_fixup_rule_may_apply(document) || EventTiming::has_pending_event_timing_entries(document))
+    if (document.has_resize_observers() || document.has_marquee_elements() || focus_fixup_rule_may_apply(document) || EventTiming::has_pending_event_timing_entries(document))
         return HeldTasks::OfLastDocument;
     if (lanes_wait(document))
         return HeldTasks::OfLastDocument;
@@ -1356,6 +1356,10 @@ static void update_style_and_layout_for_rendering(DOM::Document& document, u64 u
 
         // 4. If hadInitialVisibleContentVisibilityDetermination is true, then continue.
         if (had_initial_visible_content_visibility_determination)
+            continue;
+
+        // AD-HOC: A marquee moves its contents through its box, so its animation has to follow what layout made of both.
+        if (document.has_marquee_elements() && document.update_marquee_animations_after_layout(read))
             continue;
 
         // 5. Gather active resize observations at depth resizeObserverDepth for doc.

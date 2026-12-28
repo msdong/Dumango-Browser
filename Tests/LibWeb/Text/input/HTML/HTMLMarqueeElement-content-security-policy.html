@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<meta http-equiv="Content-Security-Policy" content="style-src 'none'">
+<script src="../include.js"></script>
+<marquee width="200">Text</marquee>
+<script>
+    asyncTest(async done => {
+        await animationFrame();
+        await animationFrame();
+        const animations = internals.getShadowRoot(document.querySelector("marquee")).getAnimations({ subtree: true });
+        println(`The contents move where the page allows no inline style: ${animations.length === 1}`);
+        done();
+    });
+</script>

@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<style>
+    marquee { font: 16px/20px sans-serif; width: 200px; }
+    marquee span { display: inline-block; width: 50px; height: 20px; }
+    marquee .wide { width: 300px; }
+    marquee .block { display: block; }
+</style>
+<table><tr><td id="cell" width="100"><marquee id="in-cell" style="width: auto"><span class="wide"></span></marquee></td></tr></table>
+
+<div id="cases"></div>
+<script>
+    // The offset of the contents from the start edge of the marquee, where the animation is moved to the given progress.
+    function offsets(marquee, progresses) {
+        const animation = internals.getShadowRoot(marquee).getAnimations({ subtree: true })[0];
+        if (!animation)
+            return "no animation";
+        const timing = animation.effect.getComputedTiming();
+        animation.pause();
+        const vertical = /up|down/i.test(marquee.direction);
+        const box = marquee.getBoundingClientRect();
+        return progresses.map(progress => {
+            animation.currentTime = timing.duration * progress;
+            const contents = marquee.firstElementChild.getBoundingClientRect();
+            return Math.round(vertical ? contents.top - box.top : contents.left - box.left);
+        }).join(" ") + ` in ${Math.round(timing.duration)}ms, iterations ${timing.iterations}`;
+    }
+
+    asyncTest(async done => {
+        const cases = [
+            [``, "<span></span>"],
+            [`direction="right"`, "<span></span>"],
+            [`direction="UP" height="100"`, "<span class=block></span>"],
+            [`direction="down" height="100"`, "<span class=block></span>"],
+            [`behavior="slide"`, "<span></span>"],
+            [`behavior="slide" direction="right"`, "<span></span>"],
+            [`behavior="alternate"`, "<span></span>"],
+            [`behavior="alternate" direction="right"`, "<span></span>"],
+            [`behavior="alternate"`, "<span class=wide></span>"],
+            [`behavior="alternate" loop="3"`, "<span></span>"],
+            [`scrollamount="25" scrolldelay="100"`, "<span></span>"],
+            [`scrollamount="25" scrolldelay="10"`, "<span></span>"],
+            [`scrollamount="25" scrolldelay="10" truespeed`, "<span></span>"],
+            [`scrollamount="0"`, "<span></span>"],
+            [`dir="rtl"`, "<span></span>"],
+        ];
+        for (const [attributes, contents] of cases)
+            document.getElementById("cases").insertAdjacentHTML("beforeend", `<div><marquee ${attributes}>${contents}</marquee></div>`);
+        await animationFrame();
+        await animationFrame();
+
+        document.querySelectorAll("#cases marquee").forEach((marquee, index) => {
+            println(`${cases[index][0] || "default"}: ${offsets(marquee, [0, 0.5, 0.999999])}`);
+        });
+
+        println(`width in a cell: ${document.getElementById("in-cell").offsetWidth}`);
+        println(`custom properties reach the page: ${getComputedStyle(document.querySelector("#cases span")).getPropertyValue("--ua-marquee-from") !== ""}`);
+        println(`document.getAnimations(): ${document.getAnimations().length}`);
+
+        const marquee = document.querySelector("#cases marquee");
+        marquee.remove();
+        document.getElementById("cases").append(marquee);
+        marquee.style.width = "400px";
+        await animationFrame();
+        await animationFrame();
+        println(`after a resize: ${offsets(marquee, [0, 0.5, 0.999999])}`);
+
+        const state = element => internals.getShadowRoot(element).getAnimations({ subtree: true })[0]?.playState;
+        const quick = document.createElement("marquee");
+        quick.innerHTML = "<span></span>";
+        quick.loop = 2;
+        quick.scrollAmount = 250;
+        quick.scrollDelay = 200;
+        document.body.append(quick);
+        await animationFrame();
+        await animationFrame();
+        println(`turned on: ${state(quick)}`);
+        quick.stop();
+        await animationFrame();
+        println(`after stop(): ${state(quick)}`);
+        quick.start();
+        await animationFrame();
+        println(`after start(): ${state(quick)}`);
+        while (state(quick) === "running")
+            await animationFrame();
+        println(`after the last loop: ${state(quick)}`);
+        await animationFrame();
+        quick.start();
+        await animationFrame();
+        println(`after another start(): ${state(quick)}`);
+        done();
+    });
+</script>
