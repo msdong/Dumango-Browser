@@ -5,6 +5,24 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Pages show up sooner, above all on a second visit
+- With everything already in the cache, most of the time until a page appears goes into the page's own process. The
+  largest pieces of that work are gone or much smaller:
+  - A script that inserts style rules one by one, as many component libraries do, no longer has the order of the style
+    layers and all web fonts worked out again for each rule.
+  - The search for cookie banners and the matching of long selector lists skip selectors by attribute as well.
+  - Content blocker checks look up the exceptions of a page once instead of for every element.
+  - An icon taken from a sprite with `<use>` is only rebuilt when the part it shows changes, not with every change of
+    the sprite's document.
+  - Finding out whether a page has a reader view no longer copies its text.
+  - The page before is taken down once the new one is there, and the garbage collector mostly waits until a page has
+    loaded, then tidies up right after it.
+
+### No two-second wait for HTTP/3 servers that do not answer
+- Many sites advertise HTTP/3 although a firewall drops its packets. The browser waited two seconds for such a server,
+  again every five minutes, before it went back to HTTP/2; www.spiegel.de is one of them. It now tries HTTP/3 on the
+  side and uses it only once a connection worked, while pages keep loading over HTTP/2.
+
 ### Animations and idle pages take far less processor time
 - Where the browser window is painted by the processor (X11 and Wayland without a shared graphics buffer), every frame of
   an animation painted the whole window again. It now paints only the part that changed: a loading spinner went from 11 %
