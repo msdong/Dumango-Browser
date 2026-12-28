@@ -43,7 +43,7 @@ set(AK_TEST_SOURCES
     TestIPv4Address.cpp
     TestIPv6Address.cpp
     TestJSON.cpp
-    TestKmallocLongIdle.cpp
+    TestKmallocCollect.cpp
     TestLEB128.cpp
     TestMath.cpp
     TestMemory.cpp

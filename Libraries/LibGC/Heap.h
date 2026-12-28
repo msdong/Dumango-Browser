@@ -479,6 +479,7 @@ private:
     AbandonedObjectGraphState m_abandoned_object_graph_state { AbandonedObjectGraphState::None };
     RefPtr<Core::Timer> m_abandoned_object_graph_timer;
     RefPtr<Core::Timer> m_allocator_memory_release_timer;
+    bool m_released_unused_allocator_pages { false };
     u64 m_total_allocated_bytes { 0 };
     // The context a heap created through LibGC/CAPI.h was created with.
     void* m_foreign_context { nullptr };

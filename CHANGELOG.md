@@ -14,6 +14,22 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - Work in the background could hand its result to a part of the browser that had just ended, and wrote into memory that
   was already freed. Such late results are now dropped safely. The same protection holds for every helper process.
 
+### Ten tabs need about 300 MB less memory
+- Measured with ten news, shopping and reference pages, both versions and Firefox side by side three times: on average
+  2374 MB before, 2044 MB after and 1992 MB with Firefox, at the same speed (Speedometer 3.1).
+- When a page freed memory, most of it stayed with its process as long as something small next to it was still in use:
+  the allocator (mimalloc) keeps its list of free blocks inside those blocks, so not even a system page with nothing
+  but free blocks could go back. It now takes such blocks out of the list and returns their pages, in every process and
+  not only for hidden tabs.
+- The protections of the allocator stay on: blocks are still handed out in random order, and freeing one of the
+  returned blocks a second time is detected.
+- A page that is in use keeps the memory it is about to need again: the thorough release waits until the page has not
+  collected garbage for 20 seconds.
+
+### A test of the network process no longer hangs
+- A test helper dropped messages that arrived together with the one it waited for, so the tests for broken HTTP/2
+  connections could wait forever on a busy computer. The browser itself was not affected.
+
 ## 2026.49.16 – 2026-12-28
 
 ### Pages show up sooner, above all on a second visit

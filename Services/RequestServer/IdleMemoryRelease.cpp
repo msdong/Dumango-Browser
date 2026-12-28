@@ -28,7 +28,7 @@ void release_memory_once_idle()
                 s_timer->restart(idle_time_before_release - idle_time);
                 return;
             }
-            ak_kmalloc_collect_for_long_idle();
+            ak_kmalloc_collect();
             Core::Platform::release_unused_system_allocator_memory();
         });
     }

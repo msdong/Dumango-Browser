@@ -113,6 +113,10 @@ static constexpr int GC_ABANDONED_OBJECT_GRAPH_MIN_DELAY_MS = 1000;
 // busy, and leaves time for the work that a collection starts on other threads, like compressing source text.
 static constexpr int GC_ALLOCATOR_MEMORY_RELEASE_DELAY_MS = 5000;
 
+// How much longer it takes until the thread also gives back the free memory between used blocks. A page that is in use
+// often goes on after a few seconds without a collection, and would have to get that memory again at once.
+static constexpr int GC_SCATTERED_MEMORY_RELEASE_DELAY_MS = 15000;
+
 // Compaction moves at most this many bytes of cells per collection. Moving cells out of nearly empty blocks costs about
 // 3 ms per MiB on a desktop machine, half of it to copy the cells and take their new slots, and half to rewrite what
 // points at them. Only a heap that went quiet compacts, so nobody waits for the pause, and as the emptiest blocks go
@@ -2564,7 +2568,7 @@ void Heap::on_abandoned_object_graph_timer()
             for (auto& allocator : m_all_cell_allocators)
                 allocator.block_allocator().return_freed_blocks_to_system();
         }
-        ak_kmalloc_collect();
+        ak_kmalloc_collect_unused_pages();
         return;
     }
 
@@ -2610,7 +2614,7 @@ void Heap::collect_garbage_and_return_memory_to_system()
     }
     for (auto& allocator : m_all_cell_allocators)
         allocator.block_allocator().return_freed_blocks_to_system();
-    ak_kmalloc_collect_for_long_idle();
+    ak_kmalloc_collect();
     FFI::rust_gc_marker_release_unused_helper_memory();
 }
 
@@ -2624,12 +2628,19 @@ void Heap::schedule_release_of_abandoned_object_graph_memory()
 void Heap::schedule_release_of_allocator_memory()
 {
     if (!m_allocator_memory_release_timer) {
-        m_allocator_memory_release_timer = Core::Timer::create_single_shot(AK::Duration::from_milliseconds(GC_ALLOCATOR_MEMORY_RELEASE_DELAY_MS), [] {
-            ak_kmalloc_collect();
+        m_allocator_memory_release_timer = Core::Timer::create_single_shot(AK::Duration::from_milliseconds(GC_ALLOCATOR_MEMORY_RELEASE_DELAY_MS), [this] {
+            if (m_released_unused_allocator_pages) {
+                ak_kmalloc_collect();
+                return;
+            }
+            ak_kmalloc_collect_unused_pages();
             FFI::rust_gc_marker_release_unused_helper_memory();
+            m_released_unused_allocator_pages = true;
+            m_allocator_memory_release_timer->restart(AK::Duration::from_milliseconds(GC_SCATTERED_MEMORY_RELEASE_DELAY_MS));
         });
     }
-    m_allocator_memory_release_timer->restart();
+    m_released_unused_allocator_pages = false;
+    m_allocator_memory_release_timer->restart(AK::Duration::from_milliseconds(GC_ALLOCATOR_MEMORY_RELEASE_DELAY_MS));
 }
 
 void Heap::defer_gc()

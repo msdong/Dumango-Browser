@@ -1,6 +1,8 @@
 # NB: This is vcpkg's own mimalloc 2.2.7 port with the padding after each block turned off in release builds. The secure
 #     build pads every block to check for overflows when it is freed, which pushes many allocations into the next size
 #     class. Debug builds keep the check.
+#     discard-free-blocks.diff adds mi_heap_discard_free_blocks(), which gives back the memory of free blocks that share
+#     an allocator page with used ones, and lets a page with few blocks touch only the ones it hands out.
 vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH
     REPO microsoft/mimalloc
@@ -9,6 +11,7 @@ vcpkg_from_github(
     HEAD_REF master
     PATCHES
         pkgconfig-cxx.diff
+        discard-free-blocks.diff
 )
 
 vcpkg_check_features(OUT_FEATURE_OPTIONS FEATURE_OPTIONS

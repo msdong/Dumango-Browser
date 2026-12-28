@@ -18,7 +18,6 @@
 #include <AK/Utf16FlyString.h>
 #include <AK/Utf16String.h>
 #include <AK/Utf16StringBuilder.h>
-#include <AK/kmalloc.h>
 #include <LibCompositing/FontServiceClient.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/Process.h>
@@ -182,13 +181,6 @@ void ConnectionFromClient::release_memory()
     if (is_pending)
         return;
     is_pending = true;
-
-    // NB: This comes first, as the threads that the steps below ask to let go of memory look at it.
-    bool has_visible_page = false;
-    m_page_host->for_each_page([&](PageClient& page) {
-        has_visible_page |= page.page().system_visibility_state() == Web::HTML::VisibilityState::Visible;
-    });
-    ak_kmalloc_set_process_is_in_background(!has_visible_page);
 
     Web::CSS::StyleScope::release_kept_data();
     Web::CSS::StyleScope::release_shaped_texts();

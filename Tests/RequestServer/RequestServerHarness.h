@@ -101,37 +101,12 @@ public:
     // Runs the event loop until RequestServer asks the UI process to store a response's cookies and HSTS policy.
     NonnullOwnPtr<Messages::RequestServerControlClient::StoreResponseCookiesAndHstsPolicy> wait_for_storage_request(Core::EventLoop& event_loop)
     {
-        // The control transport is not part of the event loop here, so keep the loop from sleeping until it has news.
-        auto wake_timer = Core::Timer::create_repeating(AK::Duration::from_milliseconds(10), [] { });
-        wake_timer->start();
-
-        OwnPtr<Messages::RequestServerControlClient::StoreResponseCookiesAndHstsPolicy> storage_request;
-        event_loop.spin_until([&] {
-            (void)m_remote_transport->read_as_many_messages_as_possible_without_blocking([&](auto&& raw_message) {
-                auto message = MUST(RequestServerControlClientEndpoint::decode_message(raw_message.bytes.bytes(), raw_message.attachments));
-                if (!storage_request && message->message_id() == Messages::RequestServerControlClient::StoreResponseCookiesAndHstsPolicy::static_message_id())
-                    storage_request = message.template release_nonnull<Messages::RequestServerControlClient::StoreResponseCookiesAndHstsPolicy>();
-            });
-            return storage_request != nullptr;
-        });
-        return storage_request.release_nonnull();
+        return wait_for_message<Messages::RequestServerControlClient::StoreResponseCookiesAndHstsPolicy>(event_loop);
     }
 
     NonnullOwnPtr<Messages::RequestServerControlClient::RetrieveHttpCookie> wait_for_cookie_request(Core::EventLoop& event_loop)
     {
-        auto wake_timer = Core::Timer::create_repeating(AK::Duration::from_milliseconds(10), [] { });
-        wake_timer->start();
-
-        OwnPtr<Messages::RequestServerControlClient::RetrieveHttpCookie> cookie_request;
-        event_loop.spin_until([&] {
-            (void)m_remote_transport->read_as_many_messages_as_possible_without_blocking([&](auto&& raw_message) {
-                auto message = MUST(RequestServerControlClientEndpoint::decode_message(raw_message.bytes.bytes(), raw_message.attachments));
-                if (!cookie_request && message->message_id() == Messages::RequestServerControlClient::RetrieveHttpCookie::static_message_id())
-                    cookie_request = message.template release_nonnull<Messages::RequestServerControlClient::RetrieveHttpCookie>();
-            });
-            return cookie_request != nullptr;
-        });
-        return cookie_request.release_nonnull();
+        return wait_for_message<Messages::RequestServerControlClient::RetrieveHttpCookie>(event_loop);
     }
 
     NonnullOwnPtr<Messages::RequestServerControlClient::RetrieveHttpCookie> take_cookie_request()
@@ -140,7 +115,32 @@ public:
     }
 
 private:
+    template<typename MessageType>
+    NonnullOwnPtr<MessageType> wait_for_message(Core::EventLoop& event_loop)
+    {
+        // The control transport is not part of the event loop here, so keep the loop from sleeping until it has news.
+        auto wake_timer = Core::Timer::create_repeating(AK::Duration::from_milliseconds(10), [] { });
+        wake_timer->start();
+
+        OwnPtr<MessageType> awaited_message;
+        event_loop.spin_until([&] {
+            // NB: One read can bring several messages, so the ones that a later call waits for have to be kept.
+            (void)m_remote_transport->read_as_many_messages_as_possible_without_blocking([&](auto&& raw_message) {
+                m_unread_messages.append(MUST(RequestServerControlClientEndpoint::decode_message(raw_message.bytes.bytes(), raw_message.attachments)));
+            });
+            auto index = m_unread_messages.find_first_index_if([](auto const& message) {
+                return message->message_id() == MessageType::static_message_id();
+            });
+            if (!index.has_value())
+                return false;
+            awaited_message = m_unread_messages.take(*index).template release_nonnull<MessageType>();
+            return true;
+        });
+        return awaited_message.release_nonnull();
+    }
+
     OwnPtr<IPC::Transport> m_remote_transport;
+    Vector<OwnPtr<IPC::Message>> m_unread_messages;
     RefPtr<RequestServer::ControlConnectionFromClient> m_connection;
     u64 m_next_designation_id { 0 };
 };

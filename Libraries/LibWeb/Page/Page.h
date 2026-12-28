@@ -187,7 +187,7 @@ public:
     void stop_hosting(HTML::LocalNavigable&, HTML::ReplicatedNavigableState);
 
     HTML::VisibilityState system_visibility_state() const { return m_system_visibility_state; }
-    void set_system_visibility_state(HTML::VisibilityState);
+    void set_system_visibility_state(HTML::VisibilityState visibility_state) { m_system_visibility_state = visibility_state; }
     bool top_level_traversable_has_user_attention() const;
     void notify_document_about_user_activation(HTML::CrossProcessId document_id);
     void unfullscreen_descendant_documents(Vector<GC::Root<HTML::Navigable>> const&);

@@ -10,8 +10,8 @@
 
 namespace AK::Detail {
 
-// Gives the memory inside the free blocks of a heap back to the system. The blocks stay free, and their memory comes
-// back filled with zeros when they are used. Only the thread that owns the heap may call this.
+// Gives the system pages of a heap that hold nothing but free blocks back to the system. The blocks stay free. Only the
+// thread that owns the heap may call this, after collecting it.
 void discard_free_blocks(mi_heap_t*);
 
 }

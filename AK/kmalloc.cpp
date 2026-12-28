@@ -90,11 +90,7 @@ void ak_kmalloc_collect()
 {
 }
 
-void ak_kmalloc_collect_for_long_idle()
-{
-}
-
-void ak_kmalloc_set_process_is_in_background(bool)
+void ak_kmalloc_collect_unused_pages()
 {
 }
 
@@ -187,31 +183,9 @@ void ak_kfree(void* ptr)
     mi_free(ptr);
 }
 
-static Atomic<bool, AK::MemoryOrder::memory_order_relaxed> s_process_is_in_background { false };
-
-void ak_kmalloc_set_process_is_in_background(bool is_in_background)
-{
-    s_process_is_in_background = is_in_background;
-}
-
 void ak_kmalloc_collect()
 {
-    if (s_process_is_in_background) {
-        ak_kmalloc_collect_for_long_idle();
-        return;
-    }
-
     // mi_collect() only visits the calling thread's default heap, so its partitions have to be collected separately.
-    for (auto* heap : s_partition_heaps) {
-        if (heap)
-            mi_heap_collect(heap, true);
-    }
-
-    mi_collect(true);
-}
-
-void ak_kmalloc_collect_for_long_idle()
-{
     for (auto* heap : s_partition_heaps) {
         if (heap) {
             mi_heap_collect(heap, true);
@@ -221,6 +195,16 @@ void ak_kmalloc_collect_for_long_idle()
 
     mi_collect(true);
     AK::Detail::discard_free_blocks(mi_heap_get_default());
+}
+
+void ak_kmalloc_collect_unused_pages()
+{
+    for (auto* heap : s_partition_heaps) {
+        if (heap)
+            mi_heap_collect(heap, true);
+    }
+
+    mi_collect(true);
 }
 
 // NB: Every purge returns its pages to the system, also for a thread that ends, so a short-lived thread needs nothing.
