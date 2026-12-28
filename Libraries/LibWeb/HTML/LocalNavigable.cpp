@@ -5225,6 +5225,18 @@ void LocalNavigable::set_viewport_size(CSSPixelSize size, InvalidateDisplayList 
     }
 }
 
+static u64 s_geometry_change_count = 0;
+
+u64 LocalNavigable::geometry_change_count()
+{
+    return s_geometry_change_count;
+}
+
+void LocalNavigable::note_geometry_may_have_changed()
+{
+    ++s_geometry_change_count;
+}
+
 void LocalNavigable::clamp_viewport_scroll_offset()
 {
     auto document = active_document();
@@ -7969,6 +7981,8 @@ void LocalNavigable::set_scroll_offset_settled_by_layout(Layout::Node& scrolling
 
 void LocalNavigable::did_change_scroll_offset(Web::AsyncScrollNodeStableID stable_node_id)
 {
+    // NB: Every scroll passes here, also one that asks for no repaint as a frame is on its way already.
+    note_geometry_may_have_changed();
     note_scroll_sequence_moved(stable_node_id);
     if (m_scroll_offset_changes_need_no_request || !has_compositor_context())
         return;

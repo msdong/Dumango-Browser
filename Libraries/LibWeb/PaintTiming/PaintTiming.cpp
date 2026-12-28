@@ -32,6 +32,7 @@
 #include <LibWeb/PaintTiming/PaintTiming.h>
 #include <LibWeb/PaintTiming/PerformancePaintTiming.h>
 #include <LibWeb/Painting/BoxViews.h>
+#include <LibWeb/Painting/DocumentPaintState.h>
 
 namespace Web::PaintTiming {
 
@@ -477,7 +478,15 @@ void mark_paint_timing(DOM::Document& document)
     if (document.font_computer().should_defer_initial_paint())
         return;
 
+    // OPTIMIZATION: Nothing that was not paintable at the last look can have become so while no box may have moved. A
+    //               script that asks for an animation frame each time would otherwise have all text outside of the
+    //               scrolling area looked at at the display's rate.
+    DocumentPaintTimingState::LastLook look { HTML::LocalNavigable::geometry_change_count(), state.images_pending_rendering.size() };
+    if (!may_have_noted_text_boxes && state.last_look == look)
+        return;
+
     PaintableChecker checker { document };
+    state.last_look = {};
 
     // 2. Let paintTimingInfo be a new paint timing info, whose rendering update end time is the current high
     //    resolution time given document's relevant global object.
@@ -629,6 +638,12 @@ void mark_paint_timing(DOM::Document& document)
     //     return.
     // NB: The frame is presented by another process, which does not report back when it was presented.
     flush_paint_timings();
+
+    // NB: What the compositor animates may become paintable without a geometry change.
+    if (document.layout_is_up_to_date() && document.has_paint_state() && !document.paint_state().has_visual_animations(checker.read())) {
+        look.pending_image_count = state.images_pending_rendering.size();
+        state.last_look = look;
+    }
 }
 
 ImageRequestInfo image_request_info(Utf16String url, GC::Ptr<HTML::DecodedImageData const> image_data)

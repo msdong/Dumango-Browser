@@ -216,6 +216,9 @@ void IntersectionObserver::observe(DOM::Element& target)
         .previous_is_intersecting = false,
     });
 
+    // NB: Where the target is has not been looked at yet.
+    HTML::LocalNavigable::note_geometry_may_have_changed();
+
     // AD-HOC: Registering an observation changes whether transforms can remain compositor driven. Bring any pending
     //         throttled animation state to a point where compositor eligibility can be updated by the requested frame.
     target.document().flush_throttled_animation_style_update_for_node(target);

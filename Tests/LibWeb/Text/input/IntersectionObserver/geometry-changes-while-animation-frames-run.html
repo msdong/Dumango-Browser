@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<style>
+    body { margin: 0; }
+    #scroller { width: 200px; height: 100px; overflow: scroll; }
+    #tall { height: 1000px; }
+    #inner { width: 50px; height: 50px; }
+    #moving { position: absolute; left: 0; top: -500px; width: 50px; height: 50px; }
+    @keyframes slide { from { transform: translateY(0); } to { transform: translateY(600px); } }
+</style>
+<div id="scroller"><div id="tall"></div><div id="inner"></div></div>
+<div id="moving"></div>
+<script>
+    // The observations are made again whenever a box moved, however it did, while a script asks for every animation frame.
+    asyncTest(async done => {
+        (function loop() { requestAnimationFrame(loop); })();
+        const inner = document.getElementById("inner");
+        const moving = document.getElementById("moving");
+        const scroller = document.getElementById("scroller");
+        let waiting = null;
+        const observer = new IntersectionObserver(entries => {
+            const last = entries.at(-1);
+            waiting?.(`${last.target.id} ${last.isIntersecting}`);
+        });
+        const next = () => new Promise(resolve => waiting = resolve);
+        const step = async (name, change) => {
+            for (let i = 0; i < 4; ++i)
+                await animationFrame();
+            const change_seen = next();
+            change();
+            println(`${name}: ${await change_seen}`);
+        };
+        await step("observe a box in a scroller", () => observer.observe(inner));
+        await step("scroll it into view", () => scroller.scrollTop = 1000);
+        await step("scroll it out of view", () => scroller.scrollTop = 0);
+        await step("scroll it into view while an earlier scroll event is pending", () => requestAnimationFrame(() => {
+            scroller.scrollTop = 1;
+            setTimeout(() => scroller.scrollTop = 1000);
+        }));
+        await step("and out of view again", () => scroller.scrollTop = 0);
+        await step("observe another box", () => observer.observe(moving));
+        await step("move it by style", () => moving.style.top = "10px");
+        await step("move it by a transform", () => moving.style.transform = "translateY(-500px)");
+        await step("remove the transform", () => moving.style.transform = "");
+        await step("hide it", () => moving.style.display = "none");
+        await step("show it", () => moving.style.display = "");
+        await step("take it out of the document", () => moving.remove());
+        await step("put it back", () => document.body.append(moving));
+        await step("move it out again", () => moving.style.top = "-500px");
+        await step("move it by an animation", () => moving.style.animation = "slide 0.2s linear infinite");
+        await step("whose end is seen too", () => moving.style.animation = "");
+        done();
+    });
+</script>

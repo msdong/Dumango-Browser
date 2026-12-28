@@ -1,0 +1,16 @@
+observe a box in a scroller: inner false
+scroll it into view: inner true
+scroll it out of view: inner false
+scroll it into view while an earlier scroll event is pending: inner true
+and out of view again: inner false
+observe another box: moving false
+move it by style: moving true
+move it by a transform: moving false
+remove the transform: moving true
+hide it: moving false
+show it: moving true
+take it out of the document: moving false
+put it back: moving true
+move it out again: moving false
+move it by an animation: moving true
+whose end is seen too: moving false

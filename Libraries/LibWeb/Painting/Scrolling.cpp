@@ -135,6 +135,10 @@ ScrollHandled set_scroll_offset(Layout::Node& node, CSSPixelPoint offset)
         return ScrollHandled::No;
     }
 
+    // NB: A scroll event may still be pending from a scroll that a frame has shown since, so this scroll asks for a frame
+    //     of its own.
+    set_needs_repaint(node, InvalidateDisplayList::No);
+
     // https://drafts.csswg.org/cssom-view-1/#scrolling-events
     // Whenever an element gets scrolled (whether in response to user interaction or by an API),
     // the user agent must run these steps:
@@ -152,10 +156,7 @@ ScrollHandled set_scroll_offset(Layout::Node& node, CSSPixelPoint offset)
 
     // 3. If (element, "scroll") is already in doc’s pending scroll events, abort these steps.
     // 4. Append (element, "scroll") to doc’s pending scroll events.
-    if (!document.append_pending_scroll_event({ *event_target, HTML::EventNames::scroll }))
-        return ScrollHandled::Yes;
-
-    set_needs_repaint(node, InvalidateDisplayList::No);
+    (void)document.append_pending_scroll_event({ *event_target, HTML::EventNames::scroll });
     return ScrollHandled::Yes;
 }
 

@@ -102,9 +102,14 @@ void DocumentPaintState::publish_compositor_animations(Layout::BegunRead const& 
         HTML::note_rendering_trace_event("compositor animation timing anchor updated"sv);
 }
 
+bool DocumentPaintState::has_visual_animations(Layout::BegunRead const& read) const
+{
+    return Layout::RustFFI::render_state_visual_context_tree_has_visual_animations(m_layout_node_arena->host(), &read);
+}
+
 void DocumentPaintState::republish_visual_animations(Layout::BegunRead const& read)
 {
-    if (!Layout::RustFFI::render_state_visual_context_tree_has_visual_animations(m_layout_node_arena->host(), &read))
+    if (!has_visual_animations(read))
         return;
     did_update_visual_context_values();
     HTML::note_rendering_trace_event("compositor animations updated"sv);

@@ -2511,6 +2511,8 @@ private:
     bool m_intersection_observer_task_queued { false };
 
     // https://html.spec.whatwg.org/multipage/urls-and-fetching.html#lazy-load-intersection-observer
+    // The count of geometry changes that the last intersection observations saw, if they hold until it moves on.
+    Optional<u64> m_geometry_change_count_of_intersection_observations;
     // Each Document has a lazy load intersection observer, initially set to null but can be set to an IntersectionObserver instance.
     GC::Ptr<IntersectionObserver::IntersectionObserver> m_lazy_load_intersection_observer;
 

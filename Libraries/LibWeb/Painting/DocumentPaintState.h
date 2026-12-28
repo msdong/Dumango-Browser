@@ -60,6 +60,8 @@ public:
     // does.
     bool take_visual_context_tree_compositor_update(Layout::BegunRead const& read);
     bool has_visual_context_tree(Layout::BegunRead const& read) const;
+    // Whether the compositor animates boxes of the document, which then move without a repaint.
+    bool has_visual_animations(Layout::BegunRead const& read) const;
     void append_recording_trace(String trace) { m_recording_traces.append(move(trace)); }
     Vector<String> take_recording_traces() { return exchange(m_recording_traces, {}); }
 

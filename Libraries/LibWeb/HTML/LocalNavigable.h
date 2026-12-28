@@ -356,10 +356,17 @@ public:
     bool stats_ancestors_displayed() const { return m_stats_ancestors_displayed; }
     bool update_stats_ancestors_displayed(bool displayed) { return exchange(m_stats_ancestors_displayed, displayed) != displayed; }
 
+    // Whatever moves, shows or hides a box of any document of this process asks for a repaint, as a layout, a scroll and a
+    // new size of a viewport do. A step of the rendering update that only asks where boxes are has nothing to find out
+    // while this count stands still. Only what the compositor animates moves without it.
+    static u64 geometry_change_count();
+    static void note_geometry_may_have_changed();
+
     bool needs_repaint() const { return m_needs_repaint; }
     void set_needs_repaint()
     {
         m_needs_repaint = true;
+        note_geometry_may_have_changed();
         if (Core::StatsLog::the())
             record_rendering_invalidation();
     }

@@ -11,6 +11,9 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   to 6 % of a processor core and a news ticker from 14 % to 7 %, with the same picture. The window's own share dropped
   from 8–10 % to 2 %.
 - On Wayland the desktop is told which part of a page changed, so it does not compose the whole window again either.
+- Pages whose scripts ask for every animation frame had all their text and all observed elements looked at 60 times a
+  second to find out whether they became visible, even if nothing had moved. This now happens only after something
+  changed. On n-tv.de this was more than half of the work of the idle page.
 
 ### JavaScript puts fixed texts together ahead of time
 - Reading a character of a fixed text (`"abc"[1]`) is now worked out when the script is compiled, and with it every

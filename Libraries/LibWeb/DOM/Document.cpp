@@ -8257,6 +8257,23 @@ void Document::run_the_update_intersection_observations_steps(HighResolutionTime
             continue;
         auto root_bounds = observer->root_intersection_rectangle(root_read, visual_animation_sample_time);
 
+    // OPTIMIZATION: While no box may have moved since the last observations, they would all come out the same. A script
+    //               that asks for an animation frame each time would otherwise have every target looked at at the
+    //               display's rate.
+    auto const geometry_change_count = HTML::LocalNavigable::geometry_change_count();
+    if (m_geometry_change_count_of_intersection_observations == geometry_change_count)
+        return;
+    m_geometry_change_count_of_intersection_observations = {};
+    bool observations_hold = true;
+    GC::Ptr<Document const> document_looked_at;
+    auto look_at_document = [&](Layout::BegunRead const& read, Document const& document) {
+        if (document_looked_at.ptr() == &document)
+            return;
+        document_looked_at = document;
+        if (!document.layout_is_up_to_date() || !document.has_paint_state() || document.paint_state().has_visual_animations(read))
+            observations_hold = false;
+    };
+
         // Pre-compute per-observer values to avoid repeated work in the per-target loop.
         // An inline element root has a committed box but no Layout::Box. No containing block chain passes
         // through it, so it stops no walk.
@@ -8273,6 +8290,7 @@ void Document::run_the_update_intersection_observations_steps(HighResolutionTime
         // 2. For each target in observer’s internal [[ObservationTargets]] slot, processed in the same order that
         //    observe() was called on each target:
         for (auto& observed_target : observer->observation_targets()) {
+        look_at_document(root_read, intersection_root_node->document());
             // NB: A collection during this loop can clear a target that the pruning above kept.
             auto maybe_target = observed_target.target.ptr();
             if (!maybe_target)
@@ -8325,6 +8343,7 @@ void Document::run_the_update_intersection_observations_steps(HighResolutionTime
                 auto maybe_intersection_rect = compute_intersection(target_read, target, target_rect, *observer, root_layout_box, root_bounds, visual_animation_sample_time);
                 if (maybe_intersection_rect.has_value())
                     intersection_rect = *maybe_intersection_rect;
+            look_at_document(target_read, target->document());
 
                 // 6. Let targetArea be targetRect’s area.
                 auto target_area = target_rect.width() * target_rect.height();
@@ -8422,6 +8441,9 @@ void Document::start_intersection_observing_a_lazy_loading_element(Element& elem
 
     // 3. Call doc's lazy load intersection observer's observe method with element as the argument.
     VERIFY(m_lazy_load_intersection_observer);
+
+    if (observations_hold)
+        m_geometry_change_count_of_intersection_observations = geometry_change_count;
     m_lazy_load_intersection_observer->observe(element);
 }
 

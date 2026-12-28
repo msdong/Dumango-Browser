@@ -92,6 +92,16 @@ struct DocumentPaintTimingState {
     //     a removed node.
     Vector<Compositing::RustFFI::NodeSlotId> text_boxes_pending_first_paint;
 
+    // NB: What the last look at the images and text nodes that were not paintable yet saw: the count of geometry changes,
+    //     and how many images there were. None of them can have become paintable while both are the same.
+    struct LastLook {
+        u64 geometry_change_count { 0 };
+        size_t pending_image_count { 0 };
+
+        bool operator==(LastLook const&) const = default;
+    };
+    Optional<LastLook> last_look;
+
     // NB: Whether the layout node arena was told to stop noting text layout nodes, once nothing reports them.
     bool stopped_noting_text_boxes { false };
 
