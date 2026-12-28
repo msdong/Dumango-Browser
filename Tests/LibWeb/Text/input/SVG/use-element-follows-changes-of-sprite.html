@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<svg style="display: none"><defs id="defs">
+    <g id="first"><g id="group"><rect id="rect" width="10" height="10"/></g></g>
+    <g id="with space"><rect width="20" height="20"/></g>
+</defs></svg>
+<svg><use id="useFirst" href="#first"/></svg>
+<svg><use id="useGroup" href="#group"/></svg>
+<svg><use id="useSpace" href="#with%20space"/></svg>
+<svg><use id="useLate" href="#late"/></svg>
+<script src="../include.js"></script>
+<script>
+    promiseTest(async () => {
+        await new Promise(resolve => addEventListener("load", resolve));
+        const width = use => use.getBBox().width;
+        const print = when => println(`${when}: ${[useFirst, useGroup, useSpace, useLate].map(width).join(" ")}`);
+        print("at the start");
+        rect.setAttribute("width", "30");
+        print("after an element inside the group changed");
+        const added = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        added.setAttribute("width", "40");
+        added.setAttribute("height", "10");
+        group.append(added);
+        print("after a child without an id was added");
+        const late = document.createElementNS("http://www.w3.org/2000/svg", "g");
+        late.innerHTML = "<rect width='50' height='10'/>";
+        late.id = "late";
+        defs.append(late);
+        print("after the referenced group was added");
+        useFirst.setAttribute("href", "#late");
+        print("after the reference changed");
+    });
+</script>

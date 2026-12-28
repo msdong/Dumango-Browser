@@ -122,6 +122,7 @@ void SVGUseElement::removed_from(IsSubtreeRoot is_subtree_root, Node* old_ancest
     if (!is_connected() && m_load_event_delayer.has_value()) {
         stop_using_resource_document();
         m_href = {};
+        m_referenced_id = {};
     }
 }
 
@@ -216,6 +217,9 @@ void SVGUseElement::process_the_url(Optional<Utf16String> const& href)
     // a same-document URL reference, and processing the URL must continue as indicated in Identifying
     // the target element with the current document as the referenced document.
     m_href = document_containing_reference().encoding_parse_url(href.value_or({}));
+    m_referenced_id = {};
+    if (m_href.has_value() && m_href->fragment().has_value())
+        m_referenced_id = Utf16FlyString { decode_fragment_identifier(*m_href->fragment()) };
     if (m_href.has_value() && is_referenced_element_same_document()) {
         clone_element_tree_as_our_shadow_tree(referenced_element());
         return;
@@ -234,9 +238,17 @@ bool SVGUseElement::is_referenced_element_same_document() const
     return m_href->equals(document_containing_reference().base_url(), URL::ExcludeFragment::Yes);
 }
 
-void SVGUseElement::svg_element_changed(SVGElement& svg_element)
+// OPTIMIZATION: The reference has to be looked up in the document, for each <use> element each time an SVG element with an
+//               id changes. Pages with a sprite of icons have hundreds of both, and most references name neither the
+//               element that changed nor an ancestor of it.
+bool SVGUseElement::may_reference_one_of(ReadonlySpan<Utf16FlyString> ids) const
 {
-    if (m_reclone_pending)
+    return m_referenced_id.has_value() && ids.contains_slow(*m_referenced_id);
+}
+
+void SVGUseElement::svg_element_changed(SVGElement& svg_element, ReadonlySpan<Utf16FlyString> ids_of_inclusive_ancestors)
+{
+    if (m_reclone_pending || !may_reference_one_of(ids_of_inclusive_ancestors))
         return;
 
     auto to_clone = referenced_element();
@@ -275,8 +287,11 @@ void SVGUseElement::prepare_for_style_computation()
         clone_element_tree_as_our_shadow_tree(referenced_element());
 }
 
-void SVGUseElement::svg_element_changed_before_parsing_complete(SVGElement& svg_element)
+void SVGUseElement::svg_element_changed_before_parsing_complete(SVGElement& svg_element, ReadonlySpan<Utf16FlyString> ids_of_inclusive_ancestors)
 {
+    if (m_needs_parsing_complete_reclone || !may_reference_one_of(ids_of_inclusive_ancestors))
+        return;
+
     auto to_clone = referenced_element();
     if (!to_clone)
         return;
@@ -323,6 +338,7 @@ void SVGUseElement::discard_the_url()
     clone_element_tree_as_our_shadow_tree(nullptr);
     stop_using_resource_document();
     m_href = {};
+    m_referenced_id = {};
 }
 
 void SVGUseElement::stop_using_resource_document()

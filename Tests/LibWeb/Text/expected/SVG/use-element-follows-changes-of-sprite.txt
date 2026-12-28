@@ -1,0 +1,5 @@
+at the start: 10 10 20 0
+after an element inside the group changed: 30 30 20 0
+after a child without an id was added: 40 40 20 0
+after the referenced group was added: 40 40 20 50
+after the reference changed: 50 40 20 50

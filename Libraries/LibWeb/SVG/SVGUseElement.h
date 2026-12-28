@@ -26,8 +26,8 @@ public:
 
     virtual void attribute_changed(Utf16FlyString const& name, Optional<Utf16String> const& old_value, Optional<Utf16String> const& value, Optional<Utf16FlyString> const& namespace_) override;
 
-    void svg_element_changed(SVGElement&);
-    void svg_element_changed_before_parsing_complete(SVGElement&);
+    void svg_element_changed(SVGElement&, ReadonlySpan<Utf16FlyString> ids_of_inclusive_ancestors);
+    void svg_element_changed_before_parsing_complete(SVGElement&, ReadonlySpan<Utf16FlyString> ids_of_inclusive_ancestors);
     void svg_element_removed(SVGElement&);
     void element_instance_changed(Badge<SVGElement>);
 
@@ -72,6 +72,7 @@ private:
     DOM::Document const& document_containing_reference() const;
 
     GC::Ptr<DOM::Element> referenced_element() const;
+    bool may_reference_one_of(ReadonlySpan<Utf16FlyString> ids) const;
 
     void fetch_the_document(URL::URL const& url);
     void discard_the_url();
@@ -91,6 +92,8 @@ private:
     bool m_reclone_pending { false };
 
     Optional<URL::URL> m_href;
+    // The id the fragment of m_href names.
+    Optional<Utf16FlyString> m_referenced_id;
 
     GC::Ptr<DOM::DocumentObserver> m_document_observer;
     GC::Ptr<SVGResourceDocument> m_resource_document;

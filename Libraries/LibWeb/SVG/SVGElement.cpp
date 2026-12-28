@@ -578,11 +578,20 @@ void SVGElement::update_use_elements_that_reference_this()
         return;
     }
 
+    if (document().svg_use_elements().is_empty())
+        return;
+
+    Vector<Utf16FlyString, 8> ids_of_inclusive_ancestors;
+    for (DOM::Element const* element = this; element; element = element->parent_element().ptr()) {
+        if (auto const& id = element->id(); id.has_value())
+            ids_of_inclusive_ancestors.append(*id);
+    }
+
     for (auto& use_element : document().svg_use_elements()) {
         if (document().readiness() != HTML::DocumentReadyState::Loading)
-            use_element.svg_element_changed(*this);
+            use_element.svg_element_changed(*this, ids_of_inclusive_ancestors);
         else
-            use_element.svg_element_changed_before_parsing_complete(*this);
+            use_element.svg_element_changed_before_parsing_complete(*this, ids_of_inclusive_ancestors);
     }
 }
 
