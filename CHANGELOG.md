@@ -21,6 +21,9 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   exist on object`, or `undefined`. It affected classes with fields that compiled code does not add itself, such as
   those with a class or `eval` in their initial value.
 
+### `x | 0` of a division is a whole number again
+- Compiled code could drop the `| 0` after a division in an inlined function, so that `0 / 0 | 0` gave `NaN`.
+
 ## 2026.49.13 – 2026-12-27
 
 ### Asking where an element is costs less on large pages

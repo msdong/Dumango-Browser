@@ -164,3 +164,19 @@ test("number conversions of boxed doubles checked to be int32 values keep the ch
     expect(addKey(add, keys, 2, 2)).toBe(0);
     expect(addKey(add, keys, 3, 2)).toBe(1);
 });
+
+test("the result of an inlined callee stays an int32 where the operation on it goes", () => {
+    // NB: `| 0` of an int32 is the int32, but the quotient is one only as long as it was checked.
+    const { quotient, truncate } = new Function(`
+        function quotient(a, b) { return a / Math.abs(b); }
+        function truncate(p) { return quotient(0, p) | 0; }
+        return { quotient, truncate };
+    `)();
+    jit.prepare(quotient);
+    jit.prepare(truncate);
+    for (let i = 1; i < 10; ++i) expect(truncate(i)).toBe(0);
+    expect(jit.compile(truncate)).toBe(jit.enabled);
+    expect(truncate(3)).toBe(0);
+    expect(truncate(0)).toBe(0);
+    expect(truncate(NaN)).toBe(0);
+});

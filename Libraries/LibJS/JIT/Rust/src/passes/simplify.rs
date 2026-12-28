@@ -195,16 +195,28 @@ fn checked_double(graph: &Graph, value: NodeId) -> Option<NodeId> {
 /// Whether a fold may replace an operation with `value`, which leaves
 /// `value` standing for the operation's result. An int32 check of a boxed
 /// double may not, nor one of what may become a boxed double (a phi that
-/// representation selection unboxes, or a boxing of a check that goes): only
+/// representation selection unboxes, a boxing of a check that goes, or the
+/// value an inlined callee returns, once it is known not to be empty): only
 /// the check's exit makes the double the result (like ToInt32 of a double
 /// for `x | 0`, and +0 for `-0 + 0`), while the check goes where its users
 /// all take the double (see `dissolvable_checks()`).
-fn may_stand_for_result(graph: &Graph, value: NodeId) -> bool {
-    let check = graph.node(graph.unrefined(value));
+fn may_stand_for_result(graph: &Graph, replacements: &Replacements, value: NodeId) -> bool {
+    // NB: The inputs of nodes may still name values that this pass replaced.
+    let unrefined = |mut value: NodeId| {
+        loop {
+            value = replacements.resolve(value);
+            let node = graph.node(value);
+            let Some(index) = node.op.refined_input() else {
+                return node;
+            };
+            value = node.inputs[index];
+        }
+    };
+    let check = unrefined(value);
     check.op != Op::CheckInt32
         || !matches!(
-            graph.node(graph.unrefined(check.inputs[0])).op,
-            Op::BoxFloat64 | Op::Phi | Op::BoxInt32
+            unrefined(check.inputs[0]).op,
+            Op::BoxFloat64 | Op::Phi | Op::BoxInt32 | Op::EmptyToUndefined
         )
 }
 
@@ -449,7 +461,7 @@ fn simplify(graph: &mut Graph, dissolve_checks: bool, work: &Zone) {
                 //     representable as doubles. ToInt32 recovers their bits.
                 Op::Float64ToInt32 => match graph.node(inputs[0]).op {
                     Op::Int32ToFloat64 | Op::Uint32ToFloat64 => {
-                        Some(graph.node(inputs[0]).inputs[0]).filter(|integer| may_stand_for_result(graph, *integer))
+                        Some(graph.node(inputs[0]).inputs[0]).filter(|integer| may_stand_for_result(graph, &replacements, *integer))
                     }
                     _ => None,
                 },
@@ -477,7 +489,7 @@ fn simplify(graph: &mut Graph, dissolve_checks: bool, work: &Zone) {
                     (Some(lhs), Some(rhs)) => fold_int32_binary(op, lhs, rhs)
                         .map(|result| constants.get_typed(graph, u64::from(result.cast_unsigned()), Repr::Int32)),
                     (None, Some(rhs))
-                        if is_int32_identity(op, rhs, false) && may_stand_for_result(graph, inputs[0]) =>
+                        if is_int32_identity(op, rhs, false) && may_stand_for_result(graph, &replacements, inputs[0]) =>
                     {
                         Some(inputs[0])
                     }
@@ -488,7 +500,7 @@ fn simplify(graph: &mut Graph, dissolve_checks: bool, work: &Zone) {
                         let result = fold_int32_wrapping_binary(op, lhs, rhs);
                         Some(constants.get_typed(graph, u64::from(result.cast_unsigned()), Repr::Int32))
                     }
-                    (None, Some(rhs)) if is_int32_identity(op, rhs, true) && may_stand_for_result(graph, inputs[0]) => {
+                    (None, Some(rhs)) if is_int32_identity(op, rhs, true) && may_stand_for_result(graph, &replacements, inputs[0]) => {
                         Some(inputs[0])
                     }
                     _ => None,
