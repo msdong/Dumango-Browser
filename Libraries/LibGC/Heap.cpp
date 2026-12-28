@@ -2572,7 +2572,8 @@ void Heap::collect_garbage_and_return_memory_to_system()
     }
     for (auto& allocator : m_all_cell_allocators)
         allocator.block_allocator().return_freed_blocks_to_system();
-    ak_kmalloc_collect();
+    ak_kmalloc_collect_for_long_idle();
+    FFI::rust_gc_marker_release_unused_helper_memory();
 }
 
 void Heap::schedule_release_of_abandoned_object_graph_memory()

@@ -28,6 +28,7 @@ LICENSE_HEADER_CHECK_EXCLUDES = {
     "AK/Function.h",
     "AK/Rust/src/math/fdlibm.rs",
     "Libraries/LibCore/SocketpairWindows.cpp",
+    "Libraries/LibWeb/ContentBlocker/adblock/",
     "Libraries/LibMedia/Audio/WSOLAAlgorithm.cpp",
     "Libraries/LibMedia/Audio/WSOLAAlgorithm.h",
     "Libraries/LibMedia/Audio/WSOLAInternals.cpp",

@@ -77,7 +77,7 @@ Optional<ByteBuffer> ExtensionNetRequest::cache_key(Vector<InstalledExtension co
     return sha256(builder.string_view().bytes());
 }
 
-Optional<Core::AnonymousBuffer> ExtensionNetRequest::read_cache(ReadonlyBytes key) const
+Optional<Core::ImmutableSharedBuffer> ExtensionNetRequest::read_cache(ReadonlyBytes key) const
 {
     if (m_storage_directory.is_empty())
         return {};
@@ -100,10 +100,9 @@ Optional<Core::AnonymousBuffer> ExtensionNetRequest::read_cache(ReadonlyBytes ke
         auto digest = sha256(rules);
         if (bytes.slice(cache_magic.length() + digest_size, digest_size) != digest.bytes())
             return {};
-        auto buffer = Core::AnonymousBuffer::create_with_size(rules.size());
+        auto buffer = Core::ImmutableSharedBuffer::create_copy(rules);
         if (buffer.is_error())
             return {};
-        memcpy(buffer.value().data<u8>(), rules.data(), rules.size());
         return buffer.release_value();
     }
     return {};

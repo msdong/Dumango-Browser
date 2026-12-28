@@ -20,7 +20,8 @@ helpers = runpy.run_path(str(Path(__file__).with_name("test-webdriver-delete-ses
 
 
 def run_test(webdriver_binary):
-    with tempfile.TemporaryDirectory() as directory:
+    # The browser may still write its caches for a moment after WebDriver has exited.
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
         config = Path(directory) / "config"
         config.mkdir()
         settings_file = config / "Settings.json"

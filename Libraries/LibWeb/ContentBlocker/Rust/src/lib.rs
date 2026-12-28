@@ -1039,7 +1039,7 @@ pub extern "C" fn rust_content_blocker_create(rules: ak::Span<'_, u8>) -> *mut C
 //   the magic, the fingerprint of what the browser adds itself, a byte that says whether there are cosmetic rules,
 //   the selector lists as a count and lengths, and the engine as adblock serializes it, whose own checksum rejects a
 //   truncated or damaged index.
-const INDEX_MAGIC: &[u8; 8] = b"DGCBIDX3";
+const INDEX_MAGIC: &[u8; 8] = b"DGCBIDX4";
 
 /// What the browser itself puts into every engine, so that an index from a browser that came with other rules of its
 /// own, or other scriptlets, is not taken for the current one: the rules are the same, but what they lead to is not.
@@ -1088,6 +1088,7 @@ pub extern "C" fn rust_content_blocker_build_index(rules: ak::Span<'_, u8>) -> C
             index.extend_from_slice(&(selector.len() as u32).to_le_bytes());
             index.extend_from_slice(selector.as_bytes());
         }
+        index.resize(aligned_engine_offset(index.len()), 0);
         index.extend_from_slice(&engine);
 
         let bytes = Box::leak(index.into_boxed_slice());
@@ -1096,6 +1097,12 @@ pub extern "C" fn rust_content_blocker_build_index(rules: ak::Span<'_, u8>) -> C
             length: bytes.len(),
         }
     })
+}
+
+/// Where the engine starts in an index whose other parts end at `offset`, so that a renderer can use its data in place.
+fn aligned_engine_offset(offset: usize) -> usize {
+    let data_offset = adblock::engine::Engine::SERIALIZED_DATA_OFFSET;
+    (offset + data_offset).next_multiple_of(8) - data_offset
 }
 
 struct IndexReader<'a> {
@@ -1118,7 +1125,7 @@ impl<'a> IndexReader<'a> {
     }
 }
 
-fn engine_from_index(index: &[u8]) -> Option<(ContentBlockerEngine, bool)> {
+fn engine_from_index(index: &'static [u8]) -> Option<(ContentBlockerEngine, bool)> {
     let mut reader = IndexReader { bytes: index };
     if reader.take(INDEX_MAGIC.len())? != INDEX_MAGIC || reader.take(8)? != browser_fingerprint() {
         return None;
@@ -1137,7 +1144,8 @@ fn engine_from_index(index: &[u8]) -> Option<(ContentBlockerEngine, bool)> {
     }
 
     let mut engine = adblock::engine::Engine::default();
-    engine.deserialize(reader.bytes).ok()?;
+    let engine_offset = aligned_engine_offset(index.len() - reader.bytes.len());
+    engine.deserialize_static(index.get(engine_offset..)?).ok()?;
     engine.use_resources(scriptlet_resources());
     let engine = ContentBlockerEngine {
         engine,
@@ -1147,14 +1155,19 @@ fn engine_from_index(index: &[u8]) -> Option<(ContentBlockerEngine, bool)> {
 }
 
 /// The engine an index holds, which C++ frees with `rust_content_blocker_free`, or null where the index is not one or is
-/// damaged.
+/// damaged. The engine reads the filter lists from the index itself, so that processes can share them.
+///
+/// # Safety
+/// - `index` must stay valid and unchanged until the engine is freed
 #[unsafe(no_mangle)]
-pub extern "C" fn rust_content_blocker_create_from_index(
+pub unsafe extern "C" fn rust_content_blocker_create_from_index(
     index: ak::Span<'_, u8>,
     has_cosmetic_rules: &mut bool,
 ) -> *mut ContentBlockerEngine {
     abort_on_panic(|| {
-        let Some((engine, has_cosmetic)) = engine_from_index(index.as_slice()) else {
+        let index = index.as_slice();
+        let index: &'static [u8] = unsafe { std::slice::from_raw_parts(index.as_ptr(), index.len()) };
+        let Some((engine, has_cosmetic)) = engine_from_index(index) else {
             return std::ptr::null_mut();
         };
         *has_cosmetic_rules = has_cosmetic;
@@ -1438,10 +1451,10 @@ mod tests {
         let index = rust_content_blocker_build_index(rules);
         let bytes = unsafe { std::slice::from_raw_parts(index.data, index.length) }.to_vec();
         unsafe { rust_content_blocker_free_string(index.data, index.length) };
-        assert!(engine_from_index(&bytes).is_some());
         let mut other = bytes.clone();
+        assert!(engine_from_index(bytes.leak()).is_some());
         other[INDEX_MAGIC.len()] ^= 1;
-        assert!(engine_from_index(&other).is_none());
+        assert!(engine_from_index(other.leak()).is_none());
     }
 
     #[test]

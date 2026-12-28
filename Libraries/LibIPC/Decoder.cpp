@@ -13,6 +13,7 @@
 #include <AK/Utf16FlyString.h>
 #include <AK/Utf16String.h>
 #include <LibCore/AnonymousBuffer.h>
+#include <LibCore/ImmutableSharedBuffer.h>
 #include <LibIPC/Decoder.h>
 #include <LibIPC/File.h>
 #include <LibURL/Parser.h>
@@ -202,6 +203,20 @@ ErrorOr<Core::AnonymousBuffer> decode(Decoder& decoder)
     auto buffer = TRY(Core::AnonymousBuffer::create_from_anon_fd(anon_file.take_fd(), size));
     TRY(buffer.validate_backing_size());
     return buffer;
+}
+
+template<>
+ErrorOr<Core::ImmutableSharedBuffer> decode(Decoder& decoder)
+{
+    if (auto valid = TRY(decoder.decode<bool>()); !valid)
+        return Core::ImmutableSharedBuffer {};
+
+    auto encoded_size = TRY(decoder.decode<u64>());
+    if (!AK::is_within_range<size_t>(encoded_size))
+        return Error::from_string_literal("Immutable shared buffer size does not fit on this platform");
+
+    auto file = TRY(decoder.decode<IPC::File>());
+    return Core::ImmutableSharedBuffer::create_from_fd(file.take_fd(), static_cast<size_t>(encoded_size));
 }
 
 }

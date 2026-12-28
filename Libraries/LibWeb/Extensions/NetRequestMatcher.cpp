@@ -48,7 +48,7 @@ RefPtr<Matcher> Matcher::current()
     return s_current;
 }
 
-Matcher::Matcher(Core::AnonymousBuffer buffer)
+Matcher::Matcher(Core::ImmutableSharedBuffer buffer)
     : m_buffer(move(buffer))
     , m_bytes(m_buffer.bytes())
 {
@@ -56,7 +56,7 @@ Matcher::Matcher(Core::AnonymousBuffer buffer)
 
 Matcher::~Matcher() = default;
 
-ErrorOr<NonnullRefPtr<Matcher>> Matcher::create(Core::AnonymousBuffer buffer)
+ErrorOr<NonnullRefPtr<Matcher>> Matcher::create(Core::ImmutableSharedBuffer buffer)
 {
     auto matcher = adopt_ref(*new Matcher(move(buffer)));
     TRY(matcher->validate());

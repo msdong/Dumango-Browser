@@ -272,7 +272,7 @@ private:
     virtual void set_reject_cookie_banners(Web::PageId page_id, bool reject) override;
     virtual void set_https_only_policy(Web::PageId page_id, bool enabled, Vector<String> exempt_hosts) override;
     virtual void extract_reader_article(Web::PageId page_id) override;
-    virtual void set_content_blockers(Core::AnonymousBuffer patterns) override;
+    virtual void set_content_blockers(Core::ImmutableSharedBuffer patterns) override;
 
     virtual void set_force_dark_settings(Web::PageId page_id, bool enabled, HashMap<String, bool> per_host) override;
     virtual void set_site_content_settings(Web::PageId page_id, HashMap<String, bool> javascript_per_host, HashMap<String, bool> cookies_per_host, HashMap<String, bool> pop_ups_per_host) override;
@@ -296,7 +296,7 @@ private:
     virtual void permission_request_completed(Web::PageId page_id, u64 request_id, Web::Permissions::EffectiveState state) override;
     virtual void notification_shown(Web::PageId page_id, u64 notification_id) override;
     virtual void set_extension_content_scripts_active(bool active) override;
-    virtual void set_extension_net_request_rules(Core::AnonymousBuffer rules, bool report_matches) override;
+    virtual void set_extension_net_request_rules(Core::ImmutableSharedBuffer rules, bool report_matches) override;
     virtual void extension_call_result(Web::PageId page_id, u64 request_id, Optional<String> result, String error) override;
     virtual void dispatch_extension_event(Web::PageId page_id, String extension_id, String name, String payload, u64 dispatch_id, Optional<Web::HTML::CrossProcessId> navigable_id) override;
     virtual void run_extension_scripts(Web::PageId page_id, u64 dispatch_id, String extension_id, String context, bool main_world, Vector<String> sources, String css, Vector<Web::HTML::CrossProcessId> navigable_ids, Vector<URL::Origin> origins) override;

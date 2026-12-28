@@ -15,6 +15,7 @@
 #include <AK/Utf16FlyString.h>
 #include <AK/Utf16String.h>
 #include <AK/kmalloc.h>
+#include <LibCore/ImmutableSharedBuffer.h>
 #include <LibURL/URL.h>
 #include <LibWeb/Export.h>
 #include <LibWeb/Fetch/Infrastructure/HTTP/Requests.h>
@@ -66,6 +67,8 @@ public:
     bool is_filtered(URL::URL const&, URL::URL const& source_url, Optional<Fetch::Infrastructure::Request::Destination> const&, Optional<Fetch::Infrastructure::Request::InitiatorType> const&, Fetch::Infrastructure::Request::Mode) const;
     ErrorOr<void> set_patterns(ReadonlySpan<String>);
     ErrorOr<void> set_rules_from_bytes(ReadonlyBytes);
+    // Like the above, but an engine made from an index keeps reading the buffer, which other processes read as well.
+    ErrorOr<void> set_rules_from_shared_buffer(Core::ImmutableSharedBuffer);
 
     Utf16String cosmetic_style_sheet_for_url(URL::URL const&) const;
     Utf16String cosmetic_style_sheet_for_url(URL::URL const&, ReadonlySpan<Utf16FlyString> classes, ReadonlySpan<Utf16FlyString> ids) const;
@@ -88,6 +91,10 @@ private:
     mutable Mutex m_mutex;
     Atomic<bool> m_has_cosmetic_rules { false };
     Atomic<void*> m_engine { nullptr };
+    // What the engine reads, if it is not its own.
+    Core::ImmutableSharedBuffer m_engine_data;
+
+    ErrorOr<void> set_rules(ReadonlyBytes, Core::ImmutableSharedBuffer);
 };
 
 }

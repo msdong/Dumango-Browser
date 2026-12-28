@@ -38,6 +38,7 @@ set(SOURCES
     Utf16View.cpp
     Utf8View.cpp
     kmalloc.cpp
+    kmallocDiscard.cpp
 )
 
 if (WIN32)

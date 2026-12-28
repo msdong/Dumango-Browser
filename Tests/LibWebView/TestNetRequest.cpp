@@ -91,9 +91,7 @@ TEST_CASE(rules_are_checked_as_chrome_does)
 static NonnullRefPtr<Matcher> matcher_for(Vector<ExtensionRuleSources> extensions)
 {
     auto bytes = MUST(compile_rules(extensions));
-    auto buffer = MUST(Core::AnonymousBuffer::create_with_size(bytes.size()));
-    memcpy(buffer.data<u8>(), bytes.data(), bytes.size());
-    return MUST(Matcher::create(move(buffer)));
+    return MUST(Matcher::create(MUST(Core::ImmutableSharedBuffer::create_copy(bytes))));
 }
 
 static ExtensionRuleSources extension(StringView id, Vector<StringView> rules, Vector<String> hosts = {})
@@ -205,7 +203,7 @@ TEST_CASE(blocks_by_response_headers)
 
 TEST_CASE(damaged_rules_are_refused)
 {
-    auto buffer = MUST(Core::AnonymousBuffer::create_with_size(64));
-    memset(buffer.data<u8>(), 0xFF, 64);
-    EXPECT(Matcher::create(move(buffer)).is_error());
+    auto bytes = MUST(ByteBuffer::create_uninitialized(64));
+    bytes.bytes().fill(0xFF);
+    EXPECT(Matcher::create(MUST(Core::ImmutableSharedBuffer::create_copy(bytes))).is_error());
 }

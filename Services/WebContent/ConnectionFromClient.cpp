@@ -18,6 +18,7 @@
 #include <AK/Utf16FlyString.h>
 #include <AK/Utf16String.h>
 #include <AK/Utf16StringBuilder.h>
+#include <AK/kmalloc.h>
 #include <LibCompositing/FontServiceClient.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/Process.h>
@@ -181,6 +182,13 @@ void ConnectionFromClient::release_memory()
     if (is_pending)
         return;
     is_pending = true;
+
+    // NB: This comes first, as the threads that the steps below ask to let go of memory look at it.
+    bool has_visible_page = false;
+    m_page_host->for_each_page([&](PageClient& page) {
+        has_visible_page |= page.page().system_visibility_state() == Web::HTML::VisibilityState::Visible;
+    });
+    ak_kmalloc_set_process_is_in_background(!has_visible_page);
 
     Web::CSS::StyleScope::release_kept_data();
     Web::CSS::StyleScope::release_shaped_texts();
@@ -3784,11 +3792,11 @@ void ConnectionFromClient::set_reject_cookie_banners(Web::PageId page_id, bool r
         page->page().set_reject_cookie_banners(reject);
 }
 
-void ConnectionFromClient::set_content_blockers(Core::AnonymousBuffer patterns_buffer)
+void ConnectionFromClient::set_content_blockers(Core::ImmutableSharedBuffer patterns_buffer)
 {
     auto& blocker = Web::ContentBlocker::the();
     auto had_rules = blocker.has_rules();
-    auto result = blocker.set_rules_from_bytes(patterns_buffer.bytes());
+    auto result = blocker.set_rules_from_shared_buffer(move(patterns_buffer));
     if (result.is_error()) {
         dbgln("Failed to set content blockers: {}", result.error());
         return;
@@ -3800,10 +3808,10 @@ void ConnectionFromClient::set_content_blockers(Core::AnonymousBuffer patterns_b
 }
 
 // NB: The browser's process sends the rules of extensions' declarativeNetRequest; one that cannot be read leaves none.
-void ConnectionFromClient::set_extension_net_request_rules(Core::AnonymousBuffer rules, bool report_matches)
+void ConnectionFromClient::set_extension_net_request_rules(Core::ImmutableSharedBuffer rules, bool report_matches)
 {
     Web::Extensions::NetRequest::set_report_matches(report_matches);
-    if (!rules.is_valid() || rules.validate_backing_size().is_error()) {
+    if (!rules.is_valid()) {
         Web::Extensions::NetRequest::Matcher::set_current(nullptr);
         return;
     }

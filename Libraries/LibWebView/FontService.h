@@ -69,7 +69,6 @@ private:
     ErrorOr<void> build_catalog();
     ErrorOr<void> build_empty_catalog();
     ErrorOr<void> wait_until_ready();
-    ErrorOr<IPC::File> create_immutable_font_data(ReadonlyBytes);
     Gfx::BrokeredFont materialize(Gfx::SystemFontMatch, String cache_key);
     Gfx::BrokeredFont materialize_file(Gfx::SystemFontFile, String cache_key);
     Gfx::BrokeredFont materialize_platform_font(Gfx::PlatformFontName, String cache_key);

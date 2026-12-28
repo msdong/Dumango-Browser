@@ -10,7 +10,7 @@
 #include <AK/ByteBuffer.h>
 #include <AK/NonnullOwnPtr.h>
 #include <AK/Span.h>
-#include <LibCore/AnonymousBuffer.h>
+#include <LibCore/ImmutableSharedBuffer.h>
 #include <AK/Mutex.h>
 #include <LibURL/URL.h>
 #include <LibWeb/Export.h>
@@ -69,7 +69,7 @@ struct WEB_API Outcome {
 
 class WEB_API Matcher final : public AtomicRefCounted<Matcher> {
 public:
-    static ErrorOr<NonnullRefPtr<Matcher>> create(Core::AnonymousBuffer);
+    static ErrorOr<NonnullRefPtr<Matcher>> create(Core::ImmutableSharedBuffer);
     ~Matcher();
 
     Outcome evaluate(RequestDetails const&) const;
@@ -83,7 +83,7 @@ public:
     static RefPtr<Matcher> current();
 
 private:
-    explicit Matcher(Core::AnonymousBuffer);
+    explicit Matcher(Core::ImmutableSharedBuffer);
     ErrorOr<void> validate();
     void for_each_candidate(Format::Context const&, Function<void(u32 rule)> const&) const;
     bool rule_matches(u32 rule, Format::Context const&) const;
@@ -91,7 +91,7 @@ private:
     Optional<Vector<String>> regex_captures(u32 regex_index, StringView url) const;
     Optional<Format::Context> context_for(URL::URL const&, Optional<URL::Origin> const&, ResourceType, RequestMethod) const;
 
-    Core::AnonymousBuffer m_buffer;
+    Core::ImmutableSharedBuffer m_buffer;
     ReadonlyBytes m_bytes;
     Vector<OwnPtr<regex::ECMAScriptRegex>> m_regexes;
     mutable Mutex m_regex_mutex;

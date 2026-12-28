@@ -13,6 +13,7 @@
 #include <AK/ThreadSafeWeakable.h>
 #include <AK/Vector.h>
 #include <LibCore/EventLoop.h>
+#include <LibCore/Timer.h>
 #include <LibIPC/ConnectionToServer.h>
 #include <LibMedia/RemoteVideoDecoder.h>
 #include <LibMediaCodecs/CodedFrame.h>
@@ -290,6 +291,7 @@ public:
         return run_on_connection_thread<Optional<Optional<DecoderCapabilities>>>([codec]() -> Optional<Optional<DecoderCapabilities>> {
             if (s_connection->is_null())
                 return {};
+            (*s_connection)->leave_server_once_unused();
             auto response = (*s_connection)->send_sync_but_allow_failure<Messages::VideoDecoderServer::DecoderCapabilities>(codec);
             if (!response)
                 return {};
@@ -310,14 +312,48 @@ public:
 
     void unregister_decoder(u64 decoder_id)
     {
-        MutexLocker locker { m_decoders_mutex };
-        m_decoders.remove(decoder_id);
+        {
+            MutexLocker locker { m_decoders_mutex };
+            m_decoders.remove(decoder_id);
+            if (!m_decoders.is_empty())
+                return;
+        }
+        // NB: The connection thread owns the timer, and the connection may be gone by the time it gets to this.
+        connection_thread().event_loop->deferred_invoke([] {
+            if (auto connection = *s_connection)
+                connection->leave_server_once_unused();
+        });
     }
 
 private:
+    bool has_decoders()
+    {
+        MutexLocker locker { m_decoders_mutex };
+        return !m_decoders.is_empty();
+    }
+
     explicit VideoDecoderClientConnection(NonnullOwnPtr<IPC::Transport> transport)
         : IPC::ConnectionToServer<VideoDecoderClientEndpoint, VideoDecoderServerEndpoint>(*this, move(transport))
     {
+    }
+
+    // Many pages only ask what can be decoded and never play a video, and others are done with theirs. The server exits
+    // once this connection has gone, which gives back the memory it needs for the GPU's drivers. The next decoder gets
+    // a new server. A decoder that registers while this lets go of the server finds it lost and starts over with a new
+    // one, as after a crash of the server.
+    void leave_server_once_unused()
+    {
+        VERIFY(connection_thread().thread_id.is_current_thread());
+        if (!m_leave_unused_server_timer) {
+            m_leave_unused_server_timer = Core::Timer::create_single_shot(time_before_leaving_an_unused_server, [this] {
+                // NB: Shutting down destroys the timer, so it happens after the timer's callback has returned.
+                Core::deferred_invoke([connection = NonnullRefPtr { *this }] {
+                    if (connection->is_open() && !connection->has_decoders())
+                        connection->shutdown();
+                });
+            });
+        }
+        m_leave_unused_server_timer->restart();
     }
 
     static Optional<ThreadSafeWeakRef<VideoDecoderClientConnection>> current()
@@ -494,6 +530,10 @@ private:
 
     Mutex m_decoders_mutex;
     HashMap<u64, NonnullRefPtr<RemoteVideoDecoder::State>> m_decoders;
+
+    static constexpr auto time_before_leaving_an_unused_server = AK::Duration::from_seconds(20);
+    // Only the connection thread uses this.
+    RefPtr<Core::Timer> m_leave_unused_server_timer;
 };
 
 NeverDestroyed<RefPtr<VideoDecoderClientConnection>> VideoDecoderClientConnection::s_connection;

@@ -23,6 +23,7 @@ class EventLoop;
 class EventReceiver;
 class File;
 class FileWatcher;
+class ImmutableSharedBuffer;
 class LocalServer;
 class LocalSocket;
 class MappedFile;

@@ -147,6 +147,9 @@ template<>
 ErrorOr<void> encode(Encoder&, Empty const&);
 
 template<>
+ErrorOr<void> encode(Encoder&, Core::ImmutableSharedBuffer const&);
+
+template<>
 ErrorOr<void> encode(Encoder&, Core::AnonymousBuffer const&);
 
 template<>

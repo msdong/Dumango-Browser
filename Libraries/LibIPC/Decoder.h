@@ -166,6 +166,9 @@ template<>
 ErrorOr<Core::AnonymousBuffer> decode(Decoder&);
 
 template<>
+ErrorOr<Core::ImmutableSharedBuffer> decode(Decoder&);
+
+template<>
 ErrorOr<URL::BlobURLEntry> decode(Decoder&);
 
 template<Concepts::Array T>

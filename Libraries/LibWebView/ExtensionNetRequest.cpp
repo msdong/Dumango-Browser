@@ -379,10 +379,8 @@ void ExtensionNetRequest::rebuild()
             compiled = result.release_value();
     }
     if (!compiled.is_empty()) {
-        if (auto buffer = Core::AnonymousBuffer::create_with_size(compiled.size()); !buffer.is_error()) {
-            memcpy(buffer.value().data<u8>(), compiled.data(), compiled.size());
+        if (auto buffer = Core::ImmutableSharedBuffer::create_copy(compiled); !buffer.is_error())
             m_rules = buffer.release_value();
-        }
     }
     if (key.has_value())
         write_cache(*key, compiled.bytes());

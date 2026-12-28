@@ -11,7 +11,7 @@
 #include <AK/HashMap.h>
 #include <AK/JsonValue.h>
 #include <AK/Time.h>
-#include <LibCore/AnonymousBuffer.h>
+#include <LibCore/ImmutableSharedBuffer.h>
 #include <LibCore/Timer.h>
 #include <LibWebCommon/Extensions/NetRequestCompile.h>
 #include <LibWebView/Export.h>
@@ -35,7 +35,7 @@ public:
     void handle_call(String const& extension_id, StringView method, JsonValue const& argument, Reply);
 
     // The compiled rules, empty when no extension has any.
-    Core::AnonymousBuffer const& rules() const { return m_rules; }
+    Core::ImmutableSharedBuffer const& rules() const { return m_rules; }
     // Whether the processes should report the rules that matched, which some extensions count or ask for.
     bool wants_matches() const { return m_wants_matches; }
 
@@ -79,7 +79,7 @@ private:
     void rebuild();
     ByteString cache_path(bool previous) const;
     Optional<ByteBuffer> cache_key(Vector<InstalledExtension const*> const&);
-    Optional<Core::AnonymousBuffer> read_cache(ReadonlyBytes key) const;
+    Optional<Core::ImmutableSharedBuffer> read_cache(ReadonlyBytes key) const;
     void write_cache(ReadonlyBytes key, ReadonlyBytes rules) const;
     // NB: The parsed static rules are only needed to compile; they go again when nothing has asked for them a while.
     void release_static_rules_later();
@@ -88,7 +88,7 @@ private:
     ByteString m_storage_directory;
     HashMap<String, State> m_states;
     HashMap<String, Vector<Web::Extensions::NetRequest::Rule>> m_static_rules;
-    Core::AnonymousBuffer m_rules;
+    Core::ImmutableSharedBuffer m_rules;
     bool m_wants_matches { false };
     bool m_rebuild_pending { false };
     // NB: Counting every blocked request redraws the toolbar at most a few times a second.

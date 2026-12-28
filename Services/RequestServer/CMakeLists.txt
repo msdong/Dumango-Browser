@@ -8,6 +8,7 @@ set(SOURCES
     ControlConnectionFromClient.cpp
     CURL.cpp
     DNSOverHTTPSSocket.cpp
+    IdleMemoryRelease.cpp
     OpaqueResponseBlocking.cpp
     Request.cpp
     RequestPipe.cpp

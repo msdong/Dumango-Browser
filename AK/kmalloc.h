@@ -31,6 +31,11 @@ void ak_kfree(void* ptr);
 [[nodiscard]] void* ak_krealloc(HeapPartition, void* ptr, size_t size);
 [[nodiscard]] size_t ak_kmalloc_usable_size(void const* ptr);
 void ak_kmalloc_collect();
+// Like ak_kmalloc_collect(), but also gives back the memory inside free blocks that share an allocator page with used
+// ones. Using such a block again costs page faults, so this is for a thread that is likely to stay idle.
+void ak_kmalloc_collect_for_long_idle();
+// While the user sees nothing of what the process does, ak_kmalloc_collect() works like the above on every thread.
+void ak_kmalloc_set_process_is_in_background(bool);
 // Gives back the memory that the calling thread keeps outside the allocator for its next jobs, for a thread that goes
 // idle (see ladybird_add_idle_thread_memory_release()).
 void ak_release_idle_thread_memory();

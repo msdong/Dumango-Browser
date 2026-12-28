@@ -39,8 +39,13 @@ members = [
 ]
 exclude = [
     "Libraries/LibJS/Flap",
+    "Libraries/LibWeb/ContentBlocker/adblock",
 ]
 resolver = "2"
+
+# See the note in its Cargo.toml.
+[patch.crates-io]
+adblock = { path = "Libraries/LibWeb/ContentBlocker/adblock" }
 
 [profile.release]
 panic = "abort"

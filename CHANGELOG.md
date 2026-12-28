@@ -26,6 +26,24 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   `slide` do at the end), it behaves as the browsers do. The compositor process runs the movement, so it stays smooth
   while scripts keep the page busy. It also moves on pages whose security policy forbids inline styles.
 
+### Ten tabs need about 290 MB less memory
+- Measured with ten news, shopping and reference pages, both versions side by side three times: 2645 MB before and
+  2357 MB after on average, at the same speed (Speedometer 3.1).
+- Every tab kept its own copy of the filter lists of the content blocker, about 8 MB each. All tabs now read the same
+  one.
+- Memory that a page had freed often could not go back to the system, because something small next to it was still in use.
+  A process whose tabs are all hidden now gives such memory back as well, on all of its threads. The tab of a long
+  Wikipedia article went from 224 to 174 MB.
+- The process that decodes videos started as soon as a page only asked which formats can be played, and it stayed as long
+  as the page did. It now exits 20 seconds after the last video, and starts again for the next one. A spare one that is
+  kept ready goes after one minute instead of five.
+- The network processes give freed memory back to the system once they were idle for 5 seconds.
+
+### No tab can alter the filter lists of the others
+- The filter lists and the network rules of extensions reached the processes of all tabs in memory that each of them could
+  write to. A tab taken over through a security hole could have altered them for all tabs. They are now sealed, so no
+  process can change them anymore. On Windows the same now holds for the list of installed fonts.
+
 ## 2026.49.15 – 2026-12-28
 
 ### No hidden tab keeps a processor core busy anymore

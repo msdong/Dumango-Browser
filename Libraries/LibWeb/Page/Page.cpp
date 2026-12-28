@@ -9,6 +9,7 @@
 #include <AK/AnyOf.h>
 #include <AK/SourceLocation.h>
 #include <AK/Utf16StringBuilder.h>
+#include <AK/kmalloc.h>
 #include <LibAudio/RecordStream.h>
 #include <LibGC/Heap.h>
 #include <LibGC/HeapVector.h>
@@ -110,6 +111,14 @@ Page::Page(GC::Ref<PageClient> client)
 }
 
 Page::~Page() = default;
+
+void Page::set_system_visibility_state(HTML::VisibilityState visibility_state)
+{
+    m_system_visibility_state = visibility_state;
+    // NB: The browser says when the process went to the background, by asking it to release memory.
+    if (visibility_state == HTML::VisibilityState::Visible)
+        ak_kmalloc_set_process_is_in_background(false);
+}
 
 void Page::finalize()
 {

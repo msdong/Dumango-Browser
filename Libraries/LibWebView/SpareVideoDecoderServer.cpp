@@ -17,7 +17,7 @@ namespace WebView {
 // The page that took a server starts its video now, so the next server starts a moment later, not alongside it.
 static constexpr auto delay_before_starting_a_spare = AK::Duration::from_seconds(2);
 // A spare that nobody took for this long goes, as video is likely over for a while.
-static constexpr auto time_a_spare_is_kept = AK::Duration::from_seconds(5 * 60);
+static constexpr auto time_a_spare_is_kept = AK::Duration::from_seconds(60);
 
 namespace {
 

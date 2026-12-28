@@ -22,6 +22,7 @@
 #include <LibCore/EventLoop.h>
 #include <LibCore/Forward.h>
 #include <LibCore/GeolocationProvider.h>
+#include <LibCore/ImmutableSharedBuffer.h>
 #include <LibCore/Timer.h>
 #include <LibDatabase/Forward.h>
 #include <LibDevTools/DevToolsDelegate.h>
@@ -743,8 +744,9 @@ private:
     // Returns whether the combined rules changed.
     ErrorOr<bool> load_content_blocker_lists();
     void apply_content_blocker_settings();
-    void prepare_content_blocker_index();
-    void did_build_content_blocker_index(u64 generation, Core::AnonymousBuffer index);
+    Optional<Core::ImmutableSharedBuffer> load_content_blocker_index(ReadonlyBytes rules_digest) const;
+    void prepare_content_blocker_index(ByteBuffer rules);
+    void did_build_content_blocker_index(u64 generation, Core::ImmutableSharedBuffer index);
     ByteString content_blocker_index_path() const;
     void rebuild_content_blocker_list_paths();
     static bool is_trusted_content_blocker_list(ContentBlockerList const&);
@@ -970,9 +972,9 @@ private:
     OwnPtr<FontServiceHost> m_font_service_host;
     JsonValue m_site_compatibility_data;
     // What renderers get: the rules, or their index once it is ready.
-    Optional<Core::AnonymousBuffer> m_content_blocker_list_buffer;
-    // The rules themselves, which tell whether a list state changed.
-    Optional<Core::AnonymousBuffer> m_content_blocker_rules_buffer;
+    Optional<Core::ImmutableSharedBuffer> m_content_blocker_list_buffer;
+    // Tells whether a list state changed. Empty if there are no rules.
+    Optional<ByteBuffer> m_content_blocker_rules_digest;
     u64 m_content_blocker_index_generation { 0 };
     RefPtr<Threading::Thread> m_content_blocker_index_thread;
     HashTable<String> m_https_only_exempt_hosts;

@@ -386,6 +386,32 @@ static ByteBuffer index_for(ReadonlySpan<StringView> rules)
     return buffer;
 }
 
+static Core::ImmutableSharedBuffer shared(ReadonlyBytes bytes)
+{
+    return MUST(Core::ImmutableSharedBuffer::create_copy(bytes));
+}
+
+TEST_CASE(index_is_only_taken_from_a_shared_buffer)
+{
+    Array rules { "||ads.example.com^"sv };
+    auto index = index_for(rules);
+    EXPECT(ContentBlocker::the().set_rules_from_bytes(index.bytes()).is_error());
+}
+
+// Until the browser has built an index, the shared buffer holds the rules themselves.
+TEST_CASE(rules_in_a_shared_buffer)
+{
+    auto& blocker = ContentBlocker::the();
+    MUST(blocker.set_rules_from_shared_buffer(shared("||ads.example.com^\nexample.com##.ad-banner\n"sv.bytes())));
+    EXPECT(blocker.has_cosmetic_rules());
+    auto source_url = url("https://example.com/"sv);
+    EXPECT(blocker.is_filtered(url("https://ads.example.com/a.js"sv), source_url, ContentBlocker::ResourceType::Script));
+    EXPECT(blocker.cosmetic_style_sheet_for_url(source_url, {}, {}).contains(".ad-banner"sv));
+
+    MUST(blocker.set_rules_from_shared_buffer(shared({})));
+    EXPECT(!blocker.has_rules());
+}
+
 TEST_CASE(index_matches_rules)
 {
     Array rules {
@@ -400,7 +426,7 @@ TEST_CASE(index_matches_rules)
     auto index = index_for(rules);
 
     auto& blocker = ContentBlocker::the();
-    MUST(blocker.set_rules_from_bytes(index.bytes()));
+    MUST(blocker.set_rules_from_shared_buffer(shared(index.bytes())));
     EXPECT(blocker.has_rules());
     EXPECT(blocker.has_cosmetic_rules());
 
@@ -429,7 +455,7 @@ TEST_CASE(index_keeps_scriptlets)
     auto index = index_for(rules);
 
     auto& blocker = ContentBlocker::the();
-    MUST(blocker.set_rules_from_bytes(index.bytes()));
+    MUST(blocker.set_rules_from_shared_buffer(shared(index.bytes())));
     auto script = blocker.page_script_for_url(url("https://example.com/"sv));
     EXPECT(script.contains("abortOnPropertyRead(\"adsbygoogle\")"sv));
     EXPECT(script.contains("function dumangoSafe("sv));
@@ -441,13 +467,13 @@ TEST_CASE(index_detects_cosmetic_rules)
     auto& blocker = ContentBlocker::the();
     Array network_only { "||example.com/ad^"sv };
     auto network_only_index = index_for(network_only);
-    MUST(blocker.set_rules_from_bytes(network_only_index.bytes()));
+    MUST(blocker.set_rules_from_shared_buffer(shared(network_only_index.bytes())));
     EXPECT(!blocker.has_cosmetic_rules());
 
     for (auto rule : { "example.com#@#.ad"sv, "example.com#?#.ad:has(span)"sv, "##.ad"sv }) {
         Array cosmetic { rule };
         auto cosmetic_index = index_for(cosmetic);
-        MUST(blocker.set_rules_from_bytes(cosmetic_index.bytes()));
+        MUST(blocker.set_rules_from_shared_buffer(shared(cosmetic_index.bytes())));
         EXPECT(blocker.has_cosmetic_rules());
     }
 }
@@ -459,11 +485,11 @@ TEST_CASE(damaged_index_keeps_previous_rules)
     Array rules { "||other.example^"sv };
     auto index = index_for(rules);
     auto truncated = index.bytes().trim(index.size() - 16);
-    EXPECT(blocker.set_rules_from_bytes(truncated).is_error());
+    EXPECT(blocker.set_rules_from_shared_buffer(shared(truncated)).is_error());
 
     auto corrupted = MUST(ByteBuffer::copy(index.bytes()));
     corrupted[corrupted.size() - 8] ^= 0xff;
-    EXPECT(blocker.set_rules_from_bytes(corrupted.bytes()).is_error());
+    EXPECT(blocker.set_rules_from_shared_buffer(shared(corrupted.bytes())).is_error());
 
     EXPECT(blocker.is_filtered(url("https://ads.example.com/a.js"sv), url("https://example.com/"sv), ContentBlocker::ResourceType::Script));
     EXPECT(!blocker.is_filtered(url("https://other.example/a.js"sv), url("https://example.com/"sv), ContentBlocker::ResourceType::Script));

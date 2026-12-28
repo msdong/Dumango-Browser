@@ -8,6 +8,7 @@ set(TEST_SOURCES
     TestLibCoreEventLoop.cpp
     TestLibCoreGeolocationAuthorization.cpp
     TestLibCoreImmutableBytes.cpp
+    TestLibCoreImmutableSharedBuffer.cpp
     TestLibCoreMappedFile.cpp
     TestLibCoreMimeType.cpp
     TestLibCorePromise.cpp

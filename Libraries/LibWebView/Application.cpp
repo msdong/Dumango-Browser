@@ -1123,10 +1123,10 @@ ErrorOr<bool> Application::load_content_blocker_lists()
 {
     auto custom_filters = m_settings->custom_content_blocker_filters();
     if (m_browser_options.content_blocker_list_paths.is_empty() && custom_filters.is_empty()) {
-        if (m_content_blocker_rules_buffer.has_value() && m_content_blocker_rules_buffer->size() == 0)
+        if (m_content_blocker_rules_digest.has_value() && m_content_blocker_rules_digest->is_empty())
             return false;
-        m_content_blocker_list_buffer = TRY(Core::AnonymousBuffer::create_with_size(0));
-        m_content_blocker_rules_buffer = m_content_blocker_list_buffer;
+        m_content_blocker_list_buffer = TRY(Core::ImmutableSharedBuffer::create_copy({}));
+        m_content_blocker_rules_digest = ByteBuffer {};
         ++m_content_blocker_index_generation;
         return true;
     }
@@ -1147,8 +1147,8 @@ ErrorOr<bool> Application::load_content_blocker_lists()
     if (total_size.has_overflow() || total_size.value() > maximum_combined_content_blocker_list_size)
         return Error::from_string_literal("Content blocker lists are too large");
 
-    auto blocker_list_buffer = TRY(Core::AnonymousBuffer::create_with_size(total_size.value()));
-    auto bytes = Bytes { blocker_list_buffer.data<u8>(), blocker_list_buffer.size() };
+    auto rules = TRY(ByteBuffer::create_uninitialized(total_size.value()));
+    auto bytes = rules.bytes();
     size_t offset = 0;
 
     auto append = [&](StringView text) {
@@ -1175,12 +1175,21 @@ ErrorOr<bool> Application::load_content_blocker_lists()
     bytes[offset++] = '\n';
     VERIFY(offset == bytes.size());
 
-    if (m_content_blocker_rules_buffer.has_value() && m_content_blocker_rules_buffer->bytes() == blocker_list_buffer.bytes())
+    auto digest = Crypto::Hash::digest(Crypto::Hash::HashKind::SHA256, rules.bytes());
+    if (m_content_blocker_rules_digest.has_value() && m_content_blocker_rules_digest->bytes() == digest.bytes())
         return false;
 
-    m_content_blocker_rules_buffer = blocker_list_buffer;
-    m_content_blocker_list_buffer = move(blocker_list_buffer);
-    prepare_content_blocker_index();
+    auto digest_copy = TRY(ByteBuffer::copy(digest.bytes()));
+    if (auto index = load_content_blocker_index(digest_copy); index.has_value()) {
+        ++m_content_blocker_index_generation;
+        m_content_blocker_list_buffer = index.release_value();
+        m_content_blocker_rules_digest = move(digest_copy);
+        return true;
+    }
+
+    m_content_blocker_list_buffer = TRY(Core::ImmutableSharedBuffer::create_copy(rules.bytes()));
+    m_content_blocker_rules_digest = move(digest_copy);
+    prepare_content_blocker_index(move(rules));
     return true;
 }
 
@@ -1196,37 +1205,34 @@ static constexpr size_t content_blocker_index_digest_size = 32;
 //               lists. The index holds that engine, so a renderer loads it in a few milliseconds. An index from the last
 //               run is used at once when the rules are the same; otherwise renderers get the rules until a new index is
 //               built on another thread, and the index is kept for the next run.
-void Application::prepare_content_blocker_index()
+//               All renderers read the same copy of the index, about 8 MB for the default lists.
+Optional<Core::ImmutableSharedBuffer> Application::load_content_blocker_index(ReadonlyBytes rules_digest) const
+{
+    auto file = Core::File::open(content_blocker_index_path(), Core::File::OpenMode::Read);
+    if (file.is_error())
+        return {};
+    auto contents = file.value()->read_until_eof();
+    if (contents.is_error() || contents.value().size() <= content_blocker_index_digest_size)
+        return {};
+    auto stored = contents.value().bytes();
+    auto index = stored.slice(content_blocker_index_digest_size);
+    if (stored.trim(content_blocker_index_digest_size) != rules_digest || !content_blocker_index_is_valid(index))
+        return {};
+    auto buffer = Core::ImmutableSharedBuffer::create_copy(index);
+    if (buffer.is_error())
+        return {};
+    return buffer.release_value();
+}
+
+void Application::prepare_content_blocker_index(ByteBuffer rules)
 {
     auto generation = ++m_content_blocker_index_generation;
-    if (!m_content_blocker_rules_buffer.has_value() || m_content_blocker_rules_buffer->size() == 0)
-        return;
-
-    auto rules = ByteBuffer::copy(m_content_blocker_rules_buffer->bytes());
-    if (rules.is_error())
-        return;
-    auto digest = Crypto::Hash::digest(Crypto::Hash::HashKind::SHA256, rules.value().bytes());
-    auto digest_bytes = digest.bytes();
-
-    if (auto file = Core::File::open(content_blocker_index_path(), Core::File::OpenMode::Read); !file.is_error()) {
-        if (auto contents = file.value()->read_until_eof(); !contents.is_error() && contents.value().size() > content_blocker_index_digest_size) {
-            auto stored = contents.value().bytes();
-            auto index = stored.slice(content_blocker_index_digest_size);
-            if (stored.trim(content_blocker_index_digest_size) == digest_bytes && content_blocker_index_is_valid(index)) {
-                if (auto buffer = Core::AnonymousBuffer::create_with_size(index.size()); !buffer.is_error()) {
-                    index.copy_to(Bytes { buffer.value().data<u8>(), buffer.value().size() });
-                    m_content_blocker_list_buffer = buffer.release_value();
-                    return;
-                }
-            }
-        }
-    }
 
     if (m_content_blocker_index_thread && m_content_blocker_index_thread->needs_to_be_joined())
         (void)m_content_blocker_index_thread->join();
 
     auto event_loop = Core::EventLoop::current_weak();
-    m_content_blocker_index_thread = Threading::Thread::construct("Content blocker index"sv, [this, generation, event_loop, rules = rules.release_value(), digest = ByteBuffer::copy(digest_bytes)]() mutable {
+    m_content_blocker_index_thread = Threading::Thread::construct("Content blocker index"sv, [this, generation, event_loop, rules = move(rules), digest = ByteBuffer::copy(m_content_blocker_rules_digest->bytes())]() mutable {
         auto index = build_content_blocker_index(rules.bytes());
         if (!index.has_value() || digest.is_error())
             return 0;
@@ -1243,10 +1249,9 @@ void Application::prepare_content_blocker_index()
                 (void)FileSystem::remove(temporary_path, FileSystem::RecursionMode::Disallowed);
         }
 
-        auto buffer = Core::AnonymousBuffer::create_with_size(index->size());
+        auto buffer = Core::ImmutableSharedBuffer::create_copy(index->bytes());
         if (buffer.is_error())
             return 0;
-        index->bytes().copy_to(Bytes { buffer.value().data<u8>(), buffer.value().size() });
         if (auto loop = event_loop->take(); loop.is_alive()) {
             loop->deferred_invoke([this, generation, buffer = buffer.release_value()]() mutable {
                 did_build_content_blocker_index(generation, move(buffer));
@@ -1258,7 +1263,7 @@ void Application::prepare_content_blocker_index()
 }
 
 // Renderers that have the rules keep the engine they built from them, which is the same; new renderers get the index.
-void Application::did_build_content_blocker_index(u64 generation, Core::AnonymousBuffer index)
+void Application::did_build_content_blocker_index(u64 generation, Core::ImmutableSharedBuffer index)
 {
     if (generation != m_content_blocker_index_generation)
         return;

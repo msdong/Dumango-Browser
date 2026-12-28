@@ -8,13 +8,6 @@
     {
         "type": "archive",
         "archive-type": "tar-gzip",
-        "url": "https://static.crates.io/crates/adblock/adblock-0.13.5.crate",
-        "sha256": "7a4c8558f27608dec74695c866f9a8ef897ec7a77cb826f8a5baf0b8ba461d2a",
-        "dest": "cargo/vendor/adblock-0.13.5"
-    },
-    {
-        "type": "archive",
-        "archive-type": "tar-gzip",
         "url": "https://static.crates.io/crates/addr/addr-0.15.6.crate",
         "sha256": "a93b8a41dbe230ad5087cc721f8d41611de654542180586b315d9f4cf6b72bef",
         "dest": "cargo/vendor/addr-0.15.6"
@@ -2969,7 +2962,6 @@
     {
         "type": "shell",
         "commands": [
-            "echo '{\"files\": {}, \"package\": \"7a4c8558f27608dec74695c866f9a8ef897ec7a77cb826f8a5baf0b8ba461d2a\"}' > cargo/vendor/adblock-0.13.5/.cargo-checksum.json",
             "echo '{\"files\": {}, \"package\": \"a93b8a41dbe230ad5087cc721f8d41611de654542180586b315d9f4cf6b72bef\"}' > cargo/vendor/addr-0.15.6/.cargo-checksum.json",
             "echo '{\"files\": {}, \"package\": \"d122413f284cf2d62fb1b7db97e02edb8cda96d769b16e443a4f6195e35662b0\"}' > cargo/vendor/aead-0.5.2/.cargo-checksum.json",
             "echo '{\"files\": {}, \"package\": \"b169f7a6d4742236a0a00c541b845991d0ac43e546831af1249753ab4c3aa3a0\"}' > cargo/vendor/aes-0.8.4/.cargo-checksum.json",

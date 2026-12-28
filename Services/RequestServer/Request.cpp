@@ -27,6 +27,7 @@
 #include <RequestServer/CertificateExceptions.h>
 #include <RequestServer/ConnectionFromClient.h>
 #include <RequestServer/ControlConnectionFromClient.h>
+#include <RequestServer/IdleMemoryRelease.h>
 #include <RequestServer/OpaqueResponseBlocking.h>
 #include <RequestServer/Request.h>
 #include <RequestServer/Resolver.h>
@@ -620,6 +621,7 @@ Request::~Request()
     }
 
     MUST(free_curl_structs());
+    release_memory_once_idle();
 
     // Held readers would block subsequent requests for the same URL.
     if (m_disk_cache.has_value())

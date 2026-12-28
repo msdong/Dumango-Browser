@@ -151,12 +151,27 @@ ErrorOr<void> ContentBlocker::set_patterns(ReadonlySpan<String> patterns)
 
 ErrorOr<void> ContentBlocker::set_rules_from_bytes(ReadonlyBytes rules_bytes)
 {
+    // NB: Only what the browser hands over can be an index, since an engine trusts it.
+    if (ContentBlocking::FFI::rust_content_blocker_is_index(rules_bytes))
+        return Error::from_string_literal("An index of rules has to come in a shared buffer");
+    return set_rules(rules_bytes, {});
+}
+
+ErrorOr<void> ContentBlocker::set_rules_from_shared_buffer(Core::ImmutableSharedBuffer buffer)
+{
+    auto bytes = buffer.bytes();
+    return set_rules(bytes, move(buffer));
+}
+
+ErrorOr<void> ContentBlocker::set_rules(ReadonlyBytes rules_bytes, Core::ImmutableSharedBuffer buffer)
+{
     // OPTIMIZATION: Building an engine costs the same tokenizing and flatbuffer work whether or not there are any
     //               rules to put in it, and every caller already treats a missing engine as "nothing is blocked".
     //               Drop the engine instead of rebuilding an empty one.
     if (rules_bytes.is_empty()) {
         MutexLocker locker(m_mutex);
         ContentBlocking::FFI::rust_content_blocker_free(m_engine.exchange(nullptr));
+        m_engine_data = {};
         m_has_cosmetic_rules = false;
         return {};
     }
@@ -169,12 +184,16 @@ ErrorOr<void> ContentBlocker::set_rules_from_bytes(ReadonlyBytes rules_bytes)
     } else {
         engine = ContentBlocking::FFI::rust_content_blocker_create(rules_bytes);
         has_cosmetic_rules = rules_contain_cosmetic_rules(rules_bytes);
+        // NB: This engine has a copy of what it needs. The rules lie in the buffer, so it goes only now.
+        buffer = {};
     }
     if (!engine)
         return Error::from_string_literal("Failed to create content blocker");
 
     MutexLocker locker(m_mutex);
+    // NB: The old engine reads the old data until it is gone.
     ContentBlocking::FFI::rust_content_blocker_free(m_engine.exchange(engine));
+    m_engine_data = move(buffer);
     m_has_cosmetic_rules = has_cosmetic_rules;
     return {};
 }
