@@ -10,7 +10,8 @@
 //! makes, escapes when anything could see it
 //! besides accesses of its named properties: when it is stored into the
 //! frame or into an object that escapes, passed to anything but property
-//! accesses and checks (an operand of a slow path or a call included),
+//! accesses and checks (an operand of a slow path or a call included, and
+//! `this` of the frame where a slow path adds the instance elements to it),
 //! passed to an inlined call whose legacy `arguments` code it runs can read
 //! where no `AssumeLegacyArgumentsUnread` follows, or where code read them
 //! before (`ExitKind::LegacyArgumentsRead`), or merged in a phi. An object
@@ -47,6 +48,8 @@
 use super::edit;
 use super::edit::Constants;
 use super::edit::Replacements;
+use crate::bytecode::OpCode;
+use crate::bytecode::THIS_VALUE_REGISTER;
 use crate::code::ExitKind;
 use crate::code::Repr;
 use crate::codegen::lowering_info::lowering_info;
@@ -175,7 +178,27 @@ fn analyze<'w>(graph: &Graph, work: &'w Zone, placed: &[NodeId], escaping: &[Nod
 
     let shapes_before = shapes_before_uses(graph, work, &candidates, &roots, &mut escaped);
 
-    // NB: Only closures escape from frame states.
+    // NB: This slow path changes `this`, which it reads from the published frame instead of an operand. Each frame state
+    //     would describe an object of its own otherwise, and later ones would lack the elements.
+    for node in placed {
+        let data = graph.node(*node);
+        if let Op::CallSlowPath {
+            opcode: OpCode::InitializeInstanceElements,
+            ..
+        } = data.op
+            && let Some(frame_state) = data.frame_state
+        {
+            for (slot, value) in &graph.frame_state(frame_state).values {
+                if *slot == THIS_VALUE_REGISTER
+                    && let Some(root) = roots.get(value)
+                {
+                    escaped.insert(root.index());
+                }
+            }
+        }
+    }
+
+    // NB: Otherwise, only closures escape from frame states.
     for node in placed.iter().filter(|_| !closures.is_empty()) {
         let data = graph.node(*node);
         let Some(frame_state) = data.frame_state else {

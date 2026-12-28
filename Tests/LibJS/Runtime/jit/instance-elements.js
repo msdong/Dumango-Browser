@@ -43,6 +43,41 @@ describe("instance elements in JIT code", () => {
         });
     });
 
+    test("elements the runtime adds stay on the object that code after the first run sees", () => {
+        class PrivateField {
+            #value = eval("5");
+            get value() {
+                return this.#value;
+            }
+        }
+        class PublicField {
+            field = class {
+                static value = 6;
+            }.value;
+        }
+        class PrivateMethod {
+            field = eval("7");
+            #method() {
+                return this.field;
+            }
+            call() {
+                return this.#method();
+            }
+        }
+        // NB: Nothing uses the objects until the last call, whose branch never ran before.
+        function construct(use) {
+            const a = new PrivateField();
+            const b = new PublicField();
+            const c = new PrivateMethod();
+            if (use) return [a.value, b.field, c.call()];
+            return null;
+        }
+        for (let i = 0; i < iterations; ++i) {
+            expect(construct(false)).toBeNull();
+        }
+        expect(construct(true)).toEqual([5, 6, 7]);
+    });
+
     test("fields come before the parameters and the body", () => {
         const log = [];
         class C {
