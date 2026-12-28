@@ -24,6 +24,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 ### `x | 0` of a division is a whole number again
 - Compiled code could drop the `| 0` after a division in an inlined function, so that `0 / 0 | 0` gave `NaN`.
 
+### The fuzzer for compiled code knows more of the language
+- The generated programs now have classes with fields and private members, generators, `Map`, `Set`, typed arrays,
+  `DataView`, own subclasses of `Array`, regular expressions, closures and labelled loops. They found both errors above.
+
 ## 2026.49.13 – 2026-12-27
 
 ### Asking where an element is costs less on large pages

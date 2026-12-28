@@ -18,8 +18,17 @@ Every statement is on its own line and blocks close on lines of their own, so th
 """
 
 import random
+import sys
 
+from pathlib import Path
 from typing import List
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from generator_builtins import BUILTIN_ARGUMENTS  # noqa: E402
+from generator_builtins import BUILTIN_PERTURBATIONS  # noqa: E402
+from generator_builtins import GLOBALS  # noqa: E402
+from generator_builtins import BuiltinsMixin  # noqa: E402
 
 PRELUDE = """\
 "use strict";
@@ -81,6 +90,7 @@ class Context:
         self.counters: List[str] = []
         self.depth = depth
         self.loop_depth = 0
+        self.is_generator = False
 
     def variables(self) -> List[str]:
         return self.parameters + self.locals + self.counters
@@ -89,13 +99,15 @@ class Context:
         return self.parameters + self.locals
 
 
-class Generator:
+class Generator(BuiltinsMixin):
     def __init__(self, seed: int):
         self.random = random.Random(seed)
         self.seed = seed
         self.lines: List[str] = []
         self.functions: List[tuple] = []
         self.next_local = 0
+        self.generators: List[tuple] = []
+        self.class_count = 0
 
     # Values -----------------------------------------------------------------------------------------------------
 
@@ -152,6 +164,8 @@ class Generator:
         r = self.random
         if depth > 2:
             return self.operand(context)
+        if r.random() < 0.1:
+            return self.builtin_expression(context, depth)
         choice = r.random()
         a = self.expression(context, depth + 1)
         if choice < 0.30:
@@ -256,6 +270,9 @@ class Generator:
         r = self.random
         emit = self.lines.append
         variables = context.variables()
+        if r.random() < (0.35 if context.is_generator else 0.15):
+            self.builtin_statement(context, indent)
+            return
         choice = r.random()
         if choice < 0.18 or not variables:
             value = self.expression(context)
@@ -364,7 +381,13 @@ class Generator:
         arity = r.randint(1, 3)
         parameters = [f"p{index}_{k}" for k in range(arity)]
         name = f"f{index}"
-        self.lines.append(f"function {name}({', '.join(parameters)}) {{")
+        # NB: A rest parameter is an array that the JIT can take apart where it inlines the function.
+        declared = list(parameters)
+        if r.random() < 0.15:
+            declared[-1] = f"...{declared[-1]}"
+        elif r.random() < 0.1:
+            declared[-1] = f"{declared[-1]} = {self.literal()}"
+        self.lines.append(f"function {name}({', '.join(declared)}) {{")
         context = Context(self, parameters, 0)
         # NB: Small functions get inlined into their callers.
         self.statements(context, r.randint(0, 2) if r.random() < 0.5 else r.randint(3, 10), "    ")
@@ -433,6 +456,11 @@ class Generator:
         "objects[0] = new Proxy(objects[0], {});",
     ]
 
+    def stable_arguments(self) -> List[str]:
+        r = self.random
+        arguments = self.STABLE_ARGUMENTS[: r.randint(1, len(self.STABLE_ARGUMENTS))]
+        return arguments + r.sample(BUILTIN_ARGUMENTS, 2) if r.random() < 0.3 else arguments
+
     def program(self) -> str:
         r = self.random
         self.lines = [PRELUDE.replace("SEED", str(r.randint(1, 1 << 30)))]
@@ -457,9 +485,19 @@ class Generator:
         emit("const globalObject = { x: 1, y: 2, z: 3 };")
         emit("const globalArray = [1, 2, 3];")
         emit("const shared = new Shape0(1, 2);")
+        for line in GLOBALS.split("\n"):
+            emit(line)
+        # NB: The first class exists in every program, since the perturbations and the shared instances use it.
+        class_count = r.randint(1, 2)
+        for index in range(class_count):
+            self.class_declaration(index, Context)
+        emit("let instances = [{ f0: 1, f1: 2.5, method() { return 0; } }, { f0: 1.5 }];")
+        emit(f"try {{ instances = [new C0(1, 2), new C{class_count - 1}(1.5, 4)]; }} catch (e) {{ __record(e.message); }}")
         function_count = r.randint(2, 6)
         for index in range(function_count):
             self.function(index)
+            if r.random() < 0.3:
+                self.generator_function(index, Context)
 
         def call_line(index: int, arguments_pool: List[str], indent: str) -> str:
             name, arity = self.functions[index]
@@ -471,7 +509,7 @@ class Generator:
             emit(f"for (let i = 0; i < {warm_iterations}; ++i) {{")
             for index in range(function_count):
                 if r.random() < 0.8:
-                    emit(call_line(index, self.STABLE_ARGUMENTS[: r.randint(1, len(self.STABLE_ARGUMENTS))], "    "))
+                    emit(call_line(index, self.stable_arguments(), "    "))
             emit("}")
             for index in range(function_count):
                 if r.random() < 0.3:
@@ -479,7 +517,7 @@ class Generator:
             emit(f'__phase("warm {phase}");')
             for _ in range(r.randint(1, 3)):
                 if r.random() < 0.6:
-                    emit(f"try {{ {r.choice(self.PERTURBATIONS)} }} catch (e) {{ __record(e.message); }}")
+                    emit(f"try {{ {r.choice(self.PERTURBATIONS + BUILTIN_PERTURBATIONS)} }} catch (e) {{ __record(e.message); }}")
             if r.random() < 0.2:
                 index = r.randrange(function_count)
                 name, arity = self.functions[index]
@@ -487,8 +525,10 @@ class Generator:
             # NB: The stable arguments use the loop variable, which the calls after the loop need too.
             emit(f"{{ let i = {r.randrange(warm_iterations)};")
             for _ in range(r.randint(2, 8)):
-                emit(call_line(r.randrange(function_count), self.LATER_ARGUMENTS + self.STABLE_ARGUMENTS, "    "))
+                emit(call_line(r.randrange(function_count), self.LATER_ARGUMENTS + self.STABLE_ARGUMENTS + BUILTIN_ARGUMENTS, "    "))
             emit("}")
+            for line in self.record_globals():
+                emit(line)
             emit(f'__phase("changed {phase}");')
         emit("delete Array.prototype[1];")
         emit("delete Object.prototype.y;")
@@ -504,6 +544,4 @@ def generate(seed: int) -> str:
 
 
 if __name__ == "__main__":
-    import sys
-
     print(generate(int(sys.argv[1]) if len(sys.argv) > 1 else 1), end="")
