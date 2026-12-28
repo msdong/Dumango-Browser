@@ -3,7 +3,7 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
-## Unreleased
+## 2026.49.15 – 2026-12-28
 
 ### No hidden tab keeps a processor core busy anymore
 - A hidden tab that keeps a processor core busy is unloaded after a few minutes, but some tabs were left out, and one of
