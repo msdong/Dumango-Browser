@@ -25,6 +25,10 @@
     }
 
     promiseTest(async () => {
+        // NB: The images of a test page before this one may not have been collected yet, and the count is of the whole
+        //     process.
+        internals.discardDecodedImageFramesFarFromTheViewport();
+
         const near = imageOfColor("rgb(255, 0, 0)");
         const far = imageOfColor("rgb(0, 0, 255)");
         const spacer = document.createElement("div");

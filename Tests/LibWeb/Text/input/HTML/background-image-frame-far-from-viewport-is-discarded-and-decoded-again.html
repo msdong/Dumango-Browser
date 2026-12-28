@@ -30,6 +30,10 @@
     }
 
     promiseTest(async () => {
+        // NB: The images of a test page before this one may not have been collected yet, and the count is of the whole
+        //     process.
+        internals.discardDecodedImageFramesFarFromTheViewport();
+
         const redUrl = urlOfColor("rgb(255, 0, 0)");
         const blueUrl = urlOfColor("rgb(0, 0, 255)");
         const near = tile(redUrl);
