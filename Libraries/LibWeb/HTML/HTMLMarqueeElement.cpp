@@ -339,7 +339,7 @@ bool HTMLMarqueeElement::update_animation()
     MUST(style->set_property("--ua-marquee-from"_utf16_fly_string, from_transform.utf16_view(), {}));
     MUST(style->set_property("--ua-marquee-to"_utf16_fly_string, to_transform.utf16_view(), {}));
     if (animation.is_empty())
-        MUST(style->remove_property(CSS::PropertyID::Animation));
+        (void)MUST(style->remove_property(CSS::PropertyID::Animation));
     else
         MUST(style->set_property(CSS::PropertyID::Animation, animation.utf16_view()));
     return true;

@@ -35,7 +35,7 @@ public:
     void populate_for_reading() const;
 
 private:
-    struct Impl final : public AtomicRefCounted<Impl> {
+    struct CORE_API Impl final : public AtomicRefCounted<Impl> {
         Impl(int fd, size_t size, OwnPtr<MappedFile> mapping);
         ~Impl();
 
