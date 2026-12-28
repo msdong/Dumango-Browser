@@ -8,6 +8,7 @@
 
 #include <AK/ByteString.h>
 #include <AK/HashMap.h>
+#include <AK/HashTable.h>
 #include <AK/Optional.h>
 #include <AK/Time.h>
 #include <AK/Vector.h>
@@ -38,6 +39,7 @@ public:
 
     static constexpr size_t maximum_alternatives_per_origin = 8;
     static constexpr size_t maximum_origins = 1024;
+    static constexpr size_t maximum_reachable_alternatives = 4096;
     static constexpr AK::Duration broken_alternative_timeout = AK::Duration::from_seconds(300);
 
     void update(IsPrivate, URL::URL const& origin, StringView alt_svc, UnixDateTime now, AK::Duration age = {});
@@ -46,6 +48,15 @@ public:
 
     // Suppress failed alternatives even if the origin advertises them again.
     void mark_broken(IsPrivate, URL::URL const& origin, AlternativeService const&, UnixDateTime now);
+
+    // Requests only use an alternative that was reached before. The first request that finds one that was not probes it,
+    // see AlternativeServiceProbe, and goes to the origin, like all others until the probe ends.
+    bool is_reachable(IsPrivate, URL::URL const& origin, AlternativeService const&) const;
+    void mark_reachable(IsPrivate, URL::URL const& origin, AlternativeService const&);
+
+    // Whether the caller is to probe the alternative, since nobody else does.
+    bool begin_probe(IsPrivate, URL::URL const& origin, AlternativeService const&);
+    void end_probe(IsPrivate, URL::URL const& origin, AlternativeService const&);
 
     void remove_entries_received_since(UnixDateTime);
     void clear(IsPrivate);
@@ -56,6 +67,8 @@ private:
 
     HashMap<ByteString, Vector<AlternativeService>> m_alternatives;
     HashMap<ByteString, UnixDateTime> m_broken_until;
+    HashTable<ByteString> m_reachable;
+    HashTable<ByteString> m_probed;
 };
 
 }

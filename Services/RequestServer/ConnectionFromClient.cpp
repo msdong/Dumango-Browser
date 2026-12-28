@@ -5,6 +5,7 @@
  */
 
 #include <AK/AllOf.h>
+#include <AK/AnyOf.h>
 #include <AK/IDAllocator.h>
 #include <AK/IPv4Address.h>
 #include <AK/IPv6Address.h>
@@ -206,6 +207,7 @@ void ConnectionFromClient::cancel_owned_work()
     }
     m_aia_fetches.clear();
     m_pending_aia_lookups.clear();
+    m_alternative_service_probes.clear();
 }
 
 void ConnectionFromClient::die()
@@ -684,6 +686,11 @@ void ConnectionFromClient::check_active_requests()
                 continue;
             }
 
+            if (reinterpret_cast<uintptr_t>(application_private) & alternative_service_probe_private_tag) {
+                complete_alternative_service_probe(msg->easy_handle, msg->data.result);
+                continue;
+            }
+
             ++completions_drained;
             auto* request = static_cast<Request*>(application_private);
             request->notify_fetch_complete({}, msg->data.result);
@@ -865,6 +872,42 @@ void ConnectionFromClient::start_aia_fetch(ByteString const& url, ByteString con
     VERIFY(result == CURLM_OK);
 
     m_aia_fetches.set(easy_handle, move(fetch));
+}
+
+void ConnectionFromClient::probe_alternative_service(Badge<Request>, URL::URL const& origin, AlternativeService const& alternative)
+{
+    if (!AlternativeServiceCache::the().begin_probe(m_is_private, origin, alternative))
+        return;
+
+    auto host = alternative.host.is_empty() ? origin.serialized_host().to_byte_string() : alternative.host;
+    auto end_probe = [is_private = m_is_private, origin, alternative] {
+        AlternativeServiceCache::the().end_probe(is_private, origin, alternative);
+    };
+    m_resolver->dns.lookup(host, DNS::Messages::Class::IN, { DNS::Messages::ResourceType::A, DNS::Messages::ResourceType::AAAA }, { .validate_dnssec_locally = DNSInfo::the().validate_dnssec_locally })
+        ->when_rejected([end_probe](auto const&) { end_probe(); })
+        .when_resolved([weak_self = make_weak_ptr<ConnectionFromClient>(), end_probe, origin, alternative](auto const& addresses) {
+            auto self = weak_self.strong_ref();
+            if (!self || addresses->is_empty() || !addresses->has_cached_addresses()) {
+                end_probe();
+                return;
+            }
+            // NB: The banking profile's network refuses a name that leads to this device or the local network.
+            if (process_requires_encryption() && any_of(addresses->cached_addresses(), [](auto const& address) { return address.visit([](auto const& value) { return is_local_network_address(value); }); })) {
+                end_probe();
+                return;
+            }
+            // NB: The probe ends itself from here on, even if it cannot start.
+            if (auto probe = AlternativeServiceProbe::start(self->m_fetch_curl.handle, self->m_is_private, origin, alternative, *addresses)) {
+                auto* easy_handle = probe->easy_handle();
+                self->m_alternative_service_probes.set(easy_handle, probe.release_nonnull());
+            }
+        });
+}
+
+void ConnectionFromClient::complete_alternative_service_probe(void* easy_handle, int result_code)
+{
+    if (auto probe = m_alternative_service_probes.take(easy_handle); probe.has_value())
+        (*probe)->finish(result_code);
 }
 
 void ConnectionFromClient::complete_aia_fetch(void* easy_handle, int result_code)

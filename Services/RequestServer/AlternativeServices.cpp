@@ -257,12 +257,38 @@ Optional<AlternativeService> AlternativeServiceCache::find(IsPrivate is_private,
 
 void AlternativeServiceCache::mark_broken(IsPrivate is_private, URL::URL const& origin, AlternativeService const& alternative, UnixDateTime now)
 {
-    m_broken_until.set(broken_key_for(key_for(is_private, origin), alternative), now + broken_alternative_timeout);
+    auto key = broken_key_for(key_for(is_private, origin), alternative);
+    m_reachable.remove(key);
+    m_broken_until.set(move(key), now + broken_alternative_timeout);
+}
+
+bool AlternativeServiceCache::is_reachable(IsPrivate is_private, URL::URL const& origin, AlternativeService const& alternative) const
+{
+    return m_reachable.contains(broken_key_for(key_for(is_private, origin), alternative));
+}
+
+void AlternativeServiceCache::mark_reachable(IsPrivate is_private, URL::URL const& origin, AlternativeService const& alternative)
+{
+    // NB: What is forgotten here is only probed once more.
+    if (m_reachable.size() >= maximum_reachable_alternatives)
+        m_reachable.clear();
+    m_reachable.set(broken_key_for(key_for(is_private, origin), alternative));
+}
+
+bool AlternativeServiceCache::begin_probe(IsPrivate is_private, URL::URL const& origin, AlternativeService const& alternative)
+{
+    return m_probed.set(broken_key_for(key_for(is_private, origin), alternative)) == AK::HashSetResult::InsertedNewEntry;
+}
+
+void AlternativeServiceCache::end_probe(IsPrivate is_private, URL::URL const& origin, AlternativeService const& alternative)
+{
+    m_probed.remove(broken_key_for(key_for(is_private, origin), alternative));
 }
 
 void AlternativeServiceCache::remove_entries_received_since(UnixDateTime since)
 {
     m_broken_until.clear();
+    m_reachable.clear();
 
     m_alternatives.remove_all_matching([&](auto const&, auto& alternatives) {
         alternatives.remove_all_matching([&](auto const& alternative) { return alternative.received_at >= since; });
@@ -275,6 +301,7 @@ void AlternativeServiceCache::clear(IsPrivate is_private)
     auto prefix = is_private == IsPrivate::Yes ? "p|"sv : "n|"sv;
     m_alternatives.remove_all_matching([&](auto const& key, auto const&) { return key.starts_with(prefix); });
     m_broken_until.remove_all_matching([&](auto const& key, auto const&) { return key.starts_with(prefix); });
+    m_reachable.remove_all_matching([&](auto const& key) { return key.starts_with(prefix); });
 }
 
 }

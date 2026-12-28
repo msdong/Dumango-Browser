@@ -24,6 +24,7 @@
 #include <LibRequests/RequestTransferLease.h>
 #include <LibRequests/WebSocket.h>
 #include <LibWebSocket/WebSocket.h>
+#include <RequestServer/AlternativeServiceProbe.h>
 #include <RequestServer/Forward.h>
 #include <RequestServer/IsPrivate.h>
 #include <RequestServer/RequestClientEndpoint.h>
@@ -89,6 +90,8 @@ public:
     void start_revalidation_request(Badge<Request>, HTTP::NetworkIsolationKey, ByteString method, URL::URL, NonnullRefPtr<HTTP::HeaderList> request_headers, ByteBuffer request_body, HTTP::Cookie::IncludeCredentials, HTTP::Cookie::SameSiteContext);
     void request_complete(Badge<Request>, Request const&);
     void fetch_aia_intermediate(Badge<Request>, ByteString const& url, u64 for_request_id);
+    // Finds out on the side whether requests can use the alternative service.
+    void probe_alternative_service(Badge<Request>, URL::URL const& origin, AlternativeService const&);
 
 private:
     ConnectionFromClient(NonnullOwnPtr<IPC::Transport>, IsPrivate, SiteBinding, ConnectionMap&, RequestTransferLeaseMap&, Optional<HTTP::DiskCache&>);
@@ -121,6 +124,7 @@ private:
     void cancel_owned_work();
     void check_active_requests();
     void complete_aia_fetch(void* easy_handle, int result_code);
+    void complete_alternative_service_probe(void* easy_handle, int result_code);
     void fail_websocket(u64 websocket_id, Requests::WebSocket::Error);
     size_t websocket_count() const;
     size_t total_websocket_count() const;
@@ -175,6 +179,7 @@ private:
     // AIA URLs whose DNS lookup is still outstanding, mapped to the requests waiting on them. Keeps a second
     // request asking for the same URL from starting a duplicate lookup before m_aia_fetches has an entry.
     HashMap<ByteString, Vector<u64>> m_pending_aia_lookups;
+    HashMap<void*, NonnullOwnPtr<AlternativeServiceProbe>> m_alternative_service_probes;
     HashTable<u64> m_pending_websockets;
 
     struct WebSocketCookieRequest {

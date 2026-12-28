@@ -104,6 +104,47 @@ TEST_CASE(alternative_service_cache)
     EXPECT_EQ(cache.find(IsPrivate::No, origin, later)->port, 443);
 }
 
+TEST_CASE(alternatives_are_reachable_only_once_they_were_reached)
+{
+    AlternativeServiceCache cache;
+    auto origin = url("https://example.com/path"sv);
+    auto other = url("https://other.example/"sv);
+
+    cache.update(IsPrivate::No, origin, "h3=\":443\""sv, s_now);
+    cache.update(IsPrivate::Yes, origin, "h3=\":443\""sv, s_now);
+    auto alternative = *cache.find(IsPrivate::No, origin, s_now);
+    EXPECT(!cache.is_reachable(IsPrivate::No, origin, alternative));
+
+    // Only one probe runs at a time.
+    EXPECT(cache.begin_probe(IsPrivate::No, origin, alternative));
+    EXPECT(!cache.begin_probe(IsPrivate::No, origin, alternative));
+    EXPECT(cache.begin_probe(IsPrivate::Yes, origin, alternative));
+    EXPECT(cache.begin_probe(IsPrivate::No, other, alternative));
+    cache.end_probe(IsPrivate::No, origin, alternative);
+    EXPECT(cache.begin_probe(IsPrivate::No, origin, alternative));
+
+    cache.mark_reachable(IsPrivate::No, origin, alternative);
+    EXPECT(cache.is_reachable(IsPrivate::No, origin, alternative));
+    EXPECT(!cache.is_reachable(IsPrivate::Yes, origin, alternative));
+    EXPECT(!cache.is_reachable(IsPrivate::No, other, alternative));
+
+    // The origin advertising it again, with each response, changes nothing.
+    cache.update(IsPrivate::No, origin, "h3=\":443\""sv, s_now + AK::Duration::from_seconds(1));
+    EXPECT(cache.is_reachable(IsPrivate::No, origin, *cache.find(IsPrivate::No, origin, s_now)));
+
+    // One that fails later has to be reached anew.
+    cache.mark_broken(IsPrivate::No, origin, alternative, s_now);
+    EXPECT(!cache.is_reachable(IsPrivate::No, origin, alternative));
+    EXPECT(!cache.find(IsPrivate::No, origin, s_now).has_value());
+    auto later = s_now + AlternativeServiceCache::broken_alternative_timeout;
+    EXPECT(cache.find(IsPrivate::No, origin, later).has_value());
+    EXPECT(!cache.is_reachable(IsPrivate::No, origin, alternative));
+
+    cache.mark_reachable(IsPrivate::Yes, origin, alternative);
+    cache.clear(IsPrivate::Yes);
+    EXPECT(!cache.is_reachable(IsPrivate::Yes, origin, alternative));
+}
+
 TEST_CASE(alternative_service_cache_clearing)
 {
     AlternativeServiceCache cache;

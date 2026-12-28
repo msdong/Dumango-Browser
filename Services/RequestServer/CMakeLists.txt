@@ -2,6 +2,7 @@ set(SOURCES
     AIA.cpp
     PreloadedIntermediates.cpp
     RevocationFilters.cpp
+    AlternativeServiceProbe.cpp
     AlternativeServices.cpp
     CertificateExceptions.cpp
     ConnectionFromClient.cpp

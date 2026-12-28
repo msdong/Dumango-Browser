@@ -1495,6 +1495,16 @@ void Request::handle_dns_lookup_state()
         m_alternative_service = AlternativeServiceCache::the().find(m_client->is_private(), m_url, UnixDateTime::now());
         if (m_alternative_service.has_value() && !can_pin_host_in_curl_resolve_list(connect_host()))
             m_alternative_service.clear();
+
+        // https://www.rfc-editor.org/rfc/rfc7838#section-2.4
+        // The client does not need to block requests on any existing connection; it can be used until the alternative
+        // connection is established.
+        // NB: Many advertised alternatives cannot be reached. Relying on one would hold up this request, and with it
+        //     the page, until the connection times out.
+        if (m_alternative_service.has_value() && !AlternativeServiceCache::the().is_reachable(m_client->is_private(), m_url, *m_alternative_service)) {
+            m_client->probe_alternative_service({}, m_url, *m_alternative_service);
+            m_alternative_service.clear();
+        }
     }
 
     // Use our resolver so alternatives receive the same DNSSEC validation as the origin.
