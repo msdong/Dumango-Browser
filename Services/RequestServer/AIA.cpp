@@ -5,6 +5,7 @@
  */
 
 #include <LibCrypto/OpenSSL.h>
+#include <LibTLS/CertificateVerification.h>
 #include <RequestServer/AIA.h>
 #include <RequestServer/PreloadedIntermediates.h>
 #include <RequestServer/CertificateExceptions.h>
@@ -397,11 +398,11 @@ static int verify_callback(X509_STORE_CTX* context, void* collector_data)
             for (auto& candidate : collector->fetched_intermediates)
                 sk_X509_push(untrusted, candidate.ptr());
         }
-        add_preloaded_issuers(untrusted, X509_STORE_CTX_get0_cert(context));
+        add_preloaded_issuers(untrusted, X509_STORE_CTX_get0_cert(context), server_untrusted ? sk_X509_num(server_untrusted) : 0);
         X509_STORE_CTX_set0_untrusted(context, untrusted);
     }
 
-    auto result = X509_verify_cert(context);
+    auto result = TLS::verify_certificate_chain(context);
 
     if (untrusted) {
         X509_STORE_CTX_set0_untrusted(context, server_untrusted);

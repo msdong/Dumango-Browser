@@ -80,16 +80,18 @@ ByteBuffer der_of(std::initializer_list<X509*> certificates)
     return bundle;
 }
 
-// Verifies `leaf` against a store that trusts `root` only, with `untrusted` as what the server sent and AIA fetched,
-// and the preloaded issuers added.
-bool verifies(X509* root, X509* leaf, std::initializer_list<X509*> untrusted_certificates)
+// Verifies `leaf` against a store that trusts `root` only, with `sent` as what the server sent, `fetched` as what AIA
+// fetched, and the preloaded issuers added.
+bool verifies(X509* root, X509* leaf, std::initializer_list<X509*> sent, std::initializer_list<X509*> fetched = {})
 {
     auto* store = X509_STORE_new();
     X509_STORE_add_cert(store, root);
     auto* untrusted = sk_X509_new_null();
-    for (auto* certificate : untrusted_certificates)
+    for (auto* certificate : sent)
         sk_X509_push(untrusted, certificate);
-    RequestServer::add_preloaded_issuers(untrusted, leaf);
+    for (auto* certificate : fetched)
+        sk_X509_push(untrusted, certificate);
+    RequestServer::add_preloaded_issuers(untrusted, leaf, static_cast<int>(sent.size()));
     auto* context = X509_STORE_CTX_new();
     X509_STORE_CTX_init(context, store, leaf, untrusted);
     auto verified = X509_verify_cert(context) == 1;
@@ -117,11 +119,13 @@ TEST_CASE(preloaded_cross_certificate_completes_chain_to_trusted_root)
     RequestServer::set_preloaded_intermediates({});
     EXPECT(!verifies(old_root.certificate, leaf, { intermediate.certificate }));
     // AIA finds the self-signed new root, which the store does not trust.
-    EXPECT(!verifies(old_root.certificate, leaf, { intermediate.certificate, new_root_authority.certificate }));
+    EXPECT(!verifies(old_root.certificate, leaf, { intermediate.certificate }, { new_root_authority.certificate }));
 
     auto bundle = der_of({ unrelated.certificate, cross_certificate });
     RequestServer::set_preloaded_intermediates(bundle);
     EXPECT(verifies(old_root.certificate, leaf, { intermediate.certificate }));
+    EXPECT(verifies(old_root.certificate, leaf, { intermediate.certificate }, { new_root_authority.certificate }));
+    // The server itself may send the new root along.
     EXPECT(verifies(old_root.certificate, leaf, { intermediate.certificate, new_root_authority.certificate }));
 
     // The preloaded certificates are no trust anchors: a chain that ends at a root the store lacks still fails.
@@ -152,5 +156,29 @@ TEST_CASE(preloaded_certificate_with_same_name_but_other_key_is_ignored)
     for (auto* certificate : { trusted.certificate, issuing.certificate, impostor, leaf })
         X509_free(certificate);
     for (auto* key : { trusted.key, issuing.key, impostor_key, leaf_key })
+        EVP_PKEY_free(key);
+}
+
+// Two roots certify the same intermediate, as GTS Root R4 and GlobalSign's ECC root do for Google's WE1. The server sends
+// the certificate that leads to a root the store trusts, and the bundle holds the other one.
+TEST_CASE(preloaded_certificate_does_not_replace_the_one_the_server_sent)
+{
+    auto trusted = new_root("Trusted Root");
+    auto missing = new_root("Missing Root");
+    auto* intermediate_key = new_key();
+    Authority sent { intermediate_key, new_certificate("Intermediate", intermediate_key, &trusted, true) };
+    auto* preloaded = new_certificate("Intermediate", intermediate_key, &missing, true);
+    auto* leaf_key = new_key();
+    auto* leaf = new_certificate("example.test", leaf_key, &sent, false);
+
+    auto bundle = der_of({ preloaded });
+    RequestServer::set_preloaded_intermediates(bundle);
+    EXPECT(verifies(trusted.certificate, leaf, { sent.certificate }));
+    EXPECT(verifies(missing.certificate, leaf, {}));
+    RequestServer::set_preloaded_intermediates({});
+
+    for (auto* certificate : { trusted.certificate, missing.certificate, sent.certificate, preloaded, leaf })
+        X509_free(certificate);
+    for (auto* key : { trusted.key, missing.key, intermediate_key, leaf_key })
         EVP_PKEY_free(key);
 }

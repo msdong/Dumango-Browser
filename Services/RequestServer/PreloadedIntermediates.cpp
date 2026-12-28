@@ -89,7 +89,12 @@ static bool stack_contains(STACK_OF(X509)* certificates, X509* certificate)
     return false;
 }
 
-void add_preloaded_issuers(STACK_OF(X509)* untrusted, X509* leaf)
+static bool is_self_issued(X509* certificate)
+{
+    return X509_check_issued(certificate, certificate) == X509_V_OK;
+}
+
+void add_preloaded_issuers(STACK_OF(X509)* untrusted, X509* leaf, int server_certificate_count)
 {
     auto& state = bundle();
     if (!untrusted || !leaf || state.bytes.is_empty())
@@ -106,7 +111,7 @@ void add_preloaded_issuers(STACK_OF(X509)* untrusted, X509* leaf)
         Vector<X509*> next;
         for (auto* certificate : issued) {
             // A self-issued certificate is a root or a cross-certificate's own subject, which nothing above extends.
-            if (X509_check_issued(certificate, certificate) == X509_V_OK)
+            if (is_self_issued(certificate))
                 continue;
             auto hash = X509_NAME_hash_ex(X509_get_issuer_name(certificate), nullptr, nullptr, nullptr);
             auto indices = state.entries_by_subject.get(hash);
@@ -125,10 +130,15 @@ void add_preloaded_issuers(STACK_OF(X509)* untrusted, X509* leaf)
         issued = move(next);
     }
 
-    // NB: OpenSSL takes the first issuer it finds, so the preloaded ones go before what was fetched over AIA, which for a
-    //     new hierarchy is a self-signed root that no store trusts yet.
-    for (size_t i = 0; i < found.size(); ++i)
-        sk_X509_insert(untrusted, found[i], static_cast<int>(i));
+    // NB: OpenSSL takes the first issuer it finds and does not come back for another one. So what the server sent goes
+    //     first: a preloaded certificate for the same intermediate may lead to another root, which the system may lack.
+    //     The preloaded ones go before what was fetched over AIA, and before a root the server sent along, which for a
+    //     new hierarchy is a self-signed one that no store trusts yet.
+    int position = 0;
+    while (position < min(server_certificate_count, sk_X509_num(untrusted)) && !is_self_issued(sk_X509_value(untrusted, position)))
+        ++position;
+    for (auto* certificate : found)
+        sk_X509_insert(untrusted, certificate, position++);
 }
 
 }

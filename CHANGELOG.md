@@ -26,6 +26,14 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   - Requests that started just after a network process had ended waited forever. They now fail like those before them,
     so that the page can go on.
 
+### Valid certificates are no longer rejected on a new Windows computer
+- Windows only keeps the root certificates that something on the computer needed before, and fetches the others on
+  demand. The browser read what was there, so that websites such as easylist.to and with them the lists of the ad blocker
+  could fail with "No secure connection". Where a root is missing, the browser now asks Windows, which fetches it. This
+  also covers DNS over HTTPS and DNS over TLS. The browser still checks the whole chain itself.
+- On all systems, the intermediate certificates the browser ships came before the ones the server sent. One for the same
+  authority but another root, as for Google's WE1, could thus lead to a root the system does not have.
+
 ### Fields of new objects no longer get lost in compiled code
 - Where a function creates an object of a class, but uses it only in a branch that never ran before, compiled code could
   set the fields and private members on one object and hand another one to that branch: `Private field '#x' does not

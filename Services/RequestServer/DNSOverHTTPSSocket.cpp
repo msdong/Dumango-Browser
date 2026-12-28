@@ -10,6 +10,7 @@
 #include <AK/Queue.h>
 #include <AK/WeakPtr.h>
 #include <LibCore/EventLoop.h>
+#include <LibTLS/CertificateVerification.h>
 #include <LibTLS/TLSv12.h>
 #include <LibThreading/Thread.h>
 #include <RequestServer/CURL.h>
@@ -108,6 +109,12 @@ struct DNSOverHTTPSSocket::Worker : public AtomicRefCounted<Worker> {
 #if defined(AK_OS_WINDOWS)
         // NB: OpenSSL on Windows has no trust store of its own; without the system's, no DNS server could be verified.
         curl_easy_setopt(easy, CURLOPT_SSL_OPTIONS, CURLSSLOPT_NATIVE_CA);
+        if (curl_uses_openssl()) {
+            curl_easy_setopt(easy, CURLOPT_SSL_CTX_FUNCTION, +[](CURL*, void* ssl_context, void*) -> CURLcode {
+                TLS::use_certificate_chain_verification(static_cast<SSL_CTX*>(ssl_context));
+                return CURLE_OK;
+            });
+        }
 #endif
 
         curl_multi_add_handle(multi_handle, easy);

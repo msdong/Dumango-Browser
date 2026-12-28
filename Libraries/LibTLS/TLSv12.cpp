@@ -8,6 +8,7 @@
 #include <LibCore/ElapsedTimer.h>
 #include <LibCore/Promise.h>
 #include <LibCrypto/OpenSSL.h>
+#include <LibTLS/CertificateVerification.h>
 #include <LibTLS/TLSv12.h>
 
 #ifdef AK_OS_WINDOWS
@@ -236,6 +237,7 @@ ErrorOr<NonnullOwnPtr<TLSv12>> TLSv12::connect_internal(NonnullOwnPtr<Core::TCPS
         // https://stackoverflow.com/questions/9507184/can-openssl-on-windows-use-the-system-certificate-store
         // https://docs.openssl.org/master/man7/OSSL_STORE-winstore/
         OPENSSL_TRY(SSL_CTX_load_verify_store(ssl_ctx, "org.openssl.winstore://"));
+        use_certificate_chain_verification(ssl_ctx);
 #else
         OPENSSL_TRY(SSL_CTX_set_default_verify_paths(ssl_ctx));
 #endif

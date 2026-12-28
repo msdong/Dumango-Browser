@@ -21,8 +21,8 @@ namespace RequestServer {
 // Uses `bundle`, DER certificates one after another, which has to outlive every verification.
 void set_preloaded_intermediates(ReadonlyBytes bundle);
 
-// Adds to the front of `untrusted` the preloaded certificates that issued `leaf` or a certificate in `untrusted`, and
-// those that issued them in turn.
-void add_preloaded_issuers(stack_st_X509* untrusted, X509* leaf);
+// Adds to `untrusted` the preloaded certificates that issued `leaf` or a certificate in `untrusted`, and those that
+// issued them in turn. They follow the first `server_certificate_count` certificates, which the server sent.
+void add_preloaded_issuers(stack_st_X509* untrusted, X509* leaf, int server_certificate_count);
 
 }
